@@ -1,0 +1,59 @@
+﻿// Employee.cs
+using System;
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+
+namespace SimpleAccountingAppNew.Models
+{
+    public class Employee
+    {
+        [Key]
+        [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+        public int Id { get; set; }
+
+        [Required]
+        public string Name { get; set; } = string.Empty;
+
+        public string? JobTitle { get; set; }
+
+        // تم تعديل اسم الخاصية من Salary إلى BaseSalary
+        [Column(TypeName = "REAL")]  // ✅ التعديل هنا
+        public decimal BaseSalary { get; set; }
+
+        // خاصية جديدة للراتب الصافي
+        [Column(TypeName = "REAL")]  // ✅ التعديل هنا
+        public decimal NetSalary { get; set; }
+
+        // تم تعديل اسم الخاصية من DateOfJoining إلى HireDate
+        public DateTime HireDate { get; set; }
+
+        // تاريخ انتهاء عقد الموظف
+        public DateTime? ContractEndDate { get; set; }
+
+        public string? PhoneNumber { get; set; }
+
+        // تم تعديل اسم الخاصية من NationalId إلى IdCardNumber
+        public string? IdCardNumber { get; set; }
+
+        // خصائص جديدة
+        public string? Email { get; set; }
+        public string? InsuranceNumber { get; set; }
+        public string? BankAccountNumber { get; set; }
+        public string? Address { get; set; }
+        public string? Notes { get; set; }
+        public string? OrganizationalStructure { get; set; }
+        public string? Permissions { get; set; }
+
+        // خاصية جديدة لمسار صورة الموظف
+        [MaxLength(500)]
+        public string? PhotoPath { get; set; }
+
+        // العلاقة مع ملفات الموظف
+        public virtual ICollection<EmployeeFile> Files { get; set; } = new List<EmployeeFile>();
+
+        // حقول المزامنة (فنية فقط - لا تؤثر على التواريخ التجارية)
+        public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
+
+        public string SyncId { get; set; } = Guid.NewGuid().ToString();
+    }
+}

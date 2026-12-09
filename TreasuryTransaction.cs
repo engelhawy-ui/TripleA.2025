@@ -1,0 +1,89 @@
+﻿using System;
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+namespace SimpleAccountingAppNew.Models
+{
+    public enum TransactionType
+    {
+        [Display(Name = "وارد")]
+        Income,
+
+        [Display(Name = "مصروف")]
+        Expense,
+
+        [Display(Name = "تكلفة مشتريات")]
+        CostOfPurchase,
+
+        [Display(Name = "تحويل خزينة")]
+        TreasuryTransfer,
+
+        [Display(Name = "صندوق عهدة")]
+        PettyCash,
+
+        [Display(Name = "إيداع")]
+        Deposit,
+
+        [Display(Name = "سحب")]
+        Withdrawal,
+
+        [Display(Name = "تحويل")]
+        Transfer,
+
+        [Display(Name = "إصدار التزام")]
+        IssueCommitment,
+
+        [Display(Name = "دفع مورد")]
+        PaySupplier,
+
+        [Display(Name = "دفع عميل")]
+        CustomerPayment,
+
+        [Display(Name = "أخرى")]
+        Other,
+
+        [Display(Name = "مصروف مكتب")]
+        OfficeExpense
+    }
+    public class TreasuryTransaction
+    {
+        [Key]
+        [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+        public int Id { get; set; }
+
+        [Required]
+        public TransactionType Type { get; set; }
+
+        [Required]
+        public DateTime Date { get; set; }
+
+        [Required]
+        [Column(TypeName = "REAL")]
+        public decimal Amount { get; set; }
+
+        public string? FromAccount { get; set; }
+        public string? ToAccount { get; set; }
+        public string? Description { get; set; }
+
+        [ForeignKey("Employee")]
+        public int? EmployeeId { get; set; }
+        public virtual Employee? Employee { get; set; }
+
+        [ForeignKey("RelatedAccountId")]
+        public int? RelatedAccountId { get; set; }
+
+        // ✅ إضافة Audit Trail - من سجّل المعاملة
+        public int? CreatedByUserId { get; set; }
+        public string? CreatedByUsername { get; set; }
+
+        [ForeignKey("CreatedByUserId")]
+        public virtual User? CreatedByUser { get; set; }
+
+        [NotMapped]
+        public decimal BalanceAfterTransaction { get; set; }
+
+        // حقول المزامنة (فنية فقط - لا تؤثر على التواريخ التجارية)
+        public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
+
+        public string SyncId { get; set; } = Guid.NewGuid().ToString();
+    }
+}

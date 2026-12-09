@@ -1,0 +1,258 @@
+using Microsoft.EntityFrameworkCore;
+using SimpleAccountingAppNew.Models;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+
+namespace SimpleAccountingAppNew.Services
+{
+    /// <summary>
+    /// Service implementation for to-do list operations with rollover logic
+    /// </summary>
+    public class TodoService : ITodoService
+    {
+        private readonly AppDbContext _context;
+
+        public TodoService(AppDbContext context)
+        {
+            _context = context;
+        }
+
+        /// <summary>
+        /// Performs rollover for all incomplete tasks that are past their due date
+        /// Rules:
+        /// - Only tasks where IsCompleted == false AND DueDate < Today are moved
+        /// - DueDate is set to Today
+        /// - RolloverCount is incremented by the number of days skipped
+        /// - OriginalDate never changes
+        /// - This is IDEMPOTENT: running it multiple times in the same day gives the same result
+        /// - Completed tasks are NEVER moved
+        /// </summary>
+        public async Task PerformRolloverAsync()
+        {
+            var today = DateTime.Today;
+
+            // Get all incomplete tasks that are past their due date
+            var tasksToRoll = await _context.TodoItems
+                .Where(t => !t.IsCompleted && t.DueDate < today)
+                .ToListAsync();
+
+            if (!tasksToRoll.Any())
+                return;
+
+            foreach (var task in tasksToRoll)
+            {
+                // Calculate how many days have passed
+                var daysSkipped = (today - task.DueDate.Date).Days;
+
+                // Only proceed if daysSkipped > 0 (guard against negative if system date changed backwards)
+                if (daysSkipped > 0)
+                {
+                    task.DueDate = today;
+                    task.RolloverCount += daysSkipped;
+                    task.UpdatedAt = DateTime.Now;
+                    // OriginalDate stays unchanged
+                }
+            }
+
+            await _context.SaveChangesAsync();
+        }
+
+        public async Task<List<TodoItem>> GetTasksForDateAsync(DateTime date)
+        {
+            var dateOnly = date.Date;
+            return await _context.TodoItems
+                .Where(t => t.DueDate.Date == dateOnly)
+                .OrderBy(t => t.IsCompleted)
+                .ThenByDescending(t => t.Priority)
+                .ThenBy(t => t.SortOrder)
+                .ThenBy(t => t.CreatedAt)
+                .ToListAsync();
+        }
+
+        public async Task<List<TodoItem>> GetAllTasksAsync()
+        {
+            return await _context.TodoItems
+                .OrderByDescending(t => t.DueDate)
+                .ThenByDescending(t => t.Priority)
+                .ThenBy(t => t.SortOrder)
+                .ToListAsync();
+        }
+
+        public async Task<TodoItem> AddTaskAsync(TodoItem task)
+        {
+            // Validate title
+            if (string.IsNullOrWhiteSpace(task.Title))
+                throw new ArgumentException("عنوان المهمة مطلوب");
+
+            task.Title = task.Title.Trim();
+            task.CreatedAt = DateTime.Now;
+            task.UpdatedAt = DateTime.Now;
+            task.OriginalDate = task.DueDate.Date;
+            task.RolloverCount = 0;
+            task.SortOrder = await GetNextSortOrderAsync(task.DueDate.Date);
+
+            _context.TodoItems.Add(task);
+            await _context.SaveChangesAsync();
+            return task;
+        }
+
+        public async Task UpdateTaskAsync(TodoItem task)
+        {
+            if (string.IsNullOrWhiteSpace(task.Title))
+                throw new ArgumentException("عنوان المهمة مطلوب");
+
+            task.Title = task.Title.Trim();
+            task.UpdatedAt = DateTime.Now;
+
+            try
+            {
+                _context.TodoItems.Update(task);
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // Handle concurrency gracefully - reload and retry
+                var currentTask = await _context.TodoItems.FindAsync(task.Id);
+                if (currentTask == null)
+                    throw new Exception("المهمة غير موجودة");
+
+                currentTask.Title = task.Title;
+                currentTask.Notes = task.Notes;
+                currentTask.Priority = task.Priority;
+                currentTask.Category = task.Category;
+                currentTask.ReminderTime = task.ReminderTime;
+                currentTask.SortOrder = task.SortOrder;
+                currentTask.UpdatedAt = DateTime.Now;
+
+                await _context.SaveChangesAsync();
+            }
+        }
+
+        public async Task DeleteTaskAsync(int taskId)
+        {
+            var task = await _context.TodoItems.FindAsync(taskId);
+            if (task != null)
+            {
+                _context.TodoItems.Remove(task);
+                await _context.SaveChangesAsync();
+            }
+        }
+
+        public async Task CompleteTaskAsync(int taskId)
+        {
+            var task = await _context.TodoItems.FindAsync(taskId);
+            if (task != null)
+            {
+                task.IsCompleted = true;
+                task.CompletedAt = DateTime.Now;
+                task.UpdatedAt = DateTime.Now;
+                await _context.SaveChangesAsync();
+            }
+        }
+
+        public async Task UncompleteTaskAsync(int taskId)
+        {
+            var task = await _context.TodoItems.FindAsync(taskId);
+            if (task != null)
+            {
+                task.IsCompleted = false;
+                task.CompletedAt = null;
+                task.UpdatedAt = DateTime.Now;
+
+                // If the task was completed on a past day, move it to today
+                // This ensures uncompleted tasks from history roll forward
+                if (task.DueDate < DateTime.Today)
+                {
+                    var daysSkipped = (DateTime.Today - task.DueDate.Date).Days;
+                    if (daysSkipped > 0)
+                    {
+                        task.DueDate = DateTime.Today;
+                        task.RolloverCount += daysSkipped;
+                    }
+                }
+
+                await _context.SaveChangesAsync();
+            }
+        }
+
+        public async Task PostponeTaskAsync(int taskId, DateTime newDate)
+        {
+            var task = await _context.TodoItems.FindAsync(taskId);
+            if (task != null)
+            {
+                var oldDate = task.DueDate.Date;
+                var newDateOnly = newDate.Date;
+
+                // Calculate days difference
+                var daysDifference = (newDateOnly - oldDate).Days;
+
+                // Only increment rollover count if moving to a future date
+                if (daysDifference > 0)
+                {
+                    task.RolloverCount += daysDifference;
+                }
+
+                task.DueDate = newDateOnly;
+                task.UpdatedAt = DateTime.Now;
+                await _context.SaveChangesAsync();
+            }
+        }
+
+        public async Task<List<string>> GetCategoriesAsync()
+        {
+            return await _context.TodoItems
+                .Where(t => !string.IsNullOrEmpty(t.Category))
+                .Select(t => t.Category!)
+                .Distinct()
+                .OrderBy(c => c)
+                .ToListAsync();
+        }
+
+        public async Task<TodoStatistics> GetStatisticsAsync()
+        {
+            var today = DateTime.Today;
+            var weekAgo = today.AddDays(-7);
+            var monthAgo = today.AddMonths(-1);
+
+            var allTasks = await _context.TodoItems.ToListAsync();
+
+            var completedThisWeek = allTasks.Count(t =>
+                t.IsCompleted &&
+                t.CompletedAt.HasValue &&
+                t.CompletedAt.Value.Date >= weekAgo);
+
+            var completedThisMonth = allTasks.Count(t =>
+                t.IsCompleted &&
+                t.CompletedAt.HasValue &&
+                t.CompletedAt.Value.Date >= monthAgo);
+
+            var mostPostponedTasks = allTasks
+                .Where(t => !t.IsCompleted)
+                .OrderByDescending(t => t.RolloverCount)
+                .Take(5)
+                .ToList();
+
+            var totalTasks = allTasks.Count;
+            var completedTasks = allTasks.Count(t => t.IsCompleted);
+            var completionRate = totalTasks > 0 ? (double)completedTasks / totalTasks * 100 : 0;
+
+            return new TodoStatistics
+            {
+                CompletedThisWeek = completedThisWeek,
+                CompletedThisMonth = completedThisMonth,
+                MostPostponedTasks = mostPostponedTasks,
+                CompletionRate = completionRate
+            };
+        }
+
+        private async Task<int> GetNextSortOrderAsync(DateTime date)
+        {
+            var maxSortOrder = await _context.TodoItems
+                .Where(t => t.DueDate.Date == date.Date)
+                .MaxAsync(t => (int?)t.SortOrder) ?? 0;
+            return maxSortOrder + 1;
+        }
+    }
+}

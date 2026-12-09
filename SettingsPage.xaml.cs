@@ -1,0 +1,488 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media.Imaging;
+using Microsoft.Win32;
+using System.Reflection;
+using Microsoft.EntityFrameworkCore;
+using SimpleAccountingAppNew.Models;
+using SimpleAccountingAppNew.Settings;
+using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views;
+
+namespace SimpleAccountingAppNew
+{
+    public partial class SettingsPage : Page
+    {
+        public SettingsPage()
+        {
+            InitializeComponent();
+            LoadCurrentSettings(); // تحميل الإعدادات الحالية عند تهيئة الصفحة
+        }
+
+        // دالة لتحميل الإعدادات الحالية وعرضها في واجهة المستخدم
+        private void LoadCurrentSettings()
+        {
+            if (SettingsManager.CurrentSettings != null)
+            {
+                CompanyNameTextBox.Text = SettingsManager.CurrentSettings.CompanyName;
+                ClientFilesPathTextBox.Text = SettingsManager.CurrentSettings.ClientFilesSavePath;
+                DatabasePathTextBox.Text = SettingsManager.CurrentSettings.DatabasePath; // مسار قاعدة البيانات للعرض فقط
+                AllowCustomDatabasePathCheckBox.IsChecked = SettingsManager.CurrentSettings.AllowCustomDatabasePath;
+
+                // تحميل مسارات ملفات الإكسل الـ 12
+                ExcelFile1PathTextBox.Text = SettingsManager.CurrentSettings.ExcelFile1Path;
+                ExcelFile2PathTextBox.Text = SettingsManager.CurrentSettings.ExcelFile2Path;
+                ExcelFile3PathTextBox.Text = SettingsManager.CurrentSettings.ExcelFile3Path;
+                ExcelFile4PathTextBox.Text = SettingsManager.CurrentSettings.ExcelFile4Path;
+                ExcelFile5PathTextBox.Text = SettingsManager.CurrentSettings.ExcelFile5Path;
+                ExcelFile6PathTextBox.Text = SettingsManager.CurrentSettings.ExcelFile6Path;
+                ExcelFile7PathTextBox.Text = SettingsManager.CurrentSettings.ExcelFile7Path;
+                ExcelFile8PathTextBox.Text = SettingsManager.CurrentSettings.ExcelFile8Path;
+                ExcelFile9PathTextBox.Text = SettingsManager.CurrentSettings.ExcelFile9Path;
+                ExcelFile10PathTextBox.Text = SettingsManager.CurrentSettings.ExcelFile10Path;
+                ExcelFile11PathTextBox.Text = SettingsManager.CurrentSettings.ExcelFile11Path;
+                ExcelFile12PathTextBox.Text = SettingsManager.CurrentSettings.ExcelFile12Path;
+
+                // تحميل مسارات ملفات الوورد
+                WordFile1PathTextBox.Text = SettingsManager.CurrentSettings.WordFile1Path;
+                WordFile2PathTextBox.Text = SettingsManager.CurrentSettings.WordFile2Path;
+                WordFile3PathTextBox.Text = SettingsManager.CurrentSettings.WordFile3Path;
+
+                // عرض اللوجو إذا كان المسار موجودًا وصحيحًا
+                if (!string.IsNullOrEmpty(SettingsManager.CurrentSettings.LogoPath) && File.Exists(SettingsManager.CurrentSettings.LogoPath))
+                {
+                    try
+                    {
+                        BitmapImage bitmap = new BitmapImage();
+                        using (FileStream stream = File.OpenRead(SettingsManager.CurrentSettings.LogoPath))
+                        {
+                            bitmap.BeginInit();
+                            bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                            bitmap.StreamSource = stream;
+                            bitmap.EndInit();
+                        }
+                        CompanyLogoImage.Source = bitmap;
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show($"حدث خطأ أثناء تحميل صورة الشعار: {ex.Message}", "خطأ في الصورة", MessageBoxButton.OK, MessageBoxImage.Error);
+                        CompanyLogoImage.Source = null; // مسح الصورة في حالة الخطأ
+                    }
+                }
+                else
+                {
+                    CompanyLogoImage.Source = null; // مسح الصورة إذا كان المسار فارغًا أو غير موجودًا
+                }
+            }
+            else // في حالة كانت إعدادات التطبيق غير متوفرة (null)
+            {
+                MessageBox.Show("خطأ: إعدادات التطبيق غير متوفرة.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                CompanyNameTextBox.Text = string.Empty;
+                ClientFilesPathTextBox.Text = string.Empty;
+                DatabasePathTextBox.Text = string.Empty;
+                AllowCustomDatabasePathCheckBox.IsChecked = false;
+
+                ExcelFile1PathTextBox.Text = string.Empty;
+                ExcelFile2PathTextBox.Text = string.Empty;
+                ExcelFile3PathTextBox.Text = string.Empty;
+                ExcelFile4PathTextBox.Text = string.Empty;
+                ExcelFile5PathTextBox.Text = string.Empty;
+                ExcelFile6PathTextBox.Text = string.Empty;
+                ExcelFile7PathTextBox.Text = string.Empty;
+                ExcelFile8PathTextBox.Text = string.Empty;
+                ExcelFile9PathTextBox.Text = string.Empty;
+                ExcelFile10PathTextBox.Text = string.Empty;
+                ExcelFile11PathTextBox.Text = string.Empty;
+                ExcelFile12PathTextBox.Text = string.Empty;
+
+                WordFile1PathTextBox.Text = string.Empty;
+                WordFile2PathTextBox.Text = string.Empty;
+                WordFile3PathTextBox.Text = string.Empty;
+
+                CompanyLogoImage.Source = null;
+            }
+        }
+
+        private void SelectLogoButton_Click(object sender, RoutedEventArgs e)
+        {
+            OpenFileDialog openFileDialog = new OpenFileDialog();
+            openFileDialog.Filter = "Image files (*.png;*.jpeg;*.jpg;*.bmp)|*.png;*.jpeg;*.jpg;*.bmp|All files (*.*)|*.*";
+            if (openFileDialog.ShowDialog() == true)
+            {
+                string appDataLogoFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SimpleAccountingAppNew", "Logos");
+                if (!string.IsNullOrEmpty(appDataLogoFolder))
+                {
+                    Directory.CreateDirectory(appDataLogoFolder);
+                }
+                else
+                {
+                    MessageBox.Show("خطأ: تعذر تحديد مسار مجلد اللوجو.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+
+                string fileName = Path.GetFileName(openFileDialog.FileName);
+                string destinationPath = Path.Combine(appDataLogoFolder, fileName);
+                try
+                {
+                    File.Copy(openFileDialog.FileName, destinationPath, true);
+                    if (SettingsManager.CurrentSettings != null)
+                    {
+                        SettingsManager.CurrentSettings.LogoPath = destinationPath;
+                        LoadCurrentSettings(); // إعادة تحميل الإعدادات لتحديث واجهة المستخدم
+                    }
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"حدث خطأ أثناء نسخ ملف اللوجو: {ex.Message}", "خطأ في نسخ الملف", MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+            }
+        }
+
+        private void SelectClientFilesPathButton_Click(object sender, RoutedEventArgs e)
+        {
+            var folderDialog = new Microsoft.Win32.OpenFolderDialog
+            {
+                InitialDirectory = SettingsManager.CurrentSettings?.ClientFilesSavePath ?? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+            };
+            if (folderDialog.ShowDialog() == true)
+            {
+                ClientFilesPathTextBox.Text = folderDialog.FolderName;
+            }
+        }
+
+        private void SelectExcelFile_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button clickedButton) return;
+
+            string? excelProperty = clickedButton.Tag?.ToString();
+            if (string.IsNullOrEmpty(excelProperty)) return;
+
+            OpenFileDialog openFileDialog = new OpenFileDialog();
+            openFileDialog.Filter = "Excel Files (*.xlsx;*.xls)|*.xlsx;*.xls|All files (*.*)|*.*";
+            openFileDialog.Title = $"اختيار ملف إكسل لـ {clickedButton.Content}";
+
+            if (openFileDialog.ShowDialog() == true)
+            {
+                string selectedFilePath = openFileDialog.FileName;
+                if (SettingsManager.CurrentSettings != null)
+                {
+                    var propertyInfo = typeof(AppSettings).GetProperty(excelProperty);
+                    if (propertyInfo != null && propertyInfo.CanWrite)
+                    {
+                        propertyInfo.SetValue(SettingsManager.CurrentSettings, selectedFilePath);
+                        LoadCurrentSettings();
+                    }
+                    else
+                    {
+                        MessageBox.Show($"خطأ: لا يمكن الوصول إلى خاصية الإعدادات '{excelProperty}'.", "خطأ في الإعدادات", MessageBoxButton.OK, MessageBoxImage.Error);
+                    }
+                }
+            }
+        }
+
+        private void SelectWordFile_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button clickedButton) return;
+
+            string? wordProperty = clickedButton.Tag?.ToString();
+            if (string.IsNullOrEmpty(wordProperty)) return;
+
+            OpenFileDialog openFileDialog = new OpenFileDialog();
+            openFileDialog.Filter = "Word Documents (*.docx;*.doc)|*.docx;*.doc|All files (*.*)|*.*";
+            openFileDialog.Title = $"اختيار ملف وورد لـ {clickedButton.Content}";
+
+            if (openFileDialog.ShowDialog() == true)
+            {
+                string selectedFilePath = openFileDialog.FileName;
+                if (SettingsManager.CurrentSettings != null)
+                {
+                    var propertyInfo = typeof(AppSettings).GetProperty(wordProperty);
+                    if (propertyInfo != null && propertyInfo.CanWrite)
+                    {
+                        propertyInfo.SetValue(SettingsManager.CurrentSettings, selectedFilePath);
+                        LoadCurrentSettings();
+                    }
+                    else
+                    {
+                        MessageBox.Show($"خطأ: لا يمكن الوصول إلى خاصية الإعدادات '{wordProperty}'.", "خطأ في الإعدادات", MessageBoxButton.OK, MessageBoxImage.Error);
+                    }
+                }
+            }
+        }
+
+        private void SaveSettingsButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (SettingsManager.CurrentSettings == null) return;
+
+            SettingsManager.CurrentSettings.CompanyName = CompanyNameTextBox.Text;
+            SettingsManager.CurrentSettings.ClientFilesSavePath = ClientFilesPathTextBox.Text;
+
+            SettingsManager.CurrentSettings.ExcelFile1Path = ExcelFile1PathTextBox.Text;
+            SettingsManager.CurrentSettings.ExcelFile2Path = ExcelFile2PathTextBox.Text;
+            SettingsManager.CurrentSettings.ExcelFile3Path = ExcelFile3PathTextBox.Text;
+            SettingsManager.CurrentSettings.ExcelFile4Path = ExcelFile4PathTextBox.Text;
+            SettingsManager.CurrentSettings.ExcelFile5Path = ExcelFile5PathTextBox.Text;
+            SettingsManager.CurrentSettings.ExcelFile6Path = ExcelFile6PathTextBox.Text;
+            SettingsManager.CurrentSettings.ExcelFile7Path = ExcelFile7PathTextBox.Text;
+            SettingsManager.CurrentSettings.ExcelFile8Path = ExcelFile8PathTextBox.Text;
+            SettingsManager.CurrentSettings.ExcelFile9Path = ExcelFile9PathTextBox.Text;
+            SettingsManager.CurrentSettings.ExcelFile10Path = ExcelFile10PathTextBox.Text;
+            SettingsManager.CurrentSettings.ExcelFile11Path = ExcelFile11PathTextBox.Text;
+            SettingsManager.CurrentSettings.ExcelFile12Path = ExcelFile12PathTextBox.Text;
+
+            SettingsManager.CurrentSettings.WordFile1Path = WordFile1PathTextBox.Text;
+            SettingsManager.CurrentSettings.WordFile2Path = WordFile2PathTextBox.Text;
+            SettingsManager.CurrentSettings.WordFile3Path = WordFile3PathTextBox.Text;
+
+            SettingsManager.CurrentSettings.AllowCustomDatabasePath = AllowCustomDatabasePathCheckBox.IsChecked ?? false;
+
+            SettingsManager.SaveSettings();
+            MessageBox.Show("تم حفظ الإعدادات بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+
+        private void ManageEngineersButton_Click(object sender, RoutedEventArgs e)
+        {
+            // إخفاء المحتوى الأصلي وإظهار Frame
+            SettingsTitleTextBlock.Visibility = Visibility.Collapsed;
+            SettingsScrollViewer.Visibility = Visibility.Collapsed;
+            SettingsActionButtonsPanel.Visibility = Visibility.Collapsed;
+            SettingsFrame.Visibility = Visibility.Visible;
+            SettingsFrame.Navigate(new ManageEngineersPage());
+            BackToSettingsButton.Visibility = Visibility.Visible;
+        }
+
+        private void ManageLicenseCostsButton_Click(object sender, RoutedEventArgs e)
+        {
+            // إخفاء المحتوى الأصلي وإظهار Frame
+            SettingsTitleTextBlock.Visibility = Visibility.Collapsed;
+            SettingsScrollViewer.Visibility = Visibility.Collapsed;
+            SettingsActionButtonsPanel.Visibility = Visibility.Collapsed;
+            SettingsFrame.Visibility = Visibility.Visible;
+            SettingsFrame.Navigate(new ManageLicenseCostsPage());
+            BackToSettingsButton.Visibility = Visibility.Visible;
+        }
+
+        private void ManageClientModelsButton_Click(object sender, RoutedEventArgs e)
+        {
+            // إخفاء المحتوى الأصلي وإظهار Frame
+            SettingsTitleTextBlock.Visibility = Visibility.Collapsed;
+            SettingsScrollViewer.Visibility = Visibility.Collapsed;
+            SettingsActionButtonsPanel.Visibility = Visibility.Collapsed;
+            SettingsFrame.Visibility = Visibility.Visible;
+            SettingsFrame.Navigate(new ManageClientModelsPage());
+            BackToSettingsButton.Visibility = Visibility.Visible;
+        }
+
+        private void BackToSettingsButton_Click(object sender, RoutedEventArgs e)
+        {
+            // إظهار المحتوى الأصلي وإخفاء Frame
+            SettingsTitleTextBlock.Visibility = Visibility.Visible;
+            SettingsScrollViewer.Visibility = Visibility.Visible;
+            SettingsActionButtonsPanel.Visibility = Visibility.Visible;
+            SettingsFrame.Visibility = Visibility.Collapsed;
+            SettingsFrame.Navigate(null);
+            BackToSettingsButton.Visibility = Visibility.Collapsed;
+        }
+
+        private void HomeButton_Click(object sender, RoutedEventArgs e)
+        {
+            // العودة للصفحة الرئيسية
+            var homePage = Application.Current.Windows.OfType<HomePage>().FirstOrDefault();
+            if (homePage != null)
+            {
+                homePage.ShowDashboard();
+            }
+        }
+
+        private void ExitButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (MessageBox.Show(
+                    "هل أنت متأكد أنك تريد الخروج من البرنامج؟",
+                    "تأكيد الخروج",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question) == MessageBoxResult.Yes)
+            {
+                Application.Current.Shutdown();
+            }
+        }
+
+        private void AllowCustomDatabasePathCheckBox_CheckedChanged(object sender, RoutedEventArgs e)
+        {
+            DatabasePathTextBox.IsEnabled = AllowCustomDatabasePathCheckBox.IsChecked ?? false;
+            SelectDatabasePathButton.IsEnabled = AllowCustomDatabasePathCheckBox.IsChecked ?? false;
+        }
+
+        private void SelectDatabasePathButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!(AllowCustomDatabasePathCheckBox.IsChecked ?? false))
+            {
+                MessageBox.Show("يجب تفعيل خيار 'السماح بتغيير مسار قاعدة البيانات' أولاً.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            SaveFileDialog saveFileDialog = new SaveFileDialog();
+            saveFileDialog.Filter = "SQLite Database (*.db)|*.db|All files (*.*)|*.*";
+            saveFileDialog.Title = "اختيار مسار قاعدة البيانات";
+            saveFileDialog.FileName = "simpleaccounting.db";
+
+            if (saveFileDialog.ShowDialog() == true)
+            {
+                string newPath = saveFileDialog.FileName;
+
+                if (SettingsManager.ValidateDatabasePath(newPath))
+                {
+                    if (SettingsManager.ChangeDatabasePath(newPath))
+                    {
+                        DatabasePathTextBox.Text = newPath;
+                        MessageBox.Show("تم تغيير مسار قاعدة البيانات بنجاح. يرجى إعادة تشغيل التطبيق لتطبيق التغييرات بشكل كامل.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                    }
+                }
+                else
+                {
+                    MessageBox.Show("المسار المحدد غير صالح. يرجى اختيار مسار ينتهي بـ .db", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+            }
+        }
+
+        private void SelectUpdateUrlButton_Click(object sender, RoutedEventArgs e)
+        {
+            using (var dialog = new System.Windows.Forms.FolderBrowserDialog())
+            {
+                dialog.Description = "اختر مجلد التحديثات";
+                if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+                {
+                    UpdateUrlTextBox.Text = dialog.SelectedPath;
+                }
+            }
+        }
+
+        private async void CheckForUpdatesButton_Click(object sender, RoutedEventArgs e)
+        {
+            var updateService = new Services.UpdateService();
+            
+            // حفظ الإعدادات أولاً
+            SaveUpdateSettings();
+            
+            // إظهار رسالة جاري التحقق
+            var checkingWindow = new System.Windows.Window
+            {
+                Title = "التحقق من التحديثات",
+                Width = 400,
+                Height = 150,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Owner = Window.GetWindow(this),
+                ResizeMode = System.Windows.ResizeMode.NoResize,
+                Background = System.Windows.Media.Brushes.White
+            };
+            
+            var grid = new System.Windows.Controls.Grid();
+            var textBlock = new System.Windows.Controls.TextBlock
+            {
+                Text = "جاري التحقق من التحديثات...",
+                FontSize = 16,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                VerticalAlignment = System.Windows.VerticalAlignment.Center
+            };
+            grid.Children.Add(textBlock);
+            checkingWindow.Content = grid;
+            
+            checkingWindow.Show();
+            
+            try
+            {
+                var release = await updateService.CheckForUpdatesAsync();
+                
+                checkingWindow.Close();
+                
+                if (release != null)
+                {
+                    var result = MessageBox.Show(
+                        $"يوجد إصدار جديد متاح: {release.TagName}\n\nهل تريد تحديث البرنامج الآن؟",
+                        "تحديث متاح",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Information);
+                    
+                    if (result == MessageBoxResult.Yes)
+                    {
+                        // تنزيل وتثبيت التحديث
+                        var progressWindow = new UpdateProgressWindow
+                        {
+                            Owner = Window.GetWindow(this)
+                        };
+                        progressWindow.SetVersion(release.TagName);
+                        progressWindow.Show();
+                        
+                        bool success = await updateService.DownloadAndInstallUpdateAsync(release, 
+                            (progress, downloaded, total, status) =>
+                            {
+                                progressWindow.UpdateProgress(progress, downloaded, total, status);
+                            });
+                        
+                        progressWindow.Close();
+                        
+                        if (success)
+                        {
+                            System.Windows.Application.Current.Shutdown();
+                        }
+                        else
+                        {
+                            MessageBox.Show(
+                                "فشل تنزيل التحديث. يرجى المحاولة مرة أخرى.",
+                                "خطأ",
+                                MessageBoxButton.OK,
+                                MessageBoxImage.Error);
+                        }
+                    }
+                }
+                else
+                {
+                    MessageBox.Show(
+                        "البرنامج محدث بالفعل إلى أحدث إصدار.",
+                        "لا توجد تحديثات",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                }
+            }
+            catch (Exception ex)
+            {
+                checkingWindow.Close();
+                MessageBox.Show(
+                    $"حدث خطأ أثناء التحقق من التحديثات: {ex.Message}",
+                    "خطأ",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+        }
+
+        private void SaveUpdateSettings()
+        {
+            try
+            {
+                var settings = new UpdateSettings();
+                
+                if (UpdateSourceComboBox.SelectedItem is ComboBoxItem selectedItem)
+                {
+                    settings.UpdateSource = selectedItem.Tag?.ToString() ?? "github";
+                }
+                
+                settings.UpdateUrl = UpdateUrlTextBox.Text;
+                
+                if (UpdateChannelComboBox.SelectedItem is ComboBoxItem channelItem)
+                {
+                    settings.Channel = channelItem.Tag?.ToString() ?? "stable";
+                }
+                
+                UpdateSettings.Save(settings);
+                
+                MessageBox.Show("تم حفظ إعدادات التحديث بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"فشل حفظ إعدادات التحديث: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+    }
+}

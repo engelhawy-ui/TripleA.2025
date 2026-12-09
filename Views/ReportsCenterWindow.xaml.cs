@@ -1,0 +1,87 @@
+// ReportsCenterWindow.xaml.cs
+// [W5 — Phase 3, plan §C.1 + audit §6.3]
+// One entry point («مركز التقارير») listing every report surface in four
+// sections: مالي / خزينة / عملاء وموردين / مواقع ومشاريع.
+// The hub only OPENS the existing windows — it changes no computation and
+// no print pipeline (audit R2/R5/P-3). Opening follows the same pattern as
+// SidebarControl: BeginWindowTransition → Show new window → Close current.
+// TreasuryReportsPage keeps its extra roles (deposit entry + history hub,
+// audit R1) and stays reachable from TreasuryPage exactly as before.
+using System;
+using System.Windows;
+using SimpleAccountingAppNew.Views.SiteManagement;
+
+namespace SimpleAccountingAppNew.Views
+{
+    public partial class ReportsCenterWindow : Window
+    {
+        public ReportsCenterWindow()
+        {
+            InitializeComponent();
+        }
+
+        private void OpenWindow(Window window)
+        {
+            App.BeginWindowTransition();
+            try
+            {
+                // No Owner on purpose: the hub closes itself right after
+                // showing the target (same open/close pattern as
+                // SidebarControl), and a WPF owner closing would close the
+                // owned window with it.
+                window.Show();
+                Close();
+            }
+            finally
+            {
+                App.EndWindowTransition();
+            }
+        }
+
+        // مالي
+        private void AdvancedReports_Click(object sender, RoutedEventArgs e)
+        {
+            OpenWindow(new AdvancedReportsWindow());
+        }
+
+        private void CustomReport_Click(object sender, RoutedEventArgs e)
+        {
+            OpenWindow(new CustomReportWindow());
+        }
+
+        // خزينة
+        private void TreasuryReports_Click(object sender, RoutedEventArgs e)
+        {
+            OpenWindow(new TreasuryReportsPage());
+        }
+
+        private void TreasuryHistory_Click(object sender, RoutedEventArgs e)
+        {
+            OpenWindow(new TreasuryHistoryWindow());
+        }
+
+        // عملاء وموردين
+        private void ClientsSummary_Click(object sender, RoutedEventArgs e)
+        {
+            // ClientsSummaryPage lives in the root namespace.
+            OpenWindow(new SimpleAccountingAppNew.ClientsSummaryPage());
+        }
+
+        private void SupplierStatement_Click(object sender, RoutedEventArgs e)
+        {
+            // Exact existing class name (audit R4: never rename this page/class).
+            OpenWindow(new SimpleAccountingAppNew.SupplierAccountStatementPage());
+        }
+
+        // مواقع ومشاريع
+        private void SiteReports_Click(object sender, RoutedEventArgs e)
+        {
+            OpenWindow(new SiteReportsWindow());
+        }
+
+        private void CloseButton_Click(object sender, RoutedEventArgs e)
+        {
+            Close();
+        }
+    }
+}

@@ -1,0 +1,70 @@
+using SimpleAccountingAppNew.Models.SiteManagement;
+using System.Windows;
+
+namespace SimpleAccountingAppNew.Views.SiteManagement
+{
+    public partial class AddTemplateStageWindow : Window
+    {
+        private SiteWorkflowTemplateStage _stage;
+
+        public AddTemplateStageWindow()
+        {
+            InitializeComponent();
+            _stage = new SiteWorkflowTemplateStage();
+        }
+
+        public AddTemplateStageWindow(SiteWorkflowTemplateStage existingStage)
+        {
+            InitializeComponent();
+            _stage = existingStage;
+
+            // Load existing data
+            StageNameTextBox.Text = _stage.StageName;
+            DescriptionTextBox.Text = _stage.Description;
+            DurationTextBox.Text = _stage.PlannedDurationDays?.ToString() ?? "";
+            WeightTextBox.Text = _stage.DefaultWeight.ToString();
+        }
+
+        public SiteWorkflowTemplateStage GetStage()
+        {
+            return _stage;
+        }
+
+        private void CancelButton_Click(object sender, RoutedEventArgs e)
+        {
+            DialogResult = false;
+            Close();
+        }
+
+        private void SaveButton_Click(object sender, RoutedEventArgs e)
+        {
+            // التحقق من الحقول المطلوبة
+            if (string.IsNullOrWhiteSpace(StageNameTextBox.Text))
+            {
+                MessageBox.Show("يرجى إدخال اسم المرحلة", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            if (!int.TryParse(DurationTextBox.Text, out int duration) || duration <= 0)
+            {
+                MessageBox.Show("يرجى إدخال مدة صحيحة (عدد أيام)", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            if (!decimal.TryParse(WeightTextBox.Text, out decimal weight) || weight <= 0)
+            {
+                MessageBox.Show("يرجى إدخال وزن صحيح", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            // Update stage
+            _stage.StageName = StageNameTextBox.Text;
+            _stage.Description = DescriptionTextBox.Text;
+            _stage.PlannedDurationDays = duration;
+            _stage.DefaultWeight = weight;
+
+            DialogResult = true;
+            Close();
+        }
+    }
+}

@@ -1,0 +1,80 @@
+﻿<UserControl x:Class="SimpleAccountingAppNew.Views.SidebarControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FlowDirection="RightToLeft">
+
+    <UserControl.Resources>
+        <Style x:Key="SidebarButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="HorizontalContentAlignment" Value="Right"/>
+            <Setter Property="Padding" Value="15,9"/>
+            <Setter Property="Margin" Value="0,2"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="5" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="#2A3B4C"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Border x:Name="SidebarBorder" Background="#1E293B" Width="220" HorizontalAlignment="Right">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="50"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <Button x:Name="ToggleSidebarButton" Content="≡ القائمة الرئيسية" 
+                    Style="{StaticResource SidebarButtonStyle}" 
+                    HorizontalContentAlignment="Center"
+                    Click="ToggleSidebarButton_Click" Background="#0F172A" FontWeight="Bold"/>
+
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="5">
+                    <Button Content="🏠 الرئيسية" Style="{StaticResource SidebarButtonStyle}" Click="Home_Click"/>
+
+                    <Separator Background="#334155" Margin="5,5"/>
+                    <TextBlock Text="إدارة العملاء والعقود" Foreground="#94A3B8" FontSize="11" Margin="15,5,15,2" FontWeight="Bold"/>
+                    <Button Content="👥 حسابات العملاء" Style="{StaticResource SidebarButtonStyle}" Click="Clients_Click"/>
+                    <Button Content="📊 ملخص أرصدة العملاء" Style="{StaticResource SidebarButtonStyle}" Click="ClientBalances_Click"/>
+                    <Button Content="📜 العقود المهنية" Style="{StaticResource SidebarButtonStyle}" Click="Contracts_Click"/>
+                    <Button Content="🔄 متابعة المعاملات" Style="{StaticResource SidebarButtonStyle}" Click="Workflow_Click"/>
+
+                    <Separator Background="#334155" Margin="5,5"/>
+                    <TextBlock Text="الموردين والمشتريات" Foreground="#94A3B8" FontSize="11" Margin="15,5,15,2" FontWeight="Bold"/>
+                    <Button Content="🏢 إدارة الموردين" Style="{StaticResource SidebarButtonStyle}" Click="Suppliers_Click"/>
+                    <Button Content="🧾 فواتير المشتريات" Style="{StaticResource SidebarButtonStyle}" Click="PurchaseInvoices_Click"/>
+                    <Button Content="💳 مدفوعات الموردين" Style="{StaticResource SidebarButtonStyle}" Click="SupplierPayments_Click"/>
+                    <Button Content="📋 كشف حساب المورد" Style="{StaticResource SidebarButtonStyle}" Click="SupplierStatement_Click"/>
+
+                    <Separator Background="#334155" Margin="5,5"/>
+                    <TextBlock Text="المالية والإدارة" Foreground="#94A3B8" FontSize="11" Margin="15,5,15,2" FontWeight="Bold"/>
+                    <Button Content="💰 الخزينة" Style="{StaticResource SidebarButtonStyle}" Click="Treasury_Click"/>
+                    <Button Content="🏠 مصروفات المكتب" Style="{StaticResource SidebarButtonStyle}" Click="OfficeExpenses_Click"/>
+                    <Button Content="👔 إدارة الموظفين" Style="{StaticResource SidebarButtonStyle}" Click="Employees_Click"/>
+
+                    <Separator Background="#334155" Margin="5,5"/>
+                    <TextBlock Text="النظام والإعدادات" Foreground="#94A3B8" FontSize="11" Margin="15,5,15,2" FontWeight="Bold"/>
+                    <Button Content="📈 مركز التقارير" Style="{StaticResource SidebarButtonStyle}" Click="Reports_Click"/>
+                    <Button Content="💾 النسخ الاحتياطي" Style="{StaticResource SidebarButtonStyle}" Click="Backup_Click"/>
+                    <Button Content="👤 إدارة المستخدمين" Style="{StaticResource SidebarButtonStyle}" Click="Users_Click"/>
+
+                    <Separator Background="#334155" Margin="5,5"/>
+                    <Button Content="🚪 تسجيل الخروج" Style="{StaticResource SidebarButtonStyle}" Click="Logout_Click" Foreground="#F87171"/>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Border>
+</UserControl>

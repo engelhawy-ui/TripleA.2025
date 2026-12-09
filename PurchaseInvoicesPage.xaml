@@ -1,0 +1,271 @@
+﻿<Window x:Class="SimpleAccountingAppNew.PurchaseInvoicesPage"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:SimpleAccountingAppNew"
+        xmlns:converters="clr-namespace:SimpleAccountingAppNew.Converters"
+        xmlns:views="clr-namespace:SimpleAccountingAppNew.Views"
+        mc:Ignorable="d"
+        Title="إدارة فواتير المشتريات" Height="950" Width="1600"
+        FlowDirection="RightToLeft"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource PrimaryBackgroundColor}">
+
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Styles/CommonStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <converters:NullableDecimalConverter x:Key="NullableDecimalConverter"/>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <!-- Grid رئيسية تقسم الشاشة إلى محتوى الفواتير + القائمة الجانبية -->
+    <Grid Margin="20">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <!-- محتوى الشاشة الأصلي -->
+            <ColumnDefinition Width="Auto"/>
+            <!-- القائمة الجانبية -->
+        </Grid.ColumnDefinitions>
+
+        <!-- المحتوى الداخلي لصفحة فواتير المشتريات -->
+        <Grid Grid.Column="0" Margin="0,0,10,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="2*"/>
+                <ColumnDefinition Width="3*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Header with Title and Unified Buttons -->
+            <Grid Grid.Row="0" Grid.ColumnSpan="2" Margin="0,0,0,20">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <Button Content="الرئيسية" Style="{StaticResource UnifiedHomeButtonStyle}" Click="HomeButton_Click"/>
+                    <Button Content="الخروج من البرنامج" Style="{StaticResource UnifiedExitButtonStyle}" Click="ExitButton_Click"/>
+                </StackPanel>
+                <TextBlock Grid.Column="1" Text="إدارة فواتير المشتريات"
+                           Style="{StaticResource PageTitleStyle}"
+                           HorizontalAlignment="Center"/>
+            </Grid>
+
+            <Border Grid.Column="0" Grid.Row="1" Style="{StaticResource BorderStyle}" Margin="0,0,10,0">
+                <StackPanel>
+                    <TextBlock Text="قائمة فواتير المشتريات" FontWeight="Bold" FontSize="16" Margin="0,0,0,10" Foreground="{StaticResource DarkTextColor}"/>
+
+                    <!-- أزرار التحكم أعلى الجدول -->
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,15">
+                        <Button x:Name="AddNewInvoiceButton" Content="إضافة فاتورة جديدة" Click="AddNewInvoice_Click" Margin="0,0,10,0" Style="{StaticResource PrimaryButtonStyle}" Height="35" Width="120"/>
+                        <Button x:Name="EditInvoiceButton" Content="تعديل" Click="EditInvoice_Click" Margin="0,0,10,0" Style="{StaticResource SecondaryButtonStyle}" Height="35" Width="90" IsEnabled="{Binding IsEditEnabled}"/>
+                        <Button x:Name="DeleteInvoiceButton" Content="حذف" Click="DeleteInvoice_Click" Style="{StaticResource DangerButtonStyle}" Height="35" Width="90" IsEnabled="{Binding IsDeleteEnabled}"/>
+                    </StackPanel>
+
+                    <DataGrid x:Name="PurchaseInvoicesDataGrid"
+                              AutoGenerateColumns="False"
+                              IsReadOnly="True"
+                              SelectionMode="Single"
+                              CanUserAddRows="False"
+                              CanUserDeleteRows="False"
+                              ItemsSource="{Binding PurchaseInvoices}"
+                              SelectedItem="{Binding SelectedPurchaseInvoice}"
+                              Style="{StaticResource DataGridStyle}"
+                              ColumnHeaderStyle="{StaticResource DataGridColumnHeaderStyle}"
+                              RowStyle="{StaticResource DataGridRowStyle}"
+                              CellStyle="{StaticResource DataGridCellStyle}"
+                              SelectionChanged="PurchaseInvoicesDataGrid_SelectionChanged"
+                              MaxHeight="400"
+                              ScrollViewer.VerticalScrollBarVisibility="Auto">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="رقم الفاتورة" Binding="{Binding InvoiceNumber}" Width="*"/>
+                            <DataGridTextColumn Header="التاريخ" Binding="{Binding InvoiceDate, StringFormat='dd/MM/yyyy'}" Width="*"/>
+                            <DataGridTextColumn Header="المورد" Binding="{Binding SupplierOrContractor.Name}" Width="*"/>
+                            <DataGridTextColumn Header="العميل" Binding="{Binding Client.OwnerName}" Width="*"/>
+                            <DataGridTextColumn Header="الإجمالي" Binding="{Binding TotalAmount, StringFormat='N2'}" Width="*"/>
+                            <DataGridCheckBoxColumn Header="مدفوعة" Binding="{Binding IsPaid}" Width="Auto"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Column="1" Grid.Row="1" Style="{StaticResource BorderStyle}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="10">
+                        <TextBlock Text="تفاصيل الفاتورة" FontWeight="Bold" FontSize="16" Margin="0,0,0,10" Foreground="{StaticResource DarkTextColor}"/>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="رقم الفاتورة:" Margin="0,8,10,8" VerticalAlignment="Center"/>
+                            <TextBox x:Name="InvoiceNumberTextBox" Grid.Row="0" Grid.Column="1" Height="32" Margin="0,5,0,5" 
+                                     Text="{Binding SelectedPurchaseInvoice.InvoiceNumber, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" 
+                                     Style="{StaticResource TextBoxStyle}" IsEnabled="{Binding IsEditable}"/>
+
+                            <TextBlock Grid.Row="0" Grid.Column="2" Text="التاريخ:" Margin="0,8,10,8" VerticalAlignment="Center"/>
+                            <DatePicker x:Name="InvoiceDatePicker" Grid.Row="0" Grid.Column="3" Height="32" Margin="0,5,0,5" 
+                                        SelectedDate="{Binding SelectedPurchaseInvoice.InvoiceDate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" 
+                                        Style="{StaticResource DatePickerStyle}" IsEnabled="{Binding IsEditable}"/>
+
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="المورد:" Margin="0,8,10,8" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="SupplierComboBox" Grid.Row="1" Grid.Column="1" Height="32" Margin="0,5,0,5"
+                                      ItemsSource="{Binding SuppliersList}"
+                                      DisplayMemberPath="Name"
+                                      SelectedValuePath="ID"
+                                      SelectedValue="{Binding SelectedPurchaseInvoice.SupplierOrContractorId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                      Style="{StaticResource ComboBoxStyle}" IsEnabled="{Binding IsEditable}"/>
+
+                            <TextBlock Grid.Row="1" Grid.Column="2" Text="العميل/المشروع:" Margin="0,8,10,8" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="ClientComboBox" Grid.Row="1" Grid.Column="3" Height="32" Margin="0,5,0,5"
+                                      ItemsSource="{Binding ClientsList}"
+                                      DisplayMemberPath="OwnerName"
+                                      SelectedValuePath="ID"
+                                      SelectedValue="{Binding SelectedPurchaseInvoice.ClientId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                      Style="{StaticResource ComboBoxStyle}" IsEnabled="{Binding IsEditable}"/>
+
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="ملاحظات الفاتورة:" Margin="0,8,10,8" VerticalAlignment="Center"/>
+                            <TextBox x:Name="InvoiceNotesTextBox" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Height="60" Margin="0,5,0,5" 
+                                     Text="{Binding SelectedPurchaseInvoice.Notes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" 
+                                     AcceptsReturn="True" TextWrapping="Wrap" 
+                                     Style="{StaticResource TextBoxStyle}" IsEnabled="{Binding IsEditable}"/>
+
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="مرفق الفاتورة:" Margin="0,8,10,8" VerticalAlignment="Center"/>
+                            <StackPanel Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,5,0,5" VerticalAlignment="Center">
+                                <Button x:Name="AttachFileButton" Content="رفع ملف" Click="AttachFile_Click" Margin="0,0,10,0" 
+                                        Style="{StaticResource SecondaryButtonStyle}" Height="30" Width="90" IsEnabled="{Binding IsEditable}"/>
+                                <TextBlock Text="{Binding SelectedPurchaseInvoice.AttachmentFilename}" VerticalAlignment="Center" 
+                                           TextWrapping="Wrap" MaxWidth="150" Foreground="{StaticResource DarkTextColor}"/>
+                                <Button x:Name="ViewImageButton" Content="عرض" Click="ViewImage_Click" Margin="10,0,0,0" 
+                                        Style="{StaticResource SecondaryButtonStyle}" Height="30" Width="70"/>
+                            </StackPanel>
+
+                            <Image x:Name="InvoiceImage" Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="4" Margin="0,10,0,0" 
+                                   MaxWidth="400" MaxHeight="300"/>
+
+                            <TextBlock Grid.Row="5" Grid.Column="0" Text="مدفوعة بالكامل؟" Margin="0,8,10,8" VerticalAlignment="Center"/>
+                            <CheckBox x:Name="IsPaidCheckBox" Grid.Row="5" Grid.Column="1" 
+                                      IsChecked="{Binding SelectedPurchaseInvoice.IsPaid, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" 
+                                      VerticalAlignment="Center" Margin="5" IsEnabled="{Binding IsEditable}"/>
+
+                            <TextBlock Grid.Row="6" Grid.Column="0" Text="إجمالي الفاتورة:" Margin="0,8,10,8" VerticalAlignment="Center" FontWeight="Bold"/>
+                            <TextBlock x:Name="TotalAmountTextBlock" Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="3" 
+                                       FontWeight="Bold" FontSize="16" Margin="5,0,0,0"
+                                       Text="{Binding SelectedPurchaseInvoice.TotalAmount, Mode=OneWay, StringFormat='N2'}"/>
+                        </Grid>
+
+                        <TextBlock Text="بنود الفاتورة" FontWeight="Bold" FontSize="16" Margin="0,20,0,10" Foreground="{StaticResource DarkTextColor}"/>
+
+                        <DataGrid x:Name="InvoiceItemsDataGrid"
+                                  AutoGenerateColumns="False"
+                                  CanUserAddRows="{Binding IsEditable}"
+                                  CanUserDeleteRows="{Binding IsEditable}"
+                                  ItemsSource="{Binding SelectedPurchaseInvoice.Items}"
+                                  Style="{StaticResource DataGridStyle}"
+                                  ColumnHeaderStyle="{StaticResource DataGridColumnHeaderStyle}"
+                                  RowStyle="{StaticResource DataGridRowStyle}"
+                                  CellStyle="{StaticResource DataGridCellStyle}">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="البند العام" Width="*">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBox Text="{Binding GeneralItem, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                     TextAlignment="Right" Margin="2"
+                                                     GotFocus="GeneralItem_GotFocus"
+                                                     BorderThickness="0"
+                                                     Background="Transparent"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="الوصف" Binding="{Binding ItemDescription, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="2*"/>
+                                <DataGridTextColumn Header="الوحدة" Binding="{Binding Unit, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
+
+                                <DataGridTemplateColumn Header="الكمية" Width="*">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBox Text="{Binding Quantity, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                     TextAlignment="Right" Margin="2"
+                                                     PreviewTextInput="NumericWithFormulaPreview"
+                                                     TextChanged="QuantityPrice_TextChanged"
+                                                     KeyDown="QuantityPrice_KeyDown"
+                                                     GotFocus="QuantityPrice_GotFocus"
+                                                     LostFocus="QuantityPrice_LostFocus"
+                                                     BorderThickness="0"
+                                                     Background="Transparent"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+
+                                <DataGridTemplateColumn Header="سعر الوحدة" Width="*">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBox Text="{Binding UnitPrice, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                     TextAlignment="Right" Margin="2"
+                                                     PreviewTextInput="NumericWithFormulaPreview"
+                                                     TextChanged="QuantityPrice_TextChanged"
+                                                     KeyDown="QuantityPrice_KeyDown"
+                                                     GotFocus="QuantityPrice_GotFocus"
+                                                     LostFocus="QuantityPrice_LostFocus"
+                                                     BorderThickness="0"
+                                                     Background="Transparent"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+
+                                <DataGridTextColumn Header="الإجمالي" Binding="{Binding LineTotal, Mode=OneWay, StringFormat='N3'}" IsReadOnly="True" Width="*"/>
+
+                                <DataGridTemplateColumn Width="Auto">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Button Content="حذف" Click="DeleteInvoiceItem_Click" 
+                                                    Style="{StaticResource DangerButtonStyle}" Height="25" Width="45" 
+                                                    IsEnabled="{Binding DataContext.IsEditable, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,10,0,0">
+                            <Button x:Name="AddItemButton" Content="إضافة بند" Click="AddItemButton_Click" Margin="0,0,10,0" 
+                                    Style="{StaticResource SecondaryButtonStyle}" Height="30" Width="100" IsEnabled="{Binding IsEditable}"/>
+                            <Button x:Name="ImportFromExcelButton" Content="استيراد من Excel" Click="ImportFromExcelButton_Click" Margin="0,0,10,0" 
+                                    Style="{StaticResource PrimaryButtonStyle}" Height="30" Width="110" IsEnabled="{Binding IsEditable}"/>
+                            <Button x:Name="CalculateTotalButton" Content="حساب الإجمالي" Click="CalculateTotalButton_Click" 
+                                    Style="{StaticResource PrimaryButtonStyle}" Height="30" Width="110" IsEnabled="{Binding IsEditable}"/>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
+                            <Button x:Name="SaveInvoiceButton" Content="حفظ الفاتورة" Click="SaveInvoice_Click" Margin="0,0,15,0" 
+                                    Style="{StaticResource SuccessButtonStyle}" Height="40" Width="110" IsEnabled="{Binding IsSavable}"/>
+                            <Button x:Name="CancelEditButton" Content="إلغاء" Click="CancelEdit_Click" 
+                                    Style="{StaticResource DangerButtonStyle}" Height="40" Width="110" IsEnabled="{Binding IsCancellable}"/>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+
+        <!-- القائمة الجانبية الموحدة في العمود الأيمن -->
+        <views:SidebarControl Grid.Column="1" VerticalAlignment="Stretch"/>
+    </Grid>
+</Window>

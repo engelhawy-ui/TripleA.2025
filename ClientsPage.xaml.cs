@@ -1,0 +1,943 @@
+﻿using Microsoft.EntityFrameworkCore;
+using System;
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Input;
+using System.Diagnostics; // لإطلاق العمليات (مثل فتح المجلد)
+using System.Windows.Forms; // لـ FolderBrowserDialog
+using System.Windows.Controls; // Added SelectionChangedEventArgs using
+using System.ComponentModel; // لـ INotifyPropertyChanged
+using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Models;
+using ClosedXML.Excel;
+using MessageBox = System.Windows.MessageBox; // تحديد MessageBox الخاص بـ WPF
+using WpfApplication = System.Windows.Application; // تحديد Application الخاص بـ WPF
+
+namespace SimpleAccountingAppNew
+{
+    public partial class ClientsPage : Window, ICompanyInfoContainer, INotifyPropertyChanged
+    {
+        private readonly ObservableCollection<Client> _allClients = new();
+        private Client? _currentClientField; // حقل خاص لتخزين القيمة
+        public Client? CurrentClient // خاصية عامة لربط البيانات
+        {
+            get => _currentClientField;
+            set
+            {
+                if (_currentClientField != value)
+                {
+                    _currentClientField = value;
+                    OnPropertyChanged(nameof(CurrentClient));
+                    // تحديث واجهة المستخدم عند تغيير العميل المحدد
+                    if (value != null)
+                    {
+                        DisplayClientData(value);
+                    }
+                    else
+                    {
+                        ClearClientData();
+                    }
+                    SetInputFieldsReadOnly(true);
+                    _isEditMode = false;
+                    _isAddingNewClient = false;
+                    UpdateActionButtonsState();
+                }
+            }
+        }
+
+        private bool _isEditMode = false;
+        private bool _isAddingNewClient = false;
+
+        private ObservableCollection<Engineer> _engineers = new(); // قائمة المهندسين
+        public ObservableCollection<Engineer> Engineers
+        {
+            get => _engineers;
+            set
+            {
+                _engineers = value;
+                OnPropertyChanged(nameof(Engineers));
+            }
+        }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        protected void OnPropertyChanged(string propertyName)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        }
+
+        private static string BaseClientFilesPath => SettingsManager.CurrentSettings?.ClientFilesSavePath ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "SimpleAccountingAppClientFiles");
+
+        [GeneratedRegex("[^0-9]+")]
+        private static partial Regex NumericRegex();
+
+        [GeneratedRegex("[^0-9.]+|(?<=\\.\\d*)\\.")]
+        private static partial Regex DecimalRegex();
+
+        public ClientsPage()
+        {
+            InitializeComponent();
+            DataContext = this; // تعيين DataContext لربط البيانات
+
+            // تحديث أكواد العملاء القديمة إلى الصيغة الجديدة
+            UpdateOldClientCodes();
+
+            // إصلاح الأكواد المكررة
+            FixDuplicateClientCodes();
+
+            LoadAllClients();
+            LoadEngineers(); // تحميل المهندسين عند تهيئة الصفحة
+            UpdateActionButtonsState();
+            SetInputFieldsReadOnly(true);
+        }
+
+        private static void UpdateOldClientCodes()
+        {
+            try
+            {
+                using (var context = new AppDbContext())
+                {
+                    // البحث عن العملاء الذين لديهم أكواد قديمة (CLI-...)
+                    var oldCodeClients = context.Clients
+                        .Where(c => c.ClientCode.StartsWith("CLI-"))
+                        .ToList();
+
+                    if (oldCodeClients.Any())
+                    {
+                        // الحصول على آخر رقم من الأكواد الجديدة
+                        var lastNewCode = context.Clients
+                            .Where(c => c.ClientCode.StartsWith("C-"))
+                            .OrderByDescending(c => c.ClientCode)
+                            .FirstOrDefault();
+
+                        int nextNumber = 1;
+                        if (lastNewCode != null)
+                        {
+                            var lastNumberStr = lastNewCode.ClientCode.Substring(2);
+                            if (int.TryParse(lastNumberStr, out int lastNumber))
+                            {
+                                nextNumber = lastNumber + 1;
+                            }
+                        }
+
+                        // تحديث الأكواد القديمة
+                        foreach (var client in oldCodeClients)
+                        {
+                            client.ClientCode = $"C-{nextNumber:D2}";
+                            nextNumber++;
+                        }
+
+                        context.SaveChanges();
+                    }
+                }
+            }
+            catch
+            {
+                // تجاهل الأخطاء - لا نريد منع تشغيل البرنامج
+            }
+        }
+
+        private static void FixDuplicateClientCodes()
+        {
+            try
+            {
+                using (var context = new AppDbContext())
+                {
+                    // البحث عن الأكواد المكررة
+                    var duplicateCodes = context.Clients
+                        .GroupBy(c => c.ClientCode)
+                        .Where(g => g.Count() > 1)
+                        .Select(g => g.Key)
+                        .ToList();
+
+                    if (duplicateCodes.Any())
+                    {
+                        // لكل كود مكرر، اترك أول عميل بالكود الأصلي وحدّث الباقي
+                        foreach (var duplicateCode in duplicateCodes)
+                        {
+                            var clientsWithDuplicateCode = context.Clients
+                                .Where(c => c.ClientCode == duplicateCode)
+                                .OrderBy(c => c.ID)
+                                .ToList();
+
+                            // اترك أول عميل، حدّث الباقي
+                            for (int i = 1; i < clientsWithDuplicateCode.Count; i++)
+                            {
+                                var client = clientsWithDuplicateCode[i];
+                                client.ClientCode = GenerateNewClientCode(context);
+                            }
+                        }
+
+                        context.SaveChanges();
+                    }
+                }
+            }
+            catch
+            {
+                // تجاهل الأخطاء - لا نريد منع تشغيل البرنامج
+            }
+        }
+
+        private void LoadAllClients()
+        {
+            using (var dbContext = new AppDbContext())
+            {
+                _allClients.Clear();
+                // تضمين بيانات المهندس عند تحميل العملاء
+                foreach (var client in dbContext.Clients.Include(c => c.Engineer).OrderBy(c => c.OwnerName).ToList())
+                {
+                    _allClients.Add(client);
+                }
+            }
+            ClientsListBox.ItemsSource = _allClients;
+        }
+
+        private void LoadEngineers()
+        {
+            using (var dbContext = new AppDbContext())
+            {
+                Engineers.Clear();
+                foreach (var engineer in dbContext.Engineers.OrderBy(e => e.Name).ToList())
+                {
+                    Engineers.Add(engineer);
+                }
+            }
+        }
+
+        private void PieceNumberSearch_SearchChanged(object sender, EventArgs e)
+        {
+            try
+            {
+                using (var dbContext = new AppDbContext())
+                {
+                    var clientsQuery = dbContext.Clients.Include(c => c.Engineer).AsQueryable();
+                    
+                    // البحث الشامل: اسم العميل، رقم العميل، رقم القطعة
+                    var searchTextBox = sender as System.Windows.Controls.TextBox;
+                    if (searchTextBox != null && !string.IsNullOrWhiteSpace(searchTextBox.Text))
+                    {
+                        var searchLower = searchTextBox.Text.Trim().ToLower();
+                        var filteredClients = clientsQuery
+                            .Where(c => 
+                                (c.OwnerName != null && c.OwnerName.ToLower().Contains(searchLower)) ||
+                                (c.ClientCode != null && c.ClientCode.ToLower().Contains(searchLower)) ||
+                                (c.PieceNumber != null && c.PieceNumber.ToLower().Contains(searchLower)) ||
+                                c.ID.ToString().Contains(searchLower))
+                            .ToList();
+                        
+                        ClientsListBox.ItemsSource = filteredClients;
+                        
+                        // عرض عدد النتائج
+                        var resultCount = filteredClients.Count;
+                        var totalCount = _allClients.Count;
+                        
+                        System.Diagnostics.Debug.WriteLine($"تم العثور على {resultCount} من {totalCount} عميل");
+                    }
+                    else
+                    {
+                        // إذا كان النص فارغ، عرض جميع العملاء
+                        ClientsListBox.ItemsSource = _allClients;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"حدث خطأ أثناء البحث: {ex.Message}", "خطأ في البحث", 
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            } 
+        }
+
+        private void AdvancedSearch_SearchChanged(object sender, EventArgs e)
+        {
+            // تم دمج وظيفة البحث المتقدم مع البحث الشامل
+            // هذا التابع موجود للتوافق مع القديم لكن لا يتم استخدامه
+        }
+
+        private void ClientsListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            // تعيين CurrentClient عند تغيير التحديد في ListBox
+            CurrentClient = ClientsListBox.SelectedItem as Client;
+        }
+
+        private void AddClientButton_Click(object sender, RoutedEventArgs e)
+        {
+            // مراجعة وإصلاح الأكواد المكررة قبل إضافة عميل جديد
+            FixDuplicateClientCodes();
+
+            CurrentClient = new Client(); // إنشاء عميل جديد وتعيينه لـ CurrentClient
+            ClearClientData();
+            SetInputFieldsReadOnly(false);
+            _isAddingNewClient = true;
+            _isEditMode = false;
+            UpdateActionButtonsState();
+            ClientCodeTextBox.Text = GenerateNewClientCode();
+
+            // تعيين القيم الافتراضية للمدينة والمحافظة للقطعة
+            PieceCityTextBox.Text = "العاشر من رمضان";
+            PieceGovernorateTextBox.Text = "الشرقية";
+        }
+
+        private static string GenerateNewClientCode()
+        {
+            try
+            {
+                using (var context = new AppDbContext())
+                {
+                    return GenerateNewClientCode(context);
+                }
+            }
+            catch
+            {
+                // في حالة حدوث خطأ، استخدم القيمة الافتراضية
+                return "C-01";
+            }
+        }
+
+        private static string GenerateNewClientCode(AppDbContext context)
+        {
+            try
+            {
+                // البحث عن جميع الأكواد الموجودة (ليس فقط التي تبدأ بـ C-)
+                var allClientCodes = context.Clients
+                    .Select(c => c.ClientCode)
+                    .ToList();
+
+                // استخراج جميع الأرقام من الأكواد (مع دعم صيغ مختلفة: C-100, 100-C, إلخ)
+                var allNumbers = new List<int>();
+                foreach (var code in allClientCodes)
+                {
+                    // محاولة استخراج الرقم من صيغ مختلفة
+                    var numberStr = code;
+                    
+                    // إزالة "C-" من البداية
+                    if (code.StartsWith("C-"))
+                    {
+                        numberStr = code.Substring(2);
+                    }
+                    // إزالة "-C" من النهاية
+                    else if (code.EndsWith("-C"))
+                    {
+                        numberStr = code.Substring(0, code.Length - 2);
+                    }
+                    // إزالة "C" من البداية
+                    else if (code.StartsWith("C"))
+                    {
+                        numberStr = code.Substring(1);
+                    }
+                    // إزالة "C" من النهاية
+                    else if (code.EndsWith("C"))
+                    {
+                        numberStr = code.Substring(0, code.Length - 1);
+                    }
+
+                    // محاولة تحويل الرقم
+                    if (int.TryParse(numberStr, out int number))
+                    {
+                        allNumbers.Add(number);
+                    }
+                }
+
+                // إذا لم يوجد أي أكواد، ابدأ من 01
+                if (allNumbers.Count == 0)
+                {
+                    return "C-01";
+                }
+
+                // الحصول على أكبر رقم موجود
+                int maxNumber = allNumbers.Max();
+
+                // التحقق من أن الكود الجديد غير مكرر
+                string newCode;
+                int attempts = 0;
+                do
+                {
+                    maxNumber++;
+                    newCode = $"C-{maxNumber:D2}";
+                    attempts++;
+                    
+                    // حماية من حلقة لا نهائية
+                    if (attempts > 1000)
+                    {
+                        return $"C-{DateTime.Now.Ticks}";
+                    }
+                }
+                while (allClientCodes.Contains(newCode));
+
+                return newCode;
+            }
+            catch
+            {
+                // في حالة حدوث خطأ، استخدم القيمة الافتراضية
+                return "C-01";
+            }
+        }
+
+        private void EditClientButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (CurrentClient != null)
+            {
+                SetInputFieldsReadOnly(false);
+                _isEditMode = true;
+                _isAddingNewClient = false;
+                UpdateActionButtonsState();
+            }
+            else
+            {
+                MessageBox.Show("الرجاء تحديد عميل لتعديل بياناته.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void DeleteClientButton_Click(object sender, RoutedEventArgs e)
+        {
+            // التحقق من الصلاحيات - فقط Admin و Accountant يمكنهم الحذف
+            if (CurrentUser.LoggedInUser?.Role == UserRole.Viewer)
+            {
+                MessageBox.Show("ليس لديك صلاحية لحذف العملاء. اتصل بالمسؤول.", "صلاحية غير كافية", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            if (CurrentClient != null)
+            {
+                if (MessageBox.Show($"هل أنت متأكد أنك تريد حذف العميل {CurrentClient.OwnerName}؟ سيتم حذف جميع معاملاته أيضًا.", "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                {
+                    using (var dbContext = new AppDbContext())
+                    {
+                        using var transaction = dbContext.Database.BeginTransaction();
+                        try
+                        {
+                            dbContext.Clients.Remove(CurrentClient);
+                            dbContext.SaveChanges();
+                            transaction.Commit();
+                        }
+                        catch
+                        {
+                            transaction.Rollback();
+                            throw;
+                        }
+                    }
+                    LoadAllClients();
+                    ClearClientData();
+                    MessageBox.Show("تم حذف العميل بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                    CurrentClient = null; // إعادة تعيين CurrentClient
+                    _isEditMode = false;
+                    _isAddingNewClient = false;
+                    UpdateActionButtonsState();
+                }
+            }
+            else
+            {
+                MessageBox.Show("الرجاء تحديد عميل لحذفه.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void SaveClientButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (CurrentClient == null)
+            {
+                MessageBox.Show("لا يوجد عميل لحفظ بياناته.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+
+            // Update client data from UI
+            CurrentClient.ClientCode = ClientCodeTextBox.Text;
+            CurrentClient.OwnerName = OwnerNameTextBox.Text;
+            CurrentClient.AgentName = AgentNameTextBox.Text;
+            CurrentClient.PhoneNumber = PhoneNumberTextBox.Text;
+            CurrentClient.IDCardNumber = IDCardNumberTextBox.Text;
+            CurrentClient.Address = AddressTextBox.Text;
+            CurrentClient.CityAndGovernorate = CityAndGovernorateTextBox.Text;
+            CurrentClient.Profession = ProfessionTextBox.Text;
+
+            // حفظ EngineerId من الكومبوبوكس
+            CurrentClient.EngineerId = EngineerComboBox.SelectedValue != null ? (int?)EngineerComboBox.SelectedValue : null;
+
+            CurrentClient.PieceNumber = PieceNumberTextBox.Text;
+            CurrentClient.NeighborhoodNumber = NeighborhoodNumberTextBox.Text;
+            CurrentClient.DistrictNumber = DistrictNumberTextBox.Text;
+            CurrentClient.Model = ModelTextBox.Text;
+
+            // حفظ المدينة والمحافظة للقطعة
+            CurrentClient.PieceCity = PieceCityTextBox.Text;
+            CurrentClient.PieceGovernorate = PieceGovernorateTextBox.Text;
+
+            CurrentClient.BasementCount = int.TryParse(BasementCountTextBox.Text, out int bc) ? bc : (int?)null;
+            CurrentClient.GroundFloor = int.TryParse(GroundFloorTextBox.Text, out int gf) ? gf : 1;
+            CurrentClient.RepeatedFloors = int.TryParse(RepeatedFloorsTextBox.Text, out int rf) ? rf : (int?)null;
+            CurrentClient.RoofRooms = int.TryParse(RoofRoomsTextBox.Text, out int rr) ? rr : (int?)null;
+            CurrentClient.HasWaterTank = HasWaterTankCheckBox.IsChecked ?? false;
+            CurrentClient.HasMezzanineFloor = HasMezzanineFloorCheckBox.IsChecked ?? false;
+            CurrentClient.LandArea = decimal.TryParse(LandAreaTextBox.Text, out decimal la) ? la : (decimal?)null;
+            CurrentClient.LandLength = decimal.TryParse(LandLengthTextBox.Text, out decimal ll) ? ll : (decimal?)null;
+
+            // حفظ بيانات موقع هيئة المجتمعات العمرانية
+            CurrentClient.UrbanUsername = UrbanUsernameTextBox.Text;
+            CurrentClient.UrbanPassword = UrbanPasswordTextBox.Text;
+            CurrentClient.UrbanMotherName = UrbanMotherNameTextBox.Text;
+            CurrentClient.UrbanEmail = UrbanEmailTextBox.Text;
+            CurrentClient.UrbanLandCode = UrbanLandCodeTextBox.Text;
+
+            // Validate client data using Data Annotations
+            var validationErrors = ValidationHelper.ValidateEntity(CurrentClient);
+            if (validationErrors.Any())
+            {
+                MessageBox.Show($"خطأ في البيانات:\n{string.Join("\n", validationErrors)}", "خطأ في التحقق", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            using (var dbContext = new AppDbContext())
+            {
+                if (_isAddingNewClient)
+                {
+                    dbContext.Clients.Add(CurrentClient);
+                    MessageBox.Show("تمت إضافة العميل بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                else
+                {
+                    // إرفاق الكائن الحالي وتحديثه
+                    var existingClient = dbContext.Clients.FirstOrDefault(c => c.ID == CurrentClient.ID);
+                    if (existingClient != null)
+                    {
+                        dbContext.Entry(existingClient).CurrentValues.SetValues(CurrentClient);
+                        dbContext.Entry(existingClient).Reference(c => c.Engineer).Load(); // تحميل العلاقة
+                        existingClient.EngineerId = CurrentClient.EngineerId; // تحديث EngineerId صراحة
+                        MessageBox.Show("تم تحديث بيانات العميل بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                    }
+                }
+                dbContext.SaveChanges();
+            }
+
+            LoadAllClients();
+            SetInputFieldsReadOnly(true);
+            _isEditMode = false;
+            _isAddingNewClient = false;
+            UpdateActionButtonsState();
+        }
+
+        private void CalculateLandWidth_LostFocus(object sender, RoutedEventArgs e)
+        {
+            decimal? area = decimal.TryParse(LandAreaTextBox.Text, out decimal a) ? a : (decimal?)null;
+            decimal? length = decimal.TryParse(LandLengthTextBox.Text, out decimal l) ? l : (decimal?)null;
+
+            decimal? calculatedWidth = Client.CalculateLandWidth(area, length);
+            LandWidthTextBox.Text = calculatedWidth?.ToString("N2") ?? string.Empty;
+        }
+
+        private void DisplayClientData(Client client)
+        {
+            if (client == null)
+            {
+                ClearClientData();
+                MessageBox.Show("لا يوجد بيانات عميل للعرض.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            ClientCodeTextBox.Text = client.ClientCode;
+            OwnerNameTextBox.Text = client.OwnerName;
+            AgentNameTextBox.Text = client.AgentName;
+            PhoneNumberTextBox.Text = client.PhoneNumber;
+            IDCardNumberTextBox.Text = client.IDCardNumber;
+            AddressTextBox.Text = client.Address;
+            CityAndGovernorateTextBox.Text = client.CityAndGovernorate;
+            ProfessionTextBox.Text = client.Profession;
+
+            // عرض المهندس المحدد
+            EngineerComboBox.SelectedValue = client.EngineerId;
+
+            PieceNumberTextBox.Text = client.PieceNumber;
+            NeighborhoodNumberTextBox.Text = client.NeighborhoodNumber;
+            DistrictNumberTextBox.Text = client.DistrictNumber;
+            ModelTextBox.Text = client.Model;
+
+            // عرض المدينة والمحافظة للقطعة
+            PieceCityTextBox.Text = client.PieceCity;
+            PieceGovernorateTextBox.Text = client.PieceGovernorate;
+
+            BasementCountTextBox.Text = client.BasementCount?.ToString();
+            GroundFloorTextBox.Text = client.GroundFloor.ToString();
+            RepeatedFloorsTextBox.Text = client.RepeatedFloors?.ToString();
+            RoofRoomsTextBox.Text = client.RoofRooms?.ToString();
+            HasWaterTankCheckBox.IsChecked = client.HasWaterTank;
+            HasMezzanineFloorCheckBox.IsChecked = client.HasMezzanineFloor;
+            LandAreaTextBox.Text = client.LandArea?.ToString("N2");
+            LandLengthTextBox.Text = client.LandLength?.ToString("N2");
+            LandWidthTextBox.Text = client.LandWidth?.ToString("N2");
+
+            // عرض بيانات موقع هيئة المجتمعات العمرانية
+            UrbanUsernameTextBox.Text = client.UrbanUsername;
+            UrbanPasswordTextBox.Text = client.UrbanPassword;
+            UrbanMotherNameTextBox.Text = client.UrbanMotherName;
+            UrbanEmailTextBox.Text = client.UrbanEmail;
+            UrbanLandCodeTextBox.Text = client.UrbanLandCode;
+
+            CalculateLandWidth_LostFocus(null, null);
+        }
+
+        private void ClearClientData()
+        {
+            ClientCodeTextBox.Clear();
+            OwnerNameTextBox.Clear();
+            AgentNameTextBox.Clear();
+            PhoneNumberTextBox.Clear();
+            IDCardNumberTextBox.Clear();
+            AddressTextBox.Clear();
+            CityAndGovernorateTextBox.Clear();
+            ProfessionTextBox.Clear();
+
+            EngineerComboBox.SelectedItem = null; // مسح اختيار المهندس
+
+            PieceNumberTextBox.Clear();
+            NeighborhoodNumberTextBox.Clear();
+            DistrictNumberTextBox.Clear();
+            ModelTextBox.Clear();
+
+            // مسح المدينة والمحافظة للقطعة
+            PieceCityTextBox.Clear();
+            PieceGovernorateTextBox.Clear();
+
+            BasementCountTextBox.Clear();
+            RepeatedFloorsTextBox.Clear();
+            RoofRoomsTextBox.Clear();
+            HasWaterTankCheckBox.IsChecked = false;
+            HasMezzanineFloorCheckBox.IsChecked = false;
+            LandAreaTextBox.Clear();
+            LandLengthTextBox.Clear();
+            LandWidthTextBox.Clear();
+
+            // مسح بيانات موقع هيئة المجتمعات العمرانية
+            UrbanUsernameTextBox.Clear();
+            UrbanPasswordTextBox.Clear();
+            UrbanMotherNameTextBox.Clear();
+            UrbanEmailTextBox.Clear();
+            UrbanLandCodeTextBox.Clear();
+        }
+
+        private void SetInputFieldsReadOnly(bool isReadOnly)
+        {
+            OwnerNameTextBox.IsReadOnly = isReadOnly;
+            AgentNameTextBox.IsReadOnly = isReadOnly;
+            PhoneNumberTextBox.IsReadOnly = isReadOnly;
+            IDCardNumberTextBox.IsReadOnly = isReadOnly;
+            AddressTextBox.IsReadOnly = isReadOnly;
+            CityAndGovernorateTextBox.IsReadOnly = isReadOnly;
+            ProfessionTextBox.IsReadOnly = isReadOnly;
+
+            EngineerComboBox.IsEnabled = !isReadOnly; // تمكين/تعطيل الكومبوبوكس
+
+            PieceNumberTextBox.IsReadOnly = isReadOnly;
+            NeighborhoodNumberTextBox.IsReadOnly = isReadOnly;
+            DistrictNumberTextBox.IsReadOnly = isReadOnly;
+            ModelTextBox.IsReadOnly = isReadOnly;
+
+            // تمكين/تعطيل المدينة والمحافظة للقطعة
+            PieceCityTextBox.IsReadOnly = isReadOnly;
+            PieceGovernorateTextBox.IsReadOnly = isReadOnly;
+
+            BasementCountTextBox.IsReadOnly = isReadOnly;
+            GroundFloorTextBox.IsReadOnly = isReadOnly;
+            RepeatedFloorsTextBox.IsReadOnly = isReadOnly;
+            RoofRoomsTextBox.IsReadOnly = isReadOnly;
+            HasWaterTankCheckBox.IsEnabled = !isReadOnly;
+            HasMezzanineFloorCheckBox.IsEnabled = !isReadOnly;
+            LandAreaTextBox.IsReadOnly = isReadOnly;
+            LandLengthTextBox.IsReadOnly = isReadOnly;
+
+            // تمكين/تعطيل حقول بيانات موقع هيئة المجتمعات العمرانية
+            UrbanUsernameTextBox.IsReadOnly = isReadOnly;
+            UrbanPasswordTextBox.IsReadOnly = isReadOnly;
+            UrbanMotherNameTextBox.IsReadOnly = isReadOnly;
+            UrbanEmailTextBox.IsReadOnly = isReadOnly;
+            UrbanLandCodeTextBox.IsReadOnly = isReadOnly;
+        }
+
+        private void UpdateActionButtonsState()
+        {
+            bool hasSelection = CurrentClient != null;
+            bool isAddingOrEditing = _isAddingNewClient || _isEditMode;
+
+            AddClientButton.IsEnabled = !isAddingOrEditing;
+            EditClientButton.IsEnabled = hasSelection && !isAddingOrEditing;
+            DeleteClientButton.IsEnabled = hasSelection && !isAddingOrEditing;
+
+            // زر فتح ملف العميل يعتمد فقط على وجود عميل محدد وغير في وضع الإضافة/التعديل
+            OpenClientFileButton.IsEnabled = hasSelection && !isAddingOrEditing;
+            // الزر الجديد لطباعة ملفات يعتمد أيضًا على وجود عميل محدد
+            PrintFilesButton.IsEnabled = hasSelection && !isAddingOrEditing;
+
+            SaveClientButton.IsEnabled = isAddingOrEditing;
+            CancelButton.IsEnabled = isAddingOrEditing;
+
+            ClientsListBox.IsEnabled = !isAddingOrEditing;
+        }
+
+        private void CancelButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_isAddingNewClient)
+            {
+                ClearClientData();
+                CurrentClient = null; // إعادة تعيين CurrentClient
+            }
+            else if (_isEditMode && CurrentClient != null)
+            {
+                // إعادة عرض بيانات العميل الأصلية دون إعادة تحميل من قاعدة البيانات
+                DisplayClientData(CurrentClient);
+            }
+            SetInputFieldsReadOnly(true);
+            _isEditMode = false;
+            _isAddingNewClient = false;
+            UpdateActionButtonsState();
+        }
+
+        private void ValidateNumericInput(object sender, TextCompositionEventArgs e)
+        {
+            e.Handled = NumericRegex().IsMatch(e.Text);
+        }
+
+        private void ValidateDecimalInput(object sender, TextCompositionEventArgs e)
+        {
+            e.Handled = DecimalRegex().IsMatch(e.Text);
+        }
+
+        private void OpenClientFileButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (CurrentClient == null)
+            {
+                MessageBox.Show("الرجاء تحديد عميل لفتح ملفه.", "لا يوجد عميل", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            string folderName = SanitizeFolderName(CurrentClient.OwnerName);
+            string clientFolderPath = Path.Combine(BaseClientFilesPath, folderName);
+
+            try
+            {
+                if (!Directory.Exists(clientFolderPath))
+                {
+                    Directory.CreateDirectory(clientFolderPath);
+                }
+                Process.Start(new ProcessStartInfo(clientFolderPath) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"حدث خطأ أثناء فتح ملف العميل: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void PrintFilesButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (CurrentClient == null)
+            {
+                MessageBox.Show("الرجاء تحديد عميل لطباعة ملفاته.", "لا يوجد عميل", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            this.Hide();
+            ExcelFilesPage excelPage = new ExcelFilesPage(CurrentClient.ID);
+            excelPage.Show();
+            this.Close();
+        }
+
+        private static string SanitizeFolderName(string folderName)
+        {
+            string invalidChars = Regex.Escape(new string(Path.GetInvalidFileNameChars()) + new string(Path.GetInvalidPathChars()));
+            string invalidRegStr = string.Format(@"[{0}]", invalidChars);
+            return Regex.Replace(folderName, invalidRegStr, "_");
+        }
+
+        public void RefreshCompanyInfo()
+        {
+            // هذه الدالة تسمح بتحديث معلومات الشركة في هذه الصفحة
+            // سيتم استدعاؤها عند تغيير الإعدادات
+            // يمكن إضافة منطق تحديث هنا إذا لزم
+        }
+
+        private void HomeButton_Click(object sender, RoutedEventArgs e)
+        {
+            this.Hide();
+            HomePage homePage = new();
+            homePage.Show();
+            Close();
+        }
+
+        private void ExitButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من التطبيق؟", "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            {
+                App.ShutdownApplication();
+            }
+        }
+
+        private void ImportFromExcelButton_Click(object sender, RoutedEventArgs e)
+        {
+            var openFileDialog = new Microsoft.Win32.OpenFileDialog();
+            openFileDialog.Filter = "Excel Files (*.xlsx;*.xls)|*.xlsx;*.xls|All files (*.*)|*.*";
+            openFileDialog.Title = "اختيار ملف Excel لاستيراد بيانات العملاء";
+
+            if (openFileDialog.ShowDialog() == true)
+            {
+                try
+                {
+                    ImportClientsFromExcel(openFileDialog.FileName);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"حدث خطأ أثناء استيراد البيانات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+            }
+        }
+
+        private void ImportClientsFromExcel(string filePath)
+        {
+            try
+            {
+                using var workbook = new XLWorkbook(filePath);
+                var worksheet = workbook.Worksheet(1);
+
+                // قراءة البيانات من Excel
+                var clientsToImport = new List<Client>();
+                var firstRow = worksheet.FirstRowUsed();
+
+                if (firstRow == null)
+                {
+                    MessageBox.Show("الملف فارغ أو لا يحتوي على بيانات", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
+                // قراءة من الصف الثاني (بعد العناوين)
+                var rows = worksheet.RowsUsed().Skip(1);
+
+                // إنشاء DbContext للبحث عن المهندس الافتراضي
+                using var dbContext = new AppDbContext();
+                var defaultEngineer = dbContext.Engineers.FirstOrDefault(e => e.Name == "أحمد عبدالعال عبدالله");
+
+                foreach (var row in rows)
+                {
+                    var client = new Client
+                    {
+                        // توليد كود عميل جديد تلقائياً (بدلاً من أخذه من Excel)
+                        ClientCode = GenerateNewClientCode(dbContext),
+                        OwnerName = row.Cell(2).GetString(),
+                        PieceNumber = row.Cell(3).GetString(),
+                        NeighborhoodNumber = row.Cell(4).GetString(),
+                        DistrictNumber = row.Cell(5).GetString(),
+                        Model = row.Cell(6).GetString(),
+                        AgentName = row.Cell(7).GetString(),
+                        PhoneNumber = row.Cell(8).GetString(),
+                        IDCardNumber = row.Cell(9).GetString(),
+                        Address = row.Cell(10).GetString(),
+                        CityAndGovernorate = row.Cell(11).GetString(),
+                        Profession = row.Cell(12).GetString()
+                    };
+
+                    // التحقق من البيانات المطلوبة
+                    if (string.IsNullOrWhiteSpace(client.OwnerName))
+                    {
+                        continue; // تخطي الصفوف غير المكتملة
+                    }
+
+                    // التحقق من طول اسم المالك
+                    if (client.OwnerName.Length < 3 || client.OwnerName.Length > 100)
+                    {
+                        continue; // اسم المالك يجب أن يكون بين 3 و 100 حرف
+                    }
+
+                    // التحقق من صيغة رقم الهاتف (إذا كان موجوداً)
+                    if (!string.IsNullOrWhiteSpace(client.PhoneNumber) && client.PhoneNumber.Length > 20)
+                    {
+                        continue; // رقم الهاتف يجب أن لا يتجاوز 20 حرف
+                    }
+
+                    // التحقق من صيغة رقم البطاقة (إذا كان موجوداً)
+                    if (!string.IsNullOrWhiteSpace(client.IDCardNumber) && client.IDCardNumber.Length > 20)
+                    {
+                        continue; // رقم البطاقة يجب أن لا يتجاوز 20 حرف
+                    }
+
+                    // Model يمكن أن يكون أي قيمة - لا يوجد قيد
+
+                    // توحيد النموذج (حذف المسافات)
+                    if (!string.IsNullOrWhiteSpace(client.Model))
+                    {
+                        client.Model = client.Model.Replace(" ", "");
+                    }
+
+                    // تعيين المهندس المسؤول الافتراضي
+                    if (defaultEngineer != null)
+                    {
+                        client.EngineerId = defaultEngineer.Id;
+                    }
+
+                    // تعيين المدينة والمحافظة الافتراضية للقطعة
+                    if (string.IsNullOrWhiteSpace(client.PieceCity))
+                    {
+                        client.PieceCity = "العاشر من رمضان";
+                    }
+                    if (string.IsNullOrWhiteSpace(client.PieceGovernorate))
+                    {
+                        client.PieceGovernorate = "الشرقية";
+                    }
+
+                    // تعيين مساحة الأرض وطول الأرض حسب النموذج
+                    if (!string.IsNullOrWhiteSpace(client.Model))
+                    {
+                        string normalizedModel = client.Model.Replace(" ", "").ToLower();
+                        if (normalizedModel == "ج" || normalizedModel == "ج1" || normalizedModel == "ب" || normalizedModel == "ب1")
+                        {
+                            client.LandArea = 276;
+                            client.LandLength = 23;
+                        }
+                        else if (normalizedModel == "أ" || normalizedModel == "أ1")
+                        {
+                            client.LandArea = 209;
+                            client.LandLength = 19;
+                        }
+                    }
+
+                    clientsToImport.Add(client);
+                }
+
+                if (clientsToImport.Count == 0)
+                {
+                    MessageBox.Show("لم يتم العثور على بيانات صالحة للاستيراد", "تحذير", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
+                // حفظ في قاعدة البيانات
+                int importedCount = 0;
+                int skippedCount = 0;
+
+                foreach (var client in clientsToImport)
+                {
+                    // التحقق من عدم وجود العميل مسبقاً
+                    var existingClient = dbContext.Clients.FirstOrDefault(c => c.ClientCode == client.ClientCode);
+                    if (existingClient != null)
+                    {
+                        skippedCount++;
+                        continue;
+                    }
+
+                    dbContext.Clients.Add(client);
+                    importedCount++;
+                }
+
+                dbContext.SaveChanges();
+
+                // تحديث القائمة
+                LoadAllClients();
+
+                MessageBox.Show(
+                    $"تم استيراد {importedCount} عميل بنجاح!\n" +
+                    $"تم تخطي {skippedCount} عميل (موجود مسبقاً)",
+                    "نجاح الاستيراد",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"حدث خطأ أثناء قراءة ملف Excel: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+    }
+}

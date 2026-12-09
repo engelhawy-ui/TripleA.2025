@@ -1,0 +1,123 @@
+﻿<Window x:Class="SimpleAccountingAppNew.UserManagementPage"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:local="clr-namespace:SimpleAccountingAppNew"
+        xmlns:models="clr-namespace:SimpleAccountingAppNew.Models"
+        xmlns:views="clr-namespace:SimpleAccountingAppNew.Views"
+        mc:Ignorable="d"
+        Title="إدارة المستخدمين" Height="950" Width="1600"
+        FlowDirection="RightToLeft"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource PrimaryBackgroundColor}">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Styles/CommonStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- Main Content -->
+        <Grid Grid.Column="0" Margin="20">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+        <!-- Header with Navigation Buttons -->
+        <Grid Grid.Row="0" Margin="0,0,0,20">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Navigation Buttons on Left -->
+            <StackPanel Grid.Column="0" Orientation="Horizontal">
+                <Button Content="الرئيسية"
+                        Style="{StaticResource UnifiedHomeButtonStyle}"
+                        Click="HomeButton_Click"/>
+                <Button Content="الخروج من البرنامج"
+                        Style="{StaticResource UnifiedExitButtonStyle}"
+                        Click="ExitButton_Click"/>
+            </StackPanel>
+
+            <!-- Title in Center -->
+            <TextBlock Grid.Column="1" Text="إدارة المستخدمين" Style="{StaticResource PageTitleStyle}" HorizontalAlignment="Center"/>
+        </Grid>
+
+        <!-- جدول عرض المستخدمين -->
+        <DataGrid Grid.Row="1" x:Name="UsersDataGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                  SelectionMode="Single" CanUserAddRows="False" CanUserDeleteRows="False"
+                  ItemsSource="{Binding Users}" SelectedItem="{Binding SelectedUser}"
+                  Style="{StaticResource DataGridStyle}"
+                  SelectionChanged="UsersDataGrid_SelectionChanged">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="اسم المستخدم" Binding="{Binding Username}" Width="*"/>
+                <DataGridTextColumn Header="الصلاحية" Binding="{Binding Role}" Width="*"/>
+                <DataGridTemplateColumn Header="إجراءات" Width="Auto">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="تعديل" Margin="5,0" Click="EditUser_Click" Style="{StaticResource SuccessButtonStyle}" Padding="8,4"/>
+                                <Button Content="حذف" Click="DeleteUser_Click" Style="{StaticResource DangerButtonStyle}" Padding="8,4"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <!-- قسم إضافة / تعديل مستخدم -->
+        <Border Grid.Row="2" Style="{StaticResource BorderStyle}" Margin="0,20,0,0">
+            <StackPanel>
+                <TextBlock Text="إضافة / تعديل مستخدم" Style="{StaticResource SubHeadingStyle}" Margin="0,0,0,15"/>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <Label Grid.Row="0" Grid.Column="0" Content="اسم المستخدم:" VerticalAlignment="Center" Margin="0,5,10,5" Style="{StaticResource LabelStyle}"/>
+                    <TextBox Grid.Row="0" Grid.Column="1" x:Name="UsernameTextBox" Margin="5" Height="32" Text="{Binding SelectedUser.Username, Mode=TwoWay}" Style="{StaticResource TextBoxStyle}"/>
+
+                    <Label Grid.Row="1" Grid.Column="0" Content="كلمة المرور:" VerticalAlignment="Center" Margin="0,5,10,5" Style="{StaticResource LabelStyle}"/>
+                    <PasswordBox Grid.Row="1" Grid.Column="1" x:Name="PasswordBox" Margin="5" Height="32" Style="{StaticResource PasswordBoxStyle}"/>
+
+                    <Label Grid.Row="2" Grid.Column="0" Content="تأكيد كلمة المرور:" VerticalAlignment="Center" Margin="0,5,10,5" Style="{StaticResource LabelStyle}"/>
+                    <PasswordBox Grid.Row="2" Grid.Column="1" x:Name="ConfirmPasswordBox" Margin="5" Height="32" Style="{StaticResource PasswordBoxStyle}"/>
+
+                    <Label Grid.Row="3" Grid.Column="0" Content="الصلاحية:" VerticalAlignment="Center" Margin="0,5,10,5" Style="{StaticResource LabelStyle}"/>
+                    <ComboBox Grid.Row="3" Grid.Column="1" x:Name="RoleComboBox" Margin="5" Height="32"
+                              ItemsSource="{Binding Source={local:EnumValues {x:Type models:UserRole}}}"
+                              SelectedItem="{Binding SelectedUser.Role, Mode=TwoWay}"
+                              Style="{StaticResource ComboBoxStyle}"/>
+                </Grid>
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
+                    <Button x:Name="SaveButton" Content="حفظ" Click="SaveUser_Click" Margin="0,0,15,0" Style="{StaticResource PrimaryButtonStyle}" Height="40" Width="120"/>
+                    <Button x:Name="NewButton" Content="جديد" Click="NewUser_Click" Margin="0,0,15,0" Style="{StaticResource SecondaryButtonStyle}" Height="40" Width="120"/>
+                    <Button x:Name="CancelButton" Content="إلغاء" Click="CancelEdit_Click" Margin="0,0,15,0" Style="{StaticResource DangerButtonStyle}" Height="40" Width="120"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+        </Grid>
+
+        <!-- Sidebar -->
+        <views:SidebarControl Grid.Column="1"/>
+    </Grid>
+</Window>

@@ -1,0 +1,162 @@
+﻿<Page x:Class="SimpleAccountingAppNew.ManageLicenseCostsPage"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:SimpleAccountingAppNew"
+        xmlns:views="clr-namespace:SimpleAccountingAppNew.Views"
+        mc:Ignorable="d"
+        Title="إدارة تكاليف التراخيص"
+        FlowDirection="RightToLeft"
+        Background="{StaticResource PrimaryBackgroundColor}">
+    <Page.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Styles/CommonStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+        <!-- تعريف أنماط DataGrid محليًا لضمان الوصول إليها داخل هذه النافذة -->
+        <Style TargetType="{x:Type DataGridColumnHeader}" x:Key="DataGridColumnHeaderStyle">
+            <Setter Property="Background" Value="{StaticResource AccentColor}"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Padding" Value="10,5"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BorderColor}"/>
+            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+        </Style>
+
+        <Style TargetType="{x:Type DataGridRow}" x:Key="DataGridRowStyle">
+            <Setter Property="Background" Value="{StaticResource SecondaryBackgroundColor}"/>
+            <Setter Property="Foreground" Value="{StaticResource DarkTextColor}"/>
+            <Setter Property="Height" Value="30"/>
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="{StaticResource AccentColor}"/>
+                    <Setter Property="Foreground" Value="White"/>
+                </Trigger>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{StaticResource ButtonHoverColor}"/>
+                    <Setter Property="Foreground" Value="White"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style TargetType="{x:Type DataGridCell}" x:Key="DataGridCellStyle">
+            <Setter Property="Padding" Value="5"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BorderColor}"/>
+            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+        </Style>
+    </Page.Resources>
+
+    <!-- Grid رئيسية تقسم الشاشة إلى محتوى إدارة تكاليف التراخيص والقائمة الجانبية -->
+    <Grid Margin="20">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <!-- محتوى الصفحة الأساسي -->
+            <ColumnDefinition Width="Auto"/>
+            <!-- القائمة الجانبية -->
+        </Grid.ColumnDefinitions>
+
+        <!-- المحتوى الداخلي -->
+        <Grid Grid.Column="0" Margin="0,0,15,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <!-- عنوان الصفحة -->
+                <RowDefinition Height="*"/>
+                <!-- جدول التكاليف -->
+                <RowDefinition Height="Auto"/>
+                <!-- قسم إضافة / تعديل -->
+                <RowDefinition Height="Auto"/>
+                <!-- أزرار التنقل -->
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" Margin="0,0,0,15">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="HomeButton" Content="الرئيسية"
+                            Style="{StaticResource UnifiedHomeButtonStyle}"
+                            Click="HomeButton_Click"/>
+                    <Button x:Name="ExitButton" Content="الخروج من البرنامج"
+                            Style="{StaticResource UnifiedExitButtonStyle}"
+                            Click="ExitButton_Click"/>
+                </StackPanel>
+                <TextBlock Grid.Column="1" Text="إدارة تكاليف التراخيص"
+                           Style="{StaticResource PageTitleStyle}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Grid>
+
+            <!-- جدول عرض بنود التكاليف -->
+            <Border Grid.Row="1" Style="{StaticResource BorderStyle}" Margin="0,0,0,15">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,0,0,10">
+                        <Button x:Name="AddCostItemButton" Content="إضافة بند جديد" Click="AddCostItem_Click" Margin="0,0,10,0" Style="{StaticResource PrimaryButtonStyle}" Height="36" Width="140"/>
+                        <Button x:Name="EditCostItemButton" Content="تعديل البند المحدد" Click="EditCostItem_Click" Margin="0,0,10,0" Style="{StaticResource SecondaryButtonStyle}" Height="36" Width="140"/>
+                        <Button x:Name="DeleteCostItemButton" Content="حذف البند المحدد" Click="DeleteCostItem_Click" Style="{StaticResource DangerButtonStyle}" Height="36" Width="140"/>
+                    </StackPanel>
+
+                    <DataGrid x:Name="LicenseCostsDataGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                              SelectionMode="Single" CanUserAddRows="False" CanUserDeleteRows="False"
+                              ItemsSource="{Binding LicenseCostItems}" SelectedItem="{Binding SelectedLicenseCostItem}"
+                              Style="{StaticResource DataGridStyle}" Height="320">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="البيان" Binding="{Binding ItemName}" Width="2*"
+                                                HeaderStyle="{StaticResource DataGridColumnHeaderStyle}"
+                                                CellStyle="{StaticResource DataGridCellStyle}"/>
+                            <DataGridTextColumn Header="سعر الوحدة" Binding="{Binding UnitPrice, StringFormat=N2}" Width="1*"
+                                                HeaderStyle="{StaticResource DataGridColumnHeaderStyle}"
+                                                CellStyle="{StaticResource DataGridCellStyle}"/>
+                            <DataGridTextColumn Header="آخر تحديث" Binding="{Binding LastUpdated, StringFormat='dd/MM/yyyy HH:mm'}" Width="1.5*"
+                                                HeaderStyle="{StaticResource DataGridColumnHeaderStyle}"
+                                                CellStyle="{StaticResource DataGridCellStyle}"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </StackPanel>
+            </Border>
+
+            <!-- قسم إضافة / تعديل بند تكلفة -->
+            <Border Grid.Row="2" Style="{StaticResource BorderStyle}" Margin="0,0,0,15">
+                <StackPanel>
+                    <TextBlock Text="تفاصيل البند" Style="{StaticResource SubHeadingStyle}" Margin="0,0,0,12"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <Label Content="البيان:" Grid.Row="0" Grid.Column="0" Margin="0,5,10,5" Style="{StaticResource LabelStyle}" VerticalAlignment="Center"/>
+                        <TextBox Grid.Row="0" Grid.Column="1" x:Name="ItemNameTextBox" Margin="5" Height="32" Text="{Binding SelectedLicenseCostItem.ItemName, Mode=TwoWay}" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
+
+                        <Label Content="سعر الوحدة:" Grid.Row="1" Grid.Column="0" Margin="0,5,10,5" Style="{StaticResource LabelStyle}" VerticalAlignment="Center"/>
+                        <TextBox Grid.Row="1" Grid.Column="1" x:Name="UnitPriceTextBox" Margin="5" Height="32" Text="{Binding SelectedLicenseCostItem.UnitPrice, Mode=TwoWay, StringFormat=N2}" PreviewTextInput="UnitPriceTextBox_PreviewTextInput" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
+                    </Grid>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,15,0,0">
+                        <Button x:Name="SaveCostItemButton" Content="حفظ" Click="SaveCostItem_Click" Margin="0,0,12,0" Style="{StaticResource PrimaryButtonStyle}" Height="38" Width="110"/>
+                        <Button x:Name="CancelEditButton" Content="إلغاء" Click="CancelEdit_Click" Style="{StaticResource DangerButtonStyle}" Height="38" Width="110"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- أزرار التنقل -->
+            <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,5,0,0">
+                <Button x:Name="BackToSettingsButton" Content="رجوع للإعدادات"
+                        Width="140"
+                        Height="42"
+                        Margin="6,0"
+                        Click="BackToSettingsButton_Click"
+                        Style="{StaticResource SecondaryButtonStyle}"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- القائمة الجانبية الموحدة في العمود الأيمن -->
+        <views:SidebarControl Grid.Column="1" VerticalAlignment="Stretch"/>
+    </Grid>
+</Page>

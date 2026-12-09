@@ -1,0 +1,347 @@
+using System;
+using System.IO;
+using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
+using SimpleAccountingAppNew.Services;
+
+namespace SimpleAccountingAppNew.Services
+{
+    public class CloudSyncService
+    {
+        private readonly ILogger<CloudSyncService> _logger;
+        private readonly string _localBackupPath;
+        private readonly string _cloudSyncPath;
+
+        public CloudSyncService(ILogger<CloudSyncService>? logger = null)
+        {
+            _logger = logger;
+            _localBackupPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "AccountingAppBackups");
+            _cloudSyncPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "AccountingAppCloudSync");
+            
+            // Create cloud sync directory
+            if (!Directory.Exists(_cloudSyncPath))
+            {
+                Directory.CreateDirectory(_cloudSyncPath);
+            }
+        }
+
+        public async Task<bool> SyncToCloudAsync()
+        {
+            try
+            {
+                _logger?.LogInformation("Starting cloud sync...");
+                
+                // Check if local backup directory exists
+                if (!Directory.Exists(_localBackupPath))
+                {
+                    _logger?.LogWarning($"Local backup directory does not exist: {_localBackupPath}");
+                    return false;
+                }
+                
+                // Copy all backup files to cloud sync folder
+                var backupFiles = Directory.GetFiles(_localBackupPath, "*.abk");
+                
+                if (backupFiles.Length == 0)
+                {
+                    _logger?.LogWarning("No backup files found to sync");
+                    return false;
+                }
+                
+                foreach (var sourceFile in backupFiles)
+                {
+                    try
+                    {
+                        var fileName = Path.GetFileName(sourceFile);
+                        var destinationFile = Path.Combine(_cloudSyncPath, fileName);
+                        
+                        // Check if source file exists and is not empty
+                        if (!File.Exists(sourceFile))
+                        {
+                            _logger?.LogWarning($"Source file does not exist: {sourceFile}");
+                            continue;
+                        }
+                        
+                        var fileInfo = new FileInfo(sourceFile);
+                        if (fileInfo.Length == 0)
+                        {
+                            _logger?.LogWarning($"Source file is empty: {sourceFile}");
+                            continue;
+                        }
+                        
+                        // Copy the file
+                        File.Copy(sourceFile, destinationFile, true);
+                        _logger?.LogInformation($"Synced {fileName} to cloud");
+                    }
+                    catch (Exception fileEx)
+                    {
+                        _logger?.LogError($"Error syncing file {sourceFile}: {fileEx.Message}");
+                        // Continue with other files even if one fails
+                    }
+                }
+                
+                _logger?.LogInformation("Cloud sync completed successfully");
+                return true;
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                _logger?.LogError(ex, "Cloud sync failed - Access denied");
+                return false;
+            }
+            catch (DirectoryNotFoundException ex)
+            {
+                _logger?.LogError(ex, "Cloud sync failed - Directory not found");
+                return false;
+            }
+            catch (IOException ex)
+            {
+                _logger?.LogError(ex, "Cloud sync failed - IO error");
+                return false;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError(ex, "Cloud sync failed");
+                return false;
+            }
+        }
+
+        public async Task<bool> SyncFromCloudAsync()
+        {
+            try
+            {
+                _logger?.LogInformation("Starting sync from cloud...");
+                
+                // Check if cloud sync directory exists
+                if (!Directory.Exists(_cloudSyncPath))
+                {
+                    _logger?.LogWarning($"Cloud sync directory does not exist: {_cloudSyncPath}");
+                    return false;
+                }
+                
+                // Copy all cloud files to local backup folder
+                var cloudFiles = Directory.GetFiles(_cloudSyncPath, "*.abk");
+                
+                if (cloudFiles.Length == 0)
+                {
+                    _logger?.LogWarning("No cloud files found to sync");
+                    return false;
+                }
+                
+                foreach (var sourceFile in cloudFiles)
+                {
+                    try
+                    {
+                        var fileName = Path.GetFileName(sourceFile);
+                        var destinationFile = Path.Combine(_localBackupPath, fileName);
+                        
+                        // Check if source file exists and is not empty
+                        if (!File.Exists(sourceFile))
+                        {
+                            _logger?.LogWarning($"Cloud file does not exist: {sourceFile}");
+                            continue;
+                        }
+                        
+                        var fileInfo = new FileInfo(sourceFile);
+                        if (fileInfo.Length == 0)
+                        {
+                            _logger?.LogWarning($"Cloud file is empty: {sourceFile}");
+                            continue;
+                        }
+                        
+                        // Copy the file
+                        File.Copy(sourceFile, destinationFile, true);
+                        _logger?.LogInformation($"Synced {fileName} from cloud");
+                    }
+                    catch (Exception fileEx)
+                    {
+                        _logger?.LogError($"Error syncing file {sourceFile}: {fileEx.Message}");
+                        // Continue with other files even if one fails
+                    }
+                }
+                
+                _logger?.LogInformation("Sync from cloud completed successfully");
+                return true;
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                _logger?.LogError(ex, "Sync from cloud failed - Access denied");
+                return false;
+            }
+            catch (DirectoryNotFoundException ex)
+            {
+                _logger?.LogError(ex, "Sync from cloud failed - Directory not found");
+                return false;
+            }
+            catch (IOException ex)
+            {
+                _logger?.LogError(ex, "Sync from cloud failed - IO error");
+                return false;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError(ex, "Sync from cloud failed");
+                return false;
+            }
+        }
+
+        public async Task<bool> SetupGoogleDriveSyncAsync()
+        {
+            try
+            {
+                _logger?.LogInformation("Setting up Google Drive sync...");
+                
+                // This would integrate with Google Drive API
+                // For now, we'll use a simple folder that can be synced with Google Drive Desktop
+                var googleDrivePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Google Drive", "AccountingAppBackups");
+                
+                if (!Directory.Exists(googleDrivePath))
+                {
+                    try
+                    {
+                        Directory.CreateDirectory(googleDrivePath);
+                        _logger?.LogInformation($"Created Google Drive sync directory: {googleDrivePath}");
+                    }
+                    catch (Exception dirEx)
+                    {
+                        _logger?.LogError(dirEx, "Failed to create Google Drive sync directory");
+                        return false;
+                    }
+                }
+                
+                // Create a symbolic link or copy files
+                var backupFiles = Directory.GetFiles(_localBackupPath, "*.abk");
+                
+                if (backupFiles.Length == 0)
+                {
+                    _logger?.LogWarning("No backup files found to sync with Google Drive");
+                    return false;
+                }
+                
+                foreach (var sourceFile in backupFiles)
+                {
+                    try
+                    {
+                        var fileName = Path.GetFileName(sourceFile);
+                        var destinationFile = Path.Combine(googleDrivePath, fileName);
+                        
+                        // Check if source file exists and is not empty
+                        if (!File.Exists(sourceFile))
+                        {
+                            _logger?.LogWarning($"Source file does not exist: {sourceFile}");
+                            continue;
+                        }
+                        
+                        var fileInfo = new FileInfo(sourceFile);
+                        if (fileInfo.Length == 0)
+                        {
+                            _logger?.LogWarning($"Source file is empty: {sourceFile}");
+                            continue;
+                        }
+                        
+                        File.Copy(sourceFile, destinationFile, true);
+                        _logger?.LogInformation($"Synced {fileName} to Google Drive");
+                    }
+                    catch (Exception fileEx)
+                    {
+                        _logger?.LogError($"Error syncing file {sourceFile} to Google Drive: {fileEx.Message}");
+                        // Continue with other files even if one fails
+                    }
+                }
+                
+                _logger?.LogInformation("Google Drive sync setup completed");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError(ex, "Google Drive sync setup failed");
+                return false;
+            }
+        }
+
+        public async Task<bool> SetupDropboxSyncAsync()
+        {
+            try
+            {
+                _logger?.LogInformation("Setting up Dropbox sync...");
+                
+                // This would integrate with Dropbox API
+                // For now, we'll use a simple folder that can be synced with Dropbox Desktop
+                var dropboxPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Dropbox", "AccountingAppBackups");
+                
+                if (!Directory.Exists(dropboxPath))
+                {
+                    try
+                    {
+                        Directory.CreateDirectory(dropboxPath);
+                        _logger?.LogInformation($"Created Dropbox sync directory: {dropboxPath}");
+                    }
+                    catch (Exception dirEx)
+                    {
+                        _logger?.LogError(dirEx, "Failed to create Dropbox sync directory");
+                        return false;
+                    }
+                }
+                
+                // Copy files to Dropbox folder
+                var backupFiles = Directory.GetFiles(_localBackupPath, "*.abk");
+                
+                if (backupFiles.Length == 0)
+                {
+                    _logger?.LogWarning("No backup files found to sync with Dropbox");
+                    return false;
+                }
+                
+                foreach (var sourceFile in backupFiles)
+                {
+                    try
+                    {
+                        var fileName = Path.GetFileName(sourceFile);
+                        var destinationFile = Path.Combine(dropboxPath, fileName);
+                        
+                        // Check if source file exists and is not empty
+                        if (!File.Exists(sourceFile))
+                        {
+                            _logger?.LogWarning($"Source file does not exist: {sourceFile}");
+                            continue;
+                        }
+                        
+                        var fileInfo = new FileInfo(sourceFile);
+                        if (fileInfo.Length == 0)
+                        {
+                            _logger?.LogWarning($"Source file is empty: {sourceFile}");
+                            continue;
+                        }
+                        
+                        File.Copy(sourceFile, destinationFile, true);
+                        _logger?.LogInformation($"Synced {fileName} to Dropbox");
+                    }
+                    catch (Exception fileEx)
+                    {
+                        _logger?.LogError($"Error syncing file {sourceFile} to Dropbox: {fileEx.Message}");
+                        // Continue with other files even if one fails
+                    }
+                }
+                
+                _logger?.LogInformation("Dropbox sync setup completed");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError(ex, "Dropbox sync setup failed");
+                return false;
+            }
+        }
+
+        public bool IsCloudSyncAvailable()
+        {
+            return Directory.Exists(_cloudSyncPath) && Directory.GetFiles(_cloudSyncPath, "*.abk").Length > 0;
+        }
+
+        public int GetCloudBackupCount()
+        {
+            if (!Directory.Exists(_cloudSyncPath))
+                return 0;
+                
+            return Directory.GetFiles(_cloudSyncPath, "*.abk").Length;
+        }
+    }
+}

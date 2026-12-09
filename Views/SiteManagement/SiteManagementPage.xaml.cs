@@ -1,0 +1,265 @@
+using Microsoft.EntityFrameworkCore;
+using SimpleAccountingAppNew.Models.SiteManagement;
+using SimpleAccountingAppNew.Services.SiteManagement;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Threading;
+
+namespace SimpleAccountingAppNew.Views.SiteManagement
+{
+    public partial class SiteManagementPage : Window
+    {
+        private readonly AppDbContext _context;
+        private readonly SiteProjectService _projectService;
+        private List<SiteProject> _allProjects = new List<SiteProject>();
+        private DispatcherTimer _dateTimeTimer;
+
+        public SiteManagementPage()
+        {
+            InitializeComponent();
+            _context = new AppDbContext();
+            _projectService = new SiteProjectService(_context);
+
+            // Timer for updating date/time
+            _dateTimeTimer = new DispatcherTimer();
+            _dateTimeTimer.Interval = TimeSpan.FromSeconds(1);
+            _dateTimeTimer.Tick += UpdateDateTime;
+            _dateTimeTimer.Start();
+
+            Loaded += SiteManagementPage_Loaded;
+        }
+
+        private void UpdateDateTime(object sender, EventArgs e)
+        {
+            DateTimeTextBlock.Text = DateTime.Now.ToString("dddd, dd MMMM yyyy HH:mm:ss");
+        }
+
+        private async void SiteManagementPage_Loaded(object sender, RoutedEventArgs e)
+        {
+            await LoadDataAsync();
+        }
+
+        private async System.Threading.Tasks.Task LoadDataAsync()
+        {
+            try
+            {
+                // تحميل الإحصائيات
+                var stats = await _projectService.GetProjectStatisticsAsync();
+                TotalProjectsText.Text = stats["Total"].ToString();
+                InProgressProjectsText.Text = stats["InProgress"].ToString();
+                StoppedProjectsText.Text = stats["Stopped"].ToString();
+                DelayedProjectsText.Text = stats["Delayed"].ToString();
+                CompletedProjectsText.Text = stats["Completed"].ToString();
+
+                // تحميل جميع المواقع
+                _allProjects = await _projectService.GetAllProjectsAsync();
+                ProjectsItemsControl.ItemsSource = _allProjects;
+
+                // تحميل الفلاتر
+                await LoadFiltersAsync();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في تحميل البيانات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private async System.Threading.Tasks.Task LoadFiltersAsync()
+        {
+            // تحميل أنواع المشاريع
+            var projectTypes = await _context.SiteProjectTypes.Where(t => t.IsActive).ToListAsync();
+            ProjectTypeFilterComboBox.Items.Clear();
+            ProjectTypeFilterComboBox.Items.Add(new ComboBoxItem { Content = "جميع الأنواع", Tag = "" });
+            foreach (var type in projectTypes)
+            {
+                ProjectTypeFilterComboBox.Items.Add(new ComboBoxItem { Content = type.TypeName, Tag = type.Id });
+            }
+            ProjectTypeFilterComboBox.SelectedIndex = 0;
+
+            // تحميل المهندسين
+            var engineers = await _context.Engineers.ToListAsync();
+            EngineerFilterComboBox.Items.Clear();
+            EngineerFilterComboBox.Items.Add(new ComboBoxItem { Content = "جميع المهندسين", Tag = "" });
+            foreach (var engineer in engineers)
+            {
+                EngineerFilterComboBox.Items.Add(new ComboBoxItem { Content = engineer.Name, Tag = engineer.Id });
+            }
+            EngineerFilterComboBox.SelectedIndex = 0;
+
+            // تحميل العملاء
+            var clients = await _context.Clients.ToListAsync();
+            ClientFilterComboBox.Items.Clear();
+            ClientFilterComboBox.Items.Add(new ComboBoxItem { Content = "جميع العملاء", Tag = "" });
+            foreach (var client in clients)
+            {
+                ClientFilterComboBox.Items.Add(new ComboBoxItem { Content = client.OwnerName, Tag = client.ID });
+            }
+            ClientFilterComboBox.SelectedIndex = 0;
+        }
+
+        private async void SearchTextBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            await ApplyFiltersAsync();
+        }
+
+        private async void SearchTextBox_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter)
+            {
+                await ApplyFiltersAsync();
+            }
+        }
+
+        private async void FilterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            await ApplyFiltersAsync();
+        }
+
+        private async System.Threading.Tasks.Task ApplyFiltersAsync()
+        {
+            try
+            {
+                var searchTerm = SearchTextBox.Text;
+                int? projectTypeId = null;
+                int? engineerId = null;
+                int? clientId = null;
+                string? status = null;
+
+                // الحصول على قيم الفلاتر
+                if (ProjectTypeFilterComboBox.SelectedItem is ComboBoxItem typeItem && typeItem.Tag != null && typeItem.Tag.ToString() != "")
+                    projectTypeId = Convert.ToInt32(typeItem.Tag);
+
+                if (EngineerFilterComboBox.SelectedItem is ComboBoxItem engineerItem && engineerItem.Tag != null && engineerItem.Tag.ToString() != "")
+                    engineerId = Convert.ToInt32(engineerItem.Tag);
+
+                if (ClientFilterComboBox.SelectedItem is ComboBoxItem clientItem && clientItem.Tag != null && clientItem.Tag.ToString() != "")
+                    clientId = Convert.ToInt32(clientItem.Tag);
+
+                if (StatusFilterComboBox.SelectedItem is ComboBoxItem statusItem && statusItem.Tag != null && statusItem.Tag.ToString() != "")
+                    status = statusItem.Tag.ToString();
+
+                // تطبيق الفلاتر
+                var filteredProjects = await _projectService.SearchProjectsAsync(
+                    searchTerm, projectTypeId, engineerId, clientId);
+
+                if (!string.IsNullOrEmpty(status))
+                {
+                    filteredProjects = filteredProjects.Where(p => p.Status == status).ToList();
+                }
+
+                ProjectsItemsControl.ItemsSource = filteredProjects;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في تطبيق الفلاتر: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void ViewModeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            // يمكن إضافة عرض الجدول لاحقاً
+        }
+
+        private async void SummaryCard_Click(object sender, MouseButtonEventArgs e)
+        {
+            if (sender is Border border && border.Tag != null)
+            {
+                var filterType = border.Tag.ToString();
+                
+                switch (filterType)
+                {
+                    case "Total":
+                        StatusFilterComboBox.SelectedIndex = 0;
+                        break;
+                    case "InProgress":
+                        StatusFilterComboBox.SelectedIndex = 2; // قيد التنفيذ
+                        break;
+                    case "Stopped":
+                        StatusFilterComboBox.SelectedIndex = 4; // متوقفة
+                        break;
+                    case "Delayed":
+                        // يمكن إضافة فلتر خاص للتأخير
+                        break;
+                    case "Completed":
+                        StatusFilterComboBox.SelectedIndex = 5; // مكتملة
+                        break;
+                }
+
+                await ApplyFiltersAsync();
+            }
+        }
+
+        private async void ProjectCard_Click(object sender, MouseButtonEventArgs e)
+        {
+            if (sender is Border border && border.Tag is int projectId)
+            {
+                // فتح صفحة تفاصيل المشروع
+                var detailsWindow = new SiteProjectDetailsWindow(projectId);
+                detailsWindow.ShowDialog();
+                
+                // إعادة تحميل البيانات بعد الإغلاق
+                await LoadDataAsync();
+            }
+        }
+
+        private async void NewProjectButton_Click(object sender, RoutedEventArgs e)
+        {
+            var createWindow = new CreateSiteProjectWindow();
+            if (createWindow.ShowDialog() == true)
+            {
+                await LoadDataAsync();
+            }
+        }
+
+        private void ManageTemplatesButton_Click(object sender, RoutedEventArgs e)
+        {
+            var templatesWindow = new SiteTemplatesWindow();
+            templatesWindow.ShowDialog();
+        }
+
+        private async void RefreshButton_Click(object sender, RoutedEventArgs e)
+        {
+            await LoadDataAsync();
+        }
+
+        private void ReportsButton_Click(object sender, RoutedEventArgs e)
+        {
+            var reportsWindow = new SiteReportsWindow();
+            reportsWindow.Owner = this;
+            reportsWindow.ShowDialog();
+        }
+
+        private void HomeButton_Click(object sender, RoutedEventArgs e)
+        {
+            var homePage = new HomePage();
+            homePage.Show();
+            this.Close();
+        }
+
+        private void ExitButton_Click(object sender, RoutedEventArgs e)
+        {
+            var result = MessageBox.Show(
+                "هل أنت متأكد من تسجيل الخروج؟",
+                "تأكيد الخروج",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+
+            if (result == MessageBoxResult.Yes)
+            {
+                var loginPage = new LoginPage();
+                loginPage.Show();
+                this.Close();
+            }
+        }
+
+        protected override void OnClosed(EventArgs e)
+        {
+            _dateTimeTimer?.Stop();
+            base.OnClosed(e);
+        }
+    }
+}

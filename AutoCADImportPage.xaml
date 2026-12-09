@@ -1,0 +1,840 @@
+<Page x:Class="SimpleAccountingAppNew.AutoCADImportPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+      xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+      mc:Ignorable="d"
+      Title="استيراد من AutoCAD"
+      FlowDirection="RightToLeft"
+      FontFamily="Segoe UI">
+    <Page.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Styles/CommonStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Page.Resources>
+
+    <Grid Background="#F5F5F5">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header with Navigation Buttons -->
+        <Border Grid.Row="0" Background="#2C3E50" Padding="20">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Navigation Buttons on Left -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal">
+                    <Button Content="الرئيسية"
+                            Style="{StaticResource UnifiedHomeButtonStyle}"
+                            Click="HomeButton_Click"/>
+                    <Button Content="الخروج من البرنامج"
+                            Style="{StaticResource UnifiedExitButtonStyle}"
+                            Click="ExitButton_Click"/>
+                </StackPanel>
+
+                <!-- Title in Center -->
+                <StackPanel Grid.Column="1" HorizontalAlignment="Center">
+                    <TextBlock Text="استيراد الكميات من AutoCAD" 
+                               FontSize="24" 
+                               FontWeight="Bold" 
+                               Foreground="White"/>
+                    <TextBlock Text="استيراد الكميات من ملف DWG وحساب التكاليف" 
+                               FontSize="14" 
+                               Foreground="#BDC3C7" 
+                               Margin="0,5,0,0"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Main Content -->
+        <ScrollViewer Grid.Row="1" Padding="20">
+            <StackPanel>
+                <!-- Project Information -->
+                <Border Background="White" Padding="20" CornerRadius="5" Margin="0,0,0,20">
+                    <StackPanel>
+                        <TextBlock Text="بيانات المشروع" FontSize="16" FontWeight="Bold" Margin="0,0,0,10"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                <TextBlock Text="اسم المشروع" Margin="0,0,0,5"/>
+                                <TextBox x:Name="txtProjectName" Height="30"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="0,0,10,0">
+                                <TextBlock Text="اسم المبنى" Margin="0,0,0,5"/>
+                                <TextBox x:Name="txtBuildingName" Height="30"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="الدور" Margin="0,0,0,5"/>
+                                <TextBox x:Name="txtFloor" Height="30"/>
+                            </StackPanel>
+                        </Grid>
+                        <Grid Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                <TextBlock Text="رقم اللوحة" Margin="0,0,0,5"/>
+                                <TextBox x:Name="txtDrawingNumber" Height="30"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="0,0,10,0">
+                                <TextBlock Text="رقم المراجعة" Margin="0,0,0,5"/>
+                                <TextBox x:Name="txtRevisionNumber" Height="30"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="القائم بالحصر" Margin="0,0,0,5"/>
+                                <TextBox x:Name="txtTakeoffBy" Height="30"/>
+                            </StackPanel>
+                        </Grid>
+                        <Grid Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                <TextBlock Text="صافي ارتفاع الدور (م)" Margin="0,0,0,5"/>
+                                <TextBox x:Name="txtNetFloorHeight" Height="30" Text="3.0"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="0,0,10,0">
+                                <TextBlock Text="نسبة الهالك (%)" Margin="0,0,0,5"/>
+                                <TextBox x:Name="txtWastePercentage" Height="30" Text="5"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="سمك الحائط (م)" Margin="0,0,0,5"/>
+                                <TextBox x:Name="txtWallThickness" Height="30" Text="0.25"/>
+                            </StackPanel>
+                        </Grid>
+                        <Grid Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                <TextBlock Text="طول الطوبة (م)" Margin="0,0,0,5"/>
+                                <TextBox x:Name="txtBrickLength" Height="30" Text="0.25"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="0,0,10,0">
+                                <TextBlock Text="عرض الطوبة (م)" Margin="0,0,0,5"/>
+                                <TextBox x:Name="txtBrickWidth" Height="30" Text="0.12"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="ارتفاع الطوبة (م)" Margin="0,0,0,5"/>
+                                <TextBox x:Name="txtBrickHeight" Height="30" Text="0.065"/>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- File Selection -->
+                <Border Background="White" Padding="20" CornerRadius="5" Margin="0,0,0,20">
+                    <StackPanel>
+                        <TextBlock Text="اختر ملف DWG أو DXF" FontSize="16" FontWeight="Bold" Margin="0,0,0,10"/>
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,20,0">
+                                <RadioButton x:Name="rbDWG" Content="DWG (AutoCAD)" IsChecked="True" Margin="0,0,15,0" VerticalAlignment="Center"/>
+                                <RadioButton x:Name="rbDXF" Content="DXF (أسرع)" IsChecked="False" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <TextBlock Grid.Column="1" Text="ملاحظة: DXF أسرع بكثير ولا يحتاج AutoCAD مثبت" 
+                                       FontSize="12" Foreground="#7F8C8D" VerticalAlignment="Center"/>
+                        </Grid>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="txtFilePath" 
+                                     Grid.Column="0" 
+                                     IsReadOnly="True" 
+                                     Height="35" 
+                                     Padding="10,0"
+                                     VerticalContentAlignment="Center"
+                                     Text="لم يتم اختيار ملف"/>
+                            <Button x:Name="btnBrowse" 
+                                    Grid.Column="1" 
+                                    Content="استعراض" 
+                                    Width="100" 
+                                    Height="35" 
+                                    Margin="10,0,0,0"
+                                    Background="#3498DB" 
+                                    Foreground="White"
+                                    FontSize="14"
+                                    Click="btnBrowse_Click"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Import Options -->
+                <Border Background="White" Padding="20" CornerRadius="5" Margin="0,0,0,20">
+                    <StackPanel>
+                        <TextBlock Text="خيارات الاستيراد" FontSize="16" FontWeight="Bold" Margin="0,0,0,10"/>
+                        <CheckBox x:Name="chkImportBlocks" Content="استيراد Blocks" IsChecked="True" Margin="0,5"/>
+                        <CheckBox x:Name="chkImportLines" Content="استيراد Lines و Polylines" IsChecked="True" Margin="0,5"/>
+                        <CheckBox x:Name="chkImportTables" Content="استيراد الجداول" IsChecked="True" Margin="0,5"/>
+                        <CheckBox x:Name="chkImportAttributes" Content="استيراد Attributes" IsChecked="True" Margin="0,5"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Import Button -->
+                <Button x:Name="btnImport" 
+                        Content="استيراد الكميات" 
+                        Height="45" 
+                        FontSize="16" 
+                        FontWeight="Bold"
+                        Background="#27AE60" 
+                        Foreground="White"
+                        Margin="0,0,0,20"
+                        Click="btnImport_Click"/>
+
+                <!-- Walls Table -->
+                <Border Background="White" Padding="20" CornerRadius="5" Margin="0,0,0,20">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="جدول الحوائط" FontSize="16" FontWeight="Bold"/>
+                            <Button Grid.Column="1" Content="إضافة حائط" Width="100" Height="30" 
+                                    Background="#3498DB" Foreground="White" Click="btnAddWall_Click"/>
+                        </Grid>
+                        <DataGrid x:Name="dgWalls" 
+                                  AutoGenerateColumns="False" 
+                                  Height="200"
+                                  CanUserAddRows="False">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="رقم الحائط" Binding="{Binding WallNumber}" Width="100"/>
+                                <DataGridTextColumn Header="الدور" Binding="{Binding Floor}" Width="80"/>
+                                <DataGridTextColumn Header="المكان" Binding="{Binding Location}" Width="120"/>
+                                <DataGridTextColumn Header="الطول (م)" Binding="{Binding Length, StringFormat=F2}" Width="80"/>
+                                <DataGridTextColumn Header="الارتفاع (م)" Binding="{Binding Height, StringFormat=F2}" Width="80"/>
+                                <DataGridTextColumn Header="السمك (م)" Binding="{Binding Thickness, StringFormat=F3}" Width="80"/>
+                                <DataGridTextColumn Header="المساحة (م²)" Binding="{Binding TotalArea, StringFormat=F2}" Width="80"/>
+                                <DataGridTextColumn Header="الصافي (م²)" Binding="{Binding NetArea, StringFormat=F2}" Width="80"/>
+                                <DataGridTextColumn Header="المصدر" Binding="{Binding Source}" Width="80"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Deductions Table -->
+                <Border Background="White" Padding="20" CornerRadius="5" Margin="0,0,0,20">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="جدول الخصومات" FontSize="16" FontWeight="Bold"/>
+                            <Button Grid.Column="1" Content="إضافة خصم" Width="100" Height="30" 
+                                    Background="#E67E22" Foreground="White" Click="btnAddDeduction_Click"/>
+                        </Grid>
+                        <DataGrid x:Name="dgDeductions"
+                                  AutoGenerateColumns="False"
+                                  Height="150"
+                                  CanUserAddRows="False">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="النوع" Binding="{Binding DeductionType}" Width="100"/>
+                                <DataGridTextColumn Header="الرقم" Binding="{Binding DeductionNumber}" Width="80"/>
+                                <DataGridTextColumn Header="العرض (م)" Binding="{Binding Width, StringFormat=F2}" Width="80"/>
+                                <DataGridTextColumn Header="الارتفاع (م)" Binding="{Binding Height, StringFormat=F2}" Width="80"/>
+                                <DataGridTextColumn Header="العدد" Binding="{Binding Count}" Width="60"/>
+                                <DataGridTextColumn Header="المساحة (م²)" Binding="{Binding TotalArea, StringFormat=F2}" Width="80"/>
+                                <DataGridTextColumn Header="المخصوم (م²)" Binding="{Binding FinalDeductionArea, StringFormat=F2}" Width="80"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Calculation Button -->
+                <Button x:Name="btnCalculateAdvanced" 
+                        Content="حساب متقدم (الطوب والمونة)" 
+                        Height="45" 
+                        FontSize="16" 
+                        FontWeight="Bold"
+                        Background="#8E44AD" 
+                        Foreground="White"
+                        Margin="0,0,0,20"
+                        Click="btnCalculateAdvanced_Click"/>
+
+                <!-- Results Section -->
+                <Border Background="#E8F5E9" Padding="20" CornerRadius="5" Margin="0,0,0,20">
+                    <StackPanel>
+                        <TextBlock Text="نتائج الحساب المتقدم" FontSize="18" FontWeight="Bold" Margin="0,0,0,15"/>
+
+                        <!-- Brick Details -->
+                        <Border Background="White" Padding="15" CornerRadius="5" Margin="0,0,0,15">
+                            <StackPanel>
+                                <TextBlock Text="تفاصيل حساب الطوب" FontWeight="Bold" Margin="0,0,0,10"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                        <TextBlock Text="كمية الطوب قبل الخصم:" Margin="0,0,0,5"/>
+                                        <TextBlock x:Name="txtBrickBeforeDeduction" Text="0" FontSize="16" FontWeight="Bold" Foreground="#E67E22"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="0,0,10,0">
+                                        <TextBlock Text="خصم الشبابيك:" Margin="0,0,0,5"/>
+                                        <TextBlock x:Name="txtBrickWindowDeduction" Text="0" FontSize="16" FontWeight="Bold" Foreground="#E74C3C"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="خصم الأبواب:" Margin="0,0,0,5"/>
+                                        <TextBlock x:Name="txtBrickDoorDeduction" Text="0" FontSize="16" FontWeight="Bold" Foreground="#E74C3C"/>
+                                    </StackPanel>
+                                </Grid>
+                                <Grid Margin="0,10,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                        <TextBlock Text="الكمية الهندسية الصافية:" Margin="0,0,0,5"/>
+                                        <TextBlock x:Name="txtNetQuantity" Text="0" FontSize="16" FontWeight="Bold" Foreground="#2E7D32"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="0,0,10,0">
+                                        <TextBlock Text="هالك (طوب):" Margin="0,0,0,5"/>
+                                        <TextBlock x:Name="txtBrickWasteAmount" Text="0" FontSize="16" FontWeight="Bold" Foreground="#F39C12"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="الإجمالي المطلوب للشراء:" Margin="0,0,0,5"/>
+                                        <TextBlock x:Name="txtPurchaseQuantity" Text="0" FontSize="16" FontWeight="Bold" Foreground="#C0392B"/>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Waste Info -->
+                        <Border Background="White" Padding="15" CornerRadius="5" Margin="0,0,0,15">
+                            <StackPanel>
+                                <TextBlock Text="معلومات الهالك" FontWeight="Bold" Margin="0,0,0,10"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                        <TextBlock Text="نسبة هالك الطوب:" Margin="0,0,0,5"/>
+                                        <TextBlock x:Name="txtBrickWastePercentage" Text="5%" FontSize="14" Foreground="#E67E22"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="نسبة هالك المونة:" Margin="0,0,0,5"/>
+                                        <TextBlock x:Name="txtMortarWastePercentage" Text="5%" FontSize="14" Foreground="#E67E22"/>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Materials -->
+                        <Border Background="White" Padding="15" CornerRadius="5">
+                            <StackPanel>
+                                <TextBlock Text="المواد المطلوبة" FontWeight="Bold" Margin="0,0,0,10"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                        <TextBlock Text="عدد الطوب:" Margin="0,0,0,5"/>
+                                        <TextBlock x:Name="txtBrickCountAdvanced" Text="0" FontSize="16" FontWeight="Bold" Foreground="#2E7D32"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="0,0,10,0">
+                                        <TextBlock Text="شكاير الأسمنت:" Margin="0,0,0,5"/>
+                                        <TextBlock x:Name="txtCementBags" Text="0" FontSize="16" FontWeight="Bold" Foreground="#2E7D32"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="رمل (م³):" Margin="0,0,0,5"/>
+                                        <TextBlock x:Name="txtSandVolume" Text="0" FontSize="16" FontWeight="Bold" Foreground="#2E7D32"/>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- Save Button -->
+                <Button x:Name="btnSaveTakeoff" 
+                        Content="حفظ الحصر" 
+                        Height="45" 
+                        FontSize="16" 
+                        FontWeight="Bold"
+                        Background="#27AE60" 
+                        Foreground="White"
+                        Margin="0,0,0,20"
+                        Click="btnSaveTakeoff_Click"/>
+
+                <!-- Progress -->
+                <Border x:Name="borderProgress" 
+                        Background="White" 
+                        Padding="20" 
+                        CornerRadius="5" 
+                        Margin="0,0,0,20"
+                        Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock x:Name="txtProgress" Text="جاري الاستيراد..." FontSize="14" Margin="0,0,0,10"/>
+                        <ProgressBar x:Name="progressBar" Height="25" IsIndeterminate="True"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- TabControl for Calculations -->
+                <TabControl x:Name="tabCalculations" 
+                           Background="White" 
+                           Margin="0,0,0,20"
+                           Visibility="Collapsed">
+                    
+                    <!-- Brick Calculation Tab -->
+                    <TabItem Header="حساب الطوب">
+                        <ScrollViewer Padding="20">
+                            <StackPanel>
+                                <TextBlock Text="حساب عدد الطوب" FontSize="18" FontWeight="Bold" Margin="0,0,0,15"/>
+                                
+                                <!-- Inputs -->
+                                <Border Background="#F9F9F9" Padding="15" CornerRadius="5" Margin="0,0,0,15">
+                                    <StackPanel>
+                                        <TextBlock Text="الأبعاد" FontWeight="Bold" Margin="0,0,0,10"/>
+                                        <Grid Margin="0,0,0,10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                                <TextBlock Text="مساحة الجدار (م²)" Margin="0,0,0,5"/>
+                                                <TextBox x:Name="txtBrickWallArea" Text="100" Height="30"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="ارتفاع الدور الصافي (م)" Margin="0,0,0,5"/>
+                                                <TextBox x:Name="txtBrickFloorHeight" Text="3" Height="30"/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <Grid Margin="0,0,0,10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                                <TextBlock Text="عرض الطوبة (م)" Margin="0,0,0,5"/>
+                                                <TextBox x:Name="txtBrickWidth_Tab" Text="0.25" Height="30"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="ارتفاع الطوبة (م)" Margin="0,0,0,5"/>
+                                                <TextBox x:Name="txtBrickHeight_Tab" Text="0.12" Height="30"/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <StackPanel>
+                                            <TextBlock Text="سماكة المونة (م)" Margin="0,0,0,5"/>
+                                            <TextBox x:Name="txtBrickMortarThickness" Text="0.01" Height="30"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Openings -->
+                                <Border Background="#F9F9F9" Padding="15" CornerRadius="5" Margin="0,0,0,15">
+                                    <StackPanel>
+                                        <TextBlock Text="الفتحات" FontWeight="Bold" Margin="0,0,0,10"/>
+                                        <DataGrid x:Name="dgBrickOpenings" 
+                                                  AutoGenerateColumns="False" 
+                                                  Height="150"
+                                                  CanUserAddRows="True">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="النوع" Binding="{Binding Type}" Width="100"/>
+                                                <DataGridTextColumn Header="العرض (م)" Binding="{Binding Width}" Width="80"/>
+                                                <DataGridTextColumn Header="الارتفاع (م)" Binding="{Binding Height}" Width="80"/>
+                                                <DataGridTextColumn Header="العدد" Binding="{Binding Count}" Width="70"/>
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Calculate Button -->
+                                <Button x:Name="btnCalculateBrick" 
+                                        Content="حساب الطوب" 
+                                        Height="40" 
+                                        FontSize="14"
+                                        Background="#27AE60" 
+                                        Foreground="White"
+                                        Margin="0,0,0,15"
+                                        Click="btnCalculateBrick_Click"/>
+
+                                <!-- Results -->
+                                <Border Background="#E8F5E9" Padding="15" CornerRadius="5">
+                                    <StackPanel>
+                                        <TextBlock Text="النتائج" FontWeight="Bold" Margin="0,0,0,10"/>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="المساحة الصافية:" Margin="0,0,0,5"/>
+                                                <TextBlock x:Name="txtBrickNetArea" Text="0 م²" FontSize="16" FontWeight="Bold" Foreground="#2E7D32"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="عدد الطوب:" Margin="0,0,0,5"/>
+                                                <TextBlock x:Name="txtBrickCount" Text="0" FontSize="16" FontWeight="Bold" Foreground="#2E7D32"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- Ceramic Calculation Tab -->
+                    <TabItem Header="حساب السيراميك">
+                        <ScrollViewer Padding="20">
+                            <StackPanel>
+                                <TextBlock Text="حساب كمية السيراميك" FontSize="18" FontWeight="Bold" Margin="0,0,0,15"/>
+                                
+                                <!-- Inputs -->
+                                <Border Background="#F9F9F9" Padding="15" CornerRadius="5" Margin="0,0,0,15">
+                                    <StackPanel>
+                                        <TextBlock Text="الأبعاد" FontWeight="Bold" Margin="0,0,0,10"/>
+                                        <Grid Margin="0,0,0,10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                                <TextBlock Text="مساحة الأرضية (م²)" Margin="0,0,0,5"/>
+                                                <TextBox x:Name="txtCeramicFloorArea" Text="50" Height="30"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="وزن السيراميك (كجم/م²)" Margin="0,0,0,5"/>
+                                                <TextBox x:Name="txtCeramicWeight" Text="20" Height="30"/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                                <TextBlock Text="حجم السيراميك (م)" Margin="0,0,0,5"/>
+                                                <TextBox x:Name="txtCeramicSize" Text="0.3" Height="30"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="نسبة الضياع (%)" Margin="0,0,0,5"/>
+                                                <TextBox x:Name="txtCeramicWastage" Text="5" Height="30"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Calculate Button -->
+                                <Button x:Name="btnCalculateCeramic" 
+                                        Content="حساب السيراميك" 
+                                        Height="40" 
+                                        FontSize="14"
+                                        Background="#27AE60" 
+                                        Foreground="White"
+                                        Margin="0,0,0,15"
+                                        Click="btnCalculateCeramic_Click"/>
+
+                                <!-- Results -->
+                                <Border Background="#E8F5E9" Padding="15" CornerRadius="5">
+                                    <StackPanel>
+                                        <TextBlock Text="النتائج" FontWeight="Bold" Margin="0,0,0,10"/>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="عدد القطع:" Margin="0,0,0,5"/>
+                                                <TextBlock x:Name="txtCeramicPieces" Text="0" FontSize="16" FontWeight="Bold" Foreground="#2E7D32"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="الوزن الكلي (كجم):" Margin="0,0,0,5"/>
+                                                <TextBlock x:Name="txtCeramicTotalWeight" Text="0" FontSize="16" FontWeight="Bold" Foreground="#2E7D32"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- Plaster Calculation Tab -->
+                    <TabItem Header="حساب المحارة">
+                        <ScrollViewer Padding="20">
+                            <StackPanel>
+                                <TextBlock Text="حساب كمية المحارة" FontSize="18" FontWeight="Bold" Margin="0,0,0,15"/>
+                                
+                                <!-- Inputs -->
+                                <Border Background="#F9F9F9" Padding="15" CornerRadius="5" Margin="0,0,0,15">
+                                    <StackPanel>
+                                        <TextBlock Text="الأبعاد" FontWeight="Bold" Margin="0,0,0,10"/>
+                                        <Grid Margin="0,0,0,10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                                <TextBlock Text="مساحة الحوائط (م²)" Margin="0,0,0,5"/>
+                                                <TextBox x:Name="txtPlasterWallArea" Text="100" Height="30"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="مساحة الأسقف (م²)" Margin="0,0,0,5"/>
+                                                <TextBox x:Name="txtPlasterCeilingArea" Text="50" Height="30"/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                                <TextBlock Text="سماكة المحارة (م)" Margin="0,0,0,5"/>
+                                                <TextBox x:Name="txtPlasterThickness" Text="0.02" Height="30"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="نسبة الضياع (%)" Margin="0,0,0,5"/>
+                                                <TextBox x:Name="txtPlasterWastage" Text="5" Height="30"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Calculate Button -->
+                                <Button x:Name="btnCalculatePlaster" 
+                                        Content="حساب المحارة" 
+                                        Height="40" 
+                                        FontSize="14"
+                                        Background="#27AE60" 
+                                        Foreground="White"
+                                        Margin="0,0,0,15"
+                                        Click="btnCalculatePlaster_Click"/>
+
+                                <!-- Results -->
+                                <Border Background="#E8F5E9" Padding="15" CornerRadius="5">
+                                    <StackPanel>
+                                        <TextBlock Text="النتائج" FontWeight="Bold" Margin="0,0,0,10"/>
+                                        <TextBlock Text="الحجم الكلي (م³):" Margin="0,0,0,5"/>
+                                        <TextBlock x:Name="txtPlasterTotalVolume" Text="0" FontSize="16" FontWeight="Bold" Foreground="#2E7D32"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- Marble Calculation Tab -->
+                    <TabItem Header="حساب الكسمازيت">
+                        <ScrollViewer Padding="20">
+                            <StackPanel>
+                                <TextBlock Text="حساب كمية الكسمازيت" FontSize="18" FontWeight="Bold" Margin="0,0,0,15"/>
+                                
+                                <!-- Inputs -->
+                                <Border Background="#F9F9F9" Padding="15" CornerRadius="5" Margin="0,0,0,15">
+                                    <StackPanel>
+                                        <TextBlock Text="الأبعاد" FontWeight="Bold" Margin="0,0,0,10"/>
+                                        <Grid Margin="0,0,0,10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                                <TextBlock Text="مساحة الحوائط (م²)" Margin="0,0,0,5"/>
+                                                <TextBox x:Name="txtMarbleWallArea" Text="50" Height="30"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="مساحة الأرضية (م²)" Margin="0,0,0,5"/>
+                                                <TextBox x:Name="txtMarbleFloorArea" Text="30" Height="30"/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                                <TextBlock Text="سماكة الكسمازيت (م)" Margin="0,0,0,5"/>
+                                                <TextBox x:Name="txtMarbleThickness" Text="0.02" Height="30"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="كثافة الكسمازيت (كجم/م³)" Margin="0,0,0,5"/>
+                                                <TextBox x:Name="txtMarbleDensity" Text="2700" Height="30"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Calculate Button -->
+                                <Button x:Name="btnCalculateMarble" 
+                                        Content="حساب الكسمازيت" 
+                                        Height="40" 
+                                        FontSize="14"
+                                        Background="#27AE60" 
+                                        Foreground="White"
+                                        Margin="0,0,0,15"
+                                        Click="btnCalculateMarble_Click"/>
+
+                                <!-- Results -->
+                                <Border Background="#E8F5E9" Padding="15" CornerRadius="5">
+                                    <StackPanel>
+                                        <TextBlock Text="النتائج" FontWeight="Bold" Margin="0,0,0,10"/>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="الحجم الكلي (م³):" Margin="0,0,0,5"/>
+                                                <TextBlock x:Name="txtMarbleTotalVolume" Text="0" FontSize="16" FontWeight="Bold" Foreground="#2E7D32"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="الوزن الكلي (كجم):" Margin="0,0,0,5"/>
+                                                <TextBlock x:Name="txtMarbleTotalWeight" Text="0" FontSize="16" FontWeight="Bold" Foreground="#2E7D32"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- Paint Calculation Tab -->
+                    <TabItem Header="حساب الدهانات">
+                        <ScrollViewer Padding="20">
+                            <StackPanel>
+                                <TextBlock Text="حساب كمية الدهانات" FontSize="18" FontWeight="Bold" Margin="0,0,0,15"/>
+                                
+                                <!-- Inputs -->
+                                <Border Background="#F9F9F9" Padding="15" CornerRadius="5" Margin="0,0,0,15">
+                                    <StackPanel>
+                                        <TextBlock Text="الأبعاد" FontWeight="Bold" Margin="0,0,0,10"/>
+                                        <Grid Margin="0,0,0,10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                                <TextBlock Text="مساحة الحوائط (م²)" Margin="0,0,0,5"/>
+                                                <TextBox x:Name="txtPaintWallArea" Text="100" Height="30"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="مساحة الأسقف (م²)" Margin="0,0,0,5"/>
+                                                <TextBox x:Name="txtPaintCeilingArea" Text="50" Height="30"/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                                <TextBlock Text="تغطية الدهان (م²/لتر)" Margin="0,0,0,5"/>
+                                                <TextBox x:Name="txtPaintCoverage" Text="10" Height="30"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="عدد الطبقات" Margin="0,0,0,5"/>
+                                                <TextBox x:Name="txtPaintCoats" Text="2" Height="30"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Calculate Button -->
+                                <Button x:Name="btnCalculatePaint" 
+                                        Content="حساب الدهانات" 
+                                        Height="40" 
+                                        FontSize="14"
+                                        Background="#27AE60" 
+                                        Foreground="White"
+                                        Margin="0,0,0,15"
+                                        Click="btnCalculatePaint_Click"/>
+
+                                <!-- Results -->
+                                <Border Background="#E8F5E9" Padding="15" CornerRadius="5">
+                                    <StackPanel>
+                                        <TextBlock Text="النتائج" FontWeight="Bold" Margin="0,0,0,10"/>
+                                        <TextBlock Text="عدد اللترات المطلوبة:" Margin="0,0,0,5"/>
+                                        <TextBlock x:Name="txtPaintLiters" Text="0" FontSize="16" FontWeight="Bold" Foreground="#2E7D32"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+                </TabControl>
+
+                <!-- Original Results -->
+                <Border x:Name="borderResults" 
+                        Background="White" 
+                        Padding="20" 
+                        CornerRadius="5" 
+                        Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock Text="نتائج الاستيراد من AutoCAD" FontSize="16" FontWeight="Bold" Margin="0,0,0,10"/>
+                        <DataGrid x:Name="dgQuantities" 
+                                  AutoGenerateColumns="False" 
+                                  IsReadOnly="True" 
+                                  Height="300"
+                                  CanUserAddRows="False">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="الطبقة (Layer)" Binding="{Binding Layer}" Width="120"/>
+                                <DataGridTextColumn Header="الاسم (Block)" Binding="{Binding BlockName}" Width="150"/>
+                                <DataGridTextColumn Header="الوصف" Binding="{Binding Description}" Width="200"/>
+                                <DataGridTextColumn Header="العدد" Binding="{Binding Count}" Width="80"/>
+                                <DataGridTextColumn Header="X" Binding="{Binding X, StringFormat=F2}" Width="80"/>
+                                <DataGridTextColumn Header="Y" Binding="{Binding Y, StringFormat=F2}" Width="80"/>
+                                <DataGridTextColumn Header="Z" Binding="{Binding Z, StringFormat=F2}" Width="80"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <!-- Export to Invoice Button -->
+                        <Button x:Name="btnExportToInvoice" 
+                                Content="تصدير إلى فاتورة شراء" 
+                                Height="40" 
+                                FontSize="14"
+                                Background="#E67E22" 
+                                Foreground="White"
+                                Margin="0,20,0,0"
+                                Click="btnExportToInvoice_Click"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Status Bar -->
+        <Border Grid.Row="2" Background="#34495E" Padding="15">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="txtStatus" 
+                           Grid.Column="0" 
+                           Text="جاهز" 
+                           Foreground="White" 
+                           VerticalAlignment="Center"/>
+                <TextBlock x:Name="txtAutoCADStatus" 
+                           Grid.Column="1" 
+                           Text="AutoCAD: غير متصل" 
+                           Foreground="#E74C3C" 
+                           VerticalAlignment="Center"
+                           FontWeight="Bold"/>
+            </Grid>
+        </Border>
+    </Grid>
+</Page>

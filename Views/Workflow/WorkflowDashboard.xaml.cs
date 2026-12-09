@@ -1,0 +1,342 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using Microsoft.EntityFrameworkCore;
+using SimpleAccountingAppNew.Models.Workflow;
+using SimpleAccountingAppNew.Services;
+using WorkflowEntity = SimpleAccountingAppNew.Models.Workflow.Workflow;
+
+namespace SimpleAccountingAppNew.Views.Workflow
+{
+    public partial class WorkflowDashboard : Window
+    {
+        private readonly AppDbContext _context;
+        private readonly WorkflowService _workflowService;
+        private readonly WorkflowProgressService _progressService;
+        private bool _isLoading = false;
+        private bool _showArchived = false;
+
+        public WorkflowDashboard()
+        {
+            InitializeComponent();
+            _context = new AppDbContext();
+            _workflowService = new WorkflowService(_context);
+            _progressService = new WorkflowProgressService(_context);
+
+            Loaded += WorkflowDashboard_Loaded;
+        }
+
+        private async void WorkflowDashboard_Loaded(object sender, RoutedEventArgs e)
+        {
+            await LoadDataAsync();
+        }
+
+        private async System.Threading.Tasks.Task LoadDataAsync()
+        {
+            try
+            {
+                _isLoading = true;
+
+                // تحميل الإحصائيات
+                var stats = await _progressService.GetWorkflowStatisticsAsync();
+                TotalCountText.Text = stats["الإجمالي"].ToString();
+                ActiveCountText.Text = stats["نشطة"].ToString();
+                CompletedCountText.Text = stats["مكتملة"].ToString();
+
+                var delayed = await _progressService.GetDelayedWorkflowsAsync();
+                DelayedCountText.Text = delayed.Count.ToString();
+
+                // تحميل أنواع المعاملات
+                var workflowTypes = await _context.WorkflowTypes.Where(wt => wt.IsActive).ToListAsync();
+                var workflowTypeList = workflowTypes.ToList();
+                workflowTypeList.Insert(0, new WorkflowType { Id = 0, Name = "جميع الأنواع" });
+                WorkflowTypeFilter.ItemsSource = workflowTypeList;
+                WorkflowTypeFilter.DisplayMemberPath = "Name";
+                WorkflowTypeFilter.SelectedValuePath = "Id";
+
+                // تحميل حالات المعاملات
+                var statusList = new List<string> { "جميع الحالات", "نشطة", "مكتملة", "متوقفة", "ملغاة" };
+                StatusFilter.ItemsSource = statusList;
+
+                // تحميل المعاملات
+                await LoadWorkflowsAsync();
+
+                // تعيين القيم الأولية بعد تحميل البيانات
+                WorkflowTypeFilter.SelectedIndex = 0;
+                StatusFilter.SelectedIndex = 0;
+
+                _isLoading = false;
+            }
+            catch (Exception ex)
+            {
+                _isLoading = false;
+                MessageBox.Show($"خطأ في تحميل البيانات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private async System.Threading.Tasks.Task LoadWorkflowsAsync()
+        {
+            var workflows = await _workflowService.GetAllWorkflowsAsync();
+
+            // تطبيق التصفية
+            ApplyFilters(workflows);
+        }
+
+        private void ApplyFilters(List<WorkflowEntity> workflows)
+        {
+            // استبعاد أو تضمين المعاملات المؤرشفة حسب الحالة
+            if (!_showArchived)
+            {
+                workflows = workflows.Where(w => !w.IsArchived).ToList();
+            }
+            else
+            {
+                workflows = workflows.Where(w => w.IsArchived).ToList();
+            }
+
+            if (!string.IsNullOrEmpty(SearchTextBox.Text))
+            {
+                workflows = workflows.Where(w =>
+                    w.Title.Contains(SearchTextBox.Text) ||
+                    w.Client.OwnerName.Contains(SearchTextBox.Text) ||
+                    w.Client.PieceNumber.Contains(SearchTextBox.Text)).ToList();
+            }
+
+            if (WorkflowTypeFilter.SelectedItem is WorkflowType selectedType && selectedType.Id != 0)
+            {
+                workflows = workflows.Where(w => w.WorkflowTypeId == selectedType.Id).ToList();
+            }
+
+            if (StatusFilter.SelectedItem is string selectedStatus && selectedStatus != "جميع الحالات")
+            {
+                workflows = workflows.Where(w => w.Status == selectedStatus).ToList();
+            }
+
+            WorkflowsDataGrid.ItemsSource = workflows;
+        }
+
+        private async void SearchTextBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (_isLoading) return;
+            var workflows = await _workflowService.GetAllWorkflowsAsync();
+            ApplyFilters(workflows);
+        }
+
+        private async void WorkflowTypeFilter_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_isLoading) return;
+            var workflows = await _workflowService.GetAllWorkflowsAsync();
+            ApplyFilters(workflows);
+        }
+
+        private async void StatusFilter_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_isLoading) return;
+            var workflows = await _workflowService.GetAllWorkflowsAsync();
+            ApplyFilters(workflows);
+        }
+
+        private async void AddWorkflowButton_Click(object sender, RoutedEventArgs e)
+        {
+            var createWindow = new CreateWorkflowWindow();
+            if (createWindow.ShowDialog() == true)
+            {
+                await LoadDataAsync();
+            }
+        }
+
+        private async void EditWorkflow_Click(object sender, RoutedEventArgs e)
+        {
+            if (WorkflowsDataGrid.SelectedItem is WorkflowEntity workflow)
+            {
+                var detailsWindow = new WorkflowDetailsWindow(workflow.Id);
+                detailsWindow.ShowDialog();
+                await LoadDataAsync();
+            }
+        }
+
+        private async void ArchiveWorkflow_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button button && button.DataContext is WorkflowEntity workflow)
+            {
+                var result = MessageBox.Show(
+                    $"هل تريد أرشفة المعاملة: {workflow.Title}؟",
+                    "تأكيد الأرشفة",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question);
+
+                if (result == MessageBoxResult.Yes)
+                {
+                    try
+                    {
+                        // استخدام DbContext جديد لتجنب مشكلة التتبع
+                        using (var newContext = new AppDbContext())
+                        {
+                            var entity = await newContext.Workflows.FindAsync(workflow.Id);
+                            if (entity != null)
+                            {
+                                entity.IsArchived = true;
+                                await newContext.SaveChangesAsync();
+                            }
+                        }
+                        await LoadDataAsync();
+                        MessageBox.Show("تم أرشفة المعاملة بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show($"حدث خطأ أثناء أرشفة المعاملة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    }
+                }
+            }
+        }
+
+        private async void DeleteWorkflow_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button button && button.DataContext is WorkflowEntity workflow)
+            {
+                var result = MessageBox.Show(
+                    $"هل أنت متأكد من حذف المعاملة: {workflow.Title}؟",
+                    "تأكيد الحذف",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning);
+
+                if (result == MessageBoxResult.Yes)
+                {
+                    // طلب كلمة المرور
+                    var passwordWindow = new Window
+                    {
+                        Title = "تأكيد كلمة المرور",
+                        Width = 400,
+                        Height = 200,
+                        WindowStartupLocation = WindowStartupLocation.CenterScreen,
+                        ResizeMode = ResizeMode.NoResize
+                    };
+
+                    var stackPanel = new StackPanel { Margin = new Thickness(20, 20, 20, 20) };
+                    var passwordBox = new PasswordBox { Margin = new Thickness(0, 10, 0, 10), Height = 30 };
+                    var confirmButton = new Button { Content = "تأكيد", Margin = new Thickness(0, 10, 0, 10), Width = 100, HorizontalAlignment = HorizontalAlignment.Center };
+
+                    stackPanel.Children.Add(new TextBlock { Text = "أدخل كلمة المرور للمستخدم الحالي:" });
+                    stackPanel.Children.Add(passwordBox);
+                    stackPanel.Children.Add(confirmButton);
+                    passwordWindow.Content = stackPanel;
+
+                    confirmButton.Click += (s, args) =>
+                    {
+                        if (!string.IsNullOrEmpty(App.CurrentUsername))
+                        {
+                            var currentUser = _context.Users.FirstOrDefault(u => u.Username == App.CurrentUsername);
+                            if (currentUser != null && PasswordHasher.VerifyPassword(passwordBox.Password, currentUser.PasswordHash))
+                            {
+                                passwordWindow.DialogResult = true;
+                                passwordWindow.Close();
+                            }
+                            else
+                            {
+                                MessageBox.Show("كلمة المرور غير صحيحة!", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                            }
+                        }
+                    };
+
+                    if (passwordWindow.ShowDialog() == true)
+                    {
+                        try
+                        {
+                            // استخدام DbContext جديد لتجنب مشكلة التتبع
+                            // حذف العلاقات يدوياً بالترتيب الصحيح
+                            using (var newContext = new AppDbContext())
+                            {
+                                // 1. حذف Movements أولاً
+                                var movements = await newContext.WorkflowMovements
+                                    .Where(m => m.WorkflowId == workflow.Id)
+                                    .ToListAsync();
+                                newContext.WorkflowMovements.RemoveRange(movements);
+
+                                // 2. حذف Attachments
+                                var attachments = await newContext.WorkflowAttachments
+                                    .Where(a => a.WorkflowId == workflow.Id)
+                                    .ToListAsync();
+                                newContext.WorkflowAttachments.RemoveRange(attachments);
+
+                                // 3. حذف History
+                                var history = await newContext.WorkflowHistory
+                                    .Where(h => h.WorkflowId == workflow.Id)
+                                    .ToListAsync();
+                                newContext.WorkflowHistory.RemoveRange(history);
+
+                                // 4. حذف Steps المرتبطة مباشرة بالـ Workflow
+                                var directSteps = await newContext.WorkflowSteps
+                                    .Where(s => s.WorkflowId == workflow.Id)
+                                    .ToListAsync();
+                                newContext.WorkflowSteps.RemoveRange(directSteps);
+
+                                // 5. حذف Steps المرتبطة بالـ Stages
+                                var stages = await newContext.WorkflowStages
+                                    .Include(s => s.Steps)
+                                    .Where(s => s.WorkflowId == workflow.Id)
+                                    .ToListAsync();
+                                foreach (var stage in stages)
+                                {
+                                    newContext.WorkflowSteps.RemoveRange(stage.Steps);
+                                }
+                                newContext.WorkflowStages.RemoveRange(stages);
+
+                                // 6. حذف Stages
+                                newContext.WorkflowStages.RemoveRange(stages);
+
+                                // 7. حذف Workflow نفسه
+                                var entity = await newContext.Workflows.FindAsync(workflow.Id);
+                                if (entity != null)
+                                {
+                                    newContext.Workflows.Remove(entity);
+                                }
+
+                                await newContext.SaveChangesAsync();
+                            }
+                            await LoadDataAsync();
+                            MessageBox.Show("تم حذف المعاملة بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                        }
+                        catch (Exception ex)
+                        {
+                            MessageBox.Show($"حدث خطأ أثناء حذف المعاملة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                        }
+                    }
+                }
+            }
+        }
+
+        private async void ShowArchivedButton_Click(object sender, RoutedEventArgs e)
+        {
+            _showArchived = true;
+            ShowArchivedButton.Visibility = Visibility.Collapsed;
+            ShowActiveButton.Visibility = Visibility.Visible;
+            await LoadDataAsync();
+        }
+
+        private async void ShowActiveButton_Click(object sender, RoutedEventArgs e)
+        {
+            _showArchived = false;
+            ShowArchivedButton.Visibility = Visibility.Visible;
+            ShowActiveButton.Visibility = Visibility.Collapsed;
+            await LoadDataAsync();
+        }
+
+        private void HomeButton_Click(object sender, RoutedEventArgs e)
+        {
+            var homePage = new HomePage();
+            homePage.Show();
+            this.Close();
+        }
+
+        private void ExitButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            {
+                // Logout logic - clear the logged in user
+                Application.Current.Shutdown();
+            }
+        }
+    }
+}

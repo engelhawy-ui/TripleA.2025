@@ -1,0 +1,114 @@
+﻿using System;
+using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+
+namespace SimpleAccountingAppNew
+{
+    public class Client
+    {
+        public int ID { get; set; }
+
+        [StringLength(20, MinimumLength = 2, ErrorMessage = "كود العميل يجب أن يكون بين 2 و 20 حرف")]
+        public string ClientCode { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "اسم المالك مطلوب")]
+        [StringLength(100, MinimumLength = 3, ErrorMessage = "اسم المالك يجب أن يكون بين 3 و 100 حرف")]
+        public string OwnerName { get; set; } = string.Empty;
+
+        [StringLength(100, ErrorMessage = "اسم الوكيل يجب أن لا يتجاوز 100 حرف")]
+        public string? AgentName { get; set; }
+
+        [Phone(ErrorMessage = "رقم الهاتف غير صحيح")]
+        [StringLength(20, ErrorMessage = "رقم الهاتف يجب أن لا يتجاوز 20 حرف")]
+        public string? PhoneNumber { get; set; }
+
+        [StringLength(20, ErrorMessage = "رقم البطاقة يجب أن لا يتجاوز 20 حرف")]
+        public string? IDCardNumber { get; set; }
+
+        [StringLength(200, ErrorMessage = "العنوان يجب أن لا يتجاوز 200 حرف")]
+        public string? Address { get; set; }
+
+        [StringLength(100, ErrorMessage = "المدينة والمحافظة يجب أن لا تتجاوز 100 حرف")]
+        public string? CityAndGovernorate { get; set; }
+
+        [StringLength(100, ErrorMessage = "المهنة يجب أن لا تتجاوز 100 حرف")]
+        public string? Profession { get; set; }
+
+        // ** الرصيد المحسوب من المعاملات **
+        [NotMapped]  // لا يتم حفظه في قاعدة البيانات
+        public decimal Balance => Transactions.Where(t => t.ClientId == ID).Sum(t => t.Amount);
+
+        [StringLength(50, ErrorMessage = "رقم القطعة يجب أن لا يتجاوز 50 حرف")]
+        public string? PieceNumber { get; set; }
+
+        [StringLength(50, ErrorMessage = "رقم الحي يجب أن لا يتجاوز 50 حرف")]
+        public string? NeighborhoodNumber { get; set; }
+
+        [StringLength(50, ErrorMessage = "رقم المنطقة يجب أن لا يتجاوز 50 حرف")]
+        public string? DistrictNumber { get; set; }
+
+        [StringLength(20, ErrorMessage = "الموديل يجب أن لا يتجاوز 20 حرف")]
+        public string? Model { get; set; }
+
+        [Range(0, 10, ErrorMessage = "عدد الدور تحت الأرض يجب أن يكون بين 0 و 10")]
+        public int? BasementCount { get; set; }
+
+        [Range(1, 100, ErrorMessage = "عدد الدور الأرضي يجب أن يكون بين 1 و 100")]
+        public int GroundFloor { get; set; } = 1;
+
+        [Range(0, 100, ErrorMessage = "عدد الدور المتكررة يجب أن يكون بين 0 و 100")]
+        public int? RepeatedFloors { get; set; }
+
+        [Range(0, 50, ErrorMessage = "عدد غرف السطح يجب أن يكون بين 0 و 50")]
+        public int? RoofRooms { get; set; }
+
+        public bool HasWaterTank { get; set; }
+        public bool HasMezzanineFloor { get; set; }
+
+        [Range(0, 100000, ErrorMessage = "مساحة الأرض يجب أن تكون بين 0 و 100000 متر مربع")]
+        public decimal? LandArea { get; set; }
+
+        [Range(0, 10000, ErrorMessage = "طول الأرض يجب أن يكون بين 0 و 10000 متر")]
+        public decimal? LandLength { get; set; }
+
+        [Range(0, 10000, ErrorMessage = "عرض الأرض يجب أن يكون بين 0 و 10000 متر")]
+        public decimal? LandWidth { get; set; }
+
+        public string? PieceCity { get; set; }
+        public string? PieceGovernorate { get; set; }
+
+        public ICollection<Transaction> Transactions { get; set; } = new List<Transaction>();
+
+        public int? EngineerId { get; set; }
+        public Engineer? Engineer { get; set; }
+
+        public string? UrbanUsername { get; set; }
+        public string? UrbanPassword { get; set; }
+        public string? UrbanMotherName { get; set; }
+        public string? UrbanEmail { get; set; }
+        public string? UrbanLandCode { get; set; }
+
+        public static decimal? CalculateLandWidth(decimal? area, decimal? length)
+        {
+            if (area.HasValue && length.HasValue && length.Value > 0)
+            {
+                return area.Value / length.Value;
+            }
+            return null;
+        }
+
+        public static int? CalculateRepeatedFloors(int? basementCount, int groundFloor, int? roofRooms, bool hasWaterTank, bool hasMezzanineFloor)
+        {
+            int totalFloors = (basementCount ?? 0) + groundFloor + (roofRooms ?? 0);
+            if (hasMezzanineFloor) totalFloors += 1;
+            if (hasWaterTank) totalFloors += 1;
+            return null;
+        }
+
+        // حقول المزامنة (فنية فقط - لا تؤثر على التواريخ التجارية)
+        public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
+
+        public string SyncId { get; set; } = Guid.NewGuid().ToString();
+    }
+}

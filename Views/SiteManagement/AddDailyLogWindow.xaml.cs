@@ -1,0 +1,88 @@
+using Microsoft.EntityFrameworkCore;
+using SimpleAccountingAppNew.Models.SiteManagement;
+using SimpleAccountingAppNew.Services.SiteManagement;
+using System;
+using System.Linq;
+using System.Windows;
+
+namespace SimpleAccountingAppNew.Views.SiteManagement
+{
+    public partial class AddDailyLogWindow : Window
+    {
+        private readonly AppDbContext _context;
+        private readonly SiteDailyLogService _dailyLogService;
+        private readonly int _projectId;
+
+        public AddDailyLogWindow(int projectId)
+        {
+            InitializeComponent();
+            _context = new AppDbContext();
+            _dailyLogService = new SiteDailyLogService(_context);
+            _projectId = projectId;
+
+            Loaded += AddDailyLogWindow_Loaded;
+        }
+
+        private async void AddDailyLogWindow_Loaded(object sender, RoutedEventArgs e)
+        {
+            // تعيين التاريخ الافتراضي لليوم
+            LogDatePicker.SelectedDate = DateTime.Today;
+
+            // تحميل المراحل
+            var stages = await _context.SiteProjectStages
+                .Where(s => s.ProjectId == _projectId)
+                .OrderBy(s => s.SortOrder)
+                .ToListAsync();
+
+            StageComboBox.ItemsSource = stages;
+            StageComboBox.DisplayMemberPath = "StageName";
+            StageComboBox.SelectedValuePath = "Id";
+        }
+
+        private async void SaveButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                // التحقق من التاريخ
+                if (!LogDatePicker.SelectedDate.HasValue)
+                {
+                    MessageBox.Show("التاريخ مطلوب", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
+                // إنشاء اليومية
+                var log = new SiteDailyLog
+                {
+                    ProjectId = _projectId,
+                    StageId = StageComboBox.SelectedValue as int?,
+                    LogDate = LogDatePicker.SelectedDate.Value,
+                    WorksCompleted = WorksCompletedTextBox.Text,
+                    WorksInProgress = WorksInProgressTextBox.Text,
+                    LaborTeams = LaborTextBox.Text,
+                    Equipment = EquipmentTextBox.Text,
+                    Materials = MaterialsTextBox.Text,
+                    Problems = ProblemsTextBox.Text,
+                    TechnicalNotes = TechnicalNotesTextBox.Text,
+                    RequiredActions = RequiredActionsTextBox.Text,
+                    LogStatus = "مسودة"
+                };
+
+                await _dailyLogService.AddDailyLogAsync(log);
+
+                MessageBox.Show("تم إضافة اليومية بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                DialogResult = true;
+                Close();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في إضافة اليومية: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void CancelButton_Click(object sender, RoutedEventArgs e)
+        {
+            DialogResult = false;
+            Close();
+        }
+    }
+}

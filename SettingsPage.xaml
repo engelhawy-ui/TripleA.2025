@@ -1,0 +1,244 @@
+﻿<Page x:Class="SimpleAccountingAppNew.SettingsPage"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:SimpleAccountingAppNew"
+        xmlns:converters="clr-namespace:SimpleAccountingAppNew.Converters"
+        mc:Ignorable="d"
+        Title="الإعدادات"
+        FlowDirection="RightToLeft"
+        Background="{StaticResource PrimaryBackgroundColor}">
+    <Page.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Styles/CommonStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <converters:FilePathToImageSourceConverter x:Key="FilePathToImageSourceConverter"/>
+        </ResourceDictionary>
+    </Page.Resources>
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Navigation Frame for sub-pages -->
+        <Frame x:Name="SettingsFrame" Grid.Row="0" Grid.RowSpan="3" NavigationUIVisibility="Hidden" Background="Transparent" Visibility="Collapsed"/>
+
+        <!-- Header with Title Only -->
+        <Grid Grid.Row="0" Margin="0,0,0,20">
+            <TextBlock x:Name="SettingsTitleTextBlock" Text="إعدادات التطبيق"
+                       FontSize="24" FontWeight="Bold"
+                       HorizontalAlignment="Center"
+                       Foreground="{StaticResource AccentBrush}"/>
+        </Grid>
+
+        <ScrollViewer x:Name="SettingsScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="0,0,0,20">
+                <!-- Home Button -->
+                <Button x:Name="HomeButton"
+                        Content="الرئيسية"
+                        Style="{StaticResource UnifiedHomeButtonStyle}"
+                        Click="HomeButton_Click"
+                        HorizontalAlignment="Left"
+                        Margin="0,20,0,20"/>
+
+                <Border Style="{StaticResource BorderStyle}" Margin="0,0,0,20">
+                    <StackPanel>
+                        <TextBlock Text="بيانات الشركة/المكتب" FontWeight="Bold" FontSize="18" Margin="0,0,0,15" Foreground="{StaticResource DarkTextColor}"/>
+                        <Grid Margin="0,5">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <Label Content="اسم الشركة/المكتب:" Grid.Row="0" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <TextBox x:Name="CompanyNameTextBox" Grid.Row="0" Grid.Column="1" Margin="5" Height="32"/>
+
+                            <Label Content="شعار الشركة/المكتب:" Grid.Row="1" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <TextBox x:Name="LogoPathTextBox" Grid.Row="1" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <Button x:Name="SelectLogoButton" Content="اختيار لوجو" Grid.Row="1" Grid.Column="2" Margin="5,0,0,0" Click="SelectLogoButton_Click" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
+                        </Grid>
+                        <Image x:Name="CompanyLogoImage" Width="150" Height="150" Margin="0,10,0,0" Stretch="Uniform"
+                               Source="{Binding ElementName=LogoPathTextBox, Path=Text, Converter={StaticResource FilePathToImageSourceConverter}}"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource BorderStyle}" Margin="0,0,0,20">
+                    <StackPanel>
+                        <TextBlock Text="مسارات الملفات" FontWeight="Bold" FontSize="18" Margin="0,0,0,15" Foreground="{StaticResource DarkTextColor}"/>
+                        <Grid Margin="0,5">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <Label Content="مسار حفظ ملفات العملاء:" Grid.Row="0" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <TextBox x:Name="ClientFilesPathTextBox" Grid.Row="0" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <Button x:Name="SelectClientFilesPathButton" Content="اختيار مسار" Grid.Row="0" Grid.Column="2" Margin="5,0,0,0" Click="SelectClientFilesPathButton_Click" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
+
+                            <Label Content="مسار قاعدة البيانات:" Grid.Row="1" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <TextBox x:Name="DatabasePathTextBox" Grid.Row="1" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <Button x:Name="SelectDatabasePathButton" Content="اختيار مسار" Grid.Row="1" Grid.Column="2" Margin="5,0,0,0" Click="SelectDatabasePathButton_Click" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
+
+                            <CheckBox x:Name="AllowCustomDatabasePathCheckBox" Content="السماح بتغيير مسار قاعدة البيانات" Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,10,0,0" Checked="AllowCustomDatabasePathCheckBox_CheckedChanged" Unchecked="AllowCustomDatabasePathCheckBox_CheckedChanged"/>
+
+                            <Label Content="مسار ملف إكسل 1:" Grid.Row="3" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <TextBox x:Name="ExcelFile1PathTextBox" Grid.Row="3" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <Button x:Name="SelectExcelFile1Button" Content="اختيار ملف" Grid.Row="3" Grid.Column="2" Margin="5,0,0,0" Click="SelectExcelFile_Click" Tag="ExcelFile1Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
+
+                            <Label Content="مسار ملف إكسل 2:" Grid.Row="4" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <TextBox x:Name="ExcelFile2PathTextBox" Grid.Row="4" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <Button x:Name="SelectExcelFile2Button" Content="اختيار ملف" Grid.Row="4" Grid.Column="2" Margin="5,0,0,0" Click="SelectExcelFile_Click" Tag="ExcelFile2Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
+
+                            <Label Content="مسار ملف إكسل 3:" Grid.Row="5" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <TextBox x:Name="ExcelFile3PathTextBox" Grid.Row="5" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <Button x:Name="SelectExcelFile3Button" Content="اختيار ملف" Grid.Row="5" Grid.Column="2" Margin="5,0,0,0" Click="SelectExcelFile_Click" Tag="ExcelFile3Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
+
+                            <Label Content="مسار ملف إكسل 4:" Grid.Row="6" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <TextBox x:Name="ExcelFile4PathTextBox" Grid.Row="6" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <Button x:Name="SelectExcelFile4Button" Content="اختيار ملف" Grid.Row="6" Grid.Column="2" Margin="5,0,0,0" Click="SelectExcelFile_Click" Tag="ExcelFile4Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
+
+                            <Label Content="مسار ملف إكسل 5:" Grid.Row="7" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <TextBox x:Name="ExcelFile5PathTextBox" Grid.Row="7" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <Button x:Name="SelectExcelFile5Button" Content="اختيار ملف" Grid.Row="7" Grid.Column="2" Margin="5,0,0,0" Click="SelectExcelFile_Click" Tag="ExcelFile5Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
+
+                            <Label Content="مسار ملف إكسل 6:" Grid.Row="8" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <TextBox x:Name="ExcelFile6PathTextBox" Grid.Row="8" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <Button x:Name="SelectExcelFile6Button" Content="اختيار ملف" Grid.Row="8" Grid.Column="2" Margin="5,0,0,0" Click="SelectExcelFile_Click" Tag="ExcelFile6Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
+
+                            <Label Content="مسار ملف إكسل 7:" Grid.Row="9" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <TextBox x:Name="ExcelFile7PathTextBox" Grid.Row="9" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <Button x:Name="SelectExcelFile7Button" Content="اختيار ملف" Grid.Row="9" Grid.Column="2" Margin="5,0,0,0" Click="SelectExcelFile_Click" Tag="ExcelFile7Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
+
+                            <Label Content="مسار ملف إكسل 8:" Grid.Row="10" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <TextBox x:Name="ExcelFile8PathTextBox" Grid.Row="10" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <Button x:Name="SelectExcelFile8Button" Content="اختيار ملف" Grid.Row="10" Grid.Column="2" Margin="5,0,0,0" Click="SelectExcelFile_Click" Tag="ExcelFile8Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
+
+                            <Label Content="مسار ملف إكسل 9:" Grid.Row="11" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <TextBox x:Name="ExcelFile9PathTextBox" Grid.Row="11" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <Button x:Name="SelectExcelFile9Button" Content="اختيار ملف" Grid.Row="11" Grid.Column="2" Margin="5,0,0,0" Click="SelectExcelFile_Click" Tag="ExcelFile9Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
+
+                            <Label Content="مسار ملف إكسل 10:" Grid.Row="12" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <TextBox x:Name="ExcelFile10PathTextBox" Grid.Row="12" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <Button x:Name="SelectExcelFile10Button" Content="اختيار ملف" Grid.Row="12" Grid.Column="2" Margin="5,0,0,0" Click="SelectExcelFile_Click" Tag="ExcelFile10Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
+
+                            <Label Content="مسار ملف إكسل 11:" Grid.Row="13" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <TextBox x:Name="ExcelFile11PathTextBox" Grid.Row="13" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <Button x:Name="SelectExcelFile11Button" Content="اختيار ملف" Grid.Row="13" Grid.Column="2" Margin="5,0,0,0" Click="SelectExcelFile_Click" Tag="ExcelFile11Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
+
+                            <Label Content="مسار ملف إكسل 12:" Grid.Row="14" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <TextBox x:Name="ExcelFile12PathTextBox" Grid.Row="14" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <Button x:Name="SelectExcelFile12Button" Content="اختيار ملف" Grid.Row="14" Grid.Column="2" Margin="5,0,0,0" Click="SelectExcelFile_Click" Tag="ExcelFile12Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
+
+                            <Label Content="مسار ملف وورد 1:" Grid.Row="15" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <TextBox x:Name="WordFile1PathTextBox" Grid.Row="15" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <Button x:Name="SelectWordFile1Button" Content="اختيار ملف" Grid.Row="15" Grid.Column="2" Margin="5,0,0,0" Click="SelectWordFile_Click" Tag="WordFile1Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
+
+                            <Label Content="مسار ملف وورد 2:" Grid.Row="16" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <TextBox x:Name="WordFile2PathTextBox" Grid.Row="16" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <Button x:Name="SelectWordFile2Button" Content="اختيار ملف" Grid.Row="16" Grid.Column="2" Margin="5,0,0,0" Click="SelectWordFile_Click" Tag="WordFile2Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
+
+                            <Label Content="مسار ملف وورد 3:" Grid.Row="17" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <TextBox x:Name="WordFile3PathTextBox" Grid.Row="17" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <Button x:Name="SelectWordFile3Button" Content="اختيار ملف" Grid.Row="17" Grid.Column="2" Margin="5,0,0,0" Click="SelectWordFile_Click" Tag="WordFile3Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource BorderStyle}" Margin="0,0,0,20">
+                    <StackPanel>
+                        <TextBlock Text="إدارة البيانات الأساسية" FontWeight="Bold" FontSize="18" Margin="0,0,0,15" Foreground="{StaticResource DarkTextColor}"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                            <Button x:Name="ManageEngineersButton" Content="إدارة المهندسين"
+                                    Width="180" Height="40" Margin="0,0,10,0"
+                                    Click="ManageEngineersButton_Click"
+                                    Style="{StaticResource PrimaryButtonStyle}" Padding="15,8"/>
+                            <Button x:Name="ManageLicenseCostsButton" Content="تكاليف التراخيص"
+                                    Width="180" Height="40" Margin="10,0,10,0"
+                                    Click="ManageLicenseCostsButton_Click"
+                                    Style="{StaticResource PrimaryButtonStyle}" Padding="15,8"/>
+                            <Button x:Name="ManageClientModelsButton" Content="نماذج العملاء"
+                                    Width="180" Height="40" Margin="10,0,0,0"
+                                    Click="ManageClientModelsButton_Click"
+                                    Style="{StaticResource PrimaryButtonStyle}" Padding="15,8"/>
+                            <Button x:Name="BackToSettingsButton" Content="رجوع للإعدادات"
+                                    Width="180" Height="40" Margin="10,0,0,0"
+                                    Click="BackToSettingsButton_Click"
+                                    Style="{StaticResource SecondaryButtonStyle}" Padding="15,8" Visibility="Collapsed"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource BorderStyle}" Margin="0,0,0,20">
+                    <StackPanel>
+                        <TextBlock Text="إعدادات التحديث التلقائي" FontWeight="Bold" FontSize="18" Margin="0,0,0,15" Foreground="{StaticResource DarkTextColor}"/>
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <Label Content="مصدر التحديث:" Grid.Row="0" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="UpdateSourceComboBox" Grid.Row="0" Grid.Column="1" Margin="5" Height="32">
+                                <ComboBoxItem Content="GitHub" Tag="github"/>
+                                <ComboBoxItem Content="موقع ويب محلي" Tag="web"/>
+                            </ComboBox>
+
+                            <Label Content="رابط التحديث:" Grid.Row="1" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <TextBox x:Name="UpdateUrlTextBox" Grid.Row="1" Grid.Column="1" Margin="5" Height="32" TextWrapping="NoWrap"/>
+                            <Button x:Name="SelectUpdateUrlButton" Content="اختيار مجلد" Grid.Row="1" Grid.Column="2" Margin="5,0,0,0" Click="SelectUpdateUrlButton_Click" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
+
+                            <Label Content="قناة التحديث:" Grid.Row="2" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="UpdateChannelComboBox" Grid.Row="2" Grid.Column="1" Margin="5" Height="32">
+                                <ComboBoxItem Content="Stable" Tag="stable"/>
+                                <ComboBoxItem Content="Beta" Tag="beta"/>
+                            </ComboBox>
+
+                            <Button x:Name="CheckForUpdatesButton" Content="🔄 التحقق من التحديثات الآن" Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,15,0,0" Height="40" Click="CheckForUpdatesButton_Click" Style="{StaticResource PrimaryButtonStyle}" Padding="15,8"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel x:Name="SettingsActionButtonsPanel" Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
+            <Button x:Name="SaveSettingsButton" Content="حفظ الإعدادات" Height="45" Width="160" Margin="0,0,15,0" Click="SaveSettingsButton_Click" Style="{StaticResource SuccessButtonStyle}"/>
+        </StackPanel>
+    </Grid>
+</Page>

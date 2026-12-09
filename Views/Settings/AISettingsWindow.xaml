@@ -1,0 +1,90 @@
+<Window x:Class="SimpleAccountingAppNew.Views.Settings.AISettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d"
+        Title="إعدادات المساعد الذكي"
+        Width="500"
+        Height="300"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="#F8F9FA"
+        FlowDirection="RightToLeft">
+    
+    <Grid Margin="30">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <StackPanel Grid.Row="0" Margin="0,0,0,20">
+            <TextBlock Text="⚙️ إعدادات المساعد الذكي" 
+                       FontSize="20" 
+                       FontWeight="Bold" 
+                       Foreground="#2C3E50"/>
+            <TextBlock Text="أدخل مفتاح Gemini API الخاص بك" 
+                       FontSize="12" 
+                       Foreground="#7F8C8D" 
+                       Margin="0,5,0,0"/>
+        </StackPanel>
+
+        <!-- API Key Input -->
+        <StackPanel Grid.Row="1">
+            <TextBlock Text="مفتاح API:" 
+                       FontSize="13" 
+                       FontWeight="Medium" 
+                       Foreground="#34495E" 
+                       Margin="0,0,0,5"/>
+            <PasswordBox x:Name="ApiKeyBox"
+                        PasswordChar="•"
+                        FontSize="14"
+                        Padding="10"
+                        Margin="0,0,0,10"
+                        Background="White"
+                        BorderBrush="#BDC3C7"
+                        BorderThickness="1"
+                        Height="40"/>
+            <TextBlock Text="سيتم حفظ المفتاح مشفراً على جهازك باستخدام Windows DPAPI" 
+                       FontSize="11" 
+                       Foreground="#95A5A6" 
+                       Margin="0,5,0,0"
+                       TextWrapping="Wrap"/>
+        </StackPanel>
+
+        <!-- Buttons -->
+        <StackPanel Grid.Row="2" 
+                    Orientation="Horizontal" 
+                    HorizontalAlignment="Right" 
+                    Margin="0,20,0,0">
+            <Button Content="اختبار الاتصال" 
+                    Width="120" 
+                    Height="35" 
+                    Margin="0,0,10,0"
+                    Background="#27AE60" 
+                    Foreground="White" 
+                    BorderThickness="0"
+                    Cursor="Hand"
+                    Click="TestButton_Click"/>
+            <Button Content="إلغاء" 
+                    Width="100" 
+                    Height="35" 
+                    Margin="0,0,10,0"
+                    Background="#95A5A6" 
+                    Foreground="White" 
+                    BorderThickness="0"
+                    Cursor="Hand"
+                    Click="CancelButton_Click"/>
+            <Button Content="حفظ" 
+                    Width="100" 
+                    Height="35" 
+                    Background="#3498DB" 
+                    Foreground="White" 
+                    BorderThickness="0"
+                    Cursor="Hand"
+                    Click="SaveButton_Click"/>
+        </StackPanel>
+    </Grid>
+</Window>

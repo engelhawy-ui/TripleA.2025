@@ -1,0 +1,340 @@
+<Window x:Class="SimpleAccountingAppNew.Views.Workflow.WorkflowDetailsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:SimpleAccountingAppNew.Views.Workflow"
+        xmlns:converters="clr-namespace:SimpleAccountingAppNew.Converters"
+        mc:Ignorable="d"
+        Title="تفاصيل المعاملة" Height="950" Width="1600"
+        WindowStartupLocation="CenterScreen"
+        FlowDirection="RightToLeft"
+        Background="#F5F6FA">
+    <Window.Resources>
+        <local:CompletedStatusConverter x:Key="CompletedStatusConverter"/>
+        <converters:GanttWidthConverter x:Key="GanttWidthConverter"/>
+        <converters:StatusColorConverter x:Key="StatusColorConverter"/>
+    </Window.Resources>
+    <Grid Margin="20">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="1*"/>
+            <ColumnDefinition Width="3*"/>
+            <ColumnDefinition Width="1*"/>
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- الرأس (العنوان) -->
+        <Border Grid.Column="0" Grid.ColumnSpan="3" Grid.Row="0" Background="#2C3E50" Padding="15,10" CornerRadius="8" Margin="0,0,0,15">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0">
+                    <TextBlock x:Name="TitleText" FontSize="18" Foreground="White" FontWeight="Bold"/>
+                    <TextBlock x:Name="ClientText" FontSize="14" Foreground="#BDC3C7" Margin="0,3,0,0"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <Button x:Name="CloseWorkflowButton" Content="إغلاق المعاملة" Width="130" Height="32" Margin="0,0,8,0"
+                            Background="#E74C3C" Foreground="White" FontWeight="Bold" Click="CloseWorkflowButton_Click"/>
+                    <Button x:Name="ReopenWorkflowButton" Content="إعادة فتح" Width="100" Height="32"
+                            Background="#F39C12" Foreground="White" FontWeight="Bold" Click="ReopenWorkflowButton_Click" Visibility="Collapsed"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- العمود الأيسر: سجل الحركات + تفاصيل الخطوة -->
+        <Border Grid.Column="0" Grid.Row="0" Grid.RowSpan="3" Background="white" CornerRadius="10" Padding="20" Margin="0,0,10,0">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <TextBlock Text="سجل الحركات" FontSize="18" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,15"/>
+
+                    <ItemsControl x:Name="MovementsItemsControl">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="#F8F9FA" CornerRadius="6" Padding="12" Margin="0,0,0,10"
+                                        BorderBrush="#E0E0E0" BorderThickness="1">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <TextBlock Grid.Column="0" Text="{Binding MovementType}" FontSize="13" FontWeight="Bold" Foreground="#2C3E50"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding OccurredAt, StringFormat=yyyy-MM-dd}" FontSize="11" Foreground="#7F8C8D" FlowDirection="LeftToRight"/>
+                                        </Grid>
+
+                                        <TextBlock FontSize="11" Foreground="#3498DB" FontWeight="Bold" Margin="0,0,0,5">
+                                            <Run Text="المرحلة: "/>
+                                            <Run Text="{Binding Step.Stage.Name}" FontWeight="Normal"/>
+                                        </TextBlock>
+
+                                        <TextBlock FontSize="11" Foreground="#27AE60" FontWeight="Bold" Margin="0,0,0,5">
+                                            <Run Text="الخطوة: "/>
+                                            <Run Text="{Binding Step.Name}" FontWeight="Normal"/>
+                                        </TextBlock>
+
+                                        <TextBlock Text="{Binding AuthorityName}" FontSize="12" Foreground="#34495E" Margin="0,0,0,5"/>
+
+                                        <TextBlock Text="{Binding ReferenceNumber}" FontSize="11" Foreground="#7F8C8D" Margin="0,0,0,5"/>
+
+                                        <TextBlock Text="{Binding ResponsiblePerson}" FontSize="11" Foreground="#7F8C8D" Margin="0,0,0,5"/>
+
+                                        <TextBlock Text="{Binding Notes}" FontSize="11" Foreground="#95A5A6" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <TextBlock Text="تفاصيل الخطوة" FontSize="18" FontWeight="Bold" Foreground="#2C3E50" Margin="0,20,0,15"/>
+
+                    <Border Background="#F8F9FA" CornerRadius="6" Padding="15" BorderBrush="#E0E0E0" BorderThickness="1">
+                        <StackPanel x:Name="StepDetailsPanel">
+                            <TextBlock Text="حدد خطوة لعرض التفاصيل" FontSize="12" Foreground="#7F8C8D" FontStyle="Italic"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <!-- العمود المنتصف: المعاملات -->
+        <StackPanel Grid.Column="1" Grid.Row="1">
+            <!-- (ب) بطاقات المؤشرات الثلاث -->
+            <Grid Margin="0,0,0,20">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- بطاقة نسبة الإنجاز -->
+                <Border Grid.Column="0" Background="White" CornerRadius="10" Padding="20" Margin="0,0,10,0">
+                    <StackPanel>
+                        <TextBlock Text="نسبة الإنجاز" FontSize="14" Foreground="#7F8C8D" FontWeight="Bold"/>
+                        <TextBlock x:Name="ProgressPercentageText" Text="0%" FontSize="32" Foreground="#27AE60" FontWeight="Bold" Margin="0,10,0,0" TextAlignment="Right" FlowDirection="LeftToRight"/>
+                        <ProgressBar x:Name="ProgressBar" Height="6" Minimum="0" Maximum="100" Value="0"
+                                     Background="#ECF0F1" Foreground="#27AE60" Margin="0,10,0,0"/>
+                        <TextBlock x:Name="ProgressCountText" Text="0/0" FontSize="12" Foreground="#95A5A6" Margin="0,5,0,0" FlowDirection="LeftToRight" TextAlignment="Right"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- بطاقة أيام المعاملة -->
+                <Border Grid.Column="1" Background="White" CornerRadius="10" Padding="20" Margin="0,0,10,0">
+                    <StackPanel>
+                        <TextBlock Text="أيام المعاملة (يوم)" FontSize="14" Foreground="#7F8C8D" FontWeight="Bold"/>
+                        <TextBlock x:Name="WorkflowDaysText" Text="0" FontSize="32" Foreground="#3498DB" FontWeight="Bold" Margin="0,10,0,0" FlowDirection="LeftToRight" TextAlignment="Right"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- بطاقة الخطوة الحالية (ذهبية مميزة) -->
+                <Border Grid.Column="2" Background="#FFD700" CornerRadius="10" Padding="20">
+                    <StackPanel>
+                        <TextBlock Text="الخطوة الحالية" FontSize="14" Foreground="#8B4513" FontWeight="Bold"/>
+                        <TextBlock x:Name="CurrentStepText" Text="لم تبدأ" FontSize="16" Foreground="#8B4513" FontWeight="Bold" Margin="0,10,0,0" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="CurrentStepStatusText" Text="" FontSize="12" Foreground="#8B4513" Margin="0,5,0,0"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- أزرار التحكم -->
+            <Grid Margin="0,0,0,20">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <ComboBox Grid.Column="1" x:Name="StageSelectorComboBox" Width="200" Height="35" Margin="0,0,10,0"
+                          DisplayMemberPath="Name" SelectedValuePath="Id" FontSize="13"/>
+                <Button Grid.Column="2" x:Name="AddStepButton" Content="إضافة خطوة" Width="150" Height="35"
+                        Background="#3498DB" Foreground="White" FontWeight="Bold" Click="AddStepButton_Click" Margin="0,0,10,0"/>
+                <Button Grid.Column="3" x:Name="SaveAllButton" Content="حفظ التغييرات" Width="150" Height="35"
+                        Background="#27AE60" Foreground="White" FontWeight="Bold" Click="SaveAllButton_Click"/>
+            </Grid>
+        </StackPanel>
+
+        <!-- المراحل والخطوات - التايم لاين الرأسي -->
+        <ScrollViewer Grid.Column="1" Grid.Row="2" VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
+                    <ItemsControl x:Name="StagesItemsControl">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Expander IsExpanded="True" Margin="0,0,0,15"
+                                         Background="White" BorderBrush="#E0E0E0" BorderThickness="1"
+                                         ExpandDirection="Down">
+                                    <Expander.Header>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            
+                                            <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="16" FontWeight="Bold" Foreground="#2C3E50" VerticalAlignment="Center"/>
+                                            
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="10,0,0,0">
+                                                <Button Content="▲" Width="35" Height="28" Margin="0,0,5,0"
+                                                        Background="#3498DB" Foreground="White" FontSize="12" FontWeight="Bold"
+                                                        Click="MoveStageUpButton_Click" Tag="{Binding}"/>
+                                                <Button Content="▼" Width="35" Height="28" Margin="0,0,5,0"
+                                                        Background="#3498DB" Foreground="White" FontSize="12" FontWeight="Bold"
+                                                        Click="MoveStageDownButton_Click" Tag="{Binding}"/>
+                                                <Button Content="تعديل" Width="70" Height="28" Margin="0,0,5,0"
+                                                        Background="#F39C12" Foreground="White" FontSize="11"
+                                                        Click="EditStageButton_Click" Tag="{Binding}"/>
+                                                <Button Content="حذف" Width="70" Height="28"
+                                                        Background="#E74C3C" Foreground="White" FontSize="11"
+                                                        Click="DeleteStageButton_Click" Tag="{Binding}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Expander.Header>
+                                    
+                                    <!-- خطوات المرحلة -->
+                                    <ItemsControl ItemsSource="{Binding Steps}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,0,0,20">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="50"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <!-- Timeline الرأسي -->
+                                                    <Grid Grid.Column="0">
+                                                        <Rectangle Width="2" Fill="#D5DBDB" HorizontalAlignment="Center" VerticalAlignment="Stretch"/>
+                                                        <Ellipse Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,22,0,0"
+                                                                    Fill="{Binding Status, Converter={StaticResource StatusColorConverter}}"/>
+                                                    </Grid>
+
+                                                    <!-- بطاقة الخطوة -->
+                                                    <Border Grid.Column="1" Background="White" CornerRadius="8" Padding="20" 
+                                                            BorderBrush="#E0E0E0" BorderThickness="1" Margin="10,0,0,20"
+                                                            Cursor="Hand" MouseLeftButtonUp="StepCard_MouseLeftButtonUp" Tag="{Binding}">
+                                                        <Grid>
+                                                            <Grid.RowDefinitions>
+                                                                <RowDefinition Height="Auto"/>
+                                                                <RowDefinition Height="Auto"/>
+                                                                <RowDefinition Height="Auto"/>
+                                                            </Grid.RowDefinitions>
+
+                                                            <!-- الصف الأول: الاسم والحالة -->
+                                                            <Grid Grid.Row="0" Margin="0,0,0,10">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="Auto"/>
+                                                                </Grid.ColumnDefinitions>
+
+                                                                <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="16" FontWeight="Bold" Foreground="#2C3E50"/>
+                                                                <Border Grid.Column="1" Background="#F8F9FA" CornerRadius="4" Padding="8,4" Margin="10,0,0,0">
+                                                                    <TextBlock Text="{Binding Status}" FontSize="12" FontWeight="Bold">
+                                                                        <TextBlock.Foreground>
+                                                                            <SolidColorBrush Color="{Binding Status, Converter={StaticResource StatusColorConverter}}"/>
+                                                                        </TextBlock.Foreground>
+                                                                    </TextBlock>
+                                                                </Border>
+                                                            </Grid>
+
+                                                            <!-- الصف الثاني: التفاصيل -->
+                                                            <Grid Grid.Row="1" Margin="0,0,0,10">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                </Grid.ColumnDefinitions>
+
+                                                                <StackPanel Grid.Column="0">
+                                                                    <TextBlock Text="المسؤول:" FontSize="11" Foreground="#7F8C8D"/>
+                                                                    <TextBlock Text="{Binding AssignedEngineer.Name, TargetNullValue='—'}" FontSize="12" Foreground="#2C3E50" FontWeight="Bold" TextAlignment="Right"/>
+                                                                </StackPanel>
+
+                                                                <StackPanel Grid.Column="1">
+                                                                    <TextBlock Text="المدة المتوقعة (يوم):" FontSize="11" Foreground="#7F8C8D"/>
+                                                                    <TextBox Text="{Binding ExpectedDays, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" 
+                                                                             FontSize="12" Foreground="#2C3E50" FontWeight="Bold" 
+                                                                             TextAlignment="Right" FlowDirection="LeftToRight" BorderBrush="#E0E0E0" BorderThickness="1" Padding="2"
+                                                                             LostFocus="StepField_LostFocus" Tag="{Binding Id}"/>
+                                                                </StackPanel>
+
+                                                                <StackPanel Grid.Column="2">
+                                                                    <TextBlock Text="الرسوم:" FontSize="11" Foreground="#7F8C8D"/>
+                                                                    <TextBox Text="{Binding Fee, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:F2}}" 
+                                                                             FontSize="12" Foreground="#2C3E50" FontWeight="Bold" 
+                                                                             TextAlignment="Right" FlowDirection="LeftToRight" BorderBrush="#E0E0E0" BorderThickness="1" Padding="2"
+                                                                             LostFocus="StepField_LostFocus" Tag="{Binding Id}"/>
+                                                                </StackPanel>
+                                                            </Grid>
+
+                                                            <!-- الصف الثالث: الحالة والمرفقات -->
+                                                            <Grid Grid.Row="2">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="Auto"/>
+                                                                </Grid.ColumnDefinitions>
+
+                                                                <StackPanel Grid.Column="0">
+                                                                    <TextBlock Text="التاريخ المتوقع:" FontSize="11" Foreground="#7F8C8D"/>
+                                                                    <DatePicker SelectedDate="{Binding DueDate, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" 
+                                                                                FontSize="12" Foreground="#2C3E50" FontWeight="Bold" 
+                                                                                FlowDirection="LeftToRight" BorderBrush="#E0E0E0" BorderThickness="1"
+                                                                                CalendarClosed="StepField_LostFocus" Tag="{Binding Id}"/>
+                                                                </StackPanel>
+
+                                                                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                                                    <Button Content="▲" Width="35" Height="28" Margin="0,0,5,0"
+                                                                            Background="#3498DB" Foreground="White" FontSize="12" FontWeight="Bold"
+                                                                            Click="MoveStepUpButton_Click" Tag="{Binding}"/>
+                                                                    <Button Content="▼" Width="35" Height="28" Margin="0,0,5,0"
+                                                                            Background="#3498DB" Foreground="White" FontSize="12" FontWeight="Bold"
+                                                                            Click="MoveStepDownButton_Click" Tag="{Binding}"/>
+                                                                    <Button Content="تسجيل حركة" Width="100" Height="28" Margin="0,0,10,0"
+                                                                            Background="#9B59B6" Foreground="White" FontSize="12"
+                                                                            Click="RecordMovementButton_Click" Tag="{Binding Id}"/>
+                                                                    <Button Content="حذف" Width="60" Height="28" Margin="0,0,10,0"
+                                                                            Background="#E74C3C" Foreground="White" FontSize="12"
+                                                                            Click="DeleteStepButton_Click" Tag="{Binding}"/>
+                                                                    <ComboBox Width="150" Height="28" FontSize="12"
+                                                                              SelectionChanged="StatusComboBox_SelectionChanged" Tag="{Binding Id}"
+                                                                              Loaded="StatusComboBox_Loaded" IsEditable="False"/>
+                                                                </StackPanel>
+                                                            </Grid>
+                                                        </Grid>
+                                                    </Border>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Expander>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <!-- زر إضافة مرحلة جديدة في النهاية -->
+                    <Button Content="+ إضافة مرحلة جديدة" Width="200" Height="40" Margin="0,20,0,0"
+                            Background="#27AE60" Foreground="White" FontWeight="Bold" FontSize="14"
+                            HorizontalAlignment="Center" Click="AddNewStageButton_Click"/>
+                </StackPanel>
+            </ScrollViewer>
+
+        <!-- العمود الأيمن: المخطط الزمني -->
+        <Border Grid.Column="2" Grid.Row="0" Grid.RowSpan="3" Background="white" CornerRadius="10" Padding="20" Margin="10,0,0,0">
+            <StackPanel>
+                <TextBlock Text="المخطط الزمني" FontSize="18" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,15"/>
+
+                <!-- المخطط الزمني الرأسي -->
+                <Border Background="#F8F9FA" CornerRadius="6" Padding="15" BorderBrush="#E0E0E0" BorderThickness="1">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="700">
+                        <StackPanel x:Name="GanttStackPanel"/>
+                    </ScrollViewer>
+                </Border>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

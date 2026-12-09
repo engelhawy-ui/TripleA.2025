@@ -1,0 +1,225 @@
+﻿<Window x:Class="SimpleAccountingAppNew.Views.TreasuryHistoryWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:SimpleAccountingAppNew.Views"
+        mc:Ignorable="d"
+        Title="سجل حركات الخزينة الكامل" Height="600" Width="1000"
+        FlowDirection="RightToLeft" Background="#F0F0F0"
+        WindowStartupLocation="CenterScreen">
+    <Window.Resources>
+        <!-- ستايل موحد للأزرار -->
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="#3498DB"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderBrush" Value="#2980B9"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="10,5"/>
+            <Setter Property="Margin" Value="5"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="5">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#2980B9"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <!-- ستايل لحقول الإدخال -->
+        <Style TargetType="TextBox">
+            <Setter Property="Padding" Value="5"/>
+            <Setter Property="Margin" Value="0,2"/>
+            <Setter Property="BorderBrush" Value="#BDC3C7"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="Padding" Value="5"/>
+            <Setter Property="Margin" Value="0,2"/>
+            <Setter Property="BorderBrush" Value="#BDC3C7"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+        <Style TargetType="DatePicker">
+            <Setter Property="Padding" Value="5"/>
+            <Setter Property="Margin" Value="0,2"/>
+            <Setter Property="BorderBrush" Value="#BDC3C7"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+        <!-- ستايل لـ TextBlock العناوين -->
+        <Style TargetType="TextBlock" x:Key="LabelStyle">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="#34495E"/>
+            <Setter Property="Margin" Value="0,10,0,0"/>
+        </Style>
+        <!-- ستايل لـ DataGridHeader -->
+        <Style TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="#34495E"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="BorderBrush" Value="#2C3E50"/>
+            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        </Style>
+        <!-- ستايل لـ DataGridRow -->
+        <Style TargetType="DataGridRow">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="Foreground" Value="#34495E"/>
+            <Setter Property="BorderBrush" Value="#E0E0E0"/>
+            <Setter Property="BorderThickness" Value="0,0,0,1"/>
+        </Style>
+        <!-- ستايل لـ DataGridCell -->
+        <Style TargetType="DataGridCell">
+            <Setter Property="Padding" Value="8"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <!-- العنوان -->
+            <RowDefinition Height="Auto"/>
+            <!-- فلاتر البحث -->
+            <RowDefinition Height="*"/>
+            <!-- جدول الحركات -->
+            <RowDefinition Height="Auto"/>
+            <!-- الإجماليات والأزرار السفلية -->
+        </Grid.RowDefinitions>
+
+        <!-- العنوان -->
+        <TextBlock Grid.Row="0" Text="سجل حركات الخزينة الكامل" FontSize="28" FontWeight="Bold" Foreground="#2C3E50" HorizontalAlignment="Center" Margin="0,0,0,20"/>
+
+        <!-- فلاتر البحث -->
+        <Border Grid.Row="1" Background="White" Padding="15" Margin="10,0,10,10" CornerRadius="10" BorderBrush="#E0E0E0" BorderThickness="1">
+            <StackPanel>
+                <Grid Margin="0,5">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="من تاريخ:" Style="{StaticResource LabelStyle}" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                    <DatePicker Grid.Row="0" Grid.Column="1" x:Name="FromDatePicker" SelectedDate="{Binding FromDate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0"/>
+
+                    <TextBlock Grid.Row="0" Grid.Column="2" Text="إلى تاريخ:" Style="{StaticResource LabelStyle}" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                    <DatePicker Grid.Row="0" Grid.Column="3" x:Name="ToDatePicker" SelectedDate="{Binding ToDate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0"/>
+
+                    <TextBlock Grid.Row="0" Grid.Column="4" Text="نوع العملية:" Style="{StaticResource LabelStyle}" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                    <ComboBox Grid.Row="0" Grid.Column="5" x:Name="TransactionTypeComboBox" ItemsSource="{Binding TransactionTypes}" SelectedItem="{Binding SelectedTransactionType, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0"/>
+
+                    <TextBlock Grid.Row="0" Grid.Column="6" Text="الحساب:" Style="{StaticResource LabelStyle}" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                    <ComboBox Grid.Row="0" Grid.Column="7" x:Name="AccountComboBox" ItemsSource="{Binding TreasuryAccounts}" SelectedItem="{Binding SelectedAccount, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="الموظف:" Style="{StaticResource LabelStyle}" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                    <ComboBox Grid.Row="1" Grid.Column="1" x:Name="EmployeeComboBox" ItemsSource="{Binding Employees}" DisplayMemberPath="Name" SelectedItem="{Binding SelectedEmployee, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0"/>
+
+                    <TextBlock Grid.Row="1" Grid.Column="2" Text="بحث بالوصف:" Style="{StaticResource LabelStyle}" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                    <TextBox Grid.Row="1" Grid.Column="3" x:Name="DescriptionSearchTextBox" Text="{Binding DescriptionSearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0"/>
+
+                    <StackPanel Grid.Row="1" Grid.Column="4" Grid.ColumnSpan="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+                        <Button x:Name="ApplyFiltersButton" Content="تطبيق الفلاتر" Click="ApplyFiltersButton_Click" Background="#27AE60" BorderBrush="#229954"/>
+                        <Button x:Name="ClearFiltersButton" Content="مسح الفلاتر" Click="ClearFiltersButton_Click" Background="#E67E22" BorderBrush="#D35400"/>
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- جدول الحركات -->
+        <Border Grid.Row="2" Background="White" Padding="10" Margin="10,0,10,10" CornerRadius="10" BorderBrush="#E0E0E0" BorderThickness="1">
+            <DataGrid x:Name="HistoryDataGrid"
+                      AutoGenerateColumns="False"
+                      IsReadOnly="True"
+                      ItemsSource="{Binding FilteredTransactions}"
+                      CanUserAddRows="False"
+                      CanUserDeleteRows="False"
+                      CanUserResizeRows="False"
+                      CanUserSortColumns="True"
+                      HeadersVisibility="Column"
+                      GridLinesVisibility="Horizontal"
+                      HorizontalGridLinesBrush="#E0E0E0"
+                      VerticalGridLinesBrush="#E0E0E0"
+                      BorderBrush="#E0E0E0"
+                      BorderThickness="1"
+                      RowBackground="White"
+                      AlternatingRowBackground="#F8F8F8">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="Auto"/>
+                    <DataGridTextColumn Header="التاريخ والوقت" Binding="{Binding Date, StringFormat='dd/MM/yyyy HH:mm'}" Width="1.5*"/>
+                    <DataGridTextColumn Header="نوع العملية" Binding="{Binding Type}" Width="*"/>
+                    <DataGridTextColumn Header="المبلغ" Binding="{Binding Amount, StringFormat={}{0:N2}}" Width="*"/>
+                    <DataGridTextColumn Header="من حساب" Binding="{Binding FromAccount}" Width="*"/>
+                    <DataGridTextColumn Header="إلى حساب" Binding="{Binding ToAccount}" Width="*"/>
+                    <DataGridTextColumn Header="الوصف/الملاحظات" Binding="{Binding Description}" Width="2*"/>
+                    <DataGridTextColumn Header="الموظف" Binding="{Binding Employee.Name}" Width="*"/>
+                    <!-- عمود الرصيد بعد الحركة (سيتم حسابه في الكود الخلفي) -->
+                    <DataGridTextColumn Header="الرصيد بعد الحركة" Binding="{Binding BalanceAfterTransaction, StringFormat={}{0:N2}}" Width="1.5*"/>
+                </DataGrid.Columns>
+            </DataGrid>
+        </Border>
+
+        <!-- الإجماليات والأزرار السفلية -->
+        <Border Grid.Row="3" Background="White" Padding="15" Margin="10,0,10,10" CornerRadius="10" BorderBrush="#E0E0E0" BorderThickness="1">
+            <StackPanel>
+                <Grid Margin="0,5">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" HorizontalAlignment="Center">
+                        <TextBlock Text="إجمالي الإيداعات:" FontWeight="SemiBold" Margin="0,0,5,0"/>
+                        <TextBlock Text="{Binding TotalDeposits, StringFormat={}{0:N2} ج.م}" FontWeight="Bold" Foreground="#27AE60"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center">
+                        <TextBlock Text="إجمالي السحوبات:" FontWeight="SemiBold" Margin="0,0,5,0"/>
+                        <TextBlock Text="{Binding TotalWithdrawals, StringFormat={}{0:N2} ج.م}" FontWeight="Bold" Foreground="#E74C3C"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Center">
+                        <TextBlock Text="صافي الحركة:" FontWeight="SemiBold" Margin="0,0,5,0"/>
+                        <TextBlock Text="{Binding NetMovement, StringFormat={}{0:N2} ج.م}" FontWeight="Bold" Foreground="#3498DB"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Center">
+                        <TextBlock Text="الرصيد النهائي:" FontWeight="SemiBold" Margin="0,0,5,0"/>
+                        <TextBlock Text="{Binding FinalBalance, StringFormat={}{0:N2} ج.م}" FontWeight="Bold" Foreground="#2C3E50"/>
+                    </StackPanel>
+                </Grid>
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
+                    <Button x:Name="BackToTreasuryButton" Content="الرجوع لصفحة الخزينة" Click="BackToTreasuryButton_Click"/>
+                    <Button x:Name="ExportButton" Content="تصدير للـ Excel" Click="ExportButton_Click" Background="#2ECC71" BorderBrush="#27AE60"/>
+                    <Button x:Name="ExitButton" Content="خروج" Click="ExitButton_Click" Background="#E74C3C" BorderBrush="#C0392B"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

@@ -1,0 +1,131 @@
+<Window x:Class="SimpleAccountingAppNew.Settings.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="إعدادات البرنامج" Height="500" Width="700"
+        WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
+        FlowDirection="RightToLeft" Background="#F0F0F0">
+    
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- العنوان -->
+        <TextBlock Grid.Row="0" Text="إعدادات البرنامج" FontSize="24" FontWeight="Bold" 
+                   Foreground="#2C3E50" HorizontalAlignment="Center" Margin="0,0,0,20"/>
+
+        <!-- إعدادات قاعدة البيانات -->
+        <GroupBox Grid.Row="1" Header="قاعدة البيانات" Margin="0,0,0,15" Padding="15">
+            <StackPanel>
+                <TextBlock Text="مسار قاعدة البيانات:" Margin="0,0,0,5"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="DatabasePathTextBox" Grid.Column="0" Margin="0,0,10,0" IsReadOnly="True"/>
+                    <Button x:Name="BrowseDatabaseButton" Grid.Column="1" Content="استعراض" Width="80" Height="30" 
+                            Click="BrowseDatabaseButton_Click"/>
+                </Grid>
+            </StackPanel>
+        </GroupBox>
+
+        <!-- إعدادات ملفات العقود -->
+        <GroupBox Grid.Row="2" Header="ملفات العقود" Margin="0,0,0,15" Padding="15">
+            <StackPanel>
+                <TextBlock Text="مسار حفظ العقود:" Margin="0,0,0,5"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="ContractsPathTextBox" Grid.Column="0" Margin="0,0,10,0" IsReadOnly="True"/>
+                    <Button x:Name="BrowseContractsButton" Grid.Column="1" Content="استعراض" Width="80" Height="30" 
+                            Click="BrowseContractsButton_Click"/>
+                </Grid>
+            </StackPanel>
+        </GroupBox>
+
+        <!-- إعدادات النسخ الاحتياطي -->
+        <GroupBox Grid.Row="3" Header="النسخ الاحتياطي" Margin="0,0,0,15" Padding="15">
+            <StackPanel>
+                <CheckBox x:Name="AutoBackupCheckBox" Content="نسخ احتياطي تلقائي" Margin="0,0,0,10"/>
+                <TextBlock Text="مسار النسخ الاحتياطي:" Margin="0,0,0,5"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="BackupPathTextBox" Grid.Column="0" Margin="0,0,10,0" IsReadOnly="True"/>
+                    <Button x:Name="BrowseBackupButton" Grid.Column="1" Content="استعراض" Width="80" Height="30" 
+                            Click="BrowseBackupButton_Click"/>
+                </Grid>
+            </StackPanel>
+        </GroupBox>
+
+        <!-- إعدادات الشركة -->
+        <GroupBox Grid.Row="4" Header="بيانات الشركة" Margin="0,0,0,15" Padding="15">
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="120"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="اسم الشركة:" VerticalAlignment="Center" Margin="0,0,0,5"/>
+                    <TextBox x:Name="CompanyNameTextBox" Grid.Row="0" Grid.Column="1" Margin="0,0,0,10"/>
+                    
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="العنوان:" VerticalAlignment="Center" Margin="0,0,0,5"/>
+                    <TextBox x:Name="CompanyAddressTextBox" Grid.Row="1" Grid.Column="1" Margin="0,0,0,10"/>
+                    
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="الهاتف:" VerticalAlignment="Center" Margin="0,0,0,5"/>
+                    <TextBox x:Name="CompanyPhoneTextBox" Grid.Row="2" Grid.Column="1" Margin="0,0,0,10"/>
+                    
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="البريد الإلكتروني:" VerticalAlignment="Center" Margin="0,0,0,5"/>
+                    <TextBox x:Name="CompanyEmailTextBox" Grid.Row="3" Grid.Column="1" Margin="0,0,0,10"/>
+                    
+                    <TextBlock Grid.Row="4" Grid.Column="0" Text="الشعار:" VerticalAlignment="Center" Margin="0,0,0,5"/>
+                    <Grid Grid.Row="4" Grid.Column="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="CompanyLogoTextBox" Grid.Column="0" Margin="0,0,10,0"/>
+                        <Button x:Name="BrowseLogoButton" Grid.Column="1" Content="استعراض" Width="80" Height="30" 
+                                Click="BrowseLogoButton_Click"/>
+                    </Grid>
+                </Grid>
+            </StackPanel>
+        </GroupBox>
+
+        <!-- الأزرار -->
+        <StackPanel Grid.Row="8" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
+            <Button x:Name="SaveSettingsButton" Content="حفظ الإعدادات" Width="120" Height="40" 
+                    Background="#4CAF50" Foreground="White" Margin="0,0,10,0"
+                    Click="SaveSettingsButton_Click"/>
+            <Button x:Name="ResetSettingsButton" Content="استعادة الافتراضي" Width="120" Height="40" 
+                    Background="#FF9800" Foreground="White" Margin="0,0,10,0"
+                    Click="ResetSettingsButton_Click"/>
+            <Button x:Name="CancelButton" Content="إلغاء" Width="120" Height="40" 
+                    Background="#F44336" Foreground="White" Margin="0,0,10,0"
+                    Click="CancelButton_Click"/>
+        </StackPanel>
+    </Grid>
+</Window>

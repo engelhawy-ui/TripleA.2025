@@ -1,0 +1,34 @@
+﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+
+namespace SimpleAccountingAppNew.Models
+{
+    public class User
+    {
+        [Key]
+        public int Id { get; set; }
+
+        [Required(ErrorMessage = "اسم المستخدم مطلوب")]
+        [StringLength(50, MinimumLength = 3, ErrorMessage = "اسم المستخدم يجب أن يكون بين 3 و 50 حرف")]
+        public string Username { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "كلمة المرور مطلوبة")]
+        [MaxLength(256, ErrorMessage = "كلمة المرور يجب أن لا تتجاوز 256 حرف")]
+        public string PasswordHash { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "الدور مطلوب")]
+        public UserRole Role { get; set; } = UserRole.Viewer;
+
+        // 💡 التعديل هنا: إضافة خاصية EmployeeId
+        // هذه الخاصية ستربط المستخدم بالموظف المقابل له
+        public int? EmployeeId { get; set; } // يمكن أن يكون قابلاً للقيم الفارغة إذا لم يكن كل مستخدم موظفًا
+        [ForeignKey("EmployeeId")]
+        public virtual Employee? Employee { get; set; } // خاصية التنقل لربطها بجدول الموظفين
+
+        [NotMapped]
+        public string Password { get; set; } = string.Empty;
+    }
+
+    // ❌ تم حذف تعريف enum UserRole من هنا
+    // لأنه يجب أن يكون معرفًا مرة واحدة فقط في ملف UserRole.cs
+}

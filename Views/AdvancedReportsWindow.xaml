@@ -1,0 +1,453 @@
+<Window x:Class="SimpleAccountingAppNew.Views.AdvancedReportsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:oxy="http://oxyplot.org/wpf"
+        xmlns:views="clr-namespace:SimpleAccountingAppNew.Views"
+        mc:Ignorable="d"
+        Title="التقارير والإحصائيات المتقدمة" Height="950" Width="1600"
+        FlowDirection="RightToLeft"
+        WindowStartupLocation="CenterScreen"
+        Background="#F0F2F5">
+
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="../Styles/CommonStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+
+        <!-- Modern Card Style -->
+        <Style x:Key="CardStyle" TargetType="Border">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="20"/>
+            <Setter Property="Margin" Value="0,0,0,15"/>
+            <Setter Property="BorderBrush" Value="#E5E7EB"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+
+        <!-- Stat Card Style -->
+        <Style x:Key="StatCardStyle" TargetType="Border">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="15"/>
+            <Setter Property="Margin" Value="8"/>
+            <Setter Property="MinHeight" Value="120"/>
+            <Setter Property="BorderBrush" Value="#E5E7EB"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+
+        <!-- Header Style -->
+        <Style x:Key="HeaderStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="20"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="#1F2937"/>
+            <Setter Property="Margin" Value="0,0,0,20"/>
+        </Style>
+
+        <!-- Primary Button Style -->
+        <Style x:Key="PrimaryButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#3B82F6"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="20,12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" 
+                                CornerRadius="8"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#2563EB"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Secondary Button Style -->
+        <Style x:Key="SecondaryButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#6B7280"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="20,12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" 
+                                CornerRadius="8"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#4B5563"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Success Button Style -->
+        <Style x:Key="SuccessButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#10B981"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="20,12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" 
+                                CornerRadius="8"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#059669"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Warning Button Style -->
+        <Style x:Key="WarningButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#F59E0B"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="20,12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" 
+                                CornerRadius="8"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#D97706"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- DataGrid Style -->
+        <Style x:Key="ModernDataGridStyle" TargetType="DataGrid">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="#E5E7EB"/>
+            <Setter Property="HeadersVisibility" Value="Column"/>
+            <Setter Property="AutoGenerateColumns" Value="False"/>
+            <Setter Property="IsReadOnly" Value="True"/>
+            <Setter Property="SelectionMode" Value="Single"/>
+            <Setter Property="AlternatingRowBackground" Value="#F9FAFB"/>
+            <Setter Property="RowBackground" Value="White"/>
+            <Setter Property="FontSize" Value="13"/>
+        </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <!-- Grid رئيسية تقسم الشاشة إلى المحتوى الأساسي للتقارير + القائمة الجانبية -->
+    <Grid Margin="20">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <!-- محتوى نافذة التقارير الأصلي -->
+            <ColumnDefinition Width="Auto"/>
+            <!-- القائمة الجانبية -->
+        </Grid.ColumnDefinitions>
+
+        <!-- المحتوى الداخلي الأصلي -->
+        <Grid Grid.Column="0" Margin="0,0,10,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Header -->
+            <Border Grid.Row="0" Background="White" CornerRadius="8" Padding="20" Margin="0,0,0,15" BorderBrush="#E5E7EB" BorderThickness="1">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Navigation Buttons on Left -->
+                    <StackPanel Grid.Column="0" Orientation="Horizontal">
+                        <Button Content="الرئيسية"
+                                Style="{StaticResource UnifiedHomeButtonStyle}"
+                                Click="HomeButton_Click"/>
+                        <Button Content="الخروج من البرنامج"
+                                Style="{StaticResource UnifiedExitButtonStyle}"
+                                Click="ExitButton_Click"/>
+                    </StackPanel>
+
+                    <!-- Title in Center -->
+                    <StackPanel Grid.Column="1" HorizontalAlignment="Center">
+                        <TextBlock Text="📊 التقارير والإحصائيات المتقدمة"
+                                   FontSize="26" FontWeight="Bold" Foreground="#1F2937"/>
+                        <TextBlock Text="تحليل شامل للأداء المالي والعمليات"
+                                   FontSize="13" Foreground="#6B7280" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Filters -->
+            <Border Grid.Row="1" Background="White" CornerRadius="8" Padding="15" Margin="0,0,0,15" BorderBrush="#E5E7EB" BorderThickness="1">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Column="0" Text="من:" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#374151" FontWeight="SemiBold"/>
+                    <DatePicker x:Name="FromDateDatePicker" Grid.Column="1" Width="140" Height="36" Margin="0,0,15,0" FontSize="13"/>
+
+                    <TextBlock Grid.Column="2" Text="إلى:" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#374151" FontWeight="SemiBold"/>
+                    <DatePicker x:Name="ToDateDatePicker" Grid.Column="3" Width="140" Height="36" Margin="0,0,10,0" FontSize="13" HorizontalAlignment="Left"/>
+
+                    <Button x:Name="RefreshButton" Grid.Column="3" Content="🔄 تحديث" 
+                            Click="RefreshButton_Click" Style="{StaticResource PrimaryButtonStyle}" 
+                            Width="130" Height="36" HorizontalAlignment="Right"/>
+                </Grid>
+            </Border>
+
+            <!-- Main Content with Tabs -->
+            <TabControl Grid.Row="2" Background="Transparent" BorderThickness="0">
+                <TabControl.Resources>
+                    <Style TargetType="TabItem">
+                        <Setter Property="Padding" Value="14,8"/>
+                        <Setter Property="Margin" Value="0,0,4,0"/>
+                        <Setter Property="FontSize" Value="13"/>
+                        <Setter Property="FontWeight" Value="SemiBold"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="TabItem">
+                                    <Border Name="Border" Background="White" CornerRadius="6,6,0,0" 
+                                            BorderThickness="1,1,1,0" BorderBrush="#E5E7EB" 
+                                            Padding="{TemplateBinding Padding}" Margin="{TemplateBinding Margin}">
+                                        <ContentPresenter x:Name="ContentSite" ContentSource="Header" 
+                                                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter Property="Background" TargetName="Border" Value="#3B82F6"/>
+                                            <Setter Property="BorderBrush" TargetName="Border" Value="#3B82F6"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </TabControl.Resources>
+
+                <!-- Tab 1: نظرة عامة -->
+                <TabItem Header="📊 نظرة عامة">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,15,0,0">
+                        <StackPanel>
+                            <!-- Summary Cards -->
+                            <Border Style="{StaticResource CardStyle}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <!-- Total Income -->
+                                    <Border Grid.Column="0" Style="{StaticResource StatCardStyle}" Background="#ECFDF5">
+                                        <StackPanel HorizontalAlignment="Center">
+                                            <TextBlock Text="💰" FontSize="30" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+                                            <TextBlock Text="إجمالي الإيرادات" FontSize="12" Foreground="#059669" FontWeight="Bold"/>
+                                            <TextBlock x:Name="TotalIncomeText" Text="0 ج.م" FontSize="18" FontWeight="Bold" 
+                                                       Foreground="#059669" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Total Expenses -->
+                                    <Border Grid.Column="1" Style="{StaticResource StatCardStyle}" Background="#FEF2F2">
+                                        <StackPanel HorizontalAlignment="Center">
+                                            <TextBlock Text="💸" FontSize="30" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+                                            <TextBlock Text="إجمالي المصروفات" FontSize="12" Foreground="#DC2626" FontWeight="Bold"/>
+                                            <TextBlock x:Name="TotalExpenseText" Text="0 ج.م" FontSize="18" FontWeight="Bold" 
+                                                       Foreground="#DC2626" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Net Profit -->
+                                    <Border Grid.Column="2" Style="{StaticResource StatCardStyle}" Background="#EFF6FF">
+                                        <StackPanel HorizontalAlignment="Center">
+                                            <TextBlock Text="📈" FontSize="30" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+                                            <TextBlock Text="صافي الربح" FontSize="12" Foreground="#2563EB" FontWeight="Bold"/>
+                                            <TextBlock x:Name="NetProfitText" Text="0 ج.م" FontSize="18" FontWeight="Bold" 
+                                                       Foreground="#2563EB" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Total Transactions -->
+                                    <Border Grid.Column="3" Style="{StaticResource StatCardStyle}" Background="#F5F3FF">
+                                        <StackPanel HorizontalAlignment="Center">
+                                            <TextBlock Text="🔄" FontSize="30" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+                                            <TextBlock Text="إجمالي المعاملات" FontSize="12" Foreground="#7C3AED" FontWeight="Bold"/>
+                                            <TextBlock x:Name="TotalTransactionsText" Text="0" FontSize="18" FontWeight="Bold" 
+                                                       Foreground="#7C3AED" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <!-- Monthly Summary -->
+                            <Border Style="{StaticResource CardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="📈 التحليل المالي الشهري" Style="{StaticResource HeaderStyle}"/>
+                                    <oxy:PlotView x:Name="MonthlyChart" Model="{Binding MonthlyPlotModel}" Height="280" Margin="0"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+
+                <!-- Tab 2: التحليل المالي -->
+                <TabItem Header="💰 التحليل المالي">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,15,0,0">
+                        <StackPanel>
+                            <Border Style="{StaticResource CardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="📊 ملخص الفئات" Style="{StaticResource HeaderStyle}"/>
+                                    <DataGrid x:Name="CategorySummaryDataGrid" Height="260" Margin="0"
+                                              Style="{StaticResource ModernDataGridStyle}" AutoGenerateColumns="False">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="الفئة" Binding="{Binding Category}" Width="*"/>
+                                            <DataGridTextColumn Header="المبلغ" Binding="{Binding Amount, StringFormat=N0}" Width="*"/>
+                                            <DataGridTextColumn Header="النسبة" Binding="{Binding Percentage, StringFormat=P1}" Width="*"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource CardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="📈 تحليل شهري مفصل" Style="{StaticResource HeaderStyle}"/>
+                                    <DataGrid x:Name="MonthlyAnalysisDataGrid" Height="260" Margin="0"
+                                              Style="{StaticResource ModernDataGridStyle}" AutoGenerateColumns="False">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="الشهر" Binding="{Binding Month}" Width="110"/>
+                                            <DataGridTextColumn Header="الإيرادات" Binding="{Binding Income, StringFormat=N0}" Width="110"/>
+                                            <DataGridTextColumn Header="المصروفات" Binding="{Binding Expense, StringFormat=N0}" Width="110"/>
+                                            <DataGridTextColumn Header="صافي الربح" Binding="{Binding NetProfit, StringFormat=N0}" Width="110"/>
+                                            <DataGridTextColumn Header="نسبة الربح %" Binding="{Binding ProfitPercentage, StringFormat=N1}" Width="100"/>
+                                            <DataGridTextColumn Header="عدد المعاملات" Binding="{Binding TransactionCount}" Width="110"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+
+                <!-- Tab 3: العملاء والموردين -->
+                <TabItem Header="👥 العملاء والموردين">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,15,0,0">
+                        <StackPanel>
+                            <Border Style="{StaticResource CardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="⭐ أهم العملاء (حسب الإيرادات)" Style="{StaticResource HeaderStyle}"/>
+                                    <DataGrid x:Name="TopClientsDataGrid" Height="260" Margin="0"
+                                              Style="{StaticResource ModernDataGridStyle}" AutoGenerateColumns="False">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="اسم العميل" Binding="{Binding ClientName}" Width="*"/>
+                                            <DataGridTextColumn Header="عدد المعاملات" Binding="{Binding TransactionCount}" Width="110"/>
+                                            <DataGridTextColumn Header="الإيرادات" Binding="{Binding TotalIncome, StringFormat=N0}" Width="110"/>
+                                            <DataGridTextColumn Header="المصروفات" Binding="{Binding TotalExpense, StringFormat=N0}" Width="110"/>
+                                            <DataGridTextColumn Header="صافي الإيرادات" Binding="{Binding TotalAmount, StringFormat=N0}" Width="110"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource CardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="🏢 أهم الموردين (حسب المدفوعات)" Style="{StaticResource HeaderStyle}"/>
+                                    <DataGrid x:Name="TopSuppliersDataGrid" Height="260" Margin="0"
+                                              Style="{StaticResource ModernDataGridStyle}" AutoGenerateColumns="False">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="اسم المورد" Binding="{Binding SupplierName}" Width="*"/>
+                                            <DataGridTextColumn Header="عدد المدفوعات" Binding="{Binding PaymentCount}" Width="120"/>
+                                            <DataGridTextColumn Header="إجمالي المدفوعات" Binding="{Binding TotalAmount, StringFormat=N0}" Width="130"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+
+                <!-- Tab 4: الرسوم البيانية -->
+                <TabItem Header="📈 الرسوم البيانية">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,15,0,0">
+                        <StackPanel>
+                            <Border Style="{StaticResource CardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="📊 التحليل المالي الشهري" Style="{StaticResource HeaderStyle}"/>
+                                    <oxy:PlotView x:Name="MonthlyChart2" Height="280" Margin="0"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource CardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="📊 توزيع المصروفات حسب الفئة" Style="{StaticResource HeaderStyle}"/>
+                                    <oxy:PlotView x:Name="CategoryChart2" Height="280" Margin="0"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+            </TabControl>
+
+            <!-- Action Buttons -->
+            <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,15,0,0">
+                <Button x:Name="PrintReportButton" Content="🖨️ طباعة التقرير" 
+                        Click="PrintReportButton_Click" Style="{StaticResource PrimaryButtonStyle}" 
+                        Width="140" Height="42" Margin="8,0"/>
+                <Button x:Name="ExportExcelButton" Content="📊 تصدير Excel" 
+                        Click="ExportExcelButton_Click" Style="{StaticResource SuccessButtonStyle}" 
+                        Width="140" Height="42" Margin="8,0"/>
+                <Button x:Name="ExportPDFButton" Content="📄 تصدير PDF" 
+                        Click="ExportPDFButton_Click" Style="{StaticResource WarningButtonStyle}" 
+                        Width="140" Height="42" Margin="8,0"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- القائمة الجانبية الموحدة في العمود الأيمن -->
+        <views:SidebarControl Grid.Column="1" VerticalAlignment="Stretch"/>
+    </Grid>
+</Window>

@@ -1,0 +1,70 @@
+<Window x:Class="SimpleAccountingAppNew.Views.SiteManagement.AddStageWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="إضافة مرحلة جديدة" Height="500" Width="600"
+        WindowStartupLocation="CenterScreen"
+        FlowDirection="RightToLeft"
+        Background="#F5F6FA">
+    
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <TextBlock Text="اسم المرحلة *" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,5"/>
+                <TextBox x:Name="StageNameTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="#BDC3C7"/>
+
+                <TextBlock Text="الوصف" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
+                <TextBox x:Name="DescriptionTextBox" Height="60" Padding="10" FontSize="14" 
+                         TextWrapping="Wrap" AcceptsReturn="True" BorderBrush="#BDC3C7"/>
+
+                <Grid Margin="0,15,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="الترتيب" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,5"/>
+                        <TextBox x:Name="SortOrderTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="#BDC3C7" Text="1"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Margin="20,0,0,0">
+                        <TextBlock Text="المدة المخططة (أيام)" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,5"/>
+                        <TextBox x:Name="PlannedDurationTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="#BDC3C7" Text="1"/>
+                    </StackPanel>
+                </Grid>
+
+                <TextBlock Text="الوزن النسبي" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
+                <TextBox x:Name="WeightTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="#BDC3C7" Text="10"/>
+
+                <CheckBox x:Name="InContractScopeCheckBox" Content="داخل نطاق عقد الإشراف (تستحق أتعابًا وتدخل في توزيع المبلغ الثابت)" FontSize="13" Foreground="#2C3E50" Margin="0,15,0,0" IsChecked="True"/>
+
+                <TextBlock Text="نصيب أتعاب يدوي (اختياري — لعقود المبلغ الثابت بدل التوزيع بالوزن)" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
+                <TextBox x:Name="FixedFeeShareTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="#BDC3C7"/>
+
+                <TextBlock Text="المهندس المسؤول" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
+                <ComboBox x:Name="EngineerComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7"/>
+
+                <TextBlock Text="المقاول/فريق التنفيذ" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
+                <TextBox x:Name="ContractorTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="#BDC3C7"/>
+
+                <TextBlock Text="ملاحظات" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
+                <TextBox x:Name="NotesTextBox" Height="60" Padding="10" FontSize="14" 
+                         TextWrapping="Wrap" AcceptsReturn="True" BorderBrush="#BDC3C7"/>
+            </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+            <Button Content="إلغاء" Width="100" Height="40" Margin="10,0,10,0"
+                    Background="#95A5A6" Foreground="White" FontSize="14" FontWeight="Bold"
+                    Click="CancelButton_Click"/>
+            <Button Content="حفظ" Width="120" Height="40" Margin="10,0,0,0"
+                    Background="#27AE60" Foreground="White" FontSize="14" FontWeight="Bold"
+                    Click="SaveButton_Click"/>
+        </StackPanel>
+    </Grid>
+</Window>

@@ -1,0 +1,31 @@
+<Window x:Class="SimpleAccountingAppNew.Views.Workflow.StageEditDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d"
+        Title="إضافة/تعديل مرحلة" Height="200" Width="400"
+        WindowStartupLocation="CenterScreen"
+        FlowDirection="RightToLeft"
+        Background="#F5F6FA">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- اسم المرحلة -->
+        <TextBlock Grid.Row="0" Text="اسم المرحلة:" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,5"/>
+        <TextBox Grid.Row="1" x:Name="StageNameTextBox" Height="35" FontSize="13" Margin="0,0,0,15"/>
+
+        <!-- الأزرار -->
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+            <Button x:Name="CancelButton" Content="إلغاء" Width="100" Height="35" Margin="0,0,10,0"
+                    Background="#95A5A6" Foreground="White" FontWeight="Bold" Click="CancelButton_Click"/>
+            <Button x:Name="SaveButton" Content="حفظ" Width="100" Height="35"
+                    Background="#27AE60" Foreground="White" FontWeight="Bold" Click="SaveButton_Click"/>
+        </StackPanel>
+    </Grid>
+</Window>

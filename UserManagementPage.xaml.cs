@@ -1,0 +1,339 @@
+﻿using Microsoft.EntityFrameworkCore;
+// تم تعديل هذا الـ using ليتوافق مع تغيير الـ namespace في User و UserRole
+using SimpleAccountingAppNew;
+using SimpleAccountingAppNew.Models;
+using SimpleAccountingAppNew.Services;
+using System;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Windows;
+using System.Windows.Controls;
+
+namespace SimpleAccountingAppNew
+{
+    public partial class UserManagementPage : Window, INotifyPropertyChanged
+    {
+        private readonly AppDbContext _context;
+        private ObservableCollection<User> _users = new();
+
+        // تهيئة SelectedUser بقيم غير null لتجنب تحذيرات Nullability
+        private User _selectedUser = new() { Role = UserRole.Viewer, Username = string.Empty, PasswordHash = string.Empty };
+        private bool _isAddingNewUser = false;
+
+        public ObservableCollection<User> Users
+        {
+            get => _users;
+            set
+            {
+                _users = value;
+                OnPropertyChanged(nameof(Users));
+            }
+        }
+
+        public User SelectedUser
+        {
+            get => _selectedUser;
+            set
+            {
+                if (_selectedUser != value)
+                {
+                    _selectedUser = value;
+                    OnPropertyChanged(nameof(SelectedUser));
+                    PasswordBox.Clear();
+                    ConfirmPasswordBox.Clear();
+                    UpdateUserDetailsUI();
+                }
+            }
+        }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        protected void OnPropertyChanged([CallerMemberName] string propertyName = "")
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        }
+
+        public UserManagementPage()
+        {
+            InitializeComponent();
+            _context = DbContextManager.GetSharedContext();
+            DataContext = this;
+
+            // تعيين مصدر البيانات لـ RoleComboBox
+            RoleComboBox.ItemsSource = Enum.GetValues(typeof(UserRole)).Cast<UserRole>().ToList();
+
+            LoadUsers();
+
+            if (!Users.Any())
+            {
+                SelectedUser = new() { Role = UserRole.Viewer, Username = string.Empty, PasswordHash = string.Empty }; // تبسيط تعبير new
+                _isAddingNewUser = true;
+            }
+            else
+            {
+                if (SelectedUser is null || SelectedUser.Id == 0) // استخدام is null بدلاً من == null
+                {
+                    SelectedUser = Users.First();
+                }
+            }
+
+            this.Closing += UserManagementPage_Closing;
+        }
+
+        private void UserManagementPage_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+        {
+            DbContextManager.DisposeSharedContext();
+        }
+
+        private void UpdateUserDetailsUI()
+        {
+            UsernameTextBox.Text = SelectedUser?.Username ?? string.Empty; // استخدام null-coalescing operator
+            if (SelectedUser != null)
+            {
+                RoleComboBox.SelectedValue = SelectedUser.Role;
+            }
+            else
+            {
+                RoleComboBox.SelectedValue = UserRole.Viewer;
+            }
+
+            PasswordBox.Clear();
+            ConfirmPasswordBox.Clear();
+
+            // منطق تحديث حالة الأزرار وحقول الإدخال
+            if (_isAddingNewUser)
+            {
+                SetInputFieldsReadOnly(false); // تمكين الكل لوضع الإضافة
+            }
+            else if (SelectedUser?.Id != 0)
+            {
+                SetInputFieldsReadOnly(true); // جعل الكل للقراءة فقط عند التحديد (حتى يتم الضغط على تعديل)
+            }
+            else
+            {
+                SetInputFieldsReadOnly(true); // لا يوجد مستخدم محدد، جعل الكل للقراءة فقط
+            }
+        }
+
+        private void SetInputFieldsReadOnly(bool isReadOnly)
+        {
+            UsernameTextBox.IsReadOnly = isReadOnly;
+            PasswordBox.IsEnabled = !isReadOnly;
+            ConfirmPasswordBox.IsEnabled = !isReadOnly;
+            RoleComboBox.IsEnabled = !isReadOnly;
+
+            SaveButton.IsEnabled = !isReadOnly;
+            CancelButton.IsEnabled = !isReadOnly;
+            NewButton.IsEnabled = isReadOnly;
+            // تم إزالة هذه الأسطر لأن EditButton و DeleteButton لا يمكن الوصول إليهما مباشرةً
+            // EditButton.IsEnabled = isReadOnly && SelectedUser?.Id != 0;
+            // DeleteButton.IsEnabled = isReadOnly && SelectedUser?.Id != 0;
+        }
+
+        private void SaveUser_Click(object sender, RoutedEventArgs e)
+        {
+            string username = UsernameTextBox.Text.Trim();
+            string password = PasswordBox.Password.Trim();
+            string confirmPassword = ConfirmPasswordBox.Password.Trim();
+
+            if (string.IsNullOrWhiteSpace(username))
+            {
+                MessageBox.Show("الرجاء إدخال اسم المستخدم.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            if (_isAddingNewUser || (!string.IsNullOrEmpty(password) || !string.IsNullOrEmpty(confirmPassword)))
+            {
+                if (string.IsNullOrWhiteSpace(password) || string.IsNullOrWhiteSpace(confirmPassword))
+                {
+                    MessageBox.Show("الرجاء إدخال وتأكيد كلمة المرور.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
+                if (password != confirmPassword)
+                {
+                    MessageBox.Show("كلمة المرور وتأكيدها غير متطابقين.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+            }
+
+            try
+            {
+                if (_isAddingNewUser)
+                {
+                    if (_context.Users.Any(u => u.Username == username))
+                    {
+                        MessageBox.Show("اسم المستخدم هذا موجود بالفعل.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                        return;
+                    }
+
+                    var newUser = new User // تبسيط تعبير new
+                    {
+                        Username = username,
+                        PasswordHash = PasswordHasher.HashPassword(password),
+                        Role = (UserRole)RoleComboBox.SelectedValue
+                    };
+                    _context.Users.Add(newUser);
+                }
+                else
+                {
+                    var userToUpdate = _context.Users.Find(SelectedUser.Id);
+                    if (userToUpdate != null)
+                    {
+                        if (userToUpdate.Username != username && _context.Users.Any(u => u.Username == username && u.Id != userToUpdate.Id))
+                        {
+                            MessageBox.Show("اسم المستخدم هذا موجود بالفعل لمستخدم آخر.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                            return;
+                        }
+
+                        userToUpdate.Username = username;
+                        if (!string.IsNullOrEmpty(password))
+                        {
+                            userToUpdate.PasswordHash = PasswordHasher.HashPassword(password);
+                        }
+                        userToUpdate.Role = (UserRole)RoleComboBox.SelectedValue;
+                        _context.Users.Update(userToUpdate);
+                    }
+                }
+
+                _context.SaveChanges();
+                MessageBox.Show("تم حفظ بيانات المستخدم بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                LoadUsers();
+                ResetForm();
+            }
+            catch (DbUpdateException ex)
+            {
+                MessageBox.Show($"حدث خطأ أثناء حفظ المستخدم: {ex.InnerException?.Message ?? ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"حدث خطأ غير متوقع: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void EditUser_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button button && button.CommandParameter is User userToEdit)
+            {
+                SelectedUser = userToEdit;
+                _isAddingNewUser = false;
+                SetInputFieldsReadOnly(false);
+            }
+            else if (UsersDataGrid.SelectedItem is User selectedUserFromGrid)
+            {
+                SelectedUser = selectedUserFromGrid;
+                _isAddingNewUser = false;
+                SetInputFieldsReadOnly(false);
+            }
+            else
+            {
+                MessageBox.Show("الرجاء تحديد مستخدم لتعديل بياناته.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void DeleteUser_Click(object sender, RoutedEventArgs e)
+        {
+            if (SelectedUser != null && SelectedUser.Id != 0)
+            {
+                if (MessageBox.Show($"هل أنت متأكد من حذف المستخدم {SelectedUser.Username}؟", "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                {
+                    try
+                    {
+                        var userToDelete = _context.Users.Find(SelectedUser.Id);
+                        if (userToDelete != null)
+                        {
+                            _context.Users.Remove(userToDelete);
+                            _context.SaveChanges();
+                            MessageBox.Show("تم حذف المستخدم بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                            LoadUsers();
+                            ResetForm();
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show($"حدث خطأ أثناء حذف المستخدم: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    }
+                }
+            }
+            else
+            {
+                MessageBox.Show("الرجاء تحديد مستخدم لحذفه.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void NewUser_Click(object sender, RoutedEventArgs e)
+        {
+            _isAddingNewUser = true;
+            ResetForm();
+            SetInputFieldsReadOnly(false);
+            UsernameTextBox.Focus();
+        }
+
+        private void CancelEdit_Click(object sender, RoutedEventArgs e)
+        {
+            _isAddingNewUser = false;
+            ResetForm();
+            LoadUsers();
+            SetInputFieldsReadOnly(true);
+            if (Users.Any())
+            {
+                SelectedUser = Users.First();
+            }
+            else
+            {
+                SelectedUser = new() { Role = UserRole.Viewer, Username = string.Empty, PasswordHash = string.Empty }; // تبسيط تعبير new
+            }
+        }
+
+        private void ResetForm()
+        {
+            SelectedUser = new() { Role = UserRole.Viewer, Username = string.Empty, PasswordHash = string.Empty }; // تبسيط تعبير new
+            UsernameTextBox.Text = string.Empty;
+            PasswordBox.Clear();
+            ConfirmPasswordBox.Clear();
+            RoleComboBox.SelectedItem = UserRole.Viewer;
+            UsersDataGrid.SelectedItem = null;
+        }
+
+        private void LoadUsers()
+        {
+            Users.Clear();
+            foreach (var user in _context.Users.ToList())
+            {
+                Users.Add(user);
+            }
+        }
+
+        private void HomeButton_Click(object sender, RoutedEventArgs e)
+        {
+            this.Hide();
+            new HomePage().Show(); // تبسيط تعبير new
+            Close();
+        }
+
+        private void ExitButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من التطبيق؟", "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            {
+                App.ShutdownApplication();
+            }
+        }
+
+        private void UsersDataGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (UsersDataGrid.SelectedItem is User selectedUser)
+            {
+                SelectedUser = selectedUser;
+                _isAddingNewUser = false;
+                SetInputFieldsReadOnly(true);
+            }
+            else
+            {
+                ResetForm();
+                SetInputFieldsReadOnly(true);
+            }
+        }
+    }
+}

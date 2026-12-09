@@ -1,0 +1,340 @@
+<Window x:Class="SimpleAccountingAppNew.Views.BackupRestoreWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:views="clr-namespace:SimpleAccountingAppNew.Views"
+        mc:Ignorable="d"
+        Title="النسخ الاحتياطي والمزامنة" Height="680" Width="1050"
+        FlowDirection="RightToLeft"
+        WindowStartupLocation="CenterScreen"
+        Background="#F5F5F5">
+
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="../Styles/CommonStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+
+        <!-- Card Style -->
+        <Style x:Key="CardStyle" TargetType="Border">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="#E5E7EB"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="15"/>
+            <Setter Property="Effect">
+                <Setter.Value>
+                    <DropShadowEffect Color="#000000" Direction="270" ShadowDepth="2" BlurRadius="8" Opacity="0.1"/>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Primary Button Style -->
+        <Style x:Key="PrimaryButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#3B82F6"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderBrush" Value="#2563EB"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="14,8"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#2563EB"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Secondary Button Style -->
+        <Style x:Key="SecondaryButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#6C757D"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderBrush" Value="#5A6268"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="14,8"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#5A6268"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Info Button Style -->
+        <Style x:Key="InfoButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#17A2B8"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderBrush" Value="#138496"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="14,8"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#138496"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Danger Button Style -->
+        <Style x:Key="DangerButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#E74C3C"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderBrush" Value="#C0392B"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="14,8"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#C0392B"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <!-- Grid رئيسية تقسم الشاشة إلى المحتوى الأساسي + القائمة الجانبية -->
+    <Grid Margin="15">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <!-- محتوى نافذة النسخ الاحتياطي الأصلي -->
+            <ColumnDefinition Width="Auto"/>
+            <!-- القائمة الجانبية -->
+        </Grid.ColumnDefinitions>
+
+        <!-- المحتوى الداخلي الأصلي -->
+        <Grid Grid.Column="0" Margin="0,0,10,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Header with Navigation Buttons -->
+            <Grid Grid.Row="0" Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Navigation Buttons on Left -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal">
+                    <Button Content="الرئيسية"
+                            Style="{StaticResource UnifiedHomeButtonStyle}"
+                            Click="HomeButton_Click"/>
+                    <Button Content="الخروج من البرنامج"
+                            Style="{StaticResource UnifiedExitButtonStyle}"
+                            Click="ExitButton_Click"/>
+                </StackPanel>
+
+                <!-- Title in Center -->
+                <TextBlock Grid.Column="1" Text="النسخ الاحتياطي والمزامنة" FontSize="20" FontWeight="Bold" 
+                           Foreground="#2C3E50" HorizontalAlignment="Center"/>
+            </Grid>
+
+            <!-- Main Content -->
+            <Grid Grid.Row="1" Margin="0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Backup Section -->
+                <Border Grid.Column="0" Grid.ColumnSpan="2" Style="{StaticResource CardStyle}" Margin="5">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel>
+                            <TextBlock Text="النسخ الاحتياطي" FontSize="16" FontWeight="Bold" 
+                                       Foreground="#2C3E50" Margin="0,0,0,15" HorizontalAlignment="Center"/>
+
+                            <!-- Backup Location Selection -->
+                            <TextBlock Text="مكان حفظ النسخ الاحتياطي:" FontWeight="Bold" Margin="0,5,0,5"/>
+                            <Grid Margin="0,5">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="BackupPathTextBox" Grid.Column="0" Height="30" Margin="0,0,5,0" 
+                                         Text="{Binding BackupPath}" IsReadOnly="True" VerticalContentAlignment="Center"/>
+                                <Button x:Name="BrowseBackupPathButton" Grid.Column="1" Content="اختيار" 
+                                        Click="BrowseBackupPathButton_Click" Width="60" Height="30" Style="{StaticResource SecondaryButtonStyle}"/>
+                            </Grid>
+
+                            <!-- Create Backup with Location -->
+                            <Button x:Name="CreateBackupButton" Content="إنشاء نسخة احتياطية الآن" 
+                                    Click="CreateBackupButton_Click" Style="{StaticResource PrimaryButtonStyle}" 
+                                    Height="38" Margin="0,8"/>
+
+                            <!-- Auto Backup Settings -->
+                            <Border Background="#F8F9FA" CornerRadius="5" Padding="10" Margin="0,8">
+                                <StackPanel>
+                                    <TextBlock Text="النسخ الاحتياطي التلقائي" FontWeight="Bold" Margin="0,0,0,8"/>
+                                    <CheckBox x:Name="AutoBackupCheckBox" Content="تفعيل النسخ التلقائي" 
+                                              IsChecked="True" Margin="0,4" Checked="AutoBackupCheckBox_CheckedChanged" Unchecked="AutoBackupCheckBox_CheckedChanged"/>
+                                    <TextBlock Text="الفترة الزمنية:" Margin="0,4,0,4"/>
+                                    <ComboBox x:Name="BackupIntervalComboBox" Height="30" Margin="0,4" SelectionChanged="BackupIntervalComboBox_SelectionChanged" VerticalContentAlignment="Center">
+                                        <ComboBoxItem Content="كل يوم"/>
+                                        <ComboBoxItem Content="كل أسبوع"/>
+                                        <ComboBoxItem Content="كل شهر"/>
+                                        <ComboBoxItem Content="عند الخروج من البرنامج"/>
+                                    </ComboBox>
+                                    <CheckBox x:Name="KeepLast10BackupsCheckBox" Content="الاحتفاظ بآخر 10 نسخ فقط" 
+                                              IsChecked="True" Margin="0,4"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Backup Actions -->
+                            <Button x:Name="RestoreBackupButton" Content="استعادة من القائمة" 
+                                    Click="RestoreBackupButton_Click" Style="{StaticResource SecondaryButtonStyle}" 
+                                    Height="38" Margin="0,8"/>
+
+                            <Button x:Name="RestoreFromFileButton" Content="استعادة من ملف" 
+                                    Click="RestoreFromFileButton_Click" Style="{StaticResource PrimaryButtonStyle}" 
+                                    Height="38" Margin="0,8"/>
+
+                            <Button x:Name="OpenBackupFolderButton" Content="فتح مجلد النسخ الاحتياطي" 
+                                    Click="OpenBackupFolderButton_Click" Style="{StaticResource InfoButtonStyle}" 
+                                    Height="38" Margin="0,8"/>
+
+                            <Button x:Name="ShowBackupPathButton" Content="عرض مسار النسخ الاحتياطي" 
+                                    Click="ShowBackupPathButton_Click" Style="{StaticResource InfoButtonStyle}" 
+                                    Height="38" Margin="0,8"/>
+
+                            <Button x:Name="CopyBackupPathButton" Content="نسخ المسار" 
+                                    Click="CopyBackupPathButton_Click" Style="{StaticResource InfoButtonStyle}" 
+                                    Height="38" Margin="0,8"/>
+
+                            <!-- Backup Files List -->
+                            <TextBlock Text="النسخ الاحتياطية المتاحة:" FontWeight="Bold" 
+                                       Margin="0,15,0,8"/>
+
+                            <ListBox x:Name="BackupFilesListBox" Height="130" Margin="0,5"
+                                     SelectionChanged="BackupFilesListBox_SelectionChanged"/>
+
+                            <TextBlock x:Name="BackupInfoTextBlock" Text="اختر نسخة احتياطية لعرض التفاصيل" 
+                                       Foreground="#7F8C8D" Margin="0,8" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Border>
+
+                <!-- Cloud Sync Section: مخفي منذ 1.1.1 — مزامنة تجريبية قديمة (نسخ مجلدات)، حلت محلها مزامنة Google Drive الحقيقية في الصفحة الرئيسية -->
+                <Border Grid.Column="1" Visibility="Collapsed" Style="{StaticResource CardStyle}" Margin="5">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel>
+                            <TextBlock Text="المزامنة السحابية" FontSize="16" FontWeight="Bold" 
+                                       Foreground="#2C3E50" Margin="0,0,0,15" HorizontalAlignment="Center"/>
+
+                            <Button x:Name="SyncToCloudButton" Content="مزامنة مع السحابة" 
+                                    Click="SyncToCloudButton_Click" Style="{StaticResource PrimaryButtonStyle}" 
+                                    Height="38" Margin="0,8"/>
+
+                            <Button x:Name="SyncFromCloudButton" Content="مزامنة من السحابة" 
+                                    Click="SyncFromCloudButton_Click" Style="{StaticResource SecondaryButtonStyle}" 
+                                    Height="38" Margin="0,8"/>
+
+                            <TextBlock Text="إعدادات المزامنة:" FontWeight="Bold" 
+                                       Margin="0,15,0,8"/>
+
+                            <CheckBox x:Name="AutoSyncCheckBox" Content="مزامنة تلقائية" 
+                                      IsChecked="True" Margin="0,8"/>
+
+                            <ComboBox x:Name="CloudProviderComboBox" Margin="0,8" Height="32" VerticalContentAlignment="Center">
+                                <ComboBoxItem Content="Google Drive"/>
+                                <ComboBoxItem Content="Dropbox"/>
+                                <ComboBoxItem Content="OneDrive"/>
+                                <ComboBoxItem Content="مجلد محلي"/>
+                            </ComboBox>
+
+                            <Button x:Name="SetupCloudSyncButton" Content="إعداد المزامنة" 
+                                    Click="SetupCloudSyncButton_Click" Style="{StaticResource InfoButtonStyle}" 
+                                    Height="38" Margin="0,8"/>
+
+                            <Button x:Name="OpenCloudSyncFolderButton" Content="فتح مجلد المزامنة السحابية" 
+                                    Click="OpenCloudSyncFolderButton_Click" Style="{StaticResource InfoButtonStyle}" 
+                                    Height="38" Margin="0,8"/>
+
+                            <Button x:Name="ShowCloudSyncPathButton" Content="عرض مسار المزامنة السحابية" 
+                                    Click="ShowCloudSyncPathButton_Click" Style="{StaticResource InfoButtonStyle}" 
+                                    Height="38" Margin="0,8"/>
+
+                            <Button x:Name="CopyCloudSyncPathButton" Content="نسخ المسار السحابي" 
+                                    Click="CopyCloudSyncPathButton_Click" Style="{StaticResource InfoButtonStyle}" 
+                                    Height="38" Margin="0,8"/>
+
+                            <TextBlock x:Name="CloudSyncInfoTextBlock" Text="اختر مزود الخدمة السحابية" 
+                                       Foreground="#7F8C8D" Margin="0,15" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Border>
+            </Grid>
+
+            <!-- Status Bar -->
+            <Border Grid.Row="3" Background="#34495E" Padding="8" Margin="0,12,0,0" CornerRadius="5">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="StatusTextBlock" Text="جاهز" Foreground="White" 
+                               VerticalAlignment="Center" Margin="5,0"/>
+                    <ProgressBar x:Name="ProgressBar" Height="8" Width="180" 
+                                 Visibility="Collapsed" Margin="10,0"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- القائمة الجانبية الموحدة في العمود الأيمن -->
+        <views:SidebarControl Grid.Column="1" VerticalAlignment="Stretch"/>
+    </Grid>
+</Window>

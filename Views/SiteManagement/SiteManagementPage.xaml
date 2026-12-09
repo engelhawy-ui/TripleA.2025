@@ -1,0 +1,287 @@
+<Window x:Class="SimpleAccountingAppNew.Views.SiteManagement.SiteManagementPage"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d"
+        Title="متابعة المواقع" Height="950" Width="1600"
+        WindowStartupLocation="CenterScreen"
+        FlowDirection="RightToLeft"
+        Background="#F5F6FA">
+
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Styles/CommonStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <!-- 0: الرأس -->
+            <RowDefinition Height="Auto"/>
+            <!-- 1: شريط الأدوات والبحث -->
+            <RowDefinition Height="Auto"/>
+            <!-- 2: مؤشرات الملخص (القوائم الملونة) -->
+            <RowDefinition Height="*"/>
+            <!-- 3: قائمة المواقع -->
+            <RowDefinition Height="Auto"/>
+            <!-- 4: الفوتر -->
+        </Grid.RowDefinitions>
+
+        <!-- الرأس: العنوان والأزرار -->
+        <Border Grid.Row="0" Background="#2C3E50" Padding="20,15">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Navigation Buttons on Left -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal">
+                    <Button Content="الرئيسية"
+                            
+                            
+                            
+                            Style="{StaticResource UnifiedHomeButtonStyle}"
+                            Click="HomeButton_Click"/>
+                    <Button Content="الخروج من البرنامج"
+                            Style="{StaticResource UnifiedExitButtonStyle}"
+                            Click="ExitButton_Click"/>
+                </StackPanel>
+
+                <!-- Title in Center -->
+                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center">
+                    <TextBlock Text="متابعة المواقع" FontSize="24" FontWeight="Bold" Foreground="White" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- شريط الأدوات: البحث والفلترة -->
+        <Border Grid.Row="1" Background="White" Padding="15" Margin="0,0,0,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Grid.Column="0" Text="بحث:" VerticalAlignment="Center" Margin="0,0,10,0" FontSize="14" Foreground="#7F8C8D"/>
+                <TextBox Grid.Column="1" x:Name="SearchTextBox" Height="35" Padding="10" FontSize="14"
+                         TextChanged="SearchTextBox_TextChanged" KeyDown="SearchTextBox_KeyDown"/>
+
+                <ComboBox Grid.Column="2" x:Name="StatusFilterComboBox" Width="150" Height="35" Margin="10,0,10,0"
+                          FontSize="14" SelectionChanged="FilterComboBox_SelectionChanged">
+                    <ComboBoxItem Content="جميع الحالات" Tag=""/>
+                    <ComboBoxItem Content="لم تبدأ" Tag="لم تبدأ"/>
+                    <ComboBoxItem Content="قيد التنفيذ" Tag="قيد التنفيذ"/>
+                    <ComboBoxItem Content="متوقفة" Tag="متوقفة"/>
+                    <ComboBoxItem Content="مكتملة" Tag="مكتملة"/>
+                </ComboBox>
+
+                <ComboBox Grid.Column="3" x:Name="ProjectTypeFilterComboBox" Width="150" Height="35" Margin="10,0,10,0"
+                          FontSize="14" SelectionChanged="FilterComboBox_SelectionChanged"/>
+
+                <ComboBox Grid.Column="4" x:Name="EngineerFilterComboBox" Width="150" Height="35" Margin="10,0,10,0"
+                          FontSize="14" SelectionChanged="FilterComboBox_SelectionChanged"/>
+
+                <ComboBox Grid.Column="5" x:Name="ClientFilterComboBox" Width="150" Height="35" Margin="10,0,10,0"
+                          FontSize="14" SelectionChanged="FilterComboBox_SelectionChanged"/>
+
+                <ComboBox Grid.Column="6" x:Name="ViewModeComboBox" Width="120" Height="35" Margin="10,0,10,0"
+                          FontSize="14" SelectionChanged="ViewModeComboBox_SelectionChanged">
+                    <ComboBoxItem Content="كروت" Tag="Cards" IsSelected="True"/>
+                    <ComboBoxItem Content="جدول" Tag="Table"/>
+                </ComboBox>
+
+                <Button Grid.Column="7" Content="+ موقع جديد" Width="120" Height="35" Margin="10,0,0,0"
+                        Background="#27AE60" Foreground="White" FontSize="14" FontWeight="Bold"
+                        Click="NewProjectButton_Click"/>
+                <Button Grid.Column="8" Content="إدارة القوالب" Width="120" Height="35" Margin="10,0,0,0"
+                        Background="#3498DB" Foreground="White" FontSize="14"
+                        Click="ManageTemplatesButton_Click"/>
+                <Button Grid.Column="9" Content="تحديث" Width="80" Height="35" Margin="10,0,0,0"
+                        Background="#95A5A6" Foreground="White" FontSize="14"
+                        Click="RefreshButton_Click"/>
+                <Button Grid.Column="10" Content="التقارير" Width="100" Height="35" Margin="10,0,0,0"
+                        Background="#9B59B6" Foreground="White" FontSize="14"
+                        Click="ReportsButton_Click"/>
+            </Grid>
+        </Border>
+
+        <!-- مؤشرات الملخص (القوائم الملونة) -->
+        <Border Grid.Row="2" Background="White" Padding="15" Margin="0,0,0,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Background="#3498DB" CornerRadius="10" Padding="12" Margin="0,0,10,0"
+                        Cursor="Hand" MouseLeftButtonUp="SummaryCard_Click" Tag="Total">
+                    <StackPanel>
+                        <TextBlock Text="إجمالي المواقع" FontSize="13" Foreground="White" FontWeight="Bold"/>
+                        <TextBlock x:Name="TotalProjectsText" Text="0" FontSize="24" Foreground="White" FontWeight="Bold" Margin="0,5,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="1" Background="#F39C12" CornerRadius="10" Padding="12" Margin="0,0,10,0"
+                        Cursor="Hand" MouseLeftButtonUp="SummaryCard_Click" Tag="InProgress">
+                    <StackPanel>
+                        <TextBlock Text="قيد التنفيذ" FontSize="13" Foreground="White" FontWeight="Bold"/>
+                        <TextBlock x:Name="InProgressProjectsText" Text="0" FontSize="24" Foreground="White" FontWeight="Bold" Margin="0,5,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="2" Background="#E74C3C" CornerRadius="10" Padding="12" Margin="0,0,10,0"
+                        Cursor="Hand" MouseLeftButtonUp="SummaryCard_Click" Tag="Stopped">
+                    <StackPanel>
+                        <TextBlock Text="متوقفة" FontSize="13" Foreground="White" FontWeight="Bold"/>
+                        <TextBlock x:Name="StoppedProjectsText" Text="0" FontSize="24" Foreground="White" FontWeight="Bold" Margin="0,5,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="3" Background="#C0392B" CornerRadius="10" Padding="12" Margin="0,0,10,0"
+                        Cursor="Hand" MouseLeftButtonUp="SummaryCard_Click" Tag="Delayed">
+                    <StackPanel>
+                        <TextBlock Text="متأخرة" FontSize="13" Foreground="White" FontWeight="Bold"/>
+                        <TextBlock x:Name="DelayedProjectsText" Text="0" FontSize="24" Foreground="White" FontWeight="Bold" Margin="0,5,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="4" Background="#27AE60" CornerRadius="10" Padding="12" Margin="0,0,0,0"
+                        Cursor="Hand" MouseLeftButtonUp="SummaryCard_Click" Tag="Completed">
+                    <StackPanel>
+                        <TextBlock Text="مكتملة" FontSize="13" Foreground="White" FontWeight="Bold"/>
+                        <TextBlock x:Name="CompletedProjectsText" Text="0" FontSize="24" Foreground="White" FontWeight="Bold" Margin="0,5,0,0"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- قائمة المواقع -->
+        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" Margin="0,20,0,10">
+            <ItemsControl x:Name="ProjectsItemsControl">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Background="White" CornerRadius="10" Padding="20" Margin="10,5" 
+                                BorderBrush="#E0E0E0" BorderThickness="1" Cursor="Hand"
+                                MouseLeftButtonUp="ProjectCard_Click" Tag="{Binding Id}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <!-- صورة الغلاف -->
+                                <Border Grid.Column="0" Width="120" Height="90" Background="#ECF0F1" CornerRadius="8" Margin="0,0,15,0">
+                                    <Grid>
+                                        <Image Source="{Binding CoverImagePath}" Stretch="UniformToFill" Margin="2">
+                                            <Image.Style>
+                                                <Style TargetType="Image">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding CoverImagePath}" Value="{x:Null}">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Image.Style>
+                                        </Image>
+                                        <TextBlock Text="صورة" HorizontalAlignment="Center" VerticalAlignment="Center" 
+                                                   Foreground="#95A5A6" FontSize="12">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding CoverImagePath}" Value="{x:Null}">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding CoverImagePath}" Value="">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Grid>
+                                </Border>
+
+                                <!-- تفاصيل المشروع -->
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Text="{Binding ProjectName}" FontSize="18" FontWeight="Bold" Foreground="#2C3E50"/>
+                                    <TextBlock Text="{Binding ProjectCode}" FontSize="12" Foreground="#7F8C8D" Margin="0,2,0,0"/>
+                                    <TextBlock Text="{Binding Client.OwnerName}" FontSize="14" Foreground="#34495E" Margin="0,5,0,0"/>
+                                    <TextBlock Text="{Binding SiteAddress}" FontSize="12" Foreground="#7F8C8D" Margin="0,2,0,0"/>
+
+                                    <Grid Margin="0,10,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <TextBlock Grid.Column="0" Text="{Binding ProjectType.TypeName}" FontSize="11" Foreground="#7F8C8D" Margin="0,0,15,0"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding ResponsibleEngineer.Name}" FontSize="11" Foreground="#7F8C8D" Margin="0,0,15,0"/>
+                                        <TextBlock Grid.Column="2" Text="{Binding Status}" FontSize="11" Foreground="#7F8C8D" Margin="0,0,15,0"/>
+                                        <TextBlock Grid.Column="3" Text="{Binding ProgressPercentage, StringFormat={}{0:F1}%}" FontSize="11" Foreground="#7F8C8D"/>
+                                    </Grid>
+
+                                    <ProgressBar Height="6" Minimum="0" Maximum="100" Value="{Binding ProgressPercentage}"
+                                                 Background="#ECF0F1" Foreground="#27AE60" Margin="0,5,0,0"/>
+                                </StackPanel>
+
+                                <!-- الحالة والنسبة -->
+                                <StackPanel Grid.Column="2" Width="150">
+                                    <Border Background="#F39C12" CornerRadius="20" Padding="10,5" HorizontalAlignment="Right">
+                                        <TextBlock Text="{Binding Status}" FontSize="12" Foreground="White" FontWeight="Bold"/>
+                                    </Border>
+                                    <TextBlock Text="{Binding ProgressPercentage, StringFormat={}{0:F1}%}" 
+                                               FontSize="24" FontWeight="Bold" Foreground="#27AE60" 
+                                               HorizontalAlignment="Right" Margin="0,10,0,0"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+
+        <!-- Footer -->
+        <Border Grid.Row="4" Background="#F1F5F9" Padding="20,15">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal">
+                    <TextBlock Text="© 2024 HCO Engineering Consultancy"
+                              FontSize="12"
+                              Foreground="#64748B"
+                              VerticalAlignment="Center"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <TextBlock x:Name="DateTimeTextBlock"
+                              FontSize="12"
+                              Foreground="#64748B"
+                              VerticalAlignment="Center"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

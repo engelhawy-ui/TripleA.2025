@@ -1,0 +1,188 @@
+﻿<Page x:Class="SimpleAccountingAppNew.ManageEngineersPage"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:SimpleAccountingAppNew"
+        xmlns:views="clr-namespace:SimpleAccountingAppNew.Views"
+        mc:Ignorable="d"
+        Title="إدارة بيانات المهندسين"
+        FlowDirection="RightToLeft"
+        Background="{StaticResource PrimaryBackgroundColor}">
+
+    <Page.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Styles/CommonStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+        <!-- FilePathToImageSourceConverter تم نقله إلى App.xaml ليكون متاحًا عالميًا. -->
+    </Page.Resources>
+
+    <!-- Grid رئيسية تقسم الشاشة إلى محتوى إدارة المهندسين والقائمة الجانبية -->
+    <Grid Margin="20">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <!-- محتوى الصفحة الأساسي -->
+            <ColumnDefinition Width="Auto"/>
+            <!-- القائمة الجانبية -->
+        </Grid.ColumnDefinitions>
+
+        <!-- المحتوى الداخلي -->
+        <Grid Grid.Column="0" Margin="0,0,15,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <!-- عنوان الصفحة -->
+                <RowDefinition Height="*"/>
+                <!-- جدول المهندسين وتفاصيل المهندس -->
+                <RowDefinition Height="Auto"/>
+                <!-- أزرار التنقل -->
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" Margin="0,0,0,15">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="HomeButton" Content="الرئيسية"
+                            Style="{StaticResource UnifiedHomeButtonStyle}"
+                            Click="HomeButton_Click"/>
+                    <Button x:Name="ExitButton" Content="الخروج من البرنامج"
+                            Style="{StaticResource UnifiedExitButtonStyle}"
+                            Click="ExitButton_Click"/>
+                </StackPanel>
+                <TextBlock Grid.Column="1" Text="إدارة بيانات المهندسين"
+                           Style="{StaticResource PageTitleStyle}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Grid>
+
+            <!-- جدول عرض المهندسين وتفاصيلهم -->
+            <Grid Grid.Row="1" Margin="0,0,0,15">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="4*"/>
+                    <!-- لقائمة المهندسين -->
+                    <ColumnDefinition Width="6*"/>
+                    <!-- لتفاصيل المهندس -->
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Style="{StaticResource BorderStyle}" Margin="0,0,10,0">
+                    <StackPanel>
+                        <TextBlock Text="قائمة المهندسين" FontWeight="Bold" FontSize="15" Margin="0,0,0,10" Foreground="{StaticResource DarkTextColor}"/>
+                        <DataGrid x:Name="EngineersDataGrid"
+                                  AutoGenerateColumns="False"
+                                  IsReadOnly="True"
+                                  SelectionMode="Single"
+                                  CanUserAddRows="False"
+                                  CanUserDeleteRows="False"
+                                  ItemsSource="{Binding Engineers}"
+                                  SelectedItem="{Binding SelectedEngineer}"
+                                  Style="{StaticResource DataGridStyle}"
+                                  ColumnHeaderStyle="{StaticResource DataGridColumnHeaderStyle}"
+                                  RowStyle="{StaticResource DataGridRowStyle}"
+                                  CellStyle="{StaticResource DataGridCellStyle}"
+                                  SelectionChanged="EngineersDataGrid_SelectionChanged"
+                                  Height="520">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="الاسم" Binding="{Binding Name}" Width="*"/>
+                                <DataGridTextColumn Header="السجل الهندسي" Binding="{Binding EngineeringRegistry}" Width="*"/>
+                                <DataGridTextColumn Header="القيد النقابي" Binding="{Binding SyndicateRegistration}" Width="*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,15,0,0">
+                            <Button x:Name="AddNewEngineerButton" Content="إضافة جديد" Click="AddNewEngineer_Click" Margin="0,0,8,0" Style="{StaticResource PrimaryButtonStyle}" Height="36" Width="95"/>
+                            <Button x:Name="EditEngineerButton" Content="تعديل" Click="EditEngineer_Click" Margin="0,0,8,0" Style="{StaticResource SecondaryButtonStyle}" Height="36" Width="95"/>
+                            <Button x:Name="DeleteEngineerButton" Content="حذف" Click="DeleteEngineer_Click" Style="{StaticResource DangerButtonStyle}" Height="36" Width="95"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- تفاصيل المهندس المحدد / للإضافة -->
+                <Border Grid.Column="1" Style="{StaticResource BorderStyle}">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel Margin="5">
+                            <TextBlock Text="تفاصيل المهندس" FontWeight="Bold" FontSize="15" Margin="0,0,0,10" Foreground="{StaticResource DarkTextColor}"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="الاسم:" Margin="0,6,10,6" VerticalAlignment="Center"/>
+                                <TextBox x:Name="NameTextBox" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="3" Height="32" Margin="0,4,0,4" Text="{Binding SelectedEngineer.Name, Mode=TwoWay}" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="السجل الهندسي:" Margin="0,6,10,6" VerticalAlignment="Center"/>
+                                <TextBox x:Name="EngineeringRegistryTextBox" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Height="32" Margin="0,4,0,4" Text="{Binding SelectedEngineer.EngineeringRegistry, Mode=TwoWay}" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="القيد النقابي:" Margin="0,6,10,6" VerticalAlignment="Center"/>
+                                <TextBox x:Name="SyndicateRegistrationTextBox" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Height="32" Margin="0,4,0,4" Text="{Binding SelectedEngineer.SyndicateRegistration, Mode=TwoWay}" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="رقم البطاقة:" Margin="0,6,10,6" VerticalAlignment="Center"/>
+                                <TextBox x:Name="IDCardNumberTextBox" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" Height="32" Margin="0,4,0,4" Text="{Binding SelectedEngineer.IDCardNumber, Mode=TwoWay}" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
+
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="العنوان:" Margin="0,6,10,6" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AddressTextBox" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" Height="32" Margin="0,4,0,4" Text="{Binding SelectedEngineer.Address, Mode=TwoWay}" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
+
+                                <TextBlock Grid.Row="5" Grid.Column="0" Text="المدينة والمحافظة:" Margin="0,6,10,6" VerticalAlignment="Center"/>
+                                <TextBox x:Name="CityAndGovernorateTextBox" Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="3" Height="32" Margin="0,4,0,4" Text="{Binding SelectedEngineer.CityAndGovernorate, Mode=TwoWay}" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
+
+                                <TextBlock Grid.Row="6" Grid.Column="0" Text="رقم الهاتف:" Margin="0,6,10,6" VerticalAlignment="Center"/>
+                                <TextBox x:Name="PhoneNumberTextBox" Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="3" Height="32" Margin="0,4,0,4" Text="{Binding SelectedEngineer.PhoneNumber, Mode=TwoWay}" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
+
+                                <TextBlock Grid.Row="7" Grid.Column="0" Text="البريد الإلكتروني:" Margin="0,6,10,6" VerticalAlignment="Center"/>
+                                <TextBox x:Name="EmailTextBox" Grid.Row="7" Grid.Column="1" Grid.ColumnSpan="3" Height="32" Margin="0,4,0,4" Text="{Binding SelectedEngineer.Email, Mode=TwoWay}" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
+
+                                <TextBlock Grid.Row="8" Grid.Column="0" Text="الرقم الضريبي:" Margin="0,6,10,6" VerticalAlignment="Center"/>
+                                <TextBox x:Name="TaxCardNumberTextBox" Grid.Row="8" Grid.Column="1" Grid.ColumnSpan="3" Height="32" Margin="0,4,0,4" Text="{Binding SelectedEngineer.TaxCardNumber, Mode=TwoWay}" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
+
+                                <TextBlock Grid.Row="9" Grid.Column="0" Text="صورة الختم:" Margin="0,6,10,6" VerticalAlignment="Center"/>
+                                <TextBox x:Name="StampImagePathTextBox" Grid.Row="9" Grid.Column="1" Height="32" Margin="0,4,4,4" Text="{Binding SelectedEngineer.StampImagePath, Mode=TwoWay}" IsReadOnly="True" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
+                                <Button x:Name="BrowseStampButton" Grid.Row="9" Grid.Column="2" Content="استعراض" Margin="4,4,4,4" Click="BrowseStampButton_Click" Style="{StaticResource SecondaryButtonStyle}" Width="75" Height="32"/>
+                                <Image x:Name="StampImagePreview" Grid.Row="9" Grid.Column="3" Width="36" Height="36" HorizontalAlignment="Center" Margin="4,0,0,0" Source="{Binding SelectedEngineer.StampImagePath, Converter={StaticResource FilePathToImageSourceConverter}}"/>
+
+                                <TextBlock Grid.Row="10" Grid.Column="0" Text="صورة التوقيع:" Margin="0,6,10,6" VerticalAlignment="Center"/>
+                                <TextBox x:Name="SignatureImagePathTextBox" Grid.Row="10" Grid.Column="1" Height="32" Margin="0,4,4,4" Text="{Binding SelectedEngineer.SignatureImagePath, Mode=TwoWay}" IsReadOnly="True" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
+                                <Button x:Name="BrowseSignatureButton" Grid.Row="10" Grid.Column="2" Content="استعراض" Margin="4,4,4,4" Click="BrowseSignatureButton_Click" Style="{StaticResource SecondaryButtonStyle}" Width="75" Height="32"/>
+                                <Image x:Name="SignatureImagePreview" Grid.Row="10" Grid.Column="3" Width="36" Height="36" HorizontalAlignment="Center" Margin="4,0,0,0" Source="{Binding SelectedEngineer.SignatureImagePath, Converter={StaticResource FilePathToImageSourceConverter}}"/>
+                            </Grid>
+
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,15,0,0">
+                                <Button x:Name="SaveEngineerButton" Content="حفظ" Click="SaveEngineer_Click" Margin="0,0,12,0" Style="{StaticResource PrimaryButtonStyle}" Height="38" Width="110"/>
+                                <Button x:Name="CancelEditButton" Content="إلغاء" Click="CancelEdit_Click" Style="{StaticResource DangerButtonStyle}" Height="38" Width="110"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Border>
+            </Grid>
+
+            <!-- أزرار التنقل -->
+            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,5,0,0">
+                <Button x:Name="BackToSettingsButton" Content="رجوع للإعدادات"
+                        Width="140"
+                        Height="42"
+                        Margin="6,0"
+                        Click="BackToSettingsButton_Click"
+                        Style="{StaticResource SecondaryButtonStyle}"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- القائمة الجانبية الموحدة في العمود الأيمن -->
+        <views:SidebarControl Grid.Column="1" VerticalAlignment="Stretch"/>
+    </Grid>
+</Page>
