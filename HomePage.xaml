@@ -280,52 +280,6 @@
                 </Grid>
             </Border>
 
-            <!-- Cloud Sync Section -->
-            <Border x:Name="CloudSyncSection" Grid.Row="1" Background="White" CornerRadius="12" Padding="20" Margin="0,0,0,30">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-
-                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                        <TextBlock Text="المزامنة السحابية (Google Drive)"
-                                  FontSize="18"
-                                  FontWeight="Bold"
-                                  Foreground="#2C3E50"/>
-                        <TextBlock x:Name="CloudSyncStatusText"
-                                  Text="غير متصل بحساب جوجل"
-                                  FontSize="13"
-                                  Foreground="#7F8C8D"
-                                  Margin="0,6,0,0"
-                                  TextWrapping="Wrap"/>
-                    </StackPanel>
-
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button x:Name="CloudSyncButton"
-                                Content="مزامنة الآن"
-                                Style="{StaticResource PrimaryButtonStyle}"
-                                Padding="20,8"
-                                Click="CloudSyncButton_Click"/>
-                        <Button x:Name="RestartButton"
-                                Content="إعادة تشغيل الآن"
-                                Style="{StaticResource SuccessButtonStyle}"
-                                Padding="20,8"
-                                Margin="10,0,0,0"
-                                Visibility="Collapsed"
-                                Click="RestartButton_Click"/>
-                        <Button x:Name="CloudDisconnectButton"
-                                Content="قطع الاتصال بحساب جوجل"
-                                Style="{StaticResource SecondaryButtonStyle}"
-                                Padding="15,8"
-                                Margin="10,0,0,0"
-                                FontSize="12"
-                                Visibility="Collapsed"
-                                Click="CloudDisconnectButton_Click"/>
-                    </StackPanel>
-                </Grid>
-            </Border>
-
             <!-- Menu Grid -->
             <ScrollViewer x:Name="MenuScrollViewer" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <ItemsControl>
