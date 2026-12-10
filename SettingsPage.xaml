@@ -234,6 +234,40 @@
                         </Grid>
                     </StackPanel>
                 </Border>
+
+                <Border Style="{StaticResource BorderStyle}" Margin="0,0,0,20">
+                    <StackPanel>
+                        <TextBlock Text="المزامنة السحابية (Google Drive)" FontWeight="Bold" FontSize="18" Margin="0,0,0,15" Foreground="{StaticResource DarkTextColor}"/>
+                        <TextBlock x:Name="CloudSyncStatusText"
+                                  Text="غير متصل بحساب جوجل"
+                                  FontSize="13"
+                                  Foreground="#7F8C8D"
+                                  Margin="0,0,0,15"
+                                  TextWrapping="Wrap"/>
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="CloudSyncButton"
+                                    Content="مزامنة الآن"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    Padding="20,8"
+                                    Click="CloudSyncButton_Click"/>
+                            <Button x:Name="RestartButton"
+                                    Content="إعادة تشغيل الآن"
+                                    Style="{StaticResource SuccessButtonStyle}"
+                                    Padding="20,8"
+                                    Margin="10,0,0,0"
+                                    Visibility="Collapsed"
+                                    Click="RestartButton_Click"/>
+                            <Button x:Name="CloudDisconnectButton"
+                                    Content="قطع الاتصال بحساب جوجل"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Padding="15,8"
+                                    Margin="10,0,0,0"
+                                    FontSize="12"
+                                    Visibility="Collapsed"
+                                    Click="CloudDisconnectButton_Click"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </ScrollViewer>
 
