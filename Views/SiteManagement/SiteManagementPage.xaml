@@ -98,11 +98,9 @@
                 <ComboBox Grid.Column="5" x:Name="ClientFilterComboBox" Width="150" Height="35" Margin="10,0,10,0"
                           FontSize="14" SelectionChanged="FilterComboBox_SelectionChanged"/>
 
-                <ComboBox Grid.Column="6" x:Name="ViewModeComboBox" Width="120" Height="35" Margin="10,0,10,0"
-                          FontSize="14" SelectionChanged="ViewModeComboBox_SelectionChanged">
-                    <ComboBoxItem Content="كروت" Tag="Cards" IsSelected="True"/>
-                    <ComboBoxItem Content="جدول" Tag="Table"/>
-                </ComboBox>
+                <CheckBox Grid.Column="6" x:Name="ShowArchivedCheckBox" Content="إظهار المؤرشفة" FontSize="13"
+                        VerticalAlignment="Center" Margin="10,0,10,0"
+                        Checked="ShowArchivedCheckBox_Changed" Unchecked="ShowArchivedCheckBox_Changed"/>
 
                 <Button Grid.Column="7" Content="+ موقع جديد" Width="120" Height="35" Margin="10,0,0,0"
                         Background="#27AE60" Foreground="White" FontSize="14" FontWeight="Bold"
@@ -269,7 +267,7 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" Orientation="Horizontal">
-                    <TextBlock Text="© 2024 HCO Engineering Consultancy"
+                    <TextBlock Text="© مكتب تريبل إيه للاستشارات الهندسية"
                               FontSize="12"
                               Foreground="#64748B"
                               VerticalAlignment="Center"/>

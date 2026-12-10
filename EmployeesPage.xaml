@@ -176,6 +176,8 @@
                 <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,15,0">
                     <Button Content="إضافة موظف" Style="{StaticResource HeaderButtonStyle}" Background="#2ECC71" Click="AddEmployee_Click" x:Name="AddEmployeeButton"/>
                     <Button Content="تعديل بيانات" Style="{StaticResource HeaderButtonStyle}" Background="#F39C12" Click="EditEmployee_Click" x:Name="EditEmployeeButton"/>
+                    <Button Content="إنهاء الخدمة" Style="{StaticResource HeaderButtonStyle}" Background="#8E44AD" Click="EndService_Click" x:Name="EndServiceButton"/>
+                    <Button Content="إعادة تفعيل" Style="{StaticResource HeaderButtonStyle}" Background="#16A085" Click="Reactivate_Click" x:Name="ReactivateButton"/>
                     <Button Content="حذف موظف" Style="{StaticResource HeaderButtonStyle}" Background="#E74C3C" Click="DeleteEmployee_Click" x:Name="DeleteEmployeeButton"/>
                     <Button Content="تحديث" Style="{StaticResource HeaderButtonStyle}" Background="#3498DB" Click="Refresh_Click" x:Name="RefreshButton"/>
                 </StackPanel>
@@ -212,7 +214,7 @@
                                     <TextBlock Text="{Binding ElementName=NameTextBox, Path=Text}" Foreground="White" FontSize="18" FontWeight="Bold" x:Name="DisplayNameText"/>
                                     <TextBlock Text="{Binding ElementName=JobTitleTextBox, Path=Text}" Foreground="#BDC3C7" FontSize="13" Margin="0,4,0,0" x:Name="DisplayJobText"/>
                                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                        <Border Background="#27AE60" CornerRadius="10" Padding="8,2"><TextBlock Text="نشط" Foreground="White" FontSize="11"/></Border>
+                                        <Border x:Name="StatusBadgeBorder" Background="#27AE60" CornerRadius="10" Padding="8,2"><TextBlock x:Name="StatusBadgeText" Text="نشط" Foreground="White" FontSize="11"/></Border>
                                         <TextBlock Text=" • تم التعيين: " Foreground="#7F8C8D" FontSize="11" Margin="8,0,0,0"/>
                                         <TextBlock Text="{Binding ElementName=HireDateTextBox, Path=Text}" Foreground="#7F8C8D" FontSize="11"/>
                                     </StackPanel>
@@ -346,6 +348,30 @@
                                         <TextBlock Grid.Column="0" Text="الصلاحيات" Style="{StaticResource InputLabelStyle}"/>
                                         <TextBox Grid.Column="1" Style="{StaticResource InputTextBoxStyle}" x:Name="PermissionsTextBox"/>
                                     </Grid>
+                                    <Grid Style="{StaticResource InputFieldStyle}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="110"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="الحالة" Style="{StaticResource InputLabelStyle}"/>
+                                        <TextBox Grid.Column="1" Style="{StaticResource InputTextBoxStyle}" x:Name="StatusTextBox" IsReadOnly="True"/>
+                                    </Grid>
+                                    <Grid Style="{StaticResource InputFieldStyle}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="110"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="انتهاء الخدمة" Style="{StaticResource InputLabelStyle}"/>
+                                        <TextBox Grid.Column="1" Style="{StaticResource InputTextBoxStyle}" x:Name="EndDateTextBox" IsReadOnly="True"/>
+                                    </Grid>
+                                    <Grid Style="{StaticResource InputFieldStyle}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="110"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="سبب الانتهاء" Style="{StaticResource InputLabelStyle}"/>
+                                        <TextBox Grid.Column="1" Style="{StaticResource InputTextBoxStyle}" x:Name="EndReasonTextBox" IsReadOnly="True"/>
+                                    </Grid>
                                 </StackPanel>
                             </Grid>
                         </Border>
@@ -365,11 +391,21 @@
                     <Border Grid.Row="0" Style="{StaticResource CardStyle}">
                         <StackPanel>
                             <TextBlock Text="قائمة العاملين" Foreground="White" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                            <ComboBox x:Name="EmployeeFilterComboBox" Height="32" Margin="0,0,0,10" FontSize="14" SelectionChanged="EmployeeFilter_SelectionChanged">
+                                <ComboBoxItem Content="النشطون" IsSelected="True"/>
+                                <ComboBoxItem Content="السابقون"/>
+                                <ComboBoxItem Content="الكل"/>
+                            </ComboBox>
                             <TextBox x:Name="SearchEmployeesTextBox" Background="#2C3E50" BorderBrush="#4A5F73" Foreground="#ECF0F1" Height="32" Padding="8,0" BorderThickness="1" Margin="0,0,0,10"/>
                             <ListBox x:Name="EmployeesListBox" Background="Transparent" BorderThickness="0" Foreground="#ECF0F1" MinHeight="220" MaxHeight="300" SelectionChanged="EmployeesListBox_SelectionChanged">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="14"/>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="14"/>
+                                            <Border Background="#4A5F73" CornerRadius="8" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding StatusDisplay}" Foreground="White" FontSize="10"/>
+                                            </Border>
+                                        </StackPanel>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                                 <ListBox.ItemContainerStyle>

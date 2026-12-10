@@ -29,8 +29,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private async void EditTemplateWindow_Loaded(object sender, RoutedEventArgs e)
         {
+            // LoadTemplateDataAsync تحمّل الأنواع وتختار النوع الصحيح — تحميل ثانٍ كان يمسح الاختيار
             await LoadTemplateDataAsync();
-            await LoadProjectTypesAsync();
         }
 
         private async System.Threading.Tasks.Task LoadTemplateDataAsync()
@@ -103,10 +103,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private void EditStageButton_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is Button button && button.Tag is int stageId)
+            if (sender is Button button && button.Tag is SiteWorkflowTemplateStage stage)
             {
-                var stage = _stages.FirstOrDefault(s => s.Id == stageId);
-                if (stage != null)
                 {
                     var editStageWindow = new AddTemplateStageWindow(stage);
                     if (editStageWindow.ShowDialog() == true)
@@ -126,14 +124,13 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private void DeleteStageButton_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is Button button && button.Tag is int stageId)
+            if (sender is Button button && button.Tag is SiteWorkflowTemplateStage stage)
             {
                 var result = MessageBox.Show("هل أنت متأكد من حذف هذه المرحلة؟", "تأكيد", MessageBoxButton.YesNo, MessageBoxImage.Question);
                 if (result == MessageBoxResult.Yes)
                 {
-                    var stage = _stages.FirstOrDefault(s => s.Id == stageId);
-                    if (stage != null)
                     {
+
                         _stages.Remove(stage);
                         // Reorder stages
                         for (int i = 0; i < _stages.Count; i++)
@@ -176,15 +173,33 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 _template.Description = DescriptionTextBox.Text;
                 _template.UpdatedAt = DateTime.UtcNow;
 
-                // Update stages
-                _context.SiteWorkflowTemplateStages.RemoveRange(_context.SiteWorkflowTemplateStages.Where(s => s.TemplateId == _templateId));
-                await _context.SaveChangesAsync();
-
+                // Update stages in ONE save (حفظان متتاليان كانا يتركان القالب بلا مراحل لو فشل الثاني)
+                var oldStages = await _context.SiteWorkflowTemplateStages
+                    .Where(s => s.TemplateId == _templateId).ToListAsync();
+                _context.SiteWorkflowTemplateStages.RemoveRange(oldStages);
+                var copies = new Dictionary<int, SiteWorkflowTemplateStage>();
                 foreach (var stage in _stages)
                 {
-                    stage.TemplateId = _templateId;
-                    stage.Id = 0; // This will create new records
-                    _context.SiteWorkflowTemplateStages.Add(stage);
+                    var copy = new SiteWorkflowTemplateStage
+                    {
+                        TemplateId = _templateId,
+                        StageName = stage.StageName,
+                        Description = stage.Description,
+                        SortOrder = stage.SortOrder,
+                        PlannedDurationDays = stage.PlannedDurationDays,
+                        DefaultWeight = stage.DefaultWeight
+                    };
+                    if (stage.Id != 0) copies[stage.Id] = copy;
+                    _context.SiteWorkflowTemplateStages.Add(copy);
+                }
+                // ربط المراحل الفرعية بنسخ آبائها الجديدة (المعرفات القديمة تُحذف في نفس الحفظ)
+                foreach (var stage in _stages.Where(st => st.ParentStageId.HasValue))
+                {
+                    if (stage.Id != 0 && copies.TryGetValue(stage.Id, out var copy)
+                        && copies.TryGetValue(stage.ParentStageId!.Value, out var parentCopy))
+                    {
+                        copy.ParentStage = parentCopy;
+                    }
                 }
 
                 await _context.SaveChangesAsync();

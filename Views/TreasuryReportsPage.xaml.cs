@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -19,6 +19,10 @@ namespace SimpleAccountingAppNew.Views
         private DateTime _fromDate;
         private DateTime _toDate;
         private decimal _currentBalance;
+        private decimal _cashBalance;
+        private decimal _bankBalance;
+        private decimal _walletBalance;
+        private decimal _custodyBalance;
         private decimal _todayIncome;
         private decimal _todayExpense;
         private decimal _netToday;
@@ -58,6 +62,48 @@ namespace SimpleAccountingAppNew.Views
             {
                 _currentBalance = value;
                 OnPropertyChanged(nameof(CurrentBalance));
+            }
+        }
+
+        // تفصيل رصيد الخزينة الرسمي: كاش+بنك+محفظة+عهد
+        public decimal CashBalance
+        {
+            get => _cashBalance;
+            set
+            {
+                _cashBalance = value;
+                OnPropertyChanged(nameof(CashBalance));
+            }
+        }
+
+        public decimal BankBalance
+        {
+            get => _bankBalance;
+            set
+            {
+                _bankBalance = value;
+                OnPropertyChanged(nameof(BankBalance));
+            }
+        }
+
+        public decimal WalletBalance
+        {
+            get => _walletBalance;
+            set
+            {
+                _walletBalance = value;
+                OnPropertyChanged(nameof(WalletBalance));
+            }
+        }
+
+        // عهد لدى الأفراد — مكوّن من رصيد الخزينة الرسمي، سطر تفصيل
+        public decimal CustodyBalance
+        {
+            get => _custodyBalance;
+            set
+            {
+                _custodyBalance = value;
+                OnPropertyChanged(nameof(CustodyBalance));
             }
         }
 
@@ -182,6 +228,21 @@ namespace SimpleAccountingAppNew.Views
             DbContextManager.DisposeSharedContext();
         }
 
+        // اتجاه الحركة حسب النوع — لتحليل إيرادات/مصروفات الفترة فقط.
+        // أما رصيد الخزينة فتعريفه الرسمي (قرار المالك 2026-12-10) هو
+        // كاش+بنك+محفظة+عهد من أسماء الحسابات — TreasuryBalanceService.
+        private static bool IsTreasuryIncome(TransactionType type) =>
+            type == TransactionType.Income ||
+            type == TransactionType.Deposit ||
+            type == TransactionType.CustomerPayment;
+
+        private static bool IsTreasuryExpense(TransactionType type) =>
+            type == TransactionType.Withdrawal ||
+            type == TransactionType.Expense ||
+            type == TransactionType.OfficeExpense ||
+            type == TransactionType.PaySupplier ||
+            type == TransactionType.IssueCommitment;
+
         private void LoadData()
         {
             if (_isLoading) return; // Prevent multiple loads
@@ -230,20 +291,19 @@ namespace SimpleAccountingAppNew.Views
 
         private void LoadSummaryData()
         {
-            // [W5] Computation centralized in FinancialSummaryService,
-            // definition C (GetTreasuryBasedSummary) — replicates the previous
-            // inline computation exactly: ALL-TIME TreasuryTransactions totals
-            // (income: Income/Deposit/CustomerPayment; expenses: Withdrawal/
-            // Expense/OfficeExpense/PaySupplier/IssueCommitment) plus today's
-            // figures filtered by Date.Date == today. Numbers unchanged.
-            // NOTE: the status line below still reports the raw row count,
-            // exactly as before (it counts rows, not a summary figure).
+            // FinancialSummaryService definition C: CurrentBalance is the
+            // OFFICIAL per-account balance (كاش+بنك+محفظة+عهد); today
+            // income/expense are type-based period analysis (labeled as such).
             StatusText.Text = $"📊 تم العثور على {_context.TreasuryTransactions.Count()} معاملة";
 
             var summary = FinancialSummaryService.GetTreasuryBasedSummary(_context);
 
-            // Current balance = Income - Expenses
+            // رصيد الخزينة الرسمي: كاش+بنك+محفظة+عهد، والعهد سطر تفصيل
             CurrentBalance = summary.CurrentBalance;
+            CashBalance = summary.BalanceBreakdown.Cash;
+            BankBalance = summary.BalanceBreakdown.Bank;
+            WalletBalance = summary.BalanceBreakdown.Wallet;
+            CustodyBalance = summary.CustodyBalance;
 
             TodayIncome = summary.TodayIncome;
             TodayExpense = summary.TodayExpense;
@@ -252,43 +312,44 @@ namespace SimpleAccountingAppNew.Views
             TodayIncomeCount = summary.TodayIncomeCount;
             TodayExpenseCount = summary.TodayExpenseCount;
 
-            // Calculate balance change percentage
-            var yesterdayBalance = CurrentBalance - NetToday;
-            if (yesterdayBalance != 0)
-                BalanceChange = (double)(NetToday / yesterdayBalance) * 100;
+            // نسبة تغير الرصيد الرسمي اليوم مقارنة برصيد أمس الرسمي
+            var yesterdayBalance = CurrentBalance - summary.TodayOfficialDelta;
+            if (yesterdayBalance > 0)
+                BalanceChange = (double)(summary.TodayOfficialDelta / yesterdayBalance) * 100;
             else
                 BalanceChange = 0;
         }
 
         private void LoadRecentTransactions()
         {
-            var transactions = _context.TreasuryTransactions
-                .OrderByDescending(t => t.Date)
+            var rawTransactions = _context.TreasuryTransactions
+                .OrderByDescending(t => t.Date).ThenByDescending(t => t.Id)
                 .Take(20)
-                .Select(t => new TreasuryReportTransaction
+                .ToList();
+
+            // الوارد/الصادر هنا هو دخول/خروج المال من حسابات الخزينة
+            // الرسمية، والرصيد هو رصيد الخزينة الرسمي بعد الحركة، حتى
+            // يطابق كل صف الحساب: الرصيد = السابق + وارد − صادر.
+            var transactions = rawTransactions.Select(t =>
+            {
+                decimal delta = TreasuryBalanceService.OfficialDelta(t);
+                return new TreasuryReportTransaction
                 {
                     Date = t.Date,
                     Description = t.Description ?? "غير محدد",
                     Category = GetTreasuryCategoryName(t),
-                    Income = (t.Type == TransactionType.Income || 
-                             t.Type == TransactionType.Deposit ||
-                             t.Type == TransactionType.CustomerPayment) ? t.Amount : 0,
-                    Expense = (t.Type == TransactionType.Withdrawal || 
-                              t.Type == TransactionType.Expense || 
-                              t.Type == TransactionType.OfficeExpense ||
-                              t.Type == TransactionType.PaySupplier ||
-                              t.Type == TransactionType.IssueCommitment) ? t.Amount : 0,
-                    Balance = 0 // Will be calculated later
-                })
-                .ToList();
+                    Income = delta > 0 ? delta : 0,
+                    Expense = delta < 0 ? -delta : 0,
+                    Balance = 0
+                };
+            }).ToList();
 
-            // Calculate running balance
-            decimal runningBalance = CalculateTreasuryBalanceAtDate(DateTime.Today.AddDays(1));
-            for (int i = transactions.Count - 1; i >= 0; i--)
+            // القائمة من الأحدث للأقدم: نبدأ من الرصيد الرسمي الحالي ونرجع للخلف
+            decimal runningBalance = CalculateTreasuryBalanceAtDate(DateTime.MaxValue);
+            foreach (var transaction in transactions)
             {
-                var transaction = transactions[i];
-                runningBalance = runningBalance - transaction.Income + transaction.Expense;
                 transaction.Balance = runningBalance;
+                runningBalance = runningBalance - transaction.Income + transaction.Expense;
             }
 
             RecentTransactions.Clear();
@@ -339,17 +400,8 @@ namespace SimpleAccountingAppNew.Views
                 
                 foreach (var transaction in dayTransactions)
                 {
-                    // Use same logic as LoadSummaryData - REMOVED CostOfPurchase to avoid double counting
-                    if (transaction.Type == TransactionType.Income || 
-                        transaction.Type == TransactionType.Deposit ||
-                        transaction.Type == TransactionType.CustomerPayment)
-                        runningBalance += transaction.Amount;
-                    else if (transaction.Type == TransactionType.Withdrawal || 
-                             transaction.Type == TransactionType.Expense || 
-                             transaction.Type == TransactionType.OfficeExpense ||
-                             transaction.Type == TransactionType.PaySupplier ||
-                             transaction.Type == TransactionType.IssueCommitment)
-                        runningBalance -= transaction.Amount;
+                    // تطور رصيد الخزينة الرسمي (كاش+بنك+محفظة+عهد)
+                    runningBalance += TreasuryBalanceService.OfficialDelta(transaction);
                 }
 
                 dailyBalances[currentDate] = runningBalance;
@@ -370,28 +422,13 @@ namespace SimpleAccountingAppNew.Views
             StatusText.Text = $"📊 تم العثور على {dailyBalances.Count} يوم في تاريخ الرصيد";
         }
 
+        // رصيد الخزينة الرسمي (كاش+بنك+محفظة+عهد) حتى نهاية اليوم المحدد
         private decimal CalculateTreasuryBalanceAtDate(DateTime date)
         {
             var transactions = _context.TreasuryTransactions
                 .Where(t => t.Date.Date <= date.Date)
                 .ToList();
-            
-            // Use the same calculation logic as LoadSummaryData - REMOVED CostOfPurchase to avoid double counting
-            decimal totalIncome = transactions
-                .Where(t => t.Type == TransactionType.Income || 
-                           t.Type == TransactionType.Deposit ||
-                           t.Type == TransactionType.CustomerPayment)
-                .Sum(t => t.Amount);
-            
-            decimal totalExpenses = transactions
-                .Where(t => t.Type == TransactionType.Withdrawal || 
-                           t.Type == TransactionType.Expense || 
-                           t.Type == TransactionType.OfficeExpense ||
-                           t.Type == TransactionType.PaySupplier ||
-                           t.Type == TransactionType.IssueCommitment)
-                .Sum(t => t.Amount);
-            
-            return totalIncome - totalExpenses;
+            return TreasuryBalanceService.GetOfficialBalance(transactions);
         }
 
         private static string GetCategoryName(TransactionType type)
@@ -429,33 +466,51 @@ namespace SimpleAccountingAppNew.Views
             try
             {
                 StatusText.Text = "🔄 جاري التصدير...";
-                
-                // Create a simple CSV export
+
+                // تصدير كل حركات الفترة المختارة (لا أحدث 20 فقط) مع رصيد جارٍ
+                var transactions = _context.TreasuryTransactions
+                    .Where(t => t.Date.Date >= FromDate.Date && t.Date.Date <= ToDate.Date)
+                    .OrderBy(t => t.Date)
+                    .ToList();
+
+                decimal runningBalance = CalculateTreasuryBalanceAtDate(FromDate.AddDays(-1));
                 var csv = new System.Text.StringBuilder();
-                csv.AppendLine("التاريخ,الوصف,التصنيف,الوارد,الصادر,الرصيد");
-                
-                foreach (var transaction in RecentTransactions)
+                csv.AppendLine("التاريخ,الوصف,التصنيف,وارد للخزينة,صادر من الخزينة,رصيد الخزينة (كاش+بنك+محفظة+عهد)");
+
+                static string Q(string? s) => "\"" + (s ?? string.Empty).Replace("\"", "\"\"") + "\"";
+
+                foreach (var transaction in transactions)
                 {
-                    csv.AppendLine($"{transaction.Date:yyyy-MM-dd},{transaction.Description},{transaction.Category},{transaction.Income},{transaction.Expense},{transaction.Balance}");
+                    decimal delta = TreasuryBalanceService.OfficialDelta(transaction);
+                    decimal income = delta > 0 ? delta : 0;
+                    decimal expense = delta < 0 ? -delta : 0;
+                    runningBalance += delta;
+                    csv.AppendLine($"{transaction.Date:yyyy-MM-dd},{Q(transaction.Description)},{Q(GetTreasuryCategoryName(transaction))},{income},{expense},{runningBalance}");
                 }
-                
+
                 var saveFileDialog = new Microsoft.Win32.SaveFileDialog
                 {
                     Filter = "CSV files (*.csv)|*.csv|All files (*.*)|*.*",
                     FileName = $"تقرير_الخزينة_{DateTime.Now:yyyyMMdd}.csv"
                 };
-                
+
                 if (saveFileDialog.ShowDialog() == true)
                 {
-                    System.IO.File.WriteAllText(saveFileDialog.FileName, csv.ToString(), System.Text.Encoding.UTF8);
+                    // BOM حتى يقرأ Excel العربية صح
+                    System.IO.File.WriteAllText(saveFileDialog.FileName, csv.ToString(),
+                        new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
                     MessageBox.Show("تم تصدير التقرير بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                     StatusText.Text = "✅ تم التصدير بنجاح";
+                }
+                else
+                {
+                    StatusText.Text = "جاهز";
                 }
             }
             catch (Exception ex)
             {
                 StatusText.Text = "❌ فشل التصدير";
-                MessageBox.Show($"خطأ في التصدير: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show($"خطأ في التصدير: {ex.Message}", "خطأ في التصدير", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -464,6 +519,7 @@ namespace SimpleAccountingAppNew.Views
             // Load weekly data and refresh
             FromDate = DateTime.Today.AddDays(-7);
             ToDate = DateTime.Today;
+            BalanceChartTitle.Text = "📊 تطور رصيد الخزينة الرسمي خلال آخر 7 أيام";
             LoadData();
         }
 
@@ -472,6 +528,7 @@ namespace SimpleAccountingAppNew.Views
             // Load monthly data and refresh
             FromDate = DateTime.Today.AddDays(-30);
             ToDate = DateTime.Today;
+            BalanceChartTitle.Text = "📊 تطور رصيد الخزينة الرسمي خلال آخر 30 يوم";
             LoadData();
         }
 
@@ -573,17 +630,17 @@ namespace SimpleAccountingAppNew.Views
                 
                 foreach (var transaction in transactions)
                 {
-                    bool isIncome = transaction.ToAccount != null && 
-                        (transaction.ToAccount.Contains("كاش") || transaction.ToAccount.Contains("حساب بنكي") || transaction.ToAccount.Contains("محفظة"));
+                    // وارد/صادر = دخول/خروج حسابات الخزينة الرسمية، والرصيد
+                    // الافتتاحي والجاري والختامي بالتعريف الرسمي
+                    // (كاش+بنك+محفظة+عهد) فيطابق: ختامي = افتتاحي + وارد − صادر
+                    decimal delta = TreasuryBalanceService.OfficialDelta(transaction);
+                    bool isIncome = delta > 0;
+                    var income = delta > 0 ? delta : 0;
+                    var expense = delta < 0 ? -delta : 0;
+                    runningBalance += delta;
                     
-                    var income = isIncome ? transaction.Amount : 0;
-                    var expense = !isIncome ? transaction.Amount : 0;
-                    runningBalance += income - expense;
-                    
-                    if (isIncome)
-                        totalIncome += income;
-                    else
-                        totalExpense += expense;
+                    totalIncome += income;
+                    totalExpense += expense;
 
                     string direction = isIncome ? "→" : "←";
                     string account = isIncome ? transaction.ToAccount ?? "" : transaction.FromAccount ?? "";
@@ -604,6 +661,8 @@ namespace SimpleAccountingAppNew.Views
                 var reportContent = ProfessionalReportPrinter.CreateTreasuryStatementReport(
                     reportTitle, FromDate, ToDate, openingBalance, totalIncome, totalExpense, 
                     runningBalance, transactionData.ToArray());
+
+                reportContent += "\n\nتعريف الرصيد: رصيد الخزينة الرسمي (كاش+بنك+محفظة+عهد) — العهد لدى الأفراد داخله.";
 
                 // Show report with professional print option
                 MessageBox.Show(reportContent, "كشف الخزينة", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -643,24 +702,26 @@ namespace SimpleAccountingAppNew.Views
 
                 foreach (var transaction in transactions)
                 {
-                    bool isIncome = transaction.ToAccount != null && 
-                        (transaction.ToAccount.Contains("كاش") || transaction.ToAccount.Contains("حساب بنكي") || transaction.ToAccount.Contains("محفظة"));
-                    
+                    bool isIncome = IsTreasuryIncome(transaction.Type);
+                    bool isExpense = IsTreasuryExpense(transaction.Type);
+
                     if (isIncome)
                         totalIn += transaction.Amount;
-                    else
+                    else if (isExpense)
                         totalOut += transaction.Amount;
 
-                    string direction = isIncome ? "وارد" : "صادر";
+                    string direction = isIncome ? "وارد" : isExpense ? "صادر" : "تحويل";
                     string account = isIncome ? transaction.ToAccount ?? "" : transaction.FromAccount ?? "";
                     
                     report.AppendLine($"{transaction.Date:HH:mm}\t{account,-15}\t{transaction.Amount,10:N2}\t{direction}");
                 }
 
                 report.AppendLine(new string('=', 40));
-                report.AppendLine($"إجمالي الوارد: {totalIn:N2} ج.م");
-                report.AppendLine($"إجمالي الصادر: {totalOut:N2} ج.م");
-                report.AppendLine($"صافي اليوم: {(totalIn - totalOut):+N2;-N2;0} ج.م");
+                report.AppendLine($"إيرادات اليوم (حسب النوع): {totalIn:N2} ج.م");
+                report.AppendLine($"مصروفات اليوم (حسب النوع): {totalOut:N2} ج.م");
+                report.AppendLine($"صافي اليوم (حسب النوع): {(totalIn - totalOut):+N2;-N2;0} ج.م");
+                report.AppendLine($"رصيد الخزينة الرسمي (كاش+بنك+محفظة+عهد): {CalculateTreasuryBalanceAtDate(DateTime.MaxValue):N2} ج.م");
+                report.AppendLine($"منها عهد لدى الأفراد: {TreasuryBalanceService.GetCustodyBalance(_context.TreasuryTransactions.ToList()):N2} ج.م");
 
                 // Show report with print option
                 MessageBox.Show(report.ToString(), "حركة اليوم", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -683,28 +744,18 @@ namespace SimpleAccountingAppNew.Views
             {
                 var allTreasuryTransactions = _context.TreasuryTransactions.ToList();
                 
-                // Calculate current balances correctly - same as LoadSummaryData
-                decimal totalDeposits = allTreasuryTransactions
-                    .Where(t => t.ToAccount != null && 
-                        (t.ToAccount.Contains("كاش") || t.ToAccount.Contains("حساب بنكي") || t.ToAccount.Contains("محفظة")))
-                    .Sum(t => t.Amount);
-                
-                decimal totalWithdrawals = allTreasuryTransactions
-                    .Where(t => t.FromAccount != null && 
-                        (t.FromAccount.Contains("كاش") || t.FromAccount.Contains("حساب بنكي") || t.FromAccount.Contains("محفظة")))
-                    .Sum(t => t.Amount);
-                
-                decimal totalBalance = totalDeposits - totalWithdrawals;
+                // رصيد الجرد = رصيد الخزينة الرسمي (كاش+بنك+محفظة+عهد)
+                // مطابقًا لبطاقة الرصيد أعلى الصفحة وصفحة الخزينة
+                var breakdown = TreasuryBalanceService.GetBreakdown(allTreasuryTransactions);
+                decimal totalBalance = breakdown.Total;
 
                 // Get today's transactions
                 var today = DateTime.Today;
                 var todayTransactions = allTreasuryTransactions.Where(t => t.Date.Date == today).ToList();
                 
-                var todayDeposits = todayTransactions.Where(t => t.ToAccount != null && 
-                    (t.ToAccount.Contains("كاش") || t.ToAccount.Contains("حساب بنكي") || t.ToAccount.Contains("محفظة"))).Sum(t => t.Amount);
-                
-                var todayWithdrawals = todayTransactions.Where(t => t.FromAccount != null && 
-                    (t.FromAccount.Contains("كاش") || t.FromAccount.Contains("حساب بنكي") || t.FromAccount.Contains("محفظة"))).Sum(t => t.Amount);
+                var todayDeposits = todayTransactions.Where(t => IsTreasuryIncome(t.Type)).Sum(t => t.Amount);
+
+                var todayWithdrawals = todayTransactions.Where(t => IsTreasuryExpense(t.Type)).Sum(t => t.Amount);
 
                 // Prepare recent transactions data
                 var recentTransactionsData = new List<string[]>();
@@ -715,9 +766,7 @@ namespace SimpleAccountingAppNew.Views
                 
                 foreach (var transaction in recentTransactions)
                 {
-                    string direction = transaction.ToAccount != null && 
-                        (transaction.ToAccount.Contains("كاش") || transaction.ToAccount.Contains("حساب بنكي") || transaction.ToAccount.Contains("محفظة")) 
-                        ? "→" : "←";
+                    string direction = IsTreasuryIncome(transaction.Type) ? "→" : "←";
                     
                     string account = direction == "→" ? transaction.ToAccount ?? "" : transaction.FromAccount ?? "";
                     
@@ -735,6 +784,19 @@ namespace SimpleAccountingAppNew.Views
                 var reportTitle = "تقرير جرد الخزينة";
                 var reportContent = ProfessionalReportPrinter.CreateInventoryReport(
                     totalBalance, todayDeposits, todayWithdrawals, recentTransactionsData.ToArray());
+
+                var custodyLines = breakdown.CustodyByPerson.Count == 0
+                    ? "لا توجد عهد قائمة\n"
+                    : string.Join("", breakdown.CustodyByPerson
+                        .OrderBy(kv => kv.Key)
+                        .Select(kv => $"{kv.Key}: {kv.Value:N2} ج.م\n"));
+                reportContent += $"\n\nتفصيل رصيد الخزينة الرسمي (كاش+بنك+محفظة+عهد):\n" +
+                                 $"كاش: {breakdown.Cash:N2} ج.م\n" +
+                                 $"حساب بنكي: {breakdown.Bank:N2} ج.م\n" +
+                                 $"محفظة: {breakdown.Wallet:N2} ج.م\n" +
+                                 $"عهد لدى الأفراد: {breakdown.Custody:N2} ج.م\n" +
+                                 custodyLines +
+                                 $"(إيداعات/سحوبات اليوم أعلاه تحليل حسب النوع)";
 
                 // Show report with professional print option
                 MessageBox.Show(reportContent, "تقرير جرد الخزينة", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -784,8 +846,10 @@ namespace SimpleAccountingAppNew.Views
         {
             try
             {
+                // المصروفات الرئيسية تشمل تكلفة المشتريات — هي البند الأكبر فعليًا
                 var expenses = _context.Transactions
-                    .Where(t => t.Type == TransactionType.Expense && 
+                    .Where(t => (t.Type == TransactionType.Expense ||
+                                 t.Type == TransactionType.CostOfPurchase) &&
                                t.Date.Date >= FromDate.Date && t.Date.Date <= ToDate.Date)
                     .OrderByDescending(t => t.Amount)
                     .Take(10)
@@ -799,7 +863,7 @@ namespace SimpleAccountingAppNew.Views
                 
                 foreach (var expense in expenses)
                 {
-                    var percentage = (expense.Amount / total) * 100;
+                    var percentage = total > 0 ? (expense.Amount / total) * 100 : 0;
                     report.AppendLine($"{expense.Item,-30}\t{expense.Amount,10:N0}\t{percentage,5:F1}%");
                 }
 
@@ -807,6 +871,12 @@ namespace SimpleAccountingAppNew.Views
                 report.AppendLine($"الإجمالي:\t\t{total,10:N0}");
 
                 MessageBox.Show(report.ToString(), "أهم المصروفات", MessageBoxButton.OK, MessageBoxImage.Information);
+
+                var printResult = MessageBox.Show("هل تريد طباعة تقرير أهم المصروفات؟", "طباعة التقرير", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                if (printResult == MessageBoxResult.Yes)
+                {
+                    PrintReport(report.ToString(), "أهم المصروفات");
+                }
             }
             catch (Exception ex)
             {
@@ -851,7 +921,7 @@ namespace SimpleAccountingAppNew.Views
                 }
 
                 // Create professional report
-                var reportTitle = $"تقرير الدخل - من {FromDate:dd/MM/yyyy} إلى {ToDate:dd/MM/yyyy}";
+                var reportTitle = $"تقرير إيرادات الفترة (حسب النوع) - من {FromDate:dd/MM/yyyy} إلى {ToDate:dd/MM/yyyy}";
                 var summary = $"إجمالي الدخل: {total:N2} ج.م\n" +
                              $"عدد بنود الدخل: {income.Count}\n" +
                              $"متوسط الدخل: {(income.Count > 0 ? total / income.Count : 0):N2} ج.م";
@@ -880,8 +950,11 @@ namespace SimpleAccountingAppNew.Views
                 // Use TreasuryTransactions instead of Transactions
                 var expenseTransactions = _context.TreasuryTransactions
                     .Where(t => t.Date.Date >= FromDate.Date && t.Date.Date <= ToDate.Date &&
-                               t.FromAccount != null && 
-                               (t.FromAccount.Contains("كاش") || t.FromAccount.Contains("حساب بنكي") || t.FromAccount.Contains("محفظة")))
+                               (t.Type == TransactionType.Withdrawal ||
+                                t.Type == TransactionType.Expense ||
+                                t.Type == TransactionType.OfficeExpense ||
+                                t.Type == TransactionType.PaySupplier ||
+                                t.Type == TransactionType.IssueCommitment))
                     .ToList();
 
                 var expenses = expenseTransactions
@@ -891,7 +964,7 @@ namespace SimpleAccountingAppNew.Views
                     .ToList();
 
                 var report = new System.Text.StringBuilder();
-                report.AppendLine($"تقرير المصروفات - من {FromDate:dd/MM/yyyy} إلى {ToDate:dd/MM/yyyy}");
+                report.AppendLine($"تقرير مصروفات الفترة (حسب النوع) - من {FromDate:dd/MM/yyyy} إلى {ToDate:dd/MM/yyyy}");
                 report.AppendLine(new string('=', 50));
                 
                 var total = expenses.Sum(g => g.Amount);
@@ -932,14 +1005,19 @@ namespace SimpleAccountingAppNew.Views
                     .ToList();
 
                 var report = new System.Text.StringBuilder();
-                report.AppendLine($"تحليل الأداء - من {FromDate:dd/MM/yyyy} إلى {ToDate:dd/MM/yyyy}");
+                report.AppendLine($"تحليل الأداء (إيرادات/مصروفات الفترة حسب النوع) - من {FromDate:dd/MM/yyyy} إلى {ToDate:dd/MM/yyyy}");
                 report.AppendLine(new string('=', 60));
                 
                 var totalIncome = transactions.Where(t => t.Type == TransactionType.Income).Sum(t => t.Amount);
-                var totalExpense = transactions.Where(t => t.Type == TransactionType.Expense).Sum(t => t.Amount);
+                // المصروفات = مصروف + تكلفة مشتريات (نفس تعريف ملخص أرصدة العملاء)
+                var totalExpense = transactions
+                    .Where(t => t.Type == TransactionType.Expense ||
+                                t.Type == TransactionType.CostOfPurchase)
+                    .Sum(t => t.Amount);
                 var net = totalIncome - totalExpense;
                 var incomeCount = transactions.Count(t => t.Type == TransactionType.Income);
-                var expenseCount = transactions.Count(t => t.Type == TransactionType.Expense);
+                var expenseCount = transactions.Count(t => t.Type == TransactionType.Expense ||
+                                                           t.Type == TransactionType.CostOfPurchase);
                 
                 report.AppendLine($"إجمالي الوارد: {totalIncome:N0} ج.م ({incomeCount} حركة)");
                 report.AppendLine($"إجمالي الصادر: {totalExpense:N0} ج.م ({expenseCount} حركة)");
@@ -980,11 +1058,6 @@ namespace SimpleAccountingAppNew.Views
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
 
-        protected override void OnClosed(EventArgs e)
-        {
-            _context?.Dispose();
-            base.OnClosed(e);
-        }
     }
 
     // Supporting classes

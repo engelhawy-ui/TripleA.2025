@@ -33,6 +33,11 @@
                        FontSize="24" FontWeight="Bold"
                        HorizontalAlignment="Center"
                        Foreground="{StaticResource AccentBrush}"/>
+            <!-- خارج الـ ScrollViewer عمداً: كان بداخله فيختفي معه عند فتح صفحة فرعية ويحبس المستخدم -->
+            <Button x:Name="BackToSettingsButton" Content="⬅ رجوع للإعدادات"
+                    Width="180" Height="40" HorizontalAlignment="Left"
+                    Click="BackToSettingsButton_Click"
+                    Style="{StaticResource SecondaryButtonStyle}" Padding="15,8" Visibility="Collapsed"/>
         </Grid>
 
         <ScrollViewer x:Name="SettingsScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto">
@@ -57,6 +62,9 @@
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
                             <Label Content="اسم الشركة/المكتب:" Grid.Row="0" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
@@ -65,6 +73,15 @@
                             <Label Content="شعار الشركة/المكتب:" Grid.Row="1" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
                             <TextBox x:Name="LogoPathTextBox" Grid.Row="1" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
                             <Button x:Name="SelectLogoButton" Content="اختيار لوجو" Grid.Row="1" Grid.Column="2" Margin="5,0,0,0" Click="SelectLogoButton_Click" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
+
+                            <Label Content="عنوان الشركة/المكتب:" Grid.Row="2" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <TextBox x:Name="CompanyAddressTextBox" Grid.Row="2" Grid.Column="1" Margin="5" Height="32"/>
+
+                            <Label Content="تليفون الشركة/المكتب:" Grid.Row="3" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <TextBox x:Name="CompanyPhoneTextBox" Grid.Row="3" Grid.Column="1" Margin="5" Height="32"/>
+
+                            <Label Content="البريد الإلكتروني:" Grid.Row="4" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <TextBox x:Name="CompanyEmailTextBox" Grid.Row="4" Grid.Column="1" Margin="5" Height="32"/>
                         </Grid>
                         <Image x:Name="CompanyLogoImage" Width="150" Height="150" Margin="0,10,0,0" Stretch="Uniform"
                                Source="{Binding ElementName=LogoPathTextBox, Path=Text, Converter={StaticResource FilePathToImageSourceConverter}}"/>
@@ -81,6 +98,9 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
@@ -170,6 +190,16 @@
                             <Label Content="مسار ملف وورد 3:" Grid.Row="17" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
                             <TextBox x:Name="WordFile3PathTextBox" Grid.Row="17" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
                             <Button x:Name="SelectWordFile3Button" Content="اختيار ملف" Grid.Row="17" Grid.Column="2" Margin="5,0,0,0" Click="SelectWordFile_Click" Tag="WordFile3Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
+
+                            <Label Content="مسار حفظ العقود:" Grid.Row="18" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <TextBox x:Name="ContractsPathTextBox" Grid.Row="18" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <Button x:Name="SelectContractsPathButton" Content="اختيار مسار" Grid.Row="18" Grid.Column="2" Margin="5,0,0,0" Click="SelectContractsPathButton_Click" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
+
+                            <Label Content="مسار النسخ الاحتياطي:" Grid.Row="19" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <TextBox x:Name="BackupPathTextBox" Grid.Row="19" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <Button x:Name="SelectBackupPathButton" Content="اختيار مسار" Grid.Row="19" Grid.Column="2" Margin="5,0,0,0" Click="SelectBackupPathButton_Click" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
+
+                            <CheckBox x:Name="AutoBackupCheckBox" Content="تفعيل النسخ الاحتياطي التلقائي" Grid.Row="20" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,10,0,0"/>
                         </Grid>
                     </StackPanel>
                 </Border>
@@ -190,10 +220,6 @@
                                     Width="180" Height="40" Margin="10,0,0,0"
                                     Click="ManageClientModelsButton_Click"
                                     Style="{StaticResource PrimaryButtonStyle}" Padding="15,8"/>
-                            <Button x:Name="BackToSettingsButton" Content="رجوع للإعدادات"
-                                    Width="180" Height="40" Margin="10,0,0,0"
-                                    Click="BackToSettingsButton_Click"
-                                    Style="{StaticResource SecondaryButtonStyle}" Padding="15,8" Visibility="Collapsed"/>
                         </StackPanel>
                     </StackPanel>
                 </Border>

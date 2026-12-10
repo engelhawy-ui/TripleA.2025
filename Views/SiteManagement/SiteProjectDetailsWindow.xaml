@@ -9,7 +9,6 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
@@ -41,7 +40,7 @@
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
                     <Button Content="تعديل" Width="80" Height="35" Margin="10,0,10,0"
                             Background="#3498DB" Foreground="White" FontSize="14" Click="EditButton_Click"/>
-                    <Button Content="أرشفة" Width="80" Height="35" Margin="10,0,10,0"
+                    <Button x:Name="ArchiveButton" Content="أرشفة" Width="80" Height="35" Margin="10,0,10,0"
                             Background="#95A5A6" Foreground="White" FontSize="14" Click="ArchiveButton_Click"/>
                     <Button Content="طباعة تقرير" Width="100" Height="35" Margin="10,0,0,0"
                             Background="#27AE60" Foreground="White" FontSize="14" Click="PrintReportButton_Click"/>
@@ -173,14 +172,20 @@
                                             </StackPanel>
 
                                             <!-- أزرار الإجراءات -->
-                                            <StackPanel Grid.Column="2" Orientation="Horizontal">
-                                                <Button Content="بدء" Width="60" Height="30" Margin="5,0,5,0" Background="#27AE60" Foreground="White" FontSize="12"
+                                            <WrapPanel Grid.Column="2" Width="215">
+                                                <Button Content="بدء" Width="60" Height="30" Margin="5,0,5,5" Background="#27AE60" Foreground="White" FontSize="12"
                                                         Click="StartStageButton_Click" Tag="{Binding Id}"/>
-                                                <Button Content="إنهاء" Width="60" Height="30" Margin="5,0,5,0" Background="#3498DB" Foreground="White" FontSize="12"
+                                                <Button Content="نسبة الإنجاز" Width="85" Height="30" Margin="5,0,5,5" Background="#8E44AD" Foreground="White" FontSize="12"
+                                                        Click="StageProgressButton_Click" Tag="{Binding Id}"/>
+                                                <Button Content="إنهاء" Width="60" Height="30" Margin="5,0,5,5" Background="#3498DB" Foreground="White" FontSize="12"
                                                         Click="CompleteStageButton_Click" Tag="{Binding Id}"/>
-                                                <Button Content="توقف" Width="60" Height="30" Margin="5,0,5,0" Background="#E74C3C" Foreground="White" FontSize="12"
+                                                <Button Content="توقف" Width="60" Height="30" Margin="5,0,5,5" Background="#E74C3C" Foreground="White" FontSize="12"
                                                         Click="PauseStageButton_Click" Tag="{Binding Id}"/>
-                                            </StackPanel>
+                                                <Button Content="استئناف" Width="70" Height="30" Margin="5,0,5,5" Background="#16A085" Foreground="White" FontSize="12"
+                                                        Click="ResumeStageButton_Click" Tag="{Binding Id}"/>
+                                                <Button Content="إعادة فتح" Width="75" Height="30" Margin="5,0,5,5" Background="#7F8C8D" Foreground="White" FontSize="12"
+                                                        Click="ReopenStageButton_Click" Tag="{Binding Id}"/>
+                                            </WrapPanel>
                                         </Grid>
                                     </Border>
                                 </DataTemplate>

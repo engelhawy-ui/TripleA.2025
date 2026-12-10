@@ -7,7 +7,7 @@
         xmlns:models="clr-namespace:SimpleAccountingAppNew.Models"
         xmlns:views="clr-namespace:SimpleAccountingAppNew.Views"
         mc:Ignorable="d"
-        Title="إدارة المستخدمين" Height="950" Width="1600"
+        Title="إدارة المستخدمين" Height="800" Width="1250" MinHeight="600" MinWidth="900"
         FlowDirection="RightToLeft"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource PrimaryBackgroundColor}">

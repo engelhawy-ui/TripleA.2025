@@ -25,7 +25,6 @@ namespace SimpleAccountingAppNew
     public partial class HomePage : Window
     {
         private DispatcherTimer? _dateTimeTimer;
-        // زر حل تعارضات الدمج (إصدار 1.2) — يُنشأ برمجياً بجانب أزرار المزامنة ويظهر فقط عند وجود تعارضات
 
         public HomePage()
         {
@@ -122,7 +121,7 @@ namespace SimpleAccountingAppNew
                     var companyTextBlock = this.FindName("CompanyTitleTextBlock") as TextBlock;
                     if (companyTextBlock != null)
                     {
-                        companyTextBlock.Text = $"{SettingsManager.CurrentSettings.CompanyName}  HCO";
+                        companyTextBlock.Text = SettingsManager.CurrentSettings.CompanyName;
                     }
                 }
 
@@ -175,7 +174,7 @@ namespace SimpleAccountingAppNew
 
                 // تحديث شارة/عدّاد الإشعارات غير المقروءة + الرسم البياني
                 RefreshNotificationsBadge();
-                LoadNotificationsChart();
+                // ملحوظة: قسم الرسم البياني للإشعارات مخفي في الواجهة، فلا نحسبه أصلاً
             }
             catch (Exception ex)
             {
@@ -214,79 +213,6 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private void LoadNotificationsChart()
-        {
-            try
-            {
-                using (var context = new AppDbContext())
-                {
-                    var notifications = context.Notifications.ToList();
-                    
-                    // Group by type
-                    var groupedNotifications = notifications
-                        .GroupBy(n => n.Type)
-                        .Select(g => new { Type = GetNotificationTypeName(g.Key), Count = g.Count() })
-                        .ToList();
-
-                    // Update summary list
-                    NotificationsSummaryList.ItemsSource = groupedNotifications;
-
-                    // Update pie chart
-                    var pieModel = new PlotModel { Title = "توزيع الإشعارات" };
-                    var pieSeries = new PieSeries
-                    {
-                        StrokeThickness = 2,
-                        InsideLabelFormat = "{0}"
-                    };
-
-                    var colors = new[]
-                    {
-                        OxyColor.FromRgb(135, 206, 250),  // Light Blue
-                        OxyColor.FromRgb(255, 99, 71),    // Light Red
-                        OxyColor.FromRgb(129, 199, 132),  // Light Green
-                        OxyColor.FromRgb(255, 209, 102),  // Light Orange
-                        OxyColor.FromRgb(199, 125, 255),  // Light Purple
-                        OxyColor.FromRgb(72, 209, 204),   // Light Teal
-                        OxyColor.FromRgb(149, 165, 166)   // Light Gray
-                    };
-
-                    var colorIndex = 0;
-                    foreach (var group in groupedNotifications)
-                    {
-                        pieSeries.Slices.Add(new PieSlice(group.Type, group.Count)
-                        {
-                            Fill = colors[colorIndex % colors.Length]
-                        });
-                        colorIndex++;
-                    }
-
-                    pieModel.Series.Add(pieSeries);
-                    NotificationsPieChart.Model = pieModel;
-                }
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Error loading notifications chart: {ex.Message}");
-            }
-        }
-
-        private string GetNotificationTypeName(NotificationType type)
-        {
-            return type switch
-            {
-                NotificationType.TransactionDelayed => "معاملة متأخرة",
-                NotificationType.SupplierOverdue => "رصيد مستحق للمورد",
-                NotificationType.ProjectPaused => "مشروع متوقف",
-                NotificationType.WorkflowStepDelayed => "بند متأخر",
-                NotificationType.TreasuryShortage => "عجز خزينة",
-                NotificationType.ContractExpiring => "عقد منتهي",
-                NotificationType.EmployeeContractExpiring => "عقد موظف منتهي",
-                NotificationType.General => "عام",
-                NotificationType.BalanceExhausted => "انتهاء رصيد",
-                NotificationType.SiteStageDelayed => "تأخر مرحلة مشروع",
-                _ => "غير محدد"
-            };
-        }
 
         private void CheckUserRolePermissions()
         {
@@ -331,6 +257,11 @@ namespace SimpleAccountingAppNew
             if (SettingsButton != null) SettingsButton.Visibility = isAdmin ? Visibility.Visible : Visibility.Collapsed;
             if (BackupButton != null) BackupButton.Visibility = isAdmin ? Visibility.Visible : Visibility.Collapsed;
             if (ManageEmployeesButton != null) ManageEmployeesButton.Visibility = (isAdmin || isManager) ? Visibility.Visible : Visibility.Collapsed;
+            if (SupplierPaymentsButton != null) SupplierPaymentsButton.Visibility = (isAdmin || isManager || isAccountant) ? Visibility.Visible : Visibility.Collapsed;
+            if (SiteManagementButton != null) SiteManagementButton.Visibility = (isAdmin || isManager || isAccountant || isEmployee) ? Visibility.Visible : Visibility.Collapsed;
+            if (UserManagementSection != null) UserManagementSection.Visibility = isAdmin ? Visibility.Visible : Visibility.Collapsed;
+            if (AIChatButton != null) AIChatButton.Visibility = (isAdmin || isManager || isAccountant) ? Visibility.Visible : Visibility.Collapsed;
+            if (AutoCADImportButton != null) AutoCADImportButton.Visibility = (isAdmin || isManager || isAccountant || isEmployee) ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void TransactionsButton_Click(object sender, RoutedEventArgs e)
@@ -441,7 +372,16 @@ namespace SimpleAccountingAppNew
         {
             if (MessageBox.Show("هل أنت متأكد أنك تريد تسجيل الخروج؟", "تأكيد تسجيل الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
             {
-                App.ShutdownApplication();
+                // تسجيل خروج فعلي: مسح المستخدم الحالي والعودة لشاشة الدخول
+                // (كان الزر يغلق البرنامج كله رغم اسمه)
+                CurrentUser.LoggedInUser = null;
+                App.BeginWindowTransition();
+                try
+                {
+                    new LoginPage().Show();
+                    Close();
+                }
+                finally { App.EndWindowTransition(); }
             }
         }
 
@@ -699,6 +639,7 @@ namespace SimpleAccountingAppNew
             System.Diagnostics.Debug.WriteLine("HomePage.OnClosed called");
             LogShutdownEvent("HomePage.OnClosed called");
 
+            SettingsManager.SettingsChanged -= OnSettingsChanged;
             _dateTimeTimer?.Stop();
             System.Diagnostics.Debug.WriteLine("DateTimeTimer stopped");
             LogShutdownEvent("DateTimeTimer stopped");

@@ -96,6 +96,7 @@ namespace SimpleAccountingAppNew.Views
             _context = DbContextManager.GetSharedContext();
             this.DataContext = this;
 
+            UpdateDateTime();
             // تحديث البيانات عند بداية التحميل
             RefreshData();
 
@@ -122,8 +123,15 @@ namespace SimpleAccountingAppNew.Views
         /// </summary>
         public async void RefreshData()
         {
-            await UpdateAllBalances();
-            LoadRecentTransactions();
+            try
+            {
+                await UpdateAllBalances();
+                LoadRecentTransactions();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"TreasuryPage.RefreshData: {ex.Message}");
+            }
         }
 
         /// <summary>
@@ -164,9 +172,20 @@ namespace SimpleAccountingAppNew.Views
             EmployeeCommitmentsBalance = allTransactions.Where(t => t.ToAccount != null && t.ToAccount.Contains(AccountNames.EmployeeCommitments)).Sum(t => t.Amount) -
                                             allTransactions.Where(t => t.FromAccount != null && t.FromAccount.Contains(AccountNames.EmployeeCommitments)).Sum(t => t.Amount);
 
+            // الأرصدة السالبة بالأحمر حتى لا تمر دون انتباه
+            CashBalanceTextBlock.Foreground = BalanceBrush(CashBalance);
+            BankBalanceTextBlock.Foreground = BalanceBrush(BankBalance);
+            WalletBalanceTextBlock.Foreground = BalanceBrush(WalletBalance);
+            EmployeeCommitmentsBalanceTextBlock.Foreground = BalanceBrush(EmployeeCommitmentsBalance);
+
             // رسالة مؤقتة للتشخيص
             System.Diagnostics.Debug.WriteLine($"DEBUG: Cash={CashBalance}, Bank={BankBalance}, Wallet={WalletBalance}, Total={CashBalance + BankBalance + WalletBalance}");
         }
+
+        private static System.Windows.Media.Brush BalanceBrush(decimal balance) =>
+            balance < 0
+                ? System.Windows.Media.Brushes.Red
+                : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2C, 0x3E, 0x50));
 
         /// <summary>
         /// تحديث الوقت والتاريخ في واجهة المستخدم.
@@ -177,66 +196,6 @@ namespace SimpleAccountingAppNew.Views
             {
                 DateTimeTextBlock.Text = DateTime.Now.ToString("dd-MM-yyyy | HH:mm");
             }
-        }
-
-        /// <summary>
-        /// دالة لإضافة حركة مالية جديدة.
-        /// </summary>
-        private async System.Threading.Tasks.Task AddTransaction(TransactionType type, decimal amount, string fromAccount, string toAccount, string description, int employeeId = 1)
-        {
-            var newTransaction = new TreasuryTransaction
-            {
-                Amount = amount,
-                Date = DateTime.Now,
-                Type = type,
-                FromAccount = fromAccount,
-                ToAccount = toAccount,
-                Description = description,
-                EmployeeId = employeeId,                                    // ✅ لاحظ الفاصلة هنا
-                CreatedByUserId = CurrentUser.LoggedInUser?.Id,             // ✅ جديد
-                CreatedByUsername = CurrentUser.LoggedInUser?.Username       // ✅ جديد
-            };
-
-            try
-            {
-                _context.TreasuryTransactions.Add(newTransaction);
-                await _context.SaveChangesAsync();
-                MessageBox.Show("تم حفظ الحركة بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
-                RefreshData();
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"حدث خطأ أثناء حفظ الحركة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        /// <summary>
-        /// التحقق من أن الرصيد كافٍ قبل تنفيذ عملية السحب.
-        /// </summary>
-        private async System.Threading.Tasks.Task<bool> CheckBalanceSufficient(string accountToCheck, decimal amount)
-        {
-            // استرجاع جميع المعاملات من قاعدة البيانات
-            var allTransactions = await _context.TreasuryTransactions.ToListAsync();
-
-            IQueryable<TreasuryTransaction> toTransactions = allTransactions.AsQueryable();
-            IQueryable<TreasuryTransaction> fromTransactions = allTransactions.AsQueryable();
-
-            if (accountToCheck.Contains(AccountNames.EmployeeCommitments))
-            {
-                toTransactions = toTransactions.Where(t => t.ToAccount != null && t.ToAccount.Contains(AccountNames.EmployeeCommitments));
-                fromTransactions = fromTransactions.Where(t => t.FromAccount != null && t.FromAccount.Contains(AccountNames.EmployeeCommitments));
-            }
-            else
-            {
-                toTransactions = toTransactions.Where(t => t.ToAccount == accountToCheck);
-                fromTransactions = fromTransactions.Where(t => t.FromAccount == accountToCheck);
-            }
-
-            decimal totalIn = toTransactions.Sum(t => t.Amount);
-            decimal totalOut = fromTransactions.Sum(t => t.Amount);
-            decimal currentBalance = totalIn - totalOut;
-
-            return currentBalance >= amount;
         }
 
         private void DepositButton_Click(object sender, RoutedEventArgs e)

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
@@ -36,8 +37,12 @@ namespace SimpleAccountingAppNew
         public string? Profession { get; set; }
 
         // ** الرصيد المحسوب من المعاملات **
+        // التعريف المعتمد (ملخص أرصدة العملاء): الوارد − (المصروفات + تكلفة المشتريات)
         [NotMapped]  // لا يتم حفظه في قاعدة البيانات
-        public decimal Balance => Transactions.Where(t => t.ClientId == ID).Sum(t => t.Amount);
+        public decimal Balance =>
+            Transactions.Where(t => t.Type == Models.TransactionType.Income).Sum(t => t.Amount)
+            - Transactions.Where(t => t.Type == Models.TransactionType.Expense
+                                   || t.Type == Models.TransactionType.CostOfPurchase).Sum(t => t.Amount);
 
         [StringLength(50, ErrorMessage = "رقم القطعة يجب أن لا يتجاوز 50 حرف")]
         public string? PieceNumber { get; set; }

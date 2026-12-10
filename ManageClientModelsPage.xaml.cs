@@ -186,11 +186,26 @@ namespace SimpleAccountingAppNew
                 return;
             }
 
+            if (groundFloorArea <= 0 || repeatedFloorArea < 0 || mezzanineArea < 0 ||
+                basementArea < 0 || roofRoomsArea < 0 || waterTankArea < 0 || fenceLength < 0)
+            {
+                MessageBox.Show("المساحات والأطوال لا يمكن أن تكون سالبة، ومساحة الأرضي يجب أن تكون أكبر من صفر.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            string modelName = ModelNameTextBox.Text.Trim();
+
+            if (!_isAddingNewItem && (SelectedClientModelConfiguration == null || SelectedClientModelConfiguration.Id == 0))
+            {
+                MessageBox.Show("الرجاء تحديد نموذج لتعديله أو الضغط على إضافة نموذج جديد.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
             try
             {
                 if (_isAddingNewItem)
                 {
-                    if (_context.ClientModelConfigurations.Any(item => item.ModelName == ModelNameTextBox.Text))
+                    if (_context.ClientModelConfigurations.Any(item => item.ModelName == modelName))
                     {
                         MessageBox.Show("اسم النموذج هذا موجود بالفعل.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                         return;
@@ -198,7 +213,7 @@ namespace SimpleAccountingAppNew
 
                     var newItem = new ClientModelConfiguration
                     {
-                        ModelName = ModelNameTextBox.Text,
+                        ModelName = modelName,
                         DefaultGroundFloorArea = groundFloorArea,
                         DefaultRepeatedFloorArea = repeatedFloorArea,
                         DefaultMezzanineArea = mezzanineArea,
@@ -216,13 +231,13 @@ namespace SimpleAccountingAppNew
                     var itemToUpdate = _context.ClientModelConfigurations.Find(SelectedClientModelConfiguration.Id);
                     if (itemToUpdate != null)
                     {
-                        if (itemToUpdate.ModelName != ModelNameTextBox.Text && _context.ClientModelConfigurations.Any(item => item.ModelName == ModelNameTextBox.Text && item.Id != itemToUpdate.Id))
+                        if (itemToUpdate.ModelName != modelName && _context.ClientModelConfigurations.Any(item => item.ModelName == modelName && item.Id != itemToUpdate.Id))
                         {
                             MessageBox.Show("اسم النموذج هذا موجود بالفعل لنموذج آخر.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                             return;
                         }
 
-                        itemToUpdate.ModelName = ModelNameTextBox.Text;
+                        itemToUpdate.ModelName = modelName;
                         itemToUpdate.DefaultGroundFloorArea = groundFloorArea;
                         itemToUpdate.DefaultRepeatedFloorArea = repeatedFloorArea;
                         itemToUpdate.DefaultMezzanineArea = mezzanineArea;

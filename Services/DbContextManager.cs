@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 
 namespace SimpleAccountingAppNew.Services
@@ -10,7 +10,30 @@ namespace SimpleAccountingAppNew.Services
     {
         private static AppDbContext? _currentContext;
         private static bool _isDisposed = false;
+        private static bool _legacyContractsConverted = false;
         private static readonly object _lock = new object();
+
+        // تحويل عقود النظام القديم مرة واحدة عند أول إنشاء سياق في العملية.
+        // أي فشل لا يمنع تشغيل البرنامج — تُعاد المحاولة في التشغيل التالي.
+        private static void EnsureLegacyContractsConverted()
+        {
+            lock (_lock)
+            {
+                if (_legacyContractsConverted)
+                    return;
+                _legacyContractsConverted = true;
+            }
+
+            try
+            {
+                using var context = new AppDbContext();
+                DataMigration.ConvertLegacyContracts(context);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine("Legacy contract conversion skipped: " + ex.Message);
+            }
+        }
 
         /// <summary>
         /// Gets a new database context instance
@@ -19,6 +42,7 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public static AppDbContext CreateContext()
         {
+            EnsureLegacyContractsConverted();
             return new AppDbContext();
         }
 
@@ -29,6 +53,7 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public static AppDbContext GetSharedContext()
         {
+            EnsureLegacyContractsConverted();
             lock (_lock)
             {
                 if (_currentContext == null || _isDisposed)

@@ -72,8 +72,20 @@ namespace SimpleAccountingAppNew
 
         private void EngineersDataGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            RevertUnsavedEdits();
             _isAddingNewEngineer = false;
             SetInputFieldsReadOnly(true);
+        }
+
+        // الحقول مربوطة مباشرة بكيان متتبَّع في سياق مشترك: أي تعديل غير محفوظ
+        // كان يبقى في الذاكرة ويُحفظ لاحقًا مع أي عملية حفظ أخرى في البرنامج.
+        private void RevertUnsavedEdits()
+        {
+            foreach (var entry in _context.ChangeTracker.Entries<Engineer>()
+                         .Where(en => en.State == EntityState.Modified).ToList())
+            {
+                entry.Reload();
+            }
         }
 
         private void AddNewEngineer_Click(object sender, RoutedEventArgs e)
@@ -100,6 +112,16 @@ namespace SimpleAccountingAppNew
         {
             if (SelectedEngineer != null && SelectedEngineer.Id != 0)
             {
+                int inUse = _context.Workflows.Count(w => w.AssignedTo == SelectedEngineer.Id)
+                          + _context.WorkflowSteps.Count(s => s.AssignedTo == SelectedEngineer.Id)
+                          + _context.LandLicenseContracts.Count(c => c.EngineerId == SelectedEngineer.Id);
+                if (inUse > 0)
+                {
+                    MessageBox.Show($"لا يمكن حذف المهندس {SelectedEngineer.Name}: مرتبط بـ {inUse} معاملة/خطوة/عقد. أعد إسنادها لمهندس آخر أولًا.",
+                        "المهندس مستخدم", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
                 if (MessageBox.Show($"هل أنت متأكد أنك تريد حذف المهندس {SelectedEngineer.Name}؟", "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
                 {
                     try
@@ -129,6 +151,24 @@ namespace SimpleAccountingAppNew
                 MessageBox.Show("اسم المهندس مطلوب.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
+            SelectedEngineer.Name = SelectedEngineer.Name.Trim();
+
+            SelectedEngineer.Email = string.IsNullOrWhiteSpace(SelectedEngineer.Email)
+                ? null
+                : SelectedEngineer.Email.Trim();
+            if (SelectedEngineer.Email != null &&
+                !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(SelectedEngineer.Email))
+            {
+                MessageBox.Show("صيغة البريد الإلكتروني غير صحيحة.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            if (_context.Engineers.Any(en => en.Name == SelectedEngineer.Name && en.Id != SelectedEngineer.Id) &&
+                MessageBox.Show("يوجد مهندس آخر بنفس الاسم. هل تريد الحفظ على أي حال؟", "اسم مكرر",
+                    MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            {
+                return;
+            }
 
             try
             {
@@ -153,6 +193,7 @@ namespace SimpleAccountingAppNew
 
         private void CancelEdit_Click(object sender, RoutedEventArgs e)
         {
+            RevertUnsavedEdits();
             ResetForm();
         }
 

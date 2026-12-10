@@ -17,6 +17,7 @@ namespace SimpleAccountingAppNew.Views
     {
         // هذا هو تعريف _dbContext. تأكد من وجوده هنا.
         private readonly AppDbContext _dbContext;
+        private bool _isSaving;
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -138,6 +139,11 @@ namespace SimpleAccountingAppNew.Views
 
         private async void SaveWithdrawalButton_Click(object sender, RoutedEventArgs e)
         {
+            if (_isSaving) return; // منع الحفظ المزدوج بالضغط المتكرر
+            if (WithdrawalDate.Date > DateTime.Today &&
+                MessageBox.Show("التاريخ المختار في المستقبل. هل تريد المتابعة؟", "تأكيد التاريخ",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                return;
             // التحقق من صحة المدخلات
             if (WithdrawalAmount <= 0)
             {
@@ -155,10 +161,12 @@ namespace SimpleAccountingAppNew.Views
                 return;
             }
 
-            // التحقق من كفاية الرصيد قبل السحب
-            if (!await CheckBalanceSufficient(SelectedTreasuryAccount, WithdrawalAmount))
+            // تحذير عند عدم كفاية الرصيد مع إمكانية المتابعة (الأرصدة قد تكون سالبة تاريخيًا)
+            decimal currentBalance = await GetAccountBalance(SelectedTreasuryAccount);
+            if (currentBalance < WithdrawalAmount &&
+                MessageBox.Show($"رصيد حساب {SelectedTreasuryAccount} الحالي {currentBalance:N2} ج.م وهو أقل من مبلغ السحب، وسيصبح الرصيد {currentBalance - WithdrawalAmount:N2} ج.م. هل تريد المتابعة؟",
+                    "رصيد غير كافٍ", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
             {
-                MessageBox.Show($"المبلغ المسحوب لا يكفي. رصيد حساب {SelectedTreasuryAccount} غير كافٍ.", "رصيد غير كافٍ", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
@@ -175,6 +183,7 @@ namespace SimpleAccountingAppNew.Views
                 CreatedByUserId = CurrentUser.LoggedInUser?.Id,        // ✅ جديد
                 CreatedByUsername = CurrentUser.LoggedInUser?.Username  // ✅ جديد
             };
+            _isSaving = true;
             _dbContext.TreasuryTransactions.Add(newTransaction);
 
             try
@@ -188,6 +197,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
+                _isSaving = false;
                 MessageBox.Show($"حدث خطأ أثناء حفظ السحب: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -197,18 +207,7 @@ namespace SimpleAccountingAppNew.Views
             this.Close(); // إغلاق النافذة دون حفظ
         }
 
-        private void BackToTreasuryButton_Click(object sender, RoutedEventArgs e)
-        {
-            this.Close(); // إغلاق النافذة سيعود بالمستخدم إلى TreasuryPage
-        }
 
-        private void ExitButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (MessageBox.Show("هل أنت متأكد أنك تريد إغلاق التطبيق؟", "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
-            {
-                App.ShutdownApplication();
-            }
-        }
 
         // دالة للتحقق من أن الإدخال في مربع النص للمبلغ هو رقم فقط
         private void AmountTextBox_PreviewTextInput(object sender, TextCompositionEventArgs e)
@@ -218,7 +217,7 @@ namespace SimpleAccountingAppNew.Views
 
         // دالة التحقق من الرصيد (مقتبسة من TreasuryPage.xaml.cs)
         // تأكد أن هذه الدالة موجودة داخل أقواس الكلاس DirectWithdrawalWindow
-        private async Task<bool> CheckBalanceSufficient(string accountToCheck, decimal amount)
+        private async Task<decimal> GetAccountBalance(string accountToCheck)
         {
             IQueryable<TreasuryTransaction> toTransactions;
             IQueryable<TreasuryTransaction> fromTransactions;
@@ -238,7 +237,7 @@ namespace SimpleAccountingAppNew.Views
             decimal totalOut = await fromTransactions.SumAsync(t => t.Amount);
             decimal currentBalance = totalIn - totalOut;
 
-            return currentBalance >= amount;
+            return currentBalance;
         }
     }
 }

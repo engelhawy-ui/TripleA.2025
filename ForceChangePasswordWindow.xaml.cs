@@ -25,8 +25,9 @@ namespace SimpleAccountingAppNew
 
         private void SaveButton_Click(object sender, RoutedEventArgs e)
         {
-            string newPassword = NewPasswordBox.Password;
-            string confirmPassword = ConfirmPasswordBox.Password;
+            // تسجيل الدخول يقصّ المسافات الطرفية — نقصّها هنا أيضاً للاتساق
+            string newPassword = NewPasswordBox.Password.Trim();
+            string confirmPassword = ConfirmPasswordBox.Password.Trim();
 
             if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < 6)
             {
@@ -34,9 +35,10 @@ namespace SimpleAccountingAppNew
                 return;
             }
 
-            if (newPassword == "123")
+            if (newPassword == "123" || newPassword == "TRIPLE@2024" ||
+                newPassword == "ACC@2024" || newPassword == "VIEW@2024")
             {
-                ShowError("لا يمكن استخدام كلمة المرور الافتراضية نفسها.");
+                ShowError("لا يمكن استخدام أي كلمة مرور افتراضية معروفة.");
                 return;
             }
 

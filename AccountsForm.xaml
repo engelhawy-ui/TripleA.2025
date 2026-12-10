@@ -20,6 +20,7 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Styles/CommonStyles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
+            <local:TransactionTypeArabicConverter x:Key="TransactionTypeArabicConverter"/>
         </ResourceDictionary>
     </Window.Resources>
 
@@ -94,9 +95,9 @@
                             <StackPanel Orientation="Horizontal" Grid.Row="0" Grid.Column="2" Grid.ColumnSpan="4" Margin="10,0,0,0">
                                 <TextBlock Text="رقم القطعة: " FontWeight="Bold" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="PlotNumberTextBlock" VerticalAlignment="Center"/>
-                                <TextBlock Text=" | الحي: " FontWeight="Bold" Margin="10,0,0,0" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="NeighborhoodTextBlock" VerticalAlignment="Center"/>
                                 <TextBlock Text=" | المجاورة: " FontWeight="Bold" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="NeighborhoodTextBlock" VerticalAlignment="Center"/>
+                                <TextBlock Text=" | الحي: " FontWeight="Bold" Margin="10,0,0,0" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="AdjacentTextBlock" VerticalAlignment="Center"/>
                                 <TextBlock Text=" | المدينة: " FontWeight="Bold" Margin="10,0,0,0" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="CityTextBlock" VerticalAlignment="Center"/>
@@ -154,11 +155,18 @@
                                 <DataGridTextColumn Header="المبلغ" Binding="{Binding Amount, StringFormat=N2}" Width="Auto"/>
                                 <DataGridTextColumn Header="التاريخ" Binding="{Binding Date, StringFormat=dd/MM/yyyy}" Width="Auto"/>
                                 <DataGridTextColumn Header="الملاحظات" Binding="{Binding Notes}" Width="2*"/>
-                                <DataGridTextColumn Header="النوع" Binding="{Binding Type}" Width="Auto"/>
+                                <DataGridTextColumn Header="النوع" Binding="{Binding Type, Converter={StaticResource TransactionTypeArabicConverter}}" Width="Auto"/>
                                 <DataGridTemplateColumn Header="تعديل" Width="SizeToHeader">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <Button Content="تعديل" Click="EditTransaction_Click" Padding="10,2"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="حذف" Width="SizeToHeader">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Button Content="حذف" Click="DeleteTransaction_Click" Padding="10,2" Background="#C0392B" Foreground="White"/>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>

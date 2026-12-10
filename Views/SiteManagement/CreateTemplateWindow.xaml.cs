@@ -77,7 +77,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
                 await _templateService.CreateTemplateAsync(template);
 
-                MessageBox.Show("تم إنشاء القالب بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show("تم إنشاء القالب بنجاح — أضف مراحله الآن", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                new EditTemplateWindow(template.Id).ShowDialog();
                 DialogResult = true;
                 Close();
             }

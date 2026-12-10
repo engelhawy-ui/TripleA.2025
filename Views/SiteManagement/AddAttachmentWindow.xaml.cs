@@ -53,11 +53,22 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
             if (openFileDialog.ShowDialog() == true)
             {
+                // اختيار جديد يستبدل السابق بدل تكديس نسخ مكررة
+                _fileNames.Clear();
+                _filesData.Clear();
+                var skipped = new List<string>();
                 foreach (var fileName in openFileDialog.FileNames)
                 {
+                    if (new FileInfo(fileName).Length > 100L * 1024 * 1024)
+                    {
+                        skipped.Add(Path.GetFileName(fileName));
+                        continue;
+                    }
                     _fileNames.Add(fileName);
                     _filesData.Add(File.ReadAllBytes(fileName));
                 }
+                if (skipped.Count > 0)
+                    MessageBox.Show($"تم تخطي ملفات أكبر من 100 ميجا:\n{string.Join("\n", skipped)}", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
 
                 SelectedFileNameText.Text = $"تم اختيار {_fileNames.Count} ملف";
                 FileSizeText.Text = $"{_filesData.Sum(f => f.Length) / 1024} KB";
@@ -76,23 +87,35 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 }
 
                 int successCount = 0;
+                var failed = new List<string>();
                 for (int i = 0; i < _filesData.Count; i++)
                 {
-                    var attachment = new SiteAttachment
+                    try
                     {
-                        ProjectId = _projectId,
-                        StageId = StageComboBox.SelectedValue as int?,
-                        FileName = System.IO.Path.GetFileName(_fileNames[i]),
-                        Description = DescriptionTextBox.Text,
-                        FileType = System.IO.Path.GetExtension(_fileNames[i]),
-                        UploadedByUser = "المستخدم"
-                    };
+                        var attachment = new SiteAttachment
+                        {
+                            ProjectId = _projectId,
+                            StageId = StageComboBox.SelectedValue as int?,
+                            FileName = System.IO.Path.GetFileName(_fileNames[i]),
+                            Description = DescriptionTextBox.Text,
+                            // امتداد بحروف صغيرة حتى تطابق الصور محفّزات العرض (.jpg/.png)
+                            FileType = System.IO.Path.GetExtension(_fileNames[i]).ToLowerInvariant(),
+                            UploadedByUser = "المستخدم"
+                        };
 
-                    await _attachmentService.AddAttachmentAsync(attachment, _filesData[i]);
-                    successCount++;
+                        await _attachmentService.AddAttachmentAsync(attachment, _filesData[i]);
+                        successCount++;
+                    }
+                    catch
+                    {
+                        failed.Add(System.IO.Path.GetFileName(_fileNames[i]));
+                    }
                 }
 
-                MessageBox.Show($"تم إضافة {successCount} مرفق بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                if (failed.Count > 0)
+                    MessageBox.Show($"تمت إضافة {successCount} مرفق، وفشل: {string.Join("، ", failed)}", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                else
+                    MessageBox.Show($"تم إضافة {successCount} مرفق بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                 DialogResult = true;
                 Close();
             }

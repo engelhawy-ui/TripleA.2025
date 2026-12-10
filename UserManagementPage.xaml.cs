@@ -152,6 +152,12 @@ namespace SimpleAccountingAppNew
                     return;
                 }
 
+                if (password.Length < 6)
+                {
+                    MessageBox.Show("كلمة المرور يجب أن تكون 6 أحرف على الأقل.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
                 if (password != confirmPassword)
                 {
                     MessageBox.Show("كلمة المرور وتأكيدها غير متطابقين.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -163,7 +169,7 @@ namespace SimpleAccountingAppNew
             {
                 if (_isAddingNewUser)
                 {
-                    if (_context.Users.Any(u => u.Username == username))
+                    if (_context.Users.Any(u => u.Username.ToLower() == username.ToLower()))
                     {
                         MessageBox.Show("اسم المستخدم هذا موجود بالفعل.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                         return;
@@ -182,7 +188,15 @@ namespace SimpleAccountingAppNew
                     var userToUpdate = _context.Users.Find(SelectedUser.Id);
                     if (userToUpdate != null)
                     {
-                        if (userToUpdate.Username != username && _context.Users.Any(u => u.Username == username && u.Id != userToUpdate.Id))
+                        var newRole = (UserRole)RoleComboBox.SelectedValue;
+                        if (userToUpdate.Role == UserRole.Admin && newRole != UserRole.Admin &&
+                            _context.Users.Count(u => u.Role == UserRole.Admin) <= 1)
+                        {
+                            MessageBox.Show("لا يمكن تخفيض صلاحية آخر مدير نظام — أنشئ مديراً آخر أولاً حتى لا تُقفل الإدارة.", "حماية الإدارة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                            return;
+                        }
+
+                        if (userToUpdate.Username != username && _context.Users.Any(u => u.Username.ToLower() == username.ToLower() && u.Id != userToUpdate.Id))
                         {
                             MessageBox.Show("اسم المستخدم هذا موجود بالفعل لمستخدم آخر.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                             return;
@@ -193,7 +207,7 @@ namespace SimpleAccountingAppNew
                         {
                             userToUpdate.PasswordHash = PasswordHasher.HashPassword(password);
                         }
-                        userToUpdate.Role = (UserRole)RoleComboBox.SelectedValue;
+                        userToUpdate.Role = newRole;
                         _context.Users.Update(userToUpdate);
                     }
                 }
@@ -215,7 +229,7 @@ namespace SimpleAccountingAppNew
 
         private void EditUser_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is Button button && button.CommandParameter is User userToEdit)
+            if (sender is Button button && button.DataContext is User userToEdit)
             {
                 SelectedUser = userToEdit;
                 _isAddingNewUser = false;
@@ -235,6 +249,26 @@ namespace SimpleAccountingAppNew
 
         private void DeleteUser_Click(object sender, RoutedEventArgs e)
         {
+            // زر الحذف داخل الصف يجب أن يحذف مستخدم الصف نفسه لا المحدد في الجدول
+            if (sender is Button rowButton && rowButton.DataContext is User rowUser)
+                SelectedUser = rowUser;
+
+            if (SelectedUser != null && SelectedUser.Id != 0)
+            {
+                if (CurrentUser.LoggedInUser != null && SelectedUser.Id == CurrentUser.LoggedInUser.Id)
+                {
+                    MessageBox.Show("لا يمكنك حذف حسابك الذي سجلت الدخول به.", "حماية الحساب", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
+                if (SelectedUser.Role == UserRole.Admin &&
+                    _context.Users.Count(u => u.Role == UserRole.Admin) <= 1)
+                {
+                    MessageBox.Show("لا يمكن حذف آخر مدير نظام — أنشئ مديراً آخر أولاً حتى لا تُقفل الإدارة.", "حماية الإدارة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+            }
+
             if (SelectedUser != null && SelectedUser.Id != 0)
             {
                 if (MessageBox.Show($"هل أنت متأكد من حذف المستخدم {SelectedUser.Username}؟", "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)

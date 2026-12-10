@@ -16,6 +16,7 @@ namespace SimpleAccountingAppNew.Views
     public partial class DirectDepositWindow : Window, INotifyPropertyChanged
     {
         private readonly AppDbContext _dbContext;
+        private bool _isSaving;
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -136,6 +137,11 @@ namespace SimpleAccountingAppNew.Views
 
         private async void SaveDepositButton_Click(object sender, RoutedEventArgs e)
         {
+            if (_isSaving) return; // منع الحفظ المزدوج بالضغط المتكرر
+            if (DepositDate.Date > DateTime.Today &&
+                MessageBox.Show("التاريخ المختار في المستقبل. هل تريد المتابعة؟", "تأكيد التاريخ",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                return;
             // التحقق من صحة المدخلات
             if (DepositAmount <= 0)
             {
@@ -167,6 +173,7 @@ namespace SimpleAccountingAppNew.Views
                 CreatedByUsername = CurrentUser.LoggedInUser?.Username  // ✅ جديد
             };
 
+            _isSaving = true;
             _dbContext.TreasuryTransactions.Add(newTransaction);
 
             try
@@ -180,6 +187,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
+                _isSaving = false;
                 MessageBox.Show($"حدث خطأ أثناء حفظ الإيداع: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -189,21 +197,7 @@ namespace SimpleAccountingAppNew.Views
             this.Close(); // إغلاق النافذة دون حفظ
         }
 
-        private void BackToTreasuryButton_Click(object sender, RoutedEventArgs e)
-        {
-            // بما أن DirectDepositWindow هي نافذة منبثقة (Window)،
-            // فإن TreasuryPage التي فتحتها ستظل موجودة خلفها.
-            // ببساطة إغلاق هذه النافذة سيعود بالمستخدم إلى TreasuryPage.
-            this.Close();
-        }
 
-        private void ExitButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (MessageBox.Show("هل أنت متأكد أنك تريد إغلاق التطبيق؟", "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
-            {
-                App.ShutdownApplication();
-            }
-        }
 
         // دالة للتحقق من أن الإدخال في مربع النص للمبلغ هو رقم فقط
         private void AmountTextBox_PreviewTextInput(object sender, TextCompositionEventArgs e)

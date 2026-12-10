@@ -49,6 +49,7 @@ namespace SimpleAccountingAppNew
                     "الكل", "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
                     "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"
                 };
+                MonthComboBox.SelectedIndex = 0;
 
                 // سنوات مفتوحة من 2010 إلى السنة الحالية + 3 سنوات مستقبلية
                 int currentYear = DateTime.Now.Year;
@@ -78,7 +79,7 @@ namespace SimpleAccountingAppNew
                 }
 
                 // قائمة ثابتة لطرق الدفع (4 حسابات رئيسية فقط)
-                TreasuryAccountComboBox.ItemsSource = new List<string> { "كاش", "حساب بنكي", "محفظة", "من العهدة" };
+                TreasuryAccountComboBox.ItemsSource = new List<string> { "كاش", "حساب بنكي", "محفظة", "فيزا", "من العهدة" };
 
                 ExpenseTypeComboBox.SelectionChanged += ExpenseTypeComboBox_SelectionChanged;
 
@@ -101,6 +102,9 @@ namespace SimpleAccountingAppNew
                 {
                     MessageBox.Show($"خطأ في تحديث الإحصائيات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
+
+                // توحيد الشبكة والإحصائيات والتصدير على نفس التصفية (السنة الحالية)
+                ApplyFilter();
 
                 // دائماً في وضع إضافة جديد
                 _currentEditingExpense = null;
@@ -137,7 +141,7 @@ namespace SimpleAccountingAppNew
             {
                 CategoryComboBox.ItemsSource = new List<string>
                 {
-                    "أكل", "نقل", "ملابس", "فواتير منزلية", "صحة", "تعليم", "ترفيه", "أخرى"
+                    "أكل", "نقل", "ملابس", "فواتير", "فواتير منزلية", "صحة", "تعليم", "ترفيه", "أخرى"
                 };
             }
         }
@@ -172,7 +176,7 @@ namespace SimpleAccountingAppNew
         private void LoadEmployees()
         {
             Employees.Clear();
-            var emps = _dbContext.Employees.OrderBy(e => e.Name).ToList();
+            var emps = _dbContext.Employees.Where(e => e.Status == EmployeeStatus.Active || e.Status == EmployeeStatus.OnLeave).OrderBy(e => e.Name).ToList(); // النشطون فقط للمستلم/السلفة
             foreach (var emp in emps) Employees.Add(emp);
         }
 
@@ -312,259 +316,153 @@ namespace SimpleAccountingAppNew
             }
         }
 
+        // مرآة مصروف المكتب في الخزينة: النوع OfficeExpense (12) وRelatedAccountId
+        // هو رقم المصروف — هذه هي الاتفاقية المستخدمة فعليًا في قاعدة البيانات.
+        // (الكود القديم كان ينشئ مرآة Withdrawal بلا ربط ويبحث عنها بالوصف والمبلغ.)
+        private TreasuryTransaction? FindExpenseMirror(OfficeExpense expense)
+        {
+            return _dbContext.TreasuryTransactions.FirstOrDefault(t =>
+                       t.Type == TransactionType.OfficeExpense && t.RelatedAccountId == expense.ID)
+                   // توافق مع مرايا قديمة أنشأتها هذه الصفحة قبل الإصلاح
+                   ?? _dbContext.TreasuryTransactions.FirstOrDefault(t =>
+                       (t.Type == TransactionType.Withdrawal || t.Type == TransactionType.Expense) &&
+                       t.RelatedAccountId == null &&
+                       t.Description == $"مصروف مكتب: {expense.Description}" &&
+                       t.Amount == expense.Amount && t.Date == expense.Date);
+        }
+
         private void SaveExpenseButton_Click(object sender, RoutedEventArgs e)
         {
             if (!ValidateInputs()) return;
-            var expense = _currentEditingExpense ?? new OfficeExpense();
-            expense.Description = DescriptionTextBox.Text?.Trim() ?? "";
-            expense.Amount = decimal.Parse(AmountTextBox.Text);
-            expense.Date = DatePicker.SelectedDate ?? DateTime.Today;
-            expense.ExpenseType = ExpenseTypeComboBox.SelectedItem?.ToString() ?? "مكتب";
-            expense.Category = CategoryComboBox.SelectedItem?.ToString() ?? "أخرى";
-            expense.Notes = NotesTextBox.Text;
-            expense.Receiver = (CategoryComboBox.SelectedItem?.ToString() == "رواتب الموظفين")
+
+            // قراءة القيم والتحقق منها قبل لمس الكائن المتتبَّع، حتى لا يبقى
+            // معدّلًا في الذاكرة إذا توقف الحفظ (رصيد غير كافٍ مثلًا).
+            string description = DescriptionTextBox.Text.Trim();
+            decimal amount = decimal.Parse(AmountTextBox.Text);
+            DateTime date = DatePicker.SelectedDate ?? DateTime.Today;
+            string expenseType = ExpenseTypeComboBox.SelectedItem?.ToString() ?? "مكتب";
+            string category = CategoryComboBox.SelectedItem?.ToString() ?? "أخرى";
+            string? receiver = category == "رواتب الموظفين"
                 ? (ReceiverEmployeeComboBox.SelectedItem as Employee)?.Name
                 : ReceiverOtherTextBox.Text?.Trim();
-
-            // التحقق من طريقة الدفع
-            string paymentMethod = TreasuryAccountComboBox.SelectedItem?.ToString();
+            string? paymentMethod = TreasuryAccountComboBox.SelectedItem?.ToString();
             if (string.IsNullOrWhiteSpace(paymentMethod))
             {
                 MessageBox.Show("الرجاء اختيار طريقة الدفع.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
-            // تعريف المتغير خارج الشرط لاستخدامه لاحقاً
-            Employee? selectedEmployee = null;
-
-            // التحقق من الموظف عند اختيار "من العهدة"
+            Employee? custodyEmployee = null;
+            string fromAccount;
             if (paymentMethod == "من العهدة")
             {
-                selectedEmployee = EmployeeAdvanceComboBox.SelectedItem as Employee;
-                if (selectedEmployee == null)
+                custodyEmployee = EmployeeAdvanceComboBox.SelectedItem as Employee;
+                if (custodyEmployee == null)
                 {
                     MessageBox.Show("الرجاء اختيار الموظف للصرف من عهدته.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
-
-                // التحقق من رصيد العهدة للموظف
-                // حساب بنفس طريقة صفحة "إدارة عهد الموظفين"
-                var totalIn = _dbContext.TreasuryTransactions
-                    .Where(t => t.ToAccount != null && t.ToAccount.Contains($"عهدة {selectedEmployee.Name}"))
-                    .Sum(t => t.Amount);
-
-                var totalOut = _dbContext.TreasuryTransactions
-                    .Where(t => t.FromAccount != null && t.FromAccount.Contains($"عهدة {selectedEmployee.Name}"))
-                    .Sum(t => t.Amount);
-
-                decimal custodyBalance = totalIn - totalOut;
-
-                if (custodyBalance < expense.Amount)
-                {
-                    MessageBox.Show($"رصيد عهدة الموظف {selectedEmployee.Name} غير كافٍ.\nالرصيد الحالي: {custodyBalance:N2} ج.م\nالمبلغ المطلوب: {expense.Amount:N2} ج.م", "رصيد غير كافٍ", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
-                }
-
-                expense.Receiver = selectedEmployee.Name;
-            }
-
-            expense.PaymentMethod = paymentMethod;
-
-            // إذا كان تعديل، نحذف TreasuryTransaction القديمة أولاً
-            if (_currentEditingExpense != null)
-            {
-                // حذف TreasuryTransaction القديمة بناءً على طريقة الدفع القديمة
-                if (_currentEditingExpense.PaymentMethod != "من العهدة")
-                {
-                    // خريطة الأسماء للمعاملة القديمة
-                    string oldAccountName = _currentEditingExpense.PaymentMethod switch
-                    {
-                        "كاش" => "كاش",
-                        "حساب بنكي" => "حساب بنكي",
-                        "محفظة" => "محفظة",
-                        _ => _currentEditingExpense.PaymentMethod
-                    };
-
-                    var oldTreasuryAccount = _dbContext.TreasuryAccounts
-                        .FirstOrDefault(t => t.AccountName == oldAccountName);
-
-                    if (oldTreasuryAccount != null)
-                    {
-                        var oldTransaction = _dbContext.TreasuryTransactions
-                            .FirstOrDefault(t => t.Type == TransactionType.Withdrawal &&
-                                             t.Description == $"مصروف مكتب: {_currentEditingExpense.Description}" &&
-                                             t.Amount == _currentEditingExpense.Amount &&
-                                             t.Date == _currentEditingExpense.Date &&
-                                             t.FromAccount == oldTreasuryAccount.AccountName);
-
-                        if (oldTransaction != null)
-                        {
-                            _dbContext.TreasuryTransactions.Remove(oldTransaction);
-                        }
-                    }
-                }
-                else
-                {
-                    // من العهدة - حذف TreasuryTransaction القديمة للعهدة
-                    var oldEmployee = _dbContext.Employees.FirstOrDefault(e => e.Name == _currentEditingExpense.Receiver);
-                    if (oldEmployee != null)
-                    {
-                        var oldCustodyTransaction = _dbContext.TreasuryTransactions
-                            .FirstOrDefault(t => t.Type == TransactionType.Expense &&
-                                             t.Description == $"مصروف مكتب: {_currentEditingExpense.Description}" &&
-                                             t.Amount == _currentEditingExpense.Amount &&
-                                             t.Date == _currentEditingExpense.Date &&
-                                             t.FromAccount == $"عهدة {oldEmployee.Name}" &&
-                                             t.EmployeeId == oldEmployee.Id);
-
-                        if (oldCustodyTransaction != null)
-                        {
-                            _dbContext.TreasuryTransactions.Remove(oldCustodyTransaction);
-                        }
-                    }
-                }
-            }
-
-            // إنشاء حركة خزينة (إلا إذا كانت من العهدة، فهي من حساب الموظف)
-            if (paymentMethod != "من العهدة")
-            {
-                // خريطة الأسماء: القائمة الثابتة -> الأسماء الفعلية في قاعدة البيانات
-                string accountName = paymentMethod switch
-                {
-                    "كاش" => "كاش",  // استخدام "كاش" الموجود في قاعدة البيانات
-                    "حساب بنكي" => "حساب بنكي",  // استخدام "حساب بنكي" الموجود في قاعدة البيانات
-                    "محفظة" => "محفظة",  // استخدام "محفظة" الموجود في قاعدة البيانات
-                    _ => paymentMethod
-                };
-
-                var treasuryAccount = _dbContext.TreasuryAccounts
-                    .FirstOrDefault(t => t.AccountName == accountName);
-
-                if (treasuryAccount == null)
-                {
-                    // عرض جميع أسماء الحسابات الموجودة في قاعدة البيانات
-                    var allAccounts = _dbContext.TreasuryAccounts.Select(t => t.AccountName).ToList();
-                    string accountsList = string.Join("\n", allAccounts);
-                    
-                    MessageBox.Show($"لم يتم العثور على حساب خزينة باسم: {accountName}\n\nالأسماء الموجودة في قاعدة البيانات:\n{accountsList}\n\nالرجاء التأكد من إنشاء حساب الخزينة في صفحة الخزينة.", "حساب غير موجود", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
-                }
-
-                // حساب الرصيد الفعلي من TreasuryTransactions بدلاً من Balance القديم
-                var accountTransactions = _dbContext.TreasuryTransactions
-                    .Where(t => t.FromAccount == treasuryAccount.AccountName || t.ToAccount == treasuryAccount.AccountName)
-                    .ToList();
-
-                decimal actualBalance = accountTransactions
-                    .Where(t => t.ToAccount == treasuryAccount.AccountName)
-                    .Sum(t => t.Amount) -
-                    accountTransactions
-                    .Where(t => t.FromAccount == treasuryAccount.AccountName)
-                    .Sum(t => t.Amount);
-
-                if (actualBalance < expense.Amount)
-                {
-                    MessageBox.Show($"رصيد حساب الخزينة غير كافٍ.\nالحساب: {treasuryAccount.AccountName}\nالرصيد الحالي: {actualBalance:N2} ج.م\nالمبلغ المطلوب: {expense.Amount:N2} ج.م", "رصيد غير كافٍ", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
-                }
-
-                if (_currentEditingExpense == null)
-                {
-                    _dbContext.OfficeExpenses.Add(expense);
-                }
-                else
-                {
-                    _dbContext.Entry(expense).State = EntityState.Modified;
-                }
-
-                try
-                {
-                    _dbContext.SaveChanges();
-
-                    // إنشاء حركة خزينة
-                    var treasuryTransaction = new TreasuryTransaction
-                    {
-                        Amount = expense.Amount,
-                        Date = expense.Date,
-                        Type = TransactionType.Withdrawal,
-                        FromAccount = treasuryAccount.AccountName,
-                        ToAccount = expense.Category,
-                        Description = $"مصروف مكتب: {expense.Description}",
-                        EmployeeId = CurrentUser.LoggedInUser?.EmployeeId ?? 1,
-                        CreatedByUserId = CurrentUser.LoggedInUser?.Id,
-                        CreatedByUsername = CurrentUser.LoggedInUser?.Username
-                    };
-                    _dbContext.TreasuryTransactions.Add(treasuryTransaction);
-                    _dbContext.SaveChanges();
-
-                    // إرسال إشعار لتحديث صفحة الخزينة
-                    SharedServices.TreasuryEvents.RaiseTransactionUpdated();
-
-                    LoadOfficeExpenses();
-                    ClearInputFields();
-                    EnableInputFields(true);
-                    SaveButton.IsEnabled = true;
-                    CancelButton.IsEnabled = true;
-                    FormTitleTextBlock.Text = "إضافة مصروف جديد";
-                    MessageBox.Show("تم الحفظ بنجاح", "تم", MessageBoxButton.OK, MessageBoxImage.Information);
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show($"حدث خطأ أثناء الحفظ:\n{ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                }
+                fromAccount = $"عهدة {custodyEmployee.Name.Trim()}";
             }
             else
             {
-                // من العهدة - نخصم من رصيد عهدة الموظف
-                if (_currentEditingExpense == null)
+                fromAccount = paymentMethod; // كاش / حساب بنكي / محفظة / فيزا
+                if (!_dbContext.TreasuryAccounts.Any(t => t.AccountName == fromAccount))
                 {
-                    _dbContext.OfficeExpenses.Add(expense);
-                }
-                else
-                {
-                    _dbContext.Entry(expense).State = EntityState.Modified;
-                }
-
-                // إنشاء TreasuryTransaction لخصم المبلغ من رصيد العهدة
-                var custodyTransaction = new TreasuryTransaction
-                {
-                    Amount = expense.Amount,
-                    Type = TransactionType.Expense,
-                    FromAccount = $"عهدة {selectedEmployee.Name}",
-                    ToAccount = expense.Category,
-                    Description = $"مصروف مكتب: {expense.Description}",
-                    Date = expense.Date,
-                    EmployeeId = selectedEmployee.Id
-                };
-                _dbContext.TreasuryTransactions.Add(custodyTransaction);
-
-                try
-                {
-                    _dbContext.SaveChanges();
-                    SharedServices.TreasuryEvents.RaiseTransactionUpdated();
-                    LoadOfficeExpenses();
-                    ClearInputFields();
-                    EnableInputFields(true);
-                    SaveButton.IsEnabled = true;
-                    CancelButton.IsEnabled = true;
-                    FormTitleTextBlock.Text = "إضافة مصروف جديد";
-                    MessageBox.Show("تم الحفظ بنجاح", "تم", MessageBoxButton.OK, MessageBoxImage.Information);
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show($"حدث خطأ أثناء الحفظ:\n{ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    var allAccounts = _dbContext.TreasuryAccounts.Select(t => t.AccountName).ToList();
+                    MessageBox.Show($"لم يتم العثور على حساب خزينة باسم: {fromAccount}\n\nالأسماء الموجودة في قاعدة البيانات:\n{string.Join("\n", allAccounts)}\n\nالرجاء التأكد من إنشاء حساب الخزينة في صفحة الخزينة.",
+                        "حساب غير موجود", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
                 }
             }
+
+            // فحص الرصيد مع إضافة مبلغ المرآة القديمة عند التعديل من الحساب نفسه
+            var oldMirror = _currentEditingExpense != null ? FindExpenseMirror(_currentEditingExpense) : null;
+            decimal balance = _dbContext.TreasuryTransactions
+                .Where(t => t.ToAccount == fromAccount).Sum(t => t.Amount)
+                - _dbContext.TreasuryTransactions
+                .Where(t => t.FromAccount == fromAccount).Sum(t => t.Amount);
+            if (oldMirror != null && oldMirror.FromAccount == fromAccount)
+                balance += oldMirror.Amount;
+
+            if (balance < amount)
+            {
+                var proceed = MessageBox.Show(
+                    $"رصيد حساب «{fromAccount}» غير كافٍ.\nالرصيد الحالي: {balance:N2} ج.م\nالمبلغ المطلوب: {amount:N2} ج.م\n\nهل تريد تسجيل المصروف رغم ذلك؟",
+                    "رصيد غير كافٍ", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                if (proceed != MessageBoxResult.Yes) return;
+            }
+
+            var expense = _currentEditingExpense ?? new OfficeExpense();
+            expense.Description = description;
+            expense.Amount = amount;
+            expense.Date = date;
+            expense.ExpenseType = expenseType;
+            expense.Category = category;
+            expense.Notes = NotesTextBox.Text;
+            expense.Receiver = receiver;
+            expense.PaymentMethod = paymentMethod;
+
+            using var dbTransaction = _dbContext.Database.BeginTransaction();
+            try
+            {
+                if (_currentEditingExpense == null)
+                    _dbContext.OfficeExpenses.Add(expense);
+                else
+                    _dbContext.Entry(expense).State = EntityState.Modified;
+
+                if (oldMirror != null)
+                    _dbContext.TreasuryTransactions.Remove(oldMirror);
+
+                _dbContext.SaveChanges(); // للحصول على رقم المصروف لربط المرآة
+
+                _dbContext.TreasuryTransactions.Add(new TreasuryTransaction
+                {
+                    Amount = expense.Amount,
+                    Date = expense.Date,
+                    Type = TransactionType.OfficeExpense,
+                    FromAccount = fromAccount,
+                    ToAccount = "مصروفات مكتب",
+                    Description = $"مصروف مكتب: {expense.Description}",
+                    RelatedAccountId = expense.ID,
+                    EmployeeId = custodyEmployee?.Id ?? CurrentUser.LoggedInUser?.EmployeeId,
+                    CreatedByUserId = CurrentUser.LoggedInUser?.Id,
+                    CreatedByUsername = CurrentUser.LoggedInUser?.Username
+                });
+                _dbContext.SaveChanges();
+                dbTransaction.Commit();
+            }
+            catch (Exception ex)
+            {
+                dbTransaction.Rollback();
+                MessageBox.Show($"حدث خطأ أثناء الحفظ:\n{ex.InnerException?.Message ?? ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+
+            SharedServices.TreasuryEvents.RaiseTransactionUpdated();
+            _currentEditingExpense = null;
+            // إظهار المصروف المحفوظ حتى لو كان بتاريخ خارج سنة التصفية الحالية
+            if ((YearComboBox.ItemsSource as List<string>)?.Contains(expense.Date.Year.ToString()) == true)
+                YearComboBox.SelectedValue = expense.Date.Year.ToString();
+            ApplyFilter();
+            ClearInputFields();
+            EnableInputFields(true);
+            SaveButton.IsEnabled = true;
+            CancelButton.IsEnabled = true;
+            FormTitleTextBlock.Text = "إضافة مصروف جديد";
+            MessageBox.Show("تم الحفظ بنجاح", "تم", MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
         private void CancelButton_Click(object? sender, RoutedEventArgs? e)
         {
-            _isAddingOrEditing = false;
+            // العودة لوضع الإضافة (لا يوجد زر «إضافة» منفصل، فتعطيل الحقول
+            // كان يترك المستخدم في طريق مسدود حتى يعيد فتح الصفحة)
+            _isAddingOrEditing = true;
             _currentEditingExpense = null;
             ClearInputFields();
-            EnableInputFields(false);
-            SaveButton.IsEnabled = false;
-            CancelButton.IsEnabled = false;
+            EnableInputFields(true);
+            SaveButton.IsEnabled = true;
+            CancelButton.IsEnabled = true;
             FormTitleTextBlock.Text = "إضافة مصروف جديد";
         }
 
@@ -572,68 +470,33 @@ namespace SimpleAccountingAppNew
         {
             if (sender is Button btn && btn.CommandParameter is OfficeExpense exp)
             {
-                if (MessageBox.Show($"متأكد من حذف\n{exp.Description} ؟", "تأكيد", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                if (MessageBox.Show($"متأكد من حذف\n{exp.Description} ؟\nسيتم حذف حركة الخزينة المرتبطة به أيضًا.", "تأكيد", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                    return;
+
+                using var dbTransaction = _dbContext.Database.BeginTransaction();
+                try
                 {
-                    // حذف TreasuryTransaction المرتبطة
-                    if (exp.PaymentMethod != "من العهدة")
-                    {
-                        // خريطة الأسماء للحساب
-                        string accountName = exp.PaymentMethod switch
-                        {
-                            "كاش" => "كاش",
-                            "حساب بنكي" => "حساب بنكي",
-                            "محفظة" => "محفظة",
-                            _ => exp.PaymentMethod
-                        };
-
-                        var treasuryAccount = _dbContext.TreasuryAccounts
-                            .FirstOrDefault(t => t.AccountName == accountName);
-
-                        if (treasuryAccount != null)
-                        {
-                            // البحث عن TreasuryTransaction المرتبطة
-                            var relatedTransaction = _dbContext.TreasuryTransactions
-                                .FirstOrDefault(t => t.Type == TransactionType.Withdrawal &&
-                                                 t.Description == $"مصروف مكتب: {exp.Description}" &&
-                                                 t.Amount == exp.Amount &&
-                                                 t.Date == exp.Date &&
-                                                 t.FromAccount == treasuryAccount.AccountName);
-
-                            if (relatedTransaction != null)
-                            {
-                                _dbContext.TreasuryTransactions.Remove(relatedTransaction);
-                            }
-                        }
-                    }
-                    else
-                    {
-                        // من العهدة - حذف TreasuryTransaction الخاصة بالعهدة
-                        var employee = _dbContext.Employees.FirstOrDefault(e => e.Name == exp.Receiver);
-                        if (employee != null)
-                        {
-                            var custodyTransaction = _dbContext.TreasuryTransactions
-                                .FirstOrDefault(t => t.Type == TransactionType.Expense &&
-                                                 t.Description == $"مصروف مكتب: {exp.Description}" &&
-                                                 t.Amount == exp.Amount &&
-                                                 t.Date == exp.Date &&
-                                                 t.FromAccount == $"عهدة {employee.Name}" &&
-                                                 t.EmployeeId == employee.Id);
-
-                            if (custodyTransaction != null)
-                            {
-                                _dbContext.TreasuryTransactions.Remove(custodyTransaction);
-                            }
-                        }
-                    }
-
+                    var mirror = FindExpenseMirror(exp);
+                    if (mirror != null)
+                        _dbContext.TreasuryTransactions.Remove(mirror);
                     _dbContext.OfficeExpenses.Remove(exp);
                     _dbContext.SaveChanges();
-
-                    // إرسال إشعار لتحديث الخزينة
-                    SharedServices.TreasuryEvents.RaiseTransactionUpdated();
-
-                    LoadOfficeExpenses();
+                    dbTransaction.Commit();
                 }
+                catch (Exception ex)
+                {
+                    dbTransaction.Rollback();
+                    MessageBox.Show($"حدث خطأ أثناء الحذف:\n{ex.InnerException?.Message ?? ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+
+                SharedServices.TreasuryEvents.RaiseTransactionUpdated();
+                if (_currentEditingExpense?.ID == exp.ID)
+                {
+                    _currentEditingExpense = null;
+                    ClearInputFields();
+                }
+                ApplyFilter();
             }
         }
 
@@ -929,8 +792,7 @@ namespace SimpleAccountingAppNew
             MonthComboBox.SelectedIndex = 0;
             YearComboBox.SelectedValue = DateTime.Now.Year.ToString();
             ExpenseTypeFilterComboBox.SelectedValue = "الكل";
-            LoadOfficeExpenses();
-            UpdateStatistics();
+            ApplyFilter();
         }
 
         private void MonthComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -948,10 +810,24 @@ namespace SimpleAccountingAppNew
             ApplyFilter();
         }
 
+        private void SearchTextBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            ApplyFilter();
+        }
+
         private void ApplyFilter()
         {
             _officeExpenses.Clear();
             var filtered = GetFilteredExpenses();
+            string search = SearchTextBox?.Text?.Trim() ?? string.Empty;
+            if (!string.IsNullOrEmpty(search))
+            {
+                filtered = filtered.Where(o =>
+                    (o.Description?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                    (o.Category?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                    (o.Receiver?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false))
+                    .ToList();
+            }
             foreach (var item in filtered)
                 _officeExpenses.Add(item);
             UpdateCurrentTotal();
@@ -972,16 +848,17 @@ namespace SimpleAccountingAppNew
             if (monthIndex == 0)
             {
                 start = new DateTime(year, 1, 1);
-                end = new DateTime(year, 12, 31);
+                end = start.Value.AddYears(1);
             }
             else
             {
                 start = new DateTime(year, monthIndex, 1);
-                end = start.Value.AddMonths(1).AddDays(-1);
+                end = start.Value.AddMonths(1);
             }
 
+            // نهاية الفترة حصرية حتى لا يضيع آخر يوم إذا كان به وقت
             var query = _dbContext.OfficeExpenses
-                .Where(o => o.Date >= start && o.Date <= end);
+                .Where(o => o.Date >= start && o.Date < end);
 
             // تصفية حسب نوع المصروف
             string expenseTypeFilter = ExpenseTypeFilterComboBox.SelectedItem?.ToString() ?? "الكل";
@@ -997,7 +874,7 @@ namespace SimpleAccountingAppNew
 
         private void Refresh_Click(object sender, RoutedEventArgs e)
         {
-            LoadOfficeExpenses();
+            ApplyFilter();
             MessageBox.Show("تم تحديث البيانات بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
@@ -1036,10 +913,35 @@ namespace SimpleAccountingAppNew
             DescriptionTextBox.Text = exp.Description;
             AmountTextBox.Text = exp.Amount.ToString("N2");
             DatePicker.SelectedDate = exp.Date;
-            ExpenseTypeComboBox.SelectedItem = exp.ExpenseType ?? "مكتب";
+            // قيم قديمة خارج القوائم (نوع فارغ، فئة/طريقة دفع غير مدرجة) يجب ألا
+            // تتحول صامتًا لقيمة أخرى عند الحفظ
+            ExpenseTypeComboBox.SelectedItem =
+                (ExpenseTypeComboBox.ItemsSource as List<string>)?.Contains(exp.ExpenseType ?? "") == true
+                    ? exp.ExpenseType : "مكتب";
             UpdateCategoriesBasedOnExpenseType();
+            if (CategoryComboBox.ItemsSource is List<string> categories &&
+                !string.IsNullOrEmpty(exp.Category) && !categories.Contains(exp.Category))
+            {
+                categories.Add(exp.Category);
+                CategoryComboBox.ItemsSource = null;
+                CategoryComboBox.ItemsSource = categories;
+            }
             CategoryComboBox.SelectedItem = exp.Category;
+            if (TreasuryAccountComboBox.ItemsSource is List<string> methods &&
+                !string.IsNullOrEmpty(exp.PaymentMethod) && !methods.Contains(exp.PaymentMethod))
+            {
+                methods.Add(exp.PaymentMethod);
+                TreasuryAccountComboBox.ItemsSource = null;
+                TreasuryAccountComboBox.ItemsSource = methods;
+            }
             TreasuryAccountComboBox.SelectedItem = exp.PaymentMethod;
+            if (exp.PaymentMethod == "من العهدة")
+            {
+                EmployeeAdvanceLabel.Visibility = Visibility.Visible;
+                EmployeeAdvanceComboBox.Visibility = Visibility.Visible;
+                EmployeeAdvanceComboBox.SelectedItem =
+                    Employees.FirstOrDefault(em => em.Name == exp.Receiver);
+            }
             NotesTextBox.Text = exp.Notes ?? "";
             if (exp.Category == "رواتب الموظفين")
             {

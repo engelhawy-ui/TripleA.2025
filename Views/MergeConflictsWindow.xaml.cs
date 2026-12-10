@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -199,6 +199,16 @@ namespace SimpleAccountingAppNew.Views
         private void Resolve(ConflictRow conflict, bool chooseLocal)
         {
             string? chosen = chooseLocal ? conflict.LocalValue : conflict.CloudValue;
+
+            // تأكيد صريح قبل الكتابة على القاعدة الحية — خاصة اختيار جانب «محذوف»
+            bool deletesRow = conflict.IsRowConflict && chosen == ThreeWayMergeService.DeletedMarker;
+            string sideText = chooseLocal ? "المحلي (هذا الجهاز)" : "السحابة";
+            string confirmText = deletesRow
+                ? $"اختيار الجانب {sideText} سيحذف الصف {conflict.RowKey} من جدول {conflict.TableName} نهائياً.\n\nهل أنت متأكد؟"
+                : $"سيتم تطبيق قيمة الجانب {sideText} على الصف {conflict.RowKey} في جدول {conflict.TableName}.\n\nهل تريد المتابعة؟";
+            if (MessageBox.Show(confirmText, "تأكيد حسم التعارض",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                return;
             try
             {
                 using var connection = OpenConnection(readOnly: false);
@@ -245,7 +255,8 @@ namespace SimpleAccountingAppNew.Views
             command.CommandText = $"UPDATE {Quote(conflict.TableName)} SET {Quote(conflict.FieldName)} = @value WHERE {Quote(info.PkName)} = @key";
             command.Parameters.Add(new SqliteParameter("@value", value));
             command.Parameters.AddWithValue("@key", rowKey);
-            command.ExecuteNonQuery();
+            if (command.ExecuteNonQuery() == 0)
+                throw new InvalidOperationException("الصف الهدف لم يعد موجوداً — لم يُطبَّق أي تغيير وبقي التعارض بانتظار الحسم.");
         }
 
         private void ApplyRowResolution(SqliteConnection connection, SqliteTransaction transaction,

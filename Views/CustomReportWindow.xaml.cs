@@ -29,7 +29,7 @@ namespace SimpleAccountingAppNew.Views
         public CustomReportWindow()
         {
             InitializeComponent();
-            _context = new AppDbContext();
+            _context = DbContextManager.GetSharedContext();
             DataContext = this;
 
             // Set default dates
@@ -43,30 +43,13 @@ namespace SimpleAccountingAppNew.Views
 
             // Load initial data
             LoadData();
+
+            this.Closing += (s, e) => DbContextManager.DisposeSharedContext();
         }
 
         private void LoadData()
         {
-            try
-            {
-                var transactions = _context.TreasuryTransactions
-                    .OrderByDescending(t => t.Date)
-                    .Take(100) // Load last 100 transactions
-                    .ToList();
-
-                ReportData.Clear();
-                foreach (var transaction in transactions)
-                {
-                    ReportData.Add(ConvertToViewModel(transaction));
-                }
-
-                ReportDataGrid.ItemsSource = ReportData;
-                UpdateSummary();
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"خطأ في تحميل البيانات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
+            GenerateReport(showMessage: false);
         }
 
         private TransactionViewModel ConvertToViewModel(TreasuryTransaction transaction)
@@ -85,24 +68,40 @@ namespace SimpleAccountingAppNew.Views
             return viewModel;
         }
 
+        private static bool IsIncomeType(TransactionType type) =>
+            type == TransactionType.Income ||
+            type == TransactionType.Deposit ||
+            type == TransactionType.CustomerPayment;
+
+        private static bool IsExpenseType(TransactionType type) =>
+            type == TransactionType.Expense ||
+            type == TransactionType.Withdrawal ||
+            type == TransactionType.OfficeExpense ||
+            type == TransactionType.PaySupplier ||
+            type == TransactionType.IssueCommitment;
+
         private string GetTransactionCategory(TreasuryTransaction transaction)
         {
-            if (transaction.FromAccount != null && transaction.ToAccount != null)
-                return "تحويل";
-            else if (transaction.ToAccount != null && (transaction.ToAccount.Contains("كاش") || transaction.ToAccount.Contains("بنك") || transaction.ToAccount.Contains("محفظة")))
-                return "إيداع";
-            else
-                return "سحب";
+            // اسم النوع بالعربي كما هو معرّف في TransactionType
+            var field = typeof(TransactionType).GetField(transaction.Type.ToString());
+            var display = field?.GetCustomAttributes(typeof(System.ComponentModel.DataAnnotations.DisplayAttribute), false)
+                .FirstOrDefault() as System.ComponentModel.DataAnnotations.DisplayAttribute;
+            return display?.Name ?? transaction.Type.ToString();
         }
 
         private string GetTransactionType(TreasuryTransaction transaction)
         {
-            var category = GetTransactionCategory(transaction);
-            // Fix: "مصروفات" should be negative amounts (outgoing), "إيرادات" should be positive amounts (incoming)
-            return category == "إيداع" ? "إيراد" : "مصروف";
+            if (IsIncomeType(transaction.Type)) return "إيراد";
+            if (IsExpenseType(transaction.Type)) return "مصروف";
+            return "تحويل"; // تحويلات داخلية: لا تدخل في الإيرادات ولا المصروفات
         }
 
         private void GenerateReportButton_Click(object sender, RoutedEventArgs e)
+        {
+            GenerateReport(showMessage: true);
+        }
+
+        private void GenerateReport(bool showMessage)
         {
             try
             {
@@ -131,13 +130,9 @@ namespace SimpleAccountingAppNew.Views
                         (t.ToAccount != null && t.ToAccount.Contains(accountName)));
                 }
 
-                // Apply category filter
-                var selectedCategory = CategoryComboBox.SelectedItem as ComboBoxItem;
-                if (selectedCategory != null && selectedCategory.Content?.ToString() != "جميع التصنيفات")
-                {
-                    var category = selectedCategory.Content?.ToString();
-                    transactions = transactions.Where(t => GetTransactionCategory(t) == category);
-                }
+                // Category filter is applied client-side below (EF cannot
+                // translate the local classification method).
+                var selectedCategory = (CategoryComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString();
 
                 // Apply report type filter using client-side filtering
                 var reportTypeComboBox = ReportTypeComboBox.SelectedItem as ComboBoxItem;
@@ -151,8 +146,15 @@ namespace SimpleAccountingAppNew.Views
                 foreach (var transaction in allTransactions)
                 {
                     var transactionType = GetTransactionType(transaction);
-                    var category = GetTransactionCategory(transaction);
-                    
+
+                    // Filter based on category selection
+                    if (selectedCategory == "إيرادات" && transactionType != "إيراد")
+                        continue;
+                    if (selectedCategory == "مصروفات" && transactionType != "مصروف")
+                        continue;
+                    if (selectedCategory == "تحويلات" && transactionType != "تحويل")
+                        continue;
+
                     // Filter based on report type
                     if (reportType.Contains("إيرادات") && transactionType != "إيراد")
                         continue; // Skip expenses
@@ -171,10 +173,10 @@ namespace SimpleAccountingAppNew.Views
                 {
                     var viewModel = ConvertToViewModel(transaction);
                     
-                    // Calculate running balance
+                    // Calculate running balance (internal transfers don't move it)
                     if (viewModel.Type == "إيراد")
                         runningBalance += viewModel.Amount;
-                    else
+                    else if (viewModel.Type == "مصروف")
                         runningBalance -= viewModel.Amount;
                     
                     viewModel.Balance = runningBalance;
@@ -184,7 +186,8 @@ namespace SimpleAccountingAppNew.Views
                 ReportDataGrid.ItemsSource = ReportData;
                 UpdateSummary();
                 
-                MessageBox.Show($"تم إنشاء التقرير بنجاح!\nعدد السجلات: {ReportData.Count}", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                if (showMessage)
+                    MessageBox.Show($"تم إنشاء التقرير بنجاح!\nعدد السجلات: {ReportData.Count}", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
@@ -215,7 +218,7 @@ namespace SimpleAccountingAppNew.Views
             try
             {
                 // Prepare data for professional report
-                var headers = new[] { "التاريخ", "الوصف", "الحساب من", "الحساب إلى", "التصنيف", "المبلغ", "الرصيد" };
+                var headers = new[] { "التاريخ", "الوصف", "الحساب من", "الحساب إلى", "النوع", "التصنيف", "المبلغ", "الرصيد التراكمي" };
                 var data = new List<string[]>();
 
                 foreach (var item in ReportData)
@@ -226,8 +229,9 @@ namespace SimpleAccountingAppNew.Views
                         item.Description,
                         item.FromAccount,
                         item.ToAccount,
+                        item.Type,
                         item.Category,
-                        item.Amount.ToString("N2"),
+                        (item.Type == "مصروف" ? "-" : "") + item.Amount.ToString("N2"),
                         item.Balance.ToString("N2")
                     });
                 }
@@ -263,125 +267,62 @@ namespace SimpleAccountingAppNew.Views
 
             try
             {
-                // Create Excel-like HTML with proper table formatting
-                var html = new System.Text.StringBuilder();
-                
-                // HTML header with Excel styling
-                html.AppendLine("<!DOCTYPE html>");
-                html.AppendLine("<html>");
-                html.AppendLine("<head>");
-                html.AppendLine("<meta charset='UTF-8'>");
-                html.AppendLine("<style>");
-                html.AppendLine("body { font-family: Arial, sans-serif; margin: 20px; direction: rtl; }");
-                html.AppendLine("table { border-collapse: collapse; width: 100%; margin: 20px 0; }");
-                html.AppendLine("th { background-color: #4472C4; color: white; font-weight: bold; padding: 12px; border: 1px solid #ddd; text-align: center; }");
-                html.AppendLine("td { padding: 10px; border: 1px solid #ddd; text-align: center; }");
-                html.AppendLine(".income { color: #27AE60; font-weight: bold; }");
-                html.AppendLine(".expense { color: #E74C3C; font-weight: bold; }");
-                html.AppendLine(".header { background-color: #34495E; color: white; font-size: 16px; font-weight: bold; text-align: center; padding: 15px; }");
-                html.AppendLine(".summary { background-color: #F8F9FA; padding: 15px; margin: 20px 0; border-radius: 5px; }");
-                html.AppendLine(".summary-item { margin: 10px 0; display: inline-block; margin-left: 20px; }");
-                html.AppendLine("</style>");
-                html.AppendLine("</head>");
-                html.AppendLine("<body>");
-
-                // Report title
-                var reportTitle = $"تقرير مخصص - {(ReportTypeComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "تقرير عام"}";
-                var periodText = $"الفترة: {FromDateDatePicker.SelectedDate:dd/MM/yyyy} - {ToDateDatePicker.SelectedDate:dd/MM/yyyy}";
-                
-                html.AppendLine($"<div class='header'>{reportTitle}</div>");
-                html.AppendLine($"<div class='header'>{periodText}</div>");
-
-                // Summary section
-                html.AppendLine("<div class='summary'>");
-                html.AppendLine($"<div class='summary-item'><strong>إجمالي الإيرادات:</strong> <span class='income'>{TotalIncomeText.Text}</span></div>");
-                html.AppendLine($"<div class='summary-item'><strong>إجمالي المصروفات:</strong> <span class='expense'>{TotalExpenseText.Text}</span></div>");
-                
-                var netMovementValue = NetMovementText.Text.Replace(" ج.م", "");
-                decimal netMovementDecimal;
-                if (decimal.TryParse(netMovementValue, out netMovementDecimal))
-                {
-                    var netMovementColor = netMovementDecimal >= 0 ? "#27AE60" : "#E74C3C";
-                    html.AppendLine($"<div class='summary-item'><strong>صافي الحركة:</strong> <span style='color: {netMovementColor}; font-weight: bold;'>{NetMovementText.Text}</span></div>");
-                }
-                else
-                {
-                    html.AppendLine($"<div class='summary-item'><strong>صافي الحركة:</strong> <span style='color: #666; font-weight: bold;'>{NetMovementText.Text}</span></div>");
-                }
-                
-                html.AppendLine($"<div class='summary-item'><strong>عدد العمليات:</strong> {TransactionCountText.Text}</div>");
-                html.AppendLine("</div>");
-
-                // Data table
-                html.AppendLine("<table>");
-                
-                // Table header
-                html.AppendLine("<tr>");
-                html.AppendLine("<th>التاريخ</th>");
-                html.AppendLine("<th>الوصف</th>");
-                html.AppendLine("<th>الحساب من</th>");
-                html.AppendLine("<th>الحساب إلى</th>");
-                html.AppendLine("<th>التصنيف</th>");
-                html.AppendLine("<th>المبلغ</th>");
-                html.AppendLine("<th>الرصيد</th>");
-                html.AppendLine("</tr>");
-
-                // Data rows
-                foreach (var item in ReportData)
-                {
-                    var amountClass = item.Type == "إيراد" ? "income" : "expense";
-                    html.AppendLine("<tr>");
-                    html.AppendLine($"<td>{item.Date:dd/MM/yyyy}</td>");
-                    html.AppendLine($"<td style='text-align: right;'>{item.Description}</td>");
-                    html.AppendLine($"<td>{item.FromAccount}</td>");
-                    html.AppendLine($"<td>{item.ToAccount}</td>");
-                    html.AppendLine($"<td>{item.Category}</td>");
-                    html.AppendLine($"<td class='{amountClass}'>{item.Amount:N2} ج.م</td>");
-                    html.AppendLine($"<td style='font-weight: bold;'>{item.Balance:N2} ج.م</td>");
-                    html.AppendLine("</tr>");
-                }
-
-                html.AppendLine("</table>");
-
-                // Footer
-                html.AppendLine("<div style='text-align: center; margin-top: 30px; color: #666; font-size: 12px;'>");
-                html.AppendLine($"تم إنشاء التقرير بتاريخ: {DateTime.Now:dd/MM/yyyy HH:mm:ss}");
-                html.AppendLine("</div>");
-
-                html.AppendLine("</body>");
-                html.AppendLine("</html>");
-
                 var saveFileDialog = new Microsoft.Win32.SaveFileDialog
                 {
-                    Filter = "HTML files (*.html)|*.html|Excel files (*.xlsx)|*.xlsx",
-                    FileName = $"تقرير_{DateTime.Now:yyyyMMdd_HHmmss}.html"
+                    Filter = "Excel files (*.xlsx)|*.xlsx",
+                    FileName = $"تقرير_مخصص_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx"
                 };
+                if (saveFileDialog.ShowDialog() != true) return;
 
-                if (saveFileDialog.ShowDialog() == true)
+                using var workbook = new ClosedXML.Excel.XLWorkbook();
+                var sheet = workbook.Worksheets.Add("تقرير مخصص");
+                sheet.RightToLeft = true;
+
+                var reportTitle = $"تقرير مخصص - {(ReportTypeComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "تقرير عام"}";
+                sheet.Cell(1, 1).Value = reportTitle;
+                sheet.Cell(1, 1).Style.Font.Bold = true;
+                sheet.Cell(1, 1).Style.Font.FontSize = 14;
+                sheet.Cell(2, 1).Value = $"الفترة: {FromDateDatePicker.SelectedDate:dd/MM/yyyy} - {ToDateDatePicker.SelectedDate:dd/MM/yyyy}";
+                sheet.Cell(3, 1).Value = $"إجمالي الإيرادات: {TotalIncomeText.Text} | إجمالي المصروفات: {TotalExpenseText.Text} | صافي الحركة: {NetMovementText.Text} | عدد العمليات: {TransactionCountText.Text}";
+
+                var headers = new[] { "التاريخ", "الوصف", "من حساب", "إلى حساب", "النوع", "التصنيف", "المبلغ", "الرصيد التراكمي" };
+                const int headerRow = 5;
+                for (int i = 0; i < headers.Length; i++)
                 {
-                    var fileName = saveFileDialog.FileName;
-                    
-                    // Save as HTML (can be opened in Excel)
-                    System.IO.File.WriteAllText(fileName, html.ToString(), System.Text.Encoding.UTF8);
-                    
-                    // Also save as CSV for compatibility
-                    var csvFileName = fileName.Replace(".html", ".csv");
-                    var csv = new System.Text.StringBuilder();
-                    csv.AppendLine("التاريخ,الوصف,الحساب من,الحساب إلى,التصنيف,المبلغ,الرصيد,نوع الحركة");
-                    
-                    foreach (var item in ReportData)
-                    {
-                        csv.AppendLine($"{item.Date:yyyy-MM-dd},{item.Description},{item.FromAccount},{item.ToAccount},{item.Category},{item.Amount},{item.Balance},{item.Type}");
-                    }
-                    
-                    System.IO.File.WriteAllText(csvFileName, csv.ToString(), System.Text.Encoding.UTF8);
-                    
-                    MessageBox.Show($"تم تصدير التقرير بنجاح!\n\n" +
-                                 $"تم حفظ الملف كـ HTML (يمكن فتحه في Excel):\n{fileName}\n\n" +
-                                 $"تم حفظ نسخة CSV:\n{csvFileName}\n\n" +
-                                 "ملاحظة: ملف HTML يحافظ على التنسيق والألوان عند الفتح في Excel", 
-                                 "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                    var cell = sheet.Cell(headerRow, i + 1);
+                    cell.Value = headers[i];
+                    cell.Style.Font.Bold = true;
+                    cell.Style.Font.FontColor = ClosedXML.Excel.XLColor.White;
+                    cell.Style.Fill.BackgroundColor = ClosedXML.Excel.XLColor.FromHtml("#34495E");
+                    cell.Style.Alignment.Horizontal = ClosedXML.Excel.XLAlignmentHorizontalValues.Center;
                 }
+
+                int row = headerRow + 1;
+                foreach (var item in ReportData)
+                {
+                    sheet.Cell(row, 1).Value = item.Date;
+                    sheet.Cell(row, 1).Style.NumberFormat.Format = "dd/MM/yyyy";
+                    sheet.Cell(row, 2).Value = item.Description;
+                    sheet.Cell(row, 3).Value = item.FromAccount;
+                    sheet.Cell(row, 4).Value = item.ToAccount;
+                    sheet.Cell(row, 5).Value = item.Type;
+                    sheet.Cell(row, 6).Value = item.Category;
+                    sheet.Cell(row, 7).Value = item.Type == "مصروف" ? -item.Amount : item.Amount;
+                    sheet.Cell(row, 7).Style.NumberFormat.Format = "#,##0.00";
+                    sheet.Cell(row, 7).Style.Font.FontColor = item.Type == "إيراد"
+                        ? ClosedXML.Excel.XLColor.FromHtml("#27AE60")
+                        : item.Type == "مصروف"
+                            ? ClosedXML.Excel.XLColor.FromHtml("#E74C3C")
+                            : ClosedXML.Excel.XLColor.FromHtml("#2C3E50");
+                    sheet.Cell(row, 8).Value = item.Balance;
+                    sheet.Cell(row, 8).Style.NumberFormat.Format = "#,##0.00";
+                    sheet.Cell(row, 8).Style.Font.Bold = true;
+                    row++;
+                }
+
+                sheet.Columns().AdjustToContents();
+                workbook.SaveAs(saveFileDialog.FileName);
+                MessageBox.Show("تم تصدير التقرير بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {

@@ -17,6 +17,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         private readonly SiteProjectService _projectService;
         private List<SiteProject> _allProjects = new List<SiteProject>();
         private DispatcherTimer _dateTimeTimer;
+        private bool _filtersLoaded;
+        private bool _delayedOnly;
 
         public SiteManagementPage()
         {
@@ -55,12 +57,15 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 DelayedProjectsText.Text = stats["Delayed"].ToString();
                 CompletedProjectsText.Text = stats["Completed"].ToString();
 
-                // تحميل جميع المواقع
-                _allProjects = await _projectService.GetAllProjectsAsync();
-                ProjectsItemsControl.ItemsSource = _allProjects;
+                // تحميل الفلاتر مرة واحدة فقط حتى لا تُصفَّر اختيارات المستخدم عند كل تحديث
+                if (!_filtersLoaded)
+                {
+                    await LoadFiltersAsync();
+                    _filtersLoaded = true;
+                }
 
-                // تحميل الفلاتر
-                await LoadFiltersAsync();
+                // إعادة تطبيق الفلاتر الحالية (بحث/حالة/مؤرشفة) بدل عرض الكل
+                await ApplyFiltersAsync();
             }
             catch (Exception ex)
             {
@@ -119,6 +124,11 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             await ApplyFiltersAsync();
         }
 
+        private async void ShowArchivedCheckBox_Changed(object sender, RoutedEventArgs e)
+        {
+            await ApplyFiltersAsync();
+        }
+
         private async System.Threading.Tasks.Task ApplyFiltersAsync()
         {
             try
@@ -151,17 +161,34 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     filteredProjects = filteredProjects.Where(p => p.Status == status).ToList();
                 }
 
+                if (_delayedOnly)
+                {
+                    filteredProjects = filteredProjects
+                        .Where(p => p.PlannedEndDate.HasValue && p.Status != "مكتملة"
+                                    && DateTime.UtcNow > p.PlannedEndDate.Value)
+                        .ToList();
+                }
+
+                if (ShowArchivedCheckBox.IsChecked == true)
+                {
+                    // الخدمة تستبعد المؤرشفة دائمًا — تُجلب هنا مباشرة حتى يمكن فتحها وإلغاء أرشفتها
+                    var archived = await _context.SiteProjects
+                        .Include(p => p.Client)
+                        .Include(p => p.ProjectType)
+                        .Include(p => p.ResponsibleEngineer)
+                        .Where(p => p.IsArchived)
+                        .OrderByDescending(p => p.ArchivedAt)
+                        .ToListAsync();
+                    filteredProjects = filteredProjects.Concat(archived).ToList();
+                }
+
+                _allProjects = filteredProjects;
                 ProjectsItemsControl.ItemsSource = filteredProjects;
             }
             catch (Exception ex)
             {
                 MessageBox.Show($"خطأ في تطبيق الفلاتر: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
-        }
-
-        private void ViewModeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            // يمكن إضافة عرض الجدول لاحقاً
         }
 
         private async void SummaryCard_Click(object sender, MouseButtonEventArgs e)
@@ -173,19 +200,24 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 switch (filterType)
                 {
                     case "Total":
+                        _delayedOnly = false;
                         StatusFilterComboBox.SelectedIndex = 0;
                         break;
                     case "InProgress":
+                        _delayedOnly = false;
                         StatusFilterComboBox.SelectedIndex = 2; // قيد التنفيذ
                         break;
                     case "Stopped":
-                        StatusFilterComboBox.SelectedIndex = 4; // متوقفة
+                        _delayedOnly = false;
+                        StatusFilterComboBox.SelectedIndex = 3; // متوقفة
                         break;
                     case "Delayed":
-                        // يمكن إضافة فلتر خاص للتأخير
+                        _delayedOnly = true;
+                        StatusFilterComboBox.SelectedIndex = 0;
                         break;
                     case "Completed":
-                        StatusFilterComboBox.SelectedIndex = 5; // مكتملة
+                        _delayedOnly = false;
+                        StatusFilterComboBox.SelectedIndex = 4; // مكتملة
                         break;
                 }
 

@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using System.Windows;
@@ -147,10 +147,36 @@ namespace SimpleAccountingAppNew
 
         private string GenerateContractNumber()
         {
-            string year = DateTime.Now.Year.ToString();
-            int count = _context.ProfessionalSupervisionContracts.Count() + 1;
-            return $"SUP-{year}-{count:D3}";
+            // أعلى رقم تسلسلي موجود في نفس السنة + 1 — العدّ وحده يكرر الرقم بعد أي حذف
+            string prefix = $"SUP-{DateTime.Now.Year}-";
+            int max = 0;
+            foreach (var number in _context.ProfessionalSupervisionContracts
+                         .Where(c => c.ContractNumber.StartsWith(prefix))
+                         .Select(c => c.ContractNumber).ToList())
+            {
+                if (int.TryParse(number.Substring(prefix.Length), out int seq) && seq > max)
+                    max = seq;
+            }
+            return $"{prefix}{max + 1:D3}";
         }
+        /// <summary>تحويل مبلغ/نسبة مكتوبة بأي أرقام (عربية ٠١٢ أو إنجليزية) وفواصل آلاف إلى decimal بأمان.</summary>
+        private static bool TryParseAmount(string? text, out decimal value)
+        {
+            value = 0;
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            var normalized = new System.Text.StringBuilder();
+            foreach (char ch in text.Trim().TrimEnd('%', '\u066A'))
+            {
+                if (ch >= '\u0660' && ch <= '\u0669') normalized.Append((char)('0' + (ch - '\u0660')));
+                else if (ch == '\u066B') normalized.Append('.');
+                else if (ch == '\u066C' || ch == ',') { /* فاصل آلاف */ }
+                else normalized.Append(ch);
+            }
+            return decimal.TryParse(normalized.ToString(),
+                System.Globalization.NumberStyles.Number,
+                System.Globalization.CultureInfo.InvariantCulture, out value);
+        }
+
 
         private void LoadClientData_Click(object sender, RoutedEventArgs e)
         {
@@ -290,7 +316,7 @@ namespace SimpleAccountingAppNew
 
                 if (feesType == "مبلغ ثابت" || feesType == "خدمة")
                 {
-                    if (!decimal.TryParse(TotalFeesTextBox.Text, out var fixedFees) || fixedFees <= 0)
+                    if (!TryParseAmount(TotalFeesTextBox.Text, out var fixedFees) || fixedFees <= 0)
                     {
                         MessageBox.Show("الرجاء إدخال مبلغ الأتعاب الصحيح", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                         return;
@@ -300,9 +326,10 @@ namespace SimpleAccountingAppNew
                 }
                 else if (feesType == "نسبة مئوية")
                 {
-                    if (!decimal.TryParse(FeesPercentageTextBox.Text, out feesPercentage) || feesPercentage <= 0)
+                    if (!TryParseAmount(FeesPercentageTextBox.Text, out feesPercentage) || feesPercentage <= 0 || feesPercentage > 100)
                     {
-                        MessageBox.Show("الرجاء إدخال نسبة الأتعاب الصحيحة", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                        MessageBox.Show("نسبة الأتعاب يجب أن تكون أكبر من صفر ولا تتجاوز 100%.\nمثال: اكتب 5 لنسبة خمسة بالمائة.",
+                            "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                         return;
                     }
 
@@ -318,10 +345,30 @@ namespace SimpleAccountingAppNew
                     return;
                 }
 
+                string contractNumber = ContractNumberTextBox.Text.Trim();
+                bool duplicateNumber = _context.ProfessionalSupervisionContracts.Any(c =>
+                    c.ContractNumber == contractNumber &&
+                    (_editingContract == null || c.ID != _editingContract.ID));
+                if (duplicateNumber)
+                {
+                    MessageBox.Show($"رقم العقد {contractNumber} مستخدم في عقد آخر. اختر رقمًا مختلفًا.",
+                        "رقم مكرر", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+
+                if (ContractEndDateDatePicker.SelectedDate.HasValue &&
+                    ContractDatePicker.SelectedDate.HasValue &&
+                    ContractEndDateDatePicker.SelectedDate.Value.Date < ContractDatePicker.SelectedDate.Value.Date)
+                {
+                    MessageBox.Show("تاريخ انتهاء العقد قبل تاريخ العقد — راجع التواريخ.",
+                        "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+
                 // Create contract
                 var contract = new ProfessionalSupervisionContract
                 {
-                    ContractNumber = ContractNumberTextBox.Text,
+                    ContractNumber = contractNumber,
                     ContractDate = ContractDatePicker.SelectedDate ?? DateTime.Today,
                     ClientId = (int)ClientComboBox.SelectedValue,
                     OfficeName = OfficeNameTextBox.Text,
@@ -378,6 +425,9 @@ namespace SimpleAccountingAppNew
                 {
                     contract.ID = _editingContract.ID;
                     contract.CreatedAt = _editingContract.CreatedAt;
+                    // حقول غير موجودة في الشاشة — لا نمسحها عند التعديل
+                    contract.OfficeTaxNumber = _editingContract.OfficeTaxNumber;
+                    contract.OfficeLicenseNumber = _editingContract.OfficeLicenseNumber;
                     contract.UpdatedAt = DateTime.Now;
                     _context.Entry(_editingContract).CurrentValues.SetValues(contract);
                 }
@@ -392,9 +442,13 @@ namespace SimpleAccountingAppNew
                     await feeService.RecordTermsIfChangedAsync(savedContract, App.CurrentUsername,
                         _editingContract == null ? "إنشاء العقد" : "تعديل شروط العقد — يسري من اليوم");
                 }
-                catch
+                catch (Exception termsEx)
                 {
-                    // فشل توثيق الشروط لا يُسقط حفظ العقد نفسه
+                    // فشل توثيق الشروط لا يُسقط حفظ العقد نفسه — لكن نُعلم المستخدم
+                    MessageBox.Show(
+                        $"حُفظ العقد، لكن تعذّر توثيق شروط الأتعاب في السجل: {termsEx.Message}\n" +
+                        "افتح العقد واحفظه مرة أخرى لتوثيق الشروط.",
+                        "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
 
                 MessageBox.Show("تم حفظ العقد بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);

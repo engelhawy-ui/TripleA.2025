@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -262,10 +262,8 @@ namespace SimpleAccountingAppNew.Views
 
                 UpdateStatus("جاري استعادة النسخة الاحتياطية...", true);
 
-                string backupPath = System.IO.Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                    "AccountingAppBackups",
-                    selectedBackup);
+                // نفس مجلد القائمة (GetBackupFiles) — كان المسار مختلفاً فتفشل الاستعادة من القائمة دائماً
+                string backupPath = System.IO.Path.Combine(_backupService.GetBackupPath(), selectedBackup);
 
                 bool success = await _backupService.RestoreBackupAsync(backupPath);
 
@@ -510,7 +508,7 @@ namespace SimpleAccountingAppNew.Views
                         break;
                     case "OneDrive":
                         // Similar implementation for OneDrive
-                        MessageBox.Show("إعداد OneDrive سيكون متاحراً قريباً", "معلومات", 
+                        MessageBox.Show("إعداد OneDrive سيكون متاحاً قريباً", "معلومات", 
                             MessageBoxButton.OK, MessageBoxImage.Information);
                         return;
                     case "مجلد محلي":
@@ -579,10 +577,7 @@ namespace SimpleAccountingAppNew.Views
         {
             try
             {
-                string filePath = System.IO.Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), 
-                    "AccountingAppBackups", 
-                    fileName);
+                string filePath = System.IO.Path.Combine(_backupService.GetBackupPath(), fileName);
                 
                 if (System.IO.File.Exists(filePath))
                 {
@@ -893,7 +888,7 @@ namespace SimpleAccountingAppNew.Views
                     var filesToDelete = backupFiles.Skip(10).ToList();
                     foreach (var file in filesToDelete)
                     {
-                        var filePath = Path.Combine(_selectedBackupPath, file);
+                        var filePath = Path.Combine(_backupService.GetBackupPath(), file);
                         if (File.Exists(filePath))
                         {
                             File.Delete(filePath);

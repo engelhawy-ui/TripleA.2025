@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
@@ -29,7 +29,8 @@ namespace SimpleAccountingAppNew
         public DateTime ToDate
         {
             get => _toDate;
-            set { _toDate = value; OnPropertyChanged(); }
+            // نهاية اليوم حتى لا تُستبعد معاملات اليوم الحالي المسجلة بوقت
+            set { _toDate = value.Date.AddDays(1).AddTicks(-1); OnPropertyChanged(); }
         }
 
         public ObservableCollection<AlertData> Alerts { get; set; } = new ObservableCollection<AlertData>();
@@ -143,9 +144,9 @@ namespace SimpleAccountingAppNew
                 var expenseChange = previousExpense > 0 ? ((totalExpense - previousExpense) / previousExpense) * 100 : 0;
                 var profitChange = previousProfit > 0 ? ((netProfit - previousProfit) / previousProfit) * 100 : 0;
 
-                IncomeChangeText.Text = $"{incomeChange:+0.0}%";
-                ExpenseChangeText.Text = $"{expenseChange:+0.0}%";
-                ProfitChangeText.Text = $"{profitChange:+0.0}%";
+                IncomeChangeText.Text = $"{incomeChange:+0.0;-0.0;0.0}%";
+                ExpenseChangeText.Text = $"{expenseChange:+0.0;-0.0;0.0}%";
+                ProfitChangeText.Text = $"{profitChange:+0.0;-0.0;0.0}%";
 
                 // Color coding based on change
                 IncomeChangeText.Foreground = incomeChange >= 0 ? 
@@ -302,7 +303,7 @@ namespace SimpleAccountingAppNew
                     .Select(t => new
                     {
                         Date = t.Date,
-                        Type = t.Type.ToString(),
+                        Type = GetTransactionTypeName(t.Type),
                         Amount = t.Amount,
                         Description = t.Item ?? t.Notes ?? "بدون وصف"
                     })
@@ -346,15 +347,10 @@ namespace SimpleAccountingAppNew
                     }
                 }
 
-                // Check for low treasury balance - calculate from TreasuryTransactions
-                var allTreasuryTransactions = _context.TreasuryTransactions.ToList();
-                var cashBalance = allTreasuryTransactions.Where(t => t.ToAccount == "كاش").Sum(t => t.Amount) -
-                                  allTreasuryTransactions.Where(t => t.FromAccount == "كاش").Sum(t => t.Amount);
-                var bankBalance = allTreasuryTransactions.Where(t => t.ToAccount == "حساب بنكي").Sum(t => t.Amount) -
-                                  allTreasuryTransactions.Where(t => t.FromAccount == "حساب بنكي").Sum(t => t.Amount);
-                var walletBalance = allTreasuryTransactions.Where(t => t.ToAccount == "محفظة").Sum(t => t.Amount) -
-                                   allTreasuryTransactions.Where(t => t.FromAccount == "محفظة").Sum(t => t.Amount);
-                var treasuryBalance = cashBalance + bankBalance + walletBalance;
+                // Check for low treasury balance — official definition
+                // (كاش+بنك+محفظة+عهد) من TreasuryBalanceService
+                var treasuryBalance = TreasuryBalanceService.GetOfficialBalance(
+                    _context.TreasuryTransactions.ToList());
                 if (treasuryBalance < 0)
                 {
                     Alerts.Add(new AlertData
@@ -386,6 +382,20 @@ namespace SimpleAccountingAppNew
                 System.Diagnostics.Debug.WriteLine($"Error in LoadAlerts: {ex.Message}");
             }
         }
+
+        private static string GetTransactionTypeName(TransactionType type) => type switch
+        {
+            TransactionType.Income => "وارد",
+            TransactionType.Expense => "مصروف",
+            TransactionType.CostOfPurchase => "تكلفة مشتريات",
+            TransactionType.CustomerPayment => "دفعة عميل",
+            TransactionType.PaySupplier => "دفع مورد",
+            TransactionType.OfficeExpense => "مصروف مكتب",
+            TransactionType.Deposit => "إيداع",
+            TransactionType.Withdrawal => "سحب",
+            TransactionType.PettyCash => "عهدة",
+            _ => "أخرى"
+        };
 
         private void RefreshButton_Click(object sender, RoutedEventArgs e)
         {

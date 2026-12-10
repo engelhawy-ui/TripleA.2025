@@ -58,7 +58,8 @@ namespace SimpleAccountingAppNew
 
         private void ExcelButton_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button clickedButton || clickedButton.Tag is not string excelFilePathSettingName) return;
+            // sender قد يكون الزر أو عنصر القائمة السياقية (MenuItem) — كلاهما يحمل Tag
+            if (sender is not FrameworkElement clickedButton || clickedButton.Tag is not string excelFilePathSettingName) return;
 
             string? filePath = GetExcelFilePathFromSettings(excelFilePathSettingName);
 
@@ -127,7 +128,8 @@ namespace SimpleAccountingAppNew
 
         private void WordButton_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button clickedButton || clickedButton.Tag is not string wordFilePathSettingName) return;
+            // sender قد يكون الزر أو عنصر القائمة السياقية (MenuItem) — كلاهما يحمل Tag
+            if (sender is not FrameworkElement clickedButton || clickedButton.Tag is not string wordFilePathSettingName) return;
 
             string? filePath = GetWordFilePathFromSettings(wordFilePathSettingName);
 
@@ -182,7 +184,8 @@ namespace SimpleAccountingAppNew
 
         private void WordButton_PrintDirect(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button clickedButton || clickedButton.Tag is not string wordFilePathSettingName) return;
+            // sender قد يكون الزر أو عنصر القائمة السياقية (MenuItem) — كلاهما يحمل Tag
+            if (sender is not FrameworkElement clickedButton || clickedButton.Tag is not string wordFilePathSettingName) return;
 
             string? filePath = GetWordFilePathFromSettings(wordFilePathSettingName);
 
@@ -921,26 +924,24 @@ namespace SimpleAccountingAppNew
                 Excel.Application excelApp = new Excel.Application();
                 Excel.Workbook workbook = excelApp.Workbooks.Open(tempFilePath);
                 
-                // إظهار نافذة إعدادات الطباعة
-                excelApp.Dialogs[Excel.XlBuiltInDialog.xlDialogPrint].Show();
-                
-                // طباعة بعدد النسخ المحدد
-                for (int i = 1; i < copies; i++)
+                // إظهار نافذة إعدادات الطباعة — إلغاؤها يعني عدم طباعة أي نسخة إضافية
+                bool dialogResult = (bool)excelApp.Dialogs[Excel.XlBuiltInDialog.xlDialogPrint].Show();
+
+                if (dialogResult)
                 {
-                    workbook.PrintOut();
+                    // الحوار نفسه يطبع النسخة الأولى؛ نطبع الباقي
+                    for (int i = 1; i < copies; i++)
+                    {
+                        workbook.PrintOut();
+                    }
+                    MessageBox.Show($"تم إرسال {copies} نسخة/نسخ للطباعة بنجاح.", "طباعة", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
-                
+
                 // إغلاق Excel دون حفظ التغييرات
                 workbook.Close(false);
                 excelApp.Quit();
-                
-                // تنظيف COM objects
                 System.Runtime.InteropServices.Marshal.ReleaseComObject(workbook);
                 System.Runtime.InteropServices.Marshal.ReleaseComObject(excelApp);
-                workbook = null;
-                excelApp = null;
-
-                MessageBox.Show($"تم إرسال {copies} نسخة/نسخ للطباعة بنجاح.", "طباعة", MessageBoxButton.OK, MessageBoxImage.Information);
 
                 // حذف الملف المؤقت بعد الطباعة
                 try

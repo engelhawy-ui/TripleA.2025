@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using System.Windows;
 using Microsoft.EntityFrameworkCore;
@@ -59,6 +59,17 @@ namespace SimpleAccountingAppNew.Views.Workflow
                     return;
                 }
 
+                decimal? fee = null;
+                if (!string.IsNullOrWhiteSpace(FeeTextBox.Text))
+                {
+                    if (!decimal.TryParse(FeeTextBox.Text.Trim(), out var parsedFee) || parsedFee < 0)
+                    {
+                        MessageBox.Show("الرسوم يجب أن تكون رقمًا صحيحًا غير سالب، أو اتركها فارغة.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                    fee = parsedFee;
+                }
+
                 var selectedType = MovementTypeComboBox.SelectedItem as string;
                 var authorityName = AuthorityTextBox.Text.Trim();
 
@@ -72,10 +83,10 @@ namespace SimpleAccountingAppNew.Views.Workflow
                     MovementType = selectedType ?? "",
                     OccurredAt = DateTime.UtcNow,
                     RecordedAt = DateTime.UtcNow,
-                    ReferenceNumber = ReferenceNumberTextBox.Text.Trim(),
-                    ResponsiblePerson = ResponsiblePersonTextBox.Text.Trim(),
-                    Fee = decimal.TryParse(FeeTextBox.Text.Trim(), out var fee) ? fee : null,
-                    Notes = NotesTextBox.Text.Trim()
+                    ReferenceNumber = NullIfEmpty(ReferenceNumberTextBox.Text),
+                    ResponsiblePerson = NullIfEmpty(ResponsiblePersonTextBox.Text),
+                    Fee = fee,
+                    Notes = NullIfEmpty(NotesTextBox.Text)
                 };
 
                 // حفظ الحركة
@@ -90,6 +101,9 @@ namespace SimpleAccountingAppNew.Views.Workflow
                 MessageBox.Show($"خطأ في حفظ الحركة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
+
+        private static string? NullIfEmpty(string text)
+            => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
         private void CancelButton_Click(object sender, RoutedEventArgs e)
         {

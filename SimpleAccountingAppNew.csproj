@@ -10,7 +10,7 @@
     <ApplicationIcon>RIPLE A.ico</ApplicationIcon>
     <AssemblyName>TRIPLE.A</AssemblyName>
     <ProductName>TRIPLE.A</ProductName>
-    <Version>1.3.01</Version>
+    <Version>1.3.02</Version>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
   </PropertyGroup>
@@ -80,7 +80,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Reference Include="System.Windows.Forms" />
   </ItemGroup>
 
   <ItemGroup>

@@ -146,7 +146,7 @@
                                 <TextBox x:Name="PhoneNumberTextBox" Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="3" Height="32" Margin="0,4,0,4" Text="{Binding SelectedEngineer.PhoneNumber, Mode=TwoWay}" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
 
                                 <TextBlock Grid.Row="7" Grid.Column="0" Text="البريد الإلكتروني:" Margin="0,6,10,6" VerticalAlignment="Center"/>
-                                <TextBox x:Name="EmailTextBox" Grid.Row="7" Grid.Column="1" Grid.ColumnSpan="3" Height="32" Margin="0,4,0,4" Text="{Binding SelectedEngineer.Email, Mode=TwoWay}" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
+                                <TextBox x:Name="EmailTextBox" Grid.Row="7" Grid.Column="1" Grid.ColumnSpan="3" Height="32" Margin="0,4,0,4" Text="{Binding SelectedEngineer.Email, Mode=TwoWay}" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center" FlowDirection="LeftToRight"/>
 
                                 <TextBlock Grid.Row="8" Grid.Column="0" Text="الرقم الضريبي:" Margin="0,6,10,6" VerticalAlignment="Center"/>
                                 <TextBox x:Name="TaxCardNumberTextBox" Grid.Row="8" Grid.Column="1" Grid.ColumnSpan="3" Height="32" Margin="0,4,0,4" Text="{Binding SelectedEngineer.TaxCardNumber, Mode=TwoWay}" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>

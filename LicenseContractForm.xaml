@@ -1,4 +1,4 @@
-<Window x:Class="SimpleAccountingAppNew.LicenseContractForm"
+﻿<Window x:Class="SimpleAccountingAppNew.LicenseContractForm"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -390,6 +390,32 @@
                                      Style="{StaticResource TextBoxStyle}"/>
                         </StackPanel>
                     </Grid>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0">
+                            <Label Content="طريقة استلام الدفعة الأولى (للخزينة):" Margin="0,5"/>
+                            <ComboBox x:Name="DownPaymentMethodComboBox" Height="32" Margin="0,0,0,10"
+                                      Style="{StaticResource ComboBoxStyle}">
+                                <ComboBoxItem Content="كاش"/>
+                                <ComboBoxItem Content="محفظة"/>
+                                <ComboBoxItem Content="بنك"/>
+                            </ComboBox>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" Grid.ColumnSpan="2" Margin="10,0,0,0" VerticalAlignment="Bottom">
+                            <TextBlock x:Name="DownPaymentTreasuryStatusText" Margin="0,0,0,6"
+                                       Foreground="#B45309" TextWrapping="Wrap" Visibility="Collapsed"/>
+                            <Button x:Name="RegisterDownPaymentButton" Content="تسجيل الدفعة الأولى في الخزينة"
+                                    Height="32" Margin="0,0,0,10" Visibility="Collapsed"
+                                    Click="RegisterDownPaymentButton_Click"/>
+                        </StackPanel>
+                    </Grid>
                 </StackPanel>
             </Border>
 
@@ -419,7 +445,7 @@
                 <Button Grid.Column="0" Content="الرئيسية"
                         Style="{StaticResource UnifiedHomeButtonStyle}"
                         Click="HomeButton_Click"/>
-                <Button Grid.Column="0" Content="الخروج من البرنامج"
+                <Button Grid.Column="1" Content="الخروج من البرنامج" HorizontalAlignment="Left"
                         Style="{StaticResource UnifiedExitButtonStyle}"
                         Click="ExitButton_Click"/>
 

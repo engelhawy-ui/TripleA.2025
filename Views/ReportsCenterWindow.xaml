@@ -60,7 +60,7 @@
                 <TextBlock Text="📊" FontSize="24" VerticalAlignment="Center" Margin="0,0,15,0"/>
                 <StackPanel>
                     <TextBlock Text="مركز التقارير" FontSize="22" FontWeight="Bold" Foreground="White"/>
-                    <TextBlock Text="كل تقارير البرنامج من مكان واحد — كل قسم يحتفظ بحساباته وتعريفاته كما هي دون أي تغيير في الأرقام"
+                    <TextBlock Text="كل تقارير البرنامج من مكان واحد"
                                FontSize="12" Foreground="#BDC3C7" Margin="0,4,0,0"/>
                 </StackPanel>
             </StackPanel>
@@ -81,7 +81,7 @@
                         <StackPanel Grid.Column="0">
                             <TextBlock Text="التقارير المتقدمة" Style="{StaticResource CardTitleStyle}"/>
                             <TextBlock Style="{StaticResource CardDescStyle}"
-                                       Text="نظرة عامة وتحليل مالي شهري ورسوم بيانية وأهم العملاء والموردين. تعريف الملخص: حركات الخزينة (TreasuryTransactions) في الفترة + إجمالي فواتير المشتريات ضمن المصروفات؛ والتحليل الشهري مبني على جدول المعاملات (Transactions) + فواتير المشتريات."/>
+                                       Text="نظرة عامة وتحليل مالي شهري ورسوم بيانية وأهم العملاء والموردين. تعريف الملخص: حركات الخزينة (TreasuryTransactions) في الفترة؛ والتحليل الشهري مبني على جدول المعاملات (Transactions). فواتير المشتريات لا تُضاف فوق مدفوعاتها حتى لا تُحسب مرتين."/>
                         </StackPanel>
                         <Button Grid.Column="1" Content="فتح" Style="{StaticResource ReportOpenButtonStyle}"
                                 VerticalAlignment="Center" Click="AdvancedReports_Click"/>
@@ -192,9 +192,6 @@
 
         <!-- Footer -->
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,15,0,0">
-            <Button Content="إغلاق" Width="150" Height="42"
-                    Background="#E74C3C" Foreground="White" BorderThickness="0"
-                    FontSize="14" FontWeight="SemiBold" Cursor="Hand" Click="CloseButton_Click"/>
         </StackPanel>
     </Grid>
 </Window>

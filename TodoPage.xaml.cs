@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Threading.Tasks;
@@ -18,6 +18,7 @@ namespace SimpleAccountingAppNew
         private ObservableCollection<TodoItem> _tasks;
         private DateTime _lastRolloverCheck;
         private DispatcherTimer? _rolloverTimer;
+        private bool _isLoadingTasks;
 
         public TodoPage()
         {
@@ -118,7 +119,9 @@ namespace SimpleAccountingAppNew
         {
             var service = GetTodoService();
             var tasks = await service.GetTasksForDateAsync(SelectedDate);
-            Tasks = new ObservableCollection<TodoItem>(tasks);
+            _isLoadingTasks = true;
+            try { Tasks = new ObservableCollection<TodoItem>(tasks); }
+            finally { _isLoadingTasks = false; }
             OnPropertyChanged(nameof(TotalCount));
             OnPropertyChanged(nameof(CompletedCount));
             OnPropertyChanged(nameof(RemainingCount));
@@ -326,13 +329,8 @@ namespace SimpleAccountingAppNew
                 // Mark days with tasks in the calendar
                 if (TaskCalendar != null)
                 {
-                    foreach (var day in TaskCalendar.BlackoutDates)
-                    {
-                        TaskCalendar.BlackoutDates.Remove(day);
-                    }
-
-                    // Note: Calendar doesn't have built-in way to mark specific days
-                    // We'll need to use a different approach or just use the calendar for navigation
+                    // ملحوظة: تقويم WPF لا يدعم تمييز أيام بعينها افتراضياً —
+                    // يُستخدم هنا للتنقل بين الأيام فقط
                 }
             }
             catch (Exception ex)
@@ -408,7 +406,31 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private void DeleteTask_Click(object sender, RoutedEventArgs e)
+        private async void TaskCompleted_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_isLoadingTasks) return; // أحداث التحميل الأولي ليست تعديلاً من المستخدم
+            if (sender is CheckBox checkBox && checkBox.Tag is TodoItem task)
+            {
+                try
+                {
+                    var service = GetTodoService();
+                    if (checkBox.IsChecked == true)
+                        await service.CompleteTaskAsync(task.Id);
+                    else
+                        await service.UncompleteTaskAsync(task.Id);
+                    OnPropertyChanged(nameof(CompletedCount));
+                    OnPropertyChanged(nameof(RemainingCount));
+                    OnPropertyChanged(nameof(CompletionPercentage));
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"خطأ في حفظ حالة المهمة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    await LoadTasksAsync();
+                }
+            }
+        }
+
+        private async void DeleteTask_Click(object sender, RoutedEventArgs e)
         {
             if (sender is Button button && button.Tag is TodoItem task)
             {
@@ -423,8 +445,8 @@ namespace SimpleAccountingAppNew
                     try
                     {
                         var service = GetTodoService();
-                        service.DeleteTaskAsync(task.Id).Wait();
-                        LoadTasksAsync().Wait();
+                        await service.DeleteTaskAsync(task.Id);
+                        await LoadTasksAsync();
                     }
                     catch (Exception ex)
                     {

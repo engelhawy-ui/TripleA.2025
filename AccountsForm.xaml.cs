@@ -79,7 +79,7 @@ namespace SimpleAccountingAppNew
                     ClientComboBox.ItemsSource = _allClients;
                     ClientComboBox.SelectedIndex = 0;
                 }
-                var employees = _context.Employees.OrderBy(e => e.Name).ToList();
+                var employees = _context.Employees.Where(e => e.Status == EmployeeStatus.Active || e.Status == EmployeeStatus.OnLeave).OrderBy(e => e.Name).ToList(); // النشطون فقط لعهدة جديدة
                 if (employees.Any())
                 {
                     EmployeePettyCashComboBox.ItemsSource = employees;
@@ -246,9 +246,9 @@ namespace SimpleAccountingAppNew
                     MessageBox.Show("نوع المعاملة غير صالح.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Error);
                     return;
             }
-            if (string.IsNullOrEmpty(paymentMethod) && typeEnum == TransactionType.Income)
+            if (string.IsNullOrEmpty(paymentMethod) && typeEnum != TransactionType.CostOfPurchase)
             {
-                MessageBox.Show("يرجى اختيار طريقة دفع صالحة للواردات.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show("يرجى اختيار طريقة الدفع.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
             var newTransaction = new Transaction
@@ -276,7 +276,9 @@ namespace SimpleAccountingAppNew
                     // الرصيد يُحسب تلقائياً من المعاملات، لا داعي لتعيينه يدوياً
                     _context.Clients.Update(client);
                 }
-                if (!string.IsNullOrEmpty(paymentMethod))
+                // تكلفة المشتريات لا تُنشئ مرآة خزينة هنا: الصرف الفعلي يتم عند
+                // دفع المورد، ومرآة باسم «فاتورة مشتريات» تشوّه أرصدة الحسابات.
+                if (!string.IsNullOrEmpty(paymentMethod) && typeEnum != TransactionType.CostOfPurchase)
                 {
                     string treasuryAccountName = paymentMethod;
                     if (paymentMethod == "عهدة" && employee != null)
@@ -334,6 +336,8 @@ namespace SimpleAccountingAppNew
             try
             {
                 var transaction = (Transaction)((Button)sender).DataContext;
+                // نافذة التعديل تعدّل الكائن نفسه؛ نحفظ نسخة للاسترجاع عند فشل الحفظ
+                var snapshot = (transaction.Item, transaction.Amount, transaction.Date, transaction.Notes, transaction.Type);
                 var editWindow = new EditTransactionWindow(transaction);
                 if (editWindow.ShowDialog() == true)
                 {
@@ -341,8 +345,6 @@ namespace SimpleAccountingAppNew
                     try
                     {
                         transactionScope = await _context.Database.BeginTransactionAsync();
-                        decimal oldAmount = transaction.Amount;
-                        TransactionType oldType = transaction.Type;
                         decimal newAmount = editWindow.EditedTransaction.Amount;
                         TransactionType newType = editWindow.EditedTransaction.Type;
                         transaction.Item = editWindow.EditedTransaction.Item;
@@ -383,8 +385,11 @@ namespace SimpleAccountingAppNew
                                 _context.TreasuryAccounts.Add(treasuryAccount);
                                 Console.WriteLine($"Created new TreasuryAccount: {treasuryAccountName}");
                             }
+                            // RelatedAccountId مشترك بين مرايا العملاء والموردين ومصروفات
+                            // المكتب؛ بدون فلترة النوع قد نعدّل مرآة مورد/مكتب بالخطأ.
                             var treasuryTransaction = await _context.TreasuryTransactions
-                                .FirstOrDefaultAsync(t => t.RelatedAccountId == transaction.ID);
+                                .FirstOrDefaultAsync(t => t.RelatedAccountId == transaction.ID &&
+                                    (t.Type == TransactionType.Income || t.Type == TransactionType.Expense));
                             if (treasuryTransaction != null)
                             {
                                 treasuryTransaction.Type = newType == TransactionType.Income ? TransactionType.Income : TransactionType.Expense;
@@ -425,6 +430,10 @@ namespace SimpleAccountingAppNew
                     catch (Exception ex)
                     {
                         transactionScope?.Rollback();
+                        // استرجاع القيم الأصلية حتى لا يبقى الكائن معدّلًا في الذاكرة
+                        // ويُحفظ لاحقًا مع أي عملية حفظ أخرى
+                        (transaction.Item, transaction.Amount, transaction.Date, transaction.Notes, transaction.Type) = snapshot;
+                        _context.Entry(transaction).State = EntityState.Unchanged;
                         MessageBox.Show($"خطأ أثناء حفظ التعديلات: {ex.Message}", "خطأ في قاعدة البيانات", MessageBoxButton.OK, MessageBoxImage.Error);
                         Console.WriteLine($"Exception: {ex.Message}");
                     }
@@ -436,10 +445,56 @@ namespace SimpleAccountingAppNew
             }
         }
 
+        private async void DeleteTransaction_Click(object sender, RoutedEventArgs e)
+        {
+            if (((Button)sender).DataContext is not Transaction transaction) return;
+
+            if (transaction.PurchaseInvoiceId.HasValue)
+            {
+                MessageBox.Show("هذه المعاملة مرتبطة بفاتورة مشتريات ولا يمكن حذفها من هنا حتى لا تنفصل الفاتورة عن حساب العميل. احذف الفاتورة نفسها من صفحة المشتريات.",
+                    "معاملة مرتبطة بفاتورة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var confirm = MessageBox.Show(
+                $"هل أنت متأكد من حذف المعاملة «{transaction.Item}» بمبلغ {transaction.Amount:N2} ج.م بتاريخ {transaction.Date:dd/MM/yyyy}؟\nسيتم حذف حركة الخزينة المرتبطة بها أيضًا.",
+                "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (confirm != MessageBoxResult.Yes) return;
+
+            IDbContextTransaction? transactionScope = null;
+            try
+            {
+                transactionScope = await _context.Database.BeginTransactionAsync();
+                // مرايا العميل فقط (وارد/مصروف) — RelatedAccountId مشترك مع مرايا أخرى
+                var mirrors = await _context.TreasuryTransactions
+                    .Where(t => t.RelatedAccountId == transaction.ID &&
+                        (t.Type == TransactionType.Income || t.Type == TransactionType.Expense))
+                    .ToListAsync();
+                _context.TreasuryTransactions.RemoveRange(mirrors);
+                _context.Transactions.Remove(transaction);
+                await _context.SaveChangesAsync();
+                await transactionScope.CommitAsync();
+
+                if (ClientComboBox.SelectedItem is Client selectedClient)
+                {
+                    UpdateTransactionsDataGrid(selectedClient.ID);
+                    CalculateBalances();
+                }
+                SharedServices.TreasuryEvents.RaiseTransactionUpdated();
+                MessageBox.Show("تم حذف المعاملة بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                transactionScope?.Rollback();
+                MessageBox.Show($"خطأ أثناء حذف المعاملة: {ex.Message}", "خطأ في قاعدة البيانات", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
         private void AmountTextBox_PreviewTextInput(object sender, TextCompositionEventArgs e)
         {
-            Regex regex = new Regex("[^0-9]+");
-            e.Handled = regex.IsMatch(e.Text);
+            // السماح بالأرقام ونقطة عشرية واحدة (المبالغ بالقرش موجودة فعليًا)
+            e.Handled = !e.Text.All(c => char.IsDigit(c) ||
+                (c == '.' && !((TextBox)sender).Text.Contains('.', StringComparison.Ordinal)));
         }
 
         private void UpdateClientDetails(Client client)
@@ -449,8 +504,8 @@ namespace SimpleAccountingAppNew
             AdjacentTextBlock.Text = client.DistrictNumber ?? string.Empty;
             CityTextBlock.Text = client.CityAndGovernorate ?? string.Empty;
             PlotNumberLabel.Text = $"رقم القطعة: {client.PieceNumber ?? string.Empty}";
-            NeighborhoodLabel.Text = $"الحي: {client.NeighborhoodNumber ?? string.Empty}";
-            AdjacentLabel.Text = $"المجاورة: {client.DistrictNumber ?? string.Empty}";
+            NeighborhoodLabel.Text = $"المجاورة: {client.NeighborhoodNumber ?? string.Empty}";
+            AdjacentLabel.Text = $"الحي: {client.DistrictNumber ?? string.Empty}";
             CityLabel.Text = $"المدينة: {client.CityAndGovernorate ?? string.Empty}";
         }
 
@@ -460,6 +515,7 @@ namespace SimpleAccountingAppNew
             var clientTransactions = _context.Transactions
                                              .Where(t => t.ClientId == clientId)
                                              .Include(t => t.Client)
+                                             .OrderBy(t => t.Date).ThenBy(t => t.ID)
                                              .ToList();
             foreach (var transaction in clientTransactions)
             {
@@ -469,8 +525,7 @@ namespace SimpleAccountingAppNew
 
         private void CalculateBalances()
         {
-            var selectedClient = (Client)ClientComboBox.SelectedItem;
-            if (selectedClient != null)
+            if (ClientComboBox.SelectedItem is Client selectedClient)
             {
                 decimal totalIncome = _context.Transactions
                                                 .Where(t => t.ClientId == selectedClient.ID && t.Type == TransactionType.Income)
@@ -531,7 +586,7 @@ namespace SimpleAccountingAppNew
                     HorizontalAlignment = HorizontalAlignment.Left
                 };
                 printDataGrid.Columns.Add(new DataGridTextColumn { Header = "التاريخ", Binding = new System.Windows.Data.Binding("Date") { StringFormat = "yyyy-MM-dd" } });
-                printDataGrid.Columns.Add(new DataGridTextColumn { Header = "نوع المعاملة", Binding = new System.Windows.Data.Binding("Type") });
+                printDataGrid.Columns.Add(new DataGridTextColumn { Header = "نوع المعاملة", Binding = new System.Windows.Data.Binding("Type") { Converter = new TransactionTypeArabicConverter() } });
                 printDataGrid.Columns.Add(new DataGridTextColumn { Header = "البند", Binding = new System.Windows.Data.Binding("Item") });
                 printDataGrid.Columns.Add(new DataGridTextColumn { Header = "المبلغ", Binding = new System.Windows.Data.Binding("Amount") { StringFormat = "N2" } });
                 printDataGrid.Columns.Add(new DataGridTextColumn { Header = "ملاحظات", Binding = new System.Windows.Data.Binding("Notes") });
@@ -585,7 +640,7 @@ namespace SimpleAccountingAppNew
                     _ => transaction.Type.ToString()
                 };
                 string sign = transaction.Type == TransactionType.Income ? "+" : "-";
-                sb.AppendLine($"• {transaction.Date:dd/MM/yyyy} | {typeLabel} | {transaction.Item} | {sign}{transaction.Amount:N0} ج.م");
+                sb.AppendLine($"• {transaction.Date:dd/MM/yyyy} | {typeLabel} | {transaction.Item} | {sign}{transaction.Amount:#,##0.##} ج.م");
             }
             sb.AppendLine("———————————");
             sb.AppendLine("مكتب تريبل إيه للاستشارات الهندسية");
@@ -622,7 +677,14 @@ namespace SimpleAccountingAppNew
                 .AsNoTracking()
                 .ToList();
 
-            ExcelExporter.ExportClientToExcel(selectedClient, allTransactions);
+            try
+            {
+                ExcelExporter.ExportClientToExcel(selectedClient, allTransactions);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"حدث خطأ أثناء تصدير Excel: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
         private void ExportPdf_Click(object sender, RoutedEventArgs e)
@@ -688,17 +750,19 @@ namespace SimpleAccountingAppNew
                     });
                     doc.Add(clientInfoTable);
                     doc.Add(new Paragraph(" ", arabicFont));
-                    PdfPTable incomeTable = new PdfPTable(4);
+                    PdfPTable incomeTable = new PdfPTable(5);
                     incomeTable.RunDirection = PdfWriter.RUN_DIRECTION_RTL;
                     incomeTable.WidthPercentage = 100;
-                    incomeTable.SetWidths(new float[] { 2, 2, 2, 4 });
+                    incomeTable.SetWidths(new float[] { 2, 3, 2, 2, 3 });
                     incomeTable.AddCell(new PdfPCell(new Phrase("التاريخ", arabicFontBold)) { HorizontalAlignment = Element.ALIGN_CENTER });
+                    incomeTable.AddCell(new PdfPCell(new Phrase("البند", arabicFontBold)) { HorizontalAlignment = Element.ALIGN_CENTER });
                     incomeTable.AddCell(new PdfPCell(new Phrase("المبلغ", arabicFontBold)) { HorizontalAlignment = Element.ALIGN_CENTER });
                     incomeTable.AddCell(new PdfPCell(new Phrase("طريقة الدفع", arabicFontBold)) { HorizontalAlignment = Element.ALIGN_CENTER });
                     incomeTable.AddCell(new PdfPCell(new Phrase("الملاحظات", arabicFontBold)) { HorizontalAlignment = Element.ALIGN_CENTER });
                     foreach (var transaction in incomeTransactions.OrderBy(t => t.Date))
                     {
                         incomeTable.AddCell(new PdfPCell(new Phrase(transaction.Date.ToShortDateString(), arabicFont)) { HorizontalAlignment = Element.ALIGN_CENTER });
+                        incomeTable.AddCell(new PdfPCell(new Phrase(transaction.Item ?? string.Empty, arabicFont)) { HorizontalAlignment = Element.ALIGN_CENTER });
                         incomeTable.AddCell(new PdfPCell(new Phrase($"{transaction.Amount:N2}", arabicFont)) { HorizontalAlignment = Element.ALIGN_CENTER });
                         incomeTable.AddCell(new PdfPCell(new Phrase(transaction.PaymentCode ?? string.Empty, arabicFont)) { HorizontalAlignment = Element.ALIGN_CENTER });
                         incomeTable.AddCell(new PdfPCell(new Phrase(transaction.Notes ?? string.Empty, arabicFont)) { HorizontalAlignment = Element.ALIGN_CENTER });
@@ -811,5 +875,32 @@ namespace SimpleAccountingAppNew
         {
 
         }
+    }
+
+    // تحويل نوع المعاملة إلى اسم عربي للعرض والطباعة بدل اسم الـ enum الإنجليزي
+    public class TransactionTypeArabicConverter : System.Windows.Data.IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+        {
+            return value is TransactionType type ? type switch
+            {
+                TransactionType.Income => "وارد",
+                TransactionType.Expense => "مصروف",
+                TransactionType.CostOfPurchase => "تكلفة مشتريات",
+                TransactionType.TreasuryTransfer => "تحويل خزينة",
+                TransactionType.PettyCash => "عهدة",
+                TransactionType.Deposit => "إيداع",
+                TransactionType.Withdrawal => "سحب",
+                TransactionType.Transfer => "تحويل",
+                TransactionType.IssueCommitment => "التزام",
+                TransactionType.PaySupplier => "دفع مورد",
+                TransactionType.CustomerPayment => "دفعة عميل",
+                TransactionType.OfficeExpense => "مصروف مكتب",
+                _ => "أخرى"
+            } : value?.ToString() ?? string.Empty;
+        }
+
+        public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+            => throw new NotImplementedException();
     }
 }

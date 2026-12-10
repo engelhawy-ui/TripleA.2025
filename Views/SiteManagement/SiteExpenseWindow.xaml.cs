@@ -19,6 +19,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         private readonly int? _projectId;
         private readonly int? _licenseContractId;
         private readonly SiteProjectExpense? _editing;
+        private bool _isSaving;
 
         public SiteExpenseWindow(int projectId, SiteProjectExpense? editing = null)
         {
@@ -126,6 +127,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     Notes = string.IsNullOrWhiteSpace(NotesTextBox.Text) ? null : NotesTextBox.Text.Trim()
                 };
 
+                if (_isSaving) return;
+                _isSaving = true;
                 if (_editing == null)
                     await _expenseService.CreateExpenseAsync(expense);
                 else
@@ -136,6 +139,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
+                _isSaving = false;
                 MessageBox.Show($"خطأ في حفظ المصروف: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }

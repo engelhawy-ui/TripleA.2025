@@ -20,6 +20,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         private readonly SiteTemplateService _templateService;
         private string? _coverImagePath;
         private SiteProject? _existingProject;
+        private bool _isLoading;
+        private bool _isSaving;
 
         public CreateSiteProjectWindow()
         {
@@ -43,11 +45,19 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private async void CreateSiteProjectWindow_Loaded(object sender, RoutedEventArgs e)
         {
-            await LoadDropdownsAsync();
-
-            if (_existingProject != null)
+            _isLoading = true;
+            try
             {
-                LoadExistingProjectData();
+                await LoadDropdownsAsync();
+
+                if (_existingProject != null)
+                {
+                    LoadExistingProjectData();
+                }
+            }
+            finally
+            {
+                _isLoading = false;
             }
         }
 
@@ -81,6 +91,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
             if (_existingProject.PlannedEndDate.HasValue)
                 PlannedEndDatePicker.SelectedDate = _existingProject.PlannedEndDate.Value;
+
+            _coverImagePath = _existingProject.CoverImagePath;
 
             // إخفاء خيارات المراحل عند التعديل
             StageSelectionPanel.Visibility = Visibility.Collapsed;
@@ -169,6 +181,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private void SupervisionContractComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (_isLoading) return;
             if (SupervisionContractComboBox.SelectedItem is ProfessionalSupervisionContract contract)
             {
                 // استخراج البيانات من العقد تلقائياً
@@ -185,6 +198,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private void ClientComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            // أثناء التحميل/التعديل لا نكتب فوق بيانات المشروع المحفوظة ببيانات العميل الافتراضية
+            if (_isLoading || _existingProject != null) return;
             if (ClientComboBox.SelectedItem is Client selectedClient)
             {
                 // تحميل البيانات من العميل تلقائياً
@@ -261,9 +276,27 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     return;
                 }
 
+                if (PlannedStartDatePicker.SelectedDate.HasValue && PlannedEndDatePicker.SelectedDate.HasValue
+                    && PlannedEndDatePicker.SelectedDate.Value < PlannedStartDatePicker.SelectedDate.Value)
+                {
+                    MessageBox.Show("تاريخ التسليم المخطط قبل تاريخ البدء المخطط", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
+                if (_isSaving) return;
+                _isSaving = true;
+
                 if (_existingProject != null)
                 {
-                    // تعديل مشروع موجود
+                    // تعديل مشروع موجود — يُحمَّل بسياق هذه النافذة (الكيان القادم من نافذة التفاصيل
+                    // غير متعقَّب هنا، وحفظه كما هو كان لا يغيّر شيئًا في قاعدة البيانات)
+                    var tracked = await _context.SiteProjects.FindAsync(_existingProject.Id);
+                    if (tracked == null)
+                    {
+                        MessageBox.Show("المشروع غير موجود", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                        return;
+                    }
+                    _existingProject = tracked;
                     _existingProject.ProjectName = ProjectNameTextBox.Text;
                     _existingProject.ClientId = (int)ClientComboBox.SelectedValue;
                     _existingProject.PhoneNumber = PhoneNumberTextBox.Text;
@@ -282,11 +315,16 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     _existingProject.CoverImagePath = _coverImagePath;
                     _existingProject.UpdatedAt = DateTime.UtcNow;
 
-                    // تعيين المقاول بشكل منفصل
+                    // تعيين المقاول بشكل منفصل (وإلغاؤه ممكن بمسح الاختيار)
                     if (ContractorComboBox.SelectedItem is SupplierOrContractor contractor)
                     {
                         _existingProject.ContractorId = contractor.ID;
                         _existingProject.Contractor = contractor.Name;
+                    }
+                    else
+                    {
+                        _existingProject.ContractorId = null;
+                        _existingProject.Contractor = null;
                     }
 
                     await _context.SaveChangesAsync();
@@ -346,6 +384,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
+                _isSaving = false;
                 MessageBox.Show($"خطأ: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }

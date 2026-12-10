@@ -50,6 +50,21 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     return;
                 }
 
+                if (LogDatePicker.SelectedDate.Value.Date > DateTime.Today)
+                {
+                    MessageBox.Show("تاريخ اليومية في المستقبل", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
+                if (string.IsNullOrWhiteSpace(WorksCompletedTextBox.Text)
+                    && string.IsNullOrWhiteSpace(WorksInProgressTextBox.Text)
+                    && string.IsNullOrWhiteSpace(ProblemsTextBox.Text)
+                    && string.IsNullOrWhiteSpace(TechnicalNotesTextBox.Text))
+                {
+                    MessageBox.Show("اكتب على الأقل بندًا واحدًا في اليومية (أعمال منجزة/جارية/مشاكل/ملاحظات)", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
                 // إنشاء اليومية
                 var log = new SiteDailyLog
                 {

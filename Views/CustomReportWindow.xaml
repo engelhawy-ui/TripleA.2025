@@ -113,17 +113,14 @@
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        
-        <!-- Header with company info -->
-        <TextBlock Grid.Row="0" Text="Custom Report" FontSize="18" FontWeight="Bold" Margin="0,0,0,10"/>
-        
+
         <!-- عنوان الصفحة -->
-        <TextBlock Grid.Row="1" Text="تقرير مخصص"
+        <TextBlock Grid.Row="0" Text="تقرير مخصص"
                    FontSize="24" FontWeight="Bold" Foreground="#2C3E50"
                    Margin="0,0,0,20" HorizontalAlignment="Center"/>
 
         <!-- إعدادات التقرير -->
-        <Border Grid.Row="2" Style="{StaticResource BorderStyle}" Margin="0,0,0,20">
+        <Border Grid.Row="1" Style="{StaticResource BorderStyle}" Margin="0,0,0,20">
             <StackPanel>
                 <TextBlock Text="إعدادات التقرير" FontWeight="Bold" FontSize="16" Margin="0,0,0,15" Foreground="#2C3E50"/>
                 
@@ -166,16 +163,16 @@
                         <ComboBoxItem Content="كاش"/>
                         <ComboBoxItem Content="حساب بنكي"/>
                         <ComboBoxItem Content="محفظة"/>
-                        <ComboBoxItem Content="العهد"/>
+                        <ComboBoxItem Content="عهدة"/>
                     </ComboBox>
 
                     <!-- التصنيف -->
                     <Label Content="التصنيف:" Grid.Row="4" Grid.Column="0" Margin="5" VerticalAlignment="Center"/>
                     <ComboBox x:Name="CategoryComboBox" Grid.Row="4" Grid.Column="1" Margin="5" Height="32" Style="{StaticResource ComboBoxStyle}">
                         <ComboBoxItem Content="جميع التصنيفات"/>
-                        <ComboBoxItem Content="إيداع"/>
-                        <ComboBoxItem Content="سحب"/>
-                        <ComboBoxItem Content="تحويل"/>
+                        <ComboBoxItem Content="إيرادات"/>
+                        <ComboBoxItem Content="مصروفات"/>
+                        <ComboBoxItem Content="تحويلات"/>
                     </ComboBox>
 
                     <!-- أزرار التحكم -->
@@ -202,7 +199,7 @@
         </Border>
 
         <!-- عرض التقرير -->
-        <Border Grid.Row="3" Style="{StaticResource BorderStyle}">
+        <Border Grid.Row="2" Style="{StaticResource BorderStyle}">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -276,7 +273,7 @@
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
-                        <DataGridTextColumn Header="الرصيد" Binding="{Binding Balance, StringFormat=N2}" Width="120">
+                        <DataGridTextColumn Header="الرصيد التراكمي" Binding="{Binding Balance, StringFormat=N2}" Width="120">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="HorizontalAlignment" Value="Left"/>

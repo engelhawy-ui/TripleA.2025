@@ -29,12 +29,25 @@ namespace SimpleAccountingAppNew
 
         private void LoadEmployees()
         {
+            // الافتراضي: النشطون فقط (نشط/إجازة) — السابقون من فلتر «السابقون/الكل»
+            int filter = EmployeeFilterComboBox?.SelectedIndex ?? 0;
             using (var context = new AppDbContext())
             {
-                EmployeesListBox.ItemsSource = context.Employees.OrderBy(e => e.Name).ToList();
+                var query = context.Employees.AsQueryable();
+                if (filter == 0)
+                    query = query.Where(e => e.Status == EmployeeStatus.Active || e.Status == EmployeeStatus.OnLeave);
+                else if (filter == 1)
+                    query = query.Where(e => e.Status != EmployeeStatus.Active && e.Status != EmployeeStatus.OnLeave);
+                EmployeesListBox.ItemsSource = query.OrderBy(e => e.Name).ToList();
             }
             EnableForm(false);
             ClearForm();
+        }
+
+        private void EmployeeFilter_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (EmployeesListBox != null)
+                LoadEmployees();
         }
 
         private void LoadCompanyLogo()
@@ -98,6 +111,11 @@ namespace SimpleAccountingAppNew
             NotesTextBox.Text = string.Empty;
             OrganizationalStructureTextBox.Text = string.Empty;
             PermissionsTextBox.Text = string.Empty;
+            StatusTextBox.Text = string.Empty;
+            EndDateTextBox.Text = string.Empty;
+            EndReasonTextBox.Text = string.Empty;
+            StatusBadgeText.Text = "نشط";
+            StatusBadgeBorder.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x27, 0xAE, 0x60));
             EmployeesListBox.SelectedItem = null;
             _currentEmployee = null;
             _currentPhotoPath = null;
@@ -111,6 +129,7 @@ namespace SimpleAccountingAppNew
         {
             if (EmployeesListBox.SelectedItem is Employee selectedEmployee)
             {
+                _currentEmployee = selectedEmployee;
                 EnableForm(false);
                 NameTextBox.Text = selectedEmployee.Name;
                 JobTitleTextBox.Text = selectedEmployee.JobTitle;
@@ -126,6 +145,14 @@ namespace SimpleAccountingAppNew
                 NotesTextBox.Text = selectedEmployee.Notes;
                 OrganizationalStructureTextBox.Text = selectedEmployee.OrganizationalStructure;
                 PermissionsTextBox.Text = selectedEmployee.Permissions;
+                StatusTextBox.Text = selectedEmployee.StatusDisplay;
+                EndDateTextBox.Text = selectedEmployee.EndDate?.ToShortDateString() ?? string.Empty;
+                EndReasonTextBox.Text = selectedEmployee.EndReason;
+                StatusBadgeText.Text = selectedEmployee.StatusDisplay;
+                StatusBadgeBorder.Background = new System.Windows.Media.SolidColorBrush(
+                    selectedEmployee.IsCurrentEmployee
+                        ? System.Windows.Media.Color.FromRgb(0x27, 0xAE, 0x60)
+                        : System.Windows.Media.Color.FromRgb(0x7F, 0x8C, 0x8D));
                 _currentPhotoPath = selectedEmployee.PhotoPath;
                 LoadEmployeePhoto(selectedEmployee.PhotoPath);
                 LoadEmployeeFiles(selectedEmployee.Id);
@@ -165,9 +192,15 @@ namespace SimpleAccountingAppNew
                 return;
             }
 
+            if (string.IsNullOrWhiteSpace(NameTextBox.Text))
+            {
+                MessageBox.Show("الرجاء إدخال اسم الموظف.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
             try
             {
-                _currentEmployee.Name = NameTextBox.Text;
+                _currentEmployee.Name = NameTextBox.Text.Trim();
                 _currentEmployee.JobTitle = JobTitleTextBox.Text;
                 _currentEmployee.PhoneNumber = PhoneNumberTextBox.Text;
                 _currentEmployee.Email = EmailTextBox.Text;
@@ -181,7 +214,7 @@ namespace SimpleAccountingAppNew
                 _currentEmployee.PhotoPath = _currentPhotoPath;
 
                 // هنا تم التعديل باستخدام TryParse للتحقق من صحة المدخلات
-                if (decimal.TryParse(BaseSalaryTextBox.Text, out decimal baseSalary))
+                if (decimal.TryParse(BaseSalaryTextBox.Text.Trim(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out decimal baseSalary) && baseSalary >= 0)
                 {
                     _currentEmployee.BaseSalary = baseSalary;
                 }
@@ -191,7 +224,7 @@ namespace SimpleAccountingAppNew
                     return;
                 }
 
-                if (decimal.TryParse(NetSalaryTextBox.Text, out decimal netSalary))
+                if (decimal.TryParse(NetSalaryTextBox.Text.Trim(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out decimal netSalary) && netSalary >= 0)
                 {
                     _currentEmployee.NetSalary = netSalary;
                 }
@@ -201,16 +234,24 @@ namespace SimpleAccountingAppNew
                     return;
                 }
 
-                if (DateTime.TryParse(HireDateTextBox.Text, out DateTime hireDate))
+                if (DateTime.TryParse(HireDateTextBox.Text, out DateTime hireDate) && hireDate.Date <= DateTime.Today)
                 {
                     _currentEmployee.HireDate = hireDate;
                 }
                 else
                 {
-                    MessageBox.Show("الرجاء إدخال تاريخ صحيح (مثال: 2023-10-26).", "خطأ في البيانات", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show("الرجاء إدخال تاريخ تعيين صحيح لا يتجاوز اليوم (مثال: 2023-10-26).", "خطأ في البيانات", MessageBoxButton.OK, MessageBoxImage.Error);
                     return;
                 }
 
+                if (netSalary > baseSalary &&
+                    MessageBox.Show("الراتب الصافي أكبر من الراتب الأساسي. هل تريد المتابعة؟", "تأكيد",
+                        MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                {
+                    return;
+                }
+
+                bool isNewEmployee = _currentEmployee.Id <= 0;
                 // استخدام DbContext جديد لتجنب مشكلة tracking
                 using (var context = new AppDbContext())
                 {
@@ -237,19 +278,19 @@ namespace SimpleAccountingAppNew
                             existingEmployee.PhotoPath = _currentEmployee.PhotoPath;
                             
                             context.Employees.Update(existingEmployee);
-                            MessageBox.Show("تم تعديل بيانات الموظف بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                         }
                     }
                     else
                     {
                         // إضافة موظف جديد
                         context.Employees.Add(_currentEmployee);
-                        MessageBox.Show("تم حفظ الموظف الجديد بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                     }
 
                     context.SaveChanges();
                 }
 
+                MessageBox.Show(isNewEmployee ? "تم حفظ الموظف الجديد بنجاح." : "تم تعديل بيانات الموظف بنجاح.",
+                    "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                 LoadEmployees();
                 ClearForm();
                 EnableForm(false);
@@ -266,17 +307,162 @@ namespace SimpleAccountingAppNew
             {
                 if (MessageBox.Show($"هل أنت متأكد من حذف الموظف {selectedEmployee.Name}؟", "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
                 {
-                    _dbContext.Employees.Remove(selectedEmployee);
-                    _dbContext.SaveChanges();
-                    LoadEmployees();
-                    ClearForm();
-                    MessageBox.Show("تم حذف الموظف بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                    try
+                    {
+                        using (var context = new AppDbContext())
+                        {
+                            int treasuryCount = context.TreasuryTransactions.Count(t => t.EmployeeId == selectedEmployee.Id);
+                            int transactionsCount = context.Transactions.Count(t => t.EmployeeId == selectedEmployee.Id);
+                            int supplierPaymentsCount = context.SupplierPayments.Count(sp => sp.EmployeeId == selectedEmployee.Id);
+                            int filesCount = context.EmployeeFiles.Count(f => f.EmployeeId == selectedEmployee.Id);
+                            int usersCount = context.Users.Count(u => u.EmployeeId == selectedEmployee.Id);
+                            if (treasuryCount > 0 || transactionsCount > 0 || supplierPaymentsCount > 0 || filesCount > 0 || usersCount > 0)
+                            {
+                                MessageBox.Show(
+                                    $"لا يمكن حذف الموظف نهائيًا لوجود تاريخ مرتبط به: {treasuryCount} حركة خزينة، {transactionsCount} حركة حسابات، {supplierPaymentsCount} دفعة موردين (عهدة)، {filesCount} ملف، {usersCount} حساب مستخدم.\nاستخدم زر «إنهاء الخدمة» بدل الحذف: بياناته وتاريخه يفضلان محفوظين، ولن يظهر في قوائم الموظفين النشطين أو العهد.",
+                                    "حذف غير ممكن", MessageBoxButton.OK, MessageBoxImage.Warning);
+                                return;
+                            }
+
+                            var employee = context.Employees.Find(selectedEmployee.Id);
+                            if (employee != null)
+                            {
+                                context.Employees.Remove(employee);
+                                context.SaveChanges();
+                            }
+                        }
+                        LoadEmployees();
+                        ClearForm();
+                        MessageBox.Show("تم حذف الموظف بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show($"حدث خطأ أثناء حذف الموظف: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    }
                 }
             }
             else
             {
                 MessageBox.Show("الرجاء تحديد موظف لحذفه.", "تحذير", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
+        }
+
+
+        // ===== دورة حياة الموظف: إنهاء الخدمة / إعادة التفعيل =====
+        private void EndService_Click(object sender, RoutedEventArgs e)
+        {
+            if (EmployeesListBox.SelectedItem is not Employee selected)
+            {
+                MessageBox.Show("الرجاء تحديد موظف أولًا.", "تحذير", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            if (!selected.IsCurrentEmployee)
+            {
+                MessageBox.Show("هذا الموظف سابق بالفعل. استخدم «إعادة تفعيل» إذا رجع للعمل.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            var dialog = new Window
+            {
+                Title = $"إنهاء خدمة: {selected.Name}",
+                Width = 420, Height = 340,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Owner = this,
+                FlowDirection = FlowDirection.RightToLeft,
+                ResizeMode = ResizeMode.NoResize,
+                Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2C, 0x3E, 0x50))
+            };
+            var panel = new StackPanel { Margin = new Thickness(20) };
+            panel.Children.Add(new TextBlock { Text = "نوع إنهاء الخدمة:", Foreground = System.Windows.Media.Brushes.White, FontSize = 14, Margin = new Thickness(0, 0, 0, 6) });
+            var typeCombo = new ComboBox { Height = 34, FontSize = 14 };
+            typeCombo.Items.Add("مستقيل");
+            typeCombo.Items.Add("منتهي خدمته");
+            typeCombo.Items.Add("متقاعد");
+            typeCombo.Items.Add("إجازة");
+            typeCombo.SelectedIndex = 0;
+            panel.Children.Add(typeCombo);
+            panel.Children.Add(new TextBlock { Text = "تاريخ الانتهاء:", Foreground = System.Windows.Media.Brushes.White, FontSize = 14, Margin = new Thickness(0, 14, 0, 6) });
+            var datePicker = new DatePicker { SelectedDate = DateTime.Today, Height = 34, FontSize = 14 };
+            panel.Children.Add(datePicker);
+            panel.Children.Add(new TextBlock { Text = "السبب (اختياري):", Foreground = System.Windows.Media.Brushes.White, FontSize = 14, Margin = new Thickness(0, 14, 0, 6) });
+            var reasonBox = new TextBox { Height = 34, FontSize = 14 };
+            panel.Children.Add(reasonBox);
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 20, 0, 0) };
+            var okButton = new Button { Content = "تأكيد", Width = 110, Height = 38, Margin = new Thickness(6), Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8E, 0x44, 0xAD)), Foreground = System.Windows.Media.Brushes.White, FontWeight = FontWeights.Bold };
+            var cancelButton = new Button { Content = "إلغاء", Width = 110, Height = 38, Margin = new Thickness(6) };
+            buttons.Children.Add(okButton);
+            buttons.Children.Add(cancelButton);
+            panel.Children.Add(buttons);
+            dialog.Content = panel;
+
+            bool confirmed = false;
+            okButton.Click += (_, _) => { confirmed = true; dialog.Close(); };
+            cancelButton.Click += (_, _) => dialog.Close();
+            dialog.ShowDialog();
+            if (!confirmed) return;
+
+            var newStatus = typeCombo.SelectedIndex switch
+            {
+                0 => EmployeeStatus.Resigned,
+                1 => EmployeeStatus.Terminated,
+                2 => EmployeeStatus.Retired,
+                _ => EmployeeStatus.OnLeave
+            };
+            try
+            {
+                using var context = new AppDbContext();
+                var employee = context.Employees.Find(selected.Id);
+                if (employee == null) return;
+                employee.Status = newStatus;
+                if (newStatus != EmployeeStatus.OnLeave)
+                {
+                    employee.EndDate = datePicker.SelectedDate ?? DateTime.Today;
+                    employee.EndReason = string.IsNullOrWhiteSpace(reasonBox.Text) ? null : reasonBox.Text.Trim();
+                }
+                context.SaveChanges();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"حدث خطأ: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+            MessageBox.Show(newStatus == EmployeeStatus.OnLeave
+                ? "تم تسجيل الموظف في إجازة."
+                : "تم إنهاء خدمة الموظف. بياناته وتاريخه محفوظان، ولن يظهر في النشطين أو قوائم العهد.",
+                "تم", MessageBoxButton.OK, MessageBoxImage.Information);
+            LoadEmployees();
+        }
+
+        private void Reactivate_Click(object sender, RoutedEventArgs e)
+        {
+            if (EmployeesListBox.SelectedItem is not Employee selected)
+            {
+                MessageBox.Show("الرجاء تحديد موظف أولًا (من فلتر «السابقون» أو «الكل»).", "تحذير", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            if (selected.Status == EmployeeStatus.Active)
+            {
+                MessageBox.Show("هذا الموظف نشط بالفعل.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            if (MessageBox.Show($"إعادة تفعيل {selected.Name} كموظف نشط؟\nسيبقى تاريخ انتهاء خدمته السابق وسببه محفوظين في ملفه.",
+                    "تأكيد إعادة التفعيل", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                return;
+            try
+            {
+                using var context = new AppDbContext();
+                var employee = context.Employees.Find(selected.Id);
+                if (employee == null) return;
+                employee.Status = EmployeeStatus.Active; // EndDate/EndReason يبقيان كسجل تاريخي
+                context.SaveChanges();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"حدث خطأ: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+            MessageBox.Show("تمت إعادة تفعيل الموظف.", "تم", MessageBoxButton.OK, MessageBoxImage.Information);
+            LoadEmployees();
         }
 
         private void Refresh_Click(object sender, RoutedEventArgs e)
@@ -305,7 +491,10 @@ namespace SimpleAccountingAppNew
 
         private void Exit_Click(object sender, RoutedEventArgs e)
         {
-            App.ShutdownApplication();
+            if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            {
+                App.ShutdownApplication();
+            }
         }
 
         // دوال الصور
@@ -342,14 +531,7 @@ namespace SimpleAccountingAppNew
 
         private void RemovePhoto_Click(object sender, RoutedEventArgs e)
         {
-            if (!string.IsNullOrEmpty(_currentPhotoPath) && File.Exists(_currentPhotoPath))
-            {
-                try
-                {
-                    File.Delete(_currentPhotoPath);
-                }
-                catch { }
-            }
+            // لا نحذف الملف من القرص قبل الحفظ حتى لا تضيع الصورة عند إلغاء التعديل
             _currentPhotoPath = null;
             EmployeePhotoImage.Source = null;
             NoPhotoText.Visibility = Visibility.Visible;
@@ -561,7 +743,7 @@ namespace SimpleAccountingAppNew
         {
             if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
             {
-                Application.Current.Shutdown();
+                App.ShutdownApplication();
             }
         }
     }

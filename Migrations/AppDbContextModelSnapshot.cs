@@ -273,6 +273,10 @@ namespace SimpleAccountingAppNew.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Email")
+                        .HasMaxLength(255)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("EngineeringRegistry")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -426,6 +430,12 @@ namespace SimpleAccountingAppNew.Migrations
                     b.Property<string>("Email")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("EndDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EndReason")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("HireDate")
                         .HasColumnType("TEXT");
 
@@ -460,6 +470,9 @@ namespace SimpleAccountingAppNew.Migrations
                     b.Property<string>("PhotoPath")
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("SyncId")
                         .IsRequired()
@@ -736,6 +749,9 @@ namespace SimpleAccountingAppNew.Migrations
 
                     b.Property<DateTime?>("DownPaymentDate")
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("DownPaymentTransactionId")
+                        .HasColumnType("INTEGER");
 
                     b.Property<DateTime?>("EndDate")
                         .HasColumnType("TEXT");

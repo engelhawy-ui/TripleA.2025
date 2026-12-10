@@ -1,5 +1,273 @@
+# Devin's additions for security
 bin/
 obj/
 .vs/
+publish/
+.publish/
+Releases/
+publish_v2.6/
+*.user
+
+# بيانات وأسرار: ممنوع ترفعها
 *.db
-.github/workflows/
+*.db-wal
+*.db-shm
+*.key
+TripleA_UserData/
+
+# مجلدات النشر
+publish_v*/
+Releases/
+
+# Visual Studio files
+.vs/
+*.user
+*.suo
+*.cache
+*.manifest
+
+# Build results
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+[Aa][Rr][Cc]hive/
+*.lnk
+
+# MSTest test Results
+[Tt]est[Rr]esult*/
+[Bb]uild[Ll]og.*
+
+# NuGet
+*.nupkg
+packages/
+*.snupkg
+
+# JetBrains Rider
+.idea/
+*.sln.iml
+
+# CodeRush
+*.cr
+
+# TeamCity is typically built into the project files
+*.teamcity
+
+# DotCover is a Code Coverage Tool
+*.dotcover
+
+# Visual Studio code coverage tool
+*.vscover
+
+# NCrunch
+*.ncrunch
+*.ncrunch.*
+.*crunch*.local.xml
+
+# MightyMoose
+*.mm.*
+AutoTest.Net/
+
+# Web workbench (sass)
+.sass-cache/
+
+# Installshield output folder
+[Ee]xpress/
+
+# DocProject is a documentation generator add-in
+DocProject/buildhelp/
+DocProject/Help/*.HxT
+DocProject/Help/*.HxC
+DocProject/Help/*.hhc
+DocProject/Help/*.hhk
+DocProject/Help/*.hhp
+DocProject/Help/Html2
+DocProject/Help/html
+
+# Click-Once directory
+publish/
+
+# Publish Web Output
+*.[Pp]ublish.xml
+*.azurePubxml
+# Note: Comment the next line if you want to checkin your web deploy settings,
+# but database connection strings with passwords will be unencrypted
+*.pubxml
+*.publishproj
+
+# Microsoft Azure Web App publish settings. Comment the next line if you want to
+# checkin your Azure Web App publish settings, but sensitive information contained
+# in these files may be disclosed
+*.azurePubxml
+
+# NuGet Packages
+*.nupkg
+# The packages folder can be ignored because of Package Restore
+**/[Pp]ackages/*
+# except build/, which is used as an MSBuild target.
+!**/[Pp]ackages/build/
+# Uncomment if necessary however generally it will be regenerated when needed
+#!**/[Pp]ackages/repositories.config
+# NuGet v3's project.json files produces more ignorable files
+*.nuget.props
+*.nuget.targets
+*.nuget.config
+
+# Microsoft Azure Build Output
+csx/
+*.buildpsdef
+
+# Microsoft Azure Emulator
+ecf/
+rcf/
+
+# Windows Store app package directories and files
+AppPackages/
+BundleArtifacts/
+Package.StoreArtifacts/
+*.xap
+*.appx
+*.appxbundle
+*.appxupload
+
+# Visual Studio cache files
+*.ilk
+*.meta
+*.pch
+*.pdb
+*.pgc
+*.pgd
+*.rsp
+*.sbr
+*.tlb
+*.tli
+*.tlh
+*.tmp_proj
+*.vspscc
+*.vssscc
+.builds
+*.pidb
+*.svclog
+*.scc
+
+# Strong name key file
+*.snk
+
+# End-user database files
+*.mdf
+*.ldf
+*.sdf
+
+# Local database files
+*.db
+*.sqlite
+*.sqlite3
+
+# Backup database files
+*.bak
+*.backup
+
+# Log files
+*.log
+
+# CKEditor
+ckeditor/
+
+# Tell git to ignore all files with the following extensions
+*.dll
+*.exe
+*.com
+*.class
+*.dll
+*.exe
+*.so
+*.rpm
+*.msi
+*.msm
+*.msp
+*.snk
+*.cd
+*.swf
+*.swc
+*.mp3
+*.mp4
+*.flv
+*.avi
+*.wmv
+*.wma
+*.zip
+*.rar
+*.7z
+*.tar
+*.gz
+*.tgz
+*.bz2
+*.xz
+
+# User-specific files
+*.rsuser
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# Mono auto generated files
+mono_crash.*
+
+# Windows image file caches
+Thumbs.db
+ehthumbs.db
+
+# Folder config file
+Desktop.ini
+
+# Recycle Bin used on file shares
+$Recycle.Bin/
+
+# Mac crap
+.DS_Store
+
+# Office files
+*.doc
+*.docx
+*.xls
+*.xlsx
+*.ppt
+*.pptx
+
+# PDF files
+*.pdf
+
+# Image files (optional - remove if you want to track images)
+*.jpg
+*.jpeg
+*.png
+*.gif
+*.bmp
+*.ico
+*.svg
+
+# Font files
+*.ttf
+*.otf
+*.woff
+*.woff2
+
+# Settings files
+*.settings
+*.config
+*.json
+*.xml
+
+# استثناءات
+!version.json
+
+# Temporary files
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+
+# Lock files
+*.lock

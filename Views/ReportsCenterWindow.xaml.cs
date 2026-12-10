@@ -78,10 +78,5 @@ namespace SimpleAccountingAppNew.Views
         {
             OpenWindow(new SiteReportsWindow());
         }
-
-        private void CloseButton_Click(object sender, RoutedEventArgs e)
-        {
-            Close();
-        }
     }
 }

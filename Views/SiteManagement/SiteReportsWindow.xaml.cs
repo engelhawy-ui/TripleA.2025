@@ -1,4 +1,4 @@
-// SiteReportsWindow.xaml.cs
+﻿// SiteReportsWindow.xaml.cs
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -25,6 +25,27 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             _attachmentService = new SiteAttachmentService(_context);
             _preselectedProject = project;
             LoadProjects();
+            if (ReportTypeComboBox.SelectedIndex < 0)
+                ReportTypeComboBox.SelectedIndex = 0;
+            ReportTypeComboBox.SelectionChanged += (_, _) => UpdateOptionsRelevance();
+            UpdateOptionsRelevance();
+            Closing += (_, _) => _context.Dispose();
+        }
+
+        // خيارات التضمين وتنسيقات Word/Excel تخص تقرير العميل فقط —
+        // تعطيلها لبقية الأنواع حتى لا توهم المستخدم بأنها مؤثرة.
+        private void UpdateOptionsRelevance()
+        {
+            var tag = (ReportTypeComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString();
+            bool isClient = tag == "Client";
+            IncludeAttachmentsCheckBox.IsEnabled = isClient;
+            IncludeNotesCheckBox.IsEnabled = isClient;
+            IncludeDailyLogsCheckBox.IsEnabled = isClient;
+            IncludeFinancialCheckBox.IsEnabled = isClient;
+            WordRadioButton.IsEnabled = isClient;
+            ExcelRadioButton.IsEnabled = isClient;
+            if (!isClient && PdfRadioButton.IsChecked != true)
+                PdfRadioButton.IsChecked = true;
         }
 
         private void LoadProjects()
@@ -38,10 +59,28 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
                 ProjectComboBox.ItemsSource = projects;
 
-                // إذا تم تحديد مشروع مسبقاً، اختره
+                // إذا تم تحديد مشروع مسبقاً، اختره؛ وإلا أول مشروع
                 if (_preselectedProject != null)
                 {
                     ProjectComboBox.SelectedItem = projects.FirstOrDefault(p => p.Id == _preselectedProject.Id);
+                }
+                if (ProjectComboBox.SelectedItem == null && projects.Count > 0)
+                {
+                    ProjectComboBox.SelectedIndex = 0;
+                }
+
+                bool hasProjects = projects.Count > 0;
+                GenerateReportButton.IsEnabled = hasProjects;
+                ExportPdfButton.IsEnabled = hasProjects;
+                PrintButton.IsEnabled = hasProjects;
+                if (!hasProjects)
+                {
+                    ProjectComboBox.ItemsSource = new List<SiteProject>
+                    {
+                        new SiteProject { ProjectName = "لا توجد مشاريع مواقع مسجلة" }
+                    };
+                    ProjectComboBox.SelectedIndex = 0;
+                    ProjectComboBox.IsEnabled = false;
                 }
             }
             catch (Exception ex)
@@ -76,13 +115,11 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                         GenerateClientReport(project);
                         break;
                     case "Project":
-                        GenerateProjectReport(project);
-                        break;
                     case "Stages":
-                        GenerateStagesReport(project);
-                        break;
                     case "DailyLogs":
-                        GenerateDailyLogsReport(project);
+                        // نفس مسار «تصدير PDF» العامل — السابق كان يعرض
+                        // «قيد التطوير» رغم أن التقرير متاح فعليًا.
+                        ExportPdfButton_Click(sender, e);
                         break;
                     default:
                         MessageBox.Show("نوع التقرير غير مدعوم", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
@@ -151,7 +188,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 var saveFileDialog = new Microsoft.Win32.SaveFileDialog
                 {
                     Filter = filter,
-                    FileName = $"تقرير_عميل_{project.ProjectName.Replace(" ", "_")}_{DateTime.Now:yyyyMMdd_HHmmss}{extension}",
+                    FileName = $"تقرير_عميل_{SafeFileName(project.ProjectName)}_{DateTime.Now:yyyyMMdd_HHmmss}{extension}",
                     Title = "حفظ التقرير"
                 };
 
@@ -174,34 +211,6 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
         }
 
-        private void GenerateProjectReport(SiteProject project)
-        {
-            MessageBox.Show("جاري إنشاء تقرير المشروع...\n\nهذه الميزة قيد التطوير", 
-                "تنبيه", MessageBoxButton.OK, MessageBoxImage.Information);
-        }
-
-        private void GenerateStagesReport(SiteProject project)
-        {
-            var stages = _context.SiteProjectStages
-                .Where(s => s.ProjectId == project.Id)
-                .OrderBy(s => s.SortOrder)
-                .ToList();
-
-            MessageBox.Show($"عدد المراحل: {stages.Count}\n\nهذه الميزة قيد التطوير", 
-                "تنبيه", MessageBoxButton.OK, MessageBoxImage.Information);
-        }
-
-        private void GenerateDailyLogsReport(SiteProject project)
-        {
-            var dailyLogs = _context.SiteDailyLogs
-                .Where(dl => dl.ProjectId == project.Id)
-                .OrderByDescending(dl => dl.LogDate)
-                .ToList();
-
-            MessageBox.Show($"عدد اليوميات: {dailyLogs.Count}\n\nهذه الميزة قيد التطوير", 
-                "تنبيه", MessageBoxButton.OK, MessageBoxImage.Information);
-        }
-
         // ---------------------------------------------------------------
         // [W5 — Phase 3, R3] PDF export + printing for the project / stages /
         // daily-logs reports via the new SiteDocumentReportService.
@@ -209,6 +218,14 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         // behaviour unchanged; the client report keeps its existing
         // SiteReportService path (PDF/Word/Excel via «إنشاء التقرير»).
         // ---------------------------------------------------------------
+
+        private static string SafeFileName(string? name)
+        {
+            var safe = string.IsNullOrWhiteSpace(name) ? "مشروع" : name.Trim().Replace(" ", "_");
+            foreach (var c in Path.GetInvalidFileNameChars())
+                safe = safe.Replace(c, '_');
+            return safe;
+        }
 
         private bool TryGetSelectedProjectAndType(out SiteProject project, out string? reportType)
         {
@@ -272,7 +289,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 var saveFileDialog = new Microsoft.Win32.SaveFileDialog
                 {
                     Filter = "PDF Files (*.pdf)|*.pdf",
-                    FileName = $"{reportName}_{project.ProjectName.Replace(" ", "_")}_{DateTime.Now:yyyyMMdd_HHmmss}.pdf",
+                    FileName = $"{reportName}_{SafeFileName(project.ProjectName)}_{DateTime.Now:yyyyMMdd_HHmmss}.pdf",
                     Title = "حفظ التقرير"
                 };
 
@@ -343,7 +360,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private void CancelButton_Click(object sender, RoutedEventArgs e)
         {
-            DialogResult = false;
+            // النافذة تُفتح بـ Show() من مركز التقارير — تعيين DialogResult
+            // على نافذة غير حوارية يرمي InvalidOperationException.
             Close();
         }
     }

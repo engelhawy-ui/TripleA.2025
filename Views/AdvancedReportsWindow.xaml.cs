@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -115,8 +115,7 @@ namespace SimpleAccountingAppNew.Views
         {
             try
             {
-                var fromDate = FromDateDatePicker.SelectedDate ?? DateTime.Today.AddMonths(-12);
-                var toDate = ToDateDatePicker.SelectedDate ?? DateTime.Today;
+                var (fromDate, toDate) = GetValidDateRange();
 
                 LoadSummaryData(fromDate, toDate);
                 LoadChartData(fromDate, toDate);
@@ -148,29 +147,24 @@ namespace SimpleAccountingAppNew.Views
                 toDate = temp;
             }
 
-            return (fromDate, toDate);
+            // Include the whole end day (transactions carry a time component)
+            return (fromDate.Date, toDate.Date.AddDays(1).AddTicks(-1));
         }
 
         private void LoadSummaryData(DateTime fromDate, DateTime toDate)
         {
             try
             {
-                // [W5] Computation centralized in FinancialSummaryService,
-                // definition A (GetAdvancedOverviewSummary) — replicates the
-                // previous inline queries exactly: TreasuryTransactions in
-                // range + PurchaseInvoices added to expenses. Numbers unchanged.
+                // FinancialSummaryService definition A: TreasuryTransactions in
+                // range only. PurchaseInvoices are not added — PaySupplier
+                // treasury rows already are the payments for those invoices
+                // (adding both double-counted ~7.3M; fixed 2026-12-10).
                 var summary = FinancialSummaryService.GetAdvancedOverviewSummary(_context, fromDate, toDate);
 
                 var totalIncome = summary.TotalIncome;
                 var totalExpense = summary.TotalExpense;
-                var purchaseInvoicesTotal = summary.PurchaseInvoicesTotal;
-                var netProfit = summary.NetProfit;
+                var netProfit = totalIncome - totalExpense;
                 var totalTransactions = summary.TransactionCount;
-
-                System.Diagnostics.Debug.WriteLine($"Income: {totalIncome:N0}");
-                System.Diagnostics.Debug.WriteLine($"Expense (without purchase invoices): {totalExpense - purchaseInvoicesTotal:N0}");
-                System.Diagnostics.Debug.WriteLine($"Purchase Invoices: {purchaseInvoicesTotal:N0}");
-                System.Diagnostics.Debug.WriteLine($"Total Expense: {totalExpense:N0}");
 
                 TotalIncomeText.Text = $"{totalIncome:N0} ج.م";
                 TotalExpenseText.Text = $"{totalExpense:N0} ج.م";
@@ -208,32 +202,11 @@ namespace SimpleAccountingAppNew.Views
                 .OrderBy(x => x.Year).ThenBy(x => x.Month)
                 .ToList();
 
-            // Add purchase invoices to monthly expenses
-            var monthlyPurchaseInvoices = _context.PurchaseInvoices
-                .Where(pi => pi.InvoiceDate >= fromDate && pi.InvoiceDate <= toDate)
-                .GroupBy(pi => new { pi.InvoiceDate.Year, pi.InvoiceDate.Month })
-                .Select(g => new
-                {
-                    Year = g.Key.Year,
-                    Month = g.Key.Month,
-                    Amount = g.Sum(pi => pi.TotalAmount)
-                })
+            // NOTE: purchase invoices are NOT merged in — every invoice already
+            // has a linked CostOfPurchase transaction counted above.
+            var mergedMonthlyData = monthlyTransactions
+                .Select(m => new { m.Year, m.Month, m.Income, m.Expense })
                 .ToList();
-
-            // Merge purchase invoices into monthly data
-            var mergedMonthlyData = new List<dynamic>();
-            foreach (var monthData in monthlyTransactions)
-            {
-                var purchaseAmount = monthlyPurchaseInvoices
-                    .FirstOrDefault(pi => pi.Year == monthData.Year && pi.Month == monthData.Month)?.Amount ?? 0;
-                mergedMonthlyData.Add(new
-                {
-                    Year = monthData.Year,
-                    Month = monthData.Month,
-                    Income = monthData.Income,
-                    Expense = monthData.Expense + purchaseAmount
-                });
-            }
 
             var monthNames = new[] { "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", 
                                   "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر" };
@@ -243,7 +216,7 @@ namespace SimpleAccountingAppNew.Views
             {
                 MonthlyData.Add(new MonthlyData
                 {
-                    Month = monthNames[item.Month - 1],
+                    Month = $"{monthNames[item.Month - 1]} {item.Year}",
                     Income = item.Income,
                     Expense = item.Expense,
                     NetProfit = item.Income - item.Expense
@@ -276,7 +249,7 @@ namespace SimpleAccountingAppNew.Views
             int monthIndex = 0;
             foreach (var item in mergedMonthlyData.OrderBy(x => x.Year).ThenBy(x => x.Month))
             {
-                xAxis.Labels.Add(monthNames[item.Month - 1]);
+                xAxis.Labels.Add($"{monthNames[item.Month - 1]} {item.Year}");
                 incomeSeries.Points.Add(new DataPoint(monthIndex, (double)item.Income));
                 expenseSeries.Points.Add(new DataPoint(monthIndex, (double)item.Expense));
                 monthIndex++;
@@ -288,6 +261,7 @@ namespace SimpleAccountingAppNew.Views
             monthlyPlotModel.Series.Add(expenseSeries);
             MonthlyChart2.Model = monthlyPlotModel;
             MonthlyChart2.Model.InvalidatePlot(true);
+            MonthlyChart.Model = monthlyPlotModel;
 
             // Category data for pie chart - Use Transactions table
             var categoryData = _context.Transactions
@@ -327,27 +301,20 @@ namespace SimpleAccountingAppNew.Views
                 .Take(10)
                 .ToList();
 
-            // Add purchase invoices as a category
-            var purchaseTotal = _context.PurchaseInvoices
-                .Where(pi => pi.InvoiceDate >= fromDate && pi.InvoiceDate <= toDate)
-                .Sum(pi => pi.TotalAmount);
-            
-            if (purchaseTotal > 0)
-            {
-                categoryData.Add(new { Category = "مشتريات وموردين", Amount = purchaseTotal });
-            }
-
+            // NOTE: no separate purchase-invoice category — CostOfPurchase
+            // transactions above already represent those invoices.
             CategoryData.Clear();
+            var categoryTotal = categoryData.Sum(x => x.Amount);
             foreach (var item in categoryData.AsEnumerable().OrderByDescending(x => x.Amount))
             {
-                var totalAmount = (double)(categoryData.Sum(x => x.Amount) + purchaseTotal);
                 CategoryData.Add(new CategoryData
                 {
                     Category = item.Category,
                     Amount = item.Amount,
-                    Percentage = totalAmount > 0 ? (double)item.Amount / totalAmount : 0
+                    Percentage = categoryTotal > 0 ? (double)item.Amount / (double)categoryTotal : 0
                 });
             }
+            CategorySummaryDataGrid.ItemsSource = CategoryData;
 
             // Create Category Pie Chart Model
             var categoryPlotModel = new PlotModel { Title = "توزيع المصروفات حسب الفئة" };
@@ -368,130 +335,9 @@ namespace SimpleAccountingAppNew.Views
                 colorIndex++;
             }
 
-            if (purchaseTotal > 0)
-            {
-                pieSeries.Slices.Add(new PieSlice("مشتريات وموردين", (double)purchaseTotal)
-                {
-                    Fill = OxyColors.Orange
-                });
-            }
-
             categoryPlotModel.Series.Add(pieSeries);
             CategoryChart2.Model = categoryPlotModel;
             CategoryChart2.Model.InvalidatePlot(true);
-
-            // Load Top Clients Data
-            var topClients = _context.Transactions
-                .Where(t => t.Date >= fromDate && t.Date <= toDate && 
-                           (t.Type == TransactionType.Income || t.Type == TransactionType.CustomerPayment))
-                .GroupBy(t => t.Client)
-                .Select(g => new
-                {
-                    Client = g.Key,
-                    TotalAmount = g.Sum(t => t.Amount),
-                    TransactionCount = g.Count()
-                })
-                .AsEnumerable()
-                .OrderByDescending(x => x.TotalAmount)
-                .Take(5)
-                .ToList();
-
-            TopClientsData.Clear();
-            foreach (var item in topClients)
-            {
-                if (item.Client != null)
-                {
-                    TopClientsData.Add(new TopClientData
-                    {
-                        ClientName = item.Client.OwnerName,
-                        TransactionCount = item.TransactionCount,
-                        TotalIncome = item.TotalAmount,
-                        TotalExpense = 0,
-                        TotalAmount = item.TotalAmount
-                    });
-                }
-            }
-
-            // Create Top Clients Bar Chart Model
-            var topClientsPlotModel = new PlotModel { Title = "أهم 5 عملاء حسب الإيرادات" };
-            var clientsXAxis = new LinearAxis { Position = AxisPosition.Bottom, Title = "الإيرادات (ج.م)" };
-            var clientsYAxis = new CategoryAxis { Position = AxisPosition.Left, Title = "العميل" };
-            
-            var clientsSeries = new BarSeries
-            {
-                Title = "الإيرادات",
-                FillColor = OxyColors.Blue
-            };
-
-            foreach (var item in TopClientsData)
-            {
-                clientsYAxis.Labels.Add(item.ClientName);
-                clientsSeries.Items.Add(new BarItem((double)item.TotalAmount));
-            }
-
-            topClientsPlotModel.Axes.Add(clientsXAxis);
-            topClientsPlotModel.Axes.Add(clientsYAxis);
-            topClientsPlotModel.Series.Add(clientsSeries);
-            // TopClientsChart2.Model = topClientsPlotModel;
-            // TopClientsChart2.Model.InvalidatePlot(true);
-
-            // Bind directly to DataGrid
-            TopClientsDataGrid.ItemsSource = TopClientsData;
-
-            // Load Top Suppliers Data
-            var topSuppliers = _context.PurchaseInvoices
-                .Where(pi => pi.InvoiceDate >= fromDate && pi.InvoiceDate <= toDate)
-                .GroupBy(pi => pi.SupplierOrContractor)
-                .Select(g => new
-                {
-                    Supplier = g.Key,
-                    TotalAmount = g.Sum(pi => pi.TotalAmount),
-                    PaymentCount = g.Count()
-                })
-                .AsEnumerable()
-                .OrderByDescending(x => x.TotalAmount)
-                .Take(5)
-                .ToList();
-
-            TopSuppliersData.Clear();
-            foreach (var item in topSuppliers)
-            {
-                if (item.Supplier != null)
-                {
-                    TopSuppliersData.Add(new TopSupplierData
-                    {
-                        SupplierName = item.Supplier.Name,
-                        PaymentCount = item.PaymentCount,
-                        TotalAmount = item.TotalAmount
-                    });
-                }
-            }
-
-            // Create Top Suppliers Bar Chart Model
-            var topSuppliersPlotModel = new PlotModel { Title = "أهم 5 موردين حسب المدفوعات" };
-            var suppliersXAxis = new LinearAxis { Position = AxisPosition.Bottom, Title = "المدفوعات (ج.م)" };
-            var suppliersYAxis = new CategoryAxis { Position = AxisPosition.Left, Title = "المورد" };
-            
-            var suppliersSeries = new BarSeries
-            {
-                Title = "المدفوعات",
-                FillColor = OxyColors.Orange
-            };
-
-            foreach (var item in TopSuppliersData)
-            {
-                suppliersYAxis.Labels.Add(item.SupplierName);
-                suppliersSeries.Items.Add(new BarItem((double)item.TotalAmount));
-            }
-
-            topSuppliersPlotModel.Axes.Add(suppliersXAxis);
-            topSuppliersPlotModel.Axes.Add(suppliersYAxis);
-            topSuppliersPlotModel.Series.Add(suppliersSeries);
-            // TopSuppliersChart2.Model = topSuppliersPlotModel;
-            // TopSuppliersChart2.Model.InvalidatePlot(true);
-
-            // Bind directly to DataGrid
-            TopSuppliersDataGrid.ItemsSource = TopSuppliersData;
 
             // Load Monthly Analysis Data
         }
@@ -524,9 +370,16 @@ namespace SimpleAccountingAppNew.Views
                             t.Type == TransactionType.CostOfPurchase ||
                             t.Type == TransactionType.PettyCash).Sum(t => t.Amount),
                         TotalAmount = g.Where(t => t.Type == TransactionType.Income || t.Type == TransactionType.Deposit || t.Type == TransactionType.CustomerPayment).Sum(t => t.Amount)
+                                    - g.Where(t =>
+                                        t.Type == TransactionType.Expense ||
+                                        t.Type == TransactionType.Withdrawal ||
+                                        t.Type == TransactionType.PaySupplier ||
+                                        t.Type == TransactionType.OfficeExpense ||
+                                        t.Type == TransactionType.CostOfPurchase ||
+                                        t.Type == TransactionType.PettyCash).Sum(t => t.Amount)
                     })
                     .AsEnumerable()
-                    .OrderByDescending(x => x.TotalAmount)
+                    .OrderByDescending(x => x.TotalIncome)
                     .Take(10)
                     .ToList();
 
@@ -644,23 +497,43 @@ namespace SimpleAccountingAppNew.Views
 
         private void LoadMonthlyAnalysis(DateTime fromDate, DateTime toDate)
         {
-            // [W5] Computation centralized in FinancialSummaryService,
-            // definition B (GetTransactionsBasedMonthlySummary) — replicates
-            // the previous inline queries exactly: Transactions grouped by
-            // month + PurchaseInvoices merged per month. Numbers unchanged.
-            var monthlySummary = FinancialSummaryService.GetTransactionsBasedMonthlySummary(_context, fromDate, toDate);
+            // Computed here from Transactions only. The previous service
+            // definition merged PurchaseInvoices into Expense on top of the
+            // linked CostOfPurchase transactions — double-counting purchases.
+            var monthNames = new[] { "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
+                                  "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر" };
 
-            var monthlyData = monthlySummary.Select(s => new MonthlyAnalysisData
-            {
-                Month = s.Month,
-                Year = s.Year,
-                MonthNumber = s.MonthNumber,
-                Income = s.Income,
-                Expense = s.Expense,
-                NetProfit = s.NetProfit,
-                ProfitPercentage = s.ProfitPercentage,
-                TransactionCount = s.TransactionCount
-            }).ToList();
+            var monthlyData = _context.Transactions
+                .Where(t => t.Date >= fromDate && t.Date <= toDate)
+                .GroupBy(t => new { t.Date.Year, t.Date.Month })
+                .Select(g => new
+                {
+                    g.Key.Year,
+                    g.Key.Month,
+                    Income = g.Where(t => t.Type == TransactionType.Income || t.Type == TransactionType.Deposit || t.Type == TransactionType.CustomerPayment).Sum(t => t.Amount),
+                    Expense = g.Where(t =>
+                        t.Type == TransactionType.Expense ||
+                        t.Type == TransactionType.Withdrawal ||
+                        t.Type == TransactionType.PaySupplier ||
+                        t.Type == TransactionType.OfficeExpense ||
+                        t.Type == TransactionType.CostOfPurchase ||
+                        t.Type == TransactionType.PettyCash).Sum(t => t.Amount),
+                    TransactionCount = g.Count()
+                })
+                .AsEnumerable()
+                .OrderBy(x => x.Year).ThenBy(x => x.Month)
+                .Select(x => new MonthlyAnalysisData
+                {
+                    Month = $"{monthNames[x.Month - 1]} {x.Year}",
+                    Year = x.Year,
+                    MonthNumber = x.Month,
+                    Income = x.Income,
+                    Expense = x.Expense,
+                    NetProfit = x.Income - x.Expense,
+                    ProfitPercentage = x.Income > 0 ? (double)((x.Income - x.Expense) / x.Income) * 100 : 0,
+                    TransactionCount = x.TransactionCount
+                })
+                .ToList();
 
             MonthlyAnalysisData.Clear();
             foreach (var item in monthlyData)
@@ -707,6 +580,7 @@ namespace SimpleAccountingAppNew.Views
         {
             var flowDocument = new FlowDocument
             {
+                FlowDirection = FlowDirection.RightToLeft,
                 PageWidth = printDialog.PrintableAreaWidth,
                 PageHeight = printDialog.PrintableAreaHeight,
                 PagePadding = new Thickness(50),
@@ -960,83 +834,12 @@ namespace SimpleAccountingAppNew.Views
             }
         }
 
-        private void ExportToCSV(string filePath)
+        private static string ArabicTypeName(TransactionType type)
         {
-            var sb = new StringBuilder();
-            
-            // Add BOM for proper UTF-8 support in Excel
-            sb.Append('\uFEFF');
-            
-            // Header with proper CSV formatting
-            sb.AppendLine("التاريخ,النوع,الوصف,المبلغ,العميل/المورد");
-            
-            // Get all data
-            var transactions = _context.TreasuryTransactions
-                .Where(t => t.Date >= (FromDateDatePicker.SelectedDate ?? DateTime.Today.AddMonths(-12)) && t.Date <= (ToDateDatePicker.SelectedDate ?? DateTime.Today))
-                .OrderBy(t => t.Date)
-                .ToList();
-
-            // Data rows with proper CSV escaping
-            foreach (var transaction in transactions)
-            {
-                string description = (transaction.Description ?? "").Replace("\"", "\"\"");
-                string type = transaction.Type.ToString();
-                string amount = transaction.Amount.ToString("N2");
-                
-                sb.AppendLine($"{transaction.Date:yyyy-MM/dd},\"{type}\",\"{description}\",{amount},-");
-            }
-
-            // Add purchase invoices
-            var purchaseInvoices = _context.PurchaseInvoices
-                .Where(pi => pi.InvoiceDate >= (FromDateDatePicker.SelectedDate ?? DateTime.Today.AddMonths(-12)) && pi.InvoiceDate <= (ToDateDatePicker.SelectedDate ?? DateTime.Today))
-                .OrderBy(pi => pi.InvoiceDate)
-                .ToList();
-
-            foreach (var invoice in purchaseInvoices)
-            {
-                string supplierName = (invoice.SupplierOrContractor?.Name ?? "").Replace("\"", "\"\"");
-                string invoiceNumber = (invoice.InvoiceNumber ?? "").Replace("\"", "\"\"");
-                string amount = invoice.TotalAmount.ToString("N2");
-                
-                sb.AppendLine($"{invoice.InvoiceDate:yyyy-MM/dd},\"فاتورة شراء\",\"{invoiceNumber}\",{amount},\"{supplierName}\"");
-            }
-
-            File.WriteAllText(filePath, sb.ToString(), Encoding.UTF8);
-        }
-
-        private void ExportToExcel(string filePath)
-        {
-            // Create CSV content (simple Excel-compatible format)
-            var csvContent = new StringBuilder();
-            
-            // Header with BOM for proper UTF-8 support in Excel
-            csvContent.AppendLine("\uFEFFالتاريخ,النوع,الوصف,المبلغ,العميل/المورد");
-            
-            // Get all data
-            var transactions = _context.TreasuryTransactions
-                .Where(t => t.Date >= (FromDateDatePicker.SelectedDate ?? DateTime.Today.AddMonths(-12)) && t.Date <= (ToDateDatePicker.SelectedDate ?? DateTime.Today))
-                .OrderBy(t => t.Date)
-                .ToList();
-
-            // Data rows
-            foreach (var transaction in transactions)
-            {
-                csvContent.AppendLine($"{transaction.Date:yyyy-MM/dd},{transaction.Type},{transaction.Description},{transaction.Amount},-");
-            }
-
-            // Add purchase invoices
-            var purchaseInvoices = _context.PurchaseInvoices
-                .Where(pi => pi.InvoiceDate >= (FromDateDatePicker.SelectedDate ?? DateTime.Today.AddMonths(-12)) && pi.InvoiceDate <= (ToDateDatePicker.SelectedDate ?? DateTime.Today))
-                .OrderBy(pi => pi.InvoiceDate)
-                .ToList();
-
-            foreach (var invoice in purchaseInvoices)
-            {
-                csvContent.AppendLine($"{invoice.InvoiceDate:yyyy-MM/dd},فاتورة شراء,{invoice.InvoiceNumber},{invoice.TotalAmount},{invoice.SupplierOrContractor?.Name}");
-            }
-
-            // Save as .xlsx (Excel-compatible CSV)
-            File.WriteAllText(filePath, csvContent.ToString());
+            var field = typeof(TransactionType).GetField(type.ToString());
+            var display = field?.GetCustomAttributes(typeof(System.ComponentModel.DataAnnotations.DisplayAttribute), false)
+                .FirstOrDefault() as System.ComponentModel.DataAnnotations.DisplayAttribute;
+            return display?.Name ?? type.ToString();
         }
 
         private void ExportPDFButton_Click(object sender, RoutedEventArgs e)
@@ -1125,15 +928,16 @@ namespace SimpleAccountingAppNew.Views
                         foreach (var h in transactionsHeaders) 
                             transactionsTable.AddCell(new PdfPCell(new Phrase(h, arabicFontBold)) { HorizontalAlignment = PdfElement.ALIGN_CENTER });
 
+                        var (pdfFrom, pdfTo) = GetValidDateRange();
                         var transactionList = _context.TreasuryTransactions
-                            .Where(t => t.Date >= (FromDateDatePicker.SelectedDate ?? DateTime.Today.AddMonths(-12)) && t.Date <= (ToDateDatePicker.SelectedDate ?? DateTime.Today))
+                            .Where(t => t.Date >= pdfFrom && t.Date <= pdfTo)
                             .OrderBy(t => t.Date)
                             .ToList();
 
                         foreach (var t in transactionList)
                         {
                             transactionsTable.AddCell(new PdfPCell(new Phrase(t.Date.ToString("yyyy/MM/dd"), arabicFont)) { HorizontalAlignment = PdfElement.ALIGN_CENTER });
-                            transactionsTable.AddCell(new PdfPCell(new Phrase(t.Type.ToString(), arabicFont)) { HorizontalAlignment = PdfElement.ALIGN_CENTER });
+                            transactionsTable.AddCell(new PdfPCell(new Phrase(ArabicTypeName(t.Type), arabicFont)) { HorizontalAlignment = PdfElement.ALIGN_CENTER });
                             transactionsTable.AddCell(new PdfPCell(new Phrase($"{t.Amount:N2}", arabicFont)) { HorizontalAlignment = PdfElement.ALIGN_CENTER });
                             transactionsTable.AddCell(new PdfPCell(new Phrase(t.Description ?? "", arabicFont)) { HorizontalAlignment = PdfElement.ALIGN_CENTER });
                         }
@@ -1158,7 +962,7 @@ namespace SimpleAccountingAppNew.Views
                             invoicesTable.AddCell(new PdfPCell(new Phrase(h, arabicFontBold)) { HorizontalAlignment = PdfElement.ALIGN_CENTER });
 
                         var purchaseInvoices = _context.PurchaseInvoices
-                            .Where(pi => pi.InvoiceDate >= (FromDateDatePicker.SelectedDate ?? DateTime.Today.AddMonths(-12)) && pi.InvoiceDate <= (ToDateDatePicker.SelectedDate ?? DateTime.Today))
+                            .Where(pi => pi.InvoiceDate >= pdfFrom && pi.InvoiceDate <= pdfTo)
                             .OrderBy(pi => pi.InvoiceDate)
                             .ToList();
 
@@ -1201,127 +1005,6 @@ namespace SimpleAccountingAppNew.Views
             {
                 MessageBox.Show($"حدث خطأ أثناء التصدير: {ex.Message}\n\nالحل المقترح:\n1. تأكد من وجود خطوط Arabic في النظام\n2. قم بتثبيت خطوط مثل Arial, Tahoma, Times New Roman\n3. إذا استمرت المشكلة، جرب التصدير كـ Excel بدلاً من PDF", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
-        }
-
-        private void ExportToPDF(string filePath)
-        {
-            // ────────────────────────────────
-            //       بداية إنشاء ملف PDF
-            // ────────────────────────────────
-            Document doc = new Document(PdfPageSize.A4);
-            PdfWriter writer = PdfWriter.GetInstance(doc, new FileStream(filePath, FileMode.Create));
-            writer.RunDirection = PdfWriter.RUN_DIRECTION_RTL;   // مهم جدًا للغة العربية
-
-            doc.Open();
-
-            // تحميل الخط العربي (arial أو أي خط يدعم العربية)
-            string fontPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "arial.ttf");
-            BaseFont baseFont = BaseFont.CreateFont(fontPath, BaseFont.IDENTITY_H, BaseFont.NOT_EMBEDDED);
-            Font arabicFont = new Font(baseFont, 12, Font.NORMAL);
-            Font arabicFontBold = new Font(baseFont, 14, Font.BOLD);
-            Font titleFont = new Font(baseFont, 18, Font.BOLD);
-
-            // ─── عنوان التقرير ───
-            PdfPTable titleTable = new PdfPTable(1) { RunDirection = PdfWriter.RUN_DIRECTION_RTL, WidthPercentage = 100 };
-            titleTable.AddCell(new PdfPCell(new Phrase("تقرير متقدم", titleFont))
-            {
-                Border = PdfPCell.NO_BORDER,
-                HorizontalAlignment = PdfElement.ALIGN_CENTER
-            });
-            doc.Add(titleTable);
-            doc.Add(new PdfParagraph(" ", arabicFont));
-
-            // معلومات الفترة
-            PdfPTable periodInfoTable = new PdfPTable(2) { RunDirection = PdfWriter.RUN_DIRECTION_RTL, WidthPercentage = 100 };
-            periodInfoTable.SetWidths(new float[] { 50, 50 });
-            periodInfoTable.AddCell(new PdfPCell(new Phrase($"الفترة: {(FromDateDatePicker.SelectedDate ?? DateTime.Today.AddMonths(-12)):yyyy/MM/dd} - {(ToDateDatePicker.SelectedDate ?? DateTime.Today):yyyy/MM/dd}", arabicFontBold)) { Border = 0, HorizontalAlignment = PdfElement.ALIGN_RIGHT });
-            periodInfoTable.AddCell(new PdfPCell(new Phrase($"تاريخ التصدير: {DateTime.Now:yyyy/MM/dd HH:mm:ss}", arabicFontBold)) { Border = 0, HorizontalAlignment = PdfElement.ALIGN_RIGHT });
-            doc.Add(periodInfoTable);
-            doc.Add(new PdfParagraph(" ", arabicFont));
-
-            // ─── ملخص مالي ───
-            PdfPTable summaryTitleTable = new PdfPTable(1) { RunDirection = PdfWriter.RUN_DIRECTION_RTL, WidthPercentage = 100 };
-            summaryTitleTable.AddCell(new PdfPCell(new Phrase("ملخص مالي", titleFont))
-            {
-                Border = PdfPCell.NO_BORDER,
-                HorizontalAlignment = PdfElement.ALIGN_CENTER
-            });
-            doc.Add(summaryTitleTable);
-            doc.Add(new PdfParagraph(" ", arabicFont));
-
-            PdfPTable summaryTable = new PdfPTable(2) { RunDirection = PdfWriter.RUN_DIRECTION_RTL, WidthPercentage = 100 };
-            summaryTable.SetWidths(new float[] { 50, 50 });
-            summaryTable.AddCell(new PdfPCell(new Phrase($"الإجمالي الإيرادات: {TotalIncomeText.Text}", arabicFontBold)) { Border = 0, HorizontalAlignment = PdfElement.ALIGN_RIGHT });
-            summaryTable.AddCell(new PdfPCell(new Phrase($"الإجمالي المصروفات: {TotalExpenseText.Text}", arabicFontBold)) { Border = 0, HorizontalAlignment = PdfElement.ALIGN_RIGHT });
-            summaryTable.AddCell(new PdfPCell(new Phrase($"صافي الربح: {NetProfitText.Text}", arabicFontBold)) { Border = 0, HorizontalAlignment = PdfElement.ALIGN_RIGHT });
-            summaryTable.AddCell(new PdfPCell(new Phrase($"إجمالي المعاملات: {TotalTransactionsText.Text}", arabicFontBold)) { Border = 0, HorizontalAlignment = PdfElement.ALIGN_RIGHT });
-            doc.Add(summaryTable);
-            doc.Add(new PdfParagraph(" ", arabicFont));
-
-            // ─── تفاصيل المعاملات ───
-            PdfPTable transactionsTitleTable = new PdfPTable(1) { RunDirection = PdfWriter.RUN_DIRECTION_RTL, WidthPercentage = 100 };
-            transactionsTitleTable.AddCell(new PdfPCell(new Phrase("تفاصيل المعاملات", titleFont))
-            {
-                Border = PdfPCell.NO_BORDER,
-                HorizontalAlignment = PdfElement.ALIGN_CENTER
-            });
-            doc.Add(transactionsTitleTable);
-            doc.Add(new PdfParagraph(" ", arabicFont));
-
-            // جدول المعاملات
-            PdfPTable transactionsTable = new PdfPTable(4) { RunDirection = PdfWriter.RUN_DIRECTION_RTL, WidthPercentage = 100 };
-            transactionsTable.SetWidths(new float[] { 2, 2, 2, 4 });
-            string[] transactionsHeaders = { "التاريخ", "النوع", "المبلغ", "الوصف" };
-            foreach (var h in transactionsHeaders) 
-                transactionsTable.AddCell(new PdfPCell(new Phrase(h, arabicFontBold)) { HorizontalAlignment = PdfElement.ALIGN_CENTER });
-
-            var transactionList = _context.TreasuryTransactions
-                .Where(t => t.Date >= (FromDateDatePicker.SelectedDate ?? DateTime.Today.AddMonths(-12)) && t.Date <= (ToDateDatePicker.SelectedDate ?? DateTime.Today))
-                .OrderBy(t => t.Date)
-                .ToList();
-
-            foreach (var t in transactionList)
-            {
-                transactionsTable.AddCell(new PdfPCell(new Phrase(t.Date.ToString("yyyy/MM/dd"), arabicFont)) { HorizontalAlignment = PdfElement.ALIGN_CENTER });
-                transactionsTable.AddCell(new PdfPCell(new Phrase(t.Type.ToString(), arabicFont)) { HorizontalAlignment = PdfElement.ALIGN_CENTER });
-                transactionsTable.AddCell(new PdfPCell(new Phrase($"{t.Amount:N2}", arabicFont)) { HorizontalAlignment = PdfElement.ALIGN_CENTER });
-                transactionsTable.AddCell(new PdfPCell(new Phrase(t.Description ?? "", arabicFont)) { HorizontalAlignment = PdfElement.ALIGN_CENTER });
-            }
-            doc.Add(transactionsTable);
-            doc.Add(new PdfParagraph(" ", arabicFont));
-
-            // ─── فواتير المشتريات ───
-            PdfPTable invoicesTitleTable = new PdfPTable(1) { RunDirection = PdfWriter.RUN_DIRECTION_RTL, WidthPercentage = 100 };
-            invoicesTitleTable.AddCell(new PdfPCell(new Phrase("فواتير المشتريات", titleFont))
-            {
-                Border = PdfPCell.NO_BORDER,
-                HorizontalAlignment = PdfElement.ALIGN_CENTER
-            });
-            doc.Add(invoicesTitleTable);
-            doc.Add(new PdfParagraph(" ", arabicFont));
-
-            // جدول فواتير المشتريات
-            PdfPTable invoicesTable = new PdfPTable(4) { RunDirection = PdfWriter.RUN_DIRECTION_RTL, WidthPercentage = 100 };
-            invoicesTable.SetWidths(new float[] { 2, 2, 2, 4 });
-            string[] invoicesHeaders = { "التاريخ", "النوع", "المبلغ", "التفاصيل" };
-            foreach (var h in invoicesHeaders) 
-                invoicesTable.AddCell(new PdfPCell(new Phrase(h, arabicFontBold)) { HorizontalAlignment = PdfElement.ALIGN_CENTER });
-
-            var purchaseInvoices = _context.PurchaseInvoices
-                .Where(pi => pi.InvoiceDate >= (FromDateDatePicker.SelectedDate ?? DateTime.Today.AddMonths(-12)) && pi.InvoiceDate <= (ToDateDatePicker.SelectedDate ?? DateTime.Today))
-                .OrderBy(pi => pi.InvoiceDate)
-                .ToList();
-
-            foreach (var invoice in purchaseInvoices)
-            {
-                invoicesTable.AddCell(new PdfPCell(new Phrase(invoice.InvoiceDate.ToString("yyyy/MM/dd"), arabicFont)) { HorizontalAlignment = PdfElement.ALIGN_CENTER });
-                invoicesTable.AddCell(new PdfPCell(new Phrase("فاتورة شراء", arabicFont)) { HorizontalAlignment = PdfElement.ALIGN_CENTER });
-                invoicesTable.AddCell(new PdfPCell(new Phrase($"{invoice.TotalAmount:N2}", arabicFont)) { HorizontalAlignment = PdfElement.ALIGN_CENTER });
-                invoicesTable.AddCell(new PdfPCell(new Phrase($"{invoice.InvoiceNumber} | {invoice.SupplierOrContractor?.Name ?? ""}", arabicFont)) { HorizontalAlignment = PdfElement.ALIGN_CENTER });
-            }
-            doc.Add(invoicesTable);
-
-            doc.Close();
         }
 
         private void ExportToExcelAdvanced(string filePath)
@@ -1473,8 +1156,9 @@ namespace SimpleAccountingAppNew.Views
                 row++;
 
                 // Add transaction data
+                var (xlFrom, xlTo) = GetValidDateRange();
                 var transactionList = _context.TreasuryTransactions
-                    .Where(t => t.Date >= (FromDateDatePicker.SelectedDate ?? DateTime.Today.AddMonths(-12)) && t.Date <= (ToDateDatePicker.SelectedDate ?? DateTime.Today))
+                    .Where(t => t.Date >= xlFrom && t.Date <= xlTo)
                     .OrderBy(t => t.Date)
                     .ToList();
 
@@ -1485,7 +1169,7 @@ namespace SimpleAccountingAppNew.Views
                     worksheet.Cell(row, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
                     worksheet.Cell(row, 1).Style.Font.FontSize = 11;
                     
-                    worksheet.Cell(row, 2).Value = t.Type.ToString();
+                    worksheet.Cell(row, 2).Value = ArabicTypeName(t.Type);
                     worksheet.Cell(row, 2).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
                     worksheet.Cell(row, 2).Style.Font.FontSize = 11;
                     
@@ -1498,10 +1182,10 @@ namespace SimpleAccountingAppNew.Views
                     worksheet.Cell(row, 4).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
                     worksheet.Cell(row, 4).Style.Font.FontSize = 11;
                     
-                    worksheet.Cell(row, 5).Value = t.Type == TransactionType.Income ? "وارد" : "منصرف";
+                    worksheet.Cell(row, 5).Value = (t.Type == TransactionType.Income || t.Type == TransactionType.Deposit || t.Type == TransactionType.CustomerPayment) ? "وارد" : "منصرف";
                     worksheet.Cell(row, 5).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
                     worksheet.Cell(row, 5).Style.Font.FontSize = 11;
-                    if (t.Type == TransactionType.Income)
+                    if (t.Type == TransactionType.Income || t.Type == TransactionType.Deposit || t.Type == TransactionType.CustomerPayment)
                     {
                         worksheet.Cell(row, 5).Style.Font.FontColor = XLColor.FromHtml("#27AE60");
                         worksheet.Cell(row, 5).Style.Fill.BackgroundColor = XLColor.FromHtml("#D5F4E6");
@@ -1549,7 +1233,7 @@ namespace SimpleAccountingAppNew.Views
                 row++;
 
                 // Headers for purchase invoices
-                string[] invoiceHeaders = { "التاريخ", "رقم الفاتورة", "المورد", "المبلغ", "الضريبة", "الإجمالي" };
+                string[] invoiceHeaders = { "التاريخ", "رقم الفاتورة", "المورد", "حالة السداد", "ملاحظات", "الإجمالي" };
                 for (int i = 0; i < invoiceHeaders.Length; i++)
                 {
                     worksheet.Cell(row, i + 1).Value = invoiceHeaders[i];
@@ -1570,7 +1254,7 @@ namespace SimpleAccountingAppNew.Views
 
                 // Add invoice data
                 var purchaseInvoices = _context.PurchaseInvoices
-                    .Where(pi => pi.InvoiceDate >= (FromDateDatePicker.SelectedDate ?? DateTime.Today.AddMonths(-12)) && pi.InvoiceDate <= (ToDateDatePicker.SelectedDate ?? DateTime.Today))
+                    .Where(pi => pi.InvoiceDate >= xlFrom && pi.InvoiceDate <= xlTo)
                     .OrderBy(pi => pi.InvoiceDate)
                     .ToList();
 
@@ -1589,16 +1273,14 @@ namespace SimpleAccountingAppNew.Views
                     worksheet.Cell(row, 3).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
                     worksheet.Cell(row, 3).Style.Font.FontSize = 11;
                     
-                    worksheet.Cell(row, 4).Value = invoice.TotalAmount * 0.8m; // Assuming 80% is base amount
+                    worksheet.Cell(row, 4).Value = invoice.IsPaid ? "مسددة" : "غير مسددة";
                     worksheet.Cell(row, 4).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                    worksheet.Cell(row, 4).Style.NumberFormat.Format = "#,##0.00";
                     worksheet.Cell(row, 4).Style.Font.FontSize = 11;
-                    
-                    worksheet.Cell(row, 5).Value = invoice.TotalAmount * 0.2m; // Assuming 20% is tax
-                    worksheet.Cell(row, 5).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                    worksheet.Cell(row, 5).Style.NumberFormat.Format = "#,##0.00";
+
+                    worksheet.Cell(row, 5).Value = invoice.Notes ?? "";
+                    worksheet.Cell(row, 5).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
                     worksheet.Cell(row, 5).Style.Font.FontSize = 11;
-                    
+
                     worksheet.Cell(row, 6).Value = invoice.TotalAmount;
                     worksheet.Cell(row, 6).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
                     worksheet.Cell(row, 6).Style.NumberFormat.Format = "#,##0.00";
@@ -1631,12 +1313,6 @@ namespace SimpleAccountingAppNew.Views
                 worksheet.Cell(row, 4).Style.Font.Bold = true;
                 worksheet.Cell(row, 4).Style.Font.FontSize = 12;
                 worksheet.Cell(row, 4).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
-                worksheet.Cell(row, 5).Value = purchaseInvoices.Sum(pi => pi.TotalAmount * 0.2m);
-                worksheet.Cell(row, 5).Style.Font.Bold = true;
-                worksheet.Cell(row, 5).Style.Font.FontSize = 12;
-                worksheet.Cell(row, 5).Style.NumberFormat.Format = "#,##0.00";
-                worksheet.Cell(row, 5).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                worksheet.Cell(row, 5).Style.Fill.BackgroundColor = XLColor.FromHtml("#FADBD8");
                 worksheet.Cell(row, 6).Value = purchaseInvoices.Sum(pi => pi.TotalAmount);
                 worksheet.Cell(row, 6).Style.Font.Bold = true;
                 worksheet.Cell(row, 6).Style.Font.FontSize = 12;

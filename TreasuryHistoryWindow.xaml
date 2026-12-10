@@ -9,6 +9,7 @@
         FlowDirection="RightToLeft" Background="#F0F0F0"
         WindowStartupLocation="CenterScreen">
     <Window.Resources>
+        <local:TransactionTypeNameConverter x:Key="TransactionTypeNameConverter"/>
         <!-- ستايل موحد للأزرار -->
         <Style TargetType="Button">
             <Setter Property="Background" Value="#3498DB"/>
@@ -170,14 +171,14 @@
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="Auto"/>
                     <DataGridTextColumn Header="التاريخ والوقت" Binding="{Binding Date, StringFormat='dd/MM/yyyy HH:mm'}" Width="1.5*"/>
-                    <DataGridTextColumn Header="نوع العملية" Binding="{Binding Type}" Width="*"/>
+                    <DataGridTextColumn Header="نوع العملية" Binding="{Binding Type, Converter={StaticResource TransactionTypeNameConverter}}" Width="*"/>
                     <DataGridTextColumn Header="المبلغ" Binding="{Binding Amount, StringFormat={}{0:N2}}" Width="*"/>
                     <DataGridTextColumn Header="من حساب" Binding="{Binding FromAccount}" Width="*"/>
                     <DataGridTextColumn Header="إلى حساب" Binding="{Binding ToAccount}" Width="*"/>
                     <DataGridTextColumn Header="الوصف/الملاحظات" Binding="{Binding Description}" Width="2*"/>
                     <DataGridTextColumn Header="الموظف" Binding="{Binding Employee.Name}" Width="*"/>
                     <!-- عمود الرصيد بعد الحركة (سيتم حسابه في الكود الخلفي) -->
-                    <DataGridTextColumn Header="الرصيد بعد الحركة" Binding="{Binding BalanceAfterTransaction, StringFormat={}{0:N2}}" Width="1.5*"/>
+                    <DataGridTextColumn Header="رصيد الخزينة الرسمي بعد الحركة" Binding="{Binding BalanceAfterTransaction, StringFormat={}{0:N2}}" Width="1.5*"/>
                 </DataGrid.Columns>
             </DataGrid>
         </Border>
@@ -191,33 +192,38 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
                     <StackPanel Grid.Column="0" Orientation="Horizontal" HorizontalAlignment="Center">
-                        <TextBlock Text="إجمالي الإيداعات:" FontWeight="SemiBold" Margin="0,0,5,0"/>
+                        <TextBlock Text="إيرادات الفترة (حسب النوع):" FontWeight="SemiBold" Margin="0,0,5,0"/>
                         <TextBlock Text="{Binding TotalDeposits, StringFormat={}{0:N2} ج.م}" FontWeight="Bold" Foreground="#27AE60"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center">
-                        <TextBlock Text="إجمالي السحوبات:" FontWeight="SemiBold" Margin="0,0,5,0"/>
+                        <TextBlock Text="مصروفات الفترة (حسب النوع):" FontWeight="SemiBold" Margin="0,0,5,0"/>
                         <TextBlock Text="{Binding TotalWithdrawals, StringFormat={}{0:N2} ج.م}" FontWeight="Bold" Foreground="#E74C3C"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Center">
-                        <TextBlock Text="صافي الحركة:" FontWeight="SemiBold" Margin="0,0,5,0"/>
+                        <TextBlock Text="صافي الفترة (حسب النوع):" FontWeight="SemiBold" Margin="0,0,5,0"/>
                         <TextBlock Text="{Binding NetMovement, StringFormat={}{0:N2} ج.م}" FontWeight="Bold" Foreground="#3498DB"/>
                     </StackPanel>
                     <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Center">
-                        <TextBlock Text="الرصيد النهائي:" FontWeight="SemiBold" Margin="0,0,5,0"/>
+                        <TextBlock Text="رصيد الخزينة الرسمي (كاش+بنك+محفظة+عهد):" FontWeight="SemiBold" Margin="0,0,5,0"/>
                         <TextBlock Text="{Binding FinalBalance, StringFormat={}{0:N2} ج.م}" FontWeight="Bold" Foreground="#2C3E50"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="4" Orientation="Horizontal" HorizontalAlignment="Center">
+                        <TextBlock Text="منها عهد لدى الأفراد:" FontWeight="SemiBold" Margin="0,0,5,0"/>
+                        <TextBlock Text="{Binding CustodyBalance, StringFormat={}{0:N2} ج.م}" FontWeight="Bold" Foreground="#7F8C8D"/>
                     </StackPanel>
                 </Grid>
 
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
                     <Button x:Name="BackToTreasuryButton" Content="الرجوع لصفحة الخزينة" Click="BackToTreasuryButton_Click"/>
                     <Button x:Name="ExportButton" Content="تصدير للـ Excel" Click="ExportButton_Click" Background="#2ECC71" BorderBrush="#27AE60"/>
-                    <Button x:Name="ExitButton" Content="خروج" Click="ExitButton_Click" Background="#E74C3C" BorderBrush="#C0392B"/>
+                    <Button x:Name="ExitButton" Content="إغلاق" Click="ExitButton_Click" Background="#E74C3C" BorderBrush="#C0392B"/>
                 </StackPanel>
             </StackPanel>
         </Border>

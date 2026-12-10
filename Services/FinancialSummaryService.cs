@@ -10,14 +10,20 @@
 //
 // Definitions in use today:
 //  A) Advanced overview  — AdvancedReportsWindow.LoadSummaryData:
-//     TreasuryTransactions in [fromDate, toDate] + PurchaseInvoices totals
-//     added to expenses.
+//     TreasuryTransactions in [fromDate, toDate] only. PurchaseInvoices are
+//     NOT added: every invoice already has a linked CostOfPurchase
+//     transaction and PaySupplier treasury payments, so adding invoice
+//     totals double-counted purchases (~7.3M, fixed 2026-12-10).
 //  B) Advanced monthly financial analysis — AdvancedReportsWindow.LoadMonthlyAnalysis:
-//     Transactions grouped by month + PurchaseInvoices merged into each month.
+//     Transactions grouped by month only (same double-count fix).
 //  C) Treasury summary cards — TreasuryReportsPage.LoadSummaryData:
-//     TreasuryTransactions, ALL-TIME totals (no date range) + today's figures.
-//     Note its expense type-set differs from A/B: it includes IssueCommitment
-//     and excludes CostOfPurchase / PettyCash. Preserved as-is.
+//     BALANCE = official per-account definition (كاش+بنك+محفظة+عهد,
+//     TreasuryBalanceService — owner final decision 2026-12-10; custody
+//     عهد is money held by people but still part of the treasury
+//     balance, also exposed as CustodyBalance for the breakdown line). All-time and
+//     today income/expense totals stay type-based (period analysis only,
+//     labeled «حسب النوع»); its expense type-set includes IssueCommitment
+//     and excludes CostOfPurchase / PettyCash.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -33,7 +39,8 @@ namespace SimpleAccountingAppNew.Services
         public decimal NetProfit => TotalIncome - TotalExpense;
         public int TransactionCount { get; set; }
 
-        /// <summary>Purchase-invoice total already included inside TotalExpense (definition A).</summary>
+        /// <summary>Purchase-invoice total in range, for information only —
+        /// NOT included in TotalExpense (would double-count).</summary>
         public decimal PurchaseInvoicesTotal { get; set; }
     }
 
@@ -50,12 +57,20 @@ namespace SimpleAccountingAppNew.Services
         public int TransactionCount { get; set; }
     }
 
-    /// <summary>Result of definition C (treasury-based summary cards).</summary>
+    /// <summary>Result of definition C (treasury summary cards).</summary>
     public class TreasurySummary
     {
+        /// <summary>All-time income by type — period analysis, NOT the balance.</summary>
         public decimal TotalIncome { get; set; }
+        /// <summary>All-time expenses by type — period analysis, NOT the balance.</summary>
         public decimal TotalExpenses { get; set; }
-        public decimal CurrentBalance => TotalIncome - TotalExpenses;
+        /// <summary>Official treasury balance (كاش+بنك+محفظة+عهد) with per-account breakdown.</summary>
+        public TreasuryBalanceBreakdown BalanceBreakdown { get; set; } = new TreasuryBalanceBreakdown();
+        public decimal CurrentBalance => BalanceBreakdown.Total;
+        /// <summary>عهد لدى الأفراد — breakdown line, already inside CurrentBalance.</summary>
+        public decimal CustodyBalance => BalanceBreakdown.Custody;
+        /// <summary>Today's movement of the official balance (for change %).</summary>
+        public decimal TodayOfficialDelta { get; set; }
         public decimal TodayIncome { get; set; }
         public decimal TodayExpense { get; set; }
         public decimal NetToday => TodayIncome - TodayExpense;
@@ -90,11 +105,12 @@ namespace SimpleAccountingAppNew.Services
             type == TransactionType.IssueCommitment;
 
         /// <summary>
-        /// Definition A — replicates AdvancedReportsWindow.LoadSummaryData exactly:
+        /// Definition A — AdvancedReportsWindow.LoadSummaryData:
         /// TreasuryTransactions with Date in [fromDate, toDate]; income = Income/
         /// Deposit/CustomerPayment; expense = Expense/Withdrawal/PaySupplier/
-        /// OfficeExpense/CostOfPurchase/PettyCash PLUS SUM(PurchaseInvoices.TotalAmount)
-        /// with InvoiceDate in the same range. Count = treasury rows + invoice rows.
+        /// OfficeExpense/CostOfPurchase/PettyCash. PurchaseInvoices are NOT
+        /// added (double-count fix 2026-12-10); their total is returned in
+        /// PurchaseInvoicesTotal for information only.
         /// </summary>
         public static FinancialSummary GetAdvancedOverviewSummary(AppDbContext context, DateTime fromDate, DateTime toDate)
         {
@@ -114,10 +130,7 @@ namespace SimpleAccountingAppNew.Services
                 .Where(pi => pi.InvoiceDate >= fromDate && pi.InvoiceDate <= toDate)
                 .Sum(pi => pi.TotalAmount);
 
-            totalExpense += purchaseInvoicesTotal;
-
-            var totalTransactions = transactions.Count + context.PurchaseInvoices
-                .Count(pi => pi.InvoiceDate >= fromDate && pi.InvoiceDate <= toDate);
+            var totalTransactions = transactions.Count;
 
             return new FinancialSummary
             {
@@ -129,11 +142,10 @@ namespace SimpleAccountingAppNew.Services
         }
 
         /// <summary>
-        /// Definition B — replicates AdvancedReportsWindow.LoadMonthlyAnalysis exactly:
+        /// Definition B — AdvancedReportsWindow.LoadMonthlyAnalysis:
         /// Transactions grouped by (Year, Month) with the Advanced income/expense
-        /// type-sets, then PurchaseInvoices grouped the same way are merged in
-        /// (amount added to Expense, count added to TransactionCount), then
-        /// NetProfit and ProfitPercentage are computed per month.
+        /// type-sets. PurchaseInvoices are NOT merged in (double-count fix
+        /// 2026-12-10). NetProfit and ProfitPercentage computed per month.
         /// </summary>
         public static List<MonthlyFinancialSummary> GetTransactionsBasedMonthlySummary(AppDbContext context, DateTime fromDate, DateTime toDate)
         {
@@ -159,29 +171,6 @@ namespace SimpleAccountingAppNew.Services
                 .ThenBy(x => x.MonthNumber)
                 .ToList();
 
-            var monthlyPurchaseInvoices = context.PurchaseInvoices
-                .Where(pi => pi.InvoiceDate >= fromDate && pi.InvoiceDate <= toDate)
-                .GroupBy(pi => new { pi.InvoiceDate.Year, pi.InvoiceDate.Month })
-                .Select(g => new
-                {
-                    Year = g.Key.Year,
-                    Month = g.Key.Month,
-                    Amount = g.Sum(pi => pi.TotalAmount),
-                    Count = g.Count()
-                })
-                .ToList();
-
-            foreach (var monthData in monthlyData)
-            {
-                var purchaseData = monthlyPurchaseInvoices
-                    .FirstOrDefault(pi => pi.Year == monthData.Year && pi.Month == monthData.MonthNumber);
-                if (purchaseData != null)
-                {
-                    monthData.Expense += purchaseData.Amount;
-                    monthData.TransactionCount += purchaseData.Count;
-                }
-            }
-
             foreach (var item in monthlyData)
             {
                 item.NetProfit = item.Income - item.Expense;
@@ -192,10 +181,9 @@ namespace SimpleAccountingAppNew.Services
         }
 
         /// <summary>
-        /// Definition C — replicates TreasuryReportsPage.LoadSummaryData exactly:
-        /// ALL TreasuryTransactions (no date filter) for the all-time totals and
-        /// balance, plus today's rows (Date.Date == today) for the daily figures
-        /// and counts, using the treasury expense type-set (with IssueCommitment).
+        /// Definition C — TreasuryReportsPage.LoadSummaryData: official
+        /// per-account balance over ALL TreasuryTransactions, plus all-time
+        /// and today's income/expense totals by type (analysis only).
         /// </summary>
         public static TreasurySummary GetTreasuryBasedSummary(AppDbContext context)
         {
@@ -227,6 +215,8 @@ namespace SimpleAccountingAppNew.Services
             {
                 TotalIncome = totalIncome,
                 TotalExpenses = totalExpenses,
+                BalanceBreakdown = TreasuryBalanceService.GetBreakdown(allTreasuryTransactions),
+                TodayOfficialDelta = todayTreasuryTransactions.Sum(TreasuryBalanceService.OfficialDelta),
                 TodayIncome = todayIncome,
                 TodayExpense = todayExpense,
                 TodayIncomeCount = todayTreasuryTransactions.Count(t => IsIncomeType(t.Type)),

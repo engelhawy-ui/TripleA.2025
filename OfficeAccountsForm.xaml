@@ -155,7 +155,7 @@
 
                     <StackPanel Grid.Column="0" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
                         <Button Content="الرئيسية" Style="{StaticResource UnifiedHomeButtonStyle}" Click="HomeButton_Click"/>
-                        <Button Content="الرجوع من البرنامج" Style="{StaticResource UnifiedExitButtonStyle}" Click="ExitButton_Click"/>
+                        <Button Content="الخروج من البرنامج" Style="{StaticResource UnifiedExitButtonStyle}" Click="ExitButton_Click"/>
                     </StackPanel>
 
                     <TextBlock Grid.Column="1" Text="مصروفات المكتب" Foreground="#ECF0F1" FontSize="28" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -205,10 +205,10 @@
                                         <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
 
-                                <TextBlock Grid.Row="0" Grid.Column="0" Text="مكتب:" Style="{StaticResource InputLabelStyle}"/>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="نوع المصروف:" Style="{StaticResource InputLabelStyle}"/>
                                 <ComboBox Grid.Row="0" Grid.Column="1" x:Name="ExpenseTypeComboBox" Style="{StaticResource InputComboBoxStyle}" ItemContainerStyle="{StaticResource ComboBoxItemStyle}" SelectionChanged="ExpenseTypeComboBox_SelectionChanged"/>
 
-                                <TextBlock Grid.Row="1" Grid.Column="0" Text="نوع المصروف:" Style="{StaticResource InputLabelStyle}"/>
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="الفئة:" Style="{StaticResource InputLabelStyle}"/>
                                 <ComboBox Grid.Row="1" Grid.Column="1" x:Name="CategoryComboBox" Style="{StaticResource InputComboBoxStyle}" ItemContainerStyle="{StaticResource ComboBoxItemStyle}" SelectionChanged="CategoryComboBox_SelectionChanged"/>
 
                                 <TextBlock Grid.Row="2" Grid.Column="0" Text="القيمة:" Style="{StaticResource InputLabelStyle}"/>
@@ -217,7 +217,7 @@
                                 <TextBlock Grid.Row="3" Grid.Column="0" Text="التاريخ:" Style="{StaticResource InputLabelStyle}"/>
                                 <DatePicker Grid.Row="3" Grid.Column="1" x:Name="DatePicker" Style="{StaticResource InputDatePickerStyle}" SelectedDateFormat="Short"/>
 
-                                <TextBlock Grid.Row="4" Grid.Column="0" Text="سبب المصروف /" Style="{StaticResource InputLabelStyle}"/>
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="سبب المصروف:" Style="{StaticResource InputLabelStyle}"/>
                                 <TextBox Grid.Row="4" Grid.Column="1" x:Name="DescriptionTextBox" Style="{StaticResource InputTextBoxStyle}"/>
 
                                 <TextBlock Grid.Row="5" Grid.Column="0" Text="طريقة الدفع:" Style="{StaticResource InputLabelStyle}"/>
@@ -264,7 +264,7 @@
                                         <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
 
-                                <TextBlock Grid.Row="0" Grid.Column="0" Text="الفترة:" Style="{StaticResource InputLabelStyle}"/>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="نوع المصروف:" Style="{StaticResource InputLabelStyle}"/>
                                 <ComboBox Grid.Row="0" Grid.Column="1" x:Name="ExpenseTypeFilterComboBox" Style="{StaticResource InputComboBoxStyle}" SelectionChanged="ExpenseTypeFilterComboBox_SelectionChanged"/>
 
                                 <TextBlock Grid.Row="1" Grid.Column="0" Text="السنة:" Style="{StaticResource InputLabelStyle}"/>
@@ -361,7 +361,7 @@
                             </Border>
 
                             <TextBlock Grid.Row="1" Text="📋 قائمة المصروفات" Foreground="White" FontSize="16" FontWeight="Bold" Margin="0,0,0,10"/>
-                            <TextBox x:Name="SearchTextBox" Background="#2C3E50" BorderBrush="#4A5F73" Foreground="#ECF0F1" Height="32" Padding="8,0" BorderThickness="1" Margin="0,0,0,10"/>
+                            <TextBox x:Name="SearchTextBox" Grid.Row="1" Background="#2C3E50" BorderBrush="#4A5F73" Foreground="#ECF0F1" Height="32" Padding="8,0" BorderThickness="1" Margin="0,28,0,10" ToolTip="ابحث بالوصف أو الفئة أو المستلم" TextChanged="SearchTextBox_TextChanged"/>
                             
                             <DataGrid x:Name="OfficeExpensesDataGrid" Grid.Row="2"
                                       AutoGenerateColumns="False" IsReadOnly="True"

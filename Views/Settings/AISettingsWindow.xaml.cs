@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
@@ -89,6 +89,10 @@ namespace SimpleAccountingAppNew.Views.Settings
 
         private async void TestButton_Click(object sender, RoutedEventArgs e)
         {
+            if (sender is System.Windows.Controls.Button testButton)
+                testButton.IsEnabled = false; // منع النقر المتكرر أثناء الاختبار
+            try
+            {
             string apiKey = ApiKeyBox.Password.Trim();
             
             if (string.IsNullOrWhiteSpace(apiKey))
@@ -103,7 +107,8 @@ namespace SimpleAccountingAppNew.Views.Settings
                 _httpClient.DefaultRequestHeaders.Add("x-goog-api-key", apiKey);
                 
                 // اختبار endpoint models
-                var modelsUrl = $"https://generativelanguage.googleapis.com/v1beta/models?key={apiKey}";
+                // المفتاح في الترويسة فقط — لا يوضع في الرابط حتى لا يتسرب لسجلات الخوادم/الوسطاء
+                var modelsUrl = "https://generativelanguage.googleapis.com/v1beta/models";
                 var response = await _httpClient.GetAsync(modelsUrl);
                 var body = await response.Content.ReadAsStringAsync();
                 
@@ -147,7 +152,7 @@ namespace SimpleAccountingAppNew.Views.Settings
                     {
                         try
                         {
-                            var generateUrl = $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={apiKey}";
+                            var generateUrl = $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent";
                             var payload = @"{
                                 ""contents"": [{
                                     ""parts"": [{""text"": ""test""}]
@@ -203,6 +208,12 @@ namespace SimpleAccountingAppNew.Views.Settings
             catch (Exception ex)
             {
                 MessageBox.Show($"فشل الاتصال: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            }
+            finally
+            {
+                if (sender is System.Windows.Controls.Button clickedButton)
+                    clickedButton.IsEnabled = true;
             }
         }
     }

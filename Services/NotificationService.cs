@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using System;
@@ -526,7 +526,7 @@ namespace SimpleAccountingAppNew.Services
         {
             // فحص عقود الموظفين المنتهية خلال 30 يوم
             var expiryThreshold = DateTime.Now.AddDays(30);
-            var employees = _context.Employees.ToList();
+            var employees = _context.Employees.Where(e => e.Status == EmployeeStatus.Active || e.Status == EmployeeStatus.OnLeave).ToList(); // لا تنبيهات عقود للسابقين
 
             foreach (var employee in employees)
             {

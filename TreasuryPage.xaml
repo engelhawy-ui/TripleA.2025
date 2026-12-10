@@ -5,6 +5,7 @@
       xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
       xmlns:local="clr-namespace:SimpleAccountingAppNew.Views"
       xmlns:views="clr-namespace:SimpleAccountingAppNew.Views"
+      xmlns:converters="clr-namespace:SimpleAccountingAppNew.Converters"
       mc:Ignorable="d"
       d:DesignHeight="720" d:DesignWidth="1450"
       Background="#E8F0F3"
@@ -16,7 +17,7 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Styles/CommonStyles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
-            <!-- ستايل موحد لجميع الأزرار لتوفير شكل أفضل وتجنب الأخطاء -->
+            <converters:EnumDisplayConverter x:Key="EnumDisplayConverter"/>
         <Style TargetType="Button">
             <Setter Property="Background" Value="#3498DB"/>
             <Setter Property="Foreground" Value="White"/>
@@ -148,15 +149,19 @@
             </ScrollViewer>
 
             <Border Grid.Row="2" Grid.Column="1" Background="White" Margin="10,0,20,20" CornerRadius="10" BorderBrush="#E0E0E0" BorderThickness="1">
-                <StackPanel>
-                    <TextBlock Text="سجل الحركات الأخيرة" Style="{StaticResource HeaderTextStyle}" Margin="20,15,20,10"/>
-                    <DataGrid x:Name="TransactionsDataGrid"
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Text="سجل الحركات الأخيرة" Style="{StaticResource HeaderTextStyle}" Margin="20,15,20,10"/>
+                    <DataGrid Grid.Row="1" x:Name="TransactionsDataGrid"
                               AutoGenerateColumns="False" IsReadOnly="True"
                               ItemsSource="{Binding RecentTransactions}"
                               Margin="20,0,20,20">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="التاريخ" Binding="{Binding Date, StringFormat='dd/MM/yyyy HH:mm'}" Width="*"/>
-                            <DataGridTextColumn Header="العملية" Binding="{Binding Type}" Width="*"/>
+                            <DataGridTextColumn Header="العملية" Binding="{Binding Type, Converter={StaticResource EnumDisplayConverter}}" Width="*"/>
                             <DataGridTextColumn Header="من حساب" Binding="{Binding FromAccount}" Width="*"/>
                             <DataGridTextColumn Header="إلى حساب" Binding="{Binding ToAccount}" Width="*"/>
                             <DataGridTextColumn Header="المبلغ" Binding="{Binding Amount, StringFormat={}{0:N2}}" Width="*"/>
@@ -164,7 +169,7 @@
                             <DataGridTextColumn Header="ملاحظات" Binding="{Binding Description}" Width="2*"/>
                         </DataGrid.Columns>
                     </DataGrid>
-                </StackPanel>
+                </Grid>
             </Border>
         </Grid>
 

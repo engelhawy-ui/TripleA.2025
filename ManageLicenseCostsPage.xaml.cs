@@ -157,11 +157,12 @@ namespace SimpleAccountingAppNew
                 return;
             }
 
-            if (!decimal.TryParse(UnitPriceTextBox.Text, out decimal unitPrice))
+            if (!decimal.TryParse(UnitPriceTextBox.Text, out decimal unitPrice) || unitPrice < 0)
             {
-                MessageBox.Show("الرجاء إدخال سعر وحدة صحيح.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show("الرجاء إدخال سعر وحدة صحيح غير سالب.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
+            ItemNameTextBox.Text = ItemNameTextBox.Text.Trim();
 
             try
             {

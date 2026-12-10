@@ -55,15 +55,54 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     fixedFeeShareOverride = shareOverride;
                 }
 
+                // أرقام مكتوبة بشكل خاطئ لا تُستبدل بقيم افتراضية بصمت
+                int? sortOrder = null;
+                if (!string.IsNullOrWhiteSpace(SortOrderTextBox.Text))
+                {
+                    if (!int.TryParse(SortOrderTextBox.Text, out int so) || so < 1)
+                    {
+                        MessageBox.Show("ترتيب المرحلة يجب أن يكون رقمًا صحيحًا موجبًا (أو اتركه فارغًا ليُضاف في النهاية)", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                    sortOrder = so;
+                }
+                int? duration = null;
+                if (!string.IsNullOrWhiteSpace(PlannedDurationTextBox.Text))
+                {
+                    if (!int.TryParse(PlannedDurationTextBox.Text, out int d) || d < 1)
+                    {
+                        MessageBox.Show("المدة المخططة يجب أن تكون عدد أيام موجبًا (أو اتركها فارغة)", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                    duration = d;
+                }
+                decimal weight = 10m;
+                if (!string.IsNullOrWhiteSpace(WeightTextBox.Text))
+                {
+                    if (!decimal.TryParse(WeightTextBox.Text, out weight) || weight <= 0)
+                    {
+                        MessageBox.Show("وزن المرحلة يجب أن يكون رقمًا موجبًا", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                }
+                if (sortOrder == null)
+                {
+                    var maxSort = await _context.SiteProjectStages
+                        .Where(st => st.ProjectId == _projectId)
+                        .Select(st => (int?)st.SortOrder)
+                        .MaxAsync();
+                    sortOrder = (maxSort ?? 0) + 1;
+                }
+
                 // إنشاء المرحلة
                 var stage = new SiteProjectStage
                 {
                     ProjectId = _projectId,
-                    StageName = StageNameTextBox.Text,
+                    StageName = StageNameTextBox.Text.Trim(),
                     Description = DescriptionTextBox.Text,
-                    SortOrder = int.TryParse(SortOrderTextBox.Text, out int sortOrder) ? sortOrder : 1,
-                    PlannedDurationDays = int.TryParse(PlannedDurationTextBox.Text, out int duration) ? duration : 1,
-                    Weight = decimal.TryParse(WeightTextBox.Text, out decimal weight) ? weight : 10m,
+                    SortOrder = sortOrder.Value,
+                    PlannedDurationDays = duration,
+                    Weight = weight,
                     IsInContractScope = InContractScopeCheckBox.IsChecked ?? true,
                     FixedFeeShareOverride = fixedFeeShareOverride,
                     ResponsibleEngineerId = EngineerComboBox.SelectedValue as int?,
@@ -76,6 +115,20 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
                 _context.SiteProjectStages.Add(stage);
                 await _context.SaveChangesAsync();
+
+                // مرحلة جديدة بنسبة 0% تخفّض نسبة إنجاز المشروع — تُعاد حسابها فورًا بنفس معادلة الخدمة
+                var project = await _context.SiteProjects
+                    .Include(p => p.Stages)
+                    .FirstOrDefaultAsync(p => p.Id == _projectId);
+                if (project != null && project.Stages.Any())
+                {
+                    var totalWeight = project.Stages.Sum(st => st.Weight);
+                    project.ProgressPercentage = totalWeight > 0
+                        ? project.Stages.Sum(st => st.Weight * st.ProgressPercentage) / totalWeight
+                        : project.Stages.Average(st => st.ProgressPercentage);
+                    project.UpdatedAt = DateTime.UtcNow;
+                    await _context.SaveChangesAsync();
+                }
 
                 MessageBox.Show("تم إضافة المرحلة بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                 DialogResult = true;

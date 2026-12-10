@@ -46,7 +46,7 @@ namespace SimpleAccountingAppNew
         public string WordFile2Path { get; set; } = string.Empty;
         public string WordFile3Path { get; set; } = string.Empty;
 
-        // Additional properties for SettingsWindow
+        // حقول إضافية (كانت في نافذة الإعدادات القديمة، تُحرَّر الآن من SettingsPage)
         // مسار موحد جديد: LocalAppData\TripleA_UserData
         public string ContractsPath { get; set; } = Path.Combine(UserDataPath, "Contracts");
         public string BackupPath { get; set; } = Path.Combine(UserDataPath, "Backup");

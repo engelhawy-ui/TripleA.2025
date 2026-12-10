@@ -98,14 +98,17 @@
 
             <!-- فلتر البحث -->
             <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
-                <Label Content="بحث بالاسم:" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="#374151"/>
+                <Label Content="بحث (الاسم / الكود / رقم القطعة):" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="#374151"/>
                 <TextBox x:Name="SearchTextBox" Width="240" Height="34" VerticalContentAlignment="Center" TextChanged="SearchTextBox_TextChanged" Padding="8,0" Margin="8,0,0,0"/>
+                <TextBlock x:Name="DisplayedCountText" VerticalAlignment="Center" Margin="15,0,0,0" Foreground="#6B7280" FontSize="12"/>
             </StackPanel>
 
             <!-- DataGrid للعملاء -->
             <DataGrid x:Name="ClientsDataGrid" Grid.Row="2" Style="{StaticResource ModernDataGridStyle}" Margin="0,0,0,12">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="اسم العميل" Binding="{Binding OwnerName}" Width="*"/>
+                    <DataGridTextColumn Header="الكود" Binding="{Binding ClientCode}" Width="90"/>
+                    <DataGridTextColumn Header="رقم القطعة" Binding="{Binding PieceNumber}" Width="100"/>
                     <DataGridTextColumn Header="الوارد" Binding="{Binding TotalIncome, StringFormat=N2}" Width="130"/>
                     <DataGridTextColumn Header="المنصرف" Binding="{Binding TotalExpense, StringFormat=N2}" Width="130"/>
                     <DataGridTextColumn Header="الرصيد الحالي" Binding="{Binding Balance, StringFormat=N2}" Width="130"/>

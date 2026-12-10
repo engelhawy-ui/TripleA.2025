@@ -16,7 +16,18 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         public AddTemplateStageWindow(SiteWorkflowTemplateStage existingStage)
         {
             InitializeComponent();
-            _stage = existingStage;
+            // نسخة للتحرير حتى لا يغيّر «إلغاء» المرحلة الأصلية
+            _stage = new SiteWorkflowTemplateStage
+            {
+                Id = existingStage.Id,
+                TemplateId = existingStage.TemplateId,
+                ParentStageId = existingStage.ParentStageId,
+                SortOrder = existingStage.SortOrder,
+                StageName = existingStage.StageName,
+                Description = existingStage.Description,
+                PlannedDurationDays = existingStage.PlannedDurationDays,
+                DefaultWeight = existingStage.DefaultWeight
+            };
 
             // Load existing data
             StageNameTextBox.Text = _stage.StageName;

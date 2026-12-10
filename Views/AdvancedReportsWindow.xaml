@@ -225,6 +225,7 @@
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
@@ -234,7 +235,7 @@
                     <TextBlock Grid.Column="2" Text="إلى:" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#374151" FontWeight="SemiBold"/>
                     <DatePicker x:Name="ToDateDatePicker" Grid.Column="3" Width="140" Height="36" Margin="0,0,10,0" FontSize="13" HorizontalAlignment="Left"/>
 
-                    <Button x:Name="RefreshButton" Grid.Column="3" Content="🔄 تحديث" 
+                    <Button x:Name="RefreshButton" Grid.Column="4" Content="🔄 تحديث" 
                             Click="RefreshButton_Click" Style="{StaticResource PrimaryButtonStyle}" 
                             Width="130" Height="36" HorizontalAlignment="Right"/>
                 </Grid>
@@ -329,7 +330,7 @@
                             <Border Style="{StaticResource CardStyle}">
                                 <StackPanel>
                                     <TextBlock Text="📈 التحليل المالي الشهري" Style="{StaticResource HeaderStyle}"/>
-                                    <oxy:PlotView x:Name="MonthlyChart" Model="{Binding MonthlyPlotModel}" Height="280" Margin="0"/>
+                                    <oxy:PlotView x:Name="MonthlyChart" Height="280" Margin="0"/>
                                 </StackPanel>
                             </Border>
                         </StackPanel>
@@ -396,13 +397,13 @@
 
                             <Border Style="{StaticResource CardStyle}">
                                 <StackPanel>
-                                    <TextBlock Text="🏢 أهم الموردين (حسب المدفوعات)" Style="{StaticResource HeaderStyle}"/>
+                                    <TextBlock Text="🏢 أهم الموردين (حسب فواتير المشتريات)" Style="{StaticResource HeaderStyle}"/>
                                     <DataGrid x:Name="TopSuppliersDataGrid" Height="260" Margin="0"
                                               Style="{StaticResource ModernDataGridStyle}" AutoGenerateColumns="False">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="اسم المورد" Binding="{Binding SupplierName}" Width="*"/>
-                                            <DataGridTextColumn Header="عدد المدفوعات" Binding="{Binding PaymentCount}" Width="120"/>
-                                            <DataGridTextColumn Header="إجمالي المدفوعات" Binding="{Binding TotalAmount, StringFormat=N0}" Width="130"/>
+                                            <DataGridTextColumn Header="عدد الفواتير" Binding="{Binding PaymentCount}" Width="120"/>
+                                            <DataGridTextColumn Header="إجمالي الفواتير" Binding="{Binding TotalAmount, StringFormat=N0}" Width="130"/>
                                         </DataGrid.Columns>
                                     </DataGrid>
                                 </StackPanel>

@@ -1,5 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
+using SimpleAccountingAppNew.Services;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -9,6 +10,7 @@ using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.IO; // لتصدير Excel
 using ClosedXML.Excel; // إضافة هذا الـ using لـ ClosedXML
 
@@ -38,6 +40,7 @@ namespace SimpleAccountingAppNew.Views
         private decimal _totalWithdrawals;
         private decimal _netMovement;
         private decimal _finalBalance;
+        private decimal _custodyBalance;
 
         public DateTime? FromDate
         {
@@ -99,12 +102,54 @@ namespace SimpleAccountingAppNew.Views
             set { _finalBalance = value; OnPropertyChanged(); }
         }
 
+        // عهد لدى الأفراد — مكوّن من رصيد الخزينة الرسمي، عمود تفصيل
+        public decimal CustodyBalance
+        {
+            get => _custodyBalance;
+            set { _custodyBalance = value; OnPropertyChanged(); }
+        }
+
         // مجموعات البيانات للـ ComboBoxes والـ DataGrid
         public ObservableCollection<TreasuryTransaction> AllTransactions { get; set; } = new();
         public ObservableCollection<TreasuryTransaction> FilteredTransactions { get; set; } = new();
         public ObservableCollection<string> TransactionTypes { get; set; } = new();
         public ObservableCollection<string> TreasuryAccounts { get; set; } = new();
         public ObservableCollection<Employee> Employees { get; set; } = new();
+
+        // أسماء عربية لأنواع الحركات (العرض والفلترة والتصدير)
+        private static readonly Dictionary<TransactionType, string> TypeNames = new()
+        {
+            [TransactionType.Income] = "وارد",
+            [TransactionType.Expense] = "مصروف",
+            [TransactionType.CostOfPurchase] = "تكلفة مشتريات",
+            [TransactionType.TreasuryTransfer] = "تحويل خزينة",
+            [TransactionType.PettyCash] = "صندوق عهدة",
+            [TransactionType.Deposit] = "إيداع",
+            [TransactionType.Withdrawal] = "سحب",
+            [TransactionType.Transfer] = "تحويل",
+            [TransactionType.IssueCommitment] = "إصدار عهدة",
+            [TransactionType.PaySupplier] = "دفع مورد",
+            [TransactionType.CustomerPayment] = "دفعة عميل",
+            [TransactionType.Other] = "أخرى",
+            [TransactionType.OfficeExpense] = "مصروفات مكتب",
+        };
+
+        public static string TypeDisplayName(TransactionType type) =>
+            TypeNames.TryGetValue(type, out var name) ? name : type.ToString();
+
+        // اتجاه الحركة حسب النوع — لإجماليات إيرادات/مصروفات الفترة فقط.
+        // رصيد الخزينة الرسمي (كاش+بنك+محفظة+عهد) من TreasuryBalanceService.
+        private static bool IsTreasuryIncome(TransactionType type) =>
+            type == TransactionType.Income ||
+            type == TransactionType.Deposit ||
+            type == TransactionType.CustomerPayment;
+
+        private static bool IsTreasuryExpense(TransactionType type) =>
+            type == TransactionType.Withdrawal ||
+            type == TransactionType.Expense ||
+            type == TransactionType.OfficeExpense ||
+            type == TransactionType.PaySupplier ||
+            type == TransactionType.IssueCommitment;
 
         public TreasuryHistoryWindow()
         {
@@ -115,19 +160,27 @@ namespace SimpleAccountingAppNew.Views
             // تهيئة قوائم الـ ComboBoxes
             LoadTransactionTypes();
             LoadTreasuryAccounts();
-            LoadEmployees();
 
-            // تحميل جميع الحركات عند بدء تشغيل النافذة
-            LoadAllTransactions();
-            ApplyFilters(); // تطبيق الفلاتر الأولية (بدون فلاتر)
+            Closed += (_, _) => _dbContext.Dispose();
+
+            // تحميل البيانات ثم تطبيق الفلاتر — بالترتيب، لا بالتوازي
+            // (كان الجدول يظهر فارغًا عند الفتح لأن الفلترة سبقت التحميل)
+            _ = InitializeAsync();
+        }
+
+        private async Task InitializeAsync()
+        {
+            await LoadEmployeesAsync();
+            await LoadAllTransactionsAsync();
+            ApplyFilters();
         }
 
         private void LoadTransactionTypes()
         {
             TransactionTypes.Add("الكل");
-            foreach (var type in Enum.GetNames(typeof(TransactionType)))
+            foreach (var type in Enum.GetValues(typeof(TransactionType)).Cast<TransactionType>())
             {
-                TransactionTypes.Add(type);
+                TransactionTypes.Add(TypeDisplayName(type));
             }
             SelectedTransactionType = "الكل";
         }
@@ -142,7 +195,7 @@ namespace SimpleAccountingAppNew.Views
             SelectedAccount = "الكل";
         }
 
-        private async void LoadEmployees()
+        private async Task LoadEmployeesAsync()
         {
             Employees.Clear();
             Employees.Add(new Employee { Id = 0, Name = "الكل" });
@@ -154,7 +207,7 @@ namespace SimpleAccountingAppNew.Views
             SelectedEmployee = Employees.FirstOrDefault(e => e.Id == 0) ?? Employees.FirstOrDefault();
         }
 
-        private async void LoadAllTransactions()
+        private async Task LoadAllTransactionsAsync()
         {
             AllTransactions.Clear();
             var transactions = await _dbContext.TreasuryTransactions
@@ -202,7 +255,7 @@ namespace SimpleAccountingAppNew.Views
             // تصفية حسب نوع العملية
             if (SelectedTransactionType != "الكل" && !string.IsNullOrWhiteSpace(SelectedTransactionType))
             {
-                query = query.Where(t => t.Type.ToString() == SelectedTransactionType);
+                query = query.Where(t => TypeDisplayName(t.Type) == SelectedTransactionType);
             }
 
             // تصفية حسب الحساب (من أو إلى)
@@ -232,58 +285,34 @@ namespace SimpleAccountingAppNew.Views
 
         private void CalculateBalancesAndSummaries(List<TreasuryTransaction> transactions)
         {
+            // «الرصيد بعد الحركة» = رصيد الخزينة الرسمي
+            // (كاش+بنك+محفظة+عهد) بعد الحركة، محسوبًا على كل الحركات
+            // بترتيبها الزمني حتى يظل صحيحًا حتى مع الفلاتر. التحويل
+            // الداخلي بين حسابين رسميين لا يغيّره.
+            decimal running = 0;
+            foreach (var t in AllTransactions.OrderBy(t => t.Date).ThenBy(t => t.Id))
+            {
+                running += TreasuryBalanceService.OfficialDelta(t);
+                t.BalanceAfterTransaction = running;
+            }
+            FinalBalance = running;
+            CustodyBalance = TreasuryBalanceService.GetCustodyBalance(AllTransactions);
+
             FilteredTransactions.Clear();
             TotalDeposits = 0;
             TotalWithdrawals = 0;
-            NetMovement = 0;
-
-            decimal currentBalance = 0;
 
             foreach (var transaction in transactions)
             {
-                bool isFromTreasuryAccount = TreasuryAccounts.Contains(transaction.FromAccount ?? string.Empty);
-                bool isToTreasuryAccount = TreasuryAccounts.Contains(transaction.ToAccount ?? string.Empty);
-
-                if (transaction.Type == TransactionType.Deposit && isToTreasuryAccount && !isFromTreasuryAccount)
-                {
-                    currentBalance += transaction.Amount;
+                if (IsTreasuryIncome(transaction.Type))
                     TotalDeposits += transaction.Amount;
-                }
-                else if ((transaction.Type == TransactionType.Withdrawal || transaction.Type == TransactionType.OfficeExpense || transaction.Type == TransactionType.PaySupplier) && isFromTreasuryAccount && !isToTreasuryAccount)
-                {
-                    currentBalance -= transaction.Amount;
+                else if (IsTreasuryExpense(transaction.Type))
                     TotalWithdrawals += transaction.Amount;
-                }
-                else if (transaction.Type == TransactionType.Transfer)
-                {
-                    if (isFromTreasuryAccount && !isToTreasuryAccount)
-                    {
-                        currentBalance -= transaction.Amount;
-                        TotalWithdrawals += transaction.Amount;
-                    }
-                    else if (!isFromTreasuryAccount && isToTreasuryAccount)
-                    {
-                        currentBalance += transaction.Amount;
-                        TotalDeposits += transaction.Amount;
-                    }
-                }
-                else if (transaction.Type == TransactionType.IssueCommitment)
-                {
-                    currentBalance -= transaction.Amount;
-                    TotalWithdrawals += transaction.Amount;
-                }
-                else if (transaction.Type == TransactionType.CustomerPayment)
-                {
-                    currentBalance += transaction.Amount;
-                    TotalDeposits += transaction.Amount;
-                }
 
-                transaction.BalanceAfterTransaction = currentBalance;
                 FilteredTransactions.Add(transaction);
             }
 
             NetMovement = TotalDeposits - TotalWithdrawals;
-            FinalBalance = currentBalance;
         }
 
         private void BackToTreasuryButton_Click(object sender, RoutedEventArgs e)
@@ -308,7 +337,7 @@ namespace SimpleAccountingAppNew.Views
                     worksheet.Cell(1, 6).Value = "إلى حساب";
                     worksheet.Cell(1, 7).Value = "الوصف/الملاحظات";
                     worksheet.Cell(1, 8).Value = "الموظف";
-                    worksheet.Cell(1, 9).Value = "الرصيد بعد الحركة";
+                    worksheet.Cell(1, 9).Value = "رصيد الخزينة الرسمي بعد الحركة (كاش+بنك+محفظة+عهد)";
 
                     // تعبئة البيانات
                     for (int i = 0; i < FilteredTransactions.Count; i++)
@@ -316,7 +345,7 @@ namespace SimpleAccountingAppNew.Views
                         var transaction = FilteredTransactions[i];
                         worksheet.Cell(i + 2, 1).Value = transaction.Id;
                         worksheet.Cell(i + 2, 2).Value = transaction.Date.ToString("dd/MM/yyyy HH:mm");
-                        worksheet.Cell(i + 2, 3).Value = transaction.Type.ToString();
+                        worksheet.Cell(i + 2, 3).Value = TypeDisplayName(transaction.Type);
                         worksheet.Cell(i + 2, 4).Value = transaction.Amount;
                         worksheet.Cell(i + 2, 5).Value = transaction.FromAccount;
                         worksheet.Cell(i + 2, 6).Value = transaction.ToAccount;
@@ -325,8 +354,17 @@ namespace SimpleAccountingAppNew.Views
                         worksheet.Cell(i + 2, 9).Value = transaction.BalanceAfterTransaction;
                     }
 
+                    // صف الإجماليات
+                    int totalsRow = FilteredTransactions.Count + 2;
+                    worksheet.Cell(totalsRow, 3).Value = "الإجمالي";
+                    worksheet.Cell(totalsRow, 4).Value = NetMovement;
+                    worksheet.Cell(totalsRow, 7).Value =
+                        $"إيرادات الفترة (حسب النوع) {TotalDeposits:N2} - مصروفات الفترة (حسب النوع) {TotalWithdrawals:N2} - رصيد الخزينة الرسمي (كاش+بنك+محفظة+عهد) {FinalBalance:N2} - منها عهد لدى الأفراد {CustodyBalance:N2}";
+                    worksheet.Row(totalsRow).Style.Font.Bold = true;
+
                     // تنسيق الأعمدة
                     worksheet.ColumnsUsed().AdjustToContents();
+                    worksheet.RightToLeft = true;
 
                     // حفظ الملف
                     var saveFileDialog = new Microsoft.Win32.SaveFileDialog
@@ -352,10 +390,24 @@ namespace SimpleAccountingAppNew.Views
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
         {
-            if (MessageBox.Show("هل أنت متأكد أنك تريد إغلاق التطبيق؟", "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
-            {
-                App.ShutdownApplication();
-            }
+            // إغلاق هذه النافذة فقط — لا إغلاق البرنامج كله
+            Close();
         }
     }
+    // عرض نوع الحركة بالعربي في الجدول
+    public class TransactionTypeNameConverter : IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+        {
+            return value is TransactionType type
+                ? TreasuryHistoryWindow.TypeDisplayName(type)
+                : value?.ToString() ?? string.Empty;
+        }
+
+        public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+        {
+            throw new NotImplementedException();
+        }
+    }
+
 }

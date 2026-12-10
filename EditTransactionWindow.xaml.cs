@@ -19,9 +19,12 @@ namespace SimpleAccountingAppNew
 
             // تهيئة ComboBox للنوع قبل تعيين القيمة المختارة
             // تم تحديث القائمة لتشمل كل الأنواع الممكنة
-            TransactionTypeComboBox.ItemsSource = new List<string> {
-                "واردات", "مصروفات", "تكلفة مشتريات", "تحويل خزينة", "نثريات", "إيداع", "سحب", "تحويل", "التزام", "دفعة عميل", "مصروفات مكتب", "دفع مورد"
-            };
+            // معاملات العميل لا يصح تحويلها لأنواع خزينة (إيداع/سحب/...) لأن ذلك
+            // يُخرجها من رصيد العميل ويكسر مرآة الخزينة؛ القائمة مقصورة على
+            // الأنواع الثلاثة التي تدخل في رصيد العميل، مع إبقاء النوع الحالي
+            // ظاهرًا إن كان من خارجها حتى لا يتغير صامتًا عند الحفظ.
+            var typeOptions = new List<string> { "واردات", "مصروفات", "تكلفة مشتريات" };
+            TransactionTypeComboBox.ItemsSource = typeOptions;
 
             // Populate fields with current transaction data
             ItemTextBox.Text = transaction.Item;
@@ -73,6 +76,8 @@ namespace SimpleAccountingAppNew
                     typeString = "أخرى";
                     break;
             }
+            if (!typeOptions.Contains(typeString))
+                typeOptions.Add(typeString);
             TransactionTypeComboBox.SelectedValue = typeString;
         }
 
@@ -84,14 +89,21 @@ namespace SimpleAccountingAppNew
                 return;
             }
 
-            if (!decimal.TryParse(AmountTextBox.Text, out decimal amount))
+            if (!decimal.TryParse(AmountTextBox.Text, out decimal amount) || amount <= 0)
             {
-                MessageBox.Show("الرجاء إدخال مبلغ صحيح.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show("الرجاء إدخال مبلغ صحيح أكبر من صفر.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            if (DatePicker.SelectedDate.Value.Date > DateTime.Today &&
+                MessageBox.Show("تاريخ المعاملة في المستقبل. هل تريد الحفظ بهذا التاريخ؟", "تأكيد التاريخ",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            {
                 return;
             }
 
             // Update the original object directly
-            EditedTransaction.Item = ItemTextBox.Text;
+            EditedTransaction.Item = ItemTextBox.Text.Trim();
             EditedTransaction.Amount = amount;
             EditedTransaction.Date = DatePicker.SelectedDate.Value;
             EditedTransaction.Notes = NotesTextBox.Text;

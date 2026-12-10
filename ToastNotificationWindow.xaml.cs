@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Windows;
 using System.Windows.Media.Animation;
 
@@ -31,7 +31,7 @@ namespace SimpleAccountingAppNew
 
         private void PositionWindow()
         {
-            var workingArea = System.Windows.Forms.Screen.PrimaryScreen.WorkingArea;
+            var workingArea = SystemParameters.WorkArea;
             this.Left = workingArea.Right - this.Width - 20;
             this.Top = workingArea.Top + 20;
         }

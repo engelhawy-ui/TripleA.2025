@@ -24,8 +24,24 @@ namespace SimpleAccountingAppNew
             InitializeComponent();
             _filePath = filePath;
 
-            // تحميل البيانات من ملف الإكسل وعرضها
-            LoadExcelData();
+            // تحميل البيانات وعرضها (Excel فقط؛ ملفات Word تُفتح/تُطبع مباشرة)
+            if (Path.GetExtension(_filePath).Equals(".docx", StringComparison.OrdinalIgnoreCase) ||
+                Path.GetExtension(_filePath).Equals(".doc", StringComparison.OrdinalIgnoreCase))
+            {
+                var infoText = new TextBlock
+                {
+                    Text = "📄 هذا ملف Word — المعاينة الداخلية للإكسل فقط.\nاستخدم «طباعة الملف» للطباعة أو «تعديل الملف» لفتحه في Word أو «حفظ الملف» لحفظ نسخة.",
+                    FontSize = 16,
+                    TextAlignment = TextAlignment.Center,
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(20)
+                };
+                PrintPreviewContainer.Children.Add(infoText);
+            }
+            else
+            {
+                LoadExcelData();
+            }
 
             // جدولة مهمة لحذف الملف المؤقت بعد 15 دقيقة
             Task.Delay(TimeSpan.FromMinutes(15)).ContinueWith(_ =>
@@ -61,6 +77,17 @@ namespace SimpleAccountingAppNew
 
                     // الحصول على نطاق الخلايا المستخدمة
                     var usedRange = worksheet.RangeUsed();
+                    if (usedRange == null)
+                    {
+                        PrintPreviewContainer.Children.Add(new TextBlock
+                        {
+                            Text = "الملف فارغ — لا توجد بيانات للعرض.",
+                            FontSize = 16,
+                            TextAlignment = TextAlignment.Center,
+                            Margin = new Thickness(20)
+                        });
+                        return;
+                    }
 
                     // مسح أي محتوى سابق من الـ StackPanel
                     PrintPreviewContainer.Children.Clear();
@@ -80,7 +107,7 @@ namespace SimpleAccountingAppNew
                         {
                             var textBlock = new TextBlock
                             {
-                                Text = cell.Value.ToString(),
+                                Text = cell.GetFormattedString(),
                                 Margin = new Thickness(0, 0, 20, 0), // هوامش بين الخلايا
                                 FontSize = (cell.Address.RowNumber == 1) ? 16 : 14, // حجم خط أكبر للصف الأول (العناوين)
                                 FontWeight = (cell.Address.RowNumber == 1) ? FontWeights.Bold : FontWeights.Normal // جعل الصف الأول بخط عريض
@@ -140,30 +167,45 @@ namespace SimpleAccountingAppNew
                     return;
                 }
 
+                if (Path.GetExtension(_filePath).Equals(".docx", StringComparison.OrdinalIgnoreCase) ||
+                    Path.GetExtension(_filePath).Equals(".doc", StringComparison.OrdinalIgnoreCase))
+                {
+                    for (int i = 0; i < copies; i++)
+                    {
+                        var printProcess = new Process
+                        {
+                            StartInfo = new ProcessStartInfo(_filePath)
+                            {
+                                Verb = "print",
+                                CreateNoWindow = true,
+                                UseShellExecute = true
+                            }
+                        };
+                        printProcess.Start();
+                        printProcess.WaitForExit();
+                    }
+                    MessageBox.Show($"تم إرسال {copies} نسخة/نسخ للطباعة بنجاح.", "طباعة", MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+
                 // استخدام Excel Automation لفتح نافذة إعدادات الطباعة
                 Excel.Application excelApp = new Excel.Application();
                 Excel.Workbook workbook = excelApp.Workbooks.Open(_filePath);
-                
-                // إظهار نافذة إعدادات الطباعة
-                excelApp.Dialogs[Excel.XlBuiltInDialog.xlDialogPrint].Show();
-                
-                // طباعة بعدد النسخ المحدد
-                for (int i = 1; i < copies; i++)
+
+                bool dialogResult = (bool)excelApp.Dialogs[Excel.XlBuiltInDialog.xlDialogPrint].Show();
+                if (dialogResult)
                 {
-                    workbook.PrintOut();
+                    for (int i = 1; i < copies; i++)
+                    {
+                        workbook.PrintOut();
+                    }
+                    MessageBox.Show($"تم إرسال {copies} نسخة/نسخ للطباعة بنجاح.", "طباعة", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
-                
-                // إغلاق Excel دون حفظ التغييرات
+
                 workbook.Close(false);
                 excelApp.Quit();
-                
-                // تنظيف COM objects
                 System.Runtime.InteropServices.Marshal.ReleaseComObject(workbook);
                 System.Runtime.InteropServices.Marshal.ReleaseComObject(excelApp);
-                workbook = null;
-                excelApp = null;
-
-                MessageBox.Show($"تم إرسال {copies} نسخة/نسخ للطباعة بنجاح.", "طباعة", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
@@ -196,7 +238,9 @@ namespace SimpleAccountingAppNew
             {
                 SaveFileDialog saveFileDialog = new SaveFileDialog
                 {
-                    Filter = "Excel Files (*.xlsx)|*.xlsx|All files (*.*)|*.*",
+                    Filter = Path.GetExtension(_filePath).Equals(".docx", StringComparison.OrdinalIgnoreCase)
+                        ? "Word Files (*.docx)|*.docx|All files (*.*)|*.*"
+                        : "Excel Files (*.xlsx)|*.xlsx|All files (*.*)|*.*",
                     FileName = Path.GetFileName(_filePath)
                 };
 

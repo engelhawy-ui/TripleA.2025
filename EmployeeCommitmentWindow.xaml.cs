@@ -55,26 +55,33 @@ namespace SimpleAccountingAppNew.Views
             {
                 _employeeCommitmentList.Clear();
                 var employees = await _context.Employees.ToListAsync();
+                // جلب كل حركات العهد مرة واحدة بدل استعلامين لكل موظف
+                var commitmentTransactions = await _context.TreasuryTransactions
+                    .Where(t => (t.ToAccount != null && t.ToAccount.StartsWith("عهدة ")) ||
+                                (t.FromAccount != null && t.FromAccount.StartsWith("عهدة ")))
+                    .ToListAsync();
 
                 foreach (var employee in employees)
                 {
-                    // حساب إجمالي العهدة لكل موظف
-                    var totalIn = await _context.TreasuryTransactions
-                        .Where(t => t.ToAccount != null && t.ToAccount.Contains($"عهدة {employee.Name}"))
-                        .SumAsync(t => t.Amount);
+                    // مطابقة تامة لاسم حساب العهدة حتى لا تختلط أسماء متشابهة
+                    string accountName = $"عهدة {employee.Name}";
+                    var commitment = commitmentTransactions.Where(t => t.ToAccount == accountName).Sum(t => t.Amount)
+                                   - commitmentTransactions.Where(t => t.FromAccount == accountName).Sum(t => t.Amount);
 
-                    var totalOut = await _context.TreasuryTransactions
-                        .Where(t => t.FromAccount != null && t.FromAccount.Contains($"عهدة {employee.Name}"))
-                        .SumAsync(t => t.Amount);
-
-                    var commitment = totalIn - totalOut;
-
-                    _employeeCommitmentList.Add(new EmployeeCommitmentViewModel
+                    // السابق يظهر فقط لو لسه عليه عهدة غير مصفاة
+                    if (employee.IsCurrentEmployee || commitment != 0)
                     {
-                        EmployeeName = employee.Name,
-                        TotalCommitment = commitment
-                    });
+                        _employeeCommitmentList.Add(new EmployeeCommitmentViewModel
+                        {
+                            EmployeeName = employee.IsCurrentEmployee ? employee.Name : $"{employee.Name} ({employee.StatusDisplay})",
+                            TotalCommitment = commitment
+                        });
+                    }
                 }
+
+                var sorted = _employeeCommitmentList.OrderByDescending(e => e.TotalCommitment).ToList();
+                _employeeCommitmentList.Clear();
+                foreach (var item in sorted) _employeeCommitmentList.Add(item);
             }
             catch (Exception ex)
             {

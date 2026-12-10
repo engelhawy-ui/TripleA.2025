@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
@@ -28,7 +28,8 @@ namespace SimpleAccountingAppNew
                 {
                     var json = File.ReadAllText(versionFile);
                     var versionData = JsonSerializer.Deserialize<VersionData>(json);
-                    return versionData?.Version ?? "1.0.2";
+                    if (!string.IsNullOrWhiteSpace(versionData?.Version))
+                        return versionData.Version;
                 }
             }
             catch (Exception ex) { App.LogException(ex, "ParseVersionJson"); }

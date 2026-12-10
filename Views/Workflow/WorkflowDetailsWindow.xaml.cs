@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
@@ -37,9 +37,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
         private readonly WorkflowMovementService _movementService;
         private readonly int _workflowId;
         private WorkflowEntity? _workflow;
-        private Dictionary<int, string> _pendingStatusChanges = new Dictionary<int, string>();
         private Dictionary<int, string> _originalStatuses = new Dictionary<int, string>();
-        private Dictionary<int, string> _pendingCancelReasons = new Dictionary<int, string>();
 
         public WorkflowDetailsWindow(int workflowId)
         {
@@ -78,7 +76,8 @@ namespace SimpleAccountingAppNew.Views.Workflow
                 ProgressPercentageText.Text = $"{_workflow.ProgressPercentage:F1}%";
 
                 // حساب عدد الخطوات المكتملة والكل
-                var allSteps = _workflow.Stages.SelectMany(s => s.Steps).ToList();
+                var allSteps = _workflow.Stages.SelectMany(s => s.Steps)
+                    .Where(s => !s.IsCancelled && s.Status != "متخطاة" && s.Status != "ملغاة").ToList();
                 var completedSteps = allSteps.Count(s => s.Status == "مكتملة");
                 ProgressCountText.Text = $"{completedSteps}/{allSteps.Count}";
 
@@ -87,8 +86,8 @@ namespace SimpleAccountingAppNew.Views.Workflow
                 WorkflowDaysText.Text = $"{workflowDays}";
 
                 // عرض الخطوة الحالية مع شارة الحالة
-                var currentStep = _workflow.Stages
-                    .SelectMany(s => s.Steps)
+                var currentStep = _workflow.Stages.OrderBy(st => st.SortOrder)
+                    .SelectMany(st => st.Steps.OrderBy(s => s.SortOrder))
                     .FirstOrDefault(s => s.Status == "قيد التنفيذ" || s.Status == "تم التقديم" || s.Status == "قيد المراجعة" || s.Status == "مطلوب استيفاء");
                 
                 if (currentStep != null)
@@ -99,8 +98,8 @@ namespace SimpleAccountingAppNew.Views.Workflow
                 else
                 {
                     // عرض أول خطوة لم تبدأ
-                    var firstNotStarted = _workflow.Stages
-                        .SelectMany(s => s.Steps)
+                    var firstNotStarted = _workflow.Stages.OrderBy(st => st.SortOrder)
+                        .SelectMany(st => st.Steps.OrderBy(s => s.SortOrder))
                         .FirstOrDefault(s => s.Status == "لم تبدأ");
                     CurrentStepText.Text = firstNotStarted?.Name ?? "لا توجد خطوات";
                     CurrentStepStatusText.Text = firstNotStarted != null ? "(لم تبدأ)" : "";
@@ -169,10 +168,11 @@ namespace SimpleAccountingAppNew.Views.Workflow
             {
                 if (sender is FrameworkElement element && element.Tag is int stepId)
                 {
+                    if (!_context.ChangeTracker.HasChanges()) return;
                     // حفظ التغييرات تلقائياً عند فقدان التركيز
                     await _context.SaveChangesAsync();
-                    // إعادة حساب النسبة
-                    await _progressService.RecalculateAllWorkflowsProgressAsync();
+                    // إعادة حساب نسبة هذه المعاملة فقط
+                    await _progressService.UpdateWorkflowProgressAsync(_workflowId);
                     // إعادة تحميل العرض
                     await LoadWorkflowAsync();
                 }
@@ -196,10 +196,11 @@ namespace SimpleAccountingAppNew.Views.Workflow
                     if (!string.IsNullOrEmpty(newStatus))
                     {
                         // إذا كانت الحالة ملغاة أو متخطاة، طلب سبب
+                        string? reason = null;
                         if (newStatus == "ملغاة" || newStatus == "متخطاة")
                         {
-                            string reason = Microsoft.VisualBasic.Interaction.InputBox($"سبب {newStatus}:", newStatus, "");
-                            if (string.IsNullOrEmpty(reason))
+                            reason = Microsoft.VisualBasic.Interaction.InputBox($"سبب {newStatus}:", newStatus, "");
+                            if (string.IsNullOrWhiteSpace(reason))
                             {
                                 // إعادة للحالة الأصلية
                                 comboBox.SelectedItem = _originalStatuses[stepId];
@@ -207,8 +208,8 @@ namespace SimpleAccountingAppNew.Views.Workflow
                             }
                         }
 
-                        // حفظ التغيير فوراً
-                        await _workflowService.UpdateStepStatusAsync(stepId, newStatus, null);
+                        // حفظ التغيير فوراً (مع سبب الإلغاء/التخطي)
+                        await _workflowService.UpdateStepStatusAsync(stepId, newStatus, reason);
                         
                         // إعادة تحميل المعاملة لتحديث العرض
                         await LoadWorkflowAsync();
@@ -273,7 +274,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
             // المدة المتوقعة
             var daysLabel = new TextBlock { Text = "المدة المتوقعة:", FontSize = 12, FontWeight = FontWeights.Bold, Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(127, 140, 141)) };
             Grid.SetRow(daysLabel, 3);
-            var daysValue = new TextBlock { Text = step.ExpectedDays?.ToString() + " يوم" ?? "غير محدد", FontSize = 13, Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(52, 73, 94)), Margin = new Thickness(0, 0, 0, 10) };
+            var daysValue = new TextBlock { Text = step.ExpectedDays.HasValue ? step.ExpectedDays.Value + " يوم" : "غير محدد", FontSize = 13, Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(52, 73, 94)), Margin = new Thickness(0, 0, 0, 10) };
             Grid.SetRow(daysValue, 3);
             Grid.SetColumn(daysValue, 1);
 
@@ -373,6 +374,11 @@ namespace SimpleAccountingAppNew.Views.Workflow
             }
         }
 
+        private void BackButton_Click(object sender, RoutedEventArgs e)
+        {
+            Close();
+        }
+
         private async void CloseWorkflowButton_Click(object sender, RoutedEventArgs e)
         {
             var result = MessageBox.Show("هل أنت متأكد من إغلاق هذه المعاملة؟", "تأكيد", MessageBoxButton.YesNo, MessageBoxImage.Question);
@@ -381,7 +387,11 @@ namespace SimpleAccountingAppNew.Views.Workflow
             {
                 var reason = Microsoft.VisualBasic.Interaction.InputBox("سبب الإغلاق:", "سبب الإغلاق", "");
 
-                if (!string.IsNullOrEmpty(reason))
+                if (string.IsNullOrWhiteSpace(reason))
+                {
+                    MessageBox.Show("لم يتم الإغلاق: سبب الإغلاق مطلوب.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+                else
                 {
                     try
                     {
@@ -405,7 +415,11 @@ namespace SimpleAccountingAppNew.Views.Workflow
             {
                 var reason = Microsoft.VisualBasic.Interaction.InputBox("سبب إعادة الفتح:", "سبب إعادة الفتح", "");
 
-                if (!string.IsNullOrEmpty(reason))
+                if (string.IsNullOrWhiteSpace(reason))
+                {
+                    MessageBox.Show("لم تتم إعادة الفتح: السبب مطلوب.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+                else
                 {
                     try
                     {
@@ -421,40 +435,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
             }
         }
 
-        private async void SaveAllButton_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                if (_pendingStatusChanges.Count == 0)
-                {
-                    MessageBox.Show("لا توجد تغييرات للحفظ", "معلومات", MessageBoxButton.OK, MessageBoxImage.Information);
-                    return;
-                }
-
-                int changeCount = _pendingStatusChanges.Count;
-
-                foreach (var change in _pendingStatusChanges)
-                {
-                    string reason = _pendingCancelReasons.ContainsKey(change.Key) ? _pendingCancelReasons[change.Key] : "";
-                    await _workflowService.UpdateStepStatusAsync(change.Key, change.Value, reason);
-                }
-
-                // مسح التغييرات المعلقة
-                _pendingStatusChanges.Clear();
-                _pendingCancelReasons.Clear();
-
-                // تحديث العرض
-                await LoadWorkflowAsync();
-
-                MessageBox.Show($"تم حفظ {changeCount} تغيير بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"خطأ في حفظ التغييرات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        private void EditStageButton_Click(object sender, RoutedEventArgs e)
+        private async void EditStageButton_Click(object sender, RoutedEventArgs e)
         {
             try
             {
@@ -464,7 +445,8 @@ namespace SimpleAccountingAppNew.Views.Workflow
                     if (dialog.ShowDialog() == true)
                     {
                         stage.Name = dialog.StageName;
-                        _context.SaveChanges();
+                        await _context.SaveChangesAsync();
+                        await LoadWorkflowAsync();
                         MessageBox.Show("تم تعديل المرحلة بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                     }
                 }
@@ -504,7 +486,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
             {
                 if (sender is Button button && button.Tag is WorkflowStep step)
                 {
-                    var result = MessageBox.Show($"هل أنت متأكد من حذف الخطوة '{step.Name}'؟",
+                    var result = MessageBox.Show($"هل أنت متأكد من حذف الخطوة '{step.Name}'؟\nملحوظة: إذا كان للخطوة حركات أو مرفقات أو تاريخ، ستُلغى بدل حذفها نهائيًا حفاظًا على السجل.",
                         "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Warning);
 
                     if (result == MessageBoxResult.Yes)
@@ -512,7 +494,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
                         var reason = Microsoft.VisualBasic.Interaction.InputBox("سبب الحذف:", "سبب الحذف", "");
                         await _workflowService.CancelStepAsync(step.Id, reason);
                         await LoadWorkflowAsync();
-                        MessageBox.Show("تم حذف الخطوة بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                        MessageBox.Show("تم حذف/إلغاء الخطوة بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                     }
                 }
             }
@@ -700,7 +682,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
                     {
                         Name = dialog.StageName,
                         WorkflowId = _workflowId,
-                        SortOrder = _workflow.Stages.Count + 1
+                        SortOrder = (_workflow.Stages.Any() ? _workflow.Stages.Max(s => s.SortOrder) : 0) + 1
                     };
 
                     _context.WorkflowStages.Add(newStage);
@@ -733,7 +715,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
                             WorkflowId = _workflowId,
                             StageId = selectedStage.Id,
                             Name = stepName,
-                            SortOrder = selectedStage.Steps.Count + 1,
+                            SortOrder = (selectedStage.Steps.Any() ? selectedStage.Steps.Max(s => s.SortOrder) : 0) + 1,
                             IsRequired = true,
                             Status = "لم تبدأ",
                             StartDate = null,
@@ -769,7 +751,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
             }
         }
 
-        // تحريب المراحل لأعلى ولأسفل
+        // تحريك المراحل لأعلى ولأسفل
         private async void MoveStageUpButton_Click(object sender, RoutedEventArgs e)
         {
             e.Handled = true;
@@ -799,7 +781,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
 
                         // تسجيل في History
                         await _workflowService.AddHistoryAsync(_workflowId, null, "تغيير ترتيب المراحل",
-                            $"تم تحريب المرحلة '{stage.Name}' للأعلى", null);
+                            $"تم تحريك المرحلة '{stage.Name}' للأعلى", null);
 
                         // إعادة تحميل
                         await LoadWorkflowAsync();
@@ -808,7 +790,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تحريب المرحلة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show($"خطأ في تحريك المرحلة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -841,7 +823,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
 
                         // تسجيل في History
                         await _workflowService.AddHistoryAsync(_workflowId, null, "تغيير ترتيب المراحل",
-                            $"تم تحريب المرحلة '{stage.Name}' للأسفل", null);
+                            $"تم تحريك المرحلة '{stage.Name}' للأسفل", null);
 
                         // إعادة تحميل
                         await LoadWorkflowAsync();
@@ -850,11 +832,11 @@ namespace SimpleAccountingAppNew.Views.Workflow
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تحريب المرحلة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show($"خطأ في تحريك المرحلة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
-        // تحريب الخطوات لأعلى ولأسفل
+        // تحريك الخطوات لأعلى ولأسفل
         private async void MoveStepUpButton_Click(object sender, RoutedEventArgs e)
         {
             e.Handled = true;
@@ -899,7 +881,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
 
                         // تسجيل في History
                         await _workflowService.AddHistoryAsync(_workflowId, step.Id, "تغيير ترتيب الخطوات",
-                            $"تم تحريب الخطوة '{step.Name}' للأعلى", null);
+                            $"تم تحريك الخطوة '{step.Name}' للأعلى", null);
 
                         // إعادة تحميل
                         await LoadWorkflowAsync();
@@ -908,7 +890,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تحريب الخطوة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show($"خطأ في تحريك الخطوة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -956,7 +938,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
 
                         // تسجيل في History
                         await _workflowService.AddHistoryAsync(_workflowId, step.Id, "تغيير ترتيب الخطوات",
-                            $"تم تحريب الخطوة '{step.Name}' للأسفل", null);
+                            $"تم تحريك الخطوة '{step.Name}' للأسفل", null);
 
                         // إعادة تحميل
                         await LoadWorkflowAsync();
@@ -965,7 +947,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تحريب الخطوة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show($"خطأ في تحريك الخطوة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
     }

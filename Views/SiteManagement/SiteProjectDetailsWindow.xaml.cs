@@ -86,6 +86,20 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 InProgressStagesText.Text = inProgressStages.ToString();
                 DelayedStagesText.Text = delayedStages.ToString();
 
+                // المدة الفعلية وأيام التوقف والتأخير (كانت خانات ثابتة لا تُحسب أبدًا)
+                var actualStart = _project.Stages.Where(st => st.ActualStartDate.HasValue)
+                    .Select(st => st.ActualStartDate!.Value).DefaultIfEmpty().Min();
+                var actualEnd = _project.CompletedAt ?? DateTime.UtcNow;
+                ActualDurationText.Text = actualStart == default
+                    ? "لم يبدأ بعد"
+                    : $"{Math.Max(0, (actualEnd.Date - actualStart.Date).Days)} يوم";
+                var pauses = _project.Stages.SelectMany(st => st.Pauses).ToList();
+                PausedDaysText.Text = $"{pauses.Sum(p => Math.Max(0, ((p.ResumeTime ?? DateTime.UtcNow).Date - p.PauseStartTime.Date).Days))} يوم";
+                DelayedDaysText.Text = _project.PlannedEndDate.HasValue
+                    ? $"{Math.Max(0, (actualEnd.Date - _project.PlannedEndDate.Value.Date).Days)} يوم"
+                    : "—";
+                ArchiveButton.Content = _project.IsArchived ? "إلغاء الأرشفة" : "أرشفة";
+
                 PlannedEndDateText.Text = _project.PlannedEndDate?.ToString("yyyy-MM-dd") ?? "—";
                 LastUpdatedText.Text = _project.UpdatedAt?.ToString("yyyy-MM-dd HH:mm") ?? "—";
 
@@ -103,8 +117,11 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 // تحميل الملاحظات
                 NotesItemsControl.ItemsSource = _project.Notes.OrderByDescending(n => n.CreatedAt).ToList();
 
-                // تحميل سجل التعديلات
-                AuditLogsItemsControl.ItemsSource = _project.AuditLogs.OrderByDescending(a => a.PerformedAt).ToList();
+                // تحميل سجل التعديلات (استعلام مباشر: الخدمة لا تُضمّن AuditLogs ولا يوجد تحميل كسول)
+                AuditLogsItemsControl.ItemsSource = await _context.SiteAuditLogs
+                    .Where(a => a.ProjectId == _projectId)
+                    .OrderByDescending(a => a.PerformedAt)
+                    .ToListAsync();
 
                 // تحميل تبويب مصروفات المشروع والأتعاب
                 await LoadExpensesAndFeesAsync();
@@ -138,6 +155,15 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             {
                 try
                 {
+                    var stage = _project.Stages.FirstOrDefault(st => st.Id == stageId);
+                    if (stage != null && stage.ProgressPercentage < 100m)
+                    {
+                        var confirm = MessageBox.Show(
+                            $"نسبة إنجاز المرحلة الحالية {stage.ProgressPercentage:F1}% فقط.\nإنهاء المرحلة سيرفعها إلى 100% ويستحق أتعابها كاملة. متابعة؟",
+                            "تأكيد إنهاء المرحلة", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                        if (confirm != MessageBoxResult.Yes) return;
+                        await _stageService.UpdateStageProgressAsync(stageId, 100m);
+                    }
                     await _stageService.CompleteStageAsync(stageId);
                     await LoadProjectAsync();
                     MessageBox.Show("تم إنهاء المرحلة بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -170,6 +196,74 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
         }
 
+        private async void StageProgressButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button button || button.Tag is not int stageId) return;
+            var stage = _project.Stages.FirstOrDefault(st => st.Id == stageId);
+            if (stage == null) return;
+            if (stage.Status == "لم تبدأ")
+            {
+                MessageBox.Show("ابدأ المرحلة أولًا قبل تسجيل نسبة إنجازها", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            if (stage.Status == "مكتملة")
+            {
+                MessageBox.Show("المرحلة مكتملة — أعد فتحها أولًا لتعديل نسبتها", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            var input = Microsoft.VisualBasic.Interaction.InputBox(
+                $"نسبة إنجاز مرحلة «{stage.StageName}» (0 - 100):", "نسبة الإنجاز",
+                stage.ProgressPercentage.ToString("F0"));
+            if (string.IsNullOrWhiteSpace(input)) return;
+            if (!decimal.TryParse(input, out decimal progress) || progress < 0 || progress > 100)
+            {
+                MessageBox.Show("أدخل نسبة صحيحة بين 0 و100", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            try
+            {
+                await _stageService.UpdateStageProgressAsync(stageId, progress);
+                await LoadProjectAsync();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private async void ResumeStageButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button button || button.Tag is not int stageId) return;
+            try
+            {
+                await _stageService.ResumeStageAsync(stageId);
+                await LoadProjectAsync();
+                MessageBox.Show("تم استئناف المرحلة بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private async void ReopenStageButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button button || button.Tag is not int stageId) return;
+            var confirm = MessageBox.Show(
+                "إعادة فتح مرحلة مكتملة ستعيدها «قيد التنفيذ» دون تغيير نسبتها. متابعة؟",
+                "تأكيد", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (confirm != MessageBoxResult.Yes) return;
+            try
+            {
+                await _stageService.ReopenStageAsync(stageId);
+                await LoadProjectAsync();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
         private async void AddStageButton_Click(object sender, RoutedEventArgs e)
         {
             var addStageWindow = new AddStageWindow(_projectId);
@@ -179,9 +273,74 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
         }
 
-        private void AddFromTemplateButton_Click(object sender, RoutedEventArgs e)
+        private async void AddFromTemplateButton_Click(object sender, RoutedEventArgs e)
         {
-            MessageBox.Show("إضافة من قالب - قيد التطوير", "معلومات", MessageBoxButton.OK, MessageBoxImage.Information);
+            try
+            {
+                var templateService = new SiteTemplateService(_context);
+                var templates = await templateService.GetAllTemplatesAsync();
+                if (templates.Count == 0)
+                {
+                    MessageBox.Show("لا توجد قوالب مراحل بعد — أنشئ قالبًا من «إدارة القوالب» في صفحة متابعة المواقع أولًا",
+                        "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
+                var combo = new ComboBox
+                {
+                    ItemsSource = templates,
+                    DisplayMemberPath = "TemplateName",
+                    SelectedValuePath = "Id",
+                    SelectedIndex = 0,
+                    Margin = new Thickness(0, 0, 0, 10),
+                    Height = 35,
+                    FontSize = 14
+                };
+                var okButton = new Button { Content = "إضافة المراحل", Width = 130, Height = 35, Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x27, 0xAE, 0x60)), Foreground = System.Windows.Media.Brushes.White, FontSize = 14 };
+                var cancelButton = new Button { Content = "إلغاء", Width = 90, Height = 35, Margin = new Thickness(10, 0, 0, 0), FontSize = 14 };
+                var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+                buttons.Children.Add(okButton);
+                buttons.Children.Add(cancelButton);
+                var panel = new StackPanel { Margin = new Thickness(20) };
+                panel.Children.Add(new TextBlock
+                {
+                    Text = "اختر القالب — ستُضاف مراحله بعد مراحل المشروع الحالية (قد تتكرر أسماء مراحل موجودة):",
+                    FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10)
+                });
+                panel.Children.Add(combo);
+                panel.Children.Add(buttons);
+
+                var picker = new Window
+                {
+                    Title = "إضافة مراحل من قالب",
+                    Width = 460,
+                    Height = 230,
+                    FlowDirection = FlowDirection.RightToLeft,
+                    WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                    Owner = this,
+                    ResizeMode = ResizeMode.NoResize,
+                    Content = panel
+                };
+                okButton.Click += (_, _) => { picker.DialogResult = true; picker.Close(); };
+                cancelButton.Click += (_, _) => { picker.DialogResult = false; picker.Close(); };
+
+                if (picker.ShowDialog() != true || combo.SelectedValue is not int templateId) return;
+
+                int sortOffset = _project.Stages.Any() ? _project.Stages.Max(st => st.SortOrder) : 0;
+                var added = await templateService.CopyTemplateStagesToProjectAsync(templateId, _projectId);
+                if (sortOffset > 0)
+                {
+                    foreach (var stage in added)
+                        stage.SortOrder += sortOffset;
+                    await _context.SaveChangesAsync();
+                }
+                await LoadProjectAsync();
+                MessageBox.Show($"تمت إضافة {added.Count} مرحلة من القالب بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في الإضافة من القالب: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
         private async void AddDailyLogButton_Click(object sender, RoutedEventArgs e)
@@ -222,13 +381,31 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private async void ArchiveButton_Click(object sender, RoutedEventArgs e)
         {
-            var result = MessageBox.Show("هل أنت متأكد من أرشفة هذا المشروع؟", "تأكيد", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            bool unarchive = _project.IsArchived;
+            var result = MessageBox.Show(
+                unarchive ? "إلغاء أرشفة هذا المشروع وإعادته لقائمة المواقع؟"
+                          : "هل أنت متأكد من أرشفة هذا المشروع؟ سيختفي من قائمة المواقع (يمكن إظهاره بخيار «إظهار المؤرشفة»).",
+                "تأكيد", MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (result == MessageBoxResult.Yes)
             {
                 try
                 {
-                    await _projectService.ArchiveProjectAsync(_projectId);
-                    MessageBox.Show("تم أرشفة المشروع بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                    if (unarchive)
+                    {
+                        var project = await _context.SiteProjects.FindAsync(_projectId);
+                        if (project != null)
+                        {
+                            project.IsArchived = false;
+                            project.ArchivedAt = null;
+                            project.UpdatedAt = DateTime.UtcNow;
+                            await _context.SaveChangesAsync();
+                        }
+                    }
+                    else
+                    {
+                        await _projectService.ArchiveProjectAsync(_projectId);
+                    }
+                    MessageBox.Show(unarchive ? "تم إلغاء الأرشفة بنجاح" : "تم أرشفة المشروع بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                     await LoadProjectAsync();
                 }
                 catch (Exception ex)
@@ -278,7 +455,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     }
                     else
                     {
-                        MessageBox.Show("الملف غير موجود", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        MessageBox.Show($"الملف غير موجود على القرص:\n{filePath}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
                     }
                 }
                 catch (Exception ex)
@@ -298,22 +475,10 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 {
                     try
                     {
-                        var attachment = await _context.SiteAttachments.FindAsync(attachmentId);
-                        if (attachment != null)
-                        {
-                            // حذف الملف من القرص
-                            if (System.IO.File.Exists(attachment.FilePath))
-                            {
-                                System.IO.File.Delete(attachment.FilePath);
-                            }
-
-                            // حذف من قاعدة البيانات
-                            _context.SiteAttachments.Remove(attachment);
-                            await _context.SaveChangesAsync();
-
-                            MessageBox.Show("تم حذف المرفق بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
-                            await LoadProjectAsync();
-                        }
+                        // عبر الخدمة حتى يُحذف الملف المصغّر أيضًا لا الملف الأصلي فقط
+                        await _attachmentService.DeleteAttachmentAsync(attachmentId);
+                        MessageBox.Show("تم حذف المرفق بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                        await LoadProjectAsync();
                     }
                     catch (Exception ex)
                     {

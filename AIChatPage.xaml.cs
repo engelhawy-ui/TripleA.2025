@@ -1,19 +1,22 @@
 using System;
 using System.Collections.Generic;
 using System.Data;
+using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net;
-using System.Net.Http;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using System.Xml.Linq;
 using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew
@@ -37,6 +40,19 @@ namespace SimpleAccountingAppNew
         public string FileName { get; set; } = string.Empty;
         public string FileIcon { get; set; } = "📎";
         public bool IsImage { get; set; }
+        public bool IsPdf { get; set; }
+        public long SizeBytes { get; set; }
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string SizeText => SizeBytes switch
+        {
+            < 1024 => $"{SizeBytes} بايت",
+            < 1024 * 1024 => $"{SizeBytes / 1024.0:N0} كيلوبايت",
+            _ => $"{SizeBytes / (1024.0 * 1024):N1} ميجابايت"
+        };
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public BitmapImage? Thumbnail { get; set; }
     }
 
     public class ChatHistoryItem
@@ -51,31 +67,86 @@ namespace SimpleAccountingAppNew
     {
         private GeminiAIService _aiService;
         private bool _isBusy;
-        private int _loadingDotCount = 0;
+        private bool _historySaveErrorShown;
+        private bool _corruptHistoryWarned;
+        private int _loadingDotCount;
+        private bool _isDarkMode;
+        private bool _suppressSidebarSelection;
 
         private readonly List<ChatEntry> _entries = new List<ChatEntry>();
         private readonly List<UIElement> _bubbles = new List<UIElement>();
         private readonly List<ChatHistoryItem> _chatHistoryItems = new List<ChatHistoryItem>();
-
-        private static readonly string HistoryPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "TripleA", "chat-history.json");
-
-        private static readonly string ChatsListPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "TripleA", "chats-list.json");
-
-        private readonly List<string> _attachedImages = new List<string>();
         private readonly List<AttachedFile> _attachedFiles = new List<AttachedFile>();
+        private string _currentChatId = Guid.NewGuid().ToString("N");
+
+        // حدود المرفقات: حماية من بطء الإرسال وتجاوز حدود Gemini
+        private const int MaxAttachments = 10;
+        private const long MaxFileBytes = 15L * 1024 * 1024;
+        private const long MaxTotalBytes = 30L * 1024 * 1024;
+        private const int MaxExtractedChars = 30000;
+
+        private static readonly string[] ImageExtensions = { ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif" };
+        private static readonly string[] DocumentExtensions = { ".pdf", ".xlsx", ".docx", ".txt", ".csv", ".md" };
+
+        // بيانات المساعد بجانب قاعدة البيانات (LocalAppData) مع ترحيل من Roaming القديم
+        private static readonly string AiDataDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "TripleA_UserData", "AI");
+        private static readonly string LegacyDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TripleA");
+        private static string ChatsDir => Path.Combine(AiDataDir, "chats");
+        private static string ChatsListPath => Path.Combine(AiDataDir, "chats-list.json");
+        private static string ThemePath => Path.Combine(AiDataDir, "theme-preference.txt");
 
         public AIChatPage()
         {
             InitializeComponent();
             _aiService = new GeminiAIService();
+            MigrateLegacyData();
             UpdateConnectionStatus();
             LoadChatsList();
-            LoadHistory();
+            LoadCurrentChat();
             LoadThemePreference();
+            QuestionTextBox.Focus();
+        }
+
+        // ================== ترحيل البيانات القديمة ==================
+        private void MigrateLegacyData()
+        {
+            try
+            {
+                Directory.CreateDirectory(AiDataDir);
+                Directory.CreateDirectory(ChatsDir);
+
+                // سجل المحادثة القديم الواحد -> محادثة حالية في النظام الجديد
+                var legacyHistory = Path.Combine(LegacyDir, "chat-history.json");
+                var legacyList = Path.Combine(LegacyDir, "chats-list.json");
+                var legacyTheme = Path.Combine(LegacyDir, "theme-preference.txt");
+
+                if (File.Exists(legacyList) && !File.Exists(ChatsListPath))
+                    File.Copy(legacyList, ChatsListPath);
+                if (File.Exists(legacyTheme) && !File.Exists(ThemePath))
+                    File.Copy(legacyTheme, ThemePath);
+
+                if (File.Exists(legacyHistory) && !Directory.EnumerateFiles(ChatsDir, "*.json").Any())
+                {
+                    var id = Guid.NewGuid().ToString("N");
+                    File.Copy(legacyHistory, Path.Combine(ChatsDir, id + ".json"));
+                    _currentChatId = id;
+                    _chatHistoryItems.Add(new ChatHistoryItem
+                    {
+                        Id = id,
+                        Title = "محادثة سابقة",
+                        Summary = "مُرحّلة من الإصدار السابق",
+                        CreatedAt = File.GetLastWriteTime(legacyHistory)
+                    });
+                    SaveChatsList();
+                }
+            }
+            catch
+            {
+                // الترحيل تحسيني — أي فشل لا يمنع فتح الصفحة
+            }
         }
 
         // ================== التنقل ==================
@@ -85,273 +156,230 @@ namespace SimpleAccountingAppNew
             if (currentWindow != null)
             {
                 currentWindow.Hide();
-                var homePage = new HomePage();
-                homePage.Show();
+                new HomePage().Show();
                 currentWindow.Close();
             }
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
         {
-            if (MessageBox.Show(
-                    "هل أنت متأكد أنك تريد الخروج من البرنامج؟",
-                    "تأكيد الخروج",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
             {
                 Application.Current.Shutdown();
             }
         }
 
-        // ================== مربع الإدخال ==================
+        private void SettingsButton_Click(object sender, RoutedEventArgs e)
+        {
+            var settingsWindow = new Views.Settings.AISettingsWindow
+            {
+                Owner = Window.GetWindow(this)
+            };
+            settingsWindow.ShowDialog();
+            _aiService = new GeminiAIService();
+            UpdateConnectionStatus();
+        }
+
+        // ================== مربع الإدخال والاقتراحات ==================
         private void QuestionTextBox_TextChanged(object sender, TextChangedEventArgs e)
         {
-            // تكبير مربع الإدخال تلقائياً مع الكتابة
-            var textBox = sender as TextBox;
-            if (textBox != null)
-            {
-                var lines = textBox.Text.Split('\n').Length;
-                textBox.MinHeight = Math.Min(32, 40 + lines * 16);
-            }
-
-            // عرض الاقتراحات
-            var text = QuestionTextBox.Text;
-            if (text == "اكتب سؤالك هنا...")
-            {
-                text = "";
-            }
-
-            ShowSuggestions(text);
+            QuestionPlaceholder.Visibility = string.IsNullOrEmpty(QuestionTextBox.Text)
+                ? Visibility.Visible : Visibility.Collapsed;
+            ShowSuggestions(QuestionTextBox.Text.Trim());
         }
+
+        private static readonly string[] CommonQuestions =
+        {
+            "كم رصيد العملاء؟", "من هم الموردين المدينين؟", "كم في الخزينة الآن؟",
+            "كم العقد المنتهية؟", "ما إجمالي الإيرادات هذا الشهر؟", "كم عدد المشاريع النشطة؟",
+            "ما إجمالي المصاريف هذا الشهر؟", "كم عدد العملاء الجدد؟", "كم عدد الموظفين؟",
+            "ما رصيد كاش؟", "ما رصيد البنك؟", "ما رصيد المحفظة؟", "ما رصيد العهدة؟",
+            "كم عدد العملاء؟", "كم عدد الموردين؟", "كم عدد العقود؟",
+            "ارصدة الخزينة", "وارد اليوم", "منصرف اليوم", "وارد امس", "منصرف امس"
+        };
 
         private void ShowSuggestions(string text)
         {
-            if (SuggestionsPopup == null || SuggestionsPanel == null)
-                return;
-
-            if (string.IsNullOrWhiteSpace(text) || text.Length < 2)
+            if (SuggestionsPopup == null || SuggestionsPanel == null) return;
+            if (text.Length < 2)
             {
                 SuggestionsPopup.IsOpen = false;
                 return;
             }
-
-            var suggestions = GetSuggestions(text);
-            if (suggestions.Count == 0)
+            var matches = CommonQuestions
+                .Where(q => q.Contains(text, StringComparison.OrdinalIgnoreCase))
+                .Take(8).ToList();
+            if (matches.Count == 0)
             {
                 SuggestionsPopup.IsOpen = false;
                 return;
             }
-
-            SuggestionsPanel.Children.Clear();
-            foreach (var suggestion in suggestions)
-            {
-                var button = new Button
-                {
-                    Content = suggestion,
-                    Background = new SolidColorBrush(Colors.White),
-                    Foreground = new SolidColorBrush(Colors.Black),
-                    BorderThickness = new Thickness(0, 0, 0, 1),
-                    BorderBrush = new SolidColorBrush(Color.FromRgb(224, 224, 224)),
-                    Padding = new Thickness(10, 5, 10, 5),
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    Cursor = Cursors.Hand
-                };
-                button.Click += (s, e) =>
-                {
-                    QuestionTextBox.Text = suggestion;
-                    QuestionTextBox.SelectionStart = suggestion.Length;
-                    QuestionTextBox.SelectionLength = 0;
-                    SuggestionsPopup.IsOpen = false;
-                };
-                SuggestionsPanel.Children.Add(button);
-            }
-
+            FillSuggestions(matches);
             SuggestionsPopup.IsOpen = true;
         }
 
-        private List<string> GetSuggestions(string text)
+        private void FillSuggestions(IEnumerable<string> questions)
         {
-            var suggestions = new List<string>();
-            var commonQuestions = new[]
-            {
-                "كم رصيد العملاء؟",
-                "من هم الموردين المدينين؟",
-                "كم في الخزينة الآن؟",
-                "كم العقد المنتهية؟",
-                "ما إجمالي الإيرادات هذا الشهر؟",
-                "كم عدد المشاريع النشطة؟",
-                "ما إجمالي المصاريف هذا الشهر؟",
-                "كم عدد العملاء الجدد؟",
-                "كم عدد الموظفين؟",
-                "ما رصيد كاش؟",
-                "ما رصيد البنك؟",
-                "ما رصيد المحفظة؟",
-                "ما رصيد العهدة؟"
-            };
-
-            foreach (var question in commonQuestions)
-            {
-                if (question.Contains(text, StringComparison.OrdinalIgnoreCase))
-                {
-                    suggestions.Add(question);
-                }
-            }
-
-            return suggestions;
-        }
-
-        private void QuickQuestionsButton_Click(object sender, RoutedEventArgs e)
-        {
-            ShowAllSuggestions();
-        }
-
-        private void ShowAllSuggestions()
-        {
-            if (SuggestionsPopup == null || SuggestionsPanel == null)
-                return;
-
-            var allQuestions = new[]
-            {
-                "كم رصيد العملاء؟",
-                "من هم الموردين المدينين؟",
-                "كم في الخزينة الآن؟",
-                "كم العقد المنتهية؟",
-                "ما إجمالي الإيرادات هذا الشهر؟",
-                "كم عدد المشاريع النشطة؟",
-                "ما إجمالي المصاريف هذا الشهر؟",
-                "كم عدد العملاء الجدد؟",
-                "كم عدد الموظفين؟",
-                "ما رصيد كاش؟",
-                "ما رصيد البنك؟",
-                "ما رصيد المحفظة؟",
-                "ما رصيد العهدة؟",
-                "كم رصيد الكاش؟",
-                "كم رصيد البنك؟",
-                "كم رصيد المحفظة؟",
-                "كم رصيد العهدة؟",
-                "كم عدد العملاء؟",
-                "كم عدد الموردين؟",
-                "كم عدد العقود؟",
-                "ارصدة الخزينة",
-                "وارد اليوم",
-                "منصرف اليوم",
-                "وارد امس",
-                "منصرف امس"
-            };
-
             SuggestionsPanel.Children.Clear();
-            foreach (var question in allQuestions)
+            foreach (var question in questions)
             {
                 var button = new Button
                 {
                     Content = question,
-                    Background = new SolidColorBrush(Color.FromRgb(248, 249, 250)),
-                    Foreground = new SolidColorBrush(Color.FromRgb(52, 73, 94)),
-                    BorderThickness = new Thickness(0),
-                    Padding = new Thickness(15, 8, 15, 8),
-                    Margin = new Thickness(0, 2, 0, 2),
+                    Background = Brushes.White,
+                    Foreground = new SolidColorBrush(Color.FromRgb(44, 62, 80)),
+                    BorderThickness = new Thickness(0, 0, 0, 1),
+                    BorderBrush = new SolidColorBrush(Color.FromRgb(236, 240, 241)),
+                    Padding = new Thickness(12, 7, 12, 7),
                     HorizontalAlignment = HorizontalAlignment.Stretch,
-                    HorizontalContentAlignment = HorizontalAlignment.Left,
+                    HorizontalContentAlignment = HorizontalAlignment.Right,
                     Cursor = Cursors.Hand
                 };
-
+                var captured = question;
                 button.Click += (s, e) =>
                 {
-                    QuestionTextBox.Text = question;
-                    QuestionTextBox.SelectionStart = question.Length;
-                    QuestionTextBox.SelectionLength = 0;
+                    QuestionTextBox.Text = captured;
+                    QuestionTextBox.CaretIndex = captured.Length;
                     SuggestionsPopup.IsOpen = false;
+                    QuestionTextBox.Focus();
                 };
-
                 SuggestionsPanel.Children.Add(button);
             }
-
-            SuggestionsPopup.IsOpen = true;
         }
 
-        private void QuestionTextBox_KeyDown(object sender, KeyEventArgs e)
+        private void QuickQuestionsButton_Click(object sender, RoutedEventArgs e)
         {
-            if (e.Key == Key.Enter)
+            QuickQuestionsBar.Visibility = QuickQuestionsBar.Visibility == Visibility.Visible
+                ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        private void QuickQuestion_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button button && button.Tag is string question)
             {
-                if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
-                {
-                    // Shift+Enter: إدراج سطر جديد
-                    var textBox = sender as TextBox;
-                    if (textBox != null)
-                    {
-                        int caretIndex = textBox.CaretIndex;
-                        textBox.Text = textBox.Text.Insert(caretIndex, "\n");
-                        textBox.CaretIndex = caretIndex + 1;
-                        e.Handled = true;
-                    }
-                }
-                else
-                {
-                    // Enter فقط: إرسال الرسالة
-                    e.Handled = true;
-                    if (!_isBusy)
-                    {
-                        string question = QuestionTextBox.Text.Trim();
-                        if (!string.IsNullOrEmpty(question) && question != "اكتب سؤالك هنا...")
-                        {
-                            _isBusy = true;
-                            CancelButton.Visibility = Visibility.Visible;
-                            AddMessage(question, true, null, null, null, null, new List<AttachedFile>(_attachedFiles));
-                            QuestionTextBox.Text = string.Empty;
-                            QuestionTextBox.MinHeight = 40;
-
-                            var loadingMessage = AddLoadingMessage();
-                            StartLoadingAnimation(loadingMessage);
-
-                            _ = Task.Run(async () =>
-                            {
-                                try
-                                {
-                                    var imageFiles = _attachedFiles.Where(f => f.IsImage).Select(f => f.FilePath).ToList();
-                                    var (answer, table, sql, extractedJson) = await _aiService.AskAsync(question, imageFiles);
-                                    Dispatcher.Invoke(() =>
-                                    {
-                                        StopLoadingAnimation(loadingMessage);
-                                        RemoveLoadingMessage(loadingMessage);
-                                        AddMessage(answer, false, table, sql, extractedJson, null, new List<AttachedFile>(_attachedFiles));
-                                        _isBusy = false;
-                                        CancelButton.Visibility = Visibility.Collapsed;
-                                        UpdateConnectionStatus();
-                                        // مسح المرفقات بعد الإرسال
-                                        _attachedFiles.Clear();
-                                        _attachedImages.Clear();
-                                        UpdateAttachedFilesPanel();
-                                    });
-                                }
-                                catch (Exception ex)
-                                {
-                                    Dispatcher.Invoke(() =>
-                                    {
-                                        StopLoadingAnimation(loadingMessage);
-                                        RemoveLoadingMessage(loadingMessage);
-                                        AddMessage($"حدث خطأ: {ex.Message}", false);
-                                        _isBusy = false;
-                                        CancelButton.Visibility = Visibility.Collapsed;
-                                        UpdateConnectionStatus();
-                                    });
-                                }
-                            });
-                        }
-                    }
-                }
+                QuestionTextBox.Text = question;
+                _ = SendCurrentAsync();
             }
         }
 
         private void QuestionTextBox_PreviewKeyDown(object sender, KeyEventArgs e)
         {
-            // معالجة لصق الصور (Ctrl+V)
+            // لصق صورة أو ملفات من الحافظة
             if (e.Key == Key.V && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
             {
                 if (Clipboard.ContainsImage())
                 {
                     e.Handled = true;
                     PasteImageFromClipboard();
+                    return;
                 }
+                if (Clipboard.ContainsFileDropList())
+                {
+                    e.Handled = true;
+                    AttachFiles(Clipboard.GetFileDropList().Cast<string>());
+                    return;
+                }
+            }
+
+            if (e.Key == Key.Escape)
+            {
+                SuggestionsPopup.IsOpen = false;
+                return;
+            }
+
+            if (e.Key == Key.Enter && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+            {
+                e.Handled = true;
+                SuggestionsPopup.IsOpen = false;
+                _ = SendCurrentAsync();
+            }
+            // Shift+Enter: سطر جديد (AcceptsReturn مفعّلة)
+        }
+
+        // ================== المرفقات ==================
+        private void UploadImageButton_Click(object sender, RoutedEventArgs e)
+        {
+            var dlg = new Microsoft.Win32.OpenFileDialog
+            {
+                Filter = "الصور والمستندات|*.jpg;*.jpeg;*.png;*.webp;*.bmp;*.gif;*.pdf;*.xlsx;*.docx;*.txt;*.csv;*.md" +
+                         "|الصور|*.jpg;*.jpeg;*.png;*.webp;*.bmp;*.gif" +
+                         "|المستندات|*.pdf;*.xlsx;*.docx;*.txt;*.csv;*.md",
+                Title = "اختر صورة أو مستندًا لإرفاقه",
+                Multiselect = true
+            };
+            if (dlg.ShowDialog() == true)
+                AttachFiles(dlg.FileNames);
+        }
+
+        private void AttachFiles(IEnumerable<string> filePaths)
+        {
+            var rejected = new List<string>();
+            foreach (var path in filePaths)
+            {
+                if (!File.Exists(path)) continue;
+                var ext = Path.GetExtension(path).ToLowerInvariant();
+                bool isImage = ImageExtensions.Contains(ext);
+                bool isDoc = DocumentExtensions.Contains(ext);
+                if (!isImage && !isDoc)
+                {
+                    rejected.Add($"{Path.GetFileName(path)}: نوع غير مدعوم");
+                    continue;
+                }
+                var size = new FileInfo(path).Length;
+                if (size > MaxFileBytes)
+                {
+                    rejected.Add($"{Path.GetFileName(path)}: أكبر من 15 ميجابايت");
+                    continue;
+                }
+                if (_attachedFiles.Count >= MaxAttachments)
+                {
+                    rejected.Add($"الحد الأقصى {MaxAttachments} مرفقات في الرسالة الواحدة");
+                    break;
+                }
+                if (_attachedFiles.Sum(f => f.SizeBytes) + size > MaxTotalBytes)
+                {
+                    rejected.Add($"{Path.GetFileName(path)}: تجاوز إجمالي المرفقات 30 ميجابايت");
+                    continue;
+                }
+                if (_attachedFiles.Any(f => string.Equals(f.FilePath, path, StringComparison.OrdinalIgnoreCase)))
+                    continue;
+
+                _attachedFiles.Add(new AttachedFile
+                {
+                    FilePath = path,
+                    FileName = Path.GetFileName(path),
+                    FileIcon = GetFileIcon(ext),
+                    IsImage = isImage,
+                    IsPdf = ext == ".pdf",
+                    SizeBytes = size,
+                    Thumbnail = isImage ? LoadThumbnail(path) : null
+                });
+            }
+
+            UpdateAttachedFilesPanel();
+            if (rejected.Count > 0)
+                MessageBox.Show("لم تُرفق بعض الملفات:\n• " + string.Join("\n• ", rejected),
+                    "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+            QuestionTextBox.Focus();
+        }
+
+        private static BitmapImage? LoadThumbnail(string path)
+        {
+            try
+            {
+                var bitmap = new BitmapImage();
+                bitmap.BeginInit();
+                bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                bitmap.DecodePixelWidth = 160;
+                bitmap.UriSource = new Uri(path);
+                bitmap.EndInit();
+                bitmap.Freeze();
+                return bitmap;
+            }
+            catch
+            {
+                return null;
             }
         }
 
@@ -359,94 +387,390 @@ namespace SimpleAccountingAppNew
         {
             try
             {
-                if (Clipboard.ContainsImage())
+                var image = Clipboard.GetImage();
+                if (image == null) return;
+                var dir = Path.Combine(AiDataDir, "pasted");
+                Directory.CreateDirectory(dir);
+                var tempPath = Path.Combine(dir, $"صورة-ملصقة-{DateTime.Now:yyyyMMdd-HHmmss-fff}.png");
+                using (var fs = new FileStream(tempPath, FileMode.Create))
                 {
-                    var image = Clipboard.GetImage();
-                    if (image != null)
-                    {
-                        // حفظ الصورة في ملف مؤقت
-                        string tempPath = Path.Combine(Path.GetTempPath(), $"pasted_image_{DateTime.Now:yyyyMMdd_HHmmss}.png");
-                        
-                        using (var fileStream = new FileStream(tempPath, FileMode.Create))
-                        {
-                            var encoder = new PngBitmapEncoder();
-                            encoder.Frames.Add(BitmapFrame.Create((BitmapSource)image));
-                            encoder.Save(fileStream);
-                        }
-
-                        // إضافة الصورة كملف مرفق
-                        var attachedFile = new AttachedFile
-                        {
-                            FilePath = tempPath,
-                            FileName = Path.GetFileName(tempPath),
-                            IsImage = true
-                        };
-
-                        _attachedFiles.Add(attachedFile);
-                        _attachedImages.Add(tempPath);
-                        UpdateAttachedFilesPanel();
-                    }
+                    var encoder = new PngBitmapEncoder();
+                    encoder.Frames.Add(BitmapFrame.Create(image));
+                    encoder.Save(fs);
                 }
+                AttachFiles(new[] { tempPath });
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء لصق الصورة: {ex.Message}", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show($"تعذر لصق الصورة: {ex.Message}", "تنبيه",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
-        private void QuestionTextBox_GotFocus(object sender, RoutedEventArgs e)
+        private static string GetFileIcon(string extension) => extension switch
         {
-            if (QuestionTextBox.Text == "اكتب سؤالك هنا...")
+            ".pdf" => "📕",
+            ".docx" => "📝",
+            ".xlsx" => "📊",
+            ".txt" or ".md" => "📃",
+            ".csv" => "🧾",
+            ".jpg" or ".jpeg" or ".png" or ".webp" or ".bmp" or ".gif" => "🖼️",
+            _ => "📎"
+        };
+
+        private void UpdateAttachedFilesPanel()
+        {
+            AttachedFilesPanel.Items.Clear();
+            foreach (var file in _attachedFiles)
+                AttachedFilesPanel.Items.Add(file);
+            AttachmentsStrip.Visibility = _attachedFiles.Count > 0
+                ? Visibility.Visible : Visibility.Collapsed;
+            if (_attachedFiles.Count > 0)
             {
-                QuestionTextBox.Text = string.Empty;
-                QuestionTextBox.Foreground = new SolidColorBrush(Color.FromRgb(44, 62, 80));
+                var totalMb = _attachedFiles.Sum(f => f.SizeBytes) / (1024.0 * 1024);
+                AttachmentsTitle.Text =
+                    $"المرفقات الجاهزة للإرسال: {_attachedFiles.Count} ملف ({totalMb:N1} ميجابايت) — اضغط على المرفق للمعاينة";
             }
         }
 
-        private void QuestionTextBox_LostFocus(object sender, RoutedEventArgs e)
+        private void RemoveAttachment_Click(object sender, RoutedEventArgs e)
         {
-            if (string.IsNullOrWhiteSpace(QuestionTextBox.Text))
+            if (sender is Button button && button.Tag is AttachedFile file)
             {
-                QuestionTextBox.Text = "اكتب سؤالك هنا...";
-                QuestionTextBox.Foreground = new SolidColorBrush(Color.FromRgb(189, 195, 199));
-                QuestionTextBox.MinHeight = 40;
+                _attachedFiles.Remove(file);
+                UpdateAttachedFilesPanel();
+            }
+        }
+
+        private void AttachmentChip_Click(object sender, MouseButtonEventArgs e)
+        {
+            if (sender is Border border && border.Tag is AttachedFile file)
+                _ = ShowAttachmentPreviewAsync(file);
+        }
+
+        /// <summary>معاينة المرفق: صورة بحجم كبير أو نص مستخرج من مستند.</summary>
+        private async Task ShowAttachmentPreviewAsync(AttachedFile file)
+        {
+            var window = new Window
+            {
+                Title = $"معاينة: {file.FileName}",
+                Width = 900,
+                Height = 700,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Owner = Window.GetWindow(this),
+                FlowDirection = FlowDirection.RightToLeft
+            };
+
+            var grid = new Grid { Margin = new Thickness(14) };
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            var header = new TextBlock
+            {
+                Text = $"{file.FileIcon} {file.FileName} — {file.SizeText}",
+                FontSize = 15,
+                FontWeight = FontWeights.Bold,
+                Foreground = new SolidColorBrush(Color.FromRgb(44, 62, 80)),
+                Margin = new Thickness(0, 0, 0, 10)
+            };
+            Grid.SetRow(header, 0);
+            grid.Children.Add(header);
+
+            UIElement body;
+            if (file.IsImage && File.Exists(file.FilePath))
+            {
+                var bitmap = new BitmapImage();
+                bitmap.BeginInit();
+                bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                bitmap.UriSource = new Uri(file.FilePath);
+                bitmap.EndInit();
+                var image = new Image { Source = bitmap, Stretch = Stretch.Uniform };
+                body = new ScrollViewer
+                {
+                    Content = image,
+                    HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+                };
+            }
+            else
+            {
+                var textBox = new TextBox
+                {
+                    IsReadOnly = true,
+                    TextWrapping = TextWrapping.Wrap,
+                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                    FontSize = 13,
+                    Text = file.IsPdf
+                        ? "ملف PDF — سيقرأه المساعد مباشرة عند الإرسال (نص وصور الصفحات)."
+                        : "جاري استخراج النص للمعاينة..."
+                };
+                body = textBox;
+                if (!file.IsPdf)
+                {
+                    var captured = file;
+                    _ = Task.Run(() => ExtractDocumentText(captured)).ContinueWith(t =>
+                    {
+                        Dispatcher.Invoke(() =>
+                            textBox.Text = t.IsFaulted
+                                ? "تعذر استخراج نص هذا الملف."
+                                : (string.IsNullOrWhiteSpace(t.Result) ? "لا يوجد نص قابل للاستخراج." : t.Result));
+                    });
+                }
+            }
+            Grid.SetRow((FrameworkElement)body, 1);
+            grid.Children.Add(body);
+
+            var buttons = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(0, 12, 0, 0)
+            };
+            var openButton = new Button
+            {
+                Content = "فتح الملف الأصلي",
+                Padding = new Thickness(16, 7, 16, 7),
+                Margin = new Thickness(0, 0, 10, 0),
+                Background = new SolidColorBrush(Color.FromRgb(52, 152, 219)),
+                Foreground = Brushes.White,
+                BorderThickness = new Thickness(0),
+                Cursor = Cursors.Hand
+            };
+            openButton.Click += (s, args) =>
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo(file.FilePath) { UseShellExecute = true });
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"تعذر فتح الملف: {ex.Message}", "تنبيه",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            };
+            var closeButton = new Button
+            {
+                Content = "إغلاق",
+                Padding = new Thickness(16, 7, 16, 7),
+                Cursor = Cursors.Hand
+            };
+            closeButton.Click += (s, args) => window.Close();
+            buttons.Children.Add(openButton);
+            buttons.Children.Add(closeButton);
+            Grid.SetRow(buttons, 2);
+            grid.Children.Add(buttons);
+
+            window.Content = grid;
+            window.ShowDialog();
+            await Task.CompletedTask;
+        }
+
+        // ================== استخراج نص المستندات محليًا ==================
+        private static string ExtractDocumentText(AttachedFile file)
+        {
+            var ext = Path.GetExtension(file.FilePath).ToLowerInvariant();
+            string text = ext switch
+            {
+                ".xlsx" => ExtractExcelText(file.FilePath),
+                ".docx" => ExtractWordText(file.FilePath),
+                ".txt" or ".csv" or ".md" => File.ReadAllText(file.FilePath),
+                _ => string.Empty
+            };
+            if (text.Length > MaxExtractedChars)
+                text = text.Substring(0, MaxExtractedChars) + "\n... (تم اقتطاع باقي المحتوى لطوله)";
+            return text;
+        }
+
+        private static string ExtractExcelText(string path)
+        {
+            var sb = new StringBuilder();
+            using var workbook = new ClosedXML.Excel.XLWorkbook(path);
+            foreach (var sheet in workbook.Worksheets)
+            {
+                sb.AppendLine($"[ورقة: {sheet.Name}]");
+                var range = sheet.RangeUsed();
+                if (range == null)
+                {
+                    sb.AppendLine("(فارغة)");
+                    continue;
+                }
+                int rows = 0;
+                foreach (var row in range.Rows())
+                {
+                    if (++rows > 200)
+                    {
+                        sb.AppendLine("... (تم اقتطاع باقي الصفوف)");
+                        break;
+                    }
+                    var cells = row.Cells().Select(c => c.GetFormattedString()?.Trim() ?? string.Empty);
+                    sb.AppendLine(string.Join(" | ", cells));
+                    if (sb.Length > MaxExtractedChars) break;
+                }
+                sb.AppendLine();
+                if (sb.Length > MaxExtractedChars) break;
+            }
+            return sb.ToString();
+        }
+
+        private static string ExtractWordText(string path)
+        {
+            // قراءة document.xml مباشرة — بلا حزم إضافية
+            using var zip = ZipFile.OpenRead(path);
+            var entry = zip.GetEntry("word/document.xml");
+            if (entry == null) return string.Empty;
+            using var stream = entry.Open();
+            var doc = XDocument.Load(stream);
+            XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+            var sb = new StringBuilder();
+            foreach (var paragraph in doc.Descendants(w + "p"))
+            {
+                var line = string.Concat(paragraph.Descendants(w + "t").Select(t => t.Value));
+                if (!string.IsNullOrWhiteSpace(line))
+                    sb.AppendLine(line);
+                if (sb.Length > MaxExtractedChars) break;
+            }
+            return sb.ToString();
+        }
+
+        // ================== سحب وإفلات ==================
+        private void Grid_DragOver(object sender, DragEventArgs e)
+        {
+            if (e.Data.GetDataPresent(DataFormats.FileDrop))
+            {
+                e.Effects = DragDropEffects.Copy;
+                DragDropOverlay.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                e.Effects = DragDropEffects.None;
+            }
+            e.Handled = true;
+        }
+
+        private void Grid_DragLeave(object sender, DragEventArgs e)
+        {
+            DragDropOverlay.Visibility = Visibility.Collapsed;
+        }
+
+        private void Grid_Drop(object sender, DragEventArgs e)
+        {
+            DragDropOverlay.Visibility = Visibility.Collapsed;
+            if (e.Data.GetDataPresent(DataFormats.FileDrop) &&
+                e.Data.GetData(DataFormats.FileDrop) is string[] files)
+            {
+                AttachFiles(files);
             }
         }
 
         // ================== الإرسال ==================
-        private async void SendButton_Click(object sender, RoutedEventArgs e)
+        private void SendButton_Click(object sender, RoutedEventArgs e) => _ = SendCurrentAsync();
+
+        private void CancelButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_isBusy) _aiService.CancelRequest();
+        }
+
+        private async Task SendCurrentAsync()
         {
             if (_isBusy) return;
 
             string question = QuestionTextBox.Text.Trim();
-            if (string.IsNullOrEmpty(question) || question == "اكتب سؤالك هنا...")
+            var attachments = new List<AttachedFile>(_attachedFiles);
+            if (string.IsNullOrEmpty(question) && attachments.Count == 0)
             {
-                MessageBox.Show("الرجاء كتابة سؤال أولاً", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show("اكتب سؤالًا أو أرفق ملفًا أولاً.", "تنبيه",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                QuestionTextBox.Focus();
                 return;
             }
+            if (string.IsNullOrEmpty(question))
+                question = "حلّل المرفقات المرسلة واشرح لي محتواها وأهم ما فيها.";
 
             _isBusy = true;
             SendButton.IsEnabled = false;
             CancelButton.Visibility = Visibility.Visible;
-            AddMessage(question, true, null, null, null, null, new List<AttachedFile>(_attachedFiles));
-            QuestionTextBox.Text = string.Empty;
-            QuestionTextBox.MinHeight = 40;
+            SuggestionsPopup.IsOpen = false;
 
-            var loadingMessage = AddLoadingMessage();
-            StartLoadingAnimation(loadingMessage);
+            AddMessage(question, true, null, null, null, null, attachments);
+            QuestionTextBox.Text = string.Empty;
+            _attachedFiles.Clear();
+            UpdateAttachedFilesPanel();
+
+            var (loadingBorder, loadingText) = AddLoadingMessage();
+            StartLoadingAnimation(loadingBorder);
 
             try
             {
-                var imageFiles = _attachedFiles.Where(f => f.IsImage).Select(f => f.FilePath).ToList();
-                var (answer, table, sql, extractedJson) = await _aiService.AskAsync(question, imageFiles);
-                StopLoadingAnimation(loadingMessage);
-                RemoveLoadingMessage(loadingMessage);
-                AddMessage(answer, false, table, sql, extractedJson, null, new List<AttachedFile>(_attachedFiles));
+                // استخراج نص المستندات خارج خيط الواجهة
+                string? attachmentContext = null;
+                var docs = attachments.Where(a => !a.IsImage && !a.IsPdf).ToList();
+                if (docs.Count > 0)
+                {
+                    loadingText.Text = "جاري قراءة المستندات المرفقة";
+                    attachmentContext = await Task.Run(() =>
+                    {
+                        var sb = new StringBuilder();
+                        foreach (var doc in docs)
+                        {
+                            sb.AppendLine($"===== بداية محتوى الملف: {doc.FileName} =====");
+                            try
+                            {
+                                sb.AppendLine(ExtractDocumentText(doc));
+                            }
+                            catch (Exception ex)
+                            {
+                                sb.AppendLine($"(تعذر استخراج نص هذا الملف: {ex.Message})");
+                            }
+                            sb.AppendLine($"===== نهاية محتوى الملف: {doc.FileName} =====");
+                            sb.AppendLine();
+                        }
+                        return sb.ToString();
+                    });
+                }
+
+                var aiAttachments = attachments
+                    .Where(a => a.IsImage || a.IsPdf)
+                    .Select(a => new AiAttachment
+                    {
+                        FilePath = a.FilePath,
+                        FileName = a.FileName,
+                        IsImage = a.IsImage,
+                        IsPdf = a.IsPdf,
+                        MimeType = a.IsPdf ? "application/pdf" : MimeTypeOf(a.FilePath)
+                    }).ToList();
+
+                loadingText.Text = attachments.Count > 0
+                    ? "جاري تحليل المرفقات والإجابة"
+                    : "جاري معالجة سؤالك";
+
+                // بثّ تدريجي: النص يظهر كلمة كلمة في فقاعة التحميل نفسها
+                var lastStreamUpdate = DateTime.MinValue;
+                void OnPartial(string partial)
+                {
+                    var now = DateTime.UtcNow;
+                    if ((now - lastStreamUpdate).TotalMilliseconds < 80) return;
+                    lastStreamUpdate = now;
+                    Dispatcher.BeginInvoke(() =>
+                    {
+                        StopLoadingAnimation(loadingBorder);
+                        loadingText.Text = partial;
+                        ScrollToBottomIfNear();
+                    });
+                }
+
+                var (answer, table, sql, extractedJson) = await _aiService.AskAsync(
+                    question, aiAttachments, attachmentContext, OnPartial);
+
+                StopLoadingAnimation(loadingBorder);
+                RemoveLoadingMessage(loadingBorder);
+                AddMessage(answer, false, table, sql, extractedJson,
+                    attachments.Where(a => a.IsImage).Select(a => a.FilePath).ToList(), null);
             }
             catch (Exception ex)
             {
-                StopLoadingAnimation(loadingMessage);
-                RemoveLoadingMessage(loadingMessage);
+                StopLoadingAnimation(loadingBorder);
+                RemoveLoadingMessage(loadingBorder);
                 AddMessage($"حدث خطأ: {ex.Message}", false);
             }
             finally
@@ -455,98 +779,21 @@ namespace SimpleAccountingAppNew
                 SendButton.IsEnabled = true;
                 CancelButton.Visibility = Visibility.Collapsed;
                 UpdateConnectionStatus();
-                // مسح المرفقات بعد الإرسال
-                _attachedFiles.Clear();
-                _attachedImages.Clear();
-                UpdateAttachedFilesPanel();
+                QuestionTextBox.Focus();
             }
         }
 
-        private void CancelButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (_isBusy)
+        private static string MimeTypeOf(string path) =>
+            Path.GetExtension(path).ToLowerInvariant() switch
             {
-                _aiService.CancelRequest();
-            }
-        }
-
-        private void CloseSidebar_Click(object sender, RoutedEventArgs e)
-        {
-            ChatHistorySidebar.Visibility = Visibility.Collapsed;
-        }
-
-        private void OpenSidebar_Click(object sender, RoutedEventArgs e)
-        {
-            ChatHistorySidebar.Visibility = Visibility.Visible;
-            LoadChatHistory();
-        }
-
-        private void ChatSearchBox_GotFocus(object sender, RoutedEventArgs e)
-        {
-            if (ChatSearchBox.Text == "🔍 ابحث في المحادثات...")
-            {
-                ChatSearchBox.Text = "";
-                ChatSearchBox.Foreground = new SolidColorBrush(Colors.Black);
-            }
-        }
-
-        private void ChatSearchBox_LostFocus(object sender, RoutedEventArgs e)
-        {
-            if (string.IsNullOrWhiteSpace(ChatSearchBox.Text))
-            {
-                ChatSearchBox.Text = "🔍 ابحث في المحادثات...";
-                ChatSearchBox.Foreground = new SolidColorBrush(Color.FromRgb(189, 195, 199));
-            }
-        }
-
-        private void ChatSearchBox_TextChanged(object sender, TextChangedEventArgs e)
-        {
-            string searchText = ChatSearchBox.Text;
-            if (searchText == "🔍 ابحث في المحادثات...")
-            {
-                searchText = "";
-            }
-
-            FilterChatHistory(searchText);
-        }
-
-        private void FilterChatHistory(string searchText)
-        {
-            if (string.IsNullOrWhiteSpace(searchText))
-            {
-                // عرض جميع المحادثات
-                LoadChatHistory();
-                return;
-            }
-
-            // تصفية المحادثات بناءً على نص البحث
-            var filteredChats = _chatHistoryItems
-                .Where(c => c.Title.Contains(searchText, StringComparison.OrdinalIgnoreCase) ||
-                           c.Summary.Contains(searchText, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-
-            ChatHistoryList.ItemsSource = filteredChats;
-        }
-
-        private void SettingsButton_Click(object sender, RoutedEventArgs e)
-        {
-            var settingsWindow = new Views.Settings.AISettingsWindow();
-            settingsWindow.Owner = Window.GetWindow(this);
-            settingsWindow.ShowDialog();
-            
-            // إعادة تهيئة الخدمة بعد تغيير المفتاح
-            _aiService = new GeminiAIService();
-            UpdateConnectionStatus();
-        }
-
-        private void QuickQuestion_Click(object sender, RoutedEventArgs e)
-        {
-            if (sender is Button button && button.Tag is string question)
-            {
-                QuestionTextBox.Text = question;
-                SendButton_Click(sender, e);
-            }
-        }
+                ".jpg" or ".jpeg" => "image/jpeg",
+                ".png" => "image/png",
+                ".webp" => "image/webp",
+                ".gif" => "image/gif",
+                ".bmp" => "image/bmp",
+                ".pdf" => "application/pdf",
+                _ => "application/octet-stream"
+            };
 
         // ================== التأكيد قبل التعديل ==================
         private async Task<bool> ConfirmDatabaseChangeAsync(string sql, string description)
@@ -558,20 +805,24 @@ namespace SimpleAccountingAppNew
                     "تأكيد تعديل قاعدة البيانات",
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Warning);
-
                 return result == MessageBoxResult.Yes;
             });
         }
 
-        private async Task ExecuteDatabaseChangeAsync(string sql, string description)
+        private async Task ExecuteDatabaseChangeAsync(string sql, string description, Button? executeButton = null)
         {
             if (await ConfirmDatabaseChangeAsync(sql, description))
             {
                 AddMessage("جاري تنفيذ التعديل...", false);
-
                 var (success, error) = await _aiService.ExecuteNonQueryAsync(sql);
                 if (success)
                 {
+                    // منع إعادة التنفيذ بالخطأ (تكرار INSERT عند الضغط مرتين)
+                    if (executeButton != null)
+                    {
+                        executeButton.IsEnabled = false;
+                        executeButton.Content = "تم التنفيذ ✓";
+                    }
                     AddMessage("تم تنفيذ التعديل بنجاح!", false);
                 }
                 else
@@ -585,54 +836,39 @@ namespace SimpleAccountingAppNew
         {
             try
             {
-                // استخراج النص من الصور باستخدام PaddleOCR أولاً
-                string extractedText = "";
+                // استخراج نص الصور برؤية Gemini عند الحاجة
+                string extractedText = string.Empty;
                 if (images != null && images.Count > 0)
                 {
-                    AddMessage("جاري استخراج النص من الصور...", false);
+                    AddMessage("جاري قراءة بيانات الصورة...", false);
                     foreach (var imagePath in images)
                     {
-                        var text = await ExtractTextFromImageAsync(imagePath);
-                        extractedText += text + "\n";
+                        var text = await _aiService.ExtractImageTextAsync(imagePath);
+                        if (!string.IsNullOrWhiteSpace(text))
+                            extractedText += text + "\n";
                     }
-                    AddMessage($"تم استخراج النص:\n{extractedText}", false);
+                    if (!string.IsNullOrWhiteSpace(extractedText))
+                        AddMessage($"النص المستخرج من الصورة:\n{extractedText}", false);
                 }
 
-                // تحليل JSON البسيط
-                var doc = System.Text.Json.JsonDocument.Parse(json);
+                var doc = JsonDocument.Parse(json);
                 var root = doc.RootElement;
 
-                string name = "";
-                string clientCode = "";
-                string address = "";
-                string phone = "";
-                string idCard = "";
+                string Get(string key) =>
+                    root.TryGetProperty(key, out var p) ? p.GetString() ?? string.Empty : string.Empty;
 
-                if (root.TryGetProperty("اسم_العميل", out var nameProp))
-                    name = nameProp.GetString() ?? "";
-                if (root.TryGetProperty("رقم_العميل", out var codeProp))
-                    clientCode = codeProp.GetString() ?? "";
-                if (root.TryGetProperty("العنوان", out var addrProp))
-                    address = addrProp.GetString() ?? "";
-                if (root.TryGetProperty("رقم_الهاتف", out var phoneProp))
-                    phone = phoneProp.GetString() ?? "";
-                if (root.TryGetProperty("رقم_البطاقة", out var idProp))
-                    idCard = idProp.GetString() ?? "";
-
-                // إذا لم يتم استخراج البيانات من JSON، حاول من النص المستخرج
-                if (string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(extractedText))
-                {
-                    AddMessage("لم يتم استخراج البيانات من JSON، سيتم محاولة استخراجها من النص...", false);
-                    // يمكن إضافة منطق تحليل النص هنا
-                }
+                string name = Get("اسم_العميل");
+                string clientCode = Get("رقم_العميل");
+                string address = Get("العنوان");
+                string phone = Get("رقم_الهاتف");
+                string idCard = Get("رقم_البطاقة");
 
                 if (string.IsNullOrEmpty(name))
                 {
-                    AddMessage("لم يتم استخراج اسم العميل من الصورة.", false);
+                    AddMessage("لم يتم استخراج اسم العميل من الصورة. جرّب صورة أوضح أو اكتب الاسم في رسالتك.", false);
                     return;
                 }
 
-                // استخدام EF Core بدلاً من SQL المباشر
                 var client = new Client
                 {
                     OwnerName = name,
@@ -642,15 +878,13 @@ namespace SimpleAccountingAppNew
                     IDCardNumber = idCard
                 };
 
-                if (await ConfirmDatabaseChangeAsync("", $"إضافة العميل: {name}"))
+                if (await ConfirmDatabaseChangeAsync("", $"إضافة العميل: {name} (كود {client.ClientCode})"))
                 {
                     AddMessage("جاري إضافة العميل...", false);
-
                     using var context = new AppDbContext();
                     context.Clients.Add(client);
                     await context.SaveChangesAsync();
-
-                    AddMessage($"تم إضافة العميل '{name}' بنجاح!", false);
+                    AddMessage($"تم إضافة العميل '{name}' بنجاح بكود {client.ClientCode}!", false);
                 }
             }
             catch (Exception ex)
@@ -659,345 +893,33 @@ namespace SimpleAccountingAppNew
             }
         }
 
+        /// <summary>نفس ترقيم صفحة العملاء: C-## بأكبر رقم موجود + 1.</summary>
         private string GenerateClientCode()
         {
-            // توليد كود عميل تلقائي
             using var context = new AppDbContext();
-            var lastClient = context.Clients.OrderByDescending(c => c.ID).FirstOrDefault();
-            if (lastClient == null) return "CL001";
-            
-            // استخراج الرقم من الكود
-            var lastNum = 0;
-            var code = lastClient.ClientCode;
-            if (code.Length > 2 && int.TryParse(code.Substring(2), out var num))
+            var codes = context.Clients.Select(c => c.ClientCode).ToList();
+            int max = 0;
+            foreach (var code in codes)
             {
-                lastNum = num;
+                var trimmed = (code ?? string.Empty).Trim();
+                if (trimmed.StartsWith("C-", StringComparison.OrdinalIgnoreCase))
+                    trimmed = trimmed.Substring(2);
+                else if (trimmed.StartsWith("C", StringComparison.OrdinalIgnoreCase))
+                    trimmed = trimmed.Substring(1);
+                if (int.TryParse(trimmed, out var n) && n > max) max = n;
             }
-            
-            return $"CL{(lastNum + 1):D3}";
+            string newCode;
+            do
+            {
+                max++;
+                newCode = $"C-{max:D2}";
+            } while (codes.Contains(newCode));
+            return newCode;
         }
 
-        private async Task<string> ExtractTextFromImageAsync(string imagePath)
-        {
-            try
-            {
-                using var httpClient = new HttpClient();
-                var imageBytes = File.ReadAllBytes(imagePath);
-                var base64Image = Convert.ToBase64String(imageBytes);
-
-                var requestBody = new
-                {
-                    image = $"data:image/jpeg;base64,{base64Image}"
-                };
-
-                var jsonContent = System.Text.Json.JsonSerializer.Serialize(requestBody);
-                var content = new StringContent(jsonContent, System.Text.Encoding.UTF8, "application/json");
-
-                var response = await httpClient.PostAsync("http://localhost:5000/ocr", content);
-                var responseContent = await response.Content.ReadAsStringAsync();
-                var jsonDoc = System.Text.Json.JsonDocument.Parse(responseContent);
-
-                if (jsonDoc.RootElement.TryGetProperty("text", out var textProp))
-                {
-                    return textProp.GetString() ?? "";
-                }
-
-                return "";
-            }
-            catch (Exception ex)
-            {
-                return $"خطأ في استخراج النص: {ex.Message}";
-            }
-        }
-
-        // ================== رفع الصور والملفات ==================
-        private void UploadImageButton_Click(object sender, RoutedEventArgs e)
-        {
-            var dlg = new Microsoft.Win32.OpenFileDialog
-            {
-                Filter = "الصور|*.jpg;*.jpeg;*.png;*.bmp;*.gif|المستندات|*.pdf;*.doc;*.docx;*.txt|جميع الملفات|*.*",
-                Title = "اختر صورة أو ملف",
-                Multiselect = true
-            };
-
-            if (dlg.ShowDialog() == true)
-            {
-                foreach (var fileName in dlg.FileNames)
-                {
-                    var extension = Path.GetExtension(fileName).ToLower();
-                    var isImage = new[] { ".jpg", ".jpeg", ".png", ".bmp", ".gif" }.Contains(extension);
-
-                    var attachedFile = new AttachedFile
-                    {
-                        FilePath = fileName,
-                        FileName = Path.GetFileName(fileName),
-                        IsImage = isImage,
-                        FileIcon = GetFileIcon(extension)
-                    };
-
-                    _attachedFiles.Add(attachedFile);
-
-                    if (isImage)
-                    {
-                        _attachedImages.Add(fileName);
-                    }
-                }
-                UpdateAttachedFilesPanel();
-            }
-        }
-
-        private string GetFileIcon(string extension)
-        {
-            return extension switch
-            {
-                ".pdf" => "📄",
-                ".doc" or ".docx" => "📝",
-                ".xls" or ".xlsx" => "📊",
-                ".txt" => "📃",
-                ".jpg" or ".jpeg" or ".png" or ".bmp" or ".gif" => "🖼️",
-                _ => "📎"
-            };
-        }
-
-        private void UpdateAttachedFilesPanel()
-        {
-            AttachedFilesPanel.Items.Clear();
-            foreach (var file in _attachedFiles)
-            {
-                AttachedFilesPanel.Items.Add(file);
-            }
-        }
-
-        private void RemoveFile_Click(object sender, MouseButtonEventArgs e)
-        {
-            string filePathTag = "";
-            
-            if (sender is Border border && border.Tag is string filePath)
-            {
-                filePathTag = filePath;
-            }
-            else if (sender is TextBlock textBlock && textBlock.Tag is string filePathTagValue)
-            {
-                filePathTag = filePathTagValue;
-            }
-
-            if (!string.IsNullOrEmpty(filePathTag))
-            {
-                var file = _attachedFiles.FirstOrDefault(f => f.FilePath == filePathTag);
-                if (file != null)
-                {
-                    _attachedFiles.Remove(file);
-                    if (file.IsImage)
-                    {
-                        _attachedImages.Remove(filePathTag);
-                    }
-                    UpdateAttachedFilesPanel();
-                }
-            }
-        }
-
-        // ================== عرض المرفقات في الشات ==================
-        private void AddFileAttachmentBorder(StackPanel panel, string filePath)
-        {
-            try
-            {
-                var extension = Path.GetExtension(filePath).ToLower();
-                var isImage = new[] { ".jpg", ".jpeg", ".png", ".bmp", ".gif" }.Contains(extension);
-
-                if (isImage)
-                {
-                    var bitmap = new BitmapImage();
-                    bitmap.BeginInit();
-                    bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                    bitmap.UriSource = new Uri(filePath);
-                    bitmap.EndInit();
-
-                    var image = new System.Windows.Controls.Image
-                    {
-                        Source = bitmap,
-                        MaxWidth = 300,
-                        MaxHeight = 200,
-                        Margin = new Thickness(0, 5, 0, 0),
-                        Stretch = Stretch.Uniform
-                    };
-                    panel.Children.Add(image);
-                }
-                else
-                {
-                    var icon = GetFileIcon(extension);
-                    var textBlock = new TextBlock
-                    {
-                        Text = $"{icon} {Path.GetFileName(filePath)}",
-                        Foreground = new SolidColorBrush(Color.FromRgb(52, 152, 219)),
-                        Margin = new Thickness(0, 5, 0, 0),
-                        FontSize = 12,
-                        Cursor = Cursors.Hand
-                    };
-                    panel.Children.Add(textBlock);
-                }
-            }
-            catch
-            {
-                var textBlock = new TextBlock
-                {
-                    Text = $"📎 {Path.GetFileName(filePath)}",
-                    Foreground = new SolidColorBrush(Color.FromRgb(52, 152, 219)),
-                    Margin = new Thickness(0, 5, 0, 0),
-                    FontSize = 12
-                };
-                panel.Children.Add(textBlock);
-            }
-        }
-
-        // ================== عرض الصور في الشات (للتوافق مع الكود القديم) ==================
-        private void AddImageAttachmentBorder(StackPanel panel, string imagePath)
-        {
-            AddFileAttachmentBorder(panel, imagePath);
-        }
-
-        // ================== أزرار جديدة ==================
-        private void ExportButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (_entries.Count == 0)
-            {
-                MessageBox.Show("لا توجد محادثة لتصديرها.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-
-            var dlg = new Microsoft.Win32.SaveFileDialog
-            {
-                Filter = "ملف HTML (*.html)|*.html|ملف نصي (*.txt)|*.txt",
-                FileName = $"محادثة-المساعد-{DateTime.Now:yyyyMMdd-HHmm}"
-            };
-
-            if (dlg.ShowDialog() == true)
-            {
-                try
-                {
-                    if (dlg.FileName.EndsWith(".html", StringComparison.OrdinalIgnoreCase))
-                    {
-                        ExportToHTML(dlg.FileName);
-                        MessageBox.Show("تم تصدير المحادثة كـ HTML بنجاح. يمكنك فتح الملف في المتصفح وطباعته كـ PDF.", "تم", MessageBoxButton.OK, MessageBoxImage.Information);
-                    }
-                    else
-                    {
-                        File.WriteAllText(dlg.FileName, BuildTranscript(), Encoding.UTF8);
-                        MessageBox.Show("تم تصدير المحادثة كملف نصي بنجاح.", "تم", MessageBoxButton.OK, MessageBoxImage.Information);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show("تعذر حفظ الملف: " + ex.Message, "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                }
-            }
-        }
-
-        private void CopyAllButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (_entries.Count == 0) return;
-            SafeCopy(BuildTranscript());
-        }
-
-        private void NewChatButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (_entries.Count == 0) return;
-
-            if (MessageBox.Show(
-                    "سيتم مسح المحادثة الحالية وسجلها المحفوظ. هل تريد المتابعة؟",
-                    "محادثة جديدة",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Question) != MessageBoxResult.Yes)
-                return;
-
-            foreach (var b in _bubbles) ChatMessagesPanel.Children.Remove(b);
-            _bubbles.Clear();
-            _entries.Clear();
-            SaveHistory();
-
-            _aiService = new GeminiAIService();
-            UpdateConnectionStatus();
-        }
-
-        private string BuildTranscript()
-        {
-            var sb = new StringBuilder();
-            foreach (var entry in _entries)
-            {
-                sb.AppendLine($"[{entry.Time:yyyy/MM/dd HH:mm}] {(entry.IsUser ? "أنت" : "المساعد")}:");
-                sb.AppendLine(entry.Text);
-                if (entry.Sql != null)
-                {
-                    sb.AppendLine();
-                    sb.AppendLine("الاستعلام:");
-                    sb.AppendLine(entry.Sql);
-                }
-                sb.AppendLine();
-            }
-            return sb.ToString();
-        }
-
-        private void ExportToHTML(string filePath)
-        {
-            var sb = new StringBuilder();
-            sb.AppendLine("<!DOCTYPE html>");
-            sb.AppendLine("<html dir='rtl' lang='ar'>");
-            sb.AppendLine("<head>");
-            sb.AppendLine("<meta charset='UTF-8'>");
-            sb.AppendLine("<title>المساعد الذكي - TRIPLE.A</title>");
-            sb.AppendLine("<style>");
-            sb.AppendLine("body { font-family: Arial, sans-serif; margin: 20px; background-color: #f5f5f5; }");
-            sb.AppendLine(".container { max-width: 800px; margin: 0 auto; background-color: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }");
-            sb.AppendLine(".header { text-align: center; color: #3498DB; font-size: 24px; font-weight: bold; margin-bottom: 20px; padding-bottom: 10px; border-bottom: 2px solid #3498DB; }");
-            sb.AppendLine(".entry { margin: 15px 0; padding: 15px; border-radius: 8px; border: 1px solid #e0e0e0; }");
-            sb.AppendLine(".user-entry { background-color: #e6f2ff; border-right: 4px solid #3498DB; }");
-            sb.AppendLine(".ai-entry { background-color: #f5f5f5; border-right: 4px solid #95a5a6; }");
-            sb.AppendLine(".timestamp { font-size: 12px; color: #7f8c8d; margin-bottom: 5px; }");
-            sb.AppendLine(".message { font-size: 14px; line-height: 1.6; }");
-            sb.AppendLine(".sql { background-color: #f8f9fa; padding: 10px; border-radius: 5px; font-family: monospace; font-size: 12px; margin-top: 10px; color: #2c3e50; }");
-            sb.AppendLine(".attachments { margin-top: 10px; font-size: 12px; color: #7f8c8d; }");
-            sb.AppendLine("</style>");
-            sb.AppendLine("</head>");
-            sb.AppendLine("<body>");
-            sb.AppendLine("<div class='container'>");
-            sb.AppendLine("<div class='header'>المساعد الذكي - TRIPLE.A</div>");
-
-            foreach (var entry in _entries)
-            {
-                sb.AppendLine($"<div class='entry {(entry.IsUser ? "user-entry" : "ai-entry")}'>");
-                sb.AppendLine($"<div class='timestamp'>[{entry.Time:yyyy/MM/dd HH:mm}] {(entry.IsUser ? "أنت" : "المساعد")}</div>");
-                sb.AppendLine($"<div class='message'>{WebUtility.HtmlEncode(entry.Text)}</div>");
-
-                if (entry.Sql != null)
-                {
-                    sb.AppendLine("<div class='sql'>");
-                    sb.AppendLine("<strong>الاستعلام:</strong><br/>");
-                    sb.AppendLine(WebUtility.HtmlEncode(entry.Sql));
-                    sb.AppendLine("</div>");
-                }
-
-                if (entry.AttachedFiles != null && entry.AttachedFiles.Count > 0)
-                {
-                    sb.AppendLine("<div class='attachments'>");
-                    sb.AppendLine("<strong>المرفقات:</strong><br/>");
-                    foreach (var file in entry.AttachedFiles)
-                    {
-                        sb.AppendLine($"• {WebUtility.HtmlEncode(file.FileName)}<br/>");
-                    }
-                    sb.AppendLine("</div>");
-                }
-
-                sb.AppendLine("</div>");
-            }
-
-            sb.AppendLine("</div>");
-            sb.AppendLine("</body>");
-            sb.AppendLine("</html>");
-
-            File.WriteAllText(filePath, sb.ToString(), Encoding.UTF8);
-        }
-
-        // ================== الرسائل ==================
-        private void AddMessage(string message, bool isUser, DataTable? table = null, string? sql = null, string? extractedJson = null, List<string>? attachedImages = null, List<AttachedFile>? attachedFiles = null)
+        // ================== الرسائل والفقاعات ==================
+        private void AddMessage(string message, bool isUser, DataTable? table = null, string? sql = null,
+            string? extractedJson = null, List<string>? attachedImages = null, List<AttachedFile>? attachedFiles = null)
         {
             var entry = new ChatEntry
             {
@@ -1011,31 +933,27 @@ namespace SimpleAccountingAppNew
                 AttachedFiles = attachedFiles
             };
             _entries.Add(entry);
-            if (_entries.Count > 200) _entries.RemoveAt(0);
+            if (_entries.Count > 300) _entries.RemoveAt(0);
+            TouchChatListEntry(entry);
             SaveHistory();
-
-            AddBubble(entry, attachedFiles);
+            AddBubble(entry);
         }
 
-        private void AddBubble(ChatEntry entry, List<AttachedFile>? attachedFiles = null)
+        private void AddBubble(ChatEntry entry)
         {
             var border = new Border
             {
                 Style = (Style)Resources[entry.IsUser ? "UserMessageStyle" : "AIMessageStyle"]
             };
-
             var panel = new StackPanel();
 
-            // عرض المرفقات إذا كانت رسالة مستخدم
-            if (entry.IsUser && attachedFiles != null && attachedFiles.Count > 0)
+            // المرفقات داخل فقاعة المستخدم: صور مرئية + شرائح ملفات قابلة للمعاينة
+            if (entry.AttachedFiles != null && entry.AttachedFiles.Count > 0)
             {
-                foreach (var file in attachedFiles)
-                {
-                    AddFileAttachmentBorder(panel, file.FilePath);
-                }
+                foreach (var file in entry.AttachedFiles)
+                    panel.Children.Add(BuildBubbleAttachment(file, entry.IsUser));
             }
 
-            // TextBox للقراءة فقط
             var textBox = new TextBox
             {
                 Text = entry.Text,
@@ -1050,7 +968,6 @@ namespace SimpleAccountingAppNew
             };
             panel.Children.Add(textBox);
 
-            // عرض الجدول إذا وجد
             if (entry.Table != null && entry.Table.Rows.Count > 0)
             {
                 var dataGrid = new DataGrid
@@ -1059,7 +976,7 @@ namespace SimpleAccountingAppNew
                     AutoGenerateColumns = true,
                     IsReadOnly = true,
                     Margin = new Thickness(0, 8, 0, 0),
-                    MaxHeight = 200,
+                    MaxHeight = 240,
                     Background = Brushes.White,
                     BorderBrush = new SolidColorBrush(Color.FromRgb(189, 195, 199)),
                     HorizontalGridLinesBrush = new SolidColorBrush(Color.FromRgb(236, 240, 241)),
@@ -1068,7 +985,6 @@ namespace SimpleAccountingAppNew
                 };
                 panel.Children.Add(dataGrid);
 
-                // زر تصدير الجدول إلى Excel
                 var exportExcelButton = new Button
                 {
                     Content = "تصدير إلى Excel 📊",
@@ -1080,98 +996,143 @@ namespace SimpleAccountingAppNew
                     Cursor = Cursors.Hand,
                     HorizontalAlignment = HorizontalAlignment.Left
                 };
-                exportExcelButton.Click += (s, args) => ExportTableToExcel(entry.Table);
+                var capturedTable = entry.Table;
+                exportExcelButton.Click += (s, args) => ExportTableToExcel(capturedTable);
                 panel.Children.Add(exportExcelButton);
             }
 
-            // سطر الوقت والأزرار
-            var footer = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
-
+            var footer = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
             footer.Children.Add(new TextBlock
             {
                 Text = entry.Time.ToString("yyyy/MM/dd HH:mm"),
                 FontSize = 10,
                 Foreground = entry.IsUser
-                    ? new SolidColorBrush(Color.FromRgb(189, 195, 199))
+                    ? new SolidColorBrush(Color.FromRgb(214, 234, 248))
                     : new SolidColorBrush(Color.FromRgb(149, 165, 166)),
                 VerticalAlignment = VerticalAlignment.Center
             });
 
-            var copyButton = new Button
-            {
-                Content = "نسخ",
-                FontSize = 10,
-                Margin = new Thickness(10, 0, 0, 0),
-                Padding = new Thickness(6, 1, 6, 1),
-                Background = Brushes.Transparent,
-                BorderThickness = new Thickness(0),
-                Foreground = entry.IsUser ? Brushes.White : new SolidColorBrush(Color.FromRgb(52, 152, 219)),
-                Cursor = Cursors.Hand
-            };
-            var text = entry.Text;
-            copyButton.Click += (s, args) => SafeCopy(text);
+            var copyButton = FooterButton("نسخ", entry.IsUser ? Brushes.White : new SolidColorBrush(Color.FromRgb(52, 152, 219)));
+            var capturedText = entry.Text;
+            copyButton.Click += (s, args) => SafeCopy(capturedText);
             footer.Children.Add(copyButton);
 
-            // زر إظهار الاستعلام
             if (entry.Sql != null)
             {
-                var showSqlButton = new Button
-                {
-                    Content = "الاستعلام",
-                    FontSize = 10,
-                    Margin = new Thickness(10, 0, 0, 0),
-                    Padding = new Thickness(6, 1, 6, 1),
-                    Background = Brushes.Transparent,
-                    BorderThickness = new Thickness(0),
-                    Foreground = new SolidColorBrush(Color.FromRgb(155, 89, 182)),
-                    Cursor = Cursors.Hand
-                };
-                showSqlButton.Click += (s, args) => ShowSqlDialog(entry.Sql);
+                var showSqlButton = FooterButton("الاستعلام", new SolidColorBrush(Color.FromRgb(155, 89, 182)));
+                var capturedSql = entry.Sql;
+                showSqlButton.Click += (s, args) => ShowSqlDialog(capturedSql);
                 footer.Children.Add(showSqlButton);
             }
 
-            // زر تنفيذ التعديل (إذا كان الاستعلام INSERT/UPDATE/DELETE)
-            if (entry.Sql != null && System.Text.RegularExpressions.Regex.IsMatch(entry.Sql, @"^\s*(INSERT|UPDATE|DELETE)", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+            if (entry.Sql != null && System.Text.RegularExpressions.Regex.IsMatch(entry.Sql,
+                    @"^\s*(INSERT|UPDATE|DELETE)", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
             {
                 var executeButton = new Button
                 {
                     Content = "تنفيذ التعديل",
-                    FontSize = 10,
+                    FontSize = 11,
                     Margin = new Thickness(10, 0, 0, 0),
-                    Padding = new Thickness(6, 1, 6, 1),
+                    Padding = new Thickness(10, 2, 10, 2),
                     Background = new SolidColorBrush(Color.FromRgb(231, 76, 60)),
                     Foreground = Brushes.White,
                     BorderThickness = new Thickness(0),
                     Cursor = Cursors.Hand
                 };
-                executeButton.Click += async (s, args) => await ExecuteDatabaseChangeAsync(entry.Sql, entry.Text);
+                var capturedSql = entry.Sql;
+                var capturedDesc = entry.Text;
+                executeButton.Click += async (s, args) =>
+                    await ExecuteDatabaseChangeAsync(capturedSql, capturedDesc, executeButton);
                 footer.Children.Add(executeButton);
             }
 
-            // زر إضافة العميل (إذا كان هناك JSON مستخرج)
             if (!entry.IsUser && entry.ExtractedJson != null)
             {
                 var addClientButton = new Button
                 {
                     Content = "إضافة العميل",
-                    FontSize = 10,
+                    FontSize = 11,
                     Margin = new Thickness(10, 0, 0, 0),
-                    Padding = new Thickness(6, 1, 6, 1),
+                    Padding = new Thickness(10, 2, 10, 2),
                     Background = new SolidColorBrush(Color.FromRgb(46, 204, 113)),
                     Foreground = Brushes.White,
                     BorderThickness = new Thickness(0),
                     Cursor = Cursors.Hand
                 };
-                addClientButton.Click += async (s, args) => await AddClientFromJsonAsync(entry.ExtractedJson, entry.AttachedImages);
+                var capturedJson = entry.ExtractedJson;
+                var capturedImages = entry.AttachedImages;
+                addClientButton.Click += async (s, args) =>
+                    await AddClientFromJsonAsync(capturedJson, capturedImages);
                 footer.Children.Add(addClientButton);
             }
 
             panel.Children.Add(footer);
             border.Child = panel;
-
             ChatMessagesPanel.Children.Add(border);
             _bubbles.Add(border);
             ScrollToBottom();
+        }
+
+        private static Button FooterButton(string text, Brush foreground) => new Button
+        {
+            Content = text,
+            FontSize = 11,
+            Margin = new Thickness(10, 0, 0, 0),
+            Padding = new Thickness(6, 1, 6, 1),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Foreground = foreground,
+            Cursor = Cursors.Hand
+        };
+
+        private UIElement BuildBubbleAttachment(AttachedFile file, bool isUserBubble)
+        {
+            var container = new Border
+            {
+                Margin = new Thickness(0, 0, 0, 8),
+                CornerRadius = new CornerRadius(10),
+                Background = isUserBubble
+                    ? new SolidColorBrush(Color.FromArgb(60, 255, 255, 255))
+                    : new SolidColorBrush(Color.FromRgb(235, 245, 251)),
+                Padding = new Thickness(6),
+                Cursor = Cursors.Hand,
+                ToolTip = "اضغط للمعاينة بحجم كامل"
+            };
+            var stack = new StackPanel();
+
+            if (file.IsImage && File.Exists(file.FilePath))
+            {
+                var bitmap = new BitmapImage();
+                bitmap.BeginInit();
+                bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                bitmap.DecodePixelWidth = 640;
+                bitmap.UriSource = new Uri(file.FilePath);
+                bitmap.EndInit();
+                bitmap.Freeze();
+                stack.Children.Add(new Image
+                {
+                    Source = bitmap,
+                    MaxWidth = 420,
+                    MaxHeight = 300,
+                    Stretch = Stretch.Uniform,
+                    HorizontalAlignment = HorizontalAlignment.Right
+                });
+            }
+
+            stack.Children.Add(new TextBlock
+            {
+                Text = $"{file.FileIcon} {file.FileName} — {file.SizeText}",
+                FontSize = 12,
+                Margin = new Thickness(2, 4, 2, 0),
+                Foreground = isUserBubble ? Brushes.White : new SolidColorBrush(Color.FromRgb(44, 62, 80)),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxWidth = 440
+            });
+
+            container.Child = stack;
+            var captured = file;
+            container.MouseLeftButtonUp += (s, args) => _ = ShowAttachmentPreviewAsync(captured);
+            return container;
         }
 
         private void ShowSqlDialog(string sql)
@@ -1184,7 +1145,6 @@ namespace SimpleAccountingAppNew
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 Owner = Window.GetWindow(this)
             };
-
             var grid = new Grid { Margin = new Thickness(20) };
             grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -1196,7 +1156,8 @@ namespace SimpleAccountingAppNew
                 TextWrapping = TextWrapping.Wrap,
                 FontFamily = new FontFamily("Consolas"),
                 FontSize = 12,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                FlowDirection = FlowDirection.LeftToRight
             };
             Grid.SetRow(textBox, 0);
             grid.Children.Add(textBox);
@@ -1226,62 +1187,50 @@ namespace SimpleAccountingAppNew
                     Filter = "ملف Excel (*.xlsx)|*.xlsx",
                     FileName = $"نتيجة-{DateTime.Now:yyyyMMdd-HHmm}.xlsx"
                 };
+                if (dlg.ShowDialog() != true) return;
 
-                if (dlg.ShowDialog() == true)
+                using (var workbook = new ClosedXML.Excel.XLWorkbook())
                 {
-                    using (var workbook = new ClosedXML.Excel.XLWorkbook())
+                    var worksheet = workbook.Worksheets.Add("النتيجة");
+                    worksheet.RightToLeft = true;
+                    for (int i = 0; i < table.Columns.Count; i++)
                     {
-                        var worksheet = workbook.Worksheets.Add(0);
-                        
-                        // Header row
-                        for (int i = 0; i < table.Columns.Count; i++)
-                        {
-                            worksheet.Cell(1, i + 1).Value = table.Columns[i].ColumnName;
-                            worksheet.Cell(1, i + 1).Style.Font.Bold = true;
-                            worksheet.Cell(1, i + 1).Style.Fill.BackgroundColor = ClosedXML.Excel.XLColor.FromArgb(52, 152, 219);
-                            worksheet.Cell(1, i + 1).Style.Font.FontColor = ClosedXML.Excel.XLColor.White;
-                        }
-                        
-                        // Data rows
-                        for (int i = 0; i < table.Rows.Count; i++)
-                        {
-                            for (int j = 0; j < table.Columns.Count; j++)
-                            {
-                                var value = table.Rows[i][j]?.ToString() ?? "";
-                                worksheet.Cell(i + 2, j + 1).Value = value;
-                            }
-                        }
-                        
-                        worksheet.Columns().AdjustToContents();
-                        workbook.SaveAs(dlg.FileName);
+                        worksheet.Cell(1, i + 1).Value = table.Columns[i].ColumnName;
+                        worksheet.Cell(1, i + 1).Style.Font.Bold = true;
+                        worksheet.Cell(1, i + 1).Style.Fill.BackgroundColor =
+                            ClosedXML.Excel.XLColor.FromArgb(52, 152, 219);
+                        worksheet.Cell(1, i + 1).Style.Font.FontColor = ClosedXML.Excel.XLColor.White;
                     }
-
-                    MessageBox.Show("تم تصدير الجدول بنجاح.", "تم", MessageBoxButton.OK, MessageBoxImage.Information);
+                    for (int i = 0; i < table.Rows.Count; i++)
+                        for (int j = 0; j < table.Columns.Count; j++)
+                            worksheet.Cell(i + 2, j + 1).Value = table.Rows[i][j]?.ToString() ?? string.Empty;
+                    worksheet.Columns().AdjustToContents();
+                    workbook.SaveAs(dlg.FileName);
                 }
+                MessageBox.Show("تم تصدير الجدول بنجاح.", "تم",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
-                MessageBox.Show("تعذر تصدير الجدول: " + ex.Message, "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show("تعذر تصدير الجدول: " + ex.Message, "خطأ",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
-        private Border AddLoadingMessage()
+        // ================== مؤشر الكتابة ==================
+        private (Border border, TextBlock text) AddLoadingMessage()
         {
-            var border = new Border
-            {
-                Style = (Style)Resources["AIMessageStyle"]
-            };
-
+            var border = new Border { Style = (Style)Resources["AIMessageStyle"] };
             var panel = new StackPanel { Orientation = Orientation.Horizontal };
-            
             var textBlock = new TextBlock
             {
                 Text = "جاري معالجة سؤالك",
                 Foreground = new SolidColorBrush(Color.FromRgb(44, 62, 80)),
                 FontSize = 14,
+                TextWrapping = TextWrapping.Wrap,
+                MaxWidth = 640,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            
             var dots = new TextBlock
             {
                 Name = "LoadingDots",
@@ -1291,29 +1240,23 @@ namespace SimpleAccountingAppNew
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(5, 0, 0, 0)
             };
-
             panel.Children.Add(textBlock);
             panel.Children.Add(dots);
             border.Child = panel;
-
             ChatMessagesPanel.Children.Add(border);
             ScrollToBottom();
-
-            return border;
+            return (border, textBlock);
         }
 
         private void StartLoadingAnimation(Border loadingMessage)
         {
             _loadingDotCount = 0;
-            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
             timer.Tick += (s, args) =>
             {
                 _loadingDotCount = (_loadingDotCount + 1) % 4;
-                var dots = loadingMessage.FindName("LoadingDots") as TextBlock;
-                if (dots != null)
-                {
+                if (loadingMessage.FindName("LoadingDots") is TextBlock dots)
                     dots.Text = new string('.', _loadingDotCount);
-                }
             };
             timer.Start();
             loadingMessage.Tag = timer;
@@ -1326,61 +1269,134 @@ namespace SimpleAccountingAppNew
                 timer.Stop();
                 loadingMessage.Tag = null;
             }
+            if (loadingMessage.FindName("LoadingDots") is TextBlock dots)
+                dots.Visibility = Visibility.Collapsed;
         }
 
         private void RemoveLoadingMessage(Border loadingMessage)
         {
-            if (loadingMessage != null && ChatMessagesPanel.Children.Contains(loadingMessage))
+            if (ChatMessagesPanel.Children.Contains(loadingMessage))
                 ChatMessagesPanel.Children.Remove(loadingMessage);
         }
 
-        // ================== السجل ==================
-        private void SaveHistory()
+        // ================== المحادثات والسجل ==================
+        private string CurrentChatPath => Path.Combine(ChatsDir, _currentChatId + ".json");
+
+        private void TouchChatListEntry(ChatEntry entry)
         {
-            try
+            var item = _chatHistoryItems.FirstOrDefault(c => c.Id == _currentChatId);
+            if (item == null)
             {
-                string? historyDir = Path.GetDirectoryName(HistoryPath);
-                if (historyDir != null)
-                    Directory.CreateDirectory(historyDir);
-                var options = new JsonSerializerOptions
+                item = new ChatHistoryItem
                 {
-                    WriteIndented = true,
-                    Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+                    Id = _currentChatId,
+                    Title = Truncate(entry.IsUser ? entry.Text : "محادثة جديدة", 60),
+                    CreatedAt = entry.Time
                 };
-                File.WriteAllText(HistoryPath, JsonSerializer.Serialize(_entries, options), Encoding.UTF8);
+                _chatHistoryItems.Insert(0, item);
             }
-            catch { }
+            item.Summary = Truncate(entry.Text, 80);
+            SaveChatsList();
+            RefreshSidebarList();
         }
 
-        private void LoadHistory()
+        private static string Truncate(string value, int max) =>
+            value.Length <= max ? value : value.Substring(0, max) + "...";
+
+        private void SaveHistory()
         {
+            // كتابة خارج خيط الواجهة حتى لا تتجمد الكتابة مع كل رسالة
+            var snapshot = _entries.ToList();
+            var path = CurrentChatPath;
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    Directory.CreateDirectory(ChatsDir);
+                    var options = new JsonSerializerOptions
+                    {
+                        WriteIndented = false,
+                        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+                    };
+                    File.WriteAllText(path, JsonSerializer.Serialize(snapshot, options), Encoding.UTF8);
+                }
+                catch (Exception ex)
+                {
+                    Dispatcher.BeginInvoke(() =>
+                    {
+                        if (_historySaveErrorShown) return;
+                        _historySaveErrorShown = true;
+                        MessageBox.Show($"تعذر حفظ سجل المحادثة: {ex.Message}", "تنبيه",
+                            MessageBoxButton.OK, MessageBoxImage.Warning);
+                    });
+                }
+            });
+        }
+
+        private void LoadCurrentChat()
+        {
+            // أحدث محادثة محفوظة إن وجدت
+            var latest = _chatHistoryItems.OrderByDescending(c => c.CreatedAt).FirstOrDefault();
+            if (latest != null && File.Exists(Path.Combine(ChatsDir, latest.Id + ".json")))
+            {
+                _currentChatId = latest.Id;
+                LoadChatEntries(_currentChatId);
+            }
+        }
+
+        private void LoadChatEntries(string chatId)
+        {
+            foreach (var b in _bubbles) ChatMessagesPanel.Children.Remove(b);
+            _bubbles.Clear();
+            _entries.Clear();
+
+            var path = Path.Combine(ChatsDir, chatId + ".json");
+            if (!File.Exists(path)) return;
             try
             {
-                if (!File.Exists(HistoryPath)) return;
-
-                var list = JsonSerializer.Deserialize<List<ChatEntry>>(File.ReadAllText(HistoryPath, Encoding.UTF8));
+                var list = JsonSerializer.Deserialize<List<ChatEntry>>(File.ReadAllText(path, Encoding.UTF8));
                 if (list == null) return;
-
                 foreach (var entry in list.Where(x => !string.IsNullOrWhiteSpace(x.Text)))
-                {
                     _entries.Add(entry);
+                // عرض آخر 100 رسالة فقط لسرعة الفتح
+                foreach (var entry in _entries.Skip(Math.Max(0, _entries.Count - 100)))
                     AddBubble(entry);
+                ScrollToBottom();
+            }
+            catch (Exception ex)
+            {
+                // ملف تالف: نحتفظ بنسخة منه ونبدأ نظيفًا بدل الصمت
+                try
+                {
+                    File.Move(path, path + ".corrupt-" + DateTime.Now.ToString("yyyyMMddHHmmss"));
+                }
+                catch { /* إن تعذر النقل نكمل بدون نسخة */ }
+                if (!_corruptHistoryWarned)
+                {
+                    _corruptHistoryWarned = true;
+                    MessageBox.Show(
+                        $"تعذر قراءة سجل هذه المحادثة ({ex.Message}).\nتم الاحتفاظ بنسخة من الملف التالف وبدء محادثة فارغة.",
+                        "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
             }
-            catch { }
         }
 
         private void SaveChatsList()
         {
             try
             {
-                string? chatsListDir = Path.GetDirectoryName(ChatsListPath);
-                if (chatsListDir != null)
-                    Directory.CreateDirectory(chatsListDir);
-                var options = new JsonSerializerOptions { WriteIndented = true };
+                Directory.CreateDirectory(AiDataDir);
+                var options = new JsonSerializerOptions
+                {
+                    WriteIndented = true,
+                    Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+                };
                 File.WriteAllText(ChatsListPath, JsonSerializer.Serialize(_chatHistoryItems, options), Encoding.UTF8);
             }
-            catch { }
+            catch
+            {
+                // قائمة المحادثات تحسينية — فشلها لا يوقف الشات
+            }
         }
 
         private void LoadChatsList()
@@ -1388,55 +1404,197 @@ namespace SimpleAccountingAppNew
             try
             {
                 if (!File.Exists(ChatsListPath)) return;
-
-                var list = JsonSerializer.Deserialize<List<ChatHistoryItem>>(File.ReadAllText(ChatsListPath, Encoding.UTF8));
+                var list = JsonSerializer.Deserialize<List<ChatHistoryItem>>(
+                    File.ReadAllText(ChatsListPath, Encoding.UTF8));
                 if (list == null) return;
-
                 _chatHistoryItems.Clear();
-                _chatHistoryItems.AddRange(list);
-                ChatHistoryList.ItemsSource = _chatHistoryItems;
+                _chatHistoryItems.AddRange(list.OrderByDescending(c => c.CreatedAt));
+                RefreshSidebarList();
             }
-            catch { }
+            catch
+            {
+                // قائمة تالفة: نبدأ بقائمة فارغة، ملفات المحادثات نفسها سليمة
+            }
         }
 
-        private void LoadChatHistory()
+        private void RefreshSidebarList()
         {
+            var search = ChatSearchBox?.Text?.Trim() ?? string.Empty;
+            var items = string.IsNullOrEmpty(search)
+                ? _chatHistoryItems
+                : _chatHistoryItems.Where(c =>
+                    c.Title.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                    c.Summary.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
+            _suppressSidebarSelection = true;
+            ChatHistoryList.ItemsSource = null;
+            ChatHistoryList.ItemsSource = items;
+            _suppressSidebarSelection = false;
+        }
+
+        private void OpenSidebar_Click(object sender, RoutedEventArgs e)
+        {
+            ChatHistorySidebar.Visibility = Visibility.Visible;
+            RefreshSidebarList();
+        }
+
+        private void CloseSidebar_Click(object sender, RoutedEventArgs e)
+        {
+            ChatHistorySidebar.Visibility = Visibility.Collapsed;
+        }
+
+        private void ChatSearchBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            ChatSearchPlaceholder.Visibility = string.IsNullOrEmpty(ChatSearchBox.Text)
+                ? Visibility.Visible : Visibility.Collapsed;
+            RefreshSidebarList();
+        }
+
+        private void ChatHistoryList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_suppressSidebarSelection || _isBusy) return;
+            if (ChatHistoryList.SelectedItem is ChatHistoryItem item && item.Id != _currentChatId)
+            {
+                _currentChatId = item.Id;
+                LoadChatEntries(item.Id);
+                _aiService = new GeminiAIService();
+                UpdateConnectionStatus();
+            }
+        }
+
+        private void NewChatButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_isBusy) return;
+            // المحادثة الحالية محفوظة أصلًا في السجل — نبدأ واحدة جديدة دون حذف
+            _currentChatId = Guid.NewGuid().ToString("N");
+            foreach (var b in _bubbles) ChatMessagesPanel.Children.Remove(b);
+            _bubbles.Clear();
+            _entries.Clear();
+            _attachedFiles.Clear();
+            UpdateAttachedFilesPanel();
+            _aiService = new GeminiAIService();
+            UpdateConnectionStatus();
+            QuestionTextBox.Focus();
+        }
+
+        // ================== نسخ وتصدير ==================
+        private void CopyAllButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_entries.Count == 0) return;
+            SafeCopy(BuildTranscript());
+        }
+
+        private void ExportButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_entries.Count == 0)
+            {
+                MessageBox.Show("لا توجد محادثة لتصديرها.", "تنبيه",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            var dlg = new Microsoft.Win32.SaveFileDialog
+            {
+                Filter = "ملف HTML (*.html)|*.html|ملف نصي (*.txt)|*.txt",
+                FileName = $"محادثة-المساعد-{DateTime.Now:yyyyMMdd-HHmm}"
+            };
+            if (dlg.ShowDialog() != true) return;
             try
             {
-                if (!File.Exists(ChatsListPath)) return;
-
-                var list = JsonSerializer.Deserialize<List<ChatHistoryItem>>(File.ReadAllText(ChatsListPath, Encoding.UTF8));
-                if (list == null) return;
-
-                _chatHistoryItems.Clear();
-                _chatHistoryItems.AddRange(list);
-                ChatHistoryList.ItemsSource = _chatHistoryItems;
-            }
-            catch { }
-        }
-
-        // ================== حالة الاتصال ==================
-        private void UpdateConnectionStatus()
-        {
-            var statusIndicator = StatusIndicator;
-            if (statusIndicator != null)
-            {
-                if (_aiService.IsConnected)
+                if (dlg.FileName.EndsWith(".html", StringComparison.OrdinalIgnoreCase))
                 {
-                    statusIndicator.Fill = new SolidColorBrush(Color.FromRgb(76, 175, 80)); // Green
-                    StatusText.Text = "متصل";
-                    StatusText.Foreground = new SolidColorBrush(Color.FromRgb(76, 175, 80));
+                    ExportToHTML(dlg.FileName);
+                    MessageBox.Show("تم تصدير المحادثة كـ HTML بنجاح. يمكنك فتح الملف في المتصفح وطباعته كـ PDF.",
+                        "تم", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 else
                 {
-                    statusIndicator.Fill = new SolidColorBrush(Color.FromRgb(231, 76, 60)); // Red
-                    StatusText.Text = "غير متصل";
-                    StatusText.Foreground = new SolidColorBrush(Color.FromRgb(231, 76, 60));
+                    File.WriteAllText(dlg.FileName, BuildTranscript(), Encoding.UTF8);
+                    MessageBox.Show("تم تصدير المحادثة كملف نصي بنجاح.", "تم",
+                        MessageBoxButton.OK, MessageBoxImage.Information);
                 }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("تعذر حفظ الملف: " + ex.Message, "خطأ",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
-        // ================== أدوات ==================
+        private string BuildTranscript()
+        {
+            var sb = new StringBuilder();
+            foreach (var entry in _entries)
+            {
+                sb.AppendLine($"[{entry.Time:yyyy/MM/dd HH:mm}] {(entry.IsUser ? "أنت" : "المساعد")}:");
+                sb.AppendLine(entry.Text);
+                if (entry.AttachedFiles != null && entry.AttachedFiles.Count > 0)
+                    sb.AppendLine("المرفقات: " + string.Join("، ", entry.AttachedFiles.Select(f => f.FileName)));
+                if (entry.Sql != null)
+                {
+                    sb.AppendLine();
+                    sb.AppendLine("الاستعلام:");
+                    sb.AppendLine(entry.Sql);
+                }
+                sb.AppendLine();
+            }
+            return sb.ToString();
+        }
+
+        private void ExportToHTML(string filePath)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("<!DOCTYPE html>");
+            sb.AppendLine("<html dir='rtl' lang='ar'><head><meta charset='UTF-8'>");
+            sb.AppendLine("<title>المساعد الذكي - TRIPLE.A</title>");
+            sb.AppendLine("<style>body{font-family:Arial,sans-serif;margin:20px;background:#f5f5f5}" +
+                          ".container{max-width:800px;margin:0 auto;background:#fff;padding:20px;border-radius:10px}" +
+                          ".header{text-align:center;color:#3498DB;font-size:24px;font-weight:bold;margin-bottom:20px}" +
+                          ".entry{margin:15px 0;padding:15px;border-radius:8px;border:1px solid #e0e0e0}" +
+                          ".user-entry{background:#e6f2ff;border-right:4px solid #3498DB}" +
+                          ".ai-entry{background:#f5f5f5;border-right:4px solid #95a5a6}" +
+                          ".timestamp{font-size:12px;color:#7f8c8d;margin-bottom:5px}" +
+                          ".message{font-size:14px;line-height:1.6;white-space:pre-wrap}" +
+                          ".sql{background:#f8f9fa;padding:10px;border-radius:5px;font-family:monospace;font-size:12px;direction:ltr;text-align:left}" +
+                          ".attachments{margin-top:10px;font-size:12px;color:#7f8c8d}</style></head><body>");
+            sb.AppendLine("<div class='container'><div class='header'>المساعد الذكي - TRIPLE.A</div>");
+            foreach (var entry in _entries)
+            {
+                sb.AppendLine($"<div class='entry {(entry.IsUser ? "user-entry" : "ai-entry")}'>");
+                sb.AppendLine($"<div class='timestamp'>[{entry.Time:yyyy/MM/dd HH:mm}] {(entry.IsUser ? "أنت" : "المساعد")}</div>");
+                sb.AppendLine($"<div class='message'>{WebUtility.HtmlEncode(entry.Text)}</div>");
+                if (entry.AttachedFiles != null && entry.AttachedFiles.Count > 0)
+                {
+                    sb.AppendLine("<div class='attachments'><strong>المرفقات:</strong><br/>");
+                    foreach (var file in entry.AttachedFiles)
+                        sb.AppendLine($"• {WebUtility.HtmlEncode(file.FileName)}<br/>");
+                    sb.AppendLine("</div>");
+                }
+                if (entry.Sql != null)
+                {
+                    sb.AppendLine("<div class='sql'><strong>الاستعلام:</strong><br/>");
+                    sb.AppendLine(WebUtility.HtmlEncode(entry.Sql));
+                    sb.AppendLine("</div>");
+                }
+                sb.AppendLine("</div>");
+            }
+            sb.AppendLine("</div></body></html>");
+            File.WriteAllText(filePath, sb.ToString(), Encoding.UTF8);
+        }
+
+        // ================== حالة الاتصال وأدوات ==================
+        private void UpdateConnectionStatus()
+        {
+            if (_aiService.IsConnected)
+            {
+                StatusIndicator.Fill = new SolidColorBrush(Color.FromRgb(46, 204, 113));
+                StatusText.Text = "متصل";
+            }
+            else
+            {
+                StatusIndicator.Fill = new SolidColorBrush(Color.FromRgb(231, 76, 60));
+                StatusText.Text = "غير متصل — أضف المفتاح من إعدادات AI";
+            }
+        }
+
         private static void SafeCopy(string text)
         {
             try { Clipboard.SetText(text); }
@@ -1445,79 +1603,20 @@ namespace SimpleAccountingAppNew
 
         private void ScrollToBottom()
         {
-            Dispatcher.Invoke(() =>
-            {
+            Dispatcher.BeginInvoke(() => ChatScrollViewer.ScrollToBottom(),
+                DispatcherPriority.Background);
+        }
+
+        private void ScrollToBottomIfNear()
+        {
+            // أثناء البث: لا نسحب المستخدم لأسفل إن كان يقرأ أعلى المحادثة
+            var distanceFromBottom = ChatScrollViewer.ExtentHeight
+                - ChatScrollViewer.VerticalOffset - ChatScrollViewer.ViewportHeight;
+            if (distanceFromBottom < 160)
                 ChatScrollViewer.ScrollToBottom();
-            }, System.Windows.Threading.DispatcherPriority.Background);
         }
 
-        // ================== سحب وإفلات الملفات (Drag & Drop) ==================
-        private void Grid_DragOver(object sender, DragEventArgs e)
-        {
-            if (e.Data.GetDataPresent(DataFormats.FileDrop))
-            {
-                e.Effects = DragDropEffects.Copy;
-                // فقط إظهار Overlay إذا لم يكن ظاهراً بالفعل لتجنب الارتعاش
-                if (DragDropOverlay.Visibility != Visibility.Visible)
-                {
-                    DragDropOverlay.Visibility = Visibility.Visible;
-                }
-            }
-            else
-            {
-                e.Effects = DragDropEffects.None;
-            }
-        }
-
-        private void Grid_DragLeave(object sender, DragEventArgs e)
-        {
-            // إخفاء Overlay فقط عند مغادرة المنطقة تماماً
-            DragDropOverlay.Visibility = Visibility.Collapsed;
-        }
-
-        private void Grid_Drop(object sender, DragEventArgs e)
-        {
-            DragDropOverlay.Visibility = Visibility.Collapsed;
-
-            if (e.Data.GetDataPresent(DataFormats.FileDrop))
-            {
-                string[] files = (string[])e.Data.GetData(DataFormats.FileDrop);
-                if (files != null && files.Length > 0)
-                {
-                    AttachFiles(files);
-                }
-            }
-        }
-
-        private void AttachFiles(string[] filePaths)
-        {
-            foreach (var filePath in filePaths)
-            {
-                if (File.Exists(filePath))
-                {
-                    var extension = Path.GetExtension(filePath).ToLower();
-                    var isImage = new[] { ".jpg", ".jpeg", ".png", ".bmp", ".gif" }.Contains(extension);
-
-                    var attachedFile = new AttachedFile
-                    {
-                        FilePath = filePath,
-                        FileName = Path.GetFileName(filePath),
-                        IsImage = isImage
-                    };
-
-                    _attachedFiles.Add(attachedFile);
-                    if (isImage)
-                    {
-                        _attachedImages.Add(filePath);
-                    }
-                }
-            }
-            UpdateAttachedFilesPanel();
-        }
-
-        // ================== الوضع الظلامي/النهار (Dark/Light Mode) ==================
-        private bool _isDarkMode = false;
-
+        // ================== الوضع الظلامي ==================
         private void ThemeToggleButton_Click(object sender, RoutedEventArgs e)
         {
             _isDarkMode = !_isDarkMode;
@@ -1527,51 +1626,40 @@ namespace SimpleAccountingAppNew
 
         private void ApplyTheme(bool isDarkMode)
         {
-            if (isDarkMode)
-            {
-                Background = new SolidColorBrush(Color.FromRgb(30, 30, 30));
-                ThemeToggleButton.Content = "☀️";
-                ThemeToggleButton.Background = new SolidColorBrush(Color.FromRgb(52, 152, 219));
-            }
-            else
-            {
-                Background = new SolidColorBrush(Color.FromRgb(248, 249, 250));
-                ThemeToggleButton.Content = "🌙";
-                ThemeToggleButton.Background = new SolidColorBrush(Color.FromRgb(44, 62, 80));
-            }
+            Background = isDarkMode
+                ? new SolidColorBrush(Color.FromRgb(30, 30, 30))
+                : new SolidColorBrush(Color.FromRgb(248, 249, 250));
+            ThemeToggleButton.Content = isDarkMode ? "☀️" : "🌙";
         }
 
         private void LoadThemePreference()
         {
             try
             {
-                string themePath = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    "TripleA", "theme-preference.txt");
-
-                if (File.Exists(themePath))
+                if (File.Exists(ThemePath))
                 {
-                    string preference = File.ReadAllText(themePath).Trim();
-                    _isDarkMode = preference.ToLower() == "dark";
+                    _isDarkMode = File.ReadAllText(ThemePath).Trim()
+                        .Equals("dark", StringComparison.OrdinalIgnoreCase);
                     ApplyTheme(_isDarkMode);
                 }
             }
-            catch { }
+            catch
+            {
+                // تفضيل مظهر فقط — الفشل يعني الوضع النهاري
+            }
         }
 
         private void SaveThemePreference()
         {
             try
             {
-                string themeDir = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    "TripleA");
-                Directory.CreateDirectory(themeDir);
-
-                string themePath = Path.Combine(themeDir, "theme-preference.txt");
-                File.WriteAllText(themePath, _isDarkMode ? "dark" : "light");
+                Directory.CreateDirectory(AiDataDir);
+                File.WriteAllText(ThemePath, _isDarkMode ? "dark" : "light");
             }
-            catch { }
+            catch
+            {
+                // تفضيل مظهر فقط
+            }
         }
     }
 }

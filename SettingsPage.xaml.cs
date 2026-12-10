@@ -24,6 +24,7 @@ namespace SimpleAccountingAppNew
         {
             InitializeComponent();
             LoadCurrentSettings(); // تحميل الإعدادات الحالية عند تهيئة الصفحة
+            LoadUpdateSettings();
             RefreshCloudSyncStatus();
         }
 
@@ -33,6 +34,13 @@ namespace SimpleAccountingAppNew
             if (SettingsManager.CurrentSettings != null)
             {
                 CompanyNameTextBox.Text = SettingsManager.CurrentSettings.CompanyName;
+                CompanyAddressTextBox.Text = SettingsManager.CurrentSettings.CompanyAddress ?? string.Empty;
+                CompanyPhoneTextBox.Text = SettingsManager.CurrentSettings.CompanyPhone ?? string.Empty;
+                CompanyEmailTextBox.Text = SettingsManager.CurrentSettings.CompanyEmail ?? string.Empty;
+                ContractsPathTextBox.Text = SettingsManager.CurrentSettings.ContractsPath ?? string.Empty;
+                BackupPathTextBox.Text = SettingsManager.CurrentSettings.BackupPath ?? string.Empty;
+                AutoBackupCheckBox.IsChecked = SettingsManager.CurrentSettings.AutoBackup;
+                LogoPathTextBox.Text = SettingsManager.CurrentSettings.LogoPath ?? string.Empty;
                 ClientFilesPathTextBox.Text = SettingsManager.CurrentSettings.ClientFilesSavePath;
                 DatabasePathTextBox.Text = SettingsManager.CurrentSettings.DatabasePath; // مسار قاعدة البيانات للعرض فقط
                 AllowCustomDatabasePathCheckBox.IsChecked = SettingsManager.CurrentSettings.AllowCustomDatabasePath;
@@ -86,6 +94,7 @@ namespace SimpleAccountingAppNew
             {
                 MessageBox.Show("خطأ: إعدادات التطبيق غير متوفرة.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                 CompanyNameTextBox.Text = string.Empty;
+                LogoPathTextBox.Text = string.Empty;
                 ClientFilesPathTextBox.Text = string.Empty;
                 DatabasePathTextBox.Text = string.Empty;
                 AllowCustomDatabasePathCheckBox.IsChecked = false;
@@ -136,13 +145,40 @@ namespace SimpleAccountingAppNew
                     if (SettingsManager.CurrentSettings != null)
                     {
                         SettingsManager.CurrentSettings.LogoPath = destinationPath;
-                        LoadCurrentSettings(); // إعادة تحميل الإعدادات لتحديث واجهة المستخدم
+                        SettingsManager.SaveSettings(); // حفظ فوري حتى لا يضيع الاختيار عند إغلاق الصفحة
+                        LogoPathTextBox.Text = destinationPath; // تحديث حقل اللوجو فقط دون مسح تعديلات غير محفوظة
                     }
                 }
                 catch (Exception ex)
                 {
                     MessageBox.Show($"حدث خطأ أثناء نسخ ملف اللوجو: {ex.Message}", "خطأ في نسخ الملف", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
+            }
+        }
+
+        private void SelectContractsPathButton_Click(object sender, RoutedEventArgs e)
+        {
+            var folderDialog = new Microsoft.Win32.OpenFolderDialog
+            {
+                Title = "اختر مجلد حفظ العقود",
+                InitialDirectory = SettingsManager.CurrentSettings?.ContractsPath ?? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+            };
+            if (folderDialog.ShowDialog() == true)
+            {
+                ContractsPathTextBox.Text = folderDialog.FolderName;
+            }
+        }
+
+        private void SelectBackupPathButton_Click(object sender, RoutedEventArgs e)
+        {
+            var folderDialog = new Microsoft.Win32.OpenFolderDialog
+            {
+                Title = "اختر مجلد النسخ الاحتياطي",
+                InitialDirectory = SettingsManager.CurrentSettings?.BackupPath ?? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+            };
+            if (folderDialog.ShowDialog() == true)
+            {
+                BackupPathTextBox.Text = folderDialog.FolderName;
             }
         }
 
@@ -178,7 +214,9 @@ namespace SimpleAccountingAppNew
                     if (propertyInfo != null && propertyInfo.CanWrite)
                     {
                         propertyInfo.SetValue(SettingsManager.CurrentSettings, selectedFilePath);
-                        LoadCurrentSettings();
+                        SettingsManager.SaveSettings(); // حفظ فوري
+                        if (FindName(excelProperty + "TextBox") is TextBox targetBox)
+                            targetBox.Text = selectedFilePath; // دون إعادة تحميل الصفحة ومسح تعديلات غير محفوظة
                     }
                     else
                     {
@@ -208,7 +246,9 @@ namespace SimpleAccountingAppNew
                     if (propertyInfo != null && propertyInfo.CanWrite)
                     {
                         propertyInfo.SetValue(SettingsManager.CurrentSettings, selectedFilePath);
-                        LoadCurrentSettings();
+                        SettingsManager.SaveSettings(); // حفظ فوري
+                        if (FindName(wordProperty + "TextBox") is TextBox targetBox)
+                            targetBox.Text = selectedFilePath; // دون إعادة تحميل الصفحة ومسح تعديلات غير محفوظة
                     }
                     else
                     {
@@ -223,6 +263,12 @@ namespace SimpleAccountingAppNew
             if (SettingsManager.CurrentSettings == null) return;
 
             SettingsManager.CurrentSettings.CompanyName = CompanyNameTextBox.Text;
+            SettingsManager.CurrentSettings.CompanyAddress = CompanyAddressTextBox.Text.Trim();
+            SettingsManager.CurrentSettings.CompanyPhone = CompanyPhoneTextBox.Text.Trim();
+            SettingsManager.CurrentSettings.CompanyEmail = CompanyEmailTextBox.Text.Trim();
+            SettingsManager.CurrentSettings.ContractsPath = ContractsPathTextBox.Text;
+            SettingsManager.CurrentSettings.BackupPath = BackupPathTextBox.Text;
+            SettingsManager.CurrentSettings.AutoBackup = AutoBackupCheckBox.IsChecked ?? true;
             SettingsManager.CurrentSettings.ClientFilesSavePath = ClientFilesPathTextBox.Text;
 
             SettingsManager.CurrentSettings.ExcelFile1Path = ExcelFile1PathTextBox.Text;
@@ -300,6 +346,10 @@ namespace SimpleAccountingAppNew
             {
                 homePage.ShowDashboard();
             }
+            else
+            {
+                new HomePage().Show();
+            }
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
@@ -354,13 +404,13 @@ namespace SimpleAccountingAppNew
 
         private void SelectUpdateUrlButton_Click(object sender, RoutedEventArgs e)
         {
-            using (var dialog = new System.Windows.Forms.FolderBrowserDialog())
+            var dialog = new Microsoft.Win32.OpenFolderDialog
             {
-                dialog.Description = "اختر مجلد التحديثات";
-                if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-                {
-                    UpdateUrlTextBox.Text = dialog.SelectedPath;
-                }
+                Title = "اختر مجلد التحديثات"
+            };
+            if (dialog.ShowDialog() == true)
+            {
+                UpdateUrlTextBox.Text = dialog.FolderName;
             }
         }
 
@@ -368,8 +418,8 @@ namespace SimpleAccountingAppNew
         {
             var updateService = new Services.UpdateService();
             
-            // حفظ الإعدادات أولاً
-            SaveUpdateSettings();
+            // حفظ الإعدادات أولاً (بصمت — دون رسالة نجاح قبل بدء التحقق)
+            SaveUpdateSettings(showMessage: false);
             
             // إظهار رسالة جاري التحقق
             var checkingWindow = new System.Windows.Window
@@ -462,11 +512,28 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private void SaveUpdateSettings()
+        private void LoadUpdateSettings()
         {
             try
             {
-                var settings = new UpdateSettings();
+                var settings = UpdateSettings.Load();
+                foreach (ComboBoxItem item in UpdateSourceComboBox.Items)
+                    if ((item.Tag?.ToString() ?? "") == settings.UpdateSource)
+                        UpdateSourceComboBox.SelectedItem = item;
+                foreach (ComboBoxItem item in UpdateChannelComboBox.Items)
+                    if ((item.Tag?.ToString() ?? "") == settings.Channel)
+                        UpdateChannelComboBox.SelectedItem = item;
+                UpdateUrlTextBox.Text = settings.UpdateUrl ?? string.Empty;
+            }
+            catch { /* إعدادات التحديث اختيارية — لا نعطّل فتح الصفحة */ }
+        }
+
+        private void SaveUpdateSettings(bool showMessage = true)
+        {
+            try
+            {
+                // تحميل ثم تعديل حتى لا تضيع الحقول الأخرى (GitHubOwner/Repo/MinimumVersion)
+                var settings = UpdateSettings.Load();
                 
                 if (UpdateSourceComboBox.SelectedItem is ComboBoxItem selectedItem)
                 {
@@ -481,8 +548,9 @@ namespace SimpleAccountingAppNew
                 }
                 
                 UpdateSettings.Save(settings);
-                
-                MessageBox.Show("تم حفظ إعدادات التحديث بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+
+                if (showMessage)
+                    MessageBox.Show("تم حفظ إعدادات التحديث بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
@@ -510,6 +578,8 @@ namespace SimpleAccountingAppNew
 
                 if (!connected)
                 {
+                    RestartButton.Visibility = GoogleDriveSyncService.HasPendingDownload
+                        ? Visibility.Visible : Visibility.Collapsed;
                     CloudSyncStatusText.Text = "غير متصل بحساب جوجل — اضغط «مزامنة الآن» للاتصال والمزامنة." + conflictsNote;
                     return;
                 }
@@ -712,6 +782,7 @@ namespace SimpleAccountingAppNew
             {
                 CloudSyncButton.IsEnabled = true;
                 CloudDisconnectButton.IsEnabled = true;
+                RefreshCloudSyncStatus();
             }
         }
 

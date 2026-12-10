@@ -171,6 +171,11 @@ namespace SimpleAccountingAppNew
                                 {
                                     SaveLoginCredentials(username, password);
                                 }
+                                else
+                                {
+                                    // إلغاء «تذكرني» يجب أن يمحو المحفوظ سابقاً لا أن يتركه يُملأ تلقائياً
+                                    ClearSavedLoginCredentials();
+                                }
 
                                 // Show success message briefly
                                 MessageBox.Show($"مرحباً بك، {user.Username}!", "تسجيل دخول ناجح", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -281,6 +286,24 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"Error saving login credentials: {ex.Message}");
+            }
+        }
+
+        private static void ClearSavedLoginCredentials()
+        {
+            try
+            {
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\SimpleAccountingApp\Login", writable: true);
+                if (key != null)
+                {
+                    key.DeleteValue("Username", throwOnMissingValue: false);
+                    key.DeleteValue("Password", throwOnMissingValue: false);
+                    key.DeleteValue("RememberMe", throwOnMissingValue: false);
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Error clearing login credentials: {ex.Message}");
             }
         }
 

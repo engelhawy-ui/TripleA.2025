@@ -56,24 +56,35 @@ namespace SimpleAccountingAppNew
                 var clients = _context.Clients.OrderBy(c => c.OwnerName).ToList();
                 _clientsSummaries.Clear();
 
+                // تجميع واحد بدل استعلامين لكل عميل — نفس التعريف والأرقام:
+                // الوارد = Income، المنصرف = Expense + CostOfPurchase
+                var incomeByClient = _context.Transactions
+                    .Where(t => t.ClientId != null && t.Type == TransactionType.Income)
+                    .GroupBy(t => t.ClientId)
+                    .Select(g => new { ClientId = g.Key, Total = g.Sum(t => t.Amount) })
+                    .ToList()
+                    .ToDictionary(x => x.ClientId, x => x.Total);
+                var expenseByClient = _context.Transactions
+                    .Where(t => t.ClientId != null &&
+                                (t.Type == TransactionType.Expense || t.Type == TransactionType.CostOfPurchase))
+                    .GroupBy(t => t.ClientId)
+                    .Select(g => new { ClientId = g.Key, Total = g.Sum(t => t.Amount) })
+                    .ToList()
+                    .ToDictionary(x => x.ClientId, x => x.Total);
+
                 foreach (var client in clients)
                 {
-                    decimal totalIncome = _context.Transactions
-                        .Where(t => t.ClientId == client.ID && t.Type == TransactionType.Income)
-                        .Sum(t => t.Amount);
-
-                    decimal totalExpense = _context.Transactions
-                        .Where(t => t.ClientId == client.ID && (t.Type == TransactionType.Expense || t.Type == TransactionType.CostOfPurchase))
-                        .Sum(t => t.Amount);
-
-                    decimal balance = totalIncome - totalExpense;
+                    decimal totalIncome = incomeByClient.TryGetValue(client.ID, out var inc) ? inc : 0m;
+                    decimal totalExpense = expenseByClient.TryGetValue(client.ID, out var exp) ? exp : 0m;
 
                     _clientsSummaries.Add(new ClientSummary
                     {
-                        OwnerName = client.OwnerName,
+                        OwnerName = client.OwnerName ?? string.Empty,
+                        ClientCode = client.ClientCode ?? string.Empty,
+                        PieceNumber = client.PieceNumber ?? string.Empty,
                         TotalIncome = totalIncome,
                         TotalExpense = totalExpense,
-                        Balance = balance
+                        Balance = totalIncome - totalExpense
                     });
                 }
 
@@ -91,7 +102,10 @@ namespace SimpleAccountingAppNew
             _filteredSummaries.Clear();
             var filtered = string.IsNullOrWhiteSpace(searchText)
                 ? _clientsSummaries
-                : _clientsSummaries.Where(c => c.OwnerName.Contains(searchText, StringComparison.OrdinalIgnoreCase));
+                : _clientsSummaries.Where(c =>
+                    c.OwnerName.Contains(searchText, StringComparison.OrdinalIgnoreCase) ||
+                    c.ClientCode.Contains(searchText, StringComparison.OrdinalIgnoreCase) ||
+                    c.PieceNumber.Contains(searchText, StringComparison.OrdinalIgnoreCase));
 
             foreach (var item in filtered)
             {
@@ -105,6 +119,7 @@ namespace SimpleAccountingAppNew
             decimal totalExpense = _filteredSummaries.Sum(c => c.TotalExpense);
             decimal totalBalance = _filteredSummaries.Sum(c => c.Balance);
 
+            DisplayedCountText.Text = $"المعروض: {_filteredSummaries.Count} من {_clientsSummaries.Count} عميل — الإجماليات للمعروض";
             TotalIncomeText.Text = $"{totalIncome:N2}";
             TotalExpenseText.Text = $"{totalExpense:N2}";
             TotalBalanceText.Text = $"{totalBalance:N2}";
@@ -135,92 +150,80 @@ namespace SimpleAccountingAppNew
 
         private void PrintButton_Click(object sender, RoutedEventArgs e)
         {
-            PrintDialog printDialog = new PrintDialog();
-            if (printDialog.ShowDialog() == true)
+            // طباعة متعددة الصفحات عبر FlowDocument — الطريقة القديمة
+            // (PrintVisual) كانت تقصّ الجدول عند أول صفحة فتضيع بقية العملاء.
+            var printDialog = new PrintDialog();
+            if (printDialog.ShowDialog() != true)
+                return;
+
+            var document = new System.Windows.Documents.FlowDocument
             {
-                // إنشاء Grid للطباعة
-                Grid printGrid = new Grid();
-                printGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                printGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                FlowDirection = FlowDirection.RightToLeft,
+                FontFamily = new System.Windows.Media.FontFamily("Segoe UI"),
+                FontSize = 11,
+                PagePadding = new Thickness(40),
+                ColumnWidth = printDialog.PrintableAreaWidth - 80
+            };
 
-                // إعداد DataGrid للطباعة
-                DataGrid printDataGrid = new DataGrid
+            document.Blocks.Add(new System.Windows.Documents.Paragraph(
+                new System.Windows.Documents.Run($"ملخص أرصدة العملاء — {DateTime.Today:dd/MM/yyyy}"))
+            {
+                FontSize = 16,
+                FontWeight = FontWeights.Bold,
+                TextAlignment = TextAlignment.Center
+            });
+
+            var table = new System.Windows.Documents.Table { CellSpacing = 0 };
+            table.Columns.Add(new System.Windows.Documents.TableColumn { Width = new GridLength(3, GridUnitType.Star) });
+            table.Columns.Add(new System.Windows.Documents.TableColumn { Width = new GridLength(1, GridUnitType.Star) });
+            table.Columns.Add(new System.Windows.Documents.TableColumn { Width = new GridLength(1, GridUnitType.Star) });
+            table.Columns.Add(new System.Windows.Documents.TableColumn { Width = new GridLength(1, GridUnitType.Star) });
+
+            System.Windows.Documents.TableCell Cell(string text, bool bold = false)
+            {
+                var paragraph = new System.Windows.Documents.Paragraph(new System.Windows.Documents.Run(text))
                 {
-                    ItemsSource = ClientsDataGrid.ItemsSource,
-                    FlowDirection = FlowDirection.RightToLeft,
-                    AutoGenerateColumns = false,
-                    Margin = new Thickness(10),
-                    Width = printDialog.PrintableAreaWidth - 40, // تقليل العرض لتجنب القطع
-                    HorizontalAlignment = HorizontalAlignment.Left,
-                    FontSize = 10 // تقليل حجم الخط لضمان ملاءمة النصوص
+                    Margin = new Thickness(4, 2, 4, 2),
+                    FontWeight = bold ? FontWeights.Bold : FontWeights.Normal
                 };
-
-                // إعداد الأعمدة بعرض ثابت لتجنب قطع النصوص
-                printDataGrid.Columns.Add(new DataGridTextColumn
+                return new System.Windows.Documents.TableCell(paragraph)
                 {
-                    Header = "اسم العميل",
-                    Binding = new System.Windows.Data.Binding("OwnerName"),
-                    Width = 300 // عرض أكبر لاسم العميل
-                });
-                printDataGrid.Columns.Add(new DataGridTextColumn
-                {
-                    Header = "الوارد",
-                    Binding = new System.Windows.Data.Binding("TotalIncome") { StringFormat = "N2" },
-                    Width = 120
-                });
-                printDataGrid.Columns.Add(new DataGridTextColumn
-                {
-                    Header = "المنصرف",
-                    Binding = new System.Windows.Data.Binding("TotalExpense") { StringFormat = "N2" },
-                    Width = 120
-                });
-                printDataGrid.Columns.Add(new DataGridTextColumn
-                {
-                    Header = "الرصيد",
-                    Binding = new System.Windows.Data.Binding("Balance") { StringFormat = "N2" },
-                    Width = 120
-                });
-
-                Grid.SetRow(printDataGrid, 0);
-                printGrid.Children.Add(printDataGrid);
-
-                // إضافة الإجماليات أسفل الجدول
-                StackPanel totalsPanel = new StackPanel
-                {
-                    Orientation = Orientation.Vertical,
-                    HorizontalAlignment = HorizontalAlignment.Right,
-                    Margin = new Thickness(10, 5, 10, 10)
+                    BorderBrush = System.Windows.Media.Brushes.LightGray,
+                    BorderThickness = new Thickness(0.5)
                 };
-                totalsPanel.Children.Add(new TextBlock
-                {
-                    Text = $"إجمالي الوارد: {TotalIncomeText.Text}",
-                    FontWeight = FontWeights.Bold,
-                    Margin = new Thickness(0, 0, 0, 5),
-                    FlowDirection = FlowDirection.RightToLeft
-                });
-                totalsPanel.Children.Add(new TextBlock
-                {
-                    Text = $"إجمالي المنصرف: {TotalExpenseText.Text}",
-                    FontWeight = FontWeights.Bold,
-                    Margin = new Thickness(0, 0, 0, 5),
-                    FlowDirection = FlowDirection.RightToLeft
-                });
-                totalsPanel.Children.Add(new TextBlock
-                {
-                    Text = $"الرصيد الكلي: {TotalBalanceText.Text}",
-                    FontWeight = FontWeights.Bold,
-                    FlowDirection = FlowDirection.RightToLeft
-                });
-
-                Grid.SetRow(totalsPanel, 1);
-                printGrid.Children.Add(totalsPanel);
-
-                // ضبط أبعاد الـ Grid للطباعة
-                printGrid.Measure(new Size(printDialog.PrintableAreaWidth, double.PositiveInfinity));
-                printGrid.Arrange(new Rect(new Point(0, 0), printGrid.DesiredSize));
-
-                printDialog.PrintVisual(printGrid, "ملخص أرصدة العملاء");
             }
+
+            var headerRow = new System.Windows.Documents.TableRow();
+            headerRow.Cells.Add(Cell("اسم العميل", true));
+            headerRow.Cells.Add(Cell("الوارد", true));
+            headerRow.Cells.Add(Cell("المنصرف", true));
+            headerRow.Cells.Add(Cell("الرصيد الحالي", true));
+            var headerGroup = new System.Windows.Documents.TableRowGroup();
+            headerGroup.Rows.Add(headerRow);
+            table.RowGroups.Add(headerGroup);
+
+            var bodyGroup = new System.Windows.Documents.TableRowGroup();
+            foreach (var client in _filteredSummaries)
+            {
+                var row = new System.Windows.Documents.TableRow();
+                row.Cells.Add(Cell(client.OwnerName));
+                row.Cells.Add(Cell($"{client.TotalIncome:N2}"));
+                row.Cells.Add(Cell($"{client.TotalExpense:N2}"));
+                row.Cells.Add(Cell($"{client.Balance:N2}"));
+                bodyGroup.Rows.Add(row);
+            }
+            table.RowGroups.Add(bodyGroup);
+            document.Blocks.Add(table);
+
+            document.Blocks.Add(new System.Windows.Documents.Paragraph(new System.Windows.Documents.Run(
+                $"إجمالي الوارد: {TotalIncomeText.Text}   |   إجمالي المنصرف: {TotalExpenseText.Text}   |   الرصيد الكلي: {TotalBalanceText.Text}"))
+            {
+                FontWeight = FontWeights.Bold,
+                Margin = new Thickness(0, 12, 0, 0)
+            });
+
+            var paginator = ((System.Windows.Documents.IDocumentPaginatorSource)document).DocumentPaginator;
+            printDialog.PrintDocument(paginator, "ملخص أرصدة العملاء");
         }
 
         private void ExportExcel_Click(object sender, RoutedEventArgs e)
@@ -299,132 +302,12 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private void ExportPdf_Click(object sender, RoutedEventArgs e)
-        {
-            // Use Excel export instead of PDF to avoid font issues
-            var saveDialog = new SaveFileDialog { Filter = "Excel Files (*.xlsx)|*.xlsx", FileName = $"ملخص_عملاء_{DateTime.Now:yyyyMMdd}.xlsx" };
-            if (saveDialog.ShowDialog() == true)
-            {
-                try
-                {
-                    using (var workbook = new XLWorkbook())
-                    {
-                        var worksheet = workbook.Worksheets.Add("ملخص العملاء");
-                        worksheet.RightToLeft = true;
-                        int row = 1;
-
-                        // Add title
-                        worksheet.Cell(row, 1).Value = "ملخص العملاء";
-                        worksheet.Cell(row, 1).Style.Font.Bold = true;
-                        worksheet.Cell(row, 1).Style.Font.FontSize = 16;
-                        worksheet.Range(row, 1, row, 4).Merge();
-                        worksheet.Range(row, 1, row, 4).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                        row += 2;
-
-                        // Add date
-                        worksheet.Cell(row, 1).Value = $"التاريخ: {DateTime.Now:yyyy/MM/dd HH:mm:ss}";
-                        worksheet.Cell(row, 1).Style.Font.Bold = true;
-                        worksheet.Range(row, 1, row, 4).Merge();
-                        row += 2;
-
-                        // تنسيق الرأس
-                        worksheet.Cell(row, 1).Value = "اسم العميل";
-                        worksheet.Cell(row, 2).Value = "الوارد";
-                        worksheet.Cell(row, 3).Value = "المنصرف";
-                        worksheet.Cell(row, 4).Value = "الرصيد الحالي";
-                        var headerRange = worksheet.Range(row, 1, row, 4);
-                        headerRange.Style.Font.Bold = true;
-                        headerRange.Style.Font.FontSize = 12;
-                        headerRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#D3D3D3"); // رمادي فاتح
-                        headerRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                        headerRange.Style.Border.OutsideBorder = XLBorderStyleValues.Medium;
-                        headerRange.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
-
-                        // إضافة البيانات
-                        foreach (var client in _filteredSummaries)
-                        {
-                            row++;
-                            worksheet.Cell(row, 1).Value = client.OwnerName;
-                            worksheet.Cell(row, 2).Value = client.TotalIncome;
-                            worksheet.Cell(row, 3).Value = client.TotalExpense;
-                            worksheet.Cell(row, 4).Value = client.Balance;
-                            var dataRange = worksheet.Range(row, 1, row, 4);
-                            dataRange.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
-                            dataRange.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
-                            dataRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                            if (client.Balance < 0)
-                            {
-                                worksheet.Cell(row, 4).Style.Fill.BackgroundColor = XLColor.FromHtml("#FFE4E1"); // زهري فاتح للأرصدة السلبية
-                            }
-                        }
-
-                        // Add empty row
-                        row += 2;
-
-                        // إضافة الإجماليات
-                        worksheet.Cell(row, 1).Value = "الإجماليات";
-                        worksheet.Cell(row, 1).Style.Font.Bold = true;
-                        worksheet.Cell(row, 1).Style.Font.FontSize = 14;
-                        worksheet.Range(row, 1, row, 4).Merge();
-                        worksheet.Range(row, 1, row, 4).Style.Fill.BackgroundColor = XLColor.FromHtml("#ADD8E6"); // أزرق فاتح
-                        worksheet.Range(row, 1, row, 4).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                        row += 2;
-
-                        worksheet.Cell(row, 1).Value = "إجمالي الوارد:";
-                        worksheet.Cell(row, 2).Value = _filteredSummaries.Sum(c => c.TotalIncome);
-                        worksheet.Cell(row, 1).Style.Font.Bold = true;
-                        worksheet.Cell(row, 2).Style.Font.Bold = true;
-                        row++;
-                        worksheet.Cell(row, 1).Value = "إجمالي المنصرف:";
-                        worksheet.Cell(row, 2).Value = _filteredSummaries.Sum(c => c.TotalExpense);
-                        worksheet.Cell(row, 1).Style.Font.Bold = true;
-                        worksheet.Cell(row, 2).Style.Font.Bold = true;
-                        row++;
-                        worksheet.Cell(row, 1).Value = "الرصيد الكلي:";
-                        worksheet.Cell(row, 2).Value = _filteredSummaries.Sum(c => c.Balance);
-                        worksheet.Cell(row, 1).Style.Font.Bold = true;
-                        worksheet.Cell(row, 2).Style.Font.Bold = true;
-
-                        var totalsRange = worksheet.Range(row - 2, 1, row, 4);
-                        totalsRange.Style.Font.Bold = true;
-                        totalsRange.Style.Font.FontSize = 12;
-                        totalsRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                        totalsRange.Style.Border.OutsideBorder = XLBorderStyleValues.Medium;
-                        totalsRange.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
-
-                        // ضبط عرض الأعمدة
-                        worksheet.Columns().AdjustToContents();
-
-                        workbook.SaveAs(saveDialog.FileName);
-                    }
-
-                    // Try to open the Excel file
-                    try
-                    {
-                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                        {
-                            FileName = saveDialog.FileName,
-                            UseShellExecute = true
-                        });
-                    }
-                    catch
-                    {
-                        // If can't open, just show success message
-                    }
-
-                    MessageBox.Show("تم تصدير التقرير إلى Excel بنجاح!\n\nملاحظة: تم استخدام Excel بدلاً من PDF لتجنب مشاكل الخطوط العربية.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show($"حدث خطأ أثناء التصدير: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                }
-            }
-        }
-
         // كلاس مساعد لعرض البيانات في DataGrid
         public class ClientSummary
         {
             public string OwnerName { get; set; } = string.Empty;
+            public string ClientCode { get; set; } = string.Empty;
+            public string PieceNumber { get; set; } = string.Empty;
             public decimal TotalIncome { get; set; }
             public decimal TotalExpense { get; set; }
             public decimal Balance { get; set; }

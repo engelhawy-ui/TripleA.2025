@@ -29,7 +29,7 @@
                 <Setter Property="Padding" Value="18,14"/>
                 <Setter Property="Margin" Value="0,8,60,8"/>
                 <Setter Property="HorizontalAlignment" Value="Right"/>
-                <Setter Property="MaxWidth" Value="650"/>
+                <Setter Property="MaxWidth" Value="700"/>
                 <Setter Property="Effect">
                     <Setter.Value>
                         <DropShadowEffect Color="#000000" Opacity="0.15" BlurRadius="8" ShadowDepth="2" Direction="270"/>
@@ -44,35 +44,12 @@
                 <Setter Property="Padding" Value="18,14"/>
                 <Setter Property="Margin" Value="60,8,0,8"/>
                 <Setter Property="HorizontalAlignment" Value="Left"/>
-                <Setter Property="MaxWidth" Value="650"/>
+                <Setter Property="MaxWidth" Value="700"/>
                 <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="BorderBrush" Value="#E8E8E8"/>
                 <Setter Property="Effect">
                     <Setter.Value>
                         <DropShadowEffect Color="#000000" Opacity="0.1" BlurRadius="8" ShadowDepth="2" Direction="270"/>
-                    </Setter.Value>
-                </Setter>
-            </Style>
-
-            <!-- Input Box Style -->
-            <Style x:Key="ChatInputStyle" TargetType="TextBox">
-                <Setter Property="Background" Value="White"/>
-                <Setter Property="BorderThickness" Value="1"/>
-                <Setter Property="BorderBrush" Value="#E0E0E0"/>
-                <Setter Property="Padding" Value="15,10"/>
-                <Setter Property="FontSize" Value="14"/>
-                <Setter Property="VerticalContentAlignment" Value="Center"/>
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="TextBox">
-                            <Border Background="{TemplateBinding Background}"
-                                    BorderBrush="{TemplateBinding BorderBrush}"
-                                    BorderThickness="{TemplateBinding BorderThickness}"
-                                    CornerRadius="25"
-                                    Padding="{TemplateBinding Padding}">
-                                <ScrollViewer x:Name="PART_ContentHost" VerticalScrollBarVisibility="Auto"/>
-                            </Border>
-                        </ControlTemplate>
                     </Setter.Value>
                 </Setter>
             </Style>
@@ -106,6 +83,30 @@
                     </Trigger>
                 </Style.Triggers>
             </Style>
+
+            <!-- Round icon button -->
+            <Style x:Key="RoundButtonStyle" TargetType="Button">
+                <Setter Property="Foreground" Value="White"/>
+                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border Background="{TemplateBinding Background}"
+                                    CornerRadius="23"
+                                    Width="{TemplateBinding Width}"
+                                    Height="{TemplateBinding Height}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+                <Style.Triggers>
+                    <Trigger Property="IsEnabled" Value="False">
+                        <Setter Property="Opacity" Value="0.5"/>
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
         </ResourceDictionary>
     </Page.Resources>
 
@@ -113,6 +114,8 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
@@ -122,41 +125,89 @@
 
         <!-- Drag & Drop Overlay -->
         <Border x:Name="DragDropOverlay"
-                Grid.RowSpan="3"
+                Grid.RowSpan="5"
                 Grid.ColumnSpan="2"
                 Background="#3498DB"
-                Opacity="0.9"
+                Opacity="0.92"
                 Visibility="Collapsed"
-                Panel.ZIndex="100">
+                Panel.ZIndex="100"
+                IsHitTestVisible="False">
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                <TextBlock Text="📁" FontSize="80" Foreground="White" HorizontalAlignment="Center"/>
+                <TextBlock Text="📎" FontSize="80" Foreground="White" HorizontalAlignment="Center"/>
                 <TextBlock Text="أفلت الملفات هنا لإرفاقها"
-                           FontSize="24"
-                           FontWeight="Bold"
-                           Foreground="White"
-                           HorizontalAlignment="Center"
-                           Margin="0,20,0,0"/>
+                           FontSize="24" FontWeight="Bold" Foreground="White"
+                           HorizontalAlignment="Center" Margin="0,20,0,0"/>
+                <TextBlock Text="صور • PDF • Excel • Word • نص"
+                           FontSize="15" Foreground="White"
+                           HorizontalAlignment="Center" Margin="0,8,0,0"/>
             </StackPanel>
         </Border>
 
+        <!-- Header -->
+        <Border Grid.Row="0" Grid.ColumnSpan="2" Background="#2C3E50" Padding="20,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal">
+                    <Button Content="الرئيسية"
+                            Style="{StaticResource UnifiedHomeButtonStyle}"
+                            Click="HomeButton_Click"/>
+                    <Button Content="الخروج من البرنامج"
+                            Style="{StaticResource UnifiedExitButtonStyle}"
+                            Click="ExitButton_Click"/>
+                    <Button Content="سجل المحادثات" Click="OpenSidebar_Click"
+                            Margin="4" Padding="12,6" Background="#9B59B6"
+                            Foreground="White" BorderThickness="0" Cursor="Hand"/>
+                    <Button Content="محادثة جديدة" Click="NewChatButton_Click"
+                            Margin="4" Padding="12,6" Background="#3498DB"
+                            Foreground="White" BorderThickness="0" Cursor="Hand"/>
+                    <Button Content="نسخ الكل" Click="CopyAllButton_Click"
+                            Margin="4" Padding="12,6" Background="#95A5A6"
+                            Foreground="White" BorderThickness="0" Cursor="Hand"/>
+                    <Button Content="تصدير" Click="ExportButton_Click"
+                            Margin="4" Padding="12,6" Background="#1ABC9C"
+                            Foreground="White" BorderThickness="0" Cursor="Hand"/>
+                    <Button x:Name="ThemeToggleButton" Content="🌙"
+                            Click="ThemeToggleButton_Click"
+                            Margin="4" Padding="12,6" Background="#2C3E50"
+                            Foreground="White" BorderThickness="0" Cursor="Hand"
+                            ToolTip="تبديل الوضع الظلامي/النهاري"/>
+                    <Button Content="إعدادات AI" Click="SettingsButton_Click"
+                            Margin="4" Padding="12,6" Background="#F39C12"
+                            Foreground="White" BorderThickness="0" Cursor="Hand"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center">
+                    <TextBlock Text="🤖" FontSize="28" Margin="0,0,10,0"/>
+                    <TextBlock Text="المساعد الذكي" FontSize="24" FontWeight="Bold"
+                               Foreground="White" VerticalAlignment="Center"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse x:Name="StatusIndicator" Width="10" Height="10" Fill="#2ECC71" Margin="0,0,5,0"/>
+                    <TextBlock x:Name="StatusText" Text="متصل" FontSize="12"
+                               Foreground="White" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
         <!-- Sidebar for Chat History -->
-        <Border Grid.Row="1"
-                Grid.Column="0" 
-                BorderBrush="#E0E0E0" 
-                BorderThickness="0,0,1,0" 
-                Background="White"
-                Width="250"
-                HorizontalAlignment="Left"
-                Visibility="Collapsed"
-                x:Name="ChatHistorySidebar">
+        <Border Grid.Row="1" Grid.Column="0"
+                BorderBrush="#E0E0E0" BorderThickness="0,0,1,0"
+                Background="White" Width="260"
+                Visibility="Collapsed" x:Name="ChatHistorySidebar">
             <Grid>
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <!-- Sidebar Header -->
-                <Border Background="#2C3E50" Padding="15,10">
+                <Border Grid.Row="0" Background="#2C3E50" Padding="15,10">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
@@ -164,65 +215,44 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Orientation="Horizontal">
                             <TextBlock Text="📜" FontSize="20" Margin="0,0,10,0"/>
-                            <TextBlock Text="سجل المحادثات"
-                                       FontSize="16"
-                                       FontWeight="Bold"
-                                       Foreground="White"
-                                       VerticalAlignment="Center"/>
+                            <TextBlock Text="سجل المحادثات" FontSize="16" FontWeight="Bold"
+                                       Foreground="White" VerticalAlignment="Center"/>
                         </StackPanel>
-                        <Button Grid.Column="1"
-                                Content="✕"
-                                Background="Transparent"
-                                Foreground="White"
-                                BorderThickness="0"
-                                FontSize="20"
-                                FontFamily="Segoe UI"
-                                Cursor="Hand"
-                                Click="CloseSidebar_Click"
-                                Padding="5"
-                                Width="30"
-                                Height="30"/>
+                        <Button Grid.Column="1" Content="✕" Background="Transparent"
+                                Foreground="White" BorderThickness="0" FontSize="18"
+                                Cursor="Hand" Click="CloseSidebar_Click"
+                                Width="30" Height="30"/>
                     </Grid>
                 </Border>
 
-                <!-- Search Box -->
-                <Border Padding="10" Background="#F8F9FA" BorderBrush="#E0E0E0" BorderThickness="0,0,0,1">
-                    <TextBox x:Name="ChatSearchBox"
-                             Text="🔍 ابحث في المحادثات..."
-                             Foreground="#BDC3C7"
-                             Padding="8,5"
-                             FontSize="13"
-                             BorderThickness="1"
-                             BorderBrush="#E0E0E0"
-                             Background="White"
-                             GotFocus="ChatSearchBox_GotFocus"
-                             LostFocus="ChatSearchBox_LostFocus"
-                             TextChanged="ChatSearchBox_TextChanged"/>
+                <Border Grid.Row="1" Padding="10" Background="#F8F9FA"
+                        BorderBrush="#E0E0E0" BorderThickness="0,0,0,1">
+                    <Grid>
+                        <TextBox x:Name="ChatSearchBox" Padding="8,5" FontSize="13"
+                                 BorderThickness="1" BorderBrush="#E0E0E0" Background="White"
+                                 TextChanged="ChatSearchBox_TextChanged"/>
+                        <TextBlock x:Name="ChatSearchPlaceholder" Text="🔍 ابحث في المحادثات..."
+                                   Foreground="#BDC3C7" FontSize="13" Margin="10,0,0,0"
+                                   VerticalAlignment="Center" IsHitTestVisible="False"/>
+                    </Grid>
                 </Border>
 
-                <!-- Chat History List -->
-                <ListBox x:Name="ChatHistoryList"
-                         Grid.Row="1"
-                         BorderThickness="0"
-                         Background="Transparent"
-                         SelectionMode="Single">
+                <ListBox x:Name="ChatHistoryList" Grid.Row="2" BorderThickness="0"
+                         Background="Transparent" SelectionMode="Single"
+                         SelectionChanged="ChatHistoryList_SelectionChanged">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <Border Padding="10,5" 
-                                    BorderBrush="#E0E0E0" 
-                                    BorderThickness="0,0,0,1"
-                                    Margin="5">
+                            <Border Padding="10,6" BorderBrush="#E0E0E0"
+                                    BorderThickness="0,0,0,1" Margin="5" Cursor="Hand">
                                 <StackPanel>
-                                    <TextBlock Text="{Binding Date}" 
-                                               FontSize="11" 
-                                               Foreground="#7F8C8D"/>
-                                    <TextBlock Text="{Binding Preview}" 
-                                               FontSize="13" 
-                                               FontWeight="Medium"
-                                               Foreground="#2C3E50"
-                                               TextWrapping="Wrap"
-                                               MaxWidth="200"
-                                               TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="{Binding CreatedAt, StringFormat={}{0:yyyy/MM/dd HH:mm}}"
+                                               FontSize="11" Foreground="#7F8C8D"/>
+                                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold"
+                                               Foreground="#2C3E50" TextWrapping="Wrap"
+                                               MaxWidth="215" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="{Binding Summary}" FontSize="11"
+                                               Foreground="#95A5A6" TextWrapping="Wrap"
+                                               MaxWidth="215" TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
                             </Border>
                         </DataTemplate>
@@ -231,244 +261,68 @@
             </Grid>
         </Border>
 
-        <!-- Header -->
-        <Border Grid.Row="0"
-                Grid.ColumnSpan="2" Background="#2C3E50" Padding="20,15">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-
-                <!-- Navigation Buttons on Left -->
-                <StackPanel Grid.Column="0" Orientation="Horizontal">
-                    <Button Content="الرئيسية"
-                            Style="{StaticResource UnifiedHomeButtonStyle}"
-                            Click="HomeButton_Click"/>
-                    <Button Content="الخروج من البرنامج"
-                            Style="{StaticResource UnifiedExitButtonStyle}"
-                            Click="ExitButton_Click"/>
-                    <Button Content="سجل المحادثات"
-                            Click="OpenSidebar_Click"
-                            Margin="4"
-                            Padding="12,6"
-                            Background="#9B59B6"
-                            Foreground="White"
-                            BorderThickness="0"
-                            Cursor="Hand"/>
-                    <Button Content="محادثة جديدة"
-                            Click="NewChatButton_Click"
-                            Margin="4"
-                            Padding="12,6"
-                            Background="#3498DB"
-                            Foreground="White"
-                            BorderThickness="0"
-                            Cursor="Hand"/>
-                    <Button Content="نسخ الكل"
-                            Click="CopyAllButton_Click"
-                            Margin="4"
-                            Padding="12,6"
-                            Background="#95A5A6"
-                            Foreground="White"
-                            BorderThickness="0"
-                            Cursor="Hand"/>
-                    <Button Content="تصدير"
-                            Click="ExportButton_Click"
-                            Margin="4"
-                            Padding="12,6"
-                            Background="#1ABC9C"
-                            Foreground="White"
-                            BorderThickness="0"
-                            Cursor="Hand"/>
-                    <Button x:Name="ThemeToggleButton"
-                            Content="🌙"
-                            Click="ThemeToggleButton_Click"
-                            Margin="4"
-                            Padding="12,6"
-                            Background="#2C3E50"
-                            Foreground="White"
-                            BorderThickness="0"
-                            Cursor="Hand"
-                            ToolTip="تبديل الوضع الظلامي/النهاري"/>
-                    <Button Content="إعدادات AI"
-                            Click="SettingsButton_Click"
-                            Margin="4"
-                            Padding="12,6"
-                            Background="#F39C12"
-                            Foreground="White"
-                            BorderThickness="0"
-                            Cursor="Hand"/>
-                </StackPanel>
-
-                <!-- Title in Center -->
-                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center">
-                    <TextBlock Text="🤖" FontSize="28" Margin="0,0,10,0"/>
-                    <TextBlock Text="المساعد الذكي"
-                               FontSize="24"
-                               FontWeight="Bold"
-                               Foreground="White"
-                               VerticalAlignment="Center"/>
-                </StackPanel>
-
-                <!-- Status on Right -->
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Ellipse x:Name="StatusIndicator" Width="10" Height="10" Fill="#2ECC71" Margin="0,0,5,0"/>
-                    <TextBlock x:Name="StatusText" Text="متصل"
-                               FontSize="12"
-                               Foreground="White"
-                               VerticalAlignment="Center"/>
-                </StackPanel>
-            </Grid>
-        </Border>
-
         <!-- Chat Area -->
-        <ScrollViewer Grid.Row="1"
-                      Grid.Column="1" 
-                      x:Name="ChatScrollViewer"
-                      VerticalScrollBarVisibility="Auto"
-                      Padding="20">
+        <ScrollViewer Grid.Row="1" Grid.Column="1" x:Name="ChatScrollViewer"
+                      VerticalScrollBarVisibility="Auto" Padding="20">
             <StackPanel x:Name="ChatMessagesPanel">
-                <!-- Welcome Message -->
                 <Border Style="{StaticResource AIMessageStyle}" Margin="50,20,0,5">
                     <StackPanel>
-                        <TextBlock Text="مرحباً بك! 👋"
-                                   FontSize="16"
-                                   FontWeight="Bold"
-                                   Foreground="#2C3E50"
-                                   Margin="0,0,0,5"/>
-                        <TextBlock Text="أنا المساعد الذكي لبرنامج TRIPLE.A"
-                                   FontSize="14"
-                                   Foreground="#7F8C8D"
-                                   TextWrapping="Wrap"
-                                   Margin="0,0,0,5"/>
-                        <TextBlock Text="يمكنك سؤالي عن:"
-                                   FontSize="14"
-                                   Foreground="#7F8C8D"
-                                   TextWrapping="Wrap"
-                                   Margin="0,0,0,5"/>
-                        <TextBlock Text="• حسابات العملاء والموردين"
-                                   FontSize="13"
-                                   Foreground="#95A5A6"
-                                   TextWrapping="Wrap"/>
-                        <TextBlock Text="• رصيد الخزينة"
-                                   FontSize="13"
-                                   Foreground="#95A5A6"
-                                   TextWrapping="Wrap"/>
-                        <TextBlock Text="• العقود والمشاريع"
-                                   FontSize="13"
-                                   Foreground="#95A5A6"
-                                   TextWrapping="Wrap"/>
-                        <TextBlock Text="• الفواتير والمدفوعات"
-                                   FontSize="13"
-                                   Foreground="#95A5A6"
-                                   TextWrapping="Wrap"/>
+                        <TextBlock Text="مرحباً بك! 👋" FontSize="16" FontWeight="Bold"
+                                   Foreground="#2C3E50" Margin="0,0,0,5"/>
+                        <TextBlock Text="أنا المساعد الذكي لبرنامج TRIPLE.A — اسألني عن حسابات العملاء والموردين، رصيد الخزينة، العقود والمشاريع، الفواتير والمدفوعات."
+                                   FontSize="14" Foreground="#7F8C8D" TextWrapping="Wrap" Margin="0,0,0,5"/>
+                        <TextBlock Text="📎 تقدر ترفق صور ومستندات (PDF / Excel / Word) بزر الإرفاق أو بالسحب والإفلات أو بلصق صورة بـ Ctrl+V، وأنا أقرأها وأحللها لك."
+                                   FontSize="13" Foreground="#95A5A6" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>
             </StackPanel>
         </ScrollViewer>
 
         <!-- Quick Questions -->
-        <Border Grid.Row="2"
-                Grid.ColumnSpan="2" Background="White" BorderBrush="#E0E0E0" BorderThickness="0,1,0,0" Padding="20,15">
+        <Border x:Name="QuickQuestionsBar" Grid.Row="2" Grid.ColumnSpan="2"
+                Background="White" BorderBrush="#E0E0E0" BorderThickness="0,1,0,0"
+                Padding="20,10,20,6">
             <StackPanel>
-                <TextBlock Text="أسئلة سريعة:"
-                           FontSize="12"
-                           FontWeight="Bold"
-                           Foreground="#7F8C8D"
-                           Margin="0,0,0,10"/>
+                <TextBlock Text="أسئلة سريعة:" FontSize="12" FontWeight="Bold"
+                           Foreground="#7F8C8D" Margin="0,0,0,8"/>
                 <WrapPanel>
-                    <Button Content="كم رصيد العميل؟"
-                            Style="{StaticResource QuickQuestionStyle}"
-                            Margin="0,0,5,5"
-                            Click="QuickQuestion_Click"
-                            Tag="كم رصيد العملاء"/>
-                    <Button Content="الموردين المدينين"
-                            Style="{StaticResource QuickQuestionStyle}"
-                            Margin="0,0,5,5"
-                            Click="QuickQuestion_Click"
+                    <Button Content="كم رصيد العملاء؟" Style="{StaticResource QuickQuestionStyle}"
+                            Margin="0,0,5,5" Click="QuickQuestion_Click" Tag="كم رصيد العملاء"/>
+                    <Button Content="الموردين المدينين" Style="{StaticResource QuickQuestionStyle}"
+                            Margin="0,0,5,5" Click="QuickQuestion_Click"
                             Tag="من هم الموردين الذين لهم حسابات مدينة"/>
-                    <Button Content="رصيد الخزينة"
-                            Style="{StaticResource QuickQuestionStyle}"
-                            Margin="0,0,5,5"
-                            Click="QuickQuestion_Click"
-                            Tag="كم في الخزينة الآن"/>
-                    <Button Content="العقد المنتهية"
-                            Style="{StaticResource QuickQuestionStyle}"
-                            Margin="0,0,5,5"
-                            Click="QuickQuestion_Click"
+                    <Button Content="رصيد الخزينة" Style="{StaticResource QuickQuestionStyle}"
+                            Margin="0,0,5,5" Click="QuickQuestion_Click" Tag="كم في الخزينة الآن"/>
+                    <Button Content="العقود المنتهية قريباً" Style="{StaticResource QuickQuestionStyle}"
+                            Margin="0,0,5,5" Click="QuickQuestion_Click"
                             Tag="كم العقد المنتهية في الـ 3 أشهر القادمة"/>
-                    <Button Content="إجمالي الإيرادات"
-                            Style="{StaticResource QuickQuestionStyle}"
-                            Margin="0,0,5,5"
-                            Click="QuickQuestion_Click"
+                    <Button Content="إجمالي الإيرادات" Style="{StaticResource QuickQuestionStyle}"
+                            Margin="0,0,5,5" Click="QuickQuestion_Click"
                             Tag="ما إجمالي الإيرادات هذا الشهر"/>
-                    <Button Content="المشاريع النشطة"
-                            Style="{StaticResource QuickQuestionStyle}"
-                            Margin="0,0,5,5"
-                            Click="QuickQuestion_Click"
+                    <Button Content="المشاريع النشطة" Style="{StaticResource QuickQuestionStyle}"
+                            Margin="0,0,5,5" Click="QuickQuestion_Click"
                             Tag="كم عدد المشاريع النشطة حالياً"/>
-                    <Button Content="المصاريف هذا الشهر"
-                            Style="{StaticResource QuickQuestionStyle}"
-                            Margin="0,0,5,5"
-                            Click="QuickQuestion_Click"
+                    <Button Content="المصاريف هذا الشهر" Style="{StaticResource QuickQuestionStyle}"
+                            Margin="0,0,5,5" Click="QuickQuestion_Click"
                             Tag="ما إجمالي المصاريف هذا الشهر"/>
-                    <Button Content="العملاء الجدد"
-                            Style="{StaticResource QuickQuestionStyle}"
-                            Margin="0,0,5,5"
-                            Click="QuickQuestion_Click"
+                    <Button Content="العملاء الجدد" Style="{StaticResource QuickQuestionStyle}"
+                            Margin="0,0,5,5" Click="QuickQuestion_Click"
                             Tag="كم عدد العملاء الجدد هذا الشهر"/>
-                    <Button Content="الموظفين"
-                            Style="{StaticResource QuickQuestionStyle}"
-                            Margin="0,0,5,5"
-                            Click="QuickQuestion_Click"
+                    <Button Content="الموظفين" Style="{StaticResource QuickQuestionStyle}"
+                            Margin="0,0,5,5" Click="QuickQuestion_Click"
                             Tag="كم عدد الموظفين في المكتب"/>
                 </WrapPanel>
             </StackPanel>
         </Border>
 
-        <!-- Input Area -->
-        <Border Grid.Row="2"
-                Grid.ColumnSpan="2" Background="White" Padding="20,15,20,20">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-
-                <!-- Upload Image Button -->
-                <Button x:Name="UploadImageButton"
-                        Grid.Column="0"
-                        Content="�"
-                        Width="45"
-                        Height="45"
-                        Margin="0,0,10,0"
-                        Background="#95A5A6"
-                        Foreground="White"
-                        FontSize="20"
-                        BorderThickness="0"
-                        Cursor="Hand"
-                        Click="UploadImageButton_Click"
-                        ToolTip="رفع صورة أو ملف">
-                    <Button.Template>
-                        <ControlTemplate TargetType="Button">
-                            <Border Background="{TemplateBinding Background}"
-                                    CornerRadius="22.5"
-                                    Width="45"
-                                    Height="45">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                        </ControlTemplate>
-                    </Button.Template>
-                </Button>
-
-                <!-- Attached Files Preview Panel -->
-                <ItemsControl x:Name="AttachedFilesPanel"
-                              Grid.Column="1"
-                              Margin="0,0,10,0"
-                              Visibility="Collapsed">
+        <!-- Pending Attachments Strip -->
+        <Border x:Name="AttachmentsStrip" Grid.Row="3" Grid.ColumnSpan="2"
+                Background="#EEF5FB" BorderBrush="#D6EAF8" BorderThickness="0,1,0,0"
+                Padding="20,8" Visibility="Collapsed">
+            <StackPanel>
+                <TextBlock x:Name="AttachmentsTitle" Text="المرفقات الجاهزة للإرسال:"
+                           FontSize="12" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,6"/>
+                <ItemsControl x:Name="AttachedFilesPanel">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <WrapPanel Orientation="Horizontal"/>
@@ -476,180 +330,101 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border Width="45"
-                                    Height="45"
-                                    Margin="0,0,5,0"
-                                    BorderThickness="2"
-                                    BorderBrush="#3498DB"
-                                    CornerRadius="22.5"
-                                    Cursor="Hand"
-                                    Tag="{Binding FilePath}"
-                                    MouseLeftButtonUp="RemoveFile_Click"
-                                    Background="White">
-                                <Grid>
-                                    <!-- Icon based on file type -->
-                                    <TextBlock Text="{Binding FileIcon}"
-                                               FontSize="20"
-                                               HorizontalAlignment="Center"
-                                               VerticalAlignment="Center"
-                                               Foreground="#3498DB"/>
-                                    <!-- Remove button -->
-                                    <TextBlock Text="✕"
-                                               FontSize="12"
-                                               Foreground="White"
-                                               FontWeight="Bold"
-                                               HorizontalAlignment="Right"
-                                               VerticalAlignment="Top"
-                                               Background="#E74C3C"
-                                               Width="16"
-                                               Height="16"
-                                               TextAlignment="Center"
-                                               Padding="0,-2,0,0"
-                                               Cursor="Hand"
-                                               MouseLeftButtonUp="RemoveFile_Click"
-                                               Tag="{Binding FilePath}"/>
-                                </Grid>
+                            <Border Margin="0,0,8,6" Background="White" CornerRadius="10"
+                                    BorderBrush="#3498DB" BorderThickness="1" Padding="6"
+                                    Cursor="Hand" Tag="{Binding}"
+                                    MouseLeftButtonUp="AttachmentChip_Click"
+                                    ToolTip="اضغط للمعاينة">
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Width="52" Height="52" CornerRadius="8"
+                                            Background="#EBF5FB" ClipToBounds="True">
+                                        <Grid>
+                                            <TextBlock Text="{Binding FileIcon}" FontSize="24"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <Image Source="{Binding Thumbnail}" Stretch="UniformToFill"/>
+                                        </Grid>
+                                    </Border>
+                                    <StackPanel Margin="8,0,4,0" VerticalAlignment="Center" MaxWidth="180">
+                                        <TextBlock Text="{Binding FileName}" FontSize="12" FontWeight="SemiBold"
+                                                   Foreground="#2C3E50" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding SizeText}" FontSize="11" Foreground="#7F8C8D"/>
+                                    </StackPanel>
+                                    <Button Content="✕" Width="24" Height="24" FontSize="12"
+                                            Background="#E74C3C" Foreground="White" BorderThickness="0"
+                                            Cursor="Hand" VerticalAlignment="Top"
+                                            Tag="{Binding}" Click="RemoveAttachment_Click"
+                                            ToolTip="إزالة المرفق"/>
+                                </StackPanel>
                             </Border>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+            </StackPanel>
+        </Border>
 
-                <Button x:Name="QuickQuestionsButton"
-                         Grid.Column="1"
-                         Width="40"
-                         Height="40"
-                         Margin="0,0,10,0"
-                         Background="#3498DB"
-                         Foreground="White"
-                         BorderThickness="0"
-                         FontSize="20"
-                         Content="💡"
-                         Cursor="Hand"
-                         Click="QuickQuestionsButton_Click"
-                         ToolTip="عرض الأسئلة السريعة">
-                    <Button.Template>
-                        <ControlTemplate TargetType="Button">
-                            <Border Background="{TemplateBinding Background}"
-                                    CornerRadius="20"
-                                    Width="40"
-                                    Height="40">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                        </ControlTemplate>
-                    </Button.Template>
-                </Button>
+        <!-- Input Area -->
+        <Border Grid.Row="4" Grid.ColumnSpan="2" Background="White" Padding="20,12,20,16">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
 
-                <TextBox x:Name="QuestionTextBox"
-                         Grid.Column="2"
-                         Style="{StaticResource ChatInputStyle}"
-                         Text="اكتب سؤالك هنا..."
-                         Foreground="#BDC3C7"
-                         AcceptsReturn="False"
-                         TextWrapping="Wrap"
-                         PreviewKeyDown="QuestionTextBox_PreviewKeyDown"
-                         MinHeight="40"
-                         VerticalScrollBarVisibility="Auto"
-                         GotFocus="QuestionTextBox_GotFocus"
-                         LostFocus="QuestionTextBox_LostFocus"
-                         KeyDown="QuestionTextBox_KeyDown"
-                         TextChanged="QuestionTextBox_TextChanged">
+                <Button x:Name="UploadImageButton" Grid.Column="0" Content="📎"
+                        Width="46" Height="46" Margin="0,0,10,0" Background="#95A5A6"
+                        FontSize="20" Style="{StaticResource RoundButtonStyle}"
+                        Click="UploadImageButton_Click"
+                        ToolTip="إرفاق صورة أو مستند (PDF / Excel / Word / نص)"/>
 
-                    <TextBox.Resources>
-                        <Style TargetType="TextBox">
-                            <Style.Triggers>
-                                <Trigger Property="IsFocused" Value="True">
-                                    <Setter Property="Foreground" Value="Black"/>
-                                </Trigger>
-                            </Style.Triggers>
-                        </Style>
-                    </TextBox.Resources>
-                </TextBox>
+                <Button x:Name="QuickQuestionsButton" Grid.Column="1" Content="💡"
+                        Width="46" Height="46" Margin="0,0,10,0" Background="#F39C12"
+                        FontSize="20" Style="{StaticResource RoundButtonStyle}"
+                        Click="QuickQuestionsButton_Click"
+                        ToolTip="إظهار/إخفاء الأسئلة السريعة"/>
 
-                <Popup x:Name="SuggestionsPopup"
-                        Placement="Top"
-                        PlacementTarget="{Binding ElementName=QuestionTextBox}"
-                        StaysOpen="False"
-                        MaxWidth="400">
-                    <Border Background="White"
-                            BorderBrush="#E0E0E0"
-                            BorderThickness="1"
-                            CornerRadius="5"
-                            Padding="5">
-                        <StackPanel x:Name="SuggestionsPanel"/>
+                <Grid Grid.Column="2">
+                    <Border Background="White" BorderBrush="#E0E0E0" BorderThickness="1"
+                            CornerRadius="22" Padding="16,8">
+                        <TextBox x:Name="QuestionTextBox"
+                                 BorderThickness="0" Background="Transparent"
+                                 FontSize="14" Foreground="#2C3E50"
+                                 AcceptsReturn="True" TextWrapping="Wrap"
+                                 MinHeight="28" MaxHeight="120"
+                                 VerticalScrollBarVisibility="Auto"
+                                 PreviewKeyDown="QuestionTextBox_PreviewKeyDown"
+                                 TextChanged="QuestionTextBox_TextChanged"/>
+                    </Border>
+                    <TextBlock x:Name="QuestionPlaceholder"
+                               Text="اكتب سؤالك هنا... (Enter للإرسال، Shift+Enter لسطر جديد)"
+                               Foreground="#BDC3C7" FontSize="14" Margin="18,0,0,0"
+                               VerticalAlignment="Center" IsHitTestVisible="False"/>
+                </Grid>
+
+                <Popup x:Name="SuggestionsPopup" Placement="Top"
+                       PlacementTarget="{Binding ElementName=QuestionTextBox}"
+                       StaysOpen="False" MaxWidth="420">
+                    <Border Background="White" BorderBrush="#E0E0E0" BorderThickness="1"
+                            CornerRadius="8" Padding="5">
+                        <ScrollViewer MaxHeight="300" VerticalScrollBarVisibility="Auto">
+                            <StackPanel x:Name="SuggestionsPanel"/>
+                        </ScrollViewer>
                     </Border>
                 </Popup>
 
-                <Button x:Name="SendButton"
-                        Grid.Column="3"
-                        Content="إرسال"
-                        Width="100"
-                        Height="45"
-                        Margin="10,0,0,0"
-                        Background="#3498DB"
-                        Foreground="White"
-                        FontSize="14"
-                        FontWeight="Bold"
-                        BorderThickness="0"
-                        Cursor="Hand"
-                        Click="SendButton_Click"
-                        Visibility="Collapsed">
-                    <Button.Template>
-                        <ControlTemplate TargetType="Button">
-                            <Border Background="{TemplateBinding Background}"
-                                    CornerRadius="25"
-                                    Padding="20,0">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                        </ControlTemplate>
-                    </Button.Template>
-                    <Button.Style>
-                        <Style TargetType="Button">
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="Button">
-                                        <Border Background="{TemplateBinding Background}"
-                                                CornerRadius="25"
-                                                Padding="20,0">
-                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        </Border>
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
-                            <Style.Triggers>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter Property="Background" Value="#2980B9"/>
-                                </Trigger>
-                                <Trigger Property="IsEnabled" Value="False">
-                                    <Setter Property="Background" Value="#BDC3C7"/>
-                                </Trigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Button.Style>
-                </Button>
-                <Button x:Name="CancelButton"
-                        Grid.Column="2"
-                        Content="إلغاء"
-                        Width="80"
-                        Height="45"
-                        Margin="5,0,0,0"
-                        Background="#E74C3C"
-                        Foreground="White"
-                        FontSize="14"
-                        FontWeight="Bold"
-                        BorderThickness="0"
-                        Cursor="Hand"
-                        Click="CancelButton_Click"
-                        Visibility="Collapsed">
-                    <Button.Template>
-                        <ControlTemplate TargetType="Button">
-                            <Border Background="{TemplateBinding Background}"
-                                    CornerRadius="25"
-                                    Padding="20,0">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                        </ControlTemplate>
-                    </Button.Template>
-                </Button>
+                <Button x:Name="CancelButton" Grid.Column="3" Content="إيقاف ⏹"
+                        Width="96" Height="46" Margin="10,0,0,0" Background="#E74C3C"
+                        Foreground="White" FontSize="14" FontWeight="Bold"
+                        BorderThickness="0" Cursor="Hand"
+                        Click="CancelButton_Click" Visibility="Collapsed"/>
+
+                <Button x:Name="SendButton" Grid.Column="4" Content="إرسال ➤"
+                        Width="110" Height="46" Margin="10,0,0,0" Background="#3498DB"
+                        Foreground="White" FontSize="15" FontWeight="Bold"
+                        BorderThickness="0" Cursor="Hand"
+                        Click="SendButton_Click"/>
             </Grid>
         </Border>
     </Grid>

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
@@ -61,7 +61,7 @@ namespace SimpleAccountingAppNew
             }
             else if (MediumPriorityRadio?.IsChecked == true)
             {
-                filtered = filtered.Where(n => n.Priority == NotificationPriority.Medium);
+                filtered = filtered.Where(n => n.Priority == NotificationPriority.Medium || n.Priority == NotificationPriority.Low);
             }
 
             // Apply search
@@ -106,7 +106,7 @@ namespace SimpleAccountingAppNew
             if (UnreadCountText != null)
                 UnreadCountText.Text = _allNotifications.Count(n => !n.IsRead).ToString();
             if (HighPriorityCountText != null)
-                HighPriorityCountText.Text = _allNotifications.Count(n => n.Priority == NotificationPriority.High).ToString();
+                HighPriorityCountText.Text = _allNotifications.Count(n => n.Priority == NotificationPriority.High || n.Priority == NotificationPriority.Critical).ToString();
         }
 
         private void FilterChanged(object sender, RoutedEventArgs e)
@@ -140,7 +140,7 @@ namespace SimpleAccountingAppNew
 
         private void DeleteAll_Click(object sender, RoutedEventArgs e)
         {
-            var result = MessageBox.Show("هل أنت متأكد من حذف جميع الإشعارات؟", "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            var result = MessageBox.Show($"هل أنت متأكد من حذف جميع الإشعارات ({_allNotifications.Count} إشعار)؟ لا يمكن التراجع.", "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Warning);
             if (result == MessageBoxResult.Yes)
             {
                 try
@@ -324,7 +324,8 @@ namespace SimpleAccountingAppNew
                                 n.CreatedAt.ToString("dd/MM/yyyy HH:mm:ss")));
                         }
 
-                        System.IO.File.WriteAllText(saveFileDialog.FileName, csv.ToString(), System.Text.Encoding.UTF8);
+                        // UTF8 مع BOM حتى يعرض Excel العربية صحيحة
+                        System.IO.File.WriteAllText(saveFileDialog.FileName, csv.ToString(), new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
                     }
 
                     MessageBox.Show("تم تصدير الإشعارات بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -406,7 +407,8 @@ namespace SimpleAccountingAppNew
                         currentComment
                     );
 
-                    if (comment != null)
+                    // إلغاء InputBox يعيد نصاً فارغاً — لا نمسح التعليق الحالي عند الإلغاء
+                    if (!string.IsNullOrWhiteSpace(comment))
                     {
                         using (var context = new AppDbContext())
                         {

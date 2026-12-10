@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using SimpleAccountingAppNew.Models.Workflow;
 
 namespace SimpleAccountingAppNew.Views.Workflow
@@ -21,6 +21,8 @@ namespace SimpleAccountingAppNew.Views.Workflow
             {
                 Title = "إضافة مرحلة جديدة";
             }
+
+            Loaded += (_, _) => { StageNameTextBox.Focus(); StageNameTextBox.SelectAll(); };
         }
 
         private void SaveButton_Click(object sender, RoutedEventArgs e)

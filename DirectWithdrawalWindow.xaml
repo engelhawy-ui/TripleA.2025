@@ -105,8 +105,6 @@
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
             <Button x:Name="SaveWithdrawalButton" Content="حفظ السحب" Click="SaveWithdrawalButton_Click" Background="#27AE60" BorderBrush="#229954"/>
             <Button x:Name="CancelButton" Content="إلغاء" Click="CancelButton_Click" Background="#E67E22" BorderBrush="#D35400"/>
-            <Button x:Name="BackToTreasuryButton" Content="الرجوع لصفحة الخزينة" Click="BackToTreasuryButton_Click"/>
-            <Button x:Name="ExitButton" Content="خروج" Click="ExitButton_Click" Background="#E74C3C" BorderBrush="#C0392B"/>
         </StackPanel>
     </Grid>
 </Window>

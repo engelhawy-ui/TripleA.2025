@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
@@ -34,7 +34,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
             try
             {
                 // تحميل العملاء
-                var clients = await _context.Clients.ToListAsync();
+                var clients = await _context.Clients.OrderBy(c => c.OwnerName).ToListAsync();
                 ClientComboBox.ItemsSource = clients;
 
                 // تحميل أنواع المعاملات
@@ -42,7 +42,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
                 WorkflowTypeComboBox.ItemsSource = workflowTypes;
 
                 // تحميل المهندسين
-                var engineers = await _context.Engineers.ToListAsync();
+                var engineers = await _context.Engineers.OrderBy(en => en.Name).ToListAsync();
                 EngineerComboBox.ItemsSource = engineers;
             }
             catch (Exception ex)
@@ -61,11 +61,14 @@ namespace SimpleAccountingAppNew.Views.Workflow
                     .ToListAsync();
 
                 TemplateComboBox.ItemsSource = templates;
+                // أحدث إصدار أولًا — اختياره تلقائيًا يوفر خطوة
+                TemplateComboBox.SelectedIndex = templates.Any() ? 0 : -1;
             }
         }
 
         private async void SaveButton_Click(object sender, RoutedEventArgs e)
         {
+            SaveButton.IsEnabled = false;
             try
             {
                 if (ClientComboBox.SelectedItem == null)
@@ -91,7 +94,18 @@ namespace SimpleAccountingAppNew.Views.Workflow
                 var workflowType = WorkflowTypeComboBox.SelectedItem as WorkflowType;
                 var title = string.IsNullOrWhiteSpace(TitleTextBox.Text)
                     ? $"{workflowType.Name} - {client.OwnerName} - {client.PieceNumber}"
-                    : TitleTextBox.Text;
+                    : TitleTextBox.Text.Trim();
+
+                // تحذير من تكرار معاملة نشطة لنفس العميل والنوع
+                bool duplicateActive = await _context.Workflows.AnyAsync(w =>
+                    w.ClientId == client.ID && w.WorkflowTypeId == workflowType.Id &&
+                    w.Status == "نشطة" && !w.IsArchived);
+                if (duplicateActive &&
+                    MessageBox.Show("يوجد بالفعل معاملة نشطة من نفس النوع لهذا العميل. هل تريد إنشاء معاملة أخرى؟",
+                        "معاملة مكررة؟", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                {
+                    return;
+                }
 
                 var workflow = new WorkflowEntity
                 {
@@ -112,6 +126,10 @@ namespace SimpleAccountingAppNew.Views.Workflow
             catch (Exception ex)
             {
                 MessageBox.Show($"خطأ في حفظ المعاملة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                SaveButton.IsEnabled = true;
             }
         }
 

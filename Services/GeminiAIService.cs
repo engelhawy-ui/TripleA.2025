@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Globalization;
@@ -18,6 +18,16 @@ using SimpleAccountingAppNew.Models;
 
 namespace SimpleAccountingAppNew.Services
 {
+    /// <summary>مرفق يُرسل مع رسالة المستخدم: صورة أو PDF (inline_data) أو مستند نصي مستخرج.</summary>
+    public class AiAttachment
+    {
+        public string FilePath { get; set; } = string.Empty;
+        public string FileName { get; set; } = string.Empty;
+        public string MimeType { get; set; } = string.Empty;
+        public bool IsImage { get; set; }
+        public bool IsPdf { get; set; }
+    }
+
     public class GeminiAIService
     {
         private const string BaseUrl = "https://generativelanguage.googleapis.com/v1beta/";
@@ -41,7 +51,9 @@ namespace SimpleAccountingAppNew.Services
             "\n\nقواعد حسابات الخزينة: " +
             "- أرصدة الحسابات في جدول TreasuryAccounts (الاسم الحساب، الرصيد المتتبع يدوياً للإشارة فقط). " +
             "- حركات الخزينة الفعلية في TreasuryTransactions. " +
-            "- قيم Type: 0=وارد، 1=مصروف، 2=تكلفة مشتريات، 3=سحب، 4=تحويل بين حسابين، 5=إصدار التزام، 6=دفع مورد، 7=دفع عميل، 8=أخرى، 9=مصروف مكتب. " +
+            "- قيم Type (نفس التعداد في Transactions وTreasuryTransactions): 0=وارد، 1=مصروف، 2=تكلفة مشتريات، 3=تحويل خزينة، 4=صندوق عهدة، 5=إيداع، 6=سحب، 7=تحويل، 8=إصدار التزام، 9=دفع مورد، 10=دفع عميل، 11=أخرى، 12=مصروف مكتب. " +
+            "- رصيد العميل = مجموع معاملاته Type=0 ناقص مجموع Type=1 وType=2 في جدول Transactions (لا يوجد عمود رصيد جاهز). " +
+            "- رصيد المورد المستحق = مجموع فواتيره في PurchaseInvoices ناقص مجموع دفعاته في SupplierPayments. " +
             "- رصيد كل حساب الحقيقي = مجموع(Amount حيث ToAccount = اسم الحساب) - مجموع(Amount حيث FromAccount = اسم الحساب). " +
             "- لا تستخدم عمود Balance في أي جدول لحساب الرصيد، فقط للعرض. " +
             "\n\nجداول المصدر: " +
@@ -53,16 +65,42 @@ namespace SimpleAccountingAppNew.Services
             "- Clients.Id ← Transactions.ClientId (معاملات العملاء). " +
             "- Suppliers.Id ← Transactions.SupplierId (معاملات الموردين). " +
             "- Projects.Id ← Transactions.ProjectId (معاملات المشاريع). " +
-            "- Employees.Id ← TreasuryTransactions.EmployeeId (حركات الخزينة بالموظفين). " +
+            "- Employees.Id ← TreasuryTransactions.EmployeeId (حركات الخزينة بالموظفين). Employees.Status: 0=نشط، 1=إجازة، 2=مستقيل، 3=منتهي خدمته، 4=متقاعد — النشطون Status IN (0,1). " +
             "- Contracts قد تربط بالعملاء والمشاريع والمراحل التنفيذية.";
 
+        // بيانات المساعد بجانب قاعدة البيانات (LocalAppData) حتى تدخل في النسخ الاحتياطي،
+        // مع ترحيل لمرة واحدة من مجلد Roaming القديم.
         private static readonly string AppFolder = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "TripleA_UserData", "AI");
+        private static readonly string LegacyAppFolder = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TripleA");
-        private static readonly string ModelsCacheFile = Path.Combine(AppFolder, "models_cache.json");
-        private static readonly string ExamplesFile = Path.Combine(AppFolder, "examples.json");
+
+        private static string MigrateLegacyFile(string fileName)
+        {
+            var target = Path.Combine(AppFolder, fileName);
+            try
+            {
+                var legacy = Path.Combine(LegacyAppFolder, fileName);
+                if (!File.Exists(target) && File.Exists(legacy))
+                {
+                    Directory.CreateDirectory(AppFolder);
+                    File.Copy(legacy, target);
+                }
+            }
+            catch { /* الترحيل تحسيني — الفشل لا يوقف الخدمة */ }
+            return target;
+        }
+        private static readonly string ModelsCacheFile = MigrateLegacyFile("models_cache.json");
+        private static readonly string ExamplesFile = MigrateLegacyFile("examples.json");
         private static DateTime _modelsCacheTime = DateTime.MinValue;
 
-        private static readonly HttpClient _httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+        private static readonly HttpClient _httpClient = new HttpClient(new SocketsHttpHandler
+        {
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            MaxConnectionsPerServer = 4
+        })
+        { Timeout = Timeout.InfiniteTimeSpan }; // المهلة تُدار لكل طلب عبر CancellationToken
         private readonly string _apiKey;
         private readonly bool _hasKey;
         private string? _workingModel = null;
@@ -100,7 +138,6 @@ namespace SimpleAccountingAppNew.Services
                     {
                         var decrypted = ProtectedData.Unprotect(encrypted, null, DataProtectionScope.CurrentUser);
                         var apiKey = Encoding.UTF8.GetString(decrypted);
-                        LogError($"API Key loaded from registry successfully");
                         return apiKey;
                     }
                 }
@@ -312,7 +349,7 @@ namespace SimpleAccountingAppNew.Services
 
             // أسئلة العدّ الموجودة عندك: انقلها هنا بنفس الأسلوب
             Add("SELECT COUNT(*) AS \"عدد العملاء\" FROM Clients", "كم عدد العملاء", "عدد العملاء");
-            Add("SELECT COUNT(*) AS \"عدد الموظفين\" FROM Employees", "كم عدد الموظفين", "عدد الموظفين");
+            Add("SELECT COUNT(*) AS \"عدد الموظفين النشطين\" FROM Employees WHERE Status IN (0, 1)", "كم عدد الموظفين", "عدد الموظفين النشطين");
             Add("SELECT COUNT(*) AS \"عدد الموردين\" FROM Suppliers", "كم عدد الموردين", "عدد الموردين");
             Add("SELECT COUNT(*) AS \"عدد العقود\" FROM Contracts", "كم عدد العقود", "عدد العقود");
             Add("SELECT COUNT(*) AS \"المشاريع النشطة\" FROM Projects WHERE Status = 'نشط'",
@@ -320,28 +357,41 @@ namespace SimpleAccountingAppNew.Services
             return d;
         }
 
-        public async Task<(string answer, DataTable? table, string? sql, string? extractedJson)> AskAsync(string question, List<string>? imagePaths = null)
+        public Task<(string answer, DataTable? table, string? sql, string? extractedJson)> AskAsync(string question, List<string>? imagePaths = null)
         {
+            var attachments = imagePaths?
+                .Where(p => !string.IsNullOrEmpty(p))
+                .Select(p => new AiAttachment
+                {
+                    FilePath = p,
+                    FileName = Path.GetFileName(p),
+                    MimeType = GetMimeType(p),
+                    IsImage = true
+                }).ToList();
+            return AskAsync(question, attachments, null, null);
+        }
+
+        /// <summary>
+        /// السؤال مع مرفقات: الصور وPDF تُرسل inline_data لرؤية Gemini،
+        /// وattachmentTextContext نص مستخرج محليًا من Excel/Word/نص.
+        /// onPartialAnswer يستقبل الإجابة تدريجيًا (streaming) في مسارات المحادثة.
+        /// </summary>
+        public async Task<(string answer, DataTable? table, string? sql, string? extractedJson)> AskAsync(
+            string question,
+            List<AiAttachment>? attachments,
+            string? attachmentTextContext,
+            Action<string>? onPartialAnswer)
+        {
+            bool hasAttachments = (attachments?.Count > 0) || !string.IsNullOrWhiteSpace(attachmentTextContext);
             if (!_hasKey)
                 return ("لم يتم العثور على مفتاح Gemini. أضف المفتاح من نافذة إعدادات الذكاء الاصطناعي (AI) داخل البرنامج.", null, null, null);
-
-            // التحقق من الـ Cache المحلي المحسن
-            if (imagePaths == null || imagePaths.Count == 0)
-            {
-                if (_optimizationService.TryGetFromCache(question, out var cacheEntry))
-                {
-                    var table = cacheEntry.TableData != null ? _optimizationService.DeserializeTable(cacheEntry.TableData) : null;
-                    _history.Add((question, cacheEntry.Answer));
-                    return (cacheEntry.Answer, table, cacheEntry.Sql, null);
-                }
-            }
 
             _cancellationTokenSource = new CancellationTokenSource();
 
             try
             {
                 // فحص الأسئلة الجاهزة (أسرع وأكثر دقة)
-                if (!(imagePaths?.Count > 0) && ReadyQuestions.TryGetValue(NormalizeQ(question), out var readySql))
+                if (!hasAttachments && ReadyQuestions.TryGetValue(NormalizeQ(question), out var readySql))
                 {
                     string? readyData = null, readyDbError = null;
                     DataTable? readyTable = null;
@@ -367,7 +417,7 @@ namespace SimpleAccountingAppNew.Services
                 }
 
                 // فحص الـ Cache المحلي مع صلاحية قصيرة للأسئلة المالية
-                if (imagePaths == null || imagePaths.Count == 0)
+                if (!hasAttachments)
                 {
                     var isFinancialQuestion = ContainsFinancialKeywords(question);
                     if (_optimizationService.TryGetFromCache(question, out var cacheEntry))
@@ -386,10 +436,10 @@ namespace SimpleAccountingAppNew.Services
                 }
 
                 // فحص المحادثات الصغيرة لتجنب طلب SQL غير ضروري
-                if (!(imagePaths?.Count > 0) && IsSmallTalk(question))
+                if (!hasAttachments && IsSmallTalk(question))
                 {
                     var chatPrompt = BuildChatPrompt(question);
-                    var response = await CallGeminiAsync(chatPrompt, 0.5, _cancellationTokenSource.Token, null, 3, null, false);
+                    var response = await CallGeminiAsync(chatPrompt, 0.5, _cancellationTokenSource.Token, null, 3, null, false, onPartialAnswer);
                     if (response.error != null) return (response.error, null, null, null);
                     
                     // إضافة إلى الـ Cache المحسن
@@ -399,59 +449,22 @@ namespace SimpleAccountingAppNew.Services
                     return (response.text ?? "", null, null, null);
                 }
 
-                // استخراج النص من الصور باستخدام PaddleOCR أولاً
-                string extractedText = "";
-                if (imagePaths != null && imagePaths.Count > 0)
-                {
-                    try
-                    {
-                        using var httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
-                        foreach (var imagePath in imagePaths)
-                        {
-                            var imageBytes = File.ReadAllBytes(imagePath);
-                            
-                            // ضغط الصورة قبل الإرسال
-                            imageBytes = await _optimizationService.CompressImageAsync(imageBytes);
-                            
-                            // تحويل للرمادي لـ OCR
-                            imageBytes = _optimizationService.ConvertToGrayscale(imageBytes);
-                            
-                            var base64Image = Convert.ToBase64String(imageBytes);
-
-                            var requestBody = new
-                            {
-                                image = $"data:image/jpeg;base64,{base64Image}"
-                            };
-
-                            var jsonContent = System.Text.Json.JsonSerializer.Serialize(requestBody);
-                            var content = new StringContent(jsonContent, System.Text.Encoding.UTF8, "application/json");
-
-                            var response = await httpClient.PostAsync("http://localhost:5000/ocr", content);
-                            var responseContent = await response.Content.ReadAsStringAsync();
-                            var jsonDoc = System.Text.Json.JsonDocument.Parse(responseContent);
-
-                            if (jsonDoc.RootElement.TryGetProperty("text", out var textProp))
-                            {
-                                extractedText += (textProp.GetString() ?? "") + "\n";
-                            }
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        LogError($"PaddleOCR error: {ex.Message}");
-                    }
-                }
+                // نص المرفقات المستخرج محليًا (Excel/Word/نص) — الصور وPDF تذهب لرؤية Gemini مباشرة
+                string extractedText = attachmentTextContext ?? string.Empty;
 
                 var schema = await GetSchemaAsync();
                 var sqlPrompt = BuildSqlPrompt(schema, question);
 
-                // إضافة النص المستخرج من PaddleOCR للسؤال
                 if (!string.IsNullOrEmpty(extractedText))
                 {
-                    sqlPrompt += $"\n\nالنص المستخرج من الصور:\n{extractedText}";
+                    sqlPrompt += $"\n\nمحتوى المرفقات المستخرج:\n{extractedText}";
+                }
+                if (hasAttachments)
+                {
+                    sqlPrompt += "\n\nملحوظة: توجد مرفقات (صور/مستندات) مع الرسالة. إن كان السؤال عن محتوى المرفقات نفسه وليس عن قاعدة البيانات، أجب بـ NO_SQL فقط.";
                 }
 
-                var first = await CallGeminiAsync(sqlPrompt, 0.0, _cancellationTokenSource.Token, imagePaths, 3, null, true);
+                var first = await CallGeminiAsync(sqlPrompt, 0.0, _cancellationTokenSource.Token, attachments, 3, null, true);
                 if (first.error != null) return (first.error, null, null, null);
 
                 var sql = CleanSql(first.text ?? string.Empty);
@@ -464,9 +477,9 @@ namespace SimpleAccountingAppNew.Services
                     var chatPrompt = BuildChatPrompt(question);
                     if (!string.IsNullOrEmpty(extractedText))
                     {
-                        chatPrompt += $"\n\nالنص المستخرج من الصور:\n{extractedText}";
+                        chatPrompt += $"\n\nمحتوى المرفقات المستخرج:\n{extractedText}";
                     }
-                    var chat = await CallGeminiAsync(chatPrompt, 0.5, _cancellationTokenSource.Token, imagePaths);
+                    var chat = await CallGeminiAsync(chatPrompt, 0.5, _cancellationTokenSource.Token, attachments, 3, null, false, onPartialAnswer);
                     if (chat.error != null) return (chat.error, null, null, null);
                     answer = chat.text ?? string.Empty;
 
@@ -494,7 +507,7 @@ namespace SimpleAccountingAppNew.Services
                         {
                             var fix = await CallGeminiAsync(
                                 sqlPrompt + $"\n\nYour previous query failed.\nQuery: {sql}\nError: {dbError}\n" +
-                                "Return a corrected single read-only SELECT query only, or NO_SQL.", 0.0, _cancellationTokenSource.Token, imagePaths, 3, null, true);
+                                "Return a corrected single read-only SELECT query only, or NO_SQL.", 0.0, _cancellationTokenSource.Token, attachments, 3, null, true);
                             if (fix.error != null) return (fix.error, null, null, null);
                             sql = CleanSql(fix.text ?? string.Empty);
                             if (sql.Equals("NO_SQL", StringComparison.OrdinalIgnoreCase))
@@ -543,7 +556,7 @@ namespace SimpleAccountingAppNew.Services
                         else
                         {
                             // نتائج متعددة - استدعاء AI لصياغة الإجابة
-                            var final = await CallGeminiAsync(BuildAnswerPrompt(question, sql, data ?? string.Empty), 0.2, _cancellationTokenSource.Token, imagePaths);
+                            var final = await CallGeminiAsync(BuildAnswerPrompt(question, sql, data ?? string.Empty), 0.2, _cancellationTokenSource.Token, null, 3, null, false, onPartialAnswer);
                             if (final.error != null) return (final.error, null, null, null);
                             answer = final.text ?? string.Empty;
                         }
@@ -556,7 +569,7 @@ namespace SimpleAccountingAppNew.Services
                 _history.AddRange(smartContext);
 
                 // إضافة إلى الـ Cache المحسن (فقط إذا لم تكن هناك صور)
-                if (imagePaths == null || imagePaths.Count == 0)
+                if (!hasAttachments)
                 {
                     _optimizationService.AddToCache(question, answer, table, sql);
                 }
@@ -579,14 +592,15 @@ namespace SimpleAccountingAppNew.Services
             }
             finally
             {
-                _cancellationTokenSource?.Dispose();
-                _cancellationTokenSource = null;
+                // لا نتخلص من المصدر هنا حتى لا ينفجر CancelRequest المتأخر؛
+                // يُستبدل عند السؤال التالي ويُجمع مع الخدمة.
             }
         }
 
         public void CancelRequest()
         {
-            _cancellationTokenSource?.Cancel();
+            try { _cancellationTokenSource?.Cancel(); }
+            catch (ObjectDisposedException) { /* انتهى الطلب بالفعل */ }
         }
 
         public bool IsConnected => _hasKey;
@@ -618,20 +632,17 @@ IMPORTANT RULES:
             var relevantExamples = GetRelevantExamples(question);
             var fewShotExamples = string.IsNullOrWhiteSpace(relevantExamples) ? @"
 Examples:
-Question: كم رصيد الخزينة؟
-Answer: SELECT SUM(Balance) FROM Treasury WHERE Id = 1
-
 Question: كم عدد العملاء؟
-Answer: SELECT COUNT(*) FROM Clients
+Answer: SELECT COUNT(*) AS ""عدد العملاء"" FROM Clients
 
 Question: من أكبر العملاء رصيداً؟
-Answer: SELECT c.Name, c.Balance FROM Clients c ORDER BY CAST(c.Balance AS REAL) DESC LIMIT 5
+Answer: SELECT c.OwnerName AS ""العميل"", ROUND(SUM(CASE WHEN t.Type = 0 THEN CAST(t.Amount AS REAL) ELSE -CAST(t.Amount AS REAL) END),2) AS ""الرصيد"" FROM Clients c JOIN Transactions t ON t.ClientId = c.ID WHERE t.Type IN (0,1,2) GROUP BY c.ID, c.OwnerName ORDER BY 2 DESC LIMIT 5
 
 Question: كم المشاريع النشطة؟
-Answer: SELECT COUNT(*) FROM Projects WHERE Status = 'نشط'
+Answer: SELECT COUNT(*) AS ""المشاريع قيد التنفيذ"" FROM SiteProjects WHERE Status = 'قيد التنفيذ'
 
-Question: ما المشاريع التي تنتهي قريباً؟
-Answer: SELECT Name, EndDate FROM Projects WHERE EndDate > DATE('now') AND EndDate < DATE('now', '+30 days') ORDER BY EndDate" : $@"
+Question: ما إجمالي الإيرادات هذا الشهر؟
+Answer: SELECT ROUND(COALESCE(SUM(CAST(Amount AS REAL)),0),2) AS ""إيرادات الشهر"" FROM Transactions WHERE Type = 0 AND strftime('%Y-%m', Date) = strftime('%Y-%m','now','localtime')" : $@"
 Examples:
 {relevantExamples}";
 
@@ -666,19 +677,21 @@ IMPORTANT RULES:
             // قاموس الكلمات المفتاحية للجداول
             var tableKeywords = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
             {
-                ["Clients"] = new[] { "عميل", "العملاء", "عميل", "زبون", "الزبائن" },
-                ["Suppliers"] = new[] { "مورد", "الموردين", "مورد", "تاجر", "التجار" },
-                ["Projects"] = new[] { "مشروع", "المشاريع", "مشروع" },
-                ["Treasury"] = new[] { "خزينة", "خزينة", "كاش", "كاش", "صندوق", "الصندوق" },
-                ["OfficeAccounts"] = new[] { "حساب", "حسابات", "بنك", "بنك", "كاش", "كاش" },
-                ["Contracts"] = new[] { "عقد", "العقود", "عقد", "اتفاق", "الاتفاقيات" },
-                ["Employees"] = new[] { "موظف", "الموظفين", "موظف", "عامل", "العمال" },
-                ["Transactions"] = new[] { "معاملة", "المعاملات", "معاملة", "حركة", "الحركات", "مصروف", "إيراد" },
-                ["PurchaseInvoices"] = new[] { "فاتورة", "الفواتير", "فاتورة", "شراء", "مشتريات" },
-                ["SalesInvoices"] = new[] { "فاتورة", "الفواتير", "فاتورة", "بيع", "مبيعات" },
-                ["Tasks"] = new[] { "مهمة", "المهام", "مهمة", "وظيفة", "الوظائف" },
-                ["SiteProjects"] = new[] { "موقع", "المواقع", "موقع", "مبنى", "المباني" },
-                ["WorkflowSteps"] = new[] { "خطوة", "الخطوات", "خطوة", "مرحلة", "المراحل" }
+                ["Clients"] = new[] { "عميل", "العملاء", "زبون" },
+                ["Suppliers"] = new[] { "مورد", "الموردين", "تاجر" },
+                ["SupplierPayments"] = new[] { "مورد", "الموردين", "دفعة مورد", "مدفوعات الموردين" },
+                ["SiteProjects"] = new[] { "مشروع", "المشاريع", "موقع", "المواقع" },
+                ["SiteProjectStages"] = new[] { "مرحلة", "المراحل", "مشروع" },
+                ["TreasuryTransactions"] = new[] { "خزينة", "كاش", "بنك", "محفظة", "عهدة", "العهد", "وارد", "منصرف" },
+                ["TreasuryAccounts"] = new[] { "خزينة", "حساب", "الحسابات", "كاش", "بنك", "محفظة" },
+                ["LicenseContracts"] = new[] { "عقد", "العقود", "ترخيص", "التراخيص" },
+                ["SupervisionContracts"] = new[] { "عقد", "العقود", "إشراف", "الاشراف" },
+                ["Employees"] = new[] { "موظف", "الموظفين", "عامل" },
+                ["Transactions"] = new[] { "عميل", "العملاء", "معاملة", "المعاملات", "مصروف", "إيراد", "رصيد", "دفعة", "مدفوعات" },
+                ["PurchaseInvoices"] = new[] { "فاتورة", "الفواتير", "مشتريات", "مورد", "الموردين" },
+                ["OfficeExpenses"] = new[] { "مصروف", "المصاريف", "مصروفات المكتب", "مكتب" },
+                ["Workflows"] = new[] { "معاملة ترخيص", "تصالح", "تصريح", "جواب", "كهرباء", "مياه" },
+                ["WorkflowStages"] = new[] { "خطوة", "الخطوات" }
             };
 
             // البحث عن الجداول ذات الصلة
@@ -752,13 +765,13 @@ IMPORTANT RULES:
 - إذا كان السؤال يحتاج بيانات من قاعدة البيانات ولا تعرفها، اطلب منه صياغة سؤاله بشكل أدق.
 - كن دقيقاً ومحترفاً في إجاباتك.
 
-إذا كانت الصور تحتوي على مستندات مثل محضر استلام أو كارت وصف، استخرج البيانات التالية بصيغة JSON فقط:
+إذا كانت المرفقات تحتوي على مستندات مثل محضر استلام أو كارت وصف أو بطاقة، استخرج البيانات التالية بصيغة JSON فقط بعد إجابتك:
 {{
   ""اسم_العميل"": "",
   ""رقم_العميل"": "",
   ""العنوان"": "",
   ""رقم_الهاتف"": "",
-  ""رقم_الباقة"": ""
+  ""رقم_البطاقة"": ""
 }}
 
 لا تكتب استعلامات SQL. فقط استخرج البيانات بصيغة JSON إن أمكن.";
@@ -768,10 +781,10 @@ IMPORTANT RULES:
         {
             if (_history.Count == 0) return "(لا يوجد)";
             var sb = new StringBuilder();
-            foreach (var h in _history)
+            foreach (var h in _history.Skip(Math.Max(0, _history.Count - 6)))
             {
-                sb.AppendLine("User: " + h.question);
-                sb.AppendLine("Assistant: " + h.answer);
+                sb.AppendLine("User: " + Truncate(h.question, 500));
+                sb.AppendLine("Assistant: " + Truncate(h.answer, 800));
             }
             return sb.ToString();
         }
@@ -912,13 +925,13 @@ IMPORTANT RULES:
             return true;
         }
 
-        private async Task<(string? text, string? error)> CallGeminiAsync(string prompt, double temperature, CancellationToken cancellationToken, List<string>? imagePaths = null, int maxRetries = 3, string? model = null, bool sqlMode = false)
+        private async Task<(string? text, string? error)> CallGeminiAsync(string prompt, double temperature, CancellationToken cancellationToken, List<AiAttachment>? attachments = null, int maxRetries = 3, string? model = null, bool sqlMode = false, Action<string>? onPartialAnswer = null)
         {
             for (int attempt = 0; attempt < maxRetries; attempt++)
             {
                 try
                 {
-                    var result = await CallGeminiInternalAsync(prompt, temperature, cancellationToken, imagePaths, model);
+                    var result = await CallGeminiInternalAsync(prompt, temperature, cancellationToken, attachments, model, sqlMode, onPartialAnswer);
                     if (result.error == null)
                         return result;
 
@@ -952,36 +965,43 @@ IMPORTANT RULES:
             return (null, "فشلت جميع محاولات الاتصال.");
         }
 
-        private async Task<(string? text, string? error)> CallGeminiInternalAsync(string prompt, double temperature, CancellationToken cancellationToken, List<string>? imagePaths = null, string? model = null, bool sqlMode = false)
+        private async Task<(string? text, string? error)> CallGeminiInternalAsync(string prompt, double temperature, CancellationToken cancellationToken, List<AiAttachment>? attachments = null, string? model = null, bool sqlMode = false, Action<string>? onPartialAnswer = null)
         {
             var messageParts = new List<object> { new { text = prompt } };
 
-            // إضافة الصور المتعددة إذا وجدت
-            if (imagePaths != null && imagePaths.Count > 0)
+            // المرفقات البصرية: صور وPDF تذهب inline_data لرؤية Gemini.
+            // الصور الكبيرة تُصغَّر قبل الإرسال (سرعة + تكلفة) مع بقاء النص مقروءًا.
+            if (attachments != null)
             {
-                foreach (var imagePath in imagePaths)
+                foreach (var att in attachments.Where(a => a.IsImage || a.IsPdf))
                 {
-                    if (!string.IsNullOrEmpty(imagePath) && File.Exists(imagePath))
+                    if (string.IsNullOrEmpty(att.FilePath) || !File.Exists(att.FilePath)) continue;
+                    try
                     {
-                        try
+                        var bytes = await File.ReadAllBytesAsync(att.FilePath, cancellationToken);
+                        var mime = att.IsPdf ? "application/pdf" : att.MimeType;
+                        if (att.IsImage && bytes.Length > 400_000)
                         {
-                            var imageBytes = File.ReadAllBytes(imagePath);
-                            var base64Image = Convert.ToBase64String(imageBytes);
-                            var mimeType = GetMimeType(imagePath);
-
-                            messageParts.Add(new
+                            var compressed = await _optimizationService.CompressImageAsync(bytes, 1600, 82);
+                            if (compressed.Length < bytes.Length)
                             {
-                                inline_data = new
-                                {
-                                    mime_type = mimeType,
-                                    data = base64Image
-                                }
-                            });
+                                bytes = compressed;
+                                mime = "image/jpeg";
+                            }
                         }
-                        catch (Exception ex)
+                        messageParts.Add(new
                         {
-                            LogError($"Error loading image {imagePath}: {ex.Message}");
-                        }
+                            inline_data = new
+                            {
+                                mime_type = mime,
+                                data = Convert.ToBase64String(bytes)
+                            }
+                        });
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch (Exception ex)
+                    {
+                        LogError($"Error loading attachment {att.FileName}: {ex.Message}");
                     }
                 }
             }
@@ -1018,10 +1038,26 @@ IMPORTANT RULES:
             {
                 for (int attempt = 0; attempt < maxRetries; attempt++)
                 {
+                    // بثّ تدريجي للإجابة في مسارات المحادثة (أول كلمات تظهر فورًا)
+                    if (onPartialAnswer != null)
+                    {
+                        var streamed = await TryStreamAsync(modelName, json, cancellationToken, onPartialAnswer);
+                        if (streamed.text != null)
+                        {
+                            _workingModel = modelName;
+                            return streamed;
+                        }
+                        if (streamed.error != null && attempt == maxRetries - 1 && modelName == models[^1])
+                            return streamed;
+                        // فشل البث قبل أي نص: نكمل بالطلب العادي أدناه
+                    }
+
+                    using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    timeoutCts.CancelAfter(TimeSpan.FromSeconds(120));
                     using var content = new StringContent(json, Encoding.UTF8, "application/json");
                     using var request = NewRequest(HttpMethod.Post, $"{BaseUrl}{modelName}:generateContent", content);
-                    using var response = await _httpClient.SendAsync(request, cancellationToken);
-                    var body = await response.Content.ReadAsStringAsync();
+                    using var response = await _httpClient.SendAsync(request, timeoutCts.Token);
+                    var body = await response.Content.ReadAsStringAsync(timeoutCts.Token);
 
                     if (response.IsSuccessStatusCode)
                     {
@@ -1053,6 +1089,108 @@ IMPORTANT RULES:
             }
 
             return (null!, lastError ?? "حدث خطأ غير معروف.");
+        }
+
+        /// <summary>
+        /// بثّ الإجابة عبر streamGenerateContent (SSE): كل جزء يصل يُمرَّر فورًا
+        /// إلى onPartialAnswer بالنص المتراكم. يرجع (null,null) لو فشل قبل أي نص
+        /// حتى يكمل المستدعي بالطلب العادي.
+        /// </summary>
+        private async Task<(string? text, string? error)> TryStreamAsync(
+            string modelName, string json, CancellationToken cancellationToken, Action<string> onPartialAnswer)
+        {
+            var accumulated = new StringBuilder();
+            try
+            {
+                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeoutCts.CancelAfter(TimeSpan.FromSeconds(120));
+                using var content = new StringContent(json, Encoding.UTF8, "application/json");
+                using var request = NewRequest(HttpMethod.Post,
+                    $"{BaseUrl}{modelName}:streamGenerateContent?alt=sse", content);
+                using var response = await _httpClient.SendAsync(request,
+                    HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token);
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    var errBody = await response.Content.ReadAsStringAsync(timeoutCts.Token);
+                    LogError($"Stream Model={modelName} Status={(int)response.StatusCode} Body={Truncate(errBody, 500)}");
+                    return (null, null); // جرّب الطلب العادي / نموذج آخر
+                }
+
+                using var stream = await response.Content.ReadAsStreamAsync(timeoutCts.Token);
+                using var reader = new StreamReader(stream, Encoding.UTF8);
+                string? line;
+                while ((line = await reader.ReadLineAsync(timeoutCts.Token)) != null)
+                {
+                    if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
+                    var payload = line.Substring(5).Trim();
+                    if (payload.Length == 0 || payload == "[DONE]") continue;
+                    try
+                    {
+                        using var doc = JsonDocument.Parse(payload);
+                        if (doc.RootElement.TryGetProperty("candidates", out var cands) &&
+                            cands.GetArrayLength() > 0 &&
+                            cands[0].TryGetProperty("content", out var contentEl) &&
+                            contentEl.TryGetProperty("parts", out var parts))
+                        {
+                            foreach (var part in parts.EnumerateArray())
+                            {
+                                if (part.TryGetProperty("text", out var textEl))
+                                {
+                                    accumulated.Append(textEl.GetString());
+                                }
+                            }
+                            if (accumulated.Length > 0)
+                                onPartialAnswer(accumulated.ToString());
+                        }
+                    }
+                    catch (JsonException) { /* جزء غير مكتمل — نتجاهله */ }
+                }
+
+                var finalText = accumulated.ToString().Trim();
+                return finalText.Length > 0 ? (finalText, null) : (null, null);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return (null, "تم إلغاء العملية.");
+            }
+            catch (Exception ex)
+            {
+                LogError($"Stream error: {ex.Message}");
+                var partial = accumulated.ToString().Trim();
+                return partial.Length > 0 ? (partial, null) : (null, null);
+            }
+        }
+
+        private static string Truncate(string value, int max) =>
+            value.Length <= max ? value : value.Substring(0, max) + "...";
+
+        /// <summary>استخراج نص صورة برؤية Gemini (بديل OCR المحلي الميت).</summary>
+        public async Task<string> ExtractImageTextAsync(string imagePath)
+        {
+            if (!_hasKey || !File.Exists(imagePath)) return string.Empty;
+            _cancellationTokenSource = new CancellationTokenSource();
+            try
+            {
+                var attachments = new List<AiAttachment>
+                {
+                    new AiAttachment
+                    {
+                        FilePath = imagePath,
+                        FileName = Path.GetFileName(imagePath),
+                        MimeType = GetMimeType(imagePath),
+                        IsImage = true
+                    }
+                };
+                var (text, error) = await CallGeminiAsync(
+                    "استخرج كل النص المكتوب في هذه الصورة حرفيًا كما هو، سطرًا بسطر، دون أي شرح أو تعليق. إن لم يوجد نص أجب بـ: لا يوجد نص.",
+                    0.0, _cancellationTokenSource.Token, attachments);
+                return error == null ? (text ?? string.Empty) : string.Empty;
+            }
+            catch
+            {
+                return string.Empty;
+            }
         }
 
         private async Task<List<string>> GetCandidateModelsAsync(CancellationToken cancellationToken)
@@ -1128,6 +1266,7 @@ IMPORTANT RULES:
                         models = result
                     };
                     var cacheJson = JsonSerializer.Serialize(cacheData);
+                    Directory.CreateDirectory(AppFolder);
                     await File.WriteAllTextAsync(ModelsCacheFile, cacheJson);
                 }
                 catch
@@ -1175,7 +1314,7 @@ IMPORTANT RULES:
             {
                 Directory.CreateDirectory(AppFolder);
                 File.AppendAllText(Path.Combine(AppFolder, "ai-errors.log"),
-                    $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}");
+                    $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {Truncate(message, 2000)}{Environment.NewLine}");
             }
             catch (Exception ex) { App.LogException(ex, "WriteAIErrorLog"); }
         }
@@ -1340,6 +1479,7 @@ IMPORTANT RULES:
             try
             {
                 var json = JsonSerializer.Serialize(examples, new JsonSerializerOptions { WriteIndented = true });
+                Directory.CreateDirectory(AppFolder);
                 File.WriteAllText(ExamplesFile, json);
             }
             catch (Exception ex) { App.LogException(ex, "SaveExamples"); }

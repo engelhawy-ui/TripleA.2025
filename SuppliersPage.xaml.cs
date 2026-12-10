@@ -16,6 +16,7 @@ namespace SimpleAccountingAppNew
         private ObservableCollection<SupplierOrContractor> _suppliers = new();
         private SupplierOrContractor _selectedSupplier = new();
         private bool _isEditingOrAdding = false; // متغير واحد يجمع الإضافة والتعديل
+        private SupplierOrContractor? _editingSupplier; // الكيان الجاري تعديله لاسترجاعه عند الإلغاء
 
         public ObservableCollection<SupplierOrContractor> Suppliers
         {
@@ -34,7 +35,22 @@ namespace SimpleAccountingAppNew
             {
                 _selectedSupplier = value;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(SelectedSupplierType));
                 UpdateSupplierDetailsUI();
+            }
+        }
+
+        // النوع مخزّن نصًا في قاعدة البيانات (Supplier/Contractor/Craftsman)
+        // بينما القائمة المنسدلة تعرض قيم Enum — هذا الغلاف يربط بينهما،
+        // لأن الربط المباشر نص<->Enum لا يعرض القيمة الحالية.
+        public SupplierType? SelectedSupplierType
+        {
+            get => Enum.TryParse<SupplierType>(SelectedSupplier?.Type, out var t) ? t : null;
+            set
+            {
+                if (SelectedSupplier != null && value.HasValue)
+                    SelectedSupplier.Type = value.Value.ToString();
+                OnPropertyChanged();
             }
         }
 
@@ -98,17 +114,34 @@ namespace SimpleAccountingAppNew
             LoadSuppliers(searchTextBox?.Text);
         }
 
+        // استرجاع أي تعديلات غير محفوظة على الكيان المتتبَّع، حتى لا تُحفظ
+        // لاحقًا بالصدفة عند أي SaveChanges آخر على السياق المشترك.
+        private void RevertPendingEdits()
+        {
+            if (_editingSupplier != null && _editingSupplier.ID != 0)
+            {
+                var entry = _context.Entry(_editingSupplier);
+                if (entry.State == EntityState.Modified)
+                    entry.Reload();
+            }
+            _editingSupplier = null;
+        }
+
         private void SuppliersDataGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            // لما نختار مورد جديد، نوقف وضع التعديل/الإضافة تلقائيًا
+            // لما نختار مورد جديد، نوقف وضع التعديل/الإضافة ونسترجع أي تعديل غير محفوظ
+            if (_isEditingOrAdding && !ReferenceEquals(_editingSupplier, SelectedSupplier))
+                RevertPendingEdits();
             _isEditingOrAdding = false;
             UpdateSupplierDetailsUI();
         }
 
         private void AddNewSupplier_Click(object sender, RoutedEventArgs e)
         {
+            RevertPendingEdits();
             _isEditingOrAdding = true;
-            SelectedSupplier = new SupplierOrContractor();
+            SelectedSupplier = new SupplierOrContractor { Type = SupplierType.Supplier.ToString() };
+            _editingSupplier = SelectedSupplier;
             SetInputFieldsReadOnly(false);
         }
 
@@ -117,6 +150,7 @@ namespace SimpleAccountingAppNew
             if (SelectedSupplier != null && SelectedSupplier.ID != 0)
             {
                 _isEditingOrAdding = true;
+                _editingSupplier = SelectedSupplier;
                 SetInputFieldsReadOnly(false);
             }
             else
@@ -129,6 +163,17 @@ namespace SimpleAccountingAppNew
         {
             if (SelectedSupplier != null && SelectedSupplier.ID != 0)
             {
+                int invoiceCount = _context.PurchaseInvoices.Count(pi => pi.SupplierOrContractorId == SelectedSupplier.ID);
+                int paymentCount = _context.SupplierPayments.Count(sp => sp.SupplierOrContractorId == SelectedSupplier.ID);
+                if (invoiceCount > 0 || paymentCount > 0)
+                {
+                    MessageBox.Show(
+                        $"لا يمكن حذف المورد {SelectedSupplier.Name} لأنه مرتبط بـ {invoiceCount} فاتورة مشتريات و {paymentCount} دفعة.\n" +
+                        "حذفه سيترك سجلات مالية يتيمة. احذف أو انقل السجلات المرتبطة أولاً، أو اترك المورد كما هو.",
+                        "حذف مورد", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
                 if (MessageBox.Show($"هل أنت متأكد أنك تريد حذف المورد {SelectedSupplier.Name}؟",
                     "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
                 {
@@ -162,6 +207,24 @@ namespace SimpleAccountingAppNew
                 return;
             }
 
+            if (!string.IsNullOrWhiteSpace(SelectedSupplier.Email) &&
+                !System.Text.RegularExpressions.Regex.IsMatch(SelectedSupplier.Email.Trim(), @"^[^@\s]+@[^@\s]+\.[^@\s]+$"))
+            {
+                MessageBox.Show("البريد الإلكتروني غير صحيح.", "بيانات غير صحيحة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            string trimmedName = SelectedSupplier.Name.Trim();
+            bool duplicateName = _context.SuppliersOrContractors.Any(s =>
+                s.ID != SelectedSupplier.ID && s.Name.Trim() == trimmedName);
+            if (duplicateName &&
+                MessageBox.Show($"يوجد مورد/مقاول آخر بنفس الاسم «{trimmedName}». هل تريد الحفظ رغم ذلك؟",
+                    "اسم مكرر", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            {
+                return;
+            }
+            SelectedSupplier.Name = trimmedName;
+
             try
             {
                 if (SelectedSupplier.ID == 0) // إضافة جديد
@@ -177,6 +240,7 @@ namespace SimpleAccountingAppNew
                 }
 
                 _context.SaveChanges();
+                _editingSupplier = null;
                 LoadSuppliers();
                 _isEditingOrAdding = false;
                 SetInputFieldsReadOnly(true);
@@ -190,6 +254,7 @@ namespace SimpleAccountingAppNew
 
         private void CancelEdit_Click(object sender, RoutedEventArgs e)
         {
+            RevertPendingEdits();
             _isEditingOrAdding = false;
             LoadSuppliers(); // إعادة تحميل البيانات الأصلية
             SelectedSupplier = new SupplierOrContractor();

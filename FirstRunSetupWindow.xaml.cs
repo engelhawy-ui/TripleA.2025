@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
@@ -37,8 +37,17 @@ namespace SimpleAccountingAppNew
             {
                 // خيار قاعدة جديدة
                 string username = txtUsername.Text.Trim();
-                string password = txtPassword.Password;
-                string confirmPassword = txtConfirmPassword.Password;
+                // تسجيل الدخول يقصّ المسافات الطرفية — نقصّها هنا أيضاً حتى لا تُرفض كلمة المرور لاحقاً
+                string password = txtPassword.Password.Trim();
+                string confirmPassword = txtConfirmPassword.Password.Trim();
+
+                if (string.IsNullOrWhiteSpace(username))
+                {
+                    txtPasswordError.Visibility = Visibility.Visible;
+                    txtPasswordError.Text = "الرجاء إدخال اسم المستخدم (مدير النظام)";
+                    txtUsername.Focus();
+                    return;
+                }
 
                 // التحقق من كلمة المرور
                 if (string.IsNullOrEmpty(password) || password.Length < 8)

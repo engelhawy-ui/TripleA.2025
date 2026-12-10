@@ -76,6 +76,10 @@ namespace SimpleAccountingAppNew.Models
         public bool HasDownPayment { get; set; } = false;
         public DateTime? DownPaymentDate { get; set; }
         public decimal DownPaymentAmount { get; set; } = 0;
+        // معاملة الدفعة الأولى المسجلة في حسابات العميل/الخزينة (Transactions.ID) —
+        // الربط يمنع تكرار القيد عند تعديل العقد. null = لم تُسجَّل في الخزينة بعد
+        // (عقود قديمة: التسجيل يدوي بزر في النموذج حتى لا تتكرر دفعة مسجلة يدويًا).
+        public int? DownPaymentTransactionId { get; set; }
         
         // المدة الزمنية
         public int EstimatedDurationDays { get; set; }

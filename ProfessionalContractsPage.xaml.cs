@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Views.SiteManagement;
@@ -244,6 +244,12 @@ namespace SimpleAccountingAppNew
             }
         }
 
+        private void ContractsDataGrid_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (ContractsDataGrid.SelectedItem is ProfessionalContractRow)
+                EditButton_Click(sender, e);
+        }
+
         private async void DeleteButton_Click(object sender, RoutedEventArgs e)
         {
             if (ContractsDataGrid.SelectedItem is not ProfessionalContractRow selectedContract)
@@ -264,6 +270,48 @@ namespace SimpleAccountingAppNew
                 {
                     using (var context = new AppDbContext())
                     {
+                        // حماية سجل الاستحقاق (Append-only) والدفعات المرتبطة: لا حذف لعقد له حركة مالية
+                        if (selectedContract.ContractType == "عقد إشراف هندسي")
+                        {
+                            int accrualCount = await context.SupervisionFeeAccruals
+                                .CountAsync(a => a.SupervisionContractId == selectedContract.ID);
+                            int collectionCount = await context.SupervisionFeeCollections
+                                .CountAsync(c => c.SupervisionContractId == selectedContract.ID);
+                            if (accrualCount > 0 || collectionCount > 0)
+                            {
+                                MessageBox.Show(
+                                    $"لا يمكن حذف العقد {selectedContract.ContractNumber} لأنه مرتبط بسجل أتعاب " +
+                                    $"({accrualCount} قيد استحقاق، {collectionCount} دفعة مرتبطة).\n" +
+                                    "سجل الاستحقاق لا يُحذف أبدًا — أرشف العقد أو عدّل شروطه بدل الحذف.",
+                                    "الحذف ممنوع", MessageBoxButton.OK, MessageBoxImage.Warning);
+                                return;
+                            }
+                        }
+                        else if (selectedContract.ContractType == "عقد تراخيص ورسومات")
+                        {
+                            int expenseCount = await context.SiteProjectExpenses
+                                .CountAsync(e => e.LicenseContractId == selectedContract.ID);
+                            if (expenseCount > 0)
+                            {
+                                MessageBox.Show(
+                                    $"لا يمكن حذف العقد {selectedContract.ContractNumber} لأنه مرتبط بـ {expenseCount} مصروف خدمة مسجل.\n" +
+                                    "احذف أو انقل مصروفات الخدمة أولاً، أو أبقِ العقد كما هو.",
+                                    "الحذف ممنوع", MessageBoxButton.OK, MessageBoxImage.Warning);
+                                return;
+                            }
+                            // الدفعة الأولى المسجلة في الخزينة حركة مالية حقيقية — لا حذف للعقد وهي قائمة
+                            var licenseContract = await context.ProfessionalLicenseContracts
+                                .FirstOrDefaultAsync(c => c.ID == selectedContract.ID);
+                            if (licenseContract?.DownPaymentTransactionId.HasValue == true)
+                            {
+                                MessageBox.Show(
+                                    $"لا يمكن حذف العقد {selectedContract.ContractNumber} لأن دفعته الأولى مسجلة في حسابات العميل والخزينة.\n" +
+                                    "صفِّر قيمة الدفعة المقدمة من تعديل العقد أولاً (سيُحذف قيدها)، أو أبقِ العقد كما هو.",
+                                    "الحذف ممنوع", MessageBoxButton.OK, MessageBoxImage.Warning);
+                                return;
+                            }
+                        }
+
                         if (selectedContract.ContractType == "عقد إشراف هندسي")
                         {
                             var contract = await context.ProfessionalSupervisionContracts
@@ -472,7 +520,7 @@ namespace SimpleAccountingAppNew
             AddDocumentParagraph(document, $"اتفق الطرفان على قيام الطرف الثاني بأعمال الإشراف الهندسي على تنفيذ الأعمال الخاصة بالعقار الكائن في:", 16);
             AddDocumentParagraph(document, $"{contract.PlotLocation} – القطعة: {contract.PlotNumber} – المساحة: {contract.PlotArea} متر مربع", 16);
             AddDocumentParagraph(document, $"ترخيص البناء رقم: {contract.BuildingLicenseNumber}.", 16);
-            AddDocumentParagraph(document, $"منواط الترخيص: {contract.BuildingModel}.", 16);
+            AddDocumentParagraph(document, $"نموذج الترخيص: {contract.BuildingModel}.", 16);
             AddDocumentParagraph(document, "وذلك طبقًا للرسومات والمواصفات المعتمدة، وفي حدود نطاق الأعمال المحدد بهذا العقد.", 16);
 
             // Article 2 - Scope
@@ -484,18 +532,18 @@ namespace SimpleAccountingAppNew
                 Margin = new Thickness(30, 5, 0, 10),
                 FontSize = 16
             };
-            if (contract.ScopeConcreteWorks) scopeParagraph.Inlines.Add(new System.Windows.Documents.Run("☐ أعمال الخرسانات\n"));
-            if (contract.ScopeMasonryWorks) scopeParagraph.Inlines.Add(new System.Windows.Documents.Run("☐ أعمال المباني\n"));
-            if (contract.ScopePlasterWorks) scopeParagraph.Inlines.Add(new System.Windows.Documents.Run("☐ أعمال المحارة\n"));
-            if (contract.ScopeInsulationWorks) scopeParagraph.Inlines.Add(new System.Windows.Documents.Run("☐ أعمال العزل\n"));
-            if (contract.ScopeFlooringWorks) scopeParagraph.Inlines.Add(new System.Windows.Documents.Run("☐ أعمال الأرضيات\n"));
-            if (contract.ScopePaintingWorks) scopeParagraph.Inlines.Add(new System.Windows.Documents.Run("☐ أعمال الدهانات\n"));
-            if (contract.ScopeFinishingWorks) scopeParagraph.Inlines.Add(new System.Windows.Documents.Run("☐ أعمال التشطيبات\n"));
-            if (contract.ScopePlumbingWorks) scopeParagraph.Inlines.Add(new System.Windows.Documents.Run("☐ أعمال السباكة\n"));
-            if (contract.ScopeElectricalWorks) scopeParagraph.Inlines.Add(new System.Windows.Documents.Run("☐ أعمال الكهرباء\n"));
+            if (contract.ScopeConcreteWorks) scopeParagraph.Inlines.Add(new System.Windows.Documents.Run("☑ أعمال الخرسانات\n"));
+            if (contract.ScopeMasonryWorks) scopeParagraph.Inlines.Add(new System.Windows.Documents.Run("☑ أعمال المباني\n"));
+            if (contract.ScopePlasterWorks) scopeParagraph.Inlines.Add(new System.Windows.Documents.Run("☑ أعمال المحارة\n"));
+            if (contract.ScopeInsulationWorks) scopeParagraph.Inlines.Add(new System.Windows.Documents.Run("☑ أعمال العزل\n"));
+            if (contract.ScopeFlooringWorks) scopeParagraph.Inlines.Add(new System.Windows.Documents.Run("☑ أعمال الأرضيات\n"));
+            if (contract.ScopePaintingWorks) scopeParagraph.Inlines.Add(new System.Windows.Documents.Run("☑ أعمال الدهانات\n"));
+            if (contract.ScopeFinishingWorks) scopeParagraph.Inlines.Add(new System.Windows.Documents.Run("☑ أعمال التشطيبات\n"));
+            if (contract.ScopePlumbingWorks) scopeParagraph.Inlines.Add(new System.Windows.Documents.Run("☑ أعمال السباكة\n"));
+            if (contract.ScopeElectricalWorks) scopeParagraph.Inlines.Add(new System.Windows.Documents.Run("☑ أعمال الكهرباء\n"));
             if (!string.IsNullOrWhiteSpace(contract.ScopeOtherWork))
             {
-                scopeParagraph.Inlines.Add(new System.Windows.Documents.Run($"☐ أعمال أخرى: {contract.ScopeOtherWork}\n"));
+                scopeParagraph.Inlines.Add(new System.Windows.Documents.Run($"☑ أعمال أخرى: {contract.ScopeOtherWork}\n"));
             }
             document.Blocks.Add(scopeParagraph);
 
@@ -636,9 +684,12 @@ namespace SimpleAccountingAppNew
         {
             var document = new System.Windows.Documents.FlowDocument
             {
+                FlowDirection = FlowDirection.RightToLeft,
+                FontSize = 14,
                 PagePadding = new Thickness(50),
                 FontFamily = new System.Windows.Media.FontFamily("Times New Roman"),
                 PageWidth = 793.7, // A4 width in pixels (96 DPI)
+                PageHeight = 1122.5,
                 ColumnWidth = 693.7, // Content width (A4 width - margins)
                 IsColumnWidthFlexible = false
             };
@@ -843,7 +894,7 @@ namespace SimpleAccountingAppNew
                 AddParagraph(document, $"اتفق الطرفان على قيام الطرف الثاني بأعمال الإشراف الهندسي على تنفيذ الأعمال الخاصة بالعقار الكائن في:");
                 AddParagraph(document, $"{contract.PlotLocation} – القطعة: {contract.PlotNumber} – المساحة: {contract.PlotArea} متر مربع");
                 AddParagraph(document, $"ترخيص البناء رقم: {contract.BuildingLicenseNumber}.");
-                AddParagraph(document, $"منواط الترخيص: {contract.BuildingModel}.");
+                AddParagraph(document, $"نموذج الترخيص: {contract.BuildingModel}.");
                 AddParagraph(document, "وذلك طبقًا للرسومات والمواصفات المعتمدة، وفي حدود نطاق الأعمال المحدد بهذا العقد.");
                 AddEmptyParagraph(document);
                 var spacer2 = document.CreateParagraph();
@@ -854,16 +905,16 @@ namespace SimpleAccountingAppNew
                 AddParagraph(document, "يكون إشراف الطرف الثاني على البنود التي يتم اختيارها فقط من الآتي:");
                 
                 var scopeText = "";
-                if (contract.ScopeConcreteWorks) scopeText += "☐ أعمال الخرسانات\n";
-                if (contract.ScopeMasonryWorks) scopeText += "☐ أعمال المباني\n";
-                if (contract.ScopePlasterWorks) scopeText += "☐ أعمال المحارة\n";
-                if (contract.ScopeInsulationWorks) scopeText += "☐ أعمال العزل\n";
-                if (contract.ScopeFlooringWorks) scopeText += "☐ أعمال الأرضيات\n";
-                if (contract.ScopePaintingWorks) scopeText += "☐ أعمال الدهانات\n";
-                if (contract.ScopeFinishingWorks) scopeText += "☐ أعمال التشطيبات\n";
-                if (contract.ScopePlumbingWorks) scopeText += "☐ أعمال السباكة\n";
-                if (contract.ScopeElectricalWorks) scopeText += "☐ أعمال الكهرباء\n";
-                if (!string.IsNullOrWhiteSpace(contract.ScopeOtherWork)) scopeText += $"☐ أعمال أخرى: {contract.ScopeOtherWork}\n";
+                if (contract.ScopeConcreteWorks) scopeText += "☑ أعمال الخرسانات\n";
+                if (contract.ScopeMasonryWorks) scopeText += "☑ أعمال المباني\n";
+                if (contract.ScopePlasterWorks) scopeText += "☑ أعمال المحارة\n";
+                if (contract.ScopeInsulationWorks) scopeText += "☑ أعمال العزل\n";
+                if (contract.ScopeFlooringWorks) scopeText += "☑ أعمال الأرضيات\n";
+                if (contract.ScopePaintingWorks) scopeText += "☑ أعمال الدهانات\n";
+                if (contract.ScopeFinishingWorks) scopeText += "☑ أعمال التشطيبات\n";
+                if (contract.ScopePlumbingWorks) scopeText += "☑ أعمال السباكة\n";
+                if (contract.ScopeElectricalWorks) scopeText += "☑ أعمال الكهرباء\n";
+                if (!string.IsNullOrWhiteSpace(contract.ScopeOtherWork)) scopeText += $"☑ أعمال أخرى: {contract.ScopeOtherWork}\n";
                 
                 AddParagraph(document, scopeText);
                 AddParagraph(document, "ويقر الطرفان بأن مسؤولية الطرف الثاني تقتصر على البنود المؤشر عليها فقط، ولا تمتد إلى أي أعمال أخرى غير محددة بهذا العقد.");
@@ -992,6 +1043,7 @@ namespace SimpleAccountingAppNew
         private static void AddParagraph(XWPFDocument document, string text)
         {
             var paragraph = document.CreateParagraph();
+            paragraph.Alignment = ParagraphAlignment.RIGHT;
             var run = paragraph.CreateRun();
             run.SetText(text);
             run.FontSize = 14;

@@ -7,7 +7,6 @@ using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Input;
 using System.Diagnostics; // لإطلاق العمليات (مثل فتح المجلد)
-using System.Windows.Forms; // لـ FolderBrowserDialog
 using System.Windows.Controls; // Added SelectionChangedEventArgs using
 using System.ComponentModel; // لـ INotifyPropertyChanged
 using SimpleAccountingAppNew.Services;
@@ -225,7 +224,7 @@ namespace SimpleAccountingAppNew
                                 (c.OwnerName != null && c.OwnerName.ToLower().Contains(searchLower)) ||
                                 (c.ClientCode != null && c.ClientCode.ToLower().Contains(searchLower)) ||
                                 (c.PieceNumber != null && c.PieceNumber.ToLower().Contains(searchLower)) ||
-                                c.ID.ToString().Contains(searchLower))
+                                (c.PhoneNumber != null && c.PhoneNumber.Contains(searchLower)))
                             .ToList();
                         
                         ClientsListBox.ItemsSource = filteredClients;
@@ -262,8 +261,19 @@ namespace SimpleAccountingAppNew
             CurrentClient = ClientsListBox.SelectedItem as Client;
         }
 
+        private bool IsViewerBlocked(string action)
+        {
+            if (CurrentUser.LoggedInUser?.Role == UserRole.Viewer)
+            {
+                MessageBox.Show($"ليس لديك صلاحية {action}. اتصل بالمسؤول.", "صلاحية غير كافية", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return true;
+            }
+            return false;
+        }
+
         private void AddClientButton_Click(object sender, RoutedEventArgs e)
         {
+            if (IsViewerBlocked("لإضافة العملاء")) return;
             // مراجعة وإصلاح الأكواد المكررة قبل إضافة عميل جديد
             FixDuplicateClientCodes();
 
@@ -377,6 +387,7 @@ namespace SimpleAccountingAppNew
 
         private void EditClientButton_Click(object sender, RoutedEventArgs e)
         {
+            if (IsViewerBlocked("لتعديل العملاء")) return;
             if (CurrentClient != null)
             {
                 SetInputFieldsReadOnly(false);
@@ -401,22 +412,44 @@ namespace SimpleAccountingAppNew
 
             if (CurrentClient != null)
             {
-                if (MessageBox.Show($"هل أنت متأكد أنك تريد حذف العميل {CurrentClient.OwnerName}؟ سيتم حذف جميع معاملاته أيضًا.", "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                using (var dbContext = new AppDbContext())
                 {
-                    using (var dbContext = new AppDbContext())
+                    // لا حذف لعميل له سجلات مرتبطة: الحذف المتسلسل كان سيترك
+                    // مرايا خزينة يتيمة أو يفشل بخطأ قيد مرجعي غير معالج.
+                    int txCount = dbContext.Transactions.Count(t => t.ClientId == CurrentClient.ID);
+                    int contractCount = dbContext.ProfessionalLicenseContracts.Count(c => c.ClientId == CurrentClient.ID)
+                        + dbContext.SupervisionContracts.Count(c => c.ClientId == CurrentClient.ID);
+                    int workflowCount = dbContext.Workflows.Count(w => w.ClientId == CurrentClient.ID);
+                    int siteCount = dbContext.SiteProjects.Count(p => p.ClientId == CurrentClient.ID);
+                    if (txCount + contractCount + workflowCount + siteCount > 0)
                     {
-                        using var transaction = dbContext.Database.BeginTransaction();
-                        try
+                        MessageBox.Show(
+                            $"لا يمكن حذف العميل {CurrentClient.OwnerName} لوجود سجلات مرتبطة به:\n" +
+                            $"معاملات: {txCount} — عقود: {contractCount} — إجراءات: {workflowCount} — مشاريع مواقع: {siteCount}\n" +
+                            "احذف السجلات المرتبطة أولًا أو أبقِ العميل كما هو حفاظًا على سلامة الحسابات.",
+                            "حذف غير مسموح", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                }
+
+                if (MessageBox.Show($"هل أنت متأكد أنك تريد حذف العميل {CurrentClient.OwnerName}؟", "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                {
+                    try
+                    {
+                        using (var dbContext = new AppDbContext())
                         {
-                            dbContext.Clients.Remove(CurrentClient);
-                            dbContext.SaveChanges();
-                            transaction.Commit();
+                            var clientToDelete = dbContext.Clients.Find(CurrentClient.ID);
+                            if (clientToDelete != null)
+                            {
+                                dbContext.Clients.Remove(clientToDelete);
+                                dbContext.SaveChanges();
+                            }
                         }
-                        catch
-                        {
-                            transaction.Rollback();
-                            throw;
-                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show($"حدث خطأ أثناء حذف العميل: {ex.InnerException?.Message ?? ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                        return;
                     }
                     LoadAllClients();
                     ClearClientData();
@@ -487,29 +520,59 @@ namespace SimpleAccountingAppNew
                 return;
             }
 
-            using (var dbContext = new AppDbContext())
+            CurrentClient.OwnerName = CurrentClient.OwnerName?.Trim() ?? string.Empty;
+            CurrentClient.ClientCode = CurrentClient.ClientCode?.Trim() ?? string.Empty;
+
+            int savedClientId;
+            try
             {
-                if (_isAddingNewClient)
+                using (var dbContext = new AppDbContext())
                 {
-                    dbContext.Clients.Add(CurrentClient);
-                    MessageBox.Show("تمت إضافة العميل بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
-                }
-                else
-                {
-                    // إرفاق الكائن الحالي وتحديثه
-                    var existingClient = dbContext.Clients.FirstOrDefault(c => c.ID == CurrentClient.ID);
-                    if (existingClient != null)
+                    // منع تكرار كود العميل (كان الحفظ يقبله صامتًا)
+                    bool duplicateCode = dbContext.Clients.Any(c =>
+                        c.ClientCode == CurrentClient.ClientCode && c.ID != CurrentClient.ID);
+                    if (duplicateCode)
                     {
-                        dbContext.Entry(existingClient).CurrentValues.SetValues(CurrentClient);
-                        dbContext.Entry(existingClient).Reference(c => c.Engineer).Load(); // تحميل العلاقة
-                        existingClient.EngineerId = CurrentClient.EngineerId; // تحديث EngineerId صراحة
-                        MessageBox.Show("تم تحديث بيانات العميل بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                        MessageBox.Show($"كود العميل {CurrentClient.ClientCode} مستخدم لعميل آخر.", "كود مكرر", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
                     }
+
+                    if (_isAddingNewClient)
+                    {
+                        dbContext.Clients.Add(CurrentClient);
+                    }
+                    else
+                    {
+                        var existingClient = dbContext.Clients.FirstOrDefault(c => c.ID == CurrentClient.ID);
+                        if (existingClient == null)
+                        {
+                            MessageBox.Show("لم يتم العثور على العميل في قاعدة البيانات.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                            return;
+                        }
+                        dbContext.Entry(existingClient).CurrentValues.SetValues(CurrentClient);
+                        existingClient.EngineerId = CurrentClient.EngineerId;
+                    }
+                    dbContext.SaveChanges();
+                    savedClientId = CurrentClient.ID;
                 }
-                dbContext.SaveChanges();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"حدث خطأ أثناء حفظ العميل: {ex.InnerException?.Message ?? ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
             }
 
+            MessageBox.Show(_isAddingNewClient ? "تمت إضافة العميل بنجاح." : "تم تحديث بيانات العميل بنجاح.",
+                "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+
             LoadAllClients();
+            // إعادة تحديد العميل المحفوظ حتى لا تبقى الواجهة على كائن قديم منفصل
+            var saved = _allClients.FirstOrDefault(c => c.ID == savedClientId);
+            if (saved != null)
+            {
+                ClientsListBox.SelectedItem = saved;
+                CurrentClient = saved;
+            }
             SetInputFieldsReadOnly(true);
             _isEditMode = false;
             _isAddingNewClient = false;
@@ -771,8 +834,9 @@ namespace SimpleAccountingAppNew
 
         private void ImportFromExcelButton_Click(object sender, RoutedEventArgs e)
         {
+            if (IsViewerBlocked("لاستيراد العملاء")) return;
             var openFileDialog = new Microsoft.Win32.OpenFileDialog();
-            openFileDialog.Filter = "Excel Files (*.xlsx;*.xls)|*.xlsx;*.xls|All files (*.*)|*.*";
+            openFileDialog.Filter = "Excel Files (*.xlsx)|*.xlsx|All files (*.*)|*.*";
             openFileDialog.Title = "اختيار ملف Excel لاستيراد بيانات العملاء";
 
             if (openFileDialog.ShowDialog() == true)
@@ -812,12 +876,20 @@ namespace SimpleAccountingAppNew
                 using var dbContext = new AppDbContext();
                 var defaultEngineer = dbContext.Engineers.FirstOrDefault(e => e.Name == "أحمد عبدالعال عبدالله");
 
+                // أكواد متسلسلة محليًا: GenerateNewClientCode يقرأ قاعدة البيانات فقط،
+                // فاستدعاؤه لكل صف قبل الحفظ كان يعطي كل الصفوف الكود نفسه.
+                string firstCode = GenerateNewClientCode(dbContext);
+                int nextCodeNumber = int.TryParse(firstCode.Substring(2), out int parsedCode) ? parsedCode : 1;
+                var existingKeys = new HashSet<string>(
+                    dbContext.Clients.Select(c => (c.OwnerName ?? "") + "|" + (c.PieceNumber ?? "")).ToList());
+                int invalidCount = 0;
+                int duplicateCount = 0;
+
                 foreach (var row in rows)
                 {
                     var client = new Client
                     {
-                        // توليد كود عميل جديد تلقائياً (بدلاً من أخذه من Excel)
-                        ClientCode = GenerateNewClientCode(dbContext),
+                        ClientCode = $"C-{nextCodeNumber:D2}", 
                         OwnerName = row.Cell(2).GetString(),
                         PieceNumber = row.Cell(3).GetString(),
                         NeighborhoodNumber = row.Cell(4).GetString(),
@@ -834,8 +906,19 @@ namespace SimpleAccountingAppNew
                     // التحقق من البيانات المطلوبة
                     if (string.IsNullOrWhiteSpace(client.OwnerName))
                     {
+                        invalidCount++;
                         continue; // تخطي الصفوف غير المكتملة
                     }
+                    client.OwnerName = client.OwnerName.Trim();
+
+                    // منع إعادة استيراد عميل موجود (نفس الاسم ورقم القطعة)
+                    string clientKey = client.OwnerName + "|" + (client.PieceNumber ?? "");
+                    if (existingKeys.Contains(clientKey))
+                    {
+                        duplicateCount++;
+                        continue;
+                    }
+                    existingKeys.Add(clientKey);
 
                     // التحقق من طول اسم المالك
                     if (client.OwnerName.Length < 3 || client.OwnerName.Length > 100)
@@ -896,6 +979,7 @@ namespace SimpleAccountingAppNew
                     }
 
                     clientsToImport.Add(client);
+                    nextCodeNumber++;
                 }
 
                 if (clientsToImport.Count == 0)
@@ -929,7 +1013,7 @@ namespace SimpleAccountingAppNew
 
                 MessageBox.Show(
                     $"تم استيراد {importedCount} عميل بنجاح!\n" +
-                    $"تم تخطي {skippedCount} عميل (موجود مسبقاً)",
+                    $"تم تخطي {skippedCount + duplicateCount} عميل (موجود مسبقاً) و{invalidCount} صف غير صالح",
                     "نجاح الاستيراد",
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);

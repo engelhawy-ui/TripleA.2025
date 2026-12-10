@@ -115,20 +115,15 @@ namespace SimpleAccountingAppNew
 
                     if (oldCodePayments.Any())
                     {
-                        // الحصول على آخر رقم من الأكواد الجديدة
-                        var lastNewCode = context.SupplierPayments
-                            .Where(sp => sp.TransactionNumber.StartsWith("pay-"))
-                            .OrderByDescending(sp => sp.TransactionNumber)
-                            .FirstOrDefault();
-
+                        // أكبر رقم عددي بين الأكواد الجديدة (الفرز النصي ينكسر عند pay-1000)
                         int nextNumber = 1;
-                        if (lastNewCode != null)
+                        foreach (var code in context.SupplierPayments
+                                     .Where(sp => sp.TransactionNumber.StartsWith("pay-"))
+                                     .Select(sp => sp.TransactionNumber)
+                                     .ToList())
                         {
-                            var lastNumberStr = lastNewCode.TransactionNumber.Substring(4);
-                            if (int.TryParse(lastNumberStr, out int lastNumber))
-                            {
-                                nextNumber = lastNumber + 1;
-                            }
+                            if (int.TryParse(code.Substring(4), out int parsed) && parsed >= nextNumber)
+                                nextNumber = parsed + 1;
                         }
 
                         // تحديث الأكواد القديمة
@@ -161,8 +156,6 @@ namespace SimpleAccountingAppNew
                     .Include(sp => sp.Client)
                     .Include(sp => sp.PurchaseInvoice)
                     .LoadAsync();
-                await _dbContext.TreasuryAccounts.LoadAsync();
-                await _dbContext.TreasuryTransactions.LoadAsync();
 
                 SuppliersList.Clear();
                 foreach (var item in _dbContext.SuppliersOrContractors.Local.OrderBy(s => s.Name)) SuppliersList.Add(item);
@@ -174,7 +167,7 @@ namespace SimpleAccountingAppNew
                 LoadFilteredPurchaseInvoices();
 
                 EmployeesList.Clear();
-                foreach (var item in _dbContext.Employees.Local) EmployeesList.Add(item);
+                foreach (var item in _dbContext.Employees.Local.Where(e => e.IsCurrentEmployee).OrderBy(e => e.Name)) EmployeesList.Add(item); // النشطون فقط لعهدة جديدة
 
                 SupplierPayments.Clear();
                 foreach (var item in _dbContext.SupplierPayments.Local) SupplierPayments.Add(item);
@@ -286,25 +279,19 @@ namespace SimpleAccountingAppNew
         {
             try
             {
-                // البحث عن آخر كود دفعة يبدأ بـ pay-
-                var lastPayment = _dbContext.SupplierPayments
-                    .Where(sp => sp.TransactionNumber.StartsWith("pay-"))
-                    .OrderByDescending(sp => sp.TransactionNumber)
-                    .FirstOrDefault();
-
-                if (lastPayment != null)
+                // أكبر رقم عددي بين أكواد pay- (الفرز النصي ينكسر عند pay-1000
+                // لأن "pay-999" أكبر نصيًا من "pay-1000" فيتكرر الكود)
+                int maxNumber = 0;
+                foreach (var code in _dbContext.SupplierPayments
+                             .Where(sp => sp.TransactionNumber.StartsWith("pay-"))
+                             .Select(sp => sp.TransactionNumber)
+                             .ToList())
                 {
-                    // استخراج الرقم من الكود الأخير
-                    var lastNumberStr = lastPayment.TransactionNumber.Substring(4); // إزالة "pay-"
-                    if (int.TryParse(lastNumberStr, out int lastNumber))
-                    {
-                        // زيادة الرقم بـ 1
-                        return $"pay-{(lastNumber + 1):D2}"; // D2 لضمان رقمين (01, 02, 03...)
-                    }
+                    if (int.TryParse(code.Substring(4), out int parsed) && parsed > maxNumber)
+                        maxNumber = parsed;
                 }
 
-                // إذا لم يوجد دفعات أو فشل التحليل، ابدأ من 01
-                return "pay-01";
+                return $"pay-{(maxNumber + 1):D2}";
             }
             catch
             {
@@ -362,15 +349,43 @@ namespace SimpleAccountingAppNew
                 return;
             }
 
-            var client = await _dbContext.Clients.FindAsync(SelectedSupplierPayment.CustomerId);
-            if (client != null)
+            if (SelectedSupplierPayment.CustomerId.HasValue)
             {
+                var client = await _dbContext.Clients.FindAsync(SelectedSupplierPayment.CustomerId.Value);
                 SelectedSupplierPayment.Client = client;
+                if (client == null)
+                {
+                    MessageBox.Show("لم يتم العثور على العميل المحدد، سيتم الحفظ بدون عميل.", "تحذير", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    SelectedSupplierPayment.CustomerId = null;
+                }
             }
             else
             {
                 SelectedSupplierPayment.Client = null;
-                MessageBox.Show("لم يتم العثور على العميل المحدد.", "تحذير", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+
+            // تحذير عند تجاوز المتبقي على الفاتورة المرتبطة (قد يكون مقصودًا كدفعة مقدمة)
+            if (SelectedSupplierPayment.PurchaseInvoiceId.HasValue)
+            {
+                var linkedInvoice = await _dbContext.PurchaseInvoices
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(pi => pi.ID == SelectedSupplierPayment.PurchaseInvoiceId.Value);
+                if (linkedInvoice != null)
+                {
+                    decimal paidByOthers = await _dbContext.SupplierPayments
+                        .Where(sp => sp.PurchaseInvoiceId == linkedInvoice.ID &&
+                                     sp.ID != SelectedSupplierPayment.ID)
+                        .SumAsync(sp => (decimal?)sp.Amount) ?? 0m;
+                    decimal remaining = linkedInvoice.TotalAmount - paidByOthers;
+                    if (SelectedSupplierPayment.Amount > remaining &&
+                        MessageBox.Show(
+                            $"المبلغ المدخل ({SelectedSupplierPayment.Amount:N2}) أكبر من المتبقي على الفاتورة {linkedInvoice.InvoiceNumber} ({remaining:N2} ج.م).\n" +
+                            "هل تريد الحفظ رغم ذلك (كدفعة مقدمة للمورد مثلاً)؟",
+                            "تجاوز متبقي الفاتورة", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                    {
+                        return;
+                    }
+                }
             }
 
             SelectedSupplierPayment.SupplierOrContractor = await _dbContext.SuppliersOrContractors.FindAsync(SelectedSupplierPayment.SupplierOrContractorId);
@@ -380,13 +395,13 @@ namespace SimpleAccountingAppNew
             {
                 transactionScope = await _dbContext.Database.BeginTransactionAsync();
 
-                decimal oldAmount = 0;
+                int? oldInvoiceId = null;
                 if (!_isNewEntry)
                 {
                     var existingPayment = await _dbContext.SupplierPayments.AsNoTracking().FirstOrDefaultAsync(sp => sp.ID == SelectedSupplierPayment.ID);
                     if (existingPayment != null)
                     {
-                        oldAmount = existingPayment.Amount;
+                        oldInvoiceId = existingPayment.PurchaseInvoiceId;
                     }
                 }
 
@@ -412,30 +427,40 @@ namespace SimpleAccountingAppNew
                     _dbContext.TreasuryAccounts.Add(treasuryAccount);
                 }
 
-                var existingTreasuryTransactions = _dbContext.TreasuryTransactions
-                    .Where(t => t.RelatedAccountId == SelectedSupplierPayment.ID && t.Type == TransactionType.PaySupplier);
-                _dbContext.TreasuryTransactions.RemoveRange(existingTreasuryTransactions);
+                // مرآة الخزينة: تحديث في مكانها بدل الحذف وإعادة الإنشاء
+                // (حتى لا يتغير معرفها/SyncId مع كل تعديل وتضطرب المزامنة)
+                var existingTreasuryTransactions = await _dbContext.TreasuryTransactions
+                    .Where(t => t.RelatedAccountId == SelectedSupplierPayment.ID && t.Type == TransactionType.PaySupplier)
+                    .OrderBy(t => t.Id)
+                    .ToListAsync();
 
                 var supplierName = SelectedSupplierPayment.SupplierOrContractor?.Name ?? "غير محدد";
-                var treasuryTransaction = new TreasuryTransaction
+                var treasuryTransaction = existingTreasuryTransactions.FirstOrDefault();
+                if (treasuryTransaction == null)
                 {
-                    Type = TransactionType.PaySupplier,
-                    Date = SelectedSupplierPayment.PaymentDate,
-                    Amount = SelectedSupplierPayment.Amount,
-                    Description = $"دفع للمورد {supplierName}",
-                    FromAccount = fromAccountName,
-                    ToAccount = supplierName,
-                    RelatedAccountId = SelectedSupplierPayment.ID
-                };
-
-                if (SelectedSupplierPayment.PaymentMethod == "عهدة" && SelectedSupplierPayment.EmployeeId != null)
-                {
-                    treasuryTransaction.EmployeeId = SelectedSupplierPayment.EmployeeId;
+                    treasuryTransaction = new TreasuryTransaction { Type = TransactionType.PaySupplier };
+                    _dbContext.TreasuryTransactions.Add(treasuryTransaction);
                 }
+                treasuryTransaction.Date = SelectedSupplierPayment.PaymentDate;
+                treasuryTransaction.Amount = SelectedSupplierPayment.Amount;
+                treasuryTransaction.Description = $"دفع للمورد {supplierName}";
+                treasuryTransaction.FromAccount = fromAccountName;
+                treasuryTransaction.ToAccount = supplierName;
+                treasuryTransaction.RelatedAccountId = SelectedSupplierPayment.ID;
+                treasuryTransaction.EmployeeId =
+                    SelectedSupplierPayment.PaymentMethod == "عهدة" ? SelectedSupplierPayment.EmployeeId : null;
 
-                _dbContext.TreasuryTransactions.Add(treasuryTransaction);
+                foreach (var duplicate in existingTreasuryTransactions.Skip(1))
+                    _dbContext.TreasuryTransactions.Remove(duplicate);
 
                 await _dbContext.SaveChangesAsync();
+
+                // مزامنة حالة سداد الفاتورة (الحالية والسابقة إن تغيّرت)
+                await UpdateInvoicePaymentStatusAsync(SelectedSupplierPayment.PurchaseInvoiceId);
+                if (oldInvoiceId.HasValue && oldInvoiceId != SelectedSupplierPayment.PurchaseInvoiceId)
+                    await UpdateInvoicePaymentStatusAsync(oldInvoiceId);
+                await _dbContext.SaveChangesAsync();
+
                 await transactionScope.CommitAsync();
 
                 MessageBox.Show("تم حفظ الدفعة بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -458,6 +483,33 @@ namespace SimpleAccountingAppNew
                 Console.WriteLine($"خطأ أثناء الحفظ: {ex.Message}\nStackTrace: {ex.StackTrace}");
                 MessageBox.Show($"حدث خطأ أثناء الحفظ: {ex.Message}", "خطأ في قاعدة البيانات", MessageBoxButton.OK, MessageBoxImage.Error);
             }
+        }
+
+        // اشتقاق حالة سداد الفاتورة من دفعاتها الفعلية ومزامنتها مع
+        // PurchaseInvoice.IsPaid ومعاملة تكلفة المشتريات المرتبطة،
+        // حتى لا تبقى فواتير مسددة ظاهرة كغير مدفوعة (160 فاتورة حاليًا).
+        private async Task UpdateInvoicePaymentStatusAsync(int? invoiceId)
+        {
+            if (!invoiceId.HasValue)
+                return;
+
+            var invoice = await _dbContext.PurchaseInvoices
+                .FirstOrDefaultAsync(pi => pi.ID == invoiceId.Value);
+            if (invoice == null)
+                return;
+
+            decimal totalPaid = await _dbContext.SupplierPayments
+                .Where(sp => sp.PurchaseInvoiceId == invoice.ID)
+                .SumAsync(sp => (decimal?)sp.Amount) ?? 0m;
+
+            invoice.IsPaid = invoice.TotalAmount > 0 && totalPaid >= invoice.TotalAmount;
+
+            var costTransactions = await _dbContext.Transactions
+                .Where(t => t.PurchaseInvoiceId == invoice.ID &&
+                            t.Type == TransactionType.CostOfPurchase)
+                .ToListAsync();
+            foreach (var costTransaction in costTransactions)
+                costTransaction.PaymentStatus = invoice.IsPaid ? "Paid" : "Unpaid";
         }
 
         private void AddNewPaymentButton_Click(object sender, RoutedEventArgs e)
@@ -520,8 +572,11 @@ namespace SimpleAccountingAppNew
                         ? $"عهدة {(SelectedSupplierPayment.Employee?.Name ?? "غير محدد")}"
                         : SelectedSupplierPayment.PaymentMethod ?? "غير محدد";
 
+                    int? deletedPaymentInvoiceId = SelectedSupplierPayment.PurchaseInvoiceId;
                     _dbContext.SupplierPayments.Remove(SelectedSupplierPayment);
 
+                    await _dbContext.SaveChangesAsync();
+                    await UpdateInvoicePaymentStatusAsync(deletedPaymentInvoiceId);
                     await _dbContext.SaveChangesAsync();
                     await transactionScope.CommitAsync();
 
@@ -594,7 +649,11 @@ namespace SimpleAccountingAppNew
                 SelectedSupplierPayment.CustomerId = SelectedPurchaseInvoice.ClientId;
                 var client = CustomersList.FirstOrDefault(c => c.ID == SelectedPurchaseInvoice.ClientId);
                 SelectedSupplierPayment.Client = client;
-                
+                // المورد يتبع الفاتورة حتى لا تُسجَّل الدفعة على مورد آخر
+                SelectedSupplierPayment.SupplierOrContractorId = SelectedPurchaseInvoice.SupplierOrContractorId;
+                SelectedSupplierPayment.SupplierOrContractor =
+                    SuppliersList.FirstOrDefault(s => s.ID == SelectedPurchaseInvoice.SupplierOrContractorId);
+
                 // حساب المبلغ المتبقي للفاتورة
                 var totalPaid = await _dbContext.SupplierPayments
                     .Where(sp => sp.PurchaseInvoiceId == SelectedPurchaseInvoice.ID)
@@ -738,6 +797,9 @@ namespace SimpleAccountingAppNew
         private void DecimalTextBox_PreviewTextInput(object sender, TextCompositionEventArgs e)
         {
             e.Handled = DecimalRegex().IsMatch(e.Text ?? string.Empty);
+            // منع نقطة عشرية ثانية (مثل 1.2.3) التي تفشل في الربط بصمت
+            if (!e.Handled && e.Text == "." && sender is TextBox tb && tb.Text.Contains('.'))
+                e.Handled = true;
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;

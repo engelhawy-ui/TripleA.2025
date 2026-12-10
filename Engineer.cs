@@ -36,6 +36,10 @@ namespace SimpleAccountingAppNew
 
         public string? PhoneNumber { get; set; } // رقم الهاتف
 
+        [MaxLength(255)]
+        [EmailAddress]
+        public string? Email { get; set; } // البريد الإلكتروني (أُضيف 2026-12-10)
+
         [MaxLength(20)]
         public string? TaxCardNumber { get; set; } // **الجديد: رقم البطاقة الضريبية للمهندس**
 

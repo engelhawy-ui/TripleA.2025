@@ -1,4 +1,4 @@
-using SimpleAccountingAppNew.Models.SiteManagement;
+﻿using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services.SiteManagement;
 using SimpleAccountingAppNew.Views.SiteManagement;
 using System;
@@ -61,7 +61,9 @@ namespace SimpleAccountingAppNew
                     IncludeInFeeBase = e.IncludeInFeeBase
                 }).ToList();
 
-                TotalsText.Text = $"إجمالي مصروفات العقد: {expenses.Sum(e => e.Amount):N2}  |  عدد المصروفات: {expenses.Count}";
+                var officePaid = expenses.Where(e => e.PaidBy != SiteExpensePaidBy.ClientDirect).Sum(e => e.Amount);
+                var clientPaid = expenses.Where(e => e.PaidBy == SiteExpensePaidBy.ClientDirect).Sum(e => e.Amount);
+                TotalsText.Text = $"إجمالي مصروفات العقد: {expenses.Sum(e => e.Amount):N2}  |  دفعه المكتب: {officePaid:N2}  |  دفعه العميل بنفسه: {clientPaid:N2}  |  عدد المصروفات: {expenses.Count}";
 
                 var (paidOnBehalf, count) = await _feeService.GetLicenseContractRecoverableAsync(_licenseContractId);
                 RecoverableText.Text = $"مدفوع نيابةً عن العميل وقابل للاسترداد (رسوم/طباعة/مشتريات دفعها المكتب): {paidOnBehalf:N2}  |  عدد البنود: {count}";
@@ -119,6 +121,12 @@ namespace SimpleAccountingAppNew
             {
                 MessageBox.Show($"خطأ في حذف المصروف: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
+        }
+
+        private void ExpensesDataGrid_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (ExpensesDataGrid.SelectedItem is ServiceExpenseRow)
+                EditExpenseButton_Click(sender, e);
         }
 
         private void CloseButton_Click(object sender, RoutedEventArgs e)

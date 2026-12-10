@@ -16,6 +16,7 @@ namespace SimpleAccountingAppNew.Views
     public partial class DirectTransferWindow : Window, INotifyPropertyChanged
     {
         private readonly AppDbContext _dbContext;
+        private bool _isSaving;
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -153,13 +154,13 @@ namespace SimpleAccountingAppNew.Views
             TreasuryAccounts.Add("محفظة");
             TreasuryAccounts.Add("عهدة"); // يمكن التحويل من وإلى العهدة
             SelectedFromAccount = TreasuryAccounts.FirstOrDefault() ?? string.Empty;
-            SelectedToAccount = TreasuryAccounts.FirstOrDefault() ?? string.Empty;
+            SelectedToAccount = TreasuryAccounts.Skip(1).FirstOrDefault() ?? string.Empty;
         }
 
         private async void LoadEmployees()
         {
             Employees.Clear();
-            var employees = await _dbContext.Employees.ToListAsync(); // جلب الموظفين من قاعدة البيانات
+            var employees = await _dbContext.Employees.Where(e => e.Status == EmployeeStatus.Active || e.Status == EmployeeStatus.OnLeave).OrderBy(e => e.Name).ToListAsync(); // النشطون فقط
             foreach (var emp in employees)
             {
                 Employees.Add(emp);
@@ -173,6 +174,11 @@ namespace SimpleAccountingAppNew.Views
 
         private async void SaveTransferButton_Click(object sender, RoutedEventArgs e)
         {
+            if (_isSaving) return; // منع الحفظ المزدوج بالضغط المتكرر
+            if (TransferDate.Date > DateTime.Today &&
+                MessageBox.Show("التاريخ المختار في المستقبل. هل تريد المتابعة؟", "تأكيد التاريخ",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                return;
             // التحقق من صحة المدخلات
             if (TransferAmount <= 0)
             {
@@ -210,10 +216,12 @@ namespace SimpleAccountingAppNew.Views
                 employeeId = SelectedEmployee.Id; // <-- تم التصحيح هنا من ID إلى Id
             }
 
-            // التحقق من كفاية الرصيد في الحساب المصدر
-            if (!await CheckBalanceSufficient(SelectedFromAccount, TransferAmount))
+            // تحذير عند عدم كفاية الرصيد مع إمكانية المتابعة (الأرصدة قد تكون سالبة تاريخيًا)
+            decimal currentBalance = await GetAccountBalance(SelectedFromAccount);
+            if (currentBalance < TransferAmount &&
+                MessageBox.Show($"رصيد حساب {SelectedFromAccount} الحالي {currentBalance:N2} ج.م وهو أقل من مبلغ التحويل، وسيصبح الرصيد {currentBalance - TransferAmount:N2} ج.م. هل تريد المتابعة؟",
+                    "رصيد غير كافٍ", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
             {
-                MessageBox.Show($"المبلغ المراد تحويله لا يكفي. رصيد حساب {SelectedFromAccount} غير كافٍ.", "رصيد غير كافٍ", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
@@ -230,6 +238,7 @@ namespace SimpleAccountingAppNew.Views
                 CreatedByUserId = CurrentUser.LoggedInUser?.Id,        // ✅ جديد
                 CreatedByUsername = CurrentUser.LoggedInUser?.Username  // ✅ جديد
             };
+            _isSaving = true;
             _dbContext.TreasuryTransactions.Add(newTransaction);
 
             try
@@ -243,6 +252,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
+                _isSaving = false;
                 MessageBox.Show($"حدث خطأ أثناء حفظ التحويل: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -252,18 +262,7 @@ namespace SimpleAccountingAppNew.Views
             this.Close(); // إغلاق النافذة دون حفظ
         }
 
-        private void BackToTreasuryButton_Click(object sender, RoutedEventArgs e)
-        {
-            this.Close(); // إغلاق النافذة سيعود بالمستخدم إلى TreasuryPage
-        }
 
-        private void ExitButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (MessageBox.Show("هل أنت متأكد أنك تريد إغلاق التطبيق؟", "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
-            {
-                App.ShutdownApplication();
-            }
-        }
 
         // دالة للتحقق من أن الإدخال في مربع النص للمبلغ هو رقم فقط
         private void AmountTextBox_PreviewTextInput(object sender, TextCompositionEventArgs e)
@@ -272,7 +271,7 @@ namespace SimpleAccountingAppNew.Views
         }
 
         // دالة التحقق من الرصيد (مقتبسة من TreasuryPage.xaml.cs)
-        private async Task<bool> CheckBalanceSufficient(string accountToCheck, decimal amount)
+        private async Task<decimal> GetAccountBalance(string accountToCheck)
         {
             IQueryable<TreasuryTransaction> toTransactions;
             IQueryable<TreasuryTransaction> fromTransactions;
@@ -292,7 +291,7 @@ namespace SimpleAccountingAppNew.Views
             decimal totalOut = await fromTransactions.SumAsync(t => t.Amount);
             decimal currentBalance = totalIn - totalOut;
 
-            return currentBalance >= amount;
+            return currentBalance;
         }
 
         // حدث عند تغيير اختيار حساب الوجهة لتحديث ظهور حقل الموظف

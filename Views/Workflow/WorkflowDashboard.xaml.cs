@@ -1,8 +1,10 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.Workflow;
 using SimpleAccountingAppNew.Services;
@@ -16,6 +18,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
         private readonly WorkflowService _workflowService;
         private readonly WorkflowProgressService _progressService;
         private bool _isLoading = false;
+        private List<WorkflowEntity> _allWorkflows = new List<WorkflowEntity>();
         private bool _showArchived = false;
 
         public WorkflowDashboard()
@@ -78,10 +81,10 @@ namespace SimpleAccountingAppNew.Views.Workflow
 
         private async System.Threading.Tasks.Task LoadWorkflowsAsync()
         {
-            var workflows = await _workflowService.GetAllWorkflowsAsync();
+            _allWorkflows = await _workflowService.GetAllWorkflowsAsync();
 
             // تطبيق التصفية
-            ApplyFilters(workflows);
+            ApplyFilters(_allWorkflows);
         }
 
         private void ApplyFilters(List<WorkflowEntity> workflows)
@@ -99,9 +102,9 @@ namespace SimpleAccountingAppNew.Views.Workflow
             if (!string.IsNullOrEmpty(SearchTextBox.Text))
             {
                 workflows = workflows.Where(w =>
-                    w.Title.Contains(SearchTextBox.Text) ||
-                    w.Client.OwnerName.Contains(SearchTextBox.Text) ||
-                    w.Client.PieceNumber.Contains(SearchTextBox.Text)).ToList();
+                    (w.Title ?? "").Contains(SearchTextBox.Text) ||
+                    (w.Client?.OwnerName ?? "").Contains(SearchTextBox.Text) ||
+                    (w.Client?.PieceNumber ?? "").Contains(SearchTextBox.Text)).ToList();
             }
 
             if (WorkflowTypeFilter.SelectedItem is WorkflowType selectedType && selectedType.Id != 0)
@@ -117,25 +120,22 @@ namespace SimpleAccountingAppNew.Views.Workflow
             WorkflowsDataGrid.ItemsSource = workflows;
         }
 
-        private async void SearchTextBox_TextChanged(object sender, TextChangedEventArgs e)
+        private void SearchTextBox_TextChanged(object sender, TextChangedEventArgs e)
         {
             if (_isLoading) return;
-            var workflows = await _workflowService.GetAllWorkflowsAsync();
-            ApplyFilters(workflows);
+            ApplyFilters(_allWorkflows);
         }
 
-        private async void WorkflowTypeFilter_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        private void WorkflowTypeFilter_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (_isLoading) return;
-            var workflows = await _workflowService.GetAllWorkflowsAsync();
-            ApplyFilters(workflows);
+            ApplyFilters(_allWorkflows);
         }
 
-        private async void StatusFilter_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        private void StatusFilter_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (_isLoading) return;
-            var workflows = await _workflowService.GetAllWorkflowsAsync();
-            ApplyFilters(workflows);
+            ApplyFilters(_allWorkflows);
         }
 
         private async void AddWorkflowButton_Click(object sender, RoutedEventArgs e)
@@ -149,7 +149,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
 
         private async void EditWorkflow_Click(object sender, RoutedEventArgs e)
         {
-            if (WorkflowsDataGrid.SelectedItem is WorkflowEntity workflow)
+            if (sender is Button btn && btn.DataContext is WorkflowEntity workflow)
             {
                 var detailsWindow = new WorkflowDetailsWindow(workflow.Id);
                 detailsWindow.ShowDialog();
@@ -162,8 +162,8 @@ namespace SimpleAccountingAppNew.Views.Workflow
             if (sender is Button button && button.DataContext is WorkflowEntity workflow)
             {
                 var result = MessageBox.Show(
-                    $"هل تريد أرشفة المعاملة: {workflow.Title}؟",
-                    "تأكيد الأرشفة",
+                    _showArchived ? $"هل تريد استعادة المعاملة من الأرشيف: {workflow.Title}؟" : $"هل تريد أرشفة المعاملة: {workflow.Title}؟",
+                    _showArchived ? "تأكيد الاستعادة" : "تأكيد الأرشفة",
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Question);
 
@@ -177,12 +177,12 @@ namespace SimpleAccountingAppNew.Views.Workflow
                             var entity = await newContext.Workflows.FindAsync(workflow.Id);
                             if (entity != null)
                             {
-                                entity.IsArchived = true;
+                                entity.IsArchived = !_showArchived;
                                 await newContext.SaveChangesAsync();
                             }
                         }
                         await LoadDataAsync();
-                        MessageBox.Show("تم أرشفة المعاملة بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                        MessageBox.Show(_showArchived ? "تمت استعادة المعاملة من الأرشيف بنجاح!" : "تم أرشفة المعاملة بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                     }
                     catch (Exception ex)
                     {
@@ -211,16 +211,19 @@ namespace SimpleAccountingAppNew.Views.Workflow
                         Width = 400,
                         Height = 200,
                         WindowStartupLocation = WindowStartupLocation.CenterScreen,
-                        ResizeMode = ResizeMode.NoResize
+                        ResizeMode = ResizeMode.NoResize,
+                        FlowDirection = FlowDirection.RightToLeft
                     };
 
                     var stackPanel = new StackPanel { Margin = new Thickness(20, 20, 20, 20) };
                     var passwordBox = new PasswordBox { Margin = new Thickness(0, 10, 0, 10), Height = 30 };
-                    var confirmButton = new Button { Content = "تأكيد", Margin = new Thickness(0, 10, 0, 10), Width = 100, HorizontalAlignment = HorizontalAlignment.Center };
+                    var confirmButton = new Button { Content = "تأكيد", Margin = new Thickness(0, 10, 0, 10), Width = 100, HorizontalAlignment = HorizontalAlignment.Center, IsDefault = true };
+                    var cancelButton = new Button { Content = "إلغاء", Margin = new Thickness(0, 0, 0, 10), Width = 100, HorizontalAlignment = HorizontalAlignment.Center, IsCancel = true };
 
                     stackPanel.Children.Add(new TextBlock { Text = "أدخل كلمة المرور للمستخدم الحالي:" });
                     stackPanel.Children.Add(passwordBox);
                     stackPanel.Children.Add(confirmButton);
+                    stackPanel.Children.Add(cancelButton);
                     passwordWindow.Content = stackPanel;
 
                     confirmButton.Click += (s, args) =>
@@ -283,9 +286,6 @@ namespace SimpleAccountingAppNew.Views.Workflow
                                 }
                                 newContext.WorkflowStages.RemoveRange(stages);
 
-                                // 6. حذف Stages
-                                newContext.WorkflowStages.RemoveRange(stages);
-
                                 // 7. حذف Workflow نفسه
                                 var entity = await newContext.Workflows.FindAsync(workflow.Id);
                                 if (entity != null)
@@ -338,5 +338,13 @@ namespace SimpleAccountingAppNew.Views.Workflow
                 Application.Current.Shutdown();
             }
         }
+    }
+
+    public class ArchiveButtonTextConverter : IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+            => value is bool b && b ? "استعادة" : "أرشفة";
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+            => throw new NotImplementedException();
     }
 }

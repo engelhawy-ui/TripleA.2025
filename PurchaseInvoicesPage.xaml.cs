@@ -470,7 +470,16 @@ namespace SimpleAccountingAppNew
                 return;
             }
 
-            if (MessageBox.Show($"هل أنت متأكد من حذف الفاتورة رقم {SelectedPurchaseInvoice.InvoiceNumber}؟",
+            var linkedPayments = _context.SupplierPayments
+                .Where(sp => sp.PurchaseInvoiceId == SelectedPurchaseInvoice.ID)
+                .ToList();
+            string deleteWarning = $"هل أنت متأكد من حذف الفاتورة رقم {SelectedPurchaseInvoice.InvoiceNumber}؟";
+            if (linkedPayments.Count > 0)
+            {
+                deleteWarning += $"\n\nتنبيه: توجد {linkedPayments.Count} دفعة مرتبطة بهذه الفاتورة بإجمالي {linkedPayments.Sum(sp => sp.Amount):N2} ج.م." +
+                                 "\nلن تُحذف الدفعات (حركات خزينة حقيقية)، لكن سيُلغى ربطها بالفاتورة وستبقى محسوبة على المورد.";
+            }
+            if (MessageBox.Show(deleteWarning,
                                 "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 return;
 
@@ -498,6 +507,14 @@ namespace SimpleAccountingAppNew
                             .Where(t => t.PurchaseInvoiceId == invoiceToDelete.ID)
                             .ToList();
                         _context.Transactions.RemoveRange(transactions);
+
+                        // إلغاء ربط الدفعات بدل تركها يتيمة أو كسر العلاقة
+                        foreach (var payment in _context.SupplierPayments
+                                     .Where(sp => sp.PurchaseInvoiceId == invoiceToDelete.ID))
+                        {
+                            payment.PurchaseInvoiceId = null;
+                            payment.PurchaseInvoice = null;
+                        }
 
                         _context.PurchaseInvoices.Remove(invoiceToDelete);
                         _context.SaveChanges();
@@ -535,6 +552,31 @@ namespace SimpleAccountingAppNew
 
             CalculateTotalAmount();
 
+            if (SelectedPurchaseInvoice.Items == null ||
+                !SelectedPurchaseInvoice.Items.Any(i => (i.Quantity ?? 0m) != 0m || (i.UnitPrice ?? 0m) != 0m))
+            {
+                MessageBox.Show("أضف بندًا واحدًا على الأقل للفاتورة قبل الحفظ.", "بنود ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            if (SelectedPurchaseInvoice.Items.Any(i => (i.Quantity ?? 0m) < 0m || (i.UnitPrice ?? 0m) < 0m))
+            {
+                MessageBox.Show("لا يمكن أن تكون الكمية أو سعر الوحدة بالسالب.", "بيانات غير صحيحة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            if (SelectedPurchaseInvoice.TotalAmount <= 0)
+            {
+                MessageBox.Show("إجمالي الفاتورة يجب أن يكون أكبر من صفر.", "بيانات غير صحيحة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            string invoiceNumber = SelectedPurchaseInvoice.InvoiceNumber.Trim();
+            if (_context.PurchaseInvoices.Any(pi => pi.ID != SelectedPurchaseInvoice.ID &&
+                                                    pi.InvoiceNumber.Trim() == invoiceNumber))
+            {
+                MessageBox.Show($"رقم الفاتورة {invoiceNumber} مستخدم بالفعل في فاتورة أخرى.", "رقم مكرر", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            SelectedPurchaseInvoice.InvoiceNumber = invoiceNumber;
+
             using var transaction = _context.Database.BeginTransaction();
             try
             {
@@ -552,46 +594,53 @@ namespace SimpleAccountingAppNew
 
                 _context.SaveChanges();
 
+                // حالة السداد تُشتق من الدفعات المرتبطة فعليًا حتى لا تنحرف
+                // عن الواقع؛ وإن لم توجد دفعات مرتبطة نعتمد على اختيار المستخدم.
+                decimal paidSoFar = _context.SupplierPayments
+                    .Where(sp => sp.PurchaseInvoiceId == SelectedPurchaseInvoice.ID)
+                    .Sum(sp => (decimal?)sp.Amount) ?? 0m;
+                if (paidSoFar > 0)
+                    SelectedPurchaseInvoice.IsPaid = paidSoFar >= SelectedPurchaseInvoice.TotalAmount;
+                string paymentStatus = SelectedPurchaseInvoice.IsPaid ? "Paid" : "Unpaid";
+
+                // معاملة تكلفة المشتريات المرتبطة: تحديث في مكانها (لا حذف وإعادة
+                // إنشاء، حتى لا يتغير معرفها وتنكسر أي روابط)، وحذف أي تكرار،
+                // وحذفها نهائيًا لو أصبح الإجمالي صفرًا.
+                var linkedTransactions = _context.Transactions
+                    .Where(t => t.PurchaseInvoiceId == SelectedPurchaseInvoice.ID &&
+                                t.Type == TransactionType.CostOfPurchase)
+                    .OrderBy(t => t.ID)
+                    .ToList();
+
                 if (SelectedPurchaseInvoice.TotalAmount > 0)
                 {
-                    if (_isEditMode)
+                    string supplierName = !string.IsNullOrWhiteSpace(SupplierComboBox.Text) ? SupplierComboBox.Text : "مورد";
+                    string clientName = !string.IsNullOrWhiteSpace(ClientComboBox.Text) ? ClientComboBox.Text : "عميل";
+
+                    var costTransaction = linkedTransactions.FirstOrDefault();
+                    if (costTransaction == null)
                     {
-                        var oldTrans = _context.Transactions
-                            .FirstOrDefault(t => t.PurchaseInvoiceId == SelectedPurchaseInvoice.ID &&
-                                               t.Type == TransactionType.CostOfPurchase);
-                        if (oldTrans != null)
-                        {
-                            _context.Transactions.Remove(oldTrans);
-                        }
+                        costTransaction = new Transaction { Type = TransactionType.CostOfPurchase };
+                        _context.Transactions.Add(costTransaction);
                     }
+                    costTransaction.PaymentCode = SelectedPurchaseInvoice.InvoiceNumber;
+                    costTransaction.Item = "تكلفة مشتريات";
+                    costTransaction.Amount = SelectedPurchaseInvoice.TotalAmount;
+                    costTransaction.Date = SelectedPurchaseInvoice.InvoiceDate;
+                    costTransaction.Notes = $"فاتورة مشتريات رقم {SelectedPurchaseInvoice.InvoiceNumber}";
+                    costTransaction.FromAccount = supplierName;
+                    costTransaction.ToAccount = clientName;
+                    costTransaction.Operation = "تحميل تكلفة";
+                    costTransaction.ClientId = SelectedPurchaseInvoice.ClientId;
+                    costTransaction.PurchaseInvoiceId = SelectedPurchaseInvoice.ID;
+                    costTransaction.PaymentStatus = paymentStatus;
 
-                    var newTrans = new Transaction
-                    {
-                        PaymentCode = $"PI-{SelectedPurchaseInvoice.InvoiceNumber}",
-                        Item = "تكلفة مشتريات",
-                        Amount = SelectedPurchaseInvoice.TotalAmount,
-                        Date = SelectedPurchaseInvoice.InvoiceDate,
-                        Notes = $"فاتورة مشتريات رقم {SelectedPurchaseInvoice.InvoiceNumber}",
-                        Type = TransactionType.CostOfPurchase,
-                        FromAccount = SupplierComboBox.Text ?? "مورد",
-                        ToAccount = ClientComboBox.Text ?? "عميل",
-                        Operation = "تحميل تكلفة",
-                        ClientId = SelectedPurchaseInvoice.ClientId,
-                        PurchaseInvoiceId = SelectedPurchaseInvoice.ID,
-                        PaymentStatus = SelectedPurchaseInvoice.IsPaid ? "Paid" : "Unpaid"
-                    };
-
-                    _context.Transactions.Add(newTrans);
-
-                    if (SelectedPurchaseInvoice.ClientId.HasValue)
-                    {
-                        var client = _context.Clients.Find(SelectedPurchaseInvoice.ClientId.Value);
-                        if (client != null)
-                        {
-                            // الرصيد يُحسب تلقائياً من المعاملات، لا داعي لتعيينه يدوياً
-                            _context.Clients.Update(client);
-                        }
-                    }
+                    foreach (var duplicate in linkedTransactions.Skip(1))
+                        _context.Transactions.Remove(duplicate);
+                }
+                else
+                {
+                    _context.Transactions.RemoveRange(linkedTransactions);
                 }
 
                 _context.SaveChanges();
@@ -611,7 +660,20 @@ namespace SimpleAccountingAppNew
 
         private void CancelEdit_Click(object sender, RoutedEventArgs e)
         {
+            // استرجاع أي تعديلات/حذف بنود غير محفوظة على السياق الثابت،
+            // حتى لا تُحفظ لاحقًا بالصدفة عند أي SaveChanges آخر.
+            foreach (var entry in _context.ChangeTracker.Entries().ToList())
+            {
+                if (entry.Entity is PurchaseInvoice || entry.Entity is PurchaseInvoiceItem)
+                {
+                    if (entry.State == EntityState.Added)
+                        entry.State = EntityState.Detached;
+                    else if (entry.State == EntityState.Modified || entry.State == EntityState.Deleted)
+                        entry.Reload();
+                }
+            }
             ResetForm();
+            LoadPurchaseInvoices();
         }
 
         private void ResetForm()
@@ -656,6 +718,14 @@ namespace SimpleAccountingAppNew
 
             try
             {
+                var fileInfo = new FileInfo(ofd.FileName);
+                if (fileInfo.Length > 10 * 1024 * 1024)
+                {
+                    MessageBox.Show("حجم المرفق أكبر من 10 ميجابايت. المرفقات تُحفظ داخل قاعدة البيانات وتؤثر على المزامنة، فاختر نسخة أصغر.",
+                        "مرفق كبير", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
                 byte[] data = File.ReadAllBytes(ofd.FileName);
                 SelectedPurchaseInvoice.AttachmentData = data;
                 SelectedPurchaseInvoice.AttachmentFilename = Path.GetFileName(ofd.FileName);
@@ -696,7 +766,7 @@ namespace SimpleAccountingAppNew
 
             try
             {
-                string tempPath = Path.Combine(Path.GetTempPath(), SelectedPurchaseInvoice.AttachmentFilename ?? "tempfile");
+                string tempPath = Path.Combine(Path.GetTempPath(), Path.GetFileName(SelectedPurchaseInvoice.AttachmentFilename ?? "tempfile"));
                 File.WriteAllBytes(tempPath, SelectedPurchaseInvoice.AttachmentData);
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(tempPath) { UseShellExecute = true });
             }
@@ -769,7 +839,7 @@ namespace SimpleAccountingAppNew
 
             var ofd = new OpenFileDialog
             {
-                Filter = "Excel files (*.xlsx;*.xls)|*.xlsx;*.xls",
+                Filter = "Excel files (*.xlsx)|*.xlsx",
                 Title = "اختر ملف Excel لاستيراد البنود"
             };
 
@@ -789,7 +859,14 @@ namespace SimpleAccountingAppNew
                 int rowCount = 0;
                 int startRow = 2; // افتراض أن البيانات تبدأ من الصف الثاني (الصف الأول للعناوين)
 
-                for (int row = startRow; row <= worksheet.LastRowUsed().RowNumber(); row++)
+                var lastRowUsed = worksheet.LastRowUsed();
+                if (lastRowUsed == null)
+                {
+                    MessageBox.Show("ملف Excel فارغ.", "استيراد", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
+                for (int row = startRow; row <= lastRowUsed.RowNumber(); row++)
                 {
                     try
                     {
@@ -864,17 +941,16 @@ namespace SimpleAccountingAppNew
 
         private string GenerateInvoiceNumber()
         {
-            var last = _context.PurchaseInvoices
-                .OrderByDescending(p => p.ID)
-                .Select(p => p.InvoiceNumber)
-                .FirstOrDefault();
-
+            // أكبر لاحقة رقمية بين كل أرقام PI- (لا آخر فاتورة فقط،
+            // حتى لا يتكرر الرقم بعد حذف أو إدخال يدوي)
             int num = 0;
-
-            if (!string.IsNullOrEmpty(last) && last.StartsWith("PI-"))
+            foreach (var number in _context.PurchaseInvoices
+                         .Where(p => p.InvoiceNumber.StartsWith("PI-"))
+                         .Select(p => p.InvoiceNumber)
+                         .ToList())
             {
-                string numPart = last.Substring(3);
-                int.TryParse(numPart, out num);
+                if (int.TryParse(number.Substring(3), out int parsed) && parsed > num)
+                    num = parsed;
             }
 
             return $"PI-{num + 1}";
@@ -889,7 +965,11 @@ namespace SimpleAccountingAppNew
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
         {
-            App.ShutdownApplication();
+            if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من البرنامج؟",
+                "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            {
+                App.ShutdownApplication();
+            }
         }
     }
 }

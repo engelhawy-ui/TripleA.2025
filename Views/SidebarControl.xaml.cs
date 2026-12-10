@@ -32,11 +32,15 @@ namespace SimpleAccountingAppNew.Views
 
         private void Home_Click(object sender, RoutedEventArgs e)
         {
-            var window = Window.GetWindow(this);
-            window?.Hide();
-            var homePage = new HomePage();
-            homePage.Show();
-            window?.Close();
+            App.BeginWindowTransition();
+            try
+            {
+                var window = Window.GetWindow(this);
+                var homePage = new HomePage();
+                homePage.Show();
+                window?.Close();
+            }
+            finally { App.EndWindowTransition(); }
         }
 
         private void Clients_Click(object sender, RoutedEventArgs e)
@@ -61,7 +65,6 @@ namespace SimpleAccountingAppNew.Views
         {
             App.BeginWindowTransition();
             var window = Window.GetWindow(this);
-            window?.Hide();
             var contractsWindow = new ProfessionalContractsWindow();
             contractsWindow.Show();
             window?.Close();
@@ -117,7 +120,6 @@ namespace SimpleAccountingAppNew.Views
         {
             App.BeginWindowTransition();
             var treasuryWindow = new TreasuryWindow();
-            treasuryWindow.Owner = Window.GetWindow(this);
             treasuryWindow.Show();
             CloseCurrentWindow();
             App.EndWindowTransition();
@@ -157,7 +159,6 @@ namespace SimpleAccountingAppNew.Views
         {
             App.BeginWindowTransition();
             var employeesPage = new EmployeesPage();
-            employeesPage.Owner = Window.GetWindow(this);
             employeesPage.Show();
             CloseCurrentWindow();
             App.EndWindowTransition();
@@ -180,7 +181,6 @@ namespace SimpleAccountingAppNew.Views
         {
             App.BeginWindowTransition();
             var backupWindow = new BackupRestoreWindow();
-            backupWindow.Owner = Window.GetWindow(this);
             backupWindow.Show();
             CloseCurrentWindow();
             App.EndWindowTransition();
@@ -199,7 +199,14 @@ namespace SimpleAccountingAppNew.Views
         {
             if (MessageBox.Show("هل أنت متأكد أنك تريد تسجيل الخروج؟", "تأكيد تسجيل الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
             {
-                App.ShutdownApplication();
+                CurrentUser.LoggedInUser = null;
+                App.BeginWindowTransition();
+                try
+                {
+                    new LoginPage().Show();
+                    CloseCurrentWindow();
+                }
+                finally { App.EndWindowTransition(); }
             }
         }
 

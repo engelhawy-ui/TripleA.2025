@@ -1,4 +1,5 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using SimpleAccountingAppNew.Models;
 using System;
 using System.Linq;
@@ -12,6 +13,9 @@ namespace SimpleAccountingAppNew
     {
         private readonly AppDbContext _context;
         private ProfessionalLicenseContract? _editingContract;
+        // قيمة الدفعة الأولى كما كانت محفوظة عند فتح النموذج — للتمييز بين
+        // دفعة قديمة غير مسجلة في الخزينة (لا تُسجَّل تلقائيًا) ودفعة جديدة
+        private decimal _originalDownPaymentAmount;
 
         public LicenseContractForm()
         {
@@ -131,10 +135,36 @@ namespace SimpleAccountingAppNew
 
         private string GenerateContractNumber()
         {
-            string year = DateTime.Now.Year.ToString();
-            int count = _context.ProfessionalLicenseContracts.Count() + 1;
-            return $"LIC-{year}-{count:D3}";
+            // أعلى رقم تسلسلي موجود في نفس السنة + 1 — العدّ وحده يكرر الرقم بعد أي حذف
+            string prefix = $"LIC-{DateTime.Now.Year}-";
+            int max = 0;
+            foreach (var number in _context.ProfessionalLicenseContracts
+                         .Where(c => c.ContractNumber.StartsWith(prefix))
+                         .Select(c => c.ContractNumber).ToList())
+            {
+                if (int.TryParse(number.Substring(prefix.Length), out int seq) && seq > max)
+                    max = seq;
+            }
+            return $"{prefix}{max + 1:D3}";
         }
+        /// <summary>تحويل مبلغ مكتوب بأي أرقام (عربية ٠١٢ أو إنجليزية) وفواصل آلاف إلى decimal بأمان.</summary>
+        private static bool TryParseAmount(string? text, out decimal value)
+        {
+            value = 0;
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            var normalized = new System.Text.StringBuilder();
+            foreach (char ch in text.Trim())
+            {
+                if (ch >= '\u0660' && ch <= '\u0669') normalized.Append((char)('0' + (ch - '\u0660')));
+                else if (ch == '\u066B') normalized.Append('.');
+                else if (ch == '\u066C' || ch == ',') { /* فاصل آلاف */ }
+                else normalized.Append(ch);
+            }
+            return decimal.TryParse(normalized.ToString(),
+                System.Globalization.NumberStyles.Number,
+                System.Globalization.CultureInfo.InvariantCulture, out value);
+        }
+
 
         private void LoadClientData_Click(object sender, RoutedEventArgs e)
         {
@@ -251,6 +281,16 @@ namespace SimpleAccountingAppNew
             DownPaymentTextBox.Text = _editingContract.HasDownPayment ? "نعم" : "";
             DownPaymentDatePicker.SelectedDate = _editingContract.DownPaymentDate;
             DownPaymentAmountTextBox.Text = _editingContract.DownPaymentAmount > 0 ? _editingContract.DownPaymentAmount.ToString() : "";
+            _originalDownPaymentAmount = _editingContract.DownPaymentAmount;
+
+            if (_editingContract.DownPaymentTransactionId.HasValue)
+            {
+                var linkedTx = _context.Transactions
+                    .FirstOrDefault(t => t.ID == _editingContract.DownPaymentTransactionId.Value);
+                if (linkedTx != null)
+                    DownPaymentMethodComboBox.Text = linkedTx.PaymentCode;
+            }
+            RefreshDownPaymentTreasuryUi();
 
             UpdateSelectedServices(null, null);
         }
@@ -324,9 +364,51 @@ namespace SimpleAccountingAppNew
                     return;
                 }
 
-                if (!decimal.TryParse(TotalFeesTextBox.Text, out decimal totalFees) || totalFees <= 0)
+                if (!TryParseAmount(TotalFeesTextBox.Text, out decimal totalFees) || totalFees <= 0)
                 {
                     MessageBox.Show("الرجاء إدخال مبلغ الأتعاب الصحيح", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+
+                string contractNumber = ContractNumberTextBox.Text.Trim();
+                bool duplicateNumber = _context.ProfessionalLicenseContracts.Any(c =>
+                    c.ContractNumber == contractNumber &&
+                    (_editingContract == null || c.ID != _editingContract.ID));
+                if (duplicateNumber)
+                {
+                    MessageBox.Show($"رقم العقد {contractNumber} مستخدم في عقد آخر. اختر رقمًا مختلفًا.",
+                        "رقم مكرر", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+
+                decimal downPaymentAmount = 0;
+                if (!string.IsNullOrWhiteSpace(DownPaymentAmountTextBox.Text) &&
+                    (!TryParseAmount(DownPaymentAmountTextBox.Text, out downPaymentAmount) || downPaymentAmount < 0))
+                {
+                    MessageBox.Show("قيمة الدفعة المقدمة غير صحيحة", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+                if (downPaymentAmount > totalFees)
+                {
+                    MessageBox.Show("الدفعة المقدمة أكبر من إجمالي الأتعاب — راجع المبلغين.",
+                        "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+
+                // هل سيُنشأ/يُحدَّث قيد الخزينة مع هذا الحفظ؟
+                // عقد جديد أو دفعة جديدة على عقد قائم أو قيد مرتبط أصلًا: نعم.
+                // دفعة قديمة غير مرتبطة: لا تسجيل تلقائي (قد تكون مسجلة يدويًا) —
+                // التسجيل بزر «تسجيل الدفعة الأولى في الخزينة» فقط.
+                bool hasLinkedEntry = _editingContract?.DownPaymentTransactionId.HasValue == true;
+                bool willSyncEntry = hasLinkedEntry
+                    || (_editingContract == null && downPaymentAmount > 0)
+                    || (_editingContract != null && _originalDownPaymentAmount == 0 && downPaymentAmount > 0);
+                string downPaymentMethod = (DownPaymentMethodComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString()?.Trim()
+                    ?? DownPaymentMethodComboBox.Text?.Trim() ?? "";
+                if (willSyncEntry && downPaymentAmount > 0 && string.IsNullOrWhiteSpace(downPaymentMethod))
+                {
+                    MessageBox.Show("اختر طريقة استلام الدفعة الأولى (كاش/محفظة/بنك) لتسجيلها في الخزينة.",
+                        "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                     return;
                 }
 
@@ -339,21 +421,31 @@ namespace SimpleAccountingAppNew
 
                 // Get engineer data if selected
                 var selectedEngineer = EngineerComboBox.SelectedItem as Engineer;
-                string engineerPhone = selectedEngineer?.PhoneNumber ?? "";
-                string engineerTaxId = selectedEngineer?.TaxCardNumber ?? "";
-                string engineerLicenseNumber = selectedEngineer?.EngineeringRegistry ?? "";
+                // ما كتبه المستخدم في الخانات يعلو على بيانات القائمة — لا نمسح تعديله اليدوي
+                string engineerPhone = !string.IsNullOrWhiteSpace(EngineerPhoneTextBox.Text)
+                    ? EngineerPhoneTextBox.Text.Trim() : selectedEngineer?.PhoneNumber ?? "";
+                string engineerTaxId = !string.IsNullOrWhiteSpace(EngineerTaxIdTextBox.Text)
+                    ? EngineerTaxIdTextBox.Text.Trim() : selectedEngineer?.TaxCardNumber ?? "";
+                string engineerLicenseNumber = !string.IsNullOrWhiteSpace(EngineerLicenseNumberTextBox.Text)
+                    ? EngineerLicenseNumberTextBox.Text.Trim() : selectedEngineer?.EngineeringRegistry ?? "";
 
                 // Parse duration
                 int duration = 30; // default
-                if (!string.IsNullOrWhiteSpace(EstimatedDurationTextBox.Text) && int.TryParse(EstimatedDurationTextBox.Text, out int parsedDuration))
+                if (!string.IsNullOrWhiteSpace(EstimatedDurationTextBox.Text))
                 {
+                    if (!int.TryParse(EstimatedDurationTextBox.Text.Trim(), out int parsedDuration) || parsedDuration <= 0)
+                    {
+                        MessageBox.Show("المدة المتوقعة يجب أن تكون عدد أيام صحيحًا أكبر من صفر.",
+                            "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                        return;
+                    }
                     duration = parsedDuration;
                 }
 
                 // Create contract
                 var contract = new ProfessionalLicenseContract
                 {
-                    ContractNumber = ContractNumberTextBox.Text,
+                    ContractNumber = ContractNumberTextBox.Text.Trim(),
                     ContractDate = ContractDatePicker.SelectedDate ?? DateTime.Today,
                     ClientId = (int)ClientComboBox.SelectedValue,
                     OfficeName = OfficeNameTextBox.Text,
@@ -391,17 +483,20 @@ namespace SimpleAccountingAppNew
                     ClientResponsibilities = ClientResponsibilitiesTextBox.Text,
                     TotalFees = totalFees,
                     PaymentMethod = PaymentMethodComboBox.Text,
-                    PaymentSchedule = "",
-                    HasDownPayment = !string.IsNullOrWhiteSpace(DownPaymentTextBox.Text),
+                    PaymentSchedule = _editingContract?.PaymentSchedule ?? "",
+                    HasDownPayment = downPaymentAmount > 0 || !string.IsNullOrWhiteSpace(DownPaymentTextBox.Text),
                     DownPaymentDate = DownPaymentDatePicker.SelectedDate,
-                    DownPaymentAmount = decimal.TryParse(DownPaymentAmountTextBox.Text, out decimal downPaymentAmount) ? downPaymentAmount : 0,
+                    DownPaymentAmount = downPaymentAmount,
                     EstimatedDurationDays = duration,
-                    StartDate = DateTime.Today,
-                    EndDate = DateTime.Today.AddDays(duration),
+                    // عند التعديل لا نعيد ضبط البداية لليوم — تاريخ البدء الأصلي يبقى، والنهاية تُحسب منه
+                    StartDate = _editingContract?.StartDate ?? (ContractDatePicker.SelectedDate ?? DateTime.Today),
+                    EndDate = (_editingContract?.StartDate ?? (ContractDatePicker.SelectedDate ?? DateTime.Today)).AddDays(duration),
                     Notes = NotesTextBox.Text,
                     CreatedAt = DateTime.Now
                 };
 
+                var savedContract = _editingContract ?? contract;
+                using var dbTransaction = await _context.Database.BeginTransactionAsync();
                 if (_editingContract == null)
                 {
                     _context.ProfessionalLicenseContracts.Add(contract);
@@ -460,6 +555,15 @@ namespace SimpleAccountingAppNew
 
                 await _context.SaveChangesAsync();
 
+                if (willSyncEntry)
+                {
+                    await SyncDownPaymentEntryAsync(savedContract, downPaymentAmount, downPaymentMethod);
+                    await _context.SaveChangesAsync();
+                }
+                await dbTransaction.CommitAsync();
+                if (willSyncEntry)
+                    SharedServices.TreasuryEvents.RaiseTransactionUpdated();
+
                 MessageBox.Show("تم حفظ العقد بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                 this.DialogResult = true;
                 this.Close();
@@ -467,6 +571,203 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 MessageBox.Show($"خطأ في الحفظ: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+
+        // ===== الدفعة الأولى في الخزينة =====
+        // الاتفاقية نفسها في AccountsForm: معاملة وارد للعميل + مرآة خزينة مرتبطة بها.
+
+        private void RefreshDownPaymentTreasuryUi()
+        {
+            bool legacyUnregistered = _editingContract != null
+                && _editingContract.DownPaymentAmount > 0
+                && !_editingContract.DownPaymentTransactionId.HasValue;
+            RegisterDownPaymentButton.Visibility = legacyUnregistered ? Visibility.Visible : Visibility.Collapsed;
+            DownPaymentTreasuryStatusText.Visibility = legacyUnregistered ? Visibility.Visible : Visibility.Collapsed;
+            if (legacyUnregistered)
+            {
+                DownPaymentTreasuryStatusText.Text =
+                    "تنبيه: الدفعة الأولى لهذا العقد غير مسجلة في الخزينة. " +
+                    "إن لم تكن سجلتها يدويًا في حسابات العميل، اختر طريقة الاستلام واضغط الزر لتسجيلها الآن.";
+            }
+        }
+
+        private string DownPaymentItem(ProfessionalLicenseContract contract) =>
+            $"دفعة أولى - عقد ترخيص {contract.ContractNumber}";
+
+        /// <summary>إنشاء معاملة الدفعة الأولى ومرآتها وربطها بالعقد. لا يحفظ — الحفظ على المستدعي.</summary>
+        private async System.Threading.Tasks.Task CreateDownPaymentEntryAsync(
+            ProfessionalLicenseContract contract, decimal amount, string method, DateTime date)
+        {
+            var client = await _context.Clients.FindAsync(contract.ClientId);
+            string clientName = client?.OwnerName ?? "";
+            var tx = new Transaction
+            {
+                ClientId = contract.ClientId,
+                Item = DownPaymentItem(contract),
+                Amount = amount,
+                Date = date,
+                Notes = $"دفعة أولى لعقد الترخيص {contract.ContractNumber}",
+                Type = TransactionType.Income,
+                PaymentCode = method,
+                Operation = method,
+                PaymentStatus = "Paid",
+                FromAccount = string.Empty,
+                ToAccount = string.Empty,
+                IsArchived = false
+            };
+            _context.Transactions.Add(tx);
+            await _context.SaveChangesAsync(); // للحصول على معرف المعاملة قبل المرآة والربط
+
+            string treasuryAccountName = method == "بنك" ? "حساب بنكي" : method;
+            if (!await _context.TreasuryAccounts.AnyAsync(t => t.AccountName == treasuryAccountName))
+            {
+                _context.TreasuryAccounts.Add(new TreasuryAccount
+                {
+                    AccountName = treasuryAccountName,
+                    LastUpdated = DateTime.Now
+                });
+            }
+            _context.TreasuryTransactions.Add(new TreasuryTransaction
+            {
+                Type = TransactionType.Income,
+                Date = date,
+                Amount = amount,
+                Description = $"معاملة للعميل {clientName} - {tx.Item}",
+                FromAccount = clientName,
+                ToAccount = treasuryAccountName,
+                RelatedAccountId = tx.ID
+            });
+            contract.DownPaymentTransactionId = tx.ID;
+        }
+
+        /// <summary>مزامنة قيد الدفعة الأولى مع قيم النموذج: إنشاء/تحديث في مكانه/حذف عند التصفير.</summary>
+        private async System.Threading.Tasks.Task SyncDownPaymentEntryAsync(
+            ProfessionalLicenseContract contract, decimal amount, string method)
+        {
+            DateTime date = contract.DownPaymentDate ?? contract.ContractDate;
+            if (!contract.DownPaymentTransactionId.HasValue)
+            {
+                if (amount > 0)
+                    await CreateDownPaymentEntryAsync(contract, amount, method, date);
+                return;
+            }
+
+            var tx = await _context.Transactions
+                .FirstOrDefaultAsync(t => t.ID == contract.DownPaymentTransactionId.Value);
+            if (tx == null)
+            {
+                // الربط يشير لمعاملة محذوفة — نعيد الإنشاء بدل ترك العقد بلا قيد
+                contract.DownPaymentTransactionId = null;
+                if (amount > 0)
+                    await CreateDownPaymentEntryAsync(contract, amount, method, date);
+                return;
+            }
+
+            var mirrors = await _context.TreasuryTransactions
+                .Where(t => t.RelatedAccountId == tx.ID && t.Type == TransactionType.Income)
+                .ToListAsync();
+
+            if (amount <= 0)
+            {
+                _context.TreasuryTransactions.RemoveRange(mirrors);
+                _context.Transactions.Remove(tx);
+                contract.DownPaymentTransactionId = null;
+                return;
+            }
+
+            var client = await _context.Clients.FindAsync(contract.ClientId);
+            string clientName = client?.OwnerName ?? "";
+            string treasuryAccountName = method == "بنك" ? "حساب بنكي" : method;
+
+            tx.ClientId = contract.ClientId;
+            tx.Item = DownPaymentItem(contract);
+            tx.Amount = amount;
+            tx.Date = date;
+            tx.PaymentCode = method;
+            tx.Operation = method;
+            tx.PaymentStatus = "Paid";
+
+            if (mirrors.Count == 0)
+            {
+                _context.TreasuryTransactions.Add(new TreasuryTransaction
+                {
+                    Type = TransactionType.Income,
+                    Date = date,
+                    Amount = amount,
+                    Description = $"معاملة للعميل {clientName} - {tx.Item}",
+                    FromAccount = clientName,
+                    ToAccount = treasuryAccountName,
+                    RelatedAccountId = tx.ID
+                });
+            }
+            else
+            {
+                var mirror = mirrors[0];
+                mirror.Date = date;
+                mirror.Amount = amount;
+                mirror.Description = $"معاملة للعميل {clientName} - {tx.Item}";
+                mirror.FromAccount = clientName;
+                mirror.ToAccount = treasuryAccountName;
+                // أي مرايا مكررة زائدة تُحذف حتى لا يتضاعف القيد
+                if (mirrors.Count > 1)
+                    _context.TreasuryTransactions.RemoveRange(mirrors.Skip(1));
+            }
+        }
+
+        /// <summary>تسجيل دفعة عقد قديم في الخزينة بطلب صريح — لا تسجيل تلقائي بأثر رجعي.</summary>
+        private async void RegisterDownPaymentButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                if (_editingContract == null || _editingContract.DownPaymentTransactionId.HasValue)
+                    return;
+                if (!TryParseAmount(DownPaymentAmountTextBox.Text, out decimal amount) || amount <= 0)
+                {
+                    MessageBox.Show("قيمة الدفعة المقدمة غير صحيحة", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+                if (!TryParseAmount(TotalFeesTextBox.Text, out decimal totalFees) || amount > totalFees)
+                {
+                    MessageBox.Show("الدفعة المقدمة أكبر من إجمالي الأتعاب — راجع المبلغين.",
+                        "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+                string method = (DownPaymentMethodComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString()?.Trim()
+                    ?? DownPaymentMethodComboBox.Text?.Trim() ?? "";
+                if (string.IsNullOrWhiteSpace(method))
+                {
+                    MessageBox.Show("اختر طريقة استلام الدفعة الأولى (كاش/محفظة/بنك) أولًا.",
+                        "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+                var confirm = MessageBox.Show(
+                    $"سيُسجَّل مبلغ {amount:N2} جنيه كوارد للعميل في حساباته والخزينة ({method}).\n" +
+                    "تأكد أنك لم تسجل هذه الدفعة يدويًا من قبل حتى لا تتكرر. متابعة؟",
+                    "تسجيل الدفعة الأولى في الخزينة", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                if (confirm != MessageBoxResult.Yes)
+                    return;
+
+                using var dbTransaction = await _context.Database.BeginTransactionAsync();
+                _editingContract.DownPaymentAmount = amount;
+                _editingContract.HasDownPayment = true;
+                _editingContract.DownPaymentDate = DownPaymentDatePicker.SelectedDate;
+                await CreateDownPaymentEntryAsync(_editingContract, amount, method,
+                    _editingContract.DownPaymentDate ?? _editingContract.ContractDate);
+                await _context.SaveChangesAsync();
+                await dbTransaction.CommitAsync();
+
+                _originalDownPaymentAmount = amount;
+                RefreshDownPaymentTreasuryUi();
+                SharedServices.TreasuryEvents.RaiseTransactionUpdated();
+                MessageBox.Show("تم تسجيل الدفعة الأولى في الخزينة وربطها بالعقد.\n" +
+                                "أي تعديلات أخرى في النموذج تُحفظ بزر حفظ العقد.",
+                    "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في تسجيل الدفعة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 

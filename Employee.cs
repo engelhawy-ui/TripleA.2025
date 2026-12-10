@@ -5,6 +5,16 @@ using System.ComponentModel.DataAnnotations.Schema;
 
 namespace SimpleAccountingAppNew.Models
 {
+    // حالة الموظف — الموظف لا يُحذف أبدًا إذا كان له تاريخ، تتغير حالته فقط
+    public enum EmployeeStatus
+    {
+        Active = 0,     // نشط
+        OnLeave = 1,    // إجازة
+        Resigned = 2,   // مستقيل
+        Terminated = 3, // منتهي خدمته
+        Retired = 4     // متقاعد
+    }
+
     public class Employee
     {
         [Key]
@@ -29,6 +39,26 @@ namespace SimpleAccountingAppNew.Models
 
         // تاريخ انتهاء عقد الموظف
         public DateTime? ContractEndDate { get; set; }
+
+        // دورة حياة الموظف: الحالة + تاريخ انتهاء الخدمة وسببه (تبقى محفوظة حتى بعد إعادة التفعيل)
+        public EmployeeStatus Status { get; set; } = EmployeeStatus.Active;
+        public DateTime? EndDate { get; set; }
+        public string? EndReason { get; set; }
+
+        // موظف حالي (يظهر في القوائم والاختيارات الجديدة): نشط أو في إجازة
+        [NotMapped]
+        public bool IsCurrentEmployee => Status == EmployeeStatus.Active || Status == EmployeeStatus.OnLeave;
+
+        [NotMapped]
+        public string StatusDisplay => Status switch
+        {
+            EmployeeStatus.Active => "نشط",
+            EmployeeStatus.OnLeave => "إجازة",
+            EmployeeStatus.Resigned => "مستقيل",
+            EmployeeStatus.Terminated => "منتهي خدمته",
+            EmployeeStatus.Retired => "متقاعد",
+            _ => "نشط"
+        };
 
         public string? PhoneNumber { get; set; }
 
