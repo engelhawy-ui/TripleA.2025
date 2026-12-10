@@ -1,5 +1,7 @@
-using System;
+﻿using System;
+using System.Diagnostics;
 using System.IO;
+using System.Threading;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -16,10 +18,13 @@ namespace SimpleAccountingAppNew
 {
     public partial class SettingsPage : Page
     {
+        private Button? _mergeConflictsButton;
+
         public SettingsPage()
         {
             InitializeComponent();
             LoadCurrentSettings(); // تحميل الإعدادات الحالية عند تهيئة الصفحة
+            RefreshCloudSyncStatus();
         }
 
         // دالة لتحميل الإعدادات الحالية وعرضها في واجهة المستخدم
@@ -484,5 +489,246 @@ namespace SimpleAccountingAppNew
                 MessageBox.Show($"فشل حفظ إعدادات التحديث: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
+
+        // ---------------------------------------------------------------
+        // المزامنة السحابية مع Google Drive (إصدار 1.1.1)
+        // ---------------------------------------------------------------
+
+        private void RefreshCloudSyncStatus()
+        {
+            // مؤشر تعارضات الدمج يُحدَّث دائماً (حتى دون اتصال — التعارضات محلية)
+            int mergeConflicts = RefreshMergeConflictsIndicator();
+            string conflictsNote = mergeConflicts > 0
+                ? $" — توجد {mergeConflicts} تعارضات دمج بانتظار قرارك (زر «حل تعارضات الدمج»)."
+                : string.Empty;
+
+            try
+            {
+                var syncService = new GoogleDriveSyncService();
+                bool connected = syncService.IsConnected;
+                CloudDisconnectButton.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
+
+                if (!connected)
+                {
+                    CloudSyncStatusText.Text = "غير متصل بحساب جوجل — اضغط «مزامنة الآن» للاتصال والمزامنة." + conflictsNote;
+                    return;
+                }
+
+                var state = GoogleDriveSyncService.GetSavedState();
+                string statusText;
+                if (state?.LastSyncUtc != null)
+                {
+                    string directionText = state.LastDirection == "Download" ? "تنزيل من السحابة" : "رفع إلى السحابة";
+                    string lastSyncLocal = state.LastSyncUtc.Value.ToLocalTime().ToString("yyyy/MM/dd HH:mm");
+                    statusText = $"متصل بحساب جوجل — آخر مزامنة: {lastSyncLocal} ({directionText})";
+                }
+                else
+                {
+                    statusText = "متصل بحساب جوجل — لم تتم أي مزامنة بعد.";
+                }
+
+                if (GoogleDriveSyncService.HasPendingDownload)
+                {
+                    statusText += " — توجد نسخة أحدث تم تنزيلها: أعد تشغيل البرنامج لتطبيقها.";
+                    RestartButton.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    RestartButton.Visibility = Visibility.Collapsed;
+                }
+
+                if (state?.LastConflictUtc != null)
+                {
+                    statusText += $" — آخر تعارض: {state.LastConflictUtc.Value.ToLocalTime():yyyy/MM/dd HH:mm} (محفوظ كملف تعارض).";
+                }
+
+                CloudSyncStatusText.Text = statusText + conflictsNote;
+            }
+            catch
+            {
+                CloudSyncStatusText.Text = "حالة المزامنة غير متاحة حالياً." + conflictsNote;
+            }
+        }
+
+        /// <summary>
+        /// تحديث زر/مؤشر تعارضات الدمج بجانب بطاقة المزامنة: يُنشئ الزر عند أول حاجة
+        /// ويُظهره فقط عندما توجد تعارضات غير محسومة في القاعدة الحية. يعيد العدد.
+        /// </summary>
+        private int RefreshMergeConflictsIndicator()
+        {
+            int count = 0;
+            try
+            {
+                count = GoogleDriveSyncService.CountUnresolvedMergeConflicts();
+            }
+            catch
+            {
+                count = 0;
+            }
+
+            if (_mergeConflictsButton == null && CloudSyncButton.Parent is Panel buttonsPanel)
+            {
+                _mergeConflictsButton = new Button
+                {
+                    Padding = new Thickness(15, 8, 15, 8),
+                    Margin = new Thickness(10, 0, 0, 0),
+                    FontSize = 12,
+                    Visibility = Visibility.Collapsed
+                };
+                if (TryFindResource("SecondaryButtonStyle") is Style secondaryStyle)
+                {
+                    _mergeConflictsButton.Style = secondaryStyle;
+                }
+                _mergeConflictsButton.Click += MergeConflictsButton_Click;
+                buttonsPanel.Children.Add(_mergeConflictsButton);
+            }
+
+            if (_mergeConflictsButton != null)
+            {
+                _mergeConflictsButton.Content = $"حل تعارضات الدمج ({count})";
+                _mergeConflictsButton.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
+
+            return count;
+        }
+
+        private void MergeConflictsButton_Click(object sender, RoutedEventArgs e)
+        {
+            var window = new MergeConflictsWindow(GoogleDriveSyncService.GetLiveDatabasePath())
+            {
+                Owner = Window.GetWindow(this)
+            };
+            window.ShowDialog();
+            RefreshCloudSyncStatus();
+        }
+
+        private async void CloudSyncButton_Click(object sender, RoutedEventArgs e)
+        {
+            CloudSyncButton.IsEnabled = false;
+            CloudDisconnectButton.IsEnabled = false;
+            try
+            {
+                var syncService = new GoogleDriveSyncService();
+                var progress = new Progress<string>(text => CloudSyncStatusText.Text = text);
+
+                // الاتصال أولاً إن لم يوجد اتصال محفوظ — خطوة صريحة بطلب المستخدم (تفتح المتصفح)
+                if (!syncService.IsConnected)
+                {
+                    CloudSyncStatusText.Text = "جارٍ فتح المتصفح لتسجيل الدخول إلى حساب جوجل…";
+                    try
+                    {
+                        await syncService.ConnectAsync(CancellationToken.None);
+                    }
+                    catch (ClientSecretMissingException ex)
+                    {
+                        MessageBox.Show(ex.Message, "ملف بيانات اعتماد جوجل مفقود", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                    catch (Exception)
+                    {
+                        MessageBox.Show("لم يكتمل تسجيل الدخول إلى حساب جوجل. تأكد من اتصال الإنترنت ومن إتمام خطوات الدخول في المتصفح ثم حاول مرة أخرى.", "المزامنة السحابية", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                }
+
+                var result = await syncService.SyncAsync(progress, CancellationToken.None);
+
+                switch (result.Status)
+                {
+                    case CloudSyncStatus.Uploaded:
+                        CloudSyncStatusText.Text = $"تمت المزامنة {DateTime.Now:HH:mm} — تم رفع قاعدة البيانات إلى جوجل درايف.";
+                        break;
+
+                    case CloudSyncStatus.UpToDate:
+                        CloudSyncStatusText.Text = $"تمت المزامنة {DateTime.Now:HH:mm} — قاعدة البيانات محدّثة.";
+                        break;
+
+                    case CloudSyncStatus.Downloaded:
+                        CloudSyncStatusText.Text = result.Message;
+                        MessageBox.Show(result.Message, "المزامنة السحابية", MessageBoxButton.OK, MessageBoxImage.Information);
+                        break;
+
+                    case CloudSyncStatus.Conflict:
+                        CloudSyncStatusText.Text = "يوجد تعارض بين النسخة المحلية والنسخة السحابية — راجع الرسالة.";
+                        MessageBox.Show(result.Message + $"\n\nملف التعارض:\n{result.ConflictFilePath}", "تعارض في المزامنة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        break;
+
+                    case CloudSyncStatus.Merged:
+                        CloudSyncStatusText.Text = result.Message;
+                        MessageBox.Show(result.Message, "المزامنة السحابية — تم الدمج", MessageBoxButton.OK, MessageBoxImage.Information);
+                        break;
+
+                    case CloudSyncStatus.UnrecognizedLocalDatabase:
+                        CloudSyncStatusText.Text = result.Message;
+                        MessageBox.Show(result.Message, "المزامنة السحابية — قاعدة غير معروفة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        break;
+
+                    case CloudSyncStatus.NotConnected:
+                        CloudSyncStatusText.Text = result.Message;
+                        break;
+
+                    default:
+                        CloudSyncStatusText.Text = result.Message;
+                        MessageBox.Show(result.Message, "المزامنة السحابية", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        break;
+                }
+            }
+            finally
+            {
+                CloudSyncButton.IsEnabled = true;
+                CloudDisconnectButton.IsEnabled = true;
+                RefreshCloudSyncStatus();
+            }
+        }
+
+        private async void CloudDisconnectButton_Click(object sender, RoutedEventArgs e)
+        {
+            var confirm = MessageBox.Show(
+                "سيتم قطع اتصال البرنامج بحساب جوجل وحذف بيانات الدخول المحفوظة على هذا الجهاز.\n" +
+                "النسخة الموجودة على جوجل درايف لن تُحذف.\n\nهل تريد المتابعة؟",
+                "قطع الاتصال بحساب جوجل",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+
+            if (confirm != MessageBoxResult.Yes)
+            {
+                return;
+            }
+
+            CloudSyncButton.IsEnabled = false;
+            CloudDisconnectButton.IsEnabled = false;
+            try
+            {
+                var syncService = new GoogleDriveSyncService();
+                await syncService.DisconnectAsync();
+                CloudSyncStatusText.Text = "تم قطع الاتصال بحساب جوجل.";
+                RestartButton.Visibility = Visibility.Collapsed;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"فشل قطع الاتصال: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                CloudSyncButton.IsEnabled = true;
+                CloudDisconnectButton.IsEnabled = true;
+            }
+        }
+
+        private void RestartButton_Click(object sender, RoutedEventArgs e)
+        {
+            var confirm = MessageBox.Show(
+                "توجد تحديثات سحابية معلقة تحتاج إعادة تشغيل لتطبيقها.\n\nهل تريد إعادة تشغيل البرنامج الآن؟",
+                "إعادة تشغيل البرنامج",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+
+            if (confirm == MessageBoxResult.Yes)
+            {
+                Process.Start(Process.GetCurrentProcess().MainModule.FileName);
+                Application.Current.Shutdown();
+            }
+        }
+
     }
 }
