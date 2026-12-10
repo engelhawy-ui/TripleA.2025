@@ -24,6 +24,8 @@ namespace SimpleAccountingAppNew
     {
         private readonly AppDbContext _context;
         private ObservableCollection<Transaction> _currentClientTransactions = new ObservableCollection<Transaction>();
+        private List<Client> _allClients = new List<Client>();
+        private bool _clientSearchGuard;
 
         public AccountsForm()
         {
@@ -35,6 +37,11 @@ namespace SimpleAccountingAppNew
 
             InitializeDataFromDatabase();
             TransactionsDataGrid.ItemsSource = _currentClientTransactions;
+
+            // بحث فوري أثناء الكتابة في قائمة العملاء
+            ClientComboBox.AddHandler(
+                System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent,
+                new TextChangedEventHandler(ClientComboBox_SearchTextChanged));
 
             // Subscribe to window closing event
             this.Closing += AccountsForm_Closing;
@@ -66,10 +73,10 @@ namespace SimpleAccountingAppNew
         {
             try
             {
-                var clients = _context.Clients.OrderBy(c => c.OwnerName).ToList();
-                if (clients.Any())
+                _allClients = _context.Clients.OrderBy(c => c.OwnerName).ToList();
+                if (_allClients.Any())
                 {
-                    ClientComboBox.ItemsSource = clients;
+                    ClientComboBox.ItemsSource = _allClients;
                     ClientComboBox.SelectedIndex = 0;
                 }
                 var employees = _context.Employees.OrderBy(e => e.Name).ToList();
@@ -82,6 +89,43 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 MessageBox.Show($"حدث خطأ أثناء تحميل البيانات من قاعدة البيانات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        // فلترة قائمة العملاء أثناء الكتابة: الاسم / الكود / رقم القطعة / التليفون
+        private void ClientComboBox_SearchTextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (_clientSearchGuard) return;
+
+            var text = ClientComboBox.Text?.Trim() ?? string.Empty;
+
+            // لو النص هو اسم العميل المختار نفسه، لا تفلتر (حدث اختيار لا بحث)
+            if (ClientComboBox.SelectedItem is Client selected &&
+                string.Equals(selected.OwnerName, text, StringComparison.Ordinal))
+                return;
+
+            var filtered = string.IsNullOrEmpty(text)
+                ? _allClients
+                : _allClients.Where(c =>
+                    (c.OwnerName != null && c.OwnerName.Contains(text, StringComparison.OrdinalIgnoreCase)) ||
+                    (c.ClientCode != null && c.ClientCode.Contains(text, StringComparison.OrdinalIgnoreCase)) ||
+                    (c.PieceNumber != null && c.PieceNumber.Contains(text, StringComparison.OrdinalIgnoreCase)) ||
+                    (c.PhoneNumber != null && c.PhoneNumber.Contains(text)))
+                  .ToList();
+
+            _clientSearchGuard = true;
+            try
+            {
+                ClientComboBox.ItemsSource = filtered;
+                ClientComboBox.Text = text;
+                ClientComboBox.IsDropDownOpen = filtered.Count > 0;
+                // إعادة مؤشر الكتابة لنهاية النص
+                if (ClientComboBox.Template?.FindName("PART_EditableTextBox", ClientComboBox) is TextBox editBox)
+                    editBox.CaretIndex = editBox.Text.Length;
+            }
+            finally
+            {
+                _clientSearchGuard = false;
             }
         }
 
@@ -517,24 +561,44 @@ namespace SimpleAccountingAppNew
             {
                 phoneNumber = "20" + phoneNumber.Substring(1);
             }
-            string message = $"تقرير معاملات العميل: {selectedClient.OwnerName}\n\n";
-            message += $"إجمالي الواردات: {TotalIncome.Text}\n";
-            message += $"إجمالي المصروفات: {TotalExpense.Text}\n";
-            message += $"الرصيد المتبقي: {RemainingBalance.Text}\n\n";
-            message += "تفاصيل المعاملات:\n";
-            foreach (var transaction in _currentClientTransactions)
+            // تنسيق واتساب: عناوين عريضة بين نجمتين، فواصل، وأنواع بالعربي
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine($"*كشف حساب — {selectedClient.OwnerName}*");
+            if (!string.IsNullOrWhiteSpace(selectedClient.PieceNumber))
+                sb.AppendLine($"قطعة {selectedClient.PieceNumber}" +
+                    (string.IsNullOrWhiteSpace(selectedClient.DistrictNumber) ? "" : $" - حي {selectedClient.DistrictNumber}") +
+                    (string.IsNullOrWhiteSpace(selectedClient.NeighborhoodNumber) ? "" : $" - مجاورة {selectedClient.NeighborhoodNumber}"));
+            sb.AppendLine($"التاريخ: {DateTime.Today:dd/MM/yyyy}");
+            sb.AppendLine("———————————");
+            sb.AppendLine($"إجمالي الواردات: *{TotalIncome.Text}*");
+            sb.AppendLine($"إجمالي المصروفات: *{TotalExpense.Text}*");
+            sb.AppendLine($"الرصيد المتبقي: *{RemainingBalance.Text}*");
+            sb.AppendLine("———————————");
+            sb.AppendLine("*تفاصيل المعاملات:*");
+            foreach (var transaction in _currentClientTransactions.OrderBy(t => t.Date))
             {
-                message += $" - {transaction.Date.ToShortDateString()} - {transaction.Item}: {transaction.Amount:N2} ({transaction.Type})\n";
+                string typeLabel = transaction.Type switch
+                {
+                    TransactionType.Income => "وارد",
+                    TransactionType.Expense => "مصروف",
+                    TransactionType.CostOfPurchase => "تكلفة مشتريات",
+                    _ => transaction.Type.ToString()
+                };
+                string sign = transaction.Type == TransactionType.Income ? "+" : "-";
+                sb.AppendLine($"• {transaction.Date:dd/MM/yyyy} | {typeLabel} | {transaction.Item} | {sign}{transaction.Amount:N0} ج.م");
             }
-            string formattedMessage = Uri.EscapeDataString(message);
-            string whatsappUrl = $"whatsapp://send?phone={phoneNumber}&text={formattedMessage}";
+            sb.AppendLine("———————————");
+            sb.AppendLine("مكتب تريبل إيه للاستشارات الهندسية");
+            string formattedMessage = Uri.EscapeDataString(sb.ToString());
+            // واتساب ويب في المتصفح الافتراضي — لا نفرض تطبيق الديسكتوب
+            string whatsappUrl = $"https://web.whatsapp.com/send?phone={phoneNumber}&text={formattedMessage}";
             try
             {
                 Process.Start(new ProcessStartInfo(whatsappUrl) { UseShellExecute = true });
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"لا يمكن فتح واتساب. تأكد من تثبيت التطبيق. {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show($"لا يمكن فتح واتساب ويب في المتصفح. {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
