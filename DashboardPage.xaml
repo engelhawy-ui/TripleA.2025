@@ -84,11 +84,13 @@
             <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
 
-        <Grid Grid.Column="0" Margin="0,0,15,0">
+        <ScrollViewer Grid.Column="0" Margin="0,0,15,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
@@ -119,7 +121,7 @@
                     </StackPanel>
                 </StackPanel>
 
-                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <StackPanel Grid.Column="2" Orientation="Horizontal">
                     <DatePicker x:Name="FromDateDatePicker" SelectedDate="{Binding FromDate}" Margin="0,0,10,0" Width="120" Height="35" VerticalAlignment="Center"/>
                     <DatePicker x:Name="ToDateDatePicker" SelectedDate="{Binding ToDate}" Margin="0,0,10,0" Width="120" Height="35" VerticalAlignment="Center"/>
                     <Button Content="تحديث" Click="RefreshButton_Click" Style="{StaticResource ModernButtonStyle}" Height="35" Width="80" VerticalAlignment="Center"/>
@@ -127,8 +129,15 @@
             </Grid>
         </Border>
 
+        <!-- Toolbar: reports navigation, print, export -->
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,15">
+            <Button Content="📑 مركز التقارير" Click="ReportsCenterButton_Click" Style="{StaticResource ModernButtonStyle}" Height="35" Padding="15,0" Margin="0,0,10,0"/>
+            <Button Content="🖨️ طباعة" Click="PrintButton_Click" Style="{StaticResource ModernButtonStyle}" Height="35" Padding="15,0" Margin="0,0,10,0"/>
+            <Button Content="📥 تصدير Excel" Click="ExportButton_Click" Style="{StaticResource ModernButtonStyle}" Height="35" Padding="15,0"/>
+        </StackPanel>
+
         <!-- Key Performance Indicators -->
-        <Grid Grid.Row="1" Margin="0,0,0,20">
+        <Grid Grid.Row="2" Margin="0,0,0,20">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="*"/>
@@ -174,7 +183,7 @@
         </Grid>
 
         <!-- Charts and Analysis -->
-        <Grid Grid.Row="2">
+        <Grid Grid.Row="3">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="2*"/>
                 <ColumnDefinition Width="*"/>
@@ -283,7 +292,7 @@
         </Grid>
 
         <!-- Bottom Section -->
-        <Grid Grid.Row="3" Margin="0,20,0,0">
+        <Grid Grid.Row="4" Margin="0,20,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="*"/>
@@ -327,7 +336,8 @@
                 </StackPanel>
             </Border>
         </Grid>
-    </Grid>
+        </Grid>
+        </ScrollViewer>
 
     <!-- الشريط الجانبي -->
     <views:SidebarControl Grid.Column="1" VerticalAlignment="Stretch"/>
