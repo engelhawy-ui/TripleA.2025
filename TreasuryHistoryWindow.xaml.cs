@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 using System;
@@ -18,6 +18,15 @@ namespace SimpleAccountingAppNew.Views
 {
     public partial class TreasuryHistoryWindow : Window, INotifyPropertyChanged
     {
+        private void BackToReportsCenter_Click(object sender, System.Windows.RoutedEventArgs e) =>
+            SimpleAccountingAppNew.Views.ReportNavigation.GoReportsCenter(this);
+
+        private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
+            SimpleAccountingAppNew.Views.ReportNavigation.GoHome(this);
+
+        private void ExitButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
+            SimpleAccountingAppNew.Views.ReportNavigation.ExitApp();
+
         private readonly AppDbContext _dbContext;
 
         public event PropertyChangedEventHandler? PropertyChanged;
@@ -388,11 +397,6 @@ namespace SimpleAccountingAppNew.Views
             }
         }
 
-        private void ExitButton_Click(object sender, RoutedEventArgs e)
-        {
-            // إغلاق هذه النافذة فقط — لا إغلاق البرنامج كله
-            Close();
-        }
     }
     // عرض نوع الحركة بالعربي في الجدول
     public class TransactionTypeNameConverter : IValueConverter

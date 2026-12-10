@@ -49,11 +49,19 @@ namespace SimpleAccountingAppNew
             var dialog = new OpenFileDialog
             {
                 Title = "اختر ملف DXF",
-                Filter = "DXF Files (*.dxf)|*.dxf|All Files (*.*)|*.*"
+                Filter = "AutoCAD Files (*.dwg;*.dxf)|*.dwg;*.dxf|DXF Files (*.dxf)|*.dxf|DWG Files (*.dwg)|*.dwg|All Files (*.*)|*.*"
             };
             if (dialog.ShowDialog() != true) return;
             _recFilePath = dialog.FileName;
             txtRecFile.Text = _recFilePath;
+            // نفس منطق الامتداد: DXF فقط للتعرف، وDWG يُوجَّه للحفظ بصيغة DXF
+            if (string.Equals(Path.GetExtension(_recFilePath), ".dwg", StringComparison.OrdinalIgnoreCase))
+            {
+                MessageBox.Show("التعرف العميق يعمل على DXF. افتح ملف DWG في AutoCAD واحفظه بصيغة DXF " +
+                                "(Save As → DXF) ثم اختر ملف DXF هنا.",
+                    "ملف DWG", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
 
             // جلسة محفوظة لنفس الرسم؟
             var saved = CadRecognitionService.LoadSession(Path.GetFileName(_recFilePath));
@@ -73,11 +81,11 @@ namespace SimpleAccountingAppNew
                 MessageBox.Show("اختر ملف DXF أولاً.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
-            if (_recFilePath.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(Path.GetExtension(_recFilePath), ".dxf", StringComparison.OrdinalIgnoreCase))
             {
                 MessageBox.Show("التعرف العميق يعمل على DXF. افتح ملف DWG في AutoCAD واحفظه بصيغة DXF " +
                                 "(Save As → DXF) ثم اختر ملف DXF هنا.",
-                    "ملف DWG", MessageBoxButton.OK, MessageBoxImage.Information);
+                    "ملف غير مدعوم", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
             try

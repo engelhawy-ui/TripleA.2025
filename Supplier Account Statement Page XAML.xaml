@@ -1,4 +1,4 @@
-﻿<!-- SupplierAccountStatementPage.xaml -->
+<!-- SupplierAccountStatementPage.xaml -->
 <Window x:Class="SimpleAccountingAppNew.SupplierAccountStatementPage"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -46,16 +46,17 @@
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
-            <!-- Navigation Buttons on Left -->
             <StackPanel Grid.Column="0" Orientation="Horizontal">
-                <Button Content="الرئيسية"
-                        Style="{StaticResource UnifiedHomeButtonStyle}"
-                        Click="HomeButton_Click"/>
-                <Button Content="الخروج من البرنامج"
-                        Style="{StaticResource UnifiedExitButtonStyle}"
-                        Click="ExitButton_Click"/>
+                        <Button Content="رجوع لمركز التقارير"
+                                Style="{StaticResource UnifiedBackButtonStyle}"
+                                Click="BackToReportsCenter_Click"/>
+                        <Button Content="الرئيسية"
+                                Style="{StaticResource UnifiedHomeButtonStyle}"
+                                Click="HomeButton_Click"/>
+                        <Button Content="الخروج من البرنامج"
+                                Style="{StaticResource UnifiedExitButtonStyle}"
+                                Click="ExitButton_Click"/>
             </StackPanel>
-
             <!-- Title in Center -->
             <TextBlock Grid.Column="1" Text="كشف حساب المورد"
                        Style="{StaticResource PageTitleStyle}"

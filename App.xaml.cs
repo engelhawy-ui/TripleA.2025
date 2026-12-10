@@ -1,4 +1,4 @@
-﻿// App.xaml.cs
+// App.xaml.cs
 using System;
 using System.IO;
 using System.Linq;
@@ -328,22 +328,6 @@ namespace SimpleAccountingAppNew
                             };
                         }
 
-                        // شريط تنقل موحّد لصفحات التقارير: رجوع لمركز التقارير + الرئيسية
-                        switch (w.GetType().Name)
-                        {
-                            case "AdvancedReportsWindow":
-                            case "CustomReportWindow":
-                            case "TreasuryReportsPage":
-                            case "TreasuryHistoryWindow":
-                            case "ClientsSummaryPage":
-                            case "SupplierAccountStatementPage":
-                            case "SiteReportsWindow":
-                                Views.ReportNavBar.Attach(w, showBackToReportsCenter: true);
-                                break;
-                            case "ReportsCenterWindow":
-                                Views.ReportNavBar.Attach(w, showBackToReportsCenter: false);
-                                break;
-                        }
 
                         w.Closed += (_, _) => Dispatcher.BeginInvoke(new Action(() =>
                         {

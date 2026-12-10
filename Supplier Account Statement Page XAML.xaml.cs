@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -19,6 +19,15 @@ namespace SimpleAccountingAppNew
 {
     public partial class SupplierAccountStatementPage : Window, INotifyPropertyChanged
     {
+        private void BackToReportsCenter_Click(object sender, System.Windows.RoutedEventArgs e) =>
+            SimpleAccountingAppNew.Views.ReportNavigation.GoReportsCenter(this);
+
+        private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
+            SimpleAccountingAppNew.Views.ReportNavigation.GoHome(this);
+
+        private void ExitButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
+            SimpleAccountingAppNew.Views.ReportNavigation.ExitApp();
+
         private readonly AppDbContext _context;
         private ObservableCollection<SupplierOrContractor> _suppliersList = new();
         private ObservableCollection<Client> _clientsList = new();
@@ -779,21 +788,7 @@ namespace SimpleAccountingAppNew
             return html.ToString();
         }
 
-        private void HomeButton_Click(object sender, RoutedEventArgs e)
-        {
-            Window.GetWindow(this)?.Hide();
-            HomePage homePage = new HomePage();
-            homePage.Show();
-            Close();
-        }
 
-        private void ExitButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من التطبيق؟", "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
-            {
-                App.ShutdownApplication();
-            }
-        }
     }
 
     public class AccountEntry : INotifyPropertyChanged

@@ -10,6 +10,10 @@
         Background="#F5F5F5">
     
     <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="../Styles/CommonStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
         <!-- Basic Button Styles -->
         <Style x:Key="PrimaryButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="#3498DB"/>
@@ -104,6 +108,7 @@
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="5,2"/>
         </Style>
+            </ResourceDictionary>
     </Window.Resources>
     
     <Grid Margin="20">
@@ -114,10 +119,17 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- عنوان الصفحة -->
-        <TextBlock Grid.Row="0" Text="تقرير مخصص"
-                   FontSize="24" FontWeight="Bold" Foreground="#2C3E50"
-                   Margin="0,0,0,20" HorizontalAlignment="Center"/>
+        <!-- عنوان الصفحة + أزرار التنقل -->
+        <Grid Grid.Row="0" Margin="0,0,0,20">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+                <Button Content="رجوع لمركز التقارير" Style="{StaticResource UnifiedBackButtonStyle}" Click="BackToReportsCenter_Click"/>
+                <Button Content="الرئيسية" Style="{StaticResource UnifiedHomeButtonStyle}" Click="HomeButton_Click"/>
+                <Button Content="الخروج من البرنامج" Style="{StaticResource UnifiedExitButtonStyle}" Click="ExitButton_Click"/>
+            </StackPanel>
+            <TextBlock Text="تقرير مخصص"
+                       FontSize="24" FontWeight="Bold" Foreground="#2C3E50"
+                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Grid>
 
         <!-- إعدادات التقرير -->
         <Border Grid.Row="1" Style="{StaticResource BorderStyle}" Margin="0,0,0,20">
@@ -287,12 +299,5 @@
             </Grid>
         </Border>
 
-        <!-- أزرار التنقل -->
-        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
-            <Button x:Name="CloseButton" Content="إغلاق"
-                    Width="150" Height="45" Margin="0,0,15,0"
-                    Click="CloseButton_Click"
-                    Style="{StaticResource SecondaryButtonStyle}"/>
-        </StackPanel>
     </Grid>
 </Window>

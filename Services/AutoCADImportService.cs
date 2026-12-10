@@ -62,6 +62,56 @@ namespace SimpleAccountingAppNew.Services
 
         public double LastUnitConversionFactor { get; private set; } = 1.0; // معامل التحويل من آخر استيراد
 
+        // AutoCAD مشغول/لسه بيحمّل: RPC_E_CALL_REJECTED وأخواتها.
+        // نعيد المحاولة بفواصل قصيرة، وبعدها نعرض إرشاداً واضحاً بدل خطأ COM الخام.
+        private const int RpcCallRejected = unchecked((int)0x80010001);
+        private const int RpcServerCallRetryLater = unchecked((int)0x8001010A);
+        private const int CoServerExecFailure = unchecked((int)0x80080005);
+
+        public const string AutoCADBusyGuidance =
+            "AutoCAD مشغول أو لسه بيحمّل. افتح AutoCAD الأول وانتظر تحميله بالكامل ثم حاول مرة أخرى، " +
+            "أو احفظ الرسم بصيغة DXF (Save As → DXF) واستخدم ملف DXF — أسرع ولا يحتاج AutoCAD.";
+
+        private static bool IsAutoCADBusy(COMException ex) =>
+            ex.ErrorCode == RpcCallRejected ||
+            ex.ErrorCode == RpcServerCallRetryLater ||
+            ex.ErrorCode == CoServerExecFailure;
+
+        private static T RetryCom<T>(Func<T> operation, int maxAttempts = 6, int delayMs = 2000)
+        {
+            for (int attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    return operation();
+                }
+                catch (COMException ex) when (IsAutoCADBusy(ex))
+                {
+                    if (attempt >= maxAttempts)
+                        throw new Exception(AutoCADBusyGuidance, ex);
+                    Thread.Sleep(delayMs);
+                }
+            }
+        }
+
+        private static dynamic CreateAutoCADApplication(Type acadType) =>
+            RetryCom<dynamic>(() =>
+            {
+                dynamic acad = Activator.CreateInstance(acadType);
+                acad.Visible = false;
+                return acad;
+            });
+
+        private static dynamic OpenAutoCADDocument(dynamic acad, string filePath) =>
+            RetryCom<dynamic>(() => acad.Documents.Open(filePath));
+
+        private static void SafeComCleanup(Action cleanup)
+        {
+            try { cleanup(); }
+            catch (COMException) { /* AutoCAD مشغول أثناء الإغلاق — لا نخفي النتيجة الأصلية */ }
+            catch (Exception ex) { App.LogException(ex, "AutoCADParseError"); }
+        }
+
         public List<QuantityItem> ImportQuantitiesFromDWG(string dwgFilePath)
         {
             var quantities = new List<QuantityItem>();
@@ -75,45 +125,11 @@ namespace SimpleAccountingAppNew.Services
                     throw new Exception("AutoCAD غير مثبت على الجهاز");
                 }
 
-                dynamic acad = null;
-                int maxRetries = 5;
-                
-                // محاولة فتح AutoCAD مع إعادة المحاولة
-                for (int i = 0; i < maxRetries; i++)
-                {
-                    try
-                    {
-                        acad = Activator.CreateInstance(acadType);
-                        acad.Visible = false;
-                        break;
-                    }
-                    catch (COMException ex) when (ex.ErrorCode == unchecked((int)0x80010001) || ex.ErrorCode == unchecked((int)0x80080005))
-                    {
-                        if (i == maxRetries - 1)
-                            throw new Exception("AutoCAD مشغول، يرجى إغلاق جميع نسخ AutoCAD والمحاولة مرة أخرى");
-                        System.Threading.Thread.Sleep(3000); // انتظار 3 ثواني
-                    }
-                }
+                dynamic acad = CreateAutoCADApplication(acadType);
 
                 try
                 {
-                    // فتح المستند مع إعادة المحاولة
-                    dynamic activeDoc = null;
-                    maxRetries = 5;
-                    for (int i = 0; i < maxRetries; i++)
-                    {
-                        try
-                        {
-                            activeDoc = acad.Documents.Open(dwgFilePath);
-                            break;
-                        }
-                        catch (COMException ex) when (ex.ErrorCode == unchecked((int)0x80010001) || ex.ErrorCode == unchecked((int)0x80080005))
-                        {
-                            if (i == maxRetries - 1)
-                                throw new Exception("AutoCAD مشغول، يرجى إغلاق جميع نسخ AutoCAD والمحاولة مرة أخرى");
-                            System.Threading.Thread.Sleep(3000); // انتظار 3 ثواني
-                        }
-                    }
+                    dynamic activeDoc = OpenAutoCADDocument(acad, dwgFilePath);
 
                     // تأخير إضافي للتأكد من أن المستند جاهز
                     System.Threading.Thread.Sleep(1000);
@@ -403,20 +419,28 @@ namespace SimpleAccountingAppNew.Services
                         }
                     }
 
-                    activeDoc.Close(false);
+                    SafeComCleanup(() => activeDoc.Close(false));
                 }
                 finally
                 {
-                    acad.Quit();
+                    SafeComCleanup(() => acad.Quit());
                 }
+            }
+            catch (COMException ex) when (IsAutoCADBusy(ex))
+            {
+                throw new Exception(AutoCADBusyGuidance, ex);
             }
             catch (COMException ex)
             {
-                throw new Exception($"خطأ في الاتصال بـ AutoCAD: {ex.Message}");
+                throw new Exception($"خطأ في الاتصال بـ AutoCAD: {ex.Message}", ex);
+            }
+            catch (Exception ex) when (ex.Message == AutoCADBusyGuidance)
+            {
+                throw;
             }
             catch (Exception ex)
             {
-                throw new Exception($"خطأ في استيراد DWG: {ex.Message}");
+                throw new Exception($"خطأ في استيراد DWG: {ex.Message}", ex);
             }
 
             return quantities;
@@ -434,28 +458,11 @@ namespace SimpleAccountingAppNew.Services
                     throw new Exception("AutoCAD غير مثبت على الجهاز");
                 }
 
-                dynamic acad = Activator.CreateInstance(acadType);
-                acad.Visible = false;
+                dynamic acad = CreateAutoCADApplication(acadType);
 
                 try
                 {
-                    // فتح المستند مع إعادة المحاولة
-                    dynamic activeDoc = null;
-                    int maxRetries = 3;
-                    for (int i = 0; i < maxRetries; i++)
-                    {
-                        try
-                        {
-                            activeDoc = acad.Documents.Open(dwgFilePath);
-                            break;
-                        }
-                        catch (COMException ex) when (ex.ErrorCode == unchecked((int)0x80010001))
-                        {
-                            if (i == maxRetries - 1)
-                                throw;
-                            System.Threading.Thread.Sleep(2000);
-                        }
-                    }
+                    dynamic activeDoc = OpenAutoCADDocument(acad, dwgFilePath);
 
                     System.Threading.Thread.Sleep(3000);
 
@@ -497,16 +504,24 @@ namespace SimpleAccountingAppNew.Services
                         }
                     }
 
-                    activeDoc.Close(false);
+                    SafeComCleanup(() => activeDoc.Close(false));
                 }
                 finally
                 {
-                    acad.Quit();
+                    SafeComCleanup(() => acad.Quit());
                 }
+            }
+            catch (COMException ex) when (IsAutoCADBusy(ex))
+            {
+                throw new Exception(AutoCADBusyGuidance, ex);
+            }
+            catch (Exception ex) when (ex.Message == AutoCADBusyGuidance)
+            {
+                throw;
             }
             catch (Exception ex)
             {
-                throw new Exception($"خطأ في استيراد الجداول: {ex.Message}");
+                throw new Exception($"خطأ في استيراد الجداول: {ex.Message}", ex);
             }
 
             return tables;
@@ -924,27 +939,11 @@ namespace SimpleAccountingAppNew.Services
                     throw new Exception("AutoCAD غير مثبت على الجهاز");
                 }
 
-                dynamic acad = Activator.CreateInstance(acadType);
-                acad.Visible = false;
+                dynamic acad = CreateAutoCADApplication(acadType);
 
                 try
                 {
-                    dynamic activeDoc = null;
-                    int maxRetries = 3;
-                    for (int i = 0; i < maxRetries; i++)
-                    {
-                        try
-                        {
-                            activeDoc = acad.Documents.Open(dwgFilePath);
-                            break;
-                        }
-                        catch (COMException ex) when (ex.ErrorCode == unchecked((int)0x80010001))
-                        {
-                            if (i == maxRetries - 1)
-                                throw;
-                            System.Threading.Thread.Sleep(2000);
-                        }
-                    }
+                    dynamic activeDoc = OpenAutoCADDocument(acad, dwgFilePath);
 
                     System.Threading.Thread.Sleep(3000);
 
@@ -1087,20 +1086,28 @@ namespace SimpleAccountingAppNew.Services
                         }
                     }
 
-                    activeDoc.Close(false);
+                    SafeComCleanup(() => activeDoc.Close(false));
                 }
                 finally
                 {
-                    acad.Quit();
+                    SafeComCleanup(() => acad.Quit());
                 }
+            }
+            catch (COMException ex) when (IsAutoCADBusy(ex))
+            {
+                throw new Exception(AutoCADBusyGuidance, ex);
             }
             catch (COMException ex)
             {
-                throw new Exception($"خطأ في الاتصال بـ AutoCAD: {ex.Message}");
+                throw new Exception($"خطأ في الاتصال بـ AutoCAD: {ex.Message}", ex);
+            }
+            catch (Exception ex) when (ex.Message == AutoCADBusyGuidance)
+            {
+                throw;
             }
             catch (Exception ex)
             {
-                throw new Exception($"خطأ في استيراد البيانات الهندسية: {ex.Message}");
+                throw new Exception($"خطأ في استيراد البيانات الهندسية: {ex.Message}", ex);
             }
 
             return geometry;

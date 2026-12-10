@@ -13,6 +13,15 @@ namespace SimpleAccountingAppNew.Views
 {
     public partial class CustomReportWindow : Window, INotifyPropertyChanged
     {
+        private void BackToReportsCenter_Click(object sender, System.Windows.RoutedEventArgs e) =>
+            SimpleAccountingAppNew.Views.ReportNavigation.GoReportsCenter(this);
+
+        private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
+            SimpleAccountingAppNew.Views.ReportNavigation.GoHome(this);
+
+        private void ExitButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
+            SimpleAccountingAppNew.Views.ReportNavigation.ExitApp();
+
         private readonly AppDbContext _context;
         private ObservableCollection<TransactionViewModel> _reportData = new();
 
@@ -341,10 +350,6 @@ namespace SimpleAccountingAppNew.Views
             LoadData();
         }
 
-        private void CloseButton_Click(object sender, RoutedEventArgs e)
-        {
-            Close();
-        }
 
         public event PropertyChangedEventHandler? PropertyChanged;
 

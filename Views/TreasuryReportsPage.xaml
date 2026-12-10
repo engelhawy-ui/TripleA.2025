@@ -1,4 +1,4 @@
-﻿<Window x:Class="SimpleAccountingAppNew.Views.TreasuryReportsPage"
+<Window x:Class="SimpleAccountingAppNew.Views.TreasuryReportsPage"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -10,6 +10,10 @@
         FlowDirection="RightToLeft">
     
     <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="../Styles/CommonStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
         <!-- Value Converter for NetToday color -->
         <local:NetTodayColorConverter x:Key="NetTodayColorConverter"/>
         
@@ -42,7 +46,9 @@
             <Setter Property="Background" Value="#4A90E2"/>
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="15,10"/>
+            <Setter Property="Padding" Value="14,5"/>
+            <Setter Property="MinHeight" Value="34"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="Margin" Value="5"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="FontWeight" Value="Bold"/>
@@ -65,6 +71,7 @@
                 </Setter.Value>
             </Setter>
         </Style>
+            </ResourceDictionary>
     </Window.Resources>
     
     <Grid Background="#F5F5F5">
@@ -83,7 +90,12 @@
                           Foreground="White" VerticalAlignment="Center"/>
                 <TextBlock Text="{Binding Source={x:Static local:TreasuryReportsPage.CurrentDate}, StringFormat='{}{0:dd/MM/yyyy}'}" 
                           FontSize="14" Foreground="#BDC3C7" 
-                          VerticalAlignment="Center" Margin="50,0,0,0"/>
+                          VerticalAlignment="Center" Margin="20,0,0,0"/>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="40,0,0,0">
+                    <Button Content="رجوع لمركز التقارير" Style="{StaticResource UnifiedBackButtonStyle}" Click="BackToReportsCenter_Click"/>
+                    <Button Content="الرئيسية" Style="{StaticResource UnifiedHomeButtonStyle}" Click="HomeButton_Click"/>
+                    <Button Content="الخروج من البرنامج" Style="{StaticResource UnifiedExitButtonStyle}" Click="ExitButton_Click"/>
+                </StackPanel>
             </StackPanel>
         </Border>
         
@@ -203,9 +215,9 @@
                             <TextBlock x:Name="BalanceChartTitle" Text="📊 تطور رصيد الخزينة الرسمي خلال آخر 30 يوم" 
                                     FontSize="18" FontWeight="Bold" VerticalAlignment="Center"/>
                             <Button Content="📈 أسبوعي" Style="{StaticResource ButtonStyle}" 
-                                   Width="80" Height="30" Margin="20,0,5,0" Click="WeeklyChart_Click"/>
+                                   MinWidth="95" MinHeight="34" Margin="20,0,5,0" Click="WeeklyChart_Click"/>
                             <Button Content="📊 شهري" Style="{StaticResource ButtonStyle}" 
-                                   Width="80" Height="30" Click="MonthlyChart_Click"/>
+                                   MinWidth="95" MinHeight="34" Click="MonthlyChart_Click"/>
                         </StackPanel>
                         
                         <Border Grid.Row="1" BorderBrush="#DDD" BorderThickness="1" CornerRadius="5" 
@@ -248,9 +260,9 @@
                             <TextBlock Text="📋 أحدث الحركات" 
                                     FontSize="18" FontWeight="Bold" VerticalAlignment="Center"/>
                             <Button Content="👁️ عرض الكل" Style="{StaticResource ButtonStyle}" 
-                                   Width="100" Height="30" Margin="20,0,5,0" Click="ViewAllTransactions_Click"/>
+                                   MinWidth="110" MinHeight="34" Margin="20,0,5,0" Click="ViewAllTransactions_Click"/>
                             <Button Content="➕ إضافة حركة" Style="{StaticResource ButtonStyle}" 
-                                   Width="120" Height="30" Click="AddTransaction_Click"/>
+                                   MinWidth="130" MinHeight="34" Click="AddTransaction_Click"/>
                         </StackPanel>
                         
                         <DataGrid Grid.Row="1" x:Name="RecentTransactionsDataGrid" 

@@ -1,4 +1,4 @@
-﻿// SiteReportsWindow.xaml.cs
+// SiteReportsWindow.xaml.cs
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -14,6 +14,15 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 {
     public partial class SiteReportsWindow : Window
     {
+        private void BackToReportsCenter_Click(object sender, System.Windows.RoutedEventArgs e) =>
+            SimpleAccountingAppNew.Views.ReportNavigation.GoReportsCenter(this);
+
+        private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
+            SimpleAccountingAppNew.Views.ReportNavigation.GoHome(this);
+
+        private void ExitButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
+            SimpleAccountingAppNew.Views.ReportNavigation.ExitApp();
+
         private readonly AppDbContext _context;
         private readonly SiteAttachmentService _attachmentService;
         private SiteProject? _preselectedProject;
@@ -358,11 +367,5 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
         }
 
-        private void CancelButton_Click(object sender, RoutedEventArgs e)
-        {
-            // النافذة تُفتح بـ Show() من مركز التقارير — تعيين DialogResult
-            // على نافذة غير حوارية يرمي InvalidOperationException.
-            Close();
-        }
     }
 }

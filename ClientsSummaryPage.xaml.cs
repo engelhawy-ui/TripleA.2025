@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows;
@@ -14,6 +14,15 @@ namespace SimpleAccountingAppNew
 {
     public partial class ClientsSummaryPage : Window, ICompanyInfoContainer
     {
+        private void BackToReportsCenter_Click(object sender, System.Windows.RoutedEventArgs e) =>
+            SimpleAccountingAppNew.Views.ReportNavigation.GoReportsCenter(this);
+
+        private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
+            SimpleAccountingAppNew.Views.ReportNavigation.GoHome(this);
+
+        private void ExitButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
+            SimpleAccountingAppNew.Views.ReportNavigation.ExitApp();
+
         private readonly AppDbContext _context;
         private ObservableCollection<ClientSummary> _clientsSummaries = new ObservableCollection<ClientSummary>();
         private ObservableCollection<ClientSummary> _filteredSummaries = new ObservableCollection<ClientSummary>();
@@ -131,22 +140,7 @@ namespace SimpleAccountingAppNew
             CalculateTotals();
         }
 
-        private void HomeButton_Click(object sender, RoutedEventArgs e)
-        {
-            this.Hide();
-            HomePage homePage = new HomePage();
-            homePage.Show();
-            this.Close();
-        }
 
-        private void ExitButton_Click(object sender, RoutedEventArgs e)
-        {
-            MessageBoxResult result = MessageBox.Show("هل أنت متأكد من أنك تريد الخروج؟", "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question);
-            if (result == MessageBoxResult.Yes)
-            {
-                App.ShutdownApplication();
-            }
-        }
 
         private void PrintButton_Click(object sender, RoutedEventArgs e)
         {

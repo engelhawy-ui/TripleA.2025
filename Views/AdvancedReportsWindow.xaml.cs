@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -33,6 +33,15 @@ namespace SimpleAccountingAppNew.Views
 {
     public partial class AdvancedReportsWindow : Window, INotifyPropertyChanged
     {
+        private void BackToReportsCenter_Click(object sender, System.Windows.RoutedEventArgs e) =>
+            SimpleAccountingAppNew.Views.ReportNavigation.GoReportsCenter(this);
+
+        private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
+            SimpleAccountingAppNew.Views.ReportNavigation.GoHome(this);
+
+        private void ExitButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
+            SimpleAccountingAppNew.Views.ReportNavigation.ExitApp();
+
         private readonly AppDbContext _context;
         private ObservableCollection<MonthlyData> _monthlyData = new();
         private ObservableCollection<CategoryData> _categoryData = new();
@@ -223,45 +232,56 @@ namespace SimpleAccountingAppNew.Views
                 });
             }
 
-            // Create Monthly Chart Model
-            var monthlyPlotModel = new PlotModel { Title = "التحليل المالي الشهري" };
-            var xAxis = new CategoryAxis { Position = AxisPosition.Bottom, Title = "الشهر" };
-            var yAxis = new LinearAxis { Position = AxisPosition.Left, Title = "المبلغ (ج.م)" };
-            
-            var incomeSeries = new LineSeries
+            // Create Monthly Chart Model.
+            // OxyPlot forbids one PlotModel serving two PlotViews
+            // ("This PlotModel is already in use by some other PlotView
+            // control"), and the monthly chart appears in two tabs
+            // (MonthlyChart + MonthlyChart2) — so build a FRESH model
+            // instance (with its own axes/series) for each PlotView.
+            PlotModel CreateMonthlyPlotModel()
             {
-                Title = "الإيرادات",
-                Color = OxyColors.Green,
-                StrokeThickness = 2,
-                MarkerType = MarkerType.Circle,
-                MarkerSize = 4
-            };
-            
-            var expenseSeries = new LineSeries
-            {
-                Title = "المصروفات",
-                Color = OxyColors.Red,
-                StrokeThickness = 2,
-                MarkerType = MarkerType.Circle,
-                MarkerSize = 4
-            };
+                var model = new PlotModel { Title = "التحليل المالي الشهري" };
+                var xAxis = new CategoryAxis { Position = AxisPosition.Bottom, Title = "الشهر" };
+                var yAxis = new LinearAxis { Position = AxisPosition.Left, Title = "المبلغ (ج.م)" };
 
-            int monthIndex = 0;
-            foreach (var item in mergedMonthlyData.OrderBy(x => x.Year).ThenBy(x => x.Month))
-            {
-                xAxis.Labels.Add($"{monthNames[item.Month - 1]} {item.Year}");
-                incomeSeries.Points.Add(new DataPoint(monthIndex, (double)item.Income));
-                expenseSeries.Points.Add(new DataPoint(monthIndex, (double)item.Expense));
-                monthIndex++;
+                var incomeSeries = new LineSeries
+                {
+                    Title = "الإيرادات",
+                    Color = OxyColors.Green,
+                    StrokeThickness = 2,
+                    MarkerType = MarkerType.Circle,
+                    MarkerSize = 4
+                };
+
+                var expenseSeries = new LineSeries
+                {
+                    Title = "المصروفات",
+                    Color = OxyColors.Red,
+                    StrokeThickness = 2,
+                    MarkerType = MarkerType.Circle,
+                    MarkerSize = 4
+                };
+
+                int monthIndex = 0;
+                foreach (var item in mergedMonthlyData.OrderBy(x => x.Year).ThenBy(x => x.Month))
+                {
+                    xAxis.Labels.Add($"{monthNames[item.Month - 1]} {item.Year}");
+                    incomeSeries.Points.Add(new DataPoint(monthIndex, (double)item.Income));
+                    expenseSeries.Points.Add(new DataPoint(monthIndex, (double)item.Expense));
+                    monthIndex++;
+                }
+
+                model.Axes.Add(xAxis);
+                model.Axes.Add(yAxis);
+                model.Series.Add(incomeSeries);
+                model.Series.Add(expenseSeries);
+                return model;
             }
 
-            monthlyPlotModel.Axes.Add(xAxis);
-            monthlyPlotModel.Axes.Add(yAxis);
-            monthlyPlotModel.Series.Add(incomeSeries);
-            monthlyPlotModel.Series.Add(expenseSeries);
-            MonthlyChart2.Model = monthlyPlotModel;
+            MonthlyChart.Model = CreateMonthlyPlotModel();
+            MonthlyChart.Model.InvalidatePlot(true);
+            MonthlyChart2.Model = CreateMonthlyPlotModel();
             MonthlyChart2.Model.InvalidatePlot(true);
-            MonthlyChart.Model = monthlyPlotModel;
 
             // Category data for pie chart - Use Transactions table
             var categoryData = _context.Transactions
@@ -1358,21 +1378,7 @@ namespace SimpleAccountingAppNew.Views
             }
         }
 
-        private void HomeButton_Click(object sender, RoutedEventArgs e)
-        {
-            this.Hide();
-            HomePage homePage = new();
-            homePage.Show();
-            Close();
-        }
 
-        private void ExitButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (MessageBox.Show("هل أنت متأكد أنك تريد تسجيل الخروج؟", "تأكيد تسجيل الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
-            {
-                App.ShutdownApplication();
-            }
-        }
 
         public event PropertyChangedEventHandler? PropertyChanged;
         protected virtual void OnPropertyChanged(string? propertyName = null)

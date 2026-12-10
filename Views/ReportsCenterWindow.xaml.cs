@@ -15,6 +15,12 @@ namespace SimpleAccountingAppNew.Views
 {
     public partial class ReportsCenterWindow : Window
     {
+        private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
+            SimpleAccountingAppNew.Views.ReportNavigation.GoHome(this);
+
+        private void ExitButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
+            SimpleAccountingAppNew.Views.ReportNavigation.ExitApp();
+
         public ReportsCenterWindow()
         {
             InitializeComponent();

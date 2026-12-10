@@ -251,21 +251,39 @@ namespace SimpleAccountingAppNew
             }
         }
 
+        /// <summary>
+        /// امتداد الملف هو المرجع دائماً: DXF يُستورد عبر netDxf حتى لو كان
+        /// اختيار DWG محدداً في الواجهة، والعكس صحيح. تُزامَن أزرار الاختيار
+        /// مع الامتداد حتى تعكس الواجهة ما سيحدث فعلاً.
+        /// </summary>
+        private bool? SyncImportTypeFromExtension(string filePath)
+        {
+            string extension = Path.GetExtension(filePath);
+            if (string.Equals(extension, ".dxf", StringComparison.OrdinalIgnoreCase))
+            {
+                rbDXF.IsChecked = true;
+                return true;
+            }
+            if (string.Equals(extension, ".dwg", StringComparison.OrdinalIgnoreCase))
+            {
+                rbDWG.IsChecked = true;
+                return false;
+            }
+            return null;
+        }
+
         private void btnBrowse_Click(object sender, RoutedEventArgs e)
         {
-            bool useDXF = rbDXF.IsChecked == true;
-            
             OpenFileDialog openFileDialog = new OpenFileDialog
             {
-                Filter = useDXF 
-                    ? "DXF Files (*.dxf)|*.dxf|All Files (*.*)|*.*" 
-                    : "AutoCAD Files (*.dwg)|*.dwg|All Files (*.*)|*.*",
-                Title = useDXF ? "اختر ملف DXF" : "اختر ملف DWG"
+                Filter = "AutoCAD Files (*.dwg;*.dxf)|*.dwg;*.dxf|DXF Files (*.dxf)|*.dxf|DWG Files (*.dwg)|*.dwg|All Files (*.*)|*.*",
+                Title = "اختر ملف DWG أو DXF"
             };
 
             if (openFileDialog.ShowDialog() == true)
             {
                 txtFilePath.Text = openFileDialog.FileName;
+                SyncImportTypeFromExtension(openFileDialog.FileName);
             }
         }
 
@@ -283,7 +301,15 @@ namespace SimpleAccountingAppNew
                 return;
             }
 
-            bool useDXF = rbDXF.IsChecked == true;
+            // لا نعتمد على زر الاختيار: ملف .dxf يذهب دائماً لمسار netDxf
+            // وملف .dwg لمسار AutoCAD COM، مع مزامنة الواجهة مع الامتداد.
+            bool? detectedUseDXF = SyncImportTypeFromExtension(txtFilePath.Text);
+            if (detectedUseDXF == null)
+            {
+                MessageBox.Show("صيغة الملف غير مدعومة. اختر ملف DWG أو DXF.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+            bool useDXF = detectedUseDXF.Value;
 
             if (!useDXF && !_importService.IsAutoCADInstalled())
             {
@@ -451,12 +477,12 @@ namespace SimpleAccountingAppNew
                     {
                         WallNumber = $"W-001",
                         Floor = txtFloor?.Text ?? "",
-                        Location = "من DWG",
+                        Location = useDXF ? "من DXF" : "من DWG",
                         WallType = "طوبة",
                         Length = totalWallLength,
                         Height = netFloorHeight,
                         Thickness = wallThickness,
-                        Source = "AutoCAD DWG"
+                        Source = useDXF ? "DXF" : "AutoCAD DWG"
                     };
                     _walls.Add(wall);
 
@@ -602,14 +628,21 @@ namespace SimpleAccountingAppNew
                 if (txtStatus != null)
                     txtStatus.Text = useDXF ? "جاري الاستيراد من DXF... 90%" : "جاري الاستيراد من AutoCAD... 90%";
 
-                // Import geometry data
-                try
-                {
-                    _importedGeometry = _importService.ImportGeometryFromDWG(txtFilePath.Text);
-                }
-                catch (Exception ex)
+                // Import geometry data — DWG فقط؛ DXF لا يلمس AutoCAD COM أبداً
+                if (useDXF)
                 {
                     _importedGeometry = null;
+                }
+                else
+                {
+                    try
+                    {
+                        _importedGeometry = _importService.ImportGeometryFromDWG(txtFilePath.Text);
+                    }
+                    catch (Exception)
+                    {
+                        _importedGeometry = null;
+                    }
                 }
 
                 if (txtStatus != null)
@@ -671,12 +704,15 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 MessageBox.Show($"حدث خطأ أثناء الاستيراد: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                if (txtStatus != null)
+                    txtStatus.Text = "فشل الاستيراد";
+            }
+            finally
+            {
                 if (borderProgress != null)
                     borderProgress.Visibility = Visibility.Collapsed;
                 if (btnImport != null)
                     btnImport.IsEnabled = true;
-                if (txtStatus != null)
-                    txtStatus.Text = "فشل الاستيراد";
             }
         }
 

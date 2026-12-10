@@ -51,7 +51,9 @@
             <Setter Property="Background" Value="#3B82F6"/>
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="20,12"/>
+            <Setter Property="Padding" Value="16,6"/>
+            <Setter Property="MinHeight" Value="34"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -78,7 +80,9 @@
             <Setter Property="Background" Value="#6B7280"/>
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="20,12"/>
+            <Setter Property="Padding" Value="16,6"/>
+            <Setter Property="MinHeight" Value="34"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -105,7 +109,9 @@
             <Setter Property="Background" Value="#10B981"/>
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="20,12"/>
+            <Setter Property="Padding" Value="16,6"/>
+            <Setter Property="MinHeight" Value="34"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -132,7 +138,9 @@
             <Setter Property="Background" Value="#F59E0B"/>
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="20,12"/>
+            <Setter Property="Padding" Value="16,6"/>
+            <Setter Property="MinHeight" Value="34"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -198,8 +206,10 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
-                    <!-- Navigation Buttons on Left -->
                     <StackPanel Grid.Column="0" Orientation="Horizontal">
+                        <Button Content="رجوع لمركز التقارير"
+                                Style="{StaticResource UnifiedBackButtonStyle}"
+                                Click="BackToReportsCenter_Click"/>
                         <Button Content="الرئيسية"
                                 Style="{StaticResource UnifiedHomeButtonStyle}"
                                 Click="HomeButton_Click"/>
@@ -207,7 +217,6 @@
                                 Style="{StaticResource UnifiedExitButtonStyle}"
                                 Click="ExitButton_Click"/>
                     </StackPanel>
-
                     <!-- Title in Center -->
                     <StackPanel Grid.Column="1" HorizontalAlignment="Center">
                         <TextBlock Text="📊 التقارير والإحصائيات المتقدمة"
@@ -237,7 +246,7 @@
 
                     <Button x:Name="RefreshButton" Grid.Column="4" Content="🔄 تحديث" 
                             Click="RefreshButton_Click" Style="{StaticResource PrimaryButtonStyle}" 
-                            Width="130" Height="36" HorizontalAlignment="Right"/>
+                            MinWidth="120" MinHeight="36" HorizontalAlignment="Right"/>
                 </Grid>
             </Border>
 

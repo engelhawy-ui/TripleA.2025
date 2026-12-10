@@ -250,7 +250,7 @@
 
     <!-- Unified Navigation Button Styles for Main Pages -->
     <Style x:Key="UnifiedHomeButtonStyle" TargetType="Button">
-        <Setter Property="Width" Value="150"/>
+        <Setter Property="MinWidth" Value="150"/>
         <Setter Property="Height" Value="40"/>
         <Setter Property="Background" Value="#27AE60"/>
         <Setter Property="Foreground" Value="White"/>
@@ -265,7 +265,7 @@
                     <Border x:Name="border"
                             Background="{TemplateBinding Background}"
                             CornerRadius="5"
-                            Padding="15,10">
+                            Padding="12,5">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -282,7 +282,7 @@
     </Style>
 
     <Style x:Key="UnifiedExitButtonStyle" TargetType="Button">
-        <Setter Property="Width" Value="150"/>
+        <Setter Property="MinWidth" Value="150"/>
         <Setter Property="Height" Value="40"/>
         <Setter Property="Background" Value="#E74C3C"/>
         <Setter Property="Foreground" Value="White"/>
@@ -297,7 +297,7 @@
                     <Border x:Name="border"
                             Background="{TemplateBinding Background}"
                             CornerRadius="5"
-                            Padding="15,10">
+                            Padding="12,5">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -306,6 +306,39 @@
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
                             <Setter TargetName="border" Property="Background" Value="#922B21"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+
+    <Style x:Key="UnifiedBackButtonStyle" TargetType="Button">
+        <Setter Property="MinWidth" Value="185"/>
+        <Setter Property="Height" Value="40"/>
+        <Setter Property="Background" Value="#3498DB"/>
+        <Setter Property="Foreground" Value="White"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Margin" Value="0,0,10,0"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="border"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="5"
+                            Padding="12,5">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="border" Property="Background" Value="#2980B9"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="border" Property="Background" Value="#2471A3"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

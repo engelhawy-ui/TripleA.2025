@@ -10,6 +10,10 @@
         Background="#F8F9FA">
 
     <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="../Styles/CommonStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
         <Style x:Key="ReportCardStyle" TargetType="Border">
             <Setter Property="Background" Value="White"/>
             <Setter Property="CornerRadius" Value="8"/>
@@ -45,6 +49,7 @@
             <Setter Property="TextWrapping" Value="Wrap"/>
             <Setter Property="Margin" Value="0,4,0,0"/>
         </Style>
+            </ResourceDictionary>
     </Window.Resources>
 
     <Grid Margin="20">
@@ -62,6 +67,10 @@
                     <TextBlock Text="مركز التقارير" FontSize="22" FontWeight="Bold" Foreground="White"/>
                     <TextBlock Text="كل تقارير البرنامج من مكان واحد"
                                FontSize="12" Foreground="#BDC3C7" Margin="0,4,0,0"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="40,0,0,0">
+                    <Button Content="الرئيسية" Style="{StaticResource UnifiedHomeButtonStyle}" Click="HomeButton_Click"/>
+                    <Button Content="الخروج من البرنامج" Style="{StaticResource UnifiedExitButtonStyle}" Click="ExitButton_Click"/>
                 </StackPanel>
             </StackPanel>
         </Border>
