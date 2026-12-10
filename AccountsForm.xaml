@@ -88,6 +88,8 @@
                             <Label Content="اسم العميل:" Grid.Row="0" Grid.Column="0" VerticalAlignment="Center"/>
                             <ComboBox x:Name="ClientComboBox" Grid.Row="0" Grid.Column="1" Margin="5" Height="40"
                                      DisplayMemberPath="OwnerName" SelectedValuePath="Id"
+                                     IsEditable="True" StaysOpenOnEdit="True" IsTextSearchEnabled="False"
+                                     ToolTip="اكتب للبحث بالاسم أو الكود أو رقم القطعة أو التليفون"
                                      SelectionChanged="ClientComboBox_SelectionChanged"/>
                             <StackPanel Orientation="Horizontal" Grid.Row="0" Grid.Column="2" Grid.ColumnSpan="4" Margin="10,0,0,0">
                                 <TextBlock Text="رقم القطعة: " FontWeight="Bold" VerticalAlignment="Center"/>
