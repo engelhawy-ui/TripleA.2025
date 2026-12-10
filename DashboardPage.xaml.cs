@@ -103,15 +103,12 @@ namespace SimpleAccountingAppNew
                                t.Type == TransactionType.PettyCash)
                     .Sum(t => t.Amount);
 
-                // Add purchase invoices to expenses
-                var purchaseInvoicesTotal = _context.PurchaseInvoices
-                    .Where(pi => pi.InvoiceDate >= FromDate && pi.InvoiceDate <= ToDate)
-                    .Sum(pi => pi.TotalAmount);
-
-                totalExpense += purchaseInvoicesTotal;
+                // NOTE: purchase invoices are NOT added here. Every invoice
+                // already has a CostOfPurchase transaction (linked via
+                // PurchaseInvoiceId), so adding both counted purchases twice.
 
                 var netProfit = totalIncome - totalExpense;
-                var totalTransactions = transactions.Count + _context.PurchaseInvoices.Count(pi => pi.InvoiceDate >= FromDate && pi.InvoiceDate <= ToDate);
+                var totalTransactions = transactions.Count;
 
                 TotalIncomeText.Text = $"{totalIncome:N0} ج.م";
                 TotalExpenseText.Text = $"{totalExpense:N0} ج.م";
@@ -138,12 +135,6 @@ namespace SimpleAccountingAppNew
                                t.Type == TransactionType.CostOfPurchase ||
                                t.Type == TransactionType.PettyCash)
                     .Sum(t => t.Amount);
-
-                var previousPurchaseInvoices = _context.PurchaseInvoices
-                    .Where(pi => pi.InvoiceDate >= previousFromDate && pi.InvoiceDate <= previousToDate)
-                    .Sum(pi => pi.TotalAmount);
-
-                previousExpense += previousPurchaseInvoices;
 
                 var previousProfit = previousIncome - previousExpense;
 
@@ -191,37 +182,6 @@ namespace SimpleAccountingAppNew
                     })
                     .OrderBy(x => x.Year).ThenBy(x => x.Month)
                     .ToList();
-
-                // Add purchase invoices to monthly expenses
-                var monthlyPurchaseInvoices = _context.PurchaseInvoices
-                    .Where(pi => pi.InvoiceDate >= FromDate && pi.InvoiceDate <= ToDate)
-                    .GroupBy(pi => new { pi.InvoiceDate.Year, pi.InvoiceDate.Month })
-                    .Select(g => new
-                    {
-                        Year = g.Key.Year,
-                        Month = g.Key.Month,
-                        Amount = g.Sum(pi => pi.TotalAmount)
-                    })
-                    .ToList();
-
-                foreach (var purchaseInv in monthlyPurchaseInvoices)
-                {
-                    var existingMonth = monthlyData.FirstOrDefault(d => d.Year == purchaseInv.Year && d.Month == purchaseInv.Month);
-                    if (existingMonth != null)
-                    {
-                        existingMonth.Expense += purchaseInv.Amount;
-                    }
-                    else
-                    {
-                        monthlyData.Add(new MonthlyChartData
-                        {
-                            Year = purchaseInv.Year,
-                            Month = purchaseInv.Month,
-                            Income = 0m,
-                            Expense = purchaseInv.Amount
-                        });
-                    }
-                }
 
                 monthlyData = monthlyData.OrderBy(x => x.Year).ThenBy(x => x.Month).ToList();
 
@@ -273,13 +233,6 @@ namespace SimpleAccountingAppNew
                 var otherExpenses = transactions
                     .Where(t => t.Type == TransactionType.Expense || t.Type == TransactionType.Withdrawal || t.Type == TransactionType.PettyCash)
                     .Sum(t => t.Amount);
-
-                // Add purchase invoices
-                var purchaseInvoicesTotal = _context.PurchaseInvoices
-                    .Where(pi => pi.InvoiceDate >= FromDate && pi.InvoiceDate <= ToDate)
-                    .Sum(pi => pi.TotalAmount);
-
-                purchaseCosts += purchaseInvoicesTotal;
 
                 var totalExpenses = officeExpenses + purchaseCosts + supplierPayments + otherExpenses;
 
@@ -416,11 +369,7 @@ namespace SimpleAccountingAppNew
                     .Where(t => t.Type == TransactionType.Expense || t.Type == TransactionType.Withdrawal || t.Type == TransactionType.PaySupplier || t.Type == TransactionType.OfficeExpense || t.Type == TransactionType.CostOfPurchase || t.Type == TransactionType.PettyCash)
                     .Sum(t => t.Amount);
 
-                var purchaseInvoicesMonthly = _context.PurchaseInvoices
-                    .Where(pi => pi.InvoiceDate >= DateTime.Today.AddMonths(-1))
-                    .Sum(pi => pi.TotalAmount);
-
-                var totalMonthlyExpenses = monthlyExpenses + purchaseInvoicesMonthly;
+                var totalMonthlyExpenses = monthlyExpenses;
 
                 if (totalMonthlyExpenses > 100000)
                 {
