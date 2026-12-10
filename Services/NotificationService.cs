@@ -263,6 +263,14 @@ namespace SimpleAccountingAppNew.Services
             var incomeLookup = incomeByClient.ToDictionary(x => x.ClientId, x => x.Total);
             var expenseLookup = expenseByClient.ToDictionary(x => x.ClientId, x => x.Total);
 
+            // آخر حركة لكل عميل — تُستخدم كتاريخ حالة حتى تصل التنبيهات القديمة مقروءة
+            var lastActivityByClient = _context.Transactions
+                .Where(t => t.ClientId != null)
+                .GroupBy(t => t.ClientId)
+                .Select(g => new { ClientId = g.Key, LastDate = g.Max(t => t.Date) })
+                .ToList()
+                .ToDictionary(x => x.ClientId, x => x.LastDate);
+
             var clients = _context.Clients
                 .Select(c => new { c.ID, c.OwnerName })
                 .ToList();
@@ -272,6 +280,11 @@ namespace SimpleAccountingAppNew.Services
                 var income = incomeLookup.TryGetValue(client.ID, out var inc) ? inc : 0m;
                 var expense = expenseLookup.TryGetValue(client.ID, out var exp) ? exp : 0m;
                 var balance = income - expense;
+
+                // عميل بلا أي حركة (لا دخل ولا مصروفات) رصيده صفر بطبيعته —
+                // تنبيه «انتهاء رصيد» له ضوضاء. ١٥٦ من أصل ١٨٢ إشعارًا كانوا من هذا النوع.
+                if (income == 0 && expense == 0)
+                    continue;
 
                 if (balance >= ClientLowBalanceThreshold)
                     continue;
@@ -283,9 +296,10 @@ namespace SimpleAccountingAppNew.Services
                     priority: NotificationPriority.High,
                     relatedEntityId: client.ID,
                     relatedEntityType: "Client",
-                    renotifyWindowDays: 1,
+                    renotifyWindowDays: 7,
                     actionUrl: $"ClientDetails?id={client.ID}",
-                    actionButtonText: "رؤية العميل");
+                    actionButtonText: "رؤية العميل",
+                    conditionDate: lastActivityByClient.TryGetValue(client.ID, out var lastDate) ? lastDate : null);
             }
         }
 
@@ -300,7 +314,8 @@ namespace SimpleAccountingAppNew.Services
             var delayedTransactions = _context.Transactions
                 .Include(t => t.Client)
                 .Include(t => t.Employee)
-                .Where(t => t.Date < delayedThreshold && t.PaymentStatus == "Unpaid")
+                .Where(t => t.Date < delayedThreshold && t.PaymentStatus == "Unpaid" &&
+                            t.Type == TransactionType.Income)
                 .ToList();
 
             foreach (var transaction in delayedTransactions)
@@ -376,7 +391,7 @@ namespace SimpleAccountingAppNew.Services
             // حساب إجمالي الفواتير لكل مورد
             var invoiceTotals = _context.PurchaseInvoices
                 .GroupBy(pi => pi.SupplierOrContractorId)
-                .Select(g => new { SupplierId = g.Key, Total = g.Sum(pi => pi.TotalAmount) })
+                .Select(g => new { SupplierId = g.Key, Total = g.Sum(pi => pi.TotalAmount), LastInvoiceDate = g.Max(pi => pi.InvoiceDate) })
                 .ToList();
 
             // حساب إجمالي المدفوعات لكل مورد
@@ -417,7 +432,8 @@ namespace SimpleAccountingAppNew.Services
                     relatedEntityType: "SupplierBalance",
                     renotifyWindowDays: 7,
                     actionUrl: null,
-                    actionButtonText: null);
+                    actionButtonText: null,
+                    conditionDate: invoiceTotals.FirstOrDefault(x => x.SupplierId == supplierId)?.LastInvoiceDate);
             }
         }
 
@@ -551,7 +567,8 @@ namespace SimpleAccountingAppNew.Services
                     relatedEntityType: "SiteProject",
                     renotifyWindowDays: 7,
                     actionUrl: $"ProjectDetails?id={project.Id}",
-                    actionButtonText: "رؤية المشروع");
+                    actionButtonText: "رؤية المشروع",
+                    conditionDate: project.UpdatedAt ?? project.CreatedAt);
             }
         }
 
@@ -562,7 +579,7 @@ namespace SimpleAccountingAppNew.Services
             var delayedSteps = _context.WorkflowSteps
                 .Where(ws => ws.StartDate.HasValue &&
                            ws.StartDate < delayedThreshold &&
-                           ws.Status != "مكتملة")
+                           ws.Status == "قيد التنفيذ")
                 .ToList();
 
             foreach (var step in delayedSteps)
