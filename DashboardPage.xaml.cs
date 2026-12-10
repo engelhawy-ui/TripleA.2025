@@ -1,11 +1,14 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using ClosedXML.Excel;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 
@@ -399,10 +402,11 @@ namespace SimpleAccountingAppNew
                 var walletBalance = allTreasuryTransactions.Where(t => t.ToAccount == "محفظة").Sum(t => t.Amount) -
                                    allTreasuryTransactions.Where(t => t.FromAccount == "محفظة").Sum(t => t.Amount);
                 var treasuryBalance = cashBalance + bankBalance + walletBalance;
+                if (treasuryBalance < 0)
                 {
                     Alerts.Add(new AlertData
                     {
-                        Message = $"رصيد الخزينة منخفض: {treasuryBalance:N0} ج.م"
+                        Message = $"رصيد الخزينة بالسالب: {treasuryBalance:N0} ج.م"
                     });
                 }
 
@@ -439,6 +443,137 @@ namespace SimpleAccountingAppNew
             FromDate = FromDateDatePicker.SelectedDate ?? DateTime.Today.AddMonths(-6);
             ToDate = ToDateDatePicker.SelectedDate ?? DateTime.Today;
             LoadDashboardData();
+        }
+
+        private void ReportsCenterButton_Click(object sender, RoutedEventArgs e)
+        {
+            new Views.ReportsCenterWindow().Show();
+            Close();
+        }
+
+        private void PrintButton_Click(object sender, RoutedEventArgs e)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine($"الفترة: من {FromDate:yyyy/MM/dd} إلى {ToDate:yyyy/MM/dd}");
+            sb.AppendLine();
+            sb.AppendLine($"إجمالي الدخل: {TotalIncomeText.Text}");
+            sb.AppendLine($"إجمالي المصروفات: {TotalExpenseText.Text}");
+            sb.AppendLine($"صافي الربح: {NetProfitText.Text}");
+            sb.AppendLine($"إجمالي المعاملات: {TotalTransactionsText.Text}");
+            sb.AppendLine();
+            sb.AppendLine("التحليل المالي الشهري:");
+            if (MonthlyDataGrid.ItemsSource is IEnumerable<MonthlyChartData> monthly)
+            {
+                foreach (var m in monthly)
+                    sb.AppendLine($"{m.MonthLabel} | الدخل {m.Income:N0} | المصروفات {m.Expense:N0} | صافي الربح {m.NetProfit:N0}");
+            }
+            sb.AppendLine();
+            sb.AppendLine("توزيع المصروفات حسب الفئة:");
+            if (CategoryDataGrid.ItemsSource is IEnumerable<CategoryChartData> categories)
+            {
+                foreach (var c in categories)
+                    sb.AppendLine($"{c.Category} | {c.Amount:N0} ج.م | {c.Percentage:0.0%}");
+            }
+            sb.AppendLine();
+            sb.AppendLine("أعلى العملاء:");
+            if (TopClientsDataGrid.ItemsSource is IEnumerable<TopClientData> topClients)
+            {
+                foreach (var c in topClients)
+                    sb.AppendLine($"{c.ClientName} | {c.Amount:N0} ج.م");
+            }
+
+            ProfessionalReportPrinter.PrintProfessionalReport("لوحة التحكم والإحصائيات", sb.ToString(), "Dashboard");
+        }
+
+        private void ExportButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var dialog = new SaveFileDialog
+                {
+                    Filter = "Excel (*.xlsx)|*.xlsx",
+                    FileName = $"لوحة-التحكم-{DateTime.Today:yyyy-MM-dd}.xlsx"
+                };
+                if (dialog.ShowDialog() != true) return;
+
+                using var workbook = new XLWorkbook();
+
+                var summary = workbook.Worksheets.Add("ملخص");
+                summary.RightToLeft = true;
+                summary.Cell(1, 1).Value = "الفترة";
+                summary.Cell(1, 2).Value = $"من {FromDate:yyyy/MM/dd} إلى {ToDate:yyyy/MM/dd}";
+                summary.Cell(2, 1).Value = "إجمالي الدخل";
+                summary.Cell(2, 2).Value = TotalIncomeText.Text;
+                summary.Cell(3, 1).Value = "إجمالي المصروفات";
+                summary.Cell(3, 2).Value = TotalExpenseText.Text;
+                summary.Cell(4, 1).Value = "صافي الربح";
+                summary.Cell(4, 2).Value = NetProfitText.Text;
+                summary.Cell(5, 1).Value = "إجمالي المعاملات";
+                summary.Cell(5, 2).Value = TotalTransactionsText.Text;
+                summary.Columns().AdjustToContents();
+
+                var monthlySheet = workbook.Worksheets.Add("التحليل الشهري");
+                monthlySheet.RightToLeft = true;
+                monthlySheet.Cell(1, 1).Value = "الشهر";
+                monthlySheet.Cell(1, 2).Value = "الدخل";
+                monthlySheet.Cell(1, 3).Value = "المصروفات";
+                monthlySheet.Cell(1, 4).Value = "صافي الربح";
+                var row = 2;
+                if (MonthlyDataGrid.ItemsSource is IEnumerable<MonthlyChartData> monthly)
+                {
+                    foreach (var m in monthly)
+                    {
+                        monthlySheet.Cell(row, 1).Value = m.MonthLabel;
+                        monthlySheet.Cell(row, 2).Value = m.Income;
+                        monthlySheet.Cell(row, 3).Value = m.Expense;
+                        monthlySheet.Cell(row, 4).Value = m.NetProfit;
+                        row++;
+                    }
+                }
+                monthlySheet.Columns().AdjustToContents();
+
+                var categorySheet = workbook.Worksheets.Add("توزيع المصروفات");
+                categorySheet.RightToLeft = true;
+                categorySheet.Cell(1, 1).Value = "الفئة";
+                categorySheet.Cell(1, 2).Value = "المبلغ";
+                categorySheet.Cell(1, 3).Value = "النسبة";
+                row = 2;
+                if (CategoryDataGrid.ItemsSource is IEnumerable<CategoryChartData> categories)
+                {
+                    foreach (var c in categories)
+                    {
+                        categorySheet.Cell(row, 1).Value = c.Category;
+                        categorySheet.Cell(row, 2).Value = c.Amount;
+                        categorySheet.Cell(row, 3).Value = c.Percentage;
+                        categorySheet.Cell(row, 3).Style.NumberFormat.Format = "0.0%";
+                        row++;
+                    }
+                }
+                categorySheet.Columns().AdjustToContents();
+
+                var clientsSheet = workbook.Worksheets.Add("أعلى العملاء");
+                clientsSheet.RightToLeft = true;
+                clientsSheet.Cell(1, 1).Value = "العميل";
+                clientsSheet.Cell(1, 2).Value = "المبلغ";
+                row = 2;
+                if (TopClientsDataGrid.ItemsSource is IEnumerable<TopClientData> topClients)
+                {
+                    foreach (var c in topClients)
+                    {
+                        clientsSheet.Cell(row, 1).Value = c.ClientName;
+                        clientsSheet.Cell(row, 2).Value = c.Amount;
+                        row++;
+                    }
+                }
+                clientsSheet.Columns().AdjustToContents();
+
+                workbook.SaveAs(dialog.FileName);
+                MessageBox.Show("تم تصدير لوحة التحكم إلى Excel بنجاح.", "تصدير", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في التصدير: {ex.Message}", "تصدير", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
