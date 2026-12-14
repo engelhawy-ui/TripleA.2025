@@ -153,6 +153,62 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
+        public void Excel_StackedSummaryOverTable_HasNoDeepFreeze()
+        {
+            // ملخص مكدس فوق جدول في ورقة واحدة (كفاتورة الشراء):
+            // تجميد كل الصفوف حتى رأس الجدول العميق كان يثبّت
+            // أكثر من نصف الشاشة ويحرّك العرض مع كل سهم لأسفل.
+            var doc = new ReportDocument
+            {
+                Header = new ReportHeader
+                {
+                    OfficeName = "مكتب تجريبي",
+                    Title = "مستند مكدس تجريبي",
+                    IssuedAt = new DateTime(2026, 1, 31, 10, 30, 0),
+                    UserName = "مستخدم تجريبي"
+                },
+                Sections = new List<ReportSection>
+                {
+                    new SummarySection
+                    {
+                        Title = "بيانات تجريبية", SheetName = "ورقة واحدة",
+                        Metrics = Enumerable.Range(1, 9).Select(i =>
+                            new SummaryMetric($"بيان {i}",
+                                ReportValue.FromText($"قيمة {i}"))).ToList()
+                    },
+                    new TableSection
+                    {
+                        Title = "بنود تجريبية", SheetName = "ورقة واحدة",
+                        Columns = new List<ReportColumn>
+                        {
+                            new("item", "البند", ReportValueKind.Text, 30),
+                            new("total", "الإجمالي", ReportValueKind.Money, 16,
+                                isSummable: true)
+                        },
+                        Rows = new List<ReportRow>
+                        {
+                            ReportRow.Data(ReportValue.FromText("بند"),
+                                ReportValue.FromMoney(100m)),
+                            ReportRow.Total(ReportValue.Empty,
+                                ReportValue.Empty)
+                        }
+                    }
+                }
+            };
+
+            var bytes = Generate(new ExcelReportWriter(), doc);
+            using var stream = new MemoryStream(bytes);
+            using var workbook = new XLWorkbook(stream);
+            var sheet = workbook.Worksheet("ورقة واحدة");
+            Assert.Equal(0, sheet.SheetView.SplitRow); // بلا تجميد عميق
+            Assert.NotNull(sheet.AutoFilter);          // الفلتر باقٍ
+            Assert.Contains(sheet.CellsUsed(), c => c.HasFormula);
+            // تذييل الطباعة خارج منطقة المحتوى لا راكبًا عليها.
+            Assert.True(sheet.PageSetup.Margins.Footer
+                < sheet.PageSetup.Margins.Bottom);
+        }
+
+        [Fact]
         public void Html_EscapesEverythingAndShowsSameContent()
         {
             var html = new HtmlReportWriter().BuildHtml(SampleStatement());
@@ -238,6 +294,101 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Equal("%PDF", Encoding.ASCII.GetString(bytes, 0, 4));
             using var reader = new iTextSharp.text.pdf.PdfReader(bytes);
             Assert.Equal(1, reader.NumberOfPages);
+        }
+
+        [Fact]
+        public void Pdf_ManyMetaLines_AllDrawnHeaderExpandsNoTableOverlap()
+        {
+            // انحدار: الترويسة كانت ترسم 5 أسطر بيانات كحد أقصى
+            // (Take(5)) وتسقط الباقي صامتًا، والهامش مقصوص عندها.
+            // مستند بـ10 أسطر بيانات: تواصل + جهة + فترة + 6 فلاتر + إصدار.
+            ReportDocument Doc(int filterCount)
+            {
+                var doc = new ReportDocument
+                {
+                    Header = new ReportHeader
+                    {
+                        OfficeName = "مكتب تجريبي",
+                        OfficeWhatsApp = "01000000000",
+                        OfficeWebsite = "example.invalid",
+                        Title = "كشف تجريبي بترويسة طويلة",
+                        EntityName = "جهة تجريبية",
+                        EntityCode = "T-001",
+                        PeriodText = "01/01/2026 - 31/12/2026",
+                        AppliedFilters = Enumerable.Range(1, filterCount)
+                            .Select(i => $"فلتر تجريبي رقم {i}").ToList(),
+                        IssuedAt = new DateTime(2026, 12, 14, 19, 30, 0),
+                        UserName = "مستخدم تجريبي"
+                    }
+                };
+                doc.Sections.Add(new TableSection
+                {
+                    Title = "حركات تجريبية",
+                    Columns = new List<ReportColumn>
+                    {
+                        new("desc", "البيان", ReportValueKind.Text, 40),
+                        new("amount", "المبلغ", ReportValueKind.Money, 16,
+                            ReportAlignment.Center, isSummable: true)
+                    },
+                    Rows = new List<ReportRow>
+                    {
+                        ReportRow.Data(ReportValue.FromText("حركة تجريبية"),
+                            ReportValue.FromMoney(100m)),
+                        ReportRow.Total(ReportValue.FromText("الإجمالي"),
+                            ReportValue.Empty)
+                    }
+                });
+                return doc;
+            }
+
+            // ارتفاع الترويسة يطابق عدد الأسطر بلا سقف، ويصغر عند
+            // الكثرة الشديدة بدل تجاوز نصف الصفحة.
+            Assert.Equal(60f, ITextPdfBuilder.MetaHeaderHeight(5, false));
+            Assert.Equal(120f, ITextPdfBuilder.MetaHeaderHeight(10, false));
+            Assert.True(ITextPdfBuilder.MetaHeaderHeight(30, false) < 30 * 12f);
+
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            (double DividerY, List<double> Baselines, double MaxRectTop) Analyze(byte[] pdf)
+            {
+                using var reader = new iTextSharp.text.pdf.PdfReader(pdf);
+                var content = Encoding.Latin1.GetString(reader.GetPageContent(1));
+                var dividerY = double.NaN;
+                foreach (System.Text.RegularExpressions.Match m in
+                         System.Text.RegularExpressions.Regex.Matches(content,
+                             @"([\d.]+) ([\d.]+) m\s+([\d.]+) ([\d.]+) l\s+S"))
+                {
+                    var y1 = double.Parse(m.Groups[2].Value, inv);
+                    var y2 = double.Parse(m.Groups[4].Value, inv);
+                    var width = Math.Abs(double.Parse(m.Groups[3].Value, inv)
+                                         - double.Parse(m.Groups[1].Value, inv));
+                    if (Math.Abs(y1 - y2) < 0.01 && width > 400)
+                        dividerY = y1;
+                }
+                var baselines = System.Text.RegularExpressions.Regex
+                    .Matches(content, @"1 0 0 1 ([\d.-]+) ([\d.-]+) Tm")
+                    .Select(m => double.Parse(m.Groups[2].Value, inv)).ToList();
+                var maxRectTop = System.Text.RegularExpressions.Regex
+                    .Matches(content, @"([\d.-]+) ([\d.-]+) ([\d.-]+) ([\d.-]+) re")
+                    .Select(m => double.Parse(m.Groups[2].Value, inv)
+                                 + double.Parse(m.Groups[4].Value, inv))
+                    .DefaultIfEmpty(double.NaN).Max();
+                return (dividerY, baselines, maxRectTop);
+            }
+
+            var five = Analyze(Generate(new PdfReportWriter(), Doc(1)));   // 5 أسطر
+            var ten = Analyze(Generate(new PdfReportWriter(), Doc(6)));    // 10 أسطر
+
+            Assert.False(double.IsNaN(ten.DividerY), "خط فصل الترويسة غير موجود");
+            // الترويسة اتسعت بمقدار الأسطر الخمسة الإضافية بالضبط.
+            Assert.Equal(60d, five.DividerY - ten.DividerY, precision: 1);
+            // عشرة خطوط أساس متميزة لأسطر البيانات فوق خط الفصل.
+            var metaBaselines = ten.Baselines
+                .Where(y => y > ten.DividerY && y < ten.DividerY + 10 * 12)
+                .Select(y => Math.Round(y, 1)).Distinct().Count();
+            Assert.Equal(10, metaBaselines);
+            // لا تداخل: أعلى محتوى الجدول/القسم أسفل خط الفصل.
+            Assert.True(ten.MaxRectTop < ten.DividerY,
+                $"المحتوى يركب على الترويسة: أعلى مستطيل {ten.MaxRectTop} وخط الفصل {ten.DividerY}");
         }
 
         [Fact]

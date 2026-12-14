@@ -34,6 +34,7 @@ namespace SimpleAccountingAppNew
         private List<SupplierOrContractor> _allSuppliers = new();
         private List<Client> _allClients = new();
         private bool _comboFilterGuard;
+        private bool _comboCommitGuard;
         private decimal _totalDebit;
         private decimal _totalCredit;
         private decimal _finalBalance;
@@ -76,6 +77,12 @@ namespace SimpleAccountingAppNew
             get => _selectedSupplier;
             set
             {
+                // كتابة بحث في الخانة قد تُصفِّر SelectedItem في ComboBox
+                // مؤقتًا؛ لا يوجد في الواجهة اختيار «بلا مورد» مشروع،
+                // فتجاهل null ما دام مورد مطبق فعلًا حتى لا يختفي
+                // الكشف أثناء البحث، ويُستعاد الاسم عند إغلاق القائمة.
+                if (value == null && _selectedSupplier != null)
+                    return;
                 _selectedSupplier = value;
                 OnPropertyChanged();
                 if (_comboFilterGuard)
@@ -104,6 +111,10 @@ namespace SimpleAccountingAppNew
             get => _selectedClientFilter;
             set
             {
+                // كما في المورد: null أثناء بحث الكتابة لا يلغي الفلتر
+                // المطبق؛ «كل العملاء» (ID=0) هو اختيار الإلغاء المشروع.
+                if (value == null && _selectedClientFilter != null)
+                    return;
                 _selectedClientFilter = value;
                 OnPropertyChanged();
                 if (!_comboFilterGuard)
@@ -237,16 +248,20 @@ namespace SimpleAccountingAppNew
                 ClientsList.Add(client);
             }
             ClientFilterComboBox.SelectedIndex = 0;
+            // الاسم ظاهر من أول فتح الصفحة، لا خانة فارغة فوق فلتر مطبق
+            ClientFilterComboBox.Text = "كل العملاء";
         }
 
         // بحث فوري أثناء الكتابة في قائمتي المورد والعميل.
-        // الفلترة على عرض (CollectionView) القائمة لا على القائمة نفسها:
-        // مسح القائمة وإعادة ملئها كان يطرد العنصر المختار من ComboBox
-        // فيُصفَّر الاختيار ونص الخانة معًا رغم أن الكشف تَفلتر فعلًا
-        // (الخانة فارغة والمورد/العميل مطبق) — وهو العيب المُبلَّغ.
-        // العنصر المختار حاليًا يبقى داخل العرض دائمًا حتى لا يطرده
-        // تحديث العرض أثناء الكتابة، وعند الاختيار يُلغى فلتر العرض
-        // ويُكتب الاسم صراحة في الخانة فيبقى ظاهرًا بعد إغلاق القائمة.
+        // السبب الحقيقي لخانة رمادية فارغة رغم تطبيق الاختيار: قالب
+        // ComboBoxStyle العام بلا PART_EditableTextBox، فمع
+        // IsEditable=True لا خانة نص أصلًا تُظهر الاسم أو تستقبل
+        // الكتابة — إصلاح v02.14.03 للفلترة لم يكن ليظهر أثره.
+        // الحل في قالب ComboBoxStyle العام في App.xaml (خانة نص
+        // بلون داكن على أبيض)، وهنا تبقى الفلترة على عرض
+        // (CollectionView) القائمة لا على القائمة نفسها حتى لا يُطرد
+        // العنصر المختار، ويبقى المختار داخل العرض دائمًا، وعند
+        // الاختيار يُلغى فلتر العرض ويُكتب الاسم صراحة في الخانة.
         private void AttachComboSearch()
         {
             SupplierComboBox.AddHandler(
@@ -269,8 +284,11 @@ namespace SimpleAccountingAppNew
             Func<object, string?> nameOf,
             Func<object, bool> alwaysVisible)
         {
-            if (_comboFilterGuard) return;
-            var text = combo.Text?.Trim() ?? string.Empty;
+            if (_comboFilterGuard || _comboCommitGuard) return;
+            // النص الخام كما كتبه المستخدم (مسافات الاسم جزء منه)،
+            // والقص للمطابقة فقط حتى لا تختفي مسافة أثناء الكتابة.
+            var rawText = combo.Text ?? string.Empty;
+            var text = rawText.Trim();
             // النص هو اسم المختار نفسه = حدث اختيار لا بحث؛ لا نفلتر
             // حتى لا نطرد الاختيار الذي كتب الاسم في الخانة توًا.
             if (combo.SelectedItem != null &&
@@ -281,6 +299,8 @@ namespace SimpleAccountingAppNew
             if (view == null) return;
             var selected = combo.SelectedItem;
 
+            var editBox = combo.Template?.FindName("PART_EditableTextBox", combo) as TextBox;
+            int caret = editBox?.CaretIndex ?? rawText.Length;
             _comboFilterGuard = true;
             try
             {
@@ -288,10 +308,12 @@ namespace SimpleAccountingAppNew
                     || ReferenceEquals(item, selected)
                     || (nameOf(item)?.Contains(text, StringComparison.OrdinalIgnoreCase) ?? false);
                 view.Refresh();
-                combo.Text = text;
+                // تحديث العرض قد يمس نص الخانة؛ أعده كما كُتب تمامًا
+                if (!string.Equals(combo.Text, rawText, StringComparison.Ordinal))
+                    combo.Text = rawText;
                 combo.IsDropDownOpen = view.Cast<object>().Any();
-                if (combo.Template?.FindName("PART_EditableTextBox", combo) is TextBox editBox)
-                    editBox.CaretIndex = editBox.Text.Length;
+                if (editBox != null)
+                    editBox.CaretIndex = Math.Min(caret, editBox.Text.Length);
             }
             finally
             {
@@ -307,7 +329,8 @@ namespace SimpleAccountingAppNew
         private void CommitComboSelection<T>(
             ComboBox combo, T? selected, Func<T, string?> nameOf) where T : class
         {
-            if (selected == null) return;
+            if (selected == null || _comboCommitGuard) return;
+            _comboCommitGuard = true;
             _comboFilterGuard = true;
             try
             {
@@ -325,6 +348,7 @@ namespace SimpleAccountingAppNew
             finally
             {
                 _comboFilterGuard = false;
+                _comboCommitGuard = false;
             }
         }
 
@@ -401,16 +425,37 @@ namespace SimpleAccountingAppNew
                              && sp.PurchaseInvoice.Payer != PurchaseInvoicePayer.Office)
                 .ToList();
 
-            // شكل الكشف (الشاشة والطباعة والتصدير بنفس الشكل): رصيد
-            // افتتاحي، ثم قسم «الفواتير المستحقة» بإجماليها، ثم قسم
-            // «الدفعات» بإجماليها، ثم الرصيد النهائي — لا تداخل بالتاريخ
-            // بين الفواتير والدفعات، وداخل كل قسم الترتيب بالتاريخ.
-            // المعادلات نفسها: المستحق فواتير مكتب الفترة، والمدفوع
-            // دفعات الفترة، والنهائي = افتتاحي + مستحق − مدفوع.
-            var sortedInvoices = officeInvoices
-                .OrderBy(pi => pi.InvoiceDate).ThenBy(pi => pi.ID).ToList();
-            var sortedPayments = officePayments
-                .OrderBy(sp => sp.PaymentDate).ThenBy(sp => sp.ID).ToList();
+            // الشكل السابق كما طلبه المستخدم: حركات متداخلة مرتبة
+            // بالتاريخ في الشاشة والطباعة والتصدير (فاتورة ثم دفعة ثم
+            // فاتورة...) برصيد جارٍ، لا قسم فواتير ثم قسم دفعات.
+            // في نفس اليوم الفاتورة قبل الدفعة. الحسابات كما هي:
+            // المستحق فواتير مكتب الفترة، والمدفوع دفعات الفترة،
+            // والنهائي = افتتاحي + مستحق − مدفوع، وإجماليات أسفل
+            // الشاشة تعرضها (لا صفوف إجمالي/نهائي داخل الحركات).
+            var movements = new List<(DateTime Date, int KindOrder, int Id,
+                string Description, string InvoiceNumber, string ClientName,
+                decimal Debit, decimal Credit, string Type)>();
+            foreach (var invoice in officeInvoices)
+            {
+                movements.Add((invoice.InvoiceDate, 0, invoice.ID,
+                    "فاتورة شراء",
+                    invoice.InvoiceNumber ?? "غير محدد",
+                    invoice.Client?.OwnerName ?? "غير محدد",
+                    invoice.TotalAmount, 0m, "Invoice"));
+            }
+            foreach (var payment in officePayments)
+            {
+                movements.Add((payment.PaymentDate, 1, payment.ID,
+                    string.IsNullOrWhiteSpace(payment.PaymentMethod)
+                        ? "دفعة للمورد"
+                        : $"دفعة للمورد ({payment.PaymentMethod})",
+                    payment.PurchaseInvoice?.InvoiceNumber ?? "غير محدد",
+                    SupplierPaymentClientAttribution.ClientDisplayName(payment),
+                    0m, payment.Amount, "Payment"));
+            }
+            var sortedMovements = movements
+                .OrderBy(m => m.Date).ThenBy(m => m.KindOrder).ThenBy(m => m.Id)
+                .ToList();
 
             // رصيد افتتاحي: كل ما قبل «من تاريخ» (بنفس فلتر العميل) حتى يكون
             // الرصيد النهائي هو المستحق الحقيقي لا نتيجة الفترة وحدها.
@@ -438,8 +483,8 @@ namespace SimpleAccountingAppNew
                 openingBalance -= priorPayments.Sum(sp => (decimal?)sp.Amount) ?? 0;
             }
 
-            TotalDebit = sortedInvoices.Sum(pi => pi.TotalAmount);
-            TotalCredit = sortedPayments.Sum(sp => sp.Amount);
+            TotalDebit = sortedMovements.Sum(m => m.Debit);
+            TotalCredit = sortedMovements.Sum(m => m.Credit);
             FinalBalance = openingBalance + TotalDebit - TotalCredit;
             runningBalance = openingBalance;
 
@@ -456,87 +501,33 @@ namespace SimpleAccountingAppNew
                 });
             }
 
-            // قسم الفواتير المستحقة أولًا بإجماليها
-            AccountStatementEntries.Add(new AccountEntry
-            {
-                Description = "الفواتير المستحقة",
-                Type = "SectionHeader"
-            });
-            if (sortedInvoices.Count == 0)
+            if (sortedMovements.Count == 0)
             {
                 AccountStatementEntries.Add(new AccountEntry
                 {
-                    Description = "لا توجد فواتير مستحقة في الفترة/الفلاتر المختارة.",
-                    Type = "SectionEmpty"
+                    Description = "لا توجد حركات (فواتير أو دفعات) في الفترة/الفلاتر المختارة.",
+                    InvoiceNumber = "-",
+                    ClientName = "-",
+                    Balance = FinalBalance,
+                    Type = "EmptyNote"
                 });
             }
-            foreach (var invoice in sortedInvoices)
-            {
-                runningBalance += invoice.TotalAmount;
-                AccountStatementEntries.Add(new AccountEntry
-                {
-                    Date = invoice.InvoiceDate,
-                    Description = "فاتورة شراء",
-                    InvoiceNumber = invoice.InvoiceNumber ?? "غير محدد",
-                    ClientName = invoice.Client?.OwnerName ?? "غير محدد",
-                    Debit = invoice.TotalAmount,
-                    Balance = runningBalance,
-                    Type = "Invoice"
-                });
-            }
-            AccountStatementEntries.Add(new AccountEntry
-            {
-                Description = "إجمالي الفواتير المستحقة خلال الفترة",
-                Debit = TotalDebit,
-                Balance = openingBalance + TotalDebit,
-                Type = "SectionTotal"
-            });
 
-            // ثم قسم الدفعات بإجماليها
-            AccountStatementEntries.Add(new AccountEntry
+            foreach (var movement in sortedMovements)
             {
-                Description = "الدفعات",
-                Type = "SectionHeader"
-            });
-            if (sortedPayments.Count == 0)
-            {
+                runningBalance += movement.Debit - movement.Credit;
                 AccountStatementEntries.Add(new AccountEntry
                 {
-                    Description = "لا توجد دفعات في الفترة/الفلاتر المختارة.",
-                    Type = "SectionEmpty"
-                });
-            }
-            foreach (var payment in sortedPayments)
-            {
-                runningBalance -= payment.Amount;
-                AccountStatementEntries.Add(new AccountEntry
-                {
-                    Date = payment.PaymentDate,
-                    Description = string.IsNullOrWhiteSpace(payment.PaymentMethod)
-                        ? "دفعة للمورد"
-                        : $"دفعة للمورد ({payment.PaymentMethod})",
-                    InvoiceNumber = payment.PurchaseInvoice?.InvoiceNumber ?? "غير محدد",
-                    ClientName = SupplierPaymentClientAttribution.ClientDisplayName(payment),
-                    Credit = payment.Amount,
+                    Date = movement.Date,
+                    Description = movement.Description,
+                    InvoiceNumber = movement.InvoiceNumber,
+                    ClientName = movement.ClientName,
+                    Debit = movement.Debit != 0 ? movement.Debit : null,
+                    Credit = movement.Credit != 0 ? movement.Credit : null,
                     Balance = runningBalance,
-                    Type = "Payment"
+                    Type = movement.Type
                 });
             }
-            AccountStatementEntries.Add(new AccountEntry
-            {
-                Description = "إجمالي الدفعات خلال الفترة",
-                Credit = TotalCredit,
-                Balance = FinalBalance,
-                Type = "SectionTotal"
-            });
-
-            // ثم الرصيد النهائي صراحة (افتتاحي + مستحق − مدفوع)
-            AccountStatementEntries.Add(new AccountEntry
-            {
-                Description = "الرصيد النهائي المستحق على المكتب",
-                Balance = FinalBalance,
-                Type = "FinalBalance"
-            });
 
             // قسم توثيقي مستقل: مدين/دائن صفر فلا يتحرك الرصيد، والمبلغ
             // والحالة والبنود في البيان نفسه حتى تظهر في شبكة الشاشة
@@ -672,26 +663,60 @@ namespace SimpleAccountingAppNew
         }
 
         // كتابة بحث جزئي دون اختيار جديد لا تغيّر المطبق فعلًا؛ عند مغادرة
-        // الخانة يعود اسم المختار المطبق ظاهرًا بدل نص بحث لا يطابق الكشف.
+        // الخانة أو إغلاق القائمة يعود اسم المختار المطبق ظاهرًا بدل نص
+        // بحث لا يطابق الكشف، ويُلغى فلتر البحث فتفتح القائمة كاملة.
+        // أثناء فتح القائمة لا نثبّت عند فقد التركيز حتى لا نغلقها في
+        // وجه اختيار جارٍ بالنقر على عنصر منها.
         private void SupplierComboBox_LostFocus(object sender, RoutedEventArgs e)
         {
-            if (SelectedSupplier != null &&
-                !string.Equals(SupplierComboBox.Text?.Trim(), SelectedSupplier.Name,
-                    StringComparison.Ordinal))
-                CommitComboSelection(SupplierComboBox, SelectedSupplier, s => s.Name);
+            if (!SupplierComboBox.IsDropDownOpen)
+                RestoreAppliedComboText(
+                    SupplierComboBox, SelectedSupplier, s => s.Name);
+        }
+
+        private void SupplierComboBox_DropDownClosed(object sender, EventArgs e)
+        {
+            // إغلاق لعدم وجود نتائج أثناء الكتابة لا يمسح نص البحث؛
+            // الاستعادة عند مغادرة الخانة فعلًا (LostFocus).
+            if (!SupplierComboBox.IsKeyboardFocusWithin)
+                RestoreAppliedComboText(
+                    SupplierComboBox, SelectedSupplier, s => s.Name);
         }
 
         private void ClientFilterComboBox_LostFocus(object sender, RoutedEventArgs e)
         {
-            if (SelectedClientFilter != null &&
-                !string.Equals(ClientFilterComboBox.Text?.Trim(),
-                    SelectedClientFilter.OwnerName, StringComparison.Ordinal))
-                CommitComboSelection(
+            if (!ClientFilterComboBox.IsDropDownOpen)
+                RestoreAppliedComboText(
                     ClientFilterComboBox, SelectedClientFilter, c => c.OwnerName);
+        }
+
+        private void ClientFilterComboBox_DropDownClosed(object sender, EventArgs e)
+        {
+            if (!ClientFilterComboBox.IsKeyboardFocusWithin)
+                RestoreAppliedComboText(
+                    ClientFilterComboBox, SelectedClientFilter, c => c.OwnerName);
+        }
+
+        private void RestoreAppliedComboText<T>(
+            ComboBox combo, T? applied, Func<T, string?> nameOf) where T : class
+        {
+            if (applied == null || _comboCommitGuard) return;
+            var view = CollectionViewSource.GetDefaultView(combo.ItemsSource);
+            if (!string.Equals(combo.Text?.Trim(), nameOf(applied),
+                    StringComparison.Ordinal)
+                || view?.Filter != null
+                || !ReferenceEquals(combo.SelectedItem, applied))
+                CommitComboSelection(combo, applied, nameOf);
         }
 
         private void ApplyFilterButton_Click(object sender, RoutedEventArgs e)
         {
+            if (SelectedSupplier == null)
+            {
+                MessageBox.Show("اختر المورد أولًا ثم طبّق الفلتر.", "كشف حساب المورد",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
             if (FromDate.HasValue && ToDate.HasValue && FromDate.Value.Date > ToDate.Value.Date)
             {
                 MessageBox.Show("تاريخ البداية بعد تاريخ النهاية — راجع الفترة.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -844,8 +869,8 @@ namespace SimpleAccountingAppNew
 
         /// <summary>
         /// طباعة الكشف عبر نافذة الطباعة الجديدة: معاينة BuildGeneric
-        /// من مستند النواة نفسه (نفس أقسام الشاشة/التصدير: فواتير
-        /// مستحقة ثم دفعات ثم رصيد نهائي)، وطباعة مباشرة على طابعة
+        /// من مستند النواة نفسه (نفس شكل الشاشة/التصدير: حركات
+        /// متداخلة مرتبة بالتاريخ)، وطباعة مباشرة على طابعة
         /// مختارة بسياق تدقيق Print، وحفظ من النافذة بسياق Export —
         /// لا PDF مؤقت ولا ShellPrintService.
         /// </summary>
@@ -903,11 +928,10 @@ namespace SimpleAccountingAppNew
     }
 
     /// <summary>
-    /// بناء مستند كشف حساب المورد لنواة التصدير والطباعة بنفس شكل
-    /// الشاشة: ملخص افتتاحي/مدين/دائن/رصيد، ثم قسم «الفواتير المستحقة»
-    /// بإجماليها، ثم قسم «الدفعات» بإجماليها، ثم قسم «الرصيد النهائي»
-    /// بمعادلته (افتتاحي + مستحق − مدفوع)، وقسم لكل فاتورة ببنودها
-    /// كاملة مع مجموع فرعي
+    /// بناء مستند كشف حساب المورد لنواة التصدير والطباعة بالشكل
+    /// السابق نفسه في الشاشة: ملخص افتتاحي/مدين/دائن/رصيد، ثم دفتر
+    /// حركات متداخلة مرتبة بالتاريخ برصيد جارٍ وإجمالي ختامي، وقسم
+    /// لكل فاتورة ببنودها كاملة مع مجموع فرعي
     /// وتسوية صريحة عند اختلاف مجموع البنود عن إجمالي الفاتورة المعتمد.
     /// فواتير العميل المباشرة لا تدخل المدين ولا الرصيد: قسم مستقل
     /// «فواتير دفعها العميل مباشرة» ببنودها وحالتها وإجمالي توثيقي.
@@ -965,14 +989,11 @@ namespace SimpleAccountingAppNew
                     PeriodText = periodText,
                     AppliedFilters = new List<string>
                     {
-                        $"المورد: {snapshot.SupplierName}",
+                        // المورد والفترة في EntityName/PeriodText أصلًا؛
+                        // تكرارهما هنا كان يظهرهما مرتين في الترويسة.
                         $"العميل/المشروع: {snapshot.ClientFilterName ?? "كل العملاء"}",
-                        $"الفترة: {periodText}",
-                        $"عدد صفوف الكشف: {movementCount} " +
-                        $"(فواتير مستحقة: {invoices.Count}، دفعات: {payments.Count})",
-                        "شكل الكشف: الفواتير المستحقة أولًا بإجماليها، ثم " +
-                        "الدفعات بإجماليها، ثم الرصيد النهائي — داخل كل قسم " +
-                        "الترتيب بالتاريخ",
+                        $"عدد صفوف دفتر الحركات: {movementCount} " +
+                        $"(فواتير مكتب: {invoices.Count}، مدفوعات: {payments.Count})",
                         $"فواتير دفعها العميل مباشرة (توثيقية خارج الرصيد): " +
                         $"{clientDirectInvoices.Count} فاتورة بإجمالي " +
                         $"{clientDirectDocumentaryTotal:N2} ج.م",
@@ -1014,28 +1035,10 @@ namespace SimpleAccountingAppNew
                 Metrics = summaryMetrics
             });
 
-            // جسم الكشف بنفس شكل الشاشة: الفواتير المستحقة أولًا
-            // بإجماليها، ثم الدفعات بإجماليها، ثم الرصيد النهائي
-            // بمعادلته صراحة. بنود الفواتير والتوثيقي والتحذيرات بعدها.
-            document.Sections.Add(BuildInvoicesSection(snapshot, invoices, totalDebit));
-            document.Sections.Add(BuildPaymentsSection(
-                snapshot, payments, totalDebit, finalBalance));
-            document.Sections.Add(new SummarySection
-            {
-                Title = "الرصيد النهائي",
-                SheetName = "الرصيد النهائي",
-                Metrics = new List<SummaryMetric>
-                {
-                    new("رصيد افتتاحي قبل الفترة",
-                        ReportValue.FromMoney(snapshot.OpeningBalance)),
-                    new("إجمالي المستحقات خلال الفترة (مدين — فواتير المكتب فقط)",
-                        ReportValue.FromMoney(totalDebit), SummaryEmphasis.Expense),
-                    new("إجمالي المدفوعات خلال الفترة (دائن — مدفوعات)",
-                        ReportValue.FromMoney(totalCredit), SummaryEmphasis.Income),
-                    new("الرصيد النهائي المستحق على المكتب",
-                        ReportValue.FromMoney(finalBalance), SummaryEmphasis.Total)
-                }
-            });
+            // جسم الكشف بالشكل السابق نفسه في الشاشة: دفتر حركات
+            // متداخلة مرتبة بالتاريخ برصيد جارٍ وإجمالي ختامي.
+            // بنود الفواتير والتوثيقي والتحذيرات بعدها.
+            document.Sections.Add(BuildLedger(snapshot, invoices, payments, finalBalance));
 
             if (invoices.Count == 0 && clientDirectInvoices.Count == 0)
             {
@@ -1131,21 +1134,22 @@ namespace SimpleAccountingAppNew
         }
 
         /// <summary>
-        /// قسم «الفواتير المستحقة»: فواتير مكتب الفترة مرتبة بالتاريخ،
-        /// يتصدرها الرصيد الافتتاحي إن وُجد، ويُختم بإجمالي المستحقات
-        /// والرصيد بعدها (افتتاحي + مستحق). عمود الرصيد جارٍ داخل
-        /// القسم وحده حتى لا يتداخل مع الدفعات بالتاريخ.
+        /// دفتر الحركات بالشكل السابق: فواتير المكتب ودفعاته متداخلة
+        /// مرتبة بالتاريخ (وفي نفس اليوم الفاتورة قبل الدفعة) برصيد
+        /// جارٍ يبدأ من الافتتاحي وينتهي بالنهائي، يتصدره الافتتاحي
+        /// إن وُجد ويُختم بإجمالي الفترة والرصيد النهائي.
         /// </summary>
-        private static TableSection BuildInvoicesSection(
+        private static TableSection BuildLedger(
             SupplierStatementSnapshot snapshot,
             List<PurchaseInvoice> invoices,
-            decimal totalDebit)
+            List<SupplierPayment> payments,
+            decimal finalBalance)
         {
             var table = new TableSection
             {
-                Title = "الفواتير المستحقة",
-                SheetName = "الفواتير المستحقة",
-                EmptyText = "لا توجد فواتير مستحقة في الفترة/الفلاتر المختارة.",
+                Title = "دفتر الحركات",
+                SheetName = "دفتر الحركات",
+                EmptyText = "لا توجد حركات (فواتير أو مدفوعات) في الفترة/الفلاتر المختارة.",
                 Columns = new List<ReportColumn>
                 {
                     new("date", "التاريخ", ReportValueKind.Date, 14, ReportAlignment.Center),
@@ -1154,6 +1158,9 @@ namespace SimpleAccountingAppNew
                     new("client", "العميل/المشروع", ReportValueKind.Text, 26),
                     new("debit", "مدين (فواتير)", ReportValueKind.Money, 18,
                         ReportAlignment.Center, isSummable: true),
+                    new("credit", "دائن (مدفوعات)", ReportValueKind.Money, 18,
+                        ReportAlignment.Center, isSummable: true),
+                    // أوسع من باقي أعمدة المال حتى لا يُقص الرصيد الكبير
                     new("balance", "الرصيد", ReportValueKind.Money, 20, ReportAlignment.Center)
                 }
             };
@@ -1166,106 +1173,62 @@ namespace SimpleAccountingAppNew
                     ReportValue.FromText("-"),
                     ReportValue.FromText("-"),
                     ReportValue.Empty,
+                    ReportValue.Empty,
                     ReportValue.FromMoney(snapshot.OpeningBalance)));
             }
 
-            if (invoices.Count == 0)
+            // نفس ترتيب الشاشة: بالتاريخ، والفاتورة قبل الدفعة في نفس اليوم
+            var movements = new List<(DateTime Date, int KindOrder, int Id,
+                string Description, string InvoiceNumber, string ClientName,
+                decimal Debit, decimal Credit)>();
+            foreach (var invoice in invoices)
             {
-                table.Rows.Add(ReportRow.Note(
-                    "لا توجد فواتير مستحقة في الفترة/الفلاتر المختارة."));
+                movements.Add((invoice.InvoiceDate, 0, invoice.ID,
+                    "فاتورة شراء",
+                    string.IsNullOrWhiteSpace(invoice.InvoiceNumber) ? "غير محدد" : invoice.InvoiceNumber,
+                    invoice.Client?.OwnerName ?? "غير محدد",
+                    invoice.TotalAmount, 0m));
+            }
+            foreach (var payment in payments)
+            {
+                movements.Add((payment.PaymentDate, 1, payment.ID,
+                    string.IsNullOrWhiteSpace(payment.PaymentMethod)
+                        ? "دفعة للمورد"
+                        : $"دفعة للمورد ({payment.PaymentMethod})",
+                    payment.PurchaseInvoice?.InvoiceNumber ?? "غير محدد",
+                    SupplierPaymentClientAttribution.ClientDisplayName(payment),
+                    0m, payment.Amount));
             }
 
             decimal runningBalance = snapshot.OpeningBalance;
-            foreach (var invoice in invoices
-                         .OrderBy(pi => pi.InvoiceDate).ThenBy(pi => pi.ID))
+            foreach (var movement in movements
+                         .OrderBy(m => m.Date).ThenBy(m => m.KindOrder).ThenBy(m => m.Id))
             {
-                runningBalance += invoice.TotalAmount;
+                runningBalance += movement.Debit - movement.Credit;
                 table.Rows.Add(ReportRow.Data(
-                    ReportValue.FromDate(invoice.InvoiceDate),
-                    ReportValue.FromText("فاتورة شراء"),
-                    ReportValue.FromText(
-                        string.IsNullOrWhiteSpace(invoice.InvoiceNumber)
-                            ? "غير محدد" : invoice.InvoiceNumber),
-                    ReportValue.FromText(invoice.Client?.OwnerName ?? "غير محدد"),
-                    ReportValue.FromMoney(invoice.TotalAmount),
+                    ReportValue.FromDate(movement.Date),
+                    ReportValue.FromText(movement.Description),
+                    ReportValue.FromText(movement.InvoiceNumber),
+                    ReportValue.FromText(movement.ClientName),
+                    movement.Debit != 0 ? ReportValue.FromMoney(movement.Debit) : ReportValue.Empty,
+                    movement.Credit != 0 ? ReportValue.FromMoney(movement.Credit) : ReportValue.Empty,
                     ReportValue.FromMoney(runningBalance)));
             }
 
-            // إجمالي القسم دائمًا حاضر حتى عند الفراغ: خلية المدين فارغة
-            // ليبني Excel صيغة SUM حية على صفوف الفواتير، وباقي الصيغ
-            // تعرض المجموع المحسوب من الصفوف نفسها؛ وبلا فواتير صفر
-            // صريحة حتى لا تخرج خلية فارغة في Excel.
-            table.Rows.Add(ReportRow.Total(
-                ReportValue.Empty,
-                ReportValue.FromText("إجمالي الفواتير المستحقة خلال الفترة"),
-                ReportValue.Empty,
-                ReportValue.Empty,
-                invoices.Count > 0 ? ReportValue.Empty : ReportValue.FromMoney(0m),
-                ReportValue.FromMoney(snapshot.OpeningBalance + totalDebit)));
-
-            return table;
-        }
-
-        /// <summary>
-        /// قسم «الدفعات»: دفعات الفترة مرتبة بالتاريخ بعد قسم الفواتير،
-        /// رصيدها الجاري يبدأ من (افتتاحي + مستحق) وينتهي بالرصيد
-        /// النهائي، ويُختم بإجمالي الدفعات والرصيد النهائي.
-        /// </summary>
-        private static TableSection BuildPaymentsSection(
-            SupplierStatementSnapshot snapshot,
-            List<SupplierPayment> payments,
-            decimal totalDebit,
-            decimal finalBalance)
-        {
-            var table = new TableSection
+            if (movements.Count > 0 || snapshot.OpeningBalance != 0)
             {
-                Title = "الدفعات",
-                SheetName = "الدفعات",
-                EmptyText = "لا توجد دفعات في الفترة/الفلاتر المختارة.",
-                Columns = new List<ReportColumn>
-                {
-                    new("date", "التاريخ", ReportValueKind.Date, 14, ReportAlignment.Center),
-                    new("desc", "البيان", ReportValueKind.Text, 30),
-                    new("invoice", "رقم الفاتورة", ReportValueKind.Text, 16, ReportAlignment.Center),
-                    new("client", "العميل/المشروع", ReportValueKind.Text, 26),
-                    new("credit", "دائن (مدفوعات)", ReportValueKind.Money, 18,
-                        ReportAlignment.Center, isSummable: true),
-                    new("balance", "الرصيد", ReportValueKind.Money, 20, ReportAlignment.Center)
-                }
-            };
-
-            if (payments.Count == 0)
-            {
-                table.Rows.Add(ReportRow.Note(
-                    "لا توجد دفعات في الفترة/الفلاتر المختارة."));
+                // خلايا المدين/الدائن فارغة ليبني Excel صيغة SUM حية على صفوف
+                // الحركات؛ وباقي الصيغ تعرض المجموع المحسوب من الصفوف نفسها.
+                // بلا حركات تُكتب صفر صريحة حتى لا تخرج خلية فارغة في Excel.
+                table.Rows.Add(ReportRow.Total(
+                    ReportValue.Empty,
+                    ReportValue.FromText("الإجمالي خلال الفترة والرصيد النهائي"),
+                    ReportValue.Empty,
+                    ReportValue.Empty,
+                    movements.Count > 0 ? ReportValue.Empty : ReportValue.FromMoney(0m),
+                    movements.Count > 0 ? ReportValue.Empty : ReportValue.FromMoney(0m),
+                    ReportValue.FromMoney(finalBalance)));
             }
-
-            decimal runningBalance = snapshot.OpeningBalance + totalDebit;
-            foreach (var payment in payments
-                         .OrderBy(sp => sp.PaymentDate).ThenBy(sp => sp.ID))
-            {
-                runningBalance -= payment.Amount;
-                table.Rows.Add(ReportRow.Data(
-                    ReportValue.FromDate(payment.PaymentDate),
-                    ReportValue.FromText(
-                        string.IsNullOrWhiteSpace(payment.PaymentMethod)
-                            ? "دفعة للمورد"
-                            : $"دفعة للمورد ({payment.PaymentMethod})"),
-                    ReportValue.FromText(
-                        payment.PurchaseInvoice?.InvoiceNumber ?? "غير محدد"),
-                    ReportValue.FromText(
-                        SupplierPaymentClientAttribution.ClientDisplayName(payment)),
-                    ReportValue.FromMoney(payment.Amount),
-                    ReportValue.FromMoney(runningBalance)));
-            }
-
-            table.Rows.Add(ReportRow.Total(
-                ReportValue.Empty,
-                ReportValue.FromText("إجمالي الدفعات خلال الفترة والرصيد النهائي"),
-                ReportValue.Empty,
-                ReportValue.Empty,
-                payments.Count > 0 ? ReportValue.Empty : ReportValue.FromMoney(0m),
-                ReportValue.FromMoney(finalBalance)));
 
             return table;
         }
@@ -1385,8 +1348,8 @@ namespace SimpleAccountingAppNew
         private decimal? _credit;
         private decimal? _balance;
 
-        /// <summary>تاريخ الحركة؛ null لصفوف العناوين/الإجماليات/الرصيد
-        /// النهائي حتى لا يظهر تاريخ مضلل لصف ليس حركة.</summary>
+        /// <summary>تاريخ الحركة؛ null لصفوف العناوين التوثيقية
+        /// والتنبيهات حتى لا يظهر تاريخ مضلل لصف ليس حركة.</summary>
         public DateTime? Date { get; set; }
         public string Description { get; set; } = string.Empty;
         public string? InvoiceNumber { get; set; }

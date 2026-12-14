@@ -44,14 +44,16 @@ namespace SimpleAccountingAppNew.Services.Export
         {
             document.ThrowIfInvalid();
             var metaLines = MetaLines(document).ToList();
-            // هامش علوي على قدر الترويسة: مكتب 18 + عنوان 14 + 10 لكل
-            // سطر بيانات (بحد أقصى 5 مرسومة)، حتى لا يغطي المحتوى سطرًا.
+            var landscape = MaxColumns(document) > 6;
+            // هامش علوي على قدر الترويسة كلها: مكتب + عنوان + كل
+            // أسطر البيانات بارتفاعها الفعلي المرسوم (MetaHeaderHeight)
+            // — لا سقف 5 أسطر يحذف الباقي أو يركّب المحتوى عليه.
             var topMargin = 58f
                 + (string.IsNullOrWhiteSpace(document.Header.OfficeName) ? 0 : 22)
                 + (string.IsNullOrWhiteSpace(document.Header.Title) ? 0 : 18)
-                + Math.Min(metaLines.Count, 5) * 12;
+                + ITextPdfBuilder.MetaHeaderHeight(metaLines.Count, landscape);
             using var builder = new ITextPdfBuilder(stream,
-                landscape: MaxColumns(document) > 6,
+                landscape: landscape,
                 footerText: document.FooterText,
                 fontFilePath: _options.FontFilePath,
                 topMargin: topMargin,
@@ -66,7 +68,7 @@ namespace SimpleAccountingAppNew.Services.Export
         private static IEnumerable<string> MetaLines(ReportDocument document)
         {
             var h = document.Header;
-            // سطر التواصل أولًا حتى لا يسقط من سقف أسطر الترويسة المرسومة
+            // سطر التواصل أولًا لأنه الأهم للقارئ؛ كل الأسطر تُرسم بلا سقف
             if (h.OfficeContactLine != null)
                 yield return h.OfficeContactLine;
             if (!string.IsNullOrWhiteSpace(h.EntityName))

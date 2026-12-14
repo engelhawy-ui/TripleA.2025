@@ -219,7 +219,12 @@ namespace SimpleAccountingAppNew.Services.Export
                 blocks.Add(footer);
             }
 
-            return FramedDocument(palette, blocks);
+            // المستند العام بلا إطار مزدوج حول كل المحتوى: الإطار
+            // تصميم إيصال صفحة واحدة، وحبس جدول طويل داخل Section
+            // ذات حدود وحشوة يعيق انكساره عبر الصفحات في محرك
+            // FlowDocument (يتمدد الجدول رأسيًا وتختفي صفوفه)،
+            // وPDF العام نفسه بلا إطار صفحة. الإيصال وحده مؤطر.
+            return PlainDocument(palette, blocks);
         }
 
         // ---------- أقسام المستند العام ----------
@@ -316,10 +321,27 @@ namespace SimpleAccountingAppNew.Services.Export
                         }
                         tableRows.Add(cells);
                     }
+                    // جدول عريض: خط أصغر وحشوة أضيق حتى لا تلتف
+                    // الخلايا سطورًا كثيرة فيتمدد كل صف (PDF يصغّر
+                    // خط الجدول ويقلبه أفقيًا فوق 6 أعمدة، والنافذة
+                    // تفتح أفقيًا افتراضيًا بالمقابل). والترويسة
+                    // تتكرر تقديريًا كل صفحة لأن FlowDocument لا
+                    // يكرر رأس الجدول ذاتيًا عند كسر الصفحات.
+                    int columnCount = table.Columns.Count;
+                    double tableFont = columnCount > 6 ? 11.5
+                        : columnCount > 4 ? 12.5 : 13;
+                    // ارتفاع المحتوى التقديري باتجاه الفتح الافتراضي:
+                    // أفقي للعريض (ارتفاعه عرض A4) وعمودي لغيره.
+                    double contentHeight = (columnCount > 6
+                        ? A4WidthDip : A4HeightDip) - 72;
+                    int repeatEvery = PrintOptions.EstimateRowsPerPage(
+                        contentHeight, tableFont);
                     blocks.Add(MakeTable(palette,
                         table.Columns.Select(c => c.DisplayTitle).ToArray(),
                         table.Columns.Select(c => Math.Max(1.0, c.Width)).ToArray(),
-                        tableRows));
+                        tableRows, fontSize: tableFont,
+                        cellPaddingX: columnCount > 6 ? 5 : 8,
+                        repeatHeaderEvery: repeatEvery));
                     break;
 
                 case TextSection text:
@@ -398,6 +420,10 @@ namespace SimpleAccountingAppNew.Services.Export
                 PageHeight = A4HeightDip,
                 PagePadding = new Thickness(30),
                 ColumnWidth = A4WidthDip - 60,
+                // عمود واحد بعرض المحتوى تمامًا: بلا مرونة قد يعيد
+                // المحرك توزيع المحتوى أعمدةً عند تغير مقاس الورقة.
+                IsColumnWidthFlexible = false,
+                ColumnGap = 0,
                 FlowDirection = FlowDirection.RightToLeft,
                 FontFamily = new FontFamily("Segoe UI, Tahoma, Arial"),
                 FontSize = 13,
@@ -405,6 +431,34 @@ namespace SimpleAccountingAppNew.Services.Export
                 Background = palette.Brush(ReportTheme.HeaderTextHex),
                 Language = XmlLanguage.GetLanguage("ar-EG")
             };
+            return document;
+        }
+
+        /// <summary>
+        /// مستند عام (تقارير/كشوف/فواتير) بلا إطار حول المحتوى:
+        /// الكتل مباشرة في المستند فتنكسر الجداول الطويلة عبر
+        /// الصفحات صفًا صفًا، بهوامش قريبة من PDF العام وعمود
+        /// واحد ثابت العرض. مقاس الورقة والاتجاه تعيد النافذة
+        /// ضبطهما عند المعاينة/الطباعة.
+        /// </summary>
+        private static FlowDocument PlainDocument(Palette palette, List<Block> blocks)
+        {
+            var document = new FlowDocument
+            {
+                PageWidth = A4WidthDip,
+                PageHeight = A4HeightDip,
+                PagePadding = new Thickness(40, 36, 40, 36),
+                ColumnWidth = A4WidthDip - 80,
+                IsColumnWidthFlexible = false,
+                ColumnGap = 0,
+                FlowDirection = FlowDirection.RightToLeft,
+                FontFamily = new FontFamily("Segoe UI, Tahoma, Arial"),
+                FontSize = 13,
+                Foreground = palette.Brush(BodyTextHex),
+                Background = palette.Brush(ReportTheme.HeaderTextHex),
+                Language = XmlLanguage.GetLanguage("ar-EG")
+            };
+            document.Blocks.AddRange(blocks);
             return document;
         }
 
@@ -456,11 +510,24 @@ namespace SimpleAccountingAppNew.Services.Export
 
         /// <summary>
         /// جدول RTL برأس كحلي وصفوف متناوبة وحدود موحدة؛ أول عمود
-        /// أقصى اليمين. عرض الأعمدة نسبي (نجمي) فيتأقلم مع مقاس
-        /// الورقة/الاتجاه عند الطباعة.
+        /// أقصى اليمين. عرض الأعمدة نسبي (نجمي) مطبَّعًا بحد أدنى
+        /// لحصة كل عمود (PrintOptions.NormalizeColumnWeights)
+        /// فيتأقلم مع مقاس الورقة/الاتجاه عند الطباعة دون انهيار
+        /// عمود ضيق.
+        /// كل صف — والرأس — في TableRowGroup مستقلة: محرك
+        /// FlowDocument يعامل مجموعة الصفوف وحدةَ كسرٍ عند
+        /// التصفيح، فحبس الرأس وكل الصفوف في مجموعة واحدة أطول
+        /// من الصفحة كان يمدد الجدول رأسيًا بارتفاع مبالغ فيه
+        /// ويخفي الصفوف (خلايا داكنة طويلة) في كل مستند جدولي،
+        /// بينما جداول الإيصال الصغيرة تسع الصفحة فلا يظهر العيب.
+        /// بمجموعة لكل صف ينكسر الجدول عبر الصفحات عند حدود
+        /// الصفوف بارتفاعات طبيعية. وإن طال الجدول تكرر الرأس
+        /// كل repeatHeaderEvery صفًا (تقدير صفحة) لأن المحرك لا
+        /// يكرره ذاتيًا؛ صفر = بلا تكرار (إيصال/ملخص).
         /// </summary>
         private static Table MakeTable(Palette palette, string[] headers,
-            double[] widths, List<IReadOnlyList<Cell>> rows, double fontSize = 13)
+            double[] widths, List<IReadOnlyList<Cell>> rows, double fontSize = 13,
+            double cellPaddingX = 8, int repeatHeaderEvery = 0)
         {
             var table = new Table
             {
@@ -468,29 +535,42 @@ namespace SimpleAccountingAppNew.Services.Export
                 FlowDirection = FlowDirection.RightToLeft,
                 Margin = new Thickness(0, 0, 0, 4)
             };
+            var weights = PrintOptions.NormalizeColumnWeights(
+                Enumerable.Range(0, headers.Length)
+                    .Select(i => i < widths.Length ? widths[i] : 1.0)
+                    .ToArray());
             for (int i = 0; i < headers.Length; i++)
                 table.Columns.Add(new TableColumn
                 {
-                    Width = new GridLength(
-                        i < widths.Length ? Math.Max(0.1, widths[i]) : 1,
-                        GridUnitType.Star)
+                    Width = new GridLength(weights[i], GridUnitType.Star)
                 });
 
-            var group = new TableRowGroup();
-            var headerRow = new TableRow();
-            foreach (var header in headers)
-                headerRow.Cells.Add(MakeCell(palette, new Cell(header)
-                {
-                    Bold = true,
-                    FillHex = ReportTheme.NavyHex,
-                    ColorHex = ReportTheme.HeaderTextHex,
-                    Align = TextAlignment.Center
-                }, fontSize));
-            group.Rows.Add(headerRow);
+            TableRowGroup HeaderGroup()
+            {
+                var headerRow = new TableRow();
+                foreach (var header in headers)
+                    headerRow.Cells.Add(MakeCell(palette, new Cell(header)
+                    {
+                        Bold = true,
+                        FillHex = ReportTheme.NavyHex,
+                        ColorHex = ReportTheme.HeaderTextHex,
+                        Align = TextAlignment.Center
+                    }, fontSize, cellPaddingX));
+                var headerGroup = new TableRowGroup();
+                headerGroup.Rows.Add(headerRow);
+                return headerGroup;
+            }
+
+            table.RowGroups.Add(HeaderGroup());
 
             var alt = false;
-            foreach (var row in rows)
+            for (int r = 0; r < rows.Count; r++)
             {
+                if (repeatHeaderEvery > 0 && r > 0
+                    && r % repeatHeaderEvery == 0)
+                    table.RowGroups.Add(HeaderGroup());
+
+                var row = rows[r];
                 var tableRow = new TableRow();
                 foreach (var cell in row)
                 {
@@ -504,16 +584,19 @@ namespace SimpleAccountingAppNew.Services.Export
                             Align = cell.Align,
                             Span = cell.Span
                         };
-                    tableRow.Cells.Add(MakeCell(palette, effective, fontSize));
+                    tableRow.Cells.Add(MakeCell(palette, effective,
+                        fontSize, cellPaddingX));
                 }
                 if (row.All(c => c.FillHex == null)) alt = !alt;
-                group.Rows.Add(tableRow);
+                var rowGroup = new TableRowGroup();
+                rowGroup.Rows.Add(tableRow);
+                table.RowGroups.Add(rowGroup);
             }
-            table.RowGroups.Add(group);
             return table;
         }
 
-        private static TableCell MakeCell(Palette palette, Cell cell, double fontSize)
+        private static TableCell MakeCell(Palette palette, Cell cell,
+            double fontSize, double cellPaddingX = 8)
         {
             var tableCell = new TableCell(Para(cell.Text, fontSize, bold: cell.Bold,
                 color: palette.Brush(cell.ColorHex ?? BodyTextHex), align: cell.Align,
@@ -521,7 +604,7 @@ namespace SimpleAccountingAppNew.Services.Export
             {
                 BorderBrush = palette.Brush(ReportTheme.BorderHex),
                 BorderThickness = new Thickness(0.75),
-                Padding = new Thickness(8, 5, 8, 5),
+                Padding = new Thickness(cellPaddingX, 5, cellPaddingX, 5),
                 FlowDirection = FlowDirection.RightToLeft
             };
             if (cell.FillHex != null)

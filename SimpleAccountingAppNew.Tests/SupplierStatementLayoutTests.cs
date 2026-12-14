@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services.Export;
@@ -8,13 +9,12 @@ using Xunit;
 namespace SimpleAccountingAppNew.Tests
 {
     /// <summary>
-    /// اختبارات شكل كشف حساب المورد (الشاشة والطباعة والتصدير بنفس
-    /// الشكل، لأن الطباعة BuildGeneric والتصدير يغذيهما مستند الباني
-    /// نفسه): قسم «الفواتير المستحقة» أولًا بإجماليها، ثم قسم
-    /// «الدفعات» بإجماليها، ثم «الرصيد النهائي» — بلا تداخل بالتاريخ،
-    /// وداخل كل قسم الترتيب بالتاريخ. البيانات اصطناعية فقط، والقيم
-    /// (المستحق/المدفوع/النهائي) لا تتغير عن منطق الدفتر المتداخل
-    /// القديم في السيناريو نفسه.
+    /// اختبارات شكل كشف حساب المورد بالشكل السابق الذي طلبه
+    /// المستخدم (الشاشة والطباعة والتصدير بنفس الشكل، لأن الطباعة
+    /// BuildGeneric والتصدير يغذيهما مستند الباني نفسه): دفتر
+    /// حركات متداخلة مرتبة بالتاريخ برصيد جارٍ — لا قسم فواتير ثم
+    /// قسم دفعات. البيانات اصطناعية فقط، والقيم (افتتاحي/مدين/
+    /// دائن/نهائي) والتوثيقي والتحذيرات كما هي دون تغيير.
     /// </summary>
     public class SupplierStatementLayoutTests
     {
@@ -93,7 +93,7 @@ namespace SimpleAccountingAppNew.Tests
         /// <summary>
         /// سيناريو متداخل التواريخ عمدًا (دفعة بين فاتورتين) مع فاتورة
         /// عميل مباشرة ودفعة مختلفة الإسناد، ومدخلات غير مرتبة.
-        /// القديم: افتتاحي 500 + مدين (250+1000) − دائن (400+100) = 1250.
+        /// افتتاحي 500 + مدين (250+1000) − دائن (400+100) = 1250.
         /// </summary>
         private static (List<PurchaseInvoice> Invoices, List<SupplierPayment> Payments)
             InterleavedScenario()
@@ -116,7 +116,7 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
-        public void Layout_InvoicesSectionThenPaymentsThenFinalBalance()
+        public void Layout_InterleavedLedgerNotInvoiceAndPaymentSections()
         {
             var (invoices, payments) = InterleavedScenario();
             var document = SupplierStatementReportBuilder.Build(
@@ -124,114 +124,125 @@ namespace SimpleAccountingAppNew.Tests
 
             Assert.Empty(document.Validate());
 
-            // ترتيب الأقسام: ملخص، فواتير مستحقة، دفعات، رصيد نهائي،
-            // ثم بنود الفواتير والتوثيقي والتحذيرات بعدها
+            // ترتيب الأقسام: ملخص، دفتر الحركات المتداخل، ثم بنود
+            // الفواتير والتوثيقي والتحذيرات بعدها — بلا أقسام منفصلة
             var titles = document.Sections.Select(s => s.Title).ToList();
             Assert.Equal("ملخص الحساب", titles[0]);
-            Assert.Equal("الفواتير المستحقة", titles[1]);
-            Assert.Equal("الدفعات", titles[2]);
-            Assert.Equal("الرصيد النهائي", titles[3]);
+            Assert.Equal("دفتر الحركات", titles[1]);
+            Assert.DoesNotContain(titles, t => t == "الفواتير المستحقة");
+            Assert.DoesNotContain(titles, t => t == "الدفعات");
+            Assert.DoesNotContain(titles, t => t == "الرصيد النهائي");
             Assert.Contains(titles, t => t.Contains("PI-EARLY"));
             Assert.Contains(titles,
                 t => t == "فواتير دفعها العميل مباشرة (توثيقية — خارج رصيد المكتب)");
             Assert.Contains(titles, t => t == "تنبيهات إسناد العملاء");
-            // لا دفتر متداخل بعد اليوم
-            Assert.DoesNotContain(titles, t => t == "دفتر الحركات");
         }
 
         [Fact]
-        public void Layout_SectionsGroupedByKindSortedByDateWithTotals()
+        public void Layout_MovementsInterleavedByDateWithRunningBalance()
         {
             var (invoices, payments) = InterleavedScenario();
             var document = SupplierStatementReportBuilder.Build(
                 Snapshot(opening: 500m, invoices, payments));
 
-            // قسم الفواتير: افتتاحي ثم فواتير المكتب فقط بالتاريخ
-            var invoicesTable = document.Sections.OfType<TableSection>()
-                .Single(t => t.Title == "الفواتير المستحقة");
-            Assert.Equal(ReportRowKind.Reconciliation, invoicesTable.Rows[0].Kind);
-            Assert.Equal(500m, invoicesTable.Rows[0].Cells[5].Number);
+            var ledger = document.Sections.OfType<TableSection>()
+                .Single(t => t.Title == "دفتر الحركات");
+            // الافتتاحي يتصدر الدفتر
+            Assert.Equal(ReportRowKind.Reconciliation, ledger.Rows[0].Kind);
+            Assert.Equal(500m, ledger.Rows[0].Cells[6].Number);
 
-            var invoiceRows = invoicesTable.Rows
+            // الحركات متداخلة بالتاريخ: فاتورة 5، دفعة 10، فاتورة 20، دفعة 25
+            var rows = ledger.Rows
                 .Where(r => r.Kind == ReportRowKind.Data).ToList();
-            Assert.Equal(2, invoiceRows.Count);
-            Assert.Equal("PI-EARLY", invoiceRows[0].Cells[2].Text); // 5 يناير أولًا
-            Assert.Equal("PI-LATE", invoiceRows[1].Cells[2].Text);
-            Assert.Equal(250m, invoiceRows[0].Cells[4].Number);
-            Assert.Equal(750m, invoiceRows[0].Cells[5].Number);   // 500+250
-            Assert.Equal(1000m, invoiceRows[1].Cells[4].Number);
-            Assert.Equal(1750m, invoiceRows[1].Cells[5].Number);  // 750+1000
-            // فاتورة العميل المباشرة ليست في قسم المستحقات
-            Assert.DoesNotContain(invoiceRows,
-                r => r.Cells[2].Text == "PI-DIRECT");
+            Assert.Equal(4, rows.Count);
+            var dates = rows.Select(r => r.Cells[0].Date).ToList();
+            Assert.Equal(dates.OrderBy(d => d).ToList(), dates);
 
-            var invoicesTotal = invoicesTable.Rows
-                .Single(r => r.Kind == ReportRowKind.Total);
-            Assert.Contains("إجمالي الفواتير المستحقة", invoicesTotal.Cells[1].Text);
-            // خلية المدين فارغة لصيغة SUM حية في Excel، والمجموع من الصفوف
-            Assert.Equal(ReportValueKind.Empty, invoicesTotal.Cells[4].Kind);
-            Assert.Equal(1250m, invoicesTable.SumDataRows(4));
-            Assert.Equal(1750m, invoicesTotal.Cells[5].Number); // افتتاحي+مستحق
+            Assert.Equal("PI-EARLY", rows[0].Cells[2].Text);
+            Assert.Equal(250m, rows[0].Cells[4].Number);          // مدين
+            Assert.Equal(ReportValueKind.Empty, rows[0].Cells[5].Kind);
+            Assert.Equal(750m, rows[0].Cells[6].Number);          // 500+250
 
-            // قسم الدفعات: بالتاريخ، رصيده يبدأ من افتتاحي+مستحق
-            var paymentsTable = document.Sections.OfType<TableSection>()
-                .Single(t => t.Title == "الدفعات");
-            var paymentRows = paymentsTable.Rows
-                .Where(r => r.Kind == ReportRowKind.Data).ToList();
-            Assert.Equal(2, paymentRows.Count);
-            Assert.Equal(400m, paymentRows[0].Cells[4].Number);  // 10 يناير أولًا
-            Assert.Equal(1350m, paymentRows[0].Cells[5].Number); // 1750−400
-            Assert.Equal(100m, paymentRows[1].Cells[4].Number);
-            Assert.Equal(1250m, paymentRows[1].Cells[5].Number); // 1350−100
+            Assert.Equal(400m, rows[1].Cells[5].Number);          // دائن بين الفاتورتين
+            Assert.Equal(ReportValueKind.Empty, rows[1].Cells[4].Kind);
+            Assert.Equal(350m, rows[1].Cells[6].Number);          // 750−400
 
-            var paymentsTotal = paymentsTable.Rows
-                .Single(r => r.Kind == ReportRowKind.Total);
-            Assert.Contains("إجمالي الدفعات", paymentsTotal.Cells[1].Text);
-            Assert.Equal(ReportValueKind.Empty, paymentsTotal.Cells[4].Kind);
-            Assert.Equal(500m, paymentsTable.SumDataRows(4));
-            Assert.Equal(1250m, paymentsTotal.Cells[5].Number); // الرصيد النهائي
+            Assert.Equal("PI-LATE", rows[2].Cells[2].Text);
+            Assert.Equal(1000m, rows[2].Cells[4].Number);
+            Assert.Equal(1350m, rows[2].Cells[6].Number);         // 350+1000
+
+            Assert.Equal(100m, rows[3].Cells[5].Number);
+            Assert.Equal(1250m, rows[3].Cells[6].Number);         // 1350−100 = النهائي
+
+            // فاتورة العميل المباشرة ليست حركة في الدفتر
+            Assert.DoesNotContain(rows, r => r.Cells[2].Text == "PI-DIRECT");
+
+            // إجمالي ختامي واحد: خليتا المدين/الدائن فارغتان لصيغة SUM
+            // حية في Excel، والمجاميع من الصفوف نفسها، والرصيد النهائي
+            var total = ledger.Rows.Single(r => r.Kind == ReportRowKind.Total);
+            Assert.Contains("الإجمالي خلال الفترة والرصيد النهائي",
+                total.Cells[1].Text);
+            Assert.Equal(ReportValueKind.Empty, total.Cells[4].Kind);
+            Assert.Equal(ReportValueKind.Empty, total.Cells[5].Kind);
+            Assert.Equal(1250m, ledger.SumDataRows(4));
+            Assert.Equal(500m, ledger.SumDataRows(5));
+            Assert.Equal(1250m, total.Cells[6].Number);
         }
 
         [Fact]
-        public void Layout_FinalBalanceEquationAndValuesMatchOldLogic()
+        public void Layout_SameDayInvoiceBeforePayment()
+        {
+            var invoice = Invoice(1, "PI-SAME", day: 10, total: 300m);
+            var document = SupplierStatementReportBuilder.Build(Snapshot(
+                opening: 0m,
+                new List<PurchaseInvoice> { invoice },
+                new List<SupplierPayment> { Payment(11, day: 10, amount: 300m) }));
+
+            var ledger = document.Sections.OfType<TableSection>()
+                .Single(t => t.Title == "دفتر الحركات");
+            var rows = ledger.Rows
+                .Where(r => r.Kind == ReportRowKind.Data).ToList();
+            Assert.Equal(2, rows.Count);
+            Assert.Equal("PI-SAME", rows[0].Cells[2].Text); // الفاتورة أولًا
+            Assert.Equal(300m, rows[0].Cells[6].Number);
+            Assert.Equal(0m, rows[1].Cells[6].Number);      // ثم الدفعة تُصفِّر
+        }
+
+        [Fact]
+        public void Layout_FinalBalanceEquationAndValuesUnchanged()
         {
             var (invoices, payments) = InterleavedScenario();
             const decimal opening = 500m;
             var document = SupplierStatementReportBuilder.Build(
                 Snapshot(opening, invoices, payments));
 
-            // المنطق القديم (دفتر متداخل بالتاريخ) على البيانات نفسها:
-            // مدين فواتير المكتب، دائن الدفعات العادية، نهائي المعادلة.
-            decimal oldDebit = invoices
+            // المعادلات نفسها قبل تغيير الشكل وبعده: مدين فواتير
+            // المكتب فقط، دائن الدفعات العادية، نهائي المعادلة.
+            decimal debit = invoices
                 .Where(pi => pi.Payer == PurchaseInvoicePayer.Office)
                 .Sum(pi => pi.TotalAmount);
-            decimal oldCredit = payments
+            decimal credit = payments
                 .Where(sp => sp.PurchaseInvoice == null
                              || sp.PurchaseInvoice.Payer == PurchaseInvoicePayer.Office)
                 .Sum(sp => sp.Amount);
-            decimal oldFinal = opening + oldDebit - oldCredit;
-            Assert.Equal(1250m, oldDebit);
-            Assert.Equal(500m, oldCredit);
-            Assert.Equal(1250m, oldFinal);
+            decimal final = opening + debit - credit;
+            Assert.Equal(1250m, debit);
+            Assert.Equal(500m, credit);
+            Assert.Equal(1250m, final);
 
-            // ملخص الحساب بنفس القيم حرفيًا
             var summary = document.Sections.OfType<SummarySection>()
                 .Single(s => s.Title == "ملخص الحساب");
             Assert.Equal(
-                new decimal?[] { opening, oldDebit, oldCredit, oldFinal, 700m, 700m, 0m },
+                new decimal?[] { opening, debit, credit, final, 700m, 700m, 0m },
                 summary.Metrics.Select(m => m.Value.Number).ToArray());
-
-            // قسم الرصيد النهائي بعد الدفعات بمعادلته صراحة
-            var finalSection = document.Sections.OfType<SummarySection>()
-                .Single(s => s.Title == "الرصيد النهائي");
             Assert.Equal(
-                new decimal?[] { opening, oldDebit, oldCredit, oldFinal },
-                finalSection.Metrics.Select(m => m.Value.Number).ToArray());
-            Assert.Equal(
-                finalSection.Metrics[0].Value.Number
-                    + finalSection.Metrics[1].Value.Number
-                    - finalSection.Metrics[2].Value.Number,
-                finalSection.Metrics[3].Value.Number);
+                summary.Metrics[0].Value.Number
+                    + summary.Metrics[1].Value.Number
+                    - summary.Metrics[2].Value.Number,
+                summary.Metrics[3].Value.Number);
+            // لا قسم رصيد نهائي منفصل بعد اليوم؛ الملخص والدفتر يكفيان
+            Assert.DoesNotContain(document.Sections.OfType<SummarySection>(),
+                s => s.Title == "الرصيد النهائي");
         }
 
         [Fact]
@@ -258,20 +269,21 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains(document.Sections.OfType<GroupSection>(),
                 g => g.Title.Contains("PI-DIRECT"));
 
-            // تحذير الإسناد حاضر، والدفعة محسوبة مرة واحدة على عميل الفاتورة
+            // تحذير الإسناد حاضر، والدفعة محسوبة مرة واحدة في الدفتر
+            // على عميل الفاتورة مع تنبيه في خانة العميل
             var warnings = document.Sections.OfType<TextSection>()
                 .Single(s => s.Title == "تنبيهات إسناد العملاء");
             Assert.Contains("pay-11", warnings.Paragraphs.Single());
             Assert.Contains(ClientB.OwnerName, warnings.Paragraphs.Single());
-            var paymentsTable = document.Sections.OfType<TableSection>()
-                .Single(t => t.Title == "الدفعات");
-            Assert.Contains(paymentsTable.Rows
+            var ledger = document.Sections.OfType<TableSection>()
+                .Single(t => t.Title == "دفتر الحركات");
+            Assert.Contains(ledger.Rows
                     .Where(r => r.Kind == ReportRowKind.Data),
                 r => (r.Cells[3].Text ?? string.Empty).Contains("تنبيه"));
         }
 
         [Fact]
-        public void Layout_EmptySectionsStillShowTotalsAndFinalZero()
+        public void Layout_EmptyPeriodExplicitLedgerAndZeroSummary()
         {
             var document = SupplierStatementReportBuilder.Build(Snapshot(
                 opening: 0m,
@@ -280,36 +292,23 @@ namespace SimpleAccountingAppNew.Tests
 
             Assert.Empty(document.Validate());
 
-            var invoicesTable = document.Sections.OfType<TableSection>()
-                .Single(t => t.Title == "الفواتير المستحقة");
-            Assert.Contains(invoicesTable.Rows, r => r.Kind == ReportRowKind.Note
-                && (r.Cells[0].Text ?? string.Empty).Contains("لا توجد فواتير مستحقة"));
-            var invoicesTotal = invoicesTable.Rows
-                .Single(r => r.Kind == ReportRowKind.Total);
-            Assert.Equal(0m, invoicesTotal.Cells[4].Number); // صفر صريحة لا فراغ
-            Assert.Equal(0m, invoicesTotal.Cells[5].Number);
+            var ledger = document.Sections.OfType<TableSection>()
+                .Single(t => t.Title == "دفتر الحركات");
+            Assert.Empty(ledger.Rows);
+            Assert.Contains("لا توجد حركات", ledger.EmptyText);
 
-            var paymentsTable = document.Sections.OfType<TableSection>()
-                .Single(t => t.Title == "الدفعات");
-            Assert.Contains(paymentsTable.Rows, r => r.Kind == ReportRowKind.Note
-                && (r.Cells[0].Text ?? string.Empty).Contains("لا توجد دفعات"));
-            var paymentsTotal = paymentsTable.Rows
-                .Single(r => r.Kind == ReportRowKind.Total);
-            Assert.Equal(0m, paymentsTotal.Cells[4].Number);
-            Assert.Equal(0m, paymentsTotal.Cells[5].Number);
-
-            var finalSection = document.Sections.OfType<SummarySection>()
-                .Single(s => s.Title == "الرصيد النهائي");
-            Assert.All(finalSection.Metrics, m => Assert.Equal(0m, m.Value.Number));
+            var summary = document.Sections.OfType<SummarySection>()
+                .Single(s => s.Title == "ملخص الحساب");
+            Assert.All(summary.Metrics, m => Assert.Equal(0m, m.Value.Number));
             Assert.Contains(document.Header.AppliedFilters,
-                f => f.Contains("عدد صفوف الكشف: 0"));
+                f => f.Contains("عدد صفوف دفتر الحركات: 0"));
         }
 
         [Fact]
         public void Layout_PaymentsOnlyNegativeFinalAndOpeningCarried()
         {
             // افتتاحي سالب (دفعات سابقة أكبر) ودفعة فترة بلا فواتير:
-            // النهائي = −200 + 0 − 300 = −500 كما في المنطق القديم.
+            // النهائي = −200 + 0 − 300 = −500 كما في المنطق السابق.
             var document = SupplierStatementReportBuilder.Build(Snapshot(
                 opening: -200m,
                 new List<PurchaseInvoice>(),
@@ -317,29 +316,27 @@ namespace SimpleAccountingAppNew.Tests
 
             Assert.Empty(document.Validate());
 
-            var invoicesTable = document.Sections.OfType<TableSection>()
-                .Single(t => t.Title == "الفواتير المستحقة");
-            // الافتتاحي يتصدر قسم الفواتير حتى بلا فواتير فترة
-            Assert.Equal(-200m, invoicesTable.Rows[0].Cells[5].Number);
-            Assert.Equal(-200m,
-                invoicesTable.Rows.Single(r => r.Kind == ReportRowKind.Total)
-                    .Cells[5].Number);
-
-            var paymentsTable = document.Sections.OfType<TableSection>()
-                .Single(t => t.Title == "الدفعات");
-            var paymentRow = paymentsTable.Rows
+            var ledger = document.Sections.OfType<TableSection>()
+                .Single(t => t.Title == "دفتر الحركات");
+            Assert.Equal(-200m, ledger.Rows[0].Cells[6].Number); // الافتتاحي
+            var paymentRow = ledger.Rows
                 .Single(r => r.Kind == ReportRowKind.Data);
-            Assert.Equal(-500m, paymentRow.Cells[5].Number);
+            Assert.Equal(300m, paymentRow.Cells[5].Number);
+            Assert.Equal(-500m, paymentRow.Cells[6].Number);
+            var total = ledger.Rows.Single(r => r.Kind == ReportRowKind.Total);
+            Assert.Equal(0m, ledger.SumDataRows(4));
+            Assert.Equal(300m, ledger.SumDataRows(5));
+            Assert.Equal(-500m, total.Cells[6].Number);
 
-            var finalSection = document.Sections.OfType<SummarySection>()
-                .Single(s => s.Title == "الرصيد النهائي");
+            var summary = document.Sections.OfType<SummarySection>()
+                .Single(s => s.Title == "ملخص الحساب");
             Assert.Equal(
                 new decimal?[] { -200m, 0m, 300m, -500m },
-                finalSection.Metrics.Select(m => m.Value.Number).ToArray());
+                summary.Metrics.Select(m => m.Value.Number).ToArray());
         }
 
         [Fact]
-        public void Layout_HtmlOrderMatchesScreenSections()
+        public void Layout_HtmlOrderMatchesInterleavedLedger()
         {
             var (invoices, payments) = InterleavedScenario();
             var document = SupplierStatementReportBuilder.Build(
@@ -348,15 +345,82 @@ namespace SimpleAccountingAppNew.Tests
             // HTML/PDF/Excel/CSV ومعاينة الطباعة كلها من المستند نفسه،
             // فترتيب العناوين في HTML شاهد على ترتيب باقي الصيغ.
             var html = new HtmlReportWriter().BuildHtml(document);
-            int invoicesAt = html.IndexOf("الفواتير المستحقة", StringComparison.Ordinal);
-            int paymentsAt = html.IndexOf("الدفعات", StringComparison.Ordinal);
-            int finalAt = html.IndexOf("الرصيد النهائي", StringComparison.Ordinal);
-            Assert.True(invoicesAt >= 0 && paymentsAt > invoicesAt
-                        && finalAt > paymentsAt,
-                $"ترتيب الأقسام في HTML: فواتير {invoicesAt}، دفعات {paymentsAt}، نهائي {finalAt}");
-            Assert.Contains("إجمالي الفواتير المستحقة خلال الفترة", html);
-            Assert.Contains("إجمالي الدفعات خلال الفترة والرصيد النهائي", html);
-            Assert.Contains("عدد صفوف الكشف: 4", html);
+            int ledgerAt = html.IndexOf("دفتر الحركات", StringComparison.Ordinal);
+            int itemsAt = html.IndexOf("PI-LATE", StringComparison.Ordinal);
+            Assert.True(ledgerAt >= 0 && itemsAt > ledgerAt,
+                $"ترتيب HTML: دفتر {ledgerAt}، بنود {itemsAt}");
+            Assert.Contains("الإجمالي خلال الفترة والرصيد النهائي", html);
+            Assert.Contains("عدد صفوف دفتر الحركات: 4", html);
+            Assert.DoesNotContain("الفواتير المستحقة", html);
+        }
+
+        // ---------- خانة اختيار المورد/العميل: الاسم ظاهر ----------
+
+        private static string? FindRepoRoot()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            for (int i = 0; i < 10 && dir != null; i++, dir = dir.Parent)
+            {
+                if (File.Exists(Path.Combine(dir.FullName,
+                        "Supplier Account Statement Page XAML.xaml"))
+                    && File.Exists(Path.Combine(dir.FullName,
+                        "SimpleAccountingAppNew.csproj")))
+                    return dir.FullName;
+            }
+            return null;
+        }
+
+        [Fact]
+        public void Page_EditableCombosHaveTextBoxSoSelectedNameShows()
+        {
+            string? root = FindRepoRoot();
+            Assert.True(root != null, "لم يُعثر على جذر المشروع من مجلد الاختبارات");
+            string xaml = File.ReadAllText(Path.Combine(root!,
+                "Supplier Account Statement Page XAML.xaml"));
+            string code = File.ReadAllText(Path.Combine(root!,
+                "Supplier Account Statement Page XAML.xaml.cs"));
+
+            // قالب ComboBoxStyle العام في App.xaml يتضمن
+            // PART_EditableTextBox بلون داكن (كان إصلاحًا محليًا في
+            // الصفحة ثم عُمّم مركزيًا)، والخانتان تستعملان النمط
+            // العام مع مسار نص صريح، ولا نمط محلي مكرر.
+            string appXaml = File.ReadAllText(Path.Combine(root!,
+                "App.xaml"));
+            Assert.Contains("x:Key=\"ComboBoxStyle\"", appXaml);
+            Assert.Contains("x:Name=\"PART_EditableTextBox\"", appXaml);
+            Assert.Contains("Foreground=\"{TemplateBinding Foreground}\"", appXaml);
+            Assert.Contains("Property=\"IsEditable\" Value=\"True\"", appXaml);
+            Assert.DoesNotContain("EditableComboBoxStyle", xaml);
+            Assert.Equal(2, xaml.Split(
+                "Style=\"{StaticResource ComboBoxStyle}\"").Length - 1);
+            Assert.Contains("TextSearch.TextPath=\"Name\"", xaml);
+            Assert.Contains("TextSearch.TextPath=\"OwnerName\"", xaml);
+            // استعادة اسم المطبق عند مغادرة الخانة/إغلاق القائمة
+            Assert.Contains("SupplierComboBox_DropDownClosed", code);
+            Assert.Contains("ClientFilterComboBox_DropDownClosed", code);
+            Assert.Contains("RestoreAppliedComboText", code);
+        }
+
+        [Fact]
+        public void Page_PreviousShapeKeptBackButtonGoneBalanceColumnWide()
+        {
+            string? root = FindRepoRoot();
+            Assert.True(root != null, "لم يُعثر على جذر المشروع من مجلد الاختبارات");
+            string xaml = File.ReadAllText(Path.Combine(root!,
+                "Supplier Account Statement Page XAML.xaml"));
+            string code = File.ReadAllText(Path.Combine(root!,
+                "Supplier Account Statement Page XAML.xaml.cs"));
+
+            // لا صفوف أقسام/إجماليات داخل حركات الشاشة
+            Assert.DoesNotContain("SectionHeader", xaml);
+            Assert.DoesNotContain("SectionTotal", xaml);
+            Assert.DoesNotContain("\"SectionHeader\"", code);
+            Assert.DoesNotContain("\"SectionTotal\"", code);
+            // إصلاحا v02.14.03 الباقيان: لا زر رجوع للتقارير،
+            // وعمود رصيد واسع لا يُقص
+            Assert.DoesNotContain("رجوع لمركز التقارير", xaml);
+            Assert.Contains("Header=\"الرصيد\"", xaml);
+            Assert.Contains("Width=\"190\" MinWidth=\"175\"", xaml);
         }
     }
 }

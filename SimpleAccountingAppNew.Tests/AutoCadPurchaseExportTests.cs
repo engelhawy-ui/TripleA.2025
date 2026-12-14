@@ -316,7 +316,11 @@ namespace SimpleAccountingAppNew.Tests
                 InvoiceWithItems(), "مورد تجريبي", "عميل تجريبي", paidAmount: 400m,
                 Issued, "مكتب تجريبي");
             Assert.Empty(doc.Validate());
-            Assert.Contains("مورد تجريبي", doc.Header.EntityName);
+            // الترويسة عنوان فقط: لا جهة/فترة/فلاتر تكرر جدول
+            // البيانات؛ رقم الفاتورة مرجع تدقيق لا يُرسم وحده.
+            Assert.True(string.IsNullOrEmpty(doc.Header.EntityName));
+            Assert.True(string.IsNullOrEmpty(doc.Header.PeriodText));
+            Assert.Empty(doc.Header.AppliedFilters);
             Assert.Equal("PI-7", doc.Header.EntityCode);
 
             var summary = doc.Sections.OfType<SummarySection>().Single();
@@ -400,6 +404,66 @@ namespace SimpleAccountingAppNew.Tests
                 Assert.Contains("5,000.00", html);
                 var xlsx = await Generate(doc, ExportFormat.Excel, dir);
                 Assert.True(new FileInfo(xlsx).Length > 0);
+            }
+            finally { Directory.Delete(dir, recursive: true); }
+        }
+
+        [Fact]
+        public async Task PurchaseInvoice_HeaderTitleOnly_DataOnce_AndNoDeepFreeze()
+        {
+            var doc = PurchaseInvoiceReportBuilder.Build(
+                InvoiceWithItems(), "مورد تجريبي", "عميل تجريبي", paidAmount: 400m,
+                Issued, "مكتب تجريبي", userName: "مستخدم تجريبي",
+                hasUnsavedChanges: true);
+            Assert.Empty(doc.Validate());
+
+            // الترويسة: عنوان + إصدار/مستخدم فقط، وتنبيه غير
+            // المحفوظ وحده في الأسطر لأنه غير مكرر في الجدول.
+            Assert.Equal("فاتورة شراء PI-7", doc.Header.Title);
+            Assert.True(string.IsNullOrEmpty(doc.Header.EntityName));
+            Assert.True(string.IsNullOrEmpty(doc.Header.PeriodText));
+            var warning = Assert.Single(doc.Header.AppliedFilters);
+            Assert.Contains("غير محفوظة", warning);
+            Assert.Equal(Issued, doc.Header.IssuedAt);
+            Assert.Equal("مستخدم تجريبي", doc.Header.UserName);
+
+            // كل بيان مرة واحدة في جدول «بيانات الفاتورة»، وعدد
+            // البنود انتقل إليه بدل حذفه مع أسطر الترويسة.
+            var summary = doc.Sections.OfType<SummarySection>().Single();
+            Assert.Equal("بيانات الفاتورة", summary.Title);
+            Assert.Equal(2m, summary.Metrics
+                .Single(m => m.Label == "عدد البنود").Value.Number);
+            Assert.Equal("مورد تجريبي", summary.Metrics
+                .Single(m => m.Label == "المورد").Value.Text);
+
+            var dir = TempDir();
+            try
+            {
+                // HTML (نفس مستند الطباعة/التصدير): المورد والتاريخ
+                // مرة واحدة، بلا سطرَي «الجهة/الفترة» المكررين،
+                // وتاريخ الإصدار/المستخدم باقيان في الترويسة.
+                var html = await File.ReadAllTextAsync(
+                    await Generate(doc, ExportFormat.Html, dir));
+                Assert.Equal(1, Regex.Matches(html, "مورد تجريبي").Count);
+                Assert.Equal(1, Regex.Matches(html, "01/12/2026").Count);
+                Assert.DoesNotContain("الجهة:", html);
+                Assert.DoesNotContain("الفترة:", html);
+                Assert.Contains("تاريخ الإصدار:", html);
+                Assert.Contains("مستخدم تجريبي", html);
+
+                // Excel: ورقة مكدسة (ملخص فوق جدول البنود) بلا
+                // تجميد عميق يحرّك العرض مع الأسهم، والتنسيق
+                // والفلتر والصيغة الحية كما هي.
+                var xlsx = await Generate(doc, ExportFormat.Excel, dir);
+                using var workbook = new XLWorkbook(xlsx);
+                var sheet = workbook.Worksheet("فاتورة الشراء");
+                Assert.Equal(0, sheet.SheetView.SplitRow);
+                Assert.NotNull(sheet.AutoFilter);
+                Assert.Contains(sheet.CellsUsed(), c => c.HasFormula);
+                var allText = string.Join("|",
+                    sheet.CellsUsed().Select(c => c.GetString()));
+                Assert.Equal(1, Regex.Matches(allText, "مورد تجريبي").Count);
+                Assert.Contains("عدد البنود", allText);
             }
             finally { Directory.Delete(dir, recursive: true); }
         }

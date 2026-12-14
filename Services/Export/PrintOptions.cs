@@ -213,5 +213,138 @@ namespace SimpleAccountingAppNew.Services.Export
         private static bool TryParseChannel(string text, out int value)
             => int.TryParse(text, NumberStyles.HexNumber,
                 CultureInfo.InvariantCulture, out value);
+
+        // ---------- تخطيط جداول المعاينة/الطباعة (نقي) ----------
+
+        /// <summary>
+        /// تطبيع أوزان أعمدة جدول المعاينة: عروض الأعمدة في
+        /// ReportDocument بوحدات Excel (6..40) وتُستخدم أوزانًا نجمية
+        /// (Star) في FlowDocument. النسب وحدها هي المقصودة، لذا
+        /// تُعاد الأوزان بمتوسط 1 (مجموعها = عدد الأعمدة) حتى لا
+        /// تعتمد النتيجة على مقياس القيم الخام، ويُفرض حد أدنى لحصة
+        /// كل عمود من عرض الجدول حتى لا ينهار عمود ضيق (مثل عمود
+        /// «م» بعرض 6 من مجموع 156 = ‏3.8%‎) فيلتف نصه سطرًا فوق
+        /// سطر ويتمدد ارتفاع الصف بلا داعٍ. القيم غير الصالحة
+        /// (صفر/سالب/NaN) تُعامل كوزن 1. قائمة فارغة تعود فارغة.
+        /// </summary>
+        public static IReadOnlyList<double> NormalizeColumnWeights(
+            IReadOnlyList<double> widths, double minShare = 0.06)
+        {
+            if (widths == null || widths.Count == 0)
+                return Array.Empty<double>();
+
+            int count = widths.Count;
+            // حد أدنى لا يمكن أن يبتلع الجدول كله مهما كثرت الأعمدة.
+            double floor = Math.Min(Math.Max(minShare, 0), 0.9 / count);
+            var shares = new double[count];
+            double total = 0;
+            for (int i = 0; i < count; i++)
+            {
+                double w = widths[i];
+                if (double.IsNaN(w) || double.IsInfinity(w) || w <= 0)
+                    w = 1;
+                shares[i] = w;
+                total += w;
+            }
+            for (int i = 0; i < count; i++)
+                shares[i] /= total;
+
+            // رفع ما دون الحد الأدنى وإعادة توزيع الفرق على الباقي
+            // تناسبيًا، بتكرار حتى تستقر الحصص (ماء يملأ الأوعية).
+            for (int pass = 0; pass < count + 2; pass++)
+            {
+                double deficit = 0, aboveTotal = 0;
+                for (int i = 0; i < count; i++)
+                {
+                    if (shares[i] < floor)
+                        deficit += floor - shares[i];
+                    else
+                        aboveTotal += shares[i] - floor;
+                }
+                if (deficit <= 1e-12 || aboveTotal <= 0)
+                    break;
+                for (int i = 0; i < count; i++)
+                {
+                    if (shares[i] < floor)
+                        shares[i] = floor;
+                    else
+                        shares[i] -= deficit * (shares[i] - floor) / aboveTotal;
+                }
+            }
+
+            var weights = new double[count];
+            for (int i = 0; i < count; i++)
+                weights[i] = shares[i] * count;
+            return weights;
+        }
+
+        /// <summary>
+        /// أكبر عدد أعمدة في أي جدول بالمستند (بما فيه جداول
+        /// المجموعات المتداخلة)؛ صفر إن لم توجد جداول. يقرر الاتجاه
+        /// الافتراضي للمعاينة كما يقرره PDF.
+        /// </summary>
+        public static int MaxTableColumns(ReportDocument document)
+        {
+            if (document == null) return 0;
+            int max = 0;
+            void Visit(IEnumerable<ReportSection> sections)
+            {
+                foreach (var section in sections)
+                {
+                    switch (section)
+                    {
+                        case TableSection table:
+                            max = Math.Max(max, table.Columns.Count);
+                            break;
+                        case GroupSection group:
+                            Visit(group.Children);
+                            break;
+                    }
+                }
+            }
+            Visit(document.Sections);
+            return max;
+        }
+
+        /// <summary>
+        /// الاتجاه الافتراضي للمعاينة/الطباعة: أفقي للجداول العريضة
+        /// (أكثر من 6 أعمدة) كما في PdfReportWriter تمامًا، وعمودي
+        /// لغيرها (الإيصالات والعقود والكشوف الضيقة). اختيار افتراضي
+        /// فقط؛ المستخدم يبدّله في النافذة متى شاء.
+        /// </summary>
+        public static PrintOrientationChoice PreferredOrientation(int maxTableColumns)
+            => maxTableColumns > 6
+                ? PrintOrientationChoice.Landscape
+                : PrintOrientationChoice.Portrait;
+
+        /// <summary>
+        /// تقدير عدد صفوف الجدول في صفحة واحدة لغرض تكرار ترويسة
+        /// الجدول الطويل في المعاينة (FlowDocument لا يكررها ذاتيًا).
+        /// ارتفاع الصف التقديري: سطر وثلث تقريبًا (بعض الخلايا
+        /// تلتف) بارتفاع خط+6، زائد حشوة رأسية 10 وحدود. النتيجة
+        /// مقيدة بين 8 و40 حتى لا يتكرر الرأس بإفراط أو يختفي.
+        /// </summary>
+        public static int EstimateRowsPerPage(double contentHeightDip,
+            double fontSizeDip)
+        {
+            if (contentHeightDip <= 0 || fontSizeDip <= 0)
+                return 25;
+            double rowHeight = (fontSizeDip + 6) * 1.35 + 11;
+            int rows = (int)Math.Floor(contentHeightDip / rowHeight);
+            return Math.Clamp(rows, 8, 40);
+        }
+
+        /// <summary>
+        /// نص ترقيم الصفحات «صفحة X من Y» بقيم سليمة دائمًا:
+        /// الحالية 1 على الأقل، والكلية لا تقل عن الحالية أبدًا
+        /// (أثناء اكتمال التصفيح قد يسبق رقم الصفحة العدد الكلي
+        /// المعلن لحظيًا، فلا يظهر «3 من 1»).
+        /// </summary>
+        public static string PageNumberText(int currentPage, int totalPages)
+        {
+            int current = Math.Max(1, currentPage);
+            int total = Math.Max(current, totalPages);
+            return $"صفحة {current} من {total}";
+        }
     }
 }

@@ -97,11 +97,21 @@
                             FontSize="12.5" Click="ZoomOutButton_Click"/>
                     <Button Content="ملاءمة الصفحة" Width="110" Height="30" Margin="4,0"
                             FontSize="12.5" Click="ZoomFitButton_Click"/>
+                    <!-- ترقيم عربي صريح «صفحة X من Y» يحدّثه الكود؛
+                         شريط العارض الافتراضي إنجليزي وينقلب ترتيبه
+                         بصريًا داخل نافذة RTL فيُقرأ «3 من 1». -->
+                    <TextBlock x:Name="PageNumberText" Text="صفحة 1 من 1"
+                               FontSize="12.5" Foreground="#374151"
+                               VerticalAlignment="Center" Margin="10,0,4,0"/>
                 </StackPanel>
                 <Border Grid.Row="1" Background="#374151" CornerRadius="8"
                         Padding="14">
+                    <!-- اتجاه العارض LTR حتى يظهر شريطه الافتراضي
+                         وترقيمه بترتيبه الصحيح؛ المستند نفسه RTL
+                         صراحة في بانيه فلا يتأثر محتواه. -->
                     <FlowDocumentPageViewer x:Name="PreviewViewer"
                                             Background="White"
+                                            FlowDirection="LeftToRight"
                                             Zoom="50"/>
                 </Border>
             </Grid>

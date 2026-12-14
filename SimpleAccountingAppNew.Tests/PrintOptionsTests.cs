@@ -277,5 +277,134 @@ namespace SimpleAccountingAppNew.Tests
                 catch { /* تنظيف اختبار فقط */ }
             }
         }
+
+        // ---------- تخطيط جداول المعاينة/الطباعة ----------
+
+        [Fact]
+        public void NormalizeColumnWeights_PreservesProportionsAboveFloor()
+        {
+            // أوزان إيصال/ملخص صغيرة: النسب كما هي، والمتوسط 1.
+            var weights = PrintOptions.NormalizeColumnWeights(
+                new[] { 1.0, 2.2 });
+            Assert.Equal(2.0, weights.Sum(), 9);
+            Assert.Equal(2.2, weights[1] / weights[0], 9);
+        }
+
+        [Fact]
+        public void NormalizeColumnWeights_EnforcesMinimumShare()
+        {
+            // أعمدة فاتورة الشراء بوحدات Excel: عمود «م» ‏6 من 156
+            // ‏(3.8%)‎ يجب أن يرتفع إلى حد 6% على الأقل حتى لا
+            // ينهار ويلتف نصه فيتمدد الصف رأسيًا.
+            var widths = new[] { 6.0, 24, 40, 12, 14, 16, 18, 26 };
+            var weights = PrintOptions.NormalizeColumnWeights(widths);
+            Assert.Equal(widths.Length, weights.Count);
+            Assert.Equal((double)widths.Length, weights.Sum(), 9);
+            foreach (var weight in weights)
+                Assert.True(weight / widths.Length >= 0.06 - 1e-9,
+                    $"حصة عمود دون الحد الأدنى: {weight}");
+            // الأعرض يبقى الأعرض، والترتيب النسبي محفوظ.
+            Assert.Equal(weights.Max(), weights[2]);
+            Assert.True(weights[2] > weights[7]);
+            Assert.True(weights[7] > weights[1]);
+        }
+
+        [Fact]
+        public void NormalizeColumnWeights_InvalidAndEmpty()
+        {
+            Assert.Empty(PrintOptions.NormalizeColumnWeights(
+                Array.Empty<double>()));
+            var weights = PrintOptions.NormalizeColumnWeights(
+                new[] { 0.0, -5, double.NaN, 10 });
+            Assert.Equal(4, weights.Count);
+            Assert.All(weights, w => Assert.True(w > 0));
+            Assert.Equal(4.0, weights.Sum(), 9);
+        }
+
+        [Fact]
+        public void PreferredOrientation_WideTablesLandscape()
+        {
+            // نفس عتبة PDF: أكثر من 6 أعمدة أفقي، وغيرها عمودي
+            // (الإيصال عمودان فيبقى عموديًا كما كان).
+            Assert.Equal(PrintOrientationChoice.Portrait,
+                PrintOptions.PreferredOrientation(0));
+            Assert.Equal(PrintOrientationChoice.Portrait,
+                PrintOptions.PreferredOrientation(2));
+            Assert.Equal(PrintOrientationChoice.Portrait,
+                PrintOptions.PreferredOrientation(6));
+            Assert.Equal(PrintOrientationChoice.Landscape,
+                PrintOptions.PreferredOrientation(7));
+            Assert.Equal(PrintOrientationChoice.Landscape,
+                PrintOptions.PreferredOrientation(8));
+        }
+
+        [Fact]
+        public void MaxTableColumns_CountsNestedGroupsOnly()
+        {
+            var document = new ReportDocument
+            {
+                Header = new ReportHeader { Title = "اختبار" },
+                Sections =
+                {
+                    new SummarySection { Title = "ملخص" },
+                    new GroupSection
+                    {
+                        Title = "مجموعة",
+                        Children =
+                        {
+                            new TableSection
+                            {
+                                Title = "بنود",
+                                Columns =
+                                {
+                                    new ReportColumn("a", "أ"),
+                                    new ReportColumn("b", "ب"),
+                                    new ReportColumn("c", "ج")
+                                }
+                            }
+                        }
+                    },
+                    new TableSection
+                    {
+                        Title = "أعرض",
+                        Columns =
+                        {
+                            new ReportColumn("a", "أ"),
+                            new ReportColumn("b", "ب"),
+                            new ReportColumn("c", "ج"),
+                            new ReportColumn("d", "د"),
+                            new ReportColumn("e", "هـ"),
+                            new ReportColumn("f", "و"),
+                            new ReportColumn("g", "ز"),
+                            new ReportColumn("h", "ح")
+                        }
+                    }
+                }
+            };
+            Assert.Equal(8, PrintOptions.MaxTableColumns(document));
+            Assert.Equal(0, PrintOptions.MaxTableColumns(new ReportDocument()));
+        }
+
+        [Fact]
+        public void EstimateRowsPerPage_ClampedAndSane()
+        {
+            // A4 عمودي بمحتوى ~1050 DIP وخط 11.5: نحو 28 صفًا.
+            int rows = PrintOptions.EstimateRowsPerPage(1050, 11.5);
+            Assert.InRange(rows, 20, 35);
+            // حدود صلبة مهما كانت المدخلات.
+            Assert.Equal(8, PrintOptions.EstimateRowsPerPage(100, 13));
+            Assert.Equal(40, PrintOptions.EstimateRowsPerPage(100000, 13));
+            Assert.Equal(25, PrintOptions.EstimateRowsPerPage(0, 0));
+        }
+
+        [Fact]
+        public void PageNumberText_NeverInverted()
+        {
+            Assert.Equal("صفحة 1 من 1", PrintOptions.PageNumberText(1, 1));
+            Assert.Equal("صفحة 2 من 5", PrintOptions.PageNumberText(2, 5));
+            // أثناء اكتمال التصفيح: لا «3 من 1» أبدًا.
+            Assert.Equal("صفحة 3 من 3", PrintOptions.PageNumberText(3, 1));
+            Assert.Equal("صفحة 1 من 1", PrintOptions.PageNumberText(0, 0));
+        }
     }
 }

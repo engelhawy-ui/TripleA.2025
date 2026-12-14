@@ -267,7 +267,14 @@
             </Setter>
         </Style>
 
-        <!-- أنماط عامة للـ ComboBox -->
+        <!-- أنماط عامة للـ ComboBox.
+             القالب يدعم الحالتين: غير القابلة للتحرير تعرض الاختيار
+             بـ ContentSite، والقابلة للتحرير (IsEditable=True) تعرض
+             PART_EditableTextBox — بدونه لا توجد خانة نص أصلًا فلا
+             كتابة بحث ولا اسم مختار ظاهر (خانة فارغة رغم تطبيق
+             الاختيار، كما حدث في كشف حساب المورد قبل إصلاحه محليًا
+             ثم تعميمه هنا). خانة النص شفافة فوق خلفية بيضاء صريحة
+             مربوطة بـ Background، ونصها/مؤشرها بـ Foreground الداكن. -->
         <Style x:Key="ComboBoxStyle" TargetType="ComboBox">
             <Setter Property="Height" Value="32"/>
             <Setter Property="Padding" Value="5"/>
@@ -282,8 +289,8 @@
                     <ControlTemplate TargetType="ComboBox">
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition/>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="20"/>
                             </Grid.ColumnDefinitions>
                             <Popup x:Name="PART_Popup"
                                    AllowsTransparency="True"
@@ -295,25 +302,55 @@
                                         BorderBrush="{StaticResource BorderColor}"
                                         BorderThickness="1"
                                         Background="{StaticResource SecondaryBackgroundColor}"
-                                        CornerRadius="3">
+                                        CornerRadius="3"
+                                        MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                                        MaxHeight="320">
                                     <ScrollViewer x:Name="ScrollViewer"
                                                   SnapsToDevicePixels="True">
                                         <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/>
                                     </ScrollViewer>
                                 </Border>
                             </Popup>
+                            <!-- خلفية بيضاء صريحة: بلا ربطها كانت خانة
+                                 الاختيار رمادية بلون زر التبديل الافتراضي -->
                             <ToggleButton Grid.ColumnSpan="2"
+                                          Background="{TemplateBinding Background}"
                                           IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
                                           Style="{StaticResource ComboBoxToggleButtonStyle}"/>
-                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            <ContentPresenter x:Name="ContentSite"
+                                              Grid.Column="0"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                               Margin="{TemplateBinding Padding}"
                                               SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"
                                               VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              IsHitTestVisible="False"
                                               ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                                               ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
                                               ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
                                               Content="{TemplateBinding SelectionBoxItem}"/>
+                            <TextBox x:Name="PART_EditableTextBox"
+                                     Grid.Column="0"
+                                     Margin="2,0,5,0"
+                                     Padding="2,0"
+                                     Background="Transparent"
+                                     BorderThickness="0"
+                                     Foreground="{TemplateBinding Foreground}"
+                                     CaretBrush="{TemplateBinding Foreground}"
+                                     VerticalAlignment="Center"
+                                     VerticalContentAlignment="Center"
+                                     HorizontalAlignment="Stretch"
+                                     Visibility="Collapsed"
+                                     Focusable="True"/>
                         </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEditable" Value="True">
+                                <Setter TargetName="ContentSite" Property="Visibility" Value="Collapsed"/>
+                                <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="#808B96"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>

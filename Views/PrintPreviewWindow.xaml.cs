@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Printing;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Xps;
@@ -76,7 +78,14 @@ namespace SimpleAccountingAppNew.Views
                 Content = "أفقي",
                 Tag = PrintOrientationChoice.Landscape
             });
-            OrientationCombo.SelectedIndex = 0;
+            // افتراضي كـPDF: جدول أعرض من 6 أعمدة يفتح أفقيًا حتى
+            // لا تنضغط أعمدته عموديًا فتلتف الخلايا وتتمدد الصفوف؛
+            // الإيصال/العقد/الكشف الضيق عمودي كما كان. المستخدم
+            // يبدّل الاتجاه في النافذة متى شاء وتنعكس المعاينة فورًا.
+            OrientationCombo.SelectedIndex =
+                PrintOptions.PreferredOrientation(
+                    PrintOptions.MaxTableColumns(document))
+                    == PrintOrientationChoice.Landscape ? 1 : 0;
 
             PaperCombo.Items.Add(new ComboBoxItem
             {
@@ -101,6 +110,19 @@ namespace SimpleAccountingAppNew.Views
             PaperCombo.SelectionChanged += (_, _) => RefreshPreview();
             ColorRadio.Checked += (_, _) => RefreshPreview();
             GrayscaleRadio.Checked += (_, _) => RefreshPreview();
+
+            // ترقيم الصفحات العربي يتبع العارض: الصفحة الحالية
+            // والعدد الكلي كلما اكتمل التصفيح أو تنقّل المستخدم.
+            var pageDescriptor = DependencyPropertyDescriptor.FromProperty(
+                DocumentViewerBase.MasterPageNumberProperty,
+                typeof(FlowDocumentPageViewer));
+            pageDescriptor?.AddValueChanged(PreviewViewer,
+                (_, _) => UpdatePageNumberText());
+            var countDescriptor = DependencyPropertyDescriptor.FromProperty(
+                DocumentViewerBase.PageCountProperty,
+                typeof(FlowDocumentPageViewer));
+            countDescriptor?.AddValueChanged(PreviewViewer,
+                (_, _) => UpdatePageNumberText());
 
             _ready = true;
             RefreshPreview();
@@ -211,6 +233,7 @@ namespace SimpleAccountingAppNew.Views
                 var preview = _previewBuilder(options.ColorMode);
                 ApplyPaperSize(preview, options);
                 PreviewViewer.Document = preview;
+                UpdatePageNumberText();
                 _previewFailed = false;
                 PrintButton.IsEnabled = PrinterCombo.Items.Count > 0;
                 if (string.IsNullOrEmpty(StatusText.Text)
@@ -240,8 +263,25 @@ namespace SimpleAccountingAppNew.Views
             var (width, height) = PaperSizeDip(options);
             document.PageWidth = width;
             document.PageHeight = height;
+            // عمود محتوى واحد بعرض منطقة الصفحة تمامًا وبلا مرونة
+            // أو فجوة أعمدة: بغير ذلك قد يعيد المحرك توزيع المحتوى
+            // على عمودين ضيقين (خصوصًا أفقيًا) فتنضغط الجداول
+            // وتلتف خلاياها وتتمدد صفوفها رأسيًا.
             document.ColumnWidth = Math.Max(100,
                 width - document.PagePadding.Left - document.PagePadding.Right);
+            document.IsColumnWidthFlexible = false;
+            document.ColumnGap = 0;
+        }
+
+        /// <summary>
+        /// ترقيم «صفحة X من Y» العربي من حالة العارض، بقيم لا
+        /// تنقلب أبدًا (الكلية لا تقل عن الحالية أثناء اكتمال
+        /// التصفيح الخلفي للمستندات الطويلة).
+        /// </summary>
+        private void UpdatePageNumberText()
+        {
+            PageNumberText.Text = PrintOptions.PageNumberText(
+                PreviewViewer.MasterPageNumber, PreviewViewer.PageCount);
         }
 
         // ---------- الطباعة المباشرة ----------
@@ -387,6 +427,10 @@ namespace SimpleAccountingAppNew.Views
 
             var inner = ((IDocumentPaginatorSource)document).DocumentPaginator;
             inner.PageSize = new Size(docWidth, docHeight);
+            // تصفيح كامل قبل الإرسال: بغيره يعلن المصفّح الديناميكي
+            // عددًا كليًا ناقصًا لحظيًا (صفحة واحدة) بينما ينتج
+            // صفحات أكثر، فيظهر الترقيم «3 من 1» عند الطابعة/XPS.
+            inner.ComputePageCount();
             return new TransformedPaginator(inner,
                 new Size(mediaWidth, mediaHeight), scale, offsetX, offsetY);
         }

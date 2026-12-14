@@ -8,7 +8,8 @@ namespace SimpleAccountingAppNew.Services.Export
 {
     /// <summary>
     /// مُخرِج Excel الموحد (ClosedXML): RTL، هوية كحلية واحدة، خلايا مكتوبة
-    /// النوع، إجماليات بصيغ SUM حية، تجميد رأس وفلتر وإعداد طباعة A4.
+    /// النوع، إجماليات بصيغ SUM حية، تجميد رأس (إن كان قريبًا من أعلى
+    /// الورقة) وفلتر وإعداد طباعة A4.
     /// الأقسام بنفس SheetName تتكدس في ورقة واحدة؛ وإلا ورقة لكل قسم.
     /// </summary>
     public sealed class ExcelReportWriter : IReportWriter
@@ -24,6 +25,17 @@ namespace SimpleAccountingAppNew.Services.Export
 
         private const double MinColumnWidth = 9;
         private const double MaxColumnWidth = 42;
+
+        /// <summary>
+        /// أعمق صف رأس جدول يُجمَّد عنده. التجميد في Excel يثبّت كل
+        /// الصفوف من الأول حتى صف الرأس، ففي ورقة مكدسة (ترويسة +
+        /// ملخص + جدول، كفاتورة الشراء) كان يثبّت 26 صفًا تأكل
+        /// أكثر من نصف الشاشة، ويتحرك محتوى الجزء السفلي مع كل
+        /// ضغطة سهم لأسفل فيستحيل تحرير الجدول براحة. فوق هذا
+        /// العمق لا تجميد أصلًا وتنقّل طبيعي بالأسهم؛ والجداول
+        /// المباشرة قرب أعلى الورقة تحتفظ بتجميد رأسها.
+        /// </summary>
+        private const int MaxFrozenHeaderRow = 12;
 
         public void Write(ReportDocument document, Stream stream)
         {
@@ -433,7 +445,11 @@ namespace SimpleAccountingAppNew.Services.Export
 
             if (!state.FreezeSet)
             {
-                sheet.SheetView.FreezeRows(headerRow);
+                // يُحسم قرار التجميد عند أول جدول في الورقة: رأس
+                // عميق (ملخص مكدس فوق الجدول) لا يُجمَّد أبدًا —
+                // انظر MaxFrozenHeaderRow.
+                if (headerRow <= MaxFrozenHeaderRow)
+                    sheet.SheetView.FreezeRows(headerRow);
                 state.FreezeSet = true;
             }
 
@@ -647,6 +663,11 @@ namespace SimpleAccountingAppNew.Services.Export
             setup.Margins.Right = 0.35;
             setup.Margins.Top = 0.5;
             setup.Margins.Bottom = 0.5;
+            // مسافة الترويسة/التذييل عن الحافة أصغر من هامش
+            // المحتوى، وإلا وقع التذييل داخل منطقة الجدول عند
+            // الطباعة (افتراضي ClosedXML: footer=0.75 > bottom).
+            setup.Margins.Header = 0.25;
+            setup.Margins.Footer = 0.25;
             if (repeatHeaderRow.HasValue)
                 setup.SetRowsToRepeatAtTop(repeatHeaderRow.Value, repeatHeaderRow.Value);
             // FinishSheet تُستدعى بعد كل قسم، والأقسام المكدسة في ورقة

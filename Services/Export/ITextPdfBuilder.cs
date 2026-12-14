@@ -55,7 +55,10 @@ namespace SimpleAccountingAppNew.Services.Export
             (_regular, _bold) = LoadFonts(fontFilePath, preserveReceiptLayout);
             var pageSize = landscape ? PageSize.A4.Rotate() : PageSize.A4;
             // الهامش يُضبط قبل الفتح؛ تغييره بعده لا يؤثر في الصفحة الأولى.
-            _document = new Document(pageSize, 36, 36, topMargin, 48);
+            // هامش سفلي أوسع لغير الإيصالات حتى لا يركب التذييل على
+            // آخر صف عند امتلاء الصفحة (ملاحظة فاتورة شراء 2026-12-14).
+            _document = new Document(pageSize, 36, 36, topMargin,
+                preserveReceiptLayout ? 48 : 58);
             _writer = PdfWriter.GetInstance(_document, stream);
             _writer.RunDirection = PdfWriter.RUN_DIRECTION_RTL;
             _writer.PageEvent = new HeaderFooterEvent(_regular, _bold,
@@ -63,6 +66,35 @@ namespace SimpleAccountingAppNew.Services.Export
                 grayscale);
             _document.Open();
         }
+
+        /// <summary>
+        /// مقاس سطور بيانات الترويسة (خط/ارتفاع سطر) لعدد معين: كل
+        /// الأسطر تُرسم مهما كثرت — لا سقف يحذف منها صامتًا (كان
+        /// Take(5) يسقط ما زاد). عند الكثرة الشديدة تصغر الأسطر
+        /// تدريجيًا حتى لا تتجاوز الترويسة نصف الصفحة فتركب على
+        /// المحتوى؛ وفي الأعداد المعتادة يبقى المقاس كما كان تمامًا
+        /// (8.5/12). الإيصال المعتمد لا يمر من هنا أصلًا.
+        /// </summary>
+        internal static (float FontSize, float RowHeight) MetaLayout(int count, bool landscape)
+        {
+            if (count <= 0) return (8.5f, 12f);
+            // A4 مدوّرة في الأفقي: ارتفاع الصفحة هو عرض A4.
+            var pageHeight = landscape ? PageSize.A4.Width : PageSize.A4.Height;
+            // المتاح لأسطر البيانات داخل نصف الصفحة بعد بداية
+            // الترويسة (42) وسطر المكتب (22) وسطر العنوان (18).
+            var maxMetaHeight = pageHeight * 0.5f - 82f;
+            var row = Math.Min(12f, maxMetaHeight / count);
+            var font = Math.Min(8.5f, row * 0.72f);
+            return (font, row);
+        }
+
+        /// <summary>
+        /// ارتفاع أسطر بيانات الترويسة الكلي، ليضبط المستدعي هامشه
+        /// العلوي على قدرها فلا يغطي المحتوى سطرًا منها ولا يتداخل
+        /// معها. يجب أن يطابق ما يرسمه حدث الصفحة فعلًا.
+        /// </summary>
+        public static float MetaHeaderHeight(int count, bool landscape)
+            => count <= 0 ? 0 : count * MetaLayout(count, landscape).RowHeight;
 
         /// <summary>سطور الترويسة الجارية أعلى كل صفحة (مكتب/عنوان/بيانات).</summary>
         public void SetRunningHeader(string? officeName, string title, IEnumerable<string>? metaLines = null)
@@ -537,18 +569,28 @@ namespace SimpleAccountingAppNew.Services.Export
                 var y = top;
                 if (!string.IsNullOrWhiteSpace(OfficeName))
                 {
-                    DrawRtl(cb, OfficeName, _bold, 14, ReportTheme.NavyHex, right, y);
+                    DrawRtl(cb, OfficeName, _bold, 14, ReportTheme.NavyHex, right, y, width: _preserveReceiptLayout ? 520 : right - left);
                     y -= 22;
                 }
                 if (!string.IsNullOrWhiteSpace(Title))
                 {
-                    DrawRtl(cb, Title, _bold, 12, ReportTheme.NavyHex, right, y);
+                    DrawRtl(cb, Title, _bold, 12, ReportTheme.NavyHex, right, y, width: _preserveReceiptLayout ? 520 : right - left);
                     y -= 18;
                 }
-                foreach (var line in MetaLines.Take(5))
+                // كل أسطر البيانات تُرسم؛ كان Take(5) يسقط ما زاد
+                // صامتًا. الإيصال المعتمد يبقى كما هو حرفيًا بسقفه
+                // ومقاسه الأصليين (وهو لا يعبّئ أسطر بيانات أصلًا).
+                var metaLines = _preserveReceiptLayout
+                    ? MetaLines.Take(5).ToList()
+                    : MetaLines;
+                var (metaFont, metaRow) = _preserveReceiptLayout
+                    ? (8.5f, 12f)
+                    : MetaLayout(metaLines.Count,
+                        document.PageSize.Width > document.PageSize.Height);
+                foreach (var line in metaLines)
                 {
-                    DrawRtl(cb, line, _regular, 8.5f, ReportTheme.MutedTextHex, right, y);
-                    y -= 12;
+                    DrawRtl(cb, line, _regular, metaFont, ReportTheme.MutedTextHex, right, y, width: _preserveReceiptLayout ? 520 : right - left);
+                    y -= metaRow;
                 }
                 cb.SetColorStroke(ThemedColor(ReportTheme.NavyHex));
                 cb.SetLineWidth(1);
@@ -556,7 +598,9 @@ namespace SimpleAccountingAppNew.Services.Export
                 cb.LineTo(right, y + 4);
                 cb.Stroke();
 
-                var footerY = _pageFrame ? 42 : document.BottomMargin - 24;
+                // موضع ثابت قرب الحافة؛ اشتقاقه من الهامش كان يرفعه
+                // معه فلا تتسع الفجوة بين المحتوى والتذييل.
+                var footerY = _pageFrame ? 42 : 26;
                 DrawRtl(cb, _footerText, _regular, 8, ReportTheme.MutedTextHex, right, footerY, width: 320);
                 var pageText = $"صفحة {writer.PageNumber} من ";
                 DrawRtl(cb, pageText, _regular, 8, ReportTheme.MutedTextHex, left + 84, footerY, width: 84);

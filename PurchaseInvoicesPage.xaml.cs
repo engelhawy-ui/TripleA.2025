@@ -1762,8 +1762,11 @@ namespace SimpleAccountingAppNew
     }
 
     /// <summary>
-    /// بناء مستند فاتورة شراء واحدة لنواة التصدير الموحدة: ترويسة
-    /// مورد/رقم/تاريخ/عميل، بنود كاملة، مجموع فرعي بصيغة SUM حية في
+    /// بناء مستند فاتورة شراء واحدة لنواة التصدير الموحدة: الترويسة
+    /// عنوان فقط (مع تاريخ الإصدار/المستخدم وسطر تواصل المكتب)،
+    /// وبيانات الفاتورة مرة واحدة في جدول «بيانات الفاتورة» — لا
+    /// تكرار جهة/فترة/فلاتر فوق الجدول في الطباعة والتصدير معًا
+    /// (نفس المستند). بنود كاملة، مجموع فرعي بصيغة SUM حية في
     /// Excel، وسطر تسوية صريح إن اختلف مجموع البنود عن إجمالي الفاتورة
     /// (خصم/ضريبة/فرق) فلا يُخفى الفرق أبدًا، وحالة دفع من الدفعات
     /// المرتبطة فعليًا إن عُرفت وإلا من IsPaid.
@@ -1823,17 +1826,11 @@ namespace SimpleAccountingAppNew
             bool hasReconciliation = Math.Abs(reconciliation) > 0.005m;
             string paymentStatus = PaymentStatusText(invoice, paidAmount);
 
-            var filters = new List<string>
-            {
-                $"رقم الفاتورة: {invoice.InvoiceNumber}",
-                $"تاريخ الفاتورة: {invoice.InvoiceDate:dd/MM/yyyy}",
-                $"حالة الدفع: {paymentStatus}",
-                $"عدد البنود: {items.Count}",
-            };
-            if (!string.IsNullOrWhiteSpace(supplierName))
-                filters.Insert(2, "المورد: " + supplierName);
-            if (!string.IsNullOrWhiteSpace(clientName))
-                filters.Insert(3, "العميل/المشروع: " + clientName);
+            // لا أسطر بيانات في الترويسة: كلها في جدول «بيانات
+            // الفاتورة» أدناه مرة واحدة. الاستثناء الوحيد تنبيه
+            // التعديلات غير المحفوظة — معلومة غير مكررة يجب أن
+            // تبقى ظاهرة أعلى المستند لا مدفونة في الملاحظات.
+            var filters = new List<string>();
             if (hasUnsavedChanges)
                 filters.Add("تنبيه: هذا الملف يعكس بيانات الشاشة وقت التصدير، وقد يشمل تعديلات غير محفوظة.");
 
@@ -1844,6 +1841,9 @@ namespace SimpleAccountingAppNew
                 new("المورد", ReportValue.FromText(supplierName)),
                 new("العميل/المشروع", ReportValue.FromText(clientName)),
                 new("حالة الدفع", ReportValue.FromText(paymentStatus)),
+                // كانت في أسطر الترويسة فقط؛ تنتقل للجدول حتى لا
+                // تُحذف معلومة غير مكررة مع إزالة التكرار.
+                new("عدد البنود", ReportValue.FromNumber(items.Count)),
                 new("مجموع البنود", ReportValue.FromMoney(itemsSubtotal)),
             };
             if (hasReconciliation)
@@ -1956,9 +1956,13 @@ namespace SimpleAccountingAppNew
                     LogoPath = logoPath,
                     ReportType = "فاتورة_شراء",
                     Title = $"فاتورة شراء {invoice.InvoiceNumber}",
-                    EntityName = supplierName,
+                    // EntityName/PeriodText تُرسمان سطرَي «الجهة/الفترة»
+                    // في كل المخرجات وتكرران جدول البيانات، فلا
+                    // تُعبَّآن. EntityCode وحده لا يُرسم في أي كاتب
+                    // (يُعرض ملحقًا باسم الجهة فقط) ويبقى مرجعًا
+                    // لسياق التدقيق. تاريخ الإصدار/المستخدم يبقيان
+                    // في الترويسة لأنهما ليسا في الجدول.
                     EntityCode = invoice.InvoiceNumber,
-                    PeriodText = invoice.InvoiceDate.ToString("dd/MM/yyyy"),
                     AppliedFilters = filters,
                     IssuedAt = issuedAt,
                     UserName = userName

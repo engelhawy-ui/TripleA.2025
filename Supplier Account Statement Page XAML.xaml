@@ -17,29 +17,16 @@
                 <ResourceDictionary Source="Styles/CommonStyles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
 
-            <!-- صفوف أقسام الكشف (فواتير مستحقة/دفعات/إجماليات/رصيد نهائي)
-                 مميزة بصريًا عن صفوف الحركات، وارتفاع الصف يتمدد مع
-                 البيان الطويل (بنود الفواتير التوثيقية) بدل قصّه. -->
+            <!-- الكشف بالشكل السابق: حركات متداخلة مرتبة بالتاريخ
+                 (فاتورة/دفعة/فاتورة...) بلا أقسام منفصلة. صفوف
+                 الافتتاحي والتوثيقي والتحذيرات مميزة بصريًا عن
+                 الحركات، وارتفاع الصف يتمدد مع البيان الطويل
+                 (بنود الفواتير التوثيقية) بدل قصّه. -->
             <Style x:Key="StatementRowStyle" TargetType="{x:Type DataGridRow}"
                    BasedOn="{StaticResource DataGridRowStyle}">
                 <Setter Property="Height" Value="Auto"/>
                 <Setter Property="MinHeight" Value="35"/>
                 <Style.Triggers>
-                    <DataTrigger Binding="{Binding Type}" Value="SectionHeader">
-                        <Setter Property="Background" Value="#2C3E50"/>
-                        <Setter Property="Foreground" Value="White"/>
-                        <Setter Property="FontWeight" Value="Bold"/>
-                        <Setter Property="FontSize" Value="14"/>
-                    </DataTrigger>
-                    <DataTrigger Binding="{Binding Type}" Value="SectionTotal">
-                        <Setter Property="Background" Value="#D6EAF8"/>
-                        <Setter Property="FontWeight" Value="Bold"/>
-                    </DataTrigger>
-                    <DataTrigger Binding="{Binding Type}" Value="FinalBalance">
-                        <Setter Property="Background" Value="#AED6F1"/>
-                        <Setter Property="FontWeight" Value="Bold"/>
-                        <Setter Property="FontSize" Value="14"/>
-                    </DataTrigger>
                     <DataTrigger Binding="{Binding Type}" Value="Opening">
                         <Setter Property="Background" Value="#FEF9E7"/>
                         <Setter Property="FontWeight" Value="Bold"/>
@@ -56,8 +43,18 @@
                         <Setter Property="Background" Value="#FDEDEC"/>
                         <Setter Property="FontWeight" Value="Bold"/>
                     </DataTrigger>
+                    <DataTrigger Binding="{Binding Type}" Value="EmptyNote">
+                        <Setter Property="Background" Value="#F8F9F9"/>
+                        <Setter Property="Foreground" Value="#616A6B"/>
+                        <Setter Property="FontStyle" Value="Italic"/>
+                    </DataTrigger>
                 </Style.Triggers>
             </Style>
+
+            <!-- خانتا المورد/العميل القابلتان للكتابة تستخدمان
+                 ComboBoxStyle العام في App.xaml، وقالبُه الآن
+                 يتضمن PART_EditableTextBox (كان إصلاحًا محليًا
+                 هنا ثم عُمّم مركزيًا بنفس الشكل والسلوك). -->
 
             <!-- التفاف نص البيان/العميل بدل قصّه أفقيًا -->
             <Style x:Key="WrapTextElementStyle" TargetType="{x:Type TextBlock}">
@@ -133,9 +130,10 @@
                               SelectedValuePath="ID"
                               SelectedItem="{Binding SelectedSupplier}"
                               SelectionChanged="SupplierComboBox_SelectionChanged"
-                              LostFocus="SupplierComboBox_LostFocus"
+                              LostFocus="SupplierComboBox_LostFocus" DropDownClosed="SupplierComboBox_DropDownClosed"
                               IsEditable="True" StaysOpenOnEdit="True" IsTextSearchEnabled="False"
-                              ToolTip="اكتب للبحث باسم المورد"
+                              TextSearch.TextPath="Name"
+                              ToolTip="اكتب للبحث باسم المورد أو اختر من القائمة"
                               Style="{StaticResource ComboBoxStyle}" Height="32"/>
 
                     <Label Content="من تاريخ:" Grid.Row="0" Grid.Column="2" VerticalAlignment="Center" Margin="15,0,10,0"/>
@@ -160,9 +158,10 @@
                               SelectedValuePath="ID"
                               SelectedItem="{Binding SelectedClientFilter}"
                               SelectionChanged="ClientFilterComboBox_SelectionChanged"
-                              LostFocus="ClientFilterComboBox_LostFocus"
+                              LostFocus="ClientFilterComboBox_LostFocus" DropDownClosed="ClientFilterComboBox_DropDownClosed"
                               IsEditable="True" StaysOpenOnEdit="True" IsTextSearchEnabled="False"
-                              ToolTip="اكتب للبحث باسم العميل"
+                              TextSearch.TextPath="OwnerName"
+                              ToolTip="اكتب للبحث باسم العميل أو اختر من القائمة"
                               Style="{StaticResource ComboBoxStyle}" Height="32" Margin="0,10,0,0"/>
 
                     <Button x:Name="ClearFilterButton" Content="مسح الفلاتر"
@@ -189,9 +188,10 @@
                       ColumnHeaderStyle="{StaticResource DataGridColumnHeaderStyle}"
                       RowStyle="{StaticResource StatementRowStyle}"
                       CellStyle="{StaticResource DataGridCellStyle}">
-                <!-- ترتيب الصفوف مقصود (افتتاحي ثم فواتير مستحقة ثم دفعات ثم
-                     رصيد نهائي) فلا فرز بنقر الرأس يكسر الأقسام. أعمدة المال
-                     بعرض ثابت واسع حتى لا يُقص الرصيد مهما كبر الرقم. -->
+                <!-- الشكل السابق: حركات متداخلة مرتبة بالتاريخ (افتتاحي
+                     ثم فواتير ودفعات متعاقبة برصيد جارٍ) فلا فرز بنقر
+                     الرأس يكسر الترتيب. أعمدة المال بعرض ثابت واسع
+                     حتى لا يُقص الرصيد مهما كبر الرقم. -->
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="التاريخ" Binding="{Binding Date, StringFormat='dd/MM/yyyy'}" Width="110" MinWidth="100"/>
                     <DataGridTextColumn Header="البيان" Binding="{Binding Description}" Width="2*" MinWidth="240"
@@ -252,13 +252,15 @@
 
         <!-- أزرار الإجراءات السفلية -->
         <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,0">
-            <Button x:Name="PrintButton" Content="طباعة الكشف"
-                    ToolTip="معاينة الكشف وطباعته أو حفظه من نافذة الطباعة"
+            <Button x:Name="PrintButton"
+                    IsEnabled="{Binding SelectedSupplier, Converter={StaticResource ObjectToBooleanConverter}}" Content="طباعة الكشف"
+                    ToolTip="اختر المورد أولًا — معاينة الكشف وطباعته أو حفظه من نافذة الطباعة"
                     Width="150" Height="45" Margin="0,0,15,0"
                     Click="PrintButton_Click"
                     Style="{StaticResource PrimaryButtonStyle}"/>
-            <Button x:Name="ExportButton" Content="تصدير الكشف"
-                    ToolTip="Excel / HTML / PDF / CSV — بنفس أقسام وفلاتر الشاشة لحظة الضغط"
+            <Button x:Name="ExportButton"
+                    IsEnabled="{Binding SelectedSupplier, Converter={StaticResource ObjectToBooleanConverter}}" Content="تصدير الكشف"
+                    ToolTip="اختر المورد أولًا — Excel / HTML / PDF / CSV بنفس حركات وفلاتر الشاشة لحظة الضغط"
                     Width="150" Height="45" Margin="0,0,15,0"
                     Click="ExportButton_Click"
                     Style="{StaticResource SecondaryButtonStyle}"/>
