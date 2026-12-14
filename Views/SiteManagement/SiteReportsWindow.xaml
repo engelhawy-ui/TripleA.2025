@@ -9,7 +9,7 @@
         FlowDirection="RightToLeft"
         WindowStartupLocation="CenterScreen"
         Background="#F8F9FA">
-    
+
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -29,8 +29,8 @@
         <Border Grid.Row="0" Background="#2C3E50" Padding="20,15" CornerRadius="8" Margin="0,0,0,20">
             <StackPanel Orientation="Horizontal">
                 <TextBlock Text="📊" FontSize="24" VerticalAlignment="Center" Margin="0,0,15,0"/>
-                <TextBlock Text="تقارير متابعة المواقع" 
-                          FontSize="22" 
+                <TextBlock Text="تقارير متابعة المواقع"
+                          FontSize="22"
                           FontWeight="Bold"
                           Foreground="White"
                           VerticalAlignment="Center"/>
@@ -49,7 +49,7 @@
                     <!-- نوع التقرير -->
                     <TextBlock Text="نوع التقرير:" FontWeight="Bold" FontSize="14" Margin="0,0,0,8" Foreground="#374151"/>
                     <ComboBox x:Name="ReportTypeComboBox" Height="40" Margin="0,0,0,20" FontSize="14">
-                        <ComboBoxItem Content="تقرير العميل" Tag="Client"/>
+                        <ComboBoxItem Content="تقرير متابعة المشروع للعميل" Tag="Client"/>
                         <ComboBoxItem Content="تقرير المشروع" Tag="Project"/>
                         <ComboBoxItem Content="تقرير المراحل" Tag="Stages"/>
                         <ComboBoxItem Content="تقرير اليوميات" Tag="DailyLogs"/>
@@ -62,14 +62,14 @@
                               SelectedValuePath="Id"/>
 
                     <!-- خيارات إضافية -->
-                    <CheckBox x:Name="IncludeAttachmentsCheckBox" Content="تضمين الصور" 
+                    <CheckBox x:Name="IncludeAttachmentsCheckBox" Content="تضمين الصور المختارة لتقرير العميل"
                              Margin="0,0,0,10" FontSize="14" IsChecked="True"/>
-                    <CheckBox x:Name="IncludeNotesCheckBox" Content="تضمين الملاحظات" 
+                    <CheckBox x:Name="IncludeNotesCheckBox" Content="تضمين الملاحظات الظاهرة للعميل"
                              Margin="0,0,0,10" FontSize="14" IsChecked="True"/>
-                    <CheckBox x:Name="IncludeDailyLogsCheckBox" Content="تضمين اليوميات" 
-                             Margin="0,0,0,10" FontSize="14" IsChecked="False"/>
-                    <CheckBox x:Name="IncludeFinancialCheckBox" Content="تضمين التدفق المالي" 
-                             Margin="0,0,0,20" FontSize="14" IsChecked="False"/>
+                    <CheckBox x:Name="IncludeDailyLogsCheckBox" Content="تضمين ملخص الأعمال من اليوميات المعتمدة"
+                             Margin="0,0,0,10" FontSize="14" IsChecked="True"/>
+                    <CheckBox x:Name="IncludeFinancialCheckBox" Content="تضمين الحسابات"
+                             Margin="0,0,0,20" FontSize="14" IsChecked="True"/>
 
                     <!-- الصيغة تُختار من حوار التصدير الموحد -->
                     <TextBlock Text="زر «تصدير التقرير» يفتح حوار اختيار الصيغة: Excel / HTML / PDF لكل الأنواع، وWord إضافيًا لتقرير العميل. وزر «طباعة» يفتح نافذة معاينة وطباعة لنفس المستند (اختيار الطابعة والنسخ والألوان، وحفظ PDF/HTML/Excel)."
@@ -88,7 +88,7 @@
                    Cursor="Hand">
                 <Button.Template>
                     <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" 
+                        <Border Background="{TemplateBinding Background}"
                                 CornerRadius="8"
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
@@ -98,7 +98,7 @@
                     </ControlTemplate>
                 </Button.Template>
             </Button>
-            <Button x:Name="PrintButton" Content="طباعة" 
+            <Button x:Name="PrintButton" Content="طباعة"
                    Width="150" Height="45" Margin="0,0,15,0"
                    Background="#8E44AD" Foreground="White"
                    BorderThickness="0" FontSize="14" FontWeight="SemiBold"
@@ -106,7 +106,7 @@
                    Cursor="Hand">
                 <Button.Template>
                     <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" 
+                        <Border Background="{TemplateBinding Background}"
                                 CornerRadius="8"
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
@@ -116,6 +116,13 @@
                     </ControlTemplate>
                 </Button.Template>
             </Button>
+            <Button x:Name="WhatsAppButton" Content="واتساب: ملخص للعميل"
+                   MinWidth="190" Height="45" Margin="0,0,15,0" Padding="15,10"
+                   Background="#17A2B8" Foreground="White"
+                   BorderThickness="0" FontSize="14" FontWeight="SemiBold"
+                   Click="WhatsAppButton_Click"
+                   Cursor="Hand"
+                   ToolTip="يفتح محادثة واتساب العميل وملخص التقرير جاهز فيها، ولا يرسل تلقائيًا، وينسخ النص في الحافظة احتياطيًا. نص فقط — أرفق PDF التقرير يدويًا."/>
         </StackPanel>
     </Grid>
 </Window>

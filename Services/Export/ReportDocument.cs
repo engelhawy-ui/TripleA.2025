@@ -221,6 +221,14 @@ namespace SimpleAccountingAppNew.Services.Export
         /// (مثل كل فواتير «بنود الفواتير»). فارغ = ورقة باسم القسم.
         /// </summary>
         public string? SheetName { get; set; }
+
+        /// <summary>
+        /// يدخل في Excel/CSV؟ افتراضيه نعم. تقارير سردية للعميل
+        /// (تقرير متابعة المشروع) تُخفي أقسام السرد والصور عن Excel
+        /// وتبقي جداول المراحل والحسابات فقط، بينما PDF/HTML/Word
+        /// والطباعة تعرض المستند كاملًا.
+        /// </summary>
+        public bool IncludeInExcel { get; set; } = true;
     }
 
     public enum SummaryEmphasis

@@ -45,7 +45,7 @@ namespace SimpleAccountingAppNew.Services.Export
             var sheets = new Dictionary<string, SheetState>(StringComparer.OrdinalIgnoreCase);
             var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (var section in document.Sections)
+            foreach (var section in document.Sections.Where(s => s.IncludeInExcel))
                 WriteSection(workbook, sheets, usedNames, document, section, inheritedSheet: null);
 
             if (workbook.Worksheets.Count == 0)
@@ -224,7 +224,7 @@ namespace SimpleAccountingAppNew.Services.Export
                     break;
                 case GroupSection group:
                     WriteGroupTitle(state, group);
-                    foreach (var child in group.Children)
+                    foreach (var child in group.Children.Where(c => c.IncludeInExcel))
                         WriteSection(workbook, sheets, usedNames, document, child, sheetName);
                     break;
             }

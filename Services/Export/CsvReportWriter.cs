@@ -33,7 +33,7 @@ namespace SimpleAccountingAppNew.Services.Export
             Row(sb, "تاريخ الإصدار", h.IssuedAt.ToString(ReportTheme.DateTimeFormat));
             sb.AppendLine();
 
-            foreach (var section in document.Sections)
+            foreach (var section in document.Sections.Where(s => s.IncludeInExcel))
                 WriteSection(sb, section);
 
             var encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
@@ -106,7 +106,7 @@ namespace SimpleAccountingAppNew.Services.Export
                     Row(sb, group.Title);
                     if (!string.IsNullOrWhiteSpace(group.Subtitle))
                         Row(sb, group.Subtitle);
-                    foreach (var child in group.Children)
+                    foreach (var child in group.Children.Where(c => c.IncludeInExcel))
                         WriteSection(sb, child);
                     break;
             }

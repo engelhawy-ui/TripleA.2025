@@ -47,13 +47,23 @@
                     </StackPanel>
                 </Grid>
 
+                <TextBlock Text="تصنيف الملاحظة (لتقرير العميل)" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
+                <ComboBox x:Name="CategoryComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7">
+                    <ComboBoxItem Content="عام" Tag="عام" IsSelected="True"/>
+                    <ComboBoxItem Content="معوق" Tag="معوق"/>
+                    <ComboBoxItem Content="تغيير مقاول" Tag="تغيير مقاول"/>
+                    <ComboBoxItem Content="قانوني" Tag="قانوني"/>
+                    <ComboBoxItem Content="قرار عميل" Tag="قرار عميل"/>
+                    <ComboBoxItem Content="جودة" Tag="جودة"/>
+                </ComboBox>
+
                 <TextBlock Text="المرحلة المرتبطة" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
                 <ComboBox x:Name="StageComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7"/>
 
                 <TextBlock Text="تاريخ الاستحقاق" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
                 <DatePicker x:Name="DueDatePicker" Height="35" FontSize="14" BorderBrush="#BDC3C7"/>
 
-                <CheckBox x:Name="IsClientVisibleCheckBox" Content="إظهار للعميل" Margin="0,15,0,0" FontSize="14" Foreground="#2C3E50"/>
+                <CheckBox x:Name="IsClientVisibleCheckBox" Content="إظهار للعميل في تقرير متابعة المشروع" Margin="0,15,0,0" FontSize="14" Foreground="#2C3E50"/>
             </StackPanel>
         </ScrollViewer>
 

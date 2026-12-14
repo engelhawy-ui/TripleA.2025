@@ -117,7 +117,8 @@ namespace SimpleAccountingAppNew.Tests
                     Details = $"تفاصيل ملاحظة العميل {i}",
                     CreatedAt = new DateTime(2026, 3, i),
                     Status = "مفتوحة",
-                    IsClientVisible = true
+                    IsClientVisible = true,
+                    Category = "معوق"
                 });
             }
             data.Notes.Add(new SiteReportNote
@@ -137,6 +138,8 @@ namespace SimpleAccountingAppNew.Tests
                     FileName = $"photo-{i}.png",
                     UploadedAt = new DateTime(2026, 4, i),
                     Description = $"وصف الصورة {i}",
+                    StageName = "الخرسانات",
+                    StageStatus = "قيد التنفيذ",
                     ImageBytes = i == 1 ? TinyPng : null
                 });
             }
@@ -151,9 +154,11 @@ namespace SimpleAccountingAppNew.Tests
                     LaborTeams = "فريق نجارة",
                     Equipment = "ونش",
                     Materials = "أسمنت",
-                    TechnicalNotes = "ملاحظة فنية",
-                    Problems = "لا مشاكل",
-                    RequiredActions = "متابعة",
+                    RequiredActions = "إجراء داخلي سري",
+                    TechnicalNotes = "ملاحظة فنية سرية",
+                    Problems = "مشكلة داخلية سرية",
+                    LogStatus = "معتمدة",
+                    StageName = "الخرسانات",
                     RecordedByUser = "مسجل تجريبي"
                 });
             }
@@ -278,7 +283,10 @@ namespace SimpleAccountingAppNew.Tests
             var all = Flatten(Build(SiteReportKind.Client, AllOptions()));
             Assert.Contains("photo-1.png", all);
             Assert.Contains("ملاحظة عميل رقم 1", all);
-            Assert.Contains(LongLogText, all); // يوميات داخلة بنصها الكامل
+            Assert.Contains(LongLogText, all); // أعمال منجزة ملخصة من يوميات معتمدة
+            Assert.DoesNotContain("مشكلة داخلية سرية", all);
+            Assert.DoesNotContain("ملاحظة فنية سرية", all);
+            Assert.DoesNotContain("إجراء داخلي سري", all);
             Assert.Contains("رصيد العميل", all);
             Assert.Contains("إجمالي الأتعاب المستحقة", all);
         }
@@ -323,6 +331,7 @@ namespace SimpleAccountingAppNew.Tests
                 Assert.Contains("ملاحظة عميل رقم 8", htmlText);
                 Assert.Contains("photo-7.png", htmlText);
                 Assert.Contains(LongLogText, htmlText);
+                Assert.DoesNotContain("مشكلة داخلية سرية", htmlText);
                 Assert.DoesNotContain(InternalNoteTitle, htmlText);
 
                 // Excel: نفس المحتوى في أوراقه.
@@ -335,9 +344,11 @@ namespace SimpleAccountingAppNew.Tests
                         .SelectMany(ws => ws.CellsUsed())
                         .Select(c => c.GetString())
                         .ToList();
-                    Assert.Contains(cells, c => c.Contains("ملاحظة عميل رقم 8"));
-                    Assert.Contains(cells, c => c.Contains("photo-7.png"));
+                    // Excel: جداول المراحل والحسابات فقط، بلا سرد ولا صور.
                     Assert.Contains(cells, c => c.Contains("الخرسانات"));
+                    Assert.Contains(cells, c => c.Contains("رصيد العميل"));
+                    Assert.DoesNotContain(cells, c => c.Contains("ملاحظة عميل رقم 8"));
+                    Assert.DoesNotContain(cells, c => c.Contains("photo-7.png"));
                     Assert.DoesNotContain(cells, c => c.Contains(InternalNoteTitle));
                 }
 

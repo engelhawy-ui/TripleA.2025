@@ -43,6 +43,12 @@ namespace SimpleAccountingAppNew.Models.SiteManagement
 
         public DateTime UploadedAt { get; set; } = DateTime.UtcNow;
 
+        /// <summary>
+        /// تظهر في تقرير العميل؟ null = تلقائي (صور المراحل المنتهية
+        /// والجارية تظهر، وغيرها لا)، true/false = اختيار صريح.
+        /// </summary>
+        public bool? ShowInClientReport { get; set; }
+
         // العلاقات
         public virtual SiteProject Project { get; set; } = null!;
         public virtual SiteProjectStage? Stage { get; set; }

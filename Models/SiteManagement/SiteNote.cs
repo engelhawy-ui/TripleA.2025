@@ -45,9 +45,28 @@ namespace SimpleAccountingAppNew.Models.SiteManagement
 
         public bool IsClientVisible { get; set; } = false;
 
+        /// <summary>تصنيف الملاحظة لتقرير العميل — قائمة واحدة، افتراضيها «عام».</summary>
+        [Required]
+        [MaxLength(50)]
+        public string Category { get; set; } = SiteNoteCategories.General;
+
         // العلاقات
         public virtual SiteProject Project { get; set; } = null!;
         public virtual SiteProjectStage? Stage { get; set; }
         public virtual ICollection<SiteAttachment> Attachments { get; set; } = new List<SiteAttachment>();
+    }
+
+    /// <summary>تصنيفات ملاحظة الموقع كما تظهر في تقرير متابعة العميل.</summary>
+    public static class SiteNoteCategories
+    {
+        public const string General = "عام";
+        public const string Obstacle = "معوق";
+        public const string ContractorChange = "تغيير مقاول";
+        public const string Legal = "قانوني";
+        public const string ClientDecision = "قرار عميل";
+        public const string Quality = "جودة";
+
+        public static readonly string[] All =
+            { General, Obstacle, ContractorChange, Legal, ClientDecision, Quality };
     }
 }

@@ -50,6 +50,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         public string? PieceGovernorate { get; set; }
         public string? Address { get; set; }
         public decimal Balance { get; set; }
+        public string? Model { get; set; }
+        public decimal? LandArea { get; set; }
+        public string? FloorsText { get; set; }
+
+        /// <summary>لملخص واتساب فقط — لا يُطبع في التقرير.</summary>
+        public string? PhoneNumber { get; set; }
     }
 
     public sealed class SiteReportContractInfo
@@ -77,6 +83,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         public int? PlannedDurationDays { get; set; }
         public DateTime? ActualStartDate { get; set; }
         public DateTime? ActualEndDate { get; set; }
+        public string? Contractor { get; set; }
     }
 
     public sealed class SiteReportNote
@@ -88,6 +95,23 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
         /// <summary>تقرير العميل يعرض الظاهرة للعميل فقط — يفلترها الباني نفسه.</summary>
         public bool IsClientVisible { get; set; }
+        public string Category { get; set; } = SiteNoteCategories.General;
+        public string? Priority { get; set; }
+        public DateTime? DueDate { get; set; }
+        public string? AssignedTo { get; set; }
+        public DateTime? ClosedAt { get; set; }
+        public string? StageName { get; set; }
+    }
+
+    /// <summary>توقف مرحلة كما يراه تقرير العميل — السبب يُخفى إن عُلّم كذلك.</summary>
+    public sealed class SiteReportPause
+    {
+        public string StageName { get; set; } = string.Empty;
+        public DateTime PauseStartTime { get; set; }
+        public DateTime? ResumeTime { get; set; }
+        public string PauseReason { get; set; } = string.Empty;
+        public string? AdditionalDescription { get; set; }
+        public bool ShowReasonToClient { get; set; } = true;
     }
 
     public sealed class SiteReportDailyLog
@@ -102,6 +126,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         public string? Problems { get; set; }
         public string? RequiredActions { get; set; }
         public string? RecordedByUser { get; set; }
+        public string? StageName { get; set; }
+        public string LogStatus { get; set; } = string.Empty;
     }
 
     public sealed class SiteReportPhoto
@@ -112,6 +138,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
         /// <summary>بايتات الصورة إن وُجد ملفها على الجهاز؛ null = غير متوفرة (تُصرَّح في المستند).</summary>
         public byte[]? ImageBytes { get; set; }
+        public string? StageName { get; set; }
+        public string? StageStatus { get; set; }
+
+        /// <summary>null = تلقائي بحالة المرحلة، true/false = اختيار صريح.</summary>
+        public bool? ShowInClientReport { get; set; }
     }
 
     public sealed class SiteReportFees
@@ -126,6 +157,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         public decimal RecoverablePaid { get; set; }
         public decimal RecoverableCollected { get; set; }
         public decimal RecoverableRemaining { get; set; }
+        public bool SharedContract { get; set; }
     }
 
     /// <summary>
@@ -142,6 +174,14 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         public decimal AccruedFees { get; set; }
         public bool HasSupervisionContract { get; set; }
         public bool FeesLoadFailed { get; set; }
+
+        /// <summary>تفصيل تكاليف المشروع بالفئة وبالمرحلة (نفس المصدرين، بلا ازدواج).</summary>
+        public List<(string Label, decimal Amount)> ByCategory { get; set; } = new();
+        public List<(string Label, decimal Amount)> ByStage { get; set; } = new();
+
+        /// <summary>تكاليف وأتعاب منذ آخر إصدار تقرير — للمقارنة بالتقرير السابق.</summary>
+        public decimal? CostsSinceLastReport { get; set; }
+        public decimal? FeesAccruedSinceLastReport { get; set; }
         public decimal TotalClientBorne => ProjectCosts + AccruedFees;
         public List<string> Warnings { get; set; } = new();
     }
@@ -173,7 +213,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         public List<SiteReportStage> Stages { get; set; } = new();
         public List<SiteReportNote> Notes { get; set; } = new();
         public List<SiteReportDailyLog> DailyLogs { get; set; } = new();
+        public int DailyLogsCount { get; set; }
         public List<SiteReportPhoto> Photos { get; set; } = new();
+        public List<SiteReportPause> Pauses { get; set; } = new();
+        public byte[]? CoverImageBytes { get; set; }
+        public string? LicenseStatusText { get; set; }
+        public DateTime? LastClientReportIssuedAt { get; set; }
 
         public SiteReportFees? Fees { get; set; }
         public SiteReportProjectCosts? ProjectCosts { get; set; }
@@ -227,7 +272,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             switch (kind)
             {
                 case SiteReportKind.Client:
-                    BuildClient(document, data, options);
+                    ClientProjectReportBuilder.Build(
+                        document, data, options, issuedAt ?? DateTime.Now);
                     break;
                 case SiteReportKind.Project:
                     BuildProject(document, data);
@@ -244,35 +290,6 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
             document.ThrowIfInvalid();
             return document;
-        }
-
-        private static void BuildClient(ReportDocument document, SiteReportData data, SiteReportOptions options)
-        {
-            document.Header.AppliedFilters = new List<string>
-            {
-                $"الصور: {(options.IncludeAttachments ? "مضمّنة" : "غير مضمّنة")}",
-                $"الملاحظات الظاهرة للعميل: {(options.IncludeNotes ? "مضمّنة" : "غير مضمّنة")}",
-                $"اليوميات: {(options.IncludeDailyLogs ? "مضمّنة" : "غير مضمّنة")}",
-                $"التدفق المالي: {(options.IncludeFinancial ? "مضمّن" : "غير مضمّن")}"
-            };
-
-            document.Sections.Add(ClientInfo(data));
-            document.Sections.Add(ProjectSummary(data, includeCounts: false));
-            document.Sections.Add(StagesTable(data));
-
-            if (options.IncludeAttachments)
-                document.Sections.Add(PhotosGroup(data));
-
-            if (options.IncludeFinancial)
-                AddFinancial(document, data);
-
-            if (options.IncludeNotes)
-                document.Sections.Add(NotesTable(data));
-
-            if (options.IncludeDailyLogs)
-                document.Sections.Add(DailyLogsTable(data));
-
-            document.Sections.Add(ImportantDates(data));
         }
 
         private static void BuildProject(ReportDocument document, SiteReportData data)
@@ -360,7 +377,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 metrics.Add(Text("المهندس المسؤول", OrUnspecified(data.ResponsibleEngineerName)));
                 metrics.Add(Text("المقاول", OrUnspecified(data.ContractorName ?? data.ContractorContact?.Name)));
                 metrics.Add(new SummaryMetric("عدد المراحل", ReportValue.FromNumber(data.Stages.Count)));
-                metrics.Add(new SummaryMetric("عدد اليوميات", ReportValue.FromNumber(data.DailyLogs.Count)));
+                metrics.Add(new SummaryMetric("عدد اليوميات", ReportValue.FromNumber(Math.Max(data.DailyLogsCount, data.DailyLogs.Count))));
             }
 
             return new SummarySection { Title = "معلومات المشروع", Metrics = metrics };
@@ -564,7 +581,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 // الرصيد شامل مرآة أتعاب الإشراف المستحقة على العميل
                 // (SupervisionFeeAccrual) — انظر حسابه في المحمّل.
                 metrics.Add(new SummaryMetric(
-                    "رصيد العميل (شامل أتعاب الإشراف المستحقة)",
+                    "رصيد العميل (بنفس تعريف كشف الحساب: وارد − مصروفات ومشتريات وأتعاب خامات دفعها العميل مباشرة)",
                     ReportValue.FromMoney(data.Client.Balance), SummaryEmphasis.Total));
             }
             if (metrics.Count > 0)
@@ -763,6 +780,31 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 logoPath: CompanyInfoService.HasLogo ? CompanyInfoService.LogoPath : null);
         }
 
+        /// <summary>ملخص واتساب ورقم العميل من لقطة تقرير العميل نفسها.</summary>
+        public (string Summary, string? ClientPhone, string? ClientName)
+            BuildWhatsAppSummary(int projectId)
+        {
+            var options = new SiteReportOptions
+            {
+                IncludeAttachments = true,
+                IncludeNotes = true,
+                IncludeDailyLogs = true,
+                IncludeFinancial = true
+            };
+            var data = LoadSnapshot(projectId, SiteReportKind.Client, options);
+            return (ClientProjectReportBuilder.BuildWhatsAppSummary(data, DateTime.Now),
+                data.Client?.PhoneNumber, data.Client?.OwnerName);
+        }
+
+        /// <summary>حفظ تاريخ آخر إصدار بعد تصدير ناجح فقط.</summary>
+        public void MarkClientReportIssued(int projectId, DateTime issuedAt)
+        {
+            var project = _context.SiteProjects.FirstOrDefault(p => p.Id == projectId);
+            if (project == null) return;
+            project.LastClientReportIssuedAt = issuedAt;
+            _context.SaveChanges();
+        }
+
         private SiteReportData LoadSnapshot(int projectId, SiteReportKind kind, SiteReportOptions options)
         {
             var project = _context.SiteProjects
@@ -833,7 +875,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     PieceCity = clientData.PieceCity,
                     PieceGovernorate = clientData.PieceGovernorate,
                     Address = clientData.Address,
-                    Balance = clientBalance
+                    Balance = clientBalance,
+                    Model = clientData.Model,
+                    LandArea = clientData.LandArea,
+                    PhoneNumber = clientData.PhoneNumber,
+                    FloorsText = BuildFloorsText(clientData)
                 },
                 Contract = contractData == null ? null : new SiteReportContractInfo
                 {
@@ -857,18 +903,65 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     PlannedEndDate = s.PlannedEndDate,
                     PlannedDurationDays = s.PlannedDurationDays,
                     ActualStartDate = s.ActualStartDate,
-                    ActualEndDate = s.ActualEndDate
-                }).ToList()
+                    ActualEndDate = s.ActualEndDate,
+                    Contractor = s.Contractor
+                }).ToList(),
+                LastClientReportIssuedAt = project.LastClientReportIssuedAt,
+                CoverImageBytes = TryReadPhotoBytes(project.CoverImagePath)
             };
 
+            // حالة الترخيص سطرًا واحدًا إن ارتبط عقد ترخيص/خدمة بالعميل.
+            var license = _context.ProfessionalLicenseContracts
+                .Where(c => c.ClientId == project.ClientId)
+                .OrderByDescending(c => c.ContractDate)
+                .FirstOrDefault();
+            if (license != null)
+            {
+                data.LicenseStatusText =
+                    $"عقد ترخيص/خدمة رقم {license.ContractNumber}" +
+                    (string.IsNullOrWhiteSpace(license.ServiceType)
+                        ? string.Empty
+                        : $" — {license.ServiceType}");
+            }
+
+            // سجل التوقفات كاملًا لتقرير العميل (السبب يُحجب في الباني
+            // إن عُلّم غير ظاهر؛ المدة والحالة تظهران دائمًا).
+            if (kind == SiteReportKind.Client)
+            {
+                var stageNames = stages.ToDictionary(s => s.Id, s => s.StageName);
+                data.Pauses = _context.SiteStagePauses
+                    .Where(pause => pause.ProjectId == projectId)
+                    .OrderBy(pause => pause.PauseStartTime)
+                    .ToList()
+                    .Select(pause => new SiteReportPause
+                    {
+                        StageName = stageNames.TryGetValue(pause.StageId, out var name)
+                            ? name : "مرحلة غير معروفة",
+                        PauseStartTime = pause.PauseStartTime,
+                        ResumeTime = pause.ResumeTime,
+                        PauseReason = pause.PauseReason,
+                        AdditionalDescription = pause.AdditionalDescription,
+                        ShowReasonToClient = pause.ShowReasonToClient
+                    })
+                    .ToList();
+            }
+
+            data.DailyLogsCount = _context.SiteDailyLogs.Count(dl => dl.ProjectId == projectId);
             var wantLogs = kind == SiteReportKind.DailyLogs
                 || kind == SiteReportKind.Project
                 || (kind == SiteReportKind.Client && options.IncludeDailyLogs);
             if (wantLogs)
             {
-                data.DailyLogs = _context.SiteDailyLogs
-                    .Where(dl => dl.ProjectId == projectId)
+                var stageNames = stages.ToDictionary(s => s.Id, s => s.StageName);
+                var logsQuery = _context.SiteDailyLogs
+                    .Where(dl => dl.ProjectId == projectId);
+                // تقرير العميل: اليوميات المعتمدة فقط، وملخص أعمالها لا
+                // نصها الخام (سد تسريب المشاكل والملاحظات الفنية).
+                if (kind == SiteReportKind.Client)
+                    logsQuery = logsQuery.Where(dl => dl.LogStatus == "معتمدة");
+                data.DailyLogs = logsQuery
                     .OrderByDescending(dl => dl.LogDate)
+                    .ToList()
                     .Select(dl => new SiteReportDailyLog
                     {
                         LogDate = dl.LogDate,
@@ -880,7 +973,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         TechnicalNotes = dl.TechnicalNotes,
                         Problems = dl.Problems,
                         RequiredActions = dl.RequiredActions,
-                        RecordedByUser = dl.RecordedByUser
+                        RecordedByUser = dl.RecordedByUser,
+                        LogStatus = dl.LogStatus,
+                        StageName = dl.StageId.HasValue
+                                    && stageNames.TryGetValue(dl.StageId.Value, out var stageName)
+                            ? stageName : null
                     })
                     .ToList();
             }
@@ -891,13 +988,23 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 data.Notes = _context.SiteNotes
                     .Where(n => n.ProjectId == projectId && n.IsClientVisible)
                     .OrderByDescending(n => n.CreatedAt)
+                    .ToList()
                     .Select(n => new SiteReportNote
                     {
                         Title = n.Title,
                         Details = n.Details,
                         CreatedAt = n.CreatedAt,
                         Status = n.Status,
-                        IsClientVisible = n.IsClientVisible
+                        IsClientVisible = n.IsClientVisible,
+                        Category = string.IsNullOrWhiteSpace(n.Category)
+                            ? SiteNoteCategories.General : n.Category,
+                        Priority = n.Priority,
+                        DueDate = n.DueDate,
+                        AssignedTo = n.AssignedTo,
+                        ClosedAt = n.ClosedAt,
+                        StageName = n.StageId.HasValue
+                            ? stages.FirstOrDefault(s => s.Id == n.StageId.Value)?.StageName
+                            : null
                     })
                     .ToList();
             }
@@ -906,27 +1013,42 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             {
                 // كل الصور بلا قصّ. مرفق قديم بلا FileType يُعرَف بامتداده
                 // (بدل تعديل قاعدة البيانات من مسار تقرير كما كان يحدث).
+                var visibleNoteIds = _context.SiteNotes
+                    .Where(n => n.ProjectId == projectId && n.IsClientVisible)
+                    .Select(n => n.Id).ToList();
                 var attachments = _context.SiteAttachments
-                    .Where(a => a.ProjectId == projectId)
+                    .Where(a => a.ProjectId == projectId &&
+                        (a.NoteId == null || visibleNoteIds.Contains(a.NoteId.Value)))
                     .OrderByDescending(a => a.UploadedAt)
                     .ToList()
                     .Where(IsImageAttachment)
                     .ToList();
 
-                data.Photos = attachments.Select(a => new SiteReportPhoto
+                data.Photos = attachments.Select(a =>
                 {
-                    FileName = a.FileName,
-                    UploadedAt = a.UploadedAt,
-                    Description = a.Description,
-                    ImageBytes = TryReadPhotoBytes(a.FilePath)
+                    var stage = a.StageId.HasValue
+                        ? stages.FirstOrDefault(s => s.Id == a.StageId.Value)
+                        : null;
+                    return new SiteReportPhoto
+                    {
+                        FileName = a.FileName,
+                        UploadedAt = a.UploadedAt,
+                        Description = a.Description,
+                        ImageBytes = TryReadPhotoBytes(a.FilePath),
+                        StageName = stage?.StageName,
+                        StageStatus = stage?.Status,
+                        ShowInClientReport = a.ShowInClientReport
+                    };
                 }).ToList();
             }
 
             // المالية لتقرير العميل عند طلبها، ولتقرير المشروع دائمًا:
             // تكاليف المشروع ومنها دفع العميل المباشر والأتعاب المستحقة
             // وإجمالي تحمل العميل أسطر مستقلة في التقريرين.
-            if (kind == SiteReportKind.Project
-                || (kind == SiteReportKind.Client && options.IncludeFinancial))
+            // الأتعاب تُحمَّل لتقرير العميل دائمًا (نوع الأتعاب في بيانات
+            // المشروع والمقارنة)، وقسم الحسابات نفسه يخضع لخيار التصدير
+            // في الباني فلا تظهر أرقام إن أُطفئ.
+            if (kind == SiteReportKind.Project || kind == SiteReportKind.Client)
             {
                 data.Fees = LoadSupervisionFees(project, stages, out var failed);
                 data.FeesLoadFailed = failed;
@@ -934,6 +1056,18 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             }
 
             return data;
+        }
+
+        private static string? BuildFloorsText(Client client)
+        {
+            var parts = new List<string>();
+            if (client.BasementCount is > 0) parts.Add($"بدروم ×{client.BasementCount}");
+            if (client.GroundFloor > 0) parts.Add("أرضي");
+            if (client.RepeatedFloors is > 0) parts.Add($"متكرر ×{client.RepeatedFloors}");
+            if (client.RoofRooms is > 0) parts.Add($"غرف سطح ×{client.RoofRooms}");
+            if (client.HasMezzanineFloor) parts.Add("ميزانين");
+            if (client.HasWaterTank) parts.Add("خزان مياه");
+            return parts.Count == 0 ? null : string.Join(" + ", parts);
         }
 
         private static bool IsImageAttachment(SiteAttachment attachment)
@@ -949,7 +1083,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             try
             {
                 return !string.IsNullOrWhiteSpace(filePath) && File.Exists(filePath)
-                    ? File.ReadAllBytes(filePath)
+                    ? StripJpegMetadata(File.ReadAllBytes(filePath))
                     : null;
             }
             catch
@@ -969,6 +1103,26 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         /// ويُوثَّق منع الازدواج تحذيرًا في التقرير. مبالغ النيابة
         /// PassThrough خارج تكاليف المشروع (قسمها المسترد قائم).
         /// </summary>
+        /// <summary>ينزع مقاطع APP1 (EXIF/GPS/XMP) من JPEG قبل خروج الصورة للعميل.</summary>
+        internal static byte[] StripJpegMetadata(byte[] bytes)
+        {
+            if (bytes.Length < 4 || bytes[0] != 0xFF || bytes[1] != 0xD8) return bytes;
+            using var output = new MemoryStream();
+            output.Write(bytes, 0, 2);
+            var i = 2;
+            while (i + 4 <= bytes.Length && bytes[i] == 0xFF)
+            {
+                var marker = bytes[i + 1];
+                if (marker == 0xDA) break;
+                var length = (bytes[i + 2] << 8) | bytes[i + 3];
+                if (length < 2 || i + 2 + length > bytes.Length) return bytes;
+                if (marker != 0xE1) output.Write(bytes, i, 2 + length);
+                i += 2 + length;
+            }
+            output.Write(bytes, i, bytes.Length - i);
+            return output.ToArray();
+        }
+
         private SiteReportProjectCosts LoadProjectCosts(
             SiteProject project, SiteReportFees? fees, bool feesLoadFailed)
         {
@@ -988,6 +1142,40 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             costs.ClientDirectCosts = expenses
                 .Where(e => e.PaidBy == SiteExpensePaidBy.ClientDirect)
                 .Sum(e => e.Amount);
+
+            // تفصيل بالفئة وبالمرحلة من مصروفات الموقع؛ فواتير العميل
+            // المباشرة المضافة لاحقًا تُلحق بفئة «خامات دفعها العميل».
+            costs.ByCategory = expenses
+                .GroupBy(e => string.IsNullOrWhiteSpace(e.Category) ? "أخرى" : e.Category.Trim())
+                .Select(g => (g.Key, g.Sum(e => e.Amount)))
+                .OrderByDescending(x => x.Item2)
+                .ToList();
+            var stageNames = _context.SiteProjectStages
+                .Where(s => s.ProjectId == project.Id)
+                .ToDictionary(s => s.Id, s => s.StageName);
+            costs.ByStage = expenses
+                .GroupBy(e => e.StageId.HasValue
+                              && stageNames.TryGetValue(e.StageId.Value, out var stageName)
+                    ? stageName : "غير مرتبطة بمرحلة")
+                .Select(g => (g.Key, g.Sum(e => e.Amount)))
+                .OrderByDescending(x => x.Item2)
+                .ToList();
+
+            // منذ آخر إصدار تقرير: مصروفات بتاريخها بعد الإصدار،
+            // وفواتير مباشرة معتمدة بعده تُضاف في حلقتها أدناه.
+            var since = project.LastClientReportIssuedAt;
+            if (since.HasValue)
+            {
+                costs.CostsSinceLastReport = expenses
+                    .Where(e => e.Date > since.Value)
+                    .Sum(e => e.Amount);
+                costs.FeesAccruedSinceLastReport = project.SupervisionContractId.HasValue
+                    ? _context.SupervisionFeeAccruals
+                        .Where(a => a.SupervisionContractId == project.SupervisionContractId.Value
+                                    && a.CreatedAt > since.Value)
+                        .Sum(a => (decimal?)a.Amount) ?? 0m
+                    : 0m;
+            }
 
             // ربط بالعقد عند غياب المشروع حذر: عقد يشاركه مشروع آخر
             // لا يُنسب إليه مبلغ بلا SiteProjectId (ازدواج عبر مشاريع).
@@ -1061,9 +1249,31 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
                 costs.ProjectCosts += invoice.TotalAmount;
                 costs.ClientDirectCosts += invoice.TotalAmount;
+                AddToBreakdown(costs.ByCategory, "خامات دفعها العميل مباشرة", invoice.TotalAmount);
+                var invoiceStage = invoice.SiteProjectId == project.Id
+                    ? "خامات دفعها العميل مباشرة" : "غير مرتبطة بمرحلة";
+                AddToBreakdown(costs.ByStage, invoiceStage, invoice.TotalAmount);
+                if (costs.CostsSinceLastReport.HasValue
+                    && project.LastClientReportIssuedAt.HasValue
+                    && invoice.InvoiceDate > project.LastClientReportIssuedAt.Value)
+                {
+                    costs.CostsSinceLastReport += invoice.TotalAmount;
+                }
             }
 
+            costs.ByCategory = costs.ByCategory.OrderByDescending(x => x.Amount).ToList();
+            costs.ByStage = costs.ByStage.OrderByDescending(x => x.Amount).ToList();
             return costs;
+        }
+
+        private static void AddToBreakdown(
+            List<(string Label, decimal Amount)> breakdown, string label, decimal amount)
+        {
+            var index = breakdown.FindIndex(x => x.Label == label);
+            if (index >= 0)
+                breakdown[index] = (label, breakdown[index].Amount + amount);
+            else
+                breakdown.Add((label, amount));
         }
 
         // كل أرقام الأتعاب من SupervisionFeeService (نفس مصدر ما قبل التوحيد).
@@ -1090,6 +1300,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     RecoverablePaid = summary.RecoverablePaid,
                     RecoverableCollected = summary.RecoverableCollected,
                     RecoverableRemaining = summary.RecoverableRemaining,
+                    SharedContract = _context.SiteProjects.Count(sp =>
+                        sp.SupervisionContractId == project.SupervisionContractId) > 1,
                     HasRecoverable = summary.Kind == SupervisionContractKind.Service
                                      || summary.RecoverablePaid != 0m
                                      || summary.RecoverableCollected != 0m,

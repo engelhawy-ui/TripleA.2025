@@ -81,6 +81,9 @@ namespace SimpleAccountingAppNew.Models.SiteManagement
 
         public bool IsArchived { get; set; } = false;
 
+        /// <summary>تاريخ آخر إصدار لتقرير متابعة العميل — منه تُشتق فترة التقرير والمقارنة بالسابق.</summary>
+        public DateTime? LastClientReportIssuedAt { get; set; }
+
         // العلاقات
         public virtual Client Client { get; set; } = null!;
         public virtual SiteProjectType ProjectType { get; set; } = null!;

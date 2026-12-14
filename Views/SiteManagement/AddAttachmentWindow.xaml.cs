@@ -100,6 +100,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                             Description = DescriptionTextBox.Text,
                             // امتداد بحروف صغيرة حتى تطابق الصور محفّزات العرض (.jpg/.png)
                             FileType = System.IO.Path.GetExtension(_fileNames[i]).ToLowerInvariant(),
+                            ShowInClientReport = ShowInClientReportCheckBox.IsChecked == true
+                                ? true : (bool?)null,
                             UploadedByUser = "المستخدم"
                         };
 

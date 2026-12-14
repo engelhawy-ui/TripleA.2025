@@ -1,11 +1,11 @@
-﻿; TRIPLE.A - نظام المحاسبة الهندسية المتكامل
+; TRIPLE.A - نظام المحاسبة الهندسية المتكامل
 ; معالج تثبيت احترافي باستخدام Inno Setup
 
 #define MyAppName "TRIPLE.A"
 #define MyAppPublisher "HCO Engineering Consultancy"
 #define MyAppURL "https://github.com/ahmedalhawy3/TripleA.2025"
 #define MyAppExeName "TRIPLE.A.exe"
-#define MyAppVersion "02.14.05"
+#define MyAppVersion "02.15.00"
 #define MyAppAssocName "TRIPLE.A Accounting System"
 #define MyAppAssocExt ".triplea"
 

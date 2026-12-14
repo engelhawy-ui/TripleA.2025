@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -32,6 +33,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         private readonly AppDbContext _context;
         private readonly int? _preselectedProjectId;
         private bool _exportOrPrintInProgress;
+        private int _lastBuiltProjectId;
 
         public SiteReportsWindow() : this((int?)null)
         {
@@ -71,6 +73,9 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             IncludeNotesCheckBox.IsEnabled = isClient;
             IncludeDailyLogsCheckBox.IsEnabled = isClient;
             IncludeFinancialCheckBox.IsEnabled = isClient;
+            WhatsAppButton.IsEnabled = isClient
+                && ProjectComboBox.SelectedItem is SiteProject selected
+                && selected.Id > 0;
         }
 
         private void LoadProjects()
@@ -121,6 +126,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             bool hasSelection = ProjectComboBox.SelectedItem is SiteProject selected && selected.Id > 0;
             ExportReportButton.IsEnabled = hasSelection;
             PrintButton.IsEnabled = hasSelection;
+            var tag = (ReportTypeComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString();
+            WhatsAppButton.IsEnabled = hasSelection && tag == "Client";
         }
 
         private bool TryBuildDocument(out ReportDocument document, out SiteReportKind kind)
@@ -159,6 +166,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
             // المشروع المختار نفسه (بما فيه الممرَّر من تفاصيل المشروع) —
             // البناء بلقطة واحدة ثم كل الصيغ من المستند نفسه.
+            _lastBuiltProjectId = project.Id;
             document = new SiteReportService(_context).BuildReport(project.Id, kind, options);
             return true;
         }
@@ -185,8 +193,15 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     ? new[] { ExportFormat.Excel, ExportFormat.Html, ExportFormat.Pdf, ExportFormat.Word }
                     : new[] { ExportFormat.Excel, ExportFormat.Html, ExportFormat.Pdf };
 
-                await CreateExportService().ShowSaveDialogAndExportAsync(
+                var result = await CreateExportService().ShowSaveDialogAndExportAsync(
                     document, formats, owner: this);
+                // تاريخ آخر إصدار يُحفظ بعد تصدير ناجح فقط، حتى تكون
+                // فترة التقرير التالي ومقارنته صادقتين.
+                if (result.Success && kind == SiteReportKind.Client)
+                {
+                    new SiteReportService(_context)
+                        .MarkClientReportIssued(_lastBuiltProjectId, DateTime.Now);
+                }
             }
             catch (Exception ex)
             {
@@ -227,6 +242,74 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             finally
             {
                 _exportOrPrintInProgress = false;
+            }
+        }
+
+        /// <summary>
+        /// ملخص واتساب قصير للعميل من لقطة التقرير نفسها: نسخ للحافظة
+        /// دائمًا، وفتح محادثة wa.me برقم العميل دون إرسال تلقائي
+        /// ودون إرفاق — PDF يُرفق يدويًا.
+        /// </summary>
+        private void WhatsAppButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_exportOrPrintInProgress)
+                return;
+            if (ProjectComboBox.SelectedItem is not SiteProject project || project.Id <= 0)
+            {
+                MessageBox.Show("الرجاء اختيار مشروع", "تنبيه",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            _exportOrPrintInProgress = true;
+            try
+            {
+                var (summary, clientPhone, clientName) =
+                    new SiteReportService(_context).BuildWhatsAppSummary(project.Id);
+                bool copied = TryCopyToClipboard(summary);
+                var phone = WhatsAppPhoneNormalizer.Normalize(clientPhone);
+                if (!phone.IsValid)
+                {
+                    MessageBox.Show(
+                        phone.ErrorMessage +
+                        (copied
+                            ? "\n\nنُسخ ملخص التقرير في الحافظة احتياطيًا؛ الصقه يدويًا في محادثة العميل إن أردت."
+                            : "\n\nوتعذّر أيضًا نسخ الملخص في الحافظة."),
+                        "واتساب — رقم العميل",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                var url = WhatsAppPhoneNormalizer.BuildWaMeUrl(
+                    phone.InternationalDigits!, summary);
+                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+                MessageBox.Show(
+                    $"فُتحت محادثة واتساب العميل{(string.IsNullOrWhiteSpace(clientName) ? string.Empty : $" ({clientName})")} وملخص التقرير جاهز فيها — لم يُرسل شيء تلقائيًا؛ راجعه وأرفق PDF التقرير يدويًا ثم اضغط إرسال بنفسك." +
+                    (copied
+                        ? "\nونُسخ الملخص أيضًا في الحافظة احتياطيًا."
+                        : "\nتنبيه: تعذّر نسخ الملخص في الحافظة احتياطيًا."),
+                    "واتساب — ملخص التقرير",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"حدث خطأ أثناء تجهيز ملخص واتساب: {ex.Message}",
+                    "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                _exportOrPrintInProgress = false;
+            }
+        }
+
+        private static bool TryCopyToClipboard(string text)
+        {
+            try
+            {
+                Clipboard.SetText(text);
+                return true;
+            }
+            catch
+            {
+                return false;
             }
         }
     }

@@ -312,7 +312,7 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Background="White" CornerRadius="10" Padding="15" Margin="5" BorderBrush="#E0E0E0" BorderThickness="1" Width="200" Height="240">
+                                    <Border Background="White" CornerRadius="10" Padding="15" Margin="5" BorderBrush="#E0E0E0" BorderThickness="1" Width="200" Height="285">
                                         <StackPanel>
                                             <Border Background="#ECF0F1" Height="120" CornerRadius="8" Margin="0,0,0,10" Cursor="Hand" MouseLeftButtonUp="OpenAttachmentButton_Click" Tag="{Binding FilePath}">
                                                 <Grid>
@@ -360,7 +360,12 @@
                                             </Border>
                                             <TextBlock Text="{Binding FileName}" FontSize="12" Foreground="#2C3E50" TextWrapping="Wrap" TextAlignment="Center" Height="40" TextTrimming="CharacterEllipsis"/>
                                             <TextBlock Text="{Binding UploadedAt, StringFormat=yyyy-MM-dd}" FontSize="10" Foreground="#7F8C8D" TextAlignment="Center" Margin="0,5,0,0"/>
-                                            <TextBlock Text="{Binding FileType}" FontSize="10" Foreground="#95A5A6" TextAlignment="Center"/>
+                                            <TextBlock Text="{Binding Description}" FontSize="10" Foreground="#95A5A6" TextAlignment="Center" TextWrapping="Wrap" Height="28" TextTrimming="CharacterEllipsis"/>
+                                            <CheckBox Content="تظهر في تقرير العميل" FontSize="11" Foreground="#2C3E50"
+                                                      HorizontalAlignment="Center" Margin="0,2,0,0"
+                                                      IsChecked="{Binding ShowInClientReport, Mode=OneWay}"
+                                                      Tag="{Binding Id}" Click="PhotoShowInReportCheckBox_Click"
+                                                      ToolTip="بلا علامة صريحة تظهر صور المراحل المنتهية والجارية تلقائيًا؛ العلامة هنا اختيار صريح لهذه الصورة."/>
                                             <Grid Margin="0,5,0,0">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*"/>
@@ -400,10 +405,17 @@
                                                     <ColumnDefinition Width="Auto"/>
                                                     <ColumnDefinition Width="Auto"/>
                                                     <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock Grid.Column="0" Text="{Binding Status}" FontSize="12" Foreground="#7F8C8D" Margin="0,0,15,0"/>
-                                                <TextBlock Grid.Column="1" Text="{Binding Priority}" FontSize="12" Foreground="#7F8C8D" Margin="0,0,15,0"/>
-                                                <TextBlock Grid.Column="2" Text="{Binding DueDate, StringFormat=yyyy-MM-dd}" FontSize="12" Foreground="#7F8C8D"/>
+                                                <TextBlock Grid.Column="0" Text="{Binding Category, StringFormat=التصنيف: {0}}" FontSize="12" Foreground="#2C3E50" FontWeight="SemiBold" Margin="0,0,15,0"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Status}" FontSize="12" Foreground="#7F8C8D" Margin="0,0,15,0"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding Priority}" FontSize="12" Foreground="#7F8C8D" Margin="0,0,15,0"/>
+                                                <TextBlock Grid.Column="3" Text="{Binding DueDate, StringFormat=yyyy-MM-dd}" FontSize="12" Foreground="#7F8C8D"/>
+                                                <Button Grid.Column="4" Content="تعديل" Width="70" Height="28"
+                                                        HorizontalAlignment="Left"
+                                                        Background="#3498DB" Foreground="White" FontSize="12"
+                                                        Tag="{Binding Id}" Click="EditNoteButton_Click"/>
                                             </Grid>
                                         </StackPanel>
                                     </Border>

@@ -181,10 +181,15 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             {
                 try
                 {
-                    var reason = Microsoft.VisualBasic.Interaction.InputBox("سبب التوقف:", "توقف المرحلة", "");
-                    if (!string.IsNullOrEmpty(reason))
+                    var stage = _project.Stages.FirstOrDefault(s => s.Id == stageId);
+                    var pauseWindow = new PauseStageWindow(stage?.StageName ?? string.Empty)
                     {
-                        await _stageService.PauseStageAsync(stageId, reason);
+                        Owner = this
+                    };
+                    if (pauseWindow.ShowDialog() == true)
+                    {
+                        await _stageService.PauseStageAsync(stageId, pauseWindow.Reason,
+                            showReasonToClient: pauseWindow.ShowReasonToClient);
                         await LoadProjectAsync();
                         MessageBox.Show("تم تسجيل التوقف بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                     }
@@ -366,6 +371,39 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             var addNoteWindow = new AddNoteWindow(_projectId);
             if (addNoteWindow.ShowDialog() == true)
             {
+                await LoadProjectAsync();
+            }
+        }
+
+        private async void EditNoteButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button button && button.Tag is int noteId)
+            {
+                var editNoteWindow = new AddNoteWindow(_projectId, noteId);
+                if (editNoteWindow.ShowDialog() == true)
+                {
+                    await LoadProjectAsync();
+                }
+            }
+        }
+
+        /// <summary>علامة إظهار الصورة في تقرير العميل — اختيار صريح يحل محل التلقائي.</summary>
+        private async void PhotoShowInReportCheckBox_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not CheckBox checkBox || checkBox.Tag is not int attachmentId)
+                return;
+            try
+            {
+                var attachment = await _context.SiteAttachments
+                    .FirstOrDefaultAsync(a => a.Id == attachmentId);
+                if (attachment == null) return;
+                attachment.ShowInClientReport = checkBox.IsChecked ?? false;
+                await _context.SaveChangesAsync();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في حفظ اختيار الصورة: {ex.Message}", "خطأ",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
                 await LoadProjectAsync();
             }
         }

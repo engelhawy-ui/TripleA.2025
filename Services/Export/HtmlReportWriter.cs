@@ -134,6 +134,15 @@ footer {{ margin-top: 28px; color: {ReportTheme.MutedTextHex}; font-size: 12px; 
             return sb.ToString();
         }
 
+        private static string SniffMime(byte[] bytes)
+        {
+            if (bytes.Length >= 4 && bytes[0] == 0x89 && bytes[1] == 0x50) return "image/png";
+            if (bytes.Length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8) return "image/jpeg";
+            if (bytes.Length >= 3 && bytes[0] == 0x47 && bytes[1] == 0x49) return "image/gif";
+            if (bytes.Length >= 2 && bytes[0] == 0x42 && bytes[1] == 0x4D) return "image/bmp";
+            return "image/png";
+        }
+
         private void WriteSection(StringBuilder sb, ReportSection section, int level)
         {
             switch (section)
@@ -215,7 +224,7 @@ footer {{ margin-top: 28px; color: {ReportTheme.MutedTextHex}; font-size: 12px; 
                     {
                         var data = Convert.ToBase64String(image.PngBytes!);
                         sb.AppendLine("<figure class=\"chart\">" +
-                            $"<img alt=\"{Esc(image.Title)}\" src=\"data:image/png;base64,{data}\">");
+                            $"<img alt=\"{Esc(image.Title)}\" src=\"data:{SniffMime(image.PngBytes)};base64,{data}\">");
                         if (!string.IsNullOrWhiteSpace(image.Caption))
                             sb.AppendLine($"<figcaption>{Esc(image.Caption)}</figcaption>");
                         sb.AppendLine("</figure>");
