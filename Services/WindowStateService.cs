@@ -109,6 +109,39 @@ namespace SimpleAccountingAppNew.Services
         }
 
         /// <summary>
+        /// سقف حجم الفتح على منطقة عمل الشاشة (بند 15): حجم معلن
+        /// 1600×950 على لابتوب منطقة عمله أصغر يُقصّ إلى منطقة
+        /// العمل بدل فتح نافذة خارج الشاشة. السقف يعلو على الحد
+        /// الأدنى المعلن إن كان أكبر من الشاشة نفسها.
+        /// </summary>
+        public static (double Width, double Height) CapSizeToWorkArea(
+            double width, double height, WindowBounds workArea)
+        {
+            if (!workArea.IsValid)
+                return (width, height);
+            double cappedWidth = double.IsFinite(width) && width > 0
+                ? Math.Min(width, workArea.Width) : workArea.Width;
+            double cappedHeight = double.IsFinite(height) && height > 0
+                ? Math.Min(height, workArea.Height) : workArea.Height;
+            return (cappedWidth, cappedHeight);
+        }
+
+        /// <summary>
+        /// قصّ حدود نافذة مفتوحة فعلًا إلى منطقة عمل شاشتها حجمًا
+        /// وموضعًا (بند 15): لا جزء خارج منطقة العمل بعد الفتح.
+        /// </summary>
+        public static WindowBounds CapBoundsToWorkArea(
+            WindowBounds bounds, WindowBounds workArea)
+        {
+            if (!bounds.IsValid || !workArea.IsValid)
+                return bounds;
+            var (width, height) = CapSizeToWorkArea(bounds.Width, bounds.Height, workArea);
+            double left = Math.Clamp(bounds.Left, workArea.Left, workArea.Left + workArea.Width - width);
+            double top = Math.Clamp(bounds.Top, workArea.Top, workArea.Top + workArea.Height - height);
+            return new WindowBounds(left, top, width, height);
+        }
+
+        /// <summary>
         /// هل ترث هذه النافذة حالة النافذة الرئيسية؟ الصفحات الرئيسية
         /// فقط، وبلا Owner (الحوار المملوك — حتى لو كان من نوع صفحة
         /// رئيسية كتقارير المواقع/التقرير المخصص — لا يُفرض عليه شيء)،
@@ -271,6 +304,14 @@ namespace SimpleAccountingAppNew.Services
                 destination.Width = clamped.Width;
                 destination.Height = clamped.Height;
             }
+            else
+            {
+                // أول فتح بلا حالة موروثة: الحجم المعلن في XAML
+                // (1600×950 في صفحات كثيرة) يُسقَّف على منطقة عمل
+                // الشاشة الرئيسية قبل Show (بند 15)؛ شبكة Loaded
+                // أدناه تعيد القص على شاشة النافذة الفعلية.
+                CapDeclaredSize(destination, PrimaryWorkArea());
+            }
 
             destination.WindowState = placement.IsMaximized
                 ? WindowState.Maximized
@@ -345,6 +386,12 @@ namespace SimpleAccountingAppNew.Services
             // لا للصفحات الرئيسية فقط — Ctrl+K من كل النوافذ.
             KeyboardShortcutService.Attach(window);
 
+            // سقف الحجم على منطقة عمل شاشة النافذة الفعلية (بند
+            // 15) لكل النوافذ لا الرئيسية فقط، مع احترام المكبّرة
+            // وملء الشاشة. يُعاد بعد توريث الحالة أدناه أيضًا لأن
+            // حدودًا موروثة من شاشة أكبر قد تتجاوز هذه الشاشة.
+            CapToOwnWorkArea(window);
+
             if (!IsMainPage(window))
                 return;
 
@@ -361,6 +408,141 @@ namespace SimpleAccountingAppNew.Services
             {
                 Apply(window, _lastPlacement.Value);
             }
+
+            CapToOwnWorkArea(window);
+        }
+
+        /// <summary>
+        /// قصّ نافذة مفتوحة إلى منطقة عمل الشاشة التي عليها
+        /// فعلًا. المكبّرة وملء الشاشة لا تُمسّان (حالة موروثة
+        /// مقصودة)، والحد الأدنى المعلن يُخفَّض إن تجاوز الشاشة
+        /// وإلا منع WPF القصّ فعليًا.
+        /// </summary>
+        public static void CapToOwnWorkArea(Window window)
+        {
+            if (App.IsFullScreen || window.WindowState == WindowState.Maximized)
+                return;
+
+            WindowBounds workArea = MonitorWorkArea(window);
+            if (!workArea.IsValid)
+                return;
+
+            if (window.MinWidth > workArea.Width)
+                window.MinWidth = workArea.Width;
+            if (window.MinHeight > workArea.Height)
+                window.MinHeight = workArea.Height;
+
+            double width = window.ActualWidth > 0 ? window.ActualWidth : window.Width;
+            double height = window.ActualHeight > 0 ? window.ActualHeight : window.Height;
+            var current = new WindowBounds(window.Left, window.Top, width, height);
+            if (!current.IsValid)
+            {
+                CapDeclaredSize(window, workArea);
+                return;
+            }
+
+            WindowBounds capped = WindowPlacementLogic.CapBoundsToWorkArea(current, workArea);
+            if (capped == current)
+                return;
+
+            window.Width = capped.Width;
+            window.Height = capped.Height;
+            window.Left = capped.Left;
+            window.Top = capped.Top;
+        }
+
+        private static void CapDeclaredSize(Window window, WindowBounds workArea)
+        {
+            if (!workArea.IsValid)
+                return;
+            if (window.MinWidth > workArea.Width)
+                window.MinWidth = workArea.Width;
+            if (window.MinHeight > workArea.Height)
+                window.MinHeight = workArea.Height;
+            var (width, height) = WindowPlacementLogic.CapSizeToWorkArea(
+                window.Width, window.Height, workArea);
+            window.Width = width;
+            window.Height = height;
+        }
+
+        private static WindowBounds PrimaryWorkArea()
+        {
+            Rect work = SystemParameters.WorkArea;
+            return new WindowBounds(work.Left, work.Top, work.Width, work.Height);
+        }
+
+        // منطقة عمل الشاشة التي عليها النافذة (متعدد الشاشات):
+        // نافذة كبيرة على شاشة ثانية كبيرة تبقى، وعلى لابتوب
+        // صغير تُقصّ. أي فشل يرجع لمنطقة الشاشة الرئيسية.
+        private static WindowBounds MonitorWorkArea(Window window)
+        {
+            try
+            {
+                var helper = new System.Windows.Interop.WindowInteropHelper(window);
+                IntPtr handle = helper.Handle;
+                if (handle != IntPtr.Zero)
+                {
+                    IntPtr monitor = MonitorFromWindow(handle, MonitorDefaultToNearest);
+                    if (monitor != IntPtr.Zero)
+                    {
+                        var info = new MonitorInfo
+                        {
+                            Size = System.Runtime.InteropServices.Marshal.SizeOf<MonitorInfo>()
+                        };
+                        if (GetMonitorInfo(monitor, ref info))
+                        {
+                            // إحداثيات Win32 بالبكسل الفعلي؛ WPF بـDIP.
+                            // نسبة التحويل من مصفوفة مصدر العرض.
+                            double scaleX = 1, scaleY = 1;
+                            var source = System.Windows.PresentationSource.FromVisual(window);
+                            if (source?.CompositionTarget != null)
+                            {
+                                scaleX = source.CompositionTarget.TransformToDevice.M11;
+                                scaleY = source.CompositionTarget.TransformToDevice.M22;
+                            }
+                            if (scaleX <= 0) scaleX = 1;
+                            if (scaleY <= 0) scaleY = 1;
+                            return new WindowBounds(
+                                info.WorkArea.Left / scaleX,
+                                info.WorkArea.Top / scaleY,
+                                (info.WorkArea.Right - info.WorkArea.Left) / scaleX,
+                                (info.WorkArea.Bottom - info.WorkArea.Top) / scaleY);
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // السقف تحسين فتح لا شرط: منطقة الرئيسية تكفي
+            }
+            return PrimaryWorkArea();
+        }
+
+        private const uint MonitorDefaultToNearest = 2;
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Auto)]
+        private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        private struct MonitorRect
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
+        [System.Runtime.InteropServices.StructLayout(
+            System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Auto)]
+        private struct MonitorInfo
+        {
+            public int Size;
+            public MonitorRect MonitorArea;
+            public MonitorRect WorkArea;
+            public uint Flags;
         }
 
         // حفظ عند الإغلاق: تكبير ثم خروج من البرنامج/تسجيل خروج يبقى

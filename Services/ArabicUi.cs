@@ -1,0 +1,247 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Runtime.CompilerServices;
+using System.Windows;
+using System.Windows.Controls;
+
+namespace SimpleAccountingAppNew.Services
+{
+    /// <summary>
+    /// تاريخ بصيغة لا لبس فيها (بند 15): السنة أولًا ثم الشهر ثم اليوم
+    /// بأرقام لاتينية ثابتة مهما كانت لغة الجهاز، فلا يختلط 03/04
+    /// بين يوم/شهر وشهر/يوم.
+    /// </summary>
+    public static class ArabicDate
+    {
+        public static string Format(DateTime date)
+            => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+        public static string FormatWithTime(DateTime date)
+            => date.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+
+        public static string Format(DateTime? date)
+            => date.HasValue ? Format(date.Value) : "—";
+    }
+
+    /// <summary>
+    /// منطق التأكيد الآمن النقي (بند 15): الافتراضي دائمًا «لا»،
+    /// وEnter وEscape وإغلاق النافذة من X كلها تعني «لا» — لا تنفيذ
+    /// لحذف/إجراء خطر إلا بضغط زر «نعم» صراحة بالماوس أو التنقل
+    /// إليه بالتاب ثم Enter عليه وهو مركّز.
+    /// </summary>
+    public static class SafeConfirmLogic
+    {
+        /// <summary>النتيجة عند Enter دون تنقّل لزر نعم.</summary>
+        public const bool EnterMeansYes = false;
+        /// <summary>النتيجة عند Escape أو إغلاق X.</summary>
+        public const bool EscapeMeansYes = false;
+        /// <summary>الزر الافتراضي المركّز عند الفتح هو «لا».</summary>
+        public const bool DefaultIsYes = false;
+
+        public static bool IsAffirmative(bool? dialogResult, bool yesClicked)
+            => yesClicked && dialogResult == true;
+    }
+
+    /// <summary>
+    /// تأكيد عربي آمن للحذف والتأكيدات الخطرة (بند 15) بدل
+    /// MessageBox.YesNo الذي يجعل Enter = نعم وأزراره إنجليزية.
+    /// زر «لا، إلغاء» هو الافتراضي (IsDefault) والمركّز عند الفتح
+    /// وزر الإلغاء (IsCancel)، فـEnter وEscape وX كلها «لا».
+    /// </summary>
+    public static class SafeConfirm
+    {
+        public static bool Ask(
+            Window? owner,
+            string message,
+            string title = "تأكيد",
+            string yesText = "نعم، تنفيذ",
+            string noText = "لا، إلغاء")
+        {
+            bool yesClicked = false;
+
+            var messageText = new TextBlock
+            {
+                Text = message,
+                FontSize = 15,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(20, 20, 20, 16)
+            };
+
+            var noButton = new Button
+            {
+                Content = noText,
+                FontSize = 14,
+                FontWeight = FontWeights.Bold,
+                Padding = new Thickness(22, 9, 22, 9),
+                Margin = new Thickness(0, 0, 10, 0),
+                IsDefault = true,   // Enter = لا
+                IsCancel = true,    // Escape = لا
+                ToolTip = "الإلغاء هو الخيار الافتراضي الآمن (Enter أو Escape)"
+            };
+            var yesButton = new Button
+            {
+                Content = yesText,
+                FontSize = 14,
+                Padding = new Thickness(22, 9, 22, 9),
+                Background = System.Windows.Media.Brushes.Firebrick,
+                Foreground = System.Windows.Media.Brushes.White,
+                ToolTip = "التنفيذ لا يحدث إلا بضغط هذا الزر صراحة"
+            };
+
+            var buttons = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(20, 0, 20, 20)
+            };
+            buttons.Children.Add(noButton);
+            buttons.Children.Add(yesButton);
+
+            var layout = new DockPanel();
+            DockPanel.SetDock(buttons, Dock.Bottom);
+            layout.Children.Add(buttons);
+            layout.Children.Add(messageText);
+
+            var dialog = new Window
+            {
+                Title = title,
+                Content = layout,
+                Width = 480,
+                SizeToContent = SizeToContent.Height,
+                MaxHeight = 560,
+                ResizeMode = ResizeMode.NoResize,
+                FlowDirection = FlowDirection.RightToLeft,
+                WindowStartupLocation = owner != null
+                    ? WindowStartupLocation.CenterOwner
+                    : WindowStartupLocation.CenterScreen,
+                Owner = owner,
+                ShowInTaskbar = false
+            };
+
+            noButton.Click += (_, _) => dialog.DialogResult = false;
+            yesButton.Click += (_, _) =>
+            {
+                yesClicked = true;
+                dialog.DialogResult = true;
+            };
+            dialog.Loaded += (_, _) => noButton.Focus();
+
+            bool? result = dialog.ShowDialog();
+            return SafeConfirmLogic.IsAffirmative(result, yesClicked);
+        }
+    }
+
+    /// <summary>
+    /// رسالة خطأ عربية موحدة «ما حدث + ما تفعل» (بند 15): لا تُعرض
+    /// رسالة الاستثناء الخام وحدها، بل سبب مفهوم وخطوة تالية،
+    /// والتفاصيل التقنية في آخر الرسالة لمن يحتاجها/الدعم.
+    /// </summary>
+    public static class ArabicError
+    {
+        /// <summary>
+        /// صياغة الرسالة. <paramref name="action"/> فعل بصيغة
+        /// المصدر مثل «حذف الإشعار» أو «تحميل المهام».
+        /// </summary>
+        public static string Format(string action, Exception? ex)
+        {
+            string what = $"ما حدث: تعذّر {action}.";
+            string advice = AdviceFor(ex);
+            string detail = ex == null || string.IsNullOrWhiteSpace(ex.Message)
+                ? string.Empty
+                : $"\n\nالتفاصيل التقنية: {ex.Message}";
+            return $"{what}\nما تفعل: {advice}{detail}";
+        }
+
+        public static string AdviceFor(Exception? ex) => ex switch
+        {
+            null => "حاول مرة أخرى، وإن تكرر الخطأ أعد تشغيل البرنامج.",
+            PermissionDeniedException =>
+                "اطلب هذا الإجراء من المسؤول أو المدير، أو سجّل الدخول بحساب له الصلاحية.",
+            UnauthorizedAccessException =>
+                "تحقق من صلاحية حسابك، أو اطلب الإجراء من المسؤول أو المدير.",
+            ArgumentException =>
+                "راجع البيانات المدخلة وصحّح الناقص أو غير الصحيح ثم حاول مرة أخرى.",
+            InvalidOperationException =>
+                "حدّث الشاشة وحاول مرة أخرى؛ قد تكون البيانات تغيّرت من نافذة أخرى.",
+            IOException =>
+                "تحقق أن الملف غير مفتوح في برنامج آخر وأن القرص متاح، ثم حاول مرة أخرى.",
+            TimeoutException =>
+                "انتظر لحظات وحاول مرة أخرى؛ إن تكرر فأعد تشغيل البرنامج.",
+            _ when ex.GetType().Name.Contains("DbUpdateConcurrency") =>
+                "حدّث الشاشة لترى أحدث البيانات ثم أعد المحاولة؛ تغيّر السجل أثناء العمل.",
+            _ when ex.GetType().Name.Contains("DbUpdate") =>
+                "راجع البيانات المرتبطة (قد يكون العنصر مرتبطًا بسجلات أخرى) ثم حاول مرة أخرى.",
+            _ when ex.GetType().Name.Contains("Sqlite") =>
+                "أغلق أي نسخة أخرى من البرنامج وحاول مرة أخرى؛ إن تكرر فاستعد نسخة احتياطية حديثة أو تواصل مع الدعم.",
+            _ => "حاول مرة أخرى، وإن تكرر الخطأ أعد تشغيل البرنامج وسجّل نص التفاصيل للدعم."
+        };
+
+        public static void Show(Window? owner, string action, Exception? ex,
+            string title = "تعذّر إتمام الإجراء")
+        {
+            string message = Format(action, ex);
+            if (owner != null)
+                MessageBox.Show(owner, message, title,
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            else
+                MessageBox.Show(message, title,
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    /// <summary>
+    /// تلميحات الأزرار المعطلة مركزيًا (بند 15): يُربط من App على
+    /// حدث Loaded لكل Button في البرنامج، فيظهر التلميح حتى والزر
+    /// معطّل (ShowOnDisabled)، وإن لم يكن للزر تلميح خاص يوضع سبب
+    /// عام مفهوم عند تعطيله ويُرفع عند تفعيله — دون دهس أي تلميح
+    /// خاص كتبه المطوّر للزر. السبب الدقيق يبقى مسؤولية الشاشة
+    /// عبر <see cref="SetReason"/> حيث يُعرف.
+    /// </summary>
+    public static class DisabledButtonTooltips
+    {
+        public const string GenericReason =
+            "هذا الزر غير متاح الآن: أكمل البيانات المطلوبة أو اختر عنصرًا أولًا، " +
+            "وتحقق أن دورك يسمح بهذا الإجراء.";
+
+        private static readonly ConditionalWeakTable<Button, object> Attached = new();
+
+        /// <summary>سبب تعطيل دقيق لزر بعينه يظهر حتى وهو معطّل.</summary>
+        public static void SetReason(Button button, string reason)
+        {
+            ToolTipService.SetShowOnDisabled(button, true);
+            ToolTipService.SetInitialShowDelay(button, 300);
+            button.ToolTip = reason;
+        }
+
+        /// <summary>يُستدعى مركزيًا عند تحميل كل زر (App.xaml.cs).</summary>
+        public static void Attach(Button button)
+        {
+            ToolTipService.SetShowOnDisabled(button, true);
+            if (Attached.TryGetValue(button, out _))
+            {
+                Refresh(button);
+                return;
+            }
+            Attached.Add(button, new object());
+            button.IsEnabledChanged += (_, _) => Refresh(button);
+            Refresh(button);
+        }
+
+        private static void Refresh(Button button)
+        {
+            if (!button.IsEnabled)
+            {
+                if (button.ToolTip == null)
+                    button.ToolTip = GenericReason;
+            }
+            else if (button.ToolTip as string == GenericReason)
+            {
+                // التلميح العام منا نحن: يُرفع عند التفعيل حتى لا
+                // يبقى «غير متاح» على زر صار متاحًا. التلميح الخاص
+                // لا يُمس أبدًا.
+                button.ToolTip = null;
+            }
+        }
+    }
+}

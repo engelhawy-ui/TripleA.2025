@@ -2,11 +2,11 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Windows;
 
-// رقم النسخة الرقمي 2.15.4، ويُعرض للمستخدم بصيغة v02.15.04
+// رقم النسخة الرقمي 2.15.5، ويُعرض للمستخدم بصيغة v02.15.05
 // (version.json يحمل صيغة العرض، والمقارنة في التحديث رقمية).
-[assembly: AssemblyVersion("2.15.4.0")]
-[assembly: AssemblyFileVersion("2.15.4.0")]
-[assembly: AssemblyInformationalVersion("v02.15.04")]
+[assembly: AssemblyVersion("2.15.5.0")]
+[assembly: AssemblyFileVersion("2.15.5.0")]
+[assembly: AssemblyInformationalVersion("v02.15.05")]
 
 [assembly: ThemeInfo(
     ResourceDictionaryLocation.None,            //where theme specific resource dictionaries are located

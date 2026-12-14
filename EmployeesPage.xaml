@@ -179,6 +179,7 @@
                     <Button Content="إنهاء الخدمة" Style="{StaticResource HeaderButtonStyle}" Background="#8E44AD" Click="EndService_Click" x:Name="EndServiceButton"/>
                     <Button Content="إعادة تفعيل" Style="{StaticResource HeaderButtonStyle}" Background="#16A085" Click="Reactivate_Click" x:Name="ReactivateButton"/>
                     <Button Content="حذف موظف" Style="{StaticResource HeaderButtonStyle}" Background="#E74C3C" Click="DeleteEmployee_Click" x:Name="DeleteEmployeeButton"/>
+                    <Button Content="💵 رواتب الشهر" Style="{StaticResource HeaderButtonStyle}" Background="#8E44AD" Click="SalaryDraft_Click" x:Name="SalaryDraftButton" ToolTip="معاينة رواتب الموظفين الحاليين بصافيهم مع علامة من دُفع هذا الشهر، قبل أي إدخال"/>
                     <Button Content="تحديث" Style="{StaticResource HeaderButtonStyle}" Background="#3498DB" Click="Refresh_Click" x:Name="RefreshButton"/>
                 </StackPanel>
             </Grid>

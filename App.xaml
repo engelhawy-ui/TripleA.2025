@@ -571,5 +571,13 @@
         <!-- تعريف المحول FilePathToImageSourceConverter -->
         <converters:FilePathToImageSourceConverter x:Key="FilePathToImageSourceConverter"/>
 
+        <!-- تلميحات عربية (بند 15): اتجاه يمين-ليسار وخط واضح؛
+             إظهارها على الأزرار المعطلة مركزي في App.xaml.cs -->
+        <Style TargetType="ToolTip">
+            <Setter Property="FlowDirection" Value="RightToLeft"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="MaxWidth" Value="420"/>
+        </Style>
+
     </Application.Resources>
 </Application>

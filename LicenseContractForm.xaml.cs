@@ -2,6 +2,7 @@
 using Microsoft.EntityFrameworkCore.Storage;
 using SimpleAccountingAppNew.Models;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -40,13 +41,125 @@ namespace SimpleAccountingAppNew
         // دفعة قديمة غير مسجلة في الخزينة (لا تُسجَّل تلقائيًا) ودفعة جديدة
         private decimal _originalDownPaymentAmount;
 
+        // تعبئة ذاتية (بند 13): لقطة قابلة للتعديل، لا طغيان على يدوي/قائم
+        private readonly ContractAutoFillTracker _autoFill = new();
+        private bool _suppressAutoFill = true;
+        private Dictionary<string, TextBox> _autoFillFields = new();
+
+        private void BuildAutoFillFieldMap()
+        {
+            _autoFillFields = new Dictionary<string, TextBox>
+            {
+                [ContractAutoFillLogic.ClientAddressKey] = ClientAddressTextBox,
+                [ContractAutoFillLogic.PlotNumberKey] = PlotNumberTextBox,
+                [ContractAutoFillLogic.PlotAreaKey] = PlotAreaTextBox,
+                [ContractAutoFillLogic.PlotLocationKey] = PlotLocationTextBox,
+                [ContractAutoFillLogic.PlotDistrictKey] = PlotDistrictTextBox,
+                [ContractAutoFillLogic.PlotNeighborhoodKey] = PlotNeighborhoodTextBox,
+                [ContractAutoFillLogic.OfficeNameKey] = OfficeNameTextBox,
+                [ContractAutoFillLogic.OfficeAddressKey] = OfficeAddressTextBox,
+                [ContractAutoFillLogic.OfficePhoneKey] = OfficePhoneTextBox,
+                [ContractAutoFillLogic.EngineerNameKey] = EngineerNameTextBox,
+                [ContractAutoFillLogic.EngineerPhoneKey] = EngineerPhoneTextBox,
+                [ContractAutoFillLogic.EngineerTaxIdKey] = EngineerTaxIdTextBox,
+                [ContractAutoFillLogic.EngineerLicenseNumberKey] = EngineerLicenseNumberTextBox,
+                [ContractAutoFillLogic.EngineerOfficeAddressKey] = EngineerOfficeAddressTextBox,
+            };
+        }
+
+        // يُستدعى بعد التحميل/فتح العقد القائم: بذر حماية القائم ثم تفعيل الاختيار
+        private void SetupAutoFill(bool existingContract)
+        {
+            if (existingContract)
+            {
+                _autoFill.SeedExisting(_autoFillFields.Select(
+                    pair => new KeyValuePair<string, string?>(pair.Key, pair.Value.Text)));
+            }
+            ClientComboBox.SelectionChanged += ClientComboBox_SelectionChanged;
+            EngineerComboBox.SelectionChanged += EngineerComboBox_SelectionChanged;
+            _suppressAutoFill = false;
+        }
+
+        private void ClientComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_suppressAutoFill) return;
+            if (ClientComboBox.SelectedItem is Client client)
+                ApplyAutoFills(ContractAutoFillLogic.ClientFills(client),
+                    ClientAutoFillNoticeText, "العميل", force: false);
+        }
+
+        private void EngineerComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_suppressAutoFill) return;
+            if (EngineerComboBox.SelectedItem is Engineer engineer)
+                ApplyAutoFills(ContractAutoFillLogic.EngineerFills(engineer, true),
+                    EngineerAutoFillNoticeText, "المهندس", force: false);
+        }
+
+        /// <summary>
+        /// كتابة نتائج التعبئة في الحقول وتنبيه واحد بلا إدخال زائد:
+        /// ما عُبئ، أو ما احتُفظ به لأنه يدوي/من العقد القائم.
+        /// التحديث الصريح (force) يطلب تأكيدًا واحدًا قبل أي طغيان.
+        /// </summary>
+        private void ApplyAutoFills(IReadOnlyList<ContractFieldFill> fills,
+            TextBlock notice, string sourceLabel, bool force)
+        {
+            var applicable = fills.Where(f => _autoFillFields.ContainsKey(f.Key)).ToList();
+            if (force)
+            {
+                var overwrites = applicable
+                    .Where(f => _autoFill.WouldOverwrite(f, _autoFillFields[f.Key].Text))
+                    .Select(f => f.Label).ToList();
+                if (overwrites.Count > 0 && MessageBox.Show(
+                        $"سيُستبدل ما عدّلته يدويًا أو ما في العقد القائم في: {string.Join("، ", overwrites)}\n" +
+                        $"ببيانات {sourceLabel} الحالية. متابعة؟",
+                        "تحديث من " + sourceLabel,
+                        MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                    return;
+            }
+
+            var results = force
+                ? _autoFill.ForceApplyAll(applicable, key => _autoFillFields[key].Text)
+                : _autoFill.ApplyAll(applicable, key => _autoFillFields[key].Text);
+            foreach (var result in results)
+            {
+                var box = _autoFillFields[result.Key];
+                if (box.Text != result.NewValue)
+                    box.Text = result.NewValue;
+            }
+
+            var kept = results
+                .Where(r => r.Outcome == ContractFillOutcome.KeptManualOrExisting)
+                .Select(r => r.Label).ToList();
+            bool changed = results.Any(r =>
+                r.Outcome is ContractFillOutcome.Filled or ContractFillOutcome.Cleared);
+            if (kept.Count > 0)
+            {
+                notice.Text = $"احتُفظ بقيم معدّلة يدويًا أو من العقد القائم: {string.Join("، ", kept)} — " +
+                              $"زر «تحديث من {sourceLabel}» يستبدلها بعد تأكيدك.";
+                notice.Visibility = Visibility.Visible;
+            }
+            else if (changed)
+            {
+                notice.Text = $"عُبّئت البيانات تلقائيًا من {sourceLabel} — يمكنك تعديلها، " +
+                              "ولن تُستبدل تعديلاتك عند تغيير الاختيار.";
+                notice.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                notice.Visibility = Visibility.Collapsed;
+            }
+        }
+
         public LicenseContractForm()
         {
             InitializeComponent();
+            BuildAutoFillFieldMap();
             _context = DbContextManager.GetSharedContext();
             InitializeData();
             LoadDefaultObligations();
             SetupServiceCheckboxes();
+            SetupAutoFill(existingContract: false);
 
             this.Closed += LicenseContractForm_Closing;
             RegisterUnsavedGuard();
@@ -55,11 +168,13 @@ namespace SimpleAccountingAppNew
         public LicenseContractForm(int contractId)
         {
             InitializeComponent();
+            BuildAutoFillFieldMap();
             _context = DbContextManager.GetSharedContext();
             InitializeData();
             LoadDefaultObligations();
             SetupServiceCheckboxes();
             LoadContractForEditing(contractId);
+            SetupAutoFill(existingContract: true);
 
             this.Closed += LicenseContractForm_Closing;
             RegisterUnsavedGuard();
@@ -159,6 +274,18 @@ namespace SimpleAccountingAppNew
 
                 // Generate contract number
                 ContractNumberTextBox.Text = GenerateContractNumber();
+
+                // افتراضيات المكتب من الإعدادات الموحدة (عقد جديد؛
+                // فتح عقد قائم يكتب فوقها بلقطته في LoadContractForEditing)
+                foreach (var fill in ContractAutoFillLogic.OfficeFills(
+                             SettingsManager.CurrentSettings))
+                {
+                    if (_autoFillFields.TryGetValue(fill.Key, out var box))
+                    {
+                        box.Text = fill.Value;
+                        _autoFill.NoteAutoFilled(fill.Key, fill.Value);
+                    }
+                }
             }
             catch (Exception ex)
             {
@@ -201,36 +328,14 @@ namespace SimpleAccountingAppNew
 
         private void LoadClientData_Click(object sender, RoutedEventArgs e)
         {
-            try
+            // تحديث صريح من العميل المختار — التعبئة العادية تحدث عند الاختيار نفسه
+            if (ClientComboBox.SelectedItem is not Client client)
             {
-                var client = ClientComboBox.SelectedItem as Client;
-                if (client == null)
-                {
-                    MessageBox.Show("الرجاء اختيار عميل أولاً", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
-                }
-
-                // Load client data into fields
-                ClientAddressTextBox.Text = $"الاسم: {client.OwnerName}\n" +
-                                         $"العنوان: {client.Address}\n" +
-                                         $"المدينة: {client.CityAndGovernorate}\n" +
-                                         $"رقم الهاتف: {client.PhoneNumber}\n" +
-                                         $"رقم البطاقة: {client.IDCardNumber}\n" +
-                                         $"رقم القطعة: {client.PieceNumber}\n" +
-                                         $"الحي: {client.NeighborhoodNumber}\n" +
-                                         $"المنطقة: {client.DistrictNumber}";
-
-                // Load plot data
-                PlotNumberTextBox.Text = client.PieceNumber;
-                PlotAreaTextBox.Text = client.LandArea.ToString();
-                PlotLocationTextBox.Text = client.CityAndGovernorate;
-                PlotDistrictTextBox.Text = client.NeighborhoodNumber;
-                PlotNeighborhoodTextBox.Text = client.DistrictNumber;
+                MessageBox.Show("الرجاء اختيار عميل أولاً", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
             }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"خطأ في تحميل بيانات العميل: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
+            ApplyAutoFills(ContractAutoFillLogic.ClientFills(client),
+                ClientAutoFillNoticeText, "العميل", force: true);
         }
 
         private void LoadDefaultObligations()
@@ -270,15 +375,26 @@ namespace SimpleAccountingAppNew
             ClientComboBox.SelectedValue = _editingContract.ClientId;
             EngineerComboBox.SelectedValue = _editingContract.EngineerId;
 
+            // كتلة بيانات العميل للعرض (غير محفوظة في العقد) — تُبذر محمية بعدها
+            ClientAddressTextBox.Text = _editingContract.Client != null
+                ? ContractAutoFillLogic.ClientAddressBlock(_editingContract.Client)
+                : "";
+
             OfficeNameTextBox.Text = _editingContract.OfficeName ?? "";
             OfficeAddressTextBox.Text = _editingContract.OfficeAddress ?? "";
             OfficePhoneTextBox.Text = _editingContract.OfficePhone ?? "";
 
-            EngineerNameTextBox.Text = _editingContract.Engineer?.Name ?? "";
+            // لقطة الاسم/العنوان كما حُفظت في العقد، والمهندس الحي احتياط فقط
+            var engineerSnapshot = ContractAutoFillLogic.ParseEngineerDetails(
+                _editingContract.EngineerDetails);
+            EngineerNameTextBox.Text = engineerSnapshot.Name.Length > 0
+                ? engineerSnapshot.Name : _editingContract.Engineer?.Name ?? "";
             EngineerPhoneTextBox.Text = _editingContract.EngineerPhone;
             EngineerTaxIdTextBox.Text = _editingContract.EngineerTaxId;
             EngineerLicenseNumberTextBox.Text = _editingContract.EngineerLicenseNumber;
-            EngineerOfficeAddressTextBox.Text = _editingContract.Engineer?.OfficeAddress ?? "";
+            EngineerOfficeAddressTextBox.Text = engineerSnapshot.OfficeAddress.Length > 0
+                ? engineerSnapshot.OfficeAddress
+                : _editingContract.Engineer?.OfficeAddress ?? "";
 
             PlotNumberTextBox.Text = _editingContract.PlotNumber ?? "";
             PlotAreaTextBox.Text = _editingContract.PlotArea ?? "";
@@ -330,29 +446,15 @@ namespace SimpleAccountingAppNew
 
         private void LoadEngineerData_Click(object sender, RoutedEventArgs e)
         {
-            try
+            // تحديث صريح من المهندس المختار — لا يطغى على عنوان المكتب
+            // الافتراضي من الإعدادات كما كان التحميل القديم يفعل
+            if (EngineerComboBox.SelectedItem is not Engineer engineer)
             {
-                var engineer = EngineerComboBox.SelectedItem as Engineer;
-                if (engineer == null)
-                {
-                    MessageBox.Show("الرجاء اختيار مهندس أولاً", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
-                }
-
-                // Load engineer details into separate fields
-                EngineerNameTextBox.Text = engineer.Name;
-                EngineerPhoneTextBox.Text = engineer.PhoneNumber;
-                EngineerTaxIdTextBox.Text = engineer.TaxCardNumber;
-                EngineerLicenseNumberTextBox.Text = engineer.EngineeringRegistry;
-                EngineerOfficeAddressTextBox.Text = engineer.OfficeAddress ?? "غير محدد";
-
-                // Also populate office fields
-                OfficeAddressTextBox.Text = engineer.OfficeAddress ?? string.Empty;
+                MessageBox.Show("الرجاء اختيار مهندس أولاً", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
             }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"خطأ في تحميل بيانات المهندس: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
+            ApplyAutoFills(ContractAutoFillLogic.EngineerFills(engineer, true),
+                EngineerAutoFillNoticeText, "المهندس", force: true);
         }
 
         private void LoadDefaultObligations_Click(object sender, RoutedEventArgs e)
@@ -391,6 +493,10 @@ namespace SimpleAccountingAppNew
 
         private async System.Threading.Tasks.Task<bool> SaveContractAsync()
         {
+            // صلاحية الإضافة/التعديل بحسب وضع النموذج (مصفوفة v02.15.01)
+            if (!PermissionService.RequireOrWarn(
+                    _editingContract == null ? AppPermission.Create : AppPermission.Edit, this))
+                return false;
             try
             {
                 // Validate
@@ -493,8 +599,9 @@ namespace SimpleAccountingAppNew
                     OfficeName = OfficeNameTextBox.Text,
                     OfficeAddress = OfficeAddressTextBox.Text,
                     OfficePhone = OfficePhoneTextBox.Text,
-                    OfficeTaxNumber = "",
-                    OfficeLicenseNumber = "",
+                    // حقول غير موجودة في الشاشة — لا نمسحها عند التعديل
+                    OfficeTaxNumber = _editingContract?.OfficeTaxNumber ?? "",
+                    OfficeLicenseNumber = _editingContract?.OfficeLicenseNumber ?? "",
                     EngineerId = EngineerComboBox.SelectedValue != null ? (int)EngineerComboBox.SelectedValue : 0,
                     EngineerPhone = engineerPhone,
                     EngineerTaxId = engineerTaxId,
@@ -526,7 +633,7 @@ namespace SimpleAccountingAppNew
                     TotalFees = totalFees,
                     PaymentMethod = PaymentMethodComboBox.Text,
                     PaymentSchedule = _editingContract?.PaymentSchedule ?? "",
-                    HasDownPayment = downPaymentAmount > 0 || !string.IsNullOrWhiteSpace(DownPaymentTextBox.Text),
+                    HasDownPayment = ContractAutoFillLogic.ParseHasDownPayment(DownPaymentTextBox.Text, downPaymentAmount),
                     DownPaymentDate = DownPaymentDatePicker.SelectedDate,
                     DownPaymentAmount = downPaymentAmount,
                     EstimatedDurationDays = duration,
@@ -762,6 +869,8 @@ namespace SimpleAccountingAppNew
         /// <summary>تسجيل دفعة عقد قديم في الخزينة بطلب صريح — لا تسجيل تلقائي بأثر رجعي.</summary>
         private async void RegisterDownPaymentButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.Edit, this))
+                return;
             try
             {
                 if (_editingContract == null || _editingContract.DownPaymentTransactionId.HasValue)

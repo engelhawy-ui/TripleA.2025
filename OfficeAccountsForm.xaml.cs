@@ -142,6 +142,11 @@ namespace SimpleAccountingAppNew
                 SaveAndAddAnotherButton.IsEnabled = true;
                 CancelButton.IsEnabled = true;
 
+                // تكرار الشهر الماضي إدخال جديد: بصلاحية الإضافة فقط
+                RepeatLastMonthButton.Visibility =
+                    PermissionService.CanCurrentUser(AppPermission.Create)
+                        ? Visibility.Visible : Visibility.Collapsed;
+
                 if (preselectedExpenseId.HasValue)
                     SelectExpenseById(preselectedExpenseId.Value);
             }
@@ -671,6 +676,92 @@ namespace SimpleAccountingAppNew
             SaveAndAddAnotherButton.IsEnabled = true;
             CancelButton.IsEnabled = true;
             SaveExpenseCore(saveAndAddAnother: false, isDuplicate: true);
+        }
+
+
+        /// <summary>
+        /// [بند 16] «تكرار مصروفات الشهر الماضي»: معاينة قابلة
+        /// للاختيار والتعديل قبل أي إدخال (عدا فئة الرواتب، لها
+        /// مسودتها في صفحة الموظفين)، والمكرر المكتشف في الشهر
+        /// الحالي محظور. التأكيد الصريح في نافذة المعاينة،
+        /// والإدخال بالنموذج الأصلي (مصروف + مرآة خزينة) عبر
+        /// MonthlyDraftService مع إعادة فحص التكرار لحظة الإدخال.
+        /// </summary>
+        private void RepeatLastMonthButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!PermissionService.RequireOrWarn(AppPermission.Create, this))
+                return;
+            try
+            {
+                var today = DateTime.Today;
+                var thisMonth = new DateTime(today.Year, today.Month, 1);
+                var lastMonth = thisMonth.AddMonths(-1);
+
+                var lastMonthExpenses = _dbContext.OfficeExpenses.AsNoTracking()
+                    .Where(x => x.Date >= lastMonth && x.Date < thisMonth)
+                    .OrderBy(x => x.Date).ThenBy(x => x.ID)
+                    .ToList();
+                var existingThisMonth = _dbContext.OfficeExpenses.AsNoTracking()
+                    .Where(x => x.Date >= thisMonth && x.Date < thisMonth.AddMonths(1))
+                    .ToList();
+
+                // مرايا مصادر العهدة لمعرفة صاحب كل عهدة
+                var sourceIds = lastMonthExpenses.Select(x => x.ID).ToList();
+                var mirrors = _dbContext.TreasuryTransactions.AsNoTracking()
+                    .Where(t => t.Type == TransactionType.OfficeExpense &&
+                                t.RelatedAccountId != null &&
+                                sourceIds.Contains(t.RelatedAccountId.Value))
+                    .ToList()
+                    .GroupBy(t => t.RelatedAccountId!.Value)
+                    .ToDictionary(g => g.Key, g =>
+                    {
+                        var m = g.First();
+                        return new ExpenseMirrorInfo(m.FromAccount, m.EmployeeId);
+                    });
+
+                var rows = MonthlyDraftService.BuildExpenseRepeatDraft(
+                    lastMonthExpenses, existingThisMonth, mirrors, today);
+                if (rows.Count == 0)
+                {
+                    MessageBox.Show(
+                        "لا توجد مصروفات في الشهر الماضي لتكرارها (الرواتب مستبعدة — لها مسودة رواتب في صفحة الموظفين).",
+                        "تكرار مصروفات الشهر الماضي",
+                        MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+
+                var preview = new MonthlyDraftPreviewWindow(
+                    "تكرار مصروفات الشهر الماضي — معاينة",
+                    $"مصروفات {lastMonth.Month}/{lastMonth.Year} ستُدخل في {today.Month}/{today.Year} " +
+                    "بنفس الوصف والفئة والمستلم وطريقة الدفع، وبتاريخ نفس اليوم مقصوصًا عند اليوم. " +
+                    "عدّل أي صف أو ألغِ اختياره قبل التأكيد.",
+                    rows, existingThisMonth, MonthlyDraftKind.ExpenseRepeat,
+                    r => MonthlyDraftService.ComputeBalanceWarnings(_dbContext, r))
+                {
+                    Owner = this
+                };
+                if (preview.ShowDialog() != true)
+                    return;
+
+                var (count, total) = MonthlyDraftService.ApplyDraft(
+                    _dbContext, rows, MonthlyDraftKind.ExpenseRepeat,
+                    CurrentUser.LoggedInUser?.EmployeeId,
+                    CurrentUser.LoggedInUser?.Id,
+                    CurrentUser.LoggedInUser?.Username);
+                SharedServices.TreasuryEvents.RaiseTransactionUpdated();
+                if ((YearComboBox.ItemsSource as List<string>)?.Contains(today.Year.ToString()) == true)
+                    YearComboBox.SelectedValue = today.Year.ToString();
+                ApplyFilter();
+                RefreshEntrySuggestions();
+                ToastNotificationWindow.ShowSuccess(
+                    "تم تكرار مصروفات الشهر الماضي",
+                    $"أُدخل {count} مصروف بإجمالي {total:N2} ج.م في {today.Month}/{today.Year} بمرايا خزينة.");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "تكرار مصروفات الشهر الماضي",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
 
         // إيصال صرف لمصروف محفوظ، بإعادة استعلام لحظة الضغط من

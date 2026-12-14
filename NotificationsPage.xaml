@@ -44,9 +44,13 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+            <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter Property="Background" Value="#2980B9"/>
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.45"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -141,25 +145,25 @@
                             Background="{StaticResource SuccessColor}"
                             Margin="0,0,10,0"
                             Click="RefreshNow_Click"/>
-                    <Button Content="تحديد الكل كمقروء"
+                    <Button x:Name="MarkAllAsReadButton" Content="تحديد الكل كمقروء"
                             Style="{StaticResource ModernButton}"
                             Margin="0,0,10,0"
                             Click="MarkAllAsRead_Click"/>
-                    <Button Content="حذف الكل"
+                    <Button x:Name="DeleteAllButton" Content="حذف الكل"
                             Style="{StaticResource ModernButton}"
                             Background="{StaticResource AccentColor}"
                             Margin="0,0,10,0"
                             Click="DeleteAll_Click"/>
-                    <Button Content="إرسال إشعار"
+                    <Button x:Name="SendCustomButton" Content="إرسال إشعار"
                             Style="{StaticResource ModernButton}"
                             Background="{StaticResource WarningColor}"
                             Margin="0,0,10,0"
                             Click="SendCustomNotification_Click"/>
-                    <Button Content="تصدير"
+                    <Button x:Name="ExportButton" Content="تصدير"
                             Style="{StaticResource ModernButton}"
                             Margin="0,0,10,0"
                             Click="ExportNotifications_Click"/>
-                    <Button Content="طباعة"
+                    <Button x:Name="PrintButton" Content="طباعة"
                             Style="{StaticResource ModernButton}"
                             Background="#16A085"
                             Margin="0,0,0,0"
@@ -249,11 +253,19 @@
                                                                FontWeight="Bold"
                                                                Margin="0,4,0,0"/>
                                                 </StackPanel>
-                                                <TextBlock Grid.Column="2"
-                                                           Text="{Binding PriorityLabel}"
-                                                           FontSize="13"
-                                                           FontWeight="Bold"
-                                                           Foreground="{Binding PriorityColor}"/>
+                                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding PriorityLabel}"
+                                                               FontSize="13"
+                                                               FontWeight="Bold"
+                                                               HorizontalAlignment="Center"
+                                                               Foreground="{Binding PriorityColor}"/>
+                                                    <Button Content="{Binding OpenLabel}"
+                                                            Style="{StaticResource ModernButton}"
+                                                            Margin="0,6,0,0"
+                                                            ToolTip="ينقلك إلى شاشة العنصر المرتبط بهذا التنبيه"
+                                                            Click="OpenSmartAlert_Click"
+                                                            Tag="{Binding}"/>
+                                                </StackPanel>
                                             </Grid>
                                         </Border>
                                     </DataTemplate>
@@ -262,6 +274,13 @@
                         </ScrollViewer>
                     </StackPanel>
                 </Border>
+
+                <TextBlock x:Name="HiddenDuplicatesText"
+                           Text=""
+                           FontSize="12"
+                           Foreground="{StaticResource TextSecondary}"
+                           Margin="0,-12,0,20"
+                           Visibility="Collapsed"/>
 
                 <!-- Statistics -->
                 <Border Style="{StaticResource CardStyle}" Margin="0,0,0,20">
@@ -273,35 +292,35 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0">
-                            <TextBlock Text="إجمالي الإشعارات" 
-                                       FontSize="14" 
+                            <TextBlock Text="إجمالي الإشعارات"
+                                       FontSize="14"
                                        Foreground="{StaticResource TextSecondary}"/>
-                            <TextBlock x:Name="TotalCountText" 
-                                       Text="0" 
-                                       FontSize="28" 
-                                       FontWeight="Bold" 
+                            <TextBlock x:Name="TotalCountText"
+                                       Text="0"
+                                       FontSize="28"
+                                       FontWeight="Bold"
                                        Foreground="{StaticResource TextPrimary}"/>
                         </StackPanel>
 
                         <StackPanel Grid.Column="1">
-                            <TextBlock Text="غير مقروء" 
-                                       FontSize="14" 
+                            <TextBlock Text="غير مقروء"
+                                       FontSize="14"
                                        Foreground="{StaticResource TextSecondary}"/>
-                            <TextBlock x:Name="UnreadCountText" 
-                                       Text="0" 
-                                       FontSize="28" 
-                                       FontWeight="Bold" 
+                            <TextBlock x:Name="UnreadCountText"
+                                       Text="0"
+                                       FontSize="28"
+                                       FontWeight="Bold"
                                        Foreground="{StaticResource AccentColor}"/>
                         </StackPanel>
 
                         <StackPanel Grid.Column="2">
-                            <TextBlock Text="عاجل" 
-                                       FontSize="14" 
+                            <TextBlock Text="عاجل"
+                                       FontSize="14"
                                        Foreground="{StaticResource TextSecondary}"/>
-                            <TextBlock x:Name="HighPriorityCountText" 
-                                       Text="0" 
-                                       FontSize="28" 
-                                       FontWeight="Bold" 
+                            <TextBlock x:Name="HighPriorityCountText"
+                                       Text="0"
+                                       FontSize="28"
+                                       FontWeight="Bold"
                                        Foreground="{StaticResource AccentColor}"/>
                         </StackPanel>
                     </Grid>
@@ -316,39 +335,40 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0" Orientation="Horizontal">
-                            <RadioButton x:Name="AllRadio" 
-                                         Content="الكل" 
-                                         IsChecked="True" 
+                            <RadioButton x:Name="AllRadio"
+                                         Content="الكل"
+                                         IsChecked="True"
                                          Margin="0,0,20,0"
                                          GroupName="FilterGroup"
                                          Checked="FilterChanged"/>
-                            <RadioButton x:Name="UnreadRadio" 
-                                         Content="غير مقروء" 
+                            <RadioButton x:Name="UnreadRadio"
+                                         Content="غير مقروء"
                                          Margin="0,0,20,0"
                                          GroupName="FilterGroup"
                                          Checked="FilterChanged"/>
-                            <RadioButton x:Name="HighPriorityRadio" 
-                                         Content="عاجل" 
+                            <RadioButton x:Name="HighPriorityRadio"
+                                         Content="عاجل"
                                          Margin="0,0,20,0"
                                          GroupName="FilterGroup"
                                          Checked="FilterChanged"/>
-                            <RadioButton x:Name="MediumPriorityRadio" 
-                                         Content="عادي" 
+                            <RadioButton x:Name="MediumPriorityRadio"
+                                         Content="عادي"
                                          GroupName="FilterGroup"
                                          Checked="FilterChanged"/>
                         </StackPanel>
 
                         <StackPanel Grid.Column="1" Orientation="Horizontal">
-                            <ComboBox x:Name="SortComboBox" 
-                                      Width="150" 
+                            <ComboBox x:Name="SortComboBox"
+                                      Width="150"
                                       Margin="0,0,10,0"
                                       SelectionChanged="SortChanged" Style="{StaticResource ComboBoxStyle}">
                                 <ComboBoxItem Content="الأحدث أولاً" Tag="Newest"/>
                                 <ComboBoxItem Content="الأقدم أولاً" Tag="Oldest"/>
                                 <ComboBoxItem Content="الأولوية (عاجل أولاً)" Tag="Priority"/>
                             </ComboBox>
-                            <TextBox x:Name="SearchTextBox" 
-                                     Width="200" 
+                            <TextBox x:Name="SearchTextBox"
+                                     Width="200"
+                                     ToolTip="ابحث في عنوان الإشعار ونصه"
                                      Margin="0,0,0,0"
                                      TextChanged="Search_TextChanged"/>
                         </StackPanel>
@@ -361,7 +381,7 @@
                         <ItemsControl x:Name="NotificationsList">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border x:Name="NotificationBorder" 
+                                    <Border x:Name="NotificationBorder"
                                             Style="{StaticResource NotificationItemStyle}">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
@@ -371,58 +391,66 @@
                                             </Grid.ColumnDefinitions>
 
                                             <!-- Priority Indicator -->
-                                            <Border Grid.Column="0" 
-                                                    Width="5" 
+                                            <Border Grid.Column="0"
+                                                    Width="5"
                                                     Margin="0,0,10,0"
                                                     Background="{Binding PriorityColor}"/>
 
                                             <!-- Content -->
                                             <StackPanel Grid.Column="1">
-                                                <TextBlock Text="{Binding Title}" 
-                                                           FontSize="16" 
-                                                           FontWeight="Bold" 
+                                                <TextBlock Text="{Binding Title}"
+                                                           FontSize="16"
+                                                           FontWeight="Bold"
                                                            Foreground="{StaticResource TextPrimary}"/>
-                                                <TextBlock Text="{Binding TypeName}" 
-                                                           FontSize="12" 
+                                                <TextBlock Text="{Binding TypeName}"
+                                                           FontSize="12"
                                                            FontWeight="SemiBold"
                                                            Foreground="{StaticResource PrimaryColor}"
                                                            Margin="0,3,0,0"/>
-                                                <TextBlock Text="{Binding Message}" 
-                                                           FontSize="14" 
+                                                <TextBlock Text="{Binding Message}"
+                                                           FontSize="14"
                                                            Foreground="{StaticResource TextSecondary}"
                                                            Margin="0,5,0,0"
                                                            TextWrapping="Wrap"/>
-                                                <TextBlock Text="{Binding Comment}" 
-                                                           FontSize="12" 
+                                                <TextBlock Text="{Binding Comment}"
+                                                           FontSize="12"
                                                            Foreground="#9B59B6"
                                                            FontStyle="Italic"
                                                            Margin="0,5,0,0"
                                                            TextWrapping="Wrap"/>
-                                                <TextBlock Text="{Binding ReminderDateFormatted}" 
-                                                           FontSize="12" 
+                                                <TextBlock Text="{Binding ReminderDateFormatted}"
+                                                           FontSize="12"
                                                            Foreground="#E67E22"
                                                            FontWeight="Bold"
                                                            Margin="0,5,0,0"/>
-                                                <TextBlock Text="{Binding CreatedAtFormatted}" 
-                                                           FontSize="12" 
+                                                <TextBlock Text="{Binding CreatedAtFormatted}"
+                                                           FontSize="12"
                                                            Foreground="{StaticResource TextSecondary}"
                                                            Margin="0,5,0,0"/>
                                             </StackPanel>
 
                                             <!-- Actions -->
                                             <StackPanel Grid.Column="2" Orientation="Horizontal">
-                                                <Button Content="عرض" 
+                                                <Button Content="{Binding OpenLabel}"
+                                                        Style="{StaticResource ModernButton}"
+                                                        Background="#27AE60"
+                                                        Margin="0,0,5,0"
+                                                        ToolTip="ينقلك إلى شاشة العنصر المرتبط بهذا الإشعار"
+                                                        Visibility="{Binding OpenVisibility}"
+                                                        Click="OpenNotificationTarget_Click"
+                                                        Tag="{Binding}"/>
+                                                <Button Content="عرض"
                                                         Style="{StaticResource ModernButton}"
                                                         Margin="0,0,5,0"
                                                         Click="ViewNotification_Click"
                                                         Tag="{Binding}"/>
-                                                <Button Content="تعليق" 
+                                                <Button Content="تعليق"
                                                         Style="{StaticResource ModernButton}"
                                                         Background="#9B59B6"
                                                         Margin="0,0,5,0"
                                                         Click="AddComment_Click"
                                                         Tag="{Binding}"/>
-                                                <Button Content="حذف" 
+                                                <Button Content="حذف"
                                                         Style="{StaticResource ModernButton}"
                                                         Background="{StaticResource AccentColor}"
                                                         Click="DeleteNotification_Click"

@@ -83,12 +83,85 @@ namespace SimpleAccountingAppNew
             UploadCertificateButton.IsEnabled = _canManageAttachments;
             UploadContractButton.IsEnabled = _canManageAttachments;
             UploadOtherFileButton.IsEnabled = _canManageAttachments;
+            // مسودة الرواتب تكشف الصافي وتُدخل مصروفات: إدارة موظفين + إضافة
+            SalaryDraftButton.Visibility =
+                _canManageEmployees &&
+                PermissionService.CanCurrentUser(AppPermission.Create)
+                    ? Visibility.Visible : Visibility.Collapsed;
             if (attachmentsOnly)
                 Title = "مرفقات الموظفين";
         }
 
         private bool RequireManageEmployees() =>
             PermissionService.RequireOrWarn(AppPermission.ManageEmployees, this);
+
+
+        /// <summary>
+        /// [بند 16] مسودة رواتب الشهر: الموظفون الحاليون (نشط/إجازة)
+        /// بصافيهم، ومن دُفع راتبه هذا الشهر معلَّم محظور التكرار.
+        /// معاينة واختيار وتعديل وتأكيد صريح قبل أي إدخال،
+        /// والإدخال بمسار الراتب الأصلي (مصروف مكتب فئة «رواتب
+        /// الموظفين» + مرآة خزينة) عبر MonthlyDraftService.
+        /// </summary>
+        private void SalaryDraft_Click(object sender, RoutedEventArgs e)
+        {
+            if (!RequireManageEmployees())
+                return;
+            if (!PermissionService.RequireOrWarn(AppPermission.Create, this))
+                return;
+            try
+            {
+                var today = DateTime.Today;
+                var thisMonth = new DateTime(today.Year, today.Month, 1);
+                var employees = _dbContext.Employees.AsNoTracking()
+                    .Where(x => x.Status == EmployeeStatus.Active ||
+                                x.Status == EmployeeStatus.OnLeave)
+                    .OrderBy(x => x.Name)
+                    .ToList();
+                var existingThisMonth = _dbContext.OfficeExpenses.AsNoTracking()
+                    .Where(x => x.Date >= thisMonth && x.Date < thisMonth.AddMonths(1))
+                    .ToList();
+
+                var rows = MonthlyDraftService.BuildSalaryDraft(
+                    employees, existingThisMonth, today);
+                if (rows.Count == 0)
+                {
+                    MessageBox.Show("لا يوجد موظفون حاليون (نشط أو في إجازة) لبناء مسودة رواتب.",
+                        "مسودة رواتب الشهر", MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                    return;
+                }
+
+                var preview = new MonthlyDraftPreviewWindow(
+                    $"مسودة رواتب {today.Month}/{today.Year} — معاينة",
+                    "راتب كل موظف حالي بصافيه المسجل، كاش افتراضيًا وقابلًا للتعديل. " +
+                    "من ظهر «دُفع هذا الشهر» محظور حتى لا يتكرر راتبه. " +
+                    "الإدخال مصروف مكتب بفئة «رواتب الموظفين» بمرآة خزينة كالحفظ العادي.",
+                    rows, existingThisMonth, MonthlyDraftKind.Salary,
+                    r => MonthlyDraftService.ComputeBalanceWarnings(_dbContext, r))
+                {
+                    Owner = this
+                };
+                if (preview.ShowDialog() != true)
+                    return;
+
+                var (count, total) = MonthlyDraftService.ApplyDraft(
+                    _dbContext, rows, MonthlyDraftKind.Salary,
+                    CurrentUser.LoggedInUser?.EmployeeId,
+                    CurrentUser.LoggedInUser?.Id,
+                    CurrentUser.LoggedInUser?.Username);
+                SharedServices.TreasuryEvents.RaiseTransactionUpdated();
+                MessageBox.Show(
+                    $"أُدخل {count} راتب بإجمالي {total:N2} ج.م لشهر {today.Month}/{today.Year}.",
+                    "مسودة رواتب الشهر", MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "مسودة رواتب الشهر",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
 
         private void LoadEmployees()
         {

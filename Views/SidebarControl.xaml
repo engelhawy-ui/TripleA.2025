@@ -12,6 +12,7 @@
             <Setter Property="Margin" Value="0,2"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -44,15 +45,25 @@
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="5">
                     <Button Content="🏠 الرئيسية" Style="{StaticResource SidebarButtonStyle}" Click="Home_Click"/>
+                    <Button x:Name="DashboardSidebarButton" Content="📊 لوحة المعلومات" Style="{StaticResource SidebarButtonStyle}" Click="Dashboard_Click"
+                            ToolTip="ملخصات ورسوم بيانية لحالة المكتب"/>
+                    <Button Content="🔔 الإشعارات" Style="{StaticResource SidebarButtonStyle}" Click="Notifications_Click"
+                            ToolTip="تنبيهات ذكية حية وإشعارات مخزّنة، وكل تنبيه يفتح العنصر المرتبط"/>
+                    <Button Content="✅ قائمة المهام" Style="{StaticResource SidebarButtonStyle}" Click="Todo_Click"
+                            ToolTip="مهام اليوم، ويمكن ربط المهمة بعميل أو مشروع وتكرارها"/>
                     <Button Content="🔍 بحث شامل (Ctrl+K)" Style="{StaticResource SidebarButtonStyle}" Click="GlobalSearch_Click"
                             ToolTip="بحث واحد في العملاء والموردين وفواتير الشراء والعقود وطلبات الترخيص"/>
 
                     <Separator Background="#334155" Margin="5,5"/>
                     <TextBlock Text="إدارة العملاء والعقود" Foreground="#94A3B8" FontSize="11" Margin="15,5,15,2" FontWeight="Bold"/>
                     <Button Content="👥 حسابات العملاء" Style="{StaticResource SidebarButtonStyle}" Click="Clients_Click"/>
+                    <Button x:Name="ManageClientsSidebarButton" Content="🗂️ إدارة العملاء" Style="{StaticResource SidebarButtonStyle}" Click="ManageClients_Click"
+                            ToolTip="بيانات العملاء وقطعهم وملفاتهم"/>
                     <Button Content="📊 ملخص أرصدة العملاء" Style="{StaticResource SidebarButtonStyle}" Click="ClientBalances_Click"/>
                     <Button Content="📜 العقود المهنية" Style="{StaticResource SidebarButtonStyle}" Click="Contracts_Click"/>
                     <Button Content="🔄 متابعة المعاملات" Style="{StaticResource SidebarButtonStyle}" Click="Workflow_Click"/>
+                    <Button x:Name="SiteManagementSidebarButton" Content="🏗️ متابعة المواقع" Style="{StaticResource SidebarButtonStyle}" Click="SiteManagement_Click"
+                            ToolTip="مشاريع المواقع ومراحلها ومصروفاتها"/>
 
                     <Separator Background="#334155" Margin="5,5"/>
                     <TextBlock Text="الموردين والمشتريات" Foreground="#94A3B8" FontSize="11" Margin="15,5,15,2" FontWeight="Bold"/>
@@ -72,6 +83,12 @@
                     <Button Content="📈 مركز التقارير" Style="{StaticResource SidebarButtonStyle}" Click="Reports_Click"/>
                     <Button x:Name="BackupSidebarButton" Content="💾 النسخ الاحتياطي" Style="{StaticResource SidebarButtonStyle}" Click="Backup_Click"/>
                     <Button x:Name="UsersSidebarButton" Content="👤 إدارة المستخدمين" Style="{StaticResource SidebarButtonStyle}" Click="Users_Click"/>
+                    <Button x:Name="SettingsSidebarButton" Content="⚙️ الإعدادات" Style="{StaticResource SidebarButtonStyle}" Click="Settings_Click"
+                            ToolTip="إعدادات البرنامج والمكتب والمزامنة"/>
+                    <Button x:Name="AiSidebarButton" Content="🤖 المساعد الذكي" Style="{StaticResource SidebarButtonStyle}" Click="AiChat_Click"
+                            ToolTip="مساعد ذكاء اصطناعي لأسئلة الحسابات"/>
+                    <Button x:Name="AutoCadSidebarButton" Content="📐 استيراد AutoCAD" Style="{StaticResource SidebarButtonStyle}" Click="AutoCadImport_Click"
+                            ToolTip="استيراد وحساب كميات من ملفات AutoCAD"/>
 
                     <Separator Background="#334155" Margin="5,5"/>
                     <Button Content="🚪 تسجيل الخروج" Style="{StaticResource SidebarButtonStyle}" Click="Logout_Click" Foreground="#F87171"/>

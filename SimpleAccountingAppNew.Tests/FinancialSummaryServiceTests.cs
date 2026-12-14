@@ -164,22 +164,9 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Equal(700m, analytics.Monthly.Sum(m => m.Income));
             Assert.Equal(630m, analytics.Monthly.Sum(m => m.Expense));
 
-            // لوحة التحكم: معاملات، أساس تشغيلي — نفس الرقمين
-            var dashboard = DashboardReportBuilder.Compute(
-                new DateTime(2026, 1, 1), new DateTime(2026, 1, 31),
-                AllTypes.Select(r => new Transaction
-                {
-                    Date = day, Type = r.Type, Amount = r.Amount,
-                    ClientId = FinancialSummaryService.IsIncomeType(r.Type) ? 1 : null
-                }).ToList(),
-                previousIncome: 0, previousExpense: 0,
-                clientNames: new Dictionary<int, string> { [1] = "عميل تجريبي" },
-                unpaidIncomeTransactions: new List<Transaction>(),
-                treasuryBalance: 0, lastMonthExpenses: 0);
-            Assert.Equal(700m, dashboard.TotalIncome);
-            Assert.Equal(630m, dashboard.TotalExpense);
-            // أعلى العملاء بإيراد العميل الضيق: 500 بلا الإيداع
-            Assert.Equal(500m, dashboard.TopClients.Single().Amount);
+            // لوحة صباح المكتب (بند 14) لا تحليل دخل/مصروفات فيها
+            // بعد حذف التكرار — بطاقاتها من التعريفات الموحدة نفسها
+            // وتُختبر في MorningBoardMonthlyDraftTests.
 
             // التقرير المخصص: كشف شامل — الفرق مسمّى بمبلغيه
             var custom = CustomReportExportBuilder.Compute(

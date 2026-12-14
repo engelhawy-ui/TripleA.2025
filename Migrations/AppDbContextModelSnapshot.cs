@@ -2478,6 +2478,9 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("ClientId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime?>("CompletedAt")
                         .HasColumnType("TEXT");
 
@@ -2500,10 +2503,19 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
                     b.Property<int>("Priority")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("Recurrence")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("RecurrenceSourceId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<TimeSpan?>("ReminderTime")
                         .HasColumnType("TEXT");
 
                     b.Property<int>("RolloverCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("SiteProjectId")
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("SortOrder")
@@ -2519,9 +2531,15 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ClientId");
+
                     b.HasIndex("DueDate");
 
                     b.HasIndex("IsCompleted");
+
+                    b.HasIndex("RecurrenceSourceId");
+
+                    b.HasIndex("SiteProjectId");
 
                     b.ToTable("TodoItems");
                 });

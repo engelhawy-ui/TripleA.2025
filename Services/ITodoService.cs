@@ -5,63 +5,63 @@ using System.Threading.Tasks;
 namespace SimpleAccountingAppNew.Services
 {
     /// <summary>
-    /// Service interface for to-do list operations
+    /// واجهة خدمة قائمة المهام
     /// </summary>
     public interface ITodoService
     {
         /// <summary>
-        /// Performs rollover for all incomplete tasks that are past their due date
-        /// This is idempotent - running it multiple times in the same day gives the same result
+        /// ترحيل المهام غير المكتملة الفائتة إلى اليوم.
+        /// ثابت النتيجة: تكراره في اليوم نفسه لا يغير شيئًا إضافيًا
         /// </summary>
         Task PerformRolloverAsync();
 
         /// <summary>
-        /// Gets all tasks for a specific date
+        /// مهام يوم بعينه (مع أسماء الربط للعرض)
         /// </summary>
         Task<List<TodoItem>> GetTasksForDateAsync(DateTime date);
 
         /// <summary>
-        /// Gets all tasks (for reports and statistics)
+        /// كل المهام (للتقارير والإحصاء)
         /// </summary>
         Task<List<TodoItem>> GetAllTasksAsync();
 
         /// <summary>
-        /// Adds a new task
+        /// إضافة مهمة (الربط بعميل/مشروع اختياري ويُتحقق من وجوده)
         /// </summary>
         Task<TodoItem> AddTaskAsync(TodoItem task);
 
         /// <summary>
-        /// Updates an existing task
+        /// تعديل مهمة قائمة
         /// </summary>
         Task UpdateTaskAsync(TodoItem task);
 
         /// <summary>
-        /// Deletes a task
+        /// حذف مهمة
         /// </summary>
         Task DeleteTaskAsync(int taskId);
 
         /// <summary>
-        /// Marks a task as completed
+        /// إكمال مهمة — والمتكررة تولّد التالية بلا ازدواج
         /// </summary>
         Task CompleteTaskAsync(int taskId);
 
         /// <summary>
-        /// Marks a task as incomplete (un-completes it)
+        /// إلغاء إكمال مهمة
         /// </summary>
         Task UncompleteTaskAsync(int taskId);
 
         /// <summary>
-        /// Postpones a task to a specific date (increments rollover count)
+        /// تأجيل مهمة لتاريخ بعينه (يزيد عدّاد الترحيل)
         /// </summary>
         Task PostponeTaskAsync(int taskId, DateTime newDate);
 
         /// <summary>
-        /// Gets all unique categories used in tasks
+        /// التصنيفات المستخدمة في المهام
         /// </summary>
         Task<List<string>> GetCategoriesAsync();
 
         /// <summary>
-        /// Gets statistics for reports
+        /// إحصاءات المهام
         /// </summary>
         Task<TodoStatistics> GetStatisticsAsync();
     }

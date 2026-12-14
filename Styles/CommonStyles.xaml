@@ -77,6 +77,7 @@
 
     <!-- Header Button Style -->
     <Style x:Key="HeaderButtonStyle" TargetType="Button">
+        <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
         <Setter Property="Background" Value="{StaticResource PrimaryBrush}"/>
         <Setter Property="Foreground" Value="{StaticResource OnPrimaryBrush}"/>
         <Setter Property="FontSize" Value="14"/>
@@ -191,6 +192,7 @@
 
     <!-- Action Button Style -->
     <Style x:Key="ActionButtonStyle" TargetType="Button">
+        <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
         <Setter Property="Width" Value="200"/>
         <Setter Property="Height" Value="56"/>
         <Setter Property="Margin" Value="8"/>
@@ -250,6 +252,7 @@
 
     <!-- Unified Navigation Button Styles for Main Pages -->
     <Style x:Key="UnifiedHomeButtonStyle" TargetType="Button">
+        <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
         <Setter Property="MinWidth" Value="150"/>
         <Setter Property="Height" Value="40"/>
         <Setter Property="Background" Value="#27AE60"/>
@@ -282,6 +285,7 @@
     </Style>
 
     <Style x:Key="UnifiedExitButtonStyle" TargetType="Button">
+        <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
         <Setter Property="MinWidth" Value="150"/>
         <Setter Property="Height" Value="40"/>
         <Setter Property="Background" Value="#E74C3C"/>
@@ -315,6 +319,7 @@
 
 
     <Style x:Key="UnifiedBackButtonStyle" TargetType="Button">
+        <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
         <Setter Property="MinWidth" Value="185"/>
         <Setter Property="Height" Value="40"/>
         <Setter Property="Background" Value="#3498DB"/>

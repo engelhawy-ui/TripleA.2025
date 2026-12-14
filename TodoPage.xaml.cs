@@ -30,12 +30,14 @@ namespace SimpleAccountingAppNew
                 _lastRolloverCheck = DateTime.Today;
 
                 DataContext = this;
+                ApplyPermissions();
                 InitializeRolloverTimer();
+                LoadLinkOptionsAsync();
                 LoadDataAsync();
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تهيئة الصفحة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(null, "فتح قائمة المهام", ex);
             }
         }
 
@@ -51,7 +53,10 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        public string DateDisplayText => SelectedDate.ToString("dddd dd/MM/yyyy", new System.Globalization.CultureInfo("ar-EG"));
+        // تاريخ لا لبس فيه: يوم الأسبوع عربيًا ثم yyyy-MM-dd (بند 15)
+        public string DateDisplayText =>
+            SelectedDate.ToString("dddd", new System.Globalization.CultureInfo("ar-EG")) +
+            " " + ArabicDate.Format(SelectedDate);
 
         public ObservableCollection<TodoItem> Tasks
         {
@@ -79,6 +84,73 @@ namespace SimpleAccountingAppNew
         {
             return new TodoService(new AppDbContext());
         }
+
+        /// <summary>خيار ربط في قائمة (عميل/مشروع) — الرقم اختياري.</summary>
+        private sealed record LinkOption(int? Id, string Name);
+
+        /// <summary>
+        /// صلاحيات المهام (بند 15/17): الإضافة لمن يملك Create،
+        /// والإكمال/إلغاؤه لمن يملك Edit، والحذف لمن يملك Delete
+        /// (المحاسب بلا حذف بقرار الأدوار). المعطّل يحمل سببه.
+        /// </summary>
+        private void ApplyPermissions()
+        {
+            if (!PermissionService.CanCurrentUser(AppPermission.Create))
+            {
+                AddTaskButton.IsEnabled = false;
+                QuickAddTextBox.IsEnabled = false;
+                DisabledButtonTooltips.SetReason(AddTaskButton,
+                    $"غير متاح: إضافة مهمة تحتاج صلاحية الإضافة ودورك الحالي " +
+                    $"({PermissionService.RoleDisplayName(PermissionService.CurrentRole)}) لا يملكها.");
+            }
+        }
+
+        /// <summary>قوائم الربط الاختياري: «بدون ربط» أولًا ثم العملاء/المشاريع.</summary>
+        private async void LoadLinkOptionsAsync()
+        {
+            try
+            {
+                using var context = new AppDbContext();
+                var clients = (await context.Clients
+                    .OrderBy(c => c.OwnerName)
+                    .Select(c => new { c.ID, c.OwnerName })
+                    .ToListAsync())
+                    .Select(c => new LinkOption(c.ID, c.OwnerName))
+                    .ToList();
+                clients.Insert(0, new LinkOption(null, "بدون عميل"));
+                ClientComboBox.ItemsSource = clients;
+                ClientComboBox.SelectedIndex = 0;
+
+                var projects = (await context.SiteProjects
+                    .Where(pr => !pr.IsArchived)
+                    .OrderBy(pr => pr.ProjectName)
+                    .Select(pr => new { pr.Id, pr.ProjectName })
+                    .ToListAsync())
+                    .Select(pr => new LinkOption(pr.Id, pr.ProjectName))
+                    .ToList();
+                projects.Insert(0, new LinkOption(null, "بدون مشروع"));
+                ProjectComboBox.ItemsSource = projects;
+                ProjectComboBox.SelectedIndex = 0;
+            }
+            catch (Exception ex)
+            {
+                // فشل قوائم الربط لا يعطّل المهام: تبقى بلا ربط
+                App.LogException(ex, "TodoPage.LoadLinkOptions");
+                ClientComboBox.ItemsSource = new[] { new LinkOption(null, "بدون عميل") };
+                ClientComboBox.SelectedIndex = 0;
+                ProjectComboBox.ItemsSource = new[] { new LinkOption(null, "بدون مشروع") };
+                ProjectComboBox.SelectedIndex = 0;
+            }
+        }
+
+        private TodoRecurrence SelectedRecurrence() =>
+            (RecurrenceComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() switch
+            {
+                "Daily" => TodoRecurrence.Daily,
+                "Weekly" => TodoRecurrence.Weekly,
+                "Monthly" => TodoRecurrence.Monthly,
+                _ => TodoRecurrence.None
+            };
 
         private void InitializeRolloverTimer()
         {
@@ -111,7 +183,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تحميل البيانات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(Window.GetWindow(this), "تحميل المهام", ex);
             }
         }
 
@@ -183,6 +255,8 @@ namespace SimpleAccountingAppNew
 
         private async Task AddTaskAsync()
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.Create, Window.GetWindow(this)))
+                return;
             var title = QuickAddTextBox.Text.Trim();
             if (title != "أضف مهمة جديدة..." && !string.IsNullOrWhiteSpace(title))
             {
@@ -204,7 +278,10 @@ namespace SimpleAccountingAppNew
                         DueDate = SelectedDate,
                         Priority = TodoPriority.Normal,
                         Category = string.IsNullOrWhiteSpace(CategoryTextBox.Text) ? null : CategoryTextBox.Text.Trim(),
-                        ReminderTime = reminderTime
+                        ReminderTime = reminderTime,
+                        ClientId = (ClientComboBox.SelectedItem as LinkOption)?.Id,
+                        SiteProjectId = (ProjectComboBox.SelectedItem as LinkOption)?.Id,
+                        Recurrence = SelectedRecurrence()
                     };
 
                     var service = GetTodoService();
@@ -221,12 +298,15 @@ namespace SimpleAccountingAppNew
                     QuickAddTextBox.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(189, 195, 199));
                     ReminderTimeTextBox.Text = "";
                     CategoryTextBox.Text = "";
+                    ClientComboBox.SelectedIndex = 0;
+                    ProjectComboBox.SelectedIndex = 0;
+                    RecurrenceComboBox.SelectedIndex = 0;
                     DetailsBorder.Visibility = Visibility.Collapsed;
                     await LoadTasksAsync();
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"خطأ: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    ArabicError.Show(Window.GetWindow(this), "إضافة المهمة", ex);
                 }
             }
         }
@@ -247,7 +327,13 @@ namespace SimpleAccountingAppNew
                         IsRead = false,
                         CreatedAt = DateTime.Now,
                         ReminderDate = reminderDateTime,
-                        IsReminderSent = false
+                        IsReminderSent = false,
+                        // تذكير المهمة المرتبطة يقود لعميلها/مشروعها (بند 17)
+                        RelatedEntityId = task.ClientId ?? task.SiteProjectId,
+                        RelatedEntityType = task.ClientId.HasValue ? "Client"
+                            : task.SiteProjectId.HasValue ? "SiteProject" : null,
+                        ActionButtonText = task.ClientId.HasValue ? "فتح العميل"
+                            : task.SiteProjectId.HasValue ? "فتح المشروع" : null
                     };
 
                     context.Notifications.Add(notification);
@@ -257,7 +343,7 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 // Log error but don't fail the task creation
-                Console.WriteLine($"Error creating notification: {ex.Message}");
+                App.LogException(ex, "TodoPage.CreateReminderNotification");
             }
         }
 
@@ -272,11 +358,9 @@ namespace SimpleAccountingAppNew
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
         {
-            if (MessageBox.Show(
-                    "هل أنت متأكد أنك تريد الخروج من البرنامج؟",
-                    "تأكيد الخروج",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (SafeConfirm.Ask(Window.GetWindow(this),
+                    "هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج",
+                    yesText: "نعم، الخروج", noText: "لا، البقاء"))
             {
                 Application.Current.Shutdown();
             }
@@ -332,7 +416,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Error loading calendar tasks: {ex.Message}");
+                App.LogException(ex, "TodoPage.LoadCalendarTasks");
             }
         }
 
@@ -389,11 +473,13 @@ namespace SimpleAccountingAppNew
                 string category = !string.IsNullOrEmpty(task.Category) ? $"التصنيف: {task.Category}" : "";
                 string notes = !string.IsNullOrEmpty(task.Notes) ? $"الملاحظات: {task.Notes}" : "";
                 string rollover = task.RolloverCount > 0 ? $"تم تأجيلها {task.RolloverCount} مرة" : "";
+                string link = task.HasLinkLabel ? $"الربط: {task.LinkLabel}" : "";
 
                 string message = $"العنوان: {task.Title}\n\n" +
                                $"الحالة: {(task.IsCompleted ? "مكتملة" : "غير مكتملة")}\n" +
-                               $"الأولوية: {task.Priority}\n" +
-                               $"التاريخ: {task.DueDate:dd/MM/yyyy}\n" +
+                               $"الأولوية: {TodoRecurrenceLogic.PriorityLabel(task.Priority)}\n" +
+                               $"التاريخ: {ArabicDate.Format(task.DueDate)}\n" +
+                               $"{link}\n" +
                                $"{reminderTime}\n" +
                                $"{category}\n" +
                                $"{notes}\n" +
@@ -408,6 +494,12 @@ namespace SimpleAccountingAppNew
             if (_isLoadingTasks) return; // أحداث التحميل الأولي ليست تعديلاً من المستخدم
             if (sender is CheckBox checkBox && checkBox.Tag is TodoItem task)
             {
+                if (!PermissionService.CanCurrentUser(AppPermission.Edit))
+                {
+                    PermissionService.RequireOrWarn(AppPermission.Edit, Window.GetWindow(this));
+                    await LoadTasksAsync();
+                    return;
+                }
                 try
                 {
                     var service = GetTodoService();
@@ -421,7 +513,7 @@ namespace SimpleAccountingAppNew
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"خطأ في حفظ حالة المهمة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    ArabicError.Show(Window.GetWindow(this), "حفظ حالة المهمة", ex);
                     await LoadTasksAsync();
                 }
             }
@@ -431,13 +523,13 @@ namespace SimpleAccountingAppNew
         {
             if (sender is Button button && button.Tag is TodoItem task)
             {
-                var result = MessageBox.Show(
-                    "هل أنت متأكد من حذف هذه المهمة؟",
-                    "تأكيد الحذف",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Question);
+                if (!PermissionService.RequireOrWarn(AppPermission.Delete, Window.GetWindow(this)))
+                    return;
+                bool result = SafeConfirm.Ask(Window.GetWindow(this),
+                    $"هل أنت متأكد من حذف مهمة «{task.Title}»؟", "تأكيد الحذف",
+                    yesText: "نعم، احذف", noText: "لا، إلغاء");
 
-                if (result == MessageBoxResult.Yes)
+                if (result)
                 {
                     try
                     {
@@ -447,7 +539,7 @@ namespace SimpleAccountingAppNew
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show($"خطأ: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                        ArabicError.Show(Window.GetWindow(this), "حذف المهمة", ex);
                     }
                 }
             }

@@ -237,7 +237,13 @@ namespace SimpleAccountingAppNew.Services
             RunCheck(CheckDelayedTransactions, nameof(CheckDelayedTransactions));
             RunCheck(CheckTreasuryShortage, nameof(CheckTreasuryShortage));
             RunCheck(CheckUnpaidPurchaseInvoices, nameof(CheckUnpaidPurchaseInvoices));
-            RunCheck(CheckExpiringContracts, nameof(CheckExpiringContracts));
+            // انتهاء عقد/ترخيص/إشراف لم يعد يولّد إشعارًا مخزّنًا
+            // (بند 17): التنبيه الذكي الحي في SmartAlertsService
+            // يغطيه ويختفي وحده عند التجديد، فالمخزّن كان ازدواجًا
+            // يبقى بعد زوال سببه. الصفوف التاريخية القائمة لا
+            // تُحذف؛ غير المقروء المكرر يُخفى من العرض فقط
+            // (NotificationTarget.HideLiveDuplicates). انتهاء عقد
+            // الموظف ليس في التنبيهات الحية فيبقى مخزّنًا أدناه.
             RunCheck(CheckEmployeeContractExpiry, nameof(CheckEmployeeContractExpiry));
             RunCheck(CheckPausedProjects, nameof(CheckPausedProjects));
             RunCheck(CheckDelayedWorkflowSteps, nameof(CheckDelayedWorkflowSteps));
@@ -444,91 +450,6 @@ namespace SimpleAccountingAppNew.Services
                     actionUrl: null,
                     actionButtonText: null,
                     conditionDate: invoiceTotals.FirstOrDefault(x => x.SupplierId == supplierId)?.LastInvoiceDate);
-            }
-        }
-
-        private void CheckExpiringContracts()
-        {
-            // ثلاث عائلات عقود، كل واحدة معزولة حتى لا يمنع فشل إحداها الباقي
-            RunCheck(CheckExpiringLegacyContracts, nameof(CheckExpiringLegacyContracts));
-            RunCheck(CheckExpiringLicenseContracts, nameof(CheckExpiringLicenseContracts));
-            RunCheck(CheckExpiringSupervisionContracts, nameof(CheckExpiringSupervisionContracts));
-        }
-
-        private void CheckExpiringLegacyContracts()
-        {
-            // العقود القديمة (NewContracts) — مع Include للعميل حتى يظهر الاسم الحقيقي
-            var expiryThreshold = DateTime.Now.AddDays(30);
-            var expiringContracts = _context.NewContracts
-                .Include(c => c.Client)
-                .Where(c => c.EndDate.HasValue && c.EndDate <= expiryThreshold && c.EndDate > DateTime.Now)
-                .ToList();
-
-            foreach (var contract in expiringContracts)
-            {
-                var daysRemaining = (contract.EndDate!.Value - DateTime.Now).Days;
-                CreateAutoNotification(
-                    title: "انتهاء عقد",
-                    message: $"عقد {contract.Client?.OwnerName ?? "العميل"} سينتهي خلال {daysRemaining} يوم",
-                    type: NotificationType.ContractExpiring,
-                    priority: daysRemaining <= 7 ? NotificationPriority.High : NotificationPriority.Medium,
-                    relatedEntityId: contract.ID,
-                    relatedEntityType: "Contract",
-                    renotifyWindowDays: 7,
-                    actionUrl: $"ContractDetails?id={contract.ID}",
-                    actionButtonText: "رؤية العقد");
-            }
-        }
-
-        private void CheckExpiringLicenseContracts()
-        {
-            // عقود التراخيص المهنية — EndDate حقيقي
-            var expiryThreshold = DateTime.Now.AddDays(30);
-            var expiringContracts = _context.ProfessionalLicenseContracts
-                .Include(c => c.Client)
-                .Where(c => c.EndDate.HasValue && c.EndDate <= expiryThreshold && c.EndDate > DateTime.Now)
-                .ToList();
-
-            foreach (var contract in expiringContracts)
-            {
-                var daysRemaining = (contract.EndDate!.Value - DateTime.Now).Days;
-                var clientName = contract.Client?.OwnerName ?? "العميل";
-                CreateAutoNotification(
-                    title: "انتهاء عقد ترخيص",
-                    message: $"عقد الترخيص {contract.ContractNumber} للعميل {clientName} سينتهي خلال {daysRemaining} يوم",
-                    type: NotificationType.ContractExpiring,
-                    priority: daysRemaining <= 7 ? NotificationPriority.High : NotificationPriority.Medium,
-                    relatedEntityId: contract.ID,
-                    relatedEntityType: "LicenseContract",
-                    renotifyWindowDays: 7,
-                    actionUrl: $"LicenseContractDetails?id={contract.ID}",
-                    actionButtonText: "رؤية العقد");
-            }
-        }
-
-        private void CheckExpiringSupervisionContracts()
-        {
-            // عقود الإشراف المهنية — حقل EndDate الحقيقي (v1.3.00) لا النص الحر ContractEndDate
-            var expiryThreshold = DateTime.Now.AddDays(30);
-            var expiringContracts = _context.ProfessionalSupervisionContracts
-                .Include(c => c.Client)
-                .Where(c => c.EndDate.HasValue && c.EndDate <= expiryThreshold && c.EndDate > DateTime.Now)
-                .ToList();
-
-            foreach (var contract in expiringContracts)
-            {
-                var daysRemaining = (contract.EndDate!.Value - DateTime.Now).Days;
-                var clientName = contract.Client?.OwnerName ?? "العميل";
-                CreateAutoNotification(
-                    title: "انتهاء عقد إشراف",
-                    message: $"عقد الإشراف {contract.ContractNumber} للعميل {clientName} سينتهي خلال {daysRemaining} يوم",
-                    type: NotificationType.ContractExpiring,
-                    priority: daysRemaining <= 7 ? NotificationPriority.High : NotificationPriority.Medium,
-                    relatedEntityId: contract.ID,
-                    relatedEntityType: "SupervisionContract",
-                    renotifyWindowDays: 7,
-                    actionUrl: $"SupervisionContractDetails?id={contract.ID}",
-                    actionButtonText: "رؤية العقد");
             }
         }
 

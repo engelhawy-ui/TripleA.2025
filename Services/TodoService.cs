@@ -8,7 +8,8 @@ using System.Threading.Tasks;
 namespace SimpleAccountingAppNew.Services
 {
     /// <summary>
-    /// Service implementation for to-do list operations with rollover logic
+    /// خدمة قائمة المهام: ترحيل الفائت، ربط اختياري بعميل/مشروع،
+    /// وتكرار يولّد التالية عند الإكمال بلا ازدواج (بند 17).
     /// </summary>
     public class TodoService : ITodoService
     {
@@ -62,13 +63,61 @@ namespace SimpleAccountingAppNew.Services
         public async Task<List<TodoItem>> GetTasksForDateAsync(DateTime date)
         {
             var dateOnly = date.Date;
-            return await _context.TodoItems
+            var tasks = await _context.TodoItems
                 .Where(t => t.DueDate.Date == dateOnly)
                 .OrderBy(t => t.IsCompleted)
                 .ThenByDescending(t => t.Priority)
                 .ThenBy(t => t.SortOrder)
                 .ThenBy(t => t.CreatedAt)
                 .ToListAsync();
+            await FillLinkNamesAsync(tasks);
+            return tasks;
+        }
+
+        /// <summary>أسماء العميل/المشروع المرتبطين للعرض (لا تُخزَّن).</summary>
+        private async Task FillLinkNamesAsync(List<TodoItem> tasks)
+        {
+            var clientIds = tasks.Where(t => t.ClientId.HasValue)
+                .Select(t => t.ClientId!.Value).Distinct().ToList();
+            if (clientIds.Count > 0)
+            {
+                var names = await _context.Clients
+                    .Where(c => clientIds.Contains(c.ID))
+                    .Select(c => new { c.ID, c.OwnerName })
+                    .ToDictionaryAsync(c => c.ID, c => c.OwnerName);
+                foreach (var task in tasks.Where(t => t.ClientId.HasValue))
+                    if (names.TryGetValue(task.ClientId!.Value, out var name))
+                        task.ClientName = name;
+            }
+
+            var projectIds = tasks.Where(t => t.SiteProjectId.HasValue)
+                .Select(t => t.SiteProjectId!.Value).Distinct().ToList();
+            if (projectIds.Count > 0)
+            {
+                var names = await _context.SiteProjects
+                    .Where(pr => projectIds.Contains(pr.Id))
+                    .Select(pr => new { pr.Id, pr.ProjectName })
+                    .ToDictionaryAsync(pr => pr.Id, pr => pr.ProjectName);
+                foreach (var task in tasks.Where(t => t.SiteProjectId.HasValue))
+                    if (names.TryGetValue(task.SiteProjectId!.Value, out var name))
+                        task.SiteProjectName = name;
+            }
+        }
+
+        /// <summary>
+        /// الربط اختياري لكن إن اختير وجب وجوده فعلًا، حتى لا
+        /// ترتبط مهمة برقم وهمي من قائمة قديمة.
+        /// </summary>
+        private async Task ValidateLinksAsync(TodoItem task)
+        {
+            if (task.ClientId.HasValue &&
+                !await _context.Clients.AnyAsync(c => c.ID == task.ClientId.Value))
+                throw new ArgumentException(
+                    "العميل المرتبط بالمهمة غير موجود. ما تفعل: اختر عميلًا من القائمة أو اترك الربط فارغًا.");
+            if (task.SiteProjectId.HasValue &&
+                !await _context.SiteProjects.AnyAsync(pr => pr.Id == task.SiteProjectId.Value))
+                throw new ArgumentException(
+                    "المشروع المرتبط بالمهمة غير موجود. ما تفعل: اختر مشروعًا من القائمة أو اترك الربط فارغًا.");
         }
 
         public async Task<List<TodoItem>> GetAllTasksAsync()
@@ -87,6 +136,7 @@ namespace SimpleAccountingAppNew.Services
                 throw new ArgumentException("عنوان المهمة مطلوب");
 
             task.Title = task.Title.Trim();
+            await ValidateLinksAsync(task);
             task.CreatedAt = DateTime.Now;
             task.UpdatedAt = DateTime.Now;
             task.OriginalDate = task.DueDate.Date;
@@ -104,6 +154,7 @@ namespace SimpleAccountingAppNew.Services
                 throw new ArgumentException("عنوان المهمة مطلوب");
 
             task.Title = task.Title.Trim();
+            await ValidateLinksAsync(task);
             task.UpdatedAt = DateTime.Now;
 
             try
@@ -123,6 +174,9 @@ namespace SimpleAccountingAppNew.Services
                 currentTask.Priority = task.Priority;
                 currentTask.Category = task.Category;
                 currentTask.ReminderTime = task.ReminderTime;
+                currentTask.ClientId = task.ClientId;
+                currentTask.SiteProjectId = task.SiteProjectId;
+                currentTask.Recurrence = task.Recurrence;
                 currentTask.SortOrder = task.SortOrder;
                 currentTask.UpdatedAt = DateTime.Now;
 
@@ -143,13 +197,34 @@ namespace SimpleAccountingAppNew.Services
         public async Task CompleteTaskAsync(int taskId)
         {
             var task = await _context.TodoItems.FindAsync(taskId);
-            if (task != null)
+            if (task == null)
+                return;
+
+            bool wasCompleted = task.IsCompleted;
+            task.IsCompleted = true;
+            task.CompletedAt = DateTime.Now;
+            task.UpdatedAt = DateTime.Now;
+
+            // مهمة متكررة (بند 17): تُنشأ التالية عند انتقال
+            // الإكمال فقط، وبشرط ألا تكون وُلدت قبلًا من هذه
+            // المهمة — إلغاء الإكمال ثم إعادته لا يكررها، وحذف
+            // التالية ثم إعادة الإكمال يعيد إنشاءها.
+            if (!wasCompleted && task.Recurrence != TodoRecurrence.None)
             {
-                task.IsCompleted = true;
-                task.CompletedAt = DateTime.Now;
-                task.UpdatedAt = DateTime.Now;
-                await _context.SaveChangesAsync();
+                bool nextExists = await _context.TodoItems
+                    .AnyAsync(t => t.RecurrenceSourceId == task.Id);
+                if (!nextExists)
+                {
+                    TodoItem? next = TodoRecurrenceLogic.BuildNext(task, DateTime.Today);
+                    if (next != null)
+                    {
+                        next.SortOrder = await GetNextSortOrderAsync(next.DueDate);
+                        _context.TodoItems.Add(next);
+                    }
+                }
             }
+
+            await _context.SaveChangesAsync();
         }
 
         public async Task UncompleteTaskAsync(int taskId)

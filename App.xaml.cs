@@ -168,8 +168,8 @@ namespace SimpleAccountingAppNew
             this.DispatcherUnhandledException += (sender, e) =>
             {
                 LogException(e.Exception, "DispatcherUnhandledException");
-                string errorMessage = $"حدث خطأ غير متوقع:\n\n{e.Exception.Message}\n\nتم تسجيل الخطأ في سجل الأحداث.";
-                MessageBox.Show(errorMessage, "خطأ في البرنامج", MessageBoxButton.OK, MessageBoxImage.Error);
+                // رسالة عربية «ما حدث + ما تفعل» مركزيًا (بند 15)
+                ArabicError.Show(null, "إتمام الإجراء الأخير", e.Exception, "خطأ في البرنامج");
                 e.Handled = true;
             };
 
@@ -179,8 +179,7 @@ namespace SimpleAccountingAppNew
                 if (e.ExceptionObject is Exception ex)
                 {
                     LogException(ex, "AppDomain.UnhandledException");
-                    string errorMessage = $"حدث خطأ خطير غير متوقع:\n\n{ex.Message}\n\nتم تسجيل الخطأ في سجل الأحداث.\nالبرنامج سيتم إغلاقه.";
-                    MessageBox.Show(errorMessage, "خطأ في البرنامج", MessageBoxButton.OK, MessageBoxImage.Error);
+                    ArabicError.Show(null, "متابعة تشغيل البرنامج وسيتم إغلاقه", ex, "خطأ في البرنامج");
                 }
             };
 
@@ -188,8 +187,7 @@ namespace SimpleAccountingAppNew
             TaskScheduler.UnobservedTaskException += (sender, e) =>
             {
                 LogException(e.Exception, "UnobservedTaskException");
-                string errorMessage = $"حدث خطأ في عملية خلفية:\n\n{e.Exception.Message}\n\nتم تسجيل الخطأ في سجل الأحداث.";
-                MessageBox.Show(errorMessage, "خطأ في البرنامج", MessageBoxButton.OK, MessageBoxImage.Warning);
+                ArabicError.Show(null, "إتمام عملية في الخلفية", e.Exception, "خطأ في البرنامج");
                 e.SetObserved();
             };
         }
@@ -513,6 +511,18 @@ namespace SimpleAccountingAppNew
 
             // شبكة أمان لـ OnExplicitShutdown: مراقبة إغلاق جميع النوافذ
             // يستخدم class handler لمراقبة كل النوافذ، ليس فقط MainWindow
+            // تلميحات الأزرار المعطلة مركزيًا (بند 15): كل زر في
+            // البرنامج يظهر تلميحه وهو معطّل، وسبب عام عند غياب
+            // تلميح خاص — دون لمس شاشات المسارات الأخرى.
+            EventManager.RegisterClassHandler(
+                typeof(System.Windows.Controls.Button),
+                FrameworkElement.LoadedEvent,
+                new RoutedEventHandler((sender, _) =>
+                {
+                    if (sender is System.Windows.Controls.Button button)
+                        DisabledButtonTooltips.Attach(button);
+                }));
+
             EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent,
                 new RoutedEventHandler((sender, _) =>
                 {
@@ -687,15 +697,16 @@ namespace SimpleAccountingAppNew
                             // حوار واحد حاسم (السابق كان يسأل سؤالين
                             // ويتجاهل إجابة الأول): بلا نسخة ما قبل ترحيل
                             // لن توجد استعادة تلقائية عند الفشل
-                            var proceed = MessageBox.Show(
+                            // تأكيد خطر: الافتراضي «لا» وEnter لا يعني نعم (بند 15)
+                            bool proceed = SafeConfirm.Ask(null,
                                 $"فشل إنشاء النسخة الاحتياطية قبل تحديث قاعدة البيانات:\n\n{backupEx.Message}\n\n" +
                                 "إن تابعت وفشل التحديث فلن توجد نسخة ما قبل ترحيل للاستعادة منها.\n\n" +
                                 "هل تريد متابعة التحديث دون نسخة احتياطية؟",
                                 "تحذير: النسخة الاحتياطية قبل التحديث",
-                                MessageBoxButton.YesNo,
-                                MessageBoxImage.Warning);
+                                yesText: "نعم، تابع دون نسخة",
+                                noText: "لا، أوقف التحديث");
 
-                            if (proceed != MessageBoxResult.Yes)
+                            if (!proceed)
                             {
                                 Shutdown();
                                 return;
@@ -749,17 +760,17 @@ namespace SimpleAccountingAppNew
                             return;
                         }
 
-                        var restoreChoice = MessageBox.Show(
+                        bool restoreChoice = SafeConfirm.Ask(null,
                             $"فشل تحديث قاعدة البيانات:\n\n{migrationEx.Message}\n\n" +
                             $"توجد نسخة ما قبل الترحيل من هذا التشغيل:\n{Path.GetFileName(restoreCandidate)}\n\n" +
                             "هل تريد استعادتها فوق قاعدة البيانات الحالية؟\n" +
                             "سيعود البرنامج لقاعدة ما قبل التحديث، وسيحاول التحديث نفسه عند التشغيل التالي " +
                             "بهذا الإصدار — تواصل مع الدعم الفني قبل إعادة التشغيل.",
                             "فشل تحديث قاعدة البيانات",
-                            MessageBoxButton.YesNo,
-                            MessageBoxImage.Error);
+                            yesText: "نعم، استعد النسخة",
+                            noText: "لا، لا تستعد");
 
-                        if (restoreChoice != MessageBoxResult.Yes)
+                        if (!restoreChoice)
                         {
                             MessageBox.Show(
                                 "لم تُستعاد أي نسخة. قاعدة البيانات قد تكون في حالة ترحيل جزئي — " +

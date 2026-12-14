@@ -11,6 +11,8 @@ using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Export;
+using SimpleAccountingAppNew.Views.SiteManagement;
+using SimpleAccountingAppNew.Views.Workflow;
 
 namespace SimpleAccountingAppNew
 {
@@ -24,19 +26,60 @@ namespace SimpleAccountingAppNew
         public NotificationsPage()
         {
             InitializeComponent();
+            ApplyPermissions();
             LoadNotifications();
+        }
+
+        /// <summary>
+        /// أزرار الإجراءات حسب الصلاحيات (بند 15/17): المعطّل
+        /// يحمل سببًا في تلميحه يظهر وهو معطّل، والحراس في
+        /// المعالجات يعيدون الفحص فعليًا.
+        /// </summary>
+        private void ApplyPermissions()
+        {
+            Gate(MarkAllAsReadButton, AppPermission.Edit, "تحديد الكل كمقروء");
+            Gate(DeleteAllButton, AppPermission.Delete, "حذف كل الإشعارات");
+            Gate(SendCustomButton, AppPermission.Create, "إرسال إشعار مخصص");
+            Gate(ExportButton, AppPermission.Export, "تصدير الإشعارات");
+            Gate(PrintButton, AppPermission.Print, "طباعة الإشعارات");
+        }
+
+        private static void Gate(Button button, AppPermission permission, string action)
+        {
+            if (PermissionService.CanCurrentUser(permission))
+                return;
+            button.IsEnabled = false;
+            DisabledButtonTooltips.SetReason(button,
+                $"غير متاح: {action} يحتاج صلاحية {PermissionService.PermissionDisplayName(permission)} " +
+                $"ودورك الحالي ({PermissionService.RoleDisplayName(PermissionService.CurrentRole)}) لا يملكها.");
         }
 
         private void LoadNotifications()
         {
+            // التنبيهات الحية أولًا حتى يُخفى ازدواجها المخزّن
+            // (انتهاء عقد/ترخيص) من العرض لصالحها (بند 17) دون
+            // حذف أي صف تاريخي من القاعدة.
+            LoadSmartAlerts();
             try
             {
                 using (var context = new AppDbContext())
                 {
-                    _allNotifications = context.Notifications
+                    var stored = context.Notifications
                         .OrderBy(n => n.IsRead)
                         .ThenByDescending(n => n.CreatedAt)
                         .ToList();
+                    var (visible, hidden) =
+                        NotificationTarget.HideLiveDuplicates(stored, _smartAlerts);
+                    _allNotifications = visible;
+                    if (HiddenDuplicatesText != null)
+                    {
+                        HiddenDuplicatesText.Text = hidden > 0
+                            ? $"أُخفي {hidden} إشعار انتهاء عقد مخزّن مكرر لأن التنبيه الحي أعلاه يغطيه؛ " +
+                              "لم يُحذف من القاعدة ويظهر إن قُرئ أو زال التنبيه الحي."
+                            : "";
+                        HiddenDuplicatesText.Visibility =
+                            hidden > 0 ? Visibility.Visible : Visibility.Collapsed;
+                    }
 
                     ApplyFilter();
                     UpdateStatistics();
@@ -44,10 +87,8 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء تحميل الإشعارات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(Window.GetWindow(this), "تحميل الإشعارات", ex);
             }
-
-            LoadSmartAlerts();
         }
 
         /// <summary>
@@ -79,7 +120,7 @@ namespace SimpleAccountingAppNew
             {
                 if (error != null)
                 {
-                    SmartAlertsEmptyText.Text = $"تعذّر حساب التنبيهات الذكية: {error}";
+                    SmartAlertsEmptyText.Text = ArabicError.Format("حساب التنبيهات الذكية", new Exception(error));
                     SmartAlertsEmptyText.Visibility = Visibility.Visible;
                 }
                 else if (_smartAlerts.Count == 0)
@@ -178,6 +219,106 @@ namespace SimpleAccountingAppNew
             window.ShowDialog();
         }
 
+        private void OpenSmartAlert_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button button && button.Tag is SmartAlertViewModel viewModel)
+                OpenTarget(viewModel.Target);
+        }
+
+        private void OpenNotificationTarget_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button button || button.Tag is not NotificationViewModel viewModel)
+                return;
+            MarkNotificationRead(viewModel.Id);
+            OpenTarget(viewModel.Target);
+        }
+
+        private void MarkNotificationRead(int notificationId)
+        {
+            try
+            {
+                using var context = new AppDbContext();
+                var notification = context.Notifications.FirstOrDefault(n => n.Id == notificationId);
+                if (notification != null && !notification.IsRead)
+                {
+                    notification.IsRead = true;
+                    notification.ReadAt = DateTime.Now;
+                    context.SaveChanges();
+                }
+            }
+            catch (Exception ex)
+            {
+                App.LogException(ex, "NotificationsPage.MarkNotificationRead");
+            }
+        }
+
+        /// <summary>
+        /// نقل الإشعار/التنبيه إلى شاشة عنصره المرتبط (بند 17)
+        /// مع احترام الصلاحيات وحارس التغييرات عبر التنقل
+        /// المركزي. تفاصيل المشروع/المعاملة حوارات مملوكة فوق
+        /// الإشعارات؛ الباقي صفحات رئيسية تحل محلها.
+        /// </summary>
+        private void OpenTarget(NotificationTarget? target)
+        {
+            if (target == null)
+            {
+                MessageBox.Show(
+                    "هذا الإشعار لا يحمل عنصرًا مرتبطًا يمكن فتحه. ما تفعل: راجع نصه أو ابحث عن العنصر بالبحث الشامل (Ctrl+K).",
+                    "لا وجهة مرتبطة", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            Window? owner = Window.GetWindow(this);
+            bool allowed = target.Kind == NotificationTargetKind.Employee
+                ? PermissionService.CanCurrentUser(AppPermission.ManageEmployees) ||
+                  PermissionService.CanCurrentUser(AppPermission.ViewEmployeeAttachments)
+                : PermissionService.CanCurrentUser(target.RequiredPermission);
+            if (!allowed)
+            {
+                PermissionService.RequireOrWarn(
+                    target.Kind == NotificationTargetKind.Employee
+                        ? AppPermission.ManageEmployees
+                        : target.RequiredPermission, owner);
+                return;
+            }
+
+            try
+            {
+                switch (target.Kind)
+                {
+                    case NotificationTargetKind.SiteProject when target.Id.HasValue:
+                        new SiteProjectDetailsWindow(target.Id.Value) { Owner = owner }.ShowDialog();
+                        LoadNotifications();
+                        return;
+                    case NotificationTargetKind.LicenseWorkflow when target.Id.HasValue:
+                        new WorkflowDetailsWindow(target.Id.Value) { Owner = owner }.ShowDialog();
+                        LoadNotifications();
+                        return;
+                }
+
+                Window destination = target.Kind switch
+                {
+                    NotificationTargetKind.Client => new AccountsForm(target.Id),
+                    NotificationTargetKind.LicenseContract =>
+                        new ProfessionalContractsWindow(target.Id, GlobalSearchContractSource.License),
+                    NotificationTargetKind.SupervisionContract =>
+                        new ProfessionalContractsWindow(target.Id, GlobalSearchContractSource.Supervision),
+                    // العقد القديم لا صفحة عرض بعينه: يُفتح قسم العقود
+                    NotificationTargetKind.LegacyContract => new ProfessionalContractsWindow(),
+                    NotificationTargetKind.Employee => new EmployeesPage(target.Id),
+                    NotificationTargetKind.Supplier => new SuppliersPage(target.Id),
+                    NotificationTargetKind.Treasury => new TreasuryWindow(),
+                    NotificationTargetKind.WorkflowDashboard => new WorkflowDashboard(),
+                    _ => new HomePage()
+                };
+                WindowStateService.Navigate(owner, destination);
+            }
+            catch (Exception ex)
+            {
+                ArabicError.Show(owner, "فتح العنصر المرتبط بالإشعار", ex);
+            }
+        }
+
         private void ApplyFilter()
         {
             // منطق الفلتر/البحث/الترتيب في NotificationsReportBuilder.ApplyView
@@ -236,6 +377,8 @@ namespace SimpleAccountingAppNew
 
         private void MarkAllAsRead_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.Edit, Window.GetWindow(this)))
+                return;
             try
             {
                 using (var context = new AppDbContext())
@@ -254,14 +397,19 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء تحديث الإشعارات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(Window.GetWindow(this), "تحديد الإشعارات كمقروءة", ex);
             }
         }
 
         private void DeleteAll_Click(object sender, RoutedEventArgs e)
         {
-            var result = MessageBox.Show($"هل أنت متأكد من حذف جميع الإشعارات ({_allNotifications.Count} إشعار)؟ لا يمكن التراجع.", "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-            if (result == MessageBoxResult.Yes)
+            if (!PermissionService.RequireOrWarn(AppPermission.Delete, Window.GetWindow(this)))
+                return;
+            // تأكيد حذف خطر: الافتراضي «لا» وEnter لا يعني نعم
+            bool result = SafeConfirm.Ask(Window.GetWindow(this),
+                $"هل أنت متأكد من حذف جميع الإشعارات ({_allNotifications.Count} إشعار معروض، والمخفي المكرر أيضًا)؟ لا يمكن التراجع.",
+                "تأكيد الحذف", yesText: "نعم، احذف الكل", noText: "لا، إلغاء");
+            if (result)
             {
                 try
                 {
@@ -276,7 +424,7 @@ namespace SimpleAccountingAppNew
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"حدث خطأ أثناء حذف الإشعارات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    ArabicError.Show(Window.GetWindow(this), "حذف الإشعارات", ex);
                 }
             }
         }
@@ -330,7 +478,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء إجراء الفحص: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(Window.GetWindow(this), "فحص الإشعارات الآن", ex);
             }
         }
 
@@ -349,6 +497,8 @@ namespace SimpleAccountingAppNew
 
         private void SendCustomNotification_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.Create, Window.GetWindow(this)))
+                return;
             var title = Microsoft.VisualBasic.Interaction.InputBox("أدخل عنوان الإشعار:", "إرسال إشعار مخصص", "");
             if (string.IsNullOrEmpty(title))
                 return;
@@ -357,8 +507,10 @@ namespace SimpleAccountingAppNew
             if (string.IsNullOrEmpty(message))
                 return;
 
-            var useReminder = MessageBox.Show("هل تريد تحديد موعد للتذكير؟", "تذكير مجدول", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
-            
+            var useReminder = SafeConfirm.Ask(Window.GetWindow(this),
+                "هل تريد تحديد موعد للتذكير؟", "تذكير مجدول",
+                yesText: "نعم، حدّد موعدًا", noText: "لا، بدون تذكير");
+
             DateTime? reminderDate = null;
             if (useReminder)
             {
@@ -367,7 +519,7 @@ namespace SimpleAccountingAppNew
                     "موعد التذكير",
                     DateTime.Now.AddDays(1).ToString("yyyy-MM-dd HH:mm")
                 );
-                
+
                 if (!string.IsNullOrEmpty(dateInput) && DateTime.TryParse(dateInput, out var parsedDate))
                 {
                     reminderDate = parsedDate;
@@ -399,16 +551,16 @@ namespace SimpleAccountingAppNew
                 }
 
                 LoadNotifications();
-                
-                var reminderText = reminderDate.HasValue ? 
-                    $"سيتم تذكيرك في: {reminderDate.Value:yyyy-MM-dd HH:mm}" : 
+
+                var reminderText = reminderDate.HasValue ?
+                    $"سيتم تذكيرك في: {ArabicDate.FormatWithTime(reminderDate.Value)}" :
                     "تم إنشاء الإشعار بدون تذكير مجدول";
-                    
+
                 MessageBox.Show($"تم إرسال الإشعار بنجاح!\n\n{reminderText}", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء إرسال الإشعار: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(Window.GetWindow(this), "إرسال الإشعار", ex);
             }
         }
 
@@ -427,11 +579,14 @@ namespace SimpleAccountingAppNew
 
             using (var context = new AppDbContext())
             {
-                _allNotifications = context.Notifications
+                var stored = context.Notifications
                     .AsNoTracking()
                     .OrderBy(n => n.IsRead)
                     .ThenByDescending(n => n.CreatedAt)
                     .ToList();
+                // نفس إخفاء المكرر الحي كما الشاشة: المُصدَّر هو المعروض
+                _allNotifications =
+                    NotificationTarget.HideLiveDuplicates(stored, _smartAlerts).Visible;
             }
 
             ApplyFilter();
@@ -461,8 +616,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء تصدير الإشعارات: {ex.Message}", "خطأ في التصدير",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(Window.GetWindow(this), "تصدير الإشعارات", ex, "خطأ في التصدير");
             }
             finally
             {
@@ -488,8 +642,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء طباعة الإشعارات: {ex.Message}",
-                    "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(Window.GetWindow(this), "طباعة الإشعارات", ex, "خطأ في الطباعة");
             }
             finally
             {
@@ -540,7 +693,7 @@ namespace SimpleAccountingAppNew
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"حدث خطأ أثناء عرض الإشعار: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    ArabicError.Show(Window.GetWindow(this), "عرض الإشعار", ex);
                 }
             }
         }
@@ -577,7 +730,7 @@ namespace SimpleAccountingAppNew
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"حدث خطأ أثناء إضافة التعليق: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    ArabicError.Show(Window.GetWindow(this), "حفظ تعليق الإشعار", ex);
                 }
             }
         }
@@ -589,7 +742,9 @@ namespace SimpleAccountingAppNew
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
         {
-            if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (SafeConfirm.Ask(Window.GetWindow(this),
+                    "هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج",
+                    yesText: "نعم، الخروج", noText: "لا، البقاء"))
             {
                 Application.Current.Shutdown();
             }
@@ -599,8 +754,12 @@ namespace SimpleAccountingAppNew
         {
             if (sender is Button button && button.Tag is NotificationViewModel viewModel)
             {
-                var result = MessageBox.Show("هل أنت متأكد من حذف هذا الإشعار؟", "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Question);
-                if (result == MessageBoxResult.Yes)
+                if (!PermissionService.RequireOrWarn(AppPermission.Delete, Window.GetWindow(this)))
+                    return;
+                bool result = SafeConfirm.Ask(Window.GetWindow(this),
+                    "هل أنت متأكد من حذف هذا الإشعار؟", "تأكيد الحذف",
+                    yesText: "نعم، احذف", noText: "لا، إلغاء");
+                if (result)
                 {
                     try
                     {
@@ -618,7 +777,7 @@ namespace SimpleAccountingAppNew
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show($"حدث خطأ أثناء حذف الإشعار: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                        ArabicError.Show(Window.GetWindow(this), "حذف الإشعار", ex);
                     }
                 }
             }
@@ -630,6 +789,8 @@ namespace SimpleAccountingAppNew
     {
         public SmartAlertViewModel(SmartAlert alert)
         {
+            Target = alert.Target;
+            OpenLabel = alert.OpenLabel;
             KindLabel = alert.KindLabel;
             Title = alert.Title;
             Detail = alert.Detail;
@@ -644,6 +805,8 @@ namespace SimpleAccountingAppNew
             };
         }
 
+        public NotificationTarget? Target { get; }
+        public string OpenLabel { get; }
         public string KindLabel { get; }
         public string Title { get; }
         public string Detail { get; }
@@ -674,6 +837,7 @@ namespace SimpleAccountingAppNew
             if (string.IsNullOrEmpty(ReminderDateFormatted))
                 ReminderDateFormatted = null;
             PriorityColor = GetPriorityColor(notification.Priority);
+            Target = NotificationTarget.FromStored(notification);
         }
 
         public int Id { get; set; }
@@ -692,6 +856,10 @@ namespace SimpleAccountingAppNew
         public DateTime? ReminderDate { get; set; }
         public string? ReminderDateFormatted { get; set; }
         public Brush PriorityColor { get; set; }
+        public NotificationTarget? Target { get; set; }
+        public string OpenLabel => Target?.OpenLabel ?? "فتح المرتبط";
+        public Visibility OpenVisibility =>
+            Target != null ? Visibility.Visible : Visibility.Collapsed;
 
         // نفس خريطة أسماء الأنواع في HomePage.GetNotificationTypeName — يجب أن تبقيا متطابقتين
         internal static string GetNotificationTypeName(NotificationType type)
@@ -741,7 +909,7 @@ namespace SimpleAccountingAppNew
                 return $"منذ {(int)(span.TotalDays / 7)} أسبوع";
             if (span.TotalDays < 365)
                 return $"منذ {(int)(span.TotalDays / 30)} شهر";
-            return date.ToString("dd/MM/yyyy");
+            return ArabicDate.Format(date);
         }
 
         private string FormatReminderDate(DateTime date)
@@ -761,7 +929,7 @@ namespace SimpleAccountingAppNew
                 return $"خلال {(int)(span.TotalDays / 7)} أسبوع";
             if (span.TotalDays < 365)
                 return $"خلال {(int)(span.TotalDays / 30)} شهر";
-            return date.ToString("dd/MM/yyyy HH:mm");
+            return ArabicDate.FormatWithTime(date);
         }
 
         private Brush GetPriorityColor(NotificationPriority priority)

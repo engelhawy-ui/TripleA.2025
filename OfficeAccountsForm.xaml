@@ -150,6 +150,7 @@
                     <TextBlock Grid.Column="1" Text="مصروفات المكتب" Foreground="#ECF0F1" FontSize="28" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button x:Name="RepeatLastMonthButton" Content="🔁 تكرار الشهر الماضي" Style="{StaticResource HeaderButtonStyle}" Background="#8E44AD" Click="RepeatLastMonthButton_Click" ToolTip="معاينة مصروفات الشهر الماضي (عدا الرواتب) للاختيار والتعديل قبل إدخالها في هذا الشهر"/>
                         <Button Content="تحديث" Style="{StaticResource HeaderButtonStyle}" Background="#3498DB" Click="Refresh_Click"/>
                         <Button Content="طباعة" Style="{StaticResource HeaderButtonStyle}" Background="#E74C3C" Click="Print_Click"/>
                         <Button Content="تصدير" Style="{StaticResource HeaderButtonStyle}" Background="#27AE60" Click="Export_Click" ToolTip="Excel / HTML / PDF / CSV من نفس الكشف"/>

@@ -10,8 +10,6 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
-using OxyPlot;
-using OxyPlot.Series;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Views.Workflow;
@@ -32,6 +30,7 @@ namespace SimpleAccountingAppNew
             InitializeTimer();
             LoadCompanyInfo();
             LoadUserStats();
+            LoadMorningBoard();
             CheckUserRolePermissions();
             RefreshSyncBadge();
             LoadVersionInfo();
@@ -330,6 +329,110 @@ namespace SimpleAccountingAppNew
             Show(UserManagementSection, AppPermission.ManageUsers);
         }
 
+
+        /// <summary>
+        /// [بند 14] لوحة صباح المكتب في الرئيسية: بطاقات حالة من
+        /// MorningBoardService بالتعريفات الموحدة نفسها في لوحة
+        /// التحكم والتصدير. تظهر لمن يملك ViewReports (كملخصات
+        /// الأرصدة ومركز التقارير)؛ النقر لوجهة تشغيلية يعيد فحص
+        /// صلاحيتها فلا يقود العارض لشاشة لا يملكها.
+        /// </summary>
+        private void LoadMorningBoard()
+        {
+            try
+            {
+                if (!PermissionService.CanCurrentUser(AppPermission.ViewReports))
+                {
+                    MorningBoardSection.Visibility = Visibility.Collapsed;
+                    return;
+                }
+                MorningBoardSection.Visibility = Visibility.Visible;
+
+                using var context = new AppDbContext();
+                var board = MorningBoardService.Load(context, DateTime.Today);
+                var t = board.Treasury;
+                string Money(decimal v) => $"{v:N2} ج.م";
+
+                MorningBoardDateText.Text =
+                    $"حالة اليوم {board.Date:yyyy-MM-dd} — أرصدة قائمة لحظة الفتح";
+                MorningTreasuryTotalText.Text = Money(t.Total);
+                MorningTreasuryDetailText.Text =
+                    $"كاش {Money(t.Cash)} • بنك {Money(t.Bank)} • محفظة {Money(t.Wallet)} • عهد {Money(t.Custody)}";
+                MorningClientsTotalText.Text = Money(board.ClientReceivablesTotal);
+                MorningClientsDetailText.Text = board.ClientReceivablesCount > 0
+                    ? $"{board.ClientReceivablesCount} عميل برصيد سالب (ملخص الأرصدة)"
+                    : "لا مستحقات على العملاء";
+                MorningSuppliersTotalText.Text = Money(board.SupplierDueTotal);
+                MorningSuppliersDetailText.Text = board.SupplierDueCount > 0
+                    ? $"{board.SupplierDueCount} مورد له رصيد مستحق"
+                    : "لا مستحق للموردين";
+                MorningCustodyTotalText.Text = Money(t.Custody);
+                MorningCustodyDetailText.Text = board.OpenCustodyCount > 0
+                    ? $"{board.OpenCustodyCount} عهدة مفتوحة — داخلة في رصيد الخزينة"
+                    : "لا عهد مفتوحة";
+                MorningLicensesTotalText.Text = board.StalledLicensesCount.ToString();
+                MorningLicensesDetailText.Text = board.StalledLicensesCount > 0
+                    ? $"منها {board.UrgentStalledLicensesCount} عاجلة (تنبيهات ذكية)"
+                    : "لا تراخيص واقفة";
+                MorningContractsTotalText.Text = board.ExpiringContractsCount.ToString();
+                MorningContractsDetailText.Text = board.ExpiringContractsCount > 0
+                    ? $"منتهية حديثًا {board.ExpiredContractsCount} • تنتهي خلال 30 يومًا {board.UpcomingContractsCount}"
+                    : "لا عقود تنتهي قريبًا";
+            }
+            catch (Exception ex)
+            {
+                // فشل اللوحة لا يكسر الرئيسية؛ تختفي حتى فتح تالٍ
+                System.Diagnostics.Debug.WriteLine($"Morning board: {ex.Message}");
+                MorningBoardSection.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        private void MorningTreasuryCard_Click(object sender, RoutedEventArgs e)
+        {
+            if (!PermissionService.RequireOrWarn(AppPermission.ViewFinancialRecords, this))
+                return;
+            TreasuryButton_Click(sender, e);
+        }
+
+        private void MorningCustodyCard_Click(object sender, RoutedEventArgs e) =>
+            MorningTreasuryCard_Click(sender, e);
+
+        private void MorningClientsCard_Click(object sender, RoutedEventArgs e)
+        {
+            if (!PermissionService.RequireOrWarn(AppPermission.ViewReports, this))
+                return;
+            ClientsSummaryButton_Click(sender, e);
+        }
+
+        private void MorningSuppliersCard_Click(object sender, RoutedEventArgs e)
+        {
+            if (!PermissionService.RequireOrWarn(AppPermission.ViewReports, this))
+                return;
+            SupplierAccountStatementButton_Click(sender, e);
+        }
+
+        private void MorningLicensesCard_Click(object sender, RoutedEventArgs e)
+        {
+            if (!PermissionService.RequireOrWarn(AppPermission.ViewFinancialRecords, this))
+                return;
+            WorkflowButton_Click(sender, e);
+        }
+
+        private void MorningContractsCard_Click(object sender, RoutedEventArgs e)
+        {
+            if (!PermissionService.RequireOrWarn(AppPermission.ViewFinancialRecords, this))
+                return;
+            NavigateToContracts();
+        }
+
+        /// <summary>فتح العقود داخل الرئيسية (تستخدمها بطاقة اللوحة ولوحة التحكم).</summary>
+        public void NavigateToContracts()
+        {
+            DashboardContent.Visibility = Visibility.Collapsed;
+            ContractsContentHost.Visibility = Visibility.Visible;
+            ContractsContentHost.Content = new ProfessionalContractsPage(this);
+        }
+
         private void TransactionsButton_Click(object sender, RoutedEventArgs e)
         {
             OpenWindowWithFullScreen(new AccountsForm());
@@ -382,9 +485,7 @@ namespace SimpleAccountingAppNew
 
         private void ContractsButton_Click(object sender, RoutedEventArgs e)
         {
-            DashboardContent.Visibility = Visibility.Collapsed;
-            ContractsContentHost.Visibility = Visibility.Visible;
-            ContractsContentHost.Content = new ProfessionalContractsPage(this);
+            NavigateToContracts();
         }
 
         private void WorkflowButton_Click(object sender, RoutedEventArgs e)
@@ -417,6 +518,7 @@ namespace SimpleAccountingAppNew
                 return;
             // إخفاء المحتوى الأصلي وإظهار Frame
             WelcomeSection.Visibility = Visibility.Collapsed;
+            MorningBoardSection.Visibility = Visibility.Collapsed;
             MenuScrollViewer.Visibility = Visibility.Collapsed;
             MainFrame.Visibility = Visibility.Visible;
             MainFrame.Navigate(new SettingsPage());
@@ -426,6 +528,9 @@ namespace SimpleAccountingAppNew
         {
             // إظهار المحتوى الأصلي وإخفاء Frame
             WelcomeSection.Visibility = Visibility.Visible;
+            MorningBoardSection.Visibility =
+                PermissionService.CanCurrentUser(AppPermission.ViewReports)
+                    ? Visibility.Visible : Visibility.Collapsed;
             MenuScrollViewer.Visibility = Visibility.Visible;
             MainFrame.Visibility = Visibility.Collapsed;
             MainFrame.Navigate(null);

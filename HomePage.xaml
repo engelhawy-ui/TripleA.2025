@@ -275,7 +275,7 @@
             <Frame x:Name="MainFrame" Grid.Row="0" Grid.RowSpan="3" NavigationUIVisibility="Hidden" Background="Transparent" Visibility="Collapsed"/>
 
             <!-- Welcome Section -->
-            <Border x:Name="WelcomeSection" Grid.Row="0" Background="White" CornerRadius="12" Padding="30" Margin="0,0,0,30">
+            <Border x:Name="WelcomeSection" Grid.Row="0" Background="White" CornerRadius="12" Padding="24" Margin="0,0,0,16">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -327,41 +327,87 @@
                 </Grid>
             </Border>
 
-            <!-- Notifications Chart -->
-            <Border Grid.Row="0" Background="White" CornerRadius="12" Padding="30" Margin="0,0,0,30" Visibility="Collapsed">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="300"/>
-                    </Grid.ColumnDefinitions>
-                    
-                    <StackPanel Grid.Column="0">
-                        <TextBlock Text="توزيع الإشعارات" FontSize="18" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,10"/>
-                        <oxy:PlotView x:Name="NotificationsPieChart" 
-                                     Height="200" 
-                                     Model="{Binding PieChartModel}"/>
-                    </StackPanel>
-                    
-                    <StackPanel Grid.Column="1" Margin="20,0,0,0">
-                        <TextBlock Text="ملخص الإشعارات" FontSize="16" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,10"/>
-                        <ItemsControl x:Name="NotificationsSummaryList">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Background="#F8F9FA" CornerRadius="4" Padding="10" Margin="0,0,0,5">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0" Text="{Binding Type}" FontSize="12" Foreground="#2C3E50"/>
-                                            <TextBlock Grid.Column="1" Text="{Binding Count}" FontSize="12" FontWeight="Bold" Foreground="#3498DB"/>
-                                        </Grid>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </Grid>
+            <!-- [بند 14] لوحة صباح المكتب: بطاقات حالة حقيقية لحظة الفتح.
+                 الأرقام من MorningBoardService بالتعريفات الموحدة،
+                 والنقر ينقل للشاشة المختصة. التحليل المالي في
+                 التقارير المتقدمة بمركز التقارير (زر في رأس اللوحة). -->
+            <Border x:Name="MorningBoardSection" Grid.Row="1" Background="White"
+                    CornerRadius="12" Padding="20,14" Margin="0,0,0,16">
+                <StackPanel>
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Orientation="Horizontal">
+                            <TextBlock Text="☀️ لوحة صباح المكتب" FontSize="18" FontWeight="Bold"
+                                       Foreground="#2C3E50" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="MorningBoardDateText" FontSize="12" Foreground="#7F8C8D"
+                                       Margin="12,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="📑 التقارير المتقدمة والتحليل ← مركز التقارير"
+                                Background="#EBF5FF" Foreground="#1A5276" BorderBrush="#AED6F1"
+                                BorderThickness="1" Padding="14,6" FontSize="12" FontWeight="SemiBold"
+                                Cursor="Hand" Click="ReportsButton_Click"
+                                ToolTip="الدخل والمصروفات والتحليل الشهري والفئات في مركز التقارير"/>
+                    </Grid>
+                    <UniformGrid Columns="3" Rows="2">
+                        <Button Margin="5" Padding="14,10" Background="#EBF5FF" BorderBrush="#AED6F1"
+                                BorderThickness="1" Cursor="Hand" Click="MorningTreasuryCard_Click"
+                                ToolTip="رصيد الخزينة الرسمي (كاش + بنك + محفظة + عهد) — انقر لفتح الخزينة">
+                            <StackPanel>
+                                <TextBlock Text="🏦 رصيد الخزينة الرسمي" FontSize="13" Foreground="#5D6D7E" HorizontalAlignment="Center"/>
+                                <TextBlock x:Name="MorningTreasuryTotalText" Text="—" FontSize="22" FontWeight="Bold" Foreground="#1A5276" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                                <TextBlock x:Name="MorningTreasuryDetailText" FontSize="11" Foreground="#5D6D7E" HorizontalAlignment="Center" Margin="0,4,0,0" TextWrapping="Wrap" TextAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Margin="5" Padding="14,10" Background="#FEF9E7" BorderBrush="#F9E79F"
+                                BorderThickness="1" Cursor="Hand" Click="MorningClientsCard_Click"
+                                ToolTip="مجموع أرصدة العملاء السالبة بتعريف ملخص الأرصدة — انقر لفتح ملخص أرصدة العملاء">
+                            <StackPanel>
+                                <TextBlock Text="🧾 مستحقات العملاء" FontSize="13" Foreground="#5D6D7E" HorizontalAlignment="Center"/>
+                                <TextBlock x:Name="MorningClientsTotalText" Text="—" FontSize="22" FontWeight="Bold" Foreground="#7D6608" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                                <TextBlock x:Name="MorningClientsDetailText" FontSize="11" Foreground="#5D6D7E" HorizontalAlignment="Center" Margin="0,4,0,0" TextWrapping="Wrap" TextAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Margin="5" Padding="14,10" Background="#FDEDEC" BorderBrush="#F5B7B1"
+                                BorderThickness="1" Cursor="Hand" Click="MorningSuppliersCard_Click"
+                                ToolTip="موجب رصيد كل مورد (فواتير المكتب ناقص دفعاته) — انقر لفتح كشف حساب الموردين">
+                            <StackPanel>
+                                <TextBlock Text="🏢 مستحق الموردين" FontSize="13" Foreground="#5D6D7E" HorizontalAlignment="Center"/>
+                                <TextBlock x:Name="MorningSuppliersTotalText" Text="—" FontSize="22" FontWeight="Bold" Foreground="#922B21" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                                <TextBlock x:Name="MorningSuppliersDetailText" FontSize="11" Foreground="#5D6D7E" HorizontalAlignment="Center" Margin="0,4,0,0" TextWrapping="Wrap" TextAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Margin="5" Padding="14,10" Background="#F4ECF7" BorderBrush="#D2B4DE"
+                                BorderThickness="1" Cursor="Hand" Click="MorningCustodyCard_Click"
+                                ToolTip="عهد لدى الأفراد — داخلة في رصيد الخزينة الرسمي لا فوقه — انقر لفتح الخزينة">
+                            <StackPanel>
+                                <TextBlock Text="🤲 العهد المفتوحة" FontSize="13" Foreground="#5D6D7E" HorizontalAlignment="Center"/>
+                                <TextBlock x:Name="MorningCustodyTotalText" Text="—" FontSize="22" FontWeight="Bold" Foreground="#6C3483" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                                <TextBlock x:Name="MorningCustodyDetailText" FontSize="11" Foreground="#5D6D7E" HorizontalAlignment="Center" Margin="0,4,0,0" TextWrapping="Wrap" TextAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Margin="5" Padding="14,10" Background="#FEF5E7" BorderBrush="#FAD7A0"
+                                BorderThickness="1" Cursor="Hand" Click="MorningLicensesCard_Click"
+                                ToolTip="طلبات ترخيص واقفة بحدود التنبيهات الذكية — انقر لفتح سير العمل">
+                            <StackPanel>
+                                <TextBlock Text="📋 تراخيص متوقفة" FontSize="13" Foreground="#5D6D7E" HorizontalAlignment="Center"/>
+                                <TextBlock x:Name="MorningLicensesTotalText" Text="—" FontSize="22" FontWeight="Bold" Foreground="#935116" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                                <TextBlock x:Name="MorningLicensesDetailText" FontSize="11" Foreground="#5D6D7E" HorizontalAlignment="Center" Margin="0,4,0,0" TextWrapping="Wrap" TextAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Margin="5" Padding="14,10" Background="#EAFAF1" BorderBrush="#A9DFBF"
+                                BorderThickness="1" Cursor="Hand" Click="MorningContractsCard_Click"
+                                ToolTip="عقود انتهت حديثًا أو تنتهي خلال 30 يومًا — انقر لفتح العقود">
+                            <StackPanel>
+                                <TextBlock Text="📝 عقود تنتهي" FontSize="13" Foreground="#5D6D7E" HorizontalAlignment="Center"/>
+                                <TextBlock x:Name="MorningContractsTotalText" Text="—" FontSize="22" FontWeight="Bold" Foreground="#1E8449" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                                <TextBlock x:Name="MorningContractsDetailText" FontSize="11" Foreground="#5D6D7E" HorizontalAlignment="Center" Margin="0,4,0,0" TextWrapping="Wrap" TextAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                    </UniformGrid>
+                </StackPanel>
             </Border>
 
             <!-- Menu Grid -->
@@ -424,8 +470,8 @@
                             </Border.Effect>
                             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
                                 <TextBlock Text="📈" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,10"/>
-                                <TextBlock Text="لوحة التحكم" FontSize="14" FontWeight="SemiBold" Foreground="#374151" HorizontalAlignment="Center"/>
-                                <TextBlock Text="الإحصائيات والتقارير" FontSize="11" Foreground="#6B7280" HorizontalAlignment="Center" Margin="0,5,0,0"/>
+                                <TextBlock Text="لوحة صباح المكتب" FontSize="14" FontWeight="SemiBold" Foreground="#374151" HorizontalAlignment="Center"/>
+                                <TextBlock Text="حالة المكتب والتنبيهات" FontSize="11" Foreground="#6B7280" HorizontalAlignment="Center" Margin="0,5,0,0"/>
                             </StackPanel>
                         </Border>
 

@@ -35,6 +35,12 @@ namespace SimpleAccountingAppNew.Services
         DateTime? DueDate,
         string DueLabel)
     {
+        /// <summary>وجهة فتح العنصر المرتبط (بند 17) — null إن لا وجهة صادقة.</summary>
+        public NotificationTarget? Target { get; init; }
+
+        public bool HasTarget => Target != null;
+        public string OpenLabel => Target?.OpenLabel ?? "فتح المرتبط";
+
         public string KindLabel => Kind switch
         {
             SmartAlertKind.Receivable => "مستحق",
@@ -69,7 +75,8 @@ namespace SimpleAccountingAppNew.Services
         decimal RemainingFees, decimal RecoverableRemaining);
 
     public sealed record ContractExpiryInput(
-        string FamilyLabel, int ContractId, string ContractNumber, string ClientName, DateTime EndDate);
+        string FamilyLabel, int ContractId, string ContractNumber, string ClientName, DateTime EndDate,
+        NotificationTargetKind TargetKind = NotificationTargetKind.LegacyContract);
 
     public sealed record LicenseWorkflowInput(
         int WorkflowId, string Title, string ClientName, string Status,
@@ -118,7 +125,11 @@ namespace SimpleAccountingAppNew.Services
                     $"رصيد العميل سالب بمقدار {Money(due)} (صُرف عليه أكثر مما قُبض منه).",
                     due,
                     c.LastActivity,
-                    "آخر حركة"));
+                    "آخر حركة")
+                {
+                    Target = new NotificationTarget(
+                        NotificationTargetKind.Client, c.ClientId, "فتح العميل")
+                });
             }
 
             // 2) أتعاب إشراف مستحقة غير محصّلة (+ مدفوع نيابةً غير مسترد).
@@ -140,7 +151,11 @@ namespace SimpleAccountingAppNew.Services
                     string.Join(" + ", parts) + ".",
                     total,
                     null, // لا تاريخ استحقاق مسجل للأتعاب — لا يُخترع
-                    "تاريخ الاستحقاق"));
+                    "تاريخ الاستحقاق")
+                {
+                    Target = new NotificationTarget(
+                        NotificationTargetKind.SupervisionContract, s.ContractId, "فتح عقد الإشراف")
+                });
             }
 
             // 3) عقود انتهت حديثًا أو تنتهي قريبًا (EndDate حقيقي فقط).
@@ -163,7 +178,10 @@ namespace SimpleAccountingAppNew.Services
                            days <= ContractUrgentDays ? NotificationPriority.High : NotificationPriority.Medium);
                 alerts.Add(new SmartAlert(
                     SmartAlertKind.ContractExpiring, priority, title, detail,
-                    null, c.EndDate.Date, "تاريخ الانتهاء"));
+                    null, c.EndDate.Date, "تاريخ الانتهاء")
+                {
+                    Target = new NotificationTarget(c.TargetKind, c.ContractId, "فتح العقد")
+                });
             }
 
             // 4) تراخيص واقفة: طلب نشط لم يكتمل، وبلا حركة منذ الحد،
@@ -200,7 +218,11 @@ namespace SimpleAccountingAppNew.Services
                     string.Join(" • ", where) + ".",
                     null,
                     w.StepDueDate?.Date ?? w.LastActivity.Date,
-                    w.StepDueDate.HasValue ? "استحقاق الخطوة" : "آخر حركة"));
+                    w.StepDueDate.HasValue ? "استحقاق الخطوة" : "آخر حركة")
+                {
+                    Target = new NotificationTarget(
+                        NotificationTargetKind.LicenseWorkflow, w.WorkflowId, "فتح طلب الترخيص")
+                });
             }
 
             // ترتيب العرض: الأولوية أولًا، ثم الأقرب تاريخًا (بلا تاريخ أخيرًا)، ثم الأكبر مبلغًا.
@@ -380,8 +402,9 @@ namespace SimpleAccountingAppNew.Services
             }).ToList();
         }
 
-        // ثلاث عائلات العقود ذات EndDate الحقيقي (نفس مصادر
-        // NotificationService.CheckExpiringContracts) — النافذة تُطبق في الباني.
+        // ثلاث عائلات العقود ذات EndDate الحقيقي — انتهاؤها تنبيه
+        // حي هنا فقط (بند 17): NotificationService لم يعد يولّد
+        // إشعارات مخزّنة مكررة لها. النافذة تُطبق في الباني.
         private static List<ContractExpiryInput> LoadContractExpiries(AppDbContext context, DateTime today)
         {
             var from = today.Date.AddDays(-SmartAlertsBuilder.ContractExpiryWindowDays);
@@ -393,19 +416,22 @@ namespace SimpleAccountingAppNew.Services
                 .Where(c => c.EndDate.HasValue && c.EndDate >= from && c.EndDate <= to)
                 .ToList()
                 .Select(c => new ContractExpiryInput(
-                    "عقد", c.ID, c.ContractNumber ?? "", c.Client?.OwnerName ?? "العميل", c.EndDate!.Value)));
+                    "عقد", c.ID, c.ContractNumber ?? "", c.Client?.OwnerName ?? "العميل", c.EndDate!.Value,
+                    NotificationTargetKind.LegacyContract)));
             result.AddRange(context.ProfessionalLicenseContracts
                 .Include(c => c.Client)
                 .Where(c => c.EndDate.HasValue && c.EndDate >= from && c.EndDate <= to)
                 .ToList()
                 .Select(c => new ContractExpiryInput(
-                    "عقد ترخيص", c.ID, c.ContractNumber, c.Client?.OwnerName ?? "العميل", c.EndDate!.Value)));
+                    "عقد ترخيص", c.ID, c.ContractNumber, c.Client?.OwnerName ?? "العميل", c.EndDate!.Value,
+                    NotificationTargetKind.LicenseContract)));
             result.AddRange(context.ProfessionalSupervisionContracts
                 .Include(c => c.Client)
                 .Where(c => c.EndDate.HasValue && c.EndDate >= from && c.EndDate <= to)
                 .ToList()
                 .Select(c => new ContractExpiryInput(
-                    "عقد إشراف", c.ID, c.ContractNumber, c.Client?.OwnerName ?? "العميل", c.EndDate!.Value)));
+                    "عقد إشراف", c.ID, c.ContractNumber, c.Client?.OwnerName ?? "العميل", c.EndDate!.Value,
+                    NotificationTargetKind.SupervisionContract)));
             return result;
         }
 

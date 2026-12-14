@@ -5,6 +5,7 @@ using System.Linq;
 using SimpleAccountingAppNew;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views.SiteManagement;
 using SimpleAccountingAppNew.Views.Workflow;
 
 namespace SimpleAccountingAppNew.Views
@@ -40,6 +41,90 @@ namespace SimpleAccountingAppNew.Views
             UsersSidebarButton.Visibility =
                 PermissionService.CanCurrentUser(AppPermission.ManageUsers)
                     ? Visibility.Visible : Visibility.Collapsed;
+
+            // الوجهات المكمّلة (بند 15) بنفس توزيع صلاحيات
+            // الرئيسية: لوحة المعلومات للتقارير، إدارة العملاء
+            // والمساعد الذكي للسجلات المالية، المواقع وAutoCAD
+            // لمن يملك الإضافة، الإعدادات للإدارة فقط. الإشعارات
+            // والمهام عرض للجميع. حراس الضغط يعيدون الفحص.
+            DashboardSidebarButton.Visibility = VisibleIf(AppPermission.ViewReports);
+            ManageClientsSidebarButton.Visibility = VisibleIf(AppPermission.ViewFinancialRecords);
+            AiSidebarButton.Visibility = VisibleIf(AppPermission.ViewFinancialRecords);
+            SiteManagementSidebarButton.Visibility = VisibleIf(AppPermission.Create);
+            AutoCadSidebarButton.Visibility = VisibleIf(AppPermission.Create);
+            SettingsSidebarButton.Visibility = VisibleIf(AppPermission.ManageSettings);
+        }
+
+        private static Visibility VisibleIf(AppPermission permission) =>
+            PermissionService.CanCurrentUser(permission)
+                ? Visibility.Visible : Visibility.Collapsed;
+
+        private bool Require(AppPermission permission) =>
+            PermissionService.RequireOrWarn(permission, Window.GetWindow(this));
+
+        // نافذة حاملة لصفحة (مهام/مساعد/إعدادات/AutoCAD) بنفس
+        // نمط الرئيسية، وحجمها يُسقَّف على الشاشة مركزيًا.
+        private void NavigateToHostedPage(string title, Page page)
+        {
+            var host = new Window
+            {
+                Title = title,
+                Content = page,
+                Width = 1200,
+                Height = 800,
+                MinWidth = 800,
+                MinHeight = 600,
+                WindowStartupLocation = WindowStartupLocation.CenterScreen,
+                ResizeMode = ResizeMode.CanResize,
+                FlowDirection = FlowDirection.RightToLeft
+            };
+            WindowStateService.Navigate(Window.GetWindow(this), host);
+        }
+
+        private void Dashboard_Click(object sender, RoutedEventArgs e)
+        {
+            if (!Require(AppPermission.ViewReports)) return;
+            WindowStateService.Navigate(Window.GetWindow(this), new DashboardPage());
+        }
+
+        private void Notifications_Click(object sender, RoutedEventArgs e)
+        {
+            WindowStateService.Navigate(Window.GetWindow(this), new NotificationsWindow());
+        }
+
+        private void Todo_Click(object sender, RoutedEventArgs e)
+        {
+            NavigateToHostedPage("قائمة المهام", new TodoPage());
+        }
+
+        private void ManageClients_Click(object sender, RoutedEventArgs e)
+        {
+            if (!Require(AppPermission.ViewFinancialRecords)) return;
+            WindowStateService.Navigate(Window.GetWindow(this), new ClientsPage());
+        }
+
+        private void SiteManagement_Click(object sender, RoutedEventArgs e)
+        {
+            if (!Require(AppPermission.Create)) return;
+            WindowStateService.Navigate(Window.GetWindow(this), new SiteManagementPage());
+        }
+
+        private void Settings_Click(object sender, RoutedEventArgs e)
+        {
+            if (!Require(AppPermission.ManageSettings)) return;
+            NavigateToHostedPage("الإعدادات", new SettingsPage());
+        }
+
+        private void AiChat_Click(object sender, RoutedEventArgs e)
+        {
+            if (!Require(AppPermission.ViewFinancialRecords)) return;
+            NavigateToHostedPage("المساعد الذكي", new AIChatPage());
+        }
+
+        private void AutoCadImport_Click(object sender, RoutedEventArgs e)
+        {
+            if (!Require(AppPermission.Create)) return;
+            NavigateToHostedPage("استيراد من AutoCAD", new AutoCADImportPage());
         }
 
         private void GlobalSearch_Click(object sender, RoutedEventArgs e) => OpenGlobalSearch();
@@ -124,12 +209,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show(
-                    $"حدث خطأ أثناء فتح مصروفات المكتب:\n{ex.Message}",
-                    "خطأ",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Error
-                );
+                ArabicError.Show(Window.GetWindow(this), "فتح مصروفات المكتب", ex);
             }
         }
 
@@ -144,10 +224,8 @@ namespace SimpleAccountingAppNew.Views
 
         private void Reports_Click(object sender, RoutedEventArgs e)
         {
-            // [W5 — Phase 3] The sidebar reports entry now opens the unified
-            // ReportsCenterWindow («مركز التقارير») instead of going straight
-            // to AdvancedReportsWindow. AdvancedReportsWindow remains fully
-            // reachable as the first entry inside the hub.
+            // مدخل التقارير يفتح مركز التقارير الموحّد، ومنه تُفتح
+            // التقارير المتقدمة كأول مدخل داخل المركز.
             WindowStateService.Navigate(Window.GetWindow(this), new ReportsCenterWindow());
         }
 
@@ -169,7 +247,9 @@ namespace SimpleAccountingAppNew.Views
 
         private void Logout_Click(object sender, RoutedEventArgs e)
         {
-            if (MessageBox.Show("هل أنت متأكد أنك تريد تسجيل الخروج؟", "تأكيد تسجيل الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (SafeConfirm.Ask(Window.GetWindow(this),
+                    "هل أنت متأكد أنك تريد تسجيل الخروج؟", "تأكيد تسجيل الخروج",
+                    yesText: "نعم، تسجيل الخروج", noText: "لا، البقاء"))
             {
                 CurrentUser.LoggedInUser = null;
                 // تُلتقط حالة النافذة وتُحفظ لما بعد الدخول التالي،
