@@ -254,6 +254,12 @@ $Recycle.Bin/
 *.woff2
 
 # Settings files
+# تحذير: *.json و*.xml شاملتان تاريخيًا وقد تبتلعان ملف مصدر جديدًا
+# بصمت (لن يظهر في git status). أبقيناهما لأن البرنامج يولّد ملفات
+# حساسة بهذه الامتدادات (settings.json، client_secret.json،
+# sync-state.json...). أي ملف مصدر .json/.xml جديد لازم له استثناء
+# صريح !path هنا، مثل version.json أدناه — وهو ملف المصدر الوحيد
+# المعروف حاليًا بهذه الامتدادات.
 *.settings
 *.config
 *.json
@@ -271,3 +277,20 @@ $Recycle.Bin/
 
 # Lock files
 *.lock
+
+# نسخ احتياطية وشهادات وأسرار بيئة: ممنوع رفعها أبدًا
+# (*.abk نسخة قاعدة بيانات كاملة، *.pfx/*.p12 شهادة بمفتاح خاص)
+*.abk
+*.pfx
+*.p12
+*.pem
+.env*
+*.env
+*.db-journal
+# ملفات أسرار/حالة بأسماء معروفة يولّدها البرنامج أو Google OAuth
+# (مغطاة أصلًا بـ*.json أعلاه؛ صريحة هنا حتى تبقى محمية لو ضُيّق *.json)
+client_secret*.json
+credentials*.json
+token.json
+sync-state.json
+settings.json

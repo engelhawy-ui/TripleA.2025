@@ -1,6 +1,8 @@
-﻿using System.Windows;
+﻿using System;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using SimpleAccountingAppNew.Services.Export;
 
 namespace SimpleAccountingAppNew
 {
@@ -29,9 +31,23 @@ namespace SimpleAccountingAppNew
                     // Keep the A4 document dimensions if the selected printer does not expose a media-size option.
                 }
 
-                printDialog.PrintDocument(
-                    ((IDocumentPaginatorSource)_document).DocumentPaginator,
-                    "عقد");
+                try
+                {
+                    printDialog.PrintDocument(
+                        ((IDocumentPaginatorSource)_document).DocumentPaginator,
+                        "عقد");
+                    ExportAuditRecorder.TryRecord(
+                        new ExportAuditContext(ExportAuditAction.Print, "عقد", Title),
+                        ExportAuditOutcome.Success, "طباعة مباشرة", "الطابعة المختارة");
+                }
+                catch (Exception ex)
+                {
+                    ExportAuditRecorder.TryRecord(
+                        new ExportAuditContext(ExportAuditAction.Print, "عقد", Title),
+                        ExportAuditOutcome.Failure, "طباعة مباشرة", "الطابعة المختارة",
+                        error: ex.Message);
+                    throw;
+                }
             }
         }
 

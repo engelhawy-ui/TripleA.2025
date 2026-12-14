@@ -11,8 +11,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
-using System.IO; // لتصدير Excel
-using ClosedXML.Excel; // إضافة هذا الـ using لـ ClosedXML
+using SimpleAccountingAppNew.Services.Export;
 
 namespace SimpleAccountingAppNew.Views
 {
@@ -125,40 +124,23 @@ namespace SimpleAccountingAppNew.Views
         public ObservableCollection<string> TreasuryAccounts { get; set; } = new();
         public ObservableCollection<Employee> Employees { get; set; } = new();
 
-        // أسماء عربية لأنواع الحركات (العرض والفلترة والتصدير)
-        private static readonly Dictionary<TransactionType, string> TypeNames = new()
-        {
-            [TransactionType.Income] = "وارد",
-            [TransactionType.Expense] = "مصروف",
-            [TransactionType.CostOfPurchase] = "تكلفة مشتريات",
-            [TransactionType.TreasuryTransfer] = "تحويل خزينة",
-            [TransactionType.PettyCash] = "صندوق عهدة",
-            [TransactionType.Deposit] = "إيداع",
-            [TransactionType.Withdrawal] = "سحب",
-            [TransactionType.Transfer] = "تحويل",
-            [TransactionType.IssueCommitment] = "إصدار عهدة",
-            [TransactionType.PaySupplier] = "دفع مورد",
-            [TransactionType.CustomerPayment] = "دفعة عميل",
-            [TransactionType.Other] = "أخرى",
-            [TransactionType.OfficeExpense] = "مصروفات مكتب",
-        };
-
+        // أسماء الأنواع واتجاهها من باني تقارير الخزينة المشترك،
+        // حتى لا تختلف الشاشة عن المخرجات
         public static string TypeDisplayName(TransactionType type) =>
-            TypeNames.TryGetValue(type, out var name) ? name : type.ToString();
+            TreasuryExportBuilder.TypeDisplayName(type);
 
-        // اتجاه الحركة حسب النوع — لإجماليات إيرادات/مصروفات الفترة فقط.
-        // رصيد الخزينة الرسمي (كاش+بنك+محفظة+عهد) من TreasuryBalanceService.
         private static bool IsTreasuryIncome(TransactionType type) =>
-            type == TransactionType.Income ||
-            type == TransactionType.Deposit ||
-            type == TransactionType.CustomerPayment;
+            TreasuryExportBuilder.IsIncomeType(type);
 
         private static bool IsTreasuryExpense(TransactionType type) =>
-            type == TransactionType.Withdrawal ||
-            type == TransactionType.Expense ||
-            type == TransactionType.OfficeExpense ||
-            type == TransactionType.PaySupplier ||
-            type == TransactionType.IssueCommitment;
+            TreasuryExportBuilder.IsExpenseType(type);
+
+        // وصف الفلاتر المطبقة فعلًا على المعروض الآن: يُلتقط عند
+        // تطبيق الفلاتر، فلا يدّعي التصدير فلاتر عُدّلت في الشاشة
+        // ولم تُطبق بعد
+        private List<string> _appliedFilterDescriptions = new() { "الفترة: كل الفترات" };
+        private string _appliedPeriodText = "كل الفترات";
+        private string _appliedEntityName = "الخزينة";
 
         public TreasuryHistoryWindow()
         {
@@ -267,10 +249,14 @@ namespace SimpleAccountingAppNew.Views
                 query = query.Where(t => TypeDisplayName(t.Type) == SelectedTransactionType);
             }
 
-            // تصفية حسب الحساب (من أو إلى)
+            // تصفية حسب الحساب (من أو إلى) — «عهدة» تطابق كل
+            // حسابات العهد («عهدة <اسم>») لا الاسم الحرفي وحده،
+            // بنفس تعريف TreasuryBalanceService
             if (SelectedAccount != "الكل" && !string.IsNullOrWhiteSpace(SelectedAccount))
             {
-                query = query.Where(t => (t.FromAccount != null && t.FromAccount == SelectedAccount) || (t.ToAccount != null && t.ToAccount == SelectedAccount));
+                query = query.Where(t =>
+                    TreasuryExportBuilder.AccountMatches(t.FromAccount, SelectedAccount) ||
+                    TreasuryExportBuilder.AccountMatches(t.ToAccount, SelectedAccount));
             }
 
             // تصفية حسب الموظف
@@ -286,10 +272,45 @@ namespace SimpleAccountingAppNew.Views
             }
 
             // ترتيب الحركات مرة أخرى بالتاريخ قبل حساب الرصيد التراكمي
-            var orderedTransactions = query.OrderBy(t => t.Date).ToList();
+            var orderedTransactions = query.OrderBy(t => t.Date).ThenBy(t => t.Id).ToList();
+
+            CaptureAppliedFilters();
 
             // حساب الرصيد التراكمي والإجماليات
             CalculateBalancesAndSummaries(orderedTransactions);
+        }
+
+        private void CaptureAppliedFilters()
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            string DateText(DateTime d) => d.ToString("yyyy-MM-dd", inv);
+
+            var period = (FromDate, ToDate) switch
+            {
+                ({ } f, { } t) => $"{DateText(f)} إلى {DateText(t)}",
+                ({ } f, null) => $"من {DateText(f)}",
+                (null, { } t) => $"حتى {DateText(t)}",
+                _ => "كل الفترات"
+            };
+            _appliedPeriodText = period;
+
+            var account = string.IsNullOrWhiteSpace(SelectedAccount)
+                ? TreasuryExportBuilder.AllAccounts : SelectedAccount;
+            _appliedEntityName = account == TreasuryExportBuilder.AllAccounts
+                ? "الخزينة" : account;
+
+            _appliedFilterDescriptions = new List<string>
+            {
+                $"الفترة: {period}",
+                $"نوع العملية: {(string.IsNullOrWhiteSpace(SelectedTransactionType) ? TreasuryExportBuilder.AllAccounts : SelectedTransactionType)}",
+                $"الحساب: {account}",
+                SelectedEmployee != null && SelectedEmployee.Id != 0
+                    ? $"الموظف: {SelectedEmployee.Name}"
+                    : "الموظف: الكل",
+                string.IsNullOrWhiteSpace(DescriptionSearchText)
+                    ? "بحث بالوصف: بدون"
+                    : $"بحث بالوصف: «{DescriptionSearchText.Trim()}»"
+            };
         }
 
         private void CalculateBalancesAndSummaries(List<TreasuryTransaction> transactions)
@@ -329,71 +350,35 @@ namespace SimpleAccountingAppNew.Views
             Close();
         }
 
-        private void ExportButton_Click(object sender, RoutedEventArgs e)
+        // زر «تصدير التقرير»: المعروض بعد الفلاتر المطبقة فعلًا
+        // عبر نواة التصدير — Excel/HTML/PDF وCSV إضافي لا وحيد،
+        // باختيار الصيغة من حوار الحفظ، والفلاتر المطبقة (تاريخ/
+        // نوع/حساب/موظف/بحث) في الترويسة، والفترة والحساب في
+        // اسم الملف. الإجمالي تحت عمود المبلغ، وإيرادات/مصروفات
+        // الفترة والرصيد الرسمي في قسم الملخص.
+        private async void ExportButton_Click(object sender, RoutedEventArgs e)
         {
             try
             {
-                using (var workbook = new XLWorkbook()) // استخدام ClosedXML
-                {
-                    var worksheet = workbook.Worksheets.Add("سجل حركات الخزينة");
+                // لقطة واحدة من المعروض وفلاتره المطبقة وإجمالياته
+                var rowsSnapshot = FilteredTransactions.ToList();
+                var document = TreasuryExportBuilder.BuildHistoryDocument(
+                    rowsSnapshot,
+                    _appliedFilterDescriptions.ToList(),
+                    _appliedPeriodText,
+                    _appliedEntityName,
+                    FinalBalance,
+                    CustodyBalance,
+                    DateTime.Now,
+                    CompanyInfoService.CompanyName);
 
-                    // إضافة العناوين
-                    worksheet.Cell(1, 1).Value = "ID";
-                    worksheet.Cell(1, 2).Value = "التاريخ والوقت";
-                    worksheet.Cell(1, 3).Value = "نوع العملية";
-                    worksheet.Cell(1, 4).Value = "المبلغ";
-                    worksheet.Cell(1, 5).Value = "من حساب";
-                    worksheet.Cell(1, 6).Value = "إلى حساب";
-                    worksheet.Cell(1, 7).Value = "الوصف/الملاحظات";
-                    worksheet.Cell(1, 8).Value = "الموظف";
-                    worksheet.Cell(1, 9).Value = "رصيد الخزينة الرسمي بعد الحركة (كاش+بنك+محفظة+عهد)";
-
-                    // تعبئة البيانات
-                    for (int i = 0; i < FilteredTransactions.Count; i++)
-                    {
-                        var transaction = FilteredTransactions[i];
-                        worksheet.Cell(i + 2, 1).Value = transaction.Id;
-                        worksheet.Cell(i + 2, 2).Value = transaction.Date.ToString("dd/MM/yyyy HH:mm");
-                        worksheet.Cell(i + 2, 3).Value = TypeDisplayName(transaction.Type);
-                        worksheet.Cell(i + 2, 4).Value = transaction.Amount;
-                        worksheet.Cell(i + 2, 5).Value = transaction.FromAccount;
-                        worksheet.Cell(i + 2, 6).Value = transaction.ToAccount;
-                        worksheet.Cell(i + 2, 7).Value = transaction.Description;
-                        worksheet.Cell(i + 2, 8).Value = transaction.Employee?.Name;
-                        worksheet.Cell(i + 2, 9).Value = transaction.BalanceAfterTransaction;
-                    }
-
-                    // صف الإجماليات
-                    int totalsRow = FilteredTransactions.Count + 2;
-                    worksheet.Cell(totalsRow, 3).Value = "الإجمالي";
-                    worksheet.Cell(totalsRow, 4).Value = NetMovement;
-                    worksheet.Cell(totalsRow, 7).Value =
-                        $"إيرادات الفترة (حسب النوع) {TotalDeposits:N2} - مصروفات الفترة (حسب النوع) {TotalWithdrawals:N2} - رصيد الخزينة الرسمي (كاش+بنك+محفظة+عهد) {FinalBalance:N2} - منها عهد لدى الأفراد {CustodyBalance:N2}";
-                    worksheet.Row(totalsRow).Style.Font.Bold = true;
-
-                    // تنسيق الأعمدة
-                    worksheet.ColumnsUsed().AdjustToContents();
-                    worksheet.RightToLeft = true;
-
-                    // حفظ الملف
-                    var saveFileDialog = new Microsoft.Win32.SaveFileDialog
-                    {
-                        FileName = "سجل_حركات_الخزينة",
-                        DefaultExt = ".xlsx",
-                        Filter = "Excel Files (*.xlsx)|*.xlsx|All files (*.*)|*.*"
-                    };
-
-                    bool? result = saveFileDialog.ShowDialog();
-                    if (result == true)
-                    {
-                        workbook.SaveAs(saveFileDialog.FileName);
-                        MessageBox.Show("تم تصدير البيانات إلى Excel بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
-                    }
-                }
+                await new ExportService().ShowSaveDialogAndExportAsync(
+                    document, ExportService.TabularFormats, owner: this);
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء تصدير البيانات: {ex.Message}", "خطأ في التصدير", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show($"حدث خطأ أثناء تصدير البيانات: {ex.Message}", "خطأ في التصدير",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 

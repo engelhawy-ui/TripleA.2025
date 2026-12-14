@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.Workflow;
 using System;
 using System.Collections.Generic;
@@ -168,8 +168,7 @@ namespace SimpleAccountingAppNew.Services
         public async Task RecalculateAllWorkflowsProgressAsyncOnceAsync()
         {
             // Check if recalculation was already done
-            var settings = SimpleAccountingAppNew.Settings.SettingsManager.LoadSettings();
-            var dbPath = settings.DatabasePath;
+            var dbPath = DataMigration.GetDatabasePath();
             var dbDirectory = System.IO.Path.GetDirectoryName(dbPath);
             var flagFile = System.IO.Path.Combine(dbDirectory ?? "", ".progress_recalculated");
 

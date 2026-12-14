@@ -1,0 +1,261 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Text;
+
+namespace SimpleAccountingAppNew.Services.Export
+{
+    /// <summary>
+    /// مُخرِج HTML الموحد: قالب واحد RTL عربي بهوية كحلية، CSS طباعة A4
+    /// برأس جدول مكرر وألوان مطبوعة، وescaping كامل لكل حقل.
+    /// </summary>
+    public sealed class HtmlReportWriter : IReportWriter
+    {
+        public ExportFormat Format => ExportFormat.Html;
+        public string Extension => "html";
+        public string DialogFilter => "ملف ويب HTML (*.html)|*.html";
+        public string DisplayName => "HTML";
+
+        public void Write(ReportDocument document, Stream stream)
+        {
+            document.ThrowIfInvalid();
+            var html = BuildHtml(document);
+            var encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
+            var bytes = encoding.GetPreamble().Concat(encoding.GetBytes(html)).ToArray();
+            stream.Write(bytes, 0, bytes.Length);
+        }
+
+        public string BuildHtml(ReportDocument document)
+        {
+            document.ThrowIfInvalid();
+            var h = document.Header;
+            var sb = new StringBuilder();
+            sb.AppendLine("<!DOCTYPE html>");
+            sb.AppendLine("<html lang=\"ar\" dir=\"rtl\">");
+            sb.AppendLine("<head><meta charset=\"utf-8\">");
+            sb.AppendLine($"<title>{Esc(h.Title)}</title>");
+            sb.AppendLine("<style>");
+            sb.AppendLine($@"
+* {{ box-sizing: border-box; }}
+body {{ font-family: {ReportTheme.FontFamilyCss}; margin: 24px; color: #1c2733; background: #fff; direction: rtl; text-align: right; line-height: 1.7; }}
+header .office {{ text-align: right; font-size: 19px; font-weight: bold; color: {ReportTheme.NavyHex}; }}
+header h1 {{ text-align: right; font-size: 17px; margin: 4px 0; color: {ReportTheme.NavyHex}; }}
+.meta {{ color: {ReportTheme.MutedTextHex}; font-size: 13px; margin: 2px 0; text-align: right; }}
+.logo {{ max-height: 64px; float: right; }}
+h2.section {{ font-size: 15px; text-align: right; color: #fff; background: {ReportTheme.NavyLightHex}; padding: 6px 10px; border-radius: 4px; margin: 22px 0 8px; }}
+h3.group {{ font-size: 14px; text-align: right; color: {ReportTheme.NavyHex}; background: {ReportTheme.GroupFillHex}; padding: 6px 10px; border-radius: 4px; margin: 16px 0 6px; }}
+.subtitle {{ text-align: right; color: {ReportTheme.MutedTextHex}; font-size: 13px; margin: 2px 0 6px; }}
+table {{ width: 100%; border-collapse: collapse; margin: 6px 0 14px; font-size: 13px; }}
+th {{ background: {ReportTheme.NavyHex}; color: {ReportTheme.HeaderTextHex}; padding: 7px 8px; border: 1px solid {ReportTheme.BorderHex}; text-align: center; }}
+td {{ padding: 6px 8px; border: 1px solid {ReportTheme.BorderHex}; vertical-align: middle; overflow-wrap: anywhere; text-align: right; font-weight: normal; }}
+tr.alt td {{ background: {ReportTheme.AltRowHex}; }}
+tr.subtotal td {{ background: {ReportTheme.SubtotalFillHex}; font-weight: bold; }}
+tr.total td {{ background: {ReportTheme.TotalFillHex}; font-weight: normal; }}
+tr.recon td {{ background: {ReportTheme.ReconFillHex}; font-weight: normal; }}
+tr.note td {{ color: {ReportTheme.MutedTextHex}; font-style: italic; }}
+td.center, th.center {{ text-align: center; }}
+td.left {{ text-align: right; }}
+td.num {{ direction: ltr; unicode-bidi: embed; text-align: center; }}
+.summary td.value {{ font-weight: normal; width: 30%; text-align: center; }}
+.summary tr.total td {{ font-weight: normal; }}
+.summary td.income {{ color: {ReportTheme.IncomeHex}; }}
+.summary td.expense {{ color: {ReportTheme.ExpenseHex}; }}
+.summary tr.total td {{ background: {ReportTheme.TotalFillHex}; }}
+p.body {{ text-align: right; line-height: 1.8; margin: 4px 0; }}
+.empty {{ text-align: right; color: {ReportTheme.MutedTextHex}; font-style: italic; }}
+figure.chart {{ margin: 6px 0 14px; text-align: center; }}
+figure.chart img {{ max-width: 100%; height: auto; }}
+figure.chart figcaption {{ color: {ReportTheme.MutedTextHex}; font-size: 12px; margin-top: 4px; }}
+footer {{ margin-top: 28px; color: {ReportTheme.MutedTextHex}; font-size: 12px; text-align: center; }}
+@page {{ size: A4; margin: 14mm 10mm 16mm;
+  @bottom-center {{ content: ""{ReportTheme.FooterText} — صفحة "" counter(page) "" من "" counter(pages); font-size: 11px; color: {ReportTheme.MutedTextHex}; }} }}
+@media print {{
+  body {{ margin: 0; }}
+  * {{ -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
+  thead {{ display: table-header-group; }}
+  tr {{ break-inside: avoid; }}
+  h2.section, h3.group {{ break-after: avoid; }}
+}}");
+            sb.AppendLine("</style></head><body>");
+
+            sb.AppendLine("<header>");
+            if (!string.IsNullOrWhiteSpace(h.LogoPath) && File.Exists(h.LogoPath))
+            {
+                try
+                {
+                    var info = new FileInfo(h.LogoPath);
+                    if (info.Length <= 2 * 1024 * 1024)
+                    {
+                        var ext = Path.GetExtension(h.LogoPath).ToLowerInvariant();
+                        var mime = ext switch
+                        {
+                            ".png" => "image/png",
+                            ".gif" => "image/gif",
+                            ".bmp" => "image/bmp",
+                            ".webp" => "image/webp",
+                            _ => "image/jpeg"
+                        };
+                        var data = Convert.ToBase64String(File.ReadAllBytes(h.LogoPath));
+                        sb.AppendLine($"<img class=\"logo\" alt=\"\" src=\"data:{mime};base64,{data}\">");
+                    }
+                }
+                catch { /* شعار تالف لا يمنع التصدير */ }
+            }
+            if (!string.IsNullOrWhiteSpace(h.OfficeName))
+                sb.AppendLine($"<div class=\"office\">{Esc(h.OfficeName)}</div>");
+            if (h.OfficeContactLine != null)
+                sb.AppendLine($"<p class=\"meta\">{Esc(h.OfficeContactLine)}</p>");
+            sb.AppendLine($"<h1>{Esc(h.Title)}</h1>");
+            if (!string.IsNullOrWhiteSpace(h.EntityName))
+                sb.AppendLine($"<p class=\"meta\">الجهة: {Esc(h.EntityName)}" +
+                    (string.IsNullOrWhiteSpace(h.EntityCode) ? "" : $" ({Esc(h.EntityCode)})") + "</p>");
+            if (!string.IsNullOrWhiteSpace(h.PeriodText))
+                sb.AppendLine($"<p class=\"meta\">الفترة: {Esc(h.PeriodText)}</p>");
+            foreach (var filter in h.AppliedFilters.Where(f => !string.IsNullOrWhiteSpace(f)))
+                sb.AppendLine($"<p class=\"meta\">{Esc(filter)}</p>");
+            sb.AppendLine($"<p class=\"meta\">تاريخ الإصدار: {Esc(h.IssuedAt.ToString(ReportTheme.DateTimeFormat))}" +
+                (string.IsNullOrWhiteSpace(h.UserName) ? "" : $" — المستخدم: {Esc(h.UserName)}") + "</p>");
+            sb.AppendLine("</header>");
+
+            foreach (var section in document.Sections)
+                WriteSection(sb, section, level: 2);
+
+            sb.AppendLine($"<footer>{Esc(document.FooterText)}</footer>");
+            sb.AppendLine("</body></html>");
+            return sb.ToString();
+        }
+
+        private void WriteSection(StringBuilder sb, ReportSection section, int level)
+        {
+            switch (section)
+            {
+                case SummarySection summary:
+                    WriteTitle(sb, summary.Title, level);
+                    sb.AppendLine("<table class=\"summary\"><tbody>");
+                    foreach (var metric in summary.Metrics)
+                    {
+                        var cls = metric.Emphasis switch
+                        {
+                            SummaryEmphasis.Income => "value income",
+                            SummaryEmphasis.Expense => "value expense",
+                            _ => "value"
+                        };
+                        var rowCls = metric.Emphasis == SummaryEmphasis.Total ? " class=\"total\"" : "";
+                        var valueCls = metric.Value.Kind == ReportValueKind.Text ? cls : cls + " num";
+                        sb.AppendLine($"<tr{rowCls}><td>{Esc(metric.Label)}</td>" +
+                            $"<td class=\"{valueCls}\">{Esc(metric.Value.FormatForDisplay())}</td></tr>");
+                    }
+                    sb.AppendLine("</tbody></table>");
+                    break;
+
+                case TableSection table:
+                    WriteTitle(sb, table.Title, level);
+                    if (table.Rows.All(r => r.Kind != ReportRowKind.Data))
+                    {
+                        sb.AppendLine($"<p class=\"empty\">{Esc(table.EmptyText)}</p>");
+                        break;
+                    }
+                    sb.AppendLine("<table><thead><tr>");
+                    foreach (var column in table.Columns)
+                        sb.AppendLine($"<th class=\"{AlignClass(column)}\">{Esc(column.DisplayTitle)}</th>");
+                    sb.AppendLine("</tr></thead><tbody>");
+                    var alt = false;
+                    foreach (var row in table.Rows)
+                    {
+                        if (row.Kind == ReportRowKind.Note)
+                        {
+                            sb.AppendLine($"<tr class=\"note\"><td colspan=\"{table.Columns.Count}\">" +
+                                $"{Esc(row.Cells.FirstOrDefault()?.FormatForDisplay() ?? string.Empty)}</td></tr>");
+                            continue;
+                        }
+                        var rowCls = row.Kind switch
+                        {
+                            ReportRowKind.Subtotal => "subtotal",
+                            ReportRowKind.Total => "total",
+                            ReportRowKind.Reconciliation => "recon",
+                            _ => alt ? "alt" : ""
+                        };
+                        if (row.Kind == ReportRowKind.Data) alt = !alt;
+                        sb.AppendLine($"<tr class=\"{rowCls}\">");
+                        for (var c = 0; c < table.Columns.Count; c++)
+                        {
+                            var column = table.Columns[c];
+                            var value = c < row.Cells.Count ? row.Cells[c] : ReportValue.Empty;
+                            var display = value.Kind == ReportValueKind.Empty
+                                && column.IsSummable
+                                && row.Kind is ReportRowKind.Total or ReportRowKind.Subtotal
+                                ? new ReportValueDisplay(table.SumDataRows(c), column.Kind).Text
+                                : value.FormatForDisplay();
+                            var cls = AlignClass(column) + (value.IsNumeric || column.IsSummable ? " num" : "");
+                            sb.AppendLine($"<td class=\"{cls.Trim()}\">{Esc(display)}</td>");
+                        }
+                        sb.AppendLine("</tr>");
+                    }
+                    sb.AppendLine("</tbody></table>");
+                    break;
+
+                case TextSection text:
+                    WriteTitle(sb, text.Title, level);
+                    foreach (var paragraph in text.Paragraphs)
+                        sb.AppendLine($"<p class=\"body\">{Esc(paragraph)}</p>");
+                    break;
+
+                case ImageSection image:
+                    WriteTitle(sb, image.Title, level);
+                    if (image.HasImage)
+                    {
+                        var data = Convert.ToBase64String(image.PngBytes!);
+                        sb.AppendLine("<figure class=\"chart\">" +
+                            $"<img alt=\"{Esc(image.Title)}\" src=\"data:image/png;base64,{data}\">");
+                        if (!string.IsNullOrWhiteSpace(image.Caption))
+                            sb.AppendLine($"<figcaption>{Esc(image.Caption)}</figcaption>");
+                        sb.AppendLine("</figure>");
+                    }
+                    else
+                    {
+                        sb.AppendLine($"<p class=\"empty\">{Esc(image.EmptyText)}</p>");
+                    }
+                    break;
+
+                case GroupSection group:
+                    sb.AppendLine($"<h3 class=\"group\">{Esc(group.Title)}</h3>");
+                    if (!string.IsNullOrWhiteSpace(group.Subtitle))
+                        sb.AppendLine($"<p class=\"subtitle\">{Esc(group.Subtitle)}</p>");
+                    foreach (var child in group.Children)
+                        WriteSection(sb, child, level + 1);
+                    break;
+            }
+        }
+
+        private readonly struct ReportValueDisplay
+        {
+            public string Text { get; }
+            public ReportValueDisplay(decimal value, ReportValueKind kind)
+            {
+                Text = kind switch
+                {
+                    ReportValueKind.Money => ReportValue.FromMoney(value).FormatForDisplay(),
+                    ReportValueKind.Quantity => ReportValue.FromQuantity(value).FormatForDisplay(),
+                    ReportValueKind.Percent => ReportValue.FromPercent(value).FormatForDisplay(),
+                    _ => ReportValue.FromNumber(value).FormatForDisplay()
+                };
+            }
+        }
+
+        private static void WriteTitle(StringBuilder sb, string title, int level)
+        {
+            if (string.IsNullOrWhiteSpace(title)) return;
+            var tag = level <= 2 ? "h2" : "h3";
+            var cls = level <= 2 ? "section" : "group";
+            sb.AppendLine($"<{tag} class=\"{cls}\">{Esc(title)}</{tag}>");
+        }
+
+        private static string AlignClass(ReportColumn column) =>
+            column.Kind == ReportValueKind.Text
+                ? ""
+                : column.Alignment == ReportAlignment.Center ? "center" : "";
+
+        private static string Esc(string? text) => WebUtility.HtmlEncode(text ?? string.Empty);
+    }
+}

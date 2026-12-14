@@ -1,99 +1,100 @@
-﻿using System;
+using System;
+using System.Collections.Generic;
 using System.IO;
-using System.IO.Compression;
-using Microsoft.EntityFrameworkCore;
-using SimpleAccountingAppNew.Models;
-using SimpleAccountingAppNew.Settings;
+using System.Linq;
+using System.Threading.Tasks;
 
 namespace SimpleAccountingAppNew.Services
 {
+    /// <summary>
+    /// نسخ احتياطي صادق: ملف SQLite حقيقي بامتداد .db دائمًا، يُنشأ بواجهة
+    /// SQLite Backup API ويُفحص قبل اعتماده (انظر BackupFileStore).
+    ///
+    /// أُلغيت صيغة .abk: إنشاؤها كان يفشل دائمًا (إغلاق التيار قبل أرشيف
+    /// Zip) أو يكتب قاعدة خامًا بامتداد مضغوط من الزر اليدوي، واستعادتها
+    /// النصية كانت تستورد 4 جداول فقط وتتجاهل الباقي بصمت. ملف .abk قديم
+    /// محتواه SQLite فعليًا ما زال قابلًا للاستعادة بالكشف عن المحتوى،
+    /// أما المضغوط النصي فيُرفض برسالة صريحة بدل استيراد جزئي خطير.
+    ///
+    /// مسار القاعدة الحية من DataMigration.GetDatabasePath — نفس محلّل
+    /// AppDbContext — فيسري المسار المخصص على النسخ كما يسري على البرنامج.
+    /// ومجلد النسخ من إعدادات الواجهة الموحدة (BackupPath).
+    /// </summary>
     public class BackupService
     {
-        private readonly AppDbContext _context;
-        private readonly string _backupPath;
+        private readonly AppDbContext? _context;
+        private string _backupPath;
+        private readonly string? _liveDbPathOverride;
+        private readonly IReadOnlyList<BackupFileStore.AttachmentRoot>? _attachmentRootsOverride;
 
-        public BackupService(AppDbContext context)
+        public BackupService(AppDbContext? context)
+            : this(context, ResolveBackupPath(), null)
         {
-            _context = context;
-            _backupPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TripleA_UserData", "Backup");
-
-            if (!Directory.Exists(_backupPath))
-            {
-                Directory.CreateDirectory(_backupPath);
-            }
         }
 
+        /// <summary>منشئ قابل للاختبار بمسارات اصطناعية.</summary>
+        public BackupService(AppDbContext? context, string backupPath, string? liveDbPathOverride)
+            : this(context, backupPath, liveDbPathOverride, null)
+        {
+        }
+
+        /// <summary>منشئ قابل للاختبار بجذور مرفقات اصطناعية أيضًا.</summary>
+        public BackupService(
+            AppDbContext? context,
+            string backupPath,
+            string? liveDbPathOverride,
+            IReadOnlyList<BackupFileStore.AttachmentRoot>? attachmentRootsOverride)
+        {
+            _context = context;
+            _backupPath = backupPath;
+            _liveDbPathOverride = liveDbPathOverride;
+            _attachmentRootsOverride = attachmentRootsOverride;
+            Directory.CreateDirectory(_backupPath);
+        }
+
+        private static string ResolveBackupPath()
+        {
+            string? configured = SettingsManager.CurrentSettings?.BackupPath;
+            return !string.IsNullOrWhiteSpace(configured)
+                ? configured
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "TripleA_UserData", "Backup");
+        }
+
+        private string LiveDbPath => _liveDbPathOverride ?? DataMigration.GetDatabasePath();
+
+        public string GetBackupPath() => _backupPath;
+
+        public void SetBackupPath(string backupPath)
+        {
+            _backupPath = backupPath;
+            Directory.CreateDirectory(_backupPath);
+        }
+
+        /// <summary>نسخة تلقائية AutoBackup_*.db؛ يُحتفظ بأحدث 7 منها فقط.</summary>
         public async Task<bool> CreateBackupAsync()
         {
             try
             {
-                string backupFileName = $"Backup_{DateTime.Now:yyyyMMdd_HHmmss}.abk";
-                string backupFilePath = Path.Combine(_backupPath, backupFileName);
-
-                // Create backup including database and attachments
-                using (var memoryStream = new MemoryStream())
-                {
-                    // Export database to memory
-                    await ExportDatabaseAsync(memoryStream);
-
-                    // Add attachments: EmployeePhotos, EmployeeFiles, Logos, Contracts, ClientFiles
-                    await AddAttachmentsToBackupAsync(memoryStream);
-
-                    // Compress and encrypt
-                    using (var fileStream = File.Create(backupFilePath))
-                    using (var gzipStream = new GZipStream(fileStream, CompressionMode.Compress))
-                    {
-                        memoryStream.Position = 0;
-                        await memoryStream.CopyToAsync(gzipStream);
-                    }
-                }
-
-                // Keep only last 7 backups
-                await CleanupOldBackupsAsync();
-
+                string destination = Path.Combine(_backupPath,
+                    BackupFileStore.AutoPrefix + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".db");
+                await Task.Run(() => BackupFileStore.CreateSqliteBackup(LiveDbPath, destination));
+                BackupFileStore.CleanupPattern(_backupPath, BackupFileStore.AutoPrefix, keep: 7);
                 return true;
             }
             catch (Exception ex)
             {
-                // Log error
                 Console.WriteLine($"Backup failed: {ex.Message}");
                 return false;
             }
         }
 
-        /// <summary>
-        /// Create a direct database file copy to a specific path
-        /// Used for exit backup to ensure database locks are handled properly
-        /// </summary>
+        /// <summary>نسخة مباشرة إلى مسار يختاره المستخدم (.db فقط، آمنة مع WAL).</summary>
         public async Task<bool> CreateDirectBackupAsync(string destinationPath)
         {
             try
             {
-                // Ensure destination directory exists
-                string? destDir = Path.GetDirectoryName(destinationPath);
-                if (!string.IsNullOrEmpty(destDir) && !Directory.Exists(destDir))
-                {
-                    Directory.CreateDirectory(destDir);
-                }
-
-                // Get database path from SettingsManager (unified system)
-                var settings = SimpleAccountingAppNew.Settings.SettingsManager.LoadSettings();
-                string sourcePath = settings.DatabasePath;
-
-                // Check if source file exists
-                if (!File.Exists(sourcePath))
-                {
-                    Console.WriteLine($"Database file not found: {sourcePath}");
-                    return false;
-                }
-
-                // Wait a bit to ensure all connections are closed
-                await Task.Delay(100).ConfigureAwait(false);
-
-                // Copy the database file directly
-                File.Copy(sourcePath, destinationPath, true);
-
-                Console.WriteLine($"Direct backup created: {destinationPath}");
+                await Task.Run(() => BackupFileStore.CreateSqliteBackup(LiveDbPath, destinationPath));
                 return true;
             }
             catch (Exception ex)
@@ -103,476 +104,233 @@ namespace SimpleAccountingAppNew.Services
             }
         }
 
-        private async Task ExportDatabaseAsync(Stream stream)
-        {
-            // Export all data
-            var clients = await _context.Clients.ToListAsync();
-            var transactions = await _context.TreasuryTransactions.ToListAsync();
-            var purchaseInvoices = await _context.PurchaseInvoices.ToListAsync();
-            var contracts = await _context.NewContracts.ToListAsync();
-
-            using (var writer = new StreamWriter(stream, System.Text.Encoding.UTF8))
-            {
-                // Write header
-                await writer.WriteLineAsync("# AccountingApp Backup");
-                await writer.WriteLineAsync($"# Date: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
-                await writer.WriteLineAsync("# Version: 1.0");
-                await writer.WriteLineAsync();
-
-                // Export clients
-                await writer.WriteLineAsync("# CLIENTS");
-                foreach (var client in clients)
-                {
-                    await writer.WriteLineAsync($"CLIENT|{client.ID}|{client.OwnerName}|{client.PhoneNumber}|{client.Address}");
-                }
-                await writer.WriteLineAsync();
-
-                // Export transactions
-                await writer.WriteLineAsync("# TRANSACTIONS");
-                foreach (var transaction in transactions)
-                {
-                    await writer.WriteLineAsync($"TRANSACTION|{transaction.Id}|{transaction.Date:yyyy-MM-dd}|{transaction.Type}|{transaction.Amount}|{transaction.Description}|{transaction.RelatedAccountId}");
-                }
-                await writer.WriteLineAsync();
-
-                // Export purchase invoices
-                await writer.WriteLineAsync("# PURCHASE_INVOICES");
-                foreach (var invoice in purchaseInvoices)
-                {
-                    await writer.WriteLineAsync($"INVOICE|{invoice.ID}|{invoice.InvoiceDate:yyyy-MM-dd}|{invoice.InvoiceNumber}|{invoice.TotalAmount}|{invoice.SupplierOrContractorId}");
-                }
-                await writer.WriteLineAsync();
-
-                // Export contracts
-                await writer.WriteLineAsync("# CONTRACTS");
-                foreach (var contract in contracts)
-                {
-                    await writer.WriteLineAsync($"CONTRACT|{contract.ID}|{contract.ContractDate:yyyy-MM-dd}|{contract.ClientId}|{contract.TotalCost}|{contract.Notes}");
-                }
-            }
-        }
-
-        private async Task CleanupOldBackupsAsync()
-        {
-            var backupFiles = Directory.GetFiles(_backupPath, "*.abk")
-                .Select(f => new FileInfo(f))
-                .OrderByDescending(f => f.CreationTime)
-                .ToList();
-
-            // Keep only last 7 backups
-            for (int i = 7; i < backupFiles.Count; i++)
-            {
-                try
-                {
-                    backupFiles[i].Delete();
-                }
-                catch
-                {
-                    // Ignore deletion errors
-                }
-            }
-        }
-
         /// <summary>
-        /// ضمان وجود نسخة احتياطية يومية كاملة من قاعدة البيانات لليوم الحالي.
-        /// تُنشأ نسخة واحدة فقط كل يوم باسم DailyBackup_yyyyMMdd.db داخل مجلد النسخ الاحتياطية،
-        /// ويُحتفظ بأحدث 14 نسخة يومية فقط عند التدوير.
-        /// النسخ اليدوية (Backup_*.abk و backup_*.db) أسماؤها مختلفة ولا تُمس أبداً.
-        /// تُستخدم واجهة SQLite Backup API لضمان سلامة النسخة مع وضع WAL
-        /// (نفس أسلوب نسخ ما قبل الترحيل في App.xaml.cs).
+        /// نسخة يومية واحدة DailyBackup_yyyyMMdd.db؛ يُحتفظ بأحدث 14 يومية.
+        /// اليدوية والتلقائية لا تُمس هنا أبدًا.
         /// </summary>
         public async Task<bool> EnsureDailyBackupAsync()
         {
             try
             {
-                string dailyFileName = $"DailyBackup_{DateTime.Now:yyyyMMdd}.db";
-                string dailyFilePath = Path.Combine(_backupPath, dailyFileName);
-
-                // توجد نسخة احتياطية لليوم بالفعل — لا حاجة لإعادة إنشائها
-                if (File.Exists(dailyFilePath))
-                {
+                string dailyPath = Path.Combine(_backupPath,
+                    BackupFileStore.DailyPrefix + DateTime.Now.ToString("yyyyMMdd") + ".db");
+                if (File.Exists(dailyPath))
                     return true;
-                }
 
-                // Get database path from SettingsManager (unified system)
-                var settings = SimpleAccountingAppNew.Settings.SettingsManager.LoadSettings();
-                string sourcePath = settings.DatabasePath;
-
-                // Check if source file exists
-                if (!File.Exists(sourcePath))
-                {
-                    Console.WriteLine($"Database file not found: {sourcePath}");
-                    return false;
-                }
-
-                // إنشاء النسخة باستخدام SQLite Backup API (آمن مع WAL وقفل القاعدة)
-                await Task.Run(() =>
-                {
-                    using (var sourceConnection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={sourcePath}"))
-                    using (var backupConnection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={dailyFilePath}"))
-                    {
-                        sourceConnection.Open();
-                        backupConnection.Open();
-
-                        sourceConnection.BackupDatabase(backupConnection);
-                    }
-                });
-
-                // تدوير النسخ اليومية القديمة
-                CleanupOldDailyBackups();
-
-                Console.WriteLine($"Daily backup created: {dailyFilePath}");
+                await Task.Run(() => BackupFileStore.CreateSqliteBackup(LiveDbPath, dailyPath));
+                BackupFileStore.CleanupPattern(_backupPath, BackupFileStore.DailyPrefix, keep: 14);
                 return true;
             }
             catch (Exception ex)
             {
-                // Log error
                 Console.WriteLine($"Daily backup failed: {ex.Message}");
                 return false;
             }
         }
 
-        private void CleanupOldDailyBackups()
+        /// <summary>
+        /// استعادة فوق القاعدة الحية. المحتوى هو الحكم لا الامتداد:
+        /// SQLite سليم يُستعاد، وغيره (ومنها .abk النصية القديمة) يُرفض
+        /// دون مساس بالحالية.
+        /// </summary>
+        public async Task<bool> RestoreBackupAsync(string backupFilePath)
+        {
+            // أرشيف شامل (.zip ببيان معروف) يُستعاد شاملًا؛ zip بلا بيان يُرفض صراحة
+            if (backupFilePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!BackupFileStore.IsFullBackupArchive(backupFilePath, out string zipError))
+                    throw new InvalidDataException(
+                        "الملف ليس نسخة شاملة من TRIPLE.A، ولم يتم استبدال أي شيء: " + zipError);
+                await RestoreFullBackupAsync(backupFilePath);
+                return true;
+            }
+
+            if (!BackupFileStore.ValidateSqliteFile(backupFilePath, out string error))
+            {
+                throw new InvalidDataException(
+                    "ملف النسخة ليس قاعدة SQLite سليمة، ولم يتم استبدال أي شيء: " + error +
+                    (backupFilePath.EndsWith(".abk", StringComparison.OrdinalIgnoreCase)
+                        ? "\nملفات .abk النصية القديمة كانت جزئية ولا تُستعاد؛ استخدم نسخة .db."
+                        : string.Empty));
+            }
+
+            string currentDbPath = LiveDbPath;
+            DbContextManager.DisposeSharedContext();
+            _context?.Dispose();
+            await Task.Delay(500).ConfigureAwait(false);
+
+            await Task.Run(() =>
+                BackupFileStore.RestoreSqliteBackup(backupFilePath, currentDbPath, _backupPath));
+            return true;
+        }
+
+        /// <summary>استعادة إلى مسار مخصص واعتماده مسارًا حيًا في الإعدادات الموحدة.</summary>
+        public async Task<bool> RestoreFromDbFileToCustomPathAsync(string dbFilePath, string targetPath)
+        {
+            if (!BackupFileStore.ValidateSqliteFile(dbFilePath, out string error))
+                throw new InvalidDataException("ملف النسخة غير سليم، ولم يتم استبدال أي شيء: " + error);
+
+            DbContextManager.DisposeSharedContext();
+            _context?.Dispose();
+            await Task.Delay(500).ConfigureAwait(false);
+
+            await Task.Run(() =>
+                BackupFileStore.RestoreSqliteBackup(dbFilePath, targetPath, _backupPath));
+
+            // AllowCustomDatabasePath شرط لاحترام المسار في DataMigration؛
+            // كان يُكتب المسار وحده فيُتجاهل عند أول تشغيل تالٍ
+            SettingsManager.CurrentSettings.DatabasePath = targetPath;
+            SettingsManager.CurrentSettings.AllowCustomDatabasePath = true;
+            SettingsManager.SaveSettings();
+            return true;
+        }
+
+        /// <summary>كل النسخ المرئية (.db و.zip الشاملة)، الأحدث أولًا.</summary>
+        public List<string> GetBackupFiles() => BackupFileStore.ListBackupFiles(_backupPath);
+
+        /// <summary>كل النسخ مميزة النوع للعرض: قاعدة فقط / شامل بالمرفقات.</summary>
+        public List<BackupFileStore.BackupListEntry> GetBackupEntries() =>
+            BackupFileStore.ListBackupEntries(_backupPath);
+
+        // ============================================================
+        // النسخ الشامل بالمرفقات
+        //
+        // أماكن المرفقات الفعلية في الكود (مُكتشفة لا مفترضة):
+        // - صور/ملفات الموقع: %AppData%\SimpleAccountingApp\Attachments
+        //   (SiteAttachmentService) — مسارات مطلقة في SiteAttachments.
+        // - صور الموظفين وملفاتهم: %AppData%\SimpleAccountingApp\
+        //   EmployeePhotos وEmployeeFiles (EmployeesPage).
+        // - ملفات العملاء: إعداد ClientFilesSavePath (ClientsPage).
+        // - العقود: إعداد ContractsPath.
+        // - شعار الشركة: %AppData%\SimpleAccountingAppNew\Logos
+        //   (SettingsPage ينسخه هناك وLogoPath يشير إليه).
+        // - بيانات المساعد: %LocalAppData%\TripleA_UserData\AI
+        //   (محادثات؛ مرفقات المساعد نفسها مسارات خارجية عابرة لا
+        //   ينسخها البرنامج فلا تدخل).
+        // - مرفقات فواتير الشراء BLOB داخل القاعدة (AttachmentData)
+        //   فتغطيها لقطة القاعدة نفسها.
+        // - CoverImagePath وWorkflowAttachment.FilePath ومسارات
+        //   الرسومات: مسارات خارجية خام لا ينسخها البرنامج لأي مجلد
+        //   يملكه، فلا يمكن ضمّها بصدق — تبقى خارج النسخ الشامل.
+        //
+        // المزامنة: Google Drive يزامن database.db وحده، وCloudSync
+        // ينسخ *.db فقط؛ الأرشيف الشامل .zip خارج المزامنتين أصلًا
+        // ولا يدخلهما.
+        // ============================================================
+
+        /// <summary>جذور المرفقات الفعلية، مدمجة المتداخل منها في الأب.</summary>
+        public IReadOnlyList<BackupFileStore.AttachmentRoot> ResolveAttachmentRoots()
+        {
+            if (_attachmentRootsOverride != null)
+                return _attachmentRootsOverride;
+
+            string roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var settings = SettingsManager.CurrentSettings;
+
+            var candidates = new List<BackupFileStore.AttachmentRoot>
+            {
+                new("SiteAttachments", Path.Combine(roaming, "SimpleAccountingApp", "Attachments")),
+                new("EmployeePhotos", Path.Combine(roaming, "SimpleAccountingApp", "EmployeePhotos")),
+                new("EmployeeFiles", Path.Combine(roaming, "SimpleAccountingApp", "EmployeeFiles")),
+                new("ClientFiles", !string.IsNullOrWhiteSpace(settings?.ClientFilesSavePath)
+                    ? settings!.ClientFilesSavePath
+                    : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                        "SimpleAccountingAppClientFiles")),
+                new("Contracts", !string.IsNullOrWhiteSpace(settings?.ContractsPath)
+                    ? settings!.ContractsPath
+                    : Path.Combine(local, "TripleA_UserData", "Contracts")),
+                new("Logos", Path.Combine(roaming, "SimpleAccountingAppNew", "Logos")),
+                new("AI", Path.Combine(local, "TripleA_UserData", "AI"))
+            };
+
+            // إزالة التكرار والتداخل: الجذر الواقع داخل جذر آخر يغطيه الأب
+            var roots = new List<BackupFileStore.AttachmentRoot>();
+            foreach (BackupFileStore.AttachmentRoot candidate in
+                     candidates.OrderBy(c => Path.GetFullPath(c.Path).Length))
+            {
+                string full = Path.GetFullPath(candidate.Path);
+                bool covered = roots.Any(r =>
+                {
+                    string existing = Path.GetFullPath(r.Path)
+                        .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                    return string.Equals(full, existing, StringComparison.OrdinalIgnoreCase) ||
+                           full.StartsWith(existing + Path.DirectorySeparatorChar,
+                               StringComparison.OrdinalIgnoreCase);
+                });
+                if (!covered)
+                    roots.Add(candidate);
+            }
+            return roots;
+        }
+
+        /// <summary>
+        /// إنشاء نسخة شاملة بالمرفقات (.zip) إلى مسار يختاره المستخدم.
+        /// مجلد النسخ نفسه مستثنى إن وقع داخل جذر مرفقات حتى لا تنسخ
+        /// النسخُ نفسَها.
+        /// </summary>
+        public async Task<BackupFileStore.FullBackupInfo> CreateFullBackupAsync(string destinationZipPath)
+        {
+            string liveDb = LiveDbPath;
+            IReadOnlyList<BackupFileStore.AttachmentRoot> roots = ResolveAttachmentRoots();
+            string backupDir = _backupPath;
+            return await Task.Run(() => BackupFileStore.CreateFullBackup(
+                liveDb, roots, destinationZipPath, new[] { backupDir }));
+        }
+
+        /// <summary>
+        /// استعادة نسخة شاملة فوق القاعدة الحية وجذور المرفقات الحالية،
+        /// بنفس إغلاق السياق قبل الاستبدال كاستعادة القاعدة فقط.
+        /// </summary>
+        public async Task<BackupFileStore.FullRestoreInfo> RestoreFullBackupAsync(string archivePath)
+        {
+            if (!BackupFileStore.IsFullBackupArchive(archivePath, out string error))
+                throw new InvalidDataException(
+                    "الملف ليس نسخة شاملة من TRIPLE.A، ولم يتم استبدال أي شيء: " + error);
+
+            string liveDb = LiveDbPath;
+            IReadOnlyList<BackupFileStore.AttachmentRoot> roots = ResolveAttachmentRoots();
+            string backupDir = _backupPath;
+
+            DbContextManager.DisposeSharedContext();
+            _context?.Dispose();
+            await Task.Delay(500).ConfigureAwait(false);
+
+            BackupFileStore.FullRestoreInfo info = await Task.Run(() =>
+                BackupFileStore.RestoreFullBackup(
+                    archivePath, liveDb, roots, backupDir, new[] { backupDir }));
+
+            FixLogoPathAfterRestore(roots);
+            return info;
+        }
+
+        /// <summary>
+        /// إن كان مسار الشعار في الإعدادات ميتًا بعد النقل لجهاز آخر
+        /// ووجد ملف بنفس الاسم في مجلد الشعارات المستعاد، حدّثه.
+        /// </summary>
+        private static void FixLogoPathAfterRestore(
+            IReadOnlyList<BackupFileStore.AttachmentRoot> roots)
         {
             try
             {
-                // تدوير النسخ اليومية فقط — أي ملف لا يطابق النمط DailyBackup_*.db لا يُحذف
-                var dailyFiles = Directory.GetFiles(_backupPath, "DailyBackup_*.db")
-                    .Select(f => new FileInfo(f))
-                    .OrderByDescending(f => f.CreationTime)
-                    .ToList();
-
-                // Keep only the most recent 14 daily backups
-                for (int i = 14; i < dailyFiles.Count; i++)
+                var settings = SettingsManager.CurrentSettings;
+                string? logoPath = settings?.LogoPath;
+                if (settings == null || string.IsNullOrWhiteSpace(logoPath) || File.Exists(logoPath))
+                    return;
+                BackupFileStore.AttachmentRoot? logos = roots.FirstOrDefault(
+                    r => string.Equals(r.Name, "Logos", StringComparison.OrdinalIgnoreCase));
+                if (logos == null)
+                    return;
+                string candidate = Path.Combine(logos.Path, Path.GetFileName(logoPath));
+                if (File.Exists(candidate))
                 {
-                    try
-                    {
-                        dailyFiles[i].Delete();
-                    }
-                    catch
-                    {
-                        // Ignore deletion errors
-                    }
+                    settings.LogoPath = candidate;
+                    SettingsManager.SaveSettings();
                 }
             }
             catch
             {
-                // Ignore cleanup errors
-            }
-        }
-
-        public async Task<bool> RestoreBackupAsync(string backupFilePath)
-        {
-            try
-            {
-                // Check if it's a .db file (direct SQLite file)
-                if (backupFilePath.EndsWith(".db", StringComparison.OrdinalIgnoreCase))
-                {
-                    return await RestoreFromDbFileAsync(backupFilePath);
-                }
-                // Otherwise, it's a .abk file (compressed backup)
-                else if (backupFilePath.EndsWith(".abk", StringComparison.OrdinalIgnoreCase))
-                {
-                    using (var fileStream = File.OpenRead(backupFilePath))
-                    using (var gzipStream = new GZipStream(fileStream, CompressionMode.Decompress))
-                    using (var memoryStream = new MemoryStream())
-                    {
-                        await gzipStream.CopyToAsync(memoryStream);
-                        memoryStream.Position = 0;
-
-                        await ImportDatabaseAsync(memoryStream);
-                    }
-                    return true;
-                }
-                else
-                {
-                    // Try to treat as .abk by default
-                    using (var fileStream = File.OpenRead(backupFilePath))
-                    using (var gzipStream = new GZipStream(fileStream, CompressionMode.Decompress))
-                    using (var memoryStream = new MemoryStream())
-                    {
-                        await gzipStream.CopyToAsync(memoryStream);
-                        memoryStream.Position = 0;
-
-                        await ImportDatabaseAsync(memoryStream);
-                    }
-                    return true;
-                }
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Restore failed: {ex.Message}");
-                return false;
-            }
-        }
-
-        private async Task<bool> RestoreFromDbFileAsync(string dbFilePath)
-        {
-            try
-            {
-                // fix6 (🔴-3): تحقق من سلامة ملف النسخة قبل لمس القاعدة الحية.
-                if (!GoogleDriveSyncService.ValidateDatabaseFile(dbFilePath, out string validationError))
-                {
-                    throw new Exception("ملف النسخة غير سليم، ولم يتم استبدال أي شيء: " + validationError);
-                }
-
-                // Get the current database path from settings
-                string currentDbPath = SettingsManager.CurrentSettings?.DatabasePath ?? string.Empty;
-
-                if (string.IsNullOrEmpty(currentDbPath))
-                {
-                    throw new Exception("مسار قاعدة البيانات الحالي غير محدد في الإعدادات");
-                }
-
-                // Dispose all contexts (including the shared one) to close all connections
-                DbContextManager.DisposeSharedContext();
-                _context.Dispose();
-
-                // Wait a bit to ensure all connections are closed
-                await Task.Delay(500).ConfigureAwait(false);
-
-                // Safety backup of the live database before replacing it
-                if (File.Exists(currentDbPath))
-                {
-                    string safetyBackupPath = currentDbPath + ".pre-restore-" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".bak";
-                    File.Copy(currentDbPath, safetyBackupPath, false);
-                }
-
-                // Delete stale WAL/SHM sidecars so old frames can never resurrect
-                // over the restored file (the exact failure of the sync-apply saga).
-                DeleteWalSidecars(currentDbPath);
-
-                // Copy the restored database file to the current location
-                File.Copy(dbFilePath, currentDbPath, true);
-
-                // No need to update settings since we're copying to the current location
-                return true;
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Restore from DB file failed: {ex.Message}");
-                throw;
-            }
-        }
-
-        private static void DeleteWalSidecars(string dbPath)
-        {
-            foreach (string suffix in new[] { "-wal", "-shm" })
-            {
-                string sidecar = dbPath + suffix;
-                if (File.Exists(sidecar))
-                {
-                    File.Delete(sidecar);
-                }
-            }
-        }
-
-        public async Task<bool> RestoreFromDbFileToCustomPathAsync(string dbFilePath, string targetPath)
-        {
-            try
-            {
-                // fix6 (🔴-3): تحقق من سلامة ملف النسخة قبل الكتابة على الهدف.
-                if (!GoogleDriveSyncService.ValidateDatabaseFile(dbFilePath, out string validationError))
-                {
-                    throw new Exception("ملف النسخة غير سليم، ولم يتم استبدال أي شيء: " + validationError);
-                }
-
-                // Dispose all contexts (including the shared one) to close all connections
-                DbContextManager.DisposeSharedContext();
-                _context.Dispose();
-
-                // Wait a bit to ensure all connections are closed
-                await Task.Delay(500).ConfigureAwait(false);
-
-                // Ensure target directory exists
-                string? targetDirectory = Path.GetDirectoryName(targetPath);
-                if (!string.IsNullOrEmpty(targetDirectory) && !Directory.Exists(targetDirectory))
-                {
-                    Directory.CreateDirectory(targetDirectory);
-                }
-
-                // Delete stale WAL/SHM sidecars of the target before replacing it
-                DeleteWalSidecars(targetPath);
-
-                // Copy the restored database file to the target location
-                File.Copy(dbFilePath, targetPath, true);
-
-                // Update settings to use the new path
-                SettingsManager.CurrentSettings.DatabasePath = targetPath;
-                SettingsManager.SaveSettings();
-
-                return true;
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Restore from DB file to custom path failed: {ex.Message}");
-                throw;
-            }
-        }
-
-        private async Task ImportDatabaseAsync(Stream stream)
-        {
-            using (var reader = new StreamReader(stream, System.Text.Encoding.UTF8))
-            {
-                string line;
-                while ((line = await reader.ReadLineAsync()) != null)
-                {
-                    if (line.StartsWith("#")) continue; // Skip comments
-
-                    var parts = line.Split('|');
-                    if (parts.Length == 0) continue;
-
-                    switch (parts[0])
-                    {
-                        case "CLIENT":
-                            await ImportClientAsync(parts);
-                            break;
-                        case "TRANSACTION":
-                            await ImportTransactionAsync(parts);
-                            break;
-                        case "INVOICE":
-                            await ImportInvoiceAsync(parts);
-                            break;
-                        case "CONTRACT":
-                            await ImportContractAsync(parts);
-                            break;
-                    }
-                }
-
-                await _context.SaveChangesAsync();
-            }
-        }
-
-        private async Task ImportClientAsync(string[] parts)
-        {
-            if (parts.Length >= 5)
-            {
-                var client = new Client
-                {
-                    ID = int.Parse(parts[1]),
-                    OwnerName = parts[2],
-                    PhoneNumber = parts.Length > 3 ? parts[3] : "",
-                    Address = parts.Length > 4 ? parts[4] : ""
-                };
-                _context.Clients.Update(client);
-            }
-        }
-
-        private async Task ImportTransactionAsync(string[] parts)
-        {
-            if (parts.Length >= 6)
-            {
-                var transaction = new TreasuryTransaction
-                {
-                    Id = int.Parse(parts[1]),
-                    Date = DateTime.Parse(parts[2]),
-                    Type = Enum.Parse<TransactionType>(parts[3]),
-                    Amount = decimal.Parse(parts[4]),
-                    Description = parts[5],
-                    RelatedAccountId = parts.Length > 6 && !string.IsNullOrEmpty(parts[6]) ? (int?)int.Parse(parts[6]) : null
-                };
-                _context.TreasuryTransactions.Update(transaction);
-            }
-        }
-
-        private async Task ImportInvoiceAsync(string[] parts)
-        {
-            if (parts.Length >= 5)
-            {
-                var invoice = new PurchaseInvoice
-                {
-                    ID = int.Parse(parts[1]),
-                    InvoiceDate = DateTime.Parse(parts[2]),
-                    InvoiceNumber = parts[3],
-                    TotalAmount = decimal.Parse(parts[4]),
-                    SupplierOrContractorId = parts.Length > 5 && !string.IsNullOrEmpty(parts[5]) ? int.Parse(parts[5]) : 0
-                };
-                _context.PurchaseInvoices.Update(invoice);
-            }
-        }
-
-        private async Task ImportContractAsync(string[] parts)
-        {
-            if (parts.Length >= 5)
-            {
-                var contract = new NewContract
-                {
-                    ID = int.Parse(parts[1]),
-                    ContractDate = DateTime.Parse(parts[2]),
-                    ClientId = int.Parse(parts[3]),
-                    TotalCost = decimal.Parse(parts[4]),
-                    Notes = parts.Length > 5 ? parts[5] : "Active"
-                };
-                _context.NewContracts.Update(contract);
-            }
-        }
-
-        public List<string> GetBackupFiles()
-        {
-            return Directory.GetFiles(_backupPath, "*.abk")
-                .Select(Path.GetFileName)
-                .OrderByDescending(f => f)
-                .ToList();
-        }
-
-        public string GetBackupPath()
-        {
-            return _backupPath;
-        }
-
-        private async Task AddAttachmentsToBackupAsync(MemoryStream memoryStream)
-        {
-            using (var archive = new ZipArchive(memoryStream, ZipArchiveMode.Create, true))
-            {
-                // EmployeePhotos
-                string employeePhotosPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SimpleAccountingApp", "EmployeePhotos");
-                if (Directory.Exists(employeePhotosPath))
-                {
-                    foreach (var file in Directory.GetFiles(employeePhotosPath))
-                    {
-                        archive.CreateEntryFromFile(file, $"EmployeePhotos/{Path.GetFileName(file)}");
-                    }
-                }
-
-                // EmployeeFiles
-                string employeeFilesPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SimpleAccountingApp", "EmployeeFiles");
-                if (Directory.Exists(employeeFilesPath))
-                {
-                    foreach (var file in Directory.GetFiles(employeeFilesPath))
-                    {
-                        archive.CreateEntryFromFile(file, $"EmployeeFiles/{Path.GetFileName(file)}");
-                    }
-                }
-
-                // Logos
-                string logosPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SimpleAccountingAppNew", "Logos");
-                if (Directory.Exists(logosPath))
-                {
-                    foreach (var file in Directory.GetFiles(logosPath))
-                    {
-                        archive.CreateEntryFromFile(file, $"Logos/{Path.GetFileName(file)}");
-                    }
-                }
-
-                // Contracts
-                string contractsPath = SettingsManager.CurrentSettings?.ContractsPath ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "SimpleAccountingApp", "Contracts");
-                if (Directory.Exists(contractsPath))
-                {
-                    foreach (var file in Directory.GetFiles(contractsPath))
-                    {
-                        archive.CreateEntryFromFile(file, $"Contracts/{Path.GetFileName(file)}");
-                    }
-                }
-
-                // ClientFiles
-                string clientFilesPath = SettingsManager.CurrentSettings?.ClientFilesSavePath ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "SimpleAccountingAppClientFiles");
-                if (Directory.Exists(clientFilesPath))
-                {
-                    foreach (var file in Directory.GetFiles(clientFilesPath))
-                    {
-                        archive.CreateEntryFromFile(file, $"ClientFiles/{Path.GetFileName(file)}");
-                    }
-                }
+                // إصلاح الشعار تحسيني؛ فشله لا يبطل استعادة ناجحة
             }
         }
     }

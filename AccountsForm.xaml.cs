@@ -12,11 +12,10 @@ using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Views;
 using System.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
-using ClosedXML.Excel;
-using iTextSharp.text;
-using iTextSharp.text.pdf;
+using System.Globalization;
 using System.IO;
-using Microsoft.Win32;
+using System.Threading.Tasks;
+using SimpleAccountingAppNew.Services.Export;
 
 namespace SimpleAccountingAppNew
 {
@@ -26,6 +25,7 @@ namespace SimpleAccountingAppNew
         private ObservableCollection<Transaction> _currentClientTransactions = new ObservableCollection<Transaction>();
         private List<Client> _allClients = new List<Client>();
         private bool _clientSearchGuard;
+        private bool _statementExportBusy;
 
         public AccountsForm()
         {
@@ -322,6 +322,12 @@ namespace SimpleAccountingAppNew
                 ClearInputFields();
                 SharedServices.TreasuryEvents.RaiseTransactionUpdated();
                 MessageBox.Show("تم إضافة المعاملة بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                if (typeEnum == TransactionType.Income &&
+                    MessageBox.Show("هل تريد طباعة إيصال استلام لهذه الحركة الآن؟", "إيصال استلام",
+                        MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                {
+                    await PrintReceiptForTransactionAsync(newTransaction.ID);
+                }
             }
             catch (Exception ex)
             {
@@ -570,286 +576,232 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private void PrintButton_Click(object sender, RoutedEventArgs e)
+        // ================= كشف الحساب: لقطة واحدة لكل المخرجات =================
+        // الطباعة وExcel وPDF وHTML وCSV وواتساب كلها من نفس اللقطة لحظة
+        // الضغط: إعادة استعلام العميل وحركاته (AsNoTracking) مع فواتير
+        // المشتريات وبنودها والمورد، لا من نصوص الشاشة ولا من قائمة قديمة.
+        // الشاشة بلا فلاتر فترة/نوع/بحث على الحركات (البحث لاختيار العميل،
+        // والنوع/التاريخ لحقول الإدخال)، فالكشف يشمل كل حركات العميل ويذكر
+        // ذلك صراحة في ترويسة المستند.
+
+        private ClientStatementSnapshot? LoadStatementSnapshot()
         {
-            PrintDialog printDialog = new PrintDialog();
-            if (printDialog.ShowDialog() == true)
+            if (ClientComboBox.SelectedItem is not Client selected)
             {
-                Grid printGrid = new Grid();
-                DataGrid printDataGrid = new DataGrid
+                MessageBox.Show("يرجى اختيار العميل أولاً لإنشاء كشف الحساب.", "خطأ",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+                return null;
+            }
+
+            var client = _context.Clients.AsNoTracking()
+                .FirstOrDefault(c => c.ID == selected.ID);
+            if (client == null)
+            {
+                MessageBox.Show("العميل المحدد لم يعد موجودًا في قاعدة البيانات. حدّث الشاشة وحاول مجددًا.",
+                    "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                return null;
+            }
+
+            var transactions = _context.Transactions.AsNoTracking()
+                .Where(t => t.ClientId == client.ID)
+                .Include(t => t.PurchaseInvoice)
+                    .ThenInclude(pi => pi!.Items)
+                .Include(t => t.PurchaseInvoice)
+                    .ThenInclude(pi => pi!.SupplierOrContractor)
+                .OrderBy(t => t.Date).ThenBy(t => t.ID)
+                .ToList();
+
+            string? logoPath = CompanyInfoService.HasLogo ? CompanyInfoService.LogoPath : null;
+            return new ClientStatementSnapshot(client, transactions, DateTime.Now,
+                CompanyInfoService.CompanyName, logoPath);
+        }
+
+        private async void PrintButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_statementExportBusy) return;
+            var snapshot = LoadStatementSnapshot();
+            if (snapshot == null) return;
+
+            _statementExportBusy = true;
+            try
+            {
+                // الطباعة من نفس مستند الكشف: PDF مؤقت عبر نواة التصدير ثم
+                // إرساله للطابعة الافتراضية عبر ShellPrintService — لا مسار
+                // طباعة منفصل ولا طباعة بصرية قاصّة للشبكة.
+                var document = ClientStatementReportBuilder.Build(snapshot);
+                var service = new ExportService();
+                string printDir = Path.Combine(Path.GetTempPath(), "TRIPLE.A", "Print");
+                Directory.CreateDirectory(printDir);
+                string tempPath = Path.Combine(printDir,
+                    service.BuildFileName(document, ExportFormat.Pdf));
+
+                var auditContext = ExportAuditRecorder.FromDocument(document, ExportAuditAction.Print);
+                var result = await service.GenerateAsync(document, ExportFormat.Pdf, tempPath, auditContext: auditContext);
+                if (!result.Success || result.FilePath == null)
                 {
-                    ItemsSource = TransactionsDataGrid.ItemsSource,
-                    FlowDirection = FlowDirection.RightToLeft,
-                    AutoGenerateColumns = false,
-                    Margin = new Thickness(10),
-                    Width = printDialog.PrintableAreaWidth,
-                    HorizontalAlignment = HorizontalAlignment.Left
-                };
-                printDataGrid.Columns.Add(new DataGridTextColumn { Header = "التاريخ", Binding = new System.Windows.Data.Binding("Date") { StringFormat = "yyyy-MM-dd" } });
-                printDataGrid.Columns.Add(new DataGridTextColumn { Header = "نوع المعاملة", Binding = new System.Windows.Data.Binding("Type") { Converter = new TransactionTypeArabicConverter() } });
-                printDataGrid.Columns.Add(new DataGridTextColumn { Header = "البند", Binding = new System.Windows.Data.Binding("Item") });
-                printDataGrid.Columns.Add(new DataGridTextColumn { Header = "المبلغ", Binding = new System.Windows.Data.Binding("Amount") { StringFormat = "N2" } });
-                printDataGrid.Columns.Add(new DataGridTextColumn { Header = "ملاحظات", Binding = new System.Windows.Data.Binding("Notes") });
-                printGrid.Children.Add(printDataGrid);
-                printGrid.Measure(new Size(printDialog.PrintableAreaWidth, double.PositiveInfinity));
-                printGrid.Arrange(new Rect(new Point(0, 0), printGrid.DesiredSize));
-                printDialog.PrintVisual(printGrid, "تقرير معاملات العميل");
+                    MessageBox.Show(result.ErrorMessage ?? "تعذر إنشاء ملف الطباعة.",
+                        "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+
+                await Task.Run(() => ShellPrintService.PrintFile(result.FilePath, 1, auditContext));
+                MessageBox.Show(
+                    "أُرسل كشف الحساب إلى الطابعة الافتراضية عبر التطبيق المقترن بملفات PDF في النظام.\n" +
+                    $"لم يُحذف الملف المؤقت؛ مكانه:\n{result.FilePath}\nويمكن حذفه بعد انتهاء الطباعة.",
+                    "طباعة", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"حدث خطأ أثناء الطباعة: {ex.Message}", "خطأ",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                _statementExportBusy = false;
+            }
+        }
+
+        private async void PrintReceiptButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (TransactionsDataGrid.SelectedItem is not Transaction selected)
+            {
+                MessageBox.Show("حدّد حركة واردة من الجدول أولًا لطباعة إيصال استلامها.",
+                    "إيصال استلام", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            if (selected.Type != TransactionType.Income)
+            {
+                MessageBox.Show("إيصال الاستلام للوارد من العميل فقط؛ الحركة المحددة ليست واردة.",
+                    "إيصال استلام", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            await PrintReceiptForTransactionAsync(selected.ID);
+        }
+
+        /// <summary>
+        /// إيصال استلام لحركة واردة من لقطة الكشف نفسها: المتبقي بعد
+        /// الحركة هو الرصيد الجاري في دفتر الكشف حتى هذه الحركة
+        /// (وارد − منصرف − تكلفة مشتريات بترتيب التاريخ ثم الرقم).
+        /// قراءة وطباعة فقط، بلا أي تغيير في الحسابات.
+        /// </summary>
+        private async Task PrintReceiptForTransactionAsync(int transactionId)
+        {
+            if (_statementExportBusy) return;
+            var snapshot = LoadStatementSnapshot();
+            if (snapshot == null) return;
+            var tx = snapshot.Transactions.FirstOrDefault(t => t.ID == transactionId);
+            if (tx == null || tx.Type != TransactionType.Income)
+            {
+                MessageBox.Show("الحركة المحددة لم تعد موجودة أو ليست واردة. حدّث الشاشة وحاول مجددًا.",
+                    "إيصال استلام", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            decimal remaining = 0;
+            foreach (var t in snapshot.Transactions)
+            {
+                // نفس تعريف رصيد الكشف: الوارد يزيد، والمصروف/تكلفة
+                // المشتريات ينقص، والأنواع الأخرى لا تؤثر في الرصيد.
+                remaining += t.Type == TransactionType.Income ? t.Amount
+                    : t.Type is TransactionType.Expense or TransactionType.CostOfPurchase
+                        ? -t.Amount : 0m;
+                if (t.ID == tx.ID) break;
+            }
+
+            var description = string.IsNullOrWhiteSpace(tx.Notes)
+                ? tx.Item
+                : $"{tx.Item} — {tx.Notes}";
+            var settings = SettingsManager.CurrentSettings;
+            var receiptData = new ReceiptData(
+                ReceiptKind.ClientReceipt,
+                snapshot.OfficeName,
+                snapshot.LogoPath,
+                $"REC-{tx.ID}",
+                tx.Date,
+                snapshot.Client.OwnerName,
+                snapshot.Client.ClientCode,
+                tx.Amount,
+                tx.PaymentCode,
+                tx.PaymentCode == "بنك" ? "حساب بنكي" : tx.PaymentCode,
+                description,
+                tx.PurchaseInvoice == null ? null : $"فاتورة {tx.PurchaseInvoice.InvoiceNumber}",
+                remaining,
+                "المتبقي للعميل بعد الحركة",
+                DateTime.Now,
+                OfficeActivity: "مكتب استشارات هندسية",
+                OfficeAddress: CleanSetting(settings?.CompanyAddress),
+                OfficePhone: CleanSetting(settings?.CompanyPhone),
+                OfficeEmail: CleanSetting(settings?.CompanyEmail),
+                PartyPhone: snapshot.Client.PhoneNumber,
+                Notes: tx.Notes);
+
+            _statementExportBusy = true;
+            try { await ReceiptPrintHelper.PrintOrSaveAsync(receiptData, this); }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"حدث خطأ أثناء إنشاء الإيصال: {ex.Message}", "إيصال استلام",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally { _statementExportBusy = false; }
+        }
+
+        private static string? CleanSetting(string? value)
+            => string.IsNullOrWhiteSpace(value) || value == "Default Address" ? null : value.Trim();
+
+        private async void ExportStatement_Click(object sender, RoutedEventArgs e)
+        {
+            if (_statementExportBusy) return;
+            var snapshot = LoadStatementSnapshot();
+            if (snapshot == null) return;
+
+            _statementExportBusy = true;
+            try
+            {
+                var document = ClientStatementReportBuilder.Build(snapshot);
+                var service = new ExportService();
+                // اختيار صيغة موحد: Excel / HTML / PDF / CSV بنفس المحتوى
+                await service.ShowSaveDialogAndExportAsync(
+                    document, ExportService.TabularFormats, this);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"حدث خطأ أثناء تصدير كشف الحساب: {ex.Message}", "خطأ",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                _statementExportBusy = false;
             }
         }
 
         private void SendWhatsAppButton_Click(object sender, RoutedEventArgs e)
         {
-            if (ClientComboBox.SelectedItem == null)
+            var snapshot = LoadStatementSnapshot();
+            if (snapshot == null) return;
+
+            string? rawPhone = snapshot.Client.PhoneNumber;
+            if (string.IsNullOrWhiteSpace(rawPhone))
             {
-                MessageBox.Show("يرجى اختيار العميل أولاً لإرسال التقرير.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show("لا يوجد رقم هاتف مسجل لهذا العميل.", "خطأ",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
-            var selectedClient = (Client)ClientComboBox.SelectedItem;
-            if (string.IsNullOrWhiteSpace(selectedClient.PhoneNumber))
-            {
-                MessageBox.Show("لا يوجد رقم هاتف مسجل لهذا العميل.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                return;
-            }
-            string phoneNumber = selectedClient.PhoneNumber.Trim();
-            phoneNumber = Regex.Replace(phoneNumber, "[^0-9]", "");
+            string phoneNumber = Regex.Replace(rawPhone.Trim(), "[^0-9]", "");
             if (phoneNumber.StartsWith("0"))
-            {
                 phoneNumber = "20" + phoneNumber.Substring(1);
-            }
-            // تنسيق واتساب: عناوين عريضة بين نجمتين، فواصل، وأنواع بالعربي
-            var sb = new System.Text.StringBuilder();
-            sb.AppendLine($"*كشف حساب — {selectedClient.OwnerName}*");
-            if (!string.IsNullOrWhiteSpace(selectedClient.PieceNumber))
-                sb.AppendLine($"قطعة {selectedClient.PieceNumber}" +
-                    (string.IsNullOrWhiteSpace(selectedClient.DistrictNumber) ? "" : $" - حي {selectedClient.DistrictNumber}") +
-                    (string.IsNullOrWhiteSpace(selectedClient.NeighborhoodNumber) ? "" : $" - مجاورة {selectedClient.NeighborhoodNumber}"));
-            sb.AppendLine($"التاريخ: {DateTime.Today:dd/MM/yyyy}");
-            sb.AppendLine("———————————");
-            sb.AppendLine($"إجمالي الواردات: *{TotalIncome.Text}*");
-            sb.AppendLine($"إجمالي المصروفات: *{TotalExpense.Text}*");
-            sb.AppendLine($"الرصيد المتبقي: *{RemainingBalance.Text}*");
-            sb.AppendLine("———————————");
-            sb.AppendLine("*تفاصيل المعاملات:*");
-            foreach (var transaction in _currentClientTransactions.OrderBy(t => t.Date))
-            {
-                string typeLabel = transaction.Type switch
-                {
-                    TransactionType.Income => "وارد",
-                    TransactionType.Expense => "مصروف",
-                    TransactionType.CostOfPurchase => "تكلفة مشتريات",
-                    _ => transaction.Type.ToString()
-                };
-                string sign = transaction.Type == TransactionType.Income ? "+" : "-";
-                sb.AppendLine($"• {transaction.Date:dd/MM/yyyy} | {typeLabel} | {transaction.Item} | {sign}{transaction.Amount:#,##0.##} ج.م");
-            }
-            sb.AppendLine("———————————");
-            sb.AppendLine("مكتب تريبل إيه للاستشارات الهندسية");
-            string formattedMessage = Uri.EscapeDataString(sb.ToString());
-            // واتساب ويب في المتصفح الافتراضي — لا نفرض تطبيق الديسكتوب
-            string whatsappUrl = $"https://web.whatsapp.com/send?phone={phoneNumber}&text={formattedMessage}";
+
+            // الملخص من نفس لقطة الكشف وإجمالياته، لا من نصوص الشاشة
+            string message = ClientStatementReportBuilder.BuildWhatsAppMessage(snapshot);
+            string whatsappUrl =
+                $"https://web.whatsapp.com/send?phone={phoneNumber}&text={Uri.EscapeDataString(message)}";
             try
             {
                 Process.Start(new ProcessStartInfo(whatsappUrl) { UseShellExecute = true });
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"لا يمكن فتح واتساب ويب في المتصفح. {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        private void ExportExcel_Click(object sender, RoutedEventArgs e)
-        {
-            if (ClientComboBox.SelectedItem == null)
-            {
-                MessageBox.Show("يرجى اختيار العميل أولاً لإنشاء التقرير.", "خطأ",
+                MessageBox.Show($"لا يمكن فتح واتساب ويب في المتصفح. {ex.Message}", "خطأ",
                     MessageBoxButton.OK, MessageBoxImage.Error);
-                return;
-            }
-
-            var selectedClient = (Client)ClientComboBox.SelectedItem;
-
-            var allTransactions = _context.Transactions
-                .Where(t => t.ClientId == selectedClient.ID)
-                .Include(t => t.PurchaseInvoice)
-                    .ThenInclude(pi => pi!.Items)
-                .Include(t => t.PurchaseInvoice)
-                    .ThenInclude(pi => pi!.SupplierOrContractor)
-                .AsNoTracking()
-                .ToList();
-
-            try
-            {
-                ExcelExporter.ExportClientToExcel(selectedClient, allTransactions);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"حدث خطأ أثناء تصدير Excel: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        private void ExportPdf_Click(object sender, RoutedEventArgs e)
-        {
-            if (ClientComboBox.SelectedItem == null)
-            {
-                MessageBox.Show("يرجى اختيار العميل أولاً لإنشاء التقرير.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                return;
-            }
-            var selectedClient = (Client)ClientComboBox.SelectedItem;
-            var allTransactions = _context.Transactions
-                                          .Where(t => t.ClientId == selectedClient.ID)
-                                          .Include(t => t.PurchaseInvoice)
-                                          .ThenInclude(pi => pi!.Items)
-                                          .Include(t => t.PurchaseInvoice)
-                                          .ThenInclude(pi => pi!.SupplierOrContractor)
-                                          .AsNoTracking()
-                                          .ToList();
-            var incomeTransactions = allTransactions.Where(t => t.Type == TransactionType.Income).ToList();
-            var expenseTransactions = allTransactions.Where(t => t.Type == TransactionType.Expense || t.Type == TransactionType.CostOfPurchase).ToList();
-            var saveDialog = new SaveFileDialog
-            {
-                Filter = "PDF Files (*.pdf)|*.pdf",
-                FileName = $"تقرير_معاملات_العميل_{selectedClient.OwnerName}_{DateTime.Now:yyyyMMdd_HHmmss}.pdf"
-            };
-            if (saveDialog.ShowDialog() == true)
-            {
-                try
-                {
-                    Document doc = new Document(PageSize.A4);
-                    PdfWriter writer = PdfWriter.GetInstance(doc, new FileStream(saveDialog.FileName, FileMode.Create));
-                    writer.RunDirection = PdfWriter.RUN_DIRECTION_RTL;
-                    doc.Open();
-                    string fontPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "arial.ttf");
-                    BaseFont baseFont = BaseFont.CreateFont(fontPath, BaseFont.IDENTITY_H, BaseFont.NOT_EMBEDDED);
-                    Font arabicFont = new Font(baseFont, 12, Font.NORMAL);
-                    Font arabicFontBold = new Font(baseFont, 14, Font.BOLD);
-                    Font titleFont = new Font(baseFont, 18, Font.BOLD);
-                    PdfPTable titleIncomeTable = new PdfPTable(1);
-                    titleIncomeTable.RunDirection = PdfWriter.RUN_DIRECTION_RTL;
-                    titleIncomeTable.WidthPercentage = 100;
-                    PdfPCell titleCellIncome = new PdfPCell(new Phrase("تقرير الواردات", titleFont))
-                    {
-                        Border = PdfPCell.NO_BORDER,
-                        HorizontalAlignment = Element.ALIGN_CENTER
-                    };
-                    titleIncomeTable.AddCell(titleCellIncome);
-                    doc.Add(titleIncomeTable);
-                    doc.Add(new Paragraph(" ", arabicFont));
-                    PdfPTable clientInfoTable = new PdfPTable(2);
-                    clientInfoTable.RunDirection = PdfWriter.RUN_DIRECTION_RTL;
-                    clientInfoTable.WidthPercentage = 100;
-                    clientInfoTable.SetWidths(new float[] { 50, 50 });
-                    clientInfoTable.AddCell(new PdfPCell(new Phrase($"اسم العميل: {selectedClient.OwnerName ?? string.Empty}", arabicFontBold))
-                    {
-                        Border = PdfPCell.NO_BORDER,
-                        HorizontalAlignment = Element.ALIGN_RIGHT
-                    });
-                    clientInfoTable.AddCell(new PdfPCell(new Phrase($"إجمالي الواردات: {incomeTransactions.Sum(t => t.Amount):N2} ج.م", arabicFontBold))
-                    {
-                        Border = PdfPCell.NO_BORDER,
-                        HorizontalAlignment = Element.ALIGN_RIGHT
-                    });
-                    doc.Add(clientInfoTable);
-                    doc.Add(new Paragraph(" ", arabicFont));
-                    PdfPTable incomeTable = new PdfPTable(5);
-                    incomeTable.RunDirection = PdfWriter.RUN_DIRECTION_RTL;
-                    incomeTable.WidthPercentage = 100;
-                    incomeTable.SetWidths(new float[] { 2, 3, 2, 2, 3 });
-                    incomeTable.AddCell(new PdfPCell(new Phrase("التاريخ", arabicFontBold)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                    incomeTable.AddCell(new PdfPCell(new Phrase("البند", arabicFontBold)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                    incomeTable.AddCell(new PdfPCell(new Phrase("المبلغ", arabicFontBold)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                    incomeTable.AddCell(new PdfPCell(new Phrase("طريقة الدفع", arabicFontBold)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                    incomeTable.AddCell(new PdfPCell(new Phrase("الملاحظات", arabicFontBold)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                    foreach (var transaction in incomeTransactions.OrderBy(t => t.Date))
-                    {
-                        incomeTable.AddCell(new PdfPCell(new Phrase(transaction.Date.ToShortDateString(), arabicFont)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                        incomeTable.AddCell(new PdfPCell(new Phrase(transaction.Item ?? string.Empty, arabicFont)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                        incomeTable.AddCell(new PdfPCell(new Phrase($"{transaction.Amount:N2}", arabicFont)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                        incomeTable.AddCell(new PdfPCell(new Phrase(transaction.PaymentCode ?? string.Empty, arabicFont)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                        incomeTable.AddCell(new PdfPCell(new Phrase(transaction.Notes ?? string.Empty, arabicFont)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                    }
-                    doc.Add(incomeTable);
-                    doc.NewPage();
-                    PdfPTable titleExpenseTable = new PdfPTable(1);
-                    titleExpenseTable.RunDirection = PdfWriter.RUN_DIRECTION_RTL;
-                    titleExpenseTable.WidthPercentage = 100;
-                    PdfPCell titleCellExpense = new PdfPCell(new Phrase("تقرير المصروفات", titleFont))
-                    {
-                        Border = PdfPCell.NO_BORDER,
-                        HorizontalAlignment = Element.ALIGN_CENTER
-                    };
-                    titleExpenseTable.AddCell(titleCellExpense);
-                    doc.Add(titleExpenseTable);
-                    doc.Add(new Paragraph(" ", arabicFont));
-                    PdfPTable clientExpenseTable = new PdfPTable(2);
-                    clientExpenseTable.RunDirection = PdfWriter.RUN_DIRECTION_RTL;
-                    clientExpenseTable.WidthPercentage = 100;
-                    clientExpenseTable.SetWidths(new float[] { 50, 50 });
-                    clientExpenseTable.AddCell(new PdfPCell(new Phrase($"اسم العميل: {selectedClient.OwnerName ?? string.Empty}", arabicFontBold))
-                    {
-                        Border = PdfPCell.NO_BORDER,
-                        HorizontalAlignment = Element.ALIGN_RIGHT
-                    });
-                    clientExpenseTable.AddCell(new PdfPCell(new Phrase($"إجمالي المصروفات: {expenseTransactions.Sum(t => t.Amount):N2} ج.م", arabicFontBold))
-                    {
-                        Border = PdfPCell.NO_BORDER,
-                        HorizontalAlignment = Element.ALIGN_RIGHT
-                    });
-                    doc.Add(clientExpenseTable);
-                    doc.Add(new Paragraph(" ", arabicFont));
-                    PdfPTable expenseTable = new PdfPTable(10);
-                    expenseTable.RunDirection = PdfWriter.RUN_DIRECTION_RTL;
-                    expenseTable.WidthPercentage = 100;
-                    expenseTable.SetWidths(new float[] { 3, 3, 2, 2, 2, 2, 3, 3, 2, 3 });
-                    expenseTable.AddCell(new PdfPCell(new Phrase("البند العام", arabicFontBold)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                    expenseTable.AddCell(new PdfPCell(new Phrase("الوصف", arabicFontBold)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                    expenseTable.AddCell(new PdfPCell(new Phrase("الوحدة", arabicFontBold)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                    expenseTable.AddCell(new PdfPCell(new Phrase("الكمية", arabicFontBold)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                    expenseTable.AddCell(new PdfPCell(new Phrase("سعر الوحدة", arabicFontBold)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                    expenseTable.AddCell(new PdfPCell(new Phrase("الإجمالي", arabicFontBold)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                    expenseTable.AddCell(new PdfPCell(new Phrase("ملاحظات", arabicFontBold)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                    expenseTable.AddCell(new PdfPCell(new Phrase("اسم المورد", arabicFontBold)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                    expenseTable.AddCell(new PdfPCell(new Phrase("التاريخ", arabicFontBold)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                    expenseTable.AddCell(new PdfPCell(new Phrase("اسم المقاول", arabicFontBold)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                    foreach (var transaction in expenseTransactions.OrderBy(t => t.Date))
-                    {
-                        if (transaction.Type == TransactionType.CostOfPurchase && transaction.PurchaseInvoice != null && transaction.PurchaseInvoice.Items != null)
-                        {
-                            foreach (var item in transaction.PurchaseInvoice.Items)
-                            {
-                                expenseTable.AddCell(new PdfPCell(new Phrase(item.GeneralItem ?? string.Empty, arabicFont)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                                expenseTable.AddCell(new PdfPCell(new Phrase(item.ItemDescription, arabicFont)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                                expenseTable.AddCell(new PdfPCell(new Phrase(item.Unit ?? string.Empty, arabicFont)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                                expenseTable.AddCell(new PdfPCell(new Phrase($"{item.Quantity}", arabicFont)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                                expenseTable.AddCell(new PdfPCell(new Phrase($"{item.UnitPrice:N2}", arabicFont)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                                expenseTable.AddCell(new PdfPCell(new Phrase($"{item.Quantity * item.UnitPrice:N2}", arabicFont)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                                expenseTable.AddCell(new PdfPCell(new Phrase(item.Notes ?? string.Empty, arabicFont)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                                expenseTable.AddCell(new PdfPCell(new Phrase(transaction.PurchaseInvoice.SupplierOrContractor != null ? transaction.PurchaseInvoice.SupplierOrContractor.Name ?? string.Empty : string.Empty, arabicFont)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                                expenseTable.AddCell(new PdfPCell(new Phrase(transaction.PurchaseInvoice.InvoiceDate.ToShortDateString(), arabicFont)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                                expenseTable.AddCell(new PdfPCell(new Phrase(transaction.PurchaseInvoice.SupplierOrContractor != null ? transaction.PurchaseInvoice.SupplierOrContractor.Name ?? string.Empty : string.Empty, arabicFont)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                            }
-                        }
-                        else
-                        {
-                            expenseTable.AddCell(new PdfPCell(new Phrase(transaction.Item ?? string.Empty, arabicFont)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                            expenseTable.AddCell(new PdfPCell(new Phrase(transaction.Item ?? string.Empty, arabicFont)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                            expenseTable.AddCell(new PdfPCell(new Phrase(string.Empty, arabicFont)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                            expenseTable.AddCell(new PdfPCell(new Phrase("1", arabicFont)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                            expenseTable.AddCell(new PdfPCell(new Phrase($"{transaction.Amount:N2}", arabicFont)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                            expenseTable.AddCell(new PdfPCell(new Phrase($"{transaction.Amount:N2}", arabicFont)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                            expenseTable.AddCell(new PdfPCell(new Phrase(transaction.Notes ?? string.Empty, arabicFont)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                            expenseTable.AddCell(new PdfPCell(new Phrase(transaction.FromAccount ?? string.Empty, arabicFont)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                            expenseTable.AddCell(new PdfPCell(new Phrase(transaction.Date.ToShortDateString(), arabicFont)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                            expenseTable.AddCell(new PdfPCell(new Phrase(string.Empty, arabicFont)) { HorizontalAlignment = Element.ALIGN_CENTER });
-                        }
-                    }
-                    doc.Add(expenseTable);
-                    doc.Close();
-                    MessageBox.Show("تم تصدير التقرير إلى PDF بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show($"حدث خطأ أثناء تصدير ملف PDF: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                }
             }
         }
 
@@ -874,6 +826,424 @@ namespace SimpleAccountingAppNew
         private void HeaderControl_Loaded(object sender, RoutedEventArgs e)
         {
 
+        }
+    }
+
+    /// <summary>
+    /// لقطة كشف حساب عميل لحظة الضغط: العميل وحركاته مع فواتير المشتريات
+    /// وبنودها والمورد. كل المخرجات (طباعة/Excel/PDF/HTML/CSV/واتساب)
+    /// تُبنى منها وحدها حتى لا تختلف الأرقام بين صيغة وأخرى.
+    /// </summary>
+    internal sealed class ClientStatementSnapshot
+    {
+        public ClientStatementSnapshot(Client client, IReadOnlyList<Transaction> transactions,
+            DateTime issuedAt, string officeName, string? logoPath = null)
+        {
+            Client = client;
+            Transactions = transactions;
+            IssuedAt = issuedAt;
+            OfficeName = officeName;
+            LogoPath = logoPath;
+        }
+
+        public Client Client { get; }
+        public IReadOnlyList<Transaction> Transactions { get; }
+        public DateTime IssuedAt { get; }
+        public string OfficeName { get; }
+        public string? LogoPath { get; }
+    }
+
+    /// <summary>
+    /// بناء مستند كشف حساب العميل (ReportDocument) ورسالة واتساب من لقطة
+    /// واحدة، بلا أي اعتماد على الواجهة حتى يُختبر ببيانات اصطناعية.
+    /// تعريف الرصيد كما هو في التطبيق: الوارد − (المصروفات + تكلفة
+    /// المشتريات)، والمبالغ المعتمدة مبالغ الحركات المسجلة بالحساب؛
+    /// بنود الفواتير تفصيلية مع سطر تسوية صريح عند أي فرق.
+    /// </summary>
+    internal static class ClientStatementReportBuilder
+    {
+        private const decimal Tolerance = 0.005m;
+
+        public static (decimal Income, decimal Expense, decimal Remaining) Totals(
+            ClientStatementSnapshot snapshot)
+        {
+            decimal income = snapshot.Transactions
+                .Where(t => t.Type == TransactionType.Income).Sum(t => t.Amount);
+            decimal expense = snapshot.Transactions
+                .Where(t => t.Type == TransactionType.Expense
+                         || t.Type == TransactionType.CostOfPurchase)
+                .Sum(t => t.Amount);
+            return (income, expense, income - expense);
+        }
+
+        private static List<Transaction> Sorted(ClientStatementSnapshot snapshot)
+            => snapshot.Transactions.OrderBy(t => t.Date).ThenBy(t => t.ID).ToList();
+
+        private static bool IsExpense(Transaction t)
+            => t.Type == TransactionType.Expense || t.Type == TransactionType.CostOfPurchase;
+
+        internal static string TypeLabel(TransactionType type) => type switch
+        {
+            TransactionType.Income => "وارد",
+            TransactionType.Expense => "مصروف",
+            TransactionType.CostOfPurchase => "تكلفة مشتريات",
+            TransactionType.TreasuryTransfer => "تحويل خزينة",
+            TransactionType.PettyCash => "عهدة",
+            TransactionType.Deposit => "إيداع",
+            TransactionType.Withdrawal => "سحب",
+            TransactionType.Transfer => "تحويل",
+            TransactionType.IssueCommitment => "التزام",
+            TransactionType.PaySupplier => "دفع مورد",
+            TransactionType.CustomerPayment => "دفعة عميل",
+            TransactionType.OfficeExpense => "مصروف مكتب",
+            _ => "أخرى"
+        };
+
+        private static string Money(decimal value)
+            => value.ToString("#,##0.00", CultureInfo.InvariantCulture);
+
+        private static string JoinNotes(params string?[] notes)
+            => string.Join(" — ", notes.Where(n => !string.IsNullOrWhiteSpace(n))
+                                       .Select(n => n!.Trim())
+                                       .Distinct());
+
+        private static string PlotText(Client client)
+            => string.Join(" — ", new[]
+            {
+                string.IsNullOrWhiteSpace(client.PieceNumber) ? null : $"قطعة {client.PieceNumber}",
+                string.IsNullOrWhiteSpace(client.DistrictNumber) ? null : $"حي {client.DistrictNumber}",
+                string.IsNullOrWhiteSpace(client.NeighborhoodNumber) ? null : $"مجاورة {client.NeighborhoodNumber}",
+                string.IsNullOrWhiteSpace(client.CityAndGovernorate) ? null : client.CityAndGovernorate
+            }.Where(s => s != null));
+
+        private static string PeriodText(List<Transaction> transactions)
+            => transactions.Count == 0
+                ? "كل الحركات (لا حركات مسجلة)"
+                : $"كل الحركات من {transactions.Min(t => t.Date):dd/MM/yyyy} إلى {transactions.Max(t => t.Date):dd/MM/yyyy}";
+
+        // فواتير المشتريات المرتبطة بحركات العميل، بترتيب أول حركة مرتبطة
+        private static List<(PurchaseInvoice Invoice, List<Transaction> Linked)> Invoices(
+            List<Transaction> transactions)
+            => transactions.Where(t => t.PurchaseInvoice != null)
+                .GroupBy(t => t.PurchaseInvoice!.ID)
+                .Select(g => (Invoice: g.First().PurchaseInvoice!, Linked: g.ToList()))
+                .ToList();
+
+        public static ReportDocument Build(ClientStatementSnapshot snapshot)
+        {
+            var client = snapshot.Client;
+            var transactions = Sorted(snapshot);
+            var (income, expense, remaining) = Totals(snapshot);
+            var invoices = Invoices(transactions);
+            int incomeCount = transactions.Count(t => t.Type == TransactionType.Income);
+            int expenseCount = transactions.Count(IsExpense);
+            int otherCount = transactions.Count - incomeCount - expenseCount;
+            int costWithoutInvoice = transactions.Count(t =>
+                t.Type == TransactionType.CostOfPurchase && t.PurchaseInvoice == null);
+
+            var document = new ReportDocument
+            {
+                Header = new ReportHeader
+                {
+                    OfficeName = snapshot.OfficeName,
+                    LogoPath = snapshot.LogoPath,
+                    ReportType = "كشف_حساب_عميل",
+                    Title = "كشف حساب عميل",
+                    EntityName = client.OwnerName,
+                    EntityCode = string.IsNullOrWhiteSpace(client.ClientCode)
+                        ? null : client.ClientCode,
+                    PeriodText = PeriodText(transactions),
+                    AppliedFilters = new List<string>
+                    {
+                        "الفلاتر المطبقة: لا فلاتر فترة/نوع/بحث على الحركات في شاشة حسابات العملاء — الكشف يشمل كل حركات العميل",
+                        $"عدد صفوف دفتر الحركات: {transactions.Count} (وارد {incomeCount}، منصرف {expenseCount}" +
+                            (otherCount > 0 ? $"، أنواع أخرى {otherCount}" : string.Empty) + ")",
+                        $"عدد فواتير المشتريات المفصلة البنود: {invoices.Count}"
+                    },
+                    IssuedAt = snapshot.IssuedAt
+                }
+            };
+
+            // ---------- الملخص ----------
+            var summary = new SummarySection
+            {
+                Title = "ملخص الحساب",
+                SheetName = "ملخص الحساب",
+                Metrics = new List<SummaryMetric>
+                {
+                    new("إجمالي الواردات", ReportValue.FromMoney(income), SummaryEmphasis.Income),
+                    new("إجمالي المنصرف (مصروفات + تكلفة مشتريات)",
+                        ReportValue.FromMoney(expense), SummaryEmphasis.Expense),
+                    new("الرصيد المتبقي", ReportValue.FromMoney(remaining), SummaryEmphasis.Total),
+                    new("عدد الحركات", ReportValue.FromNumber(transactions.Count)),
+                    new("عدد فواتير المشتريات المفصلة", ReportValue.FromNumber(invoices.Count))
+                }
+            };
+            string plot = PlotText(client);
+            if (plot.Length > 0)
+                summary.Metrics.Add(new SummaryMetric("بيانات القطعة", ReportValue.FromText(plot)));
+            document.Sections.Add(summary);
+
+            // ---------- دفتر الحركات الزمني برصيد جارٍ ----------
+            var ledger = new TableSection
+            {
+                Title = "دفتر الحركات",
+                SheetName = "دفتر الحركات",
+                EmptyText = "لا توجد حركات مسجلة لهذا العميل حتى تاريخ الإصدار.",
+                Columns = new List<ReportColumn>
+                {
+                    new("seq", "م", ReportValueKind.Number, 7, ReportAlignment.Center),
+                    new("date", "التاريخ", ReportValueKind.Date, 14, ReportAlignment.Center),
+                    new("type", "النوع", ReportValueKind.Text, 16, ReportAlignment.Center),
+                    new("item", "البيان", ReportValueKind.Text, 34),
+                    new("invoice", "رقم الفاتورة", ReportValueKind.Text, 16, ReportAlignment.Center),
+                    new("payment", "طريقة/كود الدفع", ReportValueKind.Text, 18, ReportAlignment.Center),
+                    new("income", "وارد", ReportValueKind.Money, 17, ReportAlignment.Center, isSummable: true),
+                    new("expense", "منصرف", ReportValueKind.Money, 17, ReportAlignment.Center, isSummable: true),
+                    new("balance", "الرصيد الجاري", ReportValueKind.Money, 18, ReportAlignment.Center),
+                    new("notes", "ملاحظات", ReportValueKind.Text, 36)
+                }
+            };
+
+            decimal running = 0m;
+            int seq = 0;
+            foreach (var t in transactions)
+            {
+                seq++;
+                bool isIncome = t.Type == TransactionType.Income;
+                bool isExpense = IsExpense(t);
+                if (isIncome) running += t.Amount;
+                else if (isExpense) running -= t.Amount;
+                // الأنواع الأخرى تظهر في الدفتر ولا تدخل تعريف رصيد العميل
+
+                string item = !string.IsNullOrWhiteSpace(t.Item) ? t.Item : (t.Notes ?? string.Empty);
+                string notes = JoinNotes(
+                    string.IsNullOrWhiteSpace(t.Item) ? null : t.Notes,
+                    t.PurchaseInvoice?.SupplierOrContractor?.Name is { Length: > 0 } supplier
+                        ? $"المورد: {supplier}" : null,
+                    t.Type == TransactionType.CostOfPurchase && t.PurchaseInvoice == null
+                        ? "تكلفة مشتريات بلا فاتورة مرتبطة" : null,
+                    !isIncome && !isExpense
+                        ? "نوع غير داخل في تعريف رصيد العميل (وارد/منصرف) — لم يؤثر في الرصيد الجاري" : null);
+
+                ledger.Rows.Add(ReportRow.Data(
+                    ReportValue.FromNumber(seq),
+                    ReportValue.FromDate(t.Date),
+                    ReportValue.FromText(TypeLabel(t.Type)),
+                    ReportValue.FromText(item),
+                    ReportValue.FromText(t.PurchaseInvoice?.InvoiceNumber),
+                    ReportValue.FromText(!string.IsNullOrWhiteSpace(t.PaymentCode)
+                        ? t.PaymentCode
+                        : t.PurchaseInvoice != null ? "فاتورة مشتريات" : null),
+                    isIncome ? ReportValue.FromMoney(t.Amount) : ReportValue.Empty,
+                    isExpense ? ReportValue.FromMoney(t.Amount) : ReportValue.Empty,
+                    ReportValue.FromMoney(running),
+                    ReportValue.FromText(notes)));
+            }
+
+            if (transactions.Count > 0)
+            {
+                // خليتا وارد/منصرف فارغتان: Excel يبني SUM حية وباقي الصيغ
+                // تعرض مجموع صفوف البيانات نفسه
+                ledger.Rows.Add(ReportRow.Total(
+                    ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
+                    ReportValue.FromText("الإجمالي"),
+                    ReportValue.Empty, ReportValue.Empty,
+                    ReportValue.Empty, ReportValue.Empty,
+                    ReportValue.FromMoney(remaining),
+                    ReportValue.FromText("الرصيد المتبقي = الوارد − المنصرف")));
+            }
+            document.Sections.Add(ledger);
+
+            // ---------- قسم لكل فاتورة مشتريات ببنودها ----------
+            foreach (var (invoice, linked) in invoices)
+                document.Sections.Add(BuildInvoiceSection(invoice, linked));
+
+            // ---------- ملاحظات ----------
+            var notesSection = new TextSection
+            {
+                Title = "ملاحظات",
+                SheetName = "ملخص الحساب",
+                Paragraphs = new List<string>
+                {
+                    "الرصيد المتبقي = إجمالي الواردات − (المصروفات + تكلفة المشتريات). " +
+                    "المبالغ المعتمدة في الإجماليات هي مبالغ الحركات المسجلة بالحساب؛ " +
+                    "بنود الفواتير تفصيلية، ويظهر سطر تسوية صريح إن اختلف مجموع بنود " +
+                    "فاتورة عن إجماليها أو عن المبلغ المعتمد بالحساب."
+                }
+            };
+            if (otherCount > 0)
+                notesSection.Paragraphs.Add(
+                    $"تنبيه: توجد {otherCount} حركة بأنواع أخرى (غير وارد/منصرف) معروضة في " +
+                    "دفتر الحركات دون أن تدخل في إجماليات الوارد/المنصرف أو الرصيد.");
+            if (costWithoutInvoice > 0)
+                notesSection.Paragraphs.Add(
+                    $"تنبيه: توجد {costWithoutInvoice} حركة تكلفة مشتريات بلا فاتورة مرتبطة؛ " +
+                    "مبلغها داخل في المنصرف بلا بنود مفصلة.");
+            document.Sections.Add(notesSection);
+
+            return document;
+        }
+
+        private static GroupSection BuildInvoiceSection(
+            PurchaseInvoice invoice, List<Transaction> linked)
+        {
+            var items = (invoice.Items ?? new List<PurchaseInvoiceItem>())
+                .OrderBy(i => i.ID).ToList();
+            decimal approved = linked.Where(IsExpense).Sum(t => t.Amount);
+            bool hasApproved = linked.Any(IsExpense);
+            string? supplier = invoice.SupplierOrContractor?.Name;
+            DateTime invoiceDate = invoice.InvoiceDate == default
+                ? linked.Min(t => t.Date) : invoice.InvoiceDate;
+
+            var group = new GroupSection
+            {
+                Title = $"فاتورة مشتريات رقم {invoice.InvoiceNumber}" +
+                    (string.IsNullOrWhiteSpace(supplier) ? string.Empty : $" — {supplier}"),
+                SheetName = "بنود الفواتير",
+                Subtitle = JoinNotes(
+                    $"تاريخ الفاتورة: {invoiceDate:dd/MM/yyyy}",
+                    $"إجمالي الفاتورة المسجل: {Money(invoice.TotalAmount)} ج.م",
+                    hasApproved
+                        ? $"المبلغ المعتمد بالحساب: {Money(approved)} ج.م" +
+                          (linked.Count > 1 ? $" ({linked.Count} حركات مرتبطة)" : string.Empty)
+                        : "لا حركة منصرف مرتبطة بهذه الفاتورة في حساب العميل",
+                    invoice.Notes)
+            };
+
+            var table = new TableSection
+            {
+                Title = $"بنود فاتورة رقم {invoice.InvoiceNumber}",
+                // يظهر هذا النص وحده في HTML/PDF عند غياب البنود، فيحمل
+                // مبلغ الفاتورة والمبلغ المعتمد والملاحظة كاملة
+                EmptyText =
+                    $"لا توجد بنود مسجلة لهذه الفاتورة. إجمالي الفاتورة المسجل " +
+                    $"{Money(invoice.TotalAmount)} ج.م، والمبلغ المعتمد بالحساب " +
+                    $"{Money(approved)} ج.م." +
+                    (string.IsNullOrWhiteSpace(invoice.Notes)
+                        ? string.Empty : $" ملاحظات الفاتورة: {invoice.Notes}"),
+                Columns = new List<ReportColumn>
+                {
+                    new("seq", "م", ReportValueKind.Number, 7, ReportAlignment.Center),
+                    new("general", "البند العام", ReportValueKind.Text, 22),
+                    new("item", "الصنف/الوصف", ReportValueKind.Text, 34),
+                    new("unit", "الوحدة", ReportValueKind.Text, 12, ReportAlignment.Center),
+                    new("qty", "الكمية", ReportValueKind.Quantity, 13, ReportAlignment.Center),
+                    new("price", "سعر الوحدة", ReportValueKind.Money, 16, ReportAlignment.Center),
+                    new("total", "إجمالي البند", ReportValueKind.Money, 18, ReportAlignment.Center, isSummable: true),
+                    new("notes", "ملاحظات", ReportValueKind.Text, 34)
+                }
+            };
+
+            decimal itemsSum = 0m;
+            int seq = 0;
+            foreach (var item in items)
+            {
+                seq++;
+                // إجمالي البند: الكمية × السعر إن وُجدا، وإلا الإجمالي المسجل
+                decimal? lineTotal = null;
+                if (item.Quantity.HasValue && item.UnitPrice.HasValue)
+                    lineTotal = item.Quantity.Value * item.UnitPrice.Value;
+                else if (item.LineTotal != 0m)
+                    lineTotal = item.LineTotal;
+                if (lineTotal.HasValue) itemsSum += lineTotal.Value;
+
+                table.Rows.Add(ReportRow.Data(
+                    ReportValue.FromNumber(seq),
+                    ReportValue.FromText(item.GeneralItem),
+                    ReportValue.FromText(item.ItemDescription),
+                    ReportValue.FromText(item.Unit),
+                    item.Quantity.HasValue
+                        ? ReportValue.FromQuantity(item.Quantity.Value) : ReportValue.Empty,
+                    item.UnitPrice.HasValue
+                        ? ReportValue.FromMoney(item.UnitPrice.Value) : ReportValue.Empty,
+                    lineTotal.HasValue
+                        ? ReportValue.FromMoney(lineTotal.Value) : ReportValue.Empty,
+                    ReportValue.FromText(item.Notes)));
+            }
+
+            if (items.Count > 0)
+            {
+                table.Rows.Add(ReportRow.Subtotal(
+                    ReportValue.Empty, ReportValue.Empty,
+                    ReportValue.FromText("مجموع بنود الفاتورة"),
+                    ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
+                    ReportValue.Empty, // SUM حية في Excel، ومجموع البيانات في باقي الصيغ
+                    ReportValue.Empty));
+
+                if (Math.Abs(itemsSum - invoice.TotalAmount) > Tolerance)
+                {
+                    table.Rows.Add(ReportRow.Reconciliation(
+                        ReportValue.Empty, ReportValue.Empty,
+                        ReportValue.FromText("تسوية: فرق بين مجموع البنود وإجمالي الفاتورة"),
+                        ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
+                        ReportValue.FromMoney(invoice.TotalAmount - itemsSum),
+                        ReportValue.FromText(
+                            $"إجمالي الفاتورة {Money(invoice.TotalAmount)} ج.م − مجموع البنود " +
+                            $"{Money(itemsSum)} ج.م؛ الفرق غير مفصّل في بنود مسجلة")));
+                }
+            }
+
+            if (hasApproved && Math.Abs(approved - invoice.TotalAmount) > Tolerance)
+            {
+                table.Rows.Add(ReportRow.Reconciliation(
+                    ReportValue.Empty, ReportValue.Empty,
+                    ReportValue.FromText("تسوية: فرق بين إجمالي الفاتورة والمبلغ المعتمد بالحساب"),
+                    ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
+                    ReportValue.FromMoney(approved - invoice.TotalAmount),
+                    ReportValue.FromText(
+                        $"المبلغ المعتمد بالحساب {Money(approved)} ج.م − إجمالي الفاتورة " +
+                        $"{Money(invoice.TotalAmount)} ج.م؛ قد يكون دفعًا جزئيًا أو فرق تسجيل — " +
+                        "الإجماليات تعتمد مبلغ الحركة المسجل")));
+            }
+
+            table.Rows.Add(ReportRow.Total(
+                ReportValue.Empty, ReportValue.Empty,
+                ReportValue.FromText("إجمالي الفاتورة المسجل"),
+                ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
+                ReportValue.FromMoney(invoice.TotalAmount),
+                ReportValue.FromText(JoinNotes(invoice.Notes,
+                    string.Join(" — ", linked.Select(t => t.Notes)
+                        .Where(n => !string.IsNullOrWhiteSpace(n)))))));
+
+            group.Children.Add(table);
+            return group;
+        }
+
+        /// <summary>رسالة واتساب من نفس اللقطة وإجماليات الكشف وإشاراته.</summary>
+        public static string BuildWhatsAppMessage(ClientStatementSnapshot snapshot)
+        {
+            var client = snapshot.Client;
+            var transactions = Sorted(snapshot);
+            var (income, expense, remaining) = Totals(snapshot);
+
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine($"*كشف حساب — {client.OwnerName}*");
+            string plot = PlotText(client);
+            if (plot.Length > 0) sb.AppendLine(plot);
+            sb.AppendLine($"الفترة: {PeriodText(transactions)}");
+            sb.AppendLine($"التاريخ: {snapshot.IssuedAt:dd/MM/yyyy}");
+            sb.AppendLine("———————————");
+            sb.AppendLine($"إجمالي الواردات: *{Money(income)} ج.م*");
+            sb.AppendLine($"إجمالي المنصرف: *{Money(expense)} ج.م*");
+            sb.AppendLine($"الرصيد المتبقي: *{Money(remaining)} ج.م*");
+            sb.AppendLine("———————————");
+            sb.AppendLine("*تفاصيل الحركات:*");
+            if (transactions.Count == 0)
+                sb.AppendLine("لا توجد حركات مسجلة حتى تاريخ الإصدار.");
+            foreach (var t in transactions)
+            {
+                string sign = t.Type == TransactionType.Income ? "+"
+                    : IsExpense(t) ? "-" : string.Empty;
+                string invoiceRef = t.PurchaseInvoice == null
+                    ? string.Empty : $" | فاتورة {t.PurchaseInvoice.InvoiceNumber}";
+                sb.AppendLine(
+                    $"• {t.Date:dd/MM/yyyy} | {TypeLabel(t.Type)} | {t.Item}{invoiceRef} | " +
+                    $"{sign}{Money(t.Amount)} ج.م");
+            }
+            sb.AppendLine("———————————");
+            sb.AppendLine(snapshot.OfficeName);
+            return sb.ToString();
         }
     }
 

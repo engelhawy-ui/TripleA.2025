@@ -30,13 +30,12 @@ namespace SimpleAccountingAppNew
 
         public static void LoadSettings()
         {
-            if (File.Exists(SettingsFilePath))
             {
                 try
                 {
-                    string jsonString = File.ReadAllText(SettingsFilePath);
-                    // استخدام ?? لضمان عدم تعيين CurrentSettings إلى null إذا كان Deserialize يعيد null
-                    CurrentSettings = JsonSerializer.Deserialize<AppSettings>(jsonString, _jsonOptions) ?? new AppSettings();
+                    // مصدر واحد: الملف المعتمد، مع ترحيل أي قيم من الملف
+                    // القديم الذي كانت تقرأه النسخ والمزامنة (انظر UnifiedSettingsStore)
+                    CurrentSettings = UnifiedSettingsStore.Load();
 
                     // تأكيد القيم الافتراضية إذا كانت فارغة بعد التحميل
                     if (string.IsNullOrEmpty(CurrentSettings.CompanyName))
@@ -64,12 +63,26 @@ namespace SimpleAccountingAppNew
                     CurrentSettings = new AppSettings(); // إعادة تعيين للإعدادات الافتراضية عند الخطأ
                 }
             }
-            else
-            {
-                CurrentSettings = new AppSettings(); // إذا لم يكن الملف موجودًا، استخدم الإعدادات الافتراضية
-                SaveSettings(); // وحفظها لإنشاء الملف
-            }
+            PushOfficeContact();
         }
+
+        /// <summary>
+        /// اعتماد إعدادات كُتبت عبر الواجهة القديمة (Settings.SettingsManager)
+        /// حتى تبقى CurrentSettings هي نفس ما على القرص دائمًا.
+        /// </summary>
+        public static void ApplyExternalSettings(AppSettings settings)
+        {
+            CurrentSettings = settings;
+            EnsureDefaultPathsExist();
+            PushOfficeContact();
+            SettingsChanged?.Invoke(null, EventArgs.Empty);
+        }
+
+        // دفع واتساب/موقع المكتب لخدمة معلومات الشركة حتى تقرأهما
+        // مخرجات النواة دون لمس ملف الإعدادات عند كل تصدير/طباعة.
+        private static void PushOfficeContact()
+            => Services.CompanyInfoService.SetOfficeContact(
+                CurrentSettings?.OfficeWhatsApp, CurrentSettings?.OfficeWebsite);
 
         // دالة للتحقق من صحة مسار قاعدة البيانات (بدلاً من إظهار رسالة خطأ)
         private static bool IsDatabasePathValid(string path)
@@ -138,8 +151,9 @@ namespace SimpleAccountingAppNew
             {
                 // حفظ جميع الخصائص في CurrentSettings، بما في ذلك مسارات ملفات الإكسل
                 // هذا يضمن أن جميع الإعدادات يتم حفظها بشكل دائم
-                string jsonString = JsonSerializer.Serialize(CurrentSettings, _jsonOptions);
-                File.WriteAllText(SettingsFilePath, jsonString);
+                // كتابة ذرية في الملف المعتمد الوحيد فقط
+                UnifiedSettingsStore.Save(CurrentSettings);
+                PushOfficeContact();
 
                 // إطلاق حدث تغيير الإعدادات
                 SettingsChanged?.Invoke(null, EventArgs.Empty);

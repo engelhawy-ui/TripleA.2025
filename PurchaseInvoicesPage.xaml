@@ -255,6 +255,13 @@
                         </StackPanel>
 
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
+                            <Button x:Name="ExportInvoiceButton" Content="تصدير الفاتورة" Click="ExportInvoice_Click"
+                                    Style="{StaticResource PrimaryButtonStyle}" Height="40" Width="130" Margin="0,0,15,0"/>
+                            <Button x:Name="PrintInvoiceButton" Content="طباعة الفاتورة" Click="PrintInvoice_Click"
+                                    Style="{StaticResource SecondaryButtonStyle}" Height="40" Width="130"/>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
                             <Button x:Name="SaveInvoiceButton" Content="حفظ الفاتورة" Click="SaveInvoice_Click" Margin="0,0,15,0" 
                                     Style="{StaticResource SuccessButtonStyle}" Height="40" Width="110" IsEnabled="{Binding IsSavable}"/>
                             <Button x:Name="CancelEditButton" Content="إلغاء" Click="CancelEdit_Click" 

@@ -196,6 +196,26 @@
                     </Grid>
                 </Border>
 
+                <!-- تدقيق (للمسؤول والمدير فقط) -->
+                <StackPanel x:Name="AuditSection" Visibility="Collapsed">
+                    <TextBlock Text="🧾 التدقيق" Style="{StaticResource SectionTitleStyle}"/>
+                    <Border Style="{StaticResource ReportCardStyle}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="سجل تدقيق التصدير والطباعة والإيصالات" Style="{StaticResource CardTitleStyle}"/>
+                                <TextBlock Style="{StaticResource CardDescStyle}"
+                                           Text="من صدّر أو طبع ماذا ومتى وبأي صيغة وإلى أين، ونجح أم فشل — سجل محلي على هذا الجهاز بسلسلة بصمات، مع بحث وفلترة وتصدير عبر نواة التصدير نفسها. للمسؤول والمدير فقط."/>
+                            </StackPanel>
+                            <Button Grid.Column="1" Content="فتح" Style="{StaticResource ReportOpenButtonStyle}"
+                                    VerticalAlignment="Center" Click="ExportAudit_Click"/>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+
             </StackPanel>
         </ScrollViewer>
 

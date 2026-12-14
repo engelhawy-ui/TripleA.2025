@@ -37,6 +37,8 @@ namespace SimpleAccountingAppNew
                 CompanyAddressTextBox.Text = SettingsManager.CurrentSettings.CompanyAddress ?? string.Empty;
                 CompanyPhoneTextBox.Text = SettingsManager.CurrentSettings.CompanyPhone ?? string.Empty;
                 CompanyEmailTextBox.Text = SettingsManager.CurrentSettings.CompanyEmail ?? string.Empty;
+                OfficeWhatsAppTextBox.Text = SettingsManager.CurrentSettings.OfficeWhatsApp ?? string.Empty;
+                OfficeWebsiteTextBox.Text = SettingsManager.CurrentSettings.OfficeWebsite ?? string.Empty;
                 ContractsPathTextBox.Text = SettingsManager.CurrentSettings.ContractsPath ?? string.Empty;
                 BackupPathTextBox.Text = SettingsManager.CurrentSettings.BackupPath ?? string.Empty;
                 AutoBackupCheckBox.IsChecked = SettingsManager.CurrentSettings.AutoBackup;
@@ -94,6 +96,8 @@ namespace SimpleAccountingAppNew
             {
                 MessageBox.Show("خطأ: إعدادات التطبيق غير متوفرة.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                 CompanyNameTextBox.Text = string.Empty;
+                OfficeWhatsAppTextBox.Text = string.Empty;
+                OfficeWebsiteTextBox.Text = string.Empty;
                 LogoPathTextBox.Text = string.Empty;
                 ClientFilesPathTextBox.Text = string.Empty;
                 DatabasePathTextBox.Text = string.Empty;
@@ -202,12 +206,23 @@ namespace SimpleAccountingAppNew
             if (string.IsNullOrEmpty(excelProperty)) return;
 
             OpenFileDialog openFileDialog = new OpenFileDialog();
-            openFileDialog.Filter = "Excel Files (*.xlsx;*.xls)|*.xlsx;*.xls|All files (*.*)|*.*";
+            // تعبئة القوالب (ClosedXML) تدعم .xlsx فقط — .xls القديمة لا تُقبل
+            openFileDialog.Filter = "Excel Files (*.xlsx)|*.xlsx|All files (*.*)|*.*";
             openFileDialog.Title = $"اختيار ملف إكسل لـ {clickedButton.Content}";
 
             if (openFileDialog.ShowDialog() == true)
             {
                 string selectedFilePath = openFileDialog.FileName;
+                if (!IsSupportedTemplateExtension(selectedFilePath, ".xlsx"))
+                {
+                    MessageBox.Show(
+                        $"صيغة الملف غير مدعومة: «{Path.GetFileName(selectedFilePath)}»\n\n" +
+                        "قوالب الإكسل يجب أن تكون بصيغة .xlsx فقط؛ صيغة .xls القديمة لا يدعمها البرنامج ولن تُعبَّأ ببيانات العميل.\n" +
+                        "افتح الملف في Excel ثم احفظه بصيغة .xlsx (حفظ باسم ← Excel Workbook) واختر النسخة الجديدة.\n\n" +
+                        "لم يتم تغيير الإعداد الحالي.",
+                        "صيغة غير مدعومة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
                 if (SettingsManager.CurrentSettings != null)
                 {
                     var propertyInfo = typeof(AppSettings).GetProperty(excelProperty);
@@ -234,12 +249,23 @@ namespace SimpleAccountingAppNew
             if (string.IsNullOrEmpty(wordProperty)) return;
 
             OpenFileDialog openFileDialog = new OpenFileDialog();
-            openFileDialog.Filter = "Word Documents (*.docx;*.doc)|*.docx;*.doc|All files (*.*)|*.*";
+            // تعبئة القوالب (OpenXml) تدعم .docx فقط — .doc القديمة لا تُقبل
+            openFileDialog.Filter = "Word Documents (*.docx)|*.docx|All files (*.*)|*.*";
             openFileDialog.Title = $"اختيار ملف وورد لـ {clickedButton.Content}";
 
             if (openFileDialog.ShowDialog() == true)
             {
                 string selectedFilePath = openFileDialog.FileName;
+                if (!IsSupportedTemplateExtension(selectedFilePath, ".docx"))
+                {
+                    MessageBox.Show(
+                        $"صيغة الملف غير مدعومة: «{Path.GetFileName(selectedFilePath)}»\n\n" +
+                        "قوالب الوورد يجب أن تكون بصيغة .docx فقط؛ صيغة .doc القديمة لا يدعمها البرنامج ولن تُعبَّأ ببيانات العميل.\n" +
+                        "افتح الملف في Word ثم احفظه بصيغة .docx (حفظ باسم ← Word Document) واختر النسخة الجديدة.\n\n" +
+                        "لم يتم تغيير الإعداد الحالي.",
+                        "صيغة غير مدعومة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
                 if (SettingsManager.CurrentSettings != null)
                 {
                     var propertyInfo = typeof(AppSettings).GetProperty(wordProperty);
@@ -258,14 +284,61 @@ namespace SimpleAccountingAppNew
             }
         }
 
+        private static bool IsSupportedTemplateExtension(string? filePath, string requiredExtension) =>
+            string.Equals(Path.GetExtension(filePath?.Trim() ?? string.Empty), requiredExtension, StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// يتحقق من مسارات القوالب المكتوبة يدويًا في حقول الإعدادات قبل الحفظ:
+        /// إكسل .xlsx فقط ووورد .docx فقط. يعيد false (مع رسالة) عند وجود مسار غير مدعوم.
+        /// </summary>
+        private bool ValidateTemplatePathsBeforeSave()
+        {
+            var invalid = new List<string>();
+
+            var excelBoxes = new[]
+            {
+                ExcelFile1PathTextBox, ExcelFile2PathTextBox, ExcelFile3PathTextBox, ExcelFile4PathTextBox,
+                ExcelFile5PathTextBox, ExcelFile6PathTextBox, ExcelFile7PathTextBox, ExcelFile8PathTextBox,
+                ExcelFile9PathTextBox, ExcelFile10PathTextBox, ExcelFile11PathTextBox, ExcelFile12PathTextBox
+            };
+            for (int i = 0; i < excelBoxes.Length; i++)
+            {
+                string path = excelBoxes[i].Text.Trim();
+                if (path.Length > 0 && !IsSupportedTemplateExtension(path, ".xlsx"))
+                    invalid.Add($"ملف إكسل {i + 1}: {path}");
+            }
+
+            var wordBoxes = new[] { WordFile1PathTextBox, WordFile2PathTextBox, WordFile3PathTextBox };
+            for (int i = 0; i < wordBoxes.Length; i++)
+            {
+                string path = wordBoxes[i].Text.Trim();
+                if (path.Length > 0 && !IsSupportedTemplateExtension(path, ".docx"))
+                    invalid.Add($"ملف وورد {i + 1}: {path}");
+            }
+
+            if (invalid.Count == 0) return true;
+
+            MessageBox.Show(
+                "لم يتم حفظ الإعدادات لأن مسارات القوالب التالية بصيغة غير مدعومة:\n\n" +
+                string.Join("\n", invalid) +
+                "\n\nقوالب الإكسل يجب أن تكون .xlsx فقط (ليس .xls)، وقوالب الوورد .docx فقط (ليس .doc)، " +
+                "لأن الصيغ القديمة لا تُعبَّأ ببيانات العميل.\n" +
+                "حوّل كل ملف من داخل Excel/Word بحفظه بالصيغة الجديدة ثم اختره، أو امسح المسار.",
+                "صيغة قالب غير مدعومة", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+
         private void SaveSettingsButton_Click(object sender, RoutedEventArgs e)
         {
             if (SettingsManager.CurrentSettings == null) return;
+            if (!ValidateTemplatePathsBeforeSave()) return;
 
             SettingsManager.CurrentSettings.CompanyName = CompanyNameTextBox.Text;
             SettingsManager.CurrentSettings.CompanyAddress = CompanyAddressTextBox.Text.Trim();
             SettingsManager.CurrentSettings.CompanyPhone = CompanyPhoneTextBox.Text.Trim();
             SettingsManager.CurrentSettings.CompanyEmail = CompanyEmailTextBox.Text.Trim();
+            SettingsManager.CurrentSettings.OfficeWhatsApp = OfficeWhatsAppTextBox.Text.Trim();
+            SettingsManager.CurrentSettings.OfficeWebsite = OfficeWebsiteTextBox.Text.Trim();
             SettingsManager.CurrentSettings.ContractsPath = ContractsPathTextBox.Text;
             SettingsManager.CurrentSettings.BackupPath = BackupPathTextBox.Text;
             SettingsManager.CurrentSettings.AutoBackup = AutoBackupCheckBox.IsChecked ?? true;

@@ -1,4 +1,4 @@
-﻿<Window x:Class="SimpleAccountingAppNew.ExcelFilesPage"
+<Window x:Class="SimpleAccountingAppNew.ExcelFilesPage"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -50,7 +50,7 @@
                             Style="{StaticResource UnifiedExitButtonStyle}"
                             Click="ExitButton_Click"/>
                 </StackPanel>
-                <TextBlock Grid.Column="1" Text="اختيار ملف للعمل"
+                <TextBlock x:Name="PageTitleTextBlock" Grid.Column="1" Text="اختيار ملف للعمل"
                            Style="{StaticResource PageTitleStyle}"
                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Grid>
@@ -60,6 +60,7 @@
             <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
                 <Grid>
                     <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
@@ -80,7 +81,7 @@
                         <Button.ContextMenu>
                             <ContextMenu>
                                 <MenuItem Header="👁️ معاينة" Click="ExcelButton_Click" Tag="ExcelFile1Path"/>
-                                <MenuItem Header="🖨️ فتح للطباعة" Click="ExcelButton_PrintDirect" Tag="ExcelFile1Path"/>
+                                <MenuItem Header="🖨️ طباعة مباشرة" Click="ExcelButton_PrintDirect" Tag="ExcelFile1Path"/>
                             </ContextMenu>
                         </Button.ContextMenu>
                     </Button>
@@ -191,7 +192,49 @@
                         </Button.ContextMenu>
                     </Button>
 
-                    <Button x:Name="ExcelButton10" Content="ملف وورد 1" Grid.Row="3" Grid.Column="0"
+                    <Button x:Name="ExcelButton13" Content="ملف إكسل 10" Grid.Row="3" Grid.Column="0"
+                            Width="190" Height="48" Margin="8"
+                            FontSize="16"
+                            Click="ExcelButton_Click"
+                            Tag="ExcelFile10Path"
+                            Style="{StaticResource PrimaryButtonStyle}">
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="👁️ معاينة" Click="ExcelButton_Click" Tag="ExcelFile10Path"/>
+                                <MenuItem Header="🖨️ طباعة مباشرة" Click="ExcelButton_PrintDirect" Tag="ExcelFile10Path"/>
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
+
+                    <Button x:Name="ExcelButton14" Content="ملف إكسل 11" Grid.Row="3" Grid.Column="1"
+                            Width="190" Height="48" Margin="8"
+                            FontSize="16"
+                            Click="ExcelButton_Click"
+                            Tag="ExcelFile11Path"
+                            Style="{StaticResource PrimaryButtonStyle}">
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="👁️ معاينة" Click="ExcelButton_Click" Tag="ExcelFile11Path"/>
+                                <MenuItem Header="🖨️ طباعة مباشرة" Click="ExcelButton_PrintDirect" Tag="ExcelFile11Path"/>
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
+
+                    <Button x:Name="ExcelButton15" Content="ملف إكسل 12" Grid.Row="3" Grid.Column="2"
+                            Width="190" Height="48" Margin="8"
+                            FontSize="16"
+                            Click="ExcelButton_Click"
+                            Tag="ExcelFile12Path"
+                            Style="{StaticResource PrimaryButtonStyle}">
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="👁️ معاينة" Click="ExcelButton_Click" Tag="ExcelFile12Path"/>
+                                <MenuItem Header="🖨️ طباعة مباشرة" Click="ExcelButton_PrintDirect" Tag="ExcelFile12Path"/>
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
+
+                    <Button x:Name="ExcelButton10" Content="ملف وورد 1" Grid.Row="4" Grid.Column="0"
                             Width="190" Height="48" Margin="8"
                             FontSize="16"
                             Click="WordButton_Click"
@@ -205,7 +248,7 @@
                             </ContextMenu>
                         </Button.ContextMenu>
                     </Button>
-                    <Button x:Name="ExcelButton11" Content="ملف وورد 2" Grid.Row="3" Grid.Column="1"
+                    <Button x:Name="ExcelButton11" Content="ملف وورد 2" Grid.Row="4" Grid.Column="1"
                             Width="190" Height="48" Margin="8"
                             FontSize="16"
                             Click="WordButton_Click"
@@ -219,7 +262,7 @@
                             </ContextMenu>
                         </Button.ContextMenu>
                     </Button>
-                    <Button x:Name="ExcelButton12" Content="ملف وورد 3" Grid.Row="3" Grid.Column="2"
+                    <Button x:Name="ExcelButton12" Content="ملف وورد 3" Grid.Row="4" Grid.Column="2"
                             Width="190" Height="48" Margin="8"
                             FontSize="16"
                             Click="WordButton_Click"

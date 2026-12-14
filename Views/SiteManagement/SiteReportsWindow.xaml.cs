@@ -1,13 +1,18 @@
 // SiteReportsWindow.xaml.cs
+// مرحلة 4 — توحيد تصدير تقارير الموقع: زر تصدير واحد يفتح حوار النواة
+// (Excel/HTML/PDF لكل الأنواع + Word لتقرير العميل) وزر طباعة يطبع PDF
+// من نفس المستند — أُلغي راديو الصيغة وزر «تصدير PDF» الذي كان يرفض
+// تقرير العميل، وطباعة النص القديمة المقصوصة.
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Services.Export;
 using SimpleAccountingAppNew.Services.SiteManagement;
 
 namespace SimpleAccountingAppNew.Views.SiteManagement
@@ -24,16 +29,30 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             SimpleAccountingAppNew.Views.ReportNavigation.ExitApp();
 
         private readonly AppDbContext _context;
-        private readonly SiteAttachmentService _attachmentService;
-        private SiteProject? _preselectedProject;
+        private readonly int? _preselectedProjectId;
+        private bool _exportOrPrintInProgress;
 
-        public SiteReportsWindow(SiteProject? project = null)
+        public SiteReportsWindow() : this((int?)null)
+        {
+        }
+
+        public SiteReportsWindow(SiteProject? project) : this(project?.Id)
+        {
+        }
+
+        // فتح النافذة على مشروع محدد (مثلًا من زر «طباعة تقرير» في تفاصيل المشروع):
+        // يُختار هذا المشروع بعد تحميل القائمة، لا أول مشروع أبجديًا.
+        public SiteReportsWindow(int preselectedProjectId) : this((int?)preselectedProjectId)
+        {
+        }
+
+        private SiteReportsWindow(int? preselectedProjectId)
         {
             InitializeComponent();
             _context = new AppDbContext();
-            _attachmentService = new SiteAttachmentService(_context);
-            _preselectedProject = project;
+            _preselectedProjectId = preselectedProjectId;
             LoadProjects();
+            ProjectComboBox.SelectionChanged += (_, _) => UpdateActionButtons();
             if (ReportTypeComboBox.SelectedIndex < 0)
                 ReportTypeComboBox.SelectedIndex = 0;
             ReportTypeComboBox.SelectionChanged += (_, _) => UpdateOptionsRelevance();
@@ -41,8 +60,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             Closing += (_, _) => _context.Dispose();
         }
 
-        // خيارات التضمين وتنسيقات Word/Excel تخص تقرير العميل فقط —
-        // تعطيلها لبقية الأنواع حتى لا توهم المستخدم بأنها مؤثرة.
+        // خيارات التضمين تخص تقرير العميل فقط — تعطيلها لبقية الأنواع
+        // حتى لا توهم المستخدم بأنها مؤثرة.
         private void UpdateOptionsRelevance()
         {
             var tag = (ReportTypeComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString();
@@ -51,38 +70,35 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             IncludeNotesCheckBox.IsEnabled = isClient;
             IncludeDailyLogsCheckBox.IsEnabled = isClient;
             IncludeFinancialCheckBox.IsEnabled = isClient;
-            WordRadioButton.IsEnabled = isClient;
-            ExcelRadioButton.IsEnabled = isClient;
-            if (!isClient && PdfRadioButton.IsChecked != true)
-                PdfRadioButton.IsChecked = true;
         }
 
         private void LoadProjects()
         {
             try
             {
+                // المشروع المحدد مسبقًا يظهر ويُختار حتى لو كان مؤرشفًا،
+                // حتى لا يسقط الاختيار على أول مشروع أبجديًا.
                 var projects = _context.SiteProjects
-                    .Where(p => !p.IsArchived)
+                    .Where(p => !p.IsArchived || p.Id == _preselectedProjectId)
                     .OrderBy(p => p.ProjectName)
                     .ToList();
 
                 ProjectComboBox.ItemsSource = projects;
 
-                // إذا تم تحديد مشروع مسبقاً، اختره؛ وإلا أول مشروع
-                if (_preselectedProject != null)
+                if (_preselectedProjectId.HasValue)
                 {
-                    ProjectComboBox.SelectedItem = projects.FirstOrDefault(p => p.Id == _preselectedProject.Id);
+                    // اختيار المشروع المطلوب نفسه بعد تحميل القائمة؛
+                    // وإن لم يوجد (حُذف مثلًا) يبقى الاختيار فارغًا بدل مشروع آخر صامتًا.
+                    ProjectComboBox.SelectedItem =
+                        projects.FirstOrDefault(p => p.Id == _preselectedProjectId.Value);
                 }
-                if (ProjectComboBox.SelectedItem == null && projects.Count > 0)
+                else if (projects.Count > 0)
                 {
                     ProjectComboBox.SelectedIndex = 0;
                 }
 
-                bool hasProjects = projects.Count > 0;
-                GenerateReportButton.IsEnabled = hasProjects;
-                ExportPdfButton.IsEnabled = hasProjects;
-                PrintButton.IsEnabled = hasProjects;
-                if (!hasProjects)
+                UpdateActionButtons();
+                if (projects.Count == 0)
                 {
                     ProjectComboBox.ItemsSource = new List<SiteProject>
                     {
@@ -98,274 +114,157 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
         }
 
-        private void GenerateReportButton_Click(object sender, RoutedEventArgs e)
+        // أزرار التصدير/الطباعة تعمل فقط عند وجود مشروع مختار فعليًا
+        private void UpdateActionButtons()
         {
-            if (ProjectComboBox.SelectedItem == null)
-            {
-                MessageBox.Show("الرجاء اختيار مشروع", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-
-            if (ReportTypeComboBox.SelectedItem == null)
-            {
-                MessageBox.Show("الرجاء اختيار نوع التقرير", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-
-            var project = ProjectComboBox.SelectedItem as SiteProject;
-            var selectedItem = ReportTypeComboBox.SelectedItem as ComboBoxItem;
-            var reportType = selectedItem?.Tag?.ToString();
-
-            try
-            {
-                switch (reportType)
-                {
-                    case "Client":
-                        GenerateClientReport(project);
-                        break;
-                    case "Project":
-                    case "Stages":
-                    case "DailyLogs":
-                        // نفس مسار «تصدير PDF» العامل — السابق كان يعرض
-                        // «قيد التطوير» رغم أن التقرير متاح فعليًا.
-                        ExportPdfButton_Click(sender, e);
-                        break;
-                    default:
-                        MessageBox.Show("نوع التقرير غير مدعوم", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                        break;
-                }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"خطأ في إنشاء التقرير: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
+            bool hasSelection = ProjectComboBox.SelectedItem is SiteProject selected && selected.Id > 0;
+            ExportReportButton.IsEnabled = hasSelection;
+            PrintButton.IsEnabled = hasSelection;
         }
 
-        private void GenerateClientReport(SiteProject project)
+        private bool TryBuildDocument(out ReportDocument document, out SiteReportKind kind)
         {
-            try
-            {
-                var reportService = new SiteReportService(_context, _attachmentService);
-                byte[] fileBytes;
-                string filter;
-                string extension;
-                string formatName;
+            document = null!;
+            kind = SiteReportKind.Client;
 
-                // تحديد التنسيق المختار
-                if (WordRadioButton.IsChecked == true)
-                {
-                    fileBytes = reportService.GenerateClientReportWord(
-                        project.Id,
-                        IncludeAttachmentsCheckBox.IsChecked == true,
-                        IncludeNotesCheckBox.IsChecked == true,
-                        IncludeDailyLogsCheckBox.IsChecked == true,
-                        IncludeFinancialCheckBox.IsChecked == true
-                    );
-                    filter = "Word Documents (*.docx)|*.docx";
-                    extension = ".docx";
-                    formatName = "Word";
-                }
-                else if (ExcelRadioButton.IsChecked == true)
-                {
-                    fileBytes = reportService.GenerateClientReportExcel(
-                        project.Id,
-                        IncludeAttachmentsCheckBox.IsChecked == true,
-                        IncludeNotesCheckBox.IsChecked == true,
-                        IncludeDailyLogsCheckBox.IsChecked == true,
-                        IncludeFinancialCheckBox.IsChecked == true
-                    );
-                    filter = "Excel Files (*.xlsx)|*.xlsx";
-                    extension = ".xlsx";
-                    formatName = "Excel";
-                }
-                else // PDF
-                {
-                    fileBytes = reportService.GenerateClientReport(
-                        project.Id,
-                        IncludeAttachmentsCheckBox.IsChecked == true,
-                        IncludeNotesCheckBox.IsChecked == true,
-                        IncludeDailyLogsCheckBox.IsChecked == true,
-                        IncludeFinancialCheckBox.IsChecked == true,
-                        "pdf"
-                    );
-                    filter = "PDF Files (*.pdf)|*.pdf";
-                    extension = ".pdf";
-                    formatName = "PDF";
-                }
-
-                // حفظ ملف
-                var saveFileDialog = new Microsoft.Win32.SaveFileDialog
-                {
-                    Filter = filter,
-                    FileName = $"تقرير_عميل_{SafeFileName(project.ProjectName)}_{DateTime.Now:yyyyMMdd_HHmmss}{extension}",
-                    Title = "حفظ التقرير"
-                };
-
-                if (saveFileDialog.ShowDialog() == true)
-                {
-                    File.WriteAllBytes(saveFileDialog.FileName, fileBytes);
-                    MessageBox.Show($"تم إنشاء التقرير بصيغة {formatName} بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
-                    
-                    // فتح الملف
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                    {
-                        FileName = saveFileDialog.FileName,
-                        UseShellExecute = true
-                    });
-                }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"خطأ في إنشاء التقرير: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        // ---------------------------------------------------------------
-        // [W5 — Phase 3, R3] PDF export + printing for the project / stages /
-        // daily-logs reports via the new SiteDocumentReportService.
-        // The three Generate* methods above keep their existing in-window
-        // behaviour unchanged; the client report keeps its existing
-        // SiteReportService path (PDF/Word/Excel via «إنشاء التقرير»).
-        // ---------------------------------------------------------------
-
-        private static string SafeFileName(string? name)
-        {
-            var safe = string.IsNullOrWhiteSpace(name) ? "مشروع" : name.Trim().Replace(" ", "_");
-            foreach (var c in Path.GetInvalidFileNameChars())
-                safe = safe.Replace(c, '_');
-            return safe;
-        }
-
-        private bool TryGetSelectedProjectAndType(out SiteProject project, out string? reportType)
-        {
-            project = null!;
-            reportType = null;
-
-            if (ProjectComboBox.SelectedItem == null)
+            if (ProjectComboBox.SelectedItem is not SiteProject project || project.Id <= 0)
             {
                 MessageBox.Show("الرجاء اختيار مشروع", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
 
-            if (ReportTypeComboBox.SelectedItem == null)
+            var tag = (ReportTypeComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString();
+            kind = tag switch
             {
-                MessageBox.Show("الرجاء اختيار نوع التقرير", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                "Client" => SiteReportKind.Client,
+                "Project" => SiteReportKind.Project,
+                "Stages" => SiteReportKind.Stages,
+                "DailyLogs" => SiteReportKind.DailyLogs,
+                _ => (SiteReportKind)(-1)
+            };
+            if (!Enum.IsDefined(kind))
+            {
+                MessageBox.Show("نوع التقرير غير مدعوم", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                 return false;
             }
 
-            project = (SiteProject)ProjectComboBox.SelectedItem;
-            reportType = (ReportTypeComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString();
+            var options = new SiteReportOptions
+            {
+                IncludeAttachments = IncludeAttachmentsCheckBox.IsChecked == true,
+                IncludeNotes = IncludeNotesCheckBox.IsChecked == true,
+                IncludeDailyLogs = IncludeDailyLogsCheckBox.IsChecked == true,
+                IncludeFinancial = IncludeFinancialCheckBox.IsChecked == true
+            };
+
+            // المشروع المختار نفسه (بما فيه الممرَّر من تفاصيل المشروع) —
+            // البناء بلقطة واحدة ثم كل الصيغ من المستند نفسه.
+            document = new SiteReportService(_context).BuildReport(project.Id, kind, options);
             return true;
         }
 
-        private void ExportPdfButton_Click(object sender, RoutedEventArgs e)
+        private static ExportService CreateExportService()
         {
-            if (!TryGetSelectedProjectAndType(out var project, out var reportType))
-                return;
+            var export = new ExportService();
+            export.RegisterWriter(new SiteWordReportWriter());
+            return export;
+        }
 
-            if (reportType == "Client")
-            {
-                MessageBox.Show("تقرير العميل يُصدَّر من زر «إنشاء التقرير» باختيار تنسيق PDF.",
-                    "تنبيه", MessageBoxButton.OK, MessageBoxImage.Information);
+        private async void ExportReportButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_exportOrPrintInProgress)
                 return;
-            }
-
+            _exportOrPrintInProgress = true;
             try
             {
-                var documentService = new SiteDocumentReportService(_context);
-                byte[] fileBytes;
-                string reportName;
+                if (!TryBuildDocument(out var document, out var kind))
+                    return;
 
-                switch (reportType)
-                {
-                    case "Project":
-                        fileBytes = documentService.GenerateProjectReportPdf(project.Id);
-                        reportName = "تقرير_مشروع";
-                        break;
-                    case "Stages":
-                        fileBytes = documentService.GenerateStagesReportPdf(project.Id);
-                        reportName = "تقرير_مراحل";
-                        break;
-                    case "DailyLogs":
-                        fileBytes = documentService.GenerateDailyLogsReportPdf(project.Id);
-                        reportName = "تقرير_يوميات";
-                        break;
-                    default:
-                        MessageBox.Show("نوع التقرير غير مدعوم", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                        return;
-                }
+                // Excel/HTML/PDF لكل الأنواع، وWord إضافيًا لتقرير العميل.
+                var formats = kind == SiteReportKind.Client
+                    ? new[] { ExportFormat.Excel, ExportFormat.Html, ExportFormat.Pdf, ExportFormat.Word }
+                    : new[] { ExportFormat.Excel, ExportFormat.Html, ExportFormat.Pdf };
 
-                var saveFileDialog = new Microsoft.Win32.SaveFileDialog
-                {
-                    Filter = "PDF Files (*.pdf)|*.pdf",
-                    FileName = $"{reportName}_{SafeFileName(project.ProjectName)}_{DateTime.Now:yyyyMMdd_HHmmss}.pdf",
-                    Title = "حفظ التقرير"
-                };
-
-                if (saveFileDialog.ShowDialog() == true)
-                {
-                    File.WriteAllBytes(saveFileDialog.FileName, fileBytes);
-                    MessageBox.Show("تم إنشاء التقرير بصيغة PDF بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
-
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                    {
-                        FileName = saveFileDialog.FileName,
-                        UseShellExecute = true
-                    });
-                }
+                await CreateExportService().ShowSaveDialogAndExportAsync(
+                    document, formats, owner: this);
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في إنشاء التقرير: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show($"حدث خطأ أثناء التصدير: {ex.Message}", "خطأ في التصدير",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                _exportOrPrintInProgress = false;
             }
         }
 
-        private void PrintButton_Click(object sender, RoutedEventArgs e)
+        /// <summary>
+        /// الطباعة من نفس مستند التقرير (لكل الأنواع بما فيها تقرير العميل):
+        /// يُولَّد PDF بنواة التصدير ويُرسل للطابعة الافتراضية عبر التطبيق
+        /// المقترن بملفات PDF — لا نص منفصل مقصوص.
+        /// </summary>
+        private async void PrintButton_Click(object sender, RoutedEventArgs e)
         {
-            if (!TryGetSelectedProjectAndType(out var project, out var reportType))
+            if (_exportOrPrintInProgress)
                 return;
-
-            if (reportType == "Client")
-            {
-                MessageBox.Show("لطباعة تقرير العميل: صدّره أولًا بصيغة PDF من زر «إنشاء التقرير» ثم اطبعه من ملف الـ PDF.",
-                    "تنبيه", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-
+            _exportOrPrintInProgress = true;
+            string? tempPath = null;
             try
             {
-                var documentService = new SiteDocumentReportService(_context);
-                string title;
-                string content;
+                if (!TryBuildDocument(out var document, out _))
+                    return;
 
-                switch (reportType)
+                tempPath = Path.Combine(Path.GetTempPath(),
+                    $"TRIPLEA_SiteReport_{Guid.NewGuid():N}.pdf");
+
+                var result = await CreateExportService()
+                    .GenerateAsync(document, ExportFormat.Pdf, tempPath,
+                        auditContext: ExportAuditRecorder.FromDocument(document, ExportAuditAction.Print));
+                if (!result.Success || result.FilePath == null)
                 {
-                    case "Project":
-                        title = $"تقرير المشروع — {project.ProjectName}";
-                        content = documentService.BuildProjectReportText(project.Id);
-                        break;
-                    case "Stages":
-                        title = $"تقرير المراحل — {project.ProjectName}";
-                        content = documentService.BuildStagesReportText(project.Id);
-                        break;
-                    case "DailyLogs":
-                        title = $"تقرير اليوميات — {project.ProjectName}";
-                        content = documentService.BuildDailyLogsReportText(project.Id);
-                        break;
-                    default:
-                        MessageBox.Show("نوع التقرير غير مدعوم", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                        return;
+                    MessageBox.Show(result.ErrorMessage ?? "تعذّر إنشاء ملف الطباعة.",
+                        "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
                 }
 
-                // الطباعة عبر مسار ProfessionalReportPrinter القائم
-                // (النص نفسه مُنسَّق بـ FormatProfessionalReport داخل الخدمة للتقارير الجدولية)
-                ProfessionalReportPrinter.PrintProfessionalReport(title, content, "SiteReport");
+                tempPath = result.FilePath;
+                // الإرسال قد ينتظر التطبيق المقترن — لا نعلّق واجهة المستخدم
+                await Task.Run(() => ShellPrintService.PrintFile(tempPath, copies: 1,
+                        auditContext: ExportAuditRecorder.FromDocument(document, ExportAuditAction.Print)));
+
+                var cleanupNote = TryDeleteTempFile(tempPath)
+                    ? string.Empty
+                    : $"\nلم يُحذف الملف المؤقت لأن التطبيق المقترن قد يكون ما زال يستخدمه؛ مكانه:\n{tempPath}\nويمكن حذفه بعد انتهاء الطباعة.";
+                MessageBox.Show(
+                    "تم إرسال التقرير إلى الطابعة الافتراضية عبر التطبيق المقترن بملفات PDF في النظام." + cleanupNote,
+                    "طباعة", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في الطباعة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                var note = tempPath != null && File.Exists(tempPath)
+                    ? $"\nالملف المؤقت موجود في:\n{tempPath}"
+                    : string.Empty;
+                MessageBox.Show($"حدث خطأ أثناء الطباعة: {ex.Message}{note}",
+                    "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                _exportOrPrintInProgress = false;
             }
         }
 
+        private static bool TryDeleteTempFile(string path)
+        {
+            try
+            {
+                if (File.Exists(path))
+                    File.Delete(path);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
     }
 }

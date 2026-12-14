@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -10,6 +12,7 @@ using System.Windows.Media;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Services.Export;
 
 namespace SimpleAccountingAppNew.Views
 {
@@ -206,6 +209,28 @@ namespace SimpleAccountingAppNew.Views
             }
         }
 
+        // فلتر حساب التصدير/الكشف: «الكل» = رصيد الخزينة الرسمي،
+        // وحساب بعينه = دفتر ذلك الحساب برصيده وحده (انظر الباني).
+        public List<string> ExportAccounts { get; } = new()
+        {
+            TreasuryExportBuilder.AllAccounts,
+            TreasuryBalanceService.CashAccount,
+            TreasuryBalanceService.BankAccount,
+            TreasuryBalanceService.WalletAccount,
+            TreasuryBalanceService.CustodyMarker
+        };
+
+        private string _selectedExportAccount = TreasuryExportBuilder.AllAccounts;
+        public string SelectedExportAccount
+        {
+            get => _selectedExportAccount;
+            set
+            {
+                _selectedExportAccount = value;
+                OnPropertyChanged(nameof(SelectedExportAccount));
+            }
+        }
+
         private bool _isLoading = false;
 
         public TreasuryReportsPage()
@@ -236,21 +261,6 @@ namespace SimpleAccountingAppNew.Views
             // Dispose the shared context when window closes
             DbContextManager.DisposeSharedContext();
         }
-
-        // اتجاه الحركة حسب النوع — لتحليل إيرادات/مصروفات الفترة فقط.
-        // أما رصيد الخزينة فتعريفه الرسمي (قرار المالك 2026-12-10) هو
-        // كاش+بنك+محفظة+عهد من أسماء الحسابات — TreasuryBalanceService.
-        private static bool IsTreasuryIncome(TransactionType type) =>
-            type == TransactionType.Income ||
-            type == TransactionType.Deposit ||
-            type == TransactionType.CustomerPayment;
-
-        private static bool IsTreasuryExpense(TransactionType type) =>
-            type == TransactionType.Withdrawal ||
-            type == TransactionType.Expense ||
-            type == TransactionType.OfficeExpense ||
-            type == TransactionType.PaySupplier ||
-            type == TransactionType.IssueCommitment;
 
         private void LoadData()
         {
@@ -300,9 +310,9 @@ namespace SimpleAccountingAppNew.Views
 
         private void LoadSummaryData()
         {
-            // FinancialSummaryService definition C: CurrentBalance is the
+            // FinancialSummaryService (بند 6): CurrentBalance is the
             // OFFICIAL per-account balance (كاش+بنك+محفظة+عهد); today
-            // income/expense are type-based period analysis (labeled as such).
+            // income/expense are TreasuryByType period analysis (labeled as such).
             StatusText.Text = $"📊 تم العثور على {_context.TreasuryTransactions.Count()} معاملة";
 
             var summary = FinancialSummaryService.GetTreasuryBasedSummary(_context);
@@ -373,15 +383,10 @@ namespace SimpleAccountingAppNew.Views
 
         private string GetTreasuryCategoryName(TreasuryTransaction transaction)
         {
-            if (transaction.Type == TransactionType.Income || 
-                transaction.Type == TransactionType.Deposit ||
-                transaction.Type == TransactionType.CustomerPayment)
+            if (FinancialSummaryService.IsIncomeType(transaction.Type))
                 return "إيداع";
-            else if (transaction.Type == TransactionType.Withdrawal || 
-                     transaction.Type == TransactionType.Expense || 
-                     transaction.Type == TransactionType.OfficeExpense ||
-                     transaction.Type == TransactionType.PaySupplier ||
-                     transaction.Type == TransactionType.IssueCommitment)
+            else if (FinancialSummaryService.IsExpenseType(
+                         transaction.Type, FinancialBasis.TreasuryByType))
                 return "سحب";
             else
                 return "تحويل";
@@ -440,11 +445,6 @@ namespace SimpleAccountingAppNew.Views
             return TreasuryBalanceService.GetOfficialBalance(transactions);
         }
 
-        private static string GetCategoryName(TransactionType type)
-        {
-            return type == TransactionType.Income ? "إيرادات" : "مصروفات";
-        }
-
         private void RefreshButton_Click(object sender, RoutedEventArgs e)
         {
             try
@@ -470,56 +470,123 @@ namespace SimpleAccountingAppNew.Views
             }
         }
 
-        private void ExportButton_Click(object sender, RoutedEventArgs e)
+        // لقطة واحدة مادية لكل حركات الخزينة بترتيبها الزمني: كل
+        // أرقام المستند (افتتاحي/فترة/ختامي/إجماليات) تُشتق منها،
+        // فلا تتغير البيانات بين حساب وآخر أثناء بناء التقرير.
+        private List<TreasuryTransaction> LoadTreasurySnapshot() =>
+            _context.TreasuryTransactions
+                .AsNoTracking()
+                .OrderBy(t => t.Date).ThenBy(t => t.Id)
+                .ToList();
+
+        // لقطة الحركات العامة للفترة (المصروفات الرئيسية/تحليل الأداء)
+        private List<Transaction> LoadTransactionsSnapshot(DateTime from, DateTime to) =>
+            _context.Transactions
+                .AsNoTracking()
+                .Where(t => t.Date.Date >= from.Date && t.Date.Date <= to.Date)
+                .OrderBy(t => t.Date).ThenBy(t => t.ID)
+                .ToList();
+
+        private bool ValidatePeriod(DateTime from, DateTime to)
         {
+            if (from.Date <= to.Date)
+                return true;
+            MessageBox.Show("تاريخ البداية بعد تاريخ النهاية — صحّح الفترة أولًا.",
+                "فترة غير صالحة", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+
+        // زر «تصدير»: دفتر حركات الفترة/الحساب المطبقين عبر نواة
+        // التصدير — Excel/HTML/PDF وCSV إضافي لا وحيد، باختيار
+        // الصيغة من حوار الحفظ، والفلاتر في الترويسة واسم الملف.
+        private async void ExportButton_Click(object sender, RoutedEventArgs e)
+        {
+            // لقطة الفلاتر المطبقة لحظة الضغط
+            var from = FromDate;
+            var to = ToDate;
+            var account = SelectedExportAccount;
+            if (!ValidatePeriod(from, to))
+                return;
+
             try
             {
-                StatusText.Text = "🔄 جاري التصدير...";
-
-                // تصدير كل حركات الفترة المختارة (لا أحدث 20 فقط) مع رصيد جارٍ
-                var transactions = _context.TreasuryTransactions
-                    .Where(t => t.Date.Date >= FromDate.Date && t.Date.Date <= ToDate.Date)
-                    .OrderBy(t => t.Date)
-                    .ToList();
-
-                decimal runningBalance = CalculateTreasuryBalanceAtDate(FromDate.AddDays(-1));
-                var csv = new System.Text.StringBuilder();
-                csv.AppendLine("التاريخ,الوصف,التصنيف,وارد للخزينة,صادر من الخزينة,رصيد الخزينة (كاش+بنك+محفظة+عهد)");
-
-                static string Q(string? s) => "\"" + (s ?? string.Empty).Replace("\"", "\"\"") + "\"";
-
-                foreach (var transaction in transactions)
-                {
-                    decimal delta = TreasuryBalanceService.OfficialDelta(transaction);
-                    decimal income = delta > 0 ? delta : 0;
-                    decimal expense = delta < 0 ? -delta : 0;
-                    runningBalance += delta;
-                    csv.AppendLine($"{transaction.Date:yyyy-MM-dd},{Q(transaction.Description)},{Q(GetTreasuryCategoryName(transaction))},{income},{expense},{runningBalance}");
-                }
-
-                var saveFileDialog = new Microsoft.Win32.SaveFileDialog
-                {
-                    Filter = "CSV files (*.csv)|*.csv|All files (*.*)|*.*",
-                    FileName = $"تقرير_الخزينة_{DateTime.Now:yyyyMMdd}.csv"
-                };
-
-                if (saveFileDialog.ShowDialog() == true)
-                {
-                    // BOM حتى يقرأ Excel العربية صح
-                    System.IO.File.WriteAllText(saveFileDialog.FileName, csv.ToString(),
-                        new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-                    MessageBox.Show("تم تصدير التقرير بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
-                    StatusText.Text = "✅ تم التصدير بنجاح";
-                }
-                else
-                {
-                    StatusText.Text = "جاهز";
-                }
+                StatusText.Text = "🔄 جاري تجهيز التصدير...";
+                var document = TreasuryExportBuilder.BuildLedgerDocument(
+                    LoadTreasurySnapshot(), from, to, account,
+                    DateTime.Now, CompanyInfoService.CompanyName);
+                var result = await new ExportService().ShowSaveDialogAndExportAsync(
+                    document, ExportService.TabularFormats, owner: this);
+                StatusText.Text = result.Success ? "✅ تم التصدير بنجاح"
+                    : result.Cancelled ? "جاهز" : "❌ فشل التصدير";
             }
             catch (Exception ex)
             {
                 StatusText.Text = "❌ فشل التصدير";
-                MessageBox.Show($"خطأ في التصدير: {ex.Message}", "خطأ في التصدير", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show($"خطأ في التصدير: {ex.Message}", "خطأ في التصدير",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        // مخرج موحد للتقارير السريعة السبعة: مستند عبر النواة
+        // يُصدَّر بصيغة يختارها المستخدم (Excel/HTML/PDF/CSV)
+        // أو يُطبع PDF على الطابعة الافتراضية — لا رسالة فقط.
+        private async Task OfferExportOrPrintAsync(ReportDocument document, string reportName)
+        {
+            var choice = MessageBox.Show(
+                $"{reportName} جاهز.\n\n" +
+                "نعم: تصدير بصيغة تختارها (Excel / HTML / PDF / CSV)\n" +
+                "لا: طباعة على الطابعة الافتراضية\n" +
+                "إلغاء: لا شيء",
+                reportName, MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+
+            if (choice == MessageBoxResult.Yes)
+            {
+                await new ExportService().ShowSaveDialogAndExportAsync(
+                    document, ExportService.TabularFormats, owner: this);
+            }
+            else if (choice == MessageBoxResult.No)
+            {
+                await PrintDocumentAsync(document, reportName);
+            }
+        }
+
+        private async Task PrintDocumentAsync(ReportDocument document, string reportName)
+        {
+            var service = new ExportService();
+            var tempPath = Path.Combine(Path.GetTempPath(),
+                service.BuildFileName(document, ExportFormat.Pdf));
+            // اسم فريد حتى لا يصطدم بملف طباعة سابق ما زال مفتوحًا
+            tempPath = Path.Combine(Path.GetTempPath(),
+                $"{Path.GetFileNameWithoutExtension(tempPath)}_{Guid.NewGuid():N}.pdf");
+
+            var auditContext = ExportAuditRecorder.FromDocument(document, ExportAuditAction.Print);
+            var result = await service.GenerateAsync(document, ExportFormat.Pdf, tempPath, auditContext: auditContext);
+            if (!result.Success || result.FilePath == null)
+            {
+                MessageBox.Show(result.ErrorMessage ?? "تعذر تجهيز ملف الطباعة.",
+                    "طباعة", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+
+            try
+            {
+                StatusText.Text = "🖨️ جاري إرسال التقرير للطابعة...";
+                // الطباعة عبر نظام التشغيل قد تنتظر التطبيق المقترن،
+                // فلا تُحبس واجهة المستخدم أثناءها
+                await Task.Run(() => ShellPrintService.PrintFile(result.FilePath, 1, auditContext));
+                StatusText.Text = "✅ أُرسل التقرير للطابعة";
+                MessageBox.Show(
+                    $"أُرسل {reportName} إلى الطابعة الافتراضية.\n" +
+                    $"لم يُحذف ملف الطباعة المؤقت؛ مكانه:\n{result.FilePath}\n" +
+                    "ويمكن حذفه بعد انتهاء الطباعة.",
+                    "طباعة", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                StatusText.Text = "❌ فشلت الطباعة";
+                MessageBox.Show($"حدث خطأ أثناء الطباعة: {ex.Message}\n\n" +
+                    $"ملف التقرير محفوظ في:\n{result.FilePath}",
+                    "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -571,39 +638,160 @@ namespace SimpleAccountingAppNew.Views
             }
         }
 
-        private void TreasuryStatement_Click(object sender, RoutedEventArgs e)
+        // التقارير السريعة السبعة: كل زر يبني مستندًا عبر نواة
+        // التصدير (ملخص + تفاصيل) من لقطة واحدة، ثم اختيار:
+        // تصدير Excel/HTML/PDF/CSV أو طباعة PDF. تعريفات الأرقام
+        // كما كانت في الشاشة دون تغيير (انظر TreasuryExportBuilder).
+
+        // كشف الخزينة: دفتر الفترة/الحساب المطبقين برصيد جارٍ —
+        // Excel/HTML/PDF/CSV أو طباعة
+        private async void TreasuryStatement_Click(object sender, RoutedEventArgs e)
         {
-            GenerateTreasuryStatement();
+            var from = FromDate;
+            var to = ToDate;
+            var account = SelectedExportAccount;
+            if (!ValidatePeriod(from, to))
+                return;
+            try
+            {
+                var document = TreasuryExportBuilder.BuildLedgerDocument(
+                    LoadTreasurySnapshot(), from, to, account,
+                    DateTime.Now, CompanyInfoService.CompanyName,
+                    reportType: "كشف_الخزينة",
+                    title: account == TreasuryExportBuilder.AllAccounts
+                        ? "كشف حساب الخزينة"
+                        : $"كشف حساب {account}");
+                await OfferExportOrPrintAsync(document, "كشف الخزينة");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في إنشاء التقرير: {ex.Message}", "خطأ",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
-        private void TodayMovement_Click(object sender, RoutedEventArgs e)
+        // حركة اليوم: وارد/صادر اليوم حسب النوع + الرصيد الرسمي —
+        // Excel/HTML/PDF/CSV أو طباعة
+        private async void TodayMovement_Click(object sender, RoutedEventArgs e)
         {
-            GenerateTodayMovementReport();
+            try
+            {
+                var document = TreasuryExportBuilder.BuildTodayMovementDocument(
+                    LoadTreasurySnapshot(), DateTime.Today,
+                    DateTime.Now, CompanyInfoService.CompanyName);
+                await OfferExportOrPrintAsync(document, "حركة اليوم");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في إنشاء التقرير: {ex.Message}", "خطأ",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
-        private void InventoryReport_Click(object sender, RoutedEventArgs e)
+        // جرد الخزينة: الرصيد الرسمي بتفصيله والعهد لكل شخص —
+        // Excel/HTML/PDF/CSV أو طباعة
+        private async void InventoryReport_Click(object sender, RoutedEventArgs e)
         {
-            GenerateInventoryReport();
+            try
+            {
+                var document = TreasuryExportBuilder.BuildInventoryDocument(
+                    LoadTreasurySnapshot(), DateTime.Today,
+                    DateTime.Now, CompanyInfoService.CompanyName);
+                await OfferExportOrPrintAsync(document, "تقرير جرد الخزينة");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في إنشاء تقرير الجرد: {ex.Message}", "خطأ",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
-        private void MajorExpenses_Click(object sender, RoutedEventArgs e)
+        // المصروفات الرئيسية: أكبر 10 بنود مصروف/تكلفة مشتريات —
+        // Excel/HTML/PDF/CSV أو طباعة
+        private async void MajorExpenses_Click(object sender, RoutedEventArgs e)
         {
-            GenerateMajorExpensesReport();
+            var from = FromDate;
+            var to = ToDate;
+            if (!ValidatePeriod(from, to))
+                return;
+            try
+            {
+                var document = TreasuryExportBuilder.BuildMajorExpensesDocument(
+                    LoadTransactionsSnapshot(from, to), from, to,
+                    DateTime.Now, CompanyInfoService.CompanyName);
+                await OfferExportOrPrintAsync(document, "المصروفات الرئيسية");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في إنشاء التقرير: {ex.Message}", "خطأ",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
-        private void IncomeReport_Click(object sender, RoutedEventArgs e)
+        // تقرير الدخل: دخل الفترة حسب النوع مجمعًا بالوصف —
+        // Excel/HTML/PDF/CSV أو طباعة
+        private async void IncomeReport_Click(object sender, RoutedEventArgs e)
         {
-            GenerateIncomeReport();
+            var from = FromDate;
+            var to = ToDate;
+            if (!ValidatePeriod(from, to))
+                return;
+            try
+            {
+                var document = TreasuryExportBuilder.BuildIncomeDocument(
+                    LoadTreasurySnapshot(), from, to,
+                    DateTime.Now, CompanyInfoService.CompanyName);
+                await OfferExportOrPrintAsync(document, "تقرير الدخل");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في إنشاء التقرير: {ex.Message}", "خطأ",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
-        private void ExpenseReport_Click(object sender, RoutedEventArgs e)
+        // تقرير المصروفات: مصروفات الفترة حسب النوع مجمعة بالوصف —
+        // Excel/HTML/PDF/CSV أو طباعة
+        private async void ExpenseReport_Click(object sender, RoutedEventArgs e)
         {
-            GenerateExpenseReport();
+            var from = FromDate;
+            var to = ToDate;
+            if (!ValidatePeriod(from, to))
+                return;
+            try
+            {
+                var document = TreasuryExportBuilder.BuildExpenseDocument(
+                    LoadTreasurySnapshot(), from, to,
+                    DateTime.Now, CompanyInfoService.CompanyName);
+                await OfferExportOrPrintAsync(document, "تقرير المصروفات");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في إنشاء التقرير: {ex.Message}", "خطأ",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
-        private void PerformanceAnalysis_Click(object sender, RoutedEventArgs e)
+        // تحليل الأداء: وارد مقابل مصروفات الفترة ونسبتهما —
+        // Excel/HTML/PDF/CSV أو طباعة (كان رسالة فقط بلا إخراج)
+        private async void PerformanceAnalysis_Click(object sender, RoutedEventArgs e)
         {
-            GeneratePerformanceAnalysis();
+            var from = FromDate;
+            var to = ToDate;
+            if (!ValidatePeriod(from, to))
+                return;
+            try
+            {
+                var document = TreasuryExportBuilder.BuildPerformanceDocument(
+                    LoadTransactionsSnapshot(from, to), from, to,
+                    DateTime.Now, CompanyInfoService.CompanyName);
+                await OfferExportOrPrintAsync(document, "تحليل الأداء");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في إنشاء التقرير: {ex.Message}", "خطأ",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
         private void CustomReport_Click(object sender, RoutedEventArgs e)
@@ -620,447 +808,6 @@ namespace SimpleAccountingAppNew.Views
             }
         }
 
-        private void GenerateTreasuryStatement()
-        {
-            try
-            {
-                var transactions = _context.TreasuryTransactions
-                    .Where(t => t.Date.Date >= FromDate.Date && t.Date.Date <= ToDate.Date)
-                    .OrderBy(t => t.Date)
-                    .ToList();
-
-                decimal openingBalance = CalculateTreasuryBalanceAtDate(FromDate.AddDays(-1));
-                decimal totalIncome = 0;
-                decimal totalExpense = 0;
-                decimal runningBalance = openingBalance;
-
-                // Prepare data for professional report
-                var transactionData = new List<string[]>();
-                
-                foreach (var transaction in transactions)
-                {
-                    // وارد/صادر = دخول/خروج حسابات الخزينة الرسمية، والرصيد
-                    // الافتتاحي والجاري والختامي بالتعريف الرسمي
-                    // (كاش+بنك+محفظة+عهد) فيطابق: ختامي = افتتاحي + وارد − صادر
-                    decimal delta = TreasuryBalanceService.OfficialDelta(transaction);
-                    bool isIncome = delta > 0;
-                    var income = delta > 0 ? delta : 0;
-                    var expense = delta < 0 ? -delta : 0;
-                    runningBalance += delta;
-                    
-                    totalIncome += income;
-                    totalExpense += expense;
-
-                    string direction = isIncome ? "→" : "←";
-                    string account = isIncome ? transaction.ToAccount ?? "" : transaction.FromAccount ?? "";
-                    
-                    transactionData.Add(new[]
-                    {
-                        transaction.Date.ToString("dd/MM/yyyy"),
-                        $"{direction} {account}",
-                        transaction.Description ?? "",
-                        income.ToString("N2"),
-                        expense.ToString("N2"),
-                        runningBalance.ToString("N2")
-                    });
-                }
-
-                // Create professional report
-                var reportTitle = $"كشف حساب الخزينة من {FromDate:dd/MM/yyyy} إلى {ToDate:dd/MM/yyyy}";
-                var reportContent = ProfessionalReportPrinter.CreateTreasuryStatementReport(
-                    reportTitle, FromDate, ToDate, openingBalance, totalIncome, totalExpense, 
-                    runningBalance, transactionData.ToArray());
-
-                reportContent += "\n\nتعريف الرصيد: رصيد الخزينة الرسمي (كاش+بنك+محفظة+عهد) — العهد لدى الأفراد داخله.";
-
-                // Show report with professional print option
-                MessageBox.Show(reportContent, "كشف الخزينة", MessageBoxButton.OK, MessageBoxImage.Information);
-                
-                var printResult = MessageBox.Show("هل تريد طباعة كشف الخزينة بشكل احترافي؟", "طباعة التقرير", MessageBoxButton.YesNo, MessageBoxImage.Question);
-                if (printResult == MessageBoxResult.Yes)
-                {
-                    ProfessionalReportPrinter.PrintProfessionalReport(reportTitle, reportContent, "TreasuryStatement");
-                }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"خطأ في إنشاء التقرير: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        private void GenerateTodayMovementReport()
-        {
-            try
-            {
-                var today = DateTime.Today;
-                // Use TreasuryTransactions instead of Transactions
-                var transactions = _context.TreasuryTransactions
-                    .Where(t => t.Date.Date == today)
-                    .OrderBy(t => t.Date)
-                    .ToList();
-
-                var report = new System.Text.StringBuilder();
-                report.AppendLine($"حركة اليوم - {today:dd/MM/yyyy}");
-                report.AppendLine(new string('=', 40));
-                
-                decimal totalIn = 0;
-                decimal totalOut = 0;
-
-                report.AppendLine("الوقت\t\tالوصف\t\t\tالمبلغ\t\tالاتجاه");
-                report.AppendLine(new string('-', 50));
-
-                foreach (var transaction in transactions)
-                {
-                    bool isIncome = IsTreasuryIncome(transaction.Type);
-                    bool isExpense = IsTreasuryExpense(transaction.Type);
-
-                    if (isIncome)
-                        totalIn += transaction.Amount;
-                    else if (isExpense)
-                        totalOut += transaction.Amount;
-
-                    string direction = isIncome ? "وارد" : isExpense ? "صادر" : "تحويل";
-                    string account = isIncome ? transaction.ToAccount ?? "" : transaction.FromAccount ?? "";
-                    
-                    report.AppendLine($"{transaction.Date:HH:mm}\t{account,-15}\t{transaction.Amount,10:N2}\t{direction}");
-                }
-
-                report.AppendLine(new string('=', 40));
-                report.AppendLine($"إيرادات اليوم (حسب النوع): {totalIn:N2} ج.م");
-                report.AppendLine($"مصروفات اليوم (حسب النوع): {totalOut:N2} ج.م");
-                report.AppendLine($"صافي اليوم (حسب النوع): {(totalIn - totalOut):+N2;-N2;0} ج.م");
-                report.AppendLine($"رصيد الخزينة الرسمي (كاش+بنك+محفظة+عهد): {CalculateTreasuryBalanceAtDate(DateTime.MaxValue):N2} ج.م");
-                report.AppendLine($"منها عهد لدى الأفراد: {TreasuryBalanceService.GetCustodyBalance(_context.TreasuryTransactions.ToList()):N2} ج.م");
-
-                // Show report with print option
-                MessageBox.Show(report.ToString(), "حركة اليوم", MessageBoxButton.OK, MessageBoxImage.Information);
-                
-                var printResult = MessageBox.Show("هل تريد طباعة حركة اليوم؟", "طباعة التقرير", MessageBoxButton.YesNo, MessageBoxImage.Question);
-                if (printResult == MessageBoxResult.Yes)
-                {
-                    PrintReport(report.ToString(), "حركة اليوم");
-                }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"خطأ في إنشاء التقرير: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        private void GenerateInventoryReport()
-        {
-            try
-            {
-                var allTreasuryTransactions = _context.TreasuryTransactions.ToList();
-                
-                // رصيد الجرد = رصيد الخزينة الرسمي (كاش+بنك+محفظة+عهد)
-                // مطابقًا لبطاقة الرصيد أعلى الصفحة وصفحة الخزينة
-                var breakdown = TreasuryBalanceService.GetBreakdown(allTreasuryTransactions);
-                decimal totalBalance = breakdown.Total;
-
-                // Get today's transactions
-                var today = DateTime.Today;
-                var todayTransactions = allTreasuryTransactions.Where(t => t.Date.Date == today).ToList();
-                
-                var todayDeposits = todayTransactions.Where(t => IsTreasuryIncome(t.Type)).Sum(t => t.Amount);
-
-                var todayWithdrawals = todayTransactions.Where(t => IsTreasuryExpense(t.Type)).Sum(t => t.Amount);
-
-                // Prepare recent transactions data
-                var recentTransactionsData = new List<string[]>();
-                var recentTransactions = allTreasuryTransactions
-                    .OrderByDescending(t => t.Date)
-                    .Take(5)
-                    .ToList();
-                
-                foreach (var transaction in recentTransactions)
-                {
-                    string direction = IsTreasuryIncome(transaction.Type) ? "→" : "←";
-                    
-                    string account = direction == "→" ? transaction.ToAccount ?? "" : transaction.FromAccount ?? "";
-                    
-                    recentTransactionsData.Add(new[]
-                    {
-                        transaction.Date.ToString("dd/MM/yyyy"),
-                        direction,
-                        account,
-                        transaction.Amount.ToString("N2"),
-                        transaction.Description ?? ""
-                    });
-                }
-
-                // Create professional report
-                var reportTitle = "تقرير جرد الخزينة";
-                var reportContent = ProfessionalReportPrinter.CreateInventoryReport(
-                    totalBalance, todayDeposits, todayWithdrawals, recentTransactionsData.ToArray());
-
-                var custodyLines = breakdown.CustodyByPerson.Count == 0
-                    ? "لا توجد عهد قائمة\n"
-                    : string.Join("", breakdown.CustodyByPerson
-                        .OrderBy(kv => kv.Key)
-                        .Select(kv => $"{kv.Key}: {kv.Value:N2} ج.م\n"));
-                reportContent += $"\n\nتفصيل رصيد الخزينة الرسمي (كاش+بنك+محفظة+عهد):\n" +
-                                 $"كاش: {breakdown.Cash:N2} ج.م\n" +
-                                 $"حساب بنكي: {breakdown.Bank:N2} ج.م\n" +
-                                 $"محفظة: {breakdown.Wallet:N2} ج.م\n" +
-                                 $"عهد لدى الأفراد: {breakdown.Custody:N2} ج.م\n" +
-                                 custodyLines +
-                                 $"(إيداعات/سحوبات اليوم أعلاه تحليل حسب النوع)";
-
-                // Show report with professional print option
-                MessageBox.Show(reportContent, "تقرير جرد الخزينة", MessageBoxButton.OK, MessageBoxImage.Information);
-                
-                var printResult = MessageBox.Show("هل تريد طباعة تقرير الجرد بشكل احترافي؟", "طباعة التقرير", MessageBoxButton.YesNo, MessageBoxImage.Question);
-                if (printResult == MessageBoxResult.Yes)
-                {
-                    ProfessionalReportPrinter.PrintProfessionalReport(reportTitle, reportContent, "InventoryReport");
-                }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"خطأ في إنشاء تقرير الجرد: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        private void PrintReport(string reportContent, string title)
-        {
-            try
-            {
-                var printDialog = new System.Windows.Controls.PrintDialog();
-                if (printDialog.ShowDialog() == true)
-                {
-                    var flowDocument = new System.Windows.Documents.FlowDocument();
-                    flowDocument.PagePadding = new System.Windows.Thickness(50);
-                    
-                    var paragraph = new System.Windows.Documents.Paragraph();
-                    paragraph.FontFamily = new System.Windows.Media.FontFamily("Courier New");
-                    paragraph.FontSize = 12;
-                    paragraph.Inlines.Add(new System.Windows.Documents.Run(reportContent));
-                    
-                    flowDocument.Blocks.Add(paragraph);
-                    
-                    var paginator = ((System.Windows.Documents.IDocumentPaginatorSource)flowDocument).DocumentPaginator;
-                    printDialog.PrintDocument(paginator, title);
-                    
-                    MessageBox.Show("تم طباعة التقرير بنجاح!", "طباعة", MessageBoxButton.OK, MessageBoxImage.Information);
-                }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"خطأ في الطباعة: {ex.Message}", "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        private void GenerateMajorExpensesReport()
-        {
-            try
-            {
-                // المصروفات الرئيسية تشمل تكلفة المشتريات — هي البند الأكبر فعليًا
-                var expenses = _context.Transactions
-                    .Where(t => (t.Type == TransactionType.Expense ||
-                                 t.Type == TransactionType.CostOfPurchase) &&
-                               t.Date.Date >= FromDate.Date && t.Date.Date <= ToDate.Date)
-                    .OrderByDescending(t => t.Amount)
-                    .Take(10)
-                    .ToList();
-
-                var report = new System.Text.StringBuilder();
-                report.AppendLine($"أهم المصروفات - من {FromDate:dd/MM/yyyy} إلى {ToDate:dd/MM/yyyy}");
-                report.AppendLine(new string('=', 50));
-                
-                var total = expenses.Sum(t => t.Amount);
-                
-                foreach (var expense in expenses)
-                {
-                    var percentage = total > 0 ? (expense.Amount / total) * 100 : 0;
-                    report.AppendLine($"{expense.Item,-30}\t{expense.Amount,10:N0}\t{percentage,5:F1}%");
-                }
-
-                report.AppendLine(new string('-', 50));
-                report.AppendLine($"الإجمالي:\t\t{total,10:N0}");
-
-                MessageBox.Show(report.ToString(), "أهم المصروفات", MessageBoxButton.OK, MessageBoxImage.Information);
-
-                var printResult = MessageBox.Show("هل تريد طباعة تقرير أهم المصروفات؟", "طباعة التقرير", MessageBoxButton.YesNo, MessageBoxImage.Question);
-                if (printResult == MessageBoxResult.Yes)
-                {
-                    PrintReport(report.ToString(), "أهم المصروفات");
-                }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"خطأ في إنشاء التقرير: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        private void GenerateIncomeReport()
-        {
-            try
-            {
-                // Use the same logic as LoadSummaryData - based on TransactionType
-                var incomeTransactions = _context.TreasuryTransactions
-                    .Where(t => t.Date.Date >= FromDate.Date && t.Date.Date <= ToDate.Date &&
-                               (t.Type == TransactionType.Income || 
-                                t.Type == TransactionType.Deposit ||
-                                t.Type == TransactionType.CustomerPayment))
-                    .ToList();
-
-                var income = incomeTransactions
-                    .GroupBy(t => t.Description ?? "غير محدد")
-                    .Select(g => new { Item = g.Key, Amount = g.Sum(t => t.Amount), Count = g.Count() })
-                    .OrderByDescending(g => g.Amount)
-                    .ToList();
-
-                var total = income.Sum(g => g.Amount);
-                
-                // Prepare data for professional report
-                var headers = new[] { "الوصف", "المبلغ", "العدد", "النسبة %" };
-                var data = new List<string[]>();
-                
-                foreach (var item in income)
-                {
-                    var percentage = total > 0 ? (item.Amount / total) * 100 : 0;
-                    data.Add(new[]
-                    {
-                        item.Item,
-                        item.Amount.ToString("N2"),
-                        item.Count.ToString(),
-                        percentage.ToString("F1")
-                    });
-                }
-
-                // Create professional report
-                var reportTitle = $"تقرير إيرادات الفترة (حسب النوع) - من {FromDate:dd/MM/yyyy} إلى {ToDate:dd/MM/yyyy}";
-                var summary = $"إجمالي الدخل: {total:N2} ج.م\n" +
-                             $"عدد بنود الدخل: {income.Count}\n" +
-                             $"متوسط الدخل: {(income.Count > 0 ? total / income.Count : 0):N2} ج.م";
-
-                var reportContent = ProfessionalReportPrinter.FormatProfessionalReport(reportTitle, headers, data.ToArray(), summary);
-
-                // Show report with print option
-                MessageBox.Show(reportContent, "تقرير الدخل", MessageBoxButton.OK, MessageBoxImage.Information);
-                
-                var printResult = MessageBox.Show("هل تريد طباعة تقرير الدخل بشكل احترافي؟", "طباعة التقرير", MessageBoxButton.YesNo, MessageBoxImage.Question);
-                if (printResult == MessageBoxResult.Yes)
-                {
-                    ProfessionalReportPrinter.PrintProfessionalReport(reportTitle, reportContent);
-                }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"خطأ في إنشاء التقرير: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        private void GenerateExpenseReport()
-        {
-            try
-            {
-                // Use TreasuryTransactions instead of Transactions
-                var expenseTransactions = _context.TreasuryTransactions
-                    .Where(t => t.Date.Date >= FromDate.Date && t.Date.Date <= ToDate.Date &&
-                               (t.Type == TransactionType.Withdrawal ||
-                                t.Type == TransactionType.Expense ||
-                                t.Type == TransactionType.OfficeExpense ||
-                                t.Type == TransactionType.PaySupplier ||
-                                t.Type == TransactionType.IssueCommitment))
-                    .ToList();
-
-                var expenses = expenseTransactions
-                    .GroupBy(t => t.Description ?? "غير محدد")
-                    .Select(g => new { Item = g.Key, Amount = g.Sum(t => t.Amount), Count = g.Count() })
-                    .OrderByDescending(g => g.Amount)
-                    .ToList();
-
-                var report = new System.Text.StringBuilder();
-                report.AppendLine($"تقرير مصروفات الفترة (حسب النوع) - من {FromDate:dd/MM/yyyy} إلى {ToDate:dd/MM/yyyy}");
-                report.AppendLine(new string('=', 50));
-                
-                var total = expenses.Sum(g => g.Amount);
-                
-                report.AppendLine("الوصف\t\t\t\tالمبلغ\t\tالعدد\tالنسبة");
-                report.AppendLine(new string('-', 50));
-                
-                foreach (var item in expenses)
-                {
-                    var percentage = total > 0 ? (item.Amount / total) * 100 : 0;
-                    report.AppendLine($"{item.Item,-25}\t{item.Amount,10:N2}\t{item.Count,3}\t{percentage,5:F1}%");
-                }
-
-                report.AppendLine(new string('-', 50));
-                report.AppendLine($"الإجمالي:\t\t\t{total,10:N2}");
-
-                // Show report with print option
-                MessageBox.Show(report.ToString(), "تقرير المصروفات", MessageBoxButton.OK, MessageBoxImage.Information);
-                
-                var printResult = MessageBox.Show("هل تريد طباعة تقرير المصروفات؟", "طباعة التقرير", MessageBoxButton.YesNo, MessageBoxImage.Question);
-                if (printResult == MessageBoxResult.Yes)
-                {
-                    PrintReport(report.ToString(), "تقرير المصروفات");
-                }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"خطأ في إنشاء التقرير: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        private void GeneratePerformanceAnalysis()
-        {
-            try
-            {
-                var transactions = _context.Transactions
-                    .Where(t => t.Date.Date >= FromDate.Date && t.Date.Date <= ToDate.Date)
-                    .ToList();
-
-                var report = new System.Text.StringBuilder();
-                report.AppendLine($"تحليل الأداء (إيرادات/مصروفات الفترة حسب النوع) - من {FromDate:dd/MM/yyyy} إلى {ToDate:dd/MM/yyyy}");
-                report.AppendLine(new string('=', 60));
-                
-                var totalIncome = transactions.Where(t => t.Type == TransactionType.Income).Sum(t => t.Amount);
-                // المصروفات = مصروف + تكلفة مشتريات (نفس تعريف ملخص أرصدة العملاء)
-                var totalExpense = transactions
-                    .Where(t => t.Type == TransactionType.Expense ||
-                                t.Type == TransactionType.CostOfPurchase)
-                    .Sum(t => t.Amount);
-                var net = totalIncome - totalExpense;
-                var incomeCount = transactions.Count(t => t.Type == TransactionType.Income);
-                var expenseCount = transactions.Count(t => t.Type == TransactionType.Expense ||
-                                                           t.Type == TransactionType.CostOfPurchase);
-                
-                report.AppendLine($"إجمالي الوارد: {totalIncome:N0} ج.م ({incomeCount} حركة)");
-                report.AppendLine($"إجمالي الصادر: {totalExpense:N0} ج.م ({expenseCount} حركة)");
-                report.AppendLine($"صافي الفترة: {net:+N0;-N0;0} ج.م");
-                report.AppendLine();
-                
-                if (totalIncome > 0)
-                {
-                    var expenseRatio = (totalExpense / totalIncome) * 100;
-                    report.AppendLine($"نسبة المصروفات للإيرادات: {expenseRatio:F1}%");
-                    
-                    if (expenseRatio <= 70)
-                        report.AppendLine("📊 الأداء المالي: ممتاز");
-                    else if (expenseRatio <= 85)
-                        report.AppendLine("📊 الأداء المالي: جيد");
-                    else
-                        report.AppendLine("📊 الأداء المالي: يحتاج تحسين");
-                }
-                
-                report.AppendLine();
-                report.AppendLine("متوسطات:");
-                if (incomeCount > 0)
-                    report.AppendLine($"متوسط حركة الوارد: {totalIncome / incomeCount:N0} ج.م");
-                if (expenseCount > 0)
-                    report.AppendLine($"متوسط حركة الصادر: {totalExpense / expenseCount:N0} ج.م");
-
-                MessageBox.Show(report.ToString(), "تحليل الأداء", MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"خطأ في إنشاء التقرير: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
         public event PropertyChangedEventHandler? PropertyChanged;
         protected virtual void OnPropertyChanged(string propertyName)
         {
@@ -1068,6 +815,827 @@ namespace SimpleAccountingAppNew.Views
         }
 
     }
+
+    /// <summary>
+    /// باني مستندات تقارير الخزينة عبر نواة التصدير الموحدة
+    /// (Services/Export): كل دالة تأخذ لقطة واحدة مادية من الحركات
+    /// وتبني ReportDocument واحدًا يغذي Excel/HTML/PDF/CSV والطباعة،
+    /// فلا تختلف الأرقام بين صيغة وأخرى ولا بين الملخص والتفاصيل.
+    /// تعريفات الأرقام هي تعريفات الشاشة الحالية دون تغيير:
+    /// رصيد الخزينة الرسمي (كاش+بنك+محفظة+عهد) من
+    /// TreasuryBalanceService، وتحليل الفترة حسب نوع الحركة حيث
+    /// كان كذلك. التحويل الداخلي بين حسابين رسميين يظهر بمبلغه
+    /// وحسابَي من/إلى موسومًا «تحويل داخلي» ولا يظهر 0/0.
+    /// </summary>
+    public static class TreasuryExportBuilder
+    {
+        public const string AllAccounts = "الكل";
+        public const string InternalTransferTag = "تحويل داخلي";
+
+        // أسماء عربية لأنواع الحركات (العرض والفلترة والتصدير)
+        private static readonly Dictionary<TransactionType, string> TypeNames = new()
+        {
+            [TransactionType.Income] = "وارد",
+            [TransactionType.Expense] = "مصروف",
+            [TransactionType.CostOfPurchase] = "تكلفة مشتريات",
+            [TransactionType.TreasuryTransfer] = "تحويل خزينة",
+            [TransactionType.PettyCash] = "صندوق عهدة",
+            [TransactionType.Deposit] = "إيداع",
+            [TransactionType.Withdrawal] = "سحب",
+            [TransactionType.Transfer] = "تحويل",
+            [TransactionType.IssueCommitment] = "إصدار عهدة",
+            [TransactionType.PaySupplier] = "دفع مورد",
+            [TransactionType.CustomerPayment] = "دفعة عميل",
+            [TransactionType.Other] = "أخرى",
+            [TransactionType.OfficeExpense] = "مصروفات مكتب",
+        };
+
+        public static string TypeDisplayName(TransactionType type) =>
+            TypeNames.TryGetValue(type, out var name) ? name : type.ToString();
+
+        // التعريف الموحّد من FinancialSummaryService (بند 6): دخل
+        // واحد لكل التقارير، ومصروفات أساس الخزينة حسب النوع
+        // TreasuryByType — لتحليل إيرادات/مصروفات الفترة فقط؛
+        // رصيد الخزينة الرسمي تعريفه حسابي لا نوعي.
+        public static bool IsIncomeType(TransactionType type) =>
+            FinancialSummaryService.IsIncomeType(type);
+
+        public static bool IsExpenseType(TransactionType type) =>
+            FinancialSummaryService.IsExpenseType(type, FinancialBasis.TreasuryByType);
+
+        /// <summary>تحويل بين حسابين من حسابات الخزينة الرسمية: لا يغيّر الرصيد الرسمي.</summary>
+        public static bool IsInternalTransfer(TreasuryTransaction transaction) =>
+            TreasuryBalanceService.IsOfficialAccount(transaction.FromAccount) &&
+            TreasuryBalanceService.IsOfficialAccount(transaction.ToAccount);
+
+        /// <summary>
+        /// مطابقة حساب لفلتر الحساب: «الكل» يطابق أي حساب، و«عهدة»
+        /// تطابق كل حسابات العهد («عهدة» أو «عهدة &lt;اسم&gt;»)،
+        /// وغيرهما مطابقة اسم كاملة.
+        /// </summary>
+        public static bool AccountMatches(string? account, string? accountFilter)
+        {
+            if (string.IsNullOrWhiteSpace(accountFilter) || accountFilter == AllAccounts)
+                return true;
+            if (accountFilter == TreasuryBalanceService.CustodyMarker)
+                return TreasuryBalanceService.IsCustodyAccount(account);
+            return string.Equals(account, accountFilter, StringComparison.Ordinal);
+        }
+
+        private static bool TouchesAccount(TreasuryTransaction transaction, string accountFilter) =>
+            AccountMatches(transaction.FromAccount, accountFilter) ||
+            AccountMatches(transaction.ToAccount, accountFilter);
+
+        /// <summary>نص خلية النوع: النوع الأصلي مع وسم التحويل الداخلي عند انطباقه.</summary>
+        public static string TypeCellText(TreasuryTransaction transaction)
+        {
+            var name = TypeDisplayName(transaction.Type);
+            if (IsInternalTransfer(transaction))
+                return $"{name} — {InternalTransferTag}";
+            if (!TreasuryBalanceService.IsOfficialAccount(transaction.FromAccount) &&
+                !TreasuryBalanceService.IsOfficialAccount(transaction.ToAccount))
+                return $"{name} — خارج حسابات الخزينة";
+            return name;
+        }
+
+        private static string DateText(DateTime date) =>
+            date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
+        private static string PeriodText(DateTime from, DateTime to) =>
+            $"{DateText(from)} إلى {DateText(to)}";
+
+        private static ReportHeader MakeHeader(string reportType, string title, string entityName,
+            string periodText, IEnumerable<string> appliedFilters, DateTime issuedAt, string? officeName) =>
+            new()
+            {
+                OfficeName = officeName ?? string.Empty,
+                ReportType = reportType,
+                Title = title,
+                EntityName = entityName,
+                PeriodText = periodText,
+                AppliedFilters = appliedFilters.ToList(),
+                IssuedAt = issuedAt
+            };
+
+        private static List<TreasuryTransaction> Ordered(IEnumerable<TreasuryTransaction> snapshot) =>
+            snapshot.OrderBy(t => t.Date).ThenBy(t => t.Id).ToList();
+
+        /// <summary>
+        /// دفتر حركات الخزينة الكامل للفترة برصيد جارٍ، من لقطة واحدة
+        /// لكل الحركات (الافتتاحي والفترة والختامي من نفس اللقطة).
+        /// بلا فلتر حساب: الرصيد هو الرسمي (كاش+بنك+محفظة+عهد)
+        /// والوارد/الصادر دخول/خروج الحسابات الرسمية. بفلتر حساب:
+        /// الحركات الماسة للحساب فقط والرصيد رصيد ذلك الحساب وحده،
+        /// ويُذكر ذلك في الترويسة واسم الملف.
+        /// </summary>
+        public static ReportDocument BuildLedgerDocument(
+            IReadOnlyList<TreasuryTransaction> snapshot,
+            DateTime fromDate, DateTime toDate, string? accountFilter,
+            DateTime issuedAt, string? officeName = null,
+            string reportType = "كشف_حركات_الخزينة", string? title = null)
+        {
+            var from = fromDate.Date;
+            var to = toDate.Date;
+            var account = string.IsNullOrWhiteSpace(accountFilter) ? AllAccounts : accountFilter.Trim();
+            var filtered = account != AllAccounts;
+            var ordered = Ordered(snapshot);
+
+            decimal Delta(TreasuryTransaction t)
+            {
+                if (!filtered)
+                    return TreasuryBalanceService.OfficialDelta(t);
+                decimal delta = 0;
+                if (AccountMatches(t.ToAccount, account))
+                    delta += t.Amount;
+                if (AccountMatches(t.FromAccount, account))
+                    delta -= t.Amount;
+                return delta;
+            }
+
+            var opening = ordered.Where(t => t.Date.Date < from).Sum(Delta);
+            var periodRows = ordered
+                .Where(t => t.Date.Date >= from && t.Date.Date <= to &&
+                            (!filtered || TouchesAccount(t, account)))
+                .ToList();
+
+            var balanceLabel = filtered
+                ? $"رصيد حساب {account}"
+                : "رصيد الخزينة الرسمي (كاش+بنك+محفظة+عهد)";
+            var table = new TableSection
+            {
+                Title = "دفتر الحركات",
+                SheetName = "دفتر الحركات",
+                EmptyText = "لا توجد حركات في الفترة/الحساب المختار.",
+                Columns = new List<ReportColumn>
+                {
+                    new("date", "التاريخ", ReportValueKind.Date, 13, ReportAlignment.Center),
+                    new("description", "الوصف", ReportValueKind.Text, 34),
+                    new("type", "النوع", ReportValueKind.Text, 20, ReportAlignment.Center),
+                    new("from", "من حساب", ReportValueKind.Text, 16, ReportAlignment.Center),
+                    new("to", "إلى حساب", ReportValueKind.Text, 16, ReportAlignment.Center),
+                    new("amount", "المبلغ", ReportValueKind.Money, 15, ReportAlignment.Center),
+                    new("income", filtered ? "وارد للحساب" : "وارد للخزينة",
+                        ReportValueKind.Money, 15, ReportAlignment.Center, isSummable: true),
+                    new("expense", filtered ? "صادر من الحساب" : "صادر من الخزينة",
+                        ReportValueKind.Money, 15, ReportAlignment.Center, isSummable: true),
+                    new("balance", "الرصيد الجاري", ReportValueKind.Money, 16, ReportAlignment.Center)
+                }
+            };
+
+            decimal running = opening;
+            decimal totalIncome = 0, totalExpense = 0, internalTotal = 0;
+            var internalCount = 0;
+            foreach (var t in periodRows)
+            {
+                var delta = Delta(t);
+                running += delta;
+                var income = delta > 0 ? delta : 0;
+                var expense = delta < 0 ? -delta : 0;
+                totalIncome += income;
+                totalExpense += expense;
+                if (IsInternalTransfer(t))
+                {
+                    internalCount++;
+                    internalTotal += t.Amount;
+                }
+
+                table.Rows.Add(ReportRow.Data(
+                    ReportValue.FromDate(t.Date),
+                    ReportValue.FromText(t.Description),
+                    ReportValue.FromText(TypeCellText(t)),
+                    ReportValue.FromText(t.FromAccount),
+                    ReportValue.FromText(t.ToAccount),
+                    ReportValue.FromMoney(t.Amount),
+                    // فارغ لا صفر: التحويل الداخلي لا وارد ولا صادر، ومبلغه في عمود المبلغ
+                    income > 0 ? ReportValue.FromMoney(income) : ReportValue.Empty,
+                    expense > 0 ? ReportValue.FromMoney(expense) : ReportValue.Empty,
+                    ReportValue.FromMoney(running)));
+            }
+
+            // الإجماليات تصل لكل مخرج: وارد/صادر بصيغة SUM حية في
+            // Excel ومحسوبة من الصفوف في باقي الصيغ، والختامي صريح.
+            table.Rows.Add(ReportRow.Total(
+                ReportValue.Empty,
+                ReportValue.FromText("الإجمالي"),
+                ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
+                ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
+                ReportValue.FromMoney(running)));
+
+            var doc = new ReportDocument
+            {
+                Header = MakeHeader(reportType,
+                    title ?? (filtered ? $"كشف حركات حساب {account}" : "كشف حركات الخزينة"),
+                    filtered ? account : "الخزينة",
+                    PeriodText(from, to),
+                    new[]
+                    {
+                        $"الفترة: {PeriodText(from, to)}",
+                        filtered
+                            ? $"الحساب: {account} (الرصيد الجاري رصيد هذا الحساب وحده)"
+                            : "الحساب: الكل (الرصيد الجاري هو رصيد الخزينة الرسمي كاش+بنك+محفظة+عهد)"
+                    },
+                    issuedAt, officeName)
+            };
+            doc.Sections.Add(new SummarySection
+            {
+                Title = "ملخص الفترة",
+                Metrics = new List<SummaryMetric>
+                {
+                    new($"{balanceLabel} — افتتاحي", ReportValue.FromMoney(opening)),
+                    new(filtered ? "إجمالي الوارد للحساب" : "إجمالي الوارد للخزينة",
+                        ReportValue.FromMoney(totalIncome), SummaryEmphasis.Income),
+                    new(filtered ? "إجمالي الصادر من الحساب" : "إجمالي الصادر من الخزينة",
+                        ReportValue.FromMoney(totalExpense), SummaryEmphasis.Expense),
+                    new($"تحويلات داخلية ({internalCount} حركة) — لا تغيّر الرصيد الرسمي",
+                        ReportValue.FromMoney(internalTotal)),
+                    new("صافي حركة الفترة", ReportValue.FromMoney(totalIncome - totalExpense)),
+                    new($"{balanceLabel} — ختامي", ReportValue.FromMoney(running), SummaryEmphasis.Total)
+                }
+            });
+            doc.Sections.Add(table);
+            doc.Sections.Add(new TextSection
+            {
+                Title = "تعريف الرصيد",
+                Paragraphs = new List<string>
+                {
+                    filtered
+                        ? $"الرصيد الجاري هو رصيد حساب {account} وحده (إلى − من) من بداية الحركات، والافتتاحي رصيده قبل {DateText(from)}."
+                        : "الرصيد الجاري هو رصيد الخزينة الرسمي (كاش+بنك+محفظة+عهد) — العهد لدى الأفراد داخله — والافتتاحي رصيده قبل بداية الفترة. التحويل الداخلي بين حسابين رسميين يظهر بمبلغه وحسابَي من/إلى ولا يغيّر الرصيد."
+                }
+            });
+            return doc;
+        }
+
+        /// <summary>
+        /// سجل حركات الخزينة كما هو معروض بعد الفلاتر المطبقة فعلًا:
+        /// الصفوف لقطة واحدة من المعروض، والإجمالي تحت عموده الصحيح
+        /// (مجموع عمود المبلغ)، وإيرادات/مصروفات الفترة حسب النوع
+        /// والرصيد الرسمي في قسم الملخص لا مكدسة في خلية وصف.
+        /// </summary>
+        public static ReportDocument BuildHistoryDocument(
+            IReadOnlyList<TreasuryTransaction> filteredRows,
+            IReadOnlyList<string> appliedFilters,
+            string periodText, string entityName,
+            decimal finalOfficialBalance, decimal custodyBalance,
+            DateTime issuedAt, string? officeName = null)
+        {
+            var rows = Ordered(filteredRows);
+            var periodTotals = FinancialSummaryService.Summarize(
+                rows, FinancialBasis.TreasuryByType, t => t.Type, t => t.Amount);
+            var totalDeposits = periodTotals.Income;
+            var totalWithdrawals = periodTotals.Expense;
+
+            var table = new TableSection
+            {
+                Title = "سجل الحركات",
+                SheetName = "سجل حركات الخزينة",
+                EmptyText = "لا توجد حركات مطابقة للفلاتر المطبقة.",
+                Columns = new List<ReportColumn>
+                {
+                    new("id", "ID", ReportValueKind.Number, 9, ReportAlignment.Center),
+                    new("datetime", "التاريخ والوقت", ReportValueKind.Text, 17, ReportAlignment.Center),
+                    new("type", "نوع العملية", ReportValueKind.Text, 20, ReportAlignment.Center),
+                    new("amount", "المبلغ", ReportValueKind.Money, 15, ReportAlignment.Center, isSummable: true),
+                    new("from", "من حساب", ReportValueKind.Text, 16, ReportAlignment.Center),
+                    new("to", "إلى حساب", ReportValueKind.Text, 16, ReportAlignment.Center),
+                    new("description", "الوصف/الملاحظات", ReportValueKind.Text, 34),
+                    new("employee", "الموظف", ReportValueKind.Text, 16, ReportAlignment.Center),
+                    new("balance", "رصيد الخزينة الرسمي بعد الحركة",
+                        ReportValueKind.Money, 18, ReportAlignment.Center)
+                }
+            };
+
+            foreach (var t in rows)
+            {
+                table.Rows.Add(ReportRow.Data(
+                    ReportValue.FromNumber(t.Id),
+                    ReportValue.FromText(t.Date.ToString("dd/MM/yyyy HH:mm",
+                        System.Globalization.CultureInfo.InvariantCulture)),
+                    ReportValue.FromText(TypeCellText(t)),
+                    ReportValue.FromMoney(t.Amount),
+                    ReportValue.FromText(t.FromAccount),
+                    ReportValue.FromText(t.ToAccount),
+                    ReportValue.FromText(t.Description),
+                    ReportValue.FromText(t.Employee?.Name),
+                    ReportValue.FromMoney(t.BalanceAfterTransaction)));
+            }
+
+            // الإجمالي تحت عمود المبلغ نفسه (SUM حية في Excel)،
+            // والرصيد الرسمي الحالي سطر تسوية تحت عمود الرصيد.
+            table.Rows.Add(ReportRow.Total(
+                ReportValue.Empty, ReportValue.Empty,
+                ReportValue.FromText("الإجمالي"),
+                ReportValue.Empty,
+                ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
+                ReportValue.Empty, ReportValue.Empty));
+            table.Rows.Add(ReportRow.Reconciliation(
+                ReportValue.Empty, ReportValue.Empty,
+                ReportValue.FromText("رصيد الخزينة الرسمي الحالي (كل الحركات)"),
+                ReportValue.Empty,
+                ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
+                ReportValue.Empty,
+                ReportValue.FromMoney(finalOfficialBalance)));
+
+            var doc = new ReportDocument
+            {
+                Header = MakeHeader("سجل_حركات_الخزينة", "سجل حركات الخزينة الكامل",
+                    entityName, periodText, appliedFilters, issuedAt, officeName)
+            };
+            doc.Sections.Add(new SummarySection
+            {
+                Title = "ملخص المعروض",
+                Metrics = new List<SummaryMetric>
+                {
+                    new("عدد الحركات المعروضة", ReportValue.FromNumber(rows.Count)),
+                    new("إيرادات الفترة (حسب النوع)", ReportValue.FromMoney(totalDeposits),
+                        SummaryEmphasis.Income),
+                    new("مصروفات الفترة (حسب النوع)", ReportValue.FromMoney(totalWithdrawals),
+                        SummaryEmphasis.Expense),
+                    new("صافي الفترة (حسب النوع)",
+                        ReportValue.FromMoney(totalDeposits - totalWithdrawals)),
+                    new("رصيد الخزينة الرسمي (كاش+بنك+محفظة+عهد) — كل الحركات",
+                        ReportValue.FromMoney(finalOfficialBalance), SummaryEmphasis.Total),
+                    new("منها عهد لدى الأفراد", ReportValue.FromMoney(custodyBalance))
+                }
+            });
+            doc.Sections.Add(table);
+            return doc;
+        }
+
+        /// <summary>
+        /// حركة اليوم: وارد/صادر اليوم حسب نوع الحركة كما في الشاشة،
+        /// مع الرصيد الرسمي الحالي والعهد. عمودا الوصف والحساب
+        /// منفصلان بعناوينهما الصحيحة (كان الحساب يطبع تحت «الوصف»).
+        /// </summary>
+        public static ReportDocument BuildTodayMovementDocument(
+            IReadOnlyList<TreasuryTransaction> snapshot, DateTime today,
+            DateTime issuedAt, string? officeName = null)
+        {
+            var day = today.Date;
+            var ordered = Ordered(snapshot);
+            var rows = ordered.Where(t => t.Date.Date == day).ToList();
+            var todayTotals = FinancialSummaryService.Summarize(
+                rows, FinancialBasis.TreasuryByType, t => t.Type, t => t.Amount);
+            var totalIn = todayTotals.Income;
+            var totalOut = todayTotals.Expense;
+            var officialBalance = TreasuryBalanceService.GetOfficialBalance(ordered);
+            var custody = TreasuryBalanceService.GetCustodyBalance(ordered);
+
+            var table = new TableSection
+            {
+                Title = "حركات اليوم",
+                SheetName = "حركة اليوم",
+                EmptyText = "لا توجد حركات اليوم.",
+                Columns = new List<ReportColumn>
+                {
+                    new("time", "الوقت", ReportValueKind.Text, 10, ReportAlignment.Center),
+                    new("description", "الوصف", ReportValueKind.Text, 34),
+                    new("type", "النوع", ReportValueKind.Text, 20, ReportAlignment.Center),
+                    new("from", "من حساب", ReportValueKind.Text, 16, ReportAlignment.Center),
+                    new("to", "إلى حساب", ReportValueKind.Text, 16, ReportAlignment.Center),
+                    new("amount", "المبلغ", ReportValueKind.Money, 15, ReportAlignment.Center),
+                    new("income", "وارد (حسب النوع)", ReportValueKind.Money, 15,
+                        ReportAlignment.Center, isSummable: true),
+                    new("expense", "صادر (حسب النوع)", ReportValueKind.Money, 15,
+                        ReportAlignment.Center, isSummable: true)
+                }
+            };
+            foreach (var t in rows)
+            {
+                table.Rows.Add(ReportRow.Data(
+                    ReportValue.FromText(t.Date.ToString("HH:mm",
+                        System.Globalization.CultureInfo.InvariantCulture)),
+                    ReportValue.FromText(t.Description),
+                    ReportValue.FromText(TypeCellText(t)),
+                    ReportValue.FromText(t.FromAccount),
+                    ReportValue.FromText(t.ToAccount),
+                    ReportValue.FromMoney(t.Amount),
+                    IsIncomeType(t.Type) ? ReportValue.FromMoney(t.Amount) : ReportValue.Empty,
+                    IsExpenseType(t.Type) ? ReportValue.FromMoney(t.Amount) : ReportValue.Empty));
+            }
+            table.Rows.Add(ReportRow.Total(
+                ReportValue.Empty, ReportValue.FromText("الإجمالي"),
+                ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
+                ReportValue.Empty, ReportValue.Empty, ReportValue.Empty));
+
+            var doc = new ReportDocument
+            {
+                Header = MakeHeader("حركة_اليوم", $"حركة اليوم {DateText(day)}",
+                    "الخزينة", DateText(day),
+                    new[]
+                    {
+                        $"اليوم: {DateText(day)}",
+                        "الحساب: الكل",
+                        "الوارد/الصادر حسب نوع الحركة (تحليل فترة، لا تعريف الرصيد)"
+                    },
+                    issuedAt, officeName)
+            };
+            doc.Sections.Add(new SummarySection
+            {
+                Title = "ملخص اليوم",
+                Metrics = new List<SummaryMetric>
+                {
+                    new("إيرادات اليوم (حسب النوع)", ReportValue.FromMoney(totalIn),
+                        SummaryEmphasis.Income),
+                    new("مصروفات اليوم (حسب النوع)", ReportValue.FromMoney(totalOut),
+                        SummaryEmphasis.Expense),
+                    new("صافي اليوم (حسب النوع)", ReportValue.FromMoney(totalIn - totalOut)),
+                    new("رصيد الخزينة الرسمي (كاش+بنك+محفظة+عهد)",
+                        ReportValue.FromMoney(officialBalance), SummaryEmphasis.Total),
+                    new("منها عهد لدى الأفراد", ReportValue.FromMoney(custody))
+                }
+            });
+            doc.Sections.Add(table);
+            return doc;
+        }
+
+        /// <summary>
+        /// جرد الخزينة: الرصيد الرسمي بتفصيله (كاش/بنك/محفظة/عهد
+        /// لكل شخص)، إيداعات/سحوبات اليوم حسب النوع، وأحدث 5 حركات
+        /// — نفس أرقام الشاشة الحالية.
+        /// </summary>
+        public static ReportDocument BuildInventoryDocument(
+            IReadOnlyList<TreasuryTransaction> snapshot, DateTime today,
+            DateTime issuedAt, string? officeName = null)
+        {
+            var day = today.Date;
+            var ordered = Ordered(snapshot);
+            var breakdown = TreasuryBalanceService.GetBreakdown(ordered);
+            var todayRows = ordered.Where(t => t.Date.Date == day).ToList();
+            var inventoryTotals = FinancialSummaryService.Summarize(
+                todayRows, FinancialBasis.TreasuryByType, t => t.Type, t => t.Amount);
+            var todayDeposits = inventoryTotals.Income;
+            var todayWithdrawals = inventoryTotals.Expense;
+            var recent = ordered.OrderByDescending(t => t.Date).ThenByDescending(t => t.Id)
+                .Take(5).ToList();
+
+            var doc = new ReportDocument
+            {
+                Header = MakeHeader("جرد_الخزينة", "تقرير جرد الخزينة",
+                    "الخزينة", $"حتى {DateText(day)}",
+                    new[]
+                    {
+                        "الرصيد لحظي من كل الحركات المسجلة",
+                        "الحساب: الكل (كاش+بنك+محفظة+عهد)",
+                        "إيداعات/سحوبات اليوم تحليل حسب النوع"
+                    },
+                    issuedAt, officeName)
+            };
+            doc.Sections.Add(new SummarySection
+            {
+                Title = "رصيد الخزينة الرسمي (كاش+بنك+محفظة+عهد)",
+                Metrics = new List<SummaryMetric>
+                {
+                    new("كاش", ReportValue.FromMoney(breakdown.Cash)),
+                    new("حساب بنكي", ReportValue.FromMoney(breakdown.Bank)),
+                    new("محفظة", ReportValue.FromMoney(breakdown.Wallet)),
+                    new("عهد لدى الأفراد", ReportValue.FromMoney(breakdown.Custody)),
+                    new("إجمالي رصيد الخزينة الرسمي", ReportValue.FromMoney(breakdown.Total),
+                        SummaryEmphasis.Total),
+                    new("إيداعات اليوم (حسب النوع)", ReportValue.FromMoney(todayDeposits),
+                        SummaryEmphasis.Income),
+                    new("سحوبات اليوم (حسب النوع)", ReportValue.FromMoney(todayWithdrawals),
+                        SummaryEmphasis.Expense),
+                    new("صافي اليوم (حسب النوع)",
+                        ReportValue.FromMoney(todayDeposits - todayWithdrawals))
+                }
+            });
+
+            var custodyTable = new TableSection
+            {
+                Title = "تفصيل العهد لدى الأفراد",
+                SheetName = "جرد الخزينة",
+                EmptyText = "لا توجد عهد قائمة.",
+                Columns = new List<ReportColumn>
+                {
+                    new("person", "حساب العهدة", ReportValueKind.Text, 30),
+                    new("balance", "رصيد العهدة", ReportValueKind.Money, 18,
+                        ReportAlignment.Center, isSummable: true)
+                }
+            };
+            foreach (var kv in breakdown.CustodyByPerson.OrderBy(kv => kv.Key))
+            {
+                custodyTable.Rows.Add(ReportRow.Data(
+                    ReportValue.FromText(kv.Key), ReportValue.FromMoney(kv.Value)));
+            }
+            custodyTable.Rows.Add(ReportRow.Total(
+                ReportValue.FromText("إجمالي العهد"), ReportValue.Empty));
+            doc.Sections.Add(custodyTable);
+
+            var recentTable = new TableSection
+            {
+                Title = "أحدث 5 حركات",
+                SheetName = "جرد الخزينة",
+                EmptyText = "لا توجد حركات مسجلة.",
+                Columns = new List<ReportColumn>
+                {
+                    new("date", "التاريخ", ReportValueKind.Date, 13, ReportAlignment.Center),
+                    new("direction", "الاتجاه (حسب النوع)", ReportValueKind.Text, 16,
+                        ReportAlignment.Center),
+                    new("from", "من حساب", ReportValueKind.Text, 16, ReportAlignment.Center),
+                    new("to", "إلى حساب", ReportValueKind.Text, 16, ReportAlignment.Center),
+                    new("amount", "المبلغ", ReportValueKind.Money, 15, ReportAlignment.Center),
+                    new("description", "الوصف", ReportValueKind.Text, 34)
+                }
+            };
+            foreach (var t in recent)
+            {
+                var direction = IsInternalTransfer(t) ? InternalTransferTag
+                    : IsIncomeType(t.Type) ? "وارد"
+                    : IsExpenseType(t.Type) ? "صادر" : "تحويل";
+                recentTable.Rows.Add(ReportRow.Data(
+                    ReportValue.FromDate(t.Date),
+                    ReportValue.FromText(direction),
+                    ReportValue.FromText(t.FromAccount),
+                    ReportValue.FromText(t.ToAccount),
+                    ReportValue.FromMoney(t.Amount),
+                    ReportValue.FromText(t.Description)));
+            }
+            doc.Sections.Add(recentTable);
+            return doc;
+        }
+
+        /// <summary>
+        /// المصروفات الرئيسية: أكبر 10 بنود (مصروف + تكلفة مشتريات)
+        /// من جدول الحركات العامة في الفترة، والنسبة من إجمالي
+        /// العشرة المعروضة — نفس تعريف الشاشة الحالي دون تغيير.
+        /// </summary>
+        public static ReportDocument BuildMajorExpensesDocument(
+            IReadOnlyList<Transaction> periodSnapshot,
+            DateTime fromDate, DateTime toDate,
+            DateTime issuedAt, string? officeName = null)
+        {
+            var from = fromDate.Date;
+            var to = toDate.Date;
+            var expenses = periodSnapshot
+                // تعريف ضيق مسمّى في الخدمة الموحدة: مصروف + تكلفة مشتريات فقط
+                .Where(t => FinancialSummaryService.IsPerformanceExpenseType(t.Type) &&
+                            t.Date.Date >= from && t.Date.Date <= to)
+                .OrderByDescending(t => t.Amount)
+                .Take(10)
+                .ToList();
+            var total = expenses.Sum(t => t.Amount);
+
+            var table = new TableSection
+            {
+                Title = "أهم المصروفات (أكبر 10 بنود)",
+                SheetName = "المصروفات الرئيسية",
+                EmptyText = "لا توجد مصروفات في الفترة المختارة.",
+                Columns = new List<ReportColumn>
+                {
+                    new("date", "التاريخ", ReportValueKind.Date, 13, ReportAlignment.Center),
+                    new("item", "البند", ReportValueKind.Text, 34),
+                    new("type", "النوع", ReportValueKind.Text, 16, ReportAlignment.Center),
+                    new("amount", "المبلغ", ReportValueKind.Money, 16,
+                        ReportAlignment.Center, isSummable: true),
+                    new("percent", "النسبة من إجمالي العشرة", ReportValueKind.Percent, 16,
+                        ReportAlignment.Center)
+                }
+            };
+            foreach (var t in expenses)
+            {
+                table.Rows.Add(ReportRow.Data(
+                    ReportValue.FromDate(t.Date),
+                    ReportValue.FromText(t.Item),
+                    ReportValue.FromText(TypeDisplayName(t.Type)),
+                    ReportValue.FromMoney(t.Amount),
+                    ReportValue.FromPercent(total > 0 ? t.Amount / total : 0)));
+            }
+            table.Rows.Add(ReportRow.Total(
+                ReportValue.Empty, ReportValue.FromText("إجمالي العشرة المعروضة"),
+                ReportValue.Empty, ReportValue.Empty,
+                ReportValue.FromPercent(total > 0 ? 1 : 0)));
+
+            var doc = new ReportDocument
+            {
+                Header = MakeHeader("المصروفات_الرئيسية", "المصروفات الرئيسية",
+                    "الخزينة", PeriodText(from, to),
+                    new[]
+                    {
+                        $"الفترة: {PeriodText(from, to)}",
+                        "النوع: مصروف + تكلفة مشتريات (جدول الحركات العامة)",
+                        "أكبر 10 بنود فقط — النسبة من إجمالي العشرة لا من كل مصروفات الفترة"
+                    },
+                    issuedAt, officeName)
+            };
+            doc.Sections.Add(new SummarySection
+            {
+                Title = "ملخص الفترة",
+                Metrics = new List<SummaryMetric>
+                {
+                    new("إجمالي أهم 10 بنود", ReportValue.FromMoney(total),
+                        SummaryEmphasis.Total),
+                    new("عدد البنود المعروضة", ReportValue.FromNumber(expenses.Count)),
+                    new("أكبر بند", ReportValue.FromMoney(
+                        expenses.Count > 0 ? expenses[0].Amount : 0))
+                }
+            });
+            doc.Sections.Add(table);
+            return doc;
+        }
+
+        // دخل/مصروفات الفترة حسب النوع مجمعة بالوصف — تعريف الشاشة الحالي.
+        private static ReportDocument BuildGroupedByDescriptionDocument(
+            IReadOnlyList<TreasuryTransaction> snapshot,
+            DateTime fromDate, DateTime toDate, bool income,
+            DateTime issuedAt, string? officeName)
+        {
+            var from = fromDate.Date;
+            var to = toDate.Date;
+            var groups = Ordered(snapshot)
+                .Where(t => t.Date.Date >= from && t.Date.Date <= to &&
+                            (income ? IsIncomeType(t.Type) : IsExpenseType(t.Type)))
+                .GroupBy(t => t.Description ?? "غير محدد")
+                .Select(g => new { Item = g.Key, Amount = g.Sum(t => t.Amount), Count = g.Count() })
+                .OrderByDescending(g => g.Amount)
+                .ToList();
+            var total = groups.Sum(g => g.Amount);
+            var label = income ? "الدخل" : "المصروفات";
+
+            var table = new TableSection
+            {
+                Title = $"تفاصيل {label} مجمعة بالوصف",
+                SheetName = income ? "تقرير الدخل" : "تقرير المصروفات",
+                EmptyText = $"لا توجد بنود {label} في الفترة المختارة.",
+                Columns = new List<ReportColumn>
+                {
+                    new("description", "الوصف", ReportValueKind.Text, 40),
+                    new("amount", "المبلغ", ReportValueKind.Money, 18,
+                        ReportAlignment.Center, isSummable: true),
+                    new("count", "عدد الحركات", ReportValueKind.Number, 14,
+                        ReportAlignment.Center, isSummable: true),
+                    new("percent", "النسبة", ReportValueKind.Percent, 13, ReportAlignment.Center)
+                }
+            };
+            foreach (var g in groups)
+            {
+                table.Rows.Add(ReportRow.Data(
+                    ReportValue.FromText(g.Item),
+                    ReportValue.FromMoney(g.Amount),
+                    ReportValue.FromNumber(g.Count),
+                    ReportValue.FromPercent(total > 0 ? g.Amount / total : 0)));
+            }
+            table.Rows.Add(ReportRow.Total(
+                ReportValue.FromText("الإجمالي"), ReportValue.Empty, ReportValue.Empty,
+                ReportValue.FromPercent(total > 0 ? 1 : 0)));
+
+            var doc = new ReportDocument
+            {
+                Header = MakeHeader(income ? "تقرير_الدخل" : "تقرير_المصروفات",
+                    $"تقرير {label} الفترة (حسب النوع)",
+                    "الخزينة", PeriodText(from, to),
+                    new[]
+                    {
+                        $"الفترة: {PeriodText(from, to)}",
+                        income
+                            ? "النوع: وارد + إيداع + دفعة عميل (حركات الخزينة)"
+                            : "النوع: سحب + مصروف + مصروفات مكتب + دفع مورد + إصدار عهدة (حركات الخزينة)",
+                        "التجميع بالوصف كما هو مسجل"
+                    },
+                    issuedAt, officeName)
+            };
+            doc.Sections.Add(new SummarySection
+            {
+                Title = "ملخص الفترة",
+                Metrics = new List<SummaryMetric>
+                {
+                    new($"إجمالي {label}", ReportValue.FromMoney(total),
+                        income ? SummaryEmphasis.Income : SummaryEmphasis.Expense),
+                    new($"عدد بنود {label}", ReportValue.FromNumber(groups.Count)),
+                    new($"متوسط البند", ReportValue.FromMoney(
+                        groups.Count > 0 ? total / groups.Count : 0))
+                }
+            });
+            doc.Sections.Add(table);
+            return doc;
+        }
+
+        public static ReportDocument BuildIncomeDocument(
+            IReadOnlyList<TreasuryTransaction> snapshot,
+            DateTime fromDate, DateTime toDate,
+            DateTime issuedAt, string? officeName = null) =>
+            BuildGroupedByDescriptionDocument(snapshot, fromDate, toDate, true, issuedAt, officeName);
+
+        public static ReportDocument BuildExpenseDocument(
+            IReadOnlyList<TreasuryTransaction> snapshot,
+            DateTime fromDate, DateTime toDate,
+            DateTime issuedAt, string? officeName = null) =>
+            BuildGroupedByDescriptionDocument(snapshot, fromDate, toDate, false, issuedAt, officeName);
+
+        /// <summary>
+        /// تحليل الأداء: إيرادات الفترة (نوع وارد فقط) مقابل
+        /// المصروفات (مصروف + تكلفة مشتريات) من جدول الحركات
+        /// العامة، بنسبة المصروفات للإيرادات وتقييمها ومتوسطات
+        /// الحركة — نفس تعريف الشاشة الحالي دون تغيير، وكان بلا
+        /// أي إخراج (رسالة فقط) فأصبح مستندًا قابلًا للتصدير والطباعة.
+        /// </summary>
+        public static ReportDocument BuildPerformanceDocument(
+            IReadOnlyList<Transaction> periodSnapshot,
+            DateTime fromDate, DateTime toDate,
+            DateTime issuedAt, string? officeName = null)
+        {
+            var from = fromDate.Date;
+            var to = toDate.Date;
+            var rows = periodSnapshot
+                .Where(t => t.Date.Date >= from && t.Date.Date <= to)
+                .ToList();
+
+            // تعريف ضيق مسمّى في الخدمة الموحدة: وارد فقط مقابل مصروف + تكلفة مشتريات
+            var incomeRows = rows.Where(t => FinancialSummaryService.IsPerformanceIncomeType(t.Type)).ToList();
+            var expenseRows = rows.Where(t => t.Type == TransactionType.Expense).ToList();
+            var costRows = rows.Where(t => t.Type == TransactionType.CostOfPurchase).ToList();
+            var totalIncome = incomeRows.Sum(t => t.Amount);
+            var totalExpenseOnly = expenseRows.Sum(t => t.Amount);
+            var totalCost = costRows.Sum(t => t.Amount);
+            var totalExpense = totalExpenseOnly + totalCost;
+            var net = totalIncome - totalExpense;
+
+            var metrics = new List<SummaryMetric>
+            {
+                new($"إجمالي الوارد ({incomeRows.Count} حركة)",
+                    ReportValue.FromMoney(totalIncome), SummaryEmphasis.Income),
+                new($"إجمالي الصادر ({expenseRows.Count + costRows.Count} حركة)",
+                    ReportValue.FromMoney(totalExpense), SummaryEmphasis.Expense),
+                new("صافي الفترة", ReportValue.FromMoney(net), SummaryEmphasis.Total)
+            };
+            string? rating = null;
+            if (totalIncome > 0)
+            {
+                var ratio = totalExpense / totalIncome;
+                metrics.Add(new SummaryMetric("نسبة المصروفات للإيرادات",
+                    ReportValue.FromPercent(ratio)));
+                rating = ratio <= 0.70m ? "ممتاز" : ratio <= 0.85m ? "جيد" : "يحتاج تحسين";
+                metrics.Add(new SummaryMetric("الأداء المالي", ReportValue.FromText(rating)));
+            }
+            if (incomeRows.Count > 0)
+                metrics.Add(new SummaryMetric("متوسط حركة الوارد",
+                    ReportValue.FromMoney(totalIncome / incomeRows.Count)));
+            if (expenseRows.Count + costRows.Count > 0)
+                metrics.Add(new SummaryMetric("متوسط حركة الصادر",
+                    ReportValue.FromMoney(totalExpense / (expenseRows.Count + costRows.Count))));
+
+            var table = new TableSection
+            {
+                Title = "تفصيل الفترة حسب النوع",
+                SheetName = "تحليل الأداء",
+                EmptyText = "لا توجد حركات في الفترة المختارة.",
+                Columns = new List<ReportColumn>
+                {
+                    new("item", "البند", ReportValueKind.Text, 34),
+                    new("count", "عدد الحركات", ReportValueKind.Number, 14, ReportAlignment.Center),
+                    new("amount", "المبلغ", ReportValueKind.Money, 18, ReportAlignment.Center)
+                }
+            };
+            table.Rows.Add(ReportRow.Data(
+                ReportValue.FromText("إيرادات (وارد)"),
+                ReportValue.FromNumber(incomeRows.Count),
+                ReportValue.FromMoney(totalIncome)));
+            table.Rows.Add(ReportRow.Data(
+                ReportValue.FromText("مصروفات (مصروف)"),
+                ReportValue.FromNumber(expenseRows.Count),
+                ReportValue.FromMoney(totalExpenseOnly)));
+            table.Rows.Add(ReportRow.Data(
+                ReportValue.FromText("تكلفة مشتريات"),
+                ReportValue.FromNumber(costRows.Count),
+                ReportValue.FromMoney(totalCost)));
+            table.Rows.Add(ReportRow.Subtotal(
+                ReportValue.FromText("إجمالي المصروفات (مصروف + تكلفة مشتريات)"),
+                ReportValue.FromNumber(expenseRows.Count + costRows.Count),
+                ReportValue.FromMoney(totalExpense)));
+            table.Rows.Add(ReportRow.Total(
+                ReportValue.FromText("صافي الفترة (وارد − مصروفات)"),
+                ReportValue.Empty,
+                ReportValue.FromMoney(net)));
+
+            var doc = new ReportDocument
+            {
+                Header = MakeHeader("تحليل_الأداء",
+                    "تحليل الأداء (إيرادات/مصروفات الفترة حسب النوع)",
+                    "الخزينة", PeriodText(from, to),
+                    new[]
+                    {
+                        $"الفترة: {PeriodText(from, to)}",
+                        "المصدر: جدول الحركات العامة — الوارد نوع «وارد» فقط، والصادر مصروف + تكلفة مشتريات"
+                    },
+                    issuedAt, officeName)
+            };
+            doc.Sections.Add(new SummarySection { Title = "ملخص الأداء", Metrics = metrics });
+            doc.Sections.Add(table);
+            if (totalIncome <= 0)
+            {
+                doc.Sections.Add(new TextSection
+                {
+                    Title = "ملاحظة",
+                    Paragraphs = new List<string>
+                    {
+                        "لا إيرادات (نوع وارد) في الفترة، فلا تُحسب نسبة المصروفات للإيرادات ولا تقييم الأداء."
+                    }
+                });
+            }
+            return doc;
+        }
+    }
+
 
     // Supporting classes
     public class TreasuryReportTransaction

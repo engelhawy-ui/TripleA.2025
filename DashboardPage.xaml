@@ -133,7 +133,7 @@
         <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,15">
             <Button Content="📑 مركز التقارير" Click="ReportsCenterButton_Click" Style="{StaticResource ModernButtonStyle}" Height="35" Padding="15,0" Margin="0,0,10,0"/>
             <Button Content="🖨️ طباعة" Click="PrintButton_Click" Style="{StaticResource ModernButtonStyle}" Height="35" Padding="15,0" Margin="0,0,10,0"/>
-            <Button Content="📥 تصدير Excel" Click="ExportButton_Click" Style="{StaticResource ModernButtonStyle}" Height="35" Padding="15,0"/>
+            <Button Content="📥 تصدير" Click="ExportButton_Click" Style="{StaticResource ModernButtonStyle}" Height="35" Padding="15,0"/>
         </StackPanel>
 
         <!-- Key Performance Indicators -->

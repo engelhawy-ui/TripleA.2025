@@ -1,1005 +1,885 @@
 // SiteReportService.cs
+// مرحلة 4 — توحيد تصدير تقارير الموقع (صفوف التدقيق 18-21):
+// مصدر واحد لبناء مستند التقرير لكل الأنواع الأربعة (عميل/مشروع/مراحل/يوميات).
+//   SiteReportData            لقطة بيانات نقية (بلا EF/WPF) قابلة للاختبار.
+//   SiteReportDocumentBuilder يحوّل اللقطة إلى ReportDocument واحد؛ كل الصيغ
+//                             (Excel/HTML/PDF عبر النواة، وWord للعميل) تخرج
+//                             من المستند نفسه فلا يختلف المحتوى بين صيغة وأخرى.
+//   SiteReportService         محمّل EF: يقرأ المشروع وملحقاته مرة واحدة ويبني.
+//   SiteWordReportWriter      كاتب Word (docx) بنفس المستند وجداول حقيقية.
+// لا قصّ صامت: كل الصور والملاحظات الظاهرة للعميل واليوميات تدخل كاملة
+// (أُلغي Take(4)/Take(5) وقصّ اليوميات عند 60 حرفًا في الطباعة القديمة).
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text;
 using Microsoft.EntityFrameworkCore;
-using QuestPDF.Fluent;
-using QuestPDF.Helpers;
-using QuestPDF.Infrastructure;
-using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Models;
-using ClosedXML.Excel;
-using DocFormat = DocumentFormat.OpenXml;
-using DocFormatPackaging = DocumentFormat.OpenXml.Packaging;
-using DocFormatWord = DocumentFormat.OpenXml.Wordprocessing;
+using SimpleAccountingAppNew.Models.SiteManagement;
+using SimpleAccountingAppNew.Services.Export;
 
 namespace SimpleAccountingAppNew.Services.SiteManagement
 {
+    /// <summary>أنواع تقارير الموقع الأربعة — كلها تُبنى بالباني نفسه.</summary>
+    public enum SiteReportKind
+    {
+        Client,
+        Project,
+        Stages,
+        DailyLogs
+    }
+
+    /// <summary>خيارات تضمين تقرير العميل (تُتجاهل في بقية الأنواع).</summary>
+    public sealed class SiteReportOptions
+    {
+        public bool IncludeAttachments { get; set; } = true;
+        public bool IncludeNotes { get; set; } = true;
+        public bool IncludeDailyLogs { get; set; }
+        public bool IncludeFinancial { get; set; }
+    }
+
+    // ===== لقطة البيانات (نقية، بلا EF) =====
+
+    public sealed class SiteReportClientInfo
+    {
+        public string OwnerName { get; set; } = string.Empty;
+        public string? PieceNumber { get; set; }
+        public string? NeighborhoodNumber { get; set; }
+        public string? DistrictNumber { get; set; }
+        public string? PieceCity { get; set; }
+        public string? PieceGovernorate { get; set; }
+        public string? Address { get; set; }
+        public decimal Balance { get; set; }
+    }
+
+    public sealed class SiteReportContractInfo
+    {
+        public string? ContractNumber { get; set; }
+        public DateTime ContractDate { get; set; }
+        public string? EngineerName { get; set; }
+    }
+
+    public sealed class SiteReportContractorInfo
+    {
+        public string Name { get; set; } = string.Empty;
+        public string? PhoneNumber { get; set; }
+    }
+
+    public sealed class SiteReportStage
+    {
+        public int Id { get; set; }
+        public string StageName { get; set; } = string.Empty;
+        public string Status { get; set; } = string.Empty;
+        public decimal ProgressPercentage { get; set; }
+        public decimal Weight { get; set; }
+        public DateTime? PlannedStartDate { get; set; }
+        public DateTime? PlannedEndDate { get; set; }
+        public int? PlannedDurationDays { get; set; }
+        public DateTime? ActualStartDate { get; set; }
+        public DateTime? ActualEndDate { get; set; }
+    }
+
+    public sealed class SiteReportNote
+    {
+        public string Title { get; set; } = string.Empty;
+        public string Details { get; set; } = string.Empty;
+        public DateTime CreatedAt { get; set; }
+        public string Status { get; set; } = string.Empty;
+
+        /// <summary>تقرير العميل يعرض الظاهرة للعميل فقط — يفلترها الباني نفسه.</summary>
+        public bool IsClientVisible { get; set; }
+    }
+
+    public sealed class SiteReportDailyLog
+    {
+        public DateTime LogDate { get; set; }
+        public string? WorksCompleted { get; set; }
+        public string? WorksInProgress { get; set; }
+        public string? LaborTeams { get; set; }
+        public string? Equipment { get; set; }
+        public string? Materials { get; set; }
+        public string? TechnicalNotes { get; set; }
+        public string? Problems { get; set; }
+        public string? RequiredActions { get; set; }
+        public string? RecordedByUser { get; set; }
+    }
+
+    public sealed class SiteReportPhoto
+    {
+        public string FileName { get; set; } = string.Empty;
+        public DateTime UploadedAt { get; set; }
+        public string? Description { get; set; }
+
+        /// <summary>بايتات الصورة إن وُجد ملفها على الجهاز؛ null = غير متوفرة (تُصرَّح في المستند).</summary>
+        public byte[]? ImageBytes { get; set; }
+    }
+
+    public sealed class SiteReportFees
+    {
+        public string ContractNumber { get; set; } = string.Empty;
+        public string KindText { get; set; } = string.Empty;
+        public List<(string StageName, decimal Accrued)> StageRows { get; set; } = new();
+        public decimal AccruedFees { get; set; }
+        public decimal CollectedFees { get; set; }
+        public decimal RemainingFees { get; set; }
+        public bool HasRecoverable { get; set; }
+        public decimal RecoverablePaid { get; set; }
+        public decimal RecoverableCollected { get; set; }
+        public decimal RecoverableRemaining { get; set; }
+    }
+
+    /// <summary>لقطة مشروع موقع كاملة كما يراها باني التقرير.</summary>
+    public sealed class SiteReportData
+    {
+        public string ProjectName { get; set; } = string.Empty;
+        public string ProjectCode { get; set; } = string.Empty;
+        public string Status { get; set; } = string.Empty;
+        public decimal ProgressPercentage { get; set; }
+        public string? ProjectTypeName { get; set; }
+        public string? SiteAddress { get; set; }
+        public string? City { get; set; }
+        public string? PieceNumber { get; set; }
+        public string? WorkNature { get; set; }
+        public DateTime? ContractDate { get; set; }
+        public DateTime? PlannedStartDate { get; set; }
+        public DateTime? PlannedEndDate { get; set; }
+        public string? ResponsibleEngineerName { get; set; }
+        public string? ContractorName { get; set; }
+        public string? Description { get; set; }
+        public string? GeneralNotes { get; set; }
+
+        public SiteReportClientInfo? Client { get; set; }
+        public SiteReportContractInfo? Contract { get; set; }
+        public SiteReportContractorInfo? ContractorContact { get; set; }
+
+        public List<SiteReportStage> Stages { get; set; } = new();
+        public List<SiteReportNote> Notes { get; set; } = new();
+        public List<SiteReportDailyLog> DailyLogs { get; set; } = new();
+        public List<SiteReportPhoto> Photos { get; set; } = new();
+
+        public SiteReportFees? Fees { get; set; }
+
+        /// <summary>فشل تحميل الأتعاب (لا غياب عقد) — يُصرَّح به في القسم المالي بدل الصمت.</summary>
+        public bool FeesLoadFailed { get; set; }
+    }
+
+    // ===== الباني الواحد =====
+
+    /// <summary>
+    /// يبني ReportDocument واحدًا لأي نوع تقرير موقع من لقطة البيانات.
+    /// قلب نقي بلا EF/WPF: يُختبر ببيانات اصطناعية، وكل الصيغ تقرأ المستند نفسه.
+    /// </summary>
+    public static class SiteReportDocumentBuilder
+    {
+        public static ReportDocument Build(
+            SiteReportKind kind,
+            SiteReportData data,
+            SiteReportOptions? options = null,
+            string? officeName = null,
+            string? logoPath = null,
+            DateTime? issuedAt = null)
+        {
+            if (data == null) throw new ArgumentNullException(nameof(data));
+            options ??= new SiteReportOptions();
+
+            var (title, reportType) = kind switch
+            {
+                SiteReportKind.Client => ("تقرير متابعة المشروع", "تقرير_عميل_موقع"),
+                SiteReportKind.Project => ("تقرير المشروع", "تقرير_مشروع_موقع"),
+                SiteReportKind.Stages => ("تقرير المراحل", "تقرير_مراحل_موقع"),
+                SiteReportKind.DailyLogs => ("تقرير اليوميات", "تقرير_يوميات_موقع"),
+                _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "نوع تقرير موقع غير معروف.")
+            };
+
+            var document = new ReportDocument
+            {
+                Header = new ReportHeader
+                {
+                    OfficeName = officeName ?? string.Empty,
+                    LogoPath = string.IsNullOrWhiteSpace(logoPath) ? null : logoPath,
+                    ReportType = reportType,
+                    Title = title,
+                    EntityName = data.ProjectName,
+                    EntityCode = string.IsNullOrWhiteSpace(data.ProjectCode) ? null : data.ProjectCode,
+                    IssuedAt = issuedAt ?? DateTime.Now
+                }
+            };
+
+            switch (kind)
+            {
+                case SiteReportKind.Client:
+                    BuildClient(document, data, options);
+                    break;
+                case SiteReportKind.Project:
+                    BuildProject(document, data);
+                    break;
+                case SiteReportKind.Stages:
+                    document.Sections.Add(ProjectSummary(data, includeCounts: true));
+                    document.Sections.Add(StagesTable(data));
+                    break;
+                case SiteReportKind.DailyLogs:
+                    document.Sections.Add(ProjectSummary(data, includeCounts: true));
+                    document.Sections.Add(DailyLogsTable(data));
+                    break;
+            }
+
+            document.ThrowIfInvalid();
+            return document;
+        }
+
+        private static void BuildClient(ReportDocument document, SiteReportData data, SiteReportOptions options)
+        {
+            document.Header.AppliedFilters = new List<string>
+            {
+                $"الصور: {(options.IncludeAttachments ? "مضمّنة" : "غير مضمّنة")}",
+                $"الملاحظات الظاهرة للعميل: {(options.IncludeNotes ? "مضمّنة" : "غير مضمّنة")}",
+                $"اليوميات: {(options.IncludeDailyLogs ? "مضمّنة" : "غير مضمّنة")}",
+                $"التدفق المالي: {(options.IncludeFinancial ? "مضمّن" : "غير مضمّن")}"
+            };
+
+            document.Sections.Add(ClientInfo(data));
+            document.Sections.Add(ProjectSummary(data, includeCounts: false));
+            document.Sections.Add(StagesTable(data));
+
+            if (options.IncludeAttachments)
+                document.Sections.Add(PhotosGroup(data));
+
+            if (options.IncludeFinancial)
+                AddFinancial(document, data);
+
+            if (options.IncludeNotes)
+                document.Sections.Add(NotesTable(data));
+
+            if (options.IncludeDailyLogs)
+                document.Sections.Add(DailyLogsTable(data));
+
+            document.Sections.Add(ImportantDates(data));
+        }
+
+        private static void BuildProject(ReportDocument document, SiteReportData data)
+        {
+            document.Sections.Add(ProjectSummary(data, includeCounts: true));
+
+            var paragraphs = new List<string>();
+            if (!string.IsNullOrWhiteSpace(data.Description))
+                paragraphs.Add($"الوصف: {data.Description}");
+            if (!string.IsNullOrWhiteSpace(data.GeneralNotes))
+                paragraphs.Add($"ملاحظات عامة: {data.GeneralNotes}");
+            if (paragraphs.Count > 0)
+            {
+                document.Sections.Add(new TextSection
+                {
+                    Title = "وصف المشروع وملاحظاته",
+                    Paragraphs = paragraphs
+                });
+            }
+
+            document.Sections.Add(StagesTable(data));
+        }
+
+        // ----- أقسام مشتركة -----
+
+        private static SummarySection ClientInfo(SiteReportData data)
+        {
+            var metrics = new List<SummaryMetric>();
+            if (data.Client != null)
+            {
+                metrics.Add(Text("اسم العميل", data.Client.OwnerName));
+                metrics.Add(Text("رقم القطعة", OrUnavailable(data.Client.PieceNumber)));
+                metrics.Add(Text("الحي", OrUnavailable(data.Client.NeighborhoodNumber)));
+                metrics.Add(Text("المجاورة", OrUnavailable(data.Client.DistrictNumber)));
+                metrics.Add(Text("المدينة", OrUnavailable(data.Client.PieceCity)));
+                metrics.Add(Text("المحافظة", OrUnavailable(data.Client.PieceGovernorate)));
+                metrics.Add(Text("العنوان", OrUnavailable(data.Client.Address)));
+            }
+            else
+            {
+                metrics.Add(Text("بيانات العميل", "غير متوفرة"));
+            }
+
+            if (data.Contract != null)
+            {
+                metrics.Add(Text("عقد الإشراف", OrUnspecified(data.Contract.ContractNumber)));
+                metrics.Add(new SummaryMetric("تاريخ العقد", ReportValue.FromDate(data.Contract.ContractDate)));
+                metrics.Add(Text("المهندس المسؤول", OrUnspecified(data.Contract.EngineerName)));
+            }
+
+            if (data.ContractorContact != null)
+            {
+                metrics.Add(Text("المقاول", data.ContractorContact.Name));
+                metrics.Add(Text("هاتف المقاول", OrUnavailable(data.ContractorContact.PhoneNumber)));
+            }
+
+            return new SummarySection { Title = "معلومات العميل وبيانات الأرض", Metrics = metrics };
+        }
+
+        private static SummarySection ProjectSummary(SiteReportData data, bool includeCounts)
+        {
+            var metrics = new List<SummaryMetric>
+            {
+                Text("اسم المشروع", data.ProjectName),
+                Text("كود المشروع", OrUnspecified(data.ProjectCode)),
+                Text("العميل", OrUnspecified(data.Client?.OwnerName)),
+                Text("الحالة", DeriveStatus(data)),
+                new("نسبة الإنجاز", ReportValue.FromPercent(data.ProgressPercentage / 100m)),
+                Text("نوع المشروع", OrUnspecified(data.ProjectTypeName))
+            };
+
+            if (includeCounts)
+            {
+                metrics.Add(Text("عنوان الموقع", OrUnspecified(data.SiteAddress)));
+                metrics.Add(Text("المدينة", OrUnspecified(data.City)));
+                metrics.Add(Text("رقم القطعة", OrUnspecified(data.PieceNumber)));
+                metrics.Add(Text("طبيعة العمل", OrUnspecified(data.WorkNature)));
+                metrics.Add(DateOrUnspecified("تاريخ العقد", data.ContractDate));
+                metrics.Add(DateOrUnspecified("البدء المخطط", data.PlannedStartDate));
+                metrics.Add(DateOrUnspecified("الانتهاء المخطط", data.PlannedEndDate));
+                metrics.Add(Text("المهندس المسؤول", OrUnspecified(data.ResponsibleEngineerName)));
+                metrics.Add(Text("المقاول", OrUnspecified(data.ContractorName ?? data.ContractorContact?.Name)));
+                metrics.Add(new SummaryMetric("عدد المراحل", ReportValue.FromNumber(data.Stages.Count)));
+                metrics.Add(new SummaryMetric("عدد اليوميات", ReportValue.FromNumber(data.DailyLogs.Count)));
+            }
+
+            return new SummarySection { Title = "معلومات المشروع", Metrics = metrics };
+        }
+
+        /// <summary>
+        /// حالة المشروع مشتقة من مراحله (نفس قاعدة تقرير العميل القديم،
+        /// موحّدة الآن لكل الأنواع). بلا مراحل تبقى الحالة المسجلة —
+        /// القديم كان يحوّل غياب المراحل إلى «مكتملة» عبر All() على قائمة فارغة.
+        /// </summary>
+        private static string DeriveStatus(SiteReportData data)
+        {
+            if (data.Stages.Count == 0)
+                return string.IsNullOrWhiteSpace(data.Status) ? "غير محدد" : data.Status;
+            if (data.Stages.Any(s => s.Status == "قيد التنفيذ")) return "قيد التنفيذ";
+            if (data.Stages.Any(s => s.Status == "متوقفة")) return "متوقفة";
+            if (data.Stages.All(s => s.Status == "مكتملة")) return "مكتملة";
+            if (data.Stages.All(s => s.Status == "لم تبدأ")) return "لم تبدأ";
+            return string.IsNullOrWhiteSpace(data.Status) ? "غير محدد" : data.Status;
+        }
+
+        private static TableSection StagesTable(SiteReportData data)
+        {
+            var table = new TableSection
+            {
+                Title = "المراحل",
+                SheetName = "المراحل",
+                EmptyText = "لا توجد مراحل مسجلة لهذا المشروع.",
+                Columns = new List<ReportColumn>
+                {
+                    new("index", "#", ReportValueKind.Number, 6, ReportAlignment.Center),
+                    new("stage", "المرحلة", ReportValueKind.Text, 30),
+                    new("status", "الحالة", ReportValueKind.Text, 16, ReportAlignment.Center),
+                    new("progress", "نسبة الإنجاز", ReportValueKind.Percent, 14, ReportAlignment.Center),
+                    new("weight", "الوزن", ReportValueKind.Number, 10, ReportAlignment.Center),
+                    new("start", "تاريخ البدء", ReportValueKind.Date, 14, ReportAlignment.Center),
+                    new("duration", "المدة (يوم)", ReportValueKind.Number, 12, ReportAlignment.Center),
+                    new("end", "تاريخ الانتهاء", ReportValueKind.Date, 14, ReportAlignment.Center)
+                }
+            };
+
+            for (var i = 0; i < data.Stages.Count; i++)
+            {
+                var stage = data.Stages[i];
+                var start = stage.ActualStartDate ?? stage.PlannedStartDate;
+                var end = stage.ActualEndDate ?? stage.PlannedEndDate
+                    ?? (stage.PlannedStartDate.HasValue && stage.PlannedDurationDays.HasValue
+                        ? stage.PlannedStartDate.Value.AddDays(stage.PlannedDurationDays.Value)
+                        : (DateTime?)null);
+
+                table.Rows.Add(ReportRow.Data(
+                    ReportValue.FromNumber(i + 1),
+                    ReportValue.FromText(stage.StageName),
+                    ReportValue.FromText(stage.Status),
+                    ReportValue.FromPercent(stage.ProgressPercentage / 100m),
+                    ReportValue.FromNumber(stage.Weight),
+                    start.HasValue ? ReportValue.FromDate(start.Value) : ReportValue.Empty,
+                    stage.PlannedDurationDays.HasValue
+                        ? ReportValue.FromNumber(stage.PlannedDurationDays.Value)
+                        : ReportValue.Empty,
+                    end.HasValue ? ReportValue.FromDate(end.Value) : ReportValue.Empty));
+            }
+
+            return table;
+        }
+
+        private static TableSection DailyLogsTable(SiteReportData data)
+        {
+            var table = new TableSection
+            {
+                Title = "اليوميات",
+                SheetName = "اليوميات",
+                EmptyText = "لا توجد يوميات مسجلة لهذا المشروع.",
+                Columns = new List<ReportColumn>
+                {
+                    new("date", "التاريخ", ReportValueKind.Date, 13, ReportAlignment.Center),
+                    new("completed", "الأعمال المنجزة", ReportValueKind.Text, 36),
+                    new("inProgress", "الأعمال الجارية", ReportValueKind.Text, 36),
+                    new("labor", "العمالة", ReportValueKind.Text, 22),
+                    new("equipment", "المعدات", ReportValueKind.Text, 22),
+                    new("materials", "الخامات", ReportValueKind.Text, 22),
+                    new("technical", "ملاحظات فنية", ReportValueKind.Text, 28),
+                    new("problems", "مشاكل", ReportValueKind.Text, 28),
+                    new("required", "إجراءات مطلوبة", ReportValueKind.Text, 28),
+                    new("recordedBy", "سجّلها", ReportValueKind.Text, 18)
+                }
+            };
+
+            // كل اليوميات بنصها الكامل — لا قصّ عند 60 حرفًا كما في الطباعة القديمة.
+            foreach (var log in data.DailyLogs)
+            {
+                table.Rows.Add(ReportRow.Data(
+                    ReportValue.FromDate(log.LogDate),
+                    ReportValue.FromText(log.WorksCompleted),
+                    ReportValue.FromText(log.WorksInProgress),
+                    ReportValue.FromText(log.LaborTeams),
+                    ReportValue.FromText(log.Equipment),
+                    ReportValue.FromText(log.Materials),
+                    ReportValue.FromText(log.TechnicalNotes),
+                    ReportValue.FromText(log.Problems),
+                    ReportValue.FromText(log.RequiredActions),
+                    ReportValue.FromText(log.RecordedByUser)));
+            }
+
+            return table;
+        }
+
+        private static TableSection NotesTable(SiteReportData data)
+        {
+            // فلتر IsClientVisible هنا في الباني نفسه (دفاع مزدوج مع استعلام
+            // المحمّل): ملاحظة داخلية لا تصل لتقرير العميل في أي صيغة.
+            var visible = data.Notes.Where(n => n.IsClientVisible).ToList();
+
+            var table = new TableSection
+            {
+                Title = "الملاحظات",
+                SheetName = "الملاحظات",
+                EmptyText = "لا توجد ملاحظات ظاهرة للعميل لهذا المشروع.",
+                Columns = new List<ReportColumn>
+                {
+                    new("date", "التاريخ", ReportValueKind.Date, 14, ReportAlignment.Center),
+                    new("title", "العنوان", ReportValueKind.Text, 32),
+                    new("details", "التفاصيل", ReportValueKind.Text, 54),
+                    new("status", "الحالة", ReportValueKind.Text, 16, ReportAlignment.Center)
+                }
+            };
+
+            foreach (var note in visible)
+            {
+                table.Rows.Add(ReportRow.Data(
+                    ReportValue.FromDate(note.CreatedAt),
+                    ReportValue.FromText(note.Title),
+                    ReportValue.FromText(note.Details),
+                    ReportValue.FromText(note.Status)));
+            }
+
+            return table;
+        }
+
+        private static GroupSection PhotosGroup(SiteReportData data)
+        {
+            var group = new GroupSection
+            {
+                Title = "صور المشروع",
+                Subtitle = $"عدد الصور: {data.Photos.Count} (كل الصور المرفقة، بلا قصّ)"
+            };
+
+            var table = new TableSection
+            {
+                Title = "قائمة الصور",
+                SheetName = "صور المشروع",
+                EmptyText = "لا توجد صور مرفقة لهذا المشروع.",
+                Columns = new List<ReportColumn>
+                {
+                    new("index", "#", ReportValueKind.Number, 6, ReportAlignment.Center),
+                    new("file", "الملف", ReportValueKind.Text, 38),
+                    new("uploaded", "تاريخ الرفع", ReportValueKind.Date, 15, ReportAlignment.Center),
+                    new("description", "الوصف", ReportValueKind.Text, 44)
+                }
+            };
+
+            for (var i = 0; i < data.Photos.Count; i++)
+            {
+                var photo = data.Photos[i];
+                table.Rows.Add(ReportRow.Data(
+                    ReportValue.FromNumber(i + 1),
+                    ReportValue.FromText(photo.FileName),
+                    ReportValue.FromDate(photo.UploadedAt),
+                    ReportValue.FromText(photo.Description)));
+            }
+            group.Children.Add(table);
+
+            // الصور نفسها مضمّنة في PDF/HTML/Word؛ Excel يكتب ملاحظة إحالة
+            // لجدول القائمة أعلاه (نمط ImageSection في النواة). صورة ملفها
+            // غائب تظهر بتصريح صريح لا غيابًا صامتًا.
+            foreach (var photo in data.Photos)
+            {
+                group.Children.Add(new ImageSection
+                {
+                    Title = photo.FileName,
+                    SheetName = "صور المشروع",
+                    PngBytes = photo.ImageBytes is { Length: > 0 } ? photo.ImageBytes : null,
+                    Caption = string.IsNullOrWhiteSpace(photo.Description)
+                        ? $"{photo.FileName} — {photo.UploadedAt:dd/MM/yyyy}"
+                        : $"{photo.FileName} — {photo.UploadedAt:dd/MM/yyyy} — {photo.Description}",
+                    EmptyText = $"الصورة «{photo.FileName}» غير متوفرة على هذا الجهاز (ملفها غير موجود).",
+                    DataTableNote = "صورة موقع — تظهر مضمّنة في PDF وHTML وWord؛ قائمتها الكاملة في جدول «قائمة الصور» بهذا التقرير."
+                });
+            }
+
+            return group;
+        }
+
+        private static void AddFinancial(ReportDocument document, SiteReportData data)
+        {
+            var metrics = new List<SummaryMetric>();
+            if (data.Client != null)
+            {
+                metrics.Add(new SummaryMetric("رصيد العميل",
+                    ReportValue.FromMoney(data.Client.Balance), SummaryEmphasis.Total));
+            }
+            if (metrics.Count > 0)
+            {
+                document.Sections.Add(new SummarySection
+                {
+                    Title = "التدفق المالي",
+                    Metrics = metrics
+                });
+            }
+
+            if (data.Fees != null)
+            {
+                var fees = data.Fees;
+                document.Sections.Add(new SummarySection
+                {
+                    Title = "أتعاب الإشراف",
+                    Metrics = new List<SummaryMetric>
+                    {
+                        Text("عقد الإشراف", fees.ContractNumber),
+                        Text("نوع الأتعاب", fees.KindText),
+                        new("إجمالي الأتعاب المستحقة", ReportValue.FromMoney(fees.AccruedFees), SummaryEmphasis.Total),
+                        new("المحصّل", ReportValue.FromMoney(fees.CollectedFees), SummaryEmphasis.Income),
+                        new("المتبقي", ReportValue.FromMoney(fees.RemainingFees), SummaryEmphasis.Total)
+                    }
+                });
+
+                if (fees.StageRows.Count > 0)
+                {
+                    var table = new TableSection
+                    {
+                        Title = "الأتعاب المستحقة لكل مرحلة",
+                        SheetName = "أتعاب الإشراف",
+                        EmptyText = "لا توجد أتعاب مستحقة لمراحل بعد.",
+                        Columns = new List<ReportColumn>
+                        {
+                            new("stage", "المرحلة", ReportValueKind.Text, 38),
+                            new("accrued", "أتعاب مستحقة", ReportValueKind.Money, 22,
+                                ReportAlignment.Center, isSummable: true)
+                        }
+                    };
+                    foreach (var row in fees.StageRows)
+                    {
+                        table.Rows.Add(ReportRow.Data(
+                            ReportValue.FromText(row.StageName),
+                            ReportValue.FromMoney(row.Accrued)));
+                    }
+                    table.Rows.Add(ReportRow.Total(
+                        ReportValue.FromText("إجمالي الأتعاب المستحقة"),
+                        ReportValue.Empty));
+                    document.Sections.Add(table);
+                }
+
+                if (fees.HasRecoverable)
+                {
+                    document.Sections.Add(new SummarySection
+                    {
+                        Title = "مبالغ مدفوعة نيابةً عن العميل",
+                        Metrics = new List<SummaryMetric>
+                        {
+                            new("مدفوع نيابةً عن العميل", ReportValue.FromMoney(fees.RecoverablePaid)),
+                            new("المسترد", ReportValue.FromMoney(fees.RecoverableCollected), SummaryEmphasis.Income),
+                            new("المتبقي", ReportValue.FromMoney(fees.RecoverableRemaining), SummaryEmphasis.Total)
+                        }
+                    });
+                }
+            }
+            else if (data.FeesLoadFailed)
+            {
+                document.Sections.Add(new TextSection
+                {
+                    Title = "أتعاب الإشراف",
+                    Paragraphs = new List<string>
+                    {
+                        "تعذّر تحميل بيانات أتعاب الإشراف لهذا التقرير — راجع عقد الإشراف وحاول مجددًا."
+                    }
+                });
+            }
+            else if (metrics.Count == 0)
+            {
+                document.Sections.Add(new TextSection
+                {
+                    Title = "التدفق المالي",
+                    Paragraphs = new List<string>
+                    {
+                        "لا توجد بيانات مالية متاحة لهذا المشروع (لا عميل مرتبط ولا عقد إشراف)."
+                    }
+                });
+            }
+        }
+
+        private static SummarySection ImportantDates(SiteReportData data)
+        {
+            var contractDate = data.Contract?.ContractDate ?? data.ContractDate;
+            return new SummarySection
+            {
+                Title = "التواريخ المهمة",
+                Metrics = new List<SummaryMetric>
+                {
+                    DateOrUnspecified("تاريخ التعاقد", contractDate),
+                    DateOrUnspecified("تاريخ بدء التنفيذ", data.PlannedStartDate),
+                    DateOrUnspecified("تاريخ التسليم المخطط", data.PlannedEndDate)
+                }
+            };
+        }
+
+        // ----- مساعدات عرض -----
+
+        private static SummaryMetric Text(string label, string? value)
+            => new(label, ReportValue.FromText(string.IsNullOrWhiteSpace(value) ? "غير محدد" : value));
+
+        private static SummaryMetric DateOrUnspecified(string label, DateTime? value)
+            => value.HasValue
+                ? new SummaryMetric(label, ReportValue.FromDate(value.Value))
+                : new SummaryMetric(label, ReportValue.FromText("غير محدد"));
+
+        private static string OrUnavailable(string? value)
+            => string.IsNullOrWhiteSpace(value) ? "غير متوفر" : value;
+
+        private static string OrUnspecified(string? value)
+            => string.IsNullOrWhiteSpace(value) ? "غير محدد" : value;
+    }
+
+    // ===== محمّل EF: لقطة واحدة ثم الباني =====
+
+    /// <summary>
+    /// خدمة تقارير الموقع الموحدة: تقرأ المشروع وملحقاته من قاعدة البيانات
+    /// مرة واحدة (لقطة <see cref="SiteReportData"/>) وتبني المستند بالباني
+    /// الواحد. لا توليد صيغ هنا — التصدير والطباعة عبر ExportService.
+    /// </summary>
     public class SiteReportService
     {
         private readonly AppDbContext _context;
-        private readonly SiteAttachmentService _attachmentService;
-        private static bool _fileTypesUpdated = false;
 
-        public SiteReportService(AppDbContext context, SiteAttachmentService attachmentService)
+        public SiteReportService(AppDbContext context)
         {
-            _context = context;
-            _attachmentService = attachmentService;
-            QuestPDF.Settings.License = LicenseType.Community;
-
-            // تحديث أنواع الملفات الموجودة مرة واحدة فقط
-            if (!_fileTypesUpdated)
-            {
-                try
-                {
-                    _attachmentService.UpdateExistingFileTypesAsync().GetAwaiter().GetResult();
-                    _fileTypesUpdated = true;
-                }
-                catch
-                {
-                    // تجاهل الأخطاء في حالة فشل التحديث
-                }
-            }
+            _context = context ?? throw new ArgumentNullException(nameof(context));
         }
 
-        public byte[] GenerateClientReport(int projectId, bool includeAttachments, bool includeNotes, bool includeDailyLogs, bool includeFinancial, string format = "pdf")
+        /// <summary>يبني مستند التقرير المطلوب للمشروع المحدد نفسه.</summary>
+        public ReportDocument BuildReport(int projectId, SiteReportKind kind, SiteReportOptions? options = null)
         {
-            if (format == "excel")
-            {
-                return GenerateClientReportExcel(projectId, includeAttachments, includeNotes, includeDailyLogs, includeFinancial);
-            }
-            else if (format == "word")
-            {
-                return GenerateClientReportWord(projectId, includeAttachments, includeNotes, includeDailyLogs, includeFinancial);
-            }
-            else // PDF
-            {
-                return GenerateClientReportPdf(projectId, includeAttachments, includeNotes, includeDailyLogs, includeFinancial);
-            }
+            options ??= new SiteReportOptions();
+            var data = LoadSnapshot(projectId, kind, options);
+            return SiteReportDocumentBuilder.Build(
+                kind, data, options,
+                officeName: CompanyInfoService.CompanyName,
+                logoPath: CompanyInfoService.HasLogo ? CompanyInfoService.LogoPath : null);
         }
 
-        public byte[] GenerateClientReportPdf(int projectId, bool includeAttachments, bool includeNotes, bool includeDailyLogs, bool includeFinancial)
+        private SiteReportData LoadSnapshot(int projectId, SiteReportKind kind, SiteReportOptions options)
         {
             var project = _context.SiteProjects
                 .Include(p => p.Client)
                 .Include(p => p.ResponsibleEngineer)
                 .Include(p => p.SupervisionContract)
+                .Include(p => p.ProjectType)
                 .FirstOrDefault(p => p.Id == projectId);
-
             if (project == null)
-                throw new Exception("المشروع غير موجود");
+                throw new InvalidOperationException("المشروع غير موجود.");
 
             var clientData = _context.Clients.FirstOrDefault(c => c.ID == project.ClientId);
-            var contractData = _context.ProfessionalSupervisionContracts
-                .Include(sc => sc.Client)
-                .Include(sc => sc.Engineer)
-                .FirstOrDefault(sc => sc.ID == project.SupervisionContractId);
-            var contractorData = _context.SuppliersOrContractors.FirstOrDefault(s => s.ID == project.ContractorId);
+            // رصيد العميل بتعريف ملخص الأرصدة من الحركات نفسها؛ خاصية
+            // Client.Balance تعتمد على مجموعة Transactions المحمّلة،
+            // وهي غير محمّلة هنا فكانت تعيد صفرًا دائمًا في التقرير.
+            var clientBalance = clientData == null ? 0m
+                : (_context.Transactions
+                        .Where(t => t.ClientId == clientData.ID
+                                    && t.Type == TransactionType.Income)
+                        .Sum(t => (decimal?)t.Amount) ?? 0m)
+                  - (_context.Transactions
+                        .Where(t => t.ClientId == clientData.ID
+                                    && (t.Type == TransactionType.Expense
+                                        || t.Type == TransactionType.CostOfPurchase))
+                        .Sum(t => (decimal?)t.Amount) ?? 0m);
+            var contractData = project.SupervisionContractId.HasValue
+                ? _context.ProfessionalSupervisionContracts
+                    .Include(sc => sc.Engineer)
+                    .FirstOrDefault(sc => sc.ID == project.SupervisionContractId.Value)
+                : null;
+            var contractorData = project.ContractorId.HasValue
+                ? _context.SuppliersOrContractors.FirstOrDefault(s => s.ID == project.ContractorId.Value)
+                : null;
 
             var stages = _context.SiteProjectStages
                 .Where(s => s.ProjectId == projectId)
                 .OrderBy(s => s.SortOrder)
                 .ToList();
 
-            List<SiteDailyLog> dailyLogs = new List<SiteDailyLog>();
-            if (includeDailyLogs)
+            var data = new SiteReportData
             {
-                dailyLogs = _context.SiteDailyLogs
+                ProjectName = project.ProjectName,
+                ProjectCode = project.ProjectCode,
+                Status = project.Status,
+                ProgressPercentage = project.ProgressPercentage,
+                ProjectTypeName = project.ProjectType?.TypeName,
+                SiteAddress = project.SiteAddress,
+                City = project.City,
+                PieceNumber = project.PieceNumber,
+                WorkNature = project.WorkNature,
+                ContractDate = project.ContractDate,
+                PlannedStartDate = project.PlannedStartDate,
+                PlannedEndDate = project.PlannedEndDate,
+                ResponsibleEngineerName = project.ResponsibleEngineer?.Name,
+                ContractorName = project.Contractor,
+                Description = project.Description,
+                GeneralNotes = project.GeneralNotes,
+                Client = clientData == null ? null : new SiteReportClientInfo
+                {
+                    OwnerName = clientData.OwnerName,
+                    PieceNumber = clientData.PieceNumber,
+                    NeighborhoodNumber = clientData.NeighborhoodNumber,
+                    DistrictNumber = clientData.DistrictNumber,
+                    PieceCity = clientData.PieceCity,
+                    PieceGovernorate = clientData.PieceGovernorate,
+                    Address = clientData.Address,
+                    Balance = clientBalance
+                },
+                Contract = contractData == null ? null : new SiteReportContractInfo
+                {
+                    ContractNumber = contractData.ContractNumber,
+                    ContractDate = contractData.ContractDate,
+                    EngineerName = contractData.Engineer?.Name
+                },
+                ContractorContact = contractorData == null ? null : new SiteReportContractorInfo
+                {
+                    Name = contractorData.Name,
+                    PhoneNumber = contractorData.PhoneNumber
+                },
+                Stages = stages.Select(s => new SiteReportStage
+                {
+                    Id = s.Id,
+                    StageName = s.StageName,
+                    Status = s.Status,
+                    ProgressPercentage = s.ProgressPercentage,
+                    Weight = s.Weight,
+                    PlannedStartDate = s.PlannedStartDate,
+                    PlannedEndDate = s.PlannedEndDate,
+                    PlannedDurationDays = s.PlannedDurationDays,
+                    ActualStartDate = s.ActualStartDate,
+                    ActualEndDate = s.ActualEndDate
+                }).ToList()
+            };
+
+            var wantLogs = kind == SiteReportKind.DailyLogs
+                || kind == SiteReportKind.Project
+                || (kind == SiteReportKind.Client && options.IncludeDailyLogs);
+            if (wantLogs)
+            {
+                data.DailyLogs = _context.SiteDailyLogs
                     .Where(dl => dl.ProjectId == projectId)
                     .OrderByDescending(dl => dl.LogDate)
+                    .Select(dl => new SiteReportDailyLog
+                    {
+                        LogDate = dl.LogDate,
+                        WorksCompleted = dl.WorksCompleted,
+                        WorksInProgress = dl.WorksInProgress,
+                        LaborTeams = dl.LaborTeams,
+                        Equipment = dl.Equipment,
+                        Materials = dl.Materials,
+                        TechnicalNotes = dl.TechnicalNotes,
+                        Problems = dl.Problems,
+                        RequiredActions = dl.RequiredActions,
+                        RecordedByUser = dl.RecordedByUser
+                    })
                     .ToList();
             }
 
-            List<SiteAttachment> attachments = new List<SiteAttachment>();
-            if (includeAttachments)
+            if (kind == SiteReportKind.Client && options.IncludeNotes)
             {
-                attachments = _context.SiteAttachments
-                    .Where(a => a.ProjectId == projectId && a.FileType.Contains("image"))
-                    .OrderByDescending(a => a.UploadedAt)
-                    .ToList();
-            }
-
-            List<SiteNote> notes = new List<SiteNote>();
-            if (includeNotes)
-            {
-                notes = _context.SiteNotes
-                    .Where(n => n.ProjectId == projectId)
+                // الظاهرة للعميل فقط من الاستعلام، والباني يفلتر مجددًا.
+                data.Notes = _context.SiteNotes
+                    .Where(n => n.ProjectId == projectId && n.IsClientVisible)
                     .OrderByDescending(n => n.CreatedAt)
+                    .Select(n => new SiteReportNote
+                    {
+                        Title = n.Title,
+                        Details = n.Details,
+                        CreatedAt = n.CreatedAt,
+                        Status = n.Status,
+                        IsClientVisible = n.IsClientVisible
+                    })
                     .ToList();
             }
 
-            // بيانات المكتب من الإعدادات
-            var officeName = "الحاوي للاستشارات الهندسية HCO"; // افتراضي
-
-            // التدفق المالي
-            decimal? clientBalance = null;
-            if (includeFinancial && clientData != null)
+            if (kind == SiteReportKind.Client && options.IncludeAttachments)
             {
-                clientBalance = clientData.Balance;
-            }
-
-            // أتعاب الإشراف (تُعرض مع القسم المالي)
-            var feeData = includeFinancial ? LoadSupervisionFeesData(project, stages) : null;
-
-            var document = QuestPDF.Fluent.Document.Create(container =>
-            {
-                container.Page(page =>
-                {
-                    page.Margin(30);
-
-                    // Header
-                    page.Header().Element(c => ComposeHeader(c, officeName, project));
-
-                    // Content
-                    page.Content().Element(container =>
-                    {
-                        container.Column(column =>
-                        {
-                            // معلومات العميل وبيانات الأرض
-                            column.Item().Element(c => ComposeClientInfo(c, clientData, contractData, contractorData));
-                            
-                            column.Item().Height(20);
-
-                            // معلومات المشروع
-                            column.Item().Element(c => ComposeProjectInfo(c, project, stages));
-
-                            column.Item().Height(20);
-
-                            // المراحل
-                            column.Item().Element(c => ComposeStagesInfo(c, stages));
-
-                            // الصور من المرفقات
-                            if (includeAttachments && attachments.Any())
-                            {
-                                column.Item().Height(20);
-                                column.Item().Element(c => ComposeImagesInfo(c, attachments));
-                            }
-
-                            // التدفق المالي
-                            if (includeFinancial && clientBalance.HasValue)
-                            {
-                                column.Item().Height(20);
-                                column.Item().Element(c => ComposeFinancialInfo(c, clientBalance.Value));
-                            }
-
-                            // أتعاب الإشراف والمبالغ المدفوعة نيابةً عن العميل
-                            if (includeFinancial && feeData != null)
-                            {
-                                column.Item().Height(20);
-                                column.Item().Element(c => ComposeSupervisionFeesInfo(c, feeData));
-                            }
-
-                            // الملاحظات
-                            if (includeNotes && notes.Any())
-                            {
-                                column.Item().Height(20);
-                                column.Item().Element(c => ComposeNotesInfo(c, notes));
-                            }
-
-                            // التواريخ المهمة في الأسفل
-                            column.Item().Height(20);
-                            column.Item().Element(c => ComposeImportantDates(c, project, contractData));
-                        });
-                    });
-
-                    // Footer
-                    page.Footer().Element(ComposeFooter);
-                });
-            });
-
-            return document.GeneratePdf();
-        }
-
-        public byte[] GenerateClientReportWord(int projectId, bool includeAttachments, bool includeNotes, bool includeDailyLogs, bool includeFinancial)
-        {
-            var project = _context.SiteProjects
-                .Include(p => p.Client)
-                .Include(p => p.ResponsibleEngineer)
-                .Include(p => p.SupervisionContract)
-                .FirstOrDefault(p => p.Id == projectId);
-
-            if (project == null)
-                throw new Exception("المشروع غير موجود");
-
-            var clientData = _context.Clients.FirstOrDefault(c => c.ID == project.ClientId);
-            var contractData = _context.ProfessionalSupervisionContracts
-                .Include(sc => sc.Client)
-                .Include(sc => sc.Engineer)
-                .FirstOrDefault(sc => sc.ID == project.SupervisionContractId);
-            var contractorData = _context.SuppliersOrContractors.FirstOrDefault(s => s.ID == project.ContractorId);
-
-            var stages = _context.SiteProjectStages
-                .Where(s => s.ProjectId == projectId)
-                .OrderBy(s => s.SortOrder)
-                .ToList();
-
-            // تحميل الصور فقط إذا تم طلبها
-            List<SiteAttachment> imageAttachments = new List<SiteAttachment>();
-            if (includeAttachments)
-            {
-                imageAttachments = _context.SiteAttachments
-                    .Where(a => a.ProjectId == projectId && a.FileType.Contains("image"))
+                // كل الصور بلا قصّ. مرفق قديم بلا FileType يُعرَف بامتداده
+                // (بدل تعديل قاعدة البيانات من مسار تقرير كما كان يحدث).
+                var attachments = _context.SiteAttachments
+                    .Where(a => a.ProjectId == projectId)
                     .OrderByDescending(a => a.UploadedAt)
+                    .ToList()
+                    .Where(IsImageAttachment)
                     .ToList();
-            }
 
-            // تحميل الملاحظات فقط إذا تم طلبها
-            List<SiteNote> wordNotes = new List<SiteNote>();
-            if (includeNotes)
-            {
-                wordNotes = _context.SiteNotes
-                    .Where(n => n.ProjectId == projectId)
-                    .OrderByDescending(n => n.CreatedAt)
-                    .ToList();
-            }
-
-            // تحميل رصيد العميل فقط إذا تم طلبه
-            decimal? clientBalance = null;
-            if (includeFinancial && clientData != null)
-            {
-                clientBalance = clientData.Balance;
-            }
-
-            // أتعاب الإشراف (تُعرض مع القسم المالي)
-            var feeData = includeFinancial ? LoadSupervisionFeesData(project, stages) : null;
-
-            using (var memoryStream = new MemoryStream())
-            {
-                using (var wordDocument = DocFormatPackaging.WordprocessingDocument.Create(memoryStream, DocFormat.WordprocessingDocumentType.Document))
+                data.Photos = attachments.Select(a => new SiteReportPhoto
                 {
-                    var mainPart = wordDocument.AddMainDocumentPart();
-                    mainPart.Document = new DocFormatWord.Document();
-                    var body = mainPart.Document.AppendChild(new DocFormatWord.Body());
+                    FileName = a.FileName,
+                    UploadedAt = a.UploadedAt,
+                    Description = a.Description,
+                    ImageBytes = TryReadPhotoBytes(a.FilePath)
+                }).ToList();
+            }
 
-                    // Header
-                    body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text("الحاوي للاستشارات الهندسية HCO"))));
-                    body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text("تقرير متابعة المشروع"))));
-                    body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text($"المشروع: {project.ProjectName}"))));
-                    body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text($"التاريخ: {DateTime.Now:dd/MM/yyyy HH:mm}"))));
-                    body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text(""))));
+            if (kind == SiteReportKind.Client && options.IncludeFinancial)
+            {
+                data.Fees = LoadSupervisionFees(project, stages, out var failed);
+                data.FeesLoadFailed = failed;
+            }
 
-                    // معلومات العميل
-                    var run1 = new DocFormatWord.Run();
-                    run1.AppendChild(new DocFormatWord.RunProperties(new DocFormatWord.Bold()));
-                    run1.AppendChild(new DocFormatWord.Text("معلومات العميل وبيانات الأرض"));
-                    body.AppendChild(new DocFormatWord.Paragraph(run1));
-                    
-                    if (clientData != null)
-                    {
-                        body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text($"اسم العميل: {clientData.OwnerName}"))));
-                        var landInfo = $"رقم القطعة: {clientData.PieceNumber ?? "غير متوفر"} | الحي: {clientData.NeighborhoodNumber ?? "غير متوفر"} | المجاورة: {clientData.DistrictNumber ?? "غير متوفر"} | المدينة: {clientData.PieceCity ?? "غير متوفر"} | المحافظة: {clientData.PieceGovernorate ?? "غير متوفر"}";
-                        body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text(landInfo))));
-                        body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text($"العنوان: {clientData.Address ?? "غير متوفر"}"))));
-                    }
+            return data;
+        }
 
-                    if (contractData != null)
-                    {
-                        body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text($"عقد الإشراف: {contractData.ContractNumber ?? "غير محدد"}"))));
-                        body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text($"تاريخ العقد: {contractData.ContractDate:dd/MM/yyyy}"))));
-                        body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text($"المهندس المسؤول: {contractData.Engineer?.Name ?? "غير محدد"}"))));
-                    }
+        private static bool IsImageAttachment(SiteAttachment attachment)
+        {
+            if (!string.IsNullOrWhiteSpace(attachment.FileType))
+                return attachment.FileType.Contains("image", StringComparison.OrdinalIgnoreCase);
+            var extension = Path.GetExtension(attachment.FileName ?? string.Empty).ToLowerInvariant();
+            return extension is ".jpg" or ".jpeg" or ".png" or ".gif" or ".bmp";
+        }
 
-                    if (contractorData != null)
-                    {
-                        body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text($"المقاول: {contractorData.Name} - هاتف: {contractorData.PhoneNumber ?? "غير متوفر"}"))));
-                    }
-                    body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text(""))));
-
-                    // معلومات المشروع
-                    var run2 = new DocFormatWord.Run();
-                    run2.AppendChild(new DocFormatWord.RunProperties(new DocFormatWord.Bold()));
-                    run2.AppendChild(new DocFormatWord.Text("معلومات المشروع"));
-                    body.AppendChild(new DocFormatWord.Paragraph(run2));
-                    
-                    string projectStatus = project.Status;
-                    if (stages.Any(s => s.Status == "قيد التنفيذ"))
-                        projectStatus = "قيد التنفيذ";
-                    else if (stages.Any(s => s.Status == "متوقفة"))
-                        projectStatus = "متوقفة";
-                    else if (stages.All(s => s.Status == "مكتملة"))
-                        projectStatus = "مكتملة";
-                    else if (stages.All(s => s.Status == "لم تبدأ"))
-                        projectStatus = "لم تبدأ";
-
-                    body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text($"الحالة: {projectStatus}"))));
-                    body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text($"نسبة الإنجاز: {project.ProgressPercentage}%"))));
-                    body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text($"نوع المشروع: {project.ProjectType?.ToString() ?? "غير محدد"}"))));
-                    body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text(""))));
-
-                    // المراحل
-                    var run3 = new DocFormatWord.Run();
-                    run3.AppendChild(new DocFormatWord.RunProperties(new DocFormatWord.Bold()));
-                    run3.AppendChild(new DocFormatWord.Text("المراحل"));
-                    body.AppendChild(new DocFormatWord.Paragraph(run3));
-                    body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text("# | المرحلة | تاريخ البدء | المدة | الحالة | تاريخ الانتهاء"))));
-                    
-                    foreach (var stage in stages)
-                    {
-                        var startDate = stage.ActualStartDate?.ToString("dd/MM/yyyy") ?? stage.PlannedStartDate?.ToString("dd/MM/yyyy") ?? "غير محدد";
-                        var duration = stage.PlannedDurationDays.HasValue ? $"{stage.PlannedDurationDays.Value} يوم" : "غير محدد";
-                        
-                        string endDate = "غير محدد";
-                        if (stage.ActualEndDate.HasValue)
-                            endDate = stage.ActualEndDate.Value.ToString("dd/MM/yyyy");
-                        else if (stage.PlannedEndDate.HasValue)
-                            endDate = stage.PlannedEndDate.Value.ToString("dd/MM/yyyy");
-                        else if (stage.PlannedStartDate.HasValue && stage.PlannedDurationDays.HasValue)
-                            endDate = stage.PlannedStartDate.Value.AddDays(stage.PlannedDurationDays.Value).ToString("dd/MM/yyyy");
-
-                        var stageInfo = $"{stages.IndexOf(stage) + 1} | {stage.StageName} | {startDate} | {duration} | {stage.Status} | {endDate}";
-                        body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text(stageInfo))));
-                    }
-                    body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text(""))));
-
-                    // صور المشروع
-                    if (imageAttachments.Any())
-                    {
-                        var run5 = new DocFormatWord.Run();
-                        run5.AppendChild(new DocFormatWord.RunProperties(new DocFormatWord.Bold()));
-                        run5.AppendChild(new DocFormatWord.Text("صور المشروع"));
-                        body.AppendChild(new DocFormatWord.Paragraph(run5));
-                        body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text($"عدد الصور: {imageAttachments.Count}"))));
-                        
-                        foreach (var attachment in imageAttachments.Take(4))
-                        {
-                            body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text($"- {attachment.FileName} (تاريخ الرفع: {attachment.UploadedAt:dd/MM/yyyy})"))));
-                            if (!string.IsNullOrEmpty(attachment.Description))
-                                body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text($"  ملاحظات: {attachment.Description}"))));
-                        }
-                        body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text(""))));
-                    }
-
-                    // الملاحظات
-                    if (wordNotes.Any())
-                    {
-                        var run6 = new DocFormatWord.Run();
-                        run6.AppendChild(new DocFormatWord.RunProperties(new DocFormatWord.Bold()));
-                        run6.AppendChild(new DocFormatWord.Text("الملاحظات"));
-                        body.AppendChild(new DocFormatWord.Paragraph(run6));
-                        
-                        foreach (var note in wordNotes.Take(5))
-                        {
-                            body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text($"- {note.Title}"))));
-                            body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text($"  {note.Details}"))));
-                            body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text($"  التاريخ: {note.CreatedAt:dd/MM/yyyy} - الحالة: {note.Status}"))));
-                        }
-                    }
-
-                    // التدفق المالي
-                    if (includeFinancial && clientBalance.HasValue)
-                    {
-                        var run7 = new DocFormatWord.Run();
-                        run7.AppendChild(new DocFormatWord.RunProperties(new DocFormatWord.Bold()));
-                        run7.AppendChild(new DocFormatWord.Text("التدفق المالي"));
-                        body.AppendChild(new DocFormatWord.Paragraph(run7));
-                        body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text($"رصيد العميل: {clientBalance.Value:N2} ج.م"))));
-                        body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text(""))));
-                    }
-
-                    // أتعاب الإشراف والمبالغ المدفوعة نيابةً عن العميل — نفس أرقام PDF/Excel (من SupervisionFeeService)
-                    if (includeFinancial && feeData != null)
-                    {
-                        var runFees = new DocFormatWord.Run();
-                        runFees.AppendChild(new DocFormatWord.RunProperties(new DocFormatWord.Bold()));
-                        runFees.AppendChild(new DocFormatWord.Text("أتعاب الإشراف"));
-                        body.AppendChild(new DocFormatWord.Paragraph(runFees));
-                        body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text($"عقد الإشراف: {feeData.ContractNumber} — نوع الأتعاب: {feeData.KindText}"))));
-                        foreach (var stageRow in feeData.StageRows)
-                        {
-                            body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text($"أتعاب مستحقة — {stageRow.StageName}: {stageRow.Accrued:N2} ج.م"))));
-                        }
-                        body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text($"إجمالي الأتعاب المستحقة: {feeData.AccruedFees:N2} ج.م"))));
-                        body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text($"المحصّل: {feeData.CollectedFees:N2} ج.م"))));
-                        body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text($"المتبقي: {feeData.RemainingFees:N2} ج.م"))));
-
-                        if (feeData.HasRecoverable)
-                        {
-                            var runRec = new DocFormatWord.Run();
-                            runRec.AppendChild(new DocFormatWord.RunProperties(new DocFormatWord.Bold()));
-                            runRec.AppendChild(new DocFormatWord.Text("مبالغ مدفوعة نيابةً عن العميل"));
-                            body.AppendChild(new DocFormatWord.Paragraph(runRec));
-                            body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text($"مدفوع نيابةً عن العميل: {feeData.RecoverablePaid:N2} ج.م"))));
-                            body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text($"المسترد: {feeData.RecoverableCollected:N2} ج.م"))));
-                            body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text($"المتبقي: {feeData.RecoverableRemaining:N2} ج.م"))));
-                        }
-                        body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text(""))));
-                    }
-
-                    // التواريخ المهمة
-                    var run4 = new DocFormatWord.Run();
-                    run4.AppendChild(new DocFormatWord.RunProperties(new DocFormatWord.Bold()));
-                    run4.AppendChild(new DocFormatWord.Text("التواريخ المهمة"));
-                    body.AppendChild(new DocFormatWord.Paragraph(run4));
-                    if (contractData != null)
-                        body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text($"تاريخ التعاقد: {contractData.ContractDate:dd/MM/yyyy}"))));
-                    else
-                        body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text("تاريخ التعاقد: غير محدد"))));
-                    
-                    if (project.PlannedStartDate.HasValue)
-                        body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text($"تاريخ بدء التنفيذ: {project.PlannedStartDate.Value:dd/MM/yyyy}"))));
-                    else
-                        body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text("تاريخ بدء التنفيذ: غير محدد"))));
-                    
-                    if (project.PlannedEndDate.HasValue)
-                        body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text($"تاريخ التسليم المخطط: {project.PlannedEndDate.Value:dd/MM/yyyy}"))));
-                    else
-                        body.AppendChild(new DocFormatWord.Paragraph(new DocFormatWord.Run(new DocFormatWord.Text("تاريخ التسليم المخطط: غير محدد"))));
-                }
-
-                return memoryStream.ToArray();
+        private static byte[]? TryReadPhotoBytes(string? filePath)
+        {
+            try
+            {
+                return !string.IsNullOrWhiteSpace(filePath) && File.Exists(filePath)
+                    ? File.ReadAllBytes(filePath)
+                    : null;
+            }
+            catch
+            {
+                return null; // تُصرَّح «غير متوفرة» في المستند بدل إسقاط التقرير
             }
         }
 
-        public byte[] GenerateClientReportExcel(int projectId, bool includeAttachments, bool includeNotes, bool includeDailyLogs, bool includeFinancial)
+        // كل أرقام الأتعاب من SupervisionFeeService (نفس مصدر ما قبل التوحيد).
+        private SiteReportFees? LoadSupervisionFees(
+            SiteProject project, List<SiteProjectStage> stages, out bool failed)
         {
-            var project = _context.SiteProjects
-                .Include(p => p.Client)
-                .Include(p => p.ResponsibleEngineer)
-                .Include(p => p.SupervisionContract)
-                .FirstOrDefault(p => p.Id == projectId);
-
-            if (project == null)
-                throw new Exception("المشروع غير موجود");
-
-            var clientData = _context.Clients.FirstOrDefault(c => c.ID == project.ClientId);
-            var contractData = _context.ProfessionalSupervisionContracts
-                .Include(sc => sc.Client)
-                .Include(sc => sc.Engineer)
-                .FirstOrDefault(sc => sc.ID == project.SupervisionContractId);
-            var contractorData = _context.SuppliersOrContractors.FirstOrDefault(s => s.ID == project.ContractorId);
-
-            var stages = _context.SiteProjectStages
-                .Where(s => s.ProjectId == projectId)
-                .OrderBy(s => s.SortOrder)
-                .ToList();
-
-            // تحميل الصور فقط إذا تم طلبها
-            List<SiteAttachment> imageAttachments = new List<SiteAttachment>();
-            if (includeAttachments)
-            {
-                imageAttachments = _context.SiteAttachments
-                    .Where(a => a.ProjectId == projectId && a.FileType.Contains("image"))
-                    .OrderByDescending(a => a.UploadedAt)
-                    .ToList();
-            }
-
-            // تحميل الملاحظات فقط إذا تم طلبها
-            List<SiteNote> excelNotes = new List<SiteNote>();
-            if (includeNotes)
-            {
-                excelNotes = _context.SiteNotes
-                    .Where(n => n.ProjectId == projectId)
-                    .OrderByDescending(n => n.CreatedAt)
-                    .ToList();
-            }
-
-            decimal? clientBalance = null;
-            if (includeFinancial && clientData != null)
-            {
-                clientBalance = clientData.Balance;
-            }
-
-            // أتعاب الإشراف (تُعرض مع القسم المالي)
-            var feeData = includeFinancial ? LoadSupervisionFeesData(project, stages) : null;
-
-            using (var workbook = new XLWorkbook())
-            {
-                var worksheet = workbook.Worksheets.Add("تقرير المشروع");
-                
-                int row = 1;
-                
-                // Header
-                worksheet.Cell(row, 1).Value = "الحاوي للاستشارات الهندسية HCO";
-                worksheet.Cell(row, 1).Style.Font.Bold = true;
-                worksheet.Cell(row, 1).Style.Font.FontSize = 16;
-                row++;
-                
-                worksheet.Cell(row, 1).Value = "تقرير متابعة المشروع";
-                worksheet.Cell(row, 1).Style.Font.Bold = true;
-                worksheet.Cell(row, 1).Style.Font.FontSize = 14;
-                row++;
-                
-                worksheet.Cell(row, 1).Value = $"المشروع: {project.ProjectName}";
-                row++;
-                worksheet.Cell(row, 1).Value = $"التاريخ: {DateTime.Now:dd/MM/yyyy HH:mm}";
-                row += 2;
-
-                // معلومات العميل
-                worksheet.Cell(row, 1).Value = "معلومات العميل وبيانات الأرض";
-                worksheet.Cell(row, 1).Style.Font.Bold = true;
-                row++;
-                
-                if (clientData != null)
-                {
-                    worksheet.Cell(row, 1).Value = $"اسم العميل: {clientData.OwnerName}";
-                    row++;
-                    
-                    var landInfo = $"رقم القطعة: {clientData.PieceNumber ?? "غير متوفر"} | الحي: {clientData.NeighborhoodNumber ?? "غير متوفر"} | المجاورة: {clientData.DistrictNumber ?? "غير متوفر"} | المدينة: {clientData.PieceCity ?? "غير متوفر"} | المحافظة: {clientData.PieceGovernorate ?? "غير متوفر"}";
-                    worksheet.Cell(row, 1).Value = landInfo;
-                    row++;
-                    
-                    worksheet.Cell(row, 1).Value = $"العنوان: {clientData.Address ?? "غير متوفر"}";
-                    row++;
-                }
-
-                if (contractData != null)
-                {
-                    worksheet.Cell(row, 1).Value = $"عقد الإشراف: {contractData.ContractNumber ?? "غير محدد"}";
-                    row++;
-                    worksheet.Cell(row, 1).Value = $"تاريخ العقد: {contractData.ContractDate:dd/MM/yyyy}";
-                    row++;
-                    worksheet.Cell(row, 1).Value = $"المهندس المسؤول: {contractData.Engineer?.Name ?? "غير محدد"}";
-                    row++;
-                }
-
-                if (contractorData != null)
-                {
-                    worksheet.Cell(row, 1).Value = $"المقاول: {contractorData.Name} - هاتف: {contractorData.PhoneNumber ?? "غير متوفر"}";
-                    row++;
-                }
-                row++;
-
-                // معلومات المشروع
-                worksheet.Cell(row, 1).Value = "معلومات المشروع";
-                worksheet.Cell(row, 1).Style.Font.Bold = true;
-                row++;
-                
-                string projectStatus = project.Status;
-                if (stages.Any(s => s.Status == "قيد التنفيذ"))
-                    projectStatus = "قيد التنفيذ";
-                else if (stages.Any(s => s.Status == "متوقفة"))
-                    projectStatus = "متوقفة";
-                else if (stages.All(s => s.Status == "مكتملة"))
-                    projectStatus = "مكتملة";
-                else if (stages.All(s => s.Status == "لم تبدأ"))
-                    projectStatus = "لم تبدأ";
-
-                worksheet.Cell(row, 1).Value = $"الحالة: {projectStatus}";
-                row++;
-                worksheet.Cell(row, 1).Value = $"نسبة الإنجاز: {project.ProgressPercentage}%";
-                row++;
-                worksheet.Cell(row, 1).Value = $"نوع المشروع: {project.ProjectType?.ToString() ?? "غير محدد"}";
-                row++;
-
-                // المراحل
-                worksheet.Cell(row, 1).Value = "المراحل";
-                worksheet.Cell(row, 1).Style.Font.Bold = true;
-                row++;
-                
-                worksheet.Cell(row, 1).Value = "#";
-                worksheet.Cell(row, 2).Value = "المرحلة";
-                worksheet.Cell(row, 3).Value = "تاريخ البدء";
-                worksheet.Cell(row, 4).Value = "المدة";
-                worksheet.Cell(row, 5).Value = "الحالة";
-                worksheet.Cell(row, 6).Value = "تاريخ الانتهاء";
-                worksheet.Range(row, 1, row, 6).Style.Font.Bold = true;
-                row++;
-
-                foreach (var stage in stages)
-                {
-                    var startDate = stage.ActualStartDate?.ToString("dd/MM/yyyy") ?? stage.PlannedStartDate?.ToString("dd/MM/yyyy") ?? "غير محدد";
-                    var duration = stage.PlannedDurationDays.HasValue ? $"{stage.PlannedDurationDays.Value} يوم" : "غير محدد";
-                    
-                    string endDate = "غير محدد";
-                    if (stage.ActualEndDate.HasValue)
-                        endDate = stage.ActualEndDate.Value.ToString("dd/MM/yyyy");
-                    else if (stage.PlannedEndDate.HasValue)
-                        endDate = stage.PlannedEndDate.Value.ToString("dd/MM/yyyy");
-                    else if (stage.PlannedStartDate.HasValue && stage.PlannedDurationDays.HasValue)
-                        endDate = stage.PlannedStartDate.Value.AddDays(stage.PlannedDurationDays.Value).ToString("dd/MM/yyyy");
-
-                    worksheet.Cell(row, 1).Value = stages.IndexOf(stage) + 1;
-                    worksheet.Cell(row, 2).Value = stage.StageName;
-                    worksheet.Cell(row, 3).Value = startDate;
-                    worksheet.Cell(row, 4).Value = duration;
-                    worksheet.Cell(row, 5).Value = stage.Status;
-                    worksheet.Cell(row, 6).Value = endDate;
-                    row++;
-                }
-
-                // التواريخ المهمة
-                worksheet.Cell(row, 1).Value = "التواريخ المهمة";
-                worksheet.Cell(row, 1).Style.Font.Bold = true;
-                row++;
-                
-                if (contractData != null)
-                    worksheet.Cell(row, 1).Value = $"تاريخ التعاقد: {contractData.ContractDate:dd/MM/yyyy}";
-                else
-                    worksheet.Cell(row, 1).Value = "تاريخ التعاقد: غير محدد";
-                row++;
-                
-                if (project.PlannedStartDate.HasValue)
-                    worksheet.Cell(row, 1).Value = $"تاريخ بدء التنفيذ: {project.PlannedStartDate.Value:dd/MM/yyyy}";
-                else
-                    worksheet.Cell(row, 1).Value = "تاريخ بدء التنفيذ: غير محدد";
-                row++;
-                
-                if (project.PlannedEndDate.HasValue)
-                    worksheet.Cell(row, 1).Value = $"تاريخ التسليم المخطط: {project.PlannedEndDate.Value:dd/MM/yyyy}";
-                else
-                    worksheet.Cell(row, 1).Value = "تاريخ التسليم المخطط: غير محدد";
-                row++;
-
-                // التدفق المالي
-                if (includeFinancial && clientBalance.HasValue)
-                {
-                    worksheet.Cell(row, 1).Value = "التدفق المالي";
-                    worksheet.Cell(row, 1).Style.Font.Bold = true;
-                    worksheet.Range(row, 1, row, 6).Merge();
-                    row++;
-
-                    worksheet.Cell(row, 1).Value = $"رصيد العميل: {clientBalance.Value:N2} ج.م";
-                    worksheet.Range(row, 1, row, 6).Merge();
-                    row++;
-                }
-
-                // أتعاب الإشراف والمبالغ المدفوعة نيابةً عن العميل — نفس أرقام PDF/Word (من SupervisionFeeService)
-                if (includeFinancial && feeData != null)
-                {
-                    worksheet.Cell(row, 1).Value = "أتعاب الإشراف";
-                    worksheet.Cell(row, 1).Style.Font.Bold = true;
-                    worksheet.Range(row, 1, row, 6).Merge();
-                    row++;
-
-                    worksheet.Cell(row, 1).Value = $"عقد الإشراف: {feeData.ContractNumber} — نوع الأتعاب: {feeData.KindText}";
-                    worksheet.Range(row, 1, row, 6).Merge();
-                    row++;
-
-                    foreach (var stageRow in feeData.StageRows)
-                    {
-                        worksheet.Cell(row, 1).Value = $"أتعاب مستحقة — {stageRow.StageName}: {stageRow.Accrued:N2} ج.م";
-                        worksheet.Range(row, 1, row, 6).Merge();
-                        row++;
-                    }
-
-                    worksheet.Cell(row, 1).Value = $"إجمالي الأتعاب المستحقة: {feeData.AccruedFees:N2} ج.م";
-                    worksheet.Range(row, 1, row, 6).Merge();
-                    row++;
-                    worksheet.Cell(row, 1).Value = $"المحصّل: {feeData.CollectedFees:N2} ج.م";
-                    worksheet.Range(row, 1, row, 6).Merge();
-                    row++;
-                    worksheet.Cell(row, 1).Value = $"المتبقي: {feeData.RemainingFees:N2} ج.م";
-                    worksheet.Range(row, 1, row, 6).Merge();
-                    row++;
-
-                    if (feeData.HasRecoverable)
-                    {
-                        worksheet.Cell(row, 1).Value = "مبالغ مدفوعة نيابةً عن العميل";
-                        worksheet.Cell(row, 1).Style.Font.Bold = true;
-                        worksheet.Range(row, 1, row, 6).Merge();
-                        row++;
-
-                        worksheet.Cell(row, 1).Value = $"مدفوع نيابةً عن العميل: {feeData.RecoverablePaid:N2} ج.م";
-                        worksheet.Range(row, 1, row, 6).Merge();
-                        row++;
-                        worksheet.Cell(row, 1).Value = $"المسترد: {feeData.RecoverableCollected:N2} ج.م";
-                        worksheet.Range(row, 1, row, 6).Merge();
-                        row++;
-                        worksheet.Cell(row, 1).Value = $"المتبقي: {feeData.RecoverableRemaining:N2} ج.م";
-                        worksheet.Range(row, 1, row, 6).Merge();
-                        row++;
-                    }
-                    row++;
-                }
-
-                // صور المشروع
-                if (imageAttachments.Any())
-                {
-                    worksheet.Cell(row, 1).Value = "صور المشروع";
-                    worksheet.Cell(row, 1).Style.Font.Bold = true;
-                    worksheet.Range(row, 1, row, 6).Merge();
-                    row++;
-                    
-                    worksheet.Cell(row, 1).Value = $"عدد الصور: {imageAttachments.Count}";
-                    worksheet.Range(row, 1, row, 6).Merge();
-                    row++;
-                    
-                    foreach (var attachment in imageAttachments.Take(4))
-                    {
-                        worksheet.Cell(row, 1).Value = $"- {attachment.FileName}";
-                        worksheet.Cell(row, 2).Value = $"تاريخ الرفع: {attachment.UploadedAt:dd/MM/yyyy}";
-                        worksheet.Cell(row, 3).Value = attachment.Description ?? "لا يوجد";
-                        worksheet.Range(row, 1, row, 6).Merge();
-                        row++;
-                    }
-                    row++;
-                }
-
-                // الملاحظات
-                if (excelNotes.Any())
-                {
-                    worksheet.Cell(row, 1).Value = "الملاحظات";
-                    worksheet.Cell(row, 1).Style.Font.Bold = true;
-                    worksheet.Range(row, 1, row, 6).Merge();
-                    row++;
-                    
-                    foreach (var note in excelNotes.Take(5))
-                    {
-                        worksheet.Cell(row, 1).Value = $"- {note.Title}";
-                        worksheet.Cell(row, 2).Value = note.Details;
-                        worksheet.Cell(row, 3).Value = $"{note.CreatedAt:dd/MM/yyyy} - {note.Status}";
-                        worksheet.Range(row, 1, row, 6).Merge();
-                        row++;
-                    }
-                }
-
-                worksheet.Columns().AdjustToContents();
-
-                using (var memoryStream = new MemoryStream())
-                {
-                    workbook.SaveAs(memoryStream);
-                    return memoryStream.ToArray();
-                }
-            }
-        }
-
-        private void ComposeHeader(IContainer container, string officeName, SiteProject project)
-        {
-            container.AlignCenter().Column(column =>
-            {
-                column.Item().Text(officeName)
-                    .FontSize(22)
-                    .Bold()
-                    .FontColor("#2C3E50");
-                
-                column.Item().Text("تقرير متابعة المشروع")
-                    .FontSize(14)
-                    .FontColor("#7F8C8D");
-                
-                column.Item().Text($"المشروع: {project.ProjectName}")
-                    .FontSize(12)
-                    .FontColor("#34495E");
-                
-                column.Item().Row(row =>
-                {
-                    row.RelativeItem().Text(DateTime.Now.ToString("dd/MM/yyyy"))
-                        .FontSize(12)
-                        .FontColor("#7F8C8D");
-                    row.RelativeItem().Text(DateTime.Now.ToString("HH:mm"))
-                        .FontSize(12)
-                        .FontColor("#7F8C8D");
-                });
-            });
-        }
-
-        private void ComposeClientInfo(IContainer container, Client? clientData, ProfessionalSupervisionContract? contractData, SupplierOrContractor? contractorData)
-        {
-            container.Border(1).BorderColor("#E5E7EB").Padding(20).Column(column =>
-            {
-                column.Item().AlignCenter().Row(row =>
-                {
-                    row.RelativeItem().Text("معلومات العميل وبيانات الأرض")
-                        .FontSize(16)
-                        .Bold()
-                        .FontColor("#2C3E50");
-                });
-                column.Item().Height(15);
-
-                if (clientData != null)
-                {
-                    column.Item().AlignCenter().Text($"اسم العميل: {clientData.OwnerName}").FontSize(12);
-                    column.Item().Height(5);
-                    
-                    // دمج بيانات الأرض في سطر واحد
-                    var landInfo = $"رقم القطعة: {clientData.PieceNumber ?? "غير متوفر"} | الحي: {clientData.NeighborhoodNumber ?? "غير متوفر"} | المجاورة: {clientData.DistrictNumber ?? "غير متوفر"} | المدينة: {clientData.PieceCity ?? "غير متوفر"} | المحافظة: {clientData.PieceGovernorate ?? "غير متوفر"}";
-                    column.Item().AlignCenter().Text(landInfo).FontSize(12);
-                    column.Item().Height(5);
-                    
-                    column.Item().AlignCenter().Text($"العنوان: {clientData.Address ?? "غير متوفر"}").FontSize(12);
-                }
-
-                if (contractData != null)
-                {
-                    column.Item().Height(15);
-                    column.Item().AlignCenter().Text($"عقد الإشراف: {contractData.ContractNumber ?? "غير محدد"}").FontSize(12);
-                    column.Item().AlignCenter().Text($"تاريخ العقد: {contractData.ContractDate:dd/MM/yyyy}").FontSize(12);
-                    column.Item().AlignCenter().Text($"المهندس المسؤول: {contractData.Engineer?.Name ?? "غير محدد"}").FontSize(12);
-                }
-
-                if (contractorData != null)
-                {
-                    column.Item().Height(15);
-                    column.Item().AlignCenter().Text($"المقاول: {contractorData.Name} - هاتف: {contractorData.PhoneNumber ?? "غير متوفر"}").FontSize(12);
-                }
-            });
-        }
-
-        private void ComposeProjectInfo(IContainer container, SiteProject project, List<SiteProjectStage> stages)
-        {
-            // تحديد الحالة الصحيحة بناءً على المراحل
-            string projectStatus = project.Status;
-            if (stages.Any(s => s.Status == "قيد التنفيذ"))
-            {
-                projectStatus = "قيد التنفيذ";
-            }
-            else if (stages.Any(s => s.Status == "متوقفة"))
-            {
-                projectStatus = "متوقفة";
-            }
-            else if (stages.All(s => s.Status == "مكتملة"))
-            {
-                projectStatus = "مكتملة";
-            }
-            else if (stages.All(s => s.Status == "لم تبدأ"))
-            {
-                projectStatus = "لم تبدأ";
-            }
-
-            container.Border(1).BorderColor("#E5E7EB").Padding(20).Column(column =>
-            {
-                column.Item().AlignCenter().Text("معلومات المشروع").FontSize(16).Bold().FontColor("#2C3E50");
-                column.Item().Height(15);
-
-                column.Item().AlignCenter().Text($"الحالة: {projectStatus}").FontSize(12);
-                column.Item().AlignCenter().Text($"نسبة الإنجاز: {project.ProgressPercentage}%").FontSize(12);
-                column.Item().Height(5);
-                
-                column.Item().AlignCenter().Text($"نوع المشروع: {project.ProjectType?.ToString() ?? "غير محدد"}").FontSize(12);
-            });
-        }
-
-        private void ComposeStagesInfo(IContainer container, List<SiteProjectStage> stages)
-        {
-            container.Border(1).BorderColor("#E5E7EB").Padding(20).Column(column =>
-            {
-                column.Item().AlignCenter().Text("المراحل").FontSize(16).Bold().FontColor("#2C3E50");
-                column.Item().Height(15);
-
-                column.Item().Table(table =>
-                {
-                    table.ColumnsDefinition(columns =>
-                    {
-                        columns.ConstantColumn(50);
-                        columns.RelativeColumn(2);
-                        columns.RelativeColumn();
-                        columns.RelativeColumn();
-                        columns.RelativeColumn();
-                        columns.RelativeColumn();
-                    });
-
-                    table.Header(header =>
-                    {
-                        header.Cell().Element(c => c.Background("#2C3E50").Padding(5)).Text("#").FontSize(10).Bold().FontColor(Colors.White);
-                        header.Cell().Element(c => c.Background("#2C3E50").Padding(5)).Text("المرحلة").FontSize(10).Bold().FontColor(Colors.White);
-                        header.Cell().Element(c => c.Background("#2C3E50").Padding(5)).Text("تاريخ البدء").FontSize(10).Bold().FontColor(Colors.White);
-                        header.Cell().Element(c => c.Background("#2C3E50").Padding(5)).Text("المدة").FontSize(10).Bold().FontColor(Colors.White);
-                        header.Cell().Element(c => c.Background("#2C3E50").Padding(5)).Text("الحالة").FontSize(10).Bold().FontColor(Colors.White);
-                        header.Cell().Element(c => c.Background("#2C3E50").Padding(5)).Text("تاريخ الانتهاء").FontSize(10).Bold().FontColor(Colors.White);
-                    });
-
-                    foreach (var stage in stages)
-                    {
-                        var startDate = stage.ActualStartDate?.ToString("dd/MM/yyyy") ?? stage.PlannedStartDate?.ToString("dd/MM/yyyy") ?? "غير محدد";
-                        var duration = stage.PlannedDurationDays.HasValue ? $"{stage.PlannedDurationDays.Value} يوم" : "غير محدد";
-                        
-                        // حساب تاريخ الانتهاء
-                        string endDate = "غير محدد";
-                        if (stage.ActualEndDate.HasValue)
-                        {
-                            endDate = stage.ActualEndDate.Value.ToString("dd/MM/yyyy");
-                        }
-                        else if (stage.PlannedEndDate.HasValue)
-                        {
-                            endDate = stage.PlannedEndDate.Value.ToString("dd/MM/yyyy");
-                        }
-                        else if (stage.PlannedStartDate.HasValue && stage.PlannedDurationDays.HasValue)
-                        {
-                            endDate = stage.PlannedStartDate.Value.AddDays(stage.PlannedDurationDays.Value).ToString("dd/MM/yyyy");
-                        }
-
-                        table.Cell().Element(c => c.BorderBottom(1).BorderColor("#E5E7EB").Padding(5)).Text($"{stages.IndexOf(stage) + 1}").FontSize(10);
-                        table.Cell().Element(c => c.BorderBottom(1).BorderColor("#E5E7EB").Padding(5)).Text(stage.StageName).FontSize(10);
-                        table.Cell().Element(c => c.BorderBottom(1).BorderColor("#E5E7EB").Padding(5)).Text(startDate).FontSize(10);
-                        table.Cell().Element(c => c.BorderBottom(1).BorderColor("#E5E7EB").Padding(5)).Text(duration).FontSize(10);
-                        table.Cell().Element(c => c.BorderBottom(1).BorderColor("#E5E7EB").Padding(5)).Text(stage.Status).FontSize(10);
-                        table.Cell().Element(c => c.BorderBottom(1).BorderColor("#E5E7EB").Padding(5)).Text(endDate).FontSize(10);
-                    }
-                });
-            });
-        }
-
-        private void ComposeImagesInfo(IContainer container, List<SiteAttachment> attachments)
-        {
-            container.Border(1).BorderColor("#E5E7EB").Padding(20).Column(column =>
-            {
-                column.Item().AlignCenter().Text("صور المشروع").FontSize(16).Bold().FontColor("#2C3E50");
-                column.Item().Height(15);
-
-                column.Item().AlignCenter().Text($"عدد الصور: {attachments.Count}").FontSize(12).FontColor("#7F8C8D");
-                column.Item().Height(10);
-
-                // عرض الصور في شبكة 2x2
-                var imageList = attachments.Take(4).ToList();
-                for (int i = 0; i < imageList.Count; i += 2)
-                {
-                    column.Item().Row(row =>
-                    {
-                        // الصورة الأولى في الصف
-                        if (i < imageList.Count)
-                        {
-                            var img1 = imageList[i];
-                            row.RelativeItem().AlignCenter().Column(col =>
-                            {
-                                if (!string.IsNullOrEmpty(img1.FilePath) && File.Exists(img1.FilePath))
-                                {
-                                    try
-                                    {
-                                        col.Item().Width(120).Height(90).Image(img1.FilePath);
-                                    }
-                                    catch
-                                    {
-                                        col.Item().Width(120).Height(90).Border(1).BorderColor("#E5E7EB")
-                                            .AlignCenter().AlignMiddle().Text("غير متوفر").FontSize(10);
-                                    }
-                                }
-                                else
-                                {
-                                    col.Item().Width(120).Height(90).Border(1).BorderColor("#E5E7EB")
-                                        .AlignCenter().AlignMiddle().Text("غير متوفر").FontSize(10);
-                                }
-                                col.Item().Height(5);
-                                col.Item().AlignCenter().Text(img1.FileName).FontSize(8).Bold();
-                                col.Item().AlignCenter().Text($"{img1.UploadedAt:dd/MM/yyyy}").FontSize(7).FontColor("#7F8C8D");
-                            });
-                        }
-
-                        // الصورة الثانية في الصف
-                        if (i + 1 < imageList.Count)
-                        {
-                            var img2 = imageList[i + 1];
-                            row.RelativeItem().AlignCenter().Column(col =>
-                            {
-                                if (!string.IsNullOrEmpty(img2.FilePath) && File.Exists(img2.FilePath))
-                                {
-                                    try
-                                    {
-                                        col.Item().Width(120).Height(90).Image(img2.FilePath);
-                                    }
-                                    catch
-                                    {
-                                        col.Item().Width(120).Height(90).Border(1).BorderColor("#E5E7EB")
-                                            .AlignCenter().AlignMiddle().Text("غير متوفر").FontSize(10);
-                                    }
-                                }
-                                else
-                                {
-                                    col.Item().Width(120).Height(90).Border(1).BorderColor("#E5E7EB")
-                                        .AlignCenter().AlignMiddle().Text("غير متوفر").FontSize(10);
-                                }
-                                col.Item().Height(5);
-                                col.Item().AlignCenter().Text(img2.FileName).FontSize(8).Bold();
-                                col.Item().AlignCenter().Text($"{img2.UploadedAt:dd/MM/yyyy}").FontSize(7).FontColor("#7F8C8D");
-                            });
-                        }
-                    });
-                    column.Item().Height(10);
-                }
-            });
-        }
-
-        // ===== قسم أتعاب الإشراف في كشف حساب العميل (v1.3.00) =====
-        // كل الأرقام تأتي من SupervisionFeeService عبر هذا المُحمّل الواحد،
-        // حتى تتطابق صيغ التقرير الثلاث (PDF / Word / Excel) رقمًا برقم (خطر S5).
-
-        private class SupervisionFeesReportData
-        {
-            public string ContractNumber = string.Empty;
-            public string KindText = string.Empty;
-            public List<(string StageName, decimal Accrued)> StageRows = new();
-            public decimal AccruedFees;
-            public decimal CollectedFees;
-            public decimal RemainingFees;
-            public bool HasRecoverable;
-            public decimal RecoverablePaid;
-            public decimal RecoverableCollected;
-            public decimal RecoverableRemaining;
-        }
-
-        private SupervisionFeesReportData? LoadSupervisionFeesData(SiteProject project, List<SiteProjectStage> stages)
-        {
-            if (!project.SupervisionContractId.HasValue) return null;
+            failed = false;
+            if (!project.SupervisionContractId.HasValue)
+                return null;
             try
             {
                 var feeService = new SupervisionFeeService(_context);
@@ -1008,7 +888,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 var contract = _context.ProfessionalSupervisionContracts
                     .FirstOrDefault(c => c.ID == project.SupervisionContractId.Value);
 
-                var data = new SupervisionFeesReportData
+                var data = new SiteReportFees
                 {
                     ContractNumber = contract?.ContractNumber ?? "غير محدد",
                     AccruedFees = summary.AccruedFees,
@@ -1038,108 +918,453 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             }
             catch
             {
-                // قسم الأتعاب إضافي — فشل تحميله لا يُسقط التقرير كله
+                failed = true; // يُصرَّح به في المستند بدل قسم غائب صامت
                 return null;
             }
         }
+    }
+}
 
-        private void ComposeSupervisionFeesInfo(IContainer container, SupervisionFeesReportData data)
+namespace SimpleAccountingAppNew.Services.SiteManagement
+{
+    using System.Globalization;
+    using DocumentFormat.OpenXml;
+    using DocumentFormat.OpenXml.Packaging;
+    using DocumentFormat.OpenXml.Wordprocessing;
+    using A = DocumentFormat.OpenXml.Drawing;
+    using DW = DocumentFormat.OpenXml.Drawing.Wordprocessing;
+    using PIC = DocumentFormat.OpenXml.Drawing.Pictures;
+
+    /// <summary>
+    /// كاتب Word (docx) لمستند التقرير نفسه: جداول حقيقية وصور مضمّنة وRTL،
+    /// بمكتبة DocumentFormat.OpenXml المجانية (MIT) الموجودة أصلًا في المشروع.
+    /// لم يُستخدم OpenXmlWordService هنا لأن واجهته فقرات فقط ومسار ملف لا
+    /// Stream — فلا جداول ولا تسجيل في ExportService؛ هذا الكاتب يتبع عقد
+    /// IReportWriter فيُسجَّل في ExportService لتقرير العميل.
+    /// </summary>
+    public sealed class SiteWordReportWriter : IReportWriter
+    {
+        public ExportFormat Format => ExportFormat.Word;
+        public string Extension => "docx";
+        public string DialogFilter => "مستند Word (*.docx)|*.docx";
+        public string DisplayName => "Word";
+
+        private const string FontName = "Tahoma";
+        private uint _nextDrawingId = 1;
+
+        public void Write(ReportDocument document, Stream stream)
         {
-            container.Border(1).BorderColor("#E5E7EB").Padding(20).Column(column =>
+            if (document == null) throw new ArgumentNullException(nameof(document));
+            document.ThrowIfInvalid();
+
+            // OpenXml يشترط مجرى قابلًا للقراءة، وExportService يمرر مجرى
+            // كتابة فقط — نبني في ذاكرة ثم ننسخ حتى يعمل أي مجرى إخراج.
+            using var buffer = new MemoryStream();
+            using (var word = WordprocessingDocument.Create(buffer, WordprocessingDocumentType.Document))
             {
-                column.Item().AlignCenter().Text("أتعاب الإشراف").FontSize(16).Bold().FontColor("#2C3E50");
-                column.Item().Height(15);
-
-                column.Item().AlignCenter().Text($"عقد الإشراف: {data.ContractNumber} — نوع الأتعاب: {data.KindText}").FontSize(12);
-                foreach (var row in data.StageRows)
-                {
-                    column.Item().AlignCenter().Text($"أتعاب مستحقة — {row.StageName}: {row.Accrued:N2} ج.م").FontSize(12);
-                }
-                column.Item().AlignCenter().Text($"إجمالي الأتعاب المستحقة: {data.AccruedFees:N2} ج.م").FontSize(12).Bold();
-                column.Item().AlignCenter().Text($"المحصّل: {data.CollectedFees:N2} ج.م").FontSize(12);
-                column.Item().AlignCenter().Text($"المتبقي: {data.RemainingFees:N2} ج.م").FontSize(12).Bold();
-
-                if (data.HasRecoverable)
-                {
-                    column.Item().Height(15);
-                    column.Item().AlignCenter().Text("مبالغ مدفوعة نيابةً عن العميل").FontSize(14).Bold().FontColor("#2C3E50");
-                    column.Item().AlignCenter().Text($"مدفوع نيابةً عن العميل: {data.RecoverablePaid:N2} ج.م").FontSize(12);
-                    column.Item().AlignCenter().Text($"المسترد: {data.RecoverableCollected:N2} ج.م").FontSize(12);
-                    column.Item().AlignCenter().Text($"المتبقي: {data.RecoverableRemaining:N2} ج.م").FontSize(12).Bold();
-                }
-            });
+                WriteDocument(word, document);
+            }
+            buffer.Position = 0;
+            buffer.CopyTo(stream);
         }
 
-        private void ComposeFinancialInfo(IContainer container, decimal balance)
+        private void WriteDocument(WordprocessingDocument word, ReportDocument document)
         {
-            container.Border(1).BorderColor("#E5E7EB").Padding(20).Column(column =>
-            {
-                column.Item().AlignCenter().Text("التدفق المالي").FontSize(16).Bold().FontColor("#2C3E50");
-                column.Item().Height(15);
+            var mainPart = word.AddMainDocumentPart();
+            var body = new Body();
+            mainPart.Document = new Document(body);
 
-                column.Item().AlignCenter().Row(row =>
+            WriteHeader(body, document.Header);
+            foreach (var section in document.Sections)
+                WriteSection(body, mainPart, section, level: 1);
+
+            if (!string.IsNullOrWhiteSpace(document.FooterText))
+                body.AppendChild(Paragraph(document.FooterText, size: 9, centered: true, muted: true));
+
+            // A4 بهوامش 2سم واتجاه RTL للمستند كله (نفس إعداد OpenXmlWordService).
+            body.AppendChild(new SectionProperties(
+                new PageSize { Width = 11906, Height = 16838 },
+                new PageMargin
                 {
-                    row.RelativeItem().Text($"رصيد العميل: {balance:N2} ج.م").FontSize(14).Bold();
-                });
-            });
+                    Top = 1134,
+                    Bottom = 1134,
+                    Left = 1134,
+                    Right = 1134,
+                    Header = 567,
+                    Footer = 567,
+                    Gutter = 0
+                },
+                new BiDi()));
+
+            mainPart.Document.Save();
         }
 
-        private void ComposeNotesInfo(IContainer container, List<SiteNote> notes)
+        private static void WriteHeader(Body body, ReportHeader header)
         {
-            container.Border(1).BorderColor("#E5E7EB").Padding(20).Column(column =>
+            if (!string.IsNullOrWhiteSpace(header.OfficeName))
+                body.AppendChild(Paragraph(header.OfficeName, size: 15, bold: true));
+            body.AppendChild(Paragraph(header.Title, size: 14, bold: true));
+            if (!string.IsNullOrWhiteSpace(header.EntityName))
             {
-                column.Item().AlignCenter().Text("الملاحظات").FontSize(16).Bold().FontColor("#2C3E50");
-                column.Item().Height(15);
+                var entity = string.IsNullOrWhiteSpace(header.EntityCode)
+                    ? header.EntityName
+                    : $"{header.EntityName} ({header.EntityCode})";
+                body.AppendChild(Paragraph($"المشروع: {entity}", size: 11.5));
+            }
+            body.AppendChild(Paragraph(
+                $"تاريخ الإصدار: {header.IssuedAt.ToString(ReportTheme.DateTimeFormat, CultureInfo.InvariantCulture)}",
+                size: 10.5, muted: true));
+            foreach (var filter in header.AppliedFilters.Where(f => !string.IsNullOrWhiteSpace(f)))
+                body.AppendChild(Paragraph(filter, size: 10, muted: true));
+            body.AppendChild(Paragraph(string.Empty, size: 6));
+        }
 
-                foreach (var note in notes.Take(5))
-                {
-                    column.Item().AlignCenter().BorderBottom(1).BorderColor("#E5E7EB").Padding(10)
-                        .Column(col =>
+        private void WriteSection(Body body, MainDocumentPart mainPart, ReportSection section, int level)
+        {
+            switch (section)
+            {
+                case SummarySection summary:
+                    body.AppendChild(Heading(summary.Title, level));
+                    body.AppendChild(BuildTable(
+                        new[] { "البند", "القيمة" },
+                        summary.Metrics.Select(m => new[]
                         {
-                            col.Item().AlignCenter().Text(note.Title).FontSize(11).Bold();
-                            col.Item().AlignCenter().Text(note.Details).FontSize(10);
-                            col.Item().AlignCenter().Text($"{note.CreatedAt:dd/MM/yyyy HH:mm} - الحالة: {note.Status}").FontSize(9).FontColor("#7F8C8D");
-                        });
+                            m.Label,
+                            m.Value.FormatForDisplay()
+                        }).ToList(),
+                        boldRows: summary.Metrics
+                            .Select(m => m.Emphasis == SummaryEmphasis.Total).ToList()));
+                    break;
+
+                case TableSection table:
+                    body.AppendChild(Heading(table.Title, level));
+                    if (table.Rows.Count == 0)
+                    {
+                        body.AppendChild(Paragraph(table.EmptyText, size: 11, centered: true, muted: true));
+                        break;
+                    }
+                    var rows = new List<string[]>();
+                    var bold = new List<bool>();
+                    foreach (var row in table.Rows)
+                    {
+                        if (row.Kind == ReportRowKind.Note)
+                        {
+                            rows.Add(new[] { row.Cells.FirstOrDefault()?.FormatForDisplay() ?? string.Empty });
+                            bold.Add(false);
+                            continue;
+                        }
+                        var cells = new string[table.Columns.Count];
+                        for (var c = 0; c < table.Columns.Count; c++)
+                        {
+                            var column = table.Columns[c];
+                            var value = c < row.Cells.Count ? row.Cells[c] : ReportValue.Empty;
+                            cells[c] = value.Kind == ReportValueKind.Empty
+                                       && column.IsSummable
+                                       && row.Kind is ReportRowKind.Total or ReportRowKind.Subtotal
+                                ? FormatSum(column, table.SumDataRows(c))
+                                : value.FormatForDisplay();
+                        }
+                        rows.Add(cells);
+                        bold.Add(row.Kind == ReportRowKind.Subtotal);
+                    }
+                    body.AppendChild(BuildTable(
+                        table.Columns.Select(c => c.DisplayTitle).ToArray(), rows, bold));
+                    break;
+
+                case TextSection text:
+                    body.AppendChild(Heading(text.Title, level));
+                    foreach (var paragraph in text.Paragraphs)
+                        body.AppendChild(Paragraph(paragraph, size: 11));
+                    break;
+
+                case ImageSection image:
+                    body.AppendChild(Heading(image.Title, level));
+                    if (image.HasImage && TryAppendImage(body, mainPart, image.PngBytes!))
+                    {
+                        if (!string.IsNullOrWhiteSpace(image.Caption))
+                            body.AppendChild(Paragraph(image.Caption!, size: 9, centered: true, muted: true));
+                    }
+                    else
+                    {
+                        body.AppendChild(Paragraph(image.EmptyText, size: 11, centered: true, muted: true));
+                    }
+                    break;
+
+                case GroupSection group:
+                    body.AppendChild(Heading(group.Title, level));
+                    if (!string.IsNullOrWhiteSpace(group.Subtitle))
+                        body.AppendChild(Paragraph(group.Subtitle!, size: 11, muted: true));
+                    foreach (var child in group.Children)
+                        WriteSection(body, mainPart, child, level + 1);
+                    break;
+            }
+        }
+
+        private static string FormatSum(ReportColumn column, decimal sum) => column.Kind switch
+        {
+            ReportValueKind.Money => ReportValue.FromMoney(sum).FormatForDisplay(),
+            ReportValueKind.Percent => ReportValue.FromPercent(sum).FormatForDisplay(),
+            ReportValueKind.Quantity => ReportValue.FromQuantity(sum).FormatForDisplay(),
+            _ => ReportValue.FromNumber(sum).FormatForDisplay()
+        };
+
+        private static Paragraph Heading(string text, int level)
+            => Paragraph(text, size: level <= 1 ? 14 : 12, bold: true);
+
+        private static Paragraph Paragraph(
+            string text, double size, bool bold = false, bool centered = false, bool muted = false,
+            string? colorHex = null)
+        {
+            var runProperties = new RunProperties(
+                new RunFonts
+                {
+                    Ascii = FontName,
+                    HighAnsi = FontName,
+                    ComplexScript = FontName,
+                    EastAsia = FontName
+                });
+            if (bold)
+            {
+                runProperties.AppendChild(new Bold());
+                runProperties.AppendChild(new BoldComplexScript());
+            }
+            if (muted)
+                runProperties.AppendChild(new Color { Val = ReportTheme.MutedTextHex.TrimStart('#') });
+            else if (colorHex != null)
+                runProperties.AppendChild(new Color { Val = colorHex });
+            var halfPoints = Math.Max(1, (int)Math.Round(size * 2))
+                .ToString(CultureInfo.InvariantCulture);
+            runProperties.AppendChild(new FontSize { Val = halfPoints });
+            runProperties.AppendChild(new FontSizeComplexScript { Val = halfPoints });
+            runProperties.AppendChild(new RightToLeftText());
+            runProperties.AppendChild(new ComplexScript());
+
+            var paragraph = new Paragraph();
+            var markProperties = new ParagraphMarkRunProperties();
+            foreach (var child in runProperties.ChildElements)
+                markProperties.AppendChild(child.CloneNode(true));
+            paragraph.AppendChild(new ParagraphProperties(
+                new BiDi(),
+                new SpacingBetweenLines { After = "100" },
+                // Start لا Right: مع w:bidi تنعكس Right في بعض
+                // العارضات فتبدأ العربية من الشمال (تحقق بصري 2026-12-13).
+                new Justification
+                {
+                    Val = centered ? JustificationValues.Center : JustificationValues.Start
+                },
+                markProperties));
+
+            var run = new Run(runProperties);
+            var normalized = (text ?? string.Empty).Replace("\r\n", "\n").Replace('\r', '\n');
+            var lines = normalized.Split('\n');
+            for (var i = 0; i < lines.Length; i++)
+            {
+                if (i > 0)
+                    run.AppendChild(new Break());
+                if (lines[i].Length > 0)
+                    run.AppendChild(new Text(lines[i]) { Space = SpaceProcessingModeValues.Preserve });
+            }
+            paragraph.AppendChild(run);
+            return paragraph;
+        }
+
+        private static Table BuildTable(
+            IReadOnlyList<string> headers, IReadOnlyList<string[]> rows, IReadOnlyList<bool>? boldRows)
+        {
+            var table = new Table();
+            table.AppendChild(new TableProperties(
+                new BiDiVisual(),
+                new TableWidth { Width = "5000", Type = TableWidthUnitValues.Pct },
+                new TableBorders(
+                    new TopBorder { Val = BorderValues.Single, Size = 4, Color = "B4C2D1" },
+                    new LeftBorder { Val = BorderValues.Single, Size = 4, Color = "B4C2D1" },
+                    new BottomBorder { Val = BorderValues.Single, Size = 4, Color = "B4C2D1" },
+                    new RightBorder { Val = BorderValues.Single, Size = 4, Color = "B4C2D1" },
+                    new InsideHorizontalBorder { Val = BorderValues.Single, Size = 4, Color = "B4C2D1" },
+                    new InsideVerticalBorder { Val = BorderValues.Single, Size = 4, Color = "B4C2D1" })));
+
+            var headerRow = new TableRow();
+            foreach (var header in headers)
+                headerRow.AppendChild(Cell(header, bold: true, white: true, fill: "2C3E50", centered: true));
+            table.AppendChild(headerRow);
+
+            for (var r = 0; r < rows.Count; r++)
+            {
+                var row = new TableRow();
+                var bold = boldRows != null && r < boldRows.Count && boldRows[r];
+                if (rows[r].Length == 1 && headers.Count > 1)
+                {
+                    // صف ملاحظة يمتد على عرض الجدول.
+                    var cell = Cell(rows[r][0], bold: false, white: false, fill: null, centered: false);
+                    cell.GetFirstChild<TableCellProperties>()!
+                        .AppendChild(new GridSpan { Val = headers.Count });
+                    row.AppendChild(cell);
                 }
-            });
+                else
+                {
+                    foreach (var value in rows[r])
+                        row.AppendChild(Cell(value, bold, white: false, fill: null, centered: false));
+                }
+                table.AppendChild(row);
+            }
+
+            return table;
         }
 
-        private void ComposeFooter(IContainer container)
+        private static TableCell Cell(string text, bool bold, bool white, string? fill, bool centered)
         {
-            container.AlignCenter().Row(row =>
-            {
-                row.RelativeItem().Text("© 2024 الحاوي للاستشارات الهندسية HCO - جميع الحقوق محفوظة")
-                    .FontSize(9)
-                    .FontColor("#7F8C8D");
-                
-                row.RelativeItem().Text("تقرير متابعة المشاريع")
-                    .FontSize(9)
-                    .FontColor("#7F8C8D");
-            });
+            var properties = new TableCellProperties();
+            if (fill != null)
+                properties.AppendChild(new Shading
+                {
+                    Val = ShadingPatternValues.Clear,
+                    Color = "auto",
+                    Fill = fill
+                });
+
+            var paragraph = Paragraph(text ?? string.Empty, size: 10.5, bold: bold, centered: centered,
+                colorHex: white ? "FFFFFF" : null);
+            return new TableCell(properties, paragraph);
         }
 
-        private void ComposeImportantDates(IContainer container, SiteProject project, ProfessionalSupervisionContract? contractData)
+        // ----- تضمين الصور -----
+
+        private bool TryAppendImage(Body body, MainDocumentPart mainPart, byte[] bytes)
         {
-            container.Border(1).BorderColor("#E5E7EB").Padding(20).Column(column =>
+            var partType = DetectImagePartType(bytes);
+            if (partType == null)
+                return false;
+            try
             {
-                column.Item().AlignCenter().Text("التواريخ المهمة").FontSize(16).Bold().FontColor("#2C3E50");
-                column.Item().Height(15);
+                var imagePart = mainPart.AddImagePart(partType.Value);
+                using (var imageStream = new MemoryStream(bytes))
+                    imagePart.FeedData(imageStream);
+                var relationshipId = mainPart.GetIdOfPart(imagePart);
 
-                if (contractData != null)
-                    column.Item().AlignCenter().Text($"تاريخ التعاقد: {contractData.ContractDate:dd/MM/yyyy}").FontSize(12);
-                else
-                    column.Item().AlignCenter().Text($"تاريخ التعاقد: غير محدد").FontSize(12);
-                
-                if (project.PlannedStartDate.HasValue)
-                    column.Item().AlignCenter().Text($"تاريخ بدء التنفيذ: {project.PlannedStartDate.Value:dd/MM/yyyy}").FontSize(12);
-                else
-                    column.Item().AlignCenter().Text($"تاريخ بدء التنفيذ: غير محدد").FontSize(12);
-                
-                if (project.PlannedEndDate.HasValue)
-                    column.Item().AlignCenter().Text($"تاريخ التسليم المخطط: {project.PlannedEndDate.Value:dd/MM/yyyy}").FontSize(12);
-                else
-                    column.Item().AlignCenter().Text($"تاريخ التسليم المخطط: غير محدد").FontSize(12);
-            });
+                var (widthPx, heightPx) = ReadImageSize(bytes);
+                // عرض أقصى 15.5سم وارتفاع أقصى 20سم مع حفظ النسبة (EMU: 360000/سم).
+                const long maxWidthEmu = 5580000;
+                const long maxHeightEmu = 7200000;
+                long widthEmu = maxWidthEmu;
+                long heightEmu = widthPx > 0 && heightPx > 0
+                    ? (long)(maxWidthEmu * (double)heightPx / widthPx)
+                    : maxWidthEmu * 3 / 4;
+                if (heightEmu > maxHeightEmu)
+                {
+                    widthEmu = (long)(widthEmu * (double)maxHeightEmu / heightEmu);
+                    heightEmu = maxHeightEmu;
+                }
+
+                var element = new Drawing(
+                    new DW.Inline(
+                        new DW.Extent { Cx = widthEmu, Cy = heightEmu },
+                        new DW.EffectExtent { LeftEdge = 0, TopEdge = 0, RightEdge = 0, BottomEdge = 0 },
+                        new DW.DocProperties { Id = _nextDrawingId++, Name = "SitePhoto" },
+                        new DW.NonVisualGraphicFrameDrawingProperties(
+                            new A.GraphicFrameLocks { NoChangeAspect = true }),
+                        new A.Graphic(
+                            new A.GraphicData(
+                                new PIC.Picture(
+                                    new PIC.NonVisualPictureProperties(
+                                        new PIC.NonVisualDrawingProperties { Id = 0, Name = "SitePhoto" },
+                                        new PIC.NonVisualPictureDrawingProperties()),
+                                    new PIC.BlipFill(
+                                        new A.Blip { Embed = relationshipId },
+                                        new A.Stretch(new A.FillRectangle())),
+                                    new PIC.ShapeProperties(
+                                        new A.Transform2D(
+                                            new A.Offset { X = 0, Y = 0 },
+                                            new A.Extents { Cx = widthEmu, Cy = heightEmu }),
+                                        new A.PresetGeometry(new A.AdjustValueList())
+                                            { Preset = A.ShapeTypeValues.Rectangle })))
+                            { Uri = "http://schemas.openxmlformats.org/drawingml/2006/picture" }))
+                    {
+                        DistanceFromTop = 0,
+                        DistanceFromBottom = 0,
+                        DistanceFromLeft = 0,
+                        DistanceFromRight = 0
+                    });
+
+                var paragraph = new Paragraph();
+                paragraph.AppendChild(new ParagraphProperties(
+                    new Justification { Val = JustificationValues.Center }));
+                paragraph.AppendChild(new Run(element));
+                body.AppendChild(paragraph);
+                return true;
+            }
+            catch
+            {
+                return false; // صورة تالفة: يظهر تصريح «غير متوفرة» بدل انهيار التقرير
+            }
         }
+
+        private static PartTypeInfo? DetectImagePartType(byte[] bytes)
+        {
+            if (bytes.Length >= 8 && bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47)
+                return ImagePartType.Png;
+            if (bytes.Length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF)
+                return ImagePartType.Jpeg;
+            if (bytes.Length >= 6 && bytes[0] == (byte)'G' && bytes[1] == (byte)'I' && bytes[2] == (byte)'F')
+                return ImagePartType.Gif;
+            if (bytes.Length >= 2 && bytes[0] == (byte)'B' && bytes[1] == (byte)'M')
+                return ImagePartType.Bmp;
+            return null;
+        }
+
+        /// <summary>أبعاد الصورة من ترويستها (PNG/JPEG/GIF/BMP) بلا مكتبة صور.</summary>
+        private static (int Width, int Height) ReadImageSize(byte[] bytes)
+        {
+            try
+            {
+                // PNG: IHDR عند الإزاحة 16 (عرض/ارتفاع big-endian).
+                if (bytes.Length >= 24 && bytes[0] == 0x89 && bytes[1] == 0x50)
+                {
+                    return (ReadBigEndian32(bytes, 16), ReadBigEndian32(bytes, 20));
+                }
+                // GIF: little-endian عند 6/8.
+                if (bytes.Length >= 10 && bytes[0] == (byte)'G' && bytes[1] == (byte)'I')
+                {
+                    return (bytes[6] | (bytes[7] << 8), bytes[8] | (bytes[9] << 8));
+                }
+                // BMP: little-endian عند 18/22.
+                if (bytes.Length >= 26 && bytes[0] == (byte)'B' && bytes[1] == (byte)'M')
+                {
+                    return (ReadLittleEndian32(bytes, 18), Math.Abs(ReadLittleEndian32(bytes, 22)));
+                }
+                // JPEG: مسح علامات SOF0/SOF2.
+                if (bytes.Length >= 4 && bytes[0] == 0xFF && bytes[1] == 0xD8)
+                {
+                    var i = 2;
+                    while (i + 9 < bytes.Length)
+                    {
+                        if (bytes[i] != 0xFF) { i++; continue; }
+                        var marker = bytes[i + 1];
+                        if (marker is 0xC0 or 0xC1 or 0xC2)
+                        {
+                            var height = (bytes[i + 5] << 8) | bytes[i + 6];
+                            var width = (bytes[i + 7] << 8) | bytes[i + 8];
+                            return (width, height);
+                        }
+                        if (marker == 0xD9 || marker == 0xDA)
+                            break;
+                        var segmentLength = (bytes[i + 2] << 8) | bytes[i + 3];
+                        if (segmentLength < 2)
+                            break;
+                        i += 2 + segmentLength;
+                    }
+                }
+            }
+            catch
+            {
+                // أبعاد مجهولة: نسبة افتراضية في المستدعي.
+            }
+            return (0, 0);
+        }
+
+        private static int ReadBigEndian32(byte[] bytes, int offset)
+            => (bytes[offset] << 24) | (bytes[offset + 1] << 16) | (bytes[offset + 2] << 8) | bytes[offset + 3];
+
+        private static int ReadLittleEndian32(byte[] bytes, int offset)
+            => bytes[offset] | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16) | (bytes[offset + 3] << 24);
     }
 }

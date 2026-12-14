@@ -102,7 +102,7 @@
 
             <!-- فلتر البحث -->
             <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
-                <Label Content="بحث (الاسم / الكود / رقم القطعة):" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="#374151"/>
+                <Label Content="بحث (الاسم / الكود / القطعة / الحي / المجاورة):" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="#374151"/>
                 <TextBox x:Name="SearchTextBox" Width="240" Height="34" VerticalContentAlignment="Center" TextChanged="SearchTextBox_TextChanged" Padding="8,0" Margin="8,0,0,0"/>
                 <TextBlock x:Name="DisplayedCountText" VerticalAlignment="Center" Margin="15,0,0,0" Foreground="#6B7280" FontSize="12"/>
             </StackPanel>
@@ -113,6 +113,8 @@
                     <DataGridTextColumn Header="اسم العميل" Binding="{Binding OwnerName}" Width="*"/>
                     <DataGridTextColumn Header="الكود" Binding="{Binding ClientCode}" Width="90"/>
                     <DataGridTextColumn Header="رقم القطعة" Binding="{Binding PieceNumber}" Width="100"/>
+                    <DataGridTextColumn Header="الحي" Binding="{Binding NeighborhoodNumber}" Width="80"/>
+                    <DataGridTextColumn Header="المجاورة" Binding="{Binding DistrictNumber}" Width="80"/>
                     <DataGridTextColumn Header="الوارد" Binding="{Binding TotalIncome, StringFormat=N2}" Width="130"/>
                     <DataGridTextColumn Header="المنصرف" Binding="{Binding TotalExpense, StringFormat=N2}" Width="130"/>
                     <DataGridTextColumn Header="الرصيد الحالي" Binding="{Binding Balance, StringFormat=N2}" Width="130"/>
@@ -136,7 +138,7 @@
             <!-- الأزرار -->
             <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,5,0,0">
                 <Button Content="طباعة" Click="PrintButton_Click" Style="{StaticResource ActionButtonStyle}" Background="#10B981" Width="110" Height="38" Margin="5,0"/>
-                <Button Content="تصدير Excel" Click="ExportExcel_Click" Style="{StaticResource ActionButtonStyle}" Background="#F59E0B" Width="120" Height="38" Margin="5,0"/>
+                <Button Content="تصدير" ToolTip="Excel / HTML / PDF / CSV — بنفس فلاتر وترتيب الشاشة لحظة الضغط" Click="ExportButton_Click" Style="{StaticResource ActionButtonStyle}" Background="#F59E0B" Width="120" Height="38" Margin="5,0"/>
             </StackPanel>
         </Grid>
 

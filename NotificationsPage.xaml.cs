@@ -1,12 +1,16 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Services.Export;
 
 namespace SimpleAccountingAppNew
 {
@@ -14,6 +18,8 @@ namespace SimpleAccountingAppNew
     {
         private List<Notification> _allNotifications = new List<Notification>();
         private List<Notification> _filteredNotifications = new List<Notification>();
+        private List<SmartAlert> _smartAlerts = new List<SmartAlert>();
+        private bool _exportOrPrintInProgress;
 
         public NotificationsPage()
         {
@@ -40,63 +46,177 @@ namespace SimpleAccountingAppNew
             {
                 MessageBox.Show($"حدث خطأ أثناء تحميل الإشعارات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
+
+            LoadSmartAlerts();
+        }
+
+        /// <summary>
+        /// التنبيهات الذكية حية: تُحسب من البيانات لحظة التحميل/التحديث
+        /// ولا تُخزَّن في جدول الإشعارات — فلا تكرار عند كل فتح، وتختفي
+        /// وحدها عند زوال سببها. فشلها لا يعطّل قائمة الإشعارات المخزّنة.
+        /// </summary>
+        private void LoadSmartAlerts()
+        {
+            string? error = null;
+            try
+            {
+                using (var context = new AppDbContext())
+                {
+                    _smartAlerts = SmartAlertsService.Load(context, DateTime.Today);
+                }
+            }
+            catch (Exception ex)
+            {
+                _smartAlerts = new List<SmartAlert>();
+                error = ex.Message;
+            }
+
+            if (SmartAlertsList != null)
+                SmartAlertsList.ItemsSource = _smartAlerts.Select(a => new SmartAlertViewModel(a)).ToList();
+            if (SmartAlertsCountText != null)
+                SmartAlertsCountText.Text = _smartAlerts.Count > 0 ? $"({_smartAlerts.Count})" : "";
+            if (SmartAlertsEmptyText != null)
+            {
+                if (error != null)
+                {
+                    SmartAlertsEmptyText.Text = $"تعذّر حساب التنبيهات الذكية: {error}";
+                    SmartAlertsEmptyText.Visibility = Visibility.Visible;
+                }
+                else if (_smartAlerts.Count == 0)
+                {
+                    SmartAlertsEmptyText.Text =
+                        "لا توجد تنبيهات ذكية حاليًا: لا مستحقات، ولا عقود قربت تنتهي، ولا تراخيص واقفة.";
+                    SmartAlertsEmptyText.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    SmartAlertsEmptyText.Visibility = Visibility.Collapsed;
+                }
+            }
+        }
+
+        /// <summary>
+        /// ملخص واتساب: نص عربي جاهز يُنسخ للحافظة ويُعرض للنسخ اليدوي —
+        /// بلا إرسال تلقائي وبلا أرقام هواتف (لا تدخل المدخلات أصلًا).
+        /// يُعاد حساب التنبيهات لحظة الضغط حتى لا يُنسخ ملخص قديم.
+        /// </summary>
+        private void WhatsAppSummary_Click(object sender, RoutedEventArgs e)
+        {
+            LoadSmartAlerts();
+            var summary = SmartAlertsBuilder.BuildWhatsAppSummary(_smartAlerts, DateTime.Today);
+
+            var copied = false;
+            try
+            {
+                Clipboard.SetText(summary);
+                copied = true;
+            }
+            catch
+            {
+                // الحافظة قد تكون مشغولة — النص معروض في النافذة للنسخ اليدوي
+            }
+
+            var textBox = new TextBox
+            {
+                Text = summary,
+                IsReadOnly = true,
+                TextWrapping = TextWrapping.Wrap,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                FlowDirection = FlowDirection.RightToLeft,
+                FontSize = 14,
+                Margin = new Thickness(10)
+            };
+            var copyButton = new Button
+            {
+                Content = copied ? "تم النسخ — انسخ مرة أخرى" : "نسخ النص",
+                Padding = new Thickness(15, 8, 15, 8),
+                Margin = new Thickness(10, 0, 5, 10)
+            };
+            var closeButton = new Button
+            {
+                Content = "إغلاق",
+                Padding = new Thickness(15, 8, 15, 8),
+                Margin = new Thickness(5, 0, 10, 10)
+            };
+            var buttons = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Center
+            };
+            buttons.Children.Add(copyButton);
+            buttons.Children.Add(closeButton);
+
+            var layout = new DockPanel();
+            DockPanel.SetDock(buttons, Dock.Bottom);
+            layout.Children.Add(buttons);
+            layout.Children.Add(textBox);
+
+            var window = new Window
+            {
+                Title = "ملخص واتساب — جاهز للنسخ (لا يُرسل تلقائيًا)",
+                Content = layout,
+                Width = 560,
+                Height = 520,
+                FlowDirection = FlowDirection.RightToLeft,
+                Owner = Window.GetWindow(this),
+                WindowStartupLocation = WindowStartupLocation.CenterOwner
+            };
+            copyButton.Click += (_, _) =>
+            {
+                try
+                {
+                    Clipboard.SetText(summary);
+                    copyButton.Content = "تم النسخ";
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"تعذّر النسخ للحافظة: {ex.Message}\nحدّد النص وانسخه يدويًا.",
+                        "نسخ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            };
+            closeButton.Click += (_, _) => window.Close();
+            window.ShowDialog();
         }
 
         private void ApplyFilter()
         {
-            IEnumerable<Notification> filtered = _allNotifications;
-
-            // Apply type filter
-            if (AllRadio?.IsChecked == true)
-            {
-                filtered = filtered.ToList();
-            }
-            else if (UnreadRadio?.IsChecked == true)
-            {
-                filtered = filtered.Where(n => !n.IsRead);
-            }
-            else if (HighPriorityRadio?.IsChecked == true)
-            {
-                filtered = filtered.Where(n => n.Priority == NotificationPriority.High || n.Priority == NotificationPriority.Critical);
-            }
-            else if (MediumPriorityRadio?.IsChecked == true)
-            {
-                filtered = filtered.Where(n => n.Priority == NotificationPriority.Medium || n.Priority == NotificationPriority.Low);
-            }
-
-            // Apply search
-            if (!string.IsNullOrEmpty(SearchTextBox?.Text))
-            {
-                var searchTerm = SearchTextBox.Text.ToLower();
-                filtered = filtered.Where(n => 
-                    n.Title.ToLower().Contains(searchTerm) || 
-                    n.Message.ToLower().Contains(searchTerm));
-            }
-
-            // Apply sort
-            if (SortComboBox?.SelectedItem is ComboBoxItem item && item.Tag != null)
-            {
-                var sortType = item.Tag.ToString();
-                switch (sortType)
-                {
-                    case "Newest":
-                        filtered = filtered.OrderByDescending(n => n.CreatedAt);
-                        break;
-                    case "Oldest":
-                        filtered = filtered.OrderBy(n => n.CreatedAt);
-                        break;
-                    case "Priority":
-                        filtered = filtered.OrderByDescending(n => n.Priority);
-                        break;
-                }
-            }
-
-            _filteredNotifications = filtered.ToList();
+            // منطق الفلتر/البحث/الترتيب في NotificationsReportBuilder.ApplyView
+            // حتى تكون لقطة التصدير/الطباعة هي نفس المعروض تمامًا بلا نسخة ثانية.
+            _filteredNotifications = NotificationsReportBuilder.ApplyView(
+                _allNotifications, CurrentFilter(), SearchTextBox?.Text, CurrentSort());
 
             if (NotificationsList != null)
             {
                 NotificationsList.ItemsSource = _filteredNotifications.Select(n => new NotificationViewModel(n)).ToList();
             }
+        }
+
+        /// <summary>فلتر الشاشة المطبق فعلًا الآن (أزرار الراديو).</summary>
+        private NotificationExportFilter CurrentFilter()
+        {
+            if (UnreadRadio?.IsChecked == true)
+                return NotificationExportFilter.Unread;
+            if (HighPriorityRadio?.IsChecked == true)
+                return NotificationExportFilter.HighPriority;
+            if (MediumPriorityRadio?.IsChecked == true)
+                return NotificationExportFilter.MediumPriority;
+            return NotificationExportFilter.All;
+        }
+
+        /// <summary>ترتيب الشاشة المطبق فعلًا الآن؛ بلا اختيار يبقى ترتيب التحميل.</summary>
+        private NotificationExportSort CurrentSort()
+        {
+            if (SortComboBox?.SelectedItem is ComboBoxItem item && item.Tag != null)
+            {
+                return item.Tag.ToString() switch
+                {
+                    "Newest" => NotificationExportSort.Newest,
+                    "Oldest" => NotificationExportSort.Oldest,
+                    "Priority" => NotificationExportSort.Priority,
+                    _ => NotificationExportSort.ScreenOrder
+                };
+            }
+            return NotificationExportSort.ScreenOrder;
         }
 
         private void UpdateStatistics()
@@ -292,58 +412,129 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private void ExportNotifications_Click(object sender, RoutedEventArgs e)
+        /// <summary>
+        /// لقطة واحدة لحظة الضغط: إعادة استعلام طازجة (نفس ترتيب تحميل
+        /// الشاشة: غير المقروء أولًا ثم الأحدث)، ثم تطبيق فلتر وبحث وترتيب
+        /// الشاشة المطبقة فعلًا، وتحديث الشاشة من اللقطة ذاتها حتى لا
+        /// يختلف المُصدَّر/المطبوع عما يراه المستخدم بعد الضغط. لا يُصدَّر
+        /// الكل أبدًا عند وجود فلتر/بحث.
+        /// </summary>
+        private ReportDocument BuildSnapshotDocument()
         {
+            var filter = CurrentFilter();
+            var sort = CurrentSort();
+            var searchText = SearchTextBox?.Text ?? string.Empty;
+
+            using (var context = new AppDbContext())
+            {
+                _allNotifications = context.Notifications
+                    .AsNoTracking()
+                    .OrderBy(n => n.IsRead)
+                    .ThenByDescending(n => n.CreatedAt)
+                    .ToList();
+            }
+
+            ApplyFilter();
+            UpdateStatistics();
+
+            return NotificationsReportBuilder.Build(
+                _filteredNotifications.ToList(),
+                totalCount: _allNotifications.Count,
+                filter: filter,
+                searchText: searchText,
+                sort: sort,
+                officeName: CompanyInfoService.CompanyName,
+                logoPath: CompanyInfoService.HasLogo ? CompanyInfoService.LogoPath : null,
+                issuedAt: DateTime.Now);
+        }
+
+        private async void ExportNotifications_Click(object sender, RoutedEventArgs e)
+        {
+            if (_exportOrPrintInProgress)
+                return;
+            _exportOrPrintInProgress = true;
             try
             {
-                var saveFileDialog = new Microsoft.Win32.SaveFileDialog
-                {
-                    Filter = "CSV Files|*.csv|All Files|*.*",
-                    DefaultExt = "csv",
-                    FileName = $"notifications_{DateTime.Now:yyyyMMdd_HHmmss}.csv"
-                };
-
-                if (saveFileDialog.ShowDialog() == true)
-                {
-                    // Export to a real .csv file (content and extension match)
-                    using (var context = new AppDbContext())
-                    {
-                        var notifications = context.Notifications.OrderByDescending(n => n.CreatedAt).ToList();
-                        var csv = new System.Text.StringBuilder();
-                        csv.AppendLine("العنوان,الرسالة,النوع,الأولوية,الحالة,التاريخ");
-
-                        foreach (var n in notifications)
-                        {
-                            var viewModel = new NotificationViewModel(n);
-                            csv.AppendLine(string.Join(",",
-                                CsvEscape(n.Title),
-                                CsvEscape(n.Message),
-                                CsvEscape(viewModel.TypeName),
-                                CsvEscape(viewModel.PriorityName),
-                                n.IsRead ? "مقروء" : "غير مقروء",
-                                n.CreatedAt.ToString("dd/MM/yyyy HH:mm:ss")));
-                        }
-
-                        // UTF8 مع BOM حتى يعرض Excel العربية صحيحة
-                        System.IO.File.WriteAllText(saveFileDialog.FileName, csv.ToString(), new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-                    }
-
-                    MessageBox.Show("تم تصدير الإشعارات بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
-                }
+                var document = BuildSnapshotDocument();
+                await new ExportService().ShowSaveDialogAndExportAsync(
+                    document, ExportService.TabularFormats, owner: Window.GetWindow(this));
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء تصدير الإشعارات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show($"حدث خطأ أثناء تصدير الإشعارات: {ex.Message}", "خطأ في التصدير",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                _exportOrPrintInProgress = false;
             }
         }
 
-        private static string CsvEscape(string? value)
+        /// <summary>
+        /// الطباعة من نفس مستند التقرير: يُولَّد PDF عبر نواة التصدير
+        /// ويُرسل للطابعة الافتراضية عبر التطبيق المقترن بملفات PDF في
+        /// النظام — لا مسار طباعة منفصل.
+        /// </summary>
+        private async void PrintNotifications_Click(object sender, RoutedEventArgs e)
         {
-            if (string.IsNullOrEmpty(value))
-                return string.Empty;
-            if (value.Contains(',') || value.Contains('"') || value.Contains('\n') || value.Contains('\r'))
-                return "\"" + value.Replace("\"", "\"\"") + "\"";
-            return value;
+            if (_exportOrPrintInProgress)
+                return;
+            _exportOrPrintInProgress = true;
+            string? tempPath = null;
+            try
+            {
+                var document = BuildSnapshotDocument();
+                tempPath = Path.Combine(Path.GetTempPath(),
+                    $"TRIPLEA_Notifications_{Guid.NewGuid():N}.pdf");
+
+                var result = await new ExportService()
+                    .GenerateAsync(document, ExportFormat.Pdf, tempPath,
+                        auditContext: ExportAuditRecorder.FromDocument(document, ExportAuditAction.Print));
+                if (!result.Success || result.FilePath == null)
+                {
+                    MessageBox.Show(result.ErrorMessage ?? "تعذّر إنشاء ملف الطباعة.",
+                        "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+
+                tempPath = result.FilePath;
+                // الإرسال قد ينتظر التطبيق المقترن — لا نعلّق واجهة المستخدم
+                await Task.Run(() => ShellPrintService.PrintFile(tempPath, copies: 1,
+                        auditContext: ExportAuditRecorder.FromDocument(document, ExportAuditAction.Print)));
+
+                var cleanupNote = TryDeleteTempFile(tempPath)
+                    ? string.Empty
+                    : $"\nلم يُحذف الملف المؤقت لأن التطبيق المقترن قد يكون ما زال يستخدمه؛ مكانه:\n{tempPath}\nويمكن حذفه بعد انتهاء الطباعة.";
+                MessageBox.Show(
+                    "تم إرسال الإشعارات إلى الطابعة الافتراضية عبر التطبيق المقترن بملفات PDF في النظام." + cleanupNote,
+                    "طباعة", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                var note = tempPath != null && File.Exists(tempPath)
+                    ? $"\nالملف المؤقت موجود في:\n{tempPath}"
+                    : string.Empty;
+                MessageBox.Show($"حدث خطأ أثناء طباعة الإشعارات: {ex.Message}{note}",
+                    "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                _exportOrPrintInProgress = false;
+            }
+        }
+
+        private static bool TryDeleteTempFile(string path)
+        {
+            try
+            {
+                if (File.Exists(path))
+                    File.Delete(path);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private void SortChanged(object sender, SelectionChangedEventArgs e)
@@ -477,6 +668,33 @@ namespace SimpleAccountingAppNew
         }
     }
 
+    /// <summary>عرض تنبيه ذكي حي في اللوحة (لون الأولوية بنفس ألوان الإشعارات).</summary>
+    public class SmartAlertViewModel
+    {
+        public SmartAlertViewModel(SmartAlert alert)
+        {
+            KindLabel = alert.KindLabel;
+            Title = alert.Title;
+            Detail = alert.Detail;
+            DueText = alert.DueText;
+            PriorityLabel = alert.PriorityLabel;
+            PriorityColor = alert.Priority switch
+            {
+                NotificationPriority.Critical => new SolidColorBrush(Color.FromRgb(192, 57, 43)),
+                NotificationPriority.High => new SolidColorBrush(Color.FromRgb(231, 76, 60)),
+                NotificationPriority.Medium => new SolidColorBrush(Color.FromRgb(243, 156, 18)),
+                _ => new SolidColorBrush(Color.FromRgb(46, 204, 113))
+            };
+        }
+
+        public string KindLabel { get; }
+        public string Title { get; }
+        public string Detail { get; }
+        public string DueText { get; }
+        public string PriorityLabel { get; }
+        public Brush PriorityColor { get; }
+    }
+
     public class NotificationViewModel
     {
         public NotificationViewModel(Notification notification)
@@ -519,7 +737,7 @@ namespace SimpleAccountingAppNew
         public Brush PriorityColor { get; set; }
 
         // نفس خريطة أسماء الأنواع في HomePage.GetNotificationTypeName — يجب أن تبقيا متطابقتين
-        private string GetNotificationTypeName(NotificationType type)
+        internal static string GetNotificationTypeName(NotificationType type)
         {
             return type switch
             {
@@ -537,7 +755,7 @@ namespace SimpleAccountingAppNew
             };
         }
 
-        private string GetPriorityName(NotificationPriority priority)
+        internal static string GetPriorityName(NotificationPriority priority)
         {
             return priority switch
             {
@@ -601,4 +819,261 @@ namespace SimpleAccountingAppNew
             };
         }
     }
+
+    /// <summary>فلاتر شاشة الإشعارات كما هي في أزرار الراديو.</summary>
+    public enum NotificationExportFilter
+    {
+        All,
+        Unread,
+        /// <summary>زر «عاجل»: High + Critical.</summary>
+        HighPriority,
+        /// <summary>زر «عادي»: Medium + Low (كما تطبقه الشاشة فعلًا).</summary>
+        MediumPriority
+    }
+
+    /// <summary>ترتيب شاشة الإشعارات كما هو في قائمة الترتيب.</summary>
+    public enum NotificationExportSort
+    {
+        /// <summary>بلا اختيار في القائمة: ترتيب التحميل (غير المقروء أولًا ثم الأحدث).</summary>
+        ScreenOrder,
+        Newest,
+        Oldest,
+        Priority
+    }
+
+    /// <summary>
+    /// بناء مستند «الإشعارات» الموحد من لقطة صفوف جاهزة — منطق خالص بلا
+    /// واجهة ولا قاعدة بيانات حتى يُختبر ببيانات اصطناعية. نفس المستند
+    /// يغذي Excel/HTML/PDF وCSV الإضافي والطباعة عبر نواة التصدير،
+    /// وApplyView هي مصدر دلالات الفلتر/البحث/الترتيب الوحيد للشاشة
+    /// واللقطة معًا.
+    /// </summary>
+    public static class NotificationsReportBuilder
+    {
+        public const string ReportTitle = "الإشعارات";
+        public const string PeriodText = "كل الفترات";
+
+        /// <summary>
+        /// تطبيق فلتر وبحث وترتيب الشاشة على صفوف بترتيب التحميل:
+        /// البحث احتواء نصي في العنوان والرسالة فقط (كما الشاشة)،
+        /// والترتيب ثابت (stable) فيحفظ ترتيب التحميل عند التساوي.
+        /// </summary>
+        public static List<Notification> ApplyView(
+            IReadOnlyList<Notification> all,
+            NotificationExportFilter filter,
+            string? searchText,
+            NotificationExportSort sort)
+        {
+            IEnumerable<Notification> filtered = filter switch
+            {
+                NotificationExportFilter.Unread =>
+                    all.Where(n => !n.IsRead),
+                NotificationExportFilter.HighPriority =>
+                    all.Where(n => n.Priority == NotificationPriority.High
+                                   || n.Priority == NotificationPriority.Critical),
+                NotificationExportFilter.MediumPriority =>
+                    all.Where(n => n.Priority == NotificationPriority.Medium
+                                   || n.Priority == NotificationPriority.Low),
+                _ => all
+            };
+
+            if (!string.IsNullOrEmpty(searchText))
+            {
+                var needle = searchText.ToLower();
+                filtered = filtered.Where(n =>
+                    (n.Title ?? string.Empty).ToLower().Contains(needle)
+                    || (n.Message ?? string.Empty).ToLower().Contains(needle));
+            }
+
+            filtered = sort switch
+            {
+                NotificationExportSort.Newest => filtered.OrderByDescending(n => n.CreatedAt),
+                NotificationExportSort.Oldest => filtered.OrderBy(n => n.CreatedAt),
+                NotificationExportSort.Priority => filtered.OrderByDescending(n => n.Priority),
+                _ => filtered
+            };
+
+            return filtered.ToList();
+        }
+
+        /// <summary>اسم الفلتر كما يظهر على زر الشاشة.</summary>
+        public static string FilterLabel(NotificationExportFilter filter) => filter switch
+        {
+            NotificationExportFilter.Unread => "غير مقروء",
+            NotificationExportFilter.HighPriority => "عاجل",
+            NotificationExportFilter.MediumPriority => "عادي",
+            _ => "الكل"
+        };
+
+        private static string FilterDetail(NotificationExportFilter filter) => filter switch
+        {
+            NotificationExportFilter.Unread => "غير المقروء فقط",
+            NotificationExportFilter.HighPriority => "عاجل (يشمل عاجل وعاجل جدًا)",
+            NotificationExportFilter.MediumPriority => "عادي (يشمل متوسط وعادي كما تطبقه الشاشة)",
+            _ => "الكل (بلا فلتر حالة/أولوية)"
+        };
+
+        public static string SortLabel(NotificationExportSort sort) => sort switch
+        {
+            NotificationExportSort.Newest => "الأحدث أولًا",
+            NotificationExportSort.Oldest => "الأقدم أولًا",
+            NotificationExportSort.Priority => "الأولوية (عاجل أولًا)",
+            _ => "ترتيب الشاشة الافتراضي (غير المقروء أولًا ثم الأحدث)"
+        };
+
+        public static ReportDocument Build(
+            IReadOnlyList<Notification> rows,
+            int totalCount,
+            NotificationExportFilter filter,
+            string? searchText,
+            NotificationExportSort sort,
+            string? officeName,
+            string? logoPath,
+            DateTime issuedAt)
+        {
+            var search = searchText ?? string.Empty;
+            var hasSearch = search.Length > 0;
+            var filterLabel = FilterLabel(filter);
+
+            var document = new ReportDocument
+            {
+                Header = new ReportHeader
+                {
+                    OfficeName = officeName ?? string.Empty,
+                    LogoPath = string.IsNullOrWhiteSpace(logoPath) ? null : logoPath,
+                    // نوع التقرير يدخل اسم الملف: الفلتر والبحث والعدد يظهرون فيه
+                    ReportType = hasSearch
+                        ? $"{ReportTitle} - {filterLabel} - بحث {search} - {rows.Count} إشعار"
+                        : $"{ReportTitle} - {filterLabel} - {rows.Count} إشعار",
+                    Title = ReportTitle,
+                    PeriodText = PeriodText,
+                    AppliedFilters = new List<string>
+                    {
+                        $"الفلتر: {FilterDetail(filter)}",
+                        hasSearch
+                            ? $"البحث: «{search}» (في العنوان والرسالة)"
+                            : "البحث: بدون بحث",
+                        $"الترتيب: {SortLabel(sort)}",
+                        $"عدد الإشعارات في التقرير: {rows.Count} من إجمالي {totalCount} إشعار"
+                    },
+                    IssuedAt = issuedAt
+                }
+            };
+
+            var summary = new SummarySection
+            {
+                Title = "ملخص اللقطة",
+                SheetName = ReportTitle,
+                Metrics = new List<SummaryMetric>
+                {
+                    new("عدد الإشعارات في التقرير", ReportValue.FromNumber(rows.Count)),
+                    new("غير المقروء في التقرير",
+                        ReportValue.FromNumber(rows.Count(n => !n.IsRead))),
+                    new("العاجل في التقرير",
+                        ReportValue.FromNumber(rows.Count(n =>
+                            n.Priority == NotificationPriority.High
+                            || n.Priority == NotificationPriority.Critical))),
+                    new("إجمالي الإشعارات قبل الفلتر", ReportValue.FromNumber(totalCount))
+                }
+            };
+            document.Sections.Add(summary);
+
+            var table = new TableSection
+            {
+                Title = ReportTitle,
+                SheetName = ReportTitle,
+                EmptyText = hasSearch
+                    ? $"لا توجد إشعارات مطابقة لفلتر «{filterLabel}» وبحث «{search}»."
+                    : filter != NotificationExportFilter.All
+                        ? $"لا توجد إشعارات في فلتر «{filterLabel}»."
+                        : "لا توجد إشعارات مسجلة.",
+                Columns = new List<ReportColumn>
+                {
+                    new("id", "الرقم", ReportValueKind.Number, 8, ReportAlignment.Center),
+                    new("title", "العنوان", ReportValueKind.Text, 30),
+                    new("message", "الرسالة", ReportValueKind.Text, 45),
+                    new("type", "النوع", ReportValueKind.Text, 18, ReportAlignment.Center),
+                    new("priority", "الأولوية", ReportValueKind.Text, 14, ReportAlignment.Center),
+                    new("isRead", "الحالة", ReportValueKind.Text, 12, ReportAlignment.Center),
+                    new("createdAt", "تاريخ الإنشاء", ReportValueKind.Date, 13, ReportAlignment.Center),
+                    new("createdTime", "وقت الإنشاء", ReportValueKind.Text, 11, ReportAlignment.Center),
+                    new("readAt", "تاريخ القراءة", ReportValueKind.Date, 13, ReportAlignment.Center),
+                    new("readTime", "وقت القراءة", ReportValueKind.Text, 11, ReportAlignment.Center),
+                    new("comment", "التعليق", ReportValueKind.Text, 30),
+                    new("reminderDate", "تاريخ التذكير", ReportValueKind.Date, 13, ReportAlignment.Center),
+                    new("reminderTime", "وقت التذكير", ReportValueKind.Text, 11, ReportAlignment.Center),
+                    new("isReminderSent", "تم إرسال التذكير", ReportValueKind.Text, 13, ReportAlignment.Center),
+                    new("relatedEntityType", "نوع الكيان المرتبط", ReportValueKind.Text, 18),
+                    new("relatedEntityId", "رقم الكيان المرتبط", ReportValueKind.Number, 13, ReportAlignment.Center),
+                    new("actionButtonText", "نص زر الإجراء", ReportValueKind.Text, 16),
+                    new("actionUrl", "رابط الإجراء", ReportValueKind.Text, 30),
+                    new("targetUser", "المستخدم المستهدف", ReportValueKind.Text, 16),
+                    new("additionalData", "بيانات إضافية", ReportValueKind.Text, 30),
+                    new("isDesktopNotificationSent", "أُرسل إشعار سطح مكتب", ReportValueKind.Text, 15, ReportAlignment.Center),
+                    new("desktopNotificationSentAt", "تاريخ إرسال إشعار سطح المكتب", ReportValueKind.Date, 16, ReportAlignment.Center),
+                    new("desktopNotificationSentTime", "وقت إرسال إشعار سطح المكتب", ReportValueKind.Text, 13, ReportAlignment.Center),
+                }
+            };
+
+            foreach (var n in rows)
+            {
+                table.Rows.Add(ReportRow.Data(
+                    ReportValue.FromNumber(n.Id),
+                    ReportValue.FromText(n.Title),
+                    ReportValue.FromText(n.Message),
+                    ReportValue.FromText(
+                        $"{NotificationViewModel.GetNotificationTypeName(n.Type)} ({(int)n.Type})"),
+                    ReportValue.FromText(
+                        $"{NotificationViewModel.GetPriorityName(n.Priority)} ({(int)n.Priority})"),
+                    ReportValue.FromText(n.IsRead ? "مقروء" : "غير مقروء"),
+                    ReportValue.FromDate(n.CreatedAt),
+                    TimeValue(n.CreatedAt),
+                    DateValue(n.ReadAt),
+                    TimeValue(n.ReadAt),
+                    ReportValue.FromText(n.Comment),
+                    DateValue(n.ReminderDate),
+                    TimeValue(n.ReminderDate),
+                    YesNo(n.IsReminderSent),
+                    ReportValue.FromText(n.RelatedEntityType),
+                    n.RelatedEntityId.HasValue
+                        ? ReportValue.FromNumber(n.RelatedEntityId.Value)
+                        : ReportValue.Empty,
+                    ReportValue.FromText(n.ActionButtonText),
+                    ReportValue.FromText(n.ActionUrl),
+                    ReportValue.FromText(n.TargetUser),
+                    ReportValue.FromText(n.AdditionalData),
+                    YesNo(n.IsDesktopNotificationSent),
+                    DateValue(n.DesktopNotificationSentAt),
+                    TimeValue(n.DesktopNotificationSentAt)));
+            }
+            document.Sections.Add(table);
+
+            document.Sections.Add(new TextSection
+            {
+                Title = "ملاحظات",
+                SheetName = ReportTitle,
+                Paragraphs = new List<string>
+                {
+                    "هذا التقرير لقطة لحظة الضغط تحترم فلتر وبحث وترتيب شاشة الإشعارات؛ " +
+                    "البحث في العنوان والرسالة فقط كما في الشاشة. النوع والأولوية يظهران " +
+                    "بالاسم العربي وبين قوسين رمز القيمة في النموذج. التواريخ قيم مكتوبة " +
+                    "النوع، والوقت في عمود منفصل بجانب كل تاريخ حتى لا يضيع في أي صيغة."
+                }
+            });
+
+            return document;
+        }
+
+        private static ReportValue DateValue(DateTime? value)
+            => value.HasValue ? ReportValue.FromDate(value.Value) : ReportValue.Empty;
+
+        private static ReportValue TimeValue(DateTime? value)
+            => value.HasValue
+                ? ReportValue.FromText(value.Value.ToString("HH:mm:ss", CultureInfo.InvariantCulture))
+                : ReportValue.Empty;
+
+        private static ReportValue YesNo(bool value)
+            => ReportValue.FromText(value ? "نعم" : "لا");
+    }
+
 }

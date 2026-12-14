@@ -1,14 +1,17 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
-using ClosedXML.Excel;
-using System.IO;
-using Microsoft.Win32;
+using SimpleAccountingAppNew.Services.Export;
 
 namespace SimpleAccountingAppNew
 {
@@ -26,6 +29,7 @@ namespace SimpleAccountingAppNew
         private readonly AppDbContext _context;
         private ObservableCollection<ClientSummary> _clientsSummaries = new ObservableCollection<ClientSummary>();
         private ObservableCollection<ClientSummary> _filteredSummaries = new ObservableCollection<ClientSummary>();
+        private bool _exportOrPrintInProgress;
 
         public ClientsSummaryPage()
         {
@@ -58,47 +62,58 @@ namespace SimpleAccountingAppNew
             }
         }
 
+        /// <summary>
+        /// استعلام ملخصات كل العملاء من قاعدة البيانات الآن (لقطة طازجة،
+        /// بلا تتبع EF حتى لا تعود قيم عميل قديمة من ذاكرة السياق المشترك).
+        /// التعريفات كما هي دون تغيير: الوارد = Income،
+        /// المنصرف = Expense + CostOfPurchase، الرصيد = الوارد − المنصرف،
+        /// وكلها تراكمية لكل الفترات (لا فلتر فترة في هذه الشاشة).
+        /// </summary>
+        private List<ClientSummary> QueryAllSummaries()
+        {
+            var clients = _context.Clients.AsNoTracking().OrderBy(c => c.OwnerName).ToList();
+
+            // تجميع واحد بدل استعلامين لكل عميل — نفس التعريف والأرقام
+            var incomeByClient = _context.Transactions
+                .Where(t => t.ClientId != null && t.Type == TransactionType.Income)
+                .GroupBy(t => t.ClientId)
+                .Select(g => new { ClientId = g.Key, Total = g.Sum(t => t.Amount) })
+                .ToList()
+                .ToDictionary(x => x.ClientId, x => x.Total);
+            var expenseByClient = _context.Transactions
+                .Where(t => t.ClientId != null &&
+                            (t.Type == TransactionType.Expense || t.Type == TransactionType.CostOfPurchase))
+                .GroupBy(t => t.ClientId)
+                .Select(g => new { ClientId = g.Key, Total = g.Sum(t => t.Amount) })
+                .ToList()
+                .ToDictionary(x => x.ClientId, x => x.Total);
+
+            var summaries = new List<ClientSummary>(clients.Count);
+            foreach (var client in clients)
+            {
+                decimal totalIncome = incomeByClient.TryGetValue(client.ID, out var inc) ? inc : 0m;
+                decimal totalExpense = expenseByClient.TryGetValue(client.ID, out var exp) ? exp : 0m;
+
+                summaries.Add(new ClientSummary
+                {
+                    OwnerName = client.OwnerName ?? string.Empty,
+                    ClientCode = client.ClientCode ?? string.Empty,
+                    PieceNumber = client.PieceNumber ?? string.Empty,
+                    NeighborhoodNumber = client.NeighborhoodNumber ?? string.Empty,
+                    DistrictNumber = client.DistrictNumber ?? string.Empty,
+                    TotalIncome = totalIncome,
+                    TotalExpense = totalExpense,
+                    Balance = totalIncome - totalExpense
+                });
+            }
+            return summaries;
+        }
+
         private void LoadData()
         {
             try
             {
-                var clients = _context.Clients.OrderBy(c => c.OwnerName).ToList();
-                _clientsSummaries.Clear();
-
-                // تجميع واحد بدل استعلامين لكل عميل — نفس التعريف والأرقام:
-                // الوارد = Income، المنصرف = Expense + CostOfPurchase
-                var incomeByClient = _context.Transactions
-                    .Where(t => t.ClientId != null && t.Type == TransactionType.Income)
-                    .GroupBy(t => t.ClientId)
-                    .Select(g => new { ClientId = g.Key, Total = g.Sum(t => t.Amount) })
-                    .ToList()
-                    .ToDictionary(x => x.ClientId, x => x.Total);
-                var expenseByClient = _context.Transactions
-                    .Where(t => t.ClientId != null &&
-                                (t.Type == TransactionType.Expense || t.Type == TransactionType.CostOfPurchase))
-                    .GroupBy(t => t.ClientId)
-                    .Select(g => new { ClientId = g.Key, Total = g.Sum(t => t.Amount) })
-                    .ToList()
-                    .ToDictionary(x => x.ClientId, x => x.Total);
-
-                foreach (var client in clients)
-                {
-                    decimal totalIncome = incomeByClient.TryGetValue(client.ID, out var inc) ? inc : 0m;
-                    decimal totalExpense = expenseByClient.TryGetValue(client.ID, out var exp) ? exp : 0m;
-
-                    _clientsSummaries.Add(new ClientSummary
-                    {
-                        OwnerName = client.OwnerName ?? string.Empty,
-                        ClientCode = client.ClientCode ?? string.Empty,
-                        PieceNumber = client.PieceNumber ?? string.Empty,
-                        TotalIncome = totalIncome,
-                        TotalExpense = totalExpense,
-                        Balance = totalIncome - totalExpense
-                    });
-                }
-
-                ApplyFilter(string.Empty);
-                CalculateTotals();
+                ReplaceSummaries(QueryAllSummaries());
             }
             catch (Exception ex)
             {
@@ -106,17 +121,20 @@ namespace SimpleAccountingAppNew
             }
         }
 
+        private void ReplaceSummaries(List<ClientSummary> summaries)
+        {
+            _clientsSummaries.Clear();
+            foreach (var summary in summaries)
+                _clientsSummaries.Add(summary);
+            ApplyFilter(SearchTextBox.Text);
+            CalculateTotals();
+        }
+
         private void ApplyFilter(string searchText)
         {
             _filteredSummaries.Clear();
-            var filtered = string.IsNullOrWhiteSpace(searchText)
-                ? _clientsSummaries
-                : _clientsSummaries.Where(c =>
-                    c.OwnerName.Contains(searchText, StringComparison.OrdinalIgnoreCase) ||
-                    c.ClientCode.Contains(searchText, StringComparison.OrdinalIgnoreCase) ||
-                    c.PieceNumber.Contains(searchText, StringComparison.OrdinalIgnoreCase));
-
-            foreach (var item in filtered)
+            foreach (var item in _clientsSummaries.Where(c =>
+                         ClientsSummaryReportBuilder.MatchesSearch(c, searchText)))
             {
                 _filteredSummaries.Add(item);
             }
@@ -140,171 +158,333 @@ namespace SimpleAccountingAppNew
             CalculateTotals();
         }
 
-
-
-        private void PrintButton_Click(object sender, RoutedEventArgs e)
+        /// <summary>
+        /// لقطة واحدة لحظة الضغط: إعادة استعلام من قاعدة البيانات، ثم تطبيق
+        /// فلتر البحث المطبق فعلًا في الشاشة وترتيب الجدول الحالي، وبناء
+        /// مستند التقرير الموحد منها. الشاشة نفسها تُحدَّث من اللقطة ذاتها
+        /// حتى لا يختلف المُصدَّر/المطبوع عما يراه المستخدم بعد الضغط.
+        /// </summary>
+        private ReportDocument BuildSnapshotDocument()
         {
-            // طباعة متعددة الصفحات عبر FlowDocument — الطريقة القديمة
-            // (PrintVisual) كانت تقصّ الجدول عند أول صفحة فتضيع بقية العملاء.
-            var printDialog = new PrintDialog();
-            if (printDialog.ShowDialog() != true)
+            var searchText = SearchTextBox.Text?.Trim() ?? string.Empty;
+            var sort = CaptureGridSort();
+
+            var all = QueryAllSummaries();
+            ReplaceSummaries(all);
+
+            var filtered = all
+                .Where(c => ClientsSummaryReportBuilder.MatchesSearch(c, searchText))
+                .ToList();
+            var (ordered, sortText) = ClientsSummaryReportBuilder.ApplySort(filtered, sort);
+
+            return ClientsSummaryReportBuilder.Build(
+                ordered,
+                totalClientsCount: all.Count,
+                searchText: searchText,
+                sortText: sortText,
+                officeName: CompanyInfoService.CompanyName,
+                logoPath: CompanyInfoService.HasLogo ? CompanyInfoService.LogoPath : null,
+                issuedAt: DateTime.Now);
+        }
+
+        /// <summary>ترتيب الجدول كما طبّقه المستخدم فعلًا (نقر رأس عمود)، إن وُجد.</summary>
+        private List<(string Property, bool Descending)> CaptureGridSort()
+        {
+            var result = new List<(string, bool)>();
+            var view = CollectionViewSource.GetDefaultView(ClientsDataGrid.ItemsSource);
+            if (view == null)
+                return result;
+            foreach (SortDescription description in view.SortDescriptions)
+            {
+                if (!string.IsNullOrWhiteSpace(description.PropertyName))
+                    result.Add((description.PropertyName,
+                        description.Direction == ListSortDirection.Descending));
+            }
+            return result;
+        }
+
+        private async void ExportButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_exportOrPrintInProgress)
                 return;
-
-            var document = new System.Windows.Documents.FlowDocument
+            _exportOrPrintInProgress = true;
+            try
             {
-                FlowDirection = FlowDirection.RightToLeft,
-                FontFamily = new System.Windows.Media.FontFamily("Segoe UI"),
-                FontSize = 11,
-                PagePadding = new Thickness(40),
-                ColumnWidth = printDialog.PrintableAreaWidth - 80
-            };
-
-            document.Blocks.Add(new System.Windows.Documents.Paragraph(
-                new System.Windows.Documents.Run($"ملخص أرصدة العملاء — {DateTime.Today:dd/MM/yyyy}"))
-            {
-                FontSize = 16,
-                FontWeight = FontWeights.Bold,
-                TextAlignment = TextAlignment.Center
-            });
-
-            var table = new System.Windows.Documents.Table { CellSpacing = 0 };
-            table.Columns.Add(new System.Windows.Documents.TableColumn { Width = new GridLength(3, GridUnitType.Star) });
-            table.Columns.Add(new System.Windows.Documents.TableColumn { Width = new GridLength(1, GridUnitType.Star) });
-            table.Columns.Add(new System.Windows.Documents.TableColumn { Width = new GridLength(1, GridUnitType.Star) });
-            table.Columns.Add(new System.Windows.Documents.TableColumn { Width = new GridLength(1, GridUnitType.Star) });
-
-            System.Windows.Documents.TableCell Cell(string text, bool bold = false)
-            {
-                var paragraph = new System.Windows.Documents.Paragraph(new System.Windows.Documents.Run(text))
-                {
-                    Margin = new Thickness(4, 2, 4, 2),
-                    FontWeight = bold ? FontWeights.Bold : FontWeights.Normal
-                };
-                return new System.Windows.Documents.TableCell(paragraph)
-                {
-                    BorderBrush = System.Windows.Media.Brushes.LightGray,
-                    BorderThickness = new Thickness(0.5)
-                };
+                var document = BuildSnapshotDocument();
+                await new ExportService().ShowSaveDialogAndExportAsync(
+                    document, ExportService.TabularFormats, owner: this);
             }
-
-            var headerRow = new System.Windows.Documents.TableRow();
-            headerRow.Cells.Add(Cell("اسم العميل", true));
-            headerRow.Cells.Add(Cell("الوارد", true));
-            headerRow.Cells.Add(Cell("المنصرف", true));
-            headerRow.Cells.Add(Cell("الرصيد الحالي", true));
-            var headerGroup = new System.Windows.Documents.TableRowGroup();
-            headerGroup.Rows.Add(headerRow);
-            table.RowGroups.Add(headerGroup);
-
-            var bodyGroup = new System.Windows.Documents.TableRowGroup();
-            foreach (var client in _filteredSummaries)
+            catch (Exception ex)
             {
-                var row = new System.Windows.Documents.TableRow();
-                row.Cells.Add(Cell(client.OwnerName));
-                row.Cells.Add(Cell($"{client.TotalIncome:N2}"));
-                row.Cells.Add(Cell($"{client.TotalExpense:N2}"));
-                row.Cells.Add(Cell($"{client.Balance:N2}"));
-                bodyGroup.Rows.Add(row);
+                MessageBox.Show($"حدث خطأ أثناء التصدير: {ex.Message}", "خطأ في التصدير",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
             }
-            table.RowGroups.Add(bodyGroup);
-            document.Blocks.Add(table);
-
-            document.Blocks.Add(new System.Windows.Documents.Paragraph(new System.Windows.Documents.Run(
-                $"إجمالي الوارد: {TotalIncomeText.Text}   |   إجمالي المنصرف: {TotalExpenseText.Text}   |   الرصيد الكلي: {TotalBalanceText.Text}"))
+            finally
             {
-                FontWeight = FontWeights.Bold,
-                Margin = new Thickness(0, 12, 0, 0)
-            });
-
-            var paginator = ((System.Windows.Documents.IDocumentPaginatorSource)document).DocumentPaginator;
-            printDialog.PrintDocument(paginator, "ملخص أرصدة العملاء");
+                _exportOrPrintInProgress = false;
+            }
         }
 
-        private void ExportExcel_Click(object sender, RoutedEventArgs e)
+        /// <summary>
+        /// الطباعة من نفس مستند التقرير: يُولَّد PDF (رأس جدول مكرر وترويسة
+        /// في كل صفحة من نواة التصدير) ويُرسل للطابعة الافتراضية عبر
+        /// التطبيق المقترن بملفات PDF في النظام — لا FlowDocument منفصل.
+        /// </summary>
+        private async void PrintButton_Click(object sender, RoutedEventArgs e)
         {
-            var saveDialog = new SaveFileDialog { Filter = "Excel Files (*.xlsx)|*.xlsx", FileName = $"ملخص_عملاء_{DateTime.Now:yyyyMMdd}.xlsx" };
-            if (saveDialog.ShowDialog() == true)
+            if (_exportOrPrintInProgress)
+                return;
+            _exportOrPrintInProgress = true;
+            string? tempPath = null;
+            try
             {
-                try
+                var document = BuildSnapshotDocument();
+                tempPath = Path.Combine(Path.GetTempPath(),
+                    $"TRIPLEA_ClientsSummary_{Guid.NewGuid():N}.pdf");
+
+                var result = await new ExportService()
+                    .GenerateAsync(document, ExportFormat.Pdf, tempPath,
+                        auditContext: ExportAuditRecorder.FromDocument(document, ExportAuditAction.Print));
+                if (!result.Success || result.FilePath == null)
                 {
-                    using (var workbook = new XLWorkbook())
-                    {
-                        var worksheet = workbook.Worksheets.Add("ملخص العملاء");
-                        worksheet.RightToLeft = true;
-                        int row = 1;
-
-                        // تنسيق الرأس
-                        worksheet.Cell(row, 1).Value = "اسم العميل";
-                        worksheet.Cell(row, 2).Value = "الوارد";
-                        worksheet.Cell(row, 3).Value = "المنصرف";
-                        worksheet.Cell(row, 4).Value = "الرصيد الحالي";
-                        var headerRange = worksheet.Range(row, 1, row, 4);
-                        headerRange.Style.Font.Bold = true;
-                        headerRange.Style.Font.FontSize = 12;
-                        headerRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#D3D3D3"); // رمادي فاتح
-                        headerRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                        headerRange.Style.Border.OutsideBorder = XLBorderStyleValues.Medium;
-                        headerRange.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
-
-                        // إضافة البيانات
-                        foreach (var client in _filteredSummaries)
-                        {
-                            row++;
-                            worksheet.Cell(row, 1).Value = client.OwnerName;
-                            worksheet.Cell(row, 2).Value = client.TotalIncome;
-                            worksheet.Cell(row, 3).Value = client.TotalExpense;
-                            worksheet.Cell(row, 4).Value = client.Balance;
-                            var dataRange = worksheet.Range(row, 1, row, 4);
-                            dataRange.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
-                            dataRange.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
-                            dataRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                            if (client.Balance < 0)
-                            {
-                                worksheet.Cell(row, 4).Style.Fill.BackgroundColor = XLColor.FromHtml("#FFE4E1"); // زهري فاتح للأرصدة السلبية
-                            }
-                        }
-
-                        // إضافة الإجماليات
-                        row += 2;
-                        worksheet.Cell(row, 1).Value = "إجمالي الوارد:";
-                        worksheet.Cell(row, 2).Value = _filteredSummaries.Sum(c => c.TotalIncome);
-                        row++;
-                        worksheet.Cell(row, 1).Value = "إجمالي المنصرف:";
-                        worksheet.Cell(row, 2).Value = _filteredSummaries.Sum(c => c.TotalExpense);
-                        row++;
-                        worksheet.Cell(row, 1).Value = "الرصيد الكلي:";
-                        worksheet.Cell(row, 2).Value = _filteredSummaries.Sum(c => c.Balance);
-                        var totalsRange = worksheet.Range(row - 2, 1, row, 4);
-                        totalsRange.Style.Font.Bold = true;
-                        totalsRange.Style.Font.FontSize = 12;
-                        totalsRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#ADD8E6"); // أزرق فاتح
-                        totalsRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                        totalsRange.Style.Border.OutsideBorder = XLBorderStyleValues.Medium;
-                        totalsRange.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
-
-                        // ضبط عرض الأعمدة
-                        worksheet.Columns().AdjustToContents();
-
-                        workbook.SaveAs(saveDialog.FileName);
-                    }
-                    MessageBox.Show("تم التصدير إلى Excel بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                    MessageBox.Show(result.ErrorMessage ?? "تعذّر إنشاء ملف الطباعة.",
+                        "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
                 }
-                catch (Exception ex)
-                {
-                    MessageBox.Show($"حدث خطأ أثناء التصدير: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                }
+
+                tempPath = result.FilePath;
+                // الإرسال قد ينتظر التطبيق المقترن — لا نعلّق واجهة المستخدم
+                await Task.Run(() => ShellPrintService.PrintFile(tempPath, copies: 1,
+                        auditContext: ExportAuditRecorder.FromDocument(document, ExportAuditAction.Print)));
+
+                var cleanupNote = TryDeleteTempFile(tempPath)
+                    ? string.Empty
+                    : $"\nلم يُحذف الملف المؤقت لأن التطبيق المقترن قد يكون ما زال يستخدمه؛ مكانه:\n{tempPath}\nويمكن حذفه بعد انتهاء الطباعة.";
+                MessageBox.Show(
+                    "تم إرسال ملخص أرصدة العملاء إلى الطابعة الافتراضية عبر التطبيق المقترن بملفات PDF في النظام." + cleanupNote,
+                    "طباعة", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                var note = tempPath != null && File.Exists(tempPath)
+                    ? $"\nالملف المؤقت موجود في:\n{tempPath}"
+                    : string.Empty;
+                MessageBox.Show($"حدث خطأ أثناء الطباعة: {ex.Message}{note}",
+                    "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                _exportOrPrintInProgress = false;
             }
         }
 
-        // كلاس مساعد لعرض البيانات في DataGrid
+        private static bool TryDeleteTempFile(string path)
+        {
+            try
+            {
+                if (File.Exists(path))
+                    File.Delete(path);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        // كلاس مساعد لعرض البيانات في DataGrid وبناء التقرير
         public class ClientSummary
         {
             public string OwnerName { get; set; } = string.Empty;
             public string ClientCode { get; set; } = string.Empty;
             public string PieceNumber { get; set; } = string.Empty;
+            public string NeighborhoodNumber { get; set; } = string.Empty;
+            public string DistrictNumber { get; set; } = string.Empty;
             public decimal TotalIncome { get; set; }
             public decimal TotalExpense { get; set; }
             public decimal Balance { get; set; }
+        }
+    }
+
+    /// <summary>
+    /// بناء مستند «ملخص أرصدة العملاء» الموحد من لقطة صفوف جاهزة — منطق
+    /// خالص بلا واجهة ولا قاعدة بيانات حتى يُختبر ببيانات اصطناعية.
+    /// نفس المستند يغذي Excel/HTML/PDF/CSV والطباعة عبر نواة التصدير.
+    /// </summary>
+    public static class ClientsSummaryReportBuilder
+    {
+        public const string ReportTitle = "ملخص أرصدة العملاء";
+        public const string CumulativePeriodText = "أرصدة تراكمية - كل الفترات";
+
+        /// <summary>
+        /// فلتر بحث الشاشة الوحيد (لا حالة/أرشفة/فترة في هذه الشاشة):
+        /// احتواء نصي في الاسم/الكود/القطعة/الحي/المجاورة.
+        /// </summary>
+        public static bool MatchesSearch(ClientsSummaryPage.ClientSummary client, string? searchText)
+        {
+            if (string.IsNullOrWhiteSpace(searchText))
+                return true;
+            var needle = searchText.Trim();
+            return client.OwnerName.Contains(needle, StringComparison.OrdinalIgnoreCase)
+                || client.ClientCode.Contains(needle, StringComparison.OrdinalIgnoreCase)
+                || client.PieceNumber.Contains(needle, StringComparison.OrdinalIgnoreCase)
+                || client.NeighborhoodNumber.Contains(needle, StringComparison.OrdinalIgnoreCase)
+                || client.DistrictNumber.Contains(needle, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static readonly Dictionary<string, (string Label, Func<ClientsSummaryPage.ClientSummary, object> Key)> SortKeys =
+            new()
+            {
+                ["OwnerName"] = ("اسم العميل", c => c.OwnerName),
+                ["ClientCode"] = ("الكود", c => c.ClientCode),
+                ["PieceNumber"] = ("رقم القطعة", c => c.PieceNumber),
+                ["NeighborhoodNumber"] = ("الحي", c => c.NeighborhoodNumber),
+                ["DistrictNumber"] = ("المجاورة", c => c.DistrictNumber),
+                ["TotalIncome"] = ("الوارد", c => c.TotalIncome),
+                ["TotalExpense"] = ("المنصرف", c => c.TotalExpense),
+                ["Balance"] = ("الرصيد الحالي", c => c.Balance),
+            };
+
+        private sealed class SortKeyComparer : IComparer<object>
+        {
+            public int Compare(object? x, object? y) => (x, y) switch
+            {
+                (string a, string b) => string.Compare(a, b, StringComparison.CurrentCultureIgnoreCase),
+                (decimal a, decimal b) => a.CompareTo(b),
+                _ => string.Compare(x?.ToString(), y?.ToString(), StringComparison.CurrentCultureIgnoreCase)
+            };
+        }
+
+        /// <summary>
+        /// تطبيق ترتيب الجدول المطبق فعلًا على صفوف اللقطة، مع نص وصفي
+        /// للترويسة. بلا ترتيب مستخدم يبقى ترتيب الاستعلام (الاسم تصاعديًا).
+        /// </summary>
+        public static (List<ClientsSummaryPage.ClientSummary> Ordered, string SortText) ApplySort(
+            IReadOnlyList<ClientsSummaryPage.ClientSummary> rows,
+            IReadOnlyList<(string Property, bool Descending)> sort)
+        {
+            var applicable = sort.Where(s => SortKeys.ContainsKey(s.Property)).ToList();
+            if (applicable.Count == 0)
+                return (rows.ToList(), "اسم العميل (تصاعدي)");
+
+            IOrderedEnumerable<ClientsSummaryPage.ClientSummary>? ordered = null;
+            foreach (var (property, descending) in applicable)
+            {
+                var key = SortKeys[property].Key;
+                ordered = ordered == null
+                    ? (descending
+                        ? rows.OrderByDescending(key, new SortKeyComparer())
+                        : rows.OrderBy(key, new SortKeyComparer()))
+                    : (descending
+                        ? ordered.ThenByDescending(key, new SortKeyComparer())
+                        : ordered.ThenBy(key, new SortKeyComparer()));
+            }
+
+            var sortText = string.Join("، ثم ", applicable.Select(s =>
+                $"{SortKeys[s.Property].Label} ({(s.Descending ? "تنازلي" : "تصاعدي")})"));
+            return (ordered!.ToList(), sortText);
+        }
+
+        public static ReportDocument Build(
+            IReadOnlyList<ClientsSummaryPage.ClientSummary> rows,
+            int totalClientsCount,
+            string? searchText,
+            string sortText,
+            string? officeName,
+            string? logoPath,
+            DateTime issuedAt)
+        {
+            var search = searchText?.Trim() ?? string.Empty;
+            var hasSearch = search.Length > 0;
+
+            var document = new ReportDocument
+            {
+                Header = new ReportHeader
+                {
+                    OfficeName = officeName ?? string.Empty,
+                    LogoPath = string.IsNullOrWhiteSpace(logoPath) ? null : logoPath,
+                    // نوع التقرير يدخل اسم الملف: الفلتر والعدد يظهران فيه
+                    ReportType = hasSearch
+                        ? $"{ReportTitle} - بحث {search} - {rows.Count} عميل"
+                        : $"{ReportTitle} - {rows.Count} عميل",
+                    Title = ReportTitle,
+                    PeriodText = CumulativePeriodText,
+                    AppliedFilters = new List<string>
+                    {
+                        hasSearch
+                            ? $"البحث: «{search}» (الاسم/الكود/القطعة/الحي/المجاورة)"
+                            : "البحث: بدون بحث — كل العملاء",
+                        $"عدد العملاء في التقرير: {rows.Count} من إجمالي {totalClientsCount} عميل",
+                        $"الترتيب: {sortText}"
+                    },
+                    IssuedAt = issuedAt
+                }
+            };
+
+            var table = new TableSection
+            {
+                Title = ReportTitle,
+                SheetName = ReportTitle,
+                EmptyText = hasSearch
+                    ? $"لا يوجد عملاء مطابقون لبحث «{search}»."
+                    : "لا يوجد عملاء مسجلون.",
+                Columns = new List<ReportColumn>
+                {
+                    new("ownerName", "اسم العميل", ReportValueKind.Text, 34),
+                    new("clientCode", "الكود", ReportValueKind.Text, 12, ReportAlignment.Center),
+                    new("pieceNumber", "رقم القطعة", ReportValueKind.Text, 13, ReportAlignment.Center),
+                    new("neighborhoodNumber", "الحي", ReportValueKind.Text, 11, ReportAlignment.Center),
+                    new("districtNumber", "المجاورة", ReportValueKind.Text, 11, ReportAlignment.Center),
+                    new("totalIncome", "الوارد", ReportValueKind.Money, 17, ReportAlignment.Center, isSummable: true),
+                    new("totalExpense", "المنصرف", ReportValueKind.Money, 17, ReportAlignment.Center, isSummable: true),
+                    new("balance", "الرصيد الحالي", ReportValueKind.Money, 17, ReportAlignment.Center, isSummable: true),
+                }
+            };
+
+            foreach (var client in rows)
+            {
+                table.Rows.Add(ReportRow.Data(
+                    ReportValue.FromText(client.OwnerName),
+                    ReportValue.FromText(client.ClientCode),
+                    ReportValue.FromText(client.PieceNumber),
+                    ReportValue.FromText(client.NeighborhoodNumber),
+                    ReportValue.FromText(client.DistrictNumber),
+                    ReportValue.FromMoney(client.TotalIncome),
+                    ReportValue.FromMoney(client.TotalExpense),
+                    ReportValue.FromMoney(client.Balance)));
+            }
+
+            if (rows.Count > 0)
+            {
+                // صف إجمالي مباشرة بعد البيانات؛ خلايا المال فارغة عمدًا
+                // لتبني نواة Excel صيغ SUM حية، وباقي الصيغ تعرض المجموع
+                // المحسوب من صفوف البيانات نفسها.
+                table.Rows.Add(ReportRow.Total(
+                    ReportValue.FromText($"الإجمالي ({rows.Count} عميل)"),
+                    ReportValue.Empty,
+                    ReportValue.Empty,
+                    ReportValue.Empty,
+                    ReportValue.Empty,
+                    ReportValue.Empty,
+                    ReportValue.Empty,
+                    ReportValue.Empty));
+            }
+
+            document.Sections.Add(table);
+            document.Sections.Add(new TextSection
+            {
+                Title = "تعريفات",
+                // نفس ورقة الجدول في Excel بدل ورقة ثانية بترويسة مكررة
+                SheetName = ReportTitle,
+                Paragraphs = new List<string>
+                {
+                    "الوارد = مجموع معاملات الدخل لكل عميل، والمنصرف = المصروفات + تكلفة المشتريات، " +
+                    "والرصيد الحالي = الوارد − المنصرف. الأرصدة تراكمية لكل الفترات حتى تاريخ الإصدار، " +
+                    "والإجماليات محسوبة من العملاء الظاهرين في هذا التقرير فقط."
+                }
+            });
+
+            return document;
         }
     }
 }

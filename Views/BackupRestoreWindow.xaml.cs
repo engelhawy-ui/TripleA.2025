@@ -45,12 +45,15 @@ namespace SimpleAccountingAppNew.Views
             // Initialize services
             _backupService = new BackupService(new AppDbContext());
             _cloudSyncService = new CloudSyncService();
-            _backupPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TripleA_UserData", "Backup");
+            // مجلد النسخ من الإعدادات الموحدة نفسها التي تحررها صفحة الإعدادات
+            _backupPath = _backupService.GetBackupPath();
             _selectedBackupPath = _backupPath;
 
             // Initialize UI
             BackupPathTextBox.Text = _backupPath;
-            BackupIntervalComboBox.SelectedIndex = 0; // Default to "كل يوم"
+            AutoBackupCheckBox.IsChecked = SettingsManager.CurrentSettings?.AutoBackup ?? true;
+            BackupIntervalComboBox.SelectedIndex =
+                Math.Clamp(SettingsManager.CurrentSettings?.BackupIntervalIndex ?? 0, 0, 3);
 
             // Setup auto backup timer
             SetupAutoBackupTimer();
@@ -69,7 +72,7 @@ namespace SimpleAccountingAppNew.Views
         {
             try
             {
-                var backupFiles = _backupService.GetBackupFiles();
+                var backupFiles = _backupService.GetBackupEntries();
                 BackupFilesListBox.ItemsSource = backupFiles;
                 
                 if (backupFiles.Count == 0)
@@ -115,55 +118,67 @@ namespace SimpleAccountingAppNew.Views
         {
             try
             {
-                UpdateStatus("جاري إنشاء نسخة احتياطية...", true);
-                
-                // Let user choose backup location
+                bool full = FullBackupRadio.IsChecked == true;
+                UpdateStatus(full
+                    ? "جاري إنشاء نسخة شاملة بالمرفقات..."
+                    : "جاري إنشاء نسخة قاعدة بيانات فقط...", true);
+
                 SaveFileDialog saveFileDialog = new SaveFileDialog();
-                saveFileDialog.Filter = "SQLite Database (*.db)|*.db|Advanced Backup (*.abk)|*.abk|All files (*.*)|*.*";
-                saveFileDialog.FileName = $"Backup_{DateTime.Now:yyyyMMdd_HHmmss}.db";
-                saveFileDialog.Title = "حفظ النسخة الاحتياطية";
+                if (full)
+                {
+                    saveFileDialog.Filter = "نسخة شاملة بالمرفقات (*.zip)|*.zip";
+                    saveFileDialog.DefaultExt = ".zip";
+                    saveFileDialog.FileName =
+                        $"{BackupFileStore.FullManualPrefix}{DateTime.Now:yyyyMMdd_HHmmss}.zip";
+                    saveFileDialog.Title = "حفظ النسخة الشاملة بالمرفقات";
+                }
+                else
+                {
+                    saveFileDialog.Filter = "قاعدة بيانات فقط (*.db)|*.db";
+                    saveFileDialog.DefaultExt = ".db";
+                    saveFileDialog.FileName = $"Backup_{DateTime.Now:yyyyMMdd_HHmmss}.db";
+                    saveFileDialog.Title = "حفظ نسخة قاعدة البيانات فقط";
+                }
                 saveFileDialog.InitialDirectory = _selectedBackupPath;
 
-                if (saveFileDialog.ShowDialog() == true)
+                if (saveFileDialog.ShowDialog() != true)
                 {
-                    // Get the original database path
-                    string originalDbPath = SettingsManager.CurrentSettings?.DatabasePath ?? string.Empty;
+                    UpdateStatus("أُلغي إنشاء النسخة الاحتياطية", false);
+                    return;
+                }
 
-                    if (string.IsNullOrEmpty(originalDbPath))
-                    {
-                        MessageBox.Show("مسار قاعدة البيانات الأصلي غير محدد.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                        UpdateStatus("فشل إنشاء النسخة الاحتياطية", false);
-                        return;
-                    }
-
-                    if (!File.Exists(originalDbPath))
-                    {
-                        MessageBox.Show($"ملف قاعدة البيانات الأصلي غير موجود:\n{originalDbPath}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                        UpdateStatus("فشل إنشاء النسخة الاحتياطية", false);
-                        return;
-                    }
-
-                    // Ensure target directory exists
-                    string? targetDirectory = Path.GetDirectoryName(saveFileDialog.FileName);
-                    if (!string.IsNullOrEmpty(targetDirectory) && !Directory.Exists(targetDirectory))
-                    {
-                        Directory.CreateDirectory(targetDirectory);
-                    }
-
-                    // Close database connections and copy
-                    bool success = await CreateDirectBackupAsync(originalDbPath, saveFileDialog.FileName);
-                    
+                // مسار القاعدة الحية تحلّه الخدمة (DataMigration) لا إعدادات الواجهة
+                if (full)
+                {
+                    BackupFileStore.FullBackupInfo info =
+                        await _backupService.CreateFullBackupAsync(saveFileDialog.FileName);
+                    UpdateStatus("تم إنشاء النسخة الشاملة بالمرفقات بنجاح", false);
+                    LoadBackupFiles();
+                    string skippedNote = info.Skipped.Count > 0
+                        ? $"\nتُخطي {info.Skipped.Count} عنصر (روابط رمزية/مستثنى) وسُجّل في بيان الأرشيف."
+                        : string.Empty;
+                    MessageBox.Show(
+                        $"تم إنشاء النسخة الشاملة بالمرفقات بنجاح!\nالمسار: {saveFileDialog.FileName}\n" +
+                        $"ملفات المرفقات: {info.AttachmentFileCount} ({FormatFileSize(info.AttachmentBytes)})\n" +
+                        $"حجم الأرشيف: {FormatFileSize(info.ArchiveBytes)}{skippedNote}",
+                        "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                else
+                {
+                    bool success = await _backupService.CreateDirectBackupAsync(saveFileDialog.FileName);
                     if (success)
                     {
-                        UpdateStatus("تم إنشاء النسخة الاحتياطية بنجاح", false);
+                        UpdateStatus("تم إنشاء نسخة قاعدة البيانات بنجاح", false);
                         LoadBackupFiles();
-                        MessageBox.Show($"تم إنشاء النسخة الاحتياطية بنجاح!\nالمسار: {saveFileDialog.FileName}\nحجم الملف: {new FileInfo(saveFileDialog.FileName).Length:N0} بايت", 
+                        MessageBox.Show(
+                            $"تم إنشاء نسخة قاعدة بيانات فقط بنجاح!\nالمسار: {saveFileDialog.FileName}\n" +
+                            $"حجم الملف: {new FileInfo(saveFileDialog.FileName).Length:N0} بايت",
                             "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                     }
                     else
                     {
                         UpdateStatus("فشل إنشاء النسخة الاحتياطية", false);
-                        MessageBox.Show("فشل إنشاء النسخة الاحتياطية", "خطأ", 
+                        MessageBox.Show("فشل إنشاء النسخة الاحتياطية", "خطأ",
                             MessageBoxButton.OK, MessageBoxImage.Error);
                     }
                 }
@@ -171,68 +186,8 @@ namespace SimpleAccountingAppNew.Views
             catch (Exception ex)
             {
                 UpdateStatus("خطأ في إنشاء النسخة الاحتياطية", false);
-                MessageBox.Show($"خطأ في إنشاء النسخة الاحتياطية: {ex.Message}", "خطأ", 
+                MessageBox.Show($"خطأ في إنشاء النسخة الاحتياطية: {ex.Message}", "خطأ",
                     MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        private async Task<bool> CreateDirectBackupAsync(string originalDbPath, string backupPath)
-        {
-            try
-            {
-                // Method 1: Try using SQLite command line tool
-                bool sqliteBackupSuccess = false;
-                try
-                {
-                    string sqliteBackupCmd = $".backup \"{backupPath}\"";
-                    var startInfo = new System.Diagnostics.ProcessStartInfo
-                    {
-                        FileName = "sqlite3",
-                        Arguments = $"\"{originalDbPath}\" {sqliteBackupCmd}",
-                        UseShellExecute = false,
-                        CreateNoWindow = true,
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true,
-                        WorkingDirectory = Path.GetDirectoryName(originalDbPath) ?? string.Empty
-                    };
-
-                    using (var process = System.Diagnostics.Process.Start(startInfo))
-                    {
-                        if (process != null)
-                        {
-                            process.WaitForExit(30000); // Wait up to 30 seconds
-                            sqliteBackupSuccess = process.ExitCode == 0;
-                        }
-                    }
-                    
-                    if (sqliteBackupSuccess && new FileInfo(backupPath).Length > 0)
-                    {
-                        return true;
-                    }
-                }
-                catch (Exception)
-                {
-                    // SQLite tool not available, try other methods
-                }
-                
-                // Method 2: Force garbage collection and close connections
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
-                await Task.Delay(500);
-
-                // Additional wait to ensure all connections are closed
-                await Task.Delay(1000);
-
-                // Now copy the file
-                File.Copy(originalDbPath, backupPath, true);
-
-                // Verify the backup was successful
-                return new FileInfo(backupPath).Length > 0;
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Direct backup failed: {ex.Message}");
-                return false;
             }
         }
 
@@ -240,36 +195,38 @@ namespace SimpleAccountingAppNew.Views
         {
             try
             {
-                string? selectedBackup = BackupFilesListBox.SelectedItem as string;
+                var selected = BackupFilesListBox.SelectedItem as BackupFileStore.BackupListEntry;
 
-                if (string.IsNullOrEmpty(selectedBackup))
+                if (selected == null)
                 {
                     MessageBox.Show("الرجاء اختيار نسخة احتياطية للاستعادتها", "تنبيه",
                         MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
 
+                string confirmText = selected.Kind == BackupFileStore.BackupKind.FullWithAttachments
+                    ? "هل أنت متأكد من استعادة هذه النسخة الشاملة بالمرفقات؟\n\n" +
+                      "سيتم استبدال قاعدة البيانات الحالية وملفات المرفقات (صور الموقع وملفات العملاء والموظفين والعقود) بمحتوى الأرشيف.\n\n" +
+                      "قبل الاستبدال تُنشأ تلقائيًا نسخة أمان شاملة من الحالي، ويُتحقق من بصمات الأرشيف وسلامة قاعدته؛ أرشيف تالف يُرفض دون مساس بالحالي."
+                    : "هل أنت متأكد من استعادة هذه النسخة (قاعدة بيانات فقط)؟\n\n" +
+                      "سيتم استبدال قاعدة البيانات الحالية، وتبقى ملفات المرفقات الحالية كما هي.\n\n" +
+                      "قبل الاستبدال تُنشأ تلقائيًا نسخة أمان من القاعدة الحالية.";
+
                 MessageBoxResult result = MessageBox.Show(
-                    "هل أنت متأكد من استعادة هذه النسخة الاحتياطية؟\n\n" +
-                    "سيتم استبدال جميع البيانات الحالية بالبيانات من النسخة الاحتياطية المختارة.\n\n" +
-                    "يوصى بإنشاء نسخة احتياطية جديدة قبل الاستعادة.",
-                    "تأكيد الاستعادة",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Question);
+                    confirmText, "تأكيد الاستعادة",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question);
 
                 if (result != MessageBoxResult.Yes)
                     return;
 
                 UpdateStatus("جاري استعادة النسخة الاحتياطية...", true);
 
-                // نفس مجلد القائمة (GetBackupFiles) — كان المسار مختلفاً فتفشل الاستعادة من القائمة دائماً
-                string backupPath = System.IO.Path.Combine(_backupService.GetBackupPath(), selectedBackup);
-
-                bool success = await _backupService.RestoreBackupAsync(backupPath);
+                bool success = await _backupService.RestoreBackupAsync(selected.FullPath);
 
                 if (success)
                 {
                     UpdateStatus("تم استعادة النسخة الاحتياطية بنجاح", false);
+                    LoadBackupFiles();
                     MessageBox.Show("تم استعادة النسخة الاحتياطية بنجاح\n\nيرجى إعادة تشغيل التطبيق لتحميل البيانات المستعادة", "نجاح",
                         MessageBoxButton.OK, MessageBoxImage.Information);
                 }
@@ -293,8 +250,10 @@ namespace SimpleAccountingAppNew.Views
             try
             {
                 OpenFileDialog openFileDialog = new OpenFileDialog();
-                openFileDialog.Filter = "SQLite Database (*.db)|*.db|Backup Files (*.abk)|*.abk|All files (*.*)|*.*";
-                openFileDialog.Title = "اختر ملف قاعدة البيانات للاستعادة";
+                openFileDialog.Filter =
+                    "نسخ TRIPLE.A (*.zip;*.db)|*.zip;*.db|" +
+                    "شامل بالمرفقات (*.zip)|*.zip|قاعدة بيانات فقط (*.db)|*.db";
+                openFileDialog.Title = "اختر نسخة للاستعادة (شاملة بالمرفقات أو قاعدة فقط)";
                 openFileDialog.CheckFileExists = true;
                 openFileDialog.CheckPathExists = true;
 
@@ -314,10 +273,20 @@ namespace SimpleAccountingAppNew.Views
                     FileInfo fileInfo = new FileInfo(selectedFile);
                     string fileSize = FormatFileSize(fileInfo.Length);
                     bool isDbFile = selectedFile.EndsWith(".db", StringComparison.OrdinalIgnoreCase);
+                    bool isFullArchive = selectedFile.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) &&
+                        BackupFileStore.IsFullBackupArchive(selectedFile, out _);
 
                     // Different confirmation based on file type
                     string confirmationMessage;
-                    if (isDbFile)
+                    if (isFullArchive)
+                    {
+                        confirmationMessage = $"هل أنت متأكد من استعادة هذه النسخة الشاملة بالمرفقات؟\n\n" +
+                            $"المسار: {selectedFile}\n" +
+                            $"الحجم: {fileSize}\n\n" +
+                            $"سيتم استبدال قاعدة البيانات الحالية وملفات المرفقات بمحتوى الأرشيف، " +
+                            $"بعد التحقق من بصماته وإنشاء نسخة أمان شاملة من الحالي تلقائيًا.";
+                    }
+                    else if (isDbFile)
                     {
                         confirmationMessage = $"هل أنت متأكد من استعادة قاعدة البيانات من هذا الملف؟\n\n" +
                             $"المسار: {selectedFile}\n" +
@@ -331,8 +300,8 @@ namespace SimpleAccountingAppNew.Views
                         confirmationMessage = $"هل أنت متأكد من استعادة قاعدة البيانات من هذا الملف؟\n\n" +
                             $"المسار: {selectedFile}\n" +
                             $"الحجم: {fileSize}\n\n" +
-                            $"هذا ملف نسخة احتياطية مضغوط (.abk).\n" +
-                            $"سيتم استيراد البيانات إلى قاعدة البيانات الحالية.\n\n" +
+                            $"هذا ليس ملف قاعدة .db.\n" +
+                            $"لن يُستعاد إلا إن كان محتواه قاعدة SQLite سليمة فعلًا.\n\n" +
                             "يوصى بإنشاء نسخة احتياطية جديدة قبل الاستعادة.";
                     }
 
@@ -349,7 +318,17 @@ namespace SimpleAccountingAppNew.Views
 
                     bool success;
 
-                    if (isDbFile)
+                    if (isFullArchive)
+                    {
+                        BackupFileStore.FullRestoreInfo info =
+                            await _backupService.RestoreFullBackupAsync(selectedFile);
+                        success = true;
+                        if (info.Warnings.Count > 0)
+                            MessageBox.Show(
+                                "اكتملت الاستعادة مع ملاحظات:\n" + string.Join("\n", info.Warnings),
+                                "ملاحظات", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    }
+                    else if (isDbFile)
                     {
                         // For .db files, ask if user wants to restore to current location or custom location
                         var locationResult = MessageBox.Show(
@@ -395,7 +374,7 @@ namespace SimpleAccountingAppNew.Views
                     }
                     else
                     {
-                        // For .abk files, use standard restore
+                        // غير .db: الخدمة تحكم بالمحتوى وترفض غير السليم
                         success = await _backupService.RestoreBackupAsync(selectedFile);
                     }
 
@@ -546,21 +525,15 @@ namespace SimpleAccountingAppNew.Views
         {
             try
             {
-                string? selectedBackup = BackupFilesListBox.SelectedItem as string;
+                var selected = BackupFilesListBox.SelectedItem as BackupFileStore.BackupListEntry;
 
-                if (!string.IsNullOrEmpty(selectedBackup))
+                if (selected != null)
                 {
-                    // Extract date from filename
-                    string datePart = selectedBackup.Replace("Backup_", "").Replace(".abk", "");
-                    if (DateTime.TryParseExact(datePart, "yyyyMMdd_HHmmss", null, System.Globalization.DateTimeStyles.None, out DateTime backupDate))
-                    {
-                        BackupInfoTextBlock.Text = $"تاريخ النسخة: {backupDate:yyyy/MM/dd HH:mm:ss}\n" +
-                                              $"حجم الملف: {GetFileSize(selectedBackup)}";
-                    }
-                    else
-                    {
-                        BackupInfoTextBlock.Text = $"الملف: {selectedBackup}";
-                    }
+                    BackupInfoTextBlock.Text =
+                        $"النوع: {selected.KindLabel}\n" +
+                        $"الملف: {selected.Name}\n" +
+                        $"تاريخ النسخة: {selected.LastWriteTime:yyyy/MM/dd HH:mm:ss}\n" +
+                        $"حجم الملف: {FormatFileSize(selected.SizeBytes)}";
                 }
                 else
                 {
@@ -570,25 +543,6 @@ namespace SimpleAccountingAppNew.Views
             catch (Exception ex)
             {
                 BackupInfoTextBlock.Text = $"خطأ في عرض التفاصيل: {ex.Message}";
-            }
-        }
-
-        private string GetFileSize(string fileName)
-        {
-            try
-            {
-                string filePath = System.IO.Path.Combine(_backupService.GetBackupPath(), fileName);
-                
-                if (System.IO.File.Exists(filePath))
-                {
-                    FileInfo fileInfo = new FileInfo(filePath);
-                    return FormatFileSize(fileInfo.Length);
-                }
-                return "غير معروف";
-            }
-            catch
-            {
-                return "غير معروف";
             }
         }
 
@@ -673,7 +627,7 @@ namespace SimpleAccountingAppNew.Views
         {
             MessageBox.Show($"مسار مجلد النسخ الاحتياطي:\n\n{_backupPath}\n\n" +
                           $"يمكنك الوصول إلى جميع النسخ الاحتياطية من هذا المجلد.\n\n" +
-                          $"الملفات تكون بصيغة: Backup_YYYYMMDD_HHMMSS.abk", 
+                          $"الملفات: FullBackup_YYYYMMDD_HHMMSS.zip (شاملة بالمرفقات)، وBackup_YYYYMMDD_HHMMSS.db (قاعدة فقط يدوية)، وDailyBackup_YYYYMMDD.db (يومية قاعدة فقط)",
                           "مسار النسخ الاحتياطي", MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
@@ -778,6 +732,12 @@ namespace SimpleAccountingAppNew.Views
                         _selectedBackupPath = selectedPath;
                         BackupPathTextBox.Text = _selectedBackupPath;
                         OnPropertyChanged(nameof(BackupPath));
+                        _backupService.SetBackupPath(selectedPath);
+                        if (SettingsManager.CurrentSettings != null)
+                        {
+                            SettingsManager.CurrentSettings.BackupPath = selectedPath;
+                            SettingsManager.SaveSettings();
+                        }
 
                         // Reload backup files from new location
                         LoadBackupFiles();
@@ -880,26 +840,9 @@ namespace SimpleAccountingAppNew.Views
 
         private void CleanupOldBackups()
         {
-            try
-            {
-                var backupFiles = _backupService.GetBackupFiles();
-                if (backupFiles.Count > 10)
-                {
-                    var filesToDelete = backupFiles.Skip(10).ToList();
-                    foreach (var file in filesToDelete)
-                    {
-                        var filePath = Path.Combine(_backupService.GetBackupPath(), file);
-                        if (File.Exists(filePath))
-                        {
-                            File.Delete(filePath);
-                        }
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Error cleaning up old backups: {ex.Message}");
-            }
+            // التلقائية فقط: اليدوية واليومية لا تُحذف أبدًا من هنا
+            BackupFileStore.CleanupPattern(
+                _backupService.GetBackupPath(), BackupFileStore.AutoPrefix, keep: 10);
         }
 
         private void BackupRestoreWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
@@ -924,11 +867,21 @@ namespace SimpleAccountingAppNew.Views
 
         private void AutoBackupCheckBox_CheckedChanged(object sender, RoutedEventArgs e)
         {
+            if (SettingsManager.CurrentSettings != null)
+            {
+                SettingsManager.CurrentSettings.AutoBackup = AutoBackupCheckBox.IsChecked == true;
+                SettingsManager.SaveSettings();
+            }
             UpdateTimerInterval();
         }
 
         private void BackupIntervalComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (SettingsManager.CurrentSettings != null && BackupIntervalComboBox.SelectedIndex >= 0)
+            {
+                SettingsManager.CurrentSettings.BackupIntervalIndex = BackupIntervalComboBox.SelectedIndex;
+                SettingsManager.SaveSettings();
+            }
             UpdateTimerInterval();
         }
     }

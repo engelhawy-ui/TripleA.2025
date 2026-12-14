@@ -170,7 +170,8 @@
                             Foreground="White" BorderThickness="0" Cursor="Hand"/>
                     <Button Content="تصدير" Click="ExportButton_Click"
                             Margin="4" Padding="12,6" Background="#1ABC9C"
-                            Foreground="White" BorderThickness="0" Cursor="Hand"/>
+                            Foreground="White" BorderThickness="0" Cursor="Hand"
+                            ToolTip="تصدير المحادثة كاملة مع جداول النتائج (HTML / PDF / نصي)"/>
                     <Button x:Name="ThemeToggleButton" Content="🌙"
                             Click="ThemeToggleButton_Click"
                             Margin="4" Padding="12,6" Background="#2C3E50"

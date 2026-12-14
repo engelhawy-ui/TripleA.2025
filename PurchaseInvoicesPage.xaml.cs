@@ -18,6 +18,8 @@ using System.Globalization;
 using System.Windows.Data;
 using System.Data;
 using ClosedXML.Excel;
+using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Services.Export;
 
 namespace SimpleAccountingAppNew
 {
@@ -577,6 +579,7 @@ namespace SimpleAccountingAppNew
             }
             SelectedPurchaseInvoice.InvoiceNumber = invoiceNumber;
 
+            int syncedPaymentClients = 0;
             using var transaction = _context.Database.BeginTransaction();
             try
             {
@@ -643,13 +646,33 @@ namespace SimpleAccountingAppNew
                     _context.Transactions.RemoveRange(linkedTransactions);
                 }
 
+                // عميل الدفعات المرتبطة نسخة من عميل الفاتورة: مزامنته عند
+                // تغيير عميل الفاتورة حتى لا تُحسب الدفعة على عميلين في
+                // كشوف المورد المفلترة بعميل. إن أُلغي عميل الفاتورة تُترك
+                // الدفعات كما هي (مرجعها عندئذ عميلها المسجل).
+                if (SelectedPurchaseInvoice.ClientId.HasValue)
+                {
+                    foreach (var linkedPayment in _context.SupplierPayments
+                                 .Where(sp => sp.PurchaseInvoiceId == SelectedPurchaseInvoice.ID &&
+                                              sp.CustomerId != SelectedPurchaseInvoice.ClientId))
+                    {
+                        linkedPayment.CustomerId = SelectedPurchaseInvoice.ClientId;
+                        linkedPayment.Client = null;
+                        syncedPaymentClients++;
+                    }
+                }
+
                 _context.SaveChanges();
                 transaction.Commit();
 
                 LoadPurchaseInvoices();
                 ResetForm();
 
-                MessageBox.Show("تم حفظ الفاتورة بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show("تم حفظ الفاتورة بنجاح." +
+                    (syncedPaymentClients > 0
+                        ? $"\nحُدّث عميل {syncedPaymentClients} دفعة مرتبطة ليطابق عميل الفاتورة."
+                        : string.Empty),
+                    "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
@@ -956,6 +979,120 @@ namespace SimpleAccountingAppNew
             return $"PI-{num + 1}";
         }
 
+
+        private bool _invoiceExportBusy;
+
+        /// <summary>
+        /// لقطة الفاتورة الحالية للتصدير/الطباعة، أو null بعد رسالة عربية.
+        /// تعديلات غير محفوظة لا تخرج صامتة: تأكيد صريح أن الملف يعكس
+        /// الشاشة الحالية لا المحفوظ في قاعدة البيانات.
+        /// </summary>
+        private ReportDocument? BuildSelectedInvoiceDocument()
+        {
+            if (SelectedPurchaseInvoice == null ||
+                (SelectedPurchaseInvoice.ID == 0 && !IsEditable))
+            {
+                MessageBox.Show("اختر فاتورة شراء أولاً من القائمة.", "تصدير الفاتورة",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return null;
+            }
+            bool unsaved = IsEditable || SelectedPurchaseInvoice.ID == 0;
+            if (unsaved && MessageBox.Show(
+                    "هذه الفاتورة في وضع التحرير أو لم تُحفظ بعد.\n" +
+                    "الملف سيعكس البيانات الظاهرة على الشاشة الآن، وقد يختلف عن المحفوظ في قاعدة البيانات.\n\nمتابعة؟",
+                    "تعديلات غير محفوظة", MessageBoxButton.YesNo, MessageBoxImage.Warning)
+                != MessageBoxResult.Yes)
+                return null;
+
+            string? supplierName = SelectedPurchaseInvoice.SupplierOrContractor?.Name
+                ?? SuppliersList.FirstOrDefault(s => s.ID == SelectedPurchaseInvoice.SupplierOrContractorId)?.Name
+                ?? (string.IsNullOrWhiteSpace(SupplierComboBox.Text) ? null : SupplierComboBox.Text.Trim());
+            string? clientName = SelectedPurchaseInvoice.Client?.OwnerName
+                ?? ClientsList.FirstOrDefault(c => c.ID == SelectedPurchaseInvoice.ClientId)?.OwnerName
+                ?? (string.IsNullOrWhiteSpace(ClientComboBox.Text) ? null : ClientComboBox.Text.Trim());
+
+            decimal? paidAmount = null;
+            if (SelectedPurchaseInvoice.ID > 0)
+            {
+                try
+                {
+                    paidAmount = _context.SupplierPayments
+                        .Where(sp => sp.PurchaseInvoiceId == SelectedPurchaseInvoice.ID)
+                        .Sum(sp => (decimal?)sp.Amount) ?? 0m;
+                }
+                catch
+                {
+                    paidAmount = null; // حالة الدفع من IsPaid عند تعذر قراءة الدفعات
+                }
+            }
+
+            return PurchaseInvoiceReportBuilder.Build(
+                SelectedPurchaseInvoice, supplierName, clientName, paidAmount,
+                DateTime.Now, CompanyInfoService.CompanyName,
+                CompanyInfoService.HasLogo ? CompanyInfoService.LogoPath : null,
+                App.CurrentUsername, unsaved);
+        }
+
+        private async void ExportInvoice_Click(object sender, RoutedEventArgs e)
+        {
+            if (_invoiceExportBusy) return;
+            var document = BuildSelectedInvoiceDocument();
+            if (document == null) return;
+            _invoiceExportBusy = true;
+            try
+            {
+                await new ExportService().ShowSaveDialogAndExportAsync(
+                    document,
+                    new[] { ExportFormat.Excel, ExportFormat.Html, ExportFormat.Pdf },
+                    this);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"حدث خطأ أثناء تصدير الفاتورة: {ex.Message}", "خطأ",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally { _invoiceExportBusy = false; }
+        }
+
+        private async void PrintInvoice_Click(object sender, RoutedEventArgs e)
+        {
+            if (_invoiceExportBusy) return;
+            var document = BuildSelectedInvoiceDocument();
+            if (document == null) return;
+            _invoiceExportBusy = true;
+            try
+            {
+                // الطباعة من PDF نفس مستند التصدير — لا مسار طباعة منفصل
+                var service = new ExportService();
+                string printDir = Path.Combine(Path.GetTempPath(), "TRIPLE.A", "Print");
+                Directory.CreateDirectory(printDir);
+                string baseName = Path.GetFileNameWithoutExtension(
+                    service.BuildFileName(document, ExportFormat.Pdf));
+                string tempPath = Path.Combine(printDir,
+                    $"{baseName}_{DateTime.Now:HHmmss}.pdf");
+                var auditContext = ExportAuditRecorder.FromDocument(document, ExportAuditAction.Print);
+                var result = await service.GenerateAsync(document, ExportFormat.Pdf, tempPath, auditContext: auditContext);
+                if (!result.Success || result.FilePath == null)
+                {
+                    MessageBox.Show(result.ErrorMessage ?? "تعذر إنشاء ملف الطباعة.",
+                        "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+                await System.Threading.Tasks.Task.Run(
+                    () => ShellPrintService.PrintFile(result.FilePath, 1, auditContext));
+                MessageBox.Show(
+                    "أُرسلت فاتورة الشراء إلى الطابعة الافتراضية عبر التطبيق المقترن بملفات PDF في النظام.\n" +
+                    $"لم يُحذف الملف المؤقت؛ مكانه:\n{result.FilePath}\nويمكن حذفه بعد انتهاء الطباعة.",
+                    "طباعة الفاتورة", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"حدث خطأ أثناء طباعة الفاتورة: {ex.Message}", "خطأ",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally { _invoiceExportBusy = false; }
+        }
+
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
             var home = new HomePage();
@@ -972,4 +1109,206 @@ namespace SimpleAccountingAppNew
             }
         }
     }
+    /// <summary>
+    /// بناء مستند فاتورة شراء واحدة لنواة التصدير الموحدة: ترويسة
+    /// مورد/رقم/تاريخ/عميل، بنود كاملة، مجموع فرعي بصيغة SUM حية في
+    /// Excel، وسطر تسوية صريح إن اختلف مجموع البنود عن إجمالي الفاتورة
+    /// (خصم/ضريبة/فرق) فلا يُخفى الفرق أبدًا، وحالة دفع من الدفعات
+    /// المرتبطة فعليًا إن عُرفت وإلا من IsPaid.
+    /// </summary>
+    internal static class PurchaseInvoiceReportBuilder
+    {
+        /// <summary>إجمالي البند الفعلي: كمية×سعر إن وُجدا، وإلا الإجمالي المحفوظ.</summary>
+        public static decimal EffectiveLineTotal(PurchaseInvoiceItem item)
+            => item.Quantity.HasValue && item.UnitPrice.HasValue
+                ? item.Quantity.Value * item.UnitPrice.Value
+                : item.LineTotal;
+
+        private static bool IsEmptyItem(PurchaseInvoiceItem item)
+            => string.IsNullOrWhiteSpace(item.GeneralItem)
+               && string.IsNullOrWhiteSpace(item.ItemDescription)
+               && string.IsNullOrWhiteSpace(item.Unit)
+               && !item.Quantity.HasValue && !item.UnitPrice.HasValue
+               && item.LineTotal == 0m
+               && string.IsNullOrWhiteSpace(item.Notes);
+
+        public static string PaymentStatusText(PurchaseInvoice invoice, decimal? paidAmount)
+        {
+            string status;
+            if (paidAmount.HasValue)
+            {
+                if (invoice.TotalAmount > 0 && paidAmount.Value >= invoice.TotalAmount)
+                    status = "مدفوعة بالكامل";
+                else if (paidAmount.Value > 0)
+                    status = "مدفوعة جزئيًا";
+                else
+                    status = invoice.IsPaid ? "مدفوعة بالكامل (بلا دفعات مرتبطة)" : "غير مسددة";
+            }
+            else
+            {
+                status = invoice.IsPaid ? "مدفوعة بالكامل" : "غير مسددة";
+            }
+            if (invoice.IsDelayed && !status.StartsWith("مدفوعة بالكامل"))
+                status += " — متأخرة أكثر من 30 يومًا";
+            return status;
+        }
+
+        public static ReportDocument Build(
+            PurchaseInvoice invoice, string? supplierName, string? clientName,
+            decimal? paidAmount, DateTime issuedAt,
+            string officeName, string? logoPath = null, string? userName = null,
+            bool hasUnsavedChanges = false)
+        {
+            var items = (invoice.Items ?? new List<PurchaseInvoiceItem>())
+                .Where(i => !IsEmptyItem(i)).ToList();
+            decimal itemsSubtotal = items.Sum(EffectiveLineTotal);
+            decimal reconciliation = invoice.TotalAmount - itemsSubtotal;
+            bool hasReconciliation = Math.Abs(reconciliation) > 0.005m;
+            string paymentStatus = PaymentStatusText(invoice, paidAmount);
+
+            var filters = new List<string>
+            {
+                $"رقم الفاتورة: {invoice.InvoiceNumber}",
+                $"تاريخ الفاتورة: {invoice.InvoiceDate:dd/MM/yyyy}",
+                $"حالة الدفع: {paymentStatus}",
+                $"عدد البنود: {items.Count}",
+            };
+            if (!string.IsNullOrWhiteSpace(supplierName))
+                filters.Insert(2, "المورد: " + supplierName);
+            if (!string.IsNullOrWhiteSpace(clientName))
+                filters.Insert(3, "العميل/المشروع: " + clientName);
+            if (hasUnsavedChanges)
+                filters.Add("تنبيه: هذا الملف يعكس بيانات الشاشة وقت التصدير، وقد يشمل تعديلات غير محفوظة.");
+
+            var metrics = new List<SummaryMetric>
+            {
+                new("رقم الفاتورة", ReportValue.FromText(invoice.InvoiceNumber)),
+                new("تاريخ الفاتورة", ReportValue.FromDate(invoice.InvoiceDate)),
+                new("المورد", ReportValue.FromText(supplierName)),
+                new("العميل/المشروع", ReportValue.FromText(clientName)),
+                new("حالة الدفع", ReportValue.FromText(paymentStatus)),
+                new("مجموع البنود", ReportValue.FromMoney(itemsSubtotal)),
+            };
+            if (hasReconciliation)
+                metrics.Add(new SummaryMetric(
+                    "تسوية (إجمالي الفاتورة − مجموع البنود)",
+                    ReportValue.FromMoney(reconciliation)));
+            if (paidAmount.HasValue)
+            {
+                metrics.Add(new SummaryMetric("المدفوع من دفعات مرتبطة",
+                    ReportValue.FromMoney(paidAmount.Value)));
+                metrics.Add(new SummaryMetric("المتبقي",
+                    ReportValue.FromMoney(Math.Max(0m, invoice.TotalAmount - paidAmount.Value))));
+            }
+            metrics.Add(new SummaryMetric("إجمالي الفاتورة",
+                ReportValue.FromMoney(invoice.TotalAmount), SummaryEmphasis.Total));
+
+            var table = new TableSection
+            {
+                Title = "بنود الفاتورة",
+                SheetName = "فاتورة الشراء",
+                EmptyText = "لا توجد بنود مسجلة في هذه الفاتورة — يظهر إجماليها كما هو مسجل دون تفاصيل بنود.",
+                Columns = new List<ReportColumn>
+                {
+                    new("index", "م", ReportValueKind.Number, 6, ReportAlignment.Center),
+                    new("generalItem", "البند العام", ReportValueKind.Text, 24),
+                    new("description", "الوصف", ReportValueKind.Text, 40),
+                    new("unit", "الوحدة", ReportValueKind.Text, 12, ReportAlignment.Center),
+                    new("quantity", "الكمية", ReportValueKind.Quantity, 14),
+                    new("unitPrice", "سعر الوحدة", ReportValueKind.Money, 16),
+                    new("lineTotal", "إجمالي البند", ReportValueKind.Money, 18, isSummable: true),
+                    new("notes", "ملاحظات", ReportValueKind.Text, 26),
+                }
+            };
+            for (int i = 0; i < items.Count; i++)
+            {
+                var item = items[i];
+                table.Rows.Add(ReportRow.Data(
+                    ReportValue.FromNumber(i + 1),
+                    ReportValue.FromText(item.GeneralItem),
+                    ReportValue.FromText(item.ItemDescription),
+                    ReportValue.FromText(item.Unit),
+                    item.Quantity.HasValue
+                        ? ReportValue.FromQuantity(item.Quantity.Value) : ReportValue.Empty,
+                    item.UnitPrice.HasValue
+                        ? ReportValue.FromMoney(item.UnitPrice.Value) : ReportValue.Empty,
+                    ReportValue.FromMoney(EffectiveLineTotal(item)),
+                    ReportValue.FromText(item.Notes)));
+            }
+            if (items.Count > 0)
+            {
+                table.Rows.Add(ReportRow.Subtotal(
+                    ReportValue.Empty, ReportValue.Empty,
+                    ReportValue.FromText("مجموع البنود"),
+                    ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
+                    ReportValue.Empty, // SUM حية في Excel
+                    ReportValue.Empty));
+                if (hasReconciliation)
+                    table.Rows.Add(ReportRow.Reconciliation(
+                        ReportValue.Empty, ReportValue.Empty,
+                        ReportValue.FromText("تسوية: فرق إجمالي الفاتورة عن مجموع البنود (خصم/ضريبة/فرق مسجل)"),
+                        ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
+                        ReportValue.FromMoney(reconciliation),
+                        ReportValue.Empty));
+                // الإجمالي قيمة صريحة: مجموع البنود + التسوية = إجمالي الفاتورة
+                table.Rows.Add(ReportRow.Total(
+                    ReportValue.Empty, ReportValue.Empty,
+                    ReportValue.FromText("إجمالي الفاتورة"),
+                    ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
+                    ReportValue.FromMoney(invoice.TotalAmount),
+                    ReportValue.Empty));
+            }
+            else
+            {
+                table.Rows.Add(ReportRow.Note(
+                    "لا توجد بنود مسجلة في هذه الفاتورة — الإجمالي التالي كما هو مسجل في الفاتورة دون تفاصيل بنود."));
+                table.Rows.Add(ReportRow.Total(
+                    ReportValue.Empty, ReportValue.Empty,
+                    ReportValue.FromText("إجمالي الفاتورة (بلا بنود)"),
+                    ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
+                    ReportValue.FromMoney(invoice.TotalAmount),
+                    ReportValue.Empty));
+            }
+
+            var sections = new List<ReportSection>
+            {
+                new SummarySection
+                {
+                    Title = "بيانات الفاتورة", SheetName = "فاتورة الشراء",
+                    Metrics = metrics
+                },
+                table
+            };
+            var notes = new List<string>();
+            if (!string.IsNullOrWhiteSpace(invoice.Notes))
+                notes.Add("ملاحظات الفاتورة: " + invoice.Notes.Trim());
+            if (!string.IsNullOrWhiteSpace(invoice.AttachmentFilename))
+                notes.Add($"يوجد مرفق مسجل للفاتورة: {invoice.AttachmentFilename} (المرفق نفسه لا يُضمَّن في هذا التصدير).");
+            if (notes.Count > 0)
+                sections.Add(new TextSection
+                {
+                    Title = "ملاحظات", SheetName = "فاتورة الشراء",
+                    Paragraphs = notes
+                });
+
+            return new ReportDocument
+            {
+                Header = new ReportHeader
+                {
+                    OfficeName = officeName,
+                    LogoPath = logoPath,
+                    ReportType = "فاتورة_شراء",
+                    Title = $"فاتورة شراء {invoice.InvoiceNumber}",
+                    EntityName = supplierName,
+                    EntityCode = invoice.InvoiceNumber,
+                    PeriodText = invoice.InvoiceDate.ToString("dd/MM/yyyy"),
+                    AppliedFilters = filters,
+                    IssuedAt = issuedAt,
+                    UserName = userName
+                },
+                Sections = sections
+            };
+        }
+    }
+
 }

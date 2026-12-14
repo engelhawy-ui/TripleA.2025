@@ -109,21 +109,31 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                
+
                 <TextBlock Grid.Column="0" Text="من تاريخ:" VerticalAlignment="Center" Margin="5"/>
-                <DatePicker Grid.Column="1" x:Name="FromDateDatePicker" 
+                <DatePicker Grid.Column="1" x:Name="FromDateDatePicker"
                           SelectedDate="{Binding FromDate}" Margin="5" Height="30"/>
-                
+
                 <TextBlock Grid.Column="2" Text="إلى تاريخ:" VerticalAlignment="Center" Margin="10,5,5,5"/>
-                <DatePicker Grid.Column="3" x:Name="ToDateDatePicker" 
+                <DatePicker Grid.Column="3" x:Name="ToDateDatePicker"
                           SelectedDate="{Binding ToDate}" Margin="5" Height="30"/>
-                
-                <Button Grid.Column="4" Content="🔄 تحديث" 
-                       Style="{StaticResource ButtonStyle}" 
+
+                <TextBlock Grid.Column="4" Text="الحساب (للتصدير والكشف):" VerticalAlignment="Center" Margin="10,5,5,5"/>
+                <ComboBox Grid.Column="5" x:Name="ExportAccountComboBox"
+                          ItemsSource="{Binding ExportAccounts}"
+                          SelectedItem="{Binding SelectedExportAccount, Mode=TwoWay}"
+                          Margin="5" Height="30" MinWidth="120"
+                          ToolTip="الكل: دفتر الخزينة برصيدها الرسمي (كاش+بنك+محفظة+عهد). حساب بعينه: دفتر ذلك الحساب برصيده وحده."/>
+
+                <Button Grid.Column="6" Content="🔄 تحديث"
+                       Style="{StaticResource ButtonStyle}"
                        Click="RefreshButton_Click"/>
-                <Button Grid.Column="5" Content="📊 تصدير" 
-                       Style="{StaticResource ButtonStyle}" 
+                <Button Grid.Column="7" Content="📊 تصدير"
+                       Style="{StaticResource ButtonStyle}"
+                       ToolTip="تصدير دفتر حركات الفترة/الحساب المختارين: Excel / HTML / PDF / CSV"
                        Click="ExportButton_Click"/>
             </Grid>
         </Border>
@@ -331,19 +341,19 @@
                         
                         <WrapPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center">
                             <Button Content="📊 كشف الخزينة" Style="{StaticResource ButtonStyle}" 
-                                   Width="150" Height="50" Click="TreasuryStatement_Click"/>
+                                   Width="150" Height="50" ToolTip="مستند عبر نواة التصدير: Excel / HTML / PDF / CSV أو طباعة" Click="TreasuryStatement_Click"/>
                             <Button Content="📅 حركة اليوم" Style="{StaticResource ButtonStyle}" 
-                                   Width="150" Height="50" Click="TodayMovement_Click"/>
+                                   Width="150" Height="50" ToolTip="مستند عبر نواة التصدير: Excel / HTML / PDF / CSV أو طباعة" Click="TodayMovement_Click"/>
                             <Button Content="📦 جرد الخزينة" Style="{StaticResource ButtonStyle}" 
-                                   Width="150" Height="50" Click="InventoryReport_Click"/>
+                                   Width="150" Height="50" ToolTip="مستند عبر نواة التصدير: Excel / HTML / PDF / CSV أو طباعة" Click="InventoryReport_Click"/>
                             <Button Content="💳 المصروفات الرئيسية" Style="{StaticResource ButtonStyle}" 
-                                   Width="150" Height="50" Click="MajorExpenses_Click"/>
+                                   Width="150" Height="50" ToolTip="مستند عبر نواة التصدير: Excel / HTML / PDF / CSV أو طباعة" Click="MajorExpenses_Click"/>
                             <Button Content="📈 تقرير الدخل" Style="{StaticResource ButtonStyle}" 
-                                   Width="150" Height="50" Click="IncomeReport_Click"/>
+                                   Width="150" Height="50" ToolTip="مستند عبر نواة التصدير: Excel / HTML / PDF / CSV أو طباعة" Click="IncomeReport_Click"/>
                             <Button Content="📉 تقرير المصروفات" Style="{StaticResource ButtonStyle}" 
-                                   Width="150" Height="50" Click="ExpenseReport_Click"/>
+                                   Width="150" Height="50" ToolTip="مستند عبر نواة التصدير: Excel / HTML / PDF / CSV أو طباعة" Click="ExpenseReport_Click"/>
                             <Button Content="🎯 تحليل الأداء" Style="{StaticResource ButtonStyle}" 
-                                   Width="150" Height="50" Click="PerformanceAnalysis_Click"/>
+                                   Width="150" Height="50" ToolTip="مستند عبر نواة التصدير: Excel / HTML / PDF / CSV أو طباعة" Click="PerformanceAnalysis_Click"/>
                             <Button Content="📋 تقرير مخصص" Style="{StaticResource ButtonStyle}" 
                                    Width="150" Height="50" Click="CustomReport_Click"/>
                         </WrapPanel>

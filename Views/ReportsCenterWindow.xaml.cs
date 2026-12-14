@@ -24,6 +24,12 @@ namespace SimpleAccountingAppNew.Views
         public ReportsCenterWindow()
         {
             InitializeComponent();
+            // قسم التدقيق سطح جديد حساس: للمسؤول والمدير فقط، ولا
+            // يغيّر ظهوره أو غيابه أي صلاحية تصدير/طباعة قائمة.
+            AuditSection.Visibility =
+                ExportAuditWindow.CanViewAuditLog(CurrentUser.LoggedInUser?.Role)
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
         }
 
         private void OpenWindow(Window window)
@@ -83,6 +89,12 @@ namespace SimpleAccountingAppNew.Views
         private void SiteReports_Click(object sender, RoutedEventArgs e)
         {
             OpenWindow(new SiteReportsWindow());
+        }
+
+        // تدقيق
+        private void ExportAudit_Click(object sender, RoutedEventArgs e)
+        {
+            OpenWindow(new ExportAuditWindow());
         }
     }
 }

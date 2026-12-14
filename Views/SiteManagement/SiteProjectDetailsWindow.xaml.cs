@@ -417,8 +417,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private void PrintReportButton_Click(object sender, RoutedEventArgs e)
         {
-            // فتح نافذة التقارير مع تحديد المشروع الحالي
-            var reportsWindow = new SiteReportsWindow();
+            // فتح نافذة التقارير مع تحديد المشروع الحالي فعلًا (بالمعرّف، حتى قبل اكتمال تحميله)
+            var reportsWindow = new SiteReportsWindow(_projectId);
             reportsWindow.Owner = this;
             reportsWindow.ShowDialog();
         }

@@ -1,5 +1,6 @@
 ﻿using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Linq;
 using SimpleAccountingAppNew;
 using SimpleAccountingAppNew.Models;
@@ -14,6 +15,33 @@ namespace SimpleAccountingAppNew.Views
         public SidebarControl()
         {
             InitializeComponent();
+            // بحث شامل (بند 10): Ctrl+K من أي نافذة تحمل القائمة الجانبية
+            Loaded += (_, _) =>
+            {
+                var host = Window.GetWindow(this);
+                if (host != null)
+                {
+                    host.PreviewKeyDown -= Host_PreviewKeyDown;
+                    host.PreviewKeyDown += Host_PreviewKeyDown;
+                }
+            };
+        }
+
+        private void Host_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.K && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+            {
+                OpenGlobalSearch();
+                e.Handled = true;
+            }
+        }
+
+        private void GlobalSearch_Click(object sender, RoutedEventArgs e) => OpenGlobalSearch();
+
+        private void OpenGlobalSearch()
+        {
+            var search = new GlobalSearchWindow { Owner = Window.GetWindow(this) };
+            search.ShowDialog();
         }
 
         private void ToggleSidebarButton_Click(object sender, RoutedEventArgs e)

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -15,7 +15,9 @@ namespace SimpleAccountingAppNew.Services
         public CloudSyncService(ILogger<CloudSyncService>? logger = null)
         {
             _logger = logger;
-            _localBackupPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "AccountingAppBackups");
+            // مجلد النسخ الحقيقي من الإعدادات الموحدة (كان مجلد مستندات لا تصله النسخ أصلًا)
+            _localBackupPath = SettingsManager.CurrentSettings?.BackupPath
+                ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TripleA_UserData", "Backup");
             _cloudSyncPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "AccountingAppCloudSync");
             
             // Create cloud sync directory
@@ -39,7 +41,7 @@ namespace SimpleAccountingAppNew.Services
                 }
                 
                 // Copy all backup files to cloud sync folder
-                var backupFiles = Directory.GetFiles(_localBackupPath, "*.abk");
+                var backupFiles = Directory.GetFiles(_localBackupPath, "*.db");
                 
                 if (backupFiles.Length == 0)
                 {
@@ -118,7 +120,7 @@ namespace SimpleAccountingAppNew.Services
                 }
                 
                 // Copy all cloud files to local backup folder
-                var cloudFiles = Directory.GetFiles(_cloudSyncPath, "*.abk");
+                var cloudFiles = Directory.GetFiles(_cloudSyncPath, "*.db");
                 
                 if (cloudFiles.Length == 0)
                 {
@@ -208,7 +210,7 @@ namespace SimpleAccountingAppNew.Services
                 }
                 
                 // Create a symbolic link or copy files
-                var backupFiles = Directory.GetFiles(_localBackupPath, "*.abk");
+                var backupFiles = Directory.GetFiles(_localBackupPath, "*.db");
                 
                 if (backupFiles.Length == 0)
                 {
@@ -282,7 +284,7 @@ namespace SimpleAccountingAppNew.Services
                 }
                 
                 // Copy files to Dropbox folder
-                var backupFiles = Directory.GetFiles(_localBackupPath, "*.abk");
+                var backupFiles = Directory.GetFiles(_localBackupPath, "*.db");
                 
                 if (backupFiles.Length == 0)
                 {
@@ -333,7 +335,7 @@ namespace SimpleAccountingAppNew.Services
 
         public bool IsCloudSyncAvailable()
         {
-            return Directory.Exists(_cloudSyncPath) && Directory.GetFiles(_cloudSyncPath, "*.abk").Length > 0;
+            return Directory.Exists(_cloudSyncPath) && Directory.GetFiles(_cloudSyncPath, "*.db").Length > 0;
         }
 
         public int GetCloudBackupCount()
@@ -341,7 +343,7 @@ namespace SimpleAccountingAppNew.Services
             if (!Directory.Exists(_cloudSyncPath))
                 return 0;
                 
-            return Directory.GetFiles(_cloudSyncPath, "*.abk").Length;
+            return Directory.GetFiles(_cloudSyncPath, "*.db").Length;
         }
     }
 }

@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.IO;
@@ -8,441 +7,465 @@ using System.Linq;
 using Microsoft.EntityFrameworkCore;
 using System.Globalization;
 using System.Collections.Generic;
-using Excel = Microsoft.Office.Interop.Excel;
-using NPOI.XWPF.UserModel;
+using SimpleAccountingAppNew.Services;
+using System.IO.Compression;
+using System.Text.RegularExpressions;
 
 namespace SimpleAccountingAppNew
 {
-    public partial class ExcelFilesPage : Window
+    /// <summary>
+    /// منطق قوالب ملفات العميل الموحّد (Excel/Word): بناء الاستبدالات مرة واحدة،
+    /// تعبئة القالب، والتحقق أن لا عنصر نائب بقي — قبل المعاينة والطباعة والحفظ.
+    /// كل مسارات الإخراج (معاينة/طباعة مباشرة/طباعة وحفظ من المعاينة) تمر من هنا،
+    /// فلا يوجد مسار يتجاوز التعبئة أو فحص العناصر النائبة.
+    /// </summary>
+    internal static class ClientTemplateFiles
     {
-        private readonly int _selectedClientId;
+        /// <summary>أقصى عدد نسخ مقبول في طباعة واحدة (الطباعة تُرسل نسخة لكل إرسال).</summary>
+        internal const int MaxCopies = 100;
 
-        public ExcelFilesPage(int clientId)
+        /// <summary>قراءة عدد النسخ الموحّدة لكل مسارات الطباعة: عدد صحيح بين 1 و<see cref="MaxCopies"/>.</summary>
+        internal static bool TryParseCopies(string? text, out int copies)
         {
-            InitializeComponent();
-            _selectedClientId = clientId;
-            LoadExcelFileNames();
+            copies = 0;
+            return int.TryParse((text ?? string.Empty).Trim(), out copies)
+                   && copies >= 1 && copies <= MaxCopies;
         }
 
-        private static string GetFileNameFromPath(string? filePath, string defaultText) =>
-            !string.IsNullOrEmpty(filePath) && File.Exists(filePath) ? Path.GetFileName(filePath) : defaultText;
-
-        private void LoadExcelFileNames()
+        /// <summary>
+        /// تعقيم جزء من اسم ملف: إزالة الرموز الممنوعة في أسماء ملفات Windows
+        /// وتقليص الطول، مع قيمة بديلة عند الفراغ.
+        /// </summary>
+        internal static string SanitizeFileNamePart(string? value, string fallback)
         {
-            if (SettingsManager.CurrentSettings is not null)
+            string cleaned = new string((value ?? string.Empty)
+                .Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? ' ' : ch)
+                .ToArray());
+            cleaned = Regex.Replace(cleaned, @"\s+", " ").Trim().TrimEnd('.');
+            if (cleaned.Length > 60)
+                cleaned = cleaned[..60].TrimEnd();
+            return cleaned.Length == 0 ? fallback : cleaned;
+        }
+
+        /// <summary>اسم عرض المخرج: اسم القالب واسم العميل ظاهران معًا.</summary>
+        internal static string BuildDisplayName(string templatePath, string? ownerName)
+        {
+            string template = Path.GetFileNameWithoutExtension(templatePath);
+            string owner = (ownerName ?? string.Empty).Trim();
+            return owner.Length == 0 ? template : $"{template} - {owner}";
+        }
+
+        /// <summary>
+        /// اسم ملف المخرج المؤقت/المحفوظ: اسم القالب واسم العميل ظاهران في الاسم،
+        /// مع لاحقة قصيرة فريدة حتى لا تتصادم ملفات مؤقتة متزامنة لنفس العميل.
+        /// </summary>
+        internal static string BuildOutputFileName(string templatePath, string? ownerName, string extension)
+        {
+            string template = SanitizeFileNamePart(
+                Path.GetFileNameWithoutExtension(templatePath), "قالب");
+            string owner = SanitizeFileNamePart(ownerName, "عميل");
+            string unique = Guid.NewGuid().ToString("N")[..8];
+            return $"{template}_{owner}_{unique}{extension}";
+        }
+
+        // عنصر نائب في القالب: نص عربي بين قوسين مربعين مثل [اسم المالك]
+        private static readonly Regex PlaceholderRegex =
+            new(@"\[(?=[^\[\]]*[\u0600-\u06FF])[^\[\]\r\n]{1,60}\]", RegexOptions.Compiled);
+
+        internal static HashSet<string> CollectPlaceholders(IEnumerable<string> texts)
+        {
+            var placeholders = new HashSet<string>();
+            foreach (string text in texts)
+                foreach (Match match in PlaceholderRegex.Matches(text ?? string.Empty))
+                    placeholders.Add(match.Value);
+            return placeholders;
+        }
+
+        /// <summary>
+        /// يمنع المعاينة/الطباعة/الحفظ إذا بقي أي عنصر نائب من القالب الأصلي دون
+        /// استبدال (عنصر غير معرّف في البرنامج، أو في موضع لا تشمله التعبئة).
+        /// </summary>
+        internal static void ThrowIfPlaceholdersRemain(
+            HashSet<string> originalPlaceholders, IEnumerable<string> finalTexts, string guidance)
+        {
+            if (originalPlaceholders.Count == 0) return;
+
+            string corpus = string.Join("\n", finalTexts);
+            var remaining = originalPlaceholders
+                .Where(p => corpus.Contains(p))
+                .OrderBy(p => p, StringComparer.Ordinal)
+                .ToList();
+            if (remaining.Count == 0) return;
+
+            string listed = string.Join("\n", remaining.Take(10).Select(p => $"• {p}"));
+            if (remaining.Count > 10)
+                listed += $"\n• … و{remaining.Count - 10} عناصر أخرى";
+
+            throw new InvalidOperationException(
+                $"بقيت عناصر نائبة غير مستبدلة في القالب:\n{listed}\n\n{guidance}");
+        }
+
+        internal static string ApplyReplacements(
+            string text, IReadOnlyDictionary<string, string> replacements)
+        {
+            string result = text;
+            foreach (var replacement in replacements)
+                result = result.Replace(replacement.Key, replacement.Value);
+            return result;
+        }
+
+
+        // ---------- مطابقة بنود تكلفة الترخيص (بند 7) ----------
+        // كانت المطابقة Contains(keyword) + أول نتيجة: «سطح» تطابق «مسطح
+        // البدروم» قبل «غرف السطح» فيُسعَّر السطح بسعر البدروم صامتًا، و«ارضي»
+        // تطابق «الخزان الارضي» أيضًا فيتوقف الصواب على ترتيب الصفوف.
+        // القاعدة الآن: مطابقة مُطبَّعة دقيقة أولًا (بالاسم الرسمي المزروع أو
+        // مرادفاته المعروفة)، ثم احتواء كلمات كاملة وحيد المرشح مع تنبيه
+        // تقريبي، والغموض (أكثر من مرشح) يوقف الإخراج ولا يختار صامتًا.
+
+        internal enum CostMatchKind { Exact, Approximate, Ambiguous, Missing }
+
+        internal sealed record CostMatch(
+            CostMatchKind Kind,
+            LicenseCostItem? Item,
+            IReadOnlyList<LicenseCostItem> Candidates);
+
+        // الأسماء الرسمية المزروعة أولًا ثم المرادفات القصيرة الشائعة،
+        // من الأخص إلى الأعم — الترتيب جزء من القاعدة.
+        internal static readonly string[] BasementCostAliases = { "مسطح البدروم", "بدروم" };
+        internal static readonly string[] GroundFloorCostAliases = { "مسطح الدور الارضي", "الدور الارضي", "دور ارضي", "ارضي" };
+        internal static readonly string[] MezzanineCostAliases = { "مسطح الميزانين", "ميزانين" };
+        internal static readonly string[] RepeatedFloorCostAliases = { "مسطح الدور المتكرر", "الدور المتكرر", "دور متكرر", "متكرر" };
+        internal static readonly string[] RoofRoomsCostAliases = { "غرف السطح", "سطح" };
+        internal static readonly string[] WaterTankCostAliases = { "الخزان الارضي", "خزان ارضي", "خزان مياه", "خزان" };
+        internal static readonly string[] FenceCostAliases = { "طول السور", "سور" };
+
+        /// <summary>
+        /// تطبيع اسم بند للمقارنة فقط (لا يُغيّر الاسم المخزن): إزالة التشكيل
+        /// والتطويل، توحيد الهمزات (أإآ←ا، ؤ←و، ئ←ي) والتاء المربوطة (ة←ه)
+        /// والألف المقصورة (ى←ي)، الأرقام العربية ← لاتينية، علامات الترقيم
+        /// والمسافات المتكررة ← مسافة واحدة، وإسقاط «ال» التعريف من أول كل
+        /// كلمة حتى يتساوى «السطح» و«سطح». لا يدمج كلمات مختلفة: «مسطح»
+        /// تبقى «مسطح» ولا تصبح «سطح».
+        /// </summary>
+        internal static string NormalizeCostItemName(string? name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return string.Empty;
+            var chars = new List<char>(name.Length);
+            foreach (char ch in name)
             {
-                var excelButtons = new List<Button>
+                if (ch >= '\u064B' && ch <= '\u065F') continue; // تشكيل
+                if (ch == '\u0670' || ch == '\u0640') continue; // ألف خنجرية/تطويل
+                char c = ch switch
                 {
-                    ExcelButton1, ExcelButton2, ExcelButton3, ExcelButton4,
-                    ExcelButton5, ExcelButton6, ExcelButton7, ExcelButton8,
-                    ExcelButton9, ExcelButton10, ExcelButton11, ExcelButton12
+                    'أ' or 'إ' or 'آ' or 'ٱ' => 'ا',
+                    'ؤ' => 'و',
+                    'ئ' or 'ى' => 'ي',
+                    'ة' => 'ه',
+                    'ء' => '\0',
+                    >= '٠' and <= '٩' => (char)('0' + (ch - '٠')),
+                    >= '۰' and <= '۹' => (char)('0' + (ch - '۰')),
+                    _ => char.ToLowerInvariant(ch),
                 };
-
-                // Excel files 1-9
-                for (int i = 0; i < 9; i++)
-                {
-                    var property = typeof(AppSettings).GetProperty($"ExcelFile{i + 1}Path");
-                    string? path = property?.GetValue(SettingsManager.CurrentSettings) as string;
-                    excelButtons[i].Content = GetFileNameFromPath(path, $"ملف إكسل {i + 1}");
-                }
-
-                // Word files 10-12
-                for (int i = 9; i < 12; i++)
-                {
-                    var property = typeof(AppSettings).GetProperty($"WordFile{i - 8}Path");
-                    string? path = property?.GetValue(SettingsManager.CurrentSettings) as string;
-                    excelButtons[i].Content = GetFileNameFromPath(path, $"ملف وورد {i - 8}");
-                }
+                if (c == '\0') continue;
+                chars.Add(char.IsLetterOrDigit(c) ? c : ' ');
             }
+            var tokens = new string(chars.ToArray())
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Select(t => t.Length > 3 && t.StartsWith("ال", StringComparison.Ordinal)
+                    ? t[2..] : t);
+            return string.Join(" ", tokens);
         }
 
-        private void ExcelButton_Click(object sender, RoutedEventArgs e)
+        private static bool ContainsTokenSequence(string normalizedName, string normalizedAlias)
         {
-            // sender قد يكون الزر أو عنصر القائمة السياقية (MenuItem) — كلاهما يحمل Tag
-            if (sender is not FrameworkElement clickedButton || clickedButton.Tag is not string excelFilePathSettingName) return;
-
-            string? filePath = GetExcelFilePathFromSettings(excelFilePathSettingName);
-
-            if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
+            string[] nameTokens = normalizedName.Split(' ');
+            string[] aliasTokens = normalizedAlias.Split(' ');
+            for (int start = 0; start + aliasTokens.Length <= nameTokens.Length; start++)
             {
-                MessageBox.Show("لم يتم تحديد أو العثور على ملف الإكسل.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                return;
+                bool all = true;
+                for (int i = 0; i < aliasTokens.Length; i++)
+                    if (nameTokens[start + i] != aliasTokens[i]) { all = false; break; }
+                if (all) return true;
             }
-
-            using var dbContext = new AppDbContext();
-
-            var selectedClient = dbContext.Clients
-                .Include(c => c.Engineer)
-                .FirstOrDefault(c => c.ID == _selectedClientId);
-
-            if (selectedClient == null)
-            {
-                MessageBox.Show("لم يتم العثور على العميل المحدد في قاعدة البيانات.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-
-            var modelConfiguration = !string.IsNullOrEmpty(selectedClient.Model)
-                ? dbContext.ClientModelConfigurations.FirstOrDefault(m => m.ModelName == selectedClient.Model)
-                : null;
-
-            var licenseCostItems = dbContext.LicenseCostItems.ToList();
-
-            string tempFilePath = Path.Combine(Path.GetTempPath(), $"TempExcel_{Guid.NewGuid()}.xlsx");
-
-            try
-            {
-                File.Copy(filePath, tempFilePath, true);
-                ModifyExcelFile(tempFilePath, selectedClient, modelConfiguration, licenseCostItems);
-
-                // فتح نافذة المعاينة بشكل آمن
-                var previewWindow = new PreviewWindow(tempFilePath);
-                previewWindow.ShowDialog();
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"حدث خطأ أثناء إعداد الملف: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                
-                // تنظيف الملف المؤقت في حالة الخطأ
-                try
-                {
-                    if (File.Exists(tempFilePath))
-                        File.Delete(tempFilePath);
-                }
-                catch { }
-            }
+            return false;
         }
 
-        private static string? GetExcelFilePathFromSettings(string settingName)
+        /// <summary>
+        /// حسم بند تكلفة من مرادفاته: دقيق مُطبَّع (الأخص أولًا) ← احتواء
+        /// كلمات كاملة بأخص مرادف له مرشحون (وحيد = تقريبي مقبول بتنبيه،
+        /// متعدد = غامض) ← مفقود. الاحتواء كلمات كاملة لا جزء كلمة، فلا
+        /// تطابق «سطح» داخل «مسطح». تكرار نفس الاسم الدقيق غموض أيضًا.
+        /// </summary>
+        internal static CostMatch ResolveCostItem(
+            IReadOnlyList<LicenseCostItem> items, IReadOnlyList<string> aliases)
         {
-            if (SettingsManager.CurrentSettings == null) return null;
-            var property = typeof(AppSettings).GetProperty(settingName);
-            return property?.GetValue(SettingsManager.CurrentSettings) as string;
+            var normalizedAliases = aliases
+                .Select(NormalizeCostItemName)
+                .Where(a => a.Length > 0)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            var named = items
+                .Select(item => (Item: item, Normalized: NormalizeCostItemName(item.ItemName)))
+                .Where(x => x.Normalized.Length > 0)
+                .ToList();
+
+            foreach (string alias in normalizedAliases)
+            {
+                var exact = named.Where(x => x.Normalized == alias)
+                    .Select(x => x.Item).ToList();
+                if (exact.Count == 1)
+                    return new CostMatch(CostMatchKind.Exact, exact[0], exact);
+                if (exact.Count > 1)
+                    return new CostMatch(CostMatchKind.Ambiguous, null, exact);
+            }
+
+            foreach (string alias in normalizedAliases)
+            {
+                var contained = named
+                    .Where(x => ContainsTokenSequence(x.Normalized, alias))
+                    .Select(x => x.Item).ToList();
+                if (contained.Count == 1)
+                    return new CostMatch(CostMatchKind.Approximate, contained[0], contained);
+                if (contained.Count > 1)
+                    return new CostMatch(CostMatchKind.Ambiguous, null, contained);
+            }
+
+            return new CostMatch(CostMatchKind.Missing, null, Array.Empty<LicenseCostItem>());
         }
 
-        private static string? GetWordFilePathFromSettings(string settingName)
+        /// <summary>
+        /// بناء خريطة الاستبدالات الموحّدة لقوالب Excel وWord معًا (كانت مكررة
+        /// في مسارين منفصلين). التحذيرات (بند تكلفة مفقود/نموذج غير موجود)
+        /// تصل عبر <paramref name="warning"/> مرة واحدة لكل سبب، لا مع كل استخدام.
+        /// </summary>
+        internal static Dictionary<string, string> BuildReplacements(
+            Client selectedClient,
+            ClientModelConfiguration? modelConfiguration,
+            List<LicenseCostItem> licenseCostItems,
+            Action<string>? warning = null)
         {
-            if (SettingsManager.CurrentSettings == null) return null;
-            var property = typeof(AppSettings).GetProperty(settingName);
-            return property?.GetValue(SettingsManager.CurrentSettings) as string;
-        }
-
-        private void WordButton_Click(object sender, RoutedEventArgs e)
-        {
-            // sender قد يكون الزر أو عنصر القائمة السياقية (MenuItem) — كلاهما يحمل Tag
-            if (sender is not FrameworkElement clickedButton || clickedButton.Tag is not string wordFilePathSettingName) return;
-
-            string? filePath = GetWordFilePathFromSettings(wordFilePathSettingName);
-
-            if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
+            var unitPriceCache = new Dictionary<string, decimal>();
+            var ambiguousCosts = new List<string>();
+            decimal GetUnitPrice(string slotLabel, string[] aliases)
             {
-                MessageBox.Show("لم يتم تحديد أو العثور على ملف الوورد.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                return;
+                if (unitPriceCache.TryGetValue(slotLabel, out decimal cached))
+                    return cached;
+                var match = ResolveCostItem(licenseCostItems, aliases);
+                decimal price = 0;
+                switch (match.Kind)
+                {
+                    case CostMatchKind.Exact:
+                        price = match.Item!.UnitPrice;
+                        break;
+                    case CostMatchKind.Approximate:
+                        price = match.Item!.UnitPrice;
+                        warning?.Invoke(
+                            $"تنبيه: بند '{slotLabel}' لم يوجد بمطابقة دقيقة، فاستُخدم البند " +
+                            $"'{match.Item.ItemName}' بمطابقة تقريبية (مرشح احتواء وحيد). " +
+                            $"لإلغاء هذا التنبيه سمِّ البند '{aliases[0]}' في إدارة تكاليف الترخيص.");
+                        break;
+                    case CostMatchKind.Ambiguous:
+                        // لا اختيار صامت: يُجمع كل غموض ثم يوقف الإخراج كله
+                        // قبل إرجاع الاستبدالات (انظر نهاية الدالة).
+                        ambiguousCosts.Add(
+                            $"• بند '{slotLabel}': المرشحون " +
+                            string.Join("، ", match.Candidates.Select(c =>
+                                $"'{c.ItemName}' ({c.UnitPrice.ToString("G", new CultureInfo("ar-EG"))} ج.م)")));
+                        break;
+                    default:
+                        warning?.Invoke(
+                            $"تحذير: لم يتم العثور على البند '{slotLabel}' في قاعدة البيانات. " +
+                            $"أضفه باسم '{aliases[0]}' في إدارة تكاليف الترخيص.");
+                        break;
+                }
+                unitPriceCache[slotLabel] = price;
+                return price;
             }
 
-            using var dbContext = new AppDbContext();
+            decimal totalCost = 0;
+            var costItems = new List<(string ItemName, decimal Quantity, decimal UnitPrice, decimal Total)>();
 
-            var selectedClient = dbContext.Clients
-                .Include(c => c.Engineer)
-                .FirstOrDefault(c => c.ID == _selectedClientId);
-
-            if (selectedClient == null)
+            if (modelConfiguration != null)
             {
-                MessageBox.Show("لم يتم العثور على العميل المحدد في قاعدة البيانات.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                if (selectedClient.BasementCount > 0)
+                    AddCostItem(costItems, "بدروم", modelConfiguration.DefaultBasementArea * selectedClient.BasementCount.Value, GetUnitPrice("البدروم", BasementCostAliases));
+
+                if (selectedClient.GroundFloor > 0)
+                    AddCostItem(costItems, "دور أرضي", modelConfiguration.DefaultGroundFloorArea * selectedClient.GroundFloor, GetUnitPrice("الدور الأرضي", GroundFloorCostAliases));
+
+                if (modelConfiguration.DefaultMezzanineArea > 0 && selectedClient.HasMezzanineFloor)
+                    AddCostItem(costItems, "ميزانين", modelConfiguration.DefaultMezzanineArea, GetUnitPrice("الميزانين", MezzanineCostAliases));
+
+                if (modelConfiguration.DefaultRepeatedFloorArea > 0 && selectedClient.RepeatedFloors > 0)
+                    AddCostItem(costItems, "دور متكرر", modelConfiguration.DefaultRepeatedFloorArea * selectedClient.RepeatedFloors.Value, GetUnitPrice("الدور المتكرر", RepeatedFloorCostAliases));
+
+                if (selectedClient.RoofRooms > 0)
+                    AddCostItem(costItems, "غرف سطح", modelConfiguration.DefaultRoofRoomsArea * selectedClient.RoofRooms.Value, GetUnitPrice("غرف السطح", RoofRoomsCostAliases));
+
+                if (modelConfiguration.DefaultWaterTankArea > 0 && selectedClient.HasWaterTank)
+                    AddCostItem(costItems, "خزان مياه", modelConfiguration.DefaultWaterTankArea, GetUnitPrice("خزان المياه", WaterTankCostAliases));
+
+                if (modelConfiguration.DefaultFenceLength > 0)
+                {
+                    AddCostItem(costItems, "سور", modelConfiguration.DefaultFenceLength, GetUnitPrice("السور", FenceCostAliases));
+                }
+
+                totalCost = costItems.Sum(item => item.Total);
+            }
+            else
+            {
+                warning?.Invoke($"لم يتم العثور على تكوين النموذج: {selectedClient.Model}");
             }
 
-            var modelConfiguration = !string.IsNullOrEmpty(selectedClient.Model)
-                ? dbContext.ClientModelConfigurations.FirstOrDefault(m => m.ModelName == selectedClient.Model)
-                : null;
+            string licenseDescription = GetLicenseDescription(selectedClient, modelConfiguration);
+            string landAddress = GetLandAddress(selectedClient);
 
-            var licenseCostItems = dbContext.LicenseCostItems.ToList();
+            string projectType = "";
+            string modelDetails = "";
 
-            string tempFilePath = Path.Combine(Path.GetTempPath(), $"TempWord_{Guid.NewGuid()}.docx");
-
-            try
+            if (selectedClient.Model == "أ" || selectedClient.Model == "ب" || selectedClient.Model == "ج")
             {
-                File.Copy(filePath, tempFilePath, true);
-                ModifyWordFile(tempFilePath, selectedClient, modelConfiguration, licenseCostItems);
-
-                // فتح نافذة المعاينة بشكل آمن
-                var previewWindow = new PreviewWindow(tempFilePath);
-                previewWindow.ShowDialog();
+                projectType = "مشروع الاسكان الاجتماعي";
+                modelDetails = $"نموذج {selectedClient.Model}";
             }
-            catch (Exception ex)
+            else if (selectedClient.Model == "متميز" || selectedClient.Model == "مميز")
             {
-                MessageBox.Show($"حدث خطأ أثناء إعداد الملف: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                
-                // تنظيف الملف المؤقت في حالة الخطأ
-                try
-                {
-                    if (File.Exists(tempFilePath))
-                        File.Delete(tempFilePath);
-                }
-                catch { }
+                projectType = "مشروع الاسكان المتميز";
+                decimal landArea = (selectedClient.LandLength ?? 0) * (selectedClient.LandWidth ?? 0);
+                modelDetails = $"{landArea.ToString("G", new CultureInfo("ar-EG"))} م2";
             }
-        }
-
-        private void WordButton_PrintDirect(object sender, RoutedEventArgs e)
-        {
-            // sender قد يكون الزر أو عنصر القائمة السياقية (MenuItem) — كلاهما يحمل Tag
-            if (sender is not FrameworkElement clickedButton || clickedButton.Tag is not string wordFilePathSettingName) return;
-
-            string? filePath = GetWordFilePathFromSettings(wordFilePathSettingName);
-
-            if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
+            else if (selectedClient.Model == "صناعي")
             {
-                MessageBox.Show("لم يتم تحديد أو العثور على ملف الوورد.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                return;
+                projectType = "مشروع صناعي";
+                decimal landArea = (selectedClient.LandLength ?? 0) * (selectedClient.LandWidth ?? 0);
+                modelDetails = $"{landArea.ToString("G", new CultureInfo("ar-EG"))} م2";
             }
 
-            using var dbContext = new AppDbContext();
+            string basementDepth = "";
+            string foundationLevel = "";
+            string constructionHeight = "";
+            decimal? landAreaTotal = (selectedClient.LandLength.HasValue && selectedClient.LandWidth.HasValue)
+                                   ? selectedClient.LandLength.Value * selectedClient.LandWidth.Value
+                                   : (decimal?)null;
 
-            var selectedClient = dbContext.Clients
-                .Include(c => c.Engineer)
-                .FirstOrDefault(c => c.ID == _selectedClientId);
-
-            if (selectedClient == null)
+            if (selectedClient.BasementCount == 1)
             {
-                MessageBox.Show("لم يتم العثور على العميل المحدد في قاعدة البيانات.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                basementDepth = "-2.20 متر";
+            }
+            else if (selectedClient.BasementCount == 2)
+            {
+                basementDepth = "-6.20 متر";
+            }
+            else
+            {
+                basementDepth = "0";
             }
 
-            var modelConfiguration = !string.IsNullOrEmpty(selectedClient.Model)
-                ? dbContext.ClientModelConfigurations.FirstOrDefault(m => m.ModelName == selectedClient.Model)
-                : null;
-
-            var licenseCostItems = dbContext.LicenseCostItems.ToList();
-
-            string tempFilePath = Path.Combine(Path.GetTempPath(), $"TempWord_{Guid.NewGuid()}.docx");
-
-            try
+            if (selectedClient.BasementCount == 1)
             {
-                File.Copy(filePath, tempFilePath, true);
-                ModifyWordFile(tempFilePath, selectedClient, modelConfiguration, licenseCostItems);
-
-                // طباعة مباشرة
-                PrintWordDocument(tempFilePath);
+                foundationLevel = "-3.20 متر";
             }
-            catch (Exception ex)
+            else if (selectedClient.BasementCount == 2)
             {
-                MessageBox.Show($"حدث خطأ أثناء طباعة الملف: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                
-                // تنظيف الملف المؤقت في حالة الخطأ
-                try
-                {
-                    if (File.Exists(tempFilePath))
-                        File.Delete(tempFilePath);
-                }
-                catch { }
+                foundationLevel = "-7.20 متر";
             }
-        }
-
-        private static void ModifyExcelFile(string filePath, Client selectedClient, ClientModelConfiguration? modelConfiguration, List<LicenseCostItem> licenseCostItems)
-        {
-            try
+            else
             {
-                using var workbook = new XLWorkbook(filePath, new LoadOptions { RecalculateAllFormulas = false });
-                var worksheet = workbook.Worksheet(1);
-
-                decimal totalCost = 0;
-                var costItems = new List<(string ItemName, decimal Quantity, decimal UnitPrice, decimal Total)>();
-
-                decimal GetUnitPrice(string keyword)
-                {
-                    var item = licenseCostItems.FirstOrDefault(c => c.ItemName.Contains(keyword));
-                    if (item == null)
-                    {
-                        MessageBox.Show($"تحذير: لم يتم العثور على البند '{keyword}' في قاعدة البيانات.", "تحذير", MessageBoxButton.OK, MessageBoxImage.Warning);
-                        return 0;
-                    }
-                    return item.UnitPrice;
-                }
-
-                if (modelConfiguration != null)
-                {
-                    if (selectedClient.BasementCount > 0)
-                        AddCostItem(costItems, "بدروم", modelConfiguration.DefaultBasementArea * selectedClient.BasementCount.Value, GetUnitPrice("بدروم"));
-
-                    if (selectedClient.GroundFloor > 0)
-                        AddCostItem(costItems, "دور أرضي", modelConfiguration.DefaultGroundFloorArea * selectedClient.GroundFloor, GetUnitPrice("ارضي"));
-
-                    if (modelConfiguration.DefaultMezzanineArea > 0 && selectedClient.HasMezzanineFloor)
-                        AddCostItem(costItems, "ميزانين", modelConfiguration.DefaultMezzanineArea, GetUnitPrice("ميزانين"));
-
-                    if (modelConfiguration.DefaultRepeatedFloorArea > 0 && selectedClient.RepeatedFloors > 0)
-                        AddCostItem(costItems, "دور متكرر", modelConfiguration.DefaultRepeatedFloorArea * selectedClient.RepeatedFloors.Value, GetUnitPrice("متكرر"));
-
-                    if (selectedClient.RoofRooms > 0)
-                        AddCostItem(costItems, "غرف سطح", modelConfiguration.DefaultRoofRoomsArea * selectedClient.RoofRooms.Value, GetUnitPrice("سطح"));
-
-                    if (modelConfiguration.DefaultWaterTankArea > 0 && selectedClient.HasWaterTank)
-                        AddCostItem(costItems, "خزان مياه", modelConfiguration.DefaultWaterTankArea, GetUnitPrice("خزان"));
-
-                    if (modelConfiguration.DefaultFenceLength > 0)
-                    {
-                        AddCostItem(costItems, "سور", modelConfiguration.DefaultFenceLength, GetUnitPrice("سور"));
-                    }
-
-                    totalCost = costItems.Sum(item => item.Total);
-                }
-                else
-                {
-                    MessageBox.Show($"لم يتم العثور على تكوين النموذج: {selectedClient.Model}", "تحذير", MessageBoxButton.OK, MessageBoxImage.Warning);
-                }
-
-                string licenseDescription = GetLicenseDescription(selectedClient, modelConfiguration);
-                string landAddress = GetLandAddress(selectedClient);
-
-                string projectType = "";
-                string modelDetails = "";
-
-                if (selectedClient.Model == "أ" || selectedClient.Model == "ب" || selectedClient.Model == "ج")
-                {
-                    projectType = "مشروع الاسكان الاجتماعي";
-                    modelDetails = $"نموذج {selectedClient.Model}";
-                }
-                else if (selectedClient.Model == "متميز" || selectedClient.Model == "مميز")
-                {
-                    projectType = "مشروع الاسكان المتميز";
-                    decimal landArea = (selectedClient.LandLength ?? 0) * (selectedClient.LandWidth ?? 0);
-                    modelDetails = $"{landArea.ToString("G", new CultureInfo("ar-EG"))} م2";
-                }
-                else if (selectedClient.Model == "صناعي")
-                {
-                    projectType = "مشروع صناعي";
-                    decimal landArea = (selectedClient.LandLength ?? 0) * (selectedClient.LandWidth ?? 0);
-                    modelDetails = $"{landArea.ToString("G", new CultureInfo("ar-EG"))} م2";
-                }
-
-                string basementDepth = "";
-                string foundationLevel = "";
-                string constructionHeight = "";
-                decimal? landAreaTotal = (selectedClient.LandLength.HasValue && selectedClient.LandWidth.HasValue)
-                                       ? selectedClient.LandLength.Value * selectedClient.LandWidth.Value
-                                       : (decimal?)null;
-
-                if (selectedClient.BasementCount == 1)
-                {
-                    basementDepth = "-2.20 متر";
-                }
-                else if (selectedClient.BasementCount == 2)
-                {
-                    basementDepth = "-6.20 متر";
-                }
-                else
-                {
-                    basementDepth = "0";
-                }
-
-                if (selectedClient.BasementCount == 1)
-                {
-                    foundationLevel = "-3.20 متر";
-                }
-                else if (selectedClient.BasementCount == 2)
-                {
-                    foundationLevel = "-7.20 متر";
-                }
-                else
-                {
-                    foundationLevel = "-1.5 متر";
-                }
-
-                if (selectedClient.Model == "أ" || selectedClient.Model == "ب" || selectedClient.Model == "ج")
-                {
-                    constructionHeight = "13.20 متر";
-                }
-                else
-                {
-                    constructionHeight = "";
-                }
-
-                // حساب التكاليف الأصلية مباشرة من جدول LicenseCostItems
-                decimal fenceCost = modelConfiguration != null && modelConfiguration.DefaultFenceLength > 0 ? GetUnitPrice("سور") : 0;
-                decimal basementCost = modelConfiguration != null && selectedClient.BasementCount > 0 ? GetUnitPrice("بدروم") : 0;
-                decimal groundFloorCost = modelConfiguration != null && selectedClient.GroundFloor > 0 ? GetUnitPrice("ارضي") : 0;
-                decimal repeatedFloorCost = modelConfiguration != null && selectedClient.RepeatedFloors > 0 ? GetUnitPrice("متكرر") : 0;
-                decimal roofRoomsCost = modelConfiguration != null && selectedClient.RoofRooms > 0 ? GetUnitPrice("سطح") : 0;
-
-                // حساب إجمالي التكاليف
-                decimal totalFenceCost = modelConfiguration != null && modelConfiguration.DefaultFenceLength > 0 ? modelConfiguration.DefaultFenceLength * GetUnitPrice("سور") : 0;
-                decimal totalBasementCost = modelConfiguration != null && selectedClient.BasementCount > 0
-                    ? modelConfiguration.DefaultBasementArea * selectedClient.BasementCount.Value * GetUnitPrice("بدروم")
-                    + (selectedClient.HasMezzanineFloor ? modelConfiguration.DefaultMezzanineArea * GetUnitPrice("ميزانين") : 0)
-                    : 0;
-                decimal totalGroundFloorCost = modelConfiguration != null && selectedClient.GroundFloor > 0
-                    ? GetUnitPrice("ارضي") * modelConfiguration.DefaultGroundFloorArea * selectedClient.GroundFloor
-                    : 0;
-                decimal totalRepeatedFloorCost = modelConfiguration != null && selectedClient.RepeatedFloors > 0
-                    ? GetUnitPrice("متكرر") * modelConfiguration.DefaultRepeatedFloorArea * selectedClient.RepeatedFloors.Value
-                    : 0;
-                decimal totalRoofRoomsCost = modelConfiguration != null && selectedClient.RoofRooms > 0
-                    ? modelConfiguration.DefaultRoofRoomsArea * GetUnitPrice("سطح") * selectedClient.RoofRooms.Value
-                    : 0;
-
-                // تحويل تكلفة الترخيص إلى نص عربي لفظي
-                string totalCostInWords = ConvertToArabicWords(totalCost);
-
-                var replacements = new Dictionary<string, string>
-                {
-                    { "[اسم المالك]", selectedClient?.OwnerName ?? "" },
-                    { "[رقم بطاقة المالك]", selectedClient?.IDCardNumber ?? "" },
-                    { "[عنوان المالك]", selectedClient?.Address ?? "" },
-                    { "[المدينة و المحافظة للمالك]", selectedClient?.CityAndGovernorate ?? "" },
-                    { "[رقم الهاتف للمالك]", selectedClient?.PhoneNumber ?? "" },
-                    { "[اسم المهندس]", selectedClient?.Engineer?.Name ?? "" },
-                    { "[رقم بطاقة المهندس]", selectedClient?.Engineer?.IDCardNumber ?? "" },
-                    { "[عنوان المهندس]", selectedClient?.Engineer?.Address ?? "" },
-                    { "[المدينة والمحافظة للمهندس]", selectedClient?.Engineer?.CityAndGovernorate ?? "" },
-                    { "[رقم القيد للمهندس]", selectedClient?.Engineer?.SyndicateRegistration ?? "" },
-                    { "[رقم السجل الهندسي للمهندس]", selectedClient?.Engineer?.EngineeringRegistry ?? "" },
-                    { "[رقم الهاتف للمهندس]", selectedClient?.Engineer?.PhoneNumber ?? "" },
-                    { "[منطوق الترخيص]", licenseDescription },
-                    { "[عنوان قطعة الأرض]", landAddress },
-                    { "[تكلفة الترخيص]", totalCost.ToString("N2", new CultureInfo("ar-EG")) },
-                    { "[تكلفة الترخيص بالعربي]", totalCostInWords },
-                    { "[نوع المشروع]", projectType },
-                    { "[النموزج]", modelDetails },
-                    { "[رقم القطعه]", selectedClient?.PieceNumber ?? "" },
-                    { "[المجاوة]", selectedClient?.NeighborhoodNumber ?? "" },
-                    { "[الحي]", selectedClient?.DistrictNumber ?? "" },
-                    { "[المدينة]", selectedClient?.PieceCity ?? "" },
-                    { "[المحافظة]", selectedClient?.PieceGovernorate ?? "" },
-                    { "[مساحة الأرض]", landAreaTotal.HasValue ? landAreaTotal.Value.ToString("G", new CultureInfo("ar-EG")) + " م2" : "" },
-                    { "[مساحة البناء]", modelConfiguration != null ? modelConfiguration.DefaultGroundFloorArea.ToString("G", new CultureInfo("ar-EG")) + " م2" : "" },
-                    { "[عمق البدروم]", basementDepth },
-                    { "[منسوب ألتأسيس]", foundationLevel },
-                    { "[ارتفاع ألمنشأ]", constructionHeight },
-                    { "[طول السور]", modelConfiguration != null ? modelConfiguration.DefaultFenceLength.ToString("G", new CultureInfo("ar-EG")) + " م" : "" },
-                    { "[مسلحة البدروم]", modelConfiguration != null ? (selectedClient.HasMezzanineFloor ? (modelConfiguration.DefaultBasementArea + modelConfiguration.DefaultMezzanineArea).ToString("G", new CultureInfo("ar-EG")) + " م2" : modelConfiguration.DefaultBasementArea.ToString("G", new CultureInfo("ar-EG")) + " م2") : "" },
-                    { "[مساحة الدور أرضي]", modelConfiguration != null ? modelConfiguration.DefaultGroundFloorArea.ToString("G", new CultureInfo("ar-EG")) + " م2" : "" },
-                    { "[مساحة الدور المتكرر]", modelConfiguration != null ? modelConfiguration.DefaultRepeatedFloorArea.ToString("G", new CultureInfo("ar-EG")) + " م2" : "" },
-                    { "[مساحة غرف السطح]", modelConfiguration != null ? modelConfiguration.DefaultRoofRoomsArea.ToString("G", new CultureInfo("ar-EG")) + " م2" : "" },
-                    { "[تكلفة ألسور]", fenceCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
-                    { "[تكلفة البدروم]", basementCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
-                    { "[تكلفة أرضي]", groundFloorCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
-                    { "[تكلفة الدور المتكرر]", repeatedFloorCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
-                    { "[تكلفة غرف السطح]", roofRoomsCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
-                    { "[اجمالي السور]", totalFenceCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
-                    { "[اجمالي البدروم]", totalBasementCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
-                    { "[اجمالي الأرضي]", totalGroundFloorCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
-                    { "[اجمالي المتكرر]", totalRepeatedFloorCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
-                    { "[اجمالي السطح]", totalRoofRoomsCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" }
-                };
-
-                foreach (var cell in worksheet.CellsUsed().Where(c => !c.HasFormula && !string.IsNullOrEmpty(c.GetValue<string>())))
-                {
-                    string cellText = cell.GetValue<string>();
-                    foreach (var replacement in replacements)
-                        cellText = cellText.Replace(replacement.Key, replacement.Value);
-                    cell.Value = cellText;
-                }
-
-                workbook.Save();
+                foundationLevel = "-1.5 متر";
             }
-            catch (Exception ex)
+
+            if (selectedClient.Model == "أ" || selectedClient.Model == "ب" || selectedClient.Model == "ج")
             {
-                MessageBox.Show($"حدث خطأ أثناء تعديل الملف: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                constructionHeight = "13.20 متر";
             }
+            else
+            {
+                constructionHeight = "";
+            }
+
+            // حساب التكاليف الأصلية مباشرة من جدول LicenseCostItems
+            decimal fenceCost = modelConfiguration != null && modelConfiguration.DefaultFenceLength > 0 ? GetUnitPrice("السور", FenceCostAliases) : 0;
+            decimal basementCost = modelConfiguration != null && selectedClient.BasementCount > 0 ? GetUnitPrice("البدروم", BasementCostAliases) : 0;
+            decimal groundFloorCost = modelConfiguration != null && selectedClient.GroundFloor > 0 ? GetUnitPrice("الدور الأرضي", GroundFloorCostAliases) : 0;
+            decimal repeatedFloorCost = modelConfiguration != null && selectedClient.RepeatedFloors > 0 ? GetUnitPrice("الدور المتكرر", RepeatedFloorCostAliases) : 0;
+            decimal roofRoomsCost = modelConfiguration != null && selectedClient.RoofRooms > 0 ? GetUnitPrice("غرف السطح", RoofRoomsCostAliases) : 0;
+
+            // حساب إجمالي التكاليف
+            decimal totalFenceCost = modelConfiguration != null && modelConfiguration.DefaultFenceLength > 0 ? modelConfiguration.DefaultFenceLength * GetUnitPrice("السور", FenceCostAliases) : 0;
+            decimal totalBasementCost = modelConfiguration != null && selectedClient.BasementCount > 0
+                ? modelConfiguration.DefaultBasementArea * selectedClient.BasementCount.Value * GetUnitPrice("البدروم", BasementCostAliases)
+                + (selectedClient.HasMezzanineFloor ? modelConfiguration.DefaultMezzanineArea * GetUnitPrice("الميزانين", MezzanineCostAliases) : 0)
+                : 0;
+            decimal totalGroundFloorCost = modelConfiguration != null && selectedClient.GroundFloor > 0
+                ? GetUnitPrice("الدور الأرضي", GroundFloorCostAliases) * modelConfiguration.DefaultGroundFloorArea * selectedClient.GroundFloor
+                : 0;
+            decimal totalRepeatedFloorCost = modelConfiguration != null && selectedClient.RepeatedFloors > 0
+                ? GetUnitPrice("الدور المتكرر", RepeatedFloorCostAliases) * modelConfiguration.DefaultRepeatedFloorArea * selectedClient.RepeatedFloors.Value
+                : 0;
+            decimal totalRoofRoomsCost = modelConfiguration != null && selectedClient.RoofRooms > 0
+                ? modelConfiguration.DefaultRoofRoomsArea * GetUnitPrice("غرف السطح", RoofRoomsCostAliases) * selectedClient.RoofRooms.Value
+                : 0;
+
+            // غموض مطابقة أي بند يوقف إخراج القالب كله: مستند رسمي بسعر
+            // مختار صامتًا أخطر من توقف يسمي البند ومرشحيه للمستخدم.
+            if (ambiguousCosts.Count > 0)
+                throw new InvalidOperationException(
+                    "مطابقة غامضة لبنود تكلفة الترخيص — لم يُختر أي سعر تلقائيًا:\n" +
+                    string.Join("\n", ambiguousCosts) +
+                    "\n\nسمِّ البند المقصود باسمه الدقيق في إدارة تكاليف الترخيص " +
+                    "(مثل «غرف السطح» أو «مسطح الدور الارضي») وأعد تسمية بقية " +
+                    "المرشحين أو احذف المكرر منها، ثم أعد المحاولة.");
+
+            // تحويل تكلفة الترخيص إلى نص عربي لفظي
+            string totalCostInWords = ConvertToArabicWords(totalCost);
+
+            return new Dictionary<string, string>
+            {
+                { "[اسم المالك]", selectedClient.OwnerName ?? "" },
+                { "[رقم بطاقة المالك]", selectedClient.IDCardNumber ?? "" },
+                { "[عنوان المالك]", selectedClient.Address ?? "" },
+                { "[المدينة و المحافظة للمالك]", selectedClient.CityAndGovernorate ?? "" },
+                { "[رقم الهاتف للمالك]", selectedClient.PhoneNumber ?? "" },
+                { "[اسم المهندس]", selectedClient.Engineer?.Name ?? "" },
+                { "[رقم بطاقة المهندس]", selectedClient.Engineer?.IDCardNumber ?? "" },
+                { "[عنوان المهندس]", selectedClient.Engineer?.Address ?? "" },
+                { "[المدينة والمحافظة للمهندس]", selectedClient.Engineer?.CityAndGovernorate ?? "" },
+                { "[رقم القيد للمهندس]", selectedClient.Engineer?.SyndicateRegistration ?? "" },
+                { "[رقم السجل الهندسي للمهندس]", selectedClient.Engineer?.EngineeringRegistry ?? "" },
+                { "[رقم الهاتف للمهندس]", selectedClient.Engineer?.PhoneNumber ?? "" },
+                { "[منطوق الترخيص]", licenseDescription },
+                { "[عنوان قطعة الأرض]", landAddress },
+                { "[تكلفة الترخيص]", totalCost.ToString("N2", new CultureInfo("ar-EG")) },
+                { "[تكلفة الترخيص بالعربي]", totalCostInWords },
+                { "[نوع المشروع]", projectType },
+                { "[النموزج]", modelDetails },
+                { "[رقم القطعه]", selectedClient.PieceNumber ?? "" },
+                { "[المجاوة]", selectedClient.NeighborhoodNumber ?? "" },
+                { "[الحي]", selectedClient.DistrictNumber ?? "" },
+                { "[المدينة]", selectedClient.PieceCity ?? "" },
+                { "[المحافظة]", selectedClient.PieceGovernorate ?? "" },
+                { "[مساحة الأرض]", landAreaTotal.HasValue ? landAreaTotal.Value.ToString("G", new CultureInfo("ar-EG")) + " م2" : "" },
+                { "[مساحة البناء]", modelConfiguration != null ? modelConfiguration.DefaultGroundFloorArea.ToString("G", new CultureInfo("ar-EG")) + " م2" : "" },
+                { "[عمق البدروم]", basementDepth },
+                { "[منسوب ألتأسيس]", foundationLevel },
+                { "[ارتفاع ألمنشأ]", constructionHeight },
+                { "[طول السور]", modelConfiguration != null ? modelConfiguration.DefaultFenceLength.ToString("G", new CultureInfo("ar-EG")) + " م" : "" },
+                { "[مسلحة البدروم]", modelConfiguration != null ? (selectedClient.HasMezzanineFloor ? (modelConfiguration.DefaultBasementArea + modelConfiguration.DefaultMezzanineArea).ToString("G", new CultureInfo("ar-EG")) + " م2" : modelConfiguration.DefaultBasementArea.ToString("G", new CultureInfo("ar-EG")) + " م2") : "" },
+                { "[مساحة الدور أرضي]", modelConfiguration != null ? modelConfiguration.DefaultGroundFloorArea.ToString("G", new CultureInfo("ar-EG")) + " م2" : "" },
+                { "[مساحة الدور المتكرر]", modelConfiguration != null ? modelConfiguration.DefaultRepeatedFloorArea.ToString("G", new CultureInfo("ar-EG")) + " م2" : "" },
+                { "[مساحة غرف السطح]", modelConfiguration != null ? modelConfiguration.DefaultRoofRoomsArea.ToString("G", new CultureInfo("ar-EG")) + " م2" : "" },
+                { "[تكلفة ألسور]", fenceCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
+                { "[تكلفة البدروم]", basementCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
+                { "[تكلفة أرضي]", groundFloorCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
+                { "[تكلفة الدور المتكرر]", repeatedFloorCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
+                { "[تكلفة غرف السطح]", roofRoomsCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
+                { "[اجمالي السور]", totalFenceCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
+                { "[اجمالي البدروم]", totalBasementCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
+                { "[اجمالي الأرضي]", totalGroundFloorCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
+                { "[اجمالي المتكرر]", totalRepeatedFloorCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
+                { "[اجمالي السطح]", totalRoofRoomsCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" }
+            };
         }
 
         private static void AddCostItem(List<(string, decimal, decimal, decimal)> list, string name, decimal quantity, decimal unitPrice)
@@ -477,270 +500,205 @@ namespace SimpleAccountingAppNew
             return string.Join(" - ", parts);
         }
 
-        private static void ModifyWordFile(string filePath, Client selectedClient, ClientModelConfiguration? modelConfiguration, List<LicenseCostItem> licenseCostItems)
+        private static string SafeCellText(IXLCell cell)
+        {
+            // خلية خطأ/غير نصية لا تحمل عنصرًا نائبًا — لا نوقف التعبئة بسببها
+            try { return cell.GetValue<string>() ?? string.Empty; }
+            catch (Exception) { return string.Empty; }
+        }
+
+        /// <summary>
+        /// كل نصوص مصنف Excel القابلة للطباعة: أسماء الأوراق وخلايا كل الأوراق
+        /// ونصوص الرأس والتذييل بكل حالاتهما (كل الصفحات/الفردية/الزوجية/الأولى).
+        /// </summary>
+        internal static List<string> ExtractExcelTexts(XLWorkbook workbook)
+        {
+            var texts = new List<string>();
+            foreach (var worksheet in workbook.Worksheets)
+            {
+                texts.Add(worksheet.Name);
+                texts.AddRange(worksheet.CellsUsed()
+                    .Where(c => !c.HasFormula)
+                    .Select(SafeCellText));
+                foreach (var headerFooter in new[] { worksheet.PageSetup.Header, worksheet.PageSetup.Footer })
+                foreach (var item in new[] { headerFooter.Left, headerFooter.Center, headerFooter.Right })
+                foreach (var occurrence in Enum.GetValues<XLHFOccurrence>())
+                {
+                    try
+                    {
+                        string? text = item.GetText(occurrence);
+                        if (!string.IsNullOrEmpty(text)) texts.Add(text);
+                    }
+                    catch (Exception)
+                    {
+                        // حالة رأس/تذييل غير مقروءة لا توقف الفحص؛ بقية المواضع تُفحص
+                    }
+                }
+            }
+            return texts;
+        }
+
+        /// <summary>
+        /// تعبئة قالب Excel: الاستبدال في خلايا كل الأوراق وفي الرأس والتذييل،
+        /// ثم التحقق أن لا عنصر نائب بقي في أي موضع قبل الحفظ.
+        /// </summary>
+        internal static void FillExcelTemplate(
+            string filePath, IReadOnlyDictionary<string, string> replacements)
         {
             try
             {
-                byte[] fileBytes = File.ReadAllBytes(filePath);
-                using var document = new XWPFDocument(new System.IO.MemoryStream(fileBytes));
+                using var workbook = new XLWorkbook(filePath, new LoadOptions { RecalculateAllFormulas = false });
+                var originalPlaceholders = CollectPlaceholders(ExtractExcelTexts(workbook));
 
-                decimal totalCost = 0;
-                var costItems = new List<(string ItemName, decimal Quantity, decimal UnitPrice, decimal Total)>();
-
-                decimal GetUnitPrice(string keyword)
+                foreach (var worksheet in workbook.Worksheets)
                 {
-                    var item = licenseCostItems.FirstOrDefault(c => c.ItemName.Contains(keyword));
-                    if (item == null)
+                    foreach (var cell in worksheet.CellsUsed().Where(c => !c.HasFormula))
                     {
-                        MessageBox.Show($"تحذير: لم يتم العثور على البند '{keyword}' في قاعدة البيانات.", "تحذير", MessageBoxButton.OK, MessageBoxImage.Warning);
-                        return 0;
-                    }
-                    return item.UnitPrice;
-                }
-
-                if (modelConfiguration != null)
-                {
-                    if (selectedClient.BasementCount > 0)
-                        AddCostItem(costItems, "بدروم", modelConfiguration.DefaultBasementArea * selectedClient.BasementCount.Value, GetUnitPrice("بدروم"));
-
-                    if (selectedClient.GroundFloor > 0)
-                        AddCostItem(costItems, "دور أرضي", modelConfiguration.DefaultGroundFloorArea * selectedClient.GroundFloor, GetUnitPrice("ارضي"));
-
-                    if (modelConfiguration.DefaultMezzanineArea > 0 && selectedClient.HasMezzanineFloor)
-                        AddCostItem(costItems, "ميزانين", modelConfiguration.DefaultMezzanineArea, GetUnitPrice("ميزانين"));
-
-                    if (modelConfiguration.DefaultRepeatedFloorArea > 0 && selectedClient.RepeatedFloors > 0)
-                        AddCostItem(costItems, "دور متكرر", modelConfiguration.DefaultRepeatedFloorArea * selectedClient.RepeatedFloors.Value, GetUnitPrice("متكرر"));
-
-                    if (selectedClient.RoofRooms > 0)
-                        AddCostItem(costItems, "غرف سطح", modelConfiguration.DefaultRoofRoomsArea * selectedClient.RoofRooms.Value, GetUnitPrice("سطح"));
-
-                    if (modelConfiguration.DefaultWaterTankArea > 0 && selectedClient.HasWaterTank)
-                        AddCostItem(costItems, "خزان مياه", modelConfiguration.DefaultWaterTankArea, GetUnitPrice("خزان"));
-
-                    if (modelConfiguration.DefaultFenceLength > 0)
-                    {
-                        AddCostItem(costItems, "سور", modelConfiguration.DefaultFenceLength, GetUnitPrice("سور"));
+                        string originalText = SafeCellText(cell);
+                        if (originalText.Length == 0) continue;
+                        string cellText = ApplyReplacements(originalText, replacements);
+                        // لا نلمس الخلية إن لم تتغير حتى لا تتحول القيم الرقمية/التواريخ إلى نص
+                        if (cellText != originalText)
+                            cell.Value = cellText;
                     }
 
-                    totalCost = costItems.Sum(item => item.Total);
-                }
-                else
-                {
-                    MessageBox.Show($"لم يتم العثور على تكوين النموذج: {selectedClient.Model}", "تحذير", MessageBoxButton.OK, MessageBoxImage.Warning);
-                }
-
-                string licenseDescription = GetLicenseDescription(selectedClient, modelConfiguration);
-                string landAddress = GetLandAddress(selectedClient);
-
-                string projectType = "";
-                string modelDetails = "";
-
-                if (selectedClient.Model == "أ" || selectedClient.Model == "ب" || selectedClient.Model == "ج")
-                {
-                    projectType = "مشروع الاسكان الاجتماعي";
-                    modelDetails = $"نموذج {selectedClient.Model}";
-                }
-                else if (selectedClient.Model == "متميز" || selectedClient.Model == "مميز")
-                {
-                    projectType = "مشروع الاسكان المتميز";
-                    decimal landArea = (selectedClient.LandLength ?? 0) * (selectedClient.LandWidth ?? 0);
-                    modelDetails = $"{landArea.ToString("G", new CultureInfo("ar-EG"))} م2";
-                }
-                else if (selectedClient.Model == "صناعي")
-                {
-                    projectType = "مشروع صناعي";
-                    decimal landArea = (selectedClient.LandLength ?? 0) * (selectedClient.LandWidth ?? 0);
-                    modelDetails = $"{landArea.ToString("G", new CultureInfo("ar-EG"))} م2";
-                }
-
-                string basementDepth = "";
-                string foundationLevel = "";
-                string constructionHeight = "";
-                decimal? landAreaTotal = (selectedClient.LandLength.HasValue && selectedClient.LandWidth.HasValue)
-                                       ? selectedClient.LandLength.Value * selectedClient.LandWidth.Value
-                                       : (decimal?)null;
-
-                if (selectedClient.BasementCount == 1)
-                {
-                    basementDepth = "-2.20 متر";
-                }
-                else if (selectedClient.BasementCount == 2)
-                {
-                    basementDepth = "-6.20 متر";
-                }
-                else
-                {
-                    basementDepth = "0";
-                }
-
-                if (selectedClient.BasementCount == 1)
-                {
-                    foundationLevel = "-3.20 متر";
-                }
-                else if (selectedClient.BasementCount == 2)
-                {
-                    foundationLevel = "-7.20 متر";
-                }
-                else
-                {
-                    foundationLevel = "-1.5 متر";
-                }
-
-                if (selectedClient.Model == "أ" || selectedClient.Model == "ب" || selectedClient.Model == "ج")
-                {
-                    constructionHeight = "13.20 متر";
-                }
-                else
-                {
-                    constructionHeight = "";
-                }
-
-                // حساب التكاليف الأصلية مباشرة من جدول LicenseCostItems
-                decimal fenceCost = modelConfiguration != null && modelConfiguration.DefaultFenceLength > 0 ? GetUnitPrice("سور") : 0;
-                decimal basementCost = modelConfiguration != null && selectedClient.BasementCount > 0 ? GetUnitPrice("بدروم") : 0;
-                decimal groundFloorCost = modelConfiguration != null && selectedClient.GroundFloor > 0 ? GetUnitPrice("ارضي") : 0;
-                decimal repeatedFloorCost = modelConfiguration != null && selectedClient.RepeatedFloors > 0 ? GetUnitPrice("متكرر") : 0;
-                decimal roofRoomsCost = modelConfiguration != null && selectedClient.RoofRooms > 0 ? GetUnitPrice("سطح") : 0;
-
-                // حساب إجمالي التكاليف
-                decimal totalFenceCost = modelConfiguration != null && modelConfiguration.DefaultFenceLength > 0 ? modelConfiguration.DefaultFenceLength * GetUnitPrice("سور") : 0;
-                decimal totalBasementCost = modelConfiguration != null && selectedClient.BasementCount > 0
-                    ? modelConfiguration.DefaultBasementArea * selectedClient.BasementCount.Value * GetUnitPrice("بدروم")
-                    + (selectedClient.HasMezzanineFloor ? modelConfiguration.DefaultMezzanineArea * GetUnitPrice("ميزانين") : 0)
-                    : 0;
-                decimal totalGroundFloorCost = modelConfiguration != null && selectedClient.GroundFloor > 0
-                    ? GetUnitPrice("ارضي") * modelConfiguration.DefaultGroundFloorArea * selectedClient.GroundFloor
-                    : 0;
-                decimal totalRepeatedFloorCost = modelConfiguration != null && selectedClient.RepeatedFloors > 0
-                    ? GetUnitPrice("متكرر") * modelConfiguration.DefaultRepeatedFloorArea * selectedClient.RepeatedFloors.Value
-                    : 0;
-                decimal totalRoofRoomsCost = modelConfiguration != null && selectedClient.RoofRooms > 0
-                    ? modelConfiguration.DefaultRoofRoomsArea * GetUnitPrice("سطح") * selectedClient.RoofRooms.Value
-                    : 0;
-
-                // تحويل تكلفة الترخيص إلى نص عربي لفظي
-                string totalCostInWords = ConvertToArabicWords(totalCost);
-
-                var replacements = new Dictionary<string, string>
-                {
-                    { "[اسم المالك]", selectedClient?.OwnerName ?? "" },
-                    { "[رقم بطاقة المالك]", selectedClient?.IDCardNumber ?? "" },
-                    { "[عنوان المالك]", selectedClient?.Address ?? "" },
-                    { "[المدينة و المحافظة للمالك]", selectedClient?.CityAndGovernorate ?? "" },
-                    { "[رقم الهاتف للمالك]", selectedClient?.PhoneNumber ?? "" },
-                    { "[اسم المهندس]", selectedClient?.Engineer?.Name ?? "" },
-                    { "[رقم بطاقة المهندس]", selectedClient?.Engineer?.IDCardNumber ?? "" },
-                    { "[عنوان المهندس]", selectedClient?.Engineer?.Address ?? "" },
-                    { "[المدينة والمحافظة للمهندس]", selectedClient?.Engineer?.CityAndGovernorate ?? "" },
-                    { "[رقم القيد للمهندس]", selectedClient?.Engineer?.SyndicateRegistration ?? "" },
-                    { "[رقم السجل الهندسي للمهندس]", selectedClient?.Engineer?.EngineeringRegistry ?? "" },
-                    { "[رقم الهاتف للمهندس]", selectedClient?.Engineer?.PhoneNumber ?? "" },
-                    { "[منطوق الترخيص]", licenseDescription },
-                    { "[عنوان قطعة الأرض]", landAddress },
-                    { "[تكلفة الترخيص]", totalCost.ToString("N2", new CultureInfo("ar-EG")) },
-                    { "[تكلفة الترخيص بالعربي]", totalCostInWords },
-                    { "[نوع المشروع]", projectType },
-                    { "[النموزج]", modelDetails },
-                    { "[رقم القطعه]", selectedClient?.PieceNumber ?? "" },
-                    { "[المجاوة]", selectedClient?.NeighborhoodNumber ?? "" },
-                    { "[الحي]", selectedClient?.DistrictNumber ?? "" },
-                    { "[المدينة]", selectedClient?.PieceCity ?? "" },
-                    { "[المحافظة]", selectedClient?.PieceGovernorate ?? "" },
-                    { "[مساحة الأرض]", landAreaTotal.HasValue ? landAreaTotal.Value.ToString("G", new CultureInfo("ar-EG")) + " م2" : "" },
-                    { "[مساحة البناء]", modelConfiguration != null ? modelConfiguration.DefaultGroundFloorArea.ToString("G", new CultureInfo("ar-EG")) + " م2" : "" },
-                    { "[عمق البدروم]", basementDepth },
-                    { "[منسوب ألتأسيس]", foundationLevel },
-                    { "[ارتفاع ألمنشأ]", constructionHeight },
-                    { "[طول السور]", modelConfiguration != null ? modelConfiguration.DefaultFenceLength.ToString("G", new CultureInfo("ar-EG")) + " م" : "" },
-                    { "[مسلحة البدروم]", modelConfiguration != null ? (selectedClient.HasMezzanineFloor ? (modelConfiguration.DefaultBasementArea + modelConfiguration.DefaultMezzanineArea).ToString("G", new CultureInfo("ar-EG")) + " م2" : modelConfiguration.DefaultBasementArea.ToString("G", new CultureInfo("ar-EG")) + " م2") : "" },
-                    { "[مساحة الدور أرضي]", modelConfiguration != null ? modelConfiguration.DefaultGroundFloorArea.ToString("G", new CultureInfo("ar-EG")) + " م2" : "" },
-                    { "[مساحة الدور المتكرر]", modelConfiguration != null ? modelConfiguration.DefaultRepeatedFloorArea.ToString("G", new CultureInfo("ar-EG")) + " م2" : "" },
-                    { "[مساحة غرف السطح]", modelConfiguration != null ? modelConfiguration.DefaultRoofRoomsArea.ToString("G", new CultureInfo("ar-EG")) + " م2" : "" },
-                    { "[تكلفة ألسور]", fenceCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
-                    { "[تكلفة البدروم]", basementCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
-                    { "[تكلفة أرضي]", groundFloorCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
-                    { "[تكلفة الدور المتكرر]", repeatedFloorCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
-                    { "[تكلفة غرف السطح]", roofRoomsCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
-                    { "[اجمالي السور]", totalFenceCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
-                    { "[اجمالي البدروم]", totalBasementCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
-                    { "[اجمالي الأرضي]", totalGroundFloorCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
-                    { "[اجمالي المتكرر]", totalRepeatedFloorCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
-                    { "[اجمالي السطح]", totalRoofRoomsCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" }
-                };
-
-                // استبدال النصوص في الفقرات
-                foreach (var paragraph in document.Paragraphs)
-                {
-                    string text = paragraph.ParagraphText;
-                    foreach (var replacement in replacements)
-                        text = text.Replace(replacement.Key, replacement.Value);
-                    
-                    // تحديث النص
-                    for (int i = 0; i < paragraph.Runs.Count; i++)
+                    foreach (var headerFooter in new[] { worksheet.PageSetup.Header, worksheet.PageSetup.Footer })
+                    foreach (var item in new[] { headerFooter.Left, headerFooter.Center, headerFooter.Right })
                     {
-                        if (i == 0)
-                            paragraph.Runs[i].SetText(text);
-                        else
-                            paragraph.Runs[i].SetText("");
-                    }
-                }
-
-                // استبدال النصوص في الجداول
-                foreach (var table in document.Tables)
-                {
-                    foreach (var row in table.Rows)
-                    {
-                        foreach (var cell in row.GetTableCells())
+                        // نفس النص قد يظهر في أكثر من حالة (كل الصفحات/الفردية)؛
+                        // نعالجه مرة واحدة، والفحص النهائي يلتقط أي بقايا في حالة أخرى
+                        var seenTexts = new HashSet<string>();
+                        foreach (var occurrence in Enum.GetValues<XLHFOccurrence>())
                         {
-                            foreach (var paragraph in cell.Paragraphs)
-                            {
-                                string text = paragraph.ParagraphText;
-                                foreach (var replacement in replacements)
-                                    text = text.Replace(replacement.Key, replacement.Value);
-                                
-                                for (int i = 0; i < paragraph.Runs.Count; i++)
-                                {
-                                    if (i == 0)
-                                        paragraph.Runs[i].SetText(text);
-                                    else
-                                        paragraph.Runs[i].SetText("");
-                                }
-                            }
+                            string? text;
+                            try { text = item.GetText(occurrence); }
+                            catch (Exception) { continue; }
+                            if (string.IsNullOrEmpty(text) || !seenTexts.Add(text)) continue;
+
+                            string replaced = ApplyReplacements(text, replacements);
+                            if (replaced == text) continue;
+                            item.Clear(occurrence);
+                            item.AddText(replaced, occurrence);
                         }
                     }
                 }
 
-                // حفظ الملف
-                using var stream = new FileStream(filePath, FileMode.Create);
-                document.Write(stream);
+                ThrowIfPlaceholdersRemain(originalPlaceholders, ExtractExcelTexts(workbook),
+                    "صحّح كتابة العنصر النائب في القالب كما هو معرّف في البرنامج أو احذفه. " +
+                    "التعبئة تشمل خلايا كل الأوراق والرأس والتذييل، ولا تشمل أسماء الأوراق أو الصيغ.");
+
+                workbook.Save();
+            }
+            catch (InvalidOperationException)
+            {
+                // رسالة العناصر النائبة المتبقية واضحة كما هي — لا نغلّفها
+                throw;
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء تعديل ملف الوورد: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                // لا ابتلاع للخطأ: يُرفع للمستدعي ليمنع المعاينة/الطباعة ويعرض السبب
+                throw new InvalidOperationException($"فشلت تعبئة قالب الإكسل: {ex.Message}", ex);
             }
         }
 
-        private static void PrintWordDocument(string filePath)
+        /// <summary>
+        /// نصوص أجزاء مستند الوورد القابلة للطباعة (المتن والرؤوس والتذييلات والحواشي)
+        /// بعد إزالة وسوم XML، لكشف العناصر النائبة المتبقية بعد التعبئة — بما فيها
+        /// مواضع لا تشملها التعبئة كالتعليقات.
+        /// </summary>
+        internal static List<string> ExtractWordPartTexts(byte[] docxBytes)
+        {
+            var texts = new List<string>();
+            using var archive = new ZipArchive(new MemoryStream(docxBytes), ZipArchiveMode.Read);
+            foreach (var entry in archive.Entries)
+            {
+                bool isPrintablePart =
+                    entry.FullName.Equals("word/document.xml", StringComparison.OrdinalIgnoreCase) ||
+                    Regex.IsMatch(entry.FullName, @"^word/(header|footer|footnotes|endnotes|comments)\d*\.xml$",
+                        RegexOptions.IgnoreCase);
+                if (!isPrintablePart) continue;
+
+                using var reader = new StreamReader(entry.Open());
+                string xml = reader.ReadToEnd();
+                // أكواد الحقول (روابط/مراجع) ليست نصًا مطبوعًا — لا تُحسب عناصر نائبة
+                xml = Regex.Replace(xml, @"<w:instrText[^>]*>.*?</w:instrText>", " ", RegexOptions.Singleline);
+                texts.Add(Regex.Replace(xml, "<[^>]+>", " "));
+            }
+            return texts;
+        }
+
+        /// <summary>
+        /// تعبئة قالب Word عبر OpenXml (المتن والجداول والرأس والتذييل والحواشي
+        /// والتعليقات)، ثم التحقق أن لا عنصر نائب بقي قبل أي إخراج.
+        /// </summary>
+        internal static void FillWordTemplate(
+            string filePath, IReadOnlyDictionary<string, string> replacements)
         {
             try
             {
-                // استخدام Process.Start لفتح ملف Word مع الطباعة
-                var printProcess = new System.Diagnostics.Process();
-                printProcess.StartInfo.FileName = filePath;
-                printProcess.StartInfo.Verb = "print";
-                printProcess.StartInfo.CreateNoWindow = true;
-                printProcess.StartInfo.UseShellExecute = true;
-                printProcess.Start();
-                printProcess.WaitForExit();
+                var originalPlaceholders = CollectPlaceholders(
+                    ExtractWordPartTexts(File.ReadAllBytes(filePath)));
+
+                OpenXmlWordService.FillTemplate(filePath, replacements);
+
+                ThrowIfPlaceholdersRemain(originalPlaceholders,
+                    ExtractWordPartTexts(File.ReadAllBytes(filePath)),
+                    "صحّح كتابة العنصر النائب في القالب كما هو معرّف في البرنامج أو احذفه. " +
+                    "التعبئة تشمل متن المستند وجداوله والرأس والتذييل والحواشي والتعليقات.");
+            }
+            catch (InvalidOperationException)
+            {
+                throw;
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء طباعة ملف الوورد: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                throw new InvalidOperationException($"فشلت تعبئة قالب الوورد: {ex.Message}", ex);
             }
         }
 
-        private static string ConvertToArabicWords(decimal amount)
+        /// <summary>
+        /// العناصر النائبة المعروفة الموجودة فعلًا في ملف مُعبَّأ (بعد تعديل محتمل
+        /// من المستخدم في Word/Excel). تُستخدم قبل الطباعة/الحفظ من المعاينة حتى
+        /// لا يخرج ملف عاد إليه عنصر نائب غير مستبدل. يرمي استثناءً عند تعذّر
+        /// قراءة الملف — والمستدعي يمنع الإخراج عندها بدل التجاوز الصامت.
+        /// </summary>
+        internal static List<string> FindKnownPlaceholders(
+            string filePath, IEnumerable<string> knownPlaceholders)
+        {
+            var known = knownPlaceholders
+                .Where(p => !string.IsNullOrEmpty(p))
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            if (known.Count == 0) return new List<string>();
+
+            byte[] bytes;
+            using (var stream = new FileStream(
+                       filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            using (var memory = new MemoryStream())
+            {
+                stream.CopyTo(memory);
+                bytes = memory.ToArray();
+            }
+
+            List<string> texts;
+            if (Path.GetExtension(filePath).Equals(".docx", StringComparison.OrdinalIgnoreCase))
+            {
+                texts = ExtractWordPartTexts(bytes);
+            }
+            else
+            {
+                using var workbook = new XLWorkbook(
+                    new MemoryStream(bytes), new LoadOptions { RecalculateAllFormulas = false });
+                texts = ExtractExcelTexts(workbook);
+            }
+
+            string corpus = string.Join("\n", texts);
+            return known.Where(p => corpus.Contains(p))
+                .OrderBy(p => p, StringComparer.Ordinal)
+                .ToList();
+        }
+
+        internal static string ConvertToArabicWords(decimal amount)
         {
             if (amount == 0) return "صفر جنيهات";
 
@@ -754,6 +712,13 @@ namespace SimpleAccountingAppNew
 
             long pounds = (long)Math.Floor(amount);
             int piasters = (int)Math.Round((amount - pounds) * 100);
+            if (piasters == 100)
+            {
+                // تقريب القروش قد يصل 100 (مثل 1.999) — يُرحَّل جنيهًا كاملًا
+                pounds += 1;
+                piasters = 0;
+            }
+            long totalPounds = pounds;
 
             List<string> result = new List<string>();
 
@@ -769,8 +734,10 @@ namespace SimpleAccountingAppNew
                         result.Add(millions[1]);
                     else if (millionsCount == 2)
                         result.Add(millions[2]);
-                    else if (millionsCount <= 10)
+                    else if (millionsCount < 10)
                         result.Add($"{ones[millionsCount]} {millions[10]}");
+                    else if (millionsCount == 10)
+                        result.Add($"عشرة {millions[10]}");
                     else
                         result.Add($"{ConvertToArabicWords(millionsCount)} {millions[10]}");
                 }
@@ -784,8 +751,10 @@ namespace SimpleAccountingAppNew
                         result.Add(thousands[1]);
                     else if (thousandsCount == 2)
                         result.Add(thousands[2]);
-                    else if (thousandsCount <= 10)
+                    else if (thousandsCount < 10)
                         result.Add(thousands[thousandsCount]);
+                    else if (thousandsCount == 10)
+                        result.Add($"عشرة {thousands[10]}");
                     else
                         result.Add($"{ConvertToArabicWords(thousandsCount)} {thousands[10]}");
                 }
@@ -801,7 +770,7 @@ namespace SimpleAccountingAppNew
                 // عشرات وآحاد
                 if (pounds > 0)
                 {
-                    if (pounds <= 10)
+                    if (pounds < 10)
                         result.Add(ones[pounds]);
                     else if (pounds <= 19)
                         result.Add(teens[pounds - 10]);
@@ -817,7 +786,6 @@ namespace SimpleAccountingAppNew
                 }
 
                 // إضافة كلمة "جنيه"
-                long totalPounds = (long)Math.Floor(amount);
                 if (totalPounds == 1)
                     result.Add("جنيه واحد");
                 else if (totalPounds == 2)
@@ -829,7 +797,7 @@ namespace SimpleAccountingAppNew
             // تحويل القروش
             if (piasters > 0)
             {
-                if (piasters <= 10)
+                if (piasters < 10)
                 {
                     if (piasters == 1)
                         result.Add("قرش واحد");
@@ -855,6 +823,299 @@ namespace SimpleAccountingAppNew
 
             return string.Join(" و", result.Where(s => !string.IsNullOrEmpty(s)));
         }
+    }
+
+    public partial class ExcelFilesPage : Window
+    {
+        private readonly int _selectedClientId;
+
+        private enum TemplateKind { Excel, Word }
+
+        public ExcelFilesPage(int clientId)
+        {
+            InitializeComponent();
+            _selectedClientId = clientId;
+            LoadExcelFileNames();
+            LoadClientNameHeader();
+        }
+
+        private static string GetFileNameFromPath(string? filePath, string defaultText) =>
+            !string.IsNullOrEmpty(filePath) && File.Exists(filePath) ? Path.GetFileName(filePath) : defaultText;
+
+        /// <summary>
+        /// ربط كل زر بإعداده: 12 قالب Excel (ExcelFile1Path..ExcelFile12Path)
+        /// و3 قوالب Word (WordFile1Path..WordFile3Path) — كل ما يُضبط في
+        /// الإعدادات له زر يقرأه هنا، لا إعدادات صامتة بلا استخدام.
+        /// </summary>
+        private void LoadExcelFileNames()
+        {
+            if (SettingsManager.CurrentSettings is null) return;
+
+            var buttons = new (Button Button, string SettingName, string DefaultLabel)[]
+            {
+                (ExcelButton1, "ExcelFile1Path", "ملف إكسل 1"),
+                (ExcelButton2, "ExcelFile2Path", "ملف إكسل 2"),
+                (ExcelButton3, "ExcelFile3Path", "ملف إكسل 3"),
+                (ExcelButton4, "ExcelFile4Path", "ملف إكسل 4"),
+                (ExcelButton5, "ExcelFile5Path", "ملف إكسل 5"),
+                (ExcelButton6, "ExcelFile6Path", "ملف إكسل 6"),
+                (ExcelButton7, "ExcelFile7Path", "ملف إكسل 7"),
+                (ExcelButton8, "ExcelFile8Path", "ملف إكسل 8"),
+                (ExcelButton9, "ExcelFile9Path", "ملف إكسل 9"),
+                (ExcelButton13, "ExcelFile10Path", "ملف إكسل 10"),
+                (ExcelButton14, "ExcelFile11Path", "ملف إكسل 11"),
+                (ExcelButton15, "ExcelFile12Path", "ملف إكسل 12"),
+                (ExcelButton10, "WordFile1Path", "ملف وورد 1"),
+                (ExcelButton11, "WordFile2Path", "ملف وورد 2"),
+                (ExcelButton12, "WordFile3Path", "ملف وورد 3"),
+            };
+
+            foreach (var (button, settingName, defaultLabel) in buttons)
+                button.Content = GetFileNameFromPath(
+                    GetTemplatePathFromSettings(settingName), defaultLabel);
+        }
+
+        /// <summary>اسم العميل ظاهر في عنوان النافذة وترويستها حتى لا تختلط ملفات العملاء.</summary>
+        private void LoadClientNameHeader()
+        {
+            try
+            {
+                using var dbContext = new AppDbContext();
+                string? ownerName = dbContext.Clients
+                    .Where(c => c.ID == _selectedClientId)
+                    .Select(c => c.OwnerName)
+                    .FirstOrDefault();
+                if (!string.IsNullOrWhiteSpace(ownerName))
+                {
+                    Title = $"إدارة الملفات — {ownerName}";
+                    PageTitleTextBlock.Text = $"اختيار ملف للعمل — {ownerName}";
+                }
+            }
+            catch (Exception)
+            {
+                // تعذّر قراءة الاسم لا يمنع العمل؛ يبقى العنوان الافتراضي،
+                // ومسار الإخراج نفسه يتحقق من العميل قبل أي تعبئة
+            }
+        }
+
+        private static string? GetTemplatePathFromSettings(string settingName)
+        {
+            if (SettingsManager.CurrentSettings == null) return null;
+            var property = typeof(AppSettings).GetProperty(settingName);
+            return property?.GetValue(SettingsManager.CurrentSettings) as string;
+        }
+
+        /// <summary>
+        /// التعبئة تدعم .xlsx/.docx فقط؛ قالب بصيغة قديمة (.xls/.doc) محفوظ في الإعدادات
+        /// يُرفض هنا صراحة بدل نسخه بامتداد جديد وفشل تعبئته بصمت.
+        /// </summary>
+        private static bool EnsureSupportedTemplate(
+            string filePath, string requiredExtension, string kindArabic, string appNameArabic)
+        {
+            if (string.Equals(Path.GetExtension(filePath), requiredExtension, StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            MessageBox.Show(
+                $"صيغة قالب {kindArabic} غير مدعومة: «{Path.GetFileName(filePath)}»\n\n" +
+                $"البرنامج يعبّئ قوالب {requiredExtension} فقط ببيانات العميل؛ الصيغ القديمة مثل .xls/.doc لا تُعبَّأ.\n" +
+                $"افتح الملف في {appNameArabic} واحفظه بصيغة {requiredExtension} ثم اختر النسخة الجديدة من الإعدادات.\n\n" +
+                "لم تُفتح المعاينة ولم تتم الطباعة.",
+                "صيغة غير مدعومة", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+
+        /// <summary>
+        /// يحذف ملفًا مؤقتًا لم يُفتح للمستخدم بعد (فشل التعبئة قبل المعاينة/الطباعة).
+        /// يعيد ملحوظة تُلحق برسالة الخطأ إذا تعذّر الحذف، حتى لا يضيع مكان الملف بصمت.
+        /// </summary>
+        private static string DeleteUnopenedTempFileNote(string tempFilePath)
+        {
+            try
+            {
+                if (File.Exists(tempFilePath)) File.Delete(tempFilePath);
+                return string.Empty;
+            }
+            catch (Exception)
+            {
+                return $"\n\nتعذّر حذف الملف المؤقت؛ مكانه:\n{tempFilePath}";
+            }
+        }
+
+        /// <summary>
+        /// المسار الموحّد الوحيد لإعداد مخرج قالب (Excel أو Word) للمعاينة أو
+        /// الطباعة المباشرة: التحقق من القالب وصيغته، جلب العميل، بناء
+        /// الاستبدالات، نسخ القالب لملف مؤقت باسمه واسم العميل، التعبئة وفحص
+        /// العناصر النائبة. عند أي فشل تُعرض الرسالة ويُحذف المؤقت غير المفتوح
+        /// ويُمنع الإخراج تمامًا — لا معاينة ولا طباعة لنسخة قالب غير معدّلة.
+        /// </summary>
+        private bool TryPrepareFilledTemplate(
+            string settingName,
+            TemplateKind kind,
+            string failureConsequence,
+            out string tempFilePath,
+            out string displayName,
+            out List<string> knownPlaceholders)
+        {
+            tempFilePath = string.Empty;
+            displayName = string.Empty;
+            knownPlaceholders = new List<string>();
+
+            string kindArabic = kind == TemplateKind.Excel ? "الإكسل" : "الوورد";
+            string appName = kind == TemplateKind.Excel ? "Excel" : "Word";
+            string extension = kind == TemplateKind.Excel ? ".xlsx" : ".docx";
+
+            string? filePath = GetTemplatePathFromSettings(settingName);
+            if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
+            {
+                MessageBox.Show($"لم يتم تحديد أو العثور على ملف {kindArabic}.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                return false;
+            }
+            if (!EnsureSupportedTemplate(filePath, extension, kindArabic, appName)) return false;
+
+            using var dbContext = new AppDbContext();
+
+            var selectedClient = dbContext.Clients
+                .Include(c => c.Engineer)
+                .FirstOrDefault(c => c.ID == _selectedClientId);
+
+            if (selectedClient == null)
+            {
+                MessageBox.Show("لم يتم العثور على العميل المحدد في قاعدة البيانات.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
+            }
+
+            var modelConfiguration = !string.IsNullOrEmpty(selectedClient.Model)
+                ? dbContext.ClientModelConfigurations.FirstOrDefault(m => m.ModelName == selectedClient.Model)
+                : null;
+
+            var licenseCostItems = dbContext.LicenseCostItems.ToList();
+
+            Dictionary<string, string> replacements;
+            try
+            {
+                replacements = ClientTemplateFiles.BuildReplacements(
+                    selectedClient, modelConfiguration, licenseCostItems,
+                    warning => MessageBox.Show(warning, "تحذير", MessageBoxButton.OK, MessageBoxImage.Warning));
+            }
+            catch (InvalidOperationException ex)
+            {
+                // مطابقة تكلفة غامضة: توقف صريح قبل أي معاينة/طباعة
+                MessageBox.Show(
+                    $"توقفت تعبئة قالب {kindArabic}، لذلك {failureConsequence}:\n\n{ex.Message}",
+                    "مطابقة بنود تكلفة غامضة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
+            }
+            knownPlaceholders = replacements.Keys.ToList();
+            displayName = ClientTemplateFiles.BuildDisplayName(filePath, selectedClient.OwnerName);
+            tempFilePath = Path.Combine(
+                Path.GetTempPath(),
+                ClientTemplateFiles.BuildOutputFileName(filePath, selectedClient.OwnerName, extension));
+
+            try
+            {
+                File.Copy(filePath, tempFilePath, true);
+                if (kind == TemplateKind.Excel)
+                    ClientTemplateFiles.FillExcelTemplate(tempFilePath, replacements);
+                else
+                    ClientTemplateFiles.FillWordTemplate(tempFilePath, replacements);
+            }
+            catch (Exception ex)
+            {
+                // فشل التعبئة أو بقاء عنصر نائب يمنع الإخراج تمامًا
+                string note = DeleteUnopenedTempFileNote(tempFilePath);
+                MessageBox.Show(
+                    $"تعذّرت تعبئة قالب {kindArabic} ببيانات العميل، لذلك {failureConsequence}:\n\n{ex.Message}{note}",
+                    "خطأ في تعبئة القالب", MessageBoxButton.OK, MessageBoxImage.Error);
+                tempFilePath = string.Empty;
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>معاينة قالب بعد نفس التعبئة والتحقق الموحّدين.</summary>
+        private void OpenTemplatePreview(object sender, TemplateKind kind)
+        {
+            // sender قد يكون الزر أو عنصر القائمة السياقية (MenuItem) — كلاهما يحمل Tag
+            if (sender is not FrameworkElement clicked || clicked.Tag is not string settingName) return;
+
+            if (!TryPrepareFilledTemplate(
+                    settingName, kind,
+                    "لم تُفتح المعاينة ولم يُطبع أي ملف",
+                    out string tempFilePath, out string displayName, out var knownPlaceholders))
+                return;
+
+            try
+            {
+                var previewWindow = new PreviewWindow(tempFilePath, displayName, knownPlaceholders);
+                previewWindow.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                // المعاينة تولّت الملف المؤقت (وقد يكون المستخدم عدّله) — لا نحذفه هنا
+                MessageBox.Show(
+                    $"حدث خطأ أثناء فتح المعاينة: {ex.Message}\n\nلم يُحذف الملف المؤقت؛ مكانه:\n{tempFilePath}",
+                    "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        /// <summary>
+        /// طباعة مباشرة بعد نفس التعبئة والتحقق الموحّدين، بعدد نسخ مقروء
+        /// ومتحقق منه قبل إنشاء أي ملف مؤقت ويصل كما هو لخدمة الطباعة.
+        /// </summary>
+        private void PrintTemplateDirect(object sender, TemplateKind kind)
+        {
+            if (sender is not FrameworkElement clicked || clicked.Tag is not string settingName) return;
+
+            if (!ClientTemplateFiles.TryParseCopies(CopiesTextBox.Text, out int copies))
+            {
+                MessageBox.Show(
+                    $"الرجاء إدخال عدد نسخ صحيح (بين 1 و{ClientTemplateFiles.MaxCopies}).",
+                    "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            if (!TryPrepareFilledTemplate(
+                    settingName, kind,
+                    "لم تتم الطباعة",
+                    out string tempFilePath, out _, out _))
+                return;
+
+            string appName = kind == TemplateKind.Excel ? "Excel" : "Word";
+            try
+            {
+                // طباعة نظام: الطابعة الافتراضية عبر التطبيق المقترن بالملف،
+                // دون نافذة إعدادات طباعة ودون أتمتة COM، وعدد النسخ كما أُدخل
+                ShellPrintService.PrintFile(tempFilePath, copies);
+                MessageBox.Show(
+                    $"تم إرسال {copies} نسخة/نسخ إلى الطابعة الافتراضية عبر التطبيق المقترن بملفات {appName} في النظام، " +
+                    "دون فتح نافذة إعدادات الطباعة.\n\n" +
+                    "لم يُحذف الملف المؤقت لأن التطبيق المقترن قد يحتاجه لإتمام الطباعة؛ مكانه:\n" +
+                    $"{tempFilePath}\n\n" +
+                    "يمكنك حذفه بعد التأكد من انتهاء الطباعة.",
+                    "طباعة", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    $"حدث خطأ أثناء الطباعة المباشرة: {ex.Message}\n\n" +
+                    $"لم يُحذف الملف المؤقت؛ مكانه:\n{tempFilePath}\n\n" +
+                    "يمكنك حذفه بعد التأكد من انتهاء أي طباعة جارية.",
+                    "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void ExcelButton_Click(object sender, RoutedEventArgs e) =>
+            OpenTemplatePreview(sender, TemplateKind.Excel);
+
+        private void WordButton_Click(object sender, RoutedEventArgs e) =>
+            OpenTemplatePreview(sender, TemplateKind.Word);
+
+        private void ExcelButton_PrintDirect(object sender, RoutedEventArgs e) =>
+            PrintTemplateDirect(sender, TemplateKind.Excel);
+
+        private void WordButton_PrintDirect(object sender, RoutedEventArgs e) =>
+            PrintTemplateDirect(sender, TemplateKind.Word);
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
@@ -874,87 +1135,6 @@ namespace SimpleAccountingAppNew
         {
             if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من التطبيق؟", "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
                 App.ShutdownApplication();
-        }
-
-        private void ExcelButton_PrintDirect(object sender, RoutedEventArgs e)
-        {
-            if (sender is not MenuItem menuItem || menuItem.Tag is not string excelFilePathSettingName) return;
-
-            string? filePath = GetExcelFilePathFromSettings(excelFilePathSettingName);
-
-            if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
-            {
-                MessageBox.Show("لم يتم تحديد أو العثور على ملف الإكسل.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                return;
-            }
-
-            using var dbContext = new AppDbContext();
-
-            var selectedClient = dbContext.Clients
-                .Include(c => c.Engineer)
-                .FirstOrDefault(c => c.ID == _selectedClientId);
-
-            if (selectedClient == null)
-            {
-                MessageBox.Show("لم يتم العثور على العميل المحدد في قاعدة البيانات.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-
-            var modelConfiguration = !string.IsNullOrEmpty(selectedClient.Model)
-                ? dbContext.ClientModelConfigurations.FirstOrDefault(m => m.ModelName == selectedClient.Model)
-                : null;
-
-            var licenseCostItems = dbContext.LicenseCostItems.ToList();
-
-            string tempFilePath = Path.Combine(Path.GetTempPath(), $"TempExcel_{Guid.NewGuid()}.xlsx");
-
-            try
-            {
-                File.Copy(filePath, tempFilePath, true);
-                ModifyExcelFile(tempFilePath, selectedClient, modelConfiguration, licenseCostItems);
-
-                // قراءة عدد النسخ
-                if (!int.TryParse(CopiesTextBox.Text, out int copies) || copies < 1)
-                {
-                    MessageBox.Show("الرجاء إدخال عدد نسخ صحيح (1 أو أكثر).", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
-                }
-
-                // استخدام Excel Automation لفتح نافذة إعدادات الطباعة
-                Excel.Application excelApp = new Excel.Application();
-                Excel.Workbook workbook = excelApp.Workbooks.Open(tempFilePath);
-                
-                // إظهار نافذة إعدادات الطباعة — إلغاؤها يعني عدم طباعة أي نسخة إضافية
-                bool dialogResult = (bool)excelApp.Dialogs[Excel.XlBuiltInDialog.xlDialogPrint].Show();
-
-                if (dialogResult)
-                {
-                    // الحوار نفسه يطبع النسخة الأولى؛ نطبع الباقي
-                    for (int i = 1; i < copies; i++)
-                    {
-                        workbook.PrintOut();
-                    }
-                    MessageBox.Show($"تم إرسال {copies} نسخة/نسخ للطباعة بنجاح.", "طباعة", MessageBoxButton.OK, MessageBoxImage.Information);
-                }
-
-                // إغلاق Excel دون حفظ التغييرات
-                workbook.Close(false);
-                excelApp.Quit();
-                System.Runtime.InteropServices.Marshal.ReleaseComObject(workbook);
-                System.Runtime.InteropServices.Marshal.ReleaseComObject(excelApp);
-
-                // حذف الملف المؤقت بعد الطباعة
-                try
-                {
-                    if (File.Exists(tempFilePath))
-                        File.Delete(tempFilePath);
-                }
-                catch (Exception) { }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"حدث خطأ أثناء الطباعة المباشرة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
         }
     }
 }

@@ -51,58 +51,41 @@ namespace SimpleAccountingAppNew
         public string ContractsPath { get; set; } = Path.Combine(UserDataPath, "Contracts");
         public string BackupPath { get; set; } = Path.Combine(UserDataPath, "Backup");
         public bool AutoBackup { get; set; } = true;
+        // 0=يوميًا 1=أسبوعيًا 2=شهريًا 3=عند الخروج (نافذة النسخ الاحتياطي)
+        public int BackupIntervalIndex { get; set; } = 0;
         public string CompanyAddress { get; set; } = "Default Address";
         public string CompanyPhone { get; set; } = string.Empty;
         public string CompanyEmail { get; set; } = string.Empty;
+        // واتساب وموقع المكتب: فارغان افتراضيًا ولا يُخترع لهما رقم أو
+        // موقع؛ يعبّئهما المستخدم من الإعدادات فيظهران في الإيصال
+        // وترويسات مخرجات النواة، وغيابهما من ملف قديم = فارغ.
+        public string OfficeWhatsApp { get; set; } = string.Empty;
+        public string OfficeWebsite { get; set; } = string.Empty;
         public string CompanyLogo { get; set; } = string.Empty;
 
         // evento que se dispara cuando cambian las configuraciones
         public static event EventHandler? SettingsChanged;
 
-        // método estático para cargar configuraciones
+        // تحميل من مصدر الإعدادات الموحد الوحيد (مع ترحيل الملف القديم مرة واحدة).
+        // كان هذا يقرأ ملفًا ثانيًا لا تكتبه الواجهة، فكانت النسخ اليومية
+        // ونسخة الخروج تعملان بقيم افتراضية لا بقيم المستخدم.
         public static AppSettings LoadSettings()
         {
             try
             {
-                string settingsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SimpleAccountingApp", "settings.json");
-                string? settingsDir = Path.GetDirectoryName(settingsPath);
-                if (settingsDir != null)
-                    Directory.CreateDirectory(settingsDir);
-
-                if (File.Exists(settingsPath))
-                {
-                    string json = File.ReadAllText(settingsPath);
-                    return System.Text.Json.JsonSerializer.Deserialize<AppSettings>(json) ?? new AppSettings();
-                }
+                return UnifiedSettingsStore.Load();
             }
             catch
             {
-                // devolver configuración predeterminada si falla la carga
+                return new AppSettings();
             }
-
-            return new AppSettings();
         }
 
-        // método estático para guardar configuraciones
+        // حفظ في الملف المعتمد الوحيد فقط (لا كتابة مزدوجة للملف القديم)
         public static void SaveSettings(AppSettings settings)
         {
-            try
-            {
-                string settingsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SimpleAccountingApp", "settings.json");
-                string? settingsDir = Path.GetDirectoryName(settingsPath);
-                if (settingsDir != null)
-                    Directory.CreateDirectory(settingsDir);
-
-                string json = System.Text.Json.JsonSerializer.Serialize(settings, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
-                File.WriteAllText(settingsPath, json);
-
-                // disparar evento de cambio de configuración
-                SettingsChanged?.Invoke(null, EventArgs.Empty);
-            }
-            catch
-            {
-                // ignorar errores al guardar configuraciones
-            }
+            UnifiedSettingsStore.Save(settings);
+            SettingsChanged?.Invoke(null, EventArgs.Empty);
         }
 
         // método estático para obtener la ruta de la base de datos

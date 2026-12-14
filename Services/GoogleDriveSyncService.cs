@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -256,8 +256,9 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         private static string ResolveLiveDbPath()
         {
-            var settings = SimpleAccountingAppNew.Settings.SettingsManager.LoadSettings();
-            return settings.DatabasePath;
+            // نفس محلّل المسار الذي يفتح به AppDbContext القاعدة فعليًا،
+            // فيسري المسار المخصص على المزامنة كما يسري على البرنامج
+            return DataMigration.GetDatabasePath();
         }
 
         /// <summary>بصمة MD5 لملف (نفس بصمة Drive للملفات المرفوعة) — تُستخدم عند استرداد ملف مُرحّل يتيم.</summary>

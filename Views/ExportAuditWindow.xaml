@@ -1,0 +1,106 @@
+<Window x:Class="SimpleAccountingAppNew.Views.ExportAuditWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d"
+        Title="سجل تدقيق التصدير والطباعة والإيصالات" Height="720" Width="1180"
+        FlowDirection="RightToLeft"
+        WindowStartupLocation="CenterScreen"
+        Background="#F8F9FA">
+
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="../Styles/CommonStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Border Grid.Row="0" Background="#2C3E50" Padding="20,15" CornerRadius="8" Margin="0,0,0,16">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="🧾" FontSize="24" VerticalAlignment="Center" Margin="0,0,15,0"/>
+                <StackPanel>
+                    <TextBlock Text="سجل تدقيق التصدير والطباعة والإيصالات"
+                               FontSize="20" FontWeight="Bold" Foreground="White"/>
+                    <TextBlock x:Name="SubtitleText"
+                               Text="كل عملية تصدير أو طباعة أو إيصال: الوقت والمستخدم والمستند والطرف والصيغة والوجهة والنتيجة — الأحدث أولًا"
+                               FontSize="12" Foreground="#BDC3C7" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="40,0,0,0">
+                    <Button Content="الرئيسية" Style="{StaticResource UnifiedHomeButtonStyle}" Click="HomeButton_Click"/>
+                    <Button Content="الخروج من البرنامج" Style="{StaticResource UnifiedExitButtonStyle}" Click="ExitButton_Click"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- Filters -->
+        <Border Grid.Row="1" Background="White" BorderBrush="#E5E7EB" BorderThickness="1"
+                CornerRadius="8" Padding="14" Margin="0,0,0,14">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="بحث:" FontSize="13" FontWeight="SemiBold"
+                           Foreground="#374151" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <TextBox x:Name="SearchBox" Width="260" Height="34" FontSize="13"
+                         VerticalContentAlignment="Center" Padding="8,0"
+                         ToolTip="مستخدم أو طرف أو مستند أو ملف أو مرجع"/>
+                <TextBlock Text="العملية:" FontSize="13" FontWeight="SemiBold"
+                           Foreground="#374151" VerticalAlignment="Center" Margin="18,0,8,0"/>
+                <ComboBox x:Name="ActionCombo" Width="150" Height="34" FontSize="13"
+                          VerticalContentAlignment="Center"/>
+                <TextBlock Text="النتيجة:" FontSize="13" FontWeight="SemiBold"
+                           Foreground="#374151" VerticalAlignment="Center" Margin="18,0,8,0"/>
+                <ComboBox x:Name="OutcomeCombo" Width="130" Height="34" FontSize="13"
+                          VerticalContentAlignment="Center"/>
+                <Button Content="تحديث" Width="100" Height="34" Margin="18,0,0,0"
+                        Background="#3498DB" Foreground="White" BorderThickness="0"
+                        FontSize="13" FontWeight="SemiBold" Cursor="Hand"
+                        Click="RefreshButton_Click"/>
+                <Button Content="تصدير السجل" Width="120" Height="34" Margin="10,0,0,0"
+                        Background="#27AE60" Foreground="White" BorderThickness="0"
+                        FontSize="13" FontWeight="SemiBold" Cursor="Hand"
+                        Click="ExportButton_Click"/>
+                <Button Content="التحقق من السلامة" Width="140" Height="34" Margin="10,0,0,0"
+                        Background="#7F8C8D" Foreground="White" BorderThickness="0"
+                        FontSize="13" FontWeight="SemiBold" Cursor="Hand"
+                        Click="VerifyButton_Click"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Log -->
+        <Border Grid.Row="2" Background="White" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="8">
+            <DataGrid x:Name="AuditGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                      CanUserAddRows="False" CanUserDeleteRows="False"
+                      HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                      RowHeight="30" FontSize="12.5" BorderThickness="0"
+                      AlternatingRowBackground="#F2F4F7" Background="White">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="الوقت" Binding="{Binding TimestampText}" Width="150"/>
+                    <DataGridTextColumn Header="المستخدم" Binding="{Binding UserText}" Width="150"/>
+                    <DataGridTextColumn Header="العملية" Binding="{Binding ActionText}" Width="100"/>
+                    <DataGridTextColumn Header="النتيجة" Binding="{Binding OutcomeText}" Width="80"/>
+                    <DataGridTextColumn Header="المستند" Binding="{Binding DocumentType}" Width="170"/>
+                    <DataGridTextColumn Header="العنوان" Binding="{Binding Title}" Width="190"/>
+                    <DataGridTextColumn Header="الطرف" Binding="{Binding EntityText}" Width="170"/>
+                    <DataGridTextColumn Header="الفترة" Binding="{Binding PeriodText}" Width="130"/>
+                    <DataGridTextColumn Header="مرجع" Binding="{Binding Reference}" Width="110"/>
+                    <DataGridTextColumn Header="الصيغة" Binding="{Binding Format}" Width="80"/>
+                    <DataGridTextColumn Header="الوجهة" Binding="{Binding Destination}" Width="*"/>
+                    <DataGridTextColumn Header="ملاحظة/سبب" Binding="{Binding Error}" Width="200"/>
+                </DataGrid.Columns>
+            </DataGrid>
+        </Border>
+
+        <!-- Footer -->
+        <TextBlock x:Name="StatusText" Grid.Row="3" FontSize="12" Foreground="#6B7280"
+                   Margin="0,12,0,0" TextWrapping="Wrap"/>
+    </Grid>
+</Window>

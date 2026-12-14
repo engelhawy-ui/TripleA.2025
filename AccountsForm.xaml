@@ -195,10 +195,13 @@
                             <TextBlock x:Name="RemainingBalance" Grid.Column="5" HorizontalAlignment="Left" FontWeight="Bold" VerticalAlignment="Center" Margin="5,0,0,0"/>
                         </Grid>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                            <Button x:Name="PrintButton" Content="طباعة" Margin="5" Padding="15,5" Height="40" Background="#3498DB" Foreground="White" Cursor="Hand" Click="PrintButton_Click"/>
+                            <Button x:Name="PrintButton" Content="طباعة" Margin="5" Padding="15,5" Height="40" Background="#3498DB" Foreground="White" Cursor="Hand" Click="PrintButton_Click"
+                                    ToolTip="طباعة كشف الحساب كاملًا (ملخص + دفتر حركات + بنود الفواتير) على الطابعة الافتراضية"/>
+                            <Button x:Name="PrintReceiptButton" Content="طباعة إيصال استلام" Margin="5" Padding="15,5" Height="40" Background="#27AE60" Foreground="White" Cursor="Hand" Click="PrintReceiptButton_Click"
+                                    ToolTip="إيصال استلام للحركة الواردة المحددة في الجدول (طباعة أو حفظ PDF/HTML)"/>
                             <Button x:Name="SendWhatsAppButton" Content="إرسال عبر واتس آب" Margin="5" Padding="15,5" Height="40" Background="#17A2B8" Foreground="White" Cursor="Hand" Click="SendWhatsAppButton_Click"/>
-                            <Button x:Name="ExportPdfButton" Content="تصدير PDF" Margin="5" Padding="15,5" Height="40" Background="#F39C12" Foreground="White" Cursor="Hand" Click="ExportPdf_Click"/>
-                            <Button x:Name="ExportExcelButton" Content="تصدير Excel" Margin="5" Padding="15,5" Height="40" Background="#F39C12" Foreground="White" Cursor="Hand" Click="ExportExcel_Click"/>
+                            <Button x:Name="ExportStatementButton" Content="تصدير كشف الحساب" Margin="5" Padding="15,5" Height="40" Background="#F39C12" Foreground="White" Cursor="Hand" Click="ExportStatement_Click"
+                                    ToolTip="تصدير نفس الكشف بصيغة Excel أو PDF أو HTML أو CSV"/>
                         </StackPanel>
                     </StackPanel>
                 </Border>

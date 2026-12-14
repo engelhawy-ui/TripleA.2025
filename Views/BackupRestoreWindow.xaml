@@ -1,4 +1,4 @@
-<Window x:Class="SimpleAccountingAppNew.Views.BackupRestoreWindow"
+﻿<Window x:Class="SimpleAccountingAppNew.Views.BackupRestoreWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -214,6 +214,17 @@
                                 <Button x:Name="BrowseBackupPathButton" Grid.Column="1" Content="اختيار" 
                                         Click="BrowseBackupPathButton_Click" Width="60" Height="30" Style="{StaticResource SecondaryButtonStyle}"/>
                             </Grid>
+
+                            <!-- نوع النسخة اليدوية -->
+                            <TextBlock Text="نوع النسخة:" FontWeight="Bold" Margin="0,8,0,4"/>
+                            <RadioButton x:Name="FullBackupRadio" GroupName="BackupKind"
+                                         Content="شامل بالمرفقات (.zip) — قاعدة البيانات + صور الموقع وملفات العملاء والموظفين والعقود"
+                                         IsChecked="True" Margin="0,3"/>
+                            <RadioButton x:Name="DbOnlyBackupRadio" GroupName="BackupKind"
+                                         Content="قاعدة بيانات فقط (.db) — بلا مرفقات"
+                                         Margin="0,3"/>
+                            <TextBlock Text="النسخ التلقائي واليومي أدناه قاعدة بيانات فقط دائمًا، ولا يدخل الأرشيف الشامل في مزامنة Drive."
+                                       Foreground="#7F8C8D" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,4"/>
 
                             <!-- Create Backup with Location -->
                             <Button x:Name="CreateBackupButton" Content="إنشاء نسخة احتياطية الآن" 

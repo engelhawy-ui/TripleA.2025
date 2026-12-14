@@ -1,29 +1,45 @@
 // FinancialSummaryService.cs
-// [W5 — Phase 3] Centralized financial-summary computations.
+// [بند 6] المصدر الحسابي الواحد الموحّد لتعريفات الدخل/الإيراد
+// والمصروفات في كل التقارير: التقارير المتقدمة، لوحة التحكم،
+// تقارير الخزينة، التقرير المخصص. لا شاشة ولا بانٍ يعرّف مجموعة
+// أنواع بنفسه بعد الآن — الكل يستدعي هذه الخدمة، فأي تعديل مستقبلي
+// في تعريف يحدث هنا مرة واحدة وينعكس في كل مكان يستخدم الأساس نفسه.
 //
-// IMPORTANT (audit FULL-AUDIT.md §6.3 R2): the existing screens do NOT share
-// one definition of "income / expense". Each method below replicates ONE
-// existing screen's computation EXACTLY (same tables, same TransactionType
-// sets, same date handling) so that centralizing the code never changes any
-// number on any screen. Do NOT "unify" these definitions without a parity
-// check against the screens that consume them.
+// التعريف الموحّد للدخل (واحد في كل التقارير، بلا استثناء):
+//   وارد + إيداع + دفع عميل (Income / Deposit / CustomerPayment).
 //
-// Definitions in use today:
-//  A) Advanced overview  — AdvancedReportsWindow.LoadSummaryData:
-//     TreasuryTransactions in [fromDate, toDate] only. PurchaseInvoices are
-//     NOT added: every invoice already has a linked CostOfPurchase
-//     transaction and PaySupplier treasury payments, so adding invoice
-//     totals double-counted purchases (~7.3M, fixed 2026-12-10).
-//  B) Advanced monthly financial analysis — AdvancedReportsWindow.LoadMonthlyAnalysis:
-//     Transactions grouped by month only (same double-count fix).
-//  C) Treasury summary cards — TreasuryReportsPage.LoadSummaryData:
-//     BALANCE = official per-account definition (كاش+بنك+محفظة+عهد,
-//     TreasuryBalanceService — owner final decision 2026-12-10; custody
-//     عهد is money held by people but still part of the treasury
-//     balance, also exposed as CustodyBalance for the breakdown line). All-time and
-//     today income/expense totals stay type-based (period analysis only,
-//     labeled «حسب النوع»); its expense type-set includes IssueCommitment
-//     and excludes CostOfPurchase / PettyCash.
+// المصروفات تختلف باختلاف الأساس المحاسبي، والفروق حقيقية ومسمّاة
+// صراحة في مخرجات كل تقرير — لا توحيد قسري يغيّر رقمًا بلا تسمية:
+//  1) Operating (تشغيلي/استحقاق): مصروف + سحب + دفع مورد + مصروف
+//     مكتب + تكلفة مشتريات + صندوق عهدة. يستخدمه: لوحة التحكم
+//     (من جدول المعاملات Transactions) والتقارير المتقدمة —
+//     بطاقاتها من حركات الخزينة والتحليلات الشهرية/الفئات/العملاء
+//     من المعاملات، واختلاف مصدر الجدول مصرّح به في المخرجات.
+//     فواتير المشتريات لا تُضاف أبدًا (ازدواج مع CostOfPurchase).
+//  2) TreasuryByType (حركات خزينة حسب النوع — تحليل نقدي للفترة):
+//     سحب + مصروف + مصروف مكتب + دفع مورد + إصدار التزام. يستخدمه:
+//     بطاقات/مستندات تقارير الخزينة. لا تكلفة مشتريات ولا صندوق
+//     عهدة (قيود استحقاق لا حركة نقدية خزينة)، وإصدار الالتزام
+//     صادر نقدي من الخزينة. هذا تحليل فترة فقط — رصيد الخزينة
+//     الرسمي (كاش+بنك+محفظة+عهد) تعريفه حسابي في
+//     TreasuryBalanceService ولا يُشتق من هذه المجاميع.
+//  3) CustomStatement (كشف مخصص شامل): أساس Operating مضافًا إليه
+//     إصدار التزام + أخرى، حتى يُصنَّف كل نوع غير التحويل إيرادًا
+//     أو مصروفًا ويتحرك الرصيد الجاري باتجاه كل حركة. الفرق عن
+//     التقارير المتقدمة مسمّى بمبلغيه في مستند التقرير المخصص.
+//
+// تعريفات ضيقة مسمّاة (ليست الدخل العام، ولا تُقرأ على أنها هو):
+//  - IsClientRevenueType: وارد + دفع عميل فقط (بلا إيداع) —
+//    «أعلى العملاء» في لوحة التحكم؛ الإيداع ليس إيراد عميل.
+//  - IsPerformanceIncomeType / IsPerformanceExpenseType: وارد فقط
+//    مقابل مصروف + تكلفة مشتريات — تحليل الأداء وأهم المصروفات
+//    في تقارير الخزينة، مصرّح بهما في ترويسة كل مستند.
+//
+// ملاحظة تاريخية: كانت هنا طريقتان ميتتان بلا مستدعٍ بعد مرحلة 3
+// (GetAdvancedOverviewSummary وGetTransactionsBasedMonthlySummary
+// ونوعاهما) فحُذفتا في بند 6؛ بقيت الخدمة لأنها أصبحت المصدر
+// الموحّد نفسه، وبقي GetTreasuryBasedSummary لمستدعيه القائم
+// (بطاقات تقارير الخزينة) بنفس أرقامه تمامًا.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -31,45 +47,50 @@ using SimpleAccountingAppNew.Models;
 
 namespace SimpleAccountingAppNew.Services
 {
-    /// <summary>Result of a period income/expense summary (definitions A/B).</summary>
-    public class FinancialSummary
+    /// <summary>أساس تعريف المصروفات — انظر توثيق رأس الملف.</summary>
+    public enum FinancialBasis
     {
-        public decimal TotalIncome { get; set; }
-        public decimal TotalExpense { get; set; }
-        public decimal NetProfit => TotalIncome - TotalExpense;
-        public int TransactionCount { get; set; }
+        /// <summary>تشغيلي/استحقاق: لوحة التحكم والتقارير المتقدمة.</summary>
+        Operating,
 
-        /// <summary>Purchase-invoice total in range, for information only —
-        /// NOT included in TotalExpense (would double-count).</summary>
-        public decimal PurchaseInvoicesTotal { get; set; }
+        /// <summary>حركات خزينة حسب النوع: تحليل فترة نقدي في تقارير الخزينة.</summary>
+        TreasuryByType,
+
+        /// <summary>كشف مخصص شامل: كل غير التحويل إيراد أو مصروف.</summary>
+        CustomStatement
     }
 
-    /// <summary>One month of definition B (transactions-based monthly analysis).</summary>
-    public class MonthlyFinancialSummary
+    /// <summary>اتجاه نوع حركة على أساس معيّن.</summary>
+    public enum FinancialDirection
     {
-        public string Month { get; set; } = string.Empty; // "yyyy/MM"
-        public int Year { get; set; }
-        public int MonthNumber { get; set; }
-        public decimal Income { get; set; }
-        public decimal Expense { get; set; }
-        public decimal NetProfit { get; set; }
-        public double ProfitPercentage { get; set; }
-        public int TransactionCount { get; set; }
+        Income,
+        Expense,
+
+        /// <summary>خارج مجموعتي الإيرادات والمصروفات على هذا الأساس
+        /// (تحويل، أو نوع لا يدخل في تعريف الأساس).</summary>
+        Outside
     }
 
-    /// <summary>Result of definition C (treasury summary cards).</summary>
+    /// <summary>إجماليات إيرادات/مصروفات مجموعة صفوف على أساس واحد.</summary>
+    public readonly record struct IncomeExpenseTotals(
+        decimal Income, decimal Expense, int IncomeCount, int ExpenseCount)
+    {
+        public decimal Net => Income - Expense;
+    }
+
+    /// <summary>نتيجة بطاقات تقارير الخزينة (أساس TreasuryByType + الرصيد الرسمي).</summary>
     public class TreasurySummary
     {
-        /// <summary>All-time income by type — period analysis, NOT the balance.</summary>
+        /// <summary>إيرادات كل الفترات حسب النوع — تحليل فترة، ليست الرصيد.</summary>
         public decimal TotalIncome { get; set; }
-        /// <summary>All-time expenses by type — period analysis, NOT the balance.</summary>
+        /// <summary>مصروفات كل الفترات حسب النوع — تحليل فترة، ليست الرصيد.</summary>
         public decimal TotalExpenses { get; set; }
-        /// <summary>Official treasury balance (كاش+بنك+محفظة+عهد) with per-account breakdown.</summary>
+        /// <summary>رصيد الخزينة الرسمي (كاش+بنك+محفظة+عهد) بتفصيله.</summary>
         public TreasuryBalanceBreakdown BalanceBreakdown { get; set; } = new TreasuryBalanceBreakdown();
         public decimal CurrentBalance => BalanceBreakdown.Total;
-        /// <summary>عهد لدى الأفراد — breakdown line, already inside CurrentBalance.</summary>
+        /// <summary>عهد لدى الأفراد — سطر تفصيل، داخل CurrentBalance أصلًا.</summary>
         public decimal CustodyBalance => BalanceBreakdown.Custody;
-        /// <summary>Today's movement of the official balance (for change %).</summary>
+        /// <summary>حركة الرصيد الرسمي اليوم (لنسبة التغير).</summary>
         public decimal TodayOfficialDelta { get; set; }
         public decimal TodayIncome { get; set; }
         public decimal TodayExpense { get; set; }
@@ -80,147 +101,172 @@ namespace SimpleAccountingAppNew.Services
 
     public static class FinancialSummaryService
     {
-        // Income type-set shared by definitions A, B and C (identical in all three screens).
-        private static bool IsIncomeType(TransactionType type) =>
+        // ---------- التعريفات نفسها: مصفوفات واحدة تشتق منها كل الصيغ ----------
+        // (المصفوفة تصلح أيضًا داخل استعلام EF: Contains تُترجم إلى IN.)
+
+        /// <summary>أنواع الدخل الموحّدة في كل التقارير: وارد/إيداع/دفع عميل.</summary>
+        public static readonly TransactionType[] IncomeTypes =
+        {
+            TransactionType.Income,
+            TransactionType.Deposit,
+            TransactionType.CustomerPayment
+        };
+
+        /// <summary>مصروفات الأساس التشغيلي (Operating).</summary>
+        public static readonly TransactionType[] OperatingExpenseTypes =
+        {
+            TransactionType.Expense,
+            TransactionType.Withdrawal,
+            TransactionType.PaySupplier,
+            TransactionType.OfficeExpense,
+            TransactionType.CostOfPurchase,
+            TransactionType.PettyCash
+        };
+
+        /// <summary>مصروفات أساس الخزينة حسب النوع (TreasuryByType).</summary>
+        public static readonly TransactionType[] TreasuryExpenseTypes =
+        {
+            TransactionType.Withdrawal,
+            TransactionType.Expense,
+            TransactionType.OfficeExpense,
+            TransactionType.PaySupplier,
+            TransactionType.IssueCommitment
+        };
+
+        /// <summary>مصروفات الكشف المخصص الشامل (CustomStatement).</summary>
+        public static readonly TransactionType[] CustomExpenseTypes =
+        {
+            TransactionType.Expense,
+            TransactionType.Withdrawal,
+            TransactionType.OfficeExpense,
+            TransactionType.PaySupplier,
+            TransactionType.IssueCommitment,
+            TransactionType.CostOfPurchase,
+            TransactionType.PettyCash,
+            TransactionType.Other
+        };
+
+        /// <summary>أنواع التحويل: لا إيراد ولا مصروف على أي أساس.</summary>
+        public static readonly TransactionType[] TransferTypes =
+        {
+            TransactionType.Transfer,
+            TransactionType.TreasuryTransfer
+        };
+
+        /// <summary>مجموعة أنواع المصروفات لأساس معيّن.</summary>
+        public static TransactionType[] ExpenseTypes(FinancialBasis basis) => basis switch
+        {
+            FinancialBasis.Operating => OperatingExpenseTypes,
+            FinancialBasis.TreasuryByType => TreasuryExpenseTypes,
+            FinancialBasis.CustomStatement => CustomExpenseTypes,
+            _ => throw new ArgumentOutOfRangeException(nameof(basis), basis, "أساس مالي غير معروف")
+        };
+
+        // ---------- التصنيف ----------
+
+        /// <summary>الدخل الموحّد: وارد/إيداع/دفع عميل — في كل التقارير.</summary>
+        public static bool IsIncomeType(TransactionType type) => IncomeTypes.Contains(type);
+
+        /// <summary>هل النوع مصروف على الأساس المحدد؟</summary>
+        public static bool IsExpenseType(TransactionType type, FinancialBasis basis) =>
+            ExpenseTypes(basis).Contains(type);
+
+        /// <summary>هل النوع تحويل (خارج الإيرادات والمصروفات دائمًا)؟</summary>
+        public static bool IsTransferType(TransactionType type) => TransferTypes.Contains(type);
+
+        /// <summary>اتجاه النوع على أساس معيّن: إيراد/مصروف/خارج المجموعتين.</summary>
+        public static FinancialDirection DirectionOf(TransactionType type, FinancialBasis basis) =>
+            IsIncomeType(type) ? FinancialDirection.Income :
+            IsExpenseType(type, basis) ? FinancialDirection.Expense :
+            FinancialDirection.Outside;
+
+        /// <summary>إيراد عميل (وارد + دفع عميل، بلا إيداع) — «أعلى العملاء» فقط.</summary>
+        public static bool IsClientRevenueType(TransactionType type) =>
             type == TransactionType.Income ||
-            type == TransactionType.Deposit ||
             type == TransactionType.CustomerPayment;
 
-        // Expense type-set of definitions A and B (AdvancedReportsWindow).
-        private static bool IsAdvancedExpenseType(TransactionType type) =>
-            type == TransactionType.Expense ||
-            type == TransactionType.Withdrawal ||
-            type == TransactionType.PaySupplier ||
-            type == TransactionType.OfficeExpense ||
-            type == TransactionType.CostOfPurchase ||
-            type == TransactionType.PettyCash;
+        /// <summary>وارد تحليل الأداء: نوع «وارد» فقط — تعريف ضيق مسمّى.</summary>
+        public static bool IsPerformanceIncomeType(TransactionType type) =>
+            type == TransactionType.Income;
 
-        // Expense type-set of definition C (TreasuryReportsPage) — DIFFERENT on
-        // purpose: includes IssueCommitment, excludes CostOfPurchase/PettyCash.
-        private static bool IsTreasuryExpenseType(TransactionType type) =>
-            type == TransactionType.Withdrawal ||
+        /// <summary>صادر تحليل الأداء/أهم المصروفات: مصروف + تكلفة مشتريات فقط.</summary>
+        public static bool IsPerformanceExpenseType(TransactionType type) =>
             type == TransactionType.Expense ||
-            type == TransactionType.OfficeExpense ||
-            type == TransactionType.PaySupplier ||
-            type == TransactionType.IssueCommitment;
+            type == TransactionType.CostOfPurchase;
+
+        // ---------- الجمع الموحّد ----------
+
+        /// <summary>مجموع الدخل الموحّد لصفوف أي جدول (معاملات أو حركات خزينة أو صفوف لقطة).</summary>
+        public static decimal SumIncome<T>(
+            IEnumerable<T> rows, Func<T, TransactionType> typeOf, Func<T, decimal> amountOf) =>
+            rows.Where(r => IsIncomeType(typeOf(r))).Sum(amountOf);
+
+        /// <summary>مجموع المصروفات على أساس محدد لصفوف أي جدول.</summary>
+        public static decimal SumExpense<T>(
+            IEnumerable<T> rows, FinancialBasis basis,
+            Func<T, TransactionType> typeOf, Func<T, decimal> amountOf) =>
+            rows.Where(r => IsExpenseType(typeOf(r), basis)).Sum(amountOf);
 
         /// <summary>
-        /// Definition A — AdvancedReportsWindow.LoadSummaryData:
-        /// TreasuryTransactions with Date in [fromDate, toDate]; income = Income/
-        /// Deposit/CustomerPayment; expense = Expense/Withdrawal/PaySupplier/
-        /// OfficeExpense/CostOfPurchase/PettyCash. PurchaseInvoices are NOT
-        /// added (double-count fix 2026-12-10); their total is returned in
-        /// PurchaseInvoicesTotal for information only.
+        /// إيرادات ومصروفات وعدداهما في مرور واحد على الصفوف — الرقم
+        /// الذي تعرضه البطاقات والجداول الشهرية في كل الشاشات.
         /// </summary>
-        public static FinancialSummary GetAdvancedOverviewSummary(AppDbContext context, DateTime fromDate, DateTime toDate)
+        public static IncomeExpenseTotals Summarize<T>(
+            IEnumerable<T> rows, FinancialBasis basis,
+            Func<T, TransactionType> typeOf, Func<T, decimal> amountOf)
         {
-            var transactions = context.TreasuryTransactions
-                .Where(t => t.Date >= fromDate && t.Date <= toDate)
-                .ToList();
-
-            var totalIncome = transactions
-                .Where(t => IsIncomeType(t.Type))
-                .Sum(t => t.Amount);
-
-            var totalExpense = transactions
-                .Where(t => IsAdvancedExpenseType(t.Type))
-                .Sum(t => t.Amount);
-
-            var purchaseInvoicesTotal = context.PurchaseInvoices
-                .Where(pi => pi.InvoiceDate >= fromDate && pi.InvoiceDate <= toDate)
-                .Sum(pi => pi.TotalAmount);
-
-            var totalTransactions = transactions.Count;
-
-            return new FinancialSummary
+            decimal income = 0, expense = 0;
+            int incomeCount = 0, expenseCount = 0;
+            foreach (var row in rows)
             {
-                TotalIncome = totalIncome,
-                TotalExpense = totalExpense,
-                TransactionCount = totalTransactions,
-                PurchaseInvoicesTotal = purchaseInvoicesTotal
-            };
-        }
-
-        /// <summary>
-        /// Definition B — AdvancedReportsWindow.LoadMonthlyAnalysis:
-        /// Transactions grouped by (Year, Month) with the Advanced income/expense
-        /// type-sets. PurchaseInvoices are NOT merged in (double-count fix
-        /// 2026-12-10). NetProfit and ProfitPercentage computed per month.
-        /// </summary>
-        public static List<MonthlyFinancialSummary> GetTransactionsBasedMonthlySummary(AppDbContext context, DateTime fromDate, DateTime toDate)
-        {
-            var monthlyData = context.Transactions
-                .Where(t => t.Date >= fromDate && t.Date <= toDate)
-                .GroupBy(t => new { t.Date.Year, t.Date.Month })
-                .Select(g => new MonthlyFinancialSummary
+                var type = typeOf(row);
+                if (IsIncomeType(type))
                 {
-                    Month = $"{g.Key.Year}/{g.Key.Month:D2}",
-                    Year = g.Key.Year,
-                    MonthNumber = g.Key.Month,
-                    Income = g.Where(t => t.Type == TransactionType.Income || t.Type == TransactionType.Deposit || t.Type == TransactionType.CustomerPayment).Sum(t => t.Amount),
-                    Expense = g.Where(t =>
-                        t.Type == TransactionType.Expense ||
-                        t.Type == TransactionType.Withdrawal ||
-                        t.Type == TransactionType.PaySupplier ||
-                        t.Type == TransactionType.OfficeExpense ||
-                        t.Type == TransactionType.CostOfPurchase ||
-                        t.Type == TransactionType.PettyCash).Sum(t => t.Amount),
-                    TransactionCount = g.Count()
-                })
-                .OrderBy(x => x.Year)
-                .ThenBy(x => x.MonthNumber)
-                .ToList();
-
-            foreach (var item in monthlyData)
-            {
-                item.NetProfit = item.Income - item.Expense;
-                item.ProfitPercentage = item.Income > 0 ? (double)(item.NetProfit / item.Income) * 100 : 0;
+                    income += amountOf(row);
+                    incomeCount++;
+                }
+                else if (IsExpenseType(type, basis))
+                {
+                    expense += amountOf(row);
+                    expenseCount++;
+                }
             }
-
-            return monthlyData;
+            return new IncomeExpenseTotals(income, expense, incomeCount, expenseCount);
         }
 
+        // ---------- بطاقات تقارير الخزينة (المستدعي القائم) ----------
+
         /// <summary>
-        /// Definition C — TreasuryReportsPage.LoadSummaryData: official
-        /// per-account balance over ALL TreasuryTransactions, plus all-time
-        /// and today's income/expense totals by type (analysis only).
+        /// بطاقات تقارير الخزينة: الرصيد الرسمي لكل الحسابات من
+        /// TreasuryBalanceService، وإيرادات/مصروفات كل الفترات واليوم
+        /// حسب النوع على أساس TreasuryByType (تحليل فترة فقط).
         /// </summary>
         public static TreasurySummary GetTreasuryBasedSummary(AppDbContext context)
         {
             var today = DateTime.Today;
 
             var allTreasuryTransactions = context.TreasuryTransactions.ToList();
-
-            var totalIncome = allTreasuryTransactions
-                .Where(t => IsIncomeType(t.Type))
-                .Sum(t => t.Amount);
-
-            var totalExpenses = allTreasuryTransactions
-                .Where(t => IsTreasuryExpenseType(t.Type))
-                .Sum(t => t.Amount);
+            var allTime = Summarize(
+                allTreasuryTransactions, FinancialBasis.TreasuryByType,
+                t => t.Type, t => t.Amount);
 
             var todayTreasuryTransactions = allTreasuryTransactions
                 .Where(t => t.Date.Date == today)
                 .ToList();
-
-            var todayIncome = todayTreasuryTransactions
-                .Where(t => IsIncomeType(t.Type))
-                .Sum(t => t.Amount);
-
-            var todayExpense = todayTreasuryTransactions
-                .Where(t => IsTreasuryExpenseType(t.Type))
-                .Sum(t => t.Amount);
+            var todayTotals = Summarize(
+                todayTreasuryTransactions, FinancialBasis.TreasuryByType,
+                t => t.Type, t => t.Amount);
 
             return new TreasurySummary
             {
-                TotalIncome = totalIncome,
-                TotalExpenses = totalExpenses,
+                TotalIncome = allTime.Income,
+                TotalExpenses = allTime.Expense,
                 BalanceBreakdown = TreasuryBalanceService.GetBreakdown(allTreasuryTransactions),
                 TodayOfficialDelta = todayTreasuryTransactions.Sum(TreasuryBalanceService.OfficialDelta),
-                TodayIncome = todayIncome,
-                TodayExpense = todayExpense,
-                TodayIncomeCount = todayTreasuryTransactions.Count(t => IsIncomeType(t.Type)),
-                TodayExpenseCount = todayTreasuryTransactions.Count(t => IsTreasuryExpenseType(t.Type))
+                TodayIncome = todayTotals.Income,
+                TodayExpense = todayTotals.Expense,
+                TodayIncomeCount = todayTotals.IncomeCount,
+                TodayExpenseCount = todayTotals.ExpenseCount
             };
         }
     }

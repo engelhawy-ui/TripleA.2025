@@ -202,7 +202,7 @@
                     Width="150" Height="45" Margin="0,0,15,0"
                     Click="PrintButton_Click"
                     Style="{StaticResource PrimaryButtonStyle}"/>
-            <Button x:Name="ExportButton" Content="تصدير Excel"
+            <Button x:Name="ExportButton" Content="تصدير الكشف"
                     Width="150" Height="45" Margin="0,0,15,0"
                     Click="ExportButton_Click"
                     Style="{StaticResource SecondaryButtonStyle}"/>

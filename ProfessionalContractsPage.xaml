@@ -108,6 +108,7 @@
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
 
                             <TextBlock Grid.Column="0" Text="العقود السابقة" FontSize="18" FontWeight="SemiBold"
@@ -125,11 +126,15 @@
                                     Background="#27AE60" Foreground="White" FontWeight="SemiBold"
                                     Click="ExportWordButton_Click"/>
 
-                            <Button Grid.Column="4" Content="حذف" Width="80" Height="35" Margin="10,0,0,0"
+                            <Button Grid.Column="4" Content="تصدير PDF" Width="100" Height="35" Margin="10,0,0,0"
+                                    Background="#C0392B" Foreground="White" FontWeight="SemiBold"
+                                    Click="ExportPdfButton_Click"/>
+
+                            <Button Grid.Column="5" Content="حذف" Width="80" Height="35" Margin="10,0,0,0"
                                     Background="#E74C3C" Foreground="White" FontWeight="SemiBold"
                                     Click="DeleteButton_Click"/>
 
-                            <Button Grid.Column="5" Content="تحديث" Width="80" Height="35" Margin="10,0,0,0"
+                            <Button Grid.Column="6" Content="تحديث" Width="80" Height="35" Margin="10,0,0,0"
                                     Background="#3498DB" Foreground="White" FontWeight="SemiBold"
                                     Click="RefreshButton_Click"/>
                         </Grid>

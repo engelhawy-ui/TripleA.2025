@@ -760,7 +760,7 @@
 <StackPanel Orientation="Horizontal" Margin="0,0,0,15">
 <Button Content="احسب الكميات" Width="160" Height="42" FontSize="14" FontWeight="Bold" Background="#27AE60" Foreground="White" Margin="0,0,10,0" Click="btnRecCalc_Click"/>
 <Button Content="➕ أضف للمقايسة" Width="180" Height="42" FontSize="14" FontWeight="Bold" Background="#E67E22" Foreground="White" Margin="0,0,10,0" Click="btnRecAddBasket_Click"/>
-<Button Content="تصدير Excel" Width="140" Height="42" FontSize="14" Background="#3498DB" Foreground="White" Margin="0,0,10,0" Click="btnRecExportExcel_Click"/>
+<Button Content="تصدير التعرف" Width="140" Height="42" FontSize="14" Background="#3498DB" Foreground="White" Margin="0,0,10,0" Click="btnRecExportExcel_Click"/>
 <Button Content="حفظ الجلسة" Width="130" Height="42" FontSize="14" Background="#7F8C8D" Foreground="White" Click="btnRecSaveSession_Click"/>
 </StackPanel>
 <Border Background="#E8F5E9" Padding="15" CornerRadius="5" Margin="0,0,0,15"><StackPanel>
@@ -805,7 +805,7 @@
 <Button Grid.Column="1" Content="حذف البند المحدد" Width="150" Height="35" Background="#C0392B" Foreground="White" Click="btnDeleteBasketRow_Click"/>
 </Grid>
 <StackPanel Orientation="Horizontal">
-<Button Content="تصدير Excel" Width="150" Height="42" FontSize="14" FontWeight="Bold" Background="#27AE60" Foreground="White" Margin="0,0,10,0" Click="btnExportBasketExcel_Click"/>
+<Button Content="تصدير المقايسة" Width="150" Height="42" FontSize="14" FontWeight="Bold" Background="#27AE60" Foreground="White" Margin="0,0,10,0" Click="btnExportBasketExcel_Click"/>
 <Button Content="إنشاء فاتورة مشتريات" Width="210" Height="42" FontSize="14" FontWeight="Bold" Background="#8E44AD" Foreground="White" Margin="0,0,10,0" Click="btnCreatePurchaseInvoice_Click"/>
 <Button Content="حفظ الإعدادات" Width="150" Height="42" FontSize="14" Background="#3498DB" Foreground="White" Margin="0,0,10,0" Click="btnSaveQuantitySettings_Click"/>
 <Button Content="مسح المقايسة" Width="150" Height="42" FontSize="14" Background="#7F8C8D" Foreground="White" Click="btnClearBasket_Click"/>
@@ -841,7 +841,7 @@
 
                         <!-- Export to Invoice Button -->
                         <Button x:Name="btnExportToInvoice" 
-                                Content="تصدير الكميات إلى Excel" 
+                                Content="تصدير الكميات"
                                 Height="40" 
                                 FontSize="14"
                                 Background="#E67E22" 

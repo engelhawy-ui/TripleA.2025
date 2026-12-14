@@ -234,7 +234,7 @@
 
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
                     <Button x:Name="BackToTreasuryButton" Content="الرجوع لصفحة الخزينة" Click="BackToTreasuryButton_Click"/>
-                    <Button x:Name="ExportButton" Content="تصدير للـ Excel" Click="ExportButton_Click" Background="#2ECC71" BorderBrush="#27AE60"/>
+                    <Button x:Name="ExportButton" Content="تصدير التقرير" Click="ExportButton_Click" Background="#2ECC71" BorderBrush="#27AE60" ToolTip="تصدير المعروض بعد الفلاتر المطبقة: Excel / HTML / PDF / CSV"/>
                 </StackPanel>
             </StackPanel>
         </Border>

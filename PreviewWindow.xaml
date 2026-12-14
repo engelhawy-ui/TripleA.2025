@@ -1,4 +1,4 @@
-﻿<Window x:Class="SimpleAccountingAppNew.PreviewWindow"
+<Window x:Class="SimpleAccountingAppNew.PreviewWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="معاينة الملف" Height="600" Width="900"
@@ -21,7 +21,7 @@
                 <TextBlock Text="عدد النسخ:" Margin="0,0,5,0" VerticalAlignment="Center"/>
                 <TextBox x:Name="CopiesTextBox" Width="50" Height="35" Text="1" VerticalAlignment="Center" TextAlignment="Center"/>
             </StackPanel>
-            <TextBlock Text="معاينة الملف بعد التعديل" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="20" FontWeight="Bold"/>
+            <TextBlock x:Name="HeaderTextBlock" Text="معاينة الملف بعد التعديل" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="20" FontWeight="Bold"/>
         </DockPanel>
 
         <!-- تم استبدال DataGrid بـ ScrollViewer لعرض البيانات بشكل وثيقة -->
@@ -30,7 +30,7 @@
             <StackPanel x:Name="PrintPreviewContainer" />
         </ScrollViewer>
 
-        <TextBlock Grid.Row="2" Text="ملاحظة: سيتم حذف الملف المؤقت تلقائيًا بعد 15 دقيقة من إغلاق هذه النافذة."
+        <TextBlock Grid.Row="2" Text="ملاحظة: يُحذف الملف المؤقت عند الإغلاق إن لم يُعدَّل؛ وإن عدّلته في Word/Excel يبقى محفوظًا ويظهر مكانه."
                    HorizontalAlignment="Center" Margin="0,10,0,0" FontSize="12" Foreground="Gray"/>
     </Grid>
 </Window>

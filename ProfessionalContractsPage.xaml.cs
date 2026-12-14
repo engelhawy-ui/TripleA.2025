@@ -1,9 +1,10 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Services.Export;
 using SimpleAccountingAppNew.Views.SiteManagement;
-using NPOI.XWPF.UserModel;
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
@@ -344,12 +345,108 @@ namespace SimpleAccountingAppNew
             }
         }
 
+        // ===================== إخراج العقد: مصدر نص واحد لكل الصيغ =====================
+        // الطباعة/المعاينة (FlowDocument) وWord وPDF تُبنى كلها من قائمة
+        // الفقرات نفسها التي ينتجها ProfessionalContractDocumentBuilder،
+        // فلا توجد نسخ نصوص متوازية تختلف بين صيغة وأخرى. قبل أي إخراج
+        // يعمل حارس الحقول الإلزامية: عقد ناقص الحقول الجوهرية يُمنع من
+        // الإخراج برسالة تسمي الحقول الناقصة (قرار موثق في الباني).
+
         private async void PrintButton_Click(object sender, RoutedEventArgs e)
+        {
+            var built = await BuildSelectedContractAsync("للطباعة");
+            if (built == null) return;
+
+            var previewWindow = new PrintPreviewWindow(
+                ProfessionalContractDocumentBuilder.ToFlowDocument(built.Value.Paragraphs));
+            previewWindow.Title = built.Value.Title;
+            previewWindow.ShowDialog();
+        }
+
+        private async void ExportWordButton_Click(object sender, RoutedEventArgs e)
+        {
+            var built = await BuildSelectedContractAsync("للتصدير");
+            if (built == null) return;
+
+            var saveFileDialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Filter = "Word Documents|*.docx",
+                Title = "حفظ العقد بصيغة Word",
+                FileName = $"{SanitizeFileName(built.Value.ContractNumber)}.docx"
+            };
+
+            if (saveFileDialog.ShowDialog() != true) return;
+
+            try
+            {
+                OpenXmlWordService.CreateRtlA4Document(
+                    saveFileDialog.FileName,
+                    ProfessionalContractDocumentBuilder.ToWordSpecs(built.Value.Paragraphs));
+                ExportAuditRecorder.TryRecord(
+                    new ExportAuditContext(ExportAuditAction.Export, "عقد", built.Value.Title,
+                        reference: built.Value.ContractNumber),
+                    ExportAuditOutcome.Success, "Word", saveFileDialog.FileName);
+                MessageBox.Show("تم تصدير العقد بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                ExportAuditRecorder.TryRecord(
+                    new ExportAuditContext(ExportAuditAction.Export, "عقد", built.Value.Title,
+                        reference: built.Value.ContractNumber),
+                    ExportAuditOutcome.Failure, "Word", saveFileDialog.FileName, error: ex.Message);
+                MessageBox.Show($"خطأ في التصدير: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private async void ExportPdfButton_Click(object sender, RoutedEventArgs e)
+        {
+            var built = await BuildSelectedContractAsync("للتصدير");
+            if (built == null) return;
+
+            var saveFileDialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Filter = "PDF Documents|*.pdf",
+                Title = "حفظ العقد بصيغة PDF",
+                FileName = $"{SanitizeFileName(built.Value.ContractNumber)}.pdf"
+            };
+
+            if (saveFileDialog.ShowDialog() != true) return;
+
+            try
+            {
+                using (var stream = new FileStream(saveFileDialog.FileName, FileMode.Create, FileAccess.Write))
+                {
+                    ProfessionalContractDocumentBuilder.WritePdf(built.Value.Paragraphs, stream);
+                }
+                ExportAuditRecorder.TryRecord(
+                    new ExportAuditContext(ExportAuditAction.Export, "عقد", built.Value.Title,
+                        reference: built.Value.ContractNumber),
+                    ExportAuditOutcome.Success, "Pdf", saveFileDialog.FileName);
+                MessageBox.Show("تم تصدير العقد بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                ExportAuditRecorder.TryRecord(
+                    new ExportAuditContext(ExportAuditAction.Export, "عقد", built.Value.Title,
+                        reference: built.Value.ContractNumber),
+                    ExportAuditOutcome.Failure, "Pdf", saveFileDialog.FileName, error: ex.Message);
+                MessageBox.Show($"خطأ في التصدير: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        /// <summary>
+        /// يحمّل العقد المحدد، يتحقق من اكتمال حقوله الإلزامية، ويبني
+        /// فقراته من المصدر الواحد. يعيد null بعد عرض رسالة عربية عند
+        /// غياب التحديد/العقد أو نقص حقول جوهرية — فلا يصل أي مخرَج
+        /// (طباعة أو Word أو PDF) بنص ناقص صامتًا.
+        /// </summary>
+        private async Task<(IReadOnlyList<ContractParagraph> Paragraphs, string ContractNumber, string Title)?>
+            BuildSelectedContractAsync(string action)
         {
             if (ContractsDataGrid.SelectedItem is not ProfessionalContractRow selectedContract)
             {
-                MessageBox.Show("الرجاء اختيار عقد للطباعة", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                MessageBox.Show($"الرجاء اختيار عقد {action}", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return null;
             }
 
             using (var context = new AppDbContext())
@@ -365,12 +462,18 @@ namespace SimpleAccountingAppNew
                     if (contract == null)
                     {
                         MessageBox.Show("تعذر العثور على العقد المحدد.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                        return;
+                        return null;
                     }
 
-                    PrintSupervisionContract(contract);
+                    if (!EnsureComplete(ProfessionalContractDocumentBuilder.MissingSupervisionFields(contract)))
+                        return null;
+
+                    return (ProfessionalContractDocumentBuilder.BuildSupervision(contract),
+                            contract.ContractNumber,
+                            $"معاينة عقد إشراف {contract.ContractNumber}");
                 }
-                else if (selectedContract.ContractType == "عقد تراخيص ورسومات")
+
+                if (selectedContract.ContractType == "عقد تراخيص ورسومات")
                 {
                     var contract = await context.ProfessionalLicenseContracts
                         .AsNoTracking()
@@ -381,870 +484,40 @@ namespace SimpleAccountingAppNew
                     if (contract == null)
                     {
                         MessageBox.Show("تعذر العثور على العقد المحدد.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                        return;
+                        return null;
                     }
 
-                    PrintLicenseContract(contract);
+                    if (!EnsureComplete(ProfessionalContractDocumentBuilder.MissingLicenseFields(contract)))
+                        return null;
+
+                    return (ProfessionalContractDocumentBuilder.BuildLicense(contract),
+                            contract.ContractNumber,
+                            $"معاينة عقد تراخيص {contract.ContractNumber}");
                 }
-                else
-                {
-                    MessageBox.Show("نوع العقد غير معروف.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                }
+
+                MessageBox.Show("نوع العقد غير معروف.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                return null;
             }
         }
 
-        private async void ExportWordButton_Click(object sender, RoutedEventArgs e)
+        private static bool EnsureComplete(IReadOnlyList<string> missingFields)
         {
-            if (ContractsDataGrid.SelectedItem is not ProfessionalContractRow selectedContract)
-            {
-                MessageBox.Show("الرجاء اختيار عقد للتصدير", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
+            if (missingFields.Count == 0) return true;
 
-            var saveFileDialog = new Microsoft.Win32.SaveFileDialog
-            {
-                Filter = "Word Documents|*.docx",
-                Title = "حفظ العقد بصيغة Word",
-                FileName = $"{selectedContract.ContractNumber}.docx"
-            };
-
-            if (saveFileDialog.ShowDialog() == true)
-            {
-                try
-                {
-                    using (var context = new AppDbContext())
-                    {
-                        if (selectedContract.ContractType == "عقد إشراف هندسي")
-                        {
-                            var contract = await context.ProfessionalSupervisionContracts
-                                .AsNoTracking()
-                                .Include(c => c.Client)
-                                .Include(c => c.Engineer)
-                                .FirstOrDefaultAsync(c => c.ID == selectedContract.ID);
-
-                            if (contract == null)
-                            {
-                                MessageBox.Show("تعذر العثور على العقد المحدد.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                                return;
-                            }
-
-                            ExportSupervisionContractToWord(contract, saveFileDialog.FileName);
-                        }
-                        else if (selectedContract.ContractType == "عقد تراخيص ورسومات")
-                        {
-                            var contract = await context.ProfessionalLicenseContracts
-                                .AsNoTracking()
-                                .Include(c => c.Client)
-                                .Include(c => c.Engineer)
-                                .FirstOrDefaultAsync(c => c.ID == selectedContract.ID);
-
-                            if (contract == null)
-                            {
-                                MessageBox.Show("تعذر العثور على العقد المحدد.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                                return;
-                            }
-
-                            ExportLicenseContractToWord(contract, saveFileDialog.FileName);
-                        }
-                        else
-                        {
-                            MessageBox.Show("نوع العقد غير معروف.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                            return;
-                        }
-                    }
-
-                    MessageBox.Show("تم تصدير العقد بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show($"خطأ في التصدير: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                }
-            }
+            MessageBox.Show(
+                "لا يمكن إخراج العقد لأنه غير مكتمل.\n" +
+                "الحقول الإلزامية الناقصة:\n" +
+                string.Join("\n", missingFields.Select(f => $"• {f}")) +
+                "\nأكملها من «تعديل» العقد ثم حاول مجددًا.",
+                "العقد غير مكتمل", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
         }
 
-        private static void PrintSupervisionContract(ProfessionalSupervisionContract contract)
+        private static string SanitizeFileName(string? name)
         {
-            var document = CreateSupervisionContractDocument(contract);
-            var previewWindow = new PrintPreviewWindow(document);
-            previewWindow.Title = $"معاينة عقد إشراف {contract.ContractNumber}";
-            previewWindow.ShowDialog();
-        }
-
-        private static System.Windows.Documents.FlowDocument CreateSupervisionContractDocument(ProfessionalSupervisionContract contract)
-        {
-            var document = new System.Windows.Documents.FlowDocument
-            {
-                FlowDirection = FlowDirection.RightToLeft,
-                FontFamily = new System.Windows.Media.FontFamily("Times New Roman"),
-                FontSize = 14,
-                PageWidth = 793.7,
-                PageHeight = 1122.5,
-                PagePadding = new Thickness(50),
-                ColumnWidth = 693.7,
-                IsColumnWidthFlexible = false
-            };
-
-            // Header - Title
-            var titleParagraph = new WpfParagraph(new System.Windows.Documents.Run("عقد إشراف هندسي على تنفيذ أعمال محددة"))
-            {
-                FontSize = 20,
-                FontWeight = FontWeights.Bold,
-                TextAlignment = WpfTextAlignment.Center,
-                Margin = new Thickness(0, 0, 0, 20)
-            };
-            document.Blocks.Add(titleParagraph);
-
-            // Contract Number and Date
-            var contractInfoParagraph = new WpfParagraph(new System.Windows.Documents.Run($"رقم العقد: {contract.ContractNumber}    التاريخ: {contract.ContractDate:dd/MM/yyyy}"))
-            {
-                FontSize = 16,
-                TextAlignment = WpfTextAlignment.Center,
-                Margin = new Thickness(0, 0, 0, 20)
-            };
-            document.Blocks.Add(contractInfoParagraph);
-
-            // Parties
-            AddDocumentParagraph(document, $"إنه في يوم ................ الموافق ../../........ تم الاتفاق بين:", 16);
-            AddDocumentParagraph(document, $"أولاً: السيد/ {contract.Client?.OwnerName}، رقم قومي: {contract.Client?.IDCardNumber}، العنوان: {contract.Client?.Address}، ويشار إليه بالمالك.", 16);
-            AddDocumentParagraph(document, $"ثانياً: المهندس/ {contract.Engineer?.Name}، رقم القيد: {contract.EngineerLicenseNumber}، العنوان: {contract.Engineer?.Address}، ويشار إليه بالمهندس.", 16);
-
-            // Section divider
-            document.Blocks.Add(new WpfParagraph(new System.Windows.Documents.Run("════════════════════════════════════════════════════════════════"))
-            {
-                TextAlignment = WpfTextAlignment.Center,
-                Margin = new Thickness(0, 15, 0, 15)
-            });
-
-            // Article 1 - Project Data
-            AddDocumentParagraphWithUnderline(document, "البند الأول – موضوع العقد", 18, true);
-            AddDocumentParagraph(document, $"اتفق الطرفان على قيام الطرف الثاني بأعمال الإشراف الهندسي على تنفيذ الأعمال الخاصة بالعقار الكائن في:", 16);
-            AddDocumentParagraph(document, $"{contract.PlotLocation} – القطعة: {contract.PlotNumber} – المساحة: {contract.PlotArea} متر مربع", 16);
-            AddDocumentParagraph(document, $"ترخيص البناء رقم: {contract.BuildingLicenseNumber}.", 16);
-            AddDocumentParagraph(document, $"نموذج الترخيص: {contract.BuildingModel}.", 16);
-            AddDocumentParagraph(document, "وذلك طبقًا للرسومات والمواصفات المعتمدة، وفي حدود نطاق الأعمال المحدد بهذا العقد.", 16);
-
-            // Article 2 - Scope
-            AddDocumentParagraphWithUnderline(document, "البند الثاني – نطاق الإشراف", 18, true);
-            AddDocumentParagraph(document, "يكون إشراف الطرف الثاني على البنود التي يتم اختيارها فقط من الآتي:", 16);
-            
-            var scopeParagraph = new WpfParagraph
-            {
-                Margin = new Thickness(30, 5, 0, 10),
-                FontSize = 16
-            };
-            if (contract.ScopeConcreteWorks) scopeParagraph.Inlines.Add(new System.Windows.Documents.Run("☑ أعمال الخرسانات\n"));
-            if (contract.ScopeMasonryWorks) scopeParagraph.Inlines.Add(new System.Windows.Documents.Run("☑ أعمال المباني\n"));
-            if (contract.ScopePlasterWorks) scopeParagraph.Inlines.Add(new System.Windows.Documents.Run("☑ أعمال المحارة\n"));
-            if (contract.ScopeInsulationWorks) scopeParagraph.Inlines.Add(new System.Windows.Documents.Run("☑ أعمال العزل\n"));
-            if (contract.ScopeFlooringWorks) scopeParagraph.Inlines.Add(new System.Windows.Documents.Run("☑ أعمال الأرضيات\n"));
-            if (contract.ScopePaintingWorks) scopeParagraph.Inlines.Add(new System.Windows.Documents.Run("☑ أعمال الدهانات\n"));
-            if (contract.ScopeFinishingWorks) scopeParagraph.Inlines.Add(new System.Windows.Documents.Run("☑ أعمال التشطيبات\n"));
-            if (contract.ScopePlumbingWorks) scopeParagraph.Inlines.Add(new System.Windows.Documents.Run("☑ أعمال السباكة\n"));
-            if (contract.ScopeElectricalWorks) scopeParagraph.Inlines.Add(new System.Windows.Documents.Run("☑ أعمال الكهرباء\n"));
-            if (!string.IsNullOrWhiteSpace(contract.ScopeOtherWork))
-            {
-                scopeParagraph.Inlines.Add(new System.Windows.Documents.Run($"☑ أعمال أخرى: {contract.ScopeOtherWork}\n"));
-            }
-            document.Blocks.Add(scopeParagraph);
-
-            AddDocumentParagraph(document, "ويقر الطرفان بأن مسؤولية الطرف الثاني تقتصر على البنود المؤشر عليها فقط، ولا تمتد إلى أي أعمال أخرى غير محددة بهذا العقد.", 16);
-
-            // Article 3 - Engineer Obligations
-            AddDocumentParagraphWithUnderline(document, "البند الثالث – التزامات المهندس", 18, true);
-            var engineerObligationsText = string.IsNullOrWhiteSpace(contract.EngineerObligations)
-                ? "يلتزم المهندس بمتابعة الأعمال محل الإشراف ومراجعة تنفيذها طبقًا للرسومات والمواصفات المتفق عليها، وإبداء الملاحظات الفنية اللازمة أثناء مراحل التنفيذ، ومتابعة جودة التنفيذ في حدود الأعمال المشمولة بالعقد، وتنبيه المالك إلى أي مخالفات أو أخطاء تنفيذية جوهرية يتم ملاحظتها أثناء الزيارات، ومتابعة الأعمال أثناء الزيارات المتفق عليها، دون أن يُعد ذلك إشرافًا مستمرًا أو تواجدًا دائمًا بموقع العمل."
-                : contract.EngineerObligations;
-            AddDocumentParagraph(document, engineerObligationsText, 16);
-
-            // Article 4 - Owner Obligations
-            AddDocumentParagraphWithUnderline(document, "البند الرابع – التزامات المالك", 18, true);
-            var ownerObligationsText = string.IsNullOrWhiteSpace(contract.OwnerObligations)
-                ? "يلتزم المالك بتوفير الرسومات والمستندات اللازمة للتنفيذ، والالتزام بتوفير العمالة والمقاولين والخامات اللازمة لتنفيذ الأعمال، وإخطار المهندس بمواعيد الأعمال التي تحتاج إلى مراجعة أو معاينة، وعدم تنفيذ أي أعمال مخالفة للرسومات أو التعليمات الفنية التي تم إبلاغه بها، وسداد أتعاب المهندس في المواعيد المتفق عليها."
-                : contract.OwnerObligations;
-            AddDocumentParagraph(document, ownerObligationsText, 16);
-
-            // Article 5 - Visits
-            AddDocumentParagraphWithUnderline(document, "البند الخامس – الزيارات", 18, true);
-            AddDocumentParagraph(document, "تتم زيارات المهندس للموقع حسب مراحل التنفيذ وطبيعة الأعمال، وبما يتناسب مع نطاق الإشراف المتفق عليه.", 16);
-            AddDocumentParagraph(document, "ولا يُعتبر المهندس مسؤولًا عن الأعمال التي يتم تنفيذها في غير أوقات الزيارة أو دون إخطار المهندس بها، متى تعذر عليه معاينتها أو مراجعتها.", 16);
-
-            // Article 6 - Duration
-            AddDocumentParagraphWithUnderline(document, "البند السادس – مدة العقد", 18, true);
-            AddDocumentParagraph(document, $"تبدأ مدة هذا العقد من تاريخ {contract.ContractDate:dd/MM/yyyy}.", 16);
-            AddDocumentParagraph(document, $"مدة العقد: {contract.ContractDuration}.", 16);
-            if (!string.IsNullOrWhiteSpace(contract.ContractEndDate))
-            {
-                AddDocumentParagraph(document, $"تاريخ الانتهاء: {contract.ContractEndDate}.", 16);
-            }
-            AddDocumentParagraph(document, "أو حتى الانتهاء من الأعمال محل الإشراف، أيهما أقرب، ما لم يتفق الطرفان كتابةً على خلاف ذلك.", 16);
-
-            // Article 7 - Fees
-            AddDocumentParagraphWithUnderline(document, "البند السابع – الأتعاب", 18, true);
-            AddDocumentParagraph(document, contract.FeesType == "نسبة مئوية"
-                ? $"اتفق الطرفان على أن إجمالي أتعاب الطرف الثاني عن أعمال الإشراف محل هذا العقد بنسبة {contract.FeesPercentage:N2}% من {contract.FeeBasisDescription}."
-                : $"اتفق الطرفان على أن إجمالي أتعاب الطرف الثاني عن أعمال الإشراف محل هذا العقد مبلغ وقدره {contract.TotalFees:N2} جنيه مصري فقط لا غير.");
-            AddDocumentParagraph(document, $"طريقة الدفع: {contract.PaymentMethod}.", 16);
-            AddDocumentParagraph(document, $"جدول السداد: {contract.PaymentSchedule}.", 16);
-            AddDocumentParagraph(document, "وأي أعمال إضافية خارج نطاق هذا العقد يتم الاتفاق على أتعابها بشكل مستقل.", 16);
-
-            // Article 8 - Additional Works
-            AddDocumentParagraphWithUnderline(document, "البند الثامن – الأعمال الإضافية", 18, true);
-            AddDocumentParagraph(document, "أي أعمال أو خدمات إضافية يطلبها المالك وغير واردة ضمن نطاق هذا العقد، بما في ذلك زيادة نطاق الإشراف أو الأعمال الهندسية الإضافية، يتم الاتفاق عليها وأتعابها بشكل مستقل بين الطرفين.", 16);
-
-            // Article 9 - Liability Limits
-            AddDocumentParagraphWithUnderline(document, "البند التاسع – حدود مسؤولية المهندس", 18, true);
-            AddDocumentParagraph(document, "تقتصر مسؤولية الطرف الثاني على الأعمال المحددة في هذا العقد، وفي حدود ما يمكن ملاحظته ومعاينته أثناء زيارات الموقع.", 16);
-            AddDocumentParagraph(document, "ولا يتحمل الطرف الثاني مسؤولية:", 16);
-            var liabilityParagraph = new WpfParagraph
-            {
-                Margin = new Thickness(30, 5, 0, 10),
-                FontSize = 16
-            };
-            liabilityParagraph.Inlines.Add(new System.Windows.Documents.Run("- الأعمال التي تم تنفيذها قبل بدء الإشراف.\n"));
-            liabilityParagraph.Inlines.Add(new System.Windows.Documents.Run("- الأعمال التي تم تنفيذها دون علمه أو دون إتاحة الفرصة لمعاينتها.\n"));
-            liabilityParagraph.Inlines.Add(new System.Windows.Documents.Run("- جودة أو مصدر الخامات التي يقوم المالك أو المقاول بتوفيرها إذا لم تكن تحت سيطرة المهندس.\n"));
-            liabilityParagraph.Inlines.Add(new System.Windows.Documents.Run("- أخطاء المقاولين أو العمال الناتجة عن مخالفة التعليمات أو الرسومات بعد إبلاغ المالك بها.\n"));
-            liabilityParagraph.Inlines.Add(new System.Windows.Documents.Run("- أي أعمال غير مشمولة صراحةً في نطاق هذا العقد.\n"));
-            document.Blocks.Add(liabilityParagraph);
-
-            // Article 10 - Termination
-            AddDocumentParagraphWithUnderline(document, "البند العاشر – إنهاء العقد", 18, true);
-            AddDocumentParagraph(document, "يجوز لأي من الطرفين إنهاء العقد بعد إخطار الطرف الآخر، على أن تتم تسوية المستحقات المالية عن الأعمال التي تم تنفيذها حتى تاريخ الإنهاء.", 16);
-            AddDocumentParagraph(document, "ويحق للمهندس إنهاء الإشراف عند الإصرار على مخالفة الأصول الفنية أو عدم سداد مستحقاته وفق الاتفاق.", 16);
-
-            // Article 11 - Copies
-            AddDocumentParagraphWithUnderline(document, "البند الحادي عشر – نسخ العقد", 18, true);
-            AddDocumentParagraph(document, "حرر هذا العقد من نسختين أصليتين، بيد كل طرف نسخة للعمل بموجبها.", 16);
-
-            // Signatures
-            document.Blocks.Add(new WpfParagraph(new System.Windows.Documents.Run("════════════════════════════════════════════════════════════════"))
-            {
-                TextAlignment = WpfTextAlignment.Center,
-                Margin = new Thickness(0, 20, 0, 20)
-            });
-
-            var signatureParagraph = new WpfParagraph
-            {
-                Margin = new Thickness(0, 20, 0, 0),
-                FontSize = 16
-            };
-            signatureParagraph.Inlines.Add(new System.Windows.Documents.Run("الطرف الأول – المالك\n\n"));
-            signatureParagraph.Inlines.Add(new System.Windows.Documents.Run($"الاسم: {contract.Client?.OwnerName ?? "........................"}\n"));
-            signatureParagraph.Inlines.Add(new System.Windows.Documents.Run("التوقيع: ........................\n"));
-            signatureParagraph.Inlines.Add(new System.Windows.Documents.Run("التاريخ: ../../........\n\n"));
-            signatureParagraph.Inlines.Add(new System.Windows.Documents.Run("الطرف الثاني – المهندس\n\n"));
-            signatureParagraph.Inlines.Add(new System.Windows.Documents.Run($"الاسم: {contract.Engineer?.Name ?? "........................"}\n"));
-            signatureParagraph.Inlines.Add(new System.Windows.Documents.Run($"رقم القيد: {contract.EngineerLicenseNumber ?? "........................"}\n"));
-            signatureParagraph.Inlines.Add(new System.Windows.Documents.Run("التوقيع: ........................\n"));
-            signatureParagraph.Inlines.Add(new System.Windows.Documents.Run("التاريخ: ../../........"));
-            document.Blocks.Add(signatureParagraph);
-
-            return document;
-        }
-
-        private static void AddDocumentParagraph(
-            System.Windows.Documents.FlowDocument document,
-            string text,
-            double fontSize = 16,
-            bool isBold = false,
-            WpfTextAlignment alignment = WpfTextAlignment.Right)
-        {
-            var paragraph = new WpfParagraph(new System.Windows.Documents.Run(text))
-            {
-                FontSize = fontSize,
-                FontWeight = isBold ? FontWeights.Bold : FontWeights.Normal,
-                TextAlignment = (System.Windows.TextAlignment)alignment,
-                Margin = new Thickness(0, 0, 0, 8)
-            };
-            document.Blocks.Add(paragraph);
-        }
-
-        private static void AddDocumentParagraphWithUnderline(
-            System.Windows.Documents.FlowDocument document,
-            string text,
-            double fontSize = 18,
-            bool isBold = false)
-        {
-            var paragraph = new WpfParagraph
-            {
-                FontSize = fontSize,
-                FontWeight = isBold ? FontWeights.Bold : FontWeights.Normal,
-                TextAlignment = WpfTextAlignment.Center,
-                Margin = new Thickness(0, 10, 0, 5)
-            };
-
-            var run = new System.Windows.Documents.Run(text);
-            run.TextDecorations = System.Windows.TextDecorations.Underline;
-            paragraph.Inlines.Add(run);
-
-            document.Blocks.Add(paragraph);
-        }
-
-        private void PrintLicenseContract(ProfessionalLicenseContract contract)
-        {
-            var document = new System.Windows.Documents.FlowDocument
-            {
-                FlowDirection = FlowDirection.RightToLeft,
-                FontSize = 14,
-                PagePadding = new Thickness(50),
-                FontFamily = new System.Windows.Media.FontFamily("Times New Roman"),
-                PageWidth = 793.7, // A4 width in pixels (96 DPI)
-                PageHeight = 1122.5,
-                ColumnWidth = 693.7, // Content width (A4 width - margins)
-                IsColumnWidthFlexible = false
-            };
-
-            // Contract Title
-            var titleParagraph = new WpfParagraph(new System.Windows.Documents.Run("عقد تراخيص ورسومات"))
-            {
-                FontSize = 20,
-                FontWeight = FontWeights.Bold,
-                TextAlignment = WpfTextAlignment.Center,
-                Margin = new Thickness(0, 0, 0, 20)
-            };
-            document.Blocks.Add(titleParagraph);
-
-            // Contract Number and Date
-            var contractInfoParagraph = new WpfParagraph(new System.Windows.Documents.Run($"رقم العقد: {contract.ContractNumber}    التاريخ: {contract.ContractDate:dd/MM/yyyy}"))
-            {
-                FontSize = 16,
-                TextAlignment = WpfTextAlignment.Center,
-                Margin = new Thickness(0, 0, 0, 20)
-            };
-            document.Blocks.Add(contractInfoParagraph);
-
-            // Parties
-            AddDocumentParagraph(document, $"إنه في يوم ................ الموافق ../../........ تم الاتفاق بين:", 16);
-            AddDocumentParagraph(document, $"أولاً: السيد/ {contract.Client?.OwnerName}، رقم قومي: {contract.Client?.IDCardNumber}، العنوان: {contract.Client?.Address}، ويشار إليه بالعميل.", 16);
-            AddDocumentParagraph(document, $"ثانياً: المكتب الهندسي: {contract.OfficeName}، العنوان: {contract.OfficeAddress}، ويشار إليه بالمكتب.", 16);
-            AddDocumentParagraph(document, $"المهندس المسؤول: {contract.Engineer?.Name}، العنوان: {contract.Engineer?.Address}، رقم الهاتف: {contract.EngineerPhone}.", 16);
-            AddDocumentParagraph(document, $"رقم البطاقة الضريبية: {contract.EngineerTaxId}، رقم القيد الهندسي: {contract.EngineerLicenseNumber}.", 16);
-            AddDocumentParagraph(document, $"عنوان المكتب: {contract.Engineer?.OfficeAddress ?? "غير محدد"}.", 16);
-
-            // Section divider
-            document.Blocks.Add(new WpfParagraph(new System.Windows.Documents.Run("════════════════════════════════════════════════════════════════"))
-            {
-                TextAlignment = WpfTextAlignment.Center,
-                Margin = new Thickness(0, 15, 0, 15)
-            });
-
-            // Article 1 - Project Data
-            AddDocumentParagraphWithUnderline(document, "البند الأول – موضوع العقد", 18, true);
-            AddDocumentParagraph(document, $"اتفق الطرفان على قيام المكتب الهندسي بأعمال الخدمات التالية للعقار الكائن في:", 16);
-            AddDocumentParagraph(document, $"{contract.PlotLocation} – القطعة: {contract.PlotNumber} – المساحة: {contract.PlotArea} متر مربع", 16);
-            AddDocumentParagraph(document, $"الموقع: {contract.PlotLocation} – الحي: {contract.PlotDistrict} – المجاورة: {contract.PlotNeighborhood}.", 16);
-
-            // Article 2 - Services
-            AddDocumentParagraphWithUnderline(document, "البند الثاني – الخدمات المطلوبة", 18, true);
-            var servicesParagraph = new WpfParagraph
-            {
-                Margin = new Thickness(30, 5, 0, 10),
-                FontSize = 16
-            };
-            if (contract.ServiceBuildingLicense) servicesParagraph.Inlines.Add(new System.Windows.Documents.Run("☑ استخراج ترخيص بناء\n"));
-            if (contract.ServiceDrawings) servicesParagraph.Inlines.Add(new System.Windows.Documents.Run("☑ رسومات هندسية\n"));
-            if (contract.ServiceModifyDrawings) servicesParagraph.Inlines.Add(new System.Windows.Documents.Run("☑ تعديل رسومات\n"));
-            if (contract.ServiceArchitecturalDesign) servicesParagraph.Inlines.Add(new System.Windows.Documents.Run("☑ تصميم معماري\n"));
-            if (contract.ServiceStructuralDesign) servicesParagraph.Inlines.Add(new System.Windows.Documents.Run("☑ تصميم إنشائي\n"));
-            if (contract.ServiceEMDesign) servicesParagraph.Inlines.Add(new System.Windows.Documents.Run("☑ تصميم كهرباء وميكانيكا\n"));
-            if (contract.ServiceReconciliation) servicesParagraph.Inlines.Add(new System.Windows.Documents.Run("☑ إنهاء إجراءات التصالح\n"));
-            if (contract.ServiceElectricityMeter) servicesParagraph.Inlines.Add(new System.Windows.Documents.Run("☑ توصيل عداد كهرباء\n"));
-            if (contract.ServiceWaterMeter) servicesParagraph.Inlines.Add(new System.Windows.Documents.Run("☑ توصيل عداد مياه\n"));
-            if (contract.ServiceSupervisionCertificate) servicesParagraph.Inlines.Add(new System.Windows.Documents.Run("☑ شهادة إشراف\n"));
-            if (contract.ServiceOperationLicense) servicesParagraph.Inlines.Add(new System.Windows.Documents.Run("☑ رخصة تشغيل\n"));
-            if (contract.ServiceInsuranceCoverage) servicesParagraph.Inlines.Add(new System.Windows.Documents.Run("☑ رفع التغطية التأمينية\n"));
-            if (contract.ServiceCivilProtection) servicesParagraph.Inlines.Add(new System.Windows.Documents.Run("☑ إجراءات الحماية المدنية\n"));
-            if (!string.IsNullOrWhiteSpace(contract.OtherService))
-            {
-                servicesParagraph.Inlines.Add(new System.Windows.Documents.Run($"☑ أخرى: {contract.OtherService}\n"));
-            }
-            document.Blocks.Add(servicesParagraph);
-
-            if (!string.IsNullOrWhiteSpace(contract.ServiceDescription))
-            {
-                AddDocumentParagraph(document, $"وصف الخدمة: {contract.ServiceDescription}", 16);
-            }
-
-            // Article 3 - Office Responsibilities
-            AddDocumentParagraphWithUnderline(document, "البند الثالث – التزامات المكتب الهندسي", 18, true);
-            var officeObligationsText = string.IsNullOrWhiteSpace(contract.OfficeResponsibilities)
-                ? "يلتزم المكتب الهندسي بإعداد وتقديم المستندات المطلوبة للحصول على التراخيص، وإعداد الرسومات الهندسية طبقًا للمعايير والاشتراطات، ومراجعة وتعديل الرسومات وفق متطلبات الجهات المختصة، ومتابعة إجراءات استخراج التراخيص، وتقديم الاستشارات الفنية اللازمة للعميل."
-                : contract.OfficeResponsibilities;
-            AddDocumentParagraph(document, officeObligationsText, 16);
-
-            // Article 4 - Client Responsibilities
-            AddDocumentParagraphWithUnderline(document, "البند الرابع – التزامات العميل", 18, true);
-            var clientObligationsText = string.IsNullOrWhiteSpace(contract.ClientResponsibilities)
-                ? "يلتزم العميل بتوفير المستندات والمعلومات المطلوبة لإتمام الخدمة، وسداد الأتعاب وفق الجدول المتفق عليه، ومراجعة الرسومات والموافقة عليها في الوقت المناسب، وتقديم المعلومات اللازمة للجهات المختصة، والالتزام بالتعليمات الفنية للمكتب الهندسي."
-                : contract.ClientResponsibilities;
-            AddDocumentParagraph(document, clientObligationsText, 16);
-
-            // Article 5 - Duration
-            AddDocumentParagraphWithUnderline(document, "البند الخامس – مدة العقد", 18, true);
-            AddDocumentParagraph(document, $"تبدأ مدة هذا العقد من تاريخ {contract.ContractDate:dd/MM/yyyy}.", 16);
-            AddDocumentParagraph(document, $"المدة المتوقعة: {contract.EstimatedDurationDays} يوم.", 16);
-            if (contract.StartDate.HasValue)
-            {
-                AddDocumentParagraph(document, $"تاريخ البدء: {contract.StartDate:dd/MM/yyyy}.", 16);
-            }
-            if (contract.EndDate.HasValue)
-            {
-                AddDocumentParagraph(document, $"تاريخ الانتهاء المتوقع: {contract.EndDate:dd/MM/yyyy}.", 16);
-            }
-            AddDocumentParagraph(document, "أو حتى الانتهاء من الخدمات محل هذا العقد، أيهما أقرب، ما لم يتفق الطرفان كتابةً على خلاف ذلك.", 16);
-
-            // Article 6 - Fees
-            AddDocumentParagraphWithUnderline(document, "البند السادس – الأتعاب", 18, true);
-            AddDocumentParagraph(document, $"اتفق الطرفان على أن إجمالي أتعاب المكتب الهندسي عن الخدمات محل هذا العقد مبلغ وقدره {contract.TotalFees:N2} جنيه مصري فقط لا غير.", 16);
-            AddDocumentParagraph(document, $"طريقة الدفع: {contract.PaymentMethod}.", 16);
-            
-            // Down Payment
-            if (contract.HasDownPayment)
-            {
-                AddDocumentParagraph(document, $"الدفعة المقدمة: {contract.DownPaymentAmount:N2} جنيه مصري.", 16);
-                if (contract.DownPaymentDate.HasValue)
-                {
-                    AddDocumentParagraph(document, $"تاريخ الدفعة المقدمة: {contract.DownPaymentDate:dd/MM/yyyy}.", 16);
-                }
-            }
-            
-            if (!string.IsNullOrWhiteSpace(contract.PaymentSchedule))
-            {
-                AddDocumentParagraph(document, $"جدول السداد: {contract.PaymentSchedule}.", 16);
-            }
-            AddDocumentParagraph(document, "وأي خدمات إضافية خارج نطاق هذا العقد يتم الاتفاق على أتعابها بشكل مستقل.", 16);
-
-            // Article 7 - Termination
-            AddDocumentParagraphWithUnderline(document, "البند السابع – إنهاء العقد", 18, true);
-            AddDocumentParagraph(document, "يجوز لأي من الطرفين إنهاء العقد بعد إخطار الطرف الآخر، على أن تتم تسوية المستحقات المالية عن الخدمات التي تم تنفيذها حتى تاريخ الإنهاء.", 16);
-            AddDocumentParagraph(document, "ويحق للمكتب الهندسي إنهاء الخدمة عند الإصرار على مخالفة الأصول الفنية أو عدم سداد مستحقاته وفق الاتفاق.", 16);
-
-            // Article 8 - Copies
-            AddDocumentParagraphWithUnderline(document, "البند الثامن – نسخ العقد", 18, true);
-            AddDocumentParagraph(document, "حرر هذا العقد من نسختين أصليتين، بيد كل طرف نسخة للعمل بموجبها.", 16);
-
-            // Signature
-            var signatureParagraph = new WpfParagraph
-            {
-                Margin = new Thickness(0, 20, 0, 0),
-                FontSize = 16
-            };
-            signatureParagraph.Inlines.Add(new System.Windows.Documents.Run("الطرف الأول – العميل\n\n"));
-            signatureParagraph.Inlines.Add(new System.Windows.Documents.Run($"الاسم: {contract.Client?.OwnerName ?? "........................"}\n"));
-            signatureParagraph.Inlines.Add(new System.Windows.Documents.Run($"التوقيع: ........................\n\n"));
-            signatureParagraph.Inlines.Add(new System.Windows.Documents.Run("الطرف الثاني – المكتب الهندسي\n\n"));
-            signatureParagraph.Inlines.Add(new System.Windows.Documents.Run($"المكتب: {contract.OfficeName ?? "........................"}\n"));
-            signatureParagraph.Inlines.Add(new System.Windows.Documents.Run($"المهندس: {contract.Engineer?.Name ?? "........................"}\n"));
-            signatureParagraph.Inlines.Add(new System.Windows.Documents.Run($"التوقيع: ........................\n"));
-            signatureParagraph.Inlines.Add(new System.Windows.Documents.Run("التاريخ: ../../........"));
-            document.Blocks.Add(signatureParagraph);
-
-            // Show Print Preview
-            var previewWindow = new PrintPreviewWindow(document);
-            previewWindow.Title = $"معاينة عقد تراخيص {contract.ContractNumber}";
-            previewWindow.ShowDialog();
-        }
-
-        private void CloseButton_Click(object sender, RoutedEventArgs e)
-        {
-            Window.GetWindow(this)?.Close();
-        }
-
-        private static void ExportSupervisionContractToWord(ProfessionalSupervisionContract contract, string filePath)
-        {
-            // Create a new Word document
-            using (var document = new XWPFDocument())
-            {
-                // Create title paragraph
-                var titleParagraph = document.CreateParagraph();
-                titleParagraph.Alignment = ParagraphAlignment.CENTER;
-                var titleRun = titleParagraph.CreateRun();
-                titleRun.SetText("عقد إشراف هندسي على تنفيذ أعمال محددة");
-                titleRun.IsBold = true;
-                titleRun.FontSize = 24;
-                titleRun.FontFamily = "Times New Roman";
-                titleParagraph.SpacingAfter = 200;
-
-                // Contract info
-                var contractInfo = document.CreateParagraph();
-                contractInfo.Alignment = ParagraphAlignment.CENTER;
-                var contractInfoRun = contractInfo.CreateRun();
-                contractInfoRun.SetText($"رقم العقد: {contract.ContractNumber}    التاريخ: {contract.ContractDate:dd/MM/yyyy}");
-                contractInfoRun.FontSize = 18;
-                contractInfo.SpacingAfter = 200;
-
-                // Parties
-                AddParagraph(document, $"إنه في يوم ................ الموافق ../../........ تم الاتفاق بين:");
-                AddParagraph(document, $"أولاً: السيد/ {contract.Client?.OwnerName}، رقم قومي: {contract.Client?.IDCardNumber}، العنوان: {contract.Client?.Address}، ويشار إليه بالمالك.");
-                AddParagraph(document, $"ثانياً: المهندس/ {contract.Engineer?.Name}، رقم القيد: {contract.EngineerLicenseNumber}، العنوان: {contract.Engineer?.Address}، ويشار إليه بالمهندس.");
-                AddEmptyParagraph(document);
-                var spacer1 = document.CreateParagraph();
-                spacer1.SpacingAfter = 200;
-
-                // Divider
-                var divider = document.CreateParagraph();
-                divider.Alignment = ParagraphAlignment.CENTER;
-                var dividerRun = divider.CreateRun();
-                dividerRun.SetText("════════════════════════════════════════════════════════════════");
-                dividerRun.FontSize = 16;
-                divider.SpacingAfter = 200;
-
-                // Article 1
-                AddBoldCenteredParagraph(document, "البند الأول – موضوع العقد");
-                AddParagraph(document, $"اتفق الطرفان على قيام الطرف الثاني بأعمال الإشراف الهندسي على تنفيذ الأعمال الخاصة بالعقار الكائن في:");
-                AddParagraph(document, $"{contract.PlotLocation} – القطعة: {contract.PlotNumber} – المساحة: {contract.PlotArea} متر مربع");
-                AddParagraph(document, $"ترخيص البناء رقم: {contract.BuildingLicenseNumber}.");
-                AddParagraph(document, $"نموذج الترخيص: {contract.BuildingModel}.");
-                AddParagraph(document, "وذلك طبقًا للرسومات والمواصفات المعتمدة، وفي حدود نطاق الأعمال المحدد بهذا العقد.");
-                AddEmptyParagraph(document);
-                var spacer2 = document.CreateParagraph();
-                spacer2.SpacingAfter = 200;
-
-                // Article 2
-                AddBoldCenteredParagraph(document, "البند الثاني – نطاق الإشراف");
-                AddParagraph(document, "يكون إشراف الطرف الثاني على البنود التي يتم اختيارها فقط من الآتي:");
-                
-                var scopeText = "";
-                if (contract.ScopeConcreteWorks) scopeText += "☑ أعمال الخرسانات\n";
-                if (contract.ScopeMasonryWorks) scopeText += "☑ أعمال المباني\n";
-                if (contract.ScopePlasterWorks) scopeText += "☑ أعمال المحارة\n";
-                if (contract.ScopeInsulationWorks) scopeText += "☑ أعمال العزل\n";
-                if (contract.ScopeFlooringWorks) scopeText += "☑ أعمال الأرضيات\n";
-                if (contract.ScopePaintingWorks) scopeText += "☑ أعمال الدهانات\n";
-                if (contract.ScopeFinishingWorks) scopeText += "☑ أعمال التشطيبات\n";
-                if (contract.ScopePlumbingWorks) scopeText += "☑ أعمال السباكة\n";
-                if (contract.ScopeElectricalWorks) scopeText += "☑ أعمال الكهرباء\n";
-                if (!string.IsNullOrWhiteSpace(contract.ScopeOtherWork)) scopeText += $"☑ أعمال أخرى: {contract.ScopeOtherWork}\n";
-                
-                AddParagraph(document, scopeText);
-                AddParagraph(document, "ويقر الطرفان بأن مسؤولية الطرف الثاني تقتصر على البنود المؤشر عليها فقط، ولا تمتد إلى أي أعمال أخرى غير محددة بهذا العقد.");
-                AddEmptyParagraph(document);
-                var spacer3 = document.CreateParagraph();
-                spacer3.SpacingAfter = 200;
-
-                // Article 3
-                AddBoldCenteredParagraph(document, "البند الثالث – التزامات المهندس");
-                var engineerObligationsText = string.IsNullOrWhiteSpace(contract.EngineerObligations)
-                    ? "يلتزم المهندس بمتابعة الأعمال محل الإشراف ومراجعة تنفيذها طبقًا للرسومات والمواصفات المتفق عليها، وإبداء الملاحظات الفنية اللازمة أثناء مراحل التنفيذ، ومتابعة جودة التنفيذ في حدود الأعمال المشمولة بالعقد، وتنبيه المالك إلى أي مخالفات أو أخطاء تنفيذية جوهرية يتم ملاحظتها أثناء الزيارات، ومتابعة الأعمال أثناء الزيارات المتفق عليها، دون أن يُعد ذلك إشرافًا مستمرًا أو تواجدًا دائمًا بموقع العمل."
-                    : contract.EngineerObligations;
-                AddParagraph(document, engineerObligationsText);
-                AddEmptyParagraph(document);
-                var spacer4 = document.CreateParagraph();
-                spacer4.SpacingAfter = 200;
-
-                // Article 4
-                AddBoldCenteredParagraph(document, "البند الرابع – التزامات المالك");
-                var ownerObligationsText = string.IsNullOrWhiteSpace(contract.OwnerObligations)
-                    ? "يلتزم المالك بتوفير الرسومات والمستندات اللازمة للتنفيذ، والالتزام بتوفير العمالة والمقاولين والخامات اللازمة لتنفيذ الأعمال، وإخطار المهندس بمواعيد الأعمال التي تحتاج إلى مراجعة أو معاينة، وعدم تنفيذ أي أعمال مخالفة للرسومات أو التعليمات الفنية التي تم إبلاغه بها، وسداد أتعاب المهندس في المواعيد المتفق عليها."
-                    : contract.OwnerObligations;
-                AddParagraph(document, ownerObligationsText);
-                AddEmptyParagraph(document);
-                var spacer5 = document.CreateParagraph();
-                spacer5.SpacingAfter = 200;
-
-                // Article 5
-                AddBoldCenteredParagraph(document, "البند الخامس – الزيارات");
-                AddParagraph(document, "تتم زيارات المهندس للموقع حسب مراحل التنفيذ وطبيعة الأعمال، وبما يتناسب مع نطاق الإشراف المتفق عليه.");
-                AddParagraph(document, "ولا يُعتبر المهندس مسؤولًا عن الأعمال التي يتم تنفيذها في غير أوقات الزيارة أو دون إخطار المهندس بها، متى تعذر عليه معاينتها أو مراجعتها.");
-                AddEmptyParagraph(document);
-                var spacer6 = document.CreateParagraph();
-                spacer6.SpacingAfter = 200;
-
-                // Article 6
-                AddBoldCenteredParagraph(document, "البند السادس – مدة العقد");
-                AddParagraph(document, $"تبدأ مدة هذا العقد من تاريخ {contract.ContractDate:dd/MM/yyyy}.");
-                AddParagraph(document, $"مدة العقد: {contract.ContractDuration}.");
-                if (!string.IsNullOrWhiteSpace(contract.ContractEndDate))
-                {
-                    AddParagraph(document, $"تاريخ الانتهاء: {contract.ContractEndDate}.");
-                }
-                AddParagraph(document, "أو حتى الانتهاء من الأعمال محل الإشراف، أيهما أقرب، ما لم يتفق الطرفان كتابةً على خلاف ذلك.");
-                AddEmptyParagraph(document);
-                var spacer7 = document.CreateParagraph();
-                spacer7.SpacingAfter = 200;
-
-                // Article 7
-                AddBoldCenteredParagraph(document, "البند السابع – الأتعاب");
-                AddParagraph(document, contract.FeesType == "نسبة مئوية"
-                    ? $"اتفق الطرفان على أن إجمالي أتعاب الطرف الثاني عن أعمال الإشراف محل هذا العقد بنسبة {contract.FeesPercentage:N2}% من {contract.FeeBasisDescription}."
-                    : $"اتفق الطرفان على أن إجمالي أتعاب الطرف الثاني عن أعمال الإشراف محل هذا العقد مبلغ وقدره {contract.TotalFees:N2} جنيه مصري فقط لا غير.");
-                AddParagraph(document, $"طريقة الدفع: {contract.PaymentMethod}.");
-                AddParagraph(document, $"جدول السداد: {contract.PaymentSchedule}.");
-                AddParagraph(document, "وأي أعمال إضافية خارج نطاق هذا العقد يتم الاتفاق على أتعابها بشكل مستقل.");
-                AddEmptyParagraph(document);
-                var spacer8 = document.CreateParagraph();
-                spacer8.SpacingAfter = 200;
-
-                // Article 8
-                AddBoldCenteredParagraph(document, "البند الثامن – الأعمال الإضافية");
-                AddParagraph(document, "أي أعمال أو خدمات إضافية يطلبها المالك وغير واردة ضمن نطاق هذا العقد، بما في ذلك زيادة نطاق الإشراف أو الأعمال الهندسية الإضافية، يتم الاتفاق عليها وأتعابها بشكل مستقل بين الطرفين.");
-                AddEmptyParagraph(document);
-                var spacer9 = document.CreateParagraph();
-                spacer9.SpacingAfter = 200;
-
-                // Article 9
-                AddBoldCenteredParagraph(document, "البند التاسع – حدود مسؤولية المهندس");
-                AddParagraph(document, "تقتصر مسؤولية الطرف الثاني على الأعمال المحددة في هذا العقد، وفي حدود ما يمكن ملاحظته ومعاينته أثناء زيارات الموقع.");
-                AddParagraph(document, "ولا يتحمل الطرف الثاني مسؤولية:");
-                AddParagraph(document, "- الأعمال التي تم تنفيذها قبل بدء الإشراف.");
-                AddParagraph(document, "- الأعمال التي تم تنفيذها دون علمه أو دون إتاحة الفرصة لمعاينتها.");
-                AddParagraph(document, "- جودة أو مصدر الخامات التي يقوم المالك أو المقاول بتوفيرها إذا لم تكن تحت سيطرة المهندس.");
-                AddParagraph(document, "- أخطاء المقاولين أو العمال الناتجة عن مخالفة التعليمات أو الرسومات بعد إبلاغ المالك بها.");
-                AddParagraph(document, "- أي أعمال غير مشمولة صراحةً في نطاق هذا العقد.");
-                AddEmptyParagraph(document);
-                var spacer10 = document.CreateParagraph();
-                spacer10.SpacingAfter = 200;
-
-                // Article 10
-                AddBoldCenteredParagraph(document, "البند العاشر – إنهاء العقد");
-                AddParagraph(document, "يجوز لأي من الطرفين إنهاء العقد بعد إخطار الطرف الآخر، على أن تتم تسوية المستحقات المالية عن الأعمال التي تم تنفيذها حتى تاريخ الإنهاء.");
-                AddParagraph(document, "ويحق للمهندس إنهاء الإشراف عند الإصرار على مخالفة الأصول الفنية أو عدم سداد مستحقاته وفق الاتفاق.");
-                AddEmptyParagraph(document);
-                var spacer11 = document.CreateParagraph();
-                spacer11.SpacingAfter = 200;
-
-                // Article 11
-                AddBoldCenteredParagraph(document, "البند الحادي عشر – نسخ العقد");
-                AddParagraph(document, "حرر هذا العقد من نسختين أصليتين، بيد كل طرف نسخة للعمل بموجبها.");
-                AddEmptyParagraph(document);
-                var spacer12 = document.CreateParagraph();
-                spacer12.SpacingAfter = 400;
-
-                // Signature divider
-                var sigDivider = document.CreateParagraph();
-                sigDivider.Alignment = ParagraphAlignment.CENTER;
-                var sigDividerRun = sigDivider.CreateRun();
-                sigDividerRun.SetText("════════════════════════════════════════════════════════════════");
-                sigDividerRun.FontSize = 16;
-                sigDivider.SpacingAfter = 400;
-
-                // Signatures
-                AddParagraph(document, "الطرف الأول – المالك");
-                AddParagraph(document, $"الاسم: {contract.Client?.OwnerName ?? "........................"}");
-                AddParagraph(document, "التوقيع: ........................");
-                AddParagraph(document, "التاريخ: ../../........");
-                AddEmptyParagraph(document);
-                var spacer23 = document.CreateParagraph();
-                spacer23.SpacingAfter = 300;
-                AddParagraph(document, "الطرف الثاني – المهندس");
-                AddParagraph(document, $"الاسم: {contract.Engineer?.Name ?? "........................"}");
-                AddParagraph(document, $"رقم القيد: {contract.EngineerLicenseNumber ?? "........................"}");
-                AddParagraph(document, "التوقيع: ........................");
-                AddParagraph(document, "التاريخ: ../../........");
-
-                // Save the document
-                using (var stream = new FileStream(filePath, FileMode.Create, FileAccess.Write))
-                {
-                    document.Write(stream);
-                }
-            }
-        }
-
-        private static void AddParagraph(XWPFDocument document, string text)
-        {
-            var paragraph = document.CreateParagraph();
-            paragraph.Alignment = ParagraphAlignment.RIGHT;
-            var run = paragraph.CreateRun();
-            run.SetText(text);
-            run.FontSize = 14;
-            run.FontFamily = "Times New Roman";
-            paragraph.SpacingAfter = 100;
-        }
-
-        private static void AddEmptyParagraph(XWPFDocument document)
-        {
-            var paragraph = document.CreateParagraph();
-            var run = paragraph.CreateRun();
-            run.SetText("");
-            paragraph.SpacingAfter = 100;
-        }
-
-        private static void AddBoldCenteredParagraph(XWPFDocument document, string text)
-        {
-            var paragraph = document.CreateParagraph();
-            paragraph.Alignment = ParagraphAlignment.CENTER;
-            var run = paragraph.CreateRun();
-            run.SetText(text);
-            run.IsBold = true;
-            run.FontSize = 18;
-            run.FontFamily = "Times New Roman";
-            paragraph.SpacingAfter = 150;
-        }
-
-        private static void ExportLicenseContractToWord(ProfessionalLicenseContract contract, string filePath)
-        {
-            // Create a new Word document
-            using (var document = new XWPFDocument())
-            {
-                // Create title paragraph
-                var titleParagraph = document.CreateParagraph();
-                titleParagraph.Alignment = ParagraphAlignment.CENTER;
-                var titleRun = titleParagraph.CreateRun();
-                titleRun.SetText("عقد تراخيص ورسومات");
-                titleRun.IsBold = true;
-                titleRun.FontSize = 24;
-                titleRun.FontFamily = "Times New Roman";
-                titleParagraph.SpacingAfter = 200;
-
-                // Contract info
-                var contractInfo = document.CreateParagraph();
-                contractInfo.Alignment = ParagraphAlignment.CENTER;
-                var contractInfoRun = contractInfo.CreateRun();
-                contractInfoRun.SetText($"رقم العقد: {contract.ContractNumber}    التاريخ: {contract.ContractDate:dd/MM/yyyy}");
-                contractInfoRun.FontSize = 18;
-                contractInfo.SpacingAfter = 200;
-
-                // Parties
-                AddParagraph(document, $"إنه في يوم ................ الموافق ../../........ تم الاتفاق بين:");
-                AddParagraph(document, $"أولاً: السيد/ {contract.Client?.OwnerName}، رقم قومي: {contract.Client?.IDCardNumber}، العنوان: {contract.Client?.Address}، ويشار إليه بالعميل.");
-                AddParagraph(document, $"ثانياً: المكتب الهندسي: {contract.OfficeName}، العنوان: {contract.OfficeAddress}، ويشار إليه بالمكتب.");
-                AddParagraph(document, $"المهندس المسؤول: {contract.Engineer?.Name}، العنوان: {contract.Engineer?.Address}، رقم الهاتف: {contract.EngineerPhone}.");
-                AddParagraph(document, $"رقم البطاقة الضريبية: {contract.EngineerTaxId}، رقم القيد الهندسي: {contract.EngineerLicenseNumber}.");
-                AddParagraph(document, $"عنوان المكتب: {contract.Engineer?.OfficeAddress ?? "غير محدد"}.");
-                AddEmptyParagraph(document);
-                var spacer13 = document.CreateParagraph();
-                spacer13.SpacingAfter = 200;
-
-                // Divider
-                var divider = document.CreateParagraph();
-                divider.Alignment = ParagraphAlignment.CENTER;
-                var dividerRun = divider.CreateRun();
-                dividerRun.SetText("════════════════════════════════════════════════════════════════");
-                dividerRun.FontSize = 16;
-                divider.SpacingAfter = 200;
-
-                // Article 1
-                AddBoldCenteredParagraph(document, "البند الأول – موضوع العقد");
-                AddParagraph(document, $"اتفق الطرفان على قيام المكتب الهندسي بأعمال الخدمات التالية للعقار الكائن في:");
-                AddParagraph(document, $"{contract.PlotLocation} – القطعة: {contract.PlotNumber} – المساحة: {contract.PlotArea} متر مربع");
-                AddParagraph(document, $"الموقع: {contract.PlotLocation} – الحي: {contract.PlotDistrict} – المجاورة: {contract.PlotNeighborhood}.");
-                AddEmptyParagraph(document);
-                var spacer14 = document.CreateParagraph();
-                spacer14.SpacingAfter = 200;
-
-                // Article 2
-                AddBoldCenteredParagraph(document, "البند الثاني – الخدمات المطلوبة");
-                
-                var servicesText = "";
-                if (contract.ServiceBuildingLicense) servicesText += "☑ استخراج ترخيص بناء\n";
-                if (contract.ServiceDrawings) servicesText += "☑ رسومات هندسية\n";
-                if (contract.ServiceModifyDrawings) servicesText += "☑ تعديل رسومات\n";
-                if (contract.ServiceArchitecturalDesign) servicesText += "☑ تصميم معماري\n";
-                if (contract.ServiceStructuralDesign) servicesText += "☑ تصميم إنشائي\n";
-                if (contract.ServiceEMDesign) servicesText += "☑ تصميم كهرباء وميكانيكا\n";
-                if (contract.ServiceReconciliation) servicesText += "☑ إنهاء إجراءات التصالح\n";
-                if (contract.ServiceElectricityMeter) servicesText += "☑ توصيل عداد كهرباء\n";
-                if (contract.ServiceWaterMeter) servicesText += "☑ توصيل عداد مياه\n";
-                if (contract.ServiceSupervisionCertificate) servicesText += "☑ شهادة إشراف\n";
-                if (contract.ServiceOperationLicense) servicesText += "☑ رخصة تشغيل\n";
-                if (contract.ServiceInsuranceCoverage) servicesText += "☑ رفع التغطية التأمينية\n";
-                if (contract.ServiceCivilProtection) servicesText += "☑ إجراءات الحماية المدنية\n";
-                if (!string.IsNullOrWhiteSpace(contract.OtherService)) servicesText += $"☑ أخرى: {contract.OtherService}\n";
-                
-                AddParagraph(document, servicesText);
-
-                if (!string.IsNullOrWhiteSpace(contract.ServiceDescription))
-                {
-                    AddParagraph(document, $"وصف الخدمة: {contract.ServiceDescription}");
-                }
-                AddEmptyParagraph(document);
-                var spacer15 = document.CreateParagraph();
-                spacer15.SpacingAfter = 200;
-
-                // Article 3
-                AddBoldCenteredParagraph(document, "البند الثالث – التزامات المكتب الهندسي");
-                var officeObligationsText = string.IsNullOrWhiteSpace(contract.OfficeResponsibilities)
-                    ? "يلتزم المكتب الهندسي بإعداد وتقديم المستندات المطلوبة للحصول على التراخيص، وإعداد الرسومات الهندسية طبقًا للمعايير والاشتراطات، ومراجعة وتعديل الرسومات وفق متطلبات الجهات المختصة، ومتابعة إجراءات استخراج التراخيص، وتقديم الاستشارات الفنية اللازمة للعميل."
-                    : contract.OfficeResponsibilities;
-                AddParagraph(document, officeObligationsText);
-                AddEmptyParagraph(document);
-                var spacer16 = document.CreateParagraph();
-                spacer16.SpacingAfter = 200;
-
-                // Article 4
-                AddBoldCenteredParagraph(document, "البند الرابع – التزامات العميل");
-                var clientObligationsText = string.IsNullOrWhiteSpace(contract.ClientResponsibilities)
-                    ? "يلتزم العميل بتوفير المستندات والمعلومات المطلوبة لإتمام الخدمة، وسداد الأتعاب وفق الجدول المتفق عليه، ومراجعة الرسومات والموافقة عليها في الوقت المناسب، وتقديم المعلومات اللازمة للجهات المختصة، والالتزام بالتعليمات الفنية للمكتب الهندسي."
-                    : contract.ClientResponsibilities;
-                AddParagraph(document, clientObligationsText);
-                AddEmptyParagraph(document);
-                var spacer17 = document.CreateParagraph();
-                spacer17.SpacingAfter = 200;
-
-                // Article 5
-                AddBoldCenteredParagraph(document, "البند الخامس – مدة العقد");
-                AddParagraph(document, $"تبدأ مدة هذا العقد من تاريخ {contract.ContractDate:dd/MM/yyyy}.");
-                AddParagraph(document, $"المدة المتوقعة: {contract.EstimatedDurationDays} يوم.");
-                if (contract.StartDate.HasValue)
-                {
-                    AddParagraph(document, $"تاريخ البدء: {contract.StartDate:dd/MM/yyyy}.");
-                }
-                if (contract.EndDate.HasValue)
-                {
-                    AddParagraph(document, $"تاريخ الانتهاء المتوقع: {contract.EndDate:dd/MM/yyyy}.");
-                }
-                AddParagraph(document, "أو حتى الانتهاء من الخدمات محل هذا العقد، أيهما أقرب، ما لم يتفق الطرفان كتابةً على خلاف ذلك.");
-                AddEmptyParagraph(document);
-                var spacer18 = document.CreateParagraph();
-                spacer18.SpacingAfter = 200;
-
-                // Article 6
-                AddBoldCenteredParagraph(document, "البند السادس – الأتعاب");
-                AddParagraph(document, $"اتفق الطرفان على أن إجمالي أتعاب المكتب الهندسي عن الخدمات محل هذا العقد مبلغ وقدره {contract.TotalFees:N2} جنيه مصري فقط لا غير.");
-                AddParagraph(document, $"طريقة الدفع: {contract.PaymentMethod}.");
-
-                if (contract.HasDownPayment)
-                {
-                    AddParagraph(document, $"الدفعة المقدمة: {contract.DownPaymentAmount:N2} جنيه مصري.");
-                    if (contract.DownPaymentDate.HasValue)
-                    {
-                        AddParagraph(document, $"تاريخ الدفعة المقدمة: {contract.DownPaymentDate:dd/MM/yyyy}.");
-                    }
-                }
-
-                if (!string.IsNullOrWhiteSpace(contract.PaymentSchedule))
-                {
-                    AddParagraph(document, $"جدول السداد: {contract.PaymentSchedule}.");
-                }
-                AddParagraph(document, "وأي خدمات إضافية خارج نطاق هذا العقد يتم الاتفاق على أتعابها بشكل مستقل.");
-                AddEmptyParagraph(document);
-                var spacer19 = document.CreateParagraph();
-                spacer19.SpacingAfter = 200;
-
-                // Article 7
-                AddBoldCenteredParagraph(document, "البند السابع – إنهاء العقد");
-                AddParagraph(document, "يجوز لأي من الطرفين إنهاء العقد بعد إخطار الطرف الآخر، على أن تتم تسوية المستحقات المالية عن الخدمات التي تم تنفيذها حتى تاريخ الإنهاء.");
-                AddParagraph(document, "ويحق للمكتب الهندسي إنهاء الخدمة عند الإصرار على مخالفة الأصول الفنية أو عدم سداد مستحقاته وفق الاتفاق.");
-                AddEmptyParagraph(document);
-                var spacer20 = document.CreateParagraph();
-                spacer20.SpacingAfter = 200;
-
-                // Article 8
-                AddBoldCenteredParagraph(document, "البند الثامن – نسخ العقد");
-                AddParagraph(document, "حرر هذا العقد من نسختين أصليتين، بيد كل طرف نسخة للعمل بموجبها.");
-                AddEmptyParagraph(document);
-                var spacer21 = document.CreateParagraph();
-                spacer21.SpacingAfter = 400;
-
-                // Signature
-                AddParagraph(document, "الطرف الأول – العميل");
-                AddParagraph(document, $"الاسم: {contract.Client?.OwnerName ?? "........................"}");
-                AddParagraph(document, $"التوقيع: ........................");
-                AddEmptyParagraph(document);
-                var spacer22 = document.CreateParagraph();
-                spacer22.SpacingAfter = 300;
-                AddParagraph(document, "الطرف الثاني – المكتب الهندسي");
-                AddParagraph(document, $"المكتب: {contract.OfficeName ?? "........................"}");
-                AddParagraph(document, $"المهندس: {contract.Engineer?.Name ?? "........................"}");
-                AddParagraph(document, $"التوقيع: ........................");
-                AddParagraph(document, "التاريخ: ../../........");
-
-                // Save the document
-                using (var stream = new FileStream(filePath, FileMode.Create, FileAccess.Write))
-                {
-                    document.Write(stream);
-                }
-            }
+            var cleaned = string.Join("_",
+                (name ?? string.Empty).Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries)).Trim();
+            return cleaned.Length == 0 ? "عقد" : cleaned;
         }
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
@@ -1278,4 +551,678 @@ namespace SimpleAccountingAppNew
             public string Notes { get; init; } = string.Empty;
         }
     }
+
+    /// <summary>نوع فقرة العقد — يحدد التنسيق فقط، لا النص.</summary>
+    internal enum ContractParagraphKind
+    {
+        Title,
+        Centered,
+        Heading,
+        Body,
+        ListItem,
+        Divider
+    }
+
+    /// <summary>فقرة عقد واحدة من المصدر النصي الواحد.</summary>
+    internal sealed record ContractParagraph(
+        string Text,
+        ContractParagraphKind Kind = ContractParagraphKind.Body);
+
+    /// <summary>
+    /// المصدر النصي الواحد للعقود الاحترافية (إشراف/تراخيص): يبني قائمة
+    /// فقرات واحدة من نموذج العقد، وتستهلكها المُخرِجات الثلاثة بنفس النص
+    /// حرفيًا — المعاينة/الطباعة (FlowDocument RTL A4)، وWord
+    /// (OpenXmlWordService، DocumentFormat.OpenXml MIT)، وPDF
+    /// (ITextPdfBuilder، iTextSharp LGPL) — فلا نسخ نصوص متوازية.
+    ///
+    /// قرار الاكتمال (مرحلة 4): الحقول الجوهرية (الطرفان، موضوع العقد،
+    /// نطاق/خدمات، الأتعاب، رقم/تاريخ العقد) إلزامية — نقصها يمنع أي
+    /// إخراج برسالة تسميها، ولا يصل «بدون اسم» ولا ديباجة بتاريخ فارغ
+    /// لأي مخرَج؛ الديباجة تحمل يوم وتاريخ العقد الفعليين. الحقول
+    /// الاختيارية الفارغة تُحذف سطورها/مقاطعها من المستند بدل طباعتها
+    /// فراغات صامتة أو «غير محدد». خطوط التوقيع/تاريخ التوقيع تبقى
+    /// منقطة عمدًا لأنها تُملأ يدويًا عند التوقيع.
+    ///
+    /// الأرقام/التواريخ/الأكواد اللاتينية داخل النص العربي تُحاط بعلامة
+    /// LRM (U+200E) في المصدر نفسه — كما يفعل ITextPdfBuilder.FixBidi
+    /// داخل PDF — فتثبت باتجاه LTR في Word والطباعة أيضًا، ويبقى النص
+    /// واحدًا في كل الصيغ (إحاطة PDF الإضافية حولها غير مؤذية بصريًا).
+    /// </summary>
+    internal static class ProfessionalContractDocumentBuilder
+    {
+        private const string DividerText =
+            "════════════════════════════════════════════════════════════════";
+        private const string SignatureLine = "........................";
+
+        // ===================== حارس الحقول الإلزامية =====================
+
+        public static IReadOnlyList<string> MissingSupervisionFields(ProfessionalSupervisionContract contract)
+        {
+            var missing = new List<string>();
+            if (string.IsNullOrWhiteSpace(contract.ContractNumber)) missing.Add("رقم العقد");
+            if (contract.ContractDate == default) missing.Add("تاريخ العقد");
+            if (string.IsNullOrWhiteSpace(contract.Client?.OwnerName)) missing.Add("اسم المالك");
+            if (string.IsNullOrWhiteSpace(contract.Engineer?.Name)) missing.Add("اسم المهندس");
+            if (string.IsNullOrWhiteSpace(contract.PlotLocation)) missing.Add("موقع العقار");
+            if (!HasSupervisionScope(contract)) missing.Add("نطاق الإشراف (بند واحد على الأقل)");
+            if (contract.FeesType == "نسبة مئوية")
+            {
+                if (contract.FeesPercentage <= 0) missing.Add("نسبة الأتعاب");
+                if (string.IsNullOrWhiteSpace(contract.FeeBasisDescription))
+                    missing.Add("أساس احتساب نسبة الأتعاب");
+            }
+            else if (contract.TotalFees is null or <= 0)
+            {
+                missing.Add("إجمالي الأتعاب");
+            }
+            return missing;
+        }
+
+        public static IReadOnlyList<string> MissingLicenseFields(ProfessionalLicenseContract contract)
+        {
+            var missing = new List<string>();
+            if (string.IsNullOrWhiteSpace(contract.ContractNumber)) missing.Add("رقم العقد");
+            if (contract.ContractDate == default) missing.Add("تاريخ العقد");
+            if (string.IsNullOrWhiteSpace(contract.Client?.OwnerName)) missing.Add("اسم العميل");
+            if (string.IsNullOrWhiteSpace(contract.OfficeName)) missing.Add("اسم المكتب الهندسي");
+            if (string.IsNullOrWhiteSpace(contract.Engineer?.Name)) missing.Add("اسم المهندس المسؤول");
+            if (string.IsNullOrWhiteSpace(contract.PlotLocation)) missing.Add("موقع العقار");
+            if (!HasLicenseServices(contract)) missing.Add("الخدمات المطلوبة (خدمة واحدة على الأقل)");
+            if (contract.TotalFees <= 0) missing.Add("إجمالي الأتعاب");
+            return missing;
+        }
+
+        private static bool HasSupervisionScope(ProfessionalSupervisionContract c) =>
+            c.ScopeConcreteWorks || c.ScopeMasonryWorks || c.ScopePlasterWorks ||
+            c.ScopeInsulationWorks || c.ScopeFlooringWorks || c.ScopePaintingWorks ||
+            c.ScopeFinishingWorks || c.ScopePlumbingWorks || c.ScopeElectricalWorks ||
+            !string.IsNullOrWhiteSpace(c.ScopeOtherWork);
+
+        private static bool HasLicenseServices(ProfessionalLicenseContract c) =>
+            c.ServiceBuildingLicense || c.ServiceDrawings || c.ServiceModifyDrawings ||
+            c.ServiceArchitecturalDesign || c.ServiceStructuralDesign || c.ServiceEMDesign ||
+            c.ServiceReconciliation || c.ServiceElectricityMeter || c.ServiceWaterMeter ||
+            c.ServiceSupervisionCertificate || c.ServiceOperationLicense ||
+            c.ServiceInsuranceCoverage || c.ServiceCivilProtection ||
+            !string.IsNullOrWhiteSpace(c.OtherService);
+
+        // ===================== بناء عقد الإشراف =====================
+
+        public static IReadOnlyList<ContractParagraph> BuildSupervision(ProfessionalSupervisionContract contract)
+        {
+            var p = new List<ContractParagraph>();
+            void Add(string text, ContractParagraphKind kind = ContractParagraphKind.Body)
+                => p.Add(new ContractParagraph(text, kind));
+
+            Add("عقد إشراف هندسي على تنفيذ أعمال محددة", ContractParagraphKind.Title);
+            Add(ContractInfoLine(contract.ContractNumber, contract.ContractDate),
+                ContractParagraphKind.Centered);
+            Add(Preamble(contract.ContractDate));
+            Add(PartyLine("أولاً: السيد/", contract.Client?.OwnerName,
+                ("رقم قومي", Ltr(contract.Client?.IDCardNumber)),
+                ("العنوان", contract.Client?.Address),
+                "ويشار إليه بالمالك."));
+            Add(PartyLine("ثانياً: المهندس/", contract.Engineer?.Name,
+                ("رقم القيد", Ltr(contract.EngineerLicenseNumber)),
+                ("العنوان", contract.Engineer?.Address),
+                "ويشار إليه بالمهندس."));
+            AddIfPresent(p, OfficeLine(contract.OfficeName, contract.OfficeAddress,
+                contract.OfficePhone, contract.OfficeTaxNumber, contract.OfficeLicenseNumber));
+            Add(DividerText, ContractParagraphKind.Divider);
+
+            Add("البند الأول – موضوع العقد", ContractParagraphKind.Heading);
+            Add("اتفق الطرفان على قيام الطرف الثاني بأعمال الإشراف الهندسي على تنفيذ الأعمال الخاصة بالعقار الكائن في:");
+            Add(PlotLine(contract.PlotLocation, contract.PlotDistrict, contract.PlotNeighborhood,
+                contract.PlotNumber, contract.PlotArea, contract.ProjectName));
+            AddIfPresent(p, LabeledLine("ترخيص البناء رقم", Ltr(contract.BuildingLicenseNumber)));
+            AddIfPresent(p, LabeledLine("نموذج الترخيص", contract.BuildingModel));
+            Add("وذلك طبقًا للرسومات والمواصفات المعتمدة، وفي حدود نطاق الأعمال المحدد بهذا العقد.");
+
+            Add("البند الثاني – نطاق الإشراف", ContractParagraphKind.Heading);
+            Add("يكون إشراف الطرف الثاني على البنود التي يتم اختيارها فقط من الآتي:");
+            foreach (var item in SupervisionScopeItems(contract))
+                Add(item, ContractParagraphKind.ListItem);
+            Add("ويقر الطرفان بأن مسؤولية الطرف الثاني تقتصر على البنود المؤشر عليها فقط، ولا تمتد إلى أي أعمال أخرى غير محددة بهذا العقد.");
+
+            Add("البند الثالث – التزامات المهندس", ContractParagraphKind.Heading);
+            Add(string.IsNullOrWhiteSpace(contract.EngineerObligations)
+                ? "يلتزم المهندس بمتابعة الأعمال محل الإشراف ومراجعة تنفيذها طبقًا للرسومات والمواصفات المتفق عليها، وإبداء الملاحظات الفنية اللازمة أثناء مراحل التنفيذ، ومتابعة جودة التنفيذ في حدود الأعمال المشمولة بالعقد، وتنبيه المالك إلى أي مخالفات أو أخطاء تنفيذية جوهرية يتم ملاحظتها أثناء الزيارات، ومتابعة الأعمال أثناء الزيارات المتفق عليها، دون أن يُعد ذلك إشرافًا مستمرًا أو تواجدًا دائمًا بموقع العمل."
+                : contract.EngineerObligations.Trim());
+
+            Add("البند الرابع – التزامات المالك", ContractParagraphKind.Heading);
+            Add(string.IsNullOrWhiteSpace(contract.OwnerObligations)
+                ? "يلتزم المالك بتوفير الرسومات والمستندات اللازمة للتنفيذ، والالتزام بتوفير العمالة والمقاولين والخامات اللازمة لتنفيذ الأعمال، وإخطار المهندس بمواعيد الأعمال التي تحتاج إلى مراجعة أو معاينة، وعدم تنفيذ أي أعمال مخالفة للرسومات أو التعليمات الفنية التي تم إبلاغه بها، وسداد أتعاب المهندس في المواعيد المتفق عليها."
+                : contract.OwnerObligations.Trim());
+
+            Add("البند الخامس – الزيارات", ContractParagraphKind.Heading);
+            Add("تتم زيارات المهندس للموقع حسب مراحل التنفيذ وطبيعة الأعمال، وبما يتناسب مع نطاق الإشراف المتفق عليه.");
+            AddIfPresent(p, LabeledSentence("جدول الزيارات المتفق عليه", contract.VisitSchedule));
+            Add("ولا يُعتبر المهندس مسؤولًا عن الأعمال التي يتم تنفيذها في غير أوقات الزيارة أو دون إخطار المهندس بها، متى تعذر عليه معاينتها أو مراجعتها.");
+
+            Add("البند السادس – مدة العقد", ContractParagraphKind.Heading);
+            Add($"تبدأ مدة هذا العقد من تاريخ {Ltr(FormatDate(contract.ContractDate))}.");
+            AddIfPresent(p, LabeledSentence("مدة العقد", contract.ContractDuration));
+            var endDate = !string.IsNullOrWhiteSpace(contract.ContractEndDate)
+                ? contract.ContractEndDate.Trim()
+                : contract.EndDate.HasValue ? FormatDate(contract.EndDate.Value) : null;
+            AddIfPresent(p, LabeledSentence("تاريخ الانتهاء", Ltr(endDate)));
+            Add("أو حتى الانتهاء من الأعمال محل الإشراف، أيهما أقرب، ما لم يتفق الطرفان كتابةً على خلاف ذلك.");
+
+            Add("البند السابع – الأتعاب", ContractParagraphKind.Heading);
+            Add(contract.FeesType == "نسبة مئوية"
+                ? $"اتفق الطرفان على أن إجمالي أتعاب الطرف الثاني عن أعمال الإشراف محل هذا العقد بنسبة {Ltr(contract.FeesPercentage.ToString("N2", Invariant))}% من {contract.FeeBasisDescription.Trim()}."
+                : $"اتفق الطرفان على أن إجمالي أتعاب الطرف الثاني عن أعمال الإشراف محل هذا العقد مبلغ وقدره {Ltr((contract.TotalFees ?? 0m).ToString("N2", Invariant))} جنيه مصري ({AmountInWords(contract.TotalFees ?? 0m)}) فقط لا غير.");
+            AddIfPresent(p, LabeledSentence("طريقة الدفع", contract.PaymentMethod));
+            AddIfPresent(p, LabeledSentence("جدول السداد", contract.PaymentSchedule));
+            Add("وأي أعمال إضافية خارج نطاق هذا العقد يتم الاتفاق على أتعابها بشكل مستقل.");
+
+            Add("البند الثامن – الأعمال الإضافية", ContractParagraphKind.Heading);
+            Add("أي أعمال أو خدمات إضافية يطلبها المالك وغير واردة ضمن نطاق هذا العقد، بما في ذلك زيادة نطاق الإشراف أو الأعمال الهندسية الإضافية، يتم الاتفاق عليها وأتعابها بشكل مستقل بين الطرفين.");
+
+            Add("البند التاسع – حدود مسؤولية المهندس", ContractParagraphKind.Heading);
+            Add("تقتصر مسؤولية الطرف الثاني على الأعمال المحددة في هذا العقد، وفي حدود ما يمكن ملاحظته ومعاينته أثناء زيارات الموقع.");
+            Add("ولا يتحمل الطرف الثاني مسؤولية:");
+            foreach (var item in new[]
+            {
+                "- الأعمال التي تم تنفيذها قبل بدء الإشراف.",
+                "- الأعمال التي تم تنفيذها دون علمه أو دون إتاحة الفرصة لمعاينتها.",
+                "- جودة أو مصدر الخامات التي يقوم المالك أو المقاول بتوفيرها إذا لم تكن تحت سيطرة المهندس.",
+                "- أخطاء المقاولين أو العمال الناتجة عن مخالفة التعليمات أو الرسومات بعد إبلاغ المالك بها.",
+                "- أي أعمال غير مشمولة صراحةً في نطاق هذا العقد."
+            })
+                Add(item, ContractParagraphKind.ListItem);
+
+            Add("البند العاشر – إنهاء العقد", ContractParagraphKind.Heading);
+            Add("يجوز لأي من الطرفين إنهاء العقد بعد إخطار الطرف الآخر، على أن تتم تسوية المستحقات المالية عن الأعمال التي تم تنفيذها حتى تاريخ الإنهاء.");
+            Add("ويحق للمهندس إنهاء الإشراف عند الإصرار على مخالفة الأصول الفنية أو عدم سداد مستحقاته وفق الاتفاق.");
+
+            AddNotes(p, contract.Notes);
+
+            Add("البند الحادي عشر – نسخ العقد", ContractParagraphKind.Heading);
+            Add("حرر هذا العقد من نسختين أصليتين، بيد كل طرف نسخة للعمل بموجبها.");
+            Add(DividerText, ContractParagraphKind.Divider);
+
+            Add("الطرف الأول – المالك");
+            Add($"الاسم: {contract.Client?.OwnerName?.Trim()}");
+            Add($"التوقيع: {SignatureLine}");
+            Add($"التاريخ: {SignatureLine}");
+            Add("الطرف الثاني – المهندس");
+            Add($"الاسم: {contract.Engineer?.Name?.Trim()}");
+            AddIfPresent(p, LabeledLine("رقم القيد", Ltr(contract.EngineerLicenseNumber)));
+            Add($"التوقيع: {SignatureLine}");
+            Add($"التاريخ: {SignatureLine}");
+
+            return p;
+        }
+
+        private static IEnumerable<string> SupervisionScopeItems(ProfessionalSupervisionContract c)
+        {
+            if (c.ScopeConcreteWorks) yield return "☑ أعمال الخرسانات";
+            if (c.ScopeMasonryWorks) yield return "☑ أعمال المباني";
+            if (c.ScopePlasterWorks) yield return "☑ أعمال المحارة";
+            if (c.ScopeInsulationWorks) yield return "☑ أعمال العزل";
+            if (c.ScopeFlooringWorks) yield return "☑ أعمال الأرضيات";
+            if (c.ScopePaintingWorks) yield return "☑ أعمال الدهانات";
+            if (c.ScopeFinishingWorks) yield return "☑ أعمال التشطيبات";
+            if (c.ScopePlumbingWorks) yield return "☑ أعمال السباكة";
+            if (c.ScopeElectricalWorks) yield return "☑ أعمال الكهرباء";
+            if (!string.IsNullOrWhiteSpace(c.ScopeOtherWork))
+                yield return $"☑ أعمال أخرى: {c.ScopeOtherWork.Trim()}";
+        }
+
+        // ===================== بناء عقد التراخيص =====================
+
+        public static IReadOnlyList<ContractParagraph> BuildLicense(ProfessionalLicenseContract contract)
+        {
+            var p = new List<ContractParagraph>();
+            void Add(string text, ContractParagraphKind kind = ContractParagraphKind.Body)
+                => p.Add(new ContractParagraph(text, kind));
+
+            Add("عقد تراخيص ورسومات", ContractParagraphKind.Title);
+            Add(ContractInfoLine(contract.ContractNumber, contract.ContractDate),
+                ContractParagraphKind.Centered);
+            Add(Preamble(contract.ContractDate));
+            Add(PartyLine("أولاً: السيد/", contract.Client?.OwnerName,
+                ("رقم قومي", Ltr(contract.Client?.IDCardNumber)),
+                ("العنوان", contract.Client?.Address),
+                "ويشار إليه بالعميل."));
+            Add(PartyLine("ثانياً: المكتب الهندسي:", contract.OfficeName,
+                ("العنوان", contract.OfficeAddress),
+                ("هاتف المكتب", Ltr(contract.OfficePhone)),
+                "ويشار إليه بالمكتب."));
+            AddIfPresent(p, SegmentsLine("المهندس المسؤول", contract.Engineer?.Name,
+                ("العنوان", contract.Engineer?.Address),
+                ("رقم الهاتف", Ltr(contract.EngineerPhone))));
+            AddIfPresent(p, SegmentsLine(null, null,
+                ("رقم البطاقة الضريبية", Ltr(contract.EngineerTaxId)),
+                ("رقم القيد الهندسي", Ltr(contract.EngineerLicenseNumber)),
+                ("رقم البطاقة الضريبية للمكتب", Ltr(contract.OfficeTaxNumber)),
+                ("رقم قيد المكتب", Ltr(contract.OfficeLicenseNumber))));
+            if (string.IsNullOrWhiteSpace(contract.OfficeAddress) &&
+                !string.IsNullOrWhiteSpace(contract.Engineer?.OfficeAddress))
+                Add($"عنوان المكتب: {contract.Engineer!.OfficeAddress!.Trim()}.");
+            AddIfPresent(p, LabeledSentence("تفاصيل المهندس", contract.EngineerDetails));
+            Add(DividerText, ContractParagraphKind.Divider);
+
+            Add("البند الأول – موضوع العقد", ContractParagraphKind.Heading);
+            Add("اتفق الطرفان على قيام المكتب الهندسي بأعمال الخدمات التالية للعقار الكائن في:");
+            Add(PlotLine(contract.PlotLocation, contract.PlotDistrict, contract.PlotNeighborhood,
+                contract.PlotNumber, contract.PlotArea, null));
+            AddIfPresent(p, LabeledSentence("نوع الخدمة", contract.ServiceType));
+
+            Add("البند الثاني – الخدمات المطلوبة", ContractParagraphKind.Heading);
+            foreach (var item in LicenseServiceItems(contract))
+                Add(item, ContractParagraphKind.ListItem);
+            AddIfPresent(p, LabeledSentence("وصف الخدمة", contract.ServiceDescription));
+
+            Add("البند الثالث – التزامات المكتب الهندسي", ContractParagraphKind.Heading);
+            Add(string.IsNullOrWhiteSpace(contract.OfficeResponsibilities)
+                ? "يلتزم المكتب الهندسي بإعداد وتقديم المستندات المطلوبة للحصول على التراخيص، وإعداد الرسومات الهندسية طبقًا للمعايير والاشتراطات، ومراجعة وتعديل الرسومات وفق متطلبات الجهات المختصة، ومتابعة إجراءات استخراج التراخيص، وتقديم الاستشارات الفنية اللازمة للعميل."
+                : contract.OfficeResponsibilities.Trim());
+
+            Add("البند الرابع – التزامات العميل", ContractParagraphKind.Heading);
+            Add(string.IsNullOrWhiteSpace(contract.ClientResponsibilities)
+                ? "يلتزم العميل بتوفير المستندات والمعلومات المطلوبة لإتمام الخدمة، وسداد الأتعاب وفق الجدول المتفق عليه، ومراجعة الرسومات والموافقة عليها في الوقت المناسب، وتقديم المعلومات اللازمة للجهات المختصة، والالتزام بالتعليمات الفنية للمكتب الهندسي."
+                : contract.ClientResponsibilities.Trim());
+
+            Add("البند الخامس – مدة العقد", ContractParagraphKind.Heading);
+            Add($"تبدأ مدة هذا العقد من تاريخ {Ltr(FormatDate(contract.ContractDate))}.");
+            if (contract.EstimatedDurationDays > 0)
+                Add($"المدة المتوقعة: {Ltr(contract.EstimatedDurationDays.ToString(Invariant))} يوم.");
+            if (contract.StartDate.HasValue)
+                Add($"تاريخ البدء: {Ltr(FormatDate(contract.StartDate.Value))}.");
+            if (contract.EndDate.HasValue)
+                Add($"تاريخ الانتهاء المتوقع: {Ltr(FormatDate(contract.EndDate.Value))}.");
+            Add("أو حتى الانتهاء من الخدمات محل هذا العقد، أيهما أقرب، ما لم يتفق الطرفان كتابةً على خلاف ذلك.");
+
+            Add("البند السادس – الأتعاب", ContractParagraphKind.Heading);
+            Add($"اتفق الطرفان على أن إجمالي أتعاب المكتب الهندسي عن الخدمات محل هذا العقد مبلغ وقدره {Ltr(contract.TotalFees.ToString("N2", Invariant))} جنيه مصري ({AmountInWords(contract.TotalFees)}) فقط لا غير.");
+            AddIfPresent(p, LabeledSentence("طريقة الدفع", contract.PaymentMethod));
+            if (contract.HasDownPayment && contract.DownPaymentAmount > 0)
+            {
+                Add($"الدفعة المقدمة: {Ltr(contract.DownPaymentAmount.ToString("N2", Invariant))} جنيه مصري ({AmountInWords(contract.DownPaymentAmount)}).");
+                if (contract.DownPaymentDate.HasValue)
+                    Add($"تاريخ الدفعة المقدمة: {Ltr(FormatDate(contract.DownPaymentDate.Value))}.");
+            }
+            AddIfPresent(p, LabeledSentence("جدول السداد", contract.PaymentSchedule));
+            Add("وأي خدمات إضافية خارج نطاق هذا العقد يتم الاتفاق على أتعابها بشكل مستقل.");
+
+            Add("البند السابع – إنهاء العقد", ContractParagraphKind.Heading);
+            Add("يجوز لأي من الطرفين إنهاء العقد بعد إخطار الطرف الآخر، على أن تتم تسوية المستحقات المالية عن الخدمات التي تم تنفيذها حتى تاريخ الإنهاء.");
+            Add("ويحق للمكتب الهندسي إنهاء الخدمة عند الإصرار على مخالفة الأصول الفنية أو عدم سداد مستحقاته وفق الاتفاق.");
+
+            AddNotes(p, contract.Notes);
+
+            Add("البند الثامن – نسخ العقد", ContractParagraphKind.Heading);
+            Add("حرر هذا العقد من نسختين أصليتين، بيد كل طرف نسخة للعمل بموجبها.");
+            Add(DividerText, ContractParagraphKind.Divider);
+
+            Add("الطرف الأول – العميل");
+            Add($"الاسم: {contract.Client?.OwnerName?.Trim()}");
+            Add($"التوقيع: {SignatureLine}");
+            Add($"التاريخ: {SignatureLine}");
+            Add("الطرف الثاني – المكتب الهندسي");
+            Add($"المكتب: {contract.OfficeName.Trim()}");
+            Add($"المهندس: {contract.Engineer?.Name?.Trim()}");
+            Add($"التوقيع: {SignatureLine}");
+            Add($"التاريخ: {SignatureLine}");
+
+            return p;
+        }
+
+        private static IEnumerable<string> LicenseServiceItems(ProfessionalLicenseContract c)
+        {
+            if (c.ServiceBuildingLicense) yield return "☑ استخراج ترخيص بناء";
+            if (c.ServiceDrawings) yield return "☑ رسومات هندسية";
+            if (c.ServiceModifyDrawings) yield return "☑ تعديل رسومات";
+            if (c.ServiceArchitecturalDesign) yield return "☑ تصميم معماري";
+            if (c.ServiceStructuralDesign) yield return "☑ تصميم إنشائي";
+            if (c.ServiceEMDesign) yield return "☑ تصميم كهرباء وميكانيكا";
+            if (c.ServiceReconciliation) yield return "☑ إنهاء إجراءات التصالح";
+            if (c.ServiceElectricityMeter) yield return "☑ توصيل عداد كهرباء";
+            if (c.ServiceWaterMeter) yield return "☑ توصيل عداد مياه";
+            if (c.ServiceSupervisionCertificate) yield return "☑ شهادة إشراف";
+            if (c.ServiceOperationLicense) yield return "☑ رخصة تشغيل";
+            if (c.ServiceInsuranceCoverage) yield return "☑ رفع التغطية التأمينية";
+            if (c.ServiceCivilProtection) yield return "☑ إجراءات الحماية المدنية";
+            if (!string.IsNullOrWhiteSpace(c.OtherService))
+                yield return $"☑ أخرى: {c.OtherService.Trim()}";
+        }
+
+        // ===================== مقاطع نصية مشتركة =====================
+
+        private static readonly System.Globalization.CultureInfo Invariant =
+            System.Globalization.CultureInfo.InvariantCulture;
+
+        public static string FormatDate(DateTime date) => date.ToString("dd/MM/yyyy", Invariant);
+
+        public static string WeekdayArabic(DayOfWeek day) => day switch
+        {
+            DayOfWeek.Sunday => "الأحد",
+            DayOfWeek.Monday => "الاثنين",
+            DayOfWeek.Tuesday => "الثلاثاء",
+            DayOfWeek.Wednesday => "الأربعاء",
+            DayOfWeek.Thursday => "الخميس",
+            DayOfWeek.Friday => "الجمعة",
+            _ => "السبت"
+        };
+
+        /// <summary>
+        /// يحيط قيمة لاتينية/رقمية (تاريخ/مبلغ/كود/رقم قومي) بعلامتي LRM
+        /// فتثبت LTR داخل النص العربي. القيم العربية أو الفارغة تمر كما هي
+        /// (الفارغة تعود null فيُحذف مقطعها بدل طباعته فارغًا).
+        /// </summary>
+        public static string? Ltr(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return null;
+            var text = value.Trim();
+            if (text.Any(ch => ch is >= '\u0600' and <= '\u06FF')) return text;
+            return "\u200E" + text + "\u200E";
+        }
+
+        private static string ContractInfoLine(string contractNumber, DateTime contractDate) =>
+            $"رقم العقد: {Ltr(contractNumber)}    التاريخ: {Ltr(FormatDate(contractDate))}";
+
+        private static string Preamble(DateTime contractDate) =>
+            $"إنه في يوم {WeekdayArabic(contractDate.DayOfWeek)} الموافق {Ltr(FormatDate(contractDate))} تم الاتفاق بين:";
+
+        private static string PartyLine(string prefix, string? name,
+            (string Label, string? Value) first, (string Label, string? Value) second,
+            string closing) =>
+            PartyLineCore(prefix, name, closing, first, second);
+
+        private static string PartyLine(string prefix, string? name,
+            (string Label, string? Value) first, (string Label, string? Value) second,
+            (string Label, string? Value) third, string closing) =>
+            PartyLineCore(prefix, name, closing, first, second, third);
+
+        private static string PartyLineCore(string prefix, string? name, string closing,
+            params (string Label, string? Value)[] segments)
+        {
+            var parts = new List<string> { $"{prefix} {name?.Trim()}" };
+            parts.AddRange(segments
+                .Where(s => !string.IsNullOrWhiteSpace(s.Value))
+                .Select(s => $"{s.Label}: {s.Value!.Trim()}"));
+            parts.Add(closing);
+            return string.Join("، ", parts);
+        }
+
+        private static string? SegmentsLine(string? label, string? name,
+            params (string Label, string? Value)[] segments)
+        {
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(label) && !string.IsNullOrWhiteSpace(name))
+                parts.Add($"{label}: {name.Trim()}");
+            parts.AddRange(segments
+                .Where(s => !string.IsNullOrWhiteSpace(s.Value))
+                .Select(s => $"{s.Label}: {s.Value!.Trim()}"));
+            return parts.Count == 0 ? null : string.Join("، ", parts) + ".";
+        }
+
+        private static string? OfficeLine(string? officeName, string? officeAddress,
+            string? officePhone, string? officeTaxNumber, string? officeLicenseNumber) =>
+            SegmentsLine("المكتب الهندسي", officeName,
+                ("العنوان", officeAddress),
+                ("هاتف المكتب", Ltr(officePhone)),
+                ("رقم البطاقة الضريبية للمكتب", Ltr(officeTaxNumber)),
+                ("رقم قيد المكتب", Ltr(officeLicenseNumber)));
+
+        private static string PlotLine(string? location, string? district, string? neighborhood,
+            string? plotNumber, string? plotArea, string? projectName)
+        {
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(location)) parts.Add(location.Trim());
+            if (!string.IsNullOrWhiteSpace(district)) parts.Add($"الحي: {district.Trim()}");
+            if (!string.IsNullOrWhiteSpace(neighborhood)) parts.Add($"المجاورة: {Ltr(neighborhood)}");
+            if (!string.IsNullOrWhiteSpace(plotNumber)) parts.Add($"القطعة: {Ltr(plotNumber)}");
+            if (!string.IsNullOrWhiteSpace(plotArea)) parts.Add($"المساحة: {Ltr(plotArea)} متر مربع");
+            if (!string.IsNullOrWhiteSpace(projectName)) parts.Add($"المشروع: {projectName.Trim()}");
+            return string.Join(" – ", parts);
+        }
+
+        private static string? LabeledLine(string label, string? value) =>
+            string.IsNullOrWhiteSpace(value) ? null : $"{label}: {value.Trim()}.";
+
+        private static string? LabeledSentence(string label, string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return null;
+            var text = value.Trim();
+            return $"{label}: {text}{(text.EndsWith(".") || text.EndsWith("۔") ? "" : ".")}";
+        }
+
+        private static void AddIfPresent(List<ContractParagraph> paragraphs, string? text)
+        {
+            if (!string.IsNullOrWhiteSpace(text))
+                paragraphs.Add(new ContractParagraph(text));
+        }
+
+        private static void AddNotes(List<ContractParagraph> paragraphs, string? notes)
+        {
+            if (string.IsNullOrWhiteSpace(notes)) return;
+            paragraphs.Add(new ContractParagraph("ملاحظات إضافية", ContractParagraphKind.Heading));
+            paragraphs.Add(new ContractParagraph(notes.Trim()));
+        }
+
+        // ===================== المُخرِجات: نفس الفقرات، تنسيق لكل صيغة =====================
+
+        /// <summary>النص الكامل للمستند — مرجع تطابق الصيغ في الاختبارات.</summary>
+        public static string PlainText(IReadOnlyList<ContractParagraph> paragraphs) =>
+            string.Join("\n", paragraphs.Select(p => p.Text));
+
+        public static IReadOnlyList<WordParagraphSpec> ToWordSpecs(
+            IReadOnlyList<ContractParagraph> paragraphs) =>
+            paragraphs.Select(p => p.Kind switch
+            {
+                ContractParagraphKind.Title =>
+                    new WordParagraphSpec(p.Text, Bold: true, FontSize: 18, Centered: true, SpacingAfterTwips: 200),
+                ContractParagraphKind.Centered =>
+                    new WordParagraphSpec(p.Text, FontSize: 13, Centered: true, SpacingAfterTwips: 200),
+                ContractParagraphKind.Heading =>
+                    new WordParagraphSpec(p.Text, Bold: true, FontSize: 14, SpacingAfterTwips: 150),
+                ContractParagraphKind.Divider =>
+                    new WordParagraphSpec(p.Text, FontSize: 12, Centered: true, SpacingAfterTwips: 200),
+                ContractParagraphKind.ListItem =>
+                    new WordParagraphSpec(p.Text, FontSize: 13, SpacingAfterTwips: 50),
+                _ => new WordParagraphSpec(p.Text, FontSize: 13)
+            }).ToList();
+
+        public static System.Windows.Documents.FlowDocument ToFlowDocument(
+            IReadOnlyList<ContractParagraph> paragraphs)
+        {
+            var document = new System.Windows.Documents.FlowDocument
+            {
+                FlowDirection = FlowDirection.RightToLeft,
+                FontFamily = new System.Windows.Media.FontFamily("Times New Roman"),
+                FontSize = 14,
+                PageWidth = 793.7,   // A4 عند 96 DPI
+                PageHeight = 1122.5,
+                PagePadding = new Thickness(50),
+                ColumnWidth = 693.7,
+                IsColumnWidthFlexible = false
+            };
+
+            foreach (var p in paragraphs)
+            {
+                var paragraph = new WpfParagraph(new System.Windows.Documents.Run(p.Text));
+                switch (p.Kind)
+                {
+                    case ContractParagraphKind.Title:
+                        paragraph.FontSize = 20;
+                        paragraph.FontWeight = FontWeights.Bold;
+                        paragraph.TextAlignment = WpfTextAlignment.Center;
+                        paragraph.Margin = new Thickness(0, 0, 0, 20);
+                        break;
+                    case ContractParagraphKind.Centered:
+                        paragraph.FontSize = 16;
+                        paragraph.TextAlignment = WpfTextAlignment.Center;
+                        paragraph.Margin = new Thickness(0, 0, 0, 20);
+                        break;
+                    case ContractParagraphKind.Heading:
+                        paragraph.FontSize = 18;
+                        paragraph.FontWeight = FontWeights.Bold;
+                        paragraph.TextAlignment = WpfTextAlignment.Right;
+                        paragraph.Margin = new Thickness(0, 10, 0, 5);
+                        ((System.Windows.Documents.Run)paragraph.Inlines.FirstInline)
+                            .TextDecorations = System.Windows.TextDecorations.Underline;
+                        break;
+                    case ContractParagraphKind.Divider:
+                        paragraph.TextAlignment = WpfTextAlignment.Center;
+                        paragraph.Margin = new Thickness(0, 15, 0, 15);
+                        break;
+                    case ContractParagraphKind.ListItem:
+                        paragraph.FontSize = 16;
+                        paragraph.TextAlignment = WpfTextAlignment.Right;
+                        paragraph.Margin = new Thickness(0, 0, 30, 4);
+                        break;
+                    default:
+                        paragraph.FontSize = 16;
+                        paragraph.TextAlignment = WpfTextAlignment.Right;
+                        paragraph.Margin = new Thickness(0, 0, 0, 8);
+                        break;
+                }
+                document.Blocks.Add(paragraph);
+            }
+
+            return document;
+        }
+
+        /// <summary>
+        /// PDF من الفقرات نفسها عبر محرك التصدير الموحد (iTextSharp).
+        /// بلا ترويسة جارية مكررة (العنوان داخل المستند نفسه)؛ التذييل
+        /// رقم صفحة فقط. ملحوظة: هامش المحرك العلوي مضبوط للترويسة
+        /// الجارية (92pt) فيظهر فراغ علوي أكبر — يحتاج خيار هامش في
+        /// النواة إن أُريد تقليصه (خارج نطاق هذا الملف).
+        /// </summary>
+        public static void WritePdf(IReadOnlyList<ContractParagraph> paragraphs, Stream stream)
+        {
+            using var builder = new SimpleAccountingAppNew.Services.Export.ITextPdfBuilder(
+                stream, footerText: string.Empty);
+            foreach (var p in paragraphs)
+            {
+                switch (p.Kind)
+                {
+                    case ContractParagraphKind.Title:
+                        builder.AddParagraph(p.Text, 16, bold: true,
+                            alignment: iTextSharp.text.Element.ALIGN_CENTER, spaceAfter: 10);
+                        break;
+                    case ContractParagraphKind.Centered:
+                        builder.AddParagraph(p.Text, 12,
+                            alignment: iTextSharp.text.Element.ALIGN_CENTER, spaceAfter: 10);
+                        break;
+                    case ContractParagraphKind.Heading:
+                        builder.AddParagraph(p.Text, 13, bold: true, spaceAfter: 6);
+                        break;
+                    case ContractParagraphKind.Divider:
+                        builder.AddParagraph(p.Text, 11,
+                            alignment: iTextSharp.text.Element.ALIGN_CENTER, spaceAfter: 8);
+                        break;
+                    case ContractParagraphKind.ListItem:
+                        builder.AddParagraph(p.Text, 11.5f, spaceAfter: 2);
+                        break;
+                    default:
+                        builder.AddParagraph(p.Text, 11.5f, spaceAfter: 6);
+                        break;
+                }
+            }
+            builder.Finish();
+        }
+
+        // ===================== تفقيط المبلغ =====================
+
+        /// <summary>
+        /// تفقيط مبلغ بالجنيه المصري بلا مكتبة: «خمسة آلاف جنيه مصري»،
+        /// ومع القروش «... وخمسون قرشًا». يدعم حتى مئات المليارات؛
+        /// السالب يرمي استثناءً (حارس الأتعاب يمنع الصفر/السالب أصلًا).
+        /// </summary>
+        public static string AmountInWords(decimal amount)
+        {
+            if (amount < 0)
+                throw new ArgumentOutOfRangeException(nameof(amount), amount, "المبلغ سالب.");
+            var rounded = Math.Round(amount, 2, MidpointRounding.AwayFromZero);
+            var pounds = (long)Math.Truncate(rounded);
+            var piasters = (int)Math.Round((rounded - pounds) * 100m);
+
+            string poundsText = pounds switch
+            {
+                0 => "صفر جنيه مصري",
+                1 => "جنيه مصري واحد",
+                2 => "جنيهان مصريان",
+                _ => $"{NumberInWords(pounds)} {CurrencyNoun(pounds, "جنيه مصري", "جنيهات مصرية", "جنيهًا مصريًا")}"
+            };
+            if (piasters == 0) return poundsText;
+
+            string piastersText = piasters switch
+            {
+                1 => "قرش واحد",
+                2 => "قرشان",
+                _ => $"{NumberInWords(piasters)} {CurrencyNoun(piasters, "قرش", "قروش", "قرشًا")}"
+            };
+            return pounds == 0 ? piastersText : $"{poundsText} و{piastersText}";
+        }
+
+        private static string CurrencyNoun(long value, string singular, string plural, string accusative)
+        {
+            var lastTwo = value % 100;
+            if (lastTwo is >= 3 and <= 10) return plural;
+            if (lastTwo is >= 11 and <= 99) return accusative;
+            return singular;
+        }
+
+        private static readonly string[] Ones =
+            { "", "واحد", "اثنان", "ثلاثة", "أربعة", "خمسة", "ستة", "سبعة", "ثمانية", "تسعة",
+              "عشرة", "أحد عشر", "اثنا عشر", "ثلاثة عشر", "أربعة عشر", "خمسة عشر",
+              "ستة عشر", "سبعة عشر", "ثمانية عشر", "تسعة عشر" };
+        private static readonly string[] Tens =
+            { "", "", "عشرون", "ثلاثون", "أربعون", "خمسون", "ستون", "سبعون", "ثمانون", "تسعون" };
+        private static readonly string[] Hundreds =
+            { "", "مائة", "مائتان", "ثلاثمائة", "أربعمائة", "خمسمائة",
+              "ستمائة", "سبعمائة", "ثمانمائة", "تسعمائة" };
+
+        private static string ThreeDigitsInWords(int value)
+        {
+            var parts = new List<string>();
+            if (value >= 100) parts.Add(Hundreds[value / 100]);
+            var rest = value % 100;
+            if (rest is >= 1 and <= 19) parts.Add(Ones[rest]);
+            else if (rest >= 20)
+            {
+                if (rest % 10 > 0) parts.Add(Ones[rest % 10]);
+                parts.Add(Tens[rest / 10]);
+            }
+            return string.Join(" و", parts);
+        }
+
+        private static string NumberInWords(long value)
+        {
+            if (value == 0) return "صفر";
+            var scales = new[]
+            {
+                (Divisor: 1_000_000_000L, One: "مليار", Two: "ملياران", Few: "مليارات", Many: "مليارًا"),
+                (Divisor: 1_000_000L, One: "مليون", Two: "مليونان", Few: "ملايين", Many: "مليونًا"),
+                (Divisor: 1_000L, One: "ألف", Two: "ألفان", Few: "آلاف", Many: "ألفًا"),
+            };
+            var parts = new List<string>();
+            var remaining = value;
+            foreach (var scale in scales)
+            {
+                var group = (int)(remaining / scale.Divisor);
+                if (group == 0) continue;
+                remaining %= scale.Divisor;
+                parts.Add(group switch
+                {
+                    1 => scale.One,
+                    2 => scale.Two,
+                    >= 3 and <= 10 => $"{ThreeDigitsInWords(group)} {scale.Few}",
+                    _ when group % 100 is >= 3 and <= 10 =>
+                        $"{ThreeDigitsInWords(group)} {scale.Few}",
+                    _ when group % 100 == 0 =>
+                        $"{ThreeDigitsInWords(group)} {scale.One}",
+                    _ => $"{ThreeDigitsInWords(group)} {scale.Many}"
+                });
+            }
+            if (remaining > 0) parts.Add(ThreeDigitsInWords((int)remaining));
+            return string.Join(" و", parts);
+        }
+    }
+
 }

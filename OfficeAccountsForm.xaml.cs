@@ -1,21 +1,19 @@
-﻿using ClosedXML.Excel;
-using OxyPlot;
+﻿using OxyPlot;
 using OxyPlot.Series;
 using Microsoft.EntityFrameworkCore;
-using QuestPDF.Fluent;
-using QuestPDF.Helpers;
-using QuestPDF.Infrastructure;
 using SimpleAccountingAppNew.Models;
+using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Services.Export;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
-using Microsoft.Win32;
 
 namespace SimpleAccountingAppNew
 {
@@ -24,6 +22,10 @@ namespace SimpleAccountingAppNew
         private readonly AppDbContext _dbContext;
         private readonly ObservableCollection<OfficeExpense> _officeExpenses = new();
         public ObservableCollection<Employee> Employees { get; set; } = new();
+        // قائمة صاحب العهدة مستقلة عن قائمة المستلم: النشطون عادةً،
+        // ويُضاف إليها صاحب العهدة الحالي عند التعديل ولو لم يعد نشطًا،
+        // حتى تظهر قيمته الحالية ولا يُجبر المستخدم على بديل لمجرد الحفظ.
+        private readonly ObservableCollection<Employee> _custodyEmployees = new();
         private OfficeExpense? _currentEditingExpense;
         private bool _isAddingOrEditing;
 
@@ -56,6 +58,17 @@ namespace SimpleAccountingAppNew
                 YearComboBox.ItemsSource = Enumerable.Range(2010, currentYear - 2010 + 4).Select(y => y.ToString()).ToList();
                 YearComboBox.SelectedValue = currentYear.ToString();
 
+                // فلتر فئة مستقل: اتحاد فئات المكتب والشخصي، والافتراضي «الكل»
+                CategoryFilterComboBox.ItemsSource = new List<string>
+                {
+                    "الكل",
+                    "رواتب الموظفين", "إيجار", "فواتير (كهرباء، مياه، إنترنت)",
+                    "لوازم مكتبية", "صيانة", "نفقات تسويق", "ضرائب ورسوم",
+                    "أكل", "نقل", "ملابس", "فواتير", "فواتير منزلية", "صحة",
+                    "تعليم", "ترفيه", "أخرى"
+                };
+                CategoryFilterComboBox.SelectedValue = "الكل";
+
                 try
                 {
                     LoadCompanyLogo();
@@ -70,7 +83,8 @@ namespace SimpleAccountingAppNew
                     LoadEmployees();
                     ReceiverEmployeeComboBox.ItemsSource = Employees;
                     ReceiverEmployeeComboBox.DisplayMemberPath = "Name";
-                    EmployeeAdvanceComboBox.ItemsSource = Employees;
+                    RefreshCustodyEmployeeOptions();
+                    EmployeeAdvanceComboBox.ItemsSource = _custodyEmployees;
                     EmployeeAdvanceComboBox.DisplayMemberPath = "Name";
                 }
                 catch (Exception ex)
@@ -178,6 +192,18 @@ namespace SimpleAccountingAppNew
             Employees.Clear();
             var emps = _dbContext.Employees.Where(e => e.Status == EmployeeStatus.Active || e.Status == EmployeeStatus.OnLeave).OrderBy(e => e.Name).ToList(); // النشطون فقط للمستلم/السلفة
             foreach (var emp in emps) Employees.Add(emp);
+        }
+
+        // خيارات قائمة صاحب العهدة: النشطون/في إجازة، مضافًا إليهم
+        // صاحب العهدة الحالي للمصروف المعدَّل إن لم يكن بينهم (مستقيل
+        // مثلًا) — ظهوره اختيارٌ قائم لا اختيار جديد لعهدة جديدة،
+        // وتُصفّى القائمة بلا إضافته عند العودة لوضع الإضافة.
+        private void RefreshCustodyEmployeeOptions(Employee? currentOwner = null)
+        {
+            _custodyEmployees.Clear();
+            foreach (var emp in Employees) _custodyEmployees.Add(emp);
+            if (currentOwner != null && _custodyEmployees.All(e => e.Id != currentOwner.Id))
+                _custodyEmployees.Add(currentOwner);
         }
 
         private void LoadOfficeExpenses()
@@ -352,17 +378,28 @@ namespace SimpleAccountingAppNew
                 return;
             }
 
-            Employee? custodyEmployee = null;
+            // مرآة ما قبل التعديل تُقرأ قبل لمس المصروف المتتبَّع:
+            // هي مصدر صاحب العهدة الحالي، وبها يُحسم ألا يتبدّل إلا
+            // باختيار صريح لموظف مختلف في قائمة صاحب العهدة.
+            var oldMirror = _currentEditingExpense != null ? FindExpenseMirror(_currentEditingExpense) : null;
+
+            int? custodyEmployeeId = null;
             string fromAccount;
-            if (paymentMethod == "من العهدة")
+            if (paymentMethod == OfficeExpenseCustodyEdit.CustodyPaymentMethod)
             {
-                custodyEmployee = EmployeeAdvanceComboBox.SelectedItem as Employee;
-                if (custodyEmployee == null)
+                var selectedCustodyEmployee = EmployeeAdvanceComboBox.SelectedItem as Employee;
+                var custody = OfficeExpenseCustodyEdit.ResolveForSave(
+                    selectedCustodyEmployee?.Id,
+                    selectedCustodyEmployee?.Name,
+                    oldMirror?.FromAccount,
+                    oldMirror?.EmployeeId);
+                if (custody == null)
                 {
-                    MessageBox.Show("الرجاء اختيار الموظف للصرف من عهدته.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show("الرجاء اختيار صاحب العهدة للصرف من عهدته.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
-                fromAccount = $"عهدة {custodyEmployee.Name.Trim()}";
+                fromAccount = custody.FromAccount;
+                custodyEmployeeId = custody.EmployeeId;
             }
             else
             {
@@ -377,7 +414,6 @@ namespace SimpleAccountingAppNew
             }
 
             // فحص الرصيد مع إضافة مبلغ المرآة القديمة عند التعديل من الحساب نفسه
-            var oldMirror = _currentEditingExpense != null ? FindExpenseMirror(_currentEditingExpense) : null;
             decimal balance = _dbContext.TreasuryTransactions
                 .Where(t => t.ToAccount == fromAccount).Sum(t => t.Amount)
                 - _dbContext.TreasuryTransactions
@@ -425,7 +461,12 @@ namespace SimpleAccountingAppNew
                     ToAccount = "مصروفات مكتب",
                     Description = $"مصروف مكتب: {expense.Description}",
                     RelatedAccountId = expense.ID,
-                    EmployeeId = custodyEmployee?.Id ?? CurrentUser.LoggedInUser?.EmployeeId,
+                    // مرآة العهدة تحمل صاحبها المحسوم أعلاه (قد يكون
+                    // رقمًا فارغًا لمرآة قديمة بقيت كما هي) — لا يُنسب
+                    // للمستخدم الحالي؛ غير العهدة يبقى كما كان.
+                    EmployeeId = paymentMethod == OfficeExpenseCustodyEdit.CustodyPaymentMethod
+                        ? custodyEmployeeId
+                        : CurrentUser.LoggedInUser?.EmployeeId,
                     CreatedByUserId = CurrentUser.LoggedInUser?.Id,
                     CreatedByUsername = CurrentUser.LoggedInUser?.Username
                 });
@@ -500,113 +541,72 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private void ExportToExcel_Click(object sender, RoutedEventArgs e)
+        // ---------- التصدير والطباعة عبر نواة التصدير الموحدة ----------
+        // لقطة واحدة لحظة الضغط: تُقرأ فلاتر الشاشة كلها (السنة/الشهر/النوع/
+        // الفئة/نص البحث) مرة واحدة، ثم يعيد الباني تطبيقها كلها على البيانات
+        // — البحث لم يعد يُتجاهل كما في مسارَي Excel/PDF المنفصلين السابقين.
+        private ReportDocument BuildExportDocumentSnapshot()
+        {
+            var snapshot = CaptureFilterSnapshot();
+            var expenses = _dbContext.OfficeExpenses
+                .AsNoTracking()
+                .Where(o => o.Date >= snapshot.PeriodStart && o.Date < snapshot.PeriodEnd)
+                .ToList();
+            var custodyOwners = LoadCustodyOwners(expenses);
+            return OfficeExpensesReportBuilder.BuildDocument(expenses, custodyOwners, snapshot);
+        }
+
+        // صاحب العهدة من حركة الخزينة المرآة: FromAccount = «عهدة {الاسم}»
+        // والربط بـ RelatedAccountId = رقم المصروف (اتفاقية الحفظ الحالية)،
+        // مع توافق المرايا القديمة غير المرتبطة (مطابقة وصف/مبلغ/تاريخ).
+        private Dictionary<int, string> LoadCustodyOwners(List<OfficeExpense> expenses)
+        {
+            var owners = new Dictionary<int, string>();
+            if (expenses.Count == 0)
+                return owners;
+
+            var ids = expenses.Select(e => e.ID).ToList();
+            var mirrors = _dbContext.TreasuryTransactions
+                .AsNoTracking()
+                .Where(t => t.Type == TransactionType.OfficeExpense
+                            && t.RelatedAccountId != null
+                            && ids.Contains(t.RelatedAccountId.Value))
+                .Select(t => new { t.RelatedAccountId, t.FromAccount })
+                .ToList();
+            foreach (var mirror in mirrors)
+            {
+                var owner = OfficeExpensesReportBuilder.CustodyOwnerFromAccount(mirror.FromAccount);
+                if (owner != null && mirror.RelatedAccountId.HasValue)
+                    owners[mirror.RelatedAccountId.Value] = owner;
+            }
+
+            var legacy = _dbContext.TreasuryTransactions
+                .AsNoTracking()
+                .Where(t => (t.Type == TransactionType.Withdrawal || t.Type == TransactionType.Expense)
+                            && t.RelatedAccountId == null
+                            && t.FromAccount != null
+                            && t.FromAccount.StartsWith("عهدة "))
+                .Select(t => new { t.FromAccount, t.Description, t.Amount, t.Date })
+                .ToList();
+            foreach (var expense in expenses.Where(e => !owners.ContainsKey(e.ID)))
+            {
+                var match = legacy.FirstOrDefault(t =>
+                    t.Description == $"مصروف مكتب: {expense.Description}"
+                    && t.Amount == expense.Amount && t.Date == expense.Date);
+                var owner = OfficeExpensesReportBuilder.CustodyOwnerFromAccount(match?.FromAccount);
+                if (owner != null)
+                    owners[expense.ID] = owner;
+            }
+            return owners;
+        }
+
+        private async void Export_Click(object sender, RoutedEventArgs e)
         {
             try
             {
-                var saveDialog = new SaveFileDialog
-                {
-                    Filter = "Excel Files (*.xlsx)|*.xlsx|All Files (*.*)|*.*",
-                    FileName = $"تقرير_مصروفات_المكتب_{DateTime.Now:yyyy-MM-dd}.xlsx",
-                    Title = "حفظ تقرير مصروفات المكتب",
-                    InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                    OverwritePrompt = true
-                };
-
-                if (saveDialog.ShowDialog() != true)
-                    return;
-
-                string filePath = saveDialog.FileName;
-
-                using var workbook = new XLWorkbook();
-                var ws = workbook.Worksheets.Add("تقرير المصروفات");
-
-                // عنوان رئيسي
-                ws.Cell(1, 1).Value = "تقرير مصروفات المكتب";
-                ws.Cell(1, 1).Style.Font.FontSize = 18;
-                ws.Cell(1, 1).Style.Font.Bold = true;
-                ws.Range("A1:I1").Merge();
-                ws.Range("A1:I1").Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                ws.Range("A1:I1").Style.Fill.BackgroundColor = XLColor.FromHtml("#D6EAF8");
-
-                // جدول التفاصيل
-                string[] headers = { "م", "نوع المصروف", "الوصف", "الفئة", "المستلم", "المبلغ (ج.م)", "التاريخ", "طريقة الدفع", "ملاحظات" };
-                for (int col = 1; col <= headers.Length; col++)
-                {
-                    ws.Cell(3, col).Value = headers[col - 1];
-                    ws.Cell(3, col).Style.Font.Bold = true;
-                    ws.Cell(3, col).Style.Fill.BackgroundColor = XLColor.FromHtml("#E5E7EB");
-                    ws.Cell(3, col).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                    ws.Cell(3, col).Style.Border.OutsideBorder = XLBorderStyleValues.Medium;
-                }
-
-                int row = 4;
-                int index = 1;
-                var filteredExpenses = GetFilteredExpenses();
-                foreach (var exp in filteredExpenses)
-                {
-                    ws.Cell(row, 1).Value = index++;
-                    ws.Cell(row, 2).Value = exp.ExpenseType ?? "غير محدد";
-                    ws.Cell(row, 3).Value = exp.Description;
-                    ws.Cell(row, 4).Value = exp.Category;
-                    ws.Cell(row, 5).Value = exp.Receiver;
-                    ws.Cell(row, 6).Value = exp.Amount;
-                    ws.Cell(row, 6).Style.NumberFormat.Format = "#,##0.00";
-                    ws.Cell(row, 7).Value = exp.Date.ToString("dd/MM/yyyy");
-                    ws.Cell(row, 8).Value = exp.PaymentMethod;
-                    ws.Cell(row, 9).Value = exp.Notes;
-
-                    ws.Range(row, 1, row, 9).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
-                    if (row % 2 == 0)
-                        ws.Range(row, 1, row, 9).Style.Fill.BackgroundColor = XLColor.FromHtml("#F9FAFB");
-
-                    row++;
-                }
-
-                // ملخص حسب الفئة
-                int summaryStart = row + 3;
-                ws.Cell(summaryStart, 1).Value = "ملخص المصروفات حسب الفئة";
-                ws.Cell(summaryStart, 1).Style.Font.FontSize = 14;
-                ws.Cell(summaryStart, 1).Style.Font.Bold = true;
-                ws.Range($"A{summaryStart}:D{summaryStart}").Merge();
-                ws.Range($"A{summaryStart}:D{summaryStart}").Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                ws.Range($"A{summaryStart}:D{summaryStart}").Style.Fill.BackgroundColor = XLColor.FromHtml("#FEF3C7");
-
-                ws.Cell(summaryStart + 1, 1).Value = "الفئة";
-                ws.Cell(summaryStart + 1, 2).Value = "الإجمالي (ج.م)";
-                ws.Cell(summaryStart + 1, 3).Value = "عدد السجلات";
-                ws.Range($"A{summaryStart + 1}:C{summaryStart + 1}").Style.Font.Bold = true;
-                ws.Range($"A{summaryStart + 1}:C{summaryStart + 1}").Style.Fill.BackgroundColor = XLColor.FromHtml("#D1FAE5");
-
-                var categorySummary = filteredExpenses
-                    .GroupBy(e => e.Category ?? "غير محدد")
-                    .Select(g => new { Category = g.Key, Total = g.Sum(x => x.Amount), Count = g.Count() })
-                    .OrderByDescending(g => g.Total);
-
-                int sRow = summaryStart + 2;
-                foreach (var item in categorySummary)
-                {
-                    ws.Cell(sRow, 1).Value = item.Category;
-                    ws.Cell(sRow, 2).Value = item.Total;
-                    ws.Cell(sRow, 2).Style.NumberFormat.Format = "#,##0.00";
-                    ws.Cell(sRow, 3).Value = item.Count;
-                    ws.Range($"A{sRow}:C{sRow}").Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
-                    sRow++;
-                }
-
-                // الإجمالي الكلي
-                ws.Cell(sRow + 1, 1).Value = "الإجمالي الكلي للمصروفات";
-                ws.Cell(sRow + 1, 2).FormulaA1 = $"SUM(B{summaryStart + 2}:B{sRow})";
-                ws.Cell(sRow + 1, 2).Style.Font.Bold = true;
-                ws.Cell(sRow + 1, 2).Style.NumberFormat.Format = "#,##0.00 ج.م";
-                ws.Range($"A{sRow + 1}:C{sRow + 1}").Style.Fill.BackgroundColor = XLColor.FromHtml("#FFEEBA");
-
-                ws.Columns().AdjustToContents();
-                ws.Columns("E").Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
-
-                workbook.SaveAs(filePath);
-
-                MessageBox.Show($"تم حفظ التقرير بنجاح في:\n{filePath}", "تم التصدير", MessageBoxButton.OK, MessageBoxImage.Information);
+                var document = BuildExportDocumentSnapshot();
+                await new ExportService().ShowSaveDialogAndExportAsync(
+                    document, ExportService.TabularFormats, owner: this);
             }
             catch (Exception ex)
             {
@@ -614,172 +614,40 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private void ExportToPdf_Click(object sender, RoutedEventArgs e)
+        // الطباعة من نفس المستند: PDF مؤقت من النواة يُرسل للطابعة الافتراضية.
+        private async void Print_Click(object sender, RoutedEventArgs e)
         {
+            string? tempPath = null;
             try
             {
-                var saveDialog = new SaveFileDialog
+                var document = BuildExportDocumentSnapshot();
+                var service = new ExportService();
+                tempPath = Path.Combine(Path.GetTempPath(),
+                    service.BuildFileName(document, ExportFormat.Pdf));
+                // سياق طباعة كسائر النقاط: بدونه كان التوليد المؤقت
+                // يُسجَّل «تصديرًا» ثم الطباعة بلا سياق — سجلان لفعل واحد.
+                var auditContext = ExportAuditRecorder.FromDocument(
+                    document, ExportAuditAction.Print);
+                var result = await service.GenerateAsync(document, ExportFormat.Pdf,
+                    tempPath, auditContext: auditContext);
+                if (!result.Success || result.FilePath == null)
                 {
-                    Filter = "PDF Files (*.pdf)|*.pdf|All Files (*.*)|*.*",
-                    FileName = $"تقرير_مصروفات_المكتب_{DateTime.Now:yyyy-MM-dd}.pdf",
-                    Title = "حفظ تقرير مصروفات المكتب",
-                    InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                    OverwritePrompt = true
-                };
-
-                if (saveDialog.ShowDialog() != true)
+                    MessageBox.Show(result.ErrorMessage ?? "تعذّر إنشاء ملف الطباعة.",
+                        "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
                     return;
-
-                QuestPDF.Settings.License = LicenseType.Community;
-
-                var document = QuestPDF.Fluent.Document.Create(container =>
-                {
-                    container.Page(page =>
-                    {
-                        page.Margin(30);
-                        page.Header().Element(Element =>
-                        {
-                            Element.Row(row =>
-                            {
-                                row.RelativeItem().Column(col =>
-                                {
-                                    col.Item().Text("الحاوي للاستشارات الهندسية HCO").FontSize(20f).Bold().FontColor("#2C3E50");
-                                    col.Item().Text("تقرير مصروفات المكتب").FontSize(14f).FontColor("#7F8C8D");
-                                });
-                                row.RelativeItem().AlignRight().Text(DateTime.Now.ToString("dd/MM/yyyy HH:mm")).FontSize(12f).FontColor("#7F8C8D");
-                            });
-                        });
-
-                        page.Content().Element(container =>
-                        {
-                            container.Column(column =>
-                            {
-                                var filteredExpenses = GetFilteredExpenses();
-                                column.Item().Element(c => ComposeExpensesSummary(c, filteredExpenses));
-                                column.Item().Height(20);
-                                column.Item().Element(c => ComposeExpensesTable(c, filteredExpenses));
-                                column.Item().Height(20);
-                                column.Item().Element(c => ComposeCategorySummary(c, filteredExpenses));
-                            });
-                        });
-
-                        page.Footer().Element(Element =>
-                        {
-                            Element.AlignCenter()
-                                .Text($"تم إنشاء التقرير بواسطة نظام الحاوي للاستشارات الهندسية - {DateTime.Now:yyyy}")
-                                .FontSize(10f)
-                                .FontColor("#7F8C8D");
-                        });
-                    });
-                });
-
-                document.GeneratePdf(saveDialog.FileName);
-                MessageBox.Show("تم تصدير التقرير بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                tempPath = result.FilePath;
+                ShellPrintService.PrintFile(tempPath, 1, auditContext);
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء التصدير: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show($"حدث خطأ أثناء الطباعة:\n{ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
-        }
-
-        private byte[] GeneratePieChart(List<OfficeExpense> expenses)
-        {
-            // OxyPlot chart export can be added later if needed
-            // The category summary table will provide the same information
-            return null;
-        }
-
-        private void ComposeExpensesSummary(IContainer container, List<OfficeExpense> expenses)
-        {
-            var total = expenses.Sum(e => e.Amount);
-            container.Border(1f).BorderColor("#E5E7EB").Padding(15).Column(column =>
+            finally
             {
-                column.Item().AlignCenter().Text("ملخص المصروفات").FontSize(16f).Bold().FontColor("#2C3E50");
-                column.Item().Height(10);
-                column.Item().AlignCenter().Row(row =>
-                {
-                    row.RelativeItem().Text($"إجمالي المصروفات: {total:N2} ج.م").FontSize(18f).Bold().FontColor("#27AE60");
-                    row.RelativeItem().Text($"عدد المصروفات: {expenses.Count}").FontSize(14f).FontColor("#7F8C8D");
-                });
-            });
-        }
-
-        private void ComposeExpensesTable(IContainer container, List<OfficeExpense> expenses)
-        {
-            container.Table(table =>
-            {
-                table.ColumnsDefinition(columns =>
-                {
-                    columns.ConstantColumn(30f);
-                    columns.RelativeColumn(1f);
-                    columns.RelativeColumn(2f);
-                    columns.RelativeColumn(1.5f);
-                    columns.RelativeColumn(1.5f);
-                    columns.RelativeColumn(1f);
-                    columns.RelativeColumn(1f);
-                    columns.RelativeColumn(1f);
-                    columns.RelativeColumn(2f);
-                });
-
-                table.Header(header =>
-                {
-                    header.Cell().Element(c => c.Border(1f).BorderColor("#E5E7EB").Background("#34495E").Padding(5).AlignCenter().Text("م").FontColor("#ECF0F1").FontSize(10f).Bold());
-                    header.Cell().Element(c => c.Border(1f).BorderColor("#E5E7EB").Background("#34495E").Padding(5).AlignCenter().Text("نوع المصروف").FontColor("#ECF0F1").FontSize(10f).Bold());
-                    header.Cell().Element(c => c.Border(1f).BorderColor("#E5E7EB").Background("#34495E").Padding(5).AlignCenter().Text("الوصف").FontColor("#ECF0F1").FontSize(10f).Bold());
-                    header.Cell().Element(c => c.Border(1f).BorderColor("#E5E7EB").Background("#34495E").Padding(5).AlignCenter().Text("الفئة").FontColor("#ECF0F1").FontSize(10f).Bold());
-                    header.Cell().Element(c => c.Border(1f).BorderColor("#E5E7EB").Background("#34495E").Padding(5).AlignCenter().Text("المستلم").FontColor("#ECF0F1").FontSize(10f).Bold());
-                    header.Cell().Element(c => c.Border(1f).BorderColor("#E5E7EB").Background("#34495E").Padding(5).AlignCenter().Text("المبلغ").FontColor("#ECF0F1").FontSize(10f).Bold());
-                    header.Cell().Element(c => c.Border(1f).BorderColor("#E5E7EB").Background("#34495E").Padding(5).AlignCenter().Text("التاريخ").FontColor("#ECF0F1").FontSize(10f).Bold());
-                    header.Cell().Element(c => c.Border(1f).BorderColor("#E5E7EB").Background("#34495E").Padding(5).AlignCenter().Text("طريقة الدفع").FontColor("#ECF0F1").FontSize(10f).Bold());
-                    header.Cell().Element(c => c.Border(1f).BorderColor("#E5E7EB").Background("#34495E").Padding(5).AlignCenter().Text("ملاحظات").FontColor("#ECF0F1").FontSize(10f).Bold());
-                });
-
-                int index = 1;
-                foreach (var exp in expenses)
-                {
-                    table.Cell().Element(c => c.Border(1f).BorderColor("#E5E7EB").Padding(5).AlignCenter().Text(index++.ToString()).FontColor("#2C3E50").FontSize(10f));
-                    table.Cell().Element(c => c.Border(1f).BorderColor("#E5E7EB").Padding(5).AlignCenter().Text(exp.ExpenseType ?? "غير محدد").FontColor("#2C3E50").FontSize(10f));
-                    table.Cell().Element(c => c.Border(1f).BorderColor("#E5E7EB").Padding(5).AlignLeft().Text(exp.Description ?? "").FontColor("#2C3E50").FontSize(10f));
-                    table.Cell().Element(c => c.Border(1f).BorderColor("#E5E7EB").Padding(5).AlignCenter().Text(exp.Category ?? "").FontColor("#2C3E50").FontSize(10f));
-                    table.Cell().Element(c => c.Border(1f).BorderColor("#E5E7EB").Padding(5).AlignCenter().Text(exp.Receiver ?? "").FontColor("#2C3E50").FontSize(10f));
-                    table.Cell().Element(c => c.Border(1f).BorderColor("#E5E7EB").Padding(5).AlignRight().Text($"{exp.Amount:N2}").FontColor("#2C3E50").FontSize(10f));
-                    table.Cell().Element(c => c.Border(1f).BorderColor("#E5E7EB").Padding(5).AlignCenter().Text(exp.Date.ToString("dd/MM/yyyy")).FontColor("#2C3E50").FontSize(10f));
-                    table.Cell().Element(c => c.Border(1f).BorderColor("#E5E7EB").Padding(5).AlignCenter().Text(exp.PaymentMethod ?? "").FontColor("#2C3E50").FontSize(10f));
-                    table.Cell().Element(c => c.Border(1f).BorderColor("#E5E7EB").Padding(5).AlignLeft().Text(exp.Notes ?? "").FontColor("#2C3E50").FontSize(10f));
-                }
-            });
-        }
-
-        private void ComposeCategorySummary(IContainer container, List<OfficeExpense> expenses)
-        {
-            var categorySummary = expenses
-                .GroupBy(e => e.Category ?? "غير محدد")
-                .Select(g => new { Category = g.Key, Total = g.Sum(x => x.Amount), Count = g.Count() })
-                .OrderByDescending(g => g.Total);
-
-            container.Table(table =>
-            {
-                table.ColumnsDefinition(columns =>
-                {
-                    columns.RelativeColumn(2f);
-                    columns.RelativeColumn(1f);
-                    columns.RelativeColumn(1f);
-                });
-
-                table.Header(header =>
-                {
-                    header.Cell().Element(c => c.Border(1f).BorderColor("#E5E7EB").Background("#34495E").Padding(5).AlignCenter().Text("الفئة").FontColor("#ECF0F1").FontSize(10f).Bold());
-                    header.Cell().Element(c => c.Border(1f).BorderColor("#E5E7EB").Background("#34495E").Padding(5).AlignCenter().Text("الإجمالي (ج.م)").FontColor("#ECF0F1").FontSize(10f).Bold());
-                    header.Cell().Element(c => c.Border(1f).BorderColor("#E5E7EB").Background("#34495E").Padding(5).AlignCenter().Text("عدد السجلات").FontColor("#ECF0F1").FontSize(10f).Bold());
-                });
-
-                foreach (var item in categorySummary)
-                {
-                    table.Cell().Element(c => c.Border(1f).BorderColor("#E5E7EB").Padding(5).AlignLeft().Text(item.Category).FontColor("#2C3E50").FontSize(10f));
-                    table.Cell().Element(c => c.Border(1f).BorderColor("#E5E7EB").Padding(5).AlignRight().Text($"{item.Total:N2}").FontColor("#2C3E50").FontSize(10f));
-                    table.Cell().Element(c => c.Border(1f).BorderColor("#E5E7EB").Padding(5).AlignCenter().Text(item.Count.ToString()).FontColor("#2C3E50").FontSize(10f));
-                }
-            });
+                try { if (tempPath != null && File.Exists(tempPath)) File.Delete(tempPath); }
+                catch { /* ملف مؤقت يتيم أفضل من إخفاء نتيجة الطباعة */ }
+            }
         }
 
         private void ApplyFilter_Click(object sender, RoutedEventArgs e)
@@ -792,6 +660,8 @@ namespace SimpleAccountingAppNew
             MonthComboBox.SelectedIndex = 0;
             YearComboBox.SelectedValue = DateTime.Now.Year.ToString();
             ExpenseTypeFilterComboBox.SelectedValue = "الكل";
+            CategoryFilterComboBox.SelectedValue = "الكل";
+            SearchTextBox.Clear();
             ApplyFilter();
         }
 
@@ -815,20 +685,35 @@ namespace SimpleAccountingAppNew
             ApplyFilter();
         }
 
+        private void CategoryFilterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            ApplyFilter();
+        }
+
+        // لقطة فلاتر الشاشة كما هي لحظة القراءة — مصدر واحد للشاشة والتصدير.
+        private OfficeExpensesFilterSnapshot CaptureFilterSnapshot()
+        {
+            int monthIndex = MonthComboBox?.SelectedIndex ?? 0;
+            if (monthIndex < 0 || monthIndex > 12) monthIndex = 0;
+            return new OfficeExpensesFilterSnapshot
+            {
+                Year = int.TryParse(YearComboBox?.SelectedItem as string, out int year)
+                    ? year : DateTime.Now.Year,
+                MonthIndex = monthIndex,
+                MonthName = MonthComboBox?.SelectedItem?.ToString() ?? "الكل",
+                ExpenseTypeFilter = ExpenseTypeFilterComboBox?.SelectedItem?.ToString() ?? "الكل",
+                CategoryFilter = CategoryFilterComboBox?.SelectedItem?.ToString() ?? "الكل",
+                Search = SearchTextBox?.Text?.Trim() ?? string.Empty,
+                IssuedAt = DateTime.Now,
+                OfficeName = CompanyInfoService.CompanyName,
+                UserName = CurrentUser.LoggedInUser?.Username
+            };
+        }
+
         private void ApplyFilter()
         {
             _officeExpenses.Clear();
-            var filtered = GetFilteredExpenses();
-            string search = SearchTextBox?.Text?.Trim() ?? string.Empty;
-            if (!string.IsNullOrEmpty(search))
-            {
-                filtered = filtered.Where(o =>
-                    (o.Description?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false) ||
-                    (o.Category?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false) ||
-                    (o.Receiver?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false))
-                    .ToList();
-            }
-            foreach (var item in filtered)
+            foreach (var item in GetFilteredExpenses())
                 _officeExpenses.Add(item);
             UpdateCurrentTotal();
             UpdateStatistics();
@@ -836,40 +721,15 @@ namespace SimpleAccountingAppNew
 
         private List<OfficeExpense> GetFilteredExpenses()
         {
-            if (MonthComboBox.SelectedIndex < 0 || YearComboBox.SelectedIndex < 0) 
+            if (_dbContext == null)
                 return new List<OfficeExpense>();
-            
-            int monthIndex = MonthComboBox.SelectedIndex;
-            if (!int.TryParse(YearComboBox.SelectedItem as string, out int year)) 
-                return new List<OfficeExpense>();
-            
-            DateTime? start = null;
-            DateTime? end = null;
-            if (monthIndex == 0)
-            {
-                start = new DateTime(year, 1, 1);
-                end = start.Value.AddYears(1);
-            }
-            else
-            {
-                start = new DateTime(year, monthIndex, 1);
-                end = start.Value.AddMonths(1);
-            }
-
-            // نهاية الفترة حصرية حتى لا يضيع آخر يوم إذا كان به وقت
-            var query = _dbContext.OfficeExpenses
-                .Where(o => o.Date >= start && o.Date < end);
-
-            // تصفية حسب نوع المصروف
-            string expenseTypeFilter = ExpenseTypeFilterComboBox.SelectedItem?.ToString() ?? "الكل";
-            if (expenseTypeFilter != "الكل")
-            {
-                query = query.Where(o => o.ExpenseType == expenseTypeFilter);
-            }
-
-            return query
-                .OrderByDescending(o => o.Date)
+            var snapshot = CaptureFilterSnapshot();
+            // استعلام الفترة مجموعة فوقية فقط؛ الباني يعيد تطبيق كل الفلاتر
+            // (النوع/الفئة/البحث) بنفس منطق التصدير حتى لا تتباعد الشاشة عنه.
+            var inPeriod = _dbContext.OfficeExpenses
+                .Where(o => o.Date >= snapshot.PeriodStart && o.Date < snapshot.PeriodEnd)
                 .ToList();
+            return OfficeExpensesReportBuilder.ApplyFilters(inPeriod, snapshot);
         }
 
         private void Refresh_Click(object sender, RoutedEventArgs e)
@@ -935,12 +795,39 @@ namespace SimpleAccountingAppNew
                 TreasuryAccountComboBox.ItemsSource = methods;
             }
             TreasuryAccountComboBox.SelectedItem = exp.PaymentMethod;
-            if (exp.PaymentMethod == "من العهدة")
+            if (exp.PaymentMethod == OfficeExpenseCustodyEdit.CustodyPaymentMethod)
             {
                 EmployeeAdvanceLabel.Visibility = Visibility.Visible;
                 EmployeeAdvanceComboBox.Visibility = Visibility.Visible;
-                EmployeeAdvanceComboBox.SelectedItem =
-                    Employees.FirstOrDefault(em => em.Name == exp.Receiver);
+                // صاحب العهدة الحالي من مرآة الخزينة — لا من المستلم:
+                // قد يدفع صاحب العهدة لمورد أو موظف آخر، ومطابقة
+                // المستلم كانت تعيد تعيين العهدة له عند أي حفظ.
+                var mirror = FindExpenseMirror(exp);
+                Employee? currentOwner = null;
+                if (mirror?.EmployeeId != null)
+                {
+                    currentOwner = _dbContext.Employees
+                        .FirstOrDefault(em => em.Id == mirror.EmployeeId.Value);
+                }
+                else if (OfficeExpenseCustodyEdit.OwnerNameFromAccount(mirror?.FromAccount) is string ownerName)
+                {
+                    // مرآة قديمة بلا رقم موظف: مطابقة الاسم في الذاكرة
+                    // حتى تُقارن بعد قصّ المسافات كما كُتب الحساب.
+                    currentOwner = _dbContext.Employees.ToList()
+                        .FirstOrDefault(em => em.Name.Trim() == ownerName);
+                }
+                RefreshCustodyEmployeeOptions(currentOwner);
+                var initialOwnerId = OfficeExpenseCustodyEdit.ResolveInitialEmployeeId(
+                    _custodyEmployees.Select(em => (em.Id, em.Name)),
+                    mirror?.FromAccount,
+                    mirror?.EmployeeId);
+                EmployeeAdvanceComboBox.SelectedItem = initialOwnerId == null
+                    ? null
+                    : _custodyEmployees.FirstOrDefault(em => em.Id == initialOwnerId.Value);
+            }
+            else
+            {
+                RefreshCustodyEmployeeOptions();
             }
             NotesTextBox.Text = exp.Notes ?? "";
             if (exp.Category == "رواتب الموظفين")
@@ -962,6 +849,12 @@ namespace SimpleAccountingAppNew
             UpdateCategoriesBasedOnExpenseType();
             CategoryComboBox.SelectedIndex = 0;
             TreasuryAccountComboBox.SelectedIndex = -1;
+            // عودة لوضع الإضافة: لا صاحب عهدة مختارًا ولا صاحب حالي
+            // غير نشط باقيًا في القائمة لعهدة جديدة
+            EmployeeAdvanceComboBox.SelectedItem = null;
+            EmployeeAdvanceLabel.Visibility = Visibility.Collapsed;
+            EmployeeAdvanceComboBox.Visibility = Visibility.Collapsed;
+            RefreshCustodyEmployeeOptions();
             NotesTextBox.Clear();
             ReceiverOtherTextBox.Clear();
             ReceiverEmployeeComboBox.SelectedIndex = -1;
@@ -975,6 +868,7 @@ namespace SimpleAccountingAppNew
             ExpenseTypeComboBox.IsEnabled = enable;
             CategoryComboBox.IsEnabled = enable;
             TreasuryAccountComboBox.IsEnabled = enable;
+            EmployeeAdvanceComboBox.IsEnabled = enable;
             NotesTextBox.IsEnabled = enable;
             ReceiverOtherTextBox.IsEnabled = enable;
             ReceiverEmployeeComboBox.IsEnabled = enable;
@@ -1007,5 +901,306 @@ namespace SimpleAccountingAppNew
                 FillFormFromExpense(exp);
             }
         }
+    }
+    /// <summary>
+    /// لقطة فلاتر شاشة مصروفات المكتب لحظة الضغط على تصدير/طباعة.
+    /// الشهر 0 = السنة كلها، و«الكل» في النوع/الفئة تعني بلا تصفية —
+    /// لكنها تُوسم صراحة في الترويسة واسم الملف حتى لا تُقرأ كمكتب فقط.
+    /// </summary>
+    internal sealed class OfficeExpensesFilterSnapshot
+    {
+        public int Year { get; set; } = DateTime.Now.Year;
+        public int MonthIndex { get; set; }
+        public string MonthName { get; set; } = "الكل";
+        public string ExpenseTypeFilter { get; set; } = "الكل";
+        public string CategoryFilter { get; set; } = "الكل";
+        public string Search { get; set; } = string.Empty;
+        public DateTime IssuedAt { get; set; } = DateTime.Now;
+        public string? OfficeName { get; set; }
+        public string? UserName { get; set; }
+
+        public DateTime PeriodStart => MonthIndex == 0
+            ? new DateTime(Year, 1, 1)
+            : new DateTime(Year, MonthIndex, 1);
+
+        // نهاية حصرية حتى لا يضيع آخر يوم إذا كان به وقت
+        public DateTime PeriodEnd => MonthIndex == 0
+            ? PeriodStart.AddYears(1)
+            : PeriodStart.AddMonths(1);
+
+        public string PeriodText => MonthIndex == 0 ? $"سنة {Year}" : $"{MonthName} {Year}";
+    }
+
+    /// <summary>
+    /// بناء مستند كشف المصروفات (مكتب/شخصي) لنواة التصدير الموحدة:
+    /// منطق نقي بلا قاعدة بيانات ولا واجهة — يعيد تطبيق كل فلاتر اللقطة
+    /// بما فيها نص البحث، ويفصل الشخصي عن المكتب في كل صف وملخص،
+    /// فيخرج نفس المحتوى في Excel/HTML/PDF/CSV والطباعة.
+    /// </summary>
+    internal static class OfficeExpensesReportBuilder
+    {
+        public const string OfficeType = "مكتب";
+        public const string PersonalType = "شخصي";
+        public const string UnknownType = "غير محدد";
+        public const string AllFilter = "الكل";
+
+        /// <summary>كل فلاتر الشاشة: فترة/نوع/فئة/بحث (وصف، فئة، مستلم).</summary>
+        public static List<OfficeExpense> ApplyFilters(
+            IEnumerable<OfficeExpense> source, OfficeExpensesFilterSnapshot snapshot)
+        {
+            var query = source.Where(o => o.Date >= snapshot.PeriodStart && o.Date < snapshot.PeriodEnd);
+            if (snapshot.ExpenseTypeFilter != AllFilter)
+                query = query.Where(o => o.ExpenseType == snapshot.ExpenseTypeFilter);
+            if (snapshot.CategoryFilter != AllFilter)
+                query = query.Where(o => o.Category == snapshot.CategoryFilter);
+            if (!string.IsNullOrEmpty(snapshot.Search))
+            {
+                string search = snapshot.Search;
+                query = query.Where(o =>
+                    (o.Description?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                    (o.Category?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                    (o.Receiver?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false));
+            }
+            return query.OrderByDescending(o => o.Date).ThenByDescending(o => o.ID).ToList();
+        }
+
+        /// <summary>نوع مطبَّع للتجميع: أي قيمة خارج مكتب/شخصي لا تُبتلع في أحدهما.</summary>
+        public static string NormalizeType(string? expenseType)
+        {
+            var type = expenseType?.Trim();
+            return type == OfficeType || type == PersonalType ? type : UnknownType;
+        }
+
+        private static string DisplayType(OfficeExpense expense)
+        {
+            var normalized = NormalizeType(expense.ExpenseType);
+            var raw = expense.ExpenseType?.Trim();
+            return normalized == UnknownType && !string.IsNullOrEmpty(raw)
+                ? $"{UnknownType} ({raw})"
+                : normalized;
+        }
+
+        /// <summary>صاحب العهدة من حساب مرآة الخزينة «عهدة {الاسم}»؛ غيره = لا عهدة.</summary>
+        public static string? CustodyOwnerFromAccount(string? fromAccount)
+        {
+            const string prefix = "عهدة ";
+            var account = fromAccount?.Trim();
+            if (account == null || !account.StartsWith(prefix, StringComparison.Ordinal))
+                return null;
+            var owner = account[prefix.Length..].Trim();
+            return owner.Length > 0 ? owner : null;
+        }
+
+        public static ReportDocument BuildDocument(
+            IEnumerable<OfficeExpense> expenses,
+            IReadOnlyDictionary<int, string> custodyOwnerByExpenseId,
+            OfficeExpensesFilterSnapshot snapshot)
+        {
+            var rows = ApplyFilters(expenses, snapshot);
+            var office = rows.Where(o => NormalizeType(o.ExpenseType) == OfficeType).ToList();
+            var personal = rows.Where(o => NormalizeType(o.ExpenseType) == PersonalType).ToList();
+            var unknown = rows.Where(o => NormalizeType(o.ExpenseType) == UnknownType).ToList();
+
+            string typeLabel = snapshot.ExpenseTypeFilter switch
+            {
+                OfficeType => "مكتب فقط",
+                PersonalType => "شخصي فقط",
+                _ => "الكل (مكتب + شخصي)"
+            };
+            string title = snapshot.ExpenseTypeFilter switch
+            {
+                OfficeType => "كشف مصروفات المكتب",
+                PersonalType => "كشف المصروفات الشخصية",
+                _ => "كشف المصروفات (مكتب + شخصي)"
+            };
+            string searchLabel = string.IsNullOrEmpty(snapshot.Search)
+                ? "بدون بحث" : $"بحث {Truncate(snapshot.Search, 30)}";
+
+            var document = new ReportDocument
+            {
+                Header = new ReportHeader
+                {
+                    OfficeName = snapshot.OfficeName ?? string.Empty,
+                    ReportType = title,
+                    Title = title,
+                    // الفلاتر والبحث وعدد الصفوف في اسم الملف أيضًا (النواة تعقّمه)
+                    EntityName = $"النوع {typeLabel} الفئة {snapshot.CategoryFilter} {searchLabel} الصفوف {rows.Count}",
+                    PeriodText = snapshot.PeriodText,
+                    AppliedFilters = new List<string>
+                    {
+                        $"نوع المصروف: {typeLabel}",
+                        $"الفئة: {snapshot.CategoryFilter}",
+                        $"السنة: {snapshot.Year}",
+                        $"الشهر: {(snapshot.MonthIndex == 0 ? "الكل (السنة كاملة)" : snapshot.MonthName)}",
+                        string.IsNullOrEmpty(snapshot.Search)
+                            ? "نص البحث: لا يوجد"
+                            : $"نص البحث: «{snapshot.Search}» (يُبحث في الوصف والفئة والمستلم)",
+                        $"عدد الصفوف: {rows.Count}"
+                    },
+                    IssuedAt = snapshot.IssuedAt,
+                    UserName = snapshot.UserName
+                }
+            };
+
+            // ملخص مفصول صراحة حتى عند «الكل» أو عند تصفية نوع واحد (يظهر صفرًا)
+            var summary = new SummarySection { Title = "ملخص المصروفات" };
+            summary.Metrics.Add(new SummaryMetric("عدد الصفوف",
+                ReportValue.FromNumber(rows.Count)));
+            summary.Metrics.Add(new SummaryMetric($"إجمالي مصروفات المكتب ({office.Count} صف)",
+                ReportValue.FromMoney(office.Sum(o => o.Amount)), SummaryEmphasis.Expense));
+            summary.Metrics.Add(new SummaryMetric($"إجمالي المصروفات الشخصية ({personal.Count} صف)",
+                ReportValue.FromMoney(personal.Sum(o => o.Amount)), SummaryEmphasis.Expense));
+            if (unknown.Count > 0)
+                summary.Metrics.Add(new SummaryMetric($"إجمالي غير محدد النوع ({unknown.Count} صف)",
+                    ReportValue.FromMoney(unknown.Sum(o => o.Amount)), SummaryEmphasis.Expense));
+            summary.Metrics.Add(new SummaryMetric("الإجمالي الكلي",
+                ReportValue.FromMoney(rows.Sum(o => o.Amount)), SummaryEmphasis.Total));
+            document.Sections.Add(summary);
+
+            document.Sections.Add(BuildDetailsSection(rows, custodyOwnerByExpenseId));
+            document.Sections.Add(BuildCategorySection(rows));
+
+            int custodyWithoutOwner = rows.Count(o =>
+                o.PaymentMethod?.Trim() == "من العهدة" && !custodyOwnerByExpenseId.ContainsKey(o.ID));
+            var notes = new List<string>
+            {
+                "الشخصي والمكتب مفصولان في عمود النوع وفي الملخص وملخص الفئات؛ " +
+                "الإجمالي الكلي مجموعهما (وأي غير محدد النوع إن وُجد).",
+                "صاحب العهدة مأخوذ من حركة الخزينة المرآة للمصروف (حساب «عهدة {الاسم}»)؛ " +
+                "فراغه يعني أن الدفع لم يكن من عهدة."
+            };
+            if (custodyWithoutOwner > 0)
+                notes.Add($"تنبيه: {custodyWithoutOwner} صف مدفوع «من العهدة» بلا حركة مرآة " +
+                          "معروفة، فصاحب عهدته غير ظاهر في هذا الكشف.");
+            document.Sections.Add(new TextSection { Title = "ملاحظات", Paragraphs = notes });
+
+            return document;
+        }
+
+        private static TableSection BuildDetailsSection(
+            List<OfficeExpense> rows, IReadOnlyDictionary<int, string> custodyOwners)
+        {
+            var table = new TableSection
+            {
+                Title = "تفاصيل المصروفات",
+                SheetName = "تفاصيل المصروفات",
+                EmptyText = "لا توجد مصروفات مطابقة للفلاتر والبحث في الفترة المختارة.",
+                Columns = new List<ReportColumn>
+                {
+                    new("index", "م", ReportValueKind.Number, 6, ReportAlignment.Center),
+                    new("date", "التاريخ", ReportValueKind.Date, 13, ReportAlignment.Center),
+                    new("type", "النوع", ReportValueKind.Text, 13, ReportAlignment.Center),
+                    new("category", "الفئة", ReportValueKind.Text, 22),
+                    new("description", "الوصف", ReportValueKind.Text, 34),
+                    new("receiver", "المستلم", ReportValueKind.Text, 20),
+                    new("amount", "المبلغ", ReportValueKind.Money, 16, ReportAlignment.Center, isSummable: true),
+                    new("payment", "طريقة الدفع", ReportValueKind.Text, 15, ReportAlignment.Center),
+                    new("custody", "صاحب العهدة", ReportValueKind.Text, 20),
+                    new("notes", "ملاحظات", ReportValueKind.Text, 28)
+                }
+            };
+
+            for (int i = 0; i < rows.Count; i++)
+            {
+                var expense = rows[i];
+                custodyOwners.TryGetValue(expense.ID, out var custodyOwner);
+                table.Rows.Add(ReportRow.Data(
+                    ReportValue.FromNumber(i + 1),
+                    ReportValue.FromDate(expense.Date),
+                    ReportValue.FromText(DisplayType(expense)),
+                    ReportValue.FromText(string.IsNullOrWhiteSpace(expense.Category) ? UnknownType : expense.Category),
+                    ReportValue.FromText(expense.Description),
+                    ReportValue.FromText(expense.Receiver),
+                    ReportValue.FromMoney(expense.Amount),
+                    ReportValue.FromText(expense.PaymentMethod),
+                    ReportValue.FromText(custodyOwner),
+                    ReportValue.FromText(expense.Notes)));
+            }
+
+            if (rows.Count > 0)
+            {
+                // خلية المبلغ فارغة: Excel يبني SUM حية وباقي الصيغ تعرض المجموع
+                table.Rows.Add(ReportRow.Total(
+                    ReportValue.Empty, ReportValue.Empty,
+                    ReportValue.FromText("الإجمالي الكلي"),
+                    ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
+                    ReportValue.Empty,
+                    ReportValue.Empty, ReportValue.Empty, ReportValue.Empty));
+            }
+            return table;
+        }
+
+        private static TableSection BuildCategorySection(List<OfficeExpense> rows)
+        {
+            var table = new TableSection
+            {
+                Title = "ملخص المصروفات حسب النوع والفئة",
+                SheetName = "ملخص الفئات",
+                EmptyText = "لا توجد مصروفات مطابقة للفلاتر والبحث في الفترة المختارة.",
+                Columns = new List<ReportColumn>
+                {
+                    new("type", "النوع", ReportValueKind.Text, 16, ReportAlignment.Center),
+                    new("category", "الفئة", ReportValueKind.Text, 34),
+                    new("count", "عدد السجلات", ReportValueKind.Number, 15, ReportAlignment.Center),
+                    new("total", "الإجمالي", ReportValueKind.Money, 18, ReportAlignment.Center, isSummable: true)
+                }
+            };
+
+            // التجميع بالنوع والفئة معًا: فئة «أخرى» المكتب لا تختلط بشخصي
+            var groups = rows
+                .GroupBy(o => new
+                {
+                    Type = NormalizeType(o.ExpenseType),
+                    Category = string.IsNullOrWhiteSpace(o.Category) ? UnknownType : o.Category.Trim()
+                })
+                .Select(g => new
+                {
+                    g.Key.Type,
+                    g.Key.Category,
+                    Count = g.Count(),
+                    Total = g.Sum(o => o.Amount)
+                })
+                .OrderBy(g => TypeRank(g.Type))
+                .ThenByDescending(g => g.Total)
+                .ToList();
+
+            foreach (var typeGroup in groups.GroupBy(g => g.Type))
+            {
+                foreach (var group in typeGroup)
+                {
+                    table.Rows.Add(ReportRow.Data(
+                        ReportValue.FromText(group.Type),
+                        ReportValue.FromText(group.Category),
+                        ReportValue.FromNumber(group.Count),
+                        ReportValue.FromMoney(group.Total)));
+                }
+                // قيمة صريحة: مجموع هذا النوع فقط، لا كل صفوف الجدول
+                table.Rows.Add(ReportRow.Subtotal(
+                    ReportValue.FromText(typeGroup.Key),
+                    ReportValue.FromText($"إجمالي {typeGroup.Key}"),
+                    ReportValue.FromNumber(typeGroup.Sum(g => g.Count)),
+                    ReportValue.FromMoney(typeGroup.Sum(g => g.Total))));
+            }
+
+            if (rows.Count > 0)
+            {
+                table.Rows.Add(ReportRow.Total(
+                    ReportValue.Empty,
+                    ReportValue.FromText("الإجمالي الكلي"),
+                    ReportValue.FromNumber(rows.Count),
+                    ReportValue.Empty));
+            }
+            return table;
+        }
+
+        private static int TypeRank(string type) => type switch
+        {
+            OfficeType => 0,
+            PersonalType => 1,
+            _ => 2
+        };
+
+        private static string Truncate(string text, int maxLength)
+            => text.Length <= maxLength ? text : text[..maxLength];
     }
 }

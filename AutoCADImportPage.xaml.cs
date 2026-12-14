@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using Microsoft.Win32;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Quantity;
+using SimpleAccountingAppNew.Services.Export;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Models.Quantity;
 using Microsoft.EntityFrameworkCore;
@@ -725,6 +726,8 @@ namespace SimpleAccountingAppNew
         {
             private string _description = "";
             private string _unit = "";
+            private string _source = "";
+            private string _explanation = "";
             private double _quantity;
             private double _unitPrice;
 
@@ -737,6 +740,18 @@ namespace SimpleAccountingAppNew
             {
                 get => _unit;
                 set { _unit = value ?? ""; OnPropertyChanged(nameof(Unit)); }
+            }
+            /// <summary>مصدر البند (حاسبة/تعرف على الرسم) — يظهر في التصدير.</summary>
+            public string Source
+            {
+                get => _source;
+                set { _source = value ?? ""; OnPropertyChanged(nameof(Source)); }
+            }
+            /// <summary>شرح حساب نتيجة المصدر وقت الإضافة — يظهر في التصدير.</summary>
+            public string Explanation
+            {
+                get => _explanation;
+                set { _explanation = value ?? ""; OnPropertyChanged(nameof(Explanation)); }
             }
             public double Quantity
             {
@@ -815,7 +830,9 @@ namespace SimpleAccountingAppNew
                     Description = line.Description,
                     Unit = line.Unit,
                     Quantity = line.Quantity,
-                    UnitPrice = line.UnitPrice
+                    UnitPrice = line.UnitPrice,
+                    Source = sourceName,
+                    Explanation = string.Join("؛ ", result.Breakdown)
                 };
                 item.PropertyChanged += BasketLine_PropertyChanged;
                 _basket.Add(item);
@@ -1105,7 +1122,7 @@ namespace SimpleAccountingAppNew
             !string.IsNullOrWhiteSpace(txtBasketProject.Text) ? txtBasketProject.Text.Trim()
             : (txtProjectName?.Text ?? "").Trim();
 
-        private void btnExportBasketExcel_Click(object sender, RoutedEventArgs e)
+        private async void btnExportBasketExcel_Click(object sender, RoutedEventArgs e)
         {
             dgBasket.CommitEdit(DataGridEditingUnit.Row, true);
             if (_basket.Count == 0)
@@ -1114,72 +1131,31 @@ namespace SimpleAccountingAppNew
                 return;
             }
 
-            var dialog = new SaveFileDialog
+            var client = SelectedBasketClient();
+            var supplier = SelectedBasketSupplier();
+            // رفض السالب والاسم الحر (نص مكتوب لا يطابق عميلًا/موردًا مسجلًا)
+            // برسالة عربية قبل أي تصدير — نفس منطق إنشاء الفاتورة.
+            string? error = AutoCadBasketReportBuilder.Validate(
+                _basket.ToList(), cmbBasketClient.Text, client != null,
+                cmbBasketSupplier.Text, supplier != null);
+            if (error != null)
             {
-                Title = "تصدير المقايسة",
-                Filter = "Excel Files (*.xlsx)|*.xlsx",
-                FileName = $"مقايسة-{DateTime.Now:yyyyMMdd-HHmm}.xlsx"
-            };
-            if (dialog.ShowDialog() != true) return;
+                MessageBox.Show(error, "بيانات غير صحيحة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
 
             try
             {
-                var client = SelectedBasketClient();
-                var supplier = SelectedBasketSupplier();
-                using var workbook = new ClosedXML.Excel.XLWorkbook();
-                var sheet = workbook.Worksheets.Add("المقايسة");
-                sheet.RightToLeft = true;
-
-                void HeaderRow(int row, string label, string value)
-                {
-                    sheet.Cell(row, 1).Value = label;
-                    sheet.Cell(row, 1).Style.Font.Bold = true;
-                    sheet.Cell(row, 2).Value = value;
-                }
-
-                sheet.Cell(1, 1).Value = "مقايسة كميات";
-                sheet.Cell(1, 1).Style.Font.Bold = true;
-                sheet.Cell(1, 1).Style.Font.FontSize = 16;
-                HeaderRow(2, "العميل", client != null ? $"{client.OwnerName} ({client.ClientCode})" : cmbBasketClient.Text);
-                HeaderRow(3, "المورد", supplier?.Name ?? cmbBasketSupplier.Text);
-                HeaderRow(4, "المشروع", BasketProjectName());
-                HeaderRow(5, "التاريخ", DateTime.Today.ToString("yyyy/MM/dd"));
-
-                string[] headers = { "م", "الوصف", "الوحدة", "الكمية", "سعر الوحدة (ج)", "الإجمالي (ج)" };
-                int headerRow = 7;
-                for (int c = 0; c < headers.Length; c++)
-                {
-                    var cell = sheet.Cell(headerRow, c + 1);
-                    cell.Value = headers[c];
-                    cell.Style.Font.Bold = true;
-                }
-
-                int row = headerRow + 1;
-                int index = 1;
-                foreach (var item in _basket)
-                {
-                    sheet.Cell(row, 1).Value = index++;
-                    sheet.Cell(row, 2).Value = item.Description;
-                    sheet.Cell(row, 3).Value = item.Unit;
-                    sheet.Cell(row, 4).Value = item.Quantity;
-                    sheet.Cell(row, 4).Style.NumberFormat.Format = "#,##0.00";
-                    sheet.Cell(row, 5).Value = item.UnitPrice;
-                    sheet.Cell(row, 5).Style.NumberFormat.Format = "#,##0.00";
-                    sheet.Cell(row, 6).Value = item.Total;
-                    sheet.Cell(row, 6).Style.NumberFormat.Format = "#,##0.00";
-                    row++;
-                }
-
-                sheet.Cell(row, 5).Value = "الإجمالي العام";
-                sheet.Cell(row, 5).Style.Font.Bold = true;
-                sheet.Cell(row, 6).Value = _basket.Sum(b => b.Total);
-                sheet.Cell(row, 6).Style.Font.Bold = true;
-                sheet.Cell(row, 6).Style.NumberFormat.Format = "#,##0.00";
-
-                sheet.Columns().AdjustToContents();
-                workbook.SaveAs(dialog.FileName);
-                MessageBox.Show($"تم تصدير المقايسة ({_basket.Count} بند) إلى:\n{dialog.FileName}",
-                    "تصدير المقايسة", MessageBoxButton.OK, MessageBoxImage.Information);
+                var document = AutoCadBasketReportBuilder.Build(
+                    _basket.ToList(),
+                    client?.OwnerName, client?.ClientCode, supplier?.Name,
+                    BasketProjectName(), DateTime.Now,
+                    CompanyInfoService.CompanyName,
+                    CompanyInfoService.HasLogo ? CompanyInfoService.LogoPath : null,
+                    App.CurrentUsername);
+                // Excel/HTML/PDF وCSV إضافي من مستند واحد بنفس المحتوى
+                await new ExportService().ShowSaveDialogAndExportAsync(
+                    document, ExportService.TabularFormats, Window.GetWindow(this));
             }
             catch (Exception ex)
             {
@@ -1459,7 +1435,7 @@ namespace SimpleAccountingAppNew
             throw new FormatException($"القيمة «{text}» ليست رقماً صحيحاً.");
         }
 
-        private void btnExportToInvoice_Click(object sender, RoutedEventArgs e)
+        private async void btnExportToInvoice_Click(object sender, RoutedEventArgs e)
         {
             if (_importedQuantities == null || _importedQuantities.Count == 0)
             {
@@ -1467,45 +1443,19 @@ namespace SimpleAccountingAppNew
                 return;
             }
 
-            // تصدير الكميات إلى ملف Excel جاهز للمراجعة والتسعير.
+            // تصدير الكميات للمراجعة والتسعير عبر نواة التصدير الموحدة.
             // (إنشاء فاتورة شراء مباشرة من الكميات وحدها غير آمن محاسبياً:
             //  الفاتورة تحتاج مورداً وعميلاً وأسعاراً، وإنشاءها ناقصة يلوّث الحسابات)
-            var dialog = new SaveFileDialog
-            {
-                Title = "تصدير الكميات المستوردة",
-                Filter = "Excel Files (*.xlsx)|*.xlsx",
-                FileName = $"كميات-{DateTime.Now:yyyyMMdd-HHmm}.xlsx"
-            };
-            if (dialog.ShowDialog() != true) return;
-
             try
             {
-                using var workbook = new ClosedXML.Excel.XLWorkbook();
-                var sheet = workbook.Worksheets.Add("الكميات المستوردة");
-                sheet.RightToLeft = true;
-                string[] headers = { "الطبقة (Layer)", "البلوك (Block)", "الوصف", "العدد", "خصائص إضافية" };
-                for (int c = 0; c < headers.Length; c++)
-                {
-                    var cell = sheet.Cell(1, c + 1);
-                    cell.Value = headers[c];
-                    cell.Style.Font.Bold = true;
-                }
-                int row = 2;
-                foreach (var item in _importedQuantities)
-                {
-                    sheet.Cell(row, 1).Value = item.Layer;
-                    sheet.Cell(row, 2).Value = item.BlockName;
-                    sheet.Cell(row, 3).Value = item.Description;
-                    sheet.Cell(row, 4).Value = item.Count;
-                    sheet.Cell(row, 5).Value = item.Attributes != null && item.Attributes.Count > 0
-                        ? string.Join(" | ", item.Attributes.Select(a => $"{a.Key}: {a.Value}"))
-                        : "";
-                    row++;
-                }
-                sheet.Columns().AdjustToContents();
-                workbook.SaveAs(dialog.FileName);
-                MessageBox.Show($"تم تصدير {_importedQuantities.Count} بند إلى:\n{dialog.FileName}",
-                    "تصدير الكميات", MessageBoxButton.OK, MessageBoxImage.Information);
+                var document = AutoCadQuantitiesReportBuilder.Build(
+                    _importedQuantities, (txtProjectName?.Text ?? "").Trim(), DateTime.Now,
+                    CompanyInfoService.CompanyName,
+                    CompanyInfoService.HasLogo ? CompanyInfoService.LogoPath : null,
+                    App.CurrentUsername);
+                // Excel/HTML/PDF وCSV إضافي: تفاصيل X/Y/Z + تجميع
+                await new ExportService().ShowSaveDialogAndExportAsync(
+                    document, ExportService.TabularFormats, Window.GetWindow(this));
             }
             catch (Exception ex)
             {
@@ -1533,4 +1483,255 @@ namespace SimpleAccountingAppNew
             }
         }
     }
+    /// <summary>
+    /// بناء مستند مقايسة/سلة الكميات لنواة التصدير الموحدة: قيم مكتوبة
+    /// النوع، إجمالي Excel بصيغة SUM حية (خلية الإجمالي فارغة عمدًا)،
+    /// ومصدر وشرح حساب لكل بند كما أُضيف من الحاسبة/التعرف.
+    /// ملحوظة نواة: لا توجد صيغة ضرب لكل بند (كمية×سعر) في ReportDocument؛
+    /// إجمالي البند قيمة محسوبة، والإجمالي العام وحده صيغة حية.
+    /// </summary>
+    internal static class AutoCadBasketReportBuilder
+    {
+        /// <summary>تحقق قبل التصدير؛ null = صالح. يرفض السالب وغير المحدود والاسم الحر.</summary>
+        public static string? Validate(
+            IReadOnlyList<AutoCADImportPage.BasketLine> lines,
+            string? clientText, bool clientMatched,
+            string? supplierText, bool supplierMatched)
+        {
+            if (lines.Count == 0)
+                return "المقايسة فارغة — أضف بندًا واحدًا على الأقل قبل التصدير.";
+            for (int i = 0; i < lines.Count; i++)
+            {
+                var line = lines[i];
+                if (!double.IsFinite(line.Quantity) || !double.IsFinite(line.UnitPrice))
+                    return $"البند رقم {i + 1} «{line.Description}» كميته أو سعره ليس رقمًا صالحًا — صحّحه قبل التصدير.";
+                if (line.Quantity < 0 || line.UnitPrice < 0)
+                    return $"البند رقم {i + 1} «{line.Description}» كميته أو سعر وحدته بالسالب — لا يمكن تصدير مقايسة بقيم سالبة.";
+            }
+            if (!string.IsNullOrWhiteSpace(clientText) && !clientMatched)
+                return $"اسم العميل «{clientText.Trim()}» مكتوب يدويًا ولا يطابق عميلًا مسجلًا — اختر العميل من القائمة أو امسح الاسم قبل التصدير.";
+            if (!string.IsNullOrWhiteSpace(supplierText) && !supplierMatched)
+                return $"اسم المورد «{supplierText.Trim()}» مكتوب يدويًا ولا يطابق موردًا مسجلًا — اختر المورد من القائمة أو امسح الاسم قبل التصدير.";
+            return null;
+        }
+
+        public static ReportDocument Build(
+            IReadOnlyList<AutoCADImportPage.BasketLine> lines,
+            string? clientName, string? clientCode, string? supplierName,
+            string? projectName, DateTime issuedAt,
+            string officeName, string? logoPath = null, string? userName = null)
+        {
+            decimal grandTotal = lines.Sum(l => (decimal)l.Total);
+            var filters = new List<string> { $"عدد البنود: {lines.Count}" };
+            if (!string.IsNullOrWhiteSpace(clientName))
+                filters.Add("العميل: " + clientName +
+                    (string.IsNullOrWhiteSpace(clientCode) ? "" : $" ({clientCode})"));
+            if (!string.IsNullOrWhiteSpace(supplierName))
+                filters.Add("المورد: " + supplierName);
+            if (!string.IsNullOrWhiteSpace(projectName))
+                filters.Add("المشروع: " + projectName);
+
+            var table = new TableSection
+            {
+                Title = "بنود المقايسة",
+                SheetName = "المقايسة",
+                EmptyText = "لا توجد بنود في المقايسة.",
+                Columns = new List<ReportColumn>
+                {
+                    new("index", "م", ReportValueKind.Number, 6, ReportAlignment.Center),
+                    new("description", "الوصف", ReportValueKind.Text, 42),
+                    new("unit", "الوحدة", ReportValueKind.Text, 12, ReportAlignment.Center),
+                    new("quantity", "الكمية", ReportValueKind.Quantity, 14),
+                    new("unitPrice", "سعر الوحدة", ReportValueKind.Money, 16),
+                    new("total", "الإجمالي", ReportValueKind.Money, 18, isSummable: true),
+                    new("source", "المصدر", ReportValueKind.Text, 20),
+                    new("explanation", "شرح الحساب", ReportValueKind.Text, 42),
+                }
+            };
+            for (int i = 0; i < lines.Count; i++)
+            {
+                var l = lines[i];
+                table.Rows.Add(ReportRow.Data(
+                    ReportValue.FromNumber(i + 1),
+                    ReportValue.FromText(l.Description),
+                    ReportValue.FromText(l.Unit),
+                    ReportValue.FromQuantity((decimal)l.Quantity),
+                    ReportValue.FromMoney((decimal)l.UnitPrice),
+                    ReportValue.FromMoney((decimal)l.Total),
+                    ReportValue.FromText(string.IsNullOrWhiteSpace(l.Source) ? "إدخال/تعديل يدوي في المقايسة" : l.Source),
+                    ReportValue.FromText(l.Explanation)));
+            }
+            if (lines.Count > 0)
+                table.Rows.Add(ReportRow.Total(
+                    ReportValue.Empty,
+                    ReportValue.FromText("الإجمالي العام"),
+                    ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
+                    ReportValue.Empty, // SUM حية في Excel، ومجموع البيانات في باقي الصيغ
+                    ReportValue.Empty, ReportValue.Empty));
+
+            return new ReportDocument
+            {
+                Header = new ReportHeader
+                {
+                    OfficeName = officeName,
+                    LogoPath = logoPath,
+                    ReportType = "مقايسة_كميات",
+                    Title = "مقايسة كميات",
+                    EntityName = !string.IsNullOrWhiteSpace(projectName) ? projectName : clientName,
+                    EntityCode = string.IsNullOrWhiteSpace(projectName) ? clientCode : null,
+                    AppliedFilters = filters,
+                    IssuedAt = issuedAt,
+                    UserName = userName
+                },
+                Sections = new List<ReportSection>
+                {
+                    new SummarySection
+                    {
+                        Title = "ملخص المقايسة",
+                        SheetName = "المقايسة",
+                        Metrics = new List<SummaryMetric>
+                        {
+                            new("عدد البنود", ReportValue.FromNumber(lines.Count)),
+                            new("العميل", ReportValue.FromText(clientName)),
+                            new("المورد", ReportValue.FromText(supplierName)),
+                            new("المشروع", ReportValue.FromText(projectName)),
+                            new("الإجمالي العام", ReportValue.FromMoney(grandTotal), SummaryEmphasis.Total),
+                        }
+                    },
+                    table
+                }
+            };
+        }
+    }
+
+    /// <summary>
+    /// بناء مستند الكميات المستوردة من AutoCAD: تفاصيل كل عنصر بإحداثيات
+    /// X/Y/Z كما على الشاشة (بوحدات الرسم المستوردة)، ثم تجميع حسب
+    /// الطبقة/البلوك/الوصف بإجمالي عدد بصيغة SUM حية في Excel.
+    /// </summary>
+    internal static class AutoCadQuantitiesReportBuilder
+    {
+        public static ReportDocument Build(
+            IReadOnlyList<AutoCADImportService.QuantityItem> items,
+            string? projectName, DateTime issuedAt,
+            string officeName, string? logoPath = null, string? userName = null)
+        {
+            long totalCount = items.Sum(i => (long)i.Count);
+            var detail = new TableSection
+            {
+                Title = "تفاصيل الكميات المستوردة (الإحداثيات بوحدات الرسم)",
+                SheetName = "الكميات المستوردة",
+                EmptyText = "لا توجد كميات مستوردة.",
+                Columns = new List<ReportColumn>
+                {
+                    new("index", "م", ReportValueKind.Number, 6, ReportAlignment.Center),
+                    new("layer", "الطبقة (Layer)", ReportValueKind.Text, 24),
+                    new("block", "البلوك (Block)", ReportValueKind.Text, 24),
+                    new("description", "الوصف", ReportValueKind.Text, 34),
+                    new("count", "العدد", ReportValueKind.Number, 12, isSummable: true),
+                    new("x", "X", ReportValueKind.Number, 16),
+                    new("y", "Y", ReportValueKind.Number, 16),
+                    new("z", "Z", ReportValueKind.Number, 16),
+                    new("handle", "المعرّف (Handle)", ReportValueKind.Text, 16, ReportAlignment.Center),
+                    new("attributes", "خصائص إضافية", ReportValueKind.Text, 36),
+                }
+            };
+            for (int i = 0; i < items.Count; i++)
+            {
+                var item = items[i];
+                detail.Rows.Add(ReportRow.Data(
+                    ReportValue.FromNumber(i + 1),
+                    ReportValue.FromText(item.Layer),
+                    ReportValue.FromText(item.BlockName),
+                    ReportValue.FromText(item.Description),
+                    ReportValue.FromNumber(item.Count),
+                    ReportValue.FromNumber((decimal)item.X),
+                    ReportValue.FromNumber((decimal)item.Y),
+                    ReportValue.FromNumber((decimal)item.Z),
+                    ReportValue.FromText(item.Handle),
+                    ReportValue.FromText(item.Attributes != null && item.Attributes.Count > 0
+                        ? string.Join(" | ", item.Attributes.Select(a => $"{a.Key}: {a.Value}"))
+                        : null)));
+            }
+            if (items.Count > 0)
+                detail.Rows.Add(ReportRow.Total(
+                    ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
+                    ReportValue.FromText("إجمالي العدد"),
+                    ReportValue.Empty, // SUM حية في Excel
+                    ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
+                    ReportValue.Empty, ReportValue.Empty));
+
+            var groups = items
+                .GroupBy(i => new { Layer = i.Layer ?? "", Block = i.BlockName ?? "", Desc = i.Description ?? "" })
+                .OrderBy(g => g.Key.Layer).ThenBy(g => g.Key.Block).ThenBy(g => g.Key.Desc)
+                .ToList();
+            var grouped = new TableSection
+            {
+                Title = "تجميع الكميات حسب الطبقة والبلوك والوصف",
+                SheetName = "تجميع الكميات",
+                EmptyText = "لا توجد كميات مستوردة للتجميع.",
+                Columns = new List<ReportColumn>
+                {
+                    new("layer", "الطبقة (Layer)", ReportValueKind.Text, 24),
+                    new("block", "البلوك (Block)", ReportValueKind.Text, 24),
+                    new("description", "الوصف", ReportValueKind.Text, 34),
+                    new("rows", "عدد الصفوف", ReportValueKind.Number, 14, isSummable: true),
+                    new("count", "إجمالي العدد", ReportValueKind.Number, 16, isSummable: true),
+                }
+            };
+            foreach (var g in groups)
+                grouped.Rows.Add(ReportRow.Data(
+                    ReportValue.FromText(g.Key.Layer),
+                    ReportValue.FromText(g.Key.Block),
+                    ReportValue.FromText(g.Key.Desc),
+                    ReportValue.FromNumber(g.Count()),
+                    ReportValue.FromNumber(g.Sum(i => i.Count))));
+            if (groups.Count > 0)
+                grouped.Rows.Add(ReportRow.Total(
+                    ReportValue.Empty, ReportValue.Empty,
+                    ReportValue.FromText("الإجمالي"),
+                    ReportValue.Empty, ReportValue.Empty)); // SUM حية في Excel
+
+            var filters = new List<string>
+            {
+                $"عدد الصفوف المستوردة: {items.Count}",
+                $"إجمالي العدد: {totalCount}",
+                $"عدد مجموعات التجميع: {groups.Count}",
+            };
+            if (!string.IsNullOrWhiteSpace(projectName))
+                filters.Insert(0, "المشروع: " + projectName);
+
+            return new ReportDocument
+            {
+                Header = new ReportHeader
+                {
+                    OfficeName = officeName,
+                    LogoPath = logoPath,
+                    ReportType = "كميات_مستوردة",
+                    Title = "الكميات المستوردة من AutoCAD",
+                    EntityName = projectName,
+                    AppliedFilters = filters,
+                    IssuedAt = issuedAt,
+                    UserName = userName
+                },
+                Sections = new List<ReportSection>
+                {
+                    new SummarySection
+                    {
+                        Title = "ملخص الكميات المستوردة",
+                        SheetName = "تجميع الكميات",
+                        Metrics = new List<SummaryMetric>
+                        {
+                            new("عدد الصفوف المستوردة", ReportValue.FromNumber(items.Count)),
+                            new("إجمالي العدد", ReportValue.FromNumber(totalCount), SummaryEmphasis.Total),
+                            new("عدد مجموعات التجميع", ReportValue.FromNumber(groups.Count)),
+                        }
+                    },
+                    grouped,
+                    detail
+                }
+            };
+        }
+    }
+
 }

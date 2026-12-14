@@ -297,7 +297,7 @@
                                     <Border Grid.Column="0" Style="{StaticResource StatCardStyle}" Background="#ECFDF5">
                                         <StackPanel HorizontalAlignment="Center">
                                             <TextBlock Text="💰" FontSize="30" HorizontalAlignment="Center" Margin="0,0,0,6"/>
-                                            <TextBlock Text="إجمالي الإيرادات" FontSize="12" Foreground="#059669" FontWeight="Bold"/>
+                                            <TextBlock Text="إجمالي الإيرادات (حركات الخزينة)" FontSize="12" Foreground="#059669" FontWeight="Bold"/>
                                             <TextBlock x:Name="TotalIncomeText" Text="0 ج.م" FontSize="18" FontWeight="Bold" 
                                                        Foreground="#059669" HorizontalAlignment="Center" Margin="0,6,0,0"/>
                                         </StackPanel>
@@ -307,7 +307,7 @@
                                     <Border Grid.Column="1" Style="{StaticResource StatCardStyle}" Background="#FEF2F2">
                                         <StackPanel HorizontalAlignment="Center">
                                             <TextBlock Text="💸" FontSize="30" HorizontalAlignment="Center" Margin="0,0,0,6"/>
-                                            <TextBlock Text="إجمالي المصروفات" FontSize="12" Foreground="#DC2626" FontWeight="Bold"/>
+                                            <TextBlock Text="إجمالي المصروفات (حركات الخزينة)" FontSize="12" Foreground="#DC2626" FontWeight="Bold"/>
                                             <TextBlock x:Name="TotalExpenseText" Text="0 ج.م" FontSize="18" FontWeight="Bold" 
                                                        Foreground="#DC2626" HorizontalAlignment="Center" Margin="0,6,0,0"/>
                                         </StackPanel>
@@ -317,7 +317,7 @@
                                     <Border Grid.Column="2" Style="{StaticResource StatCardStyle}" Background="#EFF6FF">
                                         <StackPanel HorizontalAlignment="Center">
                                             <TextBlock Text="📈" FontSize="30" HorizontalAlignment="Center" Margin="0,0,0,6"/>
-                                            <TextBlock Text="صافي الربح" FontSize="12" Foreground="#2563EB" FontWeight="Bold"/>
+                                            <TextBlock Text="صافي الربح (حركات الخزينة)" FontSize="12" Foreground="#2563EB" FontWeight="Bold"/>
                                             <TextBlock x:Name="NetProfitText" Text="0 ج.م" FontSize="18" FontWeight="Bold" 
                                                        Foreground="#2563EB" HorizontalAlignment="Center" Margin="0,6,0,0"/>
                                         </StackPanel>
@@ -327,7 +327,7 @@
                                     <Border Grid.Column="3" Style="{StaticResource StatCardStyle}" Background="#F5F3FF">
                                         <StackPanel HorizontalAlignment="Center">
                                             <TextBlock Text="🔄" FontSize="30" HorizontalAlignment="Center" Margin="0,0,0,6"/>
-                                            <TextBlock Text="إجمالي المعاملات" FontSize="12" Foreground="#7C3AED" FontWeight="Bold"/>
+                                            <TextBlock Text="عدد حركات الخزينة" FontSize="12" Foreground="#7C3AED" FontWeight="Bold"/>
                                             <TextBlock x:Name="TotalTransactionsText" Text="0" FontSize="18" FontWeight="Bold" 
                                                        Foreground="#7C3AED" HorizontalAlignment="Center" Margin="0,6,0,0"/>
                                         </StackPanel>
@@ -338,7 +338,7 @@
                             <!-- Monthly Summary -->
                             <Border Style="{StaticResource CardStyle}">
                                 <StackPanel>
-                                    <TextBlock Text="📈 التحليل المالي الشهري" Style="{StaticResource HeaderStyle}"/>
+                                    <TextBlock Text="📈 التحليل المالي الشهري (المعاملات)" Style="{StaticResource HeaderStyle}"/>
                                     <oxy:PlotView x:Name="MonthlyChart" Height="280" Margin="0"/>
                                 </StackPanel>
                             </Border>
@@ -352,7 +352,7 @@
                         <StackPanel>
                             <Border Style="{StaticResource CardStyle}">
                                 <StackPanel>
-                                    <TextBlock Text="📊 ملخص الفئات" Style="{StaticResource HeaderStyle}"/>
+                                    <TextBlock Text="📊 ملخص الفئات (مصروفات المعاملات)" Style="{StaticResource HeaderStyle}"/>
                                     <DataGrid x:Name="CategorySummaryDataGrid" Height="260" Margin="0"
                                               Style="{StaticResource ModernDataGridStyle}" AutoGenerateColumns="False">
                                         <DataGrid.Columns>
@@ -366,7 +366,7 @@
 
                             <Border Style="{StaticResource CardStyle}">
                                 <StackPanel>
-                                    <TextBlock Text="📈 تحليل شهري مفصل" Style="{StaticResource HeaderStyle}"/>
+                                    <TextBlock Text="📈 تحليل شهري مفصل (المعاملات)" Style="{StaticResource HeaderStyle}"/>
                                     <DataGrid x:Name="MonthlyAnalysisDataGrid" Height="260" Margin="0"
                                               Style="{StaticResource ModernDataGridStyle}" AutoGenerateColumns="False">
                                         <DataGrid.Columns>
@@ -390,7 +390,7 @@
                         <StackPanel>
                             <Border Style="{StaticResource CardStyle}">
                                 <StackPanel>
-                                    <TextBlock Text="⭐ أهم العملاء (حسب الإيرادات)" Style="{StaticResource HeaderStyle}"/>
+                                    <TextBlock Text="⭐ أهم العملاء (حسب إيرادات المعاملات)" Style="{StaticResource HeaderStyle}"/>
                                     <DataGrid x:Name="TopClientsDataGrid" Height="260" Margin="0"
                                               Style="{StaticResource ModernDataGridStyle}" AutoGenerateColumns="False">
                                         <DataGrid.Columns>
@@ -427,14 +427,14 @@
                         <StackPanel>
                             <Border Style="{StaticResource CardStyle}">
                                 <StackPanel>
-                                    <TextBlock Text="📊 التحليل المالي الشهري" Style="{StaticResource HeaderStyle}"/>
+                                    <TextBlock Text="📊 التحليل المالي الشهري (المعاملات)" Style="{StaticResource HeaderStyle}"/>
                                     <oxy:PlotView x:Name="MonthlyChart2" Height="280" Margin="0"/>
                                 </StackPanel>
                             </Border>
 
                             <Border Style="{StaticResource CardStyle}">
                                 <StackPanel>
-                                    <TextBlock Text="📊 توزيع المصروفات حسب الفئة" Style="{StaticResource HeaderStyle}"/>
+                                    <TextBlock Text="📊 توزيع المصروفات حسب الفئة (المعاملات)" Style="{StaticResource HeaderStyle}"/>
                                     <oxy:PlotView x:Name="CategoryChart2" Height="280" Margin="0"/>
                                 </StackPanel>
                             </Border>
@@ -448,12 +448,10 @@
                 <Button x:Name="PrintReportButton" Content="🖨️ طباعة التقرير" 
                         Click="PrintReportButton_Click" Style="{StaticResource PrimaryButtonStyle}" 
                         Width="140" Height="42" Margin="8,0"/>
-                <Button x:Name="ExportExcelButton" Content="📊 تصدير Excel" 
-                        Click="ExportExcelButton_Click" Style="{StaticResource SuccessButtonStyle}" 
-                        Width="140" Height="42" Margin="8,0"/>
-                <Button x:Name="ExportPDFButton" Content="📄 تصدير PDF" 
-                        Click="ExportPDFButton_Click" Style="{StaticResource WarningButtonStyle}" 
-                        Width="140" Height="42" Margin="8,0"/>
+                <!-- تصدير موحد عبر ExportService: Excel/HTML/PDF وCSV إضافي من لقطة واحدة -->
+                <Button x:Name="ExportButton" Content="📊 تصدير التقرير"
+                        Click="ExportButton_Click" Style="{StaticResource SuccessButtonStyle}"
+                        Width="170" Height="42" Margin="8,0"/>
             </StackPanel>
         </Grid>
 

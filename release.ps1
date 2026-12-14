@@ -16,9 +16,62 @@ function Write-ColorOutput($ForegroundColor) {
     $host.UI.RawUI.ForegroundColor = $fc
 }
 
+# أي خطأ في أوامر PowerShell الداخلية (Set-Location/Get-Content/Copy-Item...)
+# يوقف السكربت فوراً بدل الاستمرار وطباعة نجاح كاذب. أما الأوامر الخارجية
+# (git/gh/dotnet/ISCC) فلا يوقفها هذا الإعداد في Windows PowerShell، لذا
+# تُفحص أكواد خروجها صراحةً بعد كل أمر عبر Assert-StepSucceeded.
+$ErrorActionPreference = 'Stop'
+# في PowerShell 7 قد يجعل هذا الإعداد فشل الأمر الخارجي خطأً مُنهياً قبل أن
+# تصل إليه دالة الفحص؛ نعطّله حتى تتولى الدالة الرسالة العربية وكود الخروج.
+$PSNativeCommandUseErrorActionPreference = $false
+
+# فحص كود خروج آخر أمر خارجي: عند الفشل يوقف السكربت فوراً برسالة عربية
+# تسمي الخطوة وكود خروجها، ويخرج بنفس الكود. لا تُستدعى إلا مباشرةً بعد
+# الأمر الخارجي المقصود، قبل أي أمر خارجي آخر يغيّر $LASTEXITCODE.
+function Assert-StepSucceeded {
+    param(
+        [Parameter(Mandatory = $true)][string]$StepName,
+        [string]$Hint = ""
+    )
+    $exitCode = $LASTEXITCODE
+    if ($null -eq $exitCode -or $exitCode -ne 0) {
+        $shownCode = if ($null -eq $exitCode) { "غير معروف" } else { $exitCode }
+        Write-ColorOutput Red "✗ توقف: فشلت خطوة «$StepName» (كود الخروج: $shownCode)."
+        Write-ColorOutput Red "لم تكتمل بقية الخطوات، ولم يُعتبر الإصدار ناجحاً."
+        if (-not [string]::IsNullOrEmpty($Hint)) {
+            Write-ColorOutput Yellow $Hint
+        }
+        if ($null -eq $exitCode) { exit 1 } else { exit $exitCode }
+    }
+}
+
 # الانتقال إلى مجلد المشروع
 $projectPath = "E:\014\edit\SimpleAccountingAppNew"
+if (-not (Test-Path $projectPath)) {
+    Write-ColorOutput Red "✗ توقف: مجلد المشروع غير موجود: $projectPath"
+    exit 1
+}
 Set-Location $projectPath
+
+# 0. حارس أمان: توقف قبل أي بناء/نشر/رفع إذا وُجد ملف حساس قد يبتلعه
+# git add . (نسخة قاعدة بيانات *.abk، شهادة *.pfx، أسرار .env*، مفاتيح،
+# ملفات Google OAuth/حالة المزامنة). الملفات المتجاهلة في .gitignore لا
+# تظهر هنا ولا تُرفع؛ هذا الحارس يمسك ما لو غاب التجاهل أو تتبّع ملف حساس.
+$sensitivePattern = '(?i)(\.(abk|pfx|p12|pem|key|snk|db|sqlite|sqlite3|bak)$|(^|/)\.env|client_secret[^/]*\.json$|credentials[^/]*\.json$|(^|/)token\.json$|(^|/)sync-state\.json$)'
+# كل أمر git يُفحص وحده فوراً: لو فشل أحدهما داخل تعبير واحد لاختفى كود
+# خروجه خلف نجاح الآخر، ولفرغت القائمة فمرّ الحارس وكأنه لا ملفات حساسة.
+$trackedFiles = @(git ls-files)
+Assert-StepSucceeded "فحص الملفات الحساسة المتتبعة (git ls-files)"
+$untrackedFiles = @(git ls-files --others --exclude-standard)
+Assert-StepSucceeded "فحص الملفات الحساسة غير المتتبعة (git ls-files --others)"
+$allCandidateFiles = @($trackedFiles) + @($untrackedFiles)
+$sensitiveFiles = @($allCandidateFiles | Where-Object { $_ -match $sensitivePattern })
+if ($sensitiveFiles.Count -gt 0) {
+    Write-ColorOutput Red "✗ توقف: ملفات حساسة قد تُرفع مع الإصدار:"
+    $sensitiveFiles | ForEach-Object { Write-ColorOutput Red "   $_" }
+    Write-ColorOutput Red "انقلها خارج مجلد المشروع أو أضفها إلى .gitignore ثم أعد المحاولة."
+    exit 1
+}
 
 # 1. قراءة الإصدار الحالي من csproj إذا لم يُحدد
 if ([string]::IsNullOrEmpty($Version)) {
@@ -45,7 +98,7 @@ try {
     Start-Sleep -Seconds 2
     Write-ColorOutput Green "✓ تم إيقاف البرنامج"
 } catch {
-    Write-ColorOutput Yellow "- البرنامج لا يعمل"
+    Write-ColorOutput Yellow "- تعذّر إيقاف البرنامج (أو أنه لا يعمل أصلاً)؛ إن كان يعمل فأغلقه يدوياً حتى لا تُقفل ملفاته أثناء البناء"
 }
 
 # 3. تحديث الإصدار في الملفات الثلاثة
@@ -74,10 +127,7 @@ Write-ColorOutput Green "✓ تم تحديث الإصدار إلى $Version"
 # 4. بناء المشروع
 Write-ColorOutput Yellow "3. بناء المشروع..."
 dotnet build
-if ($LASTEXITCODE -ne 0) {
-    Write-ColorOutput Red "✗ فشل البناء"
-    exit 1
-}
+Assert-StepSucceeded "بناء المشروع (dotnet build)"
 Write-ColorOutput Green "✓ تم البناء بنجاح"
 
 # 5. نشر الإصدار
@@ -87,10 +137,7 @@ if (Test-Path $publishPath) {
     Remove-Item $publishPath -Recurse -Force
 }
 dotnet publish -c Release -r win-x64 --self-contained -o $publishPath
-if ($LASTEXITCODE -ne 0) {
-    Write-ColorOutput Red "✗ فشل النشر"
-    exit 1
-}
+Assert-StepSucceeded "نشر الإصدار (dotnet publish)"
 Write-ColorOutput Green "✓ تم النشر بنجاح"
 
 # 6. نسخ version.json
@@ -101,10 +148,7 @@ Write-ColorOutput Green "✓ تم نسخ version.json"
 # 7. إنشاء ملف التثبيت
 Write-ColorOutput Yellow "6. إنشاء ملف التثبيت..."
 & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "Setup.iss"
-if ($LASTEXITCODE -ne 0) {
-    Write-ColorOutput Red "✗ فشل إنشاء ملف التثبيت"
-    exit 1
-}
+Assert-StepSucceeded "إنشاء ملف التثبيت (ISCC.exe Setup.iss)"
 Write-ColorOutput Green "✓ تم إنشاء ملف التثبيت"
 
 # 8. رفع إلى GitHub
@@ -113,18 +157,43 @@ Write-ColorOutput Yellow "7. رفع إلى GitHub..."
 # الريبو الرئيسي
 Write-ColorOutput Cyan "   - رفع إلى TripleA.2025..."
 gh release create v$Version "./Releases/triplea.v$Version.exe" --notes "الإصدار $Version"
+Assert-StepSucceeded "رفع الإصدار إلى TripleA.2025 (gh release create)" `
+    -Hint "تنبيه: لم يُرفع شيء إلى TripleA-Releases بعد، ولم تُحفظ تغييرات Git."
 
 # ريبو التحديثات
 Write-ColorOutput Cyan "   - رفع إلى TripleA-Releases..."
 gh release create v$Version "./Releases/triplea.v$Version.exe" --repo ahmedalhawy3/TripleA-Releases --notes "الإصدار $Version"
+Assert-StepSucceeded "رفع الإصدار إلى TripleA-Releases (gh release create)" `
+    -Hint "تنبيه: الرفع إلى TripleA.2025 تمّ قبل هذه الخطوة؛ لا تعيد السكربت كاملاً قبل معالجة ذلك، لأن إنشاء نفس الإصدار هناك سيفشل لوجوده، وإعادة التشغيل تزيد رقم الإصدار."
 
 Write-ColorOutput Green "✓ تم الرفع بنجاح"
 
 # 9. Git commit
 Write-ColorOutput Yellow "8. حفظ التغييرات في Git..."
 git add .
+Assert-StepSucceeded "تجهيز التغييرات للحفظ (git add .)" `
+    -Hint "تنبيه: الإصدار رُفع إلى GitHub بالفعل، لكن تغييرات Git لم تُحفظ."
+# تحقق أخير قبل الـcommit: لا ملف حساس ضمن الـstaged، وإلا فكّ الـstaging وتوقف
+# (يُقرأ الـstaged أولاً ويُفحص كود خروج git وحده، حتى لا يفرّغ فشلُه القائمةَ
+# فيمرّ التحقق وكأنه لا ملفات حساسة)
+$stagedFiles = @(git diff --cached --name-only)
+Assert-StepSucceeded "قراءة الملفات المجهزة للحفظ (git diff --cached --name-only)"
+$stagedSensitive = @($stagedFiles | Where-Object { $_ -match $sensitivePattern })
+if ($stagedSensitive.Count -gt 0) {
+    Write-ColorOutput Red "✗ توقف: ملفات حساسة دخلت الـstaging ولن تُحفظ:"
+    $stagedSensitive | ForEach-Object { Write-ColorOutput Red "   $_" }
+    $null = git reset
+    if ($LASTEXITCODE -ne 0) {
+        Write-ColorOutput Red "✗ تحذير: فشل فكّ الـstaging أيضاً (كود الخروج: $LASTEXITCODE)؛ نفّذ git reset يدوياً قبل أي commit."
+    }
+    exit 1
+}
 git commit -m "Release v$Version"
+Assert-StepSucceeded "حفظ التغييرات محلياً (git commit)" `
+    -Hint "تنبيه: الإصدار رُفع إلى GitHub بالفعل، لكن الـcommit لم يتم؛ عالج السبب واحفظ يدوياً بدل إعادة السكربت كاملاً."
 git push origin main
+Assert-StepSucceeded "دفع التغييرات إلى GitHub (git push origin main)" `
+    -Hint "تنبيه: الـcommit تمّ محلياً والإصدار رُفع بالفعل؛ عالج سبب فشل الدفع ثم نفّذ git push origin main يدوياً بدل إعادة السكربت كاملاً."
 
 Write-ColorOutput Green "✓ تم حفظ التغييرات"
 

@@ -8,7 +8,11 @@ using ClosedXML.Excel;
 using System.Data;
 using System.Windows.Media;
 using System.Threading.Tasks;
-using Excel = Microsoft.Office.Interop.Excel;
+using System.Collections.Generic;
+using System.Linq;
+using System.Security.Cryptography;
+using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Services.Export;
 
 namespace SimpleAccountingAppNew
 {
@@ -19,10 +23,33 @@ namespace SimpleAccountingAppNew
     {
         private readonly string _filePath;
 
-        public PreviewWindow(string filePath)
+        // العناصر النائبة المعروفة التي عُبّئت قبل المعاينة؛ تُعاد مراجعتها قبل
+        // الطباعة/الحفظ حتى لا يخرج ملف أعاد إليه التعديل عنصرًا غير مستبدل
+        private readonly IReadOnlyCollection<string>? _knownPlaceholders;
+
+        // بصمة الملف المؤقت عند فتح المعاينة، لمعرفة إن عدّله المستخدم في Word/Excel
+        private readonly string? _initialFingerprint;
+        private volatile bool _windowClosed;
+        private bool _keptForUser;
+        private DateTime? _editLaunchedAtUtc;
+
+        public PreviewWindow(
+            string filePath,
+            string? displayName = null,
+            IReadOnlyCollection<string>? knownPlaceholders = null)
         {
             InitializeComponent();
             _filePath = filePath;
+            _knownPlaceholders = knownPlaceholders;
+
+            // اسم القالب والعميل ظاهران في عنوان المعاينة وترويستها
+            if (!string.IsNullOrWhiteSpace(displayName))
+            {
+                Title = $"معاينة الملف — {displayName}";
+                HeaderTextBlock.Text = $"معاينة: {displayName}";
+            }
+            _initialFingerprint = ComputeFingerprint();
+            Closed += (_, _) => _windowClosed = true;
 
             // تحميل البيانات وعرضها (Excel فقط؛ ملفات Word تُفتح/تُطبع مباشرة)
             if (Path.GetExtension(_filePath).Equals(".docx", StringComparison.OrdinalIgnoreCase) ||
@@ -43,15 +70,98 @@ namespace SimpleAccountingAppNew
                 LoadExcelData();
             }
 
-            // جدولة مهمة لحذف الملف المؤقت بعد 15 دقيقة
+            // فحص دوري لتنظيف الملف المؤقت — لا يحذف أبدًا أثناء فتح المعاينة
+            // أو إن كان الملف مفتوحًا للتعديل/معدّلًا (انظر ScheduleTempCleanupCheck)
+            ScheduleTempCleanupCheck();
+        }
+
+        /// <summary>بصمة الملف (الحجم + وقت التعديل + تجزئة المحتوى)، أو null عند تعذّر قراءته.</summary>
+        private string? ComputeFingerprint()
+        {
+            try
+            {
+                var info = new FileInfo(_filePath);
+                if (!info.Exists) return null;
+                using var stream = new FileStream(_filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                using var sha = SHA256.Create();
+                return $"{info.Length}|{info.LastWriteTimeUtc.Ticks}|{Convert.ToHexString(sha.ComputeHash(stream))}";
+            }
+            catch (Exception)
+            {
+                // تعذّر حساب البصمة يُعامل لاحقًا كتعديل محتمل: الأأمن عدم الحذف
+                return null;
+            }
+        }
+
+        private bool IsModifiedSincePreview()
+        {
+            if (!File.Exists(_filePath)) return false;
+            string? current = ComputeFingerprint();
+            return _initialFingerprint == null || current == null || current != _initialFingerprint;
+        }
+
+        /// <summary>
+        /// هل الملف مفتوح الآن في Word/Excel؟ يُفحص ملف المالك (~$…) وقفل الملف نفسه.
+        /// عند تعذّر الفحص نعتبره مفتوحًا حتى لا نحذف ملفًا قيد التحرير.
+        /// </summary>
+        private bool IsOpenInOfficeOrLocked()
+        {
+            try
+            {
+                string? directory = Path.GetDirectoryName(_filePath);
+                string nameWithoutExtension = Path.GetFileNameWithoutExtension(_filePath);
+                int separatorIndex = nameWithoutExtension.LastIndexOf('_');
+                string uniquePart = separatorIndex >= 0
+                    ? nameWithoutExtension[(separatorIndex + 1)..]
+                    : nameWithoutExtension;
+                if (!string.IsNullOrEmpty(directory) && uniquePart.Length >= 8 &&
+                    Directory.EnumerateFiles(directory, "~$*" + uniquePart + "*").Any())
+                    return true;
+            }
+            catch (Exception)
+            {
+                return true;
+            }
+
+            try
+            {
+                using var probe = new FileStream(_filePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                return false;
+            }
+            catch (IOException)
+            {
+                return true;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return true;
+            }
+        }
+
+        /// <summary>
+        /// تنظيف مؤجّل للملف المؤقت: لا حذف والمعاينة مفتوحة، ولا حذف لملف
+        /// مفتوح للتعديل أو معدّل، ولا حذف لملف أُبقي عمدًا وأُعلم المستخدم بمكانه.
+        /// </summary>
+        private void ScheduleTempCleanupCheck()
+        {
             Task.Delay(TimeSpan.FromMinutes(15)).ContinueWith(_ =>
             {
+                if (!_windowClosed)
+                {
+                    ScheduleTempCleanupCheck();
+                    return;
+                }
+                if (_keptForUser) return;
+
                 try
                 {
-                    // التحقق من وجود الملف قبل محاولة حذفه
-                    if (File.Exists(_filePath)) File.Delete(_filePath);
+                    if (File.Exists(_filePath) && !IsModifiedSincePreview() && !IsOpenInOfficeOrLocked())
+                        File.Delete(_filePath);
                 }
-                catch (Exception) { /* تجاهل الأخطاء التي قد تحدث أثناء الحذف */ }
+                catch (Exception)
+                {
+                    // يبقى الملف في مجلد المؤقتات؛ إغلاق المعاينة هو موضع إعلام المستخدم
+                }
             });
         }
 
@@ -154,58 +264,70 @@ namespace SimpleAccountingAppNew
         }
 
         /// <summary>
+        /// إعادة فحص العناصر النائبة المعروفة قبل الطباعة/الحفظ من المعاينة:
+        /// الملف عُبّئ وفُحص قبل فتح المعاينة، لكن المستخدم قد يعدّله في
+        /// Word/Excel ويعيد عنصرًا نائبًا؛ عندها يُمنع الإخراج. وتعذّر قراءة
+        /// الملف للفحص يمنع الإخراج أيضًا بدل التجاوز الصامت.
+        /// </summary>
+        private bool EnsureNoKnownPlaceholders(string actionArabic)
+        {
+            if (_knownPlaceholders == null || _knownPlaceholders.Count == 0)
+                return true;
+
+            List<string> remaining;
+            try
+            {
+                remaining = ClientTemplateFiles.FindKnownPlaceholders(_filePath, _knownPlaceholders);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    $"تعذّر فحص الملف قبل {actionArabic} ({ex.Message}).\n\n" +
+                    "أغلق الملف في Word/Excel إن كان مفتوحًا للتعديل ثم حاول مجددًا. " +
+                    $"لم تتم {actionArabic}.",
+                    "فحص الملف", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
+            }
+
+            if (remaining.Count == 0) return true;
+
+            string listed = string.Join("\n", remaining.Take(10).Select(p => $"• {p}"));
+            if (remaining.Count > 10)
+                listed += $"\n• … و{remaining.Count - 10} عناصر أخرى";
+            MessageBox.Show(
+                $"الملف يحتوي عناصر نائبة غير مستبدلة:\n{listed}\n\n" +
+                $"استبدلها بقيم حقيقية في Word/Excel أو احذفها، ثم أعد {actionArabic}. " +
+                $"لم تتم {actionArabic}.",
+                "عناصر نائبة غير مستبدلة", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+
+        /// <summary>
         /// يتعامل مع حدث النقر على زر الطباعة.
         /// </summary>
         private void PrintButton_Click(object sender, RoutedEventArgs e)
         {
             try
             {
-                // قراءة عدد النسخ
-                if (!int.TryParse(CopiesTextBox.Text, out int copies) || copies < 1)
+                // قراءة عدد النسخ بنفس التحقق الموحّد لكل مسارات الطباعة
+                if (!ClientTemplateFiles.TryParseCopies(CopiesTextBox.Text, out int copies))
                 {
-                    MessageBox.Show("الرجاء إدخال عدد نسخ صحيح (1 أو أكثر).", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show(
+                        $"الرجاء إدخال عدد نسخ صحيح (بين 1 و{ClientTemplateFiles.MaxCopies}).",
+                        "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
 
-                if (Path.GetExtension(_filePath).Equals(".docx", StringComparison.OrdinalIgnoreCase) ||
-                    Path.GetExtension(_filePath).Equals(".doc", StringComparison.OrdinalIgnoreCase))
-                {
-                    for (int i = 0; i < copies; i++)
-                    {
-                        var printProcess = new Process
-                        {
-                            StartInfo = new ProcessStartInfo(_filePath)
-                            {
-                                Verb = "print",
-                                CreateNoWindow = true,
-                                UseShellExecute = true
-                            }
-                        };
-                        printProcess.Start();
-                        printProcess.WaitForExit();
-                    }
-                    MessageBox.Show($"تم إرسال {copies} نسخة/نسخ للطباعة بنجاح.", "طباعة", MessageBoxButton.OK, MessageBoxImage.Information);
-                    return;
-                }
+                if (!EnsureNoKnownPlaceholders("الطباعة")) return;
 
-                // استخدام Excel Automation لفتح نافذة إعدادات الطباعة
-                Excel.Application excelApp = new Excel.Application();
-                Excel.Workbook workbook = excelApp.Workbooks.Open(_filePath);
-
-                bool dialogResult = (bool)excelApp.Dialogs[Excel.XlBuiltInDialog.xlDialogPrint].Show();
-                if (dialogResult)
-                {
-                    for (int i = 1; i < copies; i++)
-                    {
-                        workbook.PrintOut();
-                    }
-                    MessageBox.Show($"تم إرسال {copies} نسخة/نسخ للطباعة بنجاح.", "طباعة", MessageBoxButton.OK, MessageBoxImage.Information);
-                }
-
-                workbook.Close(false);
-                excelApp.Quit();
-                System.Runtime.InteropServices.Marshal.ReleaseComObject(workbook);
-                System.Runtime.InteropServices.Marshal.ReleaseComObject(excelApp);
+                // طباعة نظام موحّدة للوورد والإكسل: الطابعة الافتراضية عبر
+                // التطبيق المقترن بالملف في النظام، دون نافذة إعدادات طباعة
+                ShellPrintService.PrintFile(_filePath, copies,
+                    new ExportAuditContext(ExportAuditAction.Print, "قالب عميل", Title));
+                MessageBox.Show(
+                    $"تم إرسال {copies} نسخة/نسخ إلى الطابعة الافتراضية عبر التطبيق المقترن بهذا النوع من الملفات في النظام، " +
+                    "دون فتح نافذة إعدادات الطباعة.",
+                    "طباعة", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
@@ -220,11 +342,14 @@ namespace SimpleAccountingAppNew
         {
             try
             {
-                // فتح ملف الإكسل باستخدام التطبيق الافتراضي
+                // فتح الملف باستخدام التطبيق الافتراضي (Word/Excel) — نسجّل وقت الفتح
+                // حتى لا يُحذف المؤقت إن أُغلقت المعاينة قبل أن يقفل Office الملف
+                _editLaunchedAtUtc = DateTime.UtcNow;
                 Process.Start(new ProcessStartInfo(_filePath) { UseShellExecute = true });
             }
             catch (Exception ex)
             {
+                _editLaunchedAtUtc = null;
                 MessageBox.Show($"حدث خطأ أثناء فتح الملف للتعديل: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -236,19 +361,38 @@ namespace SimpleAccountingAppNew
         {
             try
             {
+                if (!EnsureNoKnownPlaceholders("الحفظ")) return;
+
+                // الامتداد يطابق المحتوى دائمًا: فلتر واحد بلا «كل الملفات»،
+                // واسم افتراضي يحمل اسم القالب والعميل
+                string extension = Path.GetExtension(_filePath).Equals(".docx", StringComparison.OrdinalIgnoreCase)
+                    ? ".docx"
+                    : ".xlsx";
                 SaveFileDialog saveFileDialog = new SaveFileDialog
                 {
-                    Filter = Path.GetExtension(_filePath).Equals(".docx", StringComparison.OrdinalIgnoreCase)
-                        ? "Word Files (*.docx)|*.docx|All files (*.*)|*.*"
-                        : "Excel Files (*.xlsx)|*.xlsx|All files (*.*)|*.*",
+                    Filter = extension == ".docx"
+                        ? "Word Files (*.docx)|*.docx"
+                        : "Excel Files (*.xlsx)|*.xlsx",
+                    DefaultExt = extension,
+                    AddExtension = true,
                     FileName = Path.GetFileName(_filePath)
                 };
 
                 if (saveFileDialog.ShowDialog() == true)
                 {
+                    string destination = saveFileDialog.FileName;
+                    if (!Path.GetExtension(destination).Equals(extension, StringComparison.OrdinalIgnoreCase))
+                        destination = Path.ChangeExtension(destination, extension);
+
                     // نسخ الملف المؤقت إلى المسار الذي يختاره المستخدم
-                    File.Copy(_filePath, saveFileDialog.FileName, true);
-                    MessageBox.Show("تم حفظ الملف بنجاح.", "تم الحفظ", MessageBoxButton.OK, MessageBoxImage.Information);
+                    File.Copy(_filePath, destination, true);
+                    ExportAuditRecorder.TryRecord(
+                        new ExportAuditContext(ExportAuditAction.Export, "قالب عميل", Title),
+                        ExportAuditOutcome.Success,
+                        extension.TrimStart('.').ToUpperInvariant(), destination);
+                    MessageBox.Show(
+                        $"تم حفظ الملف بنجاح:\n{destination}",
+                        "تم الحفظ", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
             }
             catch (Exception ex)
@@ -266,15 +410,46 @@ namespace SimpleAccountingAppNew
         }
 
         /// <summary>
-        /// يتعامل مع حدث إغلاق النافذة لحذف الملف المؤقت.
+        /// عند إغلاق المعاينة يُحذف الملف المؤقت فقط إن لم يتغير ولم يكن مفتوحًا
+        /// في Word/Excel؛ غير ذلك يبقى ويُعلم المستخدم بمكانه حتى لا تضيع تعديلاته.
         /// </summary>
         private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
-            try
+            if (!File.Exists(_filePath)) return;
+
+            bool modified = IsModifiedSincePreview();
+            bool locked = IsOpenInOfficeOrLocked();
+            bool editJustLaunched = _editLaunchedAtUtc.HasValue &&
+                DateTime.UtcNow - _editLaunchedAtUtc.Value < TimeSpan.FromSeconds(10);
+
+            if (!modified && !locked && !editJustLaunched)
             {
-                if (File.Exists(_filePath)) File.Delete(_filePath);
+                try
+                {
+                    File.Delete(_filePath);
+                }
+                catch (Exception ex)
+                {
+                    _keptForUser = true;
+                    MessageBox.Show(
+                        $"تعذّر حذف الملف المؤقت ({ex.Message}).\n\nيبقى محفوظًا في:\n{_filePath}",
+                        "الملف المؤقت", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                return;
             }
-            catch (Exception) { /* تجاهل الأخطاء */ }
+
+            _keptForUser = true;
+            var reasons = new List<string>();
+            if (locked) reasons.Add("ما زال مفتوحًا في Word/Excel");
+            else if (editJustLaunched) reasons.Add("قد يكون ما زال يُفتح في Word/Excel");
+            if (modified) reasons.Add("تم تعديله بعد فتح المعاينة");
+
+            MessageBox.Show(
+                $"لم يُحذف الملف المؤقت لأنه {string.Join(" و", reasons)}، حتى لا تضيع تعديلاتك.\n\n" +
+                $"مكانه:\n{_filePath}\n\n" +
+                "انسخه إلى مكان دائم إن أردت الاحتفاظ به؛ سيبقى في مجلد الملفات المؤقتة " +
+                "حتى تحذفه بنفسك أو ينظّفه النظام.",
+                "الملف المؤقت محفوظ", MessageBoxButton.OK, MessageBoxImage.Information);
         }
     }
 }

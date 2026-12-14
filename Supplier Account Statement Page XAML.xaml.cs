@@ -5,15 +5,14 @@ using System.ComponentModel;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Documents;
-using System.Windows.Media;
-using System.Printing;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
+using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Services.Export;
 using System.IO;
-using System.Text;
-using Microsoft.Win32;
 
 namespace SimpleAccountingAppNew
 {
@@ -273,7 +272,7 @@ namespace SimpleAccountingAppNew
 
             var payments = context.SupplierPayments
                                  .Include(sp => sp.PurchaseInvoice)
-                                 .ThenInclude(pi => pi.Client)
+                                 .ThenInclude(pi => pi!.Client)
                                  .Include(sp => sp.Client)
                                  .Where(sp => sp.SupplierOrContractorId == SelectedSupplier.ID);
 
@@ -292,7 +291,10 @@ namespace SimpleAccountingAppNew
             if (SelectedClientFilter != null && SelectedClientFilter.ID != 0)
             {
                 invoices = invoices.Where(pi => pi.ClientId == SelectedClientFilter.ID);
-                payments = payments.Where(sp => (sp.PurchaseInvoice != null && sp.PurchaseInvoice.ClientId == SelectedClientFilter.ID) || sp.CustomerId == SelectedClientFilter.ID);
+                // إسناد واحد: عميل الفاتورة مرجع الدفعة المرتبطة، فلا تظهر
+                // الدفعة دائنة في كشفَي عميلين عند اختلاف CustomerId عنه
+                payments = payments.Where(
+                    SupplierPaymentClientAttribution.ForClient(SelectedClientFilter.ID));
             }
 
             var combinedEntries = new List<AccountEntry>();
@@ -317,7 +319,7 @@ namespace SimpleAccountingAppNew
                     Date = payment.PaymentDate,
                     Description = "دفعة للمورد",
                     InvoiceNumber = payment.PurchaseInvoice?.InvoiceNumber ?? "غير محدد",
-                    ClientName = payment.Client?.OwnerName ?? (payment.PurchaseInvoice?.Client?.OwnerName ?? "غير محدد"),
+                    ClientName = SupplierPaymentClientAttribution.ClientDisplayName(payment),
                     Debit = 0,
                     Credit = payment.Amount,
                     Type = "Payment"
@@ -338,9 +340,8 @@ namespace SimpleAccountingAppNew
                 if (SelectedClientFilter != null && SelectedClientFilter.ID != 0)
                 {
                     priorInvoices = priorInvoices.Where(pi => pi.ClientId == SelectedClientFilter.ID);
-                    priorPayments = priorPayments.Where(sp =>
-                        (sp.PurchaseInvoice != null && sp.PurchaseInvoice.ClientId == SelectedClientFilter.ID) ||
-                        sp.CustomerId == SelectedClientFilter.ID);
+                    priorPayments = priorPayments.Where(
+                        SupplierPaymentClientAttribution.ForClient(SelectedClientFilter.ID));
                 }
                 openingBalance = priorInvoices.Sum(pi => (decimal?)pi.TotalAmount) ?? 0;
                 openingBalance -= priorPayments.Sum(sp => (decimal?)sp.Amount) ?? 0;
@@ -405,389 +406,514 @@ namespace SimpleAccountingAppNew
             LoadAccountStatement();
         }
 
-        private void ExportButton_Click(object sender, RoutedEventArgs e)
+        // ---------- تصدير/طباعة عبر نواة التصدير الموحدة (مرحلة 2) ----------
+
+        /// <summary>
+        /// لقطة واحدة لحظة الضغط: تُقرأ قيم الفلاتر الحالية (مورد/عميل/فترة)
+        /// ويُعاد الاستعلام بها من قاعدة البيانات، فلا يخرج عنوان أو فترة
+        /// جديدة فوق بيانات شاشة قديمة لم تُطبَّق فلاترها بعد. تعريفات
+        /// الافتتاحي/المدين/الدائن/الرصيد هي تعريفات الشاشة نفسها دون تغيير:
+        /// الافتتاحي كل ما قبل «من تاريخ» بنفس فلتر العميل، والمدين فواتير
+        /// الفترة، والدائن مدفوعات الفترة، والرصيد = افتتاحي + مدين − دائن.
+        /// </summary>
+        private SupplierStatementSnapshot? CaptureSnapshot()
         {
             if (SelectedSupplier == null || SelectedSupplier.ID == 0)
             {
-                MessageBox.Show("الرجاء تحديد مورد لتصدير كشف الحساب.", "خطأ في التصدير", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                MessageBox.Show("الرجاء تحديد مورد أولًا.", "كشف حساب المورد",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return null;
             }
-
-            try
+            if (FromDate.HasValue && ToDate.HasValue && FromDate.Value.Date > ToDate.Value.Date)
             {
-                var saveFileDialog = new SaveFileDialog
-                {
-                    Filter = "Excel Files (*.xlsx)|*.xlsx",
-                    Title = "حفظ كشف حساب المورد",
-                    FileName = $"كشف_حساب_المورد_{SelectedSupplier.Name}_{DateTime.Now:dd-MM-yyyy}.xlsx"
-                };
-
-                if (saveFileDialog.ShowDialog() == true)
-                {
-                    ExportToExcel(saveFileDialog.FileName);
-                    MessageBox.Show("تم تصدير كشف الحساب بنجاح!", "تصدير ناجح", MessageBoxButton.OK, MessageBoxImage.Information);
-                }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"خطأ في التصدير: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        // تصدير Excel حقيقي (ClosedXML) لنفس بيانات الكشف المعروضة على الشاشة —
-        // السابق كان يحفظ HTML حتى لو اختار المستخدم امتداد CSV.
-        private void ExportToExcel(string filePath)
-        {
-            using var workbook = new ClosedXML.Excel.XLWorkbook();
-            var sheet = workbook.Worksheets.Add("كشف حساب المورد");
-            sheet.RightToLeft = true;
-
-            sheet.Cell(1, 1).Value = $"كشف حساب المورد: {SelectedSupplier?.Name}";
-            sheet.Cell(1, 1).Style.Font.Bold = true;
-            sheet.Cell(1, 1).Style.Font.FontSize = 14;
-            sheet.Range(1, 1, 1, 7).Merge();
-            sheet.Cell(2, 1).Value = $"الفترة: {FromDate?.ToString("dd/MM/yyyy") ?? "البداية"} - {ToDate?.ToString("dd/MM/yyyy") ?? "اليوم"}";
-            sheet.Range(2, 1, 2, 7).Merge();
-
-            string[] headers = { "التاريخ", "البيان", "رقم الفاتورة", "العميل/المشروع", "مدين (فواتير)", "دائن (مدفوعات)", "الرصيد" };
-            for (int col = 0; col < headers.Length; col++)
-            {
-                var cell = sheet.Cell(4, col + 1);
-                cell.Value = headers[col];
-                cell.Style.Font.Bold = true;
-                cell.Style.Fill.BackgroundColor = ClosedXML.Excel.XLColor.FromHtml("#D3D3D3");
-                cell.Style.Alignment.Horizontal = ClosedXML.Excel.XLAlignmentHorizontalValues.Center;
+                MessageBox.Show("تاريخ البداية بعد تاريخ النهاية — راجع الفترة.", "تنبيه",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return null;
             }
 
-            int row = 5;
-            foreach (var entry in AccountStatementEntries)
-            {
-                sheet.Cell(row, 1).Value = entry.Date;
-                sheet.Cell(row, 1).Style.NumberFormat.Format = "dd/MM/yyyy";
-                sheet.Cell(row, 2).Value = entry.Description;
-                sheet.Cell(row, 3).Value = entry.InvoiceNumber;
-                sheet.Cell(row, 4).Value = entry.ClientName;
-                sheet.Cell(row, 5).Value = entry.Debit;
-                sheet.Cell(row, 6).Value = entry.Credit;
-                sheet.Cell(row, 7).Value = entry.Balance;
-                row++;
-            }
-
-            row++;
-            sheet.Cell(row, 4).Value = "إجمالي المستحقات (خلال الفترة):";
-            sheet.Cell(row, 5).Value = TotalDebit;
-            sheet.Cell(row, 4).Style.Font.Bold = true;
-            sheet.Cell(row, 5).Style.Font.Bold = true;
-            row++;
-            sheet.Cell(row, 4).Value = "إجمالي المدفوعات (خلال الفترة):";
-            sheet.Cell(row, 6).Value = TotalCredit;
-            sheet.Cell(row, 4).Style.Font.Bold = true;
-            sheet.Cell(row, 6).Style.Font.Bold = true;
-            row++;
-            sheet.Cell(row, 4).Value = "الرصيد النهائي المستحق:";
-            sheet.Cell(row, 7).Value = FinalBalance;
-            sheet.Cell(row, 4).Style.Font.Bold = true;
-            sheet.Cell(row, 7).Style.Font.Bold = true;
-
-            sheet.Columns().AdjustToContents();
-            workbook.SaveAs(filePath);
-        }
-
-        private void PrintButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (SelectedSupplier == null || SelectedSupplier.ID == 0)
-            {
-                MessageBox.Show("الرجاء تحديد مورد لطباعة كشف الحساب.", "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-
-            try
-            {
-                // Generate HTML content for printing (same as export)
-                var html = GeneratePrintHTML();
-                
-                // Create temporary HTML file for printing
-                var tempPath = Path.Combine(Path.GetTempPath(), $"كشف_حساب_المورد_{SelectedSupplier.Name}_{DateTime.Now:dd-MM-yyyy_HH-mm-ss}.html");
-                File.WriteAllText(tempPath, html.ToString(), Encoding.UTF8);
-                
-                // Open in default browser for printing
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                {
-                    FileName = tempPath,
-                    UseShellExecute = true
-                });
-                
-                MessageBox.Show("تم فتح كشف الحساب في المتصفح للطباعة. يمكنك استخدام Ctrl+P للطباعة.", "فتح للطباعة", MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"خطأ في الطباعة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        private static string E(string? text) => System.Net.WebUtility.HtmlEncode(text ?? string.Empty);
-
-        private string GeneratePrintHTML()
-        {
-            var html = new StringBuilder();
-
-            // HTML Header with styling (same as export)
-            html.AppendLine("<html>");
-            html.AppendLine("<head>");
-            html.AppendLine("<meta charset='UTF-8'>");
-            html.AppendLine("<title>كشف حساب المورد</title>");
-            html.AppendLine("<style>");
-            html.AppendLine("@media print {");
-            html.AppendLine("body { margin: 0.5in; }");
-            html.AppendLine(".page-break { page-break-before: always; }");
-            html.AppendLine("}");
-            html.AppendLine("body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 20px; direction: rtl; }");
-            html.AppendLine(".header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 20px; border-radius: 10px; text-align: center; margin-bottom: 30px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }");
-            html.AppendLine(".header h1 { margin: 0; font-size: 28px; font-weight: bold; }");
-            html.AppendLine(".header p { margin: 5px 0; font-size: 16px; opacity: 0.9; }");
-            html.AppendLine(".section-title { background: #2C3E50; color: white; padding: 15px; font-size: 18px; font-weight: bold; margin: 30px 0 15px 0; border-radius: 8px; text-align: center; }");
-            html.AppendLine("table { width: 100%; border-collapse: collapse; margin: 15px 0; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }");
-            html.AppendLine("th { background: #34495E; color: white; padding: 15px 12px; text-align: center; font-weight: bold; font-size: 14px; border: 1px solid #2C3E50; }");
-            html.AppendLine("td { padding: 12px; text-align: center; border: 1px solid #DDD; font-size: 13px; }");
-            html.AppendLine("tr:nth-child(even) { background-color: #F8F9FA; }");
-            html.AppendLine("tr:hover { background-color: #E8F4FD; }");
-            html.AppendLine(".text-right { text-align: right !important; font-family: 'Consolas', 'Courier New', monospace; font-weight: bold; }");
-            html.AppendLine(".text-left { text-align: left !important; }");
-            html.AppendLine(".amount-debit { color: #E74C3C; font-weight: bold; font-family: 'Consolas', 'Courier New', monospace; }");
-            html.AppendLine(".amount-credit { color: #27AE60; font-weight: bold; font-family: 'Consolas', 'Courier New', monospace; }");
-            html.AppendLine(".total-row { background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%) !important; font-weight: bold; }");
-            html.AppendLine(".total-row td { border: 2px solid #34495E; font-size: 14px; padding: 15px 12px; }");
-            html.AppendLine(".summary-box { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 20px; border-radius: 10px; margin: 20px 0; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }");
-            html.AppendLine(".summary-item { display: flex; justify-content: space-between; margin: 10px 0; font-size: 16px; }");
-            html.AppendLine(".summary-value { font-family: 'Consolas', 'Courier New', monospace; font-weight: bold; font-size: 18px; }");
-            html.AppendLine("</style>");
-            html.AppendLine("</head>");
-            html.AppendLine("<body>");
-
-            // Header Section
-            html.AppendLine("<div class='header'>");
-            html.AppendLine("<h1>كشف حساب المورد</h1>");
-            html.AppendLine($"<p><strong>المورد:</strong> {E(SelectedSupplier?.Name)}</p>");
-            html.AppendLine($"<p><strong>الفترة:</strong> {FromDate?.ToString("dd/MM/yyyy") ?? "غير محدد"} - {ToDate?.ToString("dd/MM/yyyy") ?? "غير محدد"}</p>");
-            if (SelectedClientFilter != null && SelectedClientFilter.ID != 0)
-            {
-                html.AppendLine($"<p><strong>العميل/المشروع:</strong> {E(SelectedClientFilter.OwnerName)}</p>");
-            }
-            html.AppendLine($"<p><strong>تاريخ الطباعة:</strong> {DateTime.Now:dd/MM/yyyy HH:mm:ss}</p>");
-            html.AppendLine("</div>");
+            int supplierId = SelectedSupplier.ID;
+            string supplierName = SelectedSupplier.Name;
+            int? clientId = SelectedClientFilter is { ID: not 0 } ? SelectedClientFilter.ID : null;
+            string? clientName = clientId.HasValue ? SelectedClientFilter!.OwnerName : null;
+            DateTime? from = FromDate;
+            DateTime? to = ToDate;
 
             using var context = new AppDbContext();
+            var invoicesQuery = context.PurchaseInvoices
+                .AsNoTracking()
+                .Include(pi => pi.Client)
+                .Include(pi => pi.Items)
+                .Where(pi => pi.SupplierOrContractorId == supplierId);
+            var paymentsQuery = context.SupplierPayments
+                .AsNoTracking()
+                .Include(sp => sp.PurchaseInvoice)
+                .ThenInclude(pi => pi!.Client)
+                .Include(sp => sp.Client)
+                .Where(sp => sp.SupplierOrContractorId == supplierId);
 
-            // Sheet 1: تفاصيل الفواتير والمشتريات
-            html.AppendLine("<div class='section-title'>📋 تفاصيل فواتير المشتريات</div>");
-
-            var invoices = context.PurchaseInvoices
-                                .Include(pi => pi.Client)
-                                .Include(pi => pi.Items)
-                                .Where(pi => pi.SupplierOrContractorId == SelectedSupplier.ID);
-
-            // Apply date filters
-            if (FromDate.HasValue)
+            if (from.HasValue)
             {
-                invoices = invoices.Where(pi => pi.InvoiceDate >= FromDate.Value);
+                invoicesQuery = invoicesQuery.Where(pi => pi.InvoiceDate >= from.Value);
+                paymentsQuery = paymentsQuery.Where(sp => sp.PaymentDate >= from.Value);
             }
-            if (ToDate.HasValue)
+            if (to.HasValue)
             {
-                DateTime endDate = ToDate.Value.Date.AddDays(1);
-                invoices = invoices.Where(pi => pi.InvoiceDate < endDate);
+                DateTime endDate = to.Value.Date.AddDays(1);
+                invoicesQuery = invoicesQuery.Where(pi => pi.InvoiceDate < endDate);
+                paymentsQuery = paymentsQuery.Where(sp => sp.PaymentDate < endDate);
             }
-
-            // Apply client filter
-            if (SelectedClientFilter != null && SelectedClientFilter.ID != 0)
+            if (clientId.HasValue)
             {
-                invoices = invoices.Where(pi => pi.ClientId == SelectedClientFilter.ID);
-            }
-
-            decimal totalPurchases = 0;
-            var invoicesList = invoices.ToList();
-
-            if (invoicesList.Any())
-            {
-                html.AppendLine("<table>");
-                html.AppendLine("<tr>");
-                html.AppendLine("<th>التاريخ</th>");
-                html.AppendLine("<th>رقم الفاتورة</th>");
-                html.AppendLine("<th>العميل/المشروع</th>");
-                html.AppendLine("<th>البند العام</th>");
-                html.AppendLine("<th>الصنف/البند</th>");
-                html.AppendLine("<th>الوحدة</th>");
-                html.AppendLine("<th>الكمية</th>");
-                html.AppendLine("<th>السعر</th>");
-                html.AppendLine("<th>الإجمالي</th>");
-                html.AppendLine("<th>ملاحظات</th>");
-                html.AppendLine("</tr>");
-
-                foreach (var invoice in invoicesList)
-                {
-                    if (invoice.Items.Any())
-                    {
-                        foreach (var item in invoice.Items)
-                        {
-                            html.AppendLine("<tr>");
-                            html.AppendLine($"<td>{invoice.InvoiceDate:dd/MM/yyyy}</td>");
-                            html.AppendLine($"<td class='text-left'>{invoice.InvoiceNumber}</td>");
-                            html.AppendLine($"<td class='text-left'>{E(invoice.Client?.OwnerName ?? "غير محدد")}</td>");
-                            html.AppendLine($"<td class='text-left'>{E(item.GeneralItem ?? "غير محدد")}</td>");
-                            html.AppendLine($"<td class='text-left'>{E(item.ItemDescription)}</td>");
-                            html.AppendLine($"<td>{item.Unit ?? "غير محدد"}</td>");
-                            html.AppendLine($"<td>{(item.Quantity?.ToString("N3") ?? "0")}</td>");
-                            html.AppendLine($"<td class='text-right'>{(item.UnitPrice?.ToString("N2") ?? "0.00")}</td>");
-                            html.AppendLine($"<td class='text-right amount-debit'>{item.LineTotal:N2}</td>");
-                            html.AppendLine($"<td class='text-left'>{E(item.Notes)}</td>");
-                            html.AppendLine("</tr>");
-                        }
-                    }
-                    else
-                    {
-                        html.AppendLine("<tr>");
-                        html.AppendLine($"<td>{invoice.InvoiceDate:dd/MM/yyyy}</td>");
-                        html.AppendLine($"<td class='text-left'>{invoice.InvoiceNumber}</td>");
-                        html.AppendLine($"<td class='text-left'>{E(invoice.Client?.OwnerName ?? "غير محدد")}</td>");
-                        html.AppendLine("<td class='text-left'>فاتورة شاملة</td>");
-                        html.AppendLine($"<td class='text-left'>{E(invoice.Notes ?? "غير محدد")}</td>");
-                        html.AppendLine("<td>-</td>");
-                        html.AppendLine("<td>1</td>");
-                        html.AppendLine($"<td class='text-right'>{invoice.TotalAmount:N2}</td>");
-                        html.AppendLine($"<td class='text-right amount-debit'>{invoice.TotalAmount:N2}</td>");
-                        html.AppendLine($"<td class='text-left'>{E(invoice.Notes)}</td>");
-                        html.AppendLine("</tr>");
-                    }
-                    totalPurchases += invoice.TotalAmount;
-                }
-
-                html.AppendLine("<tr class='total-row'>");
-                html.AppendLine("<td colspan='8'><strong>إجمالي المشتريات</strong></td>");
-                html.AppendLine($"<td class='text-right amount-debit'><strong>{totalPurchases:N2}</strong></td>");
-                html.AppendLine("<td></td>");
-                html.AppendLine("</tr>");
-                html.AppendLine("</table>");
-            }
-            else
-            {
-                html.AppendLine("<p style='text-align: center; color: #7F8C8D; font-size: 16px; padding: 20px;'>لا توجد فواتير في الفترة المحددة</p>");
+                invoicesQuery = invoicesQuery.Where(pi => pi.ClientId == clientId.Value);
+                paymentsQuery = paymentsQuery.Where(
+                    SupplierPaymentClientAttribution.ForClient(clientId.Value));
             }
 
-            // Page break for second sheet
-            html.AppendLine("<div class='page-break'></div>");
+            var invoices = invoicesQuery
+                .OrderBy(pi => pi.InvoiceDate).ThenBy(pi => pi.ID).ToList();
+            var payments = paymentsQuery
+                .OrderBy(sp => sp.PaymentDate).ThenBy(sp => sp.ID).ToList();
 
-            // Sheet 2: تفاصيل المدفوعات
-            html.AppendLine("<div class='section-title'>💰 تفاصيل المدفوعات</div>");
-
-            var payments = context.SupplierPayments
-                                .Include(sp => sp.PurchaseInvoice)
-                                .ThenInclude(pi => pi.Client)
-                                .Include(sp => sp.Client)
-                                .Where(sp => sp.SupplierOrContractorId == SelectedSupplier.ID);
-
-            // Apply date filters to payments
-            if (FromDate.HasValue)
-            {
-                payments = payments.Where(sp => sp.PaymentDate >= FromDate.Value);
-            }
-            if (ToDate.HasValue)
-            {
-                DateTime endDate = ToDate.Value.Date.AddDays(1);
-                payments = payments.Where(sp => sp.PaymentDate < endDate);
-            }
-
-            // Apply client filter to payments
-            if (SelectedClientFilter != null && SelectedClientFilter.ID != 0)
-            {
-                payments = payments.Where(sp => (sp.PurchaseInvoice != null && sp.PurchaseInvoice.ClientId == SelectedClientFilter.ID) || sp.CustomerId == SelectedClientFilter.ID);
-            }
-
-            decimal totalPayments = 0;
-            var paymentsList = payments.ToList();
-
-            if (paymentsList.Any())
-            {
-                html.AppendLine("<table>");
-                html.AppendLine("<tr>");
-                html.AppendLine("<th>تاريخ الدفعة</th>");
-                html.AppendLine("<th>رقم الفاتورة المرتبطة</th>");
-                html.AppendLine("<th>العميل/المشروع</th>");
-                html.AppendLine("<th>المبلغ المدفوع</th>");
-                html.AppendLine("<th>طريقة الدفع</th>");
-                html.AppendLine("<th>ملاحظات</th>");
-                html.AppendLine("</tr>");
-
-                foreach (var payment in paymentsList)
-                {
-                    html.AppendLine("<tr>");
-                    html.AppendLine($"<td>{payment.PaymentDate:dd/MM/yyyy}</td>");
-                    html.AppendLine($"<td class='text-left'>{payment.PurchaseInvoice?.InvoiceNumber ?? "غير محدد"}</td>");
-                    html.AppendLine($"<td class='text-left'>{E(payment.Client?.OwnerName ?? (payment.PurchaseInvoice?.Client?.OwnerName ?? "غير محدد"))}</td>");
-                    html.AppendLine($"<td class='text-right amount-credit'>{payment.Amount:N2}</td>");
-                    html.AppendLine($"<td>{E(payment.PaymentMethod ?? "غير محدد")}</td>");
-                    html.AppendLine($"<td class='text-left'>{E(payment.Notes)}</td>");
-                    html.AppendLine("</tr>");
-                    totalPayments += payment.Amount;
-                }
-
-                html.AppendLine("<tr class='total-row'>");
-                html.AppendLine("<td colspan='3'><strong>إجمالي المدفوعات</strong></td>");
-                html.AppendLine($"<td class='text-right amount-credit'><strong>{totalPayments:N2}</strong></td>");
-                html.AppendLine("<td colspan='2'></td>");
-                html.AppendLine("</tr>");
-                html.AppendLine("</table>");
-            }
-            else
-            {
-                html.AppendLine("<p style='text-align: center; color: #7F8C8D; font-size: 16px; padding: 20px;'>لا توجد مدفوعات في الفترة المحددة</p>");
-            }
-
-            // رصيد افتتاحي قبل الفترة — ليطابق الرصيد المستحق شاشة الكشف
+            // رصيد افتتاحي بنفس تعريف الشاشة: كل ما قبل «من تاريخ» وبنفس فلتر العميل
             decimal openingBalance = 0;
-            if (FromDate.HasValue)
+            if (from.HasValue)
             {
                 var priorInvoices = context.PurchaseInvoices
-                    .Where(pi => pi.SupplierOrContractorId == SelectedSupplier.ID && pi.InvoiceDate < FromDate.Value);
+                    .Where(pi => pi.SupplierOrContractorId == supplierId && pi.InvoiceDate < from.Value);
                 var priorPayments = context.SupplierPayments
-                    .Where(sp => sp.SupplierOrContractorId == SelectedSupplier.ID && sp.PaymentDate < FromDate.Value);
-                if (SelectedClientFilter != null && SelectedClientFilter.ID != 0)
+                    .Where(sp => sp.SupplierOrContractorId == supplierId && sp.PaymentDate < from.Value);
+                if (clientId.HasValue)
                 {
-                    priorInvoices = priorInvoices.Where(pi => pi.ClientId == SelectedClientFilter.ID);
-                    priorPayments = priorPayments.Where(sp =>
-                        (sp.PurchaseInvoice != null && sp.PurchaseInvoice.ClientId == SelectedClientFilter.ID) ||
-                        sp.CustomerId == SelectedClientFilter.ID);
+                    priorInvoices = priorInvoices.Where(pi => pi.ClientId == clientId.Value);
+                    priorPayments = priorPayments.Where(
+                        SupplierPaymentClientAttribution.ForClient(clientId.Value));
                 }
                 openingBalance = (priorInvoices.Sum(pi => (decimal?)pi.TotalAmount) ?? 0)
                                - (priorPayments.Sum(sp => (decimal?)sp.Amount) ?? 0);
             }
 
-            // Final Summary
-            html.AppendLine("<div class='summary-box'>");
-            html.AppendLine("<h2 style='text-align: center; margin-top: 0;'>📊 ملخص الحساب النهائي</h2>");
-            html.AppendLine("<div class='summary-item'>");
-            html.AppendLine("<span>رصيد افتتاحي قبل الفترة:</span>");
-            html.AppendLine($"<span class='summary-value'>{openingBalance:N2} ج.م</span>");
-            html.AppendLine("</div>");
-            html.AppendLine("<div class='summary-item'>");
-            html.AppendLine("<span>إجمالي مشتريات الفترة (مدين):</span>");
-            html.AppendLine($"<span class='summary-value'>{totalPurchases:N2} ج.م</span>");
-            html.AppendLine("</div>");
-            html.AppendLine("<div class='summary-item'>");
-            html.AppendLine("<span>إجمالي مدفوعات الفترة (دائن):</span>");
-            html.AppendLine($"<span class='summary-value'>{totalPayments:N2} ج.م</span>");
-            html.AppendLine("</div>");
-            html.AppendLine("<div class='summary-item' style='border-top: 2px solid white; padding-top: 15px; margin-top: 15px;'>");
-            html.AppendLine("<span>الرصيد المستحق:</span>");
-            html.AppendLine($"<span class='summary-value' style='font-size: 20px;'>{(openingBalance + totalPurchases - totalPayments):N2} ج.م</span>");
-            html.AppendLine("</div>");
-            html.AppendLine($"<p style='text-align: center; margin: 20px 0 0 0; opacity: 0.8;'>تاريخ المراجعة: {DateTime.Now:dd/MM/yyyy HH:mm:ss}</p>");
-            html.AppendLine("</div>");
-
-            html.AppendLine("</body>");
-            html.AppendLine("</html>");
-
-            return html.ToString();
+            return new SupplierStatementSnapshot
+            {
+                OfficeName = CompanyInfoService.CompanyName,
+                LogoPath = CompanyInfoService.HasLogo ? CompanyInfoService.LogoPath : null,
+                SupplierName = supplierName,
+                ClientFilterName = clientName,
+                FromDate = from,
+                ToDate = to,
+                OpeningBalance = openingBalance,
+                Invoices = invoices,
+                Payments = payments,
+                IssuedAt = DateTime.Now,
+                UserName = App.CurrentUsername
+            };
         }
 
+        private async void ExportButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var snapshot = CaptureSnapshot();
+                if (snapshot == null)
+                    return;
+                var document = SupplierStatementReportBuilder.Build(snapshot);
+                // الشاشة تطابق اللقطة المصدَّرة حتى لا تبقى بيانات قديمة تحت فلاتر جديدة
+                LoadAccountStatement();
+                await new ExportService().ShowSaveDialogAndExportAsync(
+                    document, ExportService.TabularFormats, this);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في التصدير: {ex.Message}", "خطأ",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private async void PrintButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var snapshot = CaptureSnapshot();
+                if (snapshot == null)
+                    return;
+                var document = SupplierStatementReportBuilder.Build(snapshot);
+                LoadAccountStatement();
+
+                // الطباعة من نفس مستند النواة: PDF مؤقت يُرسل للطابعة
+                // الافتراضية عبر نظام التشغيل، بلا HTML مؤقت في المتصفح.
+                var tempPath = Path.Combine(Path.GetTempPath(),
+                    $"كشف_حساب_المورد_{ExportService.SanitizeFileNamePart(snapshot.SupplierName)}" +
+                    $"_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid():N}.pdf");
+                var auditContext = ExportAuditRecorder.FromDocument(document, ExportAuditAction.Print);
+                var result = await new ExportService().GenerateAsync(
+                    document, ExportFormat.Pdf, tempPath, auditContext: auditContext);
+                if (!result.Success || result.FilePath == null)
+                {
+                    MessageBox.Show(result.ErrorMessage ?? "تعذّر إنشاء ملف الطباعة.",
+                        "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+
+                try
+                {
+                    await Task.Run(() => ShellPrintService.PrintFile(result.FilePath, 1, auditContext));
+                    try { File.Delete(result.FilePath); }
+                    catch { /* ملف مؤقت يتيم أفضل من إزعاج المستخدم */ }
+                }
+                catch (Exception printEx)
+                {
+                    // لا تطبيق مقترن يدعم الطباعة أو لا طابعة افتراضية:
+                    // افتح الـ PDF نفسه ليطبع المستخدم منه مباشرة.
+                    try
+                    {
+                        Process.Start(new ProcessStartInfo(result.FilePath)
+                        {
+                            UseShellExecute = true
+                        });
+                    }
+                    catch { /* الرسالة التالية تشرح البديل */ }
+                    MessageBox.Show(
+                        $"تعذّرت الطباعة المباشرة: {printEx.Message}\n" +
+                        "فُتح الكشف بصيغة PDF — اطبعه من قارئ PDF (Ctrl+P).",
+                        "طباعة الكشف", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في الطباعة: {ex.Message}", "خطأ",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+    }
+
+    /// <summary>لقطة بيانات كشف حساب مورد لحظة التصدير/الطباعة (بيانات صرفة قابلة للاختبار).</summary>
+    public sealed class SupplierStatementSnapshot
+    {
+        public string OfficeName { get; set; } = string.Empty;
+        public string? LogoPath { get; set; }
+        public string SupplierName { get; set; } = string.Empty;
+
+        /// <summary>اسم العميل المفلتر به، أو null يعني كل العملاء.</summary>
+        public string? ClientFilterName { get; set; }
+
+        public DateTime? FromDate { get; set; }
+        public DateTime? ToDate { get; set; }
+
+        /// <summary>الرصيد قبل الفترة (فواتير سابقة − مدفوعات سابقة، بنفس فلتر العميل).</summary>
+        public decimal OpeningBalance { get; set; }
+
+        public List<PurchaseInvoice> Invoices { get; set; } = new();
+        public List<SupplierPayment> Payments { get; set; } = new();
+        public DateTime IssuedAt { get; set; } = DateTime.Now;
+        public string? UserName { get; set; }
+    }
+
+    /// <summary>
+    /// بناء مستند كشف حساب المورد لنواة التصدير: ملخص افتتاحي/مدين/دائن/رصيد،
+    /// دفتر حركات برصيد جارٍ، وقسم لكل فاتورة ببنودها كاملة مع مجموع فرعي
+    /// وتسوية صريحة عند اختلاف مجموع البنود عن إجمالي الفاتورة المعتمد.
+    /// منطق نقي بلا قاعدة بيانات ولا واجهة حتى يُختبر ببيانات اصطناعية.
+    /// </summary>
+    public static class SupplierStatementReportBuilder
+    {
+        public static ReportDocument Build(SupplierStatementSnapshot snapshot)
+        {
+            var invoices = snapshot.Invoices
+                .OrderBy(pi => pi.InvoiceDate).ThenBy(pi => pi.ID).ToList();
+            var payments = snapshot.Payments
+                .OrderBy(sp => sp.PaymentDate).ThenBy(sp => sp.ID).ToList();
+
+            decimal totalDebit = invoices.Sum(pi => pi.TotalAmount);
+            decimal totalCredit = payments.Sum(sp => sp.Amount);
+            decimal finalBalance = snapshot.OpeningBalance + totalDebit - totalCredit;
+            int movementCount = invoices.Count + payments.Count;
+            string periodText = PeriodText(snapshot.FromDate, snapshot.ToDate);
+
+            var document = new ReportDocument
+            {
+                Header = new ReportHeader
+                {
+                    OfficeName = snapshot.OfficeName,
+                    LogoPath = snapshot.LogoPath,
+                    // عدد الصفوف في اسم الملف أيضًا حتى لا يلتبس كشفان بنفس الفترة
+                    ReportType = $"كشف حساب مورد - {movementCount} حركة",
+                    Title = "كشف حساب المورد",
+                    EntityName = snapshot.SupplierName,
+                    PeriodText = periodText,
+                    AppliedFilters = new List<string>
+                    {
+                        $"المورد: {snapshot.SupplierName}",
+                        $"العميل/المشروع: {snapshot.ClientFilterName ?? "كل العملاء"}",
+                        $"الفترة: {periodText}",
+                        $"عدد صفوف دفتر الحركات: {movementCount} " +
+                        $"(فواتير: {invoices.Count}، مدفوعات: {payments.Count})",
+                        "إسناد دفعة المورد لعميل: عميل الفاتورة المرتبطة، وإلا عميل " +
+                        "الدفعة المسجل — تُحسب الدفعة مرة واحدة لا في كشفَي عميلين"
+                    },
+                    IssuedAt = snapshot.IssuedAt,
+                    UserName = snapshot.UserName
+                }
+            };
+
+            document.Sections.Add(new SummarySection
+            {
+                Title = "ملخص الحساب",
+                SheetName = "ملخص الحساب",
+                Metrics = new List<SummaryMetric>
+                {
+                    new("رصيد افتتاحي قبل الفترة",
+                        ReportValue.FromMoney(snapshot.OpeningBalance)),
+                    new("إجمالي المستحقات خلال الفترة (مدين — فواتير)",
+                        ReportValue.FromMoney(totalDebit), SummaryEmphasis.Expense),
+                    new("إجمالي المدفوعات خلال الفترة (دائن — مدفوعات)",
+                        ReportValue.FromMoney(totalCredit), SummaryEmphasis.Income),
+                    new("الرصيد النهائي المستحق",
+                        ReportValue.FromMoney(finalBalance), SummaryEmphasis.Total)
+                }
+            });
+
+            document.Sections.Add(BuildLedger(snapshot, invoices, payments, finalBalance));
+
+            if (invoices.Count == 0)
+            {
+                document.Sections.Add(new TextSection
+                {
+                    Title = "بنود الفواتير",
+                    SheetName = "بنود الفواتير",
+                    Paragraphs = new List<string>
+                    {
+                        "لا توجد فواتير في الفترة/الفلاتر المختارة."
+                    }
+                });
+            }
+            else
+            {
+                foreach (var invoice in invoices)
+                    document.Sections.Add(BuildInvoiceGroup(invoice));
+            }
+
+            // اختلاف عميل الدفعة المسجل عن عميل فاتورتها يُسمّى صراحة ولا
+            // يُحسب المبلغ إلا على عميل الفاتورة (انظر قاعدة الإسناد أعلاه)
+            var mismatched = payments
+                .Where(SupplierPaymentClientAttribution.HasClientMismatch).ToList();
+            if (mismatched.Count > 0)
+            {
+                document.Sections.Add(new TextSection
+                {
+                    Title = "تنبيهات إسناد العملاء",
+                    SheetName = "ملخص الحساب",
+                    Paragraphs = mismatched.Select(payment =>
+                        $"تنبيه: دفعة {payment.TransactionNumber} بمبلغ " +
+                        $"{payment.Amount:N2} ج.م مرتبطة بفاتورة " +
+                        $"{payment.PurchaseInvoice?.InvoiceNumber ?? "غير محدد"} " +
+                        $"مسجلة على عميل «{payment.Client?.OwnerName ?? "غير محدد"}» " +
+                        $"بينما عميل الفاتورة «{payment.PurchaseInvoice?.Client?.OwnerName ?? "غير محدد"}»؛ " +
+                        "حُسبت في هذا الكشف على عميل الفاتورة فقط ولم تُحسب على " +
+                        "العميل المسجل بالدفعة. راجع تسجيل الدفعة/الفاتورة لتصحيحه.")
+                        .ToList()
+                });
+            }
+
+            return document;
+        }
+
+        private static string PeriodText(DateTime? from, DateTime? to)
+        {
+            if (from.HasValue && to.HasValue)
+                return $"من {from.Value:dd/MM/yyyy} إلى {to.Value:dd/MM/yyyy}";
+            if (from.HasValue)
+                return $"من {from.Value:dd/MM/yyyy} فصاعدًا";
+            if (to.HasValue)
+                return $"حتى {to.Value:dd/MM/yyyy}";
+            return "كل الفترات (بدون فلتر تاريخ)";
+        }
+
+        private static TableSection BuildLedger(
+            SupplierStatementSnapshot snapshot,
+            List<PurchaseInvoice> invoices,
+            List<SupplierPayment> payments,
+            decimal finalBalance)
+        {
+            var table = new TableSection
+            {
+                Title = "دفتر الحركات",
+                SheetName = "دفتر الحركات",
+                EmptyText = "لا توجد حركات (فواتير أو مدفوعات) في الفترة/الفلاتر المختارة.",
+                Columns = new List<ReportColumn>
+                {
+                    new("date", "التاريخ", ReportValueKind.Date, 14, ReportAlignment.Center),
+                    new("desc", "البيان", ReportValueKind.Text, 30),
+                    new("invoice", "رقم الفاتورة", ReportValueKind.Text, 16, ReportAlignment.Center),
+                    new("client", "العميل/المشروع", ReportValueKind.Text, 26),
+                    new("debit", "مدين (فواتير)", ReportValueKind.Money, 18,
+                        ReportAlignment.Center, isSummable: true),
+                    new("credit", "دائن (مدفوعات)", ReportValueKind.Money, 18,
+                        ReportAlignment.Center, isSummable: true),
+                    new("balance", "الرصيد", ReportValueKind.Money, 18, ReportAlignment.Center)
+                }
+            };
+
+            if (snapshot.OpeningBalance != 0)
+            {
+                table.Rows.Add(ReportRow.Reconciliation(
+                    ReportValue.FromDate(snapshot.FromDate ?? snapshot.IssuedAt.Date),
+                    ReportValue.FromText("رصيد افتتاحي (قبل الفترة)"),
+                    ReportValue.FromText("-"),
+                    ReportValue.FromText("-"),
+                    ReportValue.Empty,
+                    ReportValue.Empty,
+                    ReportValue.FromMoney(snapshot.OpeningBalance)));
+            }
+
+            // نفس ترتيب الشاشة: بالتاريخ، والفاتورة قبل الدفعة في نفس اليوم
+            var movements = new List<(DateTime Date, int KindOrder, int Id,
+                string Description, string InvoiceNumber, string ClientName,
+                decimal Debit, decimal Credit)>();
+            foreach (var invoice in invoices)
+            {
+                movements.Add((invoice.InvoiceDate, 0, invoice.ID,
+                    "فاتورة شراء",
+                    string.IsNullOrWhiteSpace(invoice.InvoiceNumber) ? "غير محدد" : invoice.InvoiceNumber,
+                    invoice.Client?.OwnerName ?? "غير محدد",
+                    invoice.TotalAmount, 0m));
+            }
+            foreach (var payment in payments)
+            {
+                movements.Add((payment.PaymentDate, 1, payment.ID,
+                    string.IsNullOrWhiteSpace(payment.PaymentMethod)
+                        ? "دفعة للمورد"
+                        : $"دفعة للمورد ({payment.PaymentMethod})",
+                    payment.PurchaseInvoice?.InvoiceNumber ?? "غير محدد",
+                    SupplierPaymentClientAttribution.ClientDisplayName(payment),
+                    0m, payment.Amount));
+            }
+
+            decimal runningBalance = snapshot.OpeningBalance;
+            foreach (var movement in movements
+                         .OrderBy(m => m.Date).ThenBy(m => m.KindOrder).ThenBy(m => m.Id))
+            {
+                runningBalance += movement.Debit - movement.Credit;
+                table.Rows.Add(ReportRow.Data(
+                    ReportValue.FromDate(movement.Date),
+                    ReportValue.FromText(movement.Description),
+                    ReportValue.FromText(movement.InvoiceNumber),
+                    ReportValue.FromText(movement.ClientName),
+                    movement.Debit != 0 ? ReportValue.FromMoney(movement.Debit) : ReportValue.Empty,
+                    movement.Credit != 0 ? ReportValue.FromMoney(movement.Credit) : ReportValue.Empty,
+                    ReportValue.FromMoney(runningBalance)));
+            }
+
+            if (movements.Count > 0 || snapshot.OpeningBalance != 0)
+            {
+                // خلايا المدين/الدائن فارغة ليبني Excel صيغة SUM حية على صفوف
+                // الحركات؛ وباقي الصيغ تعرض المجموع المحسوب من الصفوف نفسها.
+                // بلا حركات تُكتب صفر صريحة حتى لا تخرج خلية فارغة في Excel.
+                table.Rows.Add(ReportRow.Total(
+                    ReportValue.Empty,
+                    ReportValue.FromText("الإجمالي خلال الفترة والرصيد النهائي"),
+                    ReportValue.Empty,
+                    ReportValue.Empty,
+                    movements.Count > 0 ? ReportValue.Empty : ReportValue.FromMoney(0m),
+                    movements.Count > 0 ? ReportValue.Empty : ReportValue.FromMoney(0m),
+                    ReportValue.FromMoney(finalBalance)));
+            }
+
+            return table;
+        }
+
+        private static GroupSection BuildInvoiceGroup(PurchaseInvoice invoice)
+        {
+            var items = invoice.Items?.ToList() ?? new List<PurchaseInvoiceItem>();
+            decimal itemsTotal = items.Sum(item => item.LineTotal);
+            decimal reconciliation = invoice.TotalAmount - itemsTotal;
+
+            var subtitleParts = new List<string>
+            {
+                $"تاريخ الفاتورة: {invoice.InvoiceDate:dd/MM/yyyy}",
+                $"العميل/المشروع: {invoice.Client?.OwnerName ?? "غير محدد"}",
+                $"إجمالي الفاتورة المعتمد: {invoice.TotalAmount:N2} ج.م"
+            };
+            if (!string.IsNullOrWhiteSpace(invoice.Notes))
+                subtitleParts.Add($"ملاحظات الفاتورة: {invoice.Notes.Trim()}");
+
+            var group = new GroupSection
+            {
+                Title = $"فاتورة {invoice.InvoiceNumber}",
+                Subtitle = string.Join(" — ", subtitleParts),
+                SheetName = "بنود الفواتير"
+            };
+
+            var table = new TableSection
+            {
+                Title = $"بنود فاتورة {invoice.InvoiceNumber}",
+                SheetName = "بنود الفواتير",
+                EmptyText = "لا توجد بنود مسجلة لهذه الفاتورة.",
+                Columns = new List<ReportColumn>
+                {
+                    new("general", "البند العام", ReportValueKind.Text, 24),
+                    new("item", "الصنف/البند", ReportValueKind.Text, 34),
+                    new("unit", "الوحدة", ReportValueKind.Text, 12, ReportAlignment.Center),
+                    new("qty", "الكمية", ReportValueKind.Quantity, 14, ReportAlignment.Center),
+                    new("price", "السعر", ReportValueKind.Money, 16, ReportAlignment.Center),
+                    new("total", "إجمالي البند", ReportValueKind.Money, 18,
+                        ReportAlignment.Center, isSummable: true),
+                    new("notes", "ملاحظات", ReportValueKind.Text, 24)
+                }
+            };
+
+            if (items.Count == 0)
+            {
+                table.Rows.Add(ReportRow.Note(
+                    "لا توجد بنود مسجلة لهذه الفاتورة — يُعتمد إجمالي الفاتورة كما هو دون تفصيل بنود."));
+            }
+            else
+            {
+                foreach (var item in items)
+                {
+                    table.Rows.Add(ReportRow.Data(
+                        ReportValue.FromText(
+                            string.IsNullOrWhiteSpace(item.GeneralItem) ? "غير محدد" : item.GeneralItem),
+                        ReportValue.FromText(item.ItemDescription),
+                        ReportValue.FromText(
+                            string.IsNullOrWhiteSpace(item.Unit) ? "غير محدد" : item.Unit),
+                        item.Quantity.HasValue
+                            ? ReportValue.FromQuantity(item.Quantity.Value)
+                            : ReportValue.Empty,
+                        item.UnitPrice.HasValue
+                            ? ReportValue.FromMoney(item.UnitPrice.Value)
+                            : ReportValue.Empty,
+                        ReportValue.FromMoney(item.LineTotal),
+                        ReportValue.FromText(item.Notes)));
+                }
+
+                // مجموع فرعي بصيغة حية في Excel ومحسوب من الصفوف في باقي الصيغ
+                table.Rows.Add(ReportRow.Subtotal(
+                    ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
+                    ReportValue.Empty,
+                    ReportValue.FromText("مجموع البنود"),
+                    ReportValue.Empty,
+                    ReportValue.Empty));
+
+                if (reconciliation != 0)
+                {
+                    table.Rows.Add(ReportRow.Reconciliation(
+                        ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
+                        ReportValue.Empty,
+                        ReportValue.FromText("تسوية صريحة (إجمالي الفاتورة − مجموع البنود)"),
+                        ReportValue.FromMoney(reconciliation),
+                        ReportValue.Empty));
+                }
+            }
+
+            table.Rows.Add(ReportRow.Total(
+                ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
+                ReportValue.Empty,
+                ReportValue.FromText("إجمالي الفاتورة"),
+                ReportValue.FromMoney(invoice.TotalAmount),
+                ReportValue.Empty));
+
+            group.Children.Add(table);
+            return group;
+        }
 
     }
 

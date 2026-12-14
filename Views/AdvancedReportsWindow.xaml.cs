@@ -2,47 +2,52 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Controls;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Win32;
+using OxyPlot;
+using OxyPlot.Axes;
+using OxyPlot.Series;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
-using System.IO;
-using System.Text;
-using System.Windows.Documents;
-using System.Windows.Markup;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using ClosedXML.Excel;
-using iTextSharp.text;
-using iTextSharp.text.pdf;
-using PdfParagraph = iTextSharp.text.Paragraph;
-using OxyPlot;
-using OxyPlot.Series;
-using OxyPlot.Axes;
-using PdfElement = iTextSharp.text.Element;
-using PdfPageSize = iTextSharp.text.PageSize;
-using WpfParagraph = System.Windows.Documents.Paragraph;
-using WpfTable = System.Windows.Documents.Table;
-using WpfFontWeights = System.Windows.FontWeights;
-using System.Drawing.Imaging;
+using SimpleAccountingAppNew.Services.Export;
 
 namespace SimpleAccountingAppNew.Views
 {
+    /// <summary>
+    /// التقارير المتقدمة — مرحلة 3 تصدير:
+    /// لقطة واحدة لحظة الضغط (فترة واحدة تُقرأ مرة، إعادة استعلام من
+    /// قاعدة البيانات، حساب كل الأقسام منها) تغذي الشاشة نفسها و
+    /// ReportDocument واحدًا عبر ExportService (Excel/HTML/PDF وCSV
+    /// إضافي) والطباعة (PDF من المستند نفسه). لا نسخ أرقام من نصوص
+    /// الشاشة، لا ملف بفترتين، لا مسارات Excel/PDF/طباعة منفصلة.
+    ///
+    /// مصادر الأرقام (تعريف موحّد في FinancialSummaryService — بند 6،
+    /// بلا توحيد صامت لاختلاف مصدر الجدول):
+    /// - بطاقات النظرة العامة: حركات الخزينة TreasuryTransactions
+    ///   بدخل موحّد ومصروفات الأساس التشغيلي Operating.
+    /// - التحليل الشهري/الفئات/أهم العملاء والرسوم: المعاملات
+    ///   Transactions بنفس التعريف — إجمالياتها قد تختلف عن البطاقات
+    ///   لاختلاف مصدر الجدول، ويُصرَّح بذلك في الشاشة والمخرجات.
+    /// - أهم الموردين وتفاصيل الفواتير: فواتير المشتريات
+    ///   PurchaseInvoices؛ إجماليها للعلم ولا يُضاف للمصروفات
+    ///   (مرتبطة بمعاملات CostOfPurchase — إضافتها ازدواج).
+    /// </summary>
     public partial class AdvancedReportsWindow : Window, INotifyPropertyChanged
     {
-        private void BackToReportsCenter_Click(object sender, System.Windows.RoutedEventArgs e) =>
-            SimpleAccountingAppNew.Views.ReportNavigation.GoReportsCenter(this);
+        private void BackToReportsCenter_Click(object sender, RoutedEventArgs e) =>
+            ReportNavigation.GoReportsCenter(this);
 
-        private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
-            SimpleAccountingAppNew.Views.ReportNavigation.GoHome(this);
+        private void HomeButton_Click(object sender, RoutedEventArgs e) =>
+            ReportNavigation.GoHome(this);
 
-        private void ExitButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
-            SimpleAccountingAppNew.Views.ReportNavigation.ExitApp();
+        private void ExitButton_Click(object sender, RoutedEventArgs e) =>
+            ReportNavigation.ExitApp();
 
         private readonly AppDbContext _context;
+        private bool _exportOrPrintInProgress;
         private ObservableCollection<MonthlyData> _monthlyData = new();
         private ObservableCollection<CategoryData> _categoryData = new();
         private ObservableCollection<TopClientData> _topClientsData = new();
@@ -52,51 +57,31 @@ namespace SimpleAccountingAppNew.Views
         public ObservableCollection<MonthlyData> MonthlyData
         {
             get => _monthlyData;
-            set
-            {
-                _monthlyData = value;
-                OnPropertyChanged();
-            }
+            set { _monthlyData = value; OnPropertyChanged(); }
         }
 
         public ObservableCollection<CategoryData> CategoryData
         {
             get => _categoryData;
-            set
-            {
-                _categoryData = value;
-                OnPropertyChanged();
-            }
+            set { _categoryData = value; OnPropertyChanged(); }
         }
 
         public ObservableCollection<TopClientData> TopClientsData
         {
             get => _topClientsData;
-            set
-            {
-                _topClientsData = value;
-                OnPropertyChanged();
-            }
+            set { _topClientsData = value; OnPropertyChanged(); }
         }
 
         public ObservableCollection<TopSupplierData> TopSuppliersData
         {
             get => _topSuppliersData;
-            set
-            {
-                _topSuppliersData = value;
-                OnPropertyChanged();
-            }
+            set { _topSuppliersData = value; OnPropertyChanged(); }
         }
 
         public ObservableCollection<MonthlyAnalysisData> MonthlyAnalysisData
         {
             get => _monthlyAnalysisData;
-            set
-            {
-                _monthlyAnalysisData = value;
-                OnPropertyChanged();
-            }
+            set { _monthlyAnalysisData = value; OnPropertyChanged(); }
         }
 
         public AdvancedReportsWindow()
@@ -104,33 +89,29 @@ namespace SimpleAccountingAppNew.Views
             InitializeComponent();
             _context = DbContextManager.GetSharedContext();
 
-            // Set default dates
             FromDateDatePicker.SelectedDate = DateTime.Today.AddMonths(-12);
             ToDateDatePicker.SelectedDate = DateTime.Today;
 
             LoadReportData();
-
-            // Subscribe to window closing event
-            this.Closing += AdvancedReportsWindow_Closing;
+            Closing += AdvancedReportsWindow_Closing;
         }
 
-        private void AdvancedReportsWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+        private void AdvancedReportsWindow_Closing(object? sender, CancelEventArgs e)
         {
-            // Dispose the shared context when window closes
             DbContextManager.DisposeSharedContext();
+        }
+
+        private void RefreshButton_Click(object sender, RoutedEventArgs e)
+        {
+            LoadReportData();
         }
 
         private void LoadReportData()
         {
             try
             {
-                var (fromDate, toDate) = GetValidDateRange();
-
-                LoadSummaryData(fromDate, toDate);
-                LoadChartData(fromDate, toDate);
-                LoadTopClients(fromDate, toDate);
-                LoadTopSuppliers(fromDate, toDate);
-                LoadMonthlyAnalysis(fromDate, toDate);
+                var snapshot = CaptureSnapshot();
+                ApplySnapshot(AdvancedReportsReportBuilder.Compute(snapshot));
             }
             catch (Exception ex)
             {
@@ -139,1251 +120,958 @@ namespace SimpleAccountingAppNew.Views
             }
         }
 
-        // Helper method to safely get date range with validation
-        private (DateTime fromDate, DateTime toDate) GetValidDateRange()
+        /// <summary>
+        /// لقطة واحدة: الفترة تُقرأ من الشاشة مرة واحدة، ثم إعادة استعلام
+        /// الجداول الثلاثة بها (AsNoTracking وإسقاط DTO — قيم قاعدة
+        /// البيانات الحالية لا كيانات متعقبة قديمة). كل قسم بعدها يُحسب
+        /// من هذه اللقطة وحدها.
+        /// </summary>
+        private AdvancedReportsSnapshot CaptureSnapshot()
+        {
+            var (fromDate, toDateEnd) = GetValidDateRange();
+
+            var treasury = _context.TreasuryTransactions
+                .AsNoTracking()
+                .Where(t => t.Date >= fromDate && t.Date <= toDateEnd)
+                .OrderBy(t => t.Date)
+                .Select(t => new AdvancedTreasuryRow
+                {
+                    Date = t.Date,
+                    Type = t.Type,
+                    Amount = t.Amount,
+                    Description = t.Description
+                })
+                .ToList();
+
+            var transactions = _context.Transactions
+                .AsNoTracking()
+                .Where(t => t.Date >= fromDate && t.Date <= toDateEnd)
+                .OrderBy(t => t.Date)
+                .Select(t => new AdvancedTransactionRow
+                {
+                    Date = t.Date,
+                    Type = t.Type,
+                    Amount = t.Amount,
+                    ClientId = t.ClientId,
+                    ClientName = t.Client != null ? t.Client.OwnerName : null
+                })
+                .ToList();
+
+            var invoices = _context.PurchaseInvoices
+                .AsNoTracking()
+                .Where(pi => pi.InvoiceDate >= fromDate && pi.InvoiceDate <= toDateEnd)
+                .OrderBy(pi => pi.InvoiceDate)
+                .Select(pi => new AdvancedInvoiceRow
+                {
+                    Date = pi.InvoiceDate,
+                    InvoiceNumber = pi.InvoiceNumber,
+                    SupplierId = pi.SupplierOrContractorId,
+                    SupplierName = pi.SupplierOrContractor != null
+                        ? pi.SupplierOrContractor.Name : null,
+                    IsPaid = pi.IsPaid,
+                    Notes = pi.Notes,
+                    TotalAmount = pi.TotalAmount
+                })
+                .ToList();
+
+            return new AdvancedReportsSnapshot
+            {
+                FromDate = fromDate.Date,
+                ToDate = toDateEnd.Date,
+                TreasuryRows = treasury,
+                TransactionRows = transactions,
+                InvoiceRows = invoices
+            };
+        }
+
+        // الفترة كما طبّقها المستخدم فعلًا؛ نهاية اليوم الأخير كاملة لأن
+        // الحركات تحمل مكوّن وقت. تاريخ بداية بعد النهاية يُبدَّل مع تنبيه
+        // (سلوك الشاشة القائم — لم يُغيَّر صامتًا).
+        private (DateTime fromDate, DateTime toDateEnd) GetValidDateRange()
         {
             var fromDate = FromDateDatePicker.SelectedDate ?? DateTime.Today.AddMonths(-12);
             var toDate = ToDateDatePicker.SelectedDate ?? DateTime.Today;
 
-            // Validate date range
             if (fromDate > toDate)
             {
                 MessageBox.Show("تاريخ البداية يجب أن يكون قبل تاريخ النهاية", "تنبيه",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
-                // Swap dates
-                var temp = fromDate;
-                fromDate = toDate;
-                toDate = temp;
+                (fromDate, toDate) = (toDate, fromDate);
             }
 
-            // Include the whole end day (transactions carry a time component)
             return (fromDate.Date, toDate.Date.AddDays(1).AddTicks(-1));
         }
 
-        private void LoadSummaryData(DateTime fromDate, DateTime toDate)
+        /// <summary>الشاشة تُحدَّث من اللقطة نفسها التي يُبنى منها المُصدَّر.</summary>
+        private void ApplySnapshot(AdvancedReportsAnalytics analytics)
         {
-            try
-            {
-                // FinancialSummaryService definition A: TreasuryTransactions in
-                // range only. PurchaseInvoices are not added — PaySupplier
-                // treasury rows already are the payments for those invoices
-                // (adding both double-counted ~7.3M; fixed 2026-12-10).
-                var summary = FinancialSummaryService.GetAdvancedOverviewSummary(_context, fromDate, toDate);
-
-                var totalIncome = summary.TotalIncome;
-                var totalExpense = summary.TotalExpense;
-                var netProfit = totalIncome - totalExpense;
-                var totalTransactions = summary.TransactionCount;
-
-                TotalIncomeText.Text = $"{totalIncome:N0} ج.م";
-                TotalExpenseText.Text = $"{totalExpense:N0} ج.م";
-                NetProfitText.Text = $"{netProfit:N0} ج.م";
-                TotalTransactionsText.Text = totalTransactions.ToString();
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Error in LoadSummaryData: {ex.Message}");
-                MessageBox.Show($"خطأ في تحميل بيانات التقرير: {ex.Message}", "خطأ", 
-                    MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        private void LoadChartData(DateTime fromDate, DateTime toDate)
-        {
-            // Monthly data for chart - Use Transactions table
-            var monthlyTransactions = _context.Transactions
-                .Where(t => t.Date >= fromDate && t.Date <= toDate)
-                .GroupBy(t => new { t.Date.Year, t.Date.Month })
-                .Select(g => new
-                {
-                    Year = g.Key.Year,
-                    Month = g.Key.Month,
-                    Income = g.Where(t => t.Type == TransactionType.Income || t.Type == TransactionType.Deposit || t.Type == TransactionType.CustomerPayment).Sum(t => t.Amount),
-                    Expense = g.Where(t => 
-                        t.Type == TransactionType.Expense || 
-                        t.Type == TransactionType.Withdrawal || 
-                        t.Type == TransactionType.PaySupplier || 
-                        t.Type == TransactionType.OfficeExpense ||
-                        t.Type == TransactionType.CostOfPurchase ||
-                        t.Type == TransactionType.PettyCash).Sum(t => t.Amount)
-                })
-                .AsEnumerable()
-                .OrderBy(x => x.Year).ThenBy(x => x.Month)
-                .ToList();
-
-            // NOTE: purchase invoices are NOT merged in — every invoice already
-            // has a linked CostOfPurchase transaction counted above.
-            var mergedMonthlyData = monthlyTransactions
-                .Select(m => new { m.Year, m.Month, m.Income, m.Expense })
-                .ToList();
-
-            var monthNames = new[] { "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", 
-                                  "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر" };
+            // قرشين كالمخرجات — كانت البطاقات N0 فتختلف ظاهريًا عن الملف.
+            TotalIncomeText.Text = $"{analytics.SummaryIncome:N2} ج.م";
+            TotalExpenseText.Text = $"{analytics.SummaryExpense:N2} ج.م";
+            NetProfitText.Text = $"{analytics.SummaryNet:N2} ج.م";
+            TotalTransactionsText.Text = analytics.SummaryTransactionCount.ToString();
 
             MonthlyData.Clear();
-            foreach (var item in mergedMonthlyData)
+            foreach (var month in analytics.Monthly)
             {
                 MonthlyData.Add(new MonthlyData
                 {
-                    Month = $"{monthNames[item.Month - 1]} {item.Year}",
-                    Income = item.Income,
-                    Expense = item.Expense,
-                    NetProfit = item.Income - item.Expense
+                    Month = month.Month,
+                    Income = month.Income,
+                    Expense = month.Expense,
+                    NetProfit = month.NetProfit
                 });
             }
 
-            // Create Monthly Chart Model.
-            // OxyPlot forbids one PlotModel serving two PlotViews
-            // ("This PlotModel is already in use by some other PlotView
-            // control"), and the monthly chart appears in two tabs
-            // (MonthlyChart + MonthlyChart2) — so build a FRESH model
-            // instance (with its own axes/series) for each PlotView.
-            PlotModel CreateMonthlyPlotModel()
-            {
-                var model = new PlotModel { Title = "التحليل المالي الشهري" };
-                var xAxis = new CategoryAxis { Position = AxisPosition.Bottom, Title = "الشهر" };
-                var yAxis = new LinearAxis { Position = AxisPosition.Left, Title = "المبلغ (ج.م)" };
-
-                var incomeSeries = new LineSeries
-                {
-                    Title = "الإيرادات",
-                    Color = OxyColors.Green,
-                    StrokeThickness = 2,
-                    MarkerType = MarkerType.Circle,
-                    MarkerSize = 4
-                };
-
-                var expenseSeries = new LineSeries
-                {
-                    Title = "المصروفات",
-                    Color = OxyColors.Red,
-                    StrokeThickness = 2,
-                    MarkerType = MarkerType.Circle,
-                    MarkerSize = 4
-                };
-
-                int monthIndex = 0;
-                foreach (var item in mergedMonthlyData.OrderBy(x => x.Year).ThenBy(x => x.Month))
-                {
-                    xAxis.Labels.Add($"{monthNames[item.Month - 1]} {item.Year}");
-                    incomeSeries.Points.Add(new DataPoint(monthIndex, (double)item.Income));
-                    expenseSeries.Points.Add(new DataPoint(monthIndex, (double)item.Expense));
-                    monthIndex++;
-                }
-
-                model.Axes.Add(xAxis);
-                model.Axes.Add(yAxis);
-                model.Series.Add(incomeSeries);
-                model.Series.Add(expenseSeries);
-                return model;
-            }
-
-            MonthlyChart.Model = CreateMonthlyPlotModel();
+            // OxyPlot يمنع PlotModel واحدًا لعنصري PlotView — نموذج جديد
+            // لكل عنصر من بيانات اللقطة نفسها.
+            MonthlyChart.Model = AdvancedReportsReportBuilder.CreateMonthlyPlotModel(analytics.Monthly);
             MonthlyChart.Model.InvalidatePlot(true);
-            MonthlyChart2.Model = CreateMonthlyPlotModel();
+            MonthlyChart2.Model = AdvancedReportsReportBuilder.CreateMonthlyPlotModel(analytics.Monthly);
             MonthlyChart2.Model.InvalidatePlot(true);
 
-            // Category data for pie chart - Use Transactions table
-            var categoryData = _context.Transactions
-                .Where(t => t.Date >= fromDate && t.Date <= toDate && (
-                    t.Type == TransactionType.Expense || 
-                    t.Type == TransactionType.Withdrawal || 
-                    t.Type == TransactionType.PaySupplier || 
-                    t.Type == TransactionType.OfficeExpense ||
-                    t.Type == TransactionType.CostOfPurchase ||
-                    t.Type == TransactionType.PettyCash))
-                .AsEnumerable()
-                .GroupBy(t => {
-                    // Create clear categories based on transaction type
-                    switch (t.Type)
-                    {
-                        case TransactionType.PaySupplier:
-                            return "مدفوعات الموردين";
-                        case TransactionType.OfficeExpense:
-                            return "مصروفات المكتب";
-                        case TransactionType.CostOfPurchase:
-                            return "تكلفة المشتريات";
-                        case TransactionType.PettyCash:
-                            return "الصندوق الصغير";
-                        case TransactionType.Withdrawal:
-                            return "سحوبات";
-                        default:
-                            return "غير مصنف";
-                    }
-                })
-                .Select(g => new
-                {
-                    Category = g.Key,
-                    Amount = g.Sum(t => t.Amount)
-                })
-                .AsEnumerable()
-                .OrderByDescending(x => x.Amount)
-                .Take(10)
-                .ToList();
-
-            // NOTE: no separate purchase-invoice category — CostOfPurchase
-            // transactions above already represent those invoices.
             CategoryData.Clear();
-            var categoryTotal = categoryData.Sum(x => x.Amount);
-            foreach (var item in categoryData.AsEnumerable().OrderByDescending(x => x.Amount))
-            {
-                CategoryData.Add(new CategoryData
-                {
-                    Category = item.Category,
-                    Amount = item.Amount,
-                    Percentage = categoryTotal > 0 ? (double)item.Amount / (double)categoryTotal : 0
-                });
-            }
+            foreach (var category in analytics.Categories)
+                CategoryData.Add(category);
             CategorySummaryDataGrid.ItemsSource = CategoryData;
 
-            // Create Category Pie Chart Model
-            var categoryPlotModel = new PlotModel { Title = "توزيع المصروفات حسب الفئة" };
-            var pieSeries = new PieSeries
-            {
-                InsideLabelFormat = "{0}",
-                OutsideLabelFormat = "{1} - {0:P1}"
-            };
-
-            var colors = new[] { OxyColors.Blue, OxyColors.Orange, OxyColors.Green, OxyColors.Purple, OxyColors.Cyan, OxyColors.Magenta, OxyColors.Yellow, OxyColors.Gray };
-            int colorIndex = 0;
-            foreach (var item in categoryData.AsEnumerable().OrderByDescending(x => x.Amount))
-            {
-                pieSeries.Slices.Add(new PieSlice(item.Category, (double)item.Amount)
-                {
-                    Fill = colors[colorIndex % colors.Length]
-                });
-                colorIndex++;
-            }
-
-            categoryPlotModel.Series.Add(pieSeries);
-            CategoryChart2.Model = categoryPlotModel;
+            CategoryChart2.Model = AdvancedReportsReportBuilder.CreateCategoryPlotModel(analytics.Categories);
             CategoryChart2.Model.InvalidatePlot(true);
 
-            // Load Monthly Analysis Data
-        }
+            TopClientsData.Clear();
+            foreach (var client in analytics.TopClients)
+                TopClientsData.Add(client);
+            TopClientsDataGrid.ItemsSource = TopClientsData;
 
-        private void LoadTopClients(DateTime fromDate, DateTime toDate)
-        {
-            try
-            {
-                // Get all Transactions with clients
-                var transactionsWithClients = _context.Transactions
-                    .Where(t => t.Date >= fromDate && t.Date <= toDate && t.ClientId.HasValue)
-                    .Include(t => t.Client)
-                    .AsEnumerable()
-                    .ToList();
-
-                // Group by client and separate income and expense
-                var topClients = transactionsWithClients
-                    .Where(t => t.Client != null)
-                    .GroupBy(t => t.ClientId)
-                    .Select(g => new TopClientData
-                    {
-                        ClientName = g.FirstOrDefault()?.Client?.OwnerName ?? "غير معروف",
-                        TransactionCount = g.Count(),
-                        TotalIncome = g.Where(t => t.Type == TransactionType.Income || t.Type == TransactionType.Deposit || t.Type == TransactionType.CustomerPayment).Sum(t => t.Amount),
-                        TotalExpense = g.Where(t => 
-                            t.Type == TransactionType.Expense || 
-                            t.Type == TransactionType.Withdrawal || 
-                            t.Type == TransactionType.PaySupplier || 
-                            t.Type == TransactionType.OfficeExpense ||
-                            t.Type == TransactionType.CostOfPurchase ||
-                            t.Type == TransactionType.PettyCash).Sum(t => t.Amount),
-                        TotalAmount = g.Where(t => t.Type == TransactionType.Income || t.Type == TransactionType.Deposit || t.Type == TransactionType.CustomerPayment).Sum(t => t.Amount)
-                                    - g.Where(t =>
-                                        t.Type == TransactionType.Expense ||
-                                        t.Type == TransactionType.Withdrawal ||
-                                        t.Type == TransactionType.PaySupplier ||
-                                        t.Type == TransactionType.OfficeExpense ||
-                                        t.Type == TransactionType.CostOfPurchase ||
-                                        t.Type == TransactionType.PettyCash).Sum(t => t.Amount)
-                    })
-                    .AsEnumerable()
-                    .OrderByDescending(x => x.TotalIncome)
-                    .Take(10)
-                    .ToList();
-
-                // If no clients found, try to get all clients directly
-                if (!topClients.Any())
-                {
-                    var allClients = _context.Clients
-                        .Where(c => c.ID > 0)
-                        .Select(c => new TopClientData
-                        {
-                            ClientName = c.OwnerName ?? "غير معروف",
-                            TransactionCount = 0,
-                            TotalIncome = 0,
-                            TotalExpense = 0,
-                            TotalAmount = 0
-                        })
-                        .AsEnumerable()
-                        .OrderByDescending(x => x.TotalAmount)
-                        .Take(10)
-                        .ToList();
-                    
-                    TopClientsData.Clear();
-                    foreach (var client in allClients)
-                    {
-                        TopClientsData.Add(client);
-                    }
-                }
-                else
-                {
-                    TopClientsData.Clear();
-                    foreach (var client in topClients)
-                    {
-                        TopClientsData.Add(client);
-                    }
-                }
-
-                // Bind directly to DataGrid
-                TopClientsDataGrid.ItemsSource = TopClientsData;
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Error loading top clients: {ex.Message}");
-                // Fallback to empty list
-                TopClientsData.Clear();
-            }
-        }
-
-        private void LoadTopSuppliers(DateTime fromDate, DateTime toDate)
-        {
-            try
-            {
-                // Get all purchase invoices with suppliers
-                var invoicesWithSuppliers = _context.PurchaseInvoices
-                    .Where(pi => pi.InvoiceDate >= fromDate && pi.InvoiceDate <= toDate)
-                    .Include(pi => pi.SupplierOrContractor)
-                    .AsEnumerable()
-                    .ToList();
-
-                // Group by supplier and calculate totals
-                var topSuppliers = invoicesWithSuppliers
-                    .Where(pi => pi.SupplierOrContractor != null)
-                    .GroupBy(pi => pi.SupplierOrContractorId)
-                    .Select(g => new TopSupplierData
-                    {
-                        SupplierName = g.FirstOrDefault()?.SupplierOrContractor?.Name ?? "غير معروف",
-                        PaymentCount = g.Count(),
-                        TotalAmount = g.Sum(pi => pi.TotalAmount)
-                    })
-                    .AsEnumerable()
-                    .OrderByDescending(x => x.TotalAmount)
-                    .Take(10)
-                    .ToList();
-
-                // If no suppliers found, try to get all suppliers directly
-                if (!topSuppliers.Any())
-                {
-                    var allSuppliers = _context.SuppliersOrContractors
-                        .Where(s => s.ID > 0)
-                        .Select(s => new TopSupplierData
-                        {
-                            SupplierName = s.Name ?? "غير معروف",
-                            PaymentCount = 0,
-                            TotalAmount = 0
-                        })
-                        .AsEnumerable()
-                        .OrderByDescending(x => x.TotalAmount)
-                        .Take(10)
-                        .ToList();
-                    
-                    TopSuppliersData.Clear();
-                    foreach (var supplier in allSuppliers)
-                    {
-                        TopSuppliersData.Add(supplier);
-                    }
-                }
-                else
-                {
-                    TopSuppliersData.Clear();
-                    foreach (var supplier in topSuppliers)
-                    {
-                        TopSuppliersData.Add(supplier);
-                    }
-                }
-
-                // Bind directly to DataGrid
-                TopSuppliersDataGrid.ItemsSource = TopSuppliersData;
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Error loading top suppliers: {ex.Message}");
-                // Fallback to empty list
-                TopSuppliersData.Clear();
-            }
-        }
-
-        private void LoadMonthlyAnalysis(DateTime fromDate, DateTime toDate)
-        {
-            // Computed here from Transactions only. The previous service
-            // definition merged PurchaseInvoices into Expense on top of the
-            // linked CostOfPurchase transactions — double-counting purchases.
-            var monthNames = new[] { "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
-                                  "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر" };
-
-            var monthlyData = _context.Transactions
-                .Where(t => t.Date >= fromDate && t.Date <= toDate)
-                .GroupBy(t => new { t.Date.Year, t.Date.Month })
-                .Select(g => new
-                {
-                    g.Key.Year,
-                    g.Key.Month,
-                    Income = g.Where(t => t.Type == TransactionType.Income || t.Type == TransactionType.Deposit || t.Type == TransactionType.CustomerPayment).Sum(t => t.Amount),
-                    Expense = g.Where(t =>
-                        t.Type == TransactionType.Expense ||
-                        t.Type == TransactionType.Withdrawal ||
-                        t.Type == TransactionType.PaySupplier ||
-                        t.Type == TransactionType.OfficeExpense ||
-                        t.Type == TransactionType.CostOfPurchase ||
-                        t.Type == TransactionType.PettyCash).Sum(t => t.Amount),
-                    TransactionCount = g.Count()
-                })
-                .AsEnumerable()
-                .OrderBy(x => x.Year).ThenBy(x => x.Month)
-                .Select(x => new MonthlyAnalysisData
-                {
-                    Month = $"{monthNames[x.Month - 1]} {x.Year}",
-                    Year = x.Year,
-                    MonthNumber = x.Month,
-                    Income = x.Income,
-                    Expense = x.Expense,
-                    NetProfit = x.Income - x.Expense,
-                    ProfitPercentage = x.Income > 0 ? (double)((x.Income - x.Expense) / x.Income) * 100 : 0,
-                    TransactionCount = x.TransactionCount
-                })
-                .ToList();
+            TopSuppliersData.Clear();
+            foreach (var supplier in analytics.TopSuppliers)
+                TopSuppliersData.Add(supplier);
+            TopSuppliersDataGrid.ItemsSource = TopSuppliersData;
 
             MonthlyAnalysisData.Clear();
-            foreach (var item in monthlyData)
-            {
-                MonthlyAnalysisData.Add(item);
-            }
-
-            // Bind directly to DataGrid
+            foreach (var month in analytics.Monthly)
+                MonthlyAnalysisData.Add(month);
             MonthlyAnalysisDataGrid.ItemsSource = MonthlyAnalysisData;
         }
 
-        private void RefreshButton_Click(object sender, RoutedEventArgs e)
+        /// <summary>
+        /// مستند التقرير من لقطة لحظة الضغط: إعادة استعلام، تحديث الشاشة
+        /// منها، رسم الرسوم صورًا من بياناتها، ثم بناء المستند الموحد.
+        /// </summary>
+        private ReportDocument BuildSnapshotDocument()
         {
-            LoadReportData();
+            var snapshot = CaptureSnapshot();
+            var analytics = AdvancedReportsReportBuilder.Compute(snapshot);
+            ApplySnapshot(analytics);
+
+            var monthlyPng = RenderChartPng(
+                AdvancedReportsReportBuilder.CreateMonthlyPlotModel(analytics.Monthly),
+                width: 1100, height: 520);
+            // لا فئات/مجموع صفري = لا صورة؛ القسم يظهر بنص الفراغ في كل صيغة.
+            var categoryPng = analytics.CategoryTotal > 0
+                ? RenderChartPng(
+                    AdvancedReportsReportBuilder.CreateCategoryPlotModel(analytics.Categories),
+                    width: 900, height: 560)
+                : null;
+
+            return AdvancedReportsReportBuilder.Build(
+                snapshot, analytics,
+                officeName: CompanyInfoService.CompanyName,
+                logoPath: CompanyInfoService.HasLogo ? CompanyInfoService.LogoPath : null,
+                issuedAt: DateTime.Now,
+                monthlyChartPng: monthlyPng,
+                categoryChartPng: categoryPng);
         }
 
-        private void PrintReportButton_Click(object sender, RoutedEventArgs e)
+        private static byte[]? RenderChartPng(PlotModel model, int width, int height)
         {
             try
             {
-                // Create print dialog
-                PrintDialog printDialog = new PrintDialog();
-                if (printDialog.ShowDialog() == true)
+                var exporter = new OxyPlot.Wpf.PngExporter
                 {
-                    // Create a FlowDocument for printing
-                    var flowDocument = CreatePrintDocument(printDialog);
-                    
-                    // Get a DocumentPaginator for the FlowDocument
-                    var paginator = ((IDocumentPaginatorSource)flowDocument).DocumentPaginator;
-                    
-                    // Print the document
-                    printDialog.PrintDocument(paginator, "تقرير متقدم");
-                    
-                    MessageBox.Show("تمت طباعة التقرير بنجاح", "طباعة", MessageBoxButton.OK, MessageBoxImage.Information);
-                }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"حدث خطأ أثناء الطباعة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        private FlowDocument CreatePrintDocument(PrintDialog printDialog)
-        {
-            var flowDocument = new FlowDocument
-            {
-                FlowDirection = FlowDirection.RightToLeft,
-                PageWidth = printDialog.PrintableAreaWidth,
-                PageHeight = printDialog.PrintableAreaHeight,
-                PagePadding = new Thickness(50),
-                ColumnWidth = printDialog.PrintableAreaWidth - 100
-            };
-
-            // Title
-            var title = new WpfParagraph(new Run("تقرير شامل عن الأداء المالي"))
-            {
-                FontSize = 24,
-                FontWeight = WpfFontWeights.Bold,
-                TextAlignment = TextAlignment.Center
-            };
-            flowDocument.Blocks.Add(title);
-
-            // Date Range
-            var dateRange = new WpfParagraph(new Run($"الفترة: {FromDateDatePicker.SelectedDate:yyyy/MM/dd} إلى {ToDateDatePicker.SelectedDate:yyyy/MM/dd}"))
-            {
-                FontSize = 14,
-                TextAlignment = TextAlignment.Center
-            };
-            flowDocument.Blocks.Add(dateRange);
-
-            // Summary Section
-            var summaryTitle = new WpfParagraph(new Run("الملخص المالي"))
-            {
-                FontSize = 18,
-                FontWeight = WpfFontWeights.Bold,
-                Margin = new Thickness(0, 20, 0, 10)
-            };
-            flowDocument.Blocks.Add(summaryTitle);
-
-            var summaryText = new WpfParagraph(new Run($"إجمالي الإيرادات: {TotalIncomeText.Text}\n" +
-                                                          $"إجمالي المصروفات: {TotalExpenseText.Text}\n" +
-                                                          $"صافي الربح: {NetProfitText.Text}\n" +
-                                                          $"إجمالي المعاملات: {TotalTransactionsText.Text}"))
-            {
-                FontSize = 14,
-                Margin = new Thickness(0, 0, 0, 20)
-            };
-            flowDocument.Blocks.Add(summaryText);
-
-            // Monthly Summary Table
-            var monthlyTitle = new WpfParagraph(new Run("الملخص الشهري"))
-            {
-                FontSize = 18,
-                FontWeight = WpfFontWeights.Bold,
-                Margin = new Thickness(0, 20, 0, 10)
-            };
-            flowDocument.Blocks.Add(monthlyTitle);
-
-            var monthlyTable = new WpfTable
-            {
-                CellSpacing = 0,
-                Margin = new Thickness(0, 0, 0, 20)
-            };
-
-            monthlyTable.Columns.Add(new TableColumn { Width = new GridLength(1, GridUnitType.Star) });
-            monthlyTable.Columns.Add(new TableColumn { Width = new GridLength(1, GridUnitType.Star) });
-            monthlyTable.Columns.Add(new TableColumn { Width = new GridLength(1, GridUnitType.Star) });
-            monthlyTable.Columns.Add(new TableColumn { Width = new GridLength(1, GridUnitType.Star) });
-
-            // Header row
-            var headerRow = new TableRow();
-            headerRow.Cells.Add(new TableCell(new WpfParagraph(new Run("الشهر")) { FontWeight = WpfFontWeights.Bold }));
-            headerRow.Cells.Add(new TableCell(new WpfParagraph(new Run("الإيرادات")) { FontWeight = WpfFontWeights.Bold }));
-            headerRow.Cells.Add(new TableCell(new WpfParagraph(new Run("المصروفات")) { FontWeight = WpfFontWeights.Bold }));
-            headerRow.Cells.Add(new TableCell(new WpfParagraph(new Run("صافي الربح")) { FontWeight = WpfFontWeights.Bold }));
-            monthlyTable.RowGroups.Add(new TableRowGroup());
-            monthlyTable.RowGroups[0].Rows.Add(headerRow);
-
-            // Data rows
-            foreach (var item in MonthlyData)
-            {
-                var row = new TableRow();
-                row.Cells.Add(new TableCell(new WpfParagraph(new Run(item.Month))));
-                row.Cells.Add(new TableCell(new WpfParagraph(new Run(item.Income.ToString("N0")))));
-                row.Cells.Add(new TableCell(new WpfParagraph(new Run(item.Expense.ToString("N0")))));
-                row.Cells.Add(new TableCell(new WpfParagraph(new Run(item.NetProfit.ToString("N0")))));
-                monthlyTable.RowGroups[0].Rows.Add(row);
-            }
-
-            flowDocument.Blocks.Add(monthlyTable);
-
-            // Add Charts
-            var chartsTitle = new WpfParagraph(new Run("الرسوم البيانية"))
-            {
-                FontSize = 18,
-                FontWeight = WpfFontWeights.Bold,
-                Margin = new Thickness(0, 20, 0, 10)
-            };
-            flowDocument.Blocks.Add(chartsTitle);
-
-            // Monthly Chart
-            if (MonthlyChart2.Model != null)
-            {
-                var monthlyChartImage = CreateChartImage(MonthlyChart2.Model, 600, 300);
-                if (monthlyChartImage != null)
-                {
-                    var monthlyChartTitle = new WpfParagraph(new Run("التحليل المالي الشهري"))
-                    {
-                        FontSize = 14,
-                        FontWeight = WpfFontWeights.Bold,
-                        Margin = new Thickness(0, 10, 0, 5)
-                    };
-                    flowDocument.Blocks.Add(monthlyChartTitle);
-                    
-                    var monthlyChartBlock = new BlockUIContainer
-                    {
-                        Child = new System.Windows.Controls.Image { Source = monthlyChartImage, Width = 600, Height = 300, Margin = new Thickness(0, 0, 0, 20) }
-                    };
-                    flowDocument.Blocks.Add(monthlyChartBlock);
-                }
-            }
-
-            // Category Chart
-            if (CategoryChart2.Model != null)
-            {
-                var categoryChartImage = CreateChartImage(CategoryChart2.Model, 400, 300);
-                if (categoryChartImage != null)
-                {
-                    var categoryChartTitle = new WpfParagraph(new Run("توزيع المصروفات حسب الفئة"))
-                    {
-                        FontSize = 14,
-                        FontWeight = WpfFontWeights.Bold,
-                        Margin = new Thickness(0, 10, 0, 5)
-                    };
-                    flowDocument.Blocks.Add(categoryChartTitle);
-                    
-                    var categoryChartBlock = new BlockUIContainer
-                    {
-                        Child = new System.Windows.Controls.Image { Source = categoryChartImage, Width = 400, Height = 300, Margin = new Thickness(0, 0, 0, 20) }
-                    };
-                    flowDocument.Blocks.Add(categoryChartBlock);
-                }
-            }
-
-            // Top Clients Chart
-            // if (TopClientsChart2.Model != null)
-            // {
-            //     var clientsChartImage = CreateChartImage(TopClientsChart2.Model, 500, 300);
-            //     if (clientsChartImage != null)
-            //     {
-            //         var clientsChartTitle = new WpfParagraph(new Run("أهم العملاء"))
-            //         {
-            //             FontSize = 14,
-            //             FontWeight = WpfFontWeights.Bold,
-            //             Margin = new Thickness(0, 10, 0, 5)
-            //         };
-            //         flowDocument.Blocks.Add(clientsChartTitle);
-            //
-            //         var clientsChartBlock = new BlockUIContainer
-            //         {
-            //             Child = new System.Windows.Controls.Image { Source = clientsChartImage, Width = 500, Height = 300, Margin = new Thickness(0, 0, 0, 20) }
-            //         };
-            //         flowDocument.Blocks.Add(clientsChartBlock);
-            //     }
-            // }
-
-            // Top Suppliers Chart
-            // if (TopSuppliersChart2.Model != null)
-            // {
-            //     var suppliersChartImage = CreateChartImage(TopSuppliersChart2.Model, 500, 300);
-            //     if (suppliersChartImage != null)
-            //     {
-            //         var suppliersChartTitle = new WpfParagraph(new Run("أهم الموردين"))
-            //         {
-            //             FontSize = 14,
-            //             FontWeight = WpfFontWeights.Bold,
-            //             Margin = new Thickness(0, 10, 0, 5)
-            //         };
-            //         flowDocument.Blocks.Add(suppliersChartTitle);
-            //
-            //         var suppliersChartBlock = new BlockUIContainer
-            //         {
-            //             Child = new System.Windows.Controls.Image { Source = suppliersChartImage, Width = 500, Height = 300, Margin = new Thickness(0, 0, 0, 20) }
-            //         };
-            //         flowDocument.Blocks.Add(suppliersChartBlock);
-            //     }
-            // }
-
-            return flowDocument;
-        }
-
-        private BitmapImage? CreateChartImage(PlotModel plotModel, int width, int height)
-        {
-            try
-            {
-                // Create a PNG exporter
-                var exporter = new OxyPlot.Wpf.PngExporter { Width = width, Height = height };
-                var bitmapSource = exporter.ExportToBitmap(plotModel);
-
-                // Convert BitmapSource to BitmapImage
-                var bitmapImage = new BitmapImage();
-                using (var memory = new MemoryStream())
-                {
-                    var encoder = new PngBitmapEncoder();
-                    encoder.Frames.Add(BitmapFrame.Create(bitmapSource));
-                    encoder.Save(memory);
-                    memory.Position = 0;
-                    bitmapImage.BeginInit();
-                    bitmapImage.CacheOption = BitmapCacheOption.OnLoad;
-                    bitmapImage.StreamSource = memory;
-                    bitmapImage.EndInit();
-                    bitmapImage.Freeze();
-                }
-                return bitmapImage;
+                    Width = width,
+                    Height = height
+                };
+                using var stream = new MemoryStream();
+                exporter.Export(model, stream);
+                var bytes = stream.ToArray();
+                return bytes.Length > 0 ? bytes : null;
             }
             catch
             {
+                // فشل رسم صورة لا يُسقط التقرير: القسم يظهر بنص الفراغ
+                // وجدول بيانات الرسم موجود في كل صيغة.
                 return null;
             }
         }
 
-        private void ExportExcelButton_Click(object sender, RoutedEventArgs e)
+        private async void ExportButton_Click(object sender, RoutedEventArgs e)
         {
+            if (_exportOrPrintInProgress)
+                return;
+            _exportOrPrintInProgress = true;
             try
             {
-                // Create save file dialog
-                SaveFileDialog saveFileDialog = new SaveFileDialog
-                {
-                    Filter = "Excel Files (*.xlsx)|*.xlsx",
-                    Title = "حفظ التقرير",
-                    FileName = $"تقرير_متقدم_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx"
-                };
-
-                if (saveFileDialog.ShowDialog() == true)
-                {
-                    string filePath = saveFileDialog.FileName;
-                    ExportToExcelAdvanced(filePath);
-                    MessageBox.Show("تم تصدير التقرير بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
-                    
-                    // Try to open the Excel file
-                    try
-                    {
-                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                        {
-                            FileName = filePath,
-                            UseShellExecute = true
-                        });
-                    }
-                    catch
-                    {
-                        // If can't open, just show success message
-                    }
-                }
+                var document = BuildSnapshotDocument();
+                await new ExportService().ShowSaveDialogAndExportAsync(
+                    document, ExportService.TabularFormats, owner: this);
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء التصدير: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show($"حدث خطأ أثناء التصدير: {ex.Message}", "خطأ في التصدير",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                _exportOrPrintInProgress = false;
             }
         }
 
-        private static string ArabicTypeName(TransactionType type)
+        /// <summary>
+        /// الطباعة من نفس مستند التقرير: PDF عبر نواة التصدير يُرسل
+        /// للطابعة الافتراضية عبر التطبيق المقترن — لا FlowDocument منفصل
+        /// ولا أرقام من نصوص الشاشة.
+        /// </summary>
+        private async void PrintReportButton_Click(object sender, RoutedEventArgs e)
         {
-            var field = typeof(TransactionType).GetField(type.ToString());
-            var display = field?.GetCustomAttributes(typeof(System.ComponentModel.DataAnnotations.DisplayAttribute), false)
-                .FirstOrDefault() as System.ComponentModel.DataAnnotations.DisplayAttribute;
-            return display?.Name ?? type.ToString();
-        }
-
-        private void ExportPDFButton_Click(object sender, RoutedEventArgs e)
-        {
+            if (_exportOrPrintInProgress)
+                return;
+            _exportOrPrintInProgress = true;
+            string? tempPath = null;
             try
             {
-                // Create save file dialog
-                SaveFileDialog saveFileDialog = new SaveFileDialog
+                var document = BuildSnapshotDocument();
+                tempPath = Path.Combine(Path.GetTempPath(),
+                    $"TRIPLEA_AdvancedReports_{Guid.NewGuid():N}.pdf");
+
+                var result = await new ExportService()
+                    .GenerateAsync(document, ExportFormat.Pdf, tempPath,
+                        auditContext: ExportAuditRecorder.FromDocument(document, ExportAuditAction.Print));
+                if (!result.Success || result.FilePath == null)
                 {
-                    Filter = "PDF Files (*.pdf)|*.pdf",
-                    Title = "حفظ التقرير",
-                    FileName = $"تقرير_متقدم_{DateTime.Now:yyyyMMdd_HHmmss}.pdf"
-                };
-
-                if (saveFileDialog.ShowDialog() == true)
-                {
-                    string filePath = saveFileDialog.FileName;
-                    
-                    // Export PDF with proper disposal
-                    using (var memoryStream = new MemoryStream())
-                    {
-                        // Create PDF in memory first
-                        Document doc = new Document(PdfPageSize.A4);
-                        PdfWriter writer = PdfWriter.GetInstance(doc, memoryStream);
-                        writer.RunDirection = PdfWriter.RUN_DIRECTION_RTL;
-                        doc.Open();
-
-                        // تحميل الخط العربي
-                        string fontPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "arial.ttf");
-                        BaseFont baseFont = BaseFont.CreateFont(fontPath, BaseFont.IDENTITY_H, BaseFont.NOT_EMBEDDED);
-                        Font arabicFont = new Font(baseFont, 12, Font.NORMAL);
-                        Font arabicFontBold = new Font(baseFont, 14, Font.BOLD);
-                        Font titleFont = new Font(baseFont, 18, Font.BOLD);
-
-                        // ─── عنوان التقرير ───
-                        PdfPTable titleTable = new PdfPTable(1) { RunDirection = PdfWriter.RUN_DIRECTION_RTL, WidthPercentage = 100 };
-                        titleTable.AddCell(new PdfPCell(new Phrase("تقرير متقدم", titleFont))
-                        {
-                            Border = PdfPCell.NO_BORDER,
-                            HorizontalAlignment = PdfElement.ALIGN_CENTER
-                        });
-                        doc.Add(titleTable);
-                        doc.Add(new PdfParagraph(" ", arabicFont));
-
-                        // معلومات الفترة
-                        PdfPTable periodInfoTable = new PdfPTable(2) { RunDirection = PdfWriter.RUN_DIRECTION_RTL, WidthPercentage = 100 };
-                        periodInfoTable.SetWidths(new float[] { 50, 50 });
-                        periodInfoTable.AddCell(new PdfPCell(new Phrase($"الفترة: {(FromDateDatePicker.SelectedDate ?? DateTime.Today.AddMonths(-12)):yyyy/MM/dd} - {(ToDateDatePicker.SelectedDate ?? DateTime.Today):yyyy/MM/dd}", arabicFontBold)) { Border = 0, HorizontalAlignment = PdfElement.ALIGN_RIGHT });
-                        periodInfoTable.AddCell(new PdfPCell(new Phrase($"تاريخ التصدير: {DateTime.Now:yyyy/MM/dd HH:mm:ss}", arabicFontBold)) { Border = 0, HorizontalAlignment = PdfElement.ALIGN_RIGHT });
-                        doc.Add(periodInfoTable);
-                        doc.Add(new PdfParagraph(" ", arabicFont));
-
-                        // ─── ملخص مالي ───
-                        PdfPTable summaryTitleTable = new PdfPTable(1) { RunDirection = PdfWriter.RUN_DIRECTION_RTL, WidthPercentage = 100 };
-                        summaryTitleTable.AddCell(new PdfPCell(new Phrase("ملخص مالي", titleFont))
-                        {
-                            Border = PdfPCell.NO_BORDER,
-                            HorizontalAlignment = PdfElement.ALIGN_CENTER
-                        });
-                        doc.Add(summaryTitleTable);
-                        doc.Add(new PdfParagraph(" ", arabicFont));
-
-                        PdfPTable summaryTable = new PdfPTable(2) { RunDirection = PdfWriter.RUN_DIRECTION_RTL, WidthPercentage = 100 };
-                        summaryTable.SetWidths(new float[] { 50, 50 });
-                        summaryTable.AddCell(new PdfPCell(new Phrase($"الإجمالي الإيرادات: {TotalIncomeText.Text}", arabicFontBold)) { Border = 0, HorizontalAlignment = PdfElement.ALIGN_RIGHT });
-                        summaryTable.AddCell(new PdfPCell(new Phrase($"الإجمالي المصروفات: {TotalExpenseText.Text}", arabicFontBold)) { Border = 0, HorizontalAlignment = PdfElement.ALIGN_RIGHT });
-                        summaryTable.AddCell(new PdfPCell(new Phrase($"صافي الربح: {NetProfitText.Text}", arabicFontBold)) { Border = 0, HorizontalAlignment = PdfElement.ALIGN_RIGHT });
-                        summaryTable.AddCell(new PdfPCell(new Phrase($"إجمالي المعاملات: {TotalTransactionsText.Text}", arabicFontBold)) { Border = 0, HorizontalAlignment = PdfElement.ALIGN_RIGHT });
-                        doc.Add(summaryTable);
-                        doc.Add(new PdfParagraph(" ", arabicFont));
-
-                        // ─── تفاصيل المعاملات ───
-                        PdfPTable transactionsTitleTable = new PdfPTable(1) { RunDirection = PdfWriter.RUN_DIRECTION_RTL, WidthPercentage = 100 };
-                        transactionsTitleTable.AddCell(new PdfPCell(new Phrase("تفاصيل المعاملات", titleFont))
-                        {
-                            Border = PdfPCell.NO_BORDER,
-                            HorizontalAlignment = PdfElement.ALIGN_CENTER
-                        });
-                        doc.Add(transactionsTitleTable);
-                        doc.Add(new PdfParagraph(" ", arabicFont));
-
-                        // جدول المعاملات
-                        PdfPTable transactionsTable = new PdfPTable(4) { RunDirection = PdfWriter.RUN_DIRECTION_RTL, WidthPercentage = 100 };
-                        transactionsTable.SetWidths(new float[] { 2, 2, 2, 4 });
-                        string[] transactionsHeaders = { "التاريخ", "النوع", "المبلغ", "الوصف" };
-                        foreach (var h in transactionsHeaders) 
-                            transactionsTable.AddCell(new PdfPCell(new Phrase(h, arabicFontBold)) { HorizontalAlignment = PdfElement.ALIGN_CENTER });
-
-                        var (pdfFrom, pdfTo) = GetValidDateRange();
-                        var transactionList = _context.TreasuryTransactions
-                            .Where(t => t.Date >= pdfFrom && t.Date <= pdfTo)
-                            .OrderBy(t => t.Date)
-                            .ToList();
-
-                        foreach (var t in transactionList)
-                        {
-                            transactionsTable.AddCell(new PdfPCell(new Phrase(t.Date.ToString("yyyy/MM/dd"), arabicFont)) { HorizontalAlignment = PdfElement.ALIGN_CENTER });
-                            transactionsTable.AddCell(new PdfPCell(new Phrase(ArabicTypeName(t.Type), arabicFont)) { HorizontalAlignment = PdfElement.ALIGN_CENTER });
-                            transactionsTable.AddCell(new PdfPCell(new Phrase($"{t.Amount:N2}", arabicFont)) { HorizontalAlignment = PdfElement.ALIGN_CENTER });
-                            transactionsTable.AddCell(new PdfPCell(new Phrase(t.Description ?? "", arabicFont)) { HorizontalAlignment = PdfElement.ALIGN_CENTER });
-                        }
-                        doc.Add(transactionsTable);
-                        doc.Add(new PdfParagraph(" ", arabicFont));
-
-                        // ─── فواتير المشتريات ───
-                        PdfPTable invoicesTitleTable = new PdfPTable(1) { RunDirection = PdfWriter.RUN_DIRECTION_RTL, WidthPercentage = 100 };
-                        invoicesTitleTable.AddCell(new PdfPCell(new Phrase("فواتير المشتريات", titleFont))
-                        {
-                            Border = PdfPCell.NO_BORDER,
-                            HorizontalAlignment = PdfElement.ALIGN_CENTER
-                        });
-                        doc.Add(invoicesTitleTable);
-                        doc.Add(new PdfParagraph(" ", arabicFont));
-
-                        // جدول فواتير المشتريات
-                        PdfPTable invoicesTable = new PdfPTable(4) { RunDirection = PdfWriter.RUN_DIRECTION_RTL, WidthPercentage = 100 };
-                        invoicesTable.SetWidths(new float[] { 2, 2, 2, 4 });
-                        string[] invoicesHeaders = { "التاريخ", "النوع", "المبلغ", "التفاصيل" };
-                        foreach (var h in invoicesHeaders) 
-                            invoicesTable.AddCell(new PdfPCell(new Phrase(h, arabicFontBold)) { HorizontalAlignment = PdfElement.ALIGN_CENTER });
-
-                        var purchaseInvoices = _context.PurchaseInvoices
-                            .Where(pi => pi.InvoiceDate >= pdfFrom && pi.InvoiceDate <= pdfTo)
-                            .OrderBy(pi => pi.InvoiceDate)
-                            .ToList();
-
-                        foreach (var invoice in purchaseInvoices)
-                        {
-                            invoicesTable.AddCell(new PdfPCell(new Phrase(invoice.InvoiceDate.ToString("yyyy/MM/dd"), arabicFont)) { HorizontalAlignment = PdfElement.ALIGN_CENTER });
-                            invoicesTable.AddCell(new PdfPCell(new Phrase("فاتورة شراء", arabicFont)) { HorizontalAlignment = PdfElement.ALIGN_CENTER });
-                            invoicesTable.AddCell(new PdfPCell(new Phrase($"{invoice.TotalAmount:N2}", arabicFont)) { HorizontalAlignment = PdfElement.ALIGN_CENTER });
-                            invoicesTable.AddCell(new PdfPCell(new Phrase($"{invoice.InvoiceNumber} | {invoice.SupplierOrContractor?.Name ?? ""}", arabicFont)) { HorizontalAlignment = PdfElement.ALIGN_CENTER });
-                        }
-                        doc.Add(invoicesTable);
-
-                        doc.Close();
-
-                        // Save from memory to file
-                        File.WriteAllBytes(filePath, memoryStream.ToArray());
-                    }
-
-                    MessageBox.Show("تم تصدير التقرير بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
-                    
-                    // Wait a bit longer to ensure file is fully written
-                    System.Threading.Thread.Sleep(1000);
-                    
-                    // Try to open the PDF file
-                    try
-                    {
-                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                        {
-                            FileName = filePath,
-                            UseShellExecute = true
-                        });
-                    }
-                    catch (Exception ex)
-                    {
-                        MessageBox.Show($"تم حفظ الملف بنجاح في: {filePath}\n\nيمكنك فتح الملف يدوياً. الخطأ: {ex.Message}", "معلومات", MessageBoxButton.OK, MessageBoxImage.Information);
-                    }
+                    MessageBox.Show(result.ErrorMessage ?? "تعذّر إنشاء ملف الطباعة.",
+                        "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
                 }
+
+                tempPath = result.FilePath;
+                await Task.Run(() => ShellPrintService.PrintFile(tempPath, copies: 1,
+                        auditContext: ExportAuditRecorder.FromDocument(document, ExportAuditAction.Print)));
+
+                var cleanupNote = TryDeleteTempFile(tempPath)
+                    ? string.Empty
+                    : $"\nلم يُحذف الملف المؤقت لأن التطبيق المقترن قد يكون ما زال يستخدمه؛ مكانه:\n{tempPath}\nويمكن حذفه بعد انتهاء الطباعة.";
+                MessageBox.Show(
+                    "تم إرسال التقرير المتقدم إلى الطابعة الافتراضية عبر التطبيق المقترن بملفات PDF في النظام." + cleanupNote,
+                    "طباعة", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء التصدير: {ex.Message}\n\nالحل المقترح:\n1. تأكد من وجود خطوط Arabic في النظام\n2. قم بتثبيت خطوط مثل Arial, Tahoma, Times New Roman\n3. إذا استمرت المشكلة، جرب التصدير كـ Excel بدلاً من PDF", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                var note = tempPath != null && File.Exists(tempPath)
+                    ? $"\nالملف المؤقت موجود في:\n{tempPath}"
+                    : string.Empty;
+                MessageBox.Show($"حدث خطأ أثناء الطباعة: {ex.Message}{note}",
+                    "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
             }
-        }
-
-        private void ExportToExcelAdvanced(string filePath)
-        {
-            using (var workbook = new XLWorkbook())
+            finally
             {
-                var worksheet = workbook.Worksheets.Add("تقرير متقدم");
-                worksheet.RightToLeft = true;
-                int row = 1;
-
-                // ─── إعدادات الصفحة ───
-                worksheet.PageSetup.PaperSize = XLPaperSize.A4Paper;
-                worksheet.PageSetup.Margins.Top = 0.5;
-                worksheet.PageSetup.Margins.Bottom = 0.5;
-                worksheet.PageSetup.Margins.Left = 0.5;
-                worksheet.PageSetup.Margins.Right = 0.5;
-
-                // ─── عنوان التقرير ───
-                worksheet.Cell(row, 1).Value = "تقرير متقدم";
-                worksheet.Cell(row, 1).Style.Font.Bold = true;
-                worksheet.Cell(row, 1).Style.Font.FontSize = 18;
-                worksheet.Cell(row, 1).Style.Font.FontColor = XLColor.FromHtml("#2C3E50");
-                worksheet.Range(row, 1, row, 6).Merge();
-                worksheet.Range(row, 1, row, 6).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                worksheet.Range(row, 1, row, 6).Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
-                worksheet.Range(row, 1, row, 6).Style.Fill.BackgroundColor = XLColor.FromHtml("#ECF0F1");
-                worksheet.Range(row, 1, row, 6).Style.Border.OutsideBorder = XLBorderStyleValues.Medium;
-                worksheet.Range(row, 1, row, 6).Style.Border.OutsideBorderColor = XLColor.FromHtml("#34495E");
-                row += 2;
-
-                // ─── معلومات الفترة ───
-                worksheet.Cell(row, 1).Value = $"الفترة: {(FromDateDatePicker.SelectedDate ?? DateTime.Today.AddMonths(-12)):yyyy/MM/dd} - {(ToDateDatePicker.SelectedDate ?? DateTime.Today):yyyy/MM/dd}";
-                worksheet.Cell(row, 1).Style.Font.Bold = true;
-                worksheet.Cell(row, 1).Style.Font.FontSize = 12;
-                worksheet.Cell(row, 1).Style.Font.FontColor = XLColor.FromHtml("#2C3E50");
-                worksheet.Range(row, 1, row, 3).Merge();
-                worksheet.Range(row, 1, row, 3).Style.Fill.BackgroundColor = XLColor.FromHtml("#E8F6F3");
-                worksheet.Range(row, 1, row, 3).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
-                worksheet.Range(row, 1, row, 3).Style.Border.OutsideBorderColor = XLColor.FromHtml("#27AE60");
-                row++;
-                
-                worksheet.Cell(row, 1).Value = $"تاريخ التصدير: {DateTime.Now:yyyy/MM/dd HH:mm:ss}";
-                worksheet.Cell(row, 1).Style.Font.Bold = true;
-                worksheet.Cell(row, 1).Style.Font.FontSize = 12;
-                worksheet.Cell(row, 1).Style.Font.FontColor = XLColor.FromHtml("#2C3E50");
-                worksheet.Range(row, 1, row, 3).Merge();
-                worksheet.Range(row, 1, row, 3).Style.Fill.BackgroundColor = XLColor.FromHtml("#FEF5E7");
-                worksheet.Range(row, 1, row, 3).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
-                worksheet.Range(row, 1, row, 3).Style.Border.OutsideBorderColor = XLColor.FromHtml("#F39C12");
-                row += 2;
-
-                // ─── ملخص مالي ───
-                worksheet.Cell(row, 1).Value = "ملخص مالي";
-                worksheet.Cell(row, 1).Style.Font.Bold = true;
-                worksheet.Cell(row, 1).Style.Font.FontSize = 14;
-                worksheet.Cell(row, 1).Style.Font.FontColor = XLColor.FromHtml("#FFFFFF");
-                worksheet.Range(row, 1, row, 6).Merge();
-                worksheet.Range(row, 1, row, 6).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                worksheet.Range(row, 1, row, 6).Style.Fill.BackgroundColor = XLColor.FromHtml("#3498DB");
-                worksheet.Range(row, 1, row, 6).Style.Border.OutsideBorder = XLBorderStyleValues.Medium;
-                worksheet.Range(row, 1, row, 6).Style.Border.OutsideBorderColor = XLColor.FromHtml("#2980B9");
-                row++;
-
-                // إطار الملخص المالي
-                var summaryRange = worksheet.Range(row, 1, row + 4, 6);
-                summaryRange.Style.Border.OutsideBorder = XLBorderStyleValues.Medium;
-                summaryRange.Style.Border.OutsideBorderColor = XLColor.FromHtml("#3498DB");
-                summaryRange.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
-                summaryRange.Style.Border.InsideBorderColor = XLColor.FromHtml("#BDC3C7");
-
-                worksheet.Cell(row, 1).Value = "الإجمالي الإيرادات:";
-                worksheet.Cell(row, 1).Style.Font.Bold = true;
-                worksheet.Cell(row, 1).Style.Font.FontSize = 12;
-                worksheet.Cell(row, 1).Style.Font.FontColor = XLColor.FromHtml("#27AE60");
-                worksheet.Cell(row, 2).Value = TotalIncomeText.Text;
-                worksheet.Cell(row, 2).Style.Font.Bold = true;
-                worksheet.Cell(row, 2).Style.Font.FontSize = 12;
-                worksheet.Cell(row, 2).Style.Font.FontColor = XLColor.FromHtml("#27AE60");
-                worksheet.Cell(row, 2).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
-                worksheet.Range(row, 1, row, 2).Style.Fill.BackgroundColor = XLColor.FromHtml("#D5F4E6");
-                row++;
-                
-                worksheet.Cell(row, 1).Value = "الإجمالي المصروفات:";
-                worksheet.Cell(row, 1).Style.Font.Bold = true;
-                worksheet.Cell(row, 1).Style.Font.FontSize = 12;
-                worksheet.Cell(row, 1).Style.Font.FontColor = XLColor.FromHtml("#E74C3C");
-                worksheet.Cell(row, 2).Value = TotalExpenseText.Text;
-                worksheet.Cell(row, 2).Style.Font.Bold = true;
-                worksheet.Cell(row, 2).Style.Font.FontSize = 12;
-                worksheet.Cell(row, 2).Style.Font.FontColor = XLColor.FromHtml("#E74C3C");
-                worksheet.Cell(row, 2).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
-                worksheet.Range(row, 1, row, 2).Style.Fill.BackgroundColor = XLColor.FromHtml("#FADBD8");
-                row++;
-                
-                worksheet.Cell(row, 1).Value = "صافي الربح:";
-                worksheet.Cell(row, 1).Style.Font.Bold = true;
-                worksheet.Cell(row, 1).Style.Font.FontSize = 12;
-                worksheet.Cell(row, 1).Style.Font.FontColor = XLColor.FromHtml("#8E44AD");
-                worksheet.Cell(row, 2).Value = NetProfitText.Text;
-                worksheet.Cell(row, 2).Style.Font.Bold = true;
-                worksheet.Cell(row, 2).Style.Font.FontSize = 12;
-                worksheet.Cell(row, 2).Style.Font.FontColor = XLColor.FromHtml("#8E44AD");
-                worksheet.Cell(row, 2).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
-                worksheet.Range(row, 1, row, 2).Style.Fill.BackgroundColor = XLColor.FromHtml("#EBDEF0");
-                row++;
-                
-                worksheet.Cell(row, 1).Value = "إجمالي المعاملات:";
-                worksheet.Cell(row, 1).Style.Font.Bold = true;
-                worksheet.Cell(row, 1).Style.Font.FontSize = 12;
-                worksheet.Cell(row, 1).Style.Font.FontColor = XLColor.FromHtml("#F39C12");
-                worksheet.Cell(row, 2).Value = TotalTransactionsText.Text;
-                worksheet.Cell(row, 2).Style.Font.Bold = true;
-                worksheet.Cell(row, 2).Style.Font.FontSize = 12;
-                worksheet.Cell(row, 2).Style.Font.FontColor = XLColor.FromHtml("#F39C12");
-                worksheet.Cell(row, 2).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
-                worksheet.Range(row, 1, row, 2).Style.Fill.BackgroundColor = XLColor.FromHtml("#FEF9E7");
-                row += 3;
-
-                // ─── تفاصيل المعاملات ───
-                worksheet.Cell(row, 1).Value = "تفاصيل المعاملات";
-                worksheet.Cell(row, 1).Style.Font.Bold = true;
-                worksheet.Cell(row, 1).Style.Font.FontSize = 14;
-                worksheet.Cell(row, 1).Style.Font.FontColor = XLColor.FromHtml("#FFFFFF");
-                worksheet.Range(row, 1, row, 6).Merge();
-                worksheet.Range(row, 1, row, 6).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                worksheet.Range(row, 1, row, 6).Style.Fill.BackgroundColor = XLColor.FromHtml("#16A085");
-                worksheet.Range(row, 1, row, 6).Style.Border.OutsideBorder = XLBorderStyleValues.Medium;
-                worksheet.Range(row, 1, row, 6).Style.Border.OutsideBorderColor = XLColor.FromHtml("#138D75");
-                row++;
-
-                // Headers for transactions
-                string[] headers = { "التاريخ", "النوع", "المبلغ", "الوصف", "الحالة", "ملاحظات" };
-                for (int i = 0; i < headers.Length; i++)
-                {
-                    worksheet.Cell(row, i + 1).Value = headers[i];
-                    worksheet.Cell(row, i + 1).Style.Font.Bold = true;
-                    worksheet.Cell(row, i + 1).Style.Font.FontSize = 12;
-                    worksheet.Cell(row, i + 1).Style.Font.FontColor = XLColor.FromHtml("#FFFFFF");
-                    worksheet.Cell(row, i + 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                    worksheet.Cell(row, i + 1).Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
-                }
-                
-                var headerRange = worksheet.Range(row, 1, row, headers.Length);
-                headerRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#2ECC71");
-                headerRange.Style.Border.OutsideBorder = XLBorderStyleValues.Medium;
-                headerRange.Style.Border.OutsideBorderColor = XLColor.FromHtml("#27AE60");
-                headerRange.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
-                headerRange.Style.Border.InsideBorderColor = XLColor.FromHtml("#229954");
-                row++;
-
-                // Add transaction data
-                var (xlFrom, xlTo) = GetValidDateRange();
-                var transactionList = _context.TreasuryTransactions
-                    .Where(t => t.Date >= xlFrom && t.Date <= xlTo)
-                    .OrderBy(t => t.Date)
-                    .ToList();
-
-                int dataStartRow = row;
-                foreach (var t in transactionList)
-                {
-                    worksheet.Cell(row, 1).Value = t.Date.ToString("yyyy/MM/dd");
-                    worksheet.Cell(row, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                    worksheet.Cell(row, 1).Style.Font.FontSize = 11;
-                    
-                    worksheet.Cell(row, 2).Value = ArabicTypeName(t.Type);
-                    worksheet.Cell(row, 2).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                    worksheet.Cell(row, 2).Style.Font.FontSize = 11;
-                    
-                    worksheet.Cell(row, 3).Value = t.Amount;
-                    worksheet.Cell(row, 3).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                    worksheet.Cell(row, 3).Style.NumberFormat.Format = "#,##0.00";
-                    worksheet.Cell(row, 3).Style.Font.FontSize = 11;
-                    
-                    worksheet.Cell(row, 4).Value = t.Description ?? "";
-                    worksheet.Cell(row, 4).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
-                    worksheet.Cell(row, 4).Style.Font.FontSize = 11;
-                    
-                    worksheet.Cell(row, 5).Value = (t.Type == TransactionType.Income || t.Type == TransactionType.Deposit || t.Type == TransactionType.CustomerPayment) ? "وارد" : "منصرف";
-                    worksheet.Cell(row, 5).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                    worksheet.Cell(row, 5).Style.Font.FontSize = 11;
-                    if (t.Type == TransactionType.Income || t.Type == TransactionType.Deposit || t.Type == TransactionType.CustomerPayment)
-                    {
-                        worksheet.Cell(row, 5).Style.Font.FontColor = XLColor.FromHtml("#27AE60");
-                        worksheet.Cell(row, 5).Style.Fill.BackgroundColor = XLColor.FromHtml("#D5F4E6");
-                    }
-                    else
-                    {
-                        worksheet.Cell(row, 5).Style.Font.FontColor = XLColor.FromHtml("#E74C3C");
-                        worksheet.Cell(row, 5).Style.Fill.BackgroundColor = XLColor.FromHtml("#FADBD8");
-                    }
-                    
-                    worksheet.Cell(row, 6).Value = "";
-                    worksheet.Cell(row, 6).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
-                    worksheet.Cell(row, 6).Style.Font.FontSize = 11;
-                    
-                    row++;
-                }
-
-                // Apply borders to data range
-                var dataRange = worksheet.Range(dataStartRow, 1, row - 1, headers.Length);
-                dataRange.Style.Border.OutsideBorder = XLBorderStyleValues.Medium;
-                dataRange.Style.Border.OutsideBorderColor = XLColor.FromHtml("#34495E");
-                dataRange.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
-                dataRange.Style.Border.InsideBorderColor = XLColor.FromHtml("#BDC3C7");
-                
-                // Alternate row colors
-                for (int i = dataStartRow; i < row; i++)
-                {
-                    if ((i - dataStartRow) % 2 == 0)
-                    {
-                        worksheet.Range(i, 1, i, headers.Length).Style.Fill.BackgroundColor = XLColor.FromHtml("#F8F9F9");
-                    }
-                }
-                row += 2;
-
-                // ─── فواتير المشتريات ───
-                worksheet.Cell(row, 1).Value = "فواتير المشتريات";
-                worksheet.Cell(row, 1).Style.Font.Bold = true;
-                worksheet.Cell(row, 1).Style.Font.FontSize = 14;
-                worksheet.Cell(row, 1).Style.Font.FontColor = XLColor.FromHtml("#FFFFFF");
-                worksheet.Range(row, 1, row, 6).Merge();
-                worksheet.Range(row, 1, row, 6).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                worksheet.Range(row, 1, row, 6).Style.Fill.BackgroundColor = XLColor.FromHtml("#E67E22");
-                worksheet.Range(row, 1, row, 6).Style.Border.OutsideBorder = XLBorderStyleValues.Medium;
-                worksheet.Range(row, 1, row, 6).Style.Border.OutsideBorderColor = XLColor.FromHtml("#D35400");
-                row++;
-
-                // Headers for purchase invoices
-                string[] invoiceHeaders = { "التاريخ", "رقم الفاتورة", "المورد", "حالة السداد", "ملاحظات", "الإجمالي" };
-                for (int i = 0; i < invoiceHeaders.Length; i++)
-                {
-                    worksheet.Cell(row, i + 1).Value = invoiceHeaders[i];
-                    worksheet.Cell(row, i + 1).Style.Font.Bold = true;
-                    worksheet.Cell(row, i + 1).Style.Font.FontSize = 12;
-                    worksheet.Cell(row, i + 1).Style.Font.FontColor = XLColor.FromHtml("#FFFFFF");
-                    worksheet.Cell(row, i + 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                    worksheet.Cell(row, i + 1).Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
-                }
-                
-                var invoiceHeaderRange = worksheet.Range(row, 1, row, invoiceHeaders.Length);
-                invoiceHeaderRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#E74C3C");
-                invoiceHeaderRange.Style.Border.OutsideBorder = XLBorderStyleValues.Medium;
-                invoiceHeaderRange.Style.Border.OutsideBorderColor = XLColor.FromHtml("#C0392B");
-                invoiceHeaderRange.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
-                invoiceHeaderRange.Style.Border.InsideBorderColor = XLColor.FromHtml("#A93226");
-                row++;
-
-                // Add invoice data
-                var purchaseInvoices = _context.PurchaseInvoices
-                    .Where(pi => pi.InvoiceDate >= xlFrom && pi.InvoiceDate <= xlTo)
-                    .OrderBy(pi => pi.InvoiceDate)
-                    .ToList();
-
-                int invoiceDataStartRow = row;
-                foreach (var invoice in purchaseInvoices)
-                {
-                    worksheet.Cell(row, 1).Value = invoice.InvoiceDate.ToString("yyyy/MM/dd");
-                    worksheet.Cell(row, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                    worksheet.Cell(row, 1).Style.Font.FontSize = 11;
-                    
-                    worksheet.Cell(row, 2).Value = invoice.InvoiceNumber ?? "";
-                    worksheet.Cell(row, 2).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                    worksheet.Cell(row, 2).Style.Font.FontSize = 11;
-                    
-                    worksheet.Cell(row, 3).Value = invoice.SupplierOrContractor?.Name ?? "";
-                    worksheet.Cell(row, 3).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
-                    worksheet.Cell(row, 3).Style.Font.FontSize = 11;
-                    
-                    worksheet.Cell(row, 4).Value = invoice.IsPaid ? "مسددة" : "غير مسددة";
-                    worksheet.Cell(row, 4).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                    worksheet.Cell(row, 4).Style.Font.FontSize = 11;
-
-                    worksheet.Cell(row, 5).Value = invoice.Notes ?? "";
-                    worksheet.Cell(row, 5).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
-                    worksheet.Cell(row, 5).Style.Font.FontSize = 11;
-
-                    worksheet.Cell(row, 6).Value = invoice.TotalAmount;
-                    worksheet.Cell(row, 6).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                    worksheet.Cell(row, 6).Style.NumberFormat.Format = "#,##0.00";
-                    worksheet.Cell(row, 6).Style.Font.Bold = true;
-                    worksheet.Cell(row, 6).Style.Font.FontSize = 11;
-                    worksheet.Cell(row, 6).Style.Font.FontColor = XLColor.FromHtml("#E74C3C");
-                    
-                    row++;
-                }
-
-                // Apply borders to invoice data range
-                var invoiceDataRange = worksheet.Range(invoiceDataStartRow, 1, row - 1, invoiceHeaders.Length);
-                invoiceDataRange.Style.Border.OutsideBorder = XLBorderStyleValues.Medium;
-                invoiceDataRange.Style.Border.OutsideBorderColor = XLColor.FromHtml("#34495E");
-                invoiceDataRange.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
-                invoiceDataRange.Style.Border.InsideBorderColor = XLColor.FromHtml("#BDC3C7");
-                
-                // Alternate row colors for invoices
-                for (int i = invoiceDataStartRow; i < row; i++)
-                {
-                    if ((i - invoiceDataStartRow) % 2 == 0)
-                    {
-                        worksheet.Range(i, 1, i, invoiceHeaders.Length).Style.Fill.BackgroundColor = XLColor.FromHtml("#FDF2E9");
-                    }
-                }
-
-                // ─── إجماليات الفواتير ───
-                row += 2;
-                worksheet.Cell(row, 4).Value = "الإجمالي:";
-                worksheet.Cell(row, 4).Style.Font.Bold = true;
-                worksheet.Cell(row, 4).Style.Font.FontSize = 12;
-                worksheet.Cell(row, 4).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
-                worksheet.Cell(row, 6).Value = purchaseInvoices.Sum(pi => pi.TotalAmount);
-                worksheet.Cell(row, 6).Style.Font.Bold = true;
-                worksheet.Cell(row, 6).Style.Font.FontSize = 12;
-                worksheet.Cell(row, 6).Style.NumberFormat.Format = "#,##0.00";
-                worksheet.Cell(row, 6).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                worksheet.Cell(row, 6).Style.Fill.BackgroundColor = XLColor.FromHtml("#FADBD8");
-                
-                var totalRange = worksheet.Range(row, 4, row, 6);
-                totalRange.Style.Border.OutsideBorder = XLBorderStyleValues.Medium;
-                totalRange.Style.Border.OutsideBorderColor = XLColor.FromHtml("#E74C3C");
-
-                // ─── ضبط عرض الأعمدة ───
-                worksheet.Columns().AdjustToContents();
-                worksheet.Column(4).Width = 30; // Description column
-                worksheet.Column(6).Width = 15; // Total column
-
-                // ─── إضافة تذييل الصفحة ───
-                var lastRow = worksheet.LastRowUsed();
-                int footerRow;
-                
-                if (lastRow != null)
-                {
-                    footerRow = lastRow.RowNumber() + 2;
-                    worksheet.Cell(footerRow, 1).Value = $"تم إنشاء هذا التقرير بواسطة نظام المحاسبة المتقدم - {DateTime.Now:yyyy/MM/dd HH:mm:ss}";
-                    worksheet.Cell(footerRow, 1).Style.Font.Italic = true;
-                    worksheet.Cell(footerRow, 1).Style.Font.FontSize = 10;
-                    worksheet.Cell(footerRow, 1).Style.Font.FontColor = XLColor.FromHtml("#7F8C8D");
-                }
-                else
-                {
-                    // Fallback if no data
-                    footerRow = 2;
-                    worksheet.Cell(footerRow, 1).Value = $"تم إنشاء هذا التقرير بواسطة نظام المحاسبة المتقدم - {DateTime.Now:yyyy/MM/dd HH:mm:ss}";
-                    worksheet.Cell(footerRow, 1).Style.Font.Italic = true;
-                    worksheet.Cell(footerRow, 1).Style.Font.FontSize = 10;
-                    worksheet.Cell(footerRow, 1).Style.Font.FontColor = XLColor.FromHtml("#7F8C8D");
-                }
-                
-                worksheet.Range(footerRow, 1, footerRow, 6).Merge();
-                worksheet.Range(footerRow, 1, footerRow, 6).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-
-                workbook.SaveAs(filePath);
+                _exportOrPrintInProgress = false;
             }
         }
 
-
+        private static bool TryDeleteTempFile(string path)
+        {
+            try
+            {
+                if (File.Exists(path))
+                    File.Delete(path);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
 
         public event PropertyChangedEventHandler? PropertyChanged;
         protected virtual void OnPropertyChanged(string? propertyName = null)
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        }
+    }
+
+    // ---------- لقطة التقرير (DTO خالصة — تُختبر ببيانات اصطناعية) ----------
+
+    /// <summary>حركة خزينة واحدة من اللقطة (مصدر بطاقات النظرة العامة).</summary>
+    public sealed class AdvancedTreasuryRow
+    {
+        public DateTime Date { get; set; }
+        public TransactionType Type { get; set; }
+        public decimal Amount { get; set; }
+        public string? Description { get; set; }
+    }
+
+    /// <summary>معاملة واحدة من اللقطة (مصدر التحليلات والرسوم والعملاء).</summary>
+    public sealed class AdvancedTransactionRow
+    {
+        public DateTime Date { get; set; }
+        public TransactionType Type { get; set; }
+        public decimal Amount { get; set; }
+        public int? ClientId { get; set; }
+        public string? ClientName { get; set; }
+    }
+
+    /// <summary>فاتورة مشتريات واحدة من اللقطة (مصدر الموردين وتفاصيل الفواتير).</summary>
+    public sealed class AdvancedInvoiceRow
+    {
+        public DateTime Date { get; set; }
+        public string? InvoiceNumber { get; set; }
+        public int SupplierId { get; set; }
+        public string? SupplierName { get; set; }
+        public bool IsPaid { get; set; }
+        public string? Notes { get; set; }
+        public decimal TotalAmount { get; set; }
+    }
+
+    /// <summary>
+    /// لقطة فترة واحدة: التواريخ للعرض (شاملة الطرفين) والصفوف كما
+    /// أعيد استعلامها لحظة الضغط. Compute يرشّح بالفترة مجددًا حتى لا
+    /// يتسلل صف خارجها إلى أي قسم.
+    /// </summary>
+    public sealed class AdvancedReportsSnapshot
+    {
+        public DateTime FromDate { get; set; }
+        public DateTime ToDate { get; set; }
+        public List<AdvancedTreasuryRow> TreasuryRows { get; set; } = new();
+        public List<AdvancedTransactionRow> TransactionRows { get; set; } = new();
+        public List<AdvancedInvoiceRow> InvoiceRows { get; set; } = new();
+
+        public DateTime FromInclusive => FromDate.Date;
+        public DateTime ToInclusiveEnd => ToDate.Date.AddDays(1).AddTicks(-1);
+    }
+
+    /// <summary>كل أقسام الشاشة محسوبة من لقطة واحدة.</summary>
+    public sealed class AdvancedReportsAnalytics
+    {
+        // بطاقات النظرة العامة — حركات الخزينة
+        public decimal SummaryIncome { get; set; }
+        public decimal SummaryExpense { get; set; }
+        public decimal SummaryNet => SummaryIncome - SummaryExpense;
+        public int SummaryTransactionCount { get; set; }
+
+        // للعلم فقط — لا يُضاف للمصروفات
+        public decimal PurchaseInvoicesTotal { get; set; }
+        public int InvoiceCount { get; set; }
+        public int TransactionCount { get; set; }
+
+        public List<MonthlyAnalysisData> Monthly { get; set; } = new();
+        public List<CategoryData> Categories { get; set; } = new();
+        public decimal CategoryTotal { get; set; }
+        public List<TopClientData> TopClients { get; set; } = new();
+        public int TopClientsTotalCount { get; set; }
+        public List<TopSupplierData> TopSuppliers { get; set; } = new();
+        public int TopSuppliersTotalCount { get; set; }
+
+        public List<AdvancedTreasuryRow> TreasuryDetail { get; set; } = new();
+        public List<AdvancedInvoiceRow> InvoiceDetail { get; set; } = new();
+    }
+
+    /// <summary>
+    /// حساب أقسام التقارير المتقدمة وبناء مستندها الموحد — منطق خالص
+    /// بلا واجهة ولا قاعدة بيانات حتى يُختبر ببيانات اصطناعية.
+    /// التعريفات كما هي على الشاشة (لا توحيد صامت): البطاقات من
+    /// حركات الخزينة، والتحليلات من المعاملات، والموردون من الفواتير.
+    /// </summary>
+    public static class AdvancedReportsReportBuilder
+    {
+        public const string ReportTitle = "التقارير والإحصائيات المتقدمة";
+        public const int TopLimit = 10;
+
+        private static readonly string[] MonthNames =
+        {
+            "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
+            "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"
+        };
+
+        // التعريف الموحّد من FinancialSummaryService (بند 6): دخل
+        // واحد لكل التقارير، ومصروفات الأساس التشغيلي Operating —
+        // البطاقات من حركات الخزينة والتحليلات من المعاملات،
+        // واختلاف مصدر الجدول مصرّح به في المخرجات.
+        public static bool IsIncomeType(TransactionType type) =>
+            FinancialSummaryService.IsIncomeType(type);
+
+        public static bool IsExpenseType(TransactionType type) =>
+            FinancialSummaryService.IsExpenseType(type, FinancialBasis.Operating);
+
+        /// <summary>اسم فئة المصروف في الرسم الدائري وملخص الفئات.</summary>
+        public static string CategoryName(TransactionType type) => type switch
+        {
+            TransactionType.PaySupplier => "مدفوعات الموردين",
+            TransactionType.OfficeExpense => "مصروفات المكتب",
+            TransactionType.CostOfPurchase => "تكلفة المشتريات",
+            TransactionType.PettyCash => "الصندوق الصغير",
+            TransactionType.Withdrawal => "سحوبات",
+            // كان يظهر «غير مصنف» رغم أنه نوع مصروف صريح — تسمية فقط،
+            // بلا تغيير في ما يُحسب.
+            TransactionType.Expense => "مصروفات عامة",
+            _ => "غير مصنف"
+        };
+
+        public static string ArabicTypeName(TransactionType type)
+        {
+            var field = typeof(TransactionType).GetField(type.ToString());
+            var display = field?
+                .GetCustomAttributes(typeof(System.ComponentModel.DataAnnotations.DisplayAttribute), false)
+                .FirstOrDefault() as System.ComponentModel.DataAnnotations.DisplayAttribute;
+            return display?.Name ?? type.ToString();
+        }
+
+        public static AdvancedReportsAnalytics Compute(AdvancedReportsSnapshot snapshot)
+        {
+            var from = snapshot.FromInclusive;
+            var toEnd = snapshot.ToInclusiveEnd;
+
+            var treasury = snapshot.TreasuryRows
+                .Where(t => t.Date >= from && t.Date <= toEnd)
+                .OrderBy(t => t.Date)
+                .ToList();
+            var transactions = snapshot.TransactionRows
+                .Where(t => t.Date >= from && t.Date <= toEnd)
+                .OrderBy(t => t.Date)
+                .ToList();
+            var invoices = snapshot.InvoiceRows
+                .Where(pi => pi.Date >= from && pi.Date <= toEnd)
+                .OrderBy(pi => pi.Date)
+                .ToList();
+
+            var summary = FinancialSummaryService.Summarize(
+                treasury, FinancialBasis.Operating, t => t.Type, t => t.Amount);
+            var analytics = new AdvancedReportsAnalytics
+            {
+                SummaryIncome = summary.Income,
+                SummaryExpense = summary.Expense,
+                SummaryTransactionCount = treasury.Count,
+                PurchaseInvoicesTotal = invoices.Sum(pi => pi.TotalAmount),
+                InvoiceCount = invoices.Count,
+                TransactionCount = transactions.Count,
+                TreasuryDetail = treasury,
+                InvoiceDetail = invoices
+            };
+
+            analytics.Monthly = ComputeMonthly(transactions, from, snapshot.ToDate.Date);
+            (analytics.Categories, analytics.CategoryTotal) = ComputeCategories(transactions);
+            (analytics.TopClients, analytics.TopClientsTotalCount) = ComputeTopClients(transactions);
+            (analytics.TopSuppliers, analytics.TopSuppliersTotalCount) = ComputeTopSuppliers(invoices);
+            return analytics;
+        }
+
+        /// <summary>
+        /// سلسلة أشهر كاملة من شهر البداية لشهر النهاية: الشهر الغائب
+        /// يظهر بأصفار بدل أن يقفز الرسم والجدول فوقه.
+        /// </summary>
+        private static List<MonthlyAnalysisData> ComputeMonthly(
+            List<AdvancedTransactionRow> transactions, DateTime from, DateTime to)
+        {
+            var byMonth = transactions
+                .GroupBy(t => new { t.Date.Year, t.Date.Month })
+                .ToDictionary(g => (g.Key.Year, g.Key.Month), g => g.ToList());
+
+            var result = new List<MonthlyAnalysisData>();
+            var cursor = new DateTime(from.Year, from.Month, 1);
+            var last = new DateTime(to.Year, to.Month, 1);
+            while (cursor <= last)
+            {
+                byMonth.TryGetValue((cursor.Year, cursor.Month), out var rows);
+                rows ??= new List<AdvancedTransactionRow>();
+                var totals = FinancialSummaryService.Summarize(
+                    rows, FinancialBasis.Operating, t => t.Type, t => t.Amount);
+                var income = totals.Income;
+                var expense = totals.Expense;
+                result.Add(new MonthlyAnalysisData
+                {
+                    Month = $"{MonthNames[cursor.Month - 1]} {cursor.Year}",
+                    Year = cursor.Year,
+                    MonthNumber = cursor.Month,
+                    Income = income,
+                    Expense = expense,
+                    NetProfit = income - expense,
+                    // نقاط مئوية كما على الشاشة؛ 0 عند غياب الإيرادات
+                    // (تعريف قائم مُصرَّح به في قسم التعريفات).
+                    ProfitPercentage = income > 0
+                        ? (double)((income - expense) / income) * 100 : 0,
+                    TransactionCount = rows.Count
+                });
+                cursor = cursor.AddMonths(1);
+            }
+            return result;
+        }
+
+        private static (List<CategoryData> Categories, decimal Total) ComputeCategories(
+            List<AdvancedTransactionRow> transactions)
+        {
+            var grouped = transactions
+                .Where(t => IsExpenseType(t.Type))
+                .GroupBy(t => CategoryName(t.Type))
+                .Select(g => new { Category = g.Key, Amount = g.Sum(t => t.Amount) })
+                .OrderByDescending(x => x.Amount)
+                .ThenBy(x => x.Category, StringComparer.CurrentCulture)
+                .ToList();
+
+            // النسبة من إجمالي كل مصروفات المعاملات قبل أي قصّ لأعلى 10.
+            var total = grouped.Sum(x => x.Amount);
+            var categories = grouped.Take(TopLimit)
+                .Select(x => new CategoryData
+                {
+                    Category = x.Category,
+                    Amount = x.Amount,
+                    Percentage = total > 0 ? (double)x.Amount / (double)total : 0
+                })
+                .ToList();
+            return (categories, total);
+        }
+
+        private static (List<TopClientData> Top, int TotalCount) ComputeTopClients(
+            List<AdvancedTransactionRow> transactions)
+        {
+            var grouped = transactions
+                .Where(t => t.ClientId.HasValue)
+                .GroupBy(t => t.ClientId!.Value)
+                .Select(g =>
+                {
+                    var totals = FinancialSummaryService.Summarize(
+                        g, FinancialBasis.Operating, t => t.Type, t => t.Amount);
+                    var income = totals.Income;
+                    var expense = totals.Expense;
+                    return new TopClientData
+                    {
+                        ClientName = g.Select(t => t.ClientName)
+                            .FirstOrDefault(n => !string.IsNullOrWhiteSpace(n)) ?? "غير معروف",
+                        TransactionCount = g.Count(),
+                        TotalIncome = income,
+                        TotalExpense = expense,
+                        TotalAmount = income - expense
+                    };
+                })
+                .OrderByDescending(c => c.TotalIncome)
+                .ThenByDescending(c => c.TotalAmount)
+                .ThenBy(c => c.ClientName, StringComparer.CurrentCulture)
+                .ToList();
+            // لا بديل «كل العملاء بأصفار» عند الفراغ: القسم فارغ صراحة.
+            return (grouped.Take(TopLimit).ToList(), grouped.Count);
+        }
+
+        private static (List<TopSupplierData> Top, int TotalCount) ComputeTopSuppliers(
+            List<AdvancedInvoiceRow> invoices)
+        {
+            var grouped = invoices
+                .GroupBy(pi => pi.SupplierId)
+                .Select(g => new TopSupplierData
+                {
+                    SupplierName = g.Select(pi => pi.SupplierName)
+                        .FirstOrDefault(n => !string.IsNullOrWhiteSpace(n)) ?? "غير معروف",
+                    PaymentCount = g.Count(),
+                    TotalAmount = g.Sum(pi => pi.TotalAmount)
+                })
+                .OrderByDescending(s => s.TotalAmount)
+                .ThenBy(s => s.SupplierName, StringComparer.CurrentCulture)
+                .ToList();
+            return (grouped.Take(TopLimit).ToList(), grouped.Count);
+        }
+
+        // ---------- نماذج الرسوم (من بيانات اللقطة نفسها) ----------
+
+        public static PlotModel CreateMonthlyPlotModel(IReadOnlyList<MonthlyAnalysisData> monthly)
+        {
+            var model = new PlotModel { Title = "التحليل المالي الشهري (المعاملات)", Background = OxyColors.White };
+            var xAxis = new CategoryAxis { Position = AxisPosition.Bottom, Title = "الشهر" };
+            var yAxis = new LinearAxis { Position = AxisPosition.Left, Title = "المبلغ (ج.م)" };
+            var incomeSeries = new LineSeries
+            {
+                Title = "الإيرادات",
+                Color = OxyColors.Green,
+                StrokeThickness = 2,
+                MarkerType = MarkerType.Circle,
+                MarkerSize = 4
+            };
+            var expenseSeries = new LineSeries
+            {
+                Title = "المصروفات",
+                Color = OxyColors.Red,
+                StrokeThickness = 2,
+                MarkerType = MarkerType.Circle,
+                MarkerSize = 4
+            };
+            for (var i = 0; i < monthly.Count; i++)
+            {
+                xAxis.Labels.Add(monthly[i].Month);
+                incomeSeries.Points.Add(new DataPoint(i, (double)monthly[i].Income));
+                expenseSeries.Points.Add(new DataPoint(i, (double)monthly[i].Expense));
+            }
+            model.Axes.Add(xAxis);
+            model.Axes.Add(yAxis);
+            model.Series.Add(incomeSeries);
+            model.Series.Add(expenseSeries);
+            return model;
+        }
+
+        public static PlotModel CreateCategoryPlotModel(IReadOnlyList<CategoryData> categories)
+        {
+            var model = new PlotModel { Title = "توزيع المصروفات حسب الفئة (المعاملات)", Background = OxyColors.White };
+            var pieSeries = new PieSeries
+            {
+                // وسائط OxyPlot: {0} القيمة، {1} التسمية، {2} النسبة.
+                // كان الخارجي «{1} - {0:P1}» فيعرض مبلغ الفئة كنسبة
+                // مئوية خاطئة؛ الصحيح نسبة الشريحة {2}.
+                InsideLabelFormat = null,
+                OutsideLabelFormat = "{1} - {2:P1}"
+            };
+            var colors = new[]
+            {
+                OxyColors.Blue, OxyColors.Orange, OxyColors.Green, OxyColors.Purple,
+                OxyColors.Cyan, OxyColors.Magenta, OxyColors.Yellow, OxyColors.Gray
+            };
+            for (var i = 0; i < categories.Count; i++)
+            {
+                pieSeries.Slices.Add(new PieSlice(categories[i].Category, (double)categories[i].Amount)
+                {
+                    Fill = colors[i % colors.Length]
+                });
+            }
+            model.Series.Add(pieSeries);
+            return model;
+        }
+
+        // ---------- بناء المستند الموحد ----------
+
+        public static ReportDocument Build(
+            AdvancedReportsSnapshot snapshot,
+            AdvancedReportsAnalytics analytics,
+            string? officeName,
+            string? logoPath,
+            DateTime issuedAt,
+            byte[]? monthlyChartPng,
+            byte[]? categoryChartPng)
+        {
+            var periodText =
+                $"{snapshot.FromDate.Date:yyyy-MM-dd} إلى {snapshot.ToDate.Date:yyyy-MM-dd}";
+            var document = new ReportDocument
+            {
+                Header = new ReportHeader
+                {
+                    OfficeName = officeName ?? string.Empty,
+                    LogoPath = string.IsNullOrWhiteSpace(logoPath) ? null : logoPath,
+                    // عدد الصفوف في اسم الملف مع الفترة (عبر PeriodText)
+                    ReportType =
+                        $"تقرير متقدم - {analytics.SummaryTransactionCount} حركة خزينة " +
+                        $"و{analytics.TransactionCount} معاملة و{analytics.InvoiceCount} فاتورة",
+                    Title = ReportTitle,
+                    PeriodText = periodText,
+                    AppliedFilters = new List<string>
+                    {
+                        $"الفترة مطبقة على كل الأقسام من لقطة واحدة أعيد استعلامها لحظة الإخراج: {periodText}",
+                        $"عدد الصفوف: {analytics.SummaryTransactionCount} حركة خزينة، " +
+                        $"{analytics.TransactionCount} معاملة، {analytics.InvoiceCount} فاتورة مشتريات، " +
+                        $"{analytics.Monthly.Count} شهر، {analytics.Categories.Count} فئة مصروف",
+                        $"أهم العملاء: أعلى {analytics.TopClients.Count} من {analytics.TopClientsTotalCount} عميل " +
+                        $"حسب إيرادات المعاملات — أهم الموردين: أعلى {analytics.TopSuppliers.Count} " +
+                        $"من {analytics.TopSuppliersTotalCount} مورد حسب إجمالي فواتير المشتريات",
+                        "المصادر: النظرة العامة من حركات الخزينة؛ التحليل الشهري والفئات " +
+                        "والعملاء والرسوم من المعاملات؛ الموردون والفواتير من فواتير المشتريات"
+                    },
+                    IssuedAt = issuedAt
+                }
+            };
+
+            document.Sections.Add(BuildSummarySection(analytics));
+            document.Sections.Add(BuildDefinitionsSection());
+            document.Sections.Add(new ImageSection
+            {
+                Title = "رسم التحليل المالي الشهري (المعاملات)",
+                SheetName = "التحليل الشهري",
+                PngBytes = monthlyChartPng,
+                Caption = "المصدر: المعاملات — الإيرادات والمصروفات شهريًا؛ " +
+                          "الأشهر الغائبة بأصفار. جدول البيانات في قسم «التحليل الشهري المفصل».",
+                EmptyText = "لا توجد بيانات لرسم التحليل الشهري في الفترة المختارة — " +
+                            "جدول الأشهر بأصفار في قسم «التحليل الشهري المفصل».",
+                DataTableNote = "رسم التحليل المالي الشهري — يظهر صورةً في PDF وHTML؛ " +
+                                "جدول بياناته هو جدول «التحليل الشهري المفصل» التالي في هذه الورقة."
+            });
+            document.Sections.Add(BuildMonthlyTable(analytics));
+            document.Sections.Add(new ImageSection
+            {
+                Title = "رسم توزيع المصروفات حسب الفئة (المعاملات)",
+                SheetName = "ملخص الفئات",
+                PngBytes = categoryChartPng,
+                Caption = "المصدر: مصروفات المعاملات مصنفة بالنوع؛ النسبة من إجمالي " +
+                          "مصروفات المعاملات. جدول البيانات في قسم «ملخص الفئات».",
+                EmptyText = "لا توجد مصروفات معاملات في الفترة المختارة لرسم توزيع الفئات.",
+                DataTableNote = "رسم توزيع المصروفات حسب الفئة — يظهر صورةً في PDF وHTML؛ " +
+                                "جدول بياناته هو جدول «ملخص الفئات» التالي في هذه الورقة."
+            });
+            document.Sections.Add(BuildCategoryTable(analytics));
+            document.Sections.Add(BuildTopClientsTable(analytics));
+            document.Sections.Add(BuildTopSuppliersTable(analytics));
+            document.Sections.Add(BuildTreasuryDetailTable(analytics));
+            document.Sections.Add(BuildInvoiceDetailTable(analytics));
+            return document;
+        }
+
+        private static SummarySection BuildSummarySection(AdvancedReportsAnalytics analytics) => new()
+        {
+            Title = "نظرة عامة — ملخص حركات الخزينة",
+            SheetName = "نظرة عامة",
+            Metrics = new List<SummaryMetric>
+            {
+                new("إجمالي الإيرادات — حركات الخزينة",
+                    ReportValue.FromMoney(analytics.SummaryIncome), SummaryEmphasis.Income),
+                new("إجمالي المصروفات — حركات الخزينة",
+                    ReportValue.FromMoney(analytics.SummaryExpense), SummaryEmphasis.Expense),
+                new("صافي الربح — حركات الخزينة (الإيرادات − المصروفات)",
+                    ReportValue.FromMoney(analytics.SummaryNet), SummaryEmphasis.Total),
+                new("عدد حركات الخزينة في الفترة",
+                    ReportValue.FromNumber(analytics.SummaryTransactionCount)),
+                new("عدد المعاملات في الفترة (مصدر التحليلات والرسوم)",
+                    ReportValue.FromNumber(analytics.TransactionCount)),
+                new("عدد فواتير المشتريات في الفترة",
+                    ReportValue.FromNumber(analytics.InvoiceCount)),
+                new("إجمالي فواتير المشتريات — للعلم فقط، غير مضاف للمصروفات حتى لا يُحتسب مرتين",
+                    ReportValue.FromMoney(analytics.PurchaseInvoicesTotal))
+            }
+        };
+
+        private static TextSection BuildDefinitionsSection() => new()
+        {
+            Title = "مصادر الأرقام وتعريفاتها",
+            SheetName = "نظرة عامة",
+            Paragraphs = new List<string>
+            {
+                "بطاقات النظرة العامة من حركات الخزينة (TreasuryTransactions) في الفترة: " +
+                "الإيرادات أنواع وارد/إيداع/دفع عميل، والمصروفات أنواع مصروف/سحب/دفع مورد/" +
+                "مصروف مكتب/تكلفة مشتريات/صندوق عهدة، والصافي الفرق بينهما.",
+                "التحليل الشهري وملخص الفئات وأهم العملاء والرسوم من المعاملات " +
+                "(Transactions) بنفس مجموعتي الأنواع؛ لذلك قد تختلف إجمالياتها عن " +
+                "بطاقات حركات الخزينة — اختلاف مصدر مُصرَّح به، لا خطأ جمع.",
+                "أهم الموردين وتفاصيل الفواتير من فواتير المشتريات (PurchaseInvoices) " +
+                "بتاريخ الفاتورة؛ إجمالي الفواتير للعلم ولا يُضاف لأي مصروفات لأن " +
+                "الفواتير مرتبطة بمعاملات تكلفة مشتريات ومدفوعات موردين محسوبة أصلًا.",
+                "السلسلة الشهرية كاملة من شهر البداية لشهر النهاية والأشهر بلا " +
+                "معاملات بأصفار. نسبة الربح الشهرية = الصافي ÷ الإيرادات، وتظهر " +
+                "صفرًا عند غياب إيرادات الشهر. نسبة الفئة = مبلغها ÷ إجمالي " +
+                "مصروفات المعاملات في الفترة.",
+                $"أهم العملاء أعلى {TopLimit} حسب إيرادات المعاملات المرتبطة بعميل، " +
+                $"وأهم الموردين أعلى {TopLimit} حسب إجمالي فواتيرهم؛ العدد الكلي " +
+                "قبل القصّ مذكور في ترويسة التقرير."
+            }
+        };
+
+        private static TableSection BuildMonthlyTable(AdvancedReportsAnalytics analytics)
+        {
+            var table = new TableSection
+            {
+                Title = "التحليل الشهري المفصل (المعاملات) — بيانات رسم التحليل المالي الشهري",
+                SheetName = "التحليل الشهري",
+                EmptyText = "لا توجد أشهر في الفترة المختارة.",
+                Columns = new List<ReportColumn>
+                {
+                    new("month", "الشهر", ReportValueKind.Text, 20),
+                    new("income", "الإيرادات", ReportValueKind.Money, 18, ReportAlignment.Center, isSummable: true),
+                    new("expense", "المصروفات", ReportValueKind.Money, 18, ReportAlignment.Center, isSummable: true),
+                    new("net", "صافي الربح", ReportValueKind.Money, 18, ReportAlignment.Center, isSummable: true),
+                    new("profitPct", "نسبة الربح", ReportValueKind.Percent, 14, ReportAlignment.Center),
+                    new("count", "عدد المعاملات", ReportValueKind.Number, 16, ReportAlignment.Center, isSummable: true)
+                }
+            };
+            foreach (var month in analytics.Monthly)
+            {
+                table.Rows.Add(ReportRow.Data(
+                    ReportValue.FromText(month.Month),
+                    ReportValue.FromMoney(month.Income),
+                    ReportValue.FromMoney(month.Expense),
+                    ReportValue.FromMoney(month.NetProfit),
+                    ReportValue.FromPercent((decimal)month.ProfitPercentage / 100m),
+                    ReportValue.FromNumber(month.TransactionCount)));
+            }
+            if (analytics.Monthly.Count > 0)
+            {
+                var totalIncome = analytics.Monthly.Sum(m => m.Income);
+                var totalNet = analytics.Monthly.Sum(m => m.NetProfit);
+                table.Rows.Add(ReportRow.Total(
+                    ReportValue.FromText($"الإجمالي ({analytics.Monthly.Count} شهر)"),
+                    ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
+                    ReportValue.FromPercent(totalIncome > 0 ? totalNet / totalIncome : 0m),
+                    ReportValue.Empty));
+            }
+            return table;
+        }
+
+        private static TableSection BuildCategoryTable(AdvancedReportsAnalytics analytics)
+        {
+            var table = new TableSection
+            {
+                Title = "ملخص الفئات — مصروفات المعاملات — بيانات رسم توزيع المصروفات",
+                SheetName = "ملخص الفئات",
+                EmptyText = "لا توجد مصروفات معاملات في الفترة المختارة.",
+                Columns = new List<ReportColumn>
+                {
+                    new("category", "الفئة", ReportValueKind.Text, 30),
+                    new("amount", "المبلغ", ReportValueKind.Money, 20, ReportAlignment.Center, isSummable: true),
+                    new("pct", "النسبة من مصروفات المعاملات", ReportValueKind.Percent, 24, ReportAlignment.Center)
+                }
+            };
+            foreach (var category in analytics.Categories)
+            {
+                table.Rows.Add(ReportRow.Data(
+                    ReportValue.FromText(category.Category),
+                    ReportValue.FromMoney(category.Amount),
+                    ReportValue.FromPercent((decimal)category.Percentage)));
+            }
+            if (analytics.Categories.Count > 0)
+            {
+                table.Rows.Add(ReportRow.Total(
+                    ReportValue.FromText("الإجمالي"),
+                    ReportValue.Empty,
+                    ReportValue.FromPercent(analytics.CategoryTotal > 0 ? 1m : 0m)));
+            }
+            return table;
+        }
+
+        private static TableSection BuildTopClientsTable(AdvancedReportsAnalytics analytics)
+        {
+            var table = new TableSection
+            {
+                Title = $"أهم العملاء حسب إيرادات المعاملات (أعلى {TopLimit})",
+                SheetName = "أهم العملاء",
+                EmptyText = "لا توجد معاملات مرتبطة بعملاء في الفترة المختارة.",
+                Columns = new List<ReportColumn>
+                {
+                    new("client", "اسم العميل", ReportValueKind.Text, 34),
+                    new("count", "عدد المعاملات", ReportValueKind.Number, 16, ReportAlignment.Center, isSummable: true),
+                    new("income", "الإيرادات", ReportValueKind.Money, 18, ReportAlignment.Center, isSummable: true),
+                    new("expense", "المصروفات", ReportValueKind.Money, 18, ReportAlignment.Center, isSummable: true),
+                    new("net", "صافي الإيرادات", ReportValueKind.Money, 18, ReportAlignment.Center, isSummable: true)
+                }
+            };
+            foreach (var client in analytics.TopClients)
+            {
+                table.Rows.Add(ReportRow.Data(
+                    ReportValue.FromText(client.ClientName),
+                    ReportValue.FromNumber(client.TransactionCount),
+                    ReportValue.FromMoney(client.TotalIncome),
+                    ReportValue.FromMoney(client.TotalExpense),
+                    ReportValue.FromMoney(client.TotalAmount)));
+            }
+            if (analytics.TopClients.Count > 0)
+            {
+                table.Rows.Add(ReportRow.Total(
+                    ReportValue.FromText(
+                        $"إجمالي المعروضين ({analytics.TopClients.Count} من {analytics.TopClientsTotalCount} عميل)"),
+                    ReportValue.Empty, ReportValue.Empty, ReportValue.Empty, ReportValue.Empty));
+            }
+            return table;
+        }
+
+        private static TableSection BuildTopSuppliersTable(AdvancedReportsAnalytics analytics)
+        {
+            var table = new TableSection
+            {
+                Title = $"أهم الموردين حسب فواتير المشتريات (أعلى {TopLimit})",
+                SheetName = "أهم الموردين",
+                EmptyText = "لا توجد فواتير مشتريات في الفترة المختارة.",
+                Columns = new List<ReportColumn>
+                {
+                    new("supplier", "اسم المورد", ReportValueKind.Text, 34),
+                    new("count", "عدد الفواتير", ReportValueKind.Number, 16, ReportAlignment.Center, isSummable: true),
+                    new("total", "إجمالي الفواتير", ReportValueKind.Money, 20, ReportAlignment.Center, isSummable: true)
+                }
+            };
+            foreach (var supplier in analytics.TopSuppliers)
+            {
+                table.Rows.Add(ReportRow.Data(
+                    ReportValue.FromText(supplier.SupplierName),
+                    ReportValue.FromNumber(supplier.PaymentCount),
+                    ReportValue.FromMoney(supplier.TotalAmount)));
+            }
+            if (analytics.TopSuppliers.Count > 0)
+            {
+                table.Rows.Add(ReportRow.Total(
+                    ReportValue.FromText(
+                        $"إجمالي المعروضين ({analytics.TopSuppliers.Count} من {analytics.TopSuppliersTotalCount} مورد)"),
+                    ReportValue.Empty, ReportValue.Empty));
+            }
+            return table;
+        }
+
+        private static TableSection BuildTreasuryDetailTable(AdvancedReportsAnalytics analytics)
+        {
+            var table = new TableSection
+            {
+                Title = "تفاصيل حركات الخزينة في الفترة (مصدر بطاقات النظرة العامة)",
+                SheetName = "حركات الخزينة",
+                EmptyText = "لا توجد حركات خزينة في الفترة المختارة.",
+                Columns = new List<ReportColumn>
+                {
+                    new("date", "التاريخ", ReportValueKind.Date, 14, ReportAlignment.Center),
+                    new("type", "النوع", ReportValueKind.Text, 18, ReportAlignment.Center),
+                    new("direction", "الاتجاه", ReportValueKind.Text, 14, ReportAlignment.Center),
+                    new("amount", "المبلغ", ReportValueKind.Money, 18, ReportAlignment.Center),
+                    new("desc", "الوصف", ReportValueKind.Text, 44)
+                }
+            };
+            foreach (var row in analytics.TreasuryDetail)
+            {
+                table.Rows.Add(ReportRow.Data(
+                    ReportValue.FromDate(row.Date),
+                    ReportValue.FromText(ArabicTypeName(row.Type)),
+                    ReportValue.FromText(IsIncomeType(row.Type) ? "وارد"
+                        : IsExpenseType(row.Type) ? "منصرف" : "أخرى — خارج مجموعتي الإيرادات والمصروفات"),
+                    ReportValue.FromMoney(row.Amount),
+                    ReportValue.FromText(row.Description)));
+            }
+            if (analytics.TreasuryDetail.Count > 0)
+            {
+                table.Rows.Add(ReportRow.Note(
+                    $"عدد حركات الخزينة: {analytics.SummaryTransactionCount} — " +
+                    "المبالغ بلا إشارة والاتجاه في عموده؛ إجماليات الوارد والمنصرف " +
+                    "في قسم «نظرة عامة»."));
+            }
+            return table;
+        }
+
+        private static TableSection BuildInvoiceDetailTable(AdvancedReportsAnalytics analytics)
+        {
+            var table = new TableSection
+            {
+                Title = "تفاصيل فواتير المشتريات في الفترة (مصدر أهم الموردين)",
+                SheetName = "فواتير المشتريات",
+                EmptyText = "لا توجد فواتير مشتريات في الفترة المختارة.",
+                Columns = new List<ReportColumn>
+                {
+                    new("date", "التاريخ", ReportValueKind.Date, 14, ReportAlignment.Center),
+                    new("number", "رقم الفاتورة", ReportValueKind.Text, 18, ReportAlignment.Center),
+                    new("supplier", "المورد", ReportValueKind.Text, 30),
+                    new("paid", "حالة السداد", ReportValueKind.Text, 16, ReportAlignment.Center),
+                    new("notes", "ملاحظات", ReportValueKind.Text, 34),
+                    new("total", "الإجمالي", ReportValueKind.Money, 18, ReportAlignment.Center, isSummable: true)
+                }
+            };
+            foreach (var invoice in analytics.InvoiceDetail)
+            {
+                table.Rows.Add(ReportRow.Data(
+                    ReportValue.FromDate(invoice.Date),
+                    ReportValue.FromText(invoice.InvoiceNumber),
+                    ReportValue.FromText(invoice.SupplierName),
+                    ReportValue.FromText(invoice.IsPaid ? "مسددة" : "غير مسددة"),
+                    ReportValue.FromText(invoice.Notes),
+                    ReportValue.FromMoney(invoice.TotalAmount)));
+            }
+            if (analytics.InvoiceDetail.Count > 0)
+            {
+                table.Rows.Add(ReportRow.Total(
+                    ReportValue.FromText($"الإجمالي ({analytics.InvoiceCount} فاتورة) — للعلم، غير مضاف للمصروفات"),
+                    ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
+                    ReportValue.Empty, ReportValue.Empty));
+            }
+            return table;
         }
     }
 
@@ -1409,7 +1097,7 @@ namespace SimpleAccountingAppNew.Views
         public int TransactionCount { get; set; }
         public decimal TotalIncome { get; set; }
         public decimal TotalExpense { get; set; }
-        public decimal TotalAmount { get; set; } // This will represent income for ranking
+        public decimal TotalAmount { get; set; } // income - expense
     }
 
     public class TopSupplierData

@@ -1,0 +1,396 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+
+namespace SimpleAccountingAppNew.Services.Export
+{
+    public enum ReceiptKind
+    {
+        /// <summary>استلام مبلغ من عميل (وارد).</summary>
+        ClientReceipt,
+
+        /// <summary>دفع مبلغ لمورد/مقاول (صادر).</summary>
+        SupplierPayment
+    }
+
+    /// <summary>
+    /// بيانات إيصال قبض/صرف لحركة واحدة مسجلة فعلًا. الإيصال قراءة
+    /// وطباعة فقط: لا ينشئ حركة ولا يغيّر حسابًا. الحقول الناقصة
+    /// تُصرَّح «غير مسجل» ولا تُخترع، والمتبقي بعد الحركة يُمرَّر فقط
+    /// إن حُسب بثقة من منطق الكشف نفسه وإلا يُترك null فيُحذف سطره.
+    /// </summary>
+    public sealed record ReceiptData(
+        ReceiptKind Kind,
+        string OfficeName,
+        string? LogoPath,
+        string ReceiptNumber,
+        DateTime Date,
+        string PartyName,
+        string? PartyCode,
+        decimal Amount,
+        string? PaymentMethod,
+        string? AccountName,
+        string? Description,
+        string? Reference,
+        decimal? RemainingAfter,
+        string? RemainingLabel,
+        DateTime IssuedAt,
+        string? OfficeActivity = null,
+        string? OfficeAddress = null,
+        string? OfficePhone = null,
+        string? OfficeWhatsApp = null,
+        string? OfficeWebsite = null,
+        string? OfficeEmail = null,
+        string? PartyPhone = null,
+        string? PartyAddress = null,
+        string? Notes = null);
+
+    /// <summary>
+    /// باني إيصال استلام/دفع على نواة التصدير نفسها: نفس الهوية
+    /// والاتجاه RTL والبولد للعناوين والإجمالي فقط. الطباعة PDF
+    /// بتصميم A4 كامل الصفحة (ReceiptPdfWriter: برواز وترويسة مكتب
+    /// كاملة ومكانا توقيع وختم)، وHTML للحفظ بنفس البيانات.
+    /// </summary>
+    public static class ReceiptDocumentBuilder
+    {
+        public static ReportDocument Build(ReceiptData data)
+        {
+            if (data == null) throw new ArgumentNullException(nameof(data));
+            if (data.Amount <= 0)
+                throw new ArgumentOutOfRangeException(nameof(data), data.Amount,
+                    "مبلغ الإيصال يجب أن يكون أكبر من صفر.");
+            if (string.IsNullOrWhiteSpace(data.PartyName))
+                throw new ArgumentException("اسم العميل/المورد مفقود.", nameof(data));
+
+            var isReceipt = data.Kind == ReceiptKind.ClientReceipt;
+            var title = isReceipt ? "إيصال استلام" : "إيصال دفع";
+            var partyLabel = isReceipt ? "استلمنا من السيد/ة" : "دفعنا إلى السيد/ة";
+            var copyLabel = isReceipt ? "نسخة للعميل" : "نسخة للمورد";
+            var amountText = data.Amount.ToString(ReportTheme.MoneyFormat,
+                CultureInfo.InvariantCulture);
+            var amountWords =
+                ProfessionalContractDocumentBuilder.AmountInWords(data.Amount);
+
+            var rows = new List<ReportRow>
+            {
+                Field("رقم الإيصال", OrMissing(data.ReceiptNumber)),
+                Field("التاريخ", data.Date.ToString(ReportTheme.DateFormat,
+                    CultureInfo.InvariantCulture)),
+                Field(partyLabel, data.PartyName.Trim()),
+            };
+            if (!string.IsNullOrWhiteSpace(data.PartyCode))
+                rows.Add(Field(isReceipt ? "كود العميل" : "كود المورد", data.PartyCode.Trim()));
+            rows.Add(Field("المبلغ", $"{amountText} {ReportTheme.CurrencyLabel}"));
+            rows.Add(Field("المبلغ بالحروف", amountWords + " فقط لا غير"));
+            rows.Add(Field("وسيلة الدفع", OrMissing(data.PaymentMethod)));
+            if (!string.IsNullOrWhiteSpace(data.AccountName))
+                rows.Add(Field("الحساب", data.AccountName.Trim()));
+            rows.Add(Field("وذلك مقابل", OrMissing(data.Description)));
+            if (!string.IsNullOrWhiteSpace(data.Reference))
+                rows.Add(Field("مرجع مرتبط", data.Reference.Trim()));
+            if (!string.IsNullOrWhiteSpace(data.PartyPhone))
+                rows.Add(Field("هاتف الطرف", data.PartyPhone.Trim()));
+            if (!string.IsNullOrWhiteSpace(data.PartyAddress))
+                rows.Add(Field("عنوان الطرف", data.PartyAddress.Trim()));
+            if (!string.IsNullOrWhiteSpace(data.Notes))
+                rows.Add(Field("ملاحظات", data.Notes.Trim()));
+            if (data.RemainingAfter.HasValue)
+                rows.Add(new ReportRow(ReportRowKind.Total,
+                    ReportValue.FromText(data.RemainingLabel ?? "الرصيد المتبقي بعد هذه الحركة"),
+                    ReportValue.FromMoney(data.RemainingAfter.Value)));
+
+            var document = new ReportDocument
+            {
+                Header = new ReportHeader
+                {
+                    OfficeName = data.OfficeName ?? string.Empty,
+                    LogoPath = data.LogoPath,
+                    ReportType = isReceipt ? "إيصال_استلام" : "إيصال_دفع",
+                    Title = title,
+                    EntityName = data.PartyName.Trim(),
+                    EntityCode = string.IsNullOrWhiteSpace(data.PartyCode)
+                        ? null : data.PartyCode.Trim(),
+                    AppliedFilters = OfficeContactLines(data).Append(copyLabel).ToList(),
+                    IssuedAt = data.IssuedAt
+                },
+                Sections = new List<ReportSection>
+                {
+                    new SummarySection
+                    {
+                        Title = title,
+                        SheetName = "إيصال",
+                        Metrics = new List<SummaryMetric>
+                        {
+                            new("المبلغ", ReportValue.FromMoney(data.Amount),
+                                SummaryEmphasis.Total),
+                            new("بالحروف", ReportValue.FromText(amountWords + " فقط لا غير"))
+                        }
+                    },
+                    new TableSection
+                    {
+                        Title = "بيانات الإيصال",
+                        SheetName = "إيصال",
+                        Columns = new List<ReportColumn>
+                        {
+                            new("field", "البند", ReportValueKind.Text, 20),
+                            new("value", "البيان", ReportValueKind.Text, 44, ReportAlignment.Right)
+                        },
+                        Rows = rows
+                    },
+                    new TextSection
+                    {
+                        Title = "التوقيع والختم",
+                        SheetName = "إيصال",
+                        Paragraphs = new List<string>
+                        {
+                            (isReceipt ? "توقيع المستلم" : "توقيع الدافع") +
+                                ": ..............................",
+                            "ختم المكتب: ..............................",
+                            copyLabel + " — يُحتفظ بهذا الإيصال لإثبات الحركة المذكورة أعلاه."
+                        }
+                    }
+                }
+            };
+            document.ThrowIfInvalid();
+            return document;
+        }
+
+        internal static IEnumerable<string> OfficeContactLines(ReceiptData data)
+        {
+            if (!string.IsNullOrWhiteSpace(data.OfficeActivity))
+                yield return data.OfficeActivity.Trim();
+            if (!string.IsNullOrWhiteSpace(data.OfficeAddress))
+                yield return "العنوان: " + data.OfficeAddress.Trim();
+            var phones = new List<string>();
+            if (!string.IsNullOrWhiteSpace(data.OfficePhone))
+                phones.Add("هاتف: " + data.OfficePhone.Trim());
+            if (!string.IsNullOrWhiteSpace(data.OfficeWhatsApp))
+                phones.Add("واتساب: " + data.OfficeWhatsApp.Trim());
+            if (phones.Count > 0)
+                yield return string.Join(" — ", phones);
+            if (!string.IsNullOrWhiteSpace(data.OfficeWebsite))
+                yield return "الموقع: " + data.OfficeWebsite.Trim();
+            if (!string.IsNullOrWhiteSpace(data.OfficeEmail))
+                yield return "البريد: " + data.OfficeEmail.Trim();
+        }
+
+        private static ReportRow Field(string label, string value)
+            => ReportRow.Data(ReportValue.FromText(label), ReportValue.FromText(value));
+
+        private static string OrMissing(string? value)
+            => string.IsNullOrWhiteSpace(value) ? "غير مسجل" : value.Trim();
+    }
+
+    /// <summary>
+    /// طباعة الإيصال أو حفظه من نفس المستند: طباعة PDF على الطابعة
+    /// الافتراضية، أو حفظ PDF/HTML بحوار النواة. لا مسار طباعة منفصل.
+    /// </summary>
+    public static class ReceiptPrintHelper
+    {
+        /// <summary>
+        /// تعبئة واتساب/موقع المكتب من الإعدادات إن لم يمررهما
+        /// المستدعي؛ فارغ في الإعدادات يبقى فارغًا فلا يظهر سطر
+        /// تواصل إضافي ولا يتغير شكل الإيصال المعتمد.
+        /// </summary>
+        internal static ReceiptData WithOfficeContact(
+            ReceiptData data, string? whatsApp, string? website)
+            => data with
+            {
+                OfficeWhatsApp = string.IsNullOrWhiteSpace(data.OfficeWhatsApp)
+                    && !string.IsNullOrWhiteSpace(whatsApp)
+                    ? whatsApp.Trim() : data.OfficeWhatsApp,
+                OfficeWebsite = string.IsNullOrWhiteSpace(data.OfficeWebsite)
+                    && !string.IsNullOrWhiteSpace(website)
+                    ? website.Trim() : data.OfficeWebsite
+            };
+
+        public static async Task PrintOrSaveAsync(ReceiptData data, Window? owner)
+        {
+            var settings = SettingsManager.CurrentSettings;
+            data = WithOfficeContact(data,
+                settings?.OfficeWhatsApp, settings?.OfficeWebsite);
+            var document = ReceiptDocumentBuilder.Build(data);
+            var choice = MessageBox.Show(
+                "نعم: طباعة الإيصال على الطابعة الافتراضية.\n" +
+                "لا: حفظ نسخة PDF أو HTML.\n" +
+                "إلغاء: لا شيء.",
+                document.Header.Title,
+                MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            if (choice == MessageBoxResult.Cancel)
+                return;
+
+            // سياق تسجيل الإيصال: الطرف ورقم الإيصال مرجعًا وتاريخه
+            // فترةً — من بيانات الإيصال نفسها، لا شيء مخترع.
+            var auditContext = new ExportAuditContext(
+                choice == MessageBoxResult.No
+                    ? ExportAuditAction.ReceiptSave
+                    : ExportAuditAction.ReceiptPrint,
+                document.Header.ReportType,
+                document.Header.Title,
+                entityName: data.PartyName.Trim(),
+                entityCode: string.IsNullOrWhiteSpace(data.PartyCode)
+                    ? null : data.PartyCode.Trim(),
+                periodText: data.Date.ToString(ReportTheme.DateFormat,
+                    CultureInfo.InvariantCulture),
+                reference: string.IsNullOrWhiteSpace(data.ReceiptNumber)
+                    ? null : data.ReceiptNumber.Trim());
+
+            var service = new ExportService();
+            if (choice == MessageBoxResult.No)
+            {
+                await service.ShowSaveDialogAndExportAsync(document,
+                    new[] { ExportFormat.Pdf, ExportFormat.Html }, owner,
+                    auditContext: auditContext);
+                return;
+            }
+
+            string printDir = Path.Combine(Path.GetTempPath(), "TRIPLE.A", "Print");
+            Directory.CreateDirectory(printDir);
+            string tempPath = Path.Combine(printDir,
+                service.BuildFileName(document, ExportFormat.Pdf));
+            try
+            {
+                await Task.Run(() =>
+                {
+                    using var stream = File.Create(tempPath);
+                    ReceiptPdfWriter.Write(data, stream);
+                });
+            }
+            catch (Exception ex)
+            {
+                // فشل إنشاء ملف الطباعة محاولة طباعة إيصال فاشلة تُسجَّل.
+                ExportAuditRecorder.TryRecord(auditContext,
+                    ExportAuditOutcome.Failure, "Pdf", "الطابعة الافتراضية",
+                    copies: 1, error: ex.Message);
+                MessageBox.Show($"تعذر إنشاء ملف طباعة الإيصال: {ex.Message}",
+                    "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+
+            await Task.Run(() => ShellPrintService.PrintFile(tempPath, 1, auditContext));
+            MessageBox.Show(
+                "أُرسل الإيصال إلى الطابعة الافتراضية عبر التطبيق المقترن بملفات PDF في النظام.\n" +
+                $"لم يُحذف الملف المؤقت؛ مكانه:\n{tempPath}\nويمكن حذفه بعد انتهاء الطباعة.",
+                "طباعة إيصال", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+    }
+
+    /// <summary>
+    /// إيصال A4 كامل الصفحة للطباعة: برواز مزدوج داخل هامش آمن،
+    /// ترويسة مكتب كاملة، عنوان بارز، بيانات طرف وحركة، مبلغ رقمًا
+    /// وتفقيطًا في صندوق بارز، متبقٍّ وملاحظات، ومكانا توقيع وختم
+    /// مخصصان ومسمّيان، وتذييل ببيانات التواصل. توزيع يملأ الصفحة
+    /// بمسافات مدروسة لا محتوى مدمجًا أعلى صفحة فارغة.
+    /// </summary>
+    public static class ReceiptPdfWriter
+    {
+        public static void Write(ReceiptData data, Stream stream)
+        {
+            // التحقق نفسه كباني المستند (مبلغ موجب واسم طرف).
+            _ = ReceiptDocumentBuilder.Build(data);
+            var isReceipt = data.Kind == ReceiptKind.ClientReceipt;
+            var title = isReceipt ? "إيصال استلام" : "إيصال دفع";
+            var amountText = data.Amount.ToString(ReportTheme.MoneyFormat,
+                CultureInfo.InvariantCulture);
+            var amountWords =
+                ProfessionalContractDocumentBuilder.AmountInWords(data.Amount);
+            var contact = ReceiptDocumentBuilder.OfficeContactLines(data).ToList();
+
+            var footerContact = string.Join(" — ",
+                new[] { data.OfficeName, data.OfficePhone, data.OfficeWhatsApp, data.OfficeWebsite }
+                    .Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v!.Trim()));
+            using var builder = new ITextPdfBuilder(stream,
+                footerText: footerContact,
+                topMargin: 60, pageFrame: true, preserveReceiptLayout: true);
+
+            builder.AddLogo(data.LogoPath);
+            // ترويسة المكتب كاملة، تبدأ من اليمين.
+            builder.AddParagraph(data.OfficeName, 17, bold: true,
+                colorHex: ReportTheme.NavyHex, spaceAfter: 2);
+            foreach (var line in contact)
+                builder.AddParagraph(line, 10, colorHex: ReportTheme.MutedTextHex,
+                    spaceAfter: 1);
+            builder.AddSpacer(2);
+
+            // عنوان بارز ممركز.
+            builder.AddParagraph(title, 20, bold: true,
+                colorHex: ReportTheme.NavyHex,
+                alignment: iTextSharp.text.Element.ALIGN_CENTER, spaceAfter: 2);
+            builder.AddParagraph(isReceipt ? "نسخة للعميل" : "نسخة للمورد", 10,
+                colorHex: ReportTheme.MutedTextHex,
+                alignment: iTextSharp.text.Element.ALIGN_CENTER, spaceAfter: 8);
+
+            builder.AddTable(
+                new[] { "رقم الإيصال", "التاريخ", "تاريخ الإصدار" },
+                new List<ITextPdfRow>
+                {
+                    new(data.ReceiptNumber,
+                        data.Date.ToString(ReportTheme.DateFormat, CultureInfo.InvariantCulture),
+                        data.IssuedAt.ToString(ReportTheme.DateTimeFormat, CultureInfo.InvariantCulture))
+                },
+                widths: new float[] { 1, 1, 1 },
+                alignments: new[]
+                {
+                    iTextSharp.text.Element.ALIGN_CENTER,
+                    iTextSharp.text.Element.ALIGN_CENTER,
+                    iTextSharp.text.Element.ALIGN_CENTER
+                },
+                fontSize: 10.5f);
+
+            builder.AddSectionTitle(isReceipt ? "بيانات العميل" : "بيانات المورد");
+            var partyRows = new List<ITextPdfRow>
+            {
+                new(isReceipt ? "استلمنا من السيد/ة" : "دفعنا إلى السيد/ة", data.PartyName.Trim())
+            };
+            if (!string.IsNullOrWhiteSpace(data.PartyCode))
+                partyRows.Add(new(isReceipt ? "كود العميل" : "كود المورد", data.PartyCode.Trim()));
+            if (!string.IsNullOrWhiteSpace(data.PartyPhone))
+                partyRows.Add(new("الهاتف", data.PartyPhone.Trim()));
+            if (!string.IsNullOrWhiteSpace(data.PartyAddress))
+                partyRows.Add(new("العنوان", data.PartyAddress.Trim()));
+            builder.AddTable(new[] { "البند", "البيان" }, partyRows,
+                widths: new float[] { 1, 2.2f }, fontSize: 10.5f);
+
+            builder.AddHighlightBox(
+                $"{amountText} {ReportTheme.CurrencyLabel}",
+                amountWords + " فقط لا غير");
+
+            builder.AddSectionTitle("تفاصيل الحركة");
+            var detailRows = new List<ITextPdfRow>
+            {
+                new("وسيلة الدفع", Missing(data.PaymentMethod)),
+            };
+            if (!string.IsNullOrWhiteSpace(data.AccountName))
+                detailRows.Add(new("الحساب", data.AccountName.Trim()));
+            detailRows.Add(new("وذلك مقابل", Missing(data.Description)));
+            if (!string.IsNullOrWhiteSpace(data.Reference))
+                detailRows.Add(new("مرجع مرتبط", data.Reference.Trim()));
+            if (!string.IsNullOrWhiteSpace(data.Notes))
+                detailRows.Add(new("ملاحظات", data.Notes.Trim()));
+            if (data.RemainingAfter.HasValue)
+                detailRows.Add(new ITextPdfRow(
+                    data.RemainingLabel ?? "الرصيد المتبقي بعد هذه الحركة",
+                    data.RemainingAfter.Value.ToString(ReportTheme.MoneyFormat,
+                        CultureInfo.InvariantCulture) + " " + ReportTheme.CurrencyLabel)
+                { Bold = true, FillHex = ReportTheme.TotalFillHex });
+            builder.AddTable(new[] { "البند", "البيان" }, detailRows,
+                widths: new float[] { 1, 2.2f }, fontSize: 10.5f);
+
+            builder.AddSpacer(2);
+            builder.AddSignatureStampBoxes(
+                isReceipt ? "توقيع المستلم" : "توقيع الدافع",
+                "ختم المكتب");
+            builder.AddParagraph(
+                "يُحتفظ بهذا الإيصال لإثبات الحركة المذكورة أعلاه، ولا يُعتد بأي تعديل عليه بعد الإصدار.",
+                9.5f, colorHex: ReportTheme.MutedTextHex, spaceAfter: 2);
+            builder.Finish();
+        }
+
+        private static string Missing(string? value)
+            => string.IsNullOrWhiteSpace(value) ? "غير مسجل" : value.Trim();
+    }
+}

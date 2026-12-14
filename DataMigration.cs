@@ -153,21 +153,14 @@ namespace SimpleAccountingAppNew
 
         private static string? GetCustomDatabasePath()
         {
-            // التحقق من SettingsManager
-            string settingsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SimpleAccountingAppNew", "appsettings.json");
-            if (File.Exists(settingsPath))
+            // من مصدر الإعدادات الموحد (يُرحّل الملف القديم عند الحاجة)
+            try
             {
-                try
-                {
-                    string json = File.ReadAllText(settingsPath);
-                    var settings = System.Text.Json.JsonSerializer.Deserialize<AppSettings>(json);
-                    if (settings != null && settings.AllowCustomDatabasePath && !string.IsNullOrEmpty(settings.DatabasePath))
-                    {
-                        return settings.DatabasePath;
-                    }
-                }
-                catch { }
+                AppSettings settings = UnifiedSettingsStore.Load();
+                if (settings.AllowCustomDatabasePath && !string.IsNullOrEmpty(settings.DatabasePath))
+                    return settings.DatabasePath;
             }
+            catch { }
             return null;
         }
 

@@ -1,0 +1,224 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using iTextSharp.text;
+
+namespace SimpleAccountingAppNew.Services.Export
+{
+    /// <summary>
+    /// إعدادات خط PDF قابلة للحقن. الافتراضي خط نظام Windows العربي
+    /// (Tahoma/Arial) مضمّن جزئيًا عبر iTextSharp حتى لا ينكسر الملف عند
+    /// المستلم؛ لا خط مجهول الترخيص يُوزَّع مع البرنامج.
+    /// </summary>
+    public sealed class PdfReportOptions
+    {
+        public string FontFamily { get; set; } = ReportTheme.PdfFontFamily;
+
+        /// <summary>مسار ملف خط (.ttf/.otf) مرخّص للتضمين، اختياري.</summary>
+        public string? FontFilePath { get; set; }
+    }
+
+    /// <summary>
+    /// مُخرِج PDF الموحد (iTextSharp.LGPLv2.Core — LGPL-2.0-only، مجاني
+    /// بلا رسوم ولا شرط إيراد؛ انظر THIRD-PARTY-NOTICES.txt):
+    /// RTL عربي، ترويسة وتذييل «صفحة X من Y»، رأس جدول مكرر،
+    /// أفقي للجداول العريضة، نفس محتوى Excel/HTML وهويتهما.
+    /// </summary>
+    public sealed class PdfReportWriter : IReportWriter
+    {
+        public ExportFormat Format => ExportFormat.Pdf;
+        public string Extension => "pdf";
+        public string DialogFilter => "ملف PDF (*.pdf)|*.pdf";
+        public string DisplayName => "PDF";
+
+        private readonly PdfReportOptions _options;
+
+        public PdfReportWriter(PdfReportOptions? options = null)
+            => _options = options ?? new PdfReportOptions();
+
+        public void Write(ReportDocument document, Stream stream)
+        {
+            document.ThrowIfInvalid();
+            var metaLines = MetaLines(document).ToList();
+            // هامش علوي على قدر الترويسة: مكتب 18 + عنوان 14 + 10 لكل
+            // سطر بيانات (بحد أقصى 5 مرسومة)، حتى لا يغطي المحتوى سطرًا.
+            var topMargin = 58f
+                + (string.IsNullOrWhiteSpace(document.Header.OfficeName) ? 0 : 22)
+                + (string.IsNullOrWhiteSpace(document.Header.Title) ? 0 : 18)
+                + Math.Min(metaLines.Count, 5) * 12;
+            using var builder = new ITextPdfBuilder(stream,
+                landscape: MaxColumns(document) > 6,
+                footerText: document.FooterText,
+                fontFilePath: _options.FontFilePath,
+                topMargin: topMargin);
+            builder.SetRunningHeader(document.Header.OfficeName,
+                document.Header.Title, metaLines);
+            foreach (var section in document.Sections)
+                ComposeSection(builder, section, level: 2);
+            builder.Finish();
+        }
+
+        private static IEnumerable<string> MetaLines(ReportDocument document)
+        {
+            var h = document.Header;
+            // سطر التواصل أولًا حتى لا يسقط من سقف أسطر الترويسة المرسومة
+            if (h.OfficeContactLine != null)
+                yield return h.OfficeContactLine;
+            if (!string.IsNullOrWhiteSpace(h.EntityName))
+                yield return "الجهة: " + h.EntityName +
+                    (string.IsNullOrWhiteSpace(h.EntityCode) ? "" : $" ({h.EntityCode})");
+            if (!string.IsNullOrWhiteSpace(h.PeriodText))
+                yield return "الفترة: " + h.PeriodText;
+            foreach (var filter in h.AppliedFilters.Where(f => !string.IsNullOrWhiteSpace(f)))
+                yield return filter;
+            yield return "تاريخ الإصدار: " + h.IssuedAt.ToString(ReportTheme.DateTimeFormat) +
+                (string.IsNullOrWhiteSpace(h.UserName) ? "" : $" — المستخدم: {h.UserName}");
+        }
+
+        private static int MaxColumns(ReportDocument document)
+        {
+            var max = 2;
+            void Visit(ReportSection section)
+            {
+                switch (section)
+                {
+                    case TableSection table:
+                        max = Math.Max(max, table.Columns.Count);
+                        break;
+                    case GroupSection group:
+                        foreach (var child in group.Children) Visit(child);
+                        break;
+                }
+            }
+            foreach (var section in document.Sections) Visit(section);
+            return max;
+        }
+
+        private static void ComposeSection(ITextPdfBuilder builder, ReportSection section, int level)
+        {
+            switch (section)
+            {
+                case SummarySection summary:
+                    builder.AddSectionTitle(summary.Title, level);
+                    builder.AddTable(
+                        new[] { "البند", "القيمة" },
+                        summary.Metrics.Select(m => new ITextPdfRow(m.Label, m.Value.FormatForDisplay())
+                        {
+                            Bold = false,
+                            CellAlignments = new List<int>
+                            {
+                                Element.ALIGN_RIGHT,
+                                m.Value.Kind == ReportValueKind.Text
+                                    ? Element.ALIGN_RIGHT : Element.ALIGN_CENTER
+                            },
+                            FillHex = m.Emphasis == SummaryEmphasis.Total ? ReportTheme.TotalFillHex : null,
+                            TextColorHex = m.Emphasis switch
+                            {
+                                SummaryEmphasis.Income => ReportTheme.IncomeHex,
+                                SummaryEmphasis.Expense => ReportTheme.ExpenseHex,
+                                _ => null
+                            }
+                        }).ToList(),
+                        widths: new float[] { 2, 1 },
+                        alignments: new[] { Element.ALIGN_RIGHT, Element.ALIGN_CENTER });
+                    break;
+
+                case TableSection table:
+                    builder.AddSectionTitle(table.Title, level);
+                    if (table.Rows.All(r => r.Kind != ReportRowKind.Data))
+                    {
+                        builder.AddParagraph(table.EmptyText, 10,
+                            colorHex: ReportTheme.MutedTextHex);
+                        break;
+                    }
+                    builder.AddTable(
+                        table.Columns.Select(c => c.DisplayTitle).ToList(),
+                        table.Rows.Select(row => ToPdfRow(table, row)).ToList(),
+                        widths: table.Columns.Select(c => (float)Math.Clamp(
+                            Math.Max(c.Width, c.Kind switch
+                            {
+                                ReportValueKind.Date => 22,
+                                ReportValueKind.Money => 20,
+                                ReportValueKind.Number or ReportValueKind.Quantity => 12,
+                                _ => 6
+                            }), 6, 42)).ToList(),
+                        alignments: table.Columns.Select(c =>
+                            c.Kind == ReportValueKind.Text
+                                ? Element.ALIGN_RIGHT
+                                : c.Alignment == ReportAlignment.Center
+                                    ? Element.ALIGN_CENTER
+                                    : Element.ALIGN_RIGHT).ToList());
+                    break;
+
+                case TextSection text:
+                    builder.AddSectionTitle(text.Title, level);
+                    foreach (var paragraph in text.Paragraphs)
+                        builder.AddParagraph(paragraph, 11);
+                    break;
+
+                case ImageSection image:
+                    builder.AddSectionTitle(image.Title, level);
+                    builder.AddImageBytes(image.PngBytes, image.Caption, image.EmptyText);
+                    break;
+
+                case GroupSection group:
+                    builder.AddGroupTitle(group.Title, group.Subtitle);
+                    foreach (var child in group.Children)
+                        ComposeSection(builder, child, level + 1);
+                    break;
+            }
+        }
+
+        private static ITextPdfRow ToPdfRow(TableSection table, ReportRow row)
+        {
+            if (row.Kind == ReportRowKind.Note)
+            {
+                return new ITextPdfRow(row.Cells.FirstOrDefault()?.FormatForDisplay() ?? string.Empty)
+                {
+                    SpanAll = true,
+                    Italic = true
+                };
+            }
+
+            var cells = new List<string>();
+            for (var c = 0; c < table.Columns.Count; c++)
+            {
+                var column = table.Columns[c];
+                var value = c < row.Cells.Count ? row.Cells[c] : ReportValue.Empty;
+                cells.Add(value.Kind == ReportValueKind.Empty
+                    && column.IsSummable
+                    && row.Kind is ReportRowKind.Total or ReportRowKind.Subtotal
+                    ? ReportValue.FromMoney(table.SumDataRows(c)).FormatForDisplay()
+                    : value.FormatForDisplay());
+            }
+
+            if (row.Kind == ReportRowKind.Reconciliation)
+            {
+                // نص التسوية الطويل سطر مستقل بعرض الجدول كله، لا خلية
+                // ضيقة ملفوفة متداخلة؛ كل الخلايا غير الفارغة محفوظة.
+                return new ITextPdfRow(string.Join(" — ",
+                    cells.Where(c => !string.IsNullOrWhiteSpace(c))))
+                {
+                    SpanAll = true,
+                    Bold = false,
+                    FillHex = ReportTheme.ReconFillHex,
+                    TextColorHex = "#1C2733"
+                };
+            }
+
+            return new ITextPdfRow(cells.ToArray())
+            {
+                // الإجمالي يتميز بالخلفية لا ببولد أسود ثقيل.
+                Bold = row.Kind == ReportRowKind.Subtotal,
+                FillHex = row.Kind switch
+                {
+                    ReportRowKind.Subtotal => ReportTheme.SubtotalFillHex,
+                    ReportRowKind.Total => ReportTheme.TotalFillHex,
+                    ReportRowKind.Reconciliation => ReportTheme.ReconFillHex,
+                    _ => null
+                }
+            };
+        }
+    }
+}

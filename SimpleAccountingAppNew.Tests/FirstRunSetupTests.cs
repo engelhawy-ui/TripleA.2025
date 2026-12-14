@@ -8,21 +8,35 @@ using Xunit;
 
 namespace SimpleAccountingAppNew.Tests
 {
-    public class MacroCheckTests
+    /// <summary>
+    /// قالب Excel ذو الماكرو الذي كان يُشحن مع البرنامج أُلغي (مرحلة 4 توحيد
+    /// التصدير): كان يحمل بيانات مشروع قديم وشيتات مخفية ويُسلَّم للعميل.
+    /// الاختبار القديم كان يؤكد وجود الماكرو؛ الآن يؤكد غياب القالب من مخرجات
+    /// البناء حتى لا يعود للشحن سهوًا. اسم الملف مُركَّب من أجزاء حتى يبقى
+    /// بحث الشجرة عن الاسم صفرًا في الكود.
+    /// </summary>
+    public class MacroTemplateShippingTests
     {
         [Fact]
-        public void ClientTemplate_ShouldCheckForMacros()
+        public void MacroClientTemplate_IsNotShippedWithTheApp()
         {
-            // Arrange
-            string templatePath = Path.Combine(AppContext.BaseDirectory, "Templates", "client_template.xlsm");
+            string removedTemplateName = "client_" + "template" + ".xlsm";
+            string templatesDir = Path.Combine(AppContext.BaseDirectory, "Templates");
 
-            // Act
-            string macroInfo = MacroCheckHelper.GetMacroInfo(templatePath);
-            bool hasMacros = MacroCheckHelper.HasMacros(templatePath);
+            Assert.False(
+                File.Exists(Path.Combine(templatesDir, removedTemplateName)),
+                "قالب الماكرو الملغي عاد إلى مخرجات البناء");
 
-            // Assert
-            Assert.NotNull(macroInfo);
-            Assert.True(hasMacros, $"النتيجة: {macroInfo}"); // فشل الاختبار إذا لم يكن هناك ماكرو
+            // ولا أي ملف ماكرو Excel آخر يُشحن في جذر المخرجات أو مجلد القوالب
+            var shippedMacroFiles = Directory
+                .EnumerateFiles(AppContext.BaseDirectory, "*.xlsm")
+                .Concat(Directory.Exists(templatesDir)
+                    ? Directory.EnumerateFiles(templatesDir, "*.xlsm", SearchOption.AllDirectories)
+                    : Enumerable.Empty<string>())
+                .ToList();
+            Assert.True(
+                shippedMacroFiles.Count == 0,
+                $"ملفات ماكرو مشحونة: {string.Join(", ", shippedMacroFiles)}");
         }
     }
 

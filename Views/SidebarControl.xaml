@@ -44,6 +44,8 @@
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="5">
                     <Button Content="🏠 الرئيسية" Style="{StaticResource SidebarButtonStyle}" Click="Home_Click"/>
+                    <Button Content="🔍 بحث شامل (Ctrl+K)" Style="{StaticResource SidebarButtonStyle}" Click="GlobalSearch_Click"
+                            ToolTip="بحث واحد في العملاء والموردين وفواتير الشراء والعقود وطلبات الترخيص"/>
 
                     <Separator Background="#334155" Margin="5,5"/>
                     <TextBlock Text="إدارة العملاء والعقود" Foreground="#94A3B8" FontSize="11" Margin="15,5,15,2" FontWeight="Bold"/>

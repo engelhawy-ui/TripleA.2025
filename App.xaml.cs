@@ -1,4 +1,4 @@
-// App.xaml.cs
+﻿// App.xaml.cs
 using System;
 using System.IO;
 using System.Linq;
@@ -403,8 +403,7 @@ namespace SimpleAccountingAppNew
             try
             {
                 // Use SettingsManager for database path (unified system)
-                var settings = SimpleAccountingAppNew.Settings.SettingsManager.LoadSettings();
-                string dbPath = settings.DatabasePath;
+                string dbPath = DataMigration.GetDatabasePath();
                 string? dbDirectory = Path.GetDirectoryName(dbPath);
                 if (dbDirectory != null)
                     Directory.CreateDirectory(dbDirectory);

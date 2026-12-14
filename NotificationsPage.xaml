@@ -157,8 +157,13 @@
                             Click="SendCustomNotification_Click"/>
                     <Button Content="تصدير"
                             Style="{StaticResource ModernButton}"
-                            Margin="0,0,0,0"
+                            Margin="0,0,10,0"
                             Click="ExportNotifications_Click"/>
+                    <Button Content="طباعة"
+                            Style="{StaticResource ModernButton}"
+                            Background="#16A085"
+                            Margin="0,0,0,0"
+                            Click="PrintNotifications_Click"/>
                 </StackPanel>
             </Grid>
         </Border>
@@ -166,6 +171,98 @@
         <!-- Content -->
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="20">
             <StackPanel>
+                <!-- Smart Alerts (live, not stored) -->
+                <Border Style="{StaticResource CardStyle}" Margin="0,0,0,20">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Orientation="Horizontal">
+                                <TextBlock Text="تنبيهات ذكية"
+                                           FontSize="18"
+                                           FontWeight="Bold"
+                                           Foreground="{StaticResource TextPrimary}"
+                                           VerticalAlignment="Center"/>
+                                <TextBlock x:Name="SmartAlertsCountText"
+                                           Text=""
+                                           FontSize="14"
+                                           Foreground="{StaticResource AccentColor}"
+                                           FontWeight="Bold"
+                                           Margin="10,0,0,0"
+                                           VerticalAlignment="Center"/>
+                                <TextBlock Text="(تُحسب لحظيًا من البيانات ولا تُخزَّن)"
+                                           FontSize="12"
+                                           Foreground="{StaticResource TextSecondary}"
+                                           Margin="10,0,0,0"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <Button Grid.Column="1"
+                                    Content="ملخص واتساب"
+                                    Style="{StaticResource ModernButton}"
+                                    Background="#25A35A"
+                                    Click="WhatsAppSummary_Click"/>
+                        </Grid>
+                        <TextBlock x:Name="SmartAlertsEmptyText"
+                                   Text="لا توجد تنبيهات ذكية حاليًا: لا مستحقات، ولا عقود قربت تنتهي، ولا تراخيص واقفة."
+                                   FontSize="14"
+                                   Foreground="{StaticResource TextSecondary}"
+                                   Visibility="Collapsed"/>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="280">
+                            <ItemsControl x:Name="SmartAlertsList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource NotificationItemStyle}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0"
+                                                        Width="5"
+                                                        Margin="0,0,10,0"
+                                                        Background="{Binding PriorityColor}"/>
+                                                <StackPanel Grid.Column="1">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding KindLabel}"
+                                                                   FontSize="12"
+                                                                   FontWeight="Bold"
+                                                                   Foreground="White"
+                                                                   Background="{StaticResource PrimaryColor}"
+                                                                   Padding="6,1"/>
+                                                        <TextBlock Text="{Binding Title}"
+                                                                   FontSize="15"
+                                                                   FontWeight="Bold"
+                                                                   Foreground="{StaticResource TextPrimary}"
+                                                                   Margin="8,0,0,0"/>
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding Detail}"
+                                                               FontSize="13"
+                                                               Foreground="{StaticResource TextSecondary}"
+                                                               Margin="0,4,0,0"
+                                                               TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding DueText}"
+                                                               FontSize="12"
+                                                               Foreground="#E67E22"
+                                                               FontWeight="Bold"
+                                                               Margin="0,4,0,0"/>
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="2"
+                                                           Text="{Binding PriorityLabel}"
+                                                           FontSize="13"
+                                                           FontWeight="Bold"
+                                                           Foreground="{Binding PriorityColor}"/>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </StackPanel>
+                </Border>
+
                 <!-- Statistics -->
                 <Border Style="{StaticResource CardStyle}" Margin="0,0,0,20">
                     <Grid>

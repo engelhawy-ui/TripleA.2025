@@ -197,8 +197,9 @@
                                 Click="PrintReportButton_Click"
                                 Style="{StaticResource AccentButtonStyle}"
                                 Height="40" Width="150" Margin="0,0,0,10"/>
-                        <Button x:Name="ExportExcelButton" Content="📊 تصدير Excel"
-                                Click="ExportExcelButton_Click"
+                        <Button x:Name="ExportButton" Content="📊 تصدير"
+                                ToolTip="Excel / HTML / PDF / CSV"
+                                Click="ExportButton_Click"
                                 Style="{StaticResource SecondaryButtonStyle}"
                                 Height="40" Width="150" Margin="0,0,0,10"/>
                         <Button x:Name="ClearButton" Content="🗑️ مسح"
@@ -226,24 +227,36 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0" HorizontalAlignment="Center">
+                            <TextBlock Text="الرصيد الافتتاحي" FontSize="12" Foreground="#2C3E50" FontWeight="Bold"/>
+                            <TextBlock x:Name="OpeningBalanceText" Text="0.00 ج.م" FontSize="18" FontWeight="Bold" Foreground="#2C3E50"/>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" HorizontalAlignment="Center">
                             <TextBlock Text="إجمالي الإيرادات" FontSize="12" Foreground="#27AE60" FontWeight="Bold"/>
                             <TextBlock x:Name="TotalIncomeText" Text="0.00 ج.م" FontSize="18" FontWeight="Bold" Foreground="#27AE60"/>
                         </StackPanel>
 
-                        <StackPanel Grid.Column="1" HorizontalAlignment="Center">
+                        <StackPanel Grid.Column="2" HorizontalAlignment="Center">
                             <TextBlock Text="إجمالي المصروفات" FontSize="12" Foreground="#E74C3C" FontWeight="Bold"/>
                             <TextBlock x:Name="TotalExpenseText" Text="0.00 ج.م" FontSize="18" FontWeight="Bold" Foreground="#E74C3C"/>
                         </StackPanel>
 
-                        <StackPanel Grid.Column="2" HorizontalAlignment="Center">
+                        <StackPanel Grid.Column="3" HorizontalAlignment="Center">
                             <TextBlock Text="صافي الحركة" FontSize="12" Foreground="#3498DB" FontWeight="Bold"/>
                             <TextBlock x:Name="NetMovementText" Text="0.00 ج.م" FontSize="18" FontWeight="Bold" Foreground="#3498DB"/>
                         </StackPanel>
 
-                        <StackPanel Grid.Column="3" HorizontalAlignment="Center">
+                        <StackPanel Grid.Column="4" HorizontalAlignment="Center">
+                            <TextBlock Text="الرصيد الختامي" FontSize="12" Foreground="#2C3E50" FontWeight="Bold"/>
+                            <TextBlock x:Name="ClosingBalanceText" Text="0.00 ج.م" FontSize="18" FontWeight="Bold" Foreground="#2C3E50"/>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="5" HorizontalAlignment="Center">
                             <TextBlock Text="عدد العمليات" FontSize="12" Foreground="#9B59B6" FontWeight="Bold"/>
                             <TextBlock x:Name="TransactionCountText" Text="0" FontSize="18" FontWeight="Bold" Foreground="#9B59B6"/>
                         </StackPanel>
@@ -269,6 +282,7 @@
                         <DataGridTextColumn Header="من حساب" Binding="{Binding FromAccount}" Width="120"/>
                         <DataGridTextColumn Header="إلى حساب" Binding="{Binding ToAccount}" Width="120"/>
                         <DataGridTextColumn Header="التصنيف" Binding="{Binding Category}" Width="100"/>
+                        <DataGridTextColumn Header="الاتجاه" Binding="{Binding Type}" Width="80"/>
                         <DataGridTextColumn Header="المبلغ" Binding="{Binding Amount, StringFormat=N2}" Width="120">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
@@ -285,7 +299,7 @@
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
-                        <DataGridTextColumn Header="الرصيد التراكمي" Binding="{Binding Balance, StringFormat=N2}" Width="120">
+                        <DataGridTextColumn Header="الرصيد الجاري" Binding="{Binding Balance, StringFormat=N2}" Width="120">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="HorizontalAlignment" Value="Left"/>

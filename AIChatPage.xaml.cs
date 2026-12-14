@@ -2,10 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
-using System.Net;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -18,6 +18,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using System.Xml.Linq;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Services.Export;
 
 namespace SimpleAccountingAppNew
 {
@@ -28,10 +29,40 @@ namespace SimpleAccountingAppNew
         public DateTime Time { get; set; }
         [System.Text.Json.Serialization.JsonIgnore]
         public DataTable? Table { get; set; }
+
+        /// <summary>
+        /// نسخة جدول النتائج القابلة للحفظ (مكتوبة النوع): DataTable نفسها
+        /// لا تُحفظ في JSON، فبدون هذه النسخة يضيع الجدول بعد إعادة فتح
+        /// المحادثة ويختفي من التصدير. تُبنى عند وصول النتيجة وتُسترجع
+        /// منها DataTable للعرض عند التحميل.
+        /// </summary>
+        public ChatTableData? TableData { get; set; }
         public string? Sql { get; set; }
         public string? ExtractedJson { get; set; }
         public List<string>? AttachedImages { get; set; }
         public List<AttachedFile>? AttachedFiles { get; set; }
+    }
+
+    /// <summary>جدول نتائج محفوظ مع المحادثة: أعمدة وصفوف مكتوبة النوع.</summary>
+    public class ChatTableData
+    {
+        public List<string> Columns { get; set; } = new List<string>();
+        public List<List<ChatTableCell>> Rows { get; set; } = new List<List<ChatTableCell>>();
+
+        /// <summary>العدد الكلي لصفوف النتيجة إن عُرف؛ null = غير متاح من المساعد.</summary>
+        public int? TotalRows { get; set; }
+
+        /// <summary>اقتطاع مؤكد (علامة الاقتطاع في نص الإجابة أو كلي أكبر من المعروض).</summary>
+        public bool Truncated { get; set; }
+    }
+
+    /// <summary>خلية جدول محفوظة: Kind من ReportValueKind، وقيمة واحدة بحسب النوع.</summary>
+    public class ChatTableCell
+    {
+        public string Kind { get; set; } = nameof(ReportValueKind.Empty);
+        public string? Text { get; set; }
+        public decimal? Number { get; set; }
+        public DateTime? Date { get; set; }
     }
 
     public class AttachedFile
@@ -67,6 +98,7 @@ namespace SimpleAccountingAppNew
     {
         private GeminiAIService _aiService;
         private bool _isBusy;
+        private bool _exportInProgress;
         private bool _historySaveErrorShown;
         private bool _corruptHistoryWarned;
         private int _loadingDotCount;
@@ -927,6 +959,7 @@ namespace SimpleAccountingAppNew
                 Text = message,
                 Time = DateTime.Now,
                 Table = table,
+                TableData = AIChatExportBuilder.CaptureTable(table, message),
                 Sql = sql,
                 ExtractedJson = extractedJson,
                 AttachedImages = attachedImages,
@@ -968,26 +1001,30 @@ namespace SimpleAccountingAppNew
             };
             panel.Children.Add(textBox);
 
-            if (entry.Table != null && entry.Table.Rows.Count > 0)
+            AIChatExportBuilder.EnsureTableData(entry);
+            if (entry.TableData != null)
             {
-                var dataGrid = new DataGrid
+                if (entry.Table != null && entry.Table.Rows.Count > 0)
                 {
-                    ItemsSource = entry.Table.DefaultView,
-                    AutoGenerateColumns = true,
-                    IsReadOnly = true,
-                    Margin = new Thickness(0, 8, 0, 0),
-                    MaxHeight = 240,
-                    Background = Brushes.White,
-                    BorderBrush = new SolidColorBrush(Color.FromRgb(189, 195, 199)),
-                    HorizontalGridLinesBrush = new SolidColorBrush(Color.FromRgb(236, 240, 241)),
-                    VerticalGridLinesBrush = new SolidColorBrush(Color.FromRgb(236, 240, 241)),
-                    HeadersVisibility = DataGridHeadersVisibility.Column
-                };
-                panel.Children.Add(dataGrid);
+                    var dataGrid = new DataGrid
+                    {
+                        ItemsSource = entry.Table.DefaultView,
+                        AutoGenerateColumns = true,
+                        IsReadOnly = true,
+                        Margin = new Thickness(0, 8, 0, 0),
+                        MaxHeight = 240,
+                        Background = Brushes.White,
+                        BorderBrush = new SolidColorBrush(Color.FromRgb(189, 195, 199)),
+                        HorizontalGridLinesBrush = new SolidColorBrush(Color.FromRgb(236, 240, 241)),
+                        VerticalGridLinesBrush = new SolidColorBrush(Color.FromRgb(236, 240, 241)),
+                        HeadersVisibility = DataGridHeadersVisibility.Column
+                    };
+                    panel.Children.Add(dataGrid);
+                }
 
-                var exportExcelButton = new Button
+                var exportTableButton = new Button
                 {
-                    Content = "تصدير إلى Excel 📊",
+                    Content = "تصدير الجدول (Excel / HTML / PDF) 📊",
                     Margin = new Thickness(0, 4, 0, 0),
                     Padding = new Thickness(12, 4, 12, 4),
                     Background = new SolidColorBrush(Color.FromRgb(39, 174, 96)),
@@ -996,9 +1033,9 @@ namespace SimpleAccountingAppNew
                     Cursor = Cursors.Hand,
                     HorizontalAlignment = HorizontalAlignment.Left
                 };
-                var capturedTable = entry.Table;
-                exportExcelButton.Click += (s, args) => ExportTableToExcel(capturedTable);
-                panel.Children.Add(exportExcelButton);
+                var capturedEntry = entry;
+                exportTableButton.Click += async (s, args) => await ExportTableAsync(capturedEntry);
+                panel.Children.Add(exportTableButton);
             }
 
             var footer = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
@@ -1178,42 +1215,34 @@ namespace SimpleAccountingAppNew
             window.ShowDialog();
         }
 
-        private void ExportTableToExcel(DataTable table)
+        /// <summary>
+        /// تصدير جدول نتيجة واحد عبر نواة التصدير الموحدة: حوار صيغ واحد
+        /// (Excel/HTML/PDF/CSV) بقيم مكتوبة النوع وتنبيه اقتطاع داخل الملف.
+        /// </summary>
+        private async Task ExportTableAsync(ChatEntry entry)
         {
+            if (_exportInProgress) return;
+            AIChatExportBuilder.EnsureTableData(entry);
+            if (entry.TableData == null) return;
+            _exportInProgress = true;
             try
             {
-                var dlg = new Microsoft.Win32.SaveFileDialog
-                {
-                    Filter = "ملف Excel (*.xlsx)|*.xlsx",
-                    FileName = $"نتيجة-{DateTime.Now:yyyyMMdd-HHmm}.xlsx"
-                };
-                if (dlg.ShowDialog() != true) return;
-
-                using (var workbook = new ClosedXML.Excel.XLWorkbook())
-                {
-                    var worksheet = workbook.Worksheets.Add("النتيجة");
-                    worksheet.RightToLeft = true;
-                    for (int i = 0; i < table.Columns.Count; i++)
-                    {
-                        worksheet.Cell(1, i + 1).Value = table.Columns[i].ColumnName;
-                        worksheet.Cell(1, i + 1).Style.Font.Bold = true;
-                        worksheet.Cell(1, i + 1).Style.Fill.BackgroundColor =
-                            ClosedXML.Excel.XLColor.FromArgb(52, 152, 219);
-                        worksheet.Cell(1, i + 1).Style.Font.FontColor = ClosedXML.Excel.XLColor.White;
-                    }
-                    for (int i = 0; i < table.Rows.Count; i++)
-                        for (int j = 0; j < table.Columns.Count; j++)
-                            worksheet.Cell(i + 2, j + 1).Value = table.Rows[i][j]?.ToString() ?? string.Empty;
-                    worksheet.Columns().AdjustToContents();
-                    workbook.SaveAs(dlg.FileName);
-                }
-                MessageBox.Show("تم تصدير الجدول بنجاح.", "تم",
-                    MessageBoxButton.OK, MessageBoxImage.Information);
+                var document = AIChatExportBuilder.BuildTableDocument(
+                    entry.TableData,
+                    CompanyInfoService.CompanyName,
+                    CompanyInfoService.HasLogo ? CompanyInfoService.LogoPath : null,
+                    DateTime.Now);
+                await new ExportService().ShowSaveDialogAndExportAsync(
+                    document, ExportService.TabularFormats, owner: Window.GetWindow(this));
             }
             catch (Exception ex)
             {
-                MessageBox.Show("تعذر تصدير الجدول: " + ex.Message, "خطأ",
+                MessageBox.Show($"حدث خطأ أثناء تصدير الجدول: {ex.Message}", "خطأ في التصدير",
                     MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                _exportInProgress = false;
             }
         }
 
@@ -1305,6 +1334,9 @@ namespace SimpleAccountingAppNew
 
         private void SaveHistory()
         {
+            // جداول النتائج تُحفظ بنسختها مكتوبة النوع حتى لا تضيع بعد إعادة الفتح
+            foreach (var entry in _entries)
+                AIChatExportBuilder.EnsureTableData(entry);
             // كتابة خارج خيط الواجهة حتى لا تتجمد الكتابة مع كل رسالة
             var snapshot = _entries.ToList();
             var path = CurrentChatPath;
@@ -1357,7 +1389,12 @@ namespace SimpleAccountingAppNew
                 var list = JsonSerializer.Deserialize<List<ChatEntry>>(File.ReadAllText(path, Encoding.UTF8));
                 if (list == null) return;
                 foreach (var entry in list.Where(x => !string.IsNullOrWhiteSpace(x.Text)))
+                {
+                    // استرجاع جدول النتائج المحفوظ للعرض والتصدير بعد إعادة الفتح
+                    if (entry.TableData != null)
+                        entry.Table = AIChatExportBuilder.RestoreTable(entry.TableData);
                     _entries.Add(entry);
+                }
                 // عرض آخر 100 رسالة فقط لسرعة الفتح
                 foreach (var entry in _entries.Skip(Math.Max(0, _entries.Count - 100)))
                     AddBubble(entry);
@@ -1483,7 +1520,13 @@ namespace SimpleAccountingAppNew
             SafeCopy(BuildTranscript());
         }
 
-        private void ExportButton_Click(object sender, RoutedEventArgs e)
+        /// <summary>
+        /// تصدير المحادثة كاملة: HTML/PDF عبر نواة التصدير الموحدة (تشمل
+        /// جداول النتائج كاملة)، أو TXT نصي بامتداده الصحيح. الصيغة تُحسم
+        /// من الامتداد المكتوب أو فلتر الحوار، والامتداد النهائي يُفرض من
+        /// المحتوى دائمًا فلا يخرج نص بامتداد HTML ولا العكس.
+        /// </summary>
+        private async void ExportButton_Click(object sender, RoutedEventArgs e)
         {
             if (_entries.Count == 0)
             {
@@ -1491,25 +1534,52 @@ namespace SimpleAccountingAppNew
                     MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
+            if (_exportInProgress) return;
+
             var dlg = new Microsoft.Win32.SaveFileDialog
             {
-                Filter = "ملف HTML (*.html)|*.html|ملف نصي (*.txt)|*.txt",
+                Title = "تصدير المحادثة",
+                Filter = "ملف HTML (*.html)|*.html|ملف PDF (*.pdf)|*.pdf|ملف نصي (*.txt)|*.txt",
+                FilterIndex = 1,
+                DefaultExt = "html",
+                AddExtension = true,
+                OverwritePrompt = true,
                 FileName = $"محادثة-المساعد-{DateTime.Now:yyyyMMdd-HHmm}"
             };
-            if (dlg.ShowDialog() != true) return;
+            var owner = Window.GetWindow(this);
+            var confirmed = owner != null ? dlg.ShowDialog(owner) : dlg.ShowDialog();
+            if (confirmed != true) return;
+
+            var (kind, finalPath) = AIChatExportBuilder.ResolveChatExport(dlg.FileName, dlg.FilterIndex);
+            _exportInProgress = true;
             try
             {
-                if (dlg.FileName.EndsWith(".html", StringComparison.OrdinalIgnoreCase))
+                foreach (var entry in _entries)
+                    AIChatExportBuilder.EnsureTableData(entry);
+                var entries = _entries.ToList();
+
+                if (kind == ChatExportKind.Txt)
                 {
-                    ExportToHTML(dlg.FileName);
-                    MessageBox.Show("تم تصدير المحادثة كـ HTML بنجاح. يمكنك فتح الملف في المتصفح وطباعته كـ PDF.",
+                    var transcript = AIChatExportBuilder.BuildTranscript(entries);
+                    await Task.Run(() => AIChatExportBuilder.WriteTextAtomically(finalPath, transcript));
+                    MessageBox.Show($"تم تصدير المحادثة كملف نصي بنجاح إلى:\n{finalPath}",
                         "تم", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 else
                 {
-                    File.WriteAllText(dlg.FileName, BuildTranscript(), Encoding.UTF8);
-                    MessageBox.Show("تم تصدير المحادثة كملف نصي بنجاح.", "تم",
-                        MessageBoxButton.OK, MessageBoxImage.Information);
+                    var document = AIChatExportBuilder.BuildChatDocument(
+                        entries,
+                        CompanyInfoService.CompanyName,
+                        CompanyInfoService.HasLogo ? CompanyInfoService.LogoPath : null,
+                        DateTime.Now);
+                    var format = kind == ChatExportKind.Html ? ExportFormat.Html : ExportFormat.Pdf;
+                    var result = await new ExportService().GenerateAsync(document, format, finalPath);
+                    if (result.Success)
+                        MessageBox.Show($"تم تصدير المحادثة بنجاح إلى:\n{result.FilePath}",
+                            "تم", MessageBoxButton.OK, MessageBoxImage.Information);
+                    else if (!result.Cancelled)
+                        MessageBox.Show(result.ErrorMessage, "خطأ في التصدير",
+                            MessageBoxButton.OK, MessageBoxImage.Error);
                 }
             }
             catch (Exception ex)
@@ -1517,68 +1587,13 @@ namespace SimpleAccountingAppNew
                 MessageBox.Show("تعذر حفظ الملف: " + ex.Message, "خطأ",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
+            finally
+            {
+                _exportInProgress = false;
+            }
         }
 
-        private string BuildTranscript()
-        {
-            var sb = new StringBuilder();
-            foreach (var entry in _entries)
-            {
-                sb.AppendLine($"[{entry.Time:yyyy/MM/dd HH:mm}] {(entry.IsUser ? "أنت" : "المساعد")}:");
-                sb.AppendLine(entry.Text);
-                if (entry.AttachedFiles != null && entry.AttachedFiles.Count > 0)
-                    sb.AppendLine("المرفقات: " + string.Join("، ", entry.AttachedFiles.Select(f => f.FileName)));
-                if (entry.Sql != null)
-                {
-                    sb.AppendLine();
-                    sb.AppendLine("الاستعلام:");
-                    sb.AppendLine(entry.Sql);
-                }
-                sb.AppendLine();
-            }
-            return sb.ToString();
-        }
-
-        private void ExportToHTML(string filePath)
-        {
-            var sb = new StringBuilder();
-            sb.AppendLine("<!DOCTYPE html>");
-            sb.AppendLine("<html dir='rtl' lang='ar'><head><meta charset='UTF-8'>");
-            sb.AppendLine("<title>المساعد الذكي - TRIPLE.A</title>");
-            sb.AppendLine("<style>body{font-family:Arial,sans-serif;margin:20px;background:#f5f5f5}" +
-                          ".container{max-width:800px;margin:0 auto;background:#fff;padding:20px;border-radius:10px}" +
-                          ".header{text-align:center;color:#3498DB;font-size:24px;font-weight:bold;margin-bottom:20px}" +
-                          ".entry{margin:15px 0;padding:15px;border-radius:8px;border:1px solid #e0e0e0}" +
-                          ".user-entry{background:#e6f2ff;border-right:4px solid #3498DB}" +
-                          ".ai-entry{background:#f5f5f5;border-right:4px solid #95a5a6}" +
-                          ".timestamp{font-size:12px;color:#7f8c8d;margin-bottom:5px}" +
-                          ".message{font-size:14px;line-height:1.6;white-space:pre-wrap}" +
-                          ".sql{background:#f8f9fa;padding:10px;border-radius:5px;font-family:monospace;font-size:12px;direction:ltr;text-align:left}" +
-                          ".attachments{margin-top:10px;font-size:12px;color:#7f8c8d}</style></head><body>");
-            sb.AppendLine("<div class='container'><div class='header'>المساعد الذكي - TRIPLE.A</div>");
-            foreach (var entry in _entries)
-            {
-                sb.AppendLine($"<div class='entry {(entry.IsUser ? "user-entry" : "ai-entry")}'>");
-                sb.AppendLine($"<div class='timestamp'>[{entry.Time:yyyy/MM/dd HH:mm}] {(entry.IsUser ? "أنت" : "المساعد")}</div>");
-                sb.AppendLine($"<div class='message'>{WebUtility.HtmlEncode(entry.Text)}</div>");
-                if (entry.AttachedFiles != null && entry.AttachedFiles.Count > 0)
-                {
-                    sb.AppendLine("<div class='attachments'><strong>المرفقات:</strong><br/>");
-                    foreach (var file in entry.AttachedFiles)
-                        sb.AppendLine($"• {WebUtility.HtmlEncode(file.FileName)}<br/>");
-                    sb.AppendLine("</div>");
-                }
-                if (entry.Sql != null)
-                {
-                    sb.AppendLine("<div class='sql'><strong>الاستعلام:</strong><br/>");
-                    sb.AppendLine(WebUtility.HtmlEncode(entry.Sql));
-                    sb.AppendLine("</div>");
-                }
-                sb.AppendLine("</div>");
-            }
-            sb.AppendLine("</div></body></html>");
-            File.WriteAllText(filePath, sb.ToString(), Encoding.UTF8);
-        }
+        private string BuildTranscript() => AIChatExportBuilder.BuildTranscript(_entries);
 
         // ================== حالة الاتصال وأدوات ==================
         private void UpdateConnectionStatus()
@@ -1662,4 +1677,582 @@ namespace SimpleAccountingAppNew
             }
         }
     }
+
+    /// <summary>صيغ تصدير المحادثة: HTML/PDF عبر النواة، وTXT نصي بامتداده الصحيح.</summary>
+    internal enum ChatExportKind
+    {
+        Html,
+        Pdf,
+        Txt
+    }
+
+    /// <summary>
+    /// تحويل محادثة المساعد وجداول نتائجها إلى مستندات نواة التصدير
+    /// الموحدة. جداول المساعد تصل نصوصًا منسقة («NULL» حرفية، مبالغ
+    /// بفواصل آلاف ولاحقة «ج.م»، تواريخ نصية) لأن GeminiAIService يبني
+    /// DataTable بلا أنواع؛ هنا تُستعاد الأنواع الحقيقية (رقم/مبلغ/تاريخ)
+    /// قبل الحفظ والتصدير، وNULL تصبح خلية فارغة لا نصًا حرفيًا.
+    /// </summary>
+    internal static class AIChatExportBuilder
+    {
+        /// <summary>يطابق حد MaxRows في GeminiAIService (اقتطاع النتائج عنده).</summary>
+        internal const int ResultRowCap = 100;
+
+        private const string TruncationMarker = "تم اقتطاع باقي النتائج";
+        private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+
+        // ================== الالتقاط مكتوب النوع ==================
+
+        /// <summary>يضمن وجود النسخة القابلة للحفظ لجدول الرسالة إن وُجد.</summary>
+        internal static void EnsureTableData(ChatEntry entry)
+        {
+            if (entry.TableData == null && entry.Table != null)
+                entry.TableData = CaptureTable(entry.Table, entry.Text);
+            if (entry.Table == null && entry.TableData != null)
+                entry.Table = RestoreTable(entry.TableData);
+        }
+
+        /// <summary>
+        /// يلتقط DataTable نتيجة كبيانات مكتوبة النوع قابلة للحفظ والتصدير.
+        /// totalRows إن عُرف من مصدر النتيجة؛ وبدونه يُستدل على الاقتطاع
+        /// المؤكد من علامته في نص الإجابة، وعلى المحتمل من بلوغ حد العرض.
+        /// </summary>
+        internal static ChatTableData? CaptureTable(DataTable? table, string? answerText = null,
+            int? totalRows = null)
+        {
+            if (table == null || table.Columns.Count == 0)
+                return null;
+
+            var parsed = new List<List<ParsedCell>>();
+            foreach (DataRow row in table.Rows)
+            {
+                var cells = new List<ParsedCell>();
+                for (var c = 0; c < table.Columns.Count; c++)
+                    cells.Add(Classify(row[c]));
+                parsed.Add(cells);
+            }
+
+            var columnKinds = new ReportValueKind[table.Columns.Count];
+            for (var c = 0; c < table.Columns.Count; c++)
+                columnKinds[c] = ResolveColumnKind(parsed.Select(r => r[c].Kind));
+
+            var data = new ChatTableData
+            {
+                Columns = table.Columns.Cast<DataColumn>().Select(col => col.ColumnName).ToList(),
+                TotalRows = totalRows,
+                Truncated = (totalRows.HasValue && totalRows.Value > table.Rows.Count)
+                    || (answerText != null && answerText.Contains(TruncationMarker))
+            };
+
+            foreach (var row in parsed)
+            {
+                var cells = new List<ChatTableCell>();
+                for (var c = 0; c < row.Count; c++)
+                    cells.Add(ToStoredCell(row[c], columnKinds[c]));
+                data.Rows.Add(cells);
+            }
+            return data;
+        }
+
+        private readonly struct ParsedCell
+        {
+            public ReportValueKind Kind { get; init; }
+            public string Display { get; init; }
+            public decimal? Number { get; init; }
+            public DateTime? Date { get; init; }
+        }
+
+        private static ParsedCell TextCell(string display)
+            => new() { Kind = ReportValueKind.Text, Display = display };
+
+        private static ParsedCell Classify(object? raw)
+        {
+            switch (raw)
+            {
+                case null:
+                case DBNull:
+                    return new ParsedCell { Kind = ReportValueKind.Empty, Display = string.Empty };
+                case DateTime dt:
+                    return new ParsedCell
+                    {
+                        Kind = ReportValueKind.Date,
+                        Date = dt,
+                        Display = dt.ToString("yyyy-MM-dd", Inv)
+                    };
+                case DateTimeOffset dto:
+                    return Classify(dto.LocalDateTime);
+                case bool b:
+                    return TextCell(b ? "نعم" : "لا");
+                case byte[] bytes:
+                    return TextCell($"[بيانات ثنائية {bytes.Length} بايت]");
+                case decimal or double or float or int or long or short or byte
+                    or uint or ulong or ushort or sbyte:
+                    if (raw is double d && (double.IsNaN(d) || double.IsInfinity(d)))
+                        return TextCell(d.ToString(Inv));
+                    if (raw is float f && (float.IsNaN(f) || float.IsInfinity(f)))
+                        return TextCell(f.ToString(Inv));
+                    if (raw is double big && Math.Abs(big) > 7.9e28)
+                        return TextCell(big.ToString(Inv));
+                    var number = Convert.ToDecimal(raw, Inv);
+                    return new ParsedCell
+                    {
+                        Kind = ReportValueKind.Number,
+                        Number = number,
+                        Display = number.ToString(Inv)
+                    };
+                case string s:
+                    return ClassifyString(s);
+                default:
+                    return TextCell(Convert.ToString(raw, Inv) ?? string.Empty);
+            }
+        }
+
+        private static ParsedCell ClassifyString(string raw)
+        {
+            var s = raw.Trim();
+            // المساعد يكتب NULL حرفيًا مكان القيمة الفارغة — لا تخرج نصًا في أي ملف.
+            if (s.Length == 0 || s == "NULL")
+                return new ParsedCell { Kind = ReportValueKind.Empty, Display = string.Empty };
+
+            // مبلغ منسق من المساعد: «1,234.50 ج.م»
+            if (s.EndsWith("ج.م", StringComparison.Ordinal))
+            {
+                var numericPart = s.Substring(0, s.Length - "ج.م".Length).Trim();
+                if (TryParseNumber(numericPart, out var money))
+                    return new ParsedCell
+                    {
+                        Kind = ReportValueKind.Money,
+                        Number = money,
+                        Display = s
+                    };
+                return TextCell(raw);
+            }
+
+            if ((s.EndsWith("%", StringComparison.Ordinal) || s.EndsWith("٪", StringComparison.Ordinal))
+                && TryParseNumber(s[..^1].Trim(), out var percent))
+                return new ParsedCell
+                {
+                    Kind = ReportValueKind.Percent,
+                    Number = percent / 100m,
+                    Display = s
+                };
+
+            if (TryParseDate(s, out var date))
+                return new ParsedCell
+                {
+                    Kind = ReportValueKind.Date,
+                    Date = date,
+                    Display = s
+                };
+
+            if (TryParseNumber(s, out var number))
+                return new ParsedCell
+                {
+                    Kind = ReportValueKind.Number,
+                    Number = number,
+                    Display = s
+                };
+
+            return TextCell(raw);
+        }
+
+        private static readonly string[] DateFormats =
+        {
+            "yyyy-MM-dd", "yyyy/MM/dd",
+            "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm",
+            "yyyy-MM-ddTHH:mm:ss", "yyyy-MM-ddTHH:mm:ss.fff",
+            "dd/MM/yyyy", "dd-MM-yyyy", "dd/MM/yyyy HH:mm:ss"
+        };
+
+        private static bool TryParseDate(string s, out DateTime date)
+        {
+            date = default;
+            var normalized = NormalizeDigits(s);
+            // تاريخ كامل بسنة رباعية فقط — لا نحوّل أكوادًا أو سنوات مفردة.
+            if (normalized.Length < 8 || !normalized.Any(c => c == '-' || c == '/'))
+                return false;
+            return DateTime.TryParseExact(normalized, DateFormats, Inv,
+                DateTimeStyles.None, out date);
+        }
+
+        private static bool TryParseNumber(string s, out decimal value)
+        {
+            value = 0m;
+            var t = NormalizeDigits(s).Trim();
+            if (t.Length == 0 || t.Any(char.IsLetter))
+                return false; // لا ترميز علمي ولا وحدات نصية
+            var unsigned = t.TrimStart('+', '-');
+            var integerPart = unsigned.Split('.')[0].Replace(",", string.Empty);
+            // صفر بادئ = كود/هاتف (0100...) لا رقم؛ وأكثر من 15 رقمًا يفقد
+            // دقته في خلية Excel الرقمية فيبقى نصًا كما هو.
+            if (integerPart.Length > 1 && integerPart.StartsWith("0", StringComparison.Ordinal))
+                return false;
+            if (t.Count(char.IsDigit) > 15)
+                return false;
+            return decimal.TryParse(t,
+                NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint
+                | NumberStyles.AllowThousands, Inv, out value);
+        }
+
+        /// <summary>أرقام عربية مشرقية وفواصلها إلى صيغة قابلة للتحليل.</summary>
+        private static string NormalizeDigits(string s)
+        {
+            var chars = s.Select(c => c switch
+            {
+                >= '٠' and <= '٩' => (char)('0' + (c - '٠')),
+                '٫' => '.',
+                '٬' => ',',
+                _ => c
+            }).ToArray();
+            return new string(chars);
+        }
+
+        private static ReportValueKind ResolveColumnKind(IEnumerable<ReportValueKind> kinds)
+        {
+            var present = kinds.Where(k => k != ReportValueKind.Empty).Distinct().ToList();
+            if (present.Count == 0)
+                return ReportValueKind.Text;
+            if (present.All(k => k is ReportValueKind.Number or ReportValueKind.Money))
+                return present.Contains(ReportValueKind.Money)
+                    ? ReportValueKind.Money
+                    : ReportValueKind.Number;
+            return present.Count == 1 ? present[0] : ReportValueKind.Text;
+        }
+
+        private static ChatTableCell ToStoredCell(ParsedCell cell, ReportValueKind columnKind)
+        {
+            if (cell.Kind == ReportValueKind.Empty)
+                return new ChatTableCell { Kind = nameof(ReportValueKind.Empty) };
+            return columnKind switch
+            {
+                ReportValueKind.Text => new ChatTableCell
+                {
+                    Kind = nameof(ReportValueKind.Text),
+                    Text = cell.Display
+                },
+                ReportValueKind.Date => new ChatTableCell
+                {
+                    Kind = nameof(ReportValueKind.Date),
+                    Date = cell.Date
+                },
+                _ => new ChatTableCell
+                {
+                    Kind = columnKind.ToString(),
+                    Number = cell.Number
+                }
+            };
+        }
+
+        // ================== الاسترجاع للعرض ==================
+
+        /// <summary>يعيد بناء DataTable العرض من النسخة المحفوظة (NULL تصبح فارغة).</summary>
+        internal static DataTable? RestoreTable(ChatTableData? data)
+        {
+            if (data == null || data.Columns.Count == 0)
+                return null;
+            var table = new DataTable();
+            foreach (var column in data.Columns)
+                table.Columns.Add(column);
+            foreach (var row in data.Rows)
+            {
+                var restored = table.NewRow();
+                for (var c = 0; c < data.Columns.Count; c++)
+                {
+                    var cell = c < row.Count ? row[c] : null;
+                    restored[c] = cell == null || cell.Kind == nameof(ReportValueKind.Empty)
+                        ? DBNull.Value
+                        : DisplayCell(cell);
+                }
+                table.Rows.Add(restored);
+            }
+            return table;
+        }
+
+        internal static string DisplayCell(ChatTableCell cell) => cell.Kind switch
+        {
+            nameof(ReportValueKind.Empty) => string.Empty,
+            nameof(ReportValueKind.Text) => cell.Text ?? string.Empty,
+            nameof(ReportValueKind.Money) => $"{(cell.Number ?? 0m).ToString("#,##0.00", Inv)} ج.م",
+            nameof(ReportValueKind.Percent) => $"{((cell.Number ?? 0m) * 100m).ToString("0.##", Inv)}%",
+            nameof(ReportValueKind.Date) => cell.Date.HasValue
+                ? cell.Date.Value.ToString(
+                    cell.Date.Value.TimeOfDay == TimeSpan.Zero ? "yyyy-MM-dd" : "yyyy-MM-dd HH:mm", Inv)
+                : string.Empty,
+            _ => (cell.Number ?? 0m).ToString("#,##0.##", Inv)
+        };
+
+        // ================== مستندات النواة ==================
+
+        /// <summary>تنبيه اقتطاع صريح داخل الملف، أو null إن لا اقتطاع معروفًا/محتملًا.</summary>
+        internal static string? TruncationWarning(ChatTableData data)
+        {
+            var shown = data.Rows.Count;
+            if (data.TotalRows.HasValue && data.TotalRows.Value > shown)
+                return $"تنبيه اقتطاع: المعروض {shown} صف من أصل {data.TotalRows.Value} صف — باقي النتائج غير موجودة في هذا الملف.";
+            if (data.Truncated)
+                return $"تنبيه اقتطاع: النتيجة مقتطعة عند {shown} صف والعدد الكلي غير متاح من المساعد — باقي النتائج غير موجودة في هذا الملف.";
+            if (shown >= ResultRowCap)
+                return $"تنبيه: الجدول عند حد عرض المساعد الأقصى ({ResultRowCap} صف) وقد يكون مقتطعًا والعدد الكلي غير متاح — إن شككت أعد السؤال بفلتر أضيق.";
+            return null;
+        }
+
+        internal static TableSection BuildTableSection(ChatTableData data, string title)
+        {
+            var section = new TableSection { Title = title };
+            for (var c = 0; c < data.Columns.Count; c++)
+            {
+                var kind = ColumnKind(data, c);
+                var width = Math.Clamp(
+                    Math.Max(data.Columns[c].Length,
+                        data.Rows.Select(r => c < r.Count ? DisplayCell(r[c]).Length : 0)
+                            .DefaultIfEmpty(0).Max()) + 4,
+                    12, 42);
+                section.Columns.Add(new ReportColumn(
+                    $"col{c}", data.Columns[c], kind, width,
+                    kind == ReportValueKind.Text ? ReportAlignment.Right : ReportAlignment.Center));
+            }
+
+            foreach (var row in data.Rows)
+            {
+                var cells = new List<ReportValue>();
+                for (var c = 0; c < data.Columns.Count; c++)
+                    cells.Add(c < row.Count ? ToReportValue(row[c]) : ReportValue.Empty);
+                section.Rows.Add(ReportRow.Data(cells.ToArray()));
+            }
+
+            var warning = TruncationWarning(data);
+            section.EmptyText = warning == null
+                ? "لا توجد صفوف في جدول النتائج."
+                : $"لا توجد صفوف في جدول النتائج. {warning}";
+            if (warning != null && data.Rows.Count > 0)
+                section.Rows.Add(ReportRow.Note(warning));
+            return section;
+        }
+
+        private static ReportValueKind ColumnKind(ChatTableData data, int column)
+        {
+            foreach (var row in data.Rows)
+            {
+                if (column < row.Count
+                    && row[column].Kind != nameof(ReportValueKind.Empty)
+                    && Enum.TryParse<ReportValueKind>(row[column].Kind, out var kind))
+                    return kind;
+            }
+            return ReportValueKind.Text;
+        }
+
+        private static ReportValue ToReportValue(ChatTableCell cell) => cell.Kind switch
+        {
+            nameof(ReportValueKind.Text) => ReportValue.FromText(cell.Text),
+            nameof(ReportValueKind.Number) => ReportValue.FromNumber(cell.Number ?? 0m),
+            nameof(ReportValueKind.Money) => ReportValue.FromMoney(cell.Number ?? 0m),
+            nameof(ReportValueKind.Percent) => ReportValue.FromPercent(cell.Number ?? 0m),
+            nameof(ReportValueKind.Date) => cell.Date.HasValue
+                ? ReportValue.FromDate(cell.Date.Value)
+                : ReportValue.Empty,
+            _ => ReportValue.Empty
+        };
+
+        /// <summary>مستند جدول نتيجة واحد (Excel/HTML/PDF/CSV من نفس الزر).</summary>
+        internal static ReportDocument BuildTableDocument(ChatTableData data,
+            string officeName, string? logoPath, DateTime issuedAt)
+        {
+            var document = new ReportDocument
+            {
+                Header = new ReportHeader
+                {
+                    OfficeName = officeName ?? string.Empty,
+                    LogoPath = logoPath,
+                    ReportType = "نتيجة المساعد الذكي",
+                    Title = "نتيجة المساعد الذكي",
+                    AppliedFilters = new List<string> { $"عدد الصفوف: {data.Rows.Count}" },
+                    IssuedAt = issuedAt
+                }
+            };
+            var table = BuildTableSection(data, "النتيجة");
+            table.SheetName = "النتيجة";
+            document.Sections.Add(table);
+            return document;
+        }
+
+        /// <summary>
+        /// مستند المحادثة كاملة: كل رسالة مجموعة فيها نصها ومرفقاتها
+        /// واستعلامها وجدول نتائجها كاملًا — لا يُحذف جدول ولا يُلخَّص.
+        /// </summary>
+        internal static ReportDocument BuildChatDocument(IReadOnlyList<ChatEntry> entries,
+            string officeName, string? logoPath, DateTime issuedAt)
+        {
+            var document = new ReportDocument
+            {
+                Header = new ReportHeader
+                {
+                    OfficeName = officeName ?? string.Empty,
+                    LogoPath = logoPath,
+                    ReportType = "محادثة المساعد الذكي",
+                    Title = "محادثة المساعد الذكي",
+                    PeriodText = entries.Count == 0
+                        ? null
+                        : $"{entries[0].Time:yyyy/MM/dd HH:mm} - {entries[^1].Time:yyyy/MM/dd HH:mm}",
+                    AppliedFilters = new List<string> { $"عدد الرسائل: {entries.Count}" },
+                    IssuedAt = issuedAt
+                }
+            };
+
+            foreach (var entry in entries)
+            {
+                EnsureTableData(entry);
+                var group = new GroupSection
+                {
+                    Title = $"{(entry.IsUser ? "أنت" : "المساعد")} — {entry.Time:yyyy/MM/dd HH:mm}",
+                    SheetName = "المحادثة"
+                };
+                group.Children.Add(new TextSection
+                {
+                    Paragraphs = SplitLines(entry.Text)
+                });
+
+                if (entry.AttachedFiles != null && entry.AttachedFiles.Count > 0)
+                {
+                    group.Children.Add(new TextSection
+                    {
+                        Title = "المرفقات",
+                        Paragraphs = entry.AttachedFiles
+                            .Select(f => $"• {f.FileName} ({f.SizeText})").ToList()
+                    });
+                }
+
+                if (entry.TableData != null)
+                {
+                    group.Children.Add(BuildTableSection(entry.TableData,
+                        $"جدول النتائج ({entry.TableData.Rows.Count} صف)"));
+                }
+
+                if (!string.IsNullOrWhiteSpace(entry.Sql))
+                {
+                    group.Children.Add(new TextSection
+                    {
+                        Title = "الاستعلام",
+                        Paragraphs = SplitLines(entry.Sql)
+                    });
+                }
+
+                document.Sections.Add(group);
+            }
+            return document;
+        }
+
+        private static List<string> SplitLines(string? text)
+        {
+            var lines = (text ?? string.Empty)
+                .Replace("\r\n", "\n").Replace('\r', '\n')
+                .Split('\n')
+                .Select(line => line.Length == 0 ? " " : line)
+                .ToList();
+            while (lines.Count > 1 && lines[^1] == " ")
+                lines.RemoveAt(lines.Count - 1);
+            return lines.Count == 0 ? new List<string> { " " } : lines;
+        }
+
+        // ================== النصي وتوجيه الصيغة ==================
+
+        /// <summary>نسخة نصية كاملة تشمل جداول النتائج وتنبيه الاقتطاع.</summary>
+        internal static string BuildTranscript(IReadOnlyList<ChatEntry> entries)
+        {
+            var sb = new StringBuilder();
+            foreach (var entry in entries)
+            {
+                EnsureTableData(entry);
+                sb.AppendLine($"[{entry.Time:yyyy/MM/dd HH:mm}] {(entry.IsUser ? "أنت" : "المساعد")}:");
+                sb.AppendLine(entry.Text);
+                if (entry.AttachedFiles != null && entry.AttachedFiles.Count > 0)
+                    sb.AppendLine("المرفقات: " + string.Join("، ",
+                        entry.AttachedFiles.Select(f => f.FileName)));
+                if (entry.TableData != null)
+                {
+                    sb.AppendLine($"جدول النتائج ({entry.TableData.Rows.Count} صف):");
+                    sb.AppendLine(string.Join("\t",
+                        entry.TableData.Columns.Select(SanitizeTranscriptCell)));
+                    foreach (var row in entry.TableData.Rows)
+                        sb.AppendLine(string.Join("\t",
+                            row.Select(cell => SanitizeTranscriptCell(DisplayCell(cell)))));
+                    var warning = TruncationWarning(entry.TableData);
+                    if (warning != null)
+                        sb.AppendLine(warning);
+                }
+                if (entry.Sql != null)
+                {
+                    sb.AppendLine();
+                    sb.AppendLine("الاستعلام:");
+                    sb.AppendLine(entry.Sql);
+                }
+                sb.AppendLine();
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// خلية في النسخة النصية المفصولة بتابات: لا كسر للصفوف، ولا صيغة
+        /// حية إن لُصقت في Excel (بادئات = + - @ تُعادَل بعلامة اقتباس).
+        /// </summary>
+        private static string SanitizeTranscriptCell(string? cell)
+        {
+            var value = (cell ?? string.Empty)
+                .Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ');
+            var trimmed = value.TrimStart();
+            if (trimmed.Length > 0 && "=+-@".Contains(trimmed[0]))
+                value = "'" + value;
+            return value;
+        }
+
+        /// <summary>
+        /// حسم صيغة تصدير المحادثة: امتداد مكتوب معروف يغلب فلتر الحوار،
+        /// والامتداد النهائي يُفرض من المحتوى دائمًا (لا TXT بامتداد كاذب).
+        /// </summary>
+        internal static (ChatExportKind Kind, string FinalPath) ResolveChatExport(
+            string fileName, int filterIndex)
+        {
+            var extension = Path.GetExtension(fileName).TrimStart('.').ToLowerInvariant();
+            var kind = extension switch
+            {
+                "html" or "htm" => ChatExportKind.Html,
+                "pdf" => ChatExportKind.Pdf,
+                "txt" => ChatExportKind.Txt,
+                _ => filterIndex switch
+                {
+                    2 => ChatExportKind.Pdf,
+                    3 => ChatExportKind.Txt,
+                    _ => ChatExportKind.Html
+                }
+            };
+            var canonical = kind switch
+            {
+                ChatExportKind.Html => "html",
+                ChatExportKind.Pdf => "pdf",
+                _ => "txt"
+            };
+            return (kind, Path.ChangeExtension(fileName, canonical));
+        }
+
+        /// <summary>كتابة نصية ذرية: مؤقت في نفس المجلد ثم نقل فوق الهدف.</summary>
+        internal static void WriteTextAtomically(string path, string content)
+        {
+            var fullPath = Path.GetFullPath(path);
+            var directory = Path.GetDirectoryName(fullPath)!;
+            Directory.CreateDirectory(directory);
+            var tempPath = Path.Combine(directory,
+                $".{Path.GetFileNameWithoutExtension(fullPath)}.{Guid.NewGuid():N}.tmp");
+            try
+            {
+                File.WriteAllText(tempPath, content, Encoding.UTF8);
+                File.Move(tempPath, fullPath, overwrite: true);
+            }
+            catch
+            {
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); }
+                catch { /* مؤقت يتيم أفضل من إخفاء الخطأ الأصلي */ }
+                throw;
+            }
+        }
+    }
+
 }

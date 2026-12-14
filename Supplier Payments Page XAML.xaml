@@ -87,6 +87,15 @@
                             Click="PrintPaymentsButton_Click"
                             Style="{StaticResource AccentButtonStyle}"
                             Height="35" Width="180" Margin="20,0,0,0"/>
+                    <Button x:Name="PrintReceiptButton" Content="طباعة إيصال دفع"
+                            Click="PrintReceiptButton_Click"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Height="35" Width="160" Margin="10,0,0,0"
+                            ToolTip="إيصال دفع للدفعة المحددة (طباعة أو حفظ PDF/HTML)"/>
+                    <Button x:Name="ExportPaymentsButton" Content="تصدير كشف المدفوعات"
+                            Click="ExportPaymentsButton_Click"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Height="35" Width="180" Margin="10,0,0,0"/>
                 </StackPanel>
 
                 <!-- ملخص إجمالي المستحقات -->
