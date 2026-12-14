@@ -1,6 +1,9 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using System;
 using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Models.Workflow;
 using SimpleAccountingAppNew.Models.SiteManagement;
@@ -22,6 +25,71 @@ namespace SimpleAccountingAppNew
         {
             // تعيين Timeout افتراضي لجميع عمليات قاعدة البيانات (60 ثانية)
             if (Database.IsRelational()) Database.SetCommandTimeout(TimeSpan.FromSeconds(60));
+        }
+
+        // ---------- حارس الصلاحيات المركزي عند الحفظ ----------
+        // آخر خط دفاع مهما كان مسار الواجهة: العارض لا يضيف ولا
+        // يعدّل ولا يحذف، والمحاسب/الموظف لا يحذفان. غياب الجلسة
+        // (تهيئة/بذر/اختبارات/بدء تشغيل قبل الدخول) والنطاق
+        // النظامي الداخلي (إشعارات تلقائية/تنظيف مكررات/تسوية
+        // مرايا أثناء تعديل مشروع) مستثنيان صراحة. حذف قيود
+        // المرايا المحاسبية وحدها (استحقاق أتعاب/تكلفة مشتريات
+        // ومراياها في الخزينة) أثناء تعديل مسموح للمحاسب لأنه
+        // جزء من التعديل نفسه لا حذف سجل مستقل؛ حذف أي كيان آخر
+        // في نفس الحفظ يرفض الحفظ كله.
+        private void GuardSavePermissions()
+        {
+            if (PermissionService.IsSystemSaveScope) return;
+            var role = PermissionService.CurrentRole;
+            if (!role.HasValue) return;
+
+            var entries = ChangeTracker.Entries()
+                .Where(e => e.State is EntityState.Added
+                    or EntityState.Modified or EntityState.Deleted)
+                .ToList();
+            if (entries.Count == 0) return;
+
+            if (!PermissionService.Can(role, AppPermission.Edit)
+                && entries.Any(e => e.State is EntityState.Added or EntityState.Modified))
+                throw new PermissionDeniedException(
+                    AppPermission.Edit,
+                    PermissionService.DeniedMessage(role, AppPermission.Edit));
+
+            if (!PermissionService.Can(role, AppPermission.Create)
+                && entries.Any(e => e.State == EntityState.Added))
+                throw new PermissionDeniedException(
+                    AppPermission.Create,
+                    PermissionService.DeniedMessage(role, AppPermission.Create));
+
+            if (!PermissionService.Can(role, AppPermission.Delete)
+                && entries.Any(e => e.State == EntityState.Deleted
+                    && !IsAccountingMirror(e.Entity)))
+                throw new PermissionDeniedException(
+                    AppPermission.Delete,
+                    PermissionService.DeniedMessage(role, AppPermission.Delete));
+        }
+
+        private static bool IsAccountingMirror(object entity) => entity switch
+        {
+            Transaction t => t.Type is TransactionType.SupervisionFeeAccrual
+                or TransactionType.CostOfPurchase,
+            TreasuryTransaction tt => tt.RelatedAccountId.HasValue,
+            _ => false
+        };
+
+        public override int SaveChanges(bool acceptAllChangesOnSuccess)
+        {
+            GuardSavePermissions();
+            return base.SaveChanges(acceptAllChangesOnSuccess);
+        }
+
+        public override async Task<int> SaveChangesAsync(
+            bool acceptAllChangesOnSuccess,
+            CancellationToken cancellationToken = default)
+        {
+            GuardSavePermissions();
+            return await base.SaveChangesAsync(
+                acceptAllChangesOnSuccess, cancellationToken);
         }
 
         public DbSet<Notification> Notifications { get; set; }
@@ -199,15 +267,9 @@ namespace SimpleAccountingAppNew
             modelBuilder.Entity<TreasuryTransaction>()
                 .HasIndex(t => new { t.Date, t.RelatedAccountId });
 
-            // استخدام قيم ثابتة مهاششة مسبقاً بـ PBKDF2-SHA256
-            // كلمات المرور الافتراضية: admin=TRIPLE@2024, accountant=ACC@2024, viewer=VIEW@2024
-            // يُنصح بتغييرها بعد أول تسجيل دخول
-            // تم توليد هذه القيم مسبقاً باستخدام PasswordHasher بصيغة v2 (600,000 جولة) — fix6 (🔴-1)
-            modelBuilder.Entity<User>().HasData(
-                new User { Id = 1, Username = "admin", PasswordHash = "v2:600000:xuD04OsD5xLZr89CNAp4Uw==:3D8K+RLAODa4u669iY6YOd47vxhGX0AI+PXvQlhh4Vg=", Role = UserRole.Admin },
-                new User { Id = 2, Username = "accountant", PasswordHash = "v2:600000:PSXfGm5bJtbCO0sbAAZm6g==:btIWwdXgAzZnooU3bJp67/Y+9Xk5vpGoqYpdeTzFHA0=", Role = UserRole.Accountant },
-                new User { Id = 3, Username = "viewer", PasswordHash = "v2:600000:6LpI3RntUf1zgLU+92o9mA==:1UVSqjJtlzWJItGUqIUi3RlcOJXh+z7/zGNwk9+c9fE=", Role = UserRole.Viewer }
-            );
+            // لا زرع لحسابات مستخدمين: المدير الأول يُنشأ من شاشة أول تشغيل
+            // بالاسم وكلمة المرور اللذين يختارهما صاحب البرنامج، والحسابات
+            // الافتراضية التاريخية تُبطَل عبر DefaultAccountGuard.
 
             modelBuilder.Entity<AccountingNoteTemplate>().HasData(
                 new AccountingNoteTemplate

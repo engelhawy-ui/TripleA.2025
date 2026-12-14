@@ -958,6 +958,8 @@ namespace SimpleAccountingAppNew
         /// </summary>
         private void PrintTemplateDirect(object sender, TemplateKind kind)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.Print, this))
+                return;
             if (sender is not FrameworkElement clicked || clicked.Tag is not string settingName) return;
 
             if (!ClientTemplateFiles.TryParseCopies(CopiesTextBox.Text, out int copies))

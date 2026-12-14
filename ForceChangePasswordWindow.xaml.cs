@@ -3,10 +3,11 @@
 namespace SimpleAccountingAppNew
 {
     /// <summary>
-    /// نافذة إجبارية لتغيير كلمة المرور الافتراضية عند أول تسجيل دخول
-    /// بحساب جاهز (admin / accountant / viewer) ما زال يستخدم كلمة المرور "123".
+    /// نافذة إجبارية لتغيير كلمة المرور عند أول تسجيل دخول بحساب
+    /// مفروض عليه التغيير (افتراضي معروف تاريخياً أو قديم التنسيق).
     /// النافذة لا تحفظ شيئاً بنفسها — تعيد كلمة المرور الجديدة فقط عبر خاصية NewPassword،
-    /// وصفحة تسجيل الدخول هي من يحدّث الهاش في قاعدة البيانات.
+    /// وصفحة تسجيل الدخول هي من يحدّث الهاش في قاعدة البيانات ويتحقق
+    /// أن الجديدة تختلف عن الحالية.
     /// </summary>
     public partial class ForceChangePasswordWindow : Window
     {
@@ -29,16 +30,9 @@ namespace SimpleAccountingAppNew
             string newPassword = NewPasswordBox.Password.Trim();
             string confirmPassword = ConfirmPasswordBox.Password.Trim();
 
-            if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < 6)
+            if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < 8)
             {
-                ShowError("كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل.");
-                return;
-            }
-
-            if (newPassword == "123" || newPassword == "TRIPLE@2024" ||
-                newPassword == "ACC@2024" || newPassword == "VIEW@2024")
-            {
-                ShowError("لا يمكن استخدام أي كلمة مرور افتراضية معروفة.");
+                ShowError("كلمة المرور الجديدة يجب أن تكون 8 أحرف على الأقل.");
                 return;
             }
 

@@ -53,6 +53,8 @@ namespace SimpleAccountingAppNew
         public ManageLicenseCostsPage()
         {
             InitializeComponent();
+            // صفحة إعدادات فرعية: Admin/Manager فقط ولو فُتحت مباشرة
+            PermissionService.GuardPageOnLoad(this, AppPermission.ManageSettings);
             _context = DbContextManager.GetSharedContext();
             LoadLicenseCostItems();
             // تأكد من أن SelectedLicenseCostItem ليس null بعد التحميل

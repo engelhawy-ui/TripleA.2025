@@ -307,6 +307,8 @@ namespace SimpleAccountingAppNew
         /// </summary>
         private void PrintButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.Print, this))
+                return;
             try
             {
                 // قراءة عدد النسخ بنفس التحقق الموحّد لكل مسارات الطباعة
@@ -340,6 +342,9 @@ namespace SimpleAccountingAppNew
         /// </summary>
         private void EditButton_Click(object sender, RoutedEventArgs e)
         {
+            // فتح القالب في Word/Excel تعديل فعلي خارج البرنامج
+            if (!PermissionService.RequireOrWarn(AppPermission.Edit, this))
+                return;
             try
             {
                 // فتح الملف باستخدام التطبيق الافتراضي (Word/Excel) — نسجّل وقت الفتح
@@ -359,6 +364,10 @@ namespace SimpleAccountingAppNew
         /// </summary>
         private void SaveButton_Click(object sender, RoutedEventArgs e)
         {
+            // حفظ نسخة القالب خارج البرنامج تصدير مباشر لا يمر
+            // بـExportService، فحارسه موضعي هنا
+            if (!PermissionService.RequireOrWarn(AppPermission.Export, this))
+                return;
             try
             {
                 if (!EnsureNoKnownPlaceholders("الحفظ")) return;

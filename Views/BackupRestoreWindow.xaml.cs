@@ -66,6 +66,9 @@ namespace SimpleAccountingAppNew.Views
 
             // Setup window closing event for exit backup
             this.Closing += BackupRestoreWindow_Closing;
+
+            // النسخ والاستعادة Admin/Manager فقط مهما كان مسار الفتح
+            PermissionService.GuardWindowOnLoad(this, AppPermission.Backup);
         }
 
         private void LoadBackupFiles()
@@ -116,6 +119,8 @@ namespace SimpleAccountingAppNew.Views
 
         private async void CreateBackupButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.Backup, this))
+                return;
             try
             {
                 bool full = FullBackupRadio.IsChecked == true;
@@ -193,6 +198,8 @@ namespace SimpleAccountingAppNew.Views
 
         private async void RestoreBackupButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.Restore, this))
+                return;
             try
             {
                 var selected = BackupFilesListBox.SelectedItem as BackupFileStore.BackupListEntry;
@@ -247,6 +254,8 @@ namespace SimpleAccountingAppNew.Views
 
         private async void RestoreFromFileButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.Restore, this))
+                return;
             try
             {
                 OpenFileDialog openFileDialog = new OpenFileDialog();
@@ -402,6 +411,8 @@ namespace SimpleAccountingAppNew.Views
 
         private async void SyncToCloudButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.Backup, this))
+                return;
             try
             {
                 UpdateStatus("جاري المزامنة مع السحابة...", true);
@@ -432,6 +443,8 @@ namespace SimpleAccountingAppNew.Views
 
         private async void SyncFromCloudButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.Restore, this))
+                return;
             try
             {
                 UpdateStatus("جاري المزامنة من السحابة...", true);
@@ -462,6 +475,8 @@ namespace SimpleAccountingAppNew.Views
 
         private async void SetupCloudSyncButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings, this))
+                return;
             try
             {
                 string? selectedProvider = (CloudProviderComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString();
@@ -711,6 +726,8 @@ namespace SimpleAccountingAppNew.Views
 
         private void BrowseBackupPathButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings, this))
+                return;
             try
             {
                 // Use OpenFolderDialog instead of FolderBrowserDialog

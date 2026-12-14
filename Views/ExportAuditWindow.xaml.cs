@@ -27,9 +27,10 @@ namespace SimpleAccountingAppNew.Views
         private void ExitButton_Click(object sender, RoutedEventArgs e) =>
             ReportNavigation.ExitApp();
 
-        /// <summary>من يحق له فتح شاشة السجل: المسؤول والمدير فقط.</summary>
+        /// <summary>من يحق له فتح شاشة السجل: المسؤول والمدير فقط
+        /// (عبر خدمة الصلاحيات المركزية).</summary>
         public static bool CanViewAuditLog(UserRole? role)
-            => role is UserRole.Admin or UserRole.Manager;
+            => PermissionService.Can(role, AppPermission.ViewExportAudit);
 
         public ExportAuditWindow()
         {

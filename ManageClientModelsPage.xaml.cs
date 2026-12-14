@@ -51,6 +51,8 @@ namespace SimpleAccountingAppNew
         public ManageClientModelsPage()
         {
             InitializeComponent();
+            // صفحة إعدادات فرعية: Admin/Manager فقط ولو فُتحت مباشرة
+            PermissionService.GuardPageOnLoad(this, AppPermission.ManageSettings);
             _context = DbContextManager.GetSharedContext();
             LoadClientModelConfigurations();
             if (!ClientModelConfigurations.Any())

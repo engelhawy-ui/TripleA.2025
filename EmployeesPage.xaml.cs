@@ -304,6 +304,8 @@ namespace SimpleAccountingAppNew
 
         private void DeleteEmployee_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.Delete, this))
+                return;
             if (EmployeesListBox.SelectedItem is Employee selectedEmployee)
             {
                 if (MessageBox.Show($"هل أنت متأكد من حذف الموظف {selectedEmployee.Name}؟", "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)

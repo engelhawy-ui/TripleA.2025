@@ -80,6 +80,9 @@ namespace SimpleAccountingAppNew
             }
 
             this.Closing += UserManagementPage_Closing;
+
+            // إدارة المستخدمين Admin/Manager فقط مهما كان مسار الفتح
+            PermissionService.GuardWindowOnLoad(this, AppPermission.ManageUsers);
         }
 
         private void UserManagementPage_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
@@ -134,6 +137,8 @@ namespace SimpleAccountingAppNew
 
         private void SaveUser_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageUsers, this))
+                return;
             string username = UsernameTextBox.Text.Trim();
             string password = PasswordBox.Password.Trim();
             string confirmPassword = ConfirmPasswordBox.Password.Trim();
@@ -152,9 +157,9 @@ namespace SimpleAccountingAppNew
                     return;
                 }
 
-                if (password.Length < 6)
+                if (password.Length < 8)
                 {
-                    MessageBox.Show("كلمة المرور يجب أن تكون 6 أحرف على الأقل.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show("كلمة المرور يجب أن تكون 8 أحرف على الأقل.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
 
@@ -179,7 +184,9 @@ namespace SimpleAccountingAppNew
                     {
                         Username = username,
                         PasswordHash = PasswordHasher.HashPassword(password),
-                        Role = (UserRole)RoleComboBox.SelectedValue
+                        Role = (UserRole)RoleComboBox.SelectedValue,
+                        IsActive = true,
+                        MustChangePassword = false
                     };
                     _context.Users.Add(newUser);
                 }
@@ -206,6 +213,10 @@ namespace SimpleAccountingAppNew
                         if (!string.IsNullOrEmpty(password))
                         {
                             userToUpdate.PasswordHash = PasswordHasher.HashPassword(password);
+                            // تعيين كلمة مرور جديدة هو مسار إعادة تفعيل
+                            // الحسابات المعطَّلة (منها الافتراضية المعروفة)
+                            userToUpdate.IsActive = true;
+                            userToUpdate.MustChangePassword = false;
                         }
                         userToUpdate.Role = newRole;
                         _context.Users.Update(userToUpdate);
@@ -229,6 +240,8 @@ namespace SimpleAccountingAppNew
 
         private void EditUser_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageUsers, this))
+                return;
             if (sender is Button button && button.DataContext is User userToEdit)
             {
                 SelectedUser = userToEdit;
@@ -249,6 +262,8 @@ namespace SimpleAccountingAppNew
 
         private void DeleteUser_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageUsers, this))
+                return;
             // زر الحذف داخل الصف يجب أن يحذف مستخدم الصف نفسه لا المحدد في الجدول
             if (sender is Button rowButton && rowButton.DataContext is User rowUser)
                 SelectedUser = rowUser;
@@ -297,8 +312,61 @@ namespace SimpleAccountingAppNew
             }
         }
 
+
+        private void ToggleActiveUser_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button rowButton && rowButton.DataContext is User rowUser)
+                SelectedUser = rowUser;
+
+            if (SelectedUser == null || SelectedUser.Id == 0)
+            {
+                MessageBox.Show("الرجاء تحديد مستخدم.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var user = _context.Users.Find(SelectedUser.Id);
+            if (user == null) return;
+
+            if (user.IsActive)
+            {
+                // لا تعطيل لحسابك الحالي ولا لآخر مدير مفعَّل بكلمة مرور خاصة
+                if (CurrentUser.LoggedInUser != null && user.Id == CurrentUser.LoggedInUser.Id)
+                {
+                    MessageBox.Show("لا يمكنك تعطيل حسابك الذي سجلت الدخول به.", "حماية الحساب", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                if (user.Role == UserRole.Admin
+                    && !_context.Users.Any(u => u.Id != user.Id && u.Role == UserRole.Admin
+                        && u.IsActive && !DefaultAccountGuard.IsKnownDefaultHash(u.PasswordHash)))
+                {
+                    MessageBox.Show("لا يمكن تعطيل آخر مدير مفعَّل حتى لا تُقفل خارج البرنامج. أنشئ مديراً آخر أولاً.",
+                        "حماية الإدارة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                user.IsActive = false;
+            }
+            else
+            {
+                // تفعيل حساب ما زال بكلمة مرور افتراضية معروفة ممنوع:
+                // عيّن له كلمة مرور جديدة أولاً (وهي تعيد تفعيله تلقائياً).
+                if (DefaultAccountGuard.IsKnownDefaultHash(user.PasswordHash))
+                {
+                    MessageBox.Show("هذا الحساب ما زال بكلمة مرور افتراضية معروفة. عيّن له كلمة مرور جديدة من زر تعديل وسيُفعَّل تلقائياً.",
+                        "تنبيه أمان", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                user.IsActive = true;
+            }
+
+            _context.SaveChanges();
+            LoadUsers();
+            ResetForm();
+        }
+
         private void NewUser_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageUsers, this))
+                return;
             _isAddingNewUser = true;
             ResetForm();
             SetInputFieldsReadOnly(false);

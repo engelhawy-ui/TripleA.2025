@@ -39,6 +39,13 @@ namespace SimpleAccountingAppNew.Services
                 string.IsNullOrWhiteSpace(filePath) ? string.Empty : Path.GetFileName(filePath));
             try
             {
+                // فحص صلاحية طباعة مركزي: كل طباعة عبر النظام تمر هنا
+                // (معاينة القوالب/الإيصالات/الملفات). مستخدم مسجل بلا
+                // صلاحية Print يُرفض ويُسجَّل الرفض في التدقيق أدناه.
+                if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Print))
+                    throw new PermissionDeniedException(AppPermission.Print,
+                        PermissionService.DeniedMessage(
+                            PermissionService.CurrentRole, AppPermission.Print));
                 PrintFileCore(filePath, copies);
             }
             catch (Exception ex)

@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using System.Windows;
+using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew.Views.Settings
 {
@@ -16,7 +17,11 @@ namespace SimpleAccountingAppNew.Views.Settings
         public AISettingsWindow()
         {
             InitializeComponent();
-            LoadApiKey();
+            // إعدادات (مفتاح API): Admin/Manager فقط؛ لا يُحمَّل
+            // المفتاح في الحقل أصلًا عند الرفض
+            PermissionService.GuardWindowOnLoad(this, AppPermission.ManageSettings);
+            if (PermissionService.CanCurrentUser(AppPermission.ManageSettings))
+                LoadApiKey();
         }
 
         private void LoadApiKey()
@@ -47,6 +52,8 @@ namespace SimpleAccountingAppNew.Views.Settings
 
         private async void SaveButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings, this))
+                return;
             string apiKey = ApiKeyBox.Password.Trim();
             
             if (string.IsNullOrWhiteSpace(apiKey))

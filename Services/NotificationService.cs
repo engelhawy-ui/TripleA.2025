@@ -230,6 +230,9 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public void CheckAndGenerateNotifications()
         {
+            // توليد تلقائي نظامي: لا يباشره المستخدم، فلا يوقفه
+            // حارس الصلاحيات المركزي مهما كان دور الجلسة الحالية.
+            using var systemScope = PermissionService.BeginSystemSaveScope();
             RunCheck(CheckClientBalances, nameof(CheckClientBalances));
             RunCheck(CheckDelayedTransactions, nameof(CheckDelayedTransactions));
             RunCheck(CheckTreasuryShortage, nameof(CheckTreasuryShortage));
@@ -350,34 +353,26 @@ namespace SimpleAccountingAppNew.Services
 
         private void CheckTreasuryShortage()
         {
-            // الرصيد الحقيقي للخزينة بنفس تعريف ملخص TreasuryReportsPage
-            // (LoadSummaryData / CalculateTreasuryBalanceAtDate):
-            // مجموع الوارد (Income + Deposit + CustomerPayment)
-            // − مجموع الصادر (Withdrawal + Expense + OfficeExpense + PaySupplier + IssueCommitment)
-            // على كل TreasuryTransactions — وليس Sum(Amount) الأعمى السابق.
-            var allTreasuryTransactions = _context.TreasuryTransactions.ToList();
+            // رصيد الخزينة الرسمي وحده (كاش+بنك+محفظة+عهد) عبر
+            // TreasuryBalanceService — لا مجاميع الأنواع (إيرادات
+            // ناقص مصروفات حسب النوع تحليل فترة في التقارير، وليست
+            // الرصيد: حركة بنوع دخل لحساب غير رسمي لا تزيد الخزينة،
+            // ومال العهدة ما زال داخلها). مرآة أتعاب الإشراف مستبعدة
+            // قبل الحساب كما في FinancialSummaryService.
+            // GetTreasuryBasedSummary، حتى لو ظهرت خطأً في حركات
+            // الخزينة (وTreasuryBalanceService يستبعدها أيضًا داخليًا).
+            var treasuryTransactions = _context.TreasuryTransactions
+                .Where(t => !FinancialSummaryService.NonCashMirrorTypes.Contains(t.Type))
+                .ToList();
 
-            var totalIncome = allTreasuryTransactions
-                .Where(t => t.Type == TransactionType.Income ||
-                            t.Type == TransactionType.Deposit ||
-                            t.Type == TransactionType.CustomerPayment)
-                .Sum(t => t.Amount);
-
-            var totalExpenses = allTreasuryTransactions
-                .Where(t => t.Type == TransactionType.Withdrawal ||
-                            t.Type == TransactionType.Expense ||
-                            t.Type == TransactionType.OfficeExpense ||
-                            t.Type == TransactionType.PaySupplier ||
-                            t.Type == TransactionType.IssueCommitment)
-                .Sum(t => t.Amount);
-
-            var treasuryBalance = totalIncome - totalExpenses;
+            var treasuryBalance =
+                TreasuryBalanceService.GetOfficialBalance(treasuryTransactions);
 
             if (treasuryBalance < TreasuryShortageThreshold)
             {
                 CreateAutoNotification(
                     title: "عجز في الخزينة",
-                    message: $"رصيد الخزينة الحالي {treasuryBalance:N2} ج.م أقل من الحد المسموح",
+                    message: $"رصيد الخزينة الرسمي (كاش+بنك+محفظة+عهد) الحالي {treasuryBalance:N2} ج.م أقل من الحد المسموح",
                     type: NotificationType.TreasuryShortage,
                     priority: NotificationPriority.Critical,
                     relatedEntityId: null,
@@ -389,16 +384,28 @@ namespace SimpleAccountingAppNew.Services
         private void CheckUnpaidPurchaseInvoices()
         {
             // فحص الموردين الذين لديهم رصيد مستحق (الباقي > 1000 جنيه)
+            // بنفس تعريف كشف حساب المورد تمامًا
+            // (SupplierAccountStatementPage: الشاشة والافتتاحي
+            // وباني المستند): المدين فواتير المكتب فقط
+            // (Payer == SupplierDebtPayer أي Office) — فواتير دفعها
+            // العميل مباشرة (Payer != Office) ليست مديونية على
+            // المكتب مسددة كانت أو مستحقة على العميل، فلا تصنع
+            // تنبيهًا. والدائن دفعات بلا فاتورة مرتبطة أو مرتبطة
+            // بفاتورة Office فقط؛ أي دفعة مرتبطة خطأً بفاتورة عميل
+            // مباشرة مستبعدة كما يستبعدها الكشف من الدائن
+            // (SupplierBalancePaymentFilter هي صيغة الكشف نفسها).
             var supplierBalances = new Dictionary<int, decimal>();
 
-            // حساب إجمالي الفواتير لكل مورد
+            // حساب إجمالي فواتير المكتب لكل مورد
             var invoiceTotals = _context.PurchaseInvoices
+                .Where(pi => pi.Payer == FinancialSummaryService.SupplierDebtPayer)
                 .GroupBy(pi => pi.SupplierOrContractorId)
                 .Select(g => new { SupplierId = g.Key, Total = g.Sum(pi => pi.TotalAmount), LastInvoiceDate = g.Max(pi => pi.InvoiceDate) })
                 .ToList();
 
-            // حساب إجمالي المدفوعات لكل مورد
+            // حساب إجمالي دفعات المكتب العادية لكل مورد
             var paymentTotals = _context.SupplierPayments
+                .Where(FinancialSummaryService.SupplierBalancePaymentFilter)
                 .GroupBy(sp => sp.SupplierOrContractorId)
                 .Select(g => new { SupplierId = g.Key, Total = g.Sum(sp => sp.Amount) })
                 .ToList();

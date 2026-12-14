@@ -19,6 +19,20 @@ namespace SimpleAccountingAppNew.Models
         [Required(ErrorMessage = "الدور مطلوب")]
         public UserRole Role { get; set; } = UserRole.Viewer;
 
+        // حساب معطَّل لا يستطيع تسجيل الدخول حتى يعيد المدير تعيين كلمة مروره
+        // من صفحة إدارة المستخدمين (وهو ما يعيد تفعيله). القيمة الافتراضية
+        // للحسابات القائمة والجديدة: مفعَّل.
+        public bool IsActive { get; set; } = true;
+
+        // عند تفعيله يُجبر المستخدم على تغيير كلمة المرور فور نجاح الدخول
+        // وقبل فتح أي صفحة (انظر DefaultAccountGuard وLoginPage).
+        public bool MustChangePassword { get; set; } = false;
+
+        [NotMapped]
+        public string StatusText =>
+            !IsActive ? "معطَّل" :
+            MustChangePassword ? "يجب تغيير كلمة المرور" : "نشط";
+
         // 💡 التعديل هنا: إضافة خاصية EmployeeId
         // هذه الخاصية ستربط المستخدم بالموظف المقابل له
         public int? EmployeeId { get; set; } // يمكن أن يكون قابلاً للقيم الفارغة إذا لم يكن كل مستخدم موظفًا

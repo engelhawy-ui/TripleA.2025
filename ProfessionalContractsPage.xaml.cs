@@ -314,6 +314,9 @@ namespace SimpleAccountingAppNew
 
         private async void DeleteButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.Delete,
+                    Window.GetWindow(this)))
+                return;
             if (ContractsDataGrid.SelectedItem is not ProfessionalContractRow selectedContract)
             {
                 MessageBox.Show("الرجاء اختيار عقد للحذف", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -498,6 +501,10 @@ namespace SimpleAccountingAppNew
 
         private async void ExportWordButton_Click(object sender, RoutedEventArgs e)
         {
+            // تصدير Word مباشر لا يمر بـExportService — حارس موضعي
+            if (!PermissionService.RequireOrWarn(AppPermission.Export,
+                    Window.GetWindow(this)))
+                return;
             var built = await BuildSelectedContractAsync("للتصدير");
             if (built == null) return;
 
@@ -533,6 +540,10 @@ namespace SimpleAccountingAppNew
 
         private async void ExportPdfButton_Click(object sender, RoutedEventArgs e)
         {
+            // تصدير PDF مباشر لا يمر بـExportService — حارس موضعي
+            if (!PermissionService.RequireOrWarn(AppPermission.Export,
+                    Window.GetWindow(this)))
+                return;
             var built = await BuildSelectedContractAsync("للتصدير");
             if (built == null) return;
 

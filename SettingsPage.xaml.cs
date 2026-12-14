@@ -23,6 +23,14 @@ namespace SimpleAccountingAppNew
         public SettingsPage()
         {
             InitializeComponent();
+
+            // الإعدادات Admin/Manager فقط مهما كان مسار الفتح: عند
+            // الرفض لا تُحمَّل قيم الإعدادات في الحقول أصلًا، وحارس
+            // التحميل يستبدل المحتوى برسالة الرفض.
+            PermissionService.GuardPageOnLoad(this, AppPermission.ManageSettings);
+            if (!PermissionService.CanCurrentUser(AppPermission.ManageSettings))
+                return;
+
             LoadCurrentSettings(); // تحميل الإعدادات الحالية عند تهيئة الصفحة
             LoadUpdateSettings();
             RefreshCloudSyncStatus();
@@ -330,6 +338,9 @@ namespace SimpleAccountingAppNew
 
         private void SaveSettingsButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings,
+                    Window.GetWindow(this)))
+                return;
             if (SettingsManager.CurrentSettings == null) return;
             if (!ValidateTemplatePathsBeforeSave()) return;
 
@@ -446,6 +457,9 @@ namespace SimpleAccountingAppNew
 
         private void SelectDatabasePathButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings,
+                    Window.GetWindow(this)))
+                return;
             if (!(AllowCustomDatabasePathCheckBox.IsChecked ?? false))
             {
                 MessageBox.Show("يجب تفعيل خيار 'السماح بتغيير مسار قاعدة البيانات' أولاً.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -490,6 +504,9 @@ namespace SimpleAccountingAppNew
 
         private async void CheckForUpdatesButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings,
+                    Window.GetWindow(this)))
+                return;
             var updateService = new Services.UpdateService();
             
             // حفظ الإعدادات أولاً (بصمت — دون رسالة نجاح قبل بدء التحقق)
@@ -745,6 +762,9 @@ namespace SimpleAccountingAppNew
 
         private void MergeConflictsButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings,
+                    Window.GetWindow(this)))
+                return;
             var window = new MergeConflictsWindow(GoogleDriveSyncService.GetLiveDatabasePath())
             {
                 Owner = Window.GetWindow(this)
@@ -755,6 +775,9 @@ namespace SimpleAccountingAppNew
 
         private async void CloudSyncButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings,
+                    Window.GetWindow(this)))
+                return;
             CloudSyncButton.IsEnabled = false;
             CloudDisconnectButton.IsEnabled = false;
             try
@@ -839,6 +862,9 @@ namespace SimpleAccountingAppNew
 
         private async void CloudDisconnectButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings,
+                    Window.GetWindow(this)))
+                return;
             var confirm = MessageBox.Show(
                 "سيتم قطع اتصال البرنامج بحساب جوجل وحذف بيانات الدخول المحفوظة على هذا الجهاز.\n" +
                 "النسخة الموجودة على جوجل درايف لن تُحذف.\n\nهل تريد المتابعة؟",

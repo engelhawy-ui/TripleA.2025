@@ -12,6 +12,7 @@ using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Xps;
 using Microsoft.Win32;
+using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Export;
 
 namespace SimpleAccountingAppNew.Views
@@ -123,6 +124,15 @@ namespace SimpleAccountingAppNew.Views
                 typeof(FlowDocumentPageViewer));
             countDescriptor?.AddValueChanged(PreviewViewer,
                 (_, _) => UpdatePageNumberText());
+
+            // صلاحيات: الطباعة والحفظ أفعال مستقلة — تُعطَّل أزرار
+            // ما لا يملكه المستخدم (فتح النافذة مباشرة من شاشات
+            // العقود/الكشوف لا يتجاوز الحارس)، والفحص الفعلي يعاد
+            // عند الضغط نفسه أدناه.
+            PrintButton.IsEnabled =
+                PermissionService.CanCurrentUser(AppPermission.Print);
+            SavePdfButton.IsEnabled = SaveOtherButton.IsEnabled =
+                PermissionService.CanCurrentUser(AppPermission.Export);
 
             _ready = true;
             RefreshPreview();
@@ -289,6 +299,8 @@ namespace SimpleAccountingAppNew.Views
         private async void PrintButton_Click(object sender, RoutedEventArgs e)
         {
             if (_busy || _previewFailed)
+                return;
+            if (!PermissionService.RequireOrWarn(AppPermission.Print, this))
                 return;
             var options = CurrentOptions();
             var errors = options.Validate();
@@ -488,6 +500,9 @@ namespace SimpleAccountingAppNew.Views
         {
             if (_busy)
                 return;
+            // يشمل الكاتب المخصص (عقد/إيصال) الذي لا يمر بـExportService
+            if (!PermissionService.RequireOrWarn(AppPermission.Export, this))
+                return;
             var service = new ExportService(grayscale: IsGrayscale);
             var path = ChooseSavePath("حفظ نسخة PDF",
                 "ملف PDF (*.pdf)|*.pdf", "pdf",
@@ -537,6 +552,8 @@ namespace SimpleAccountingAppNew.Views
         private async void SaveOtherFormat_Click(object sender, RoutedEventArgs e)
         {
             if (_busy)
+                return;
+            if (!PermissionService.RequireOrWarn(AppPermission.Export, this))
                 return;
             var format = (sender as MenuItem)?.Tag as string == "Excel"
                 ? ExportFormat.Excel : ExportFormat.Html;

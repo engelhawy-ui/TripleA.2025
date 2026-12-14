@@ -1,0 +1,185 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using SimpleAccountingAppNew.Models;
+
+namespace SimpleAccountingAppNew.Services
+{
+    /// <summary>نتيجة تدقيق الحسابات الافتراضية عند بدء التشغيل.</summary>
+    public sealed class DefaultAccountAuditResult
+    {
+        /// <summary>عدد الحسابات التي ما زالت بهاش افتراضي معروف قبل هذا التدقيق.</summary>
+        public int DefaultAccountsFound { get; init; }
+
+        /// <summary>عدد الحسابات الافتراضية التي عُطّلت في هذا التدقيق.</summary>
+        public int DisabledNow { get; init; }
+
+        /// <summary>
+        /// حساب افتراضي واحد تُرك مفعَّلاً مع فرض تغيير كلمة المرور لأنه
+        /// الطريق الوحيد المتبقي للدخول (لا يوجد مدير آخر بكلمة مرور خاصة).
+        /// </summary>
+        public bool SoleDefaultAdminKeptForRecovery { get; init; }
+
+        /// <summary>حسابات مزروعة الاسم بهاش قديم التنسيق فُرض عليها التغيير.</summary>
+        public int LegacySeededForcedChange { get; init; }
+
+        // التنبيه عند إجراء جديد فقط حتى لا يتكرر كل تشغيل بعد معالجة الوضع
+        public bool NeedsAdminNotice =>
+            DisabledNow > 0 || SoleDefaultAdminKeptForRecovery
+            || LegacySeededForcedChange > 0;
+    }
+
+    /// <summary>
+    /// إبطال الحسابات المزروعة بكلمات مرور معروفة تاريخياً دون قفل صاحب
+    /// البرنامج خارجاً أبداً.
+    ///
+    /// الكشف ببصمة SHA-256 أحادية الاتجاه لنص الهاش نفسه: البصمة لا تكشف
+    /// كلمة المرور ولا الهاش ولا تصلح للدخول، ولا توجد أي قيمة سرية أو
+    /// كلمة مرور افتراضية في الكود الحالي. القيم التاريخية ما زالت في
+    /// ترحيلات قديمة وفي تاريخ Git (لا تُعاد كتابتها) — الحل هو إبطالها
+    /// هنا، لا محوها من التاريخ. انظر docs/SECURITY-DEFAULT-ACCOUNTS.md.
+    ///
+    /// مسار عدم القفل:
+    /// 1) إن وُجد مدير مفعَّل بكلمة مرور غير افتراضية: تُعطَّل كل الحسابات
+    ///    الافتراضية فوراً، ويعيد المدير تفعيل أي منها بتعيين كلمة مرور
+    ///    جديدة من صفحة إدارة المستخدمين.
+    /// 2) إن لم يوجد: يُترك حساب مدير افتراضي واحد فقط مفعَّلاً مع
+    ///    MustChangePassword، وتُعطَّل باقي الحسابات الافتراضية. الدخول
+    ///    به يفرض تغيير كلمة المرور قبل فتح أي صفحة، وبعد التغيير يُعاد
+    ///    التدقيق فيعطّل ما تبقى.
+    /// 3) حساب مزروع الاسم بهاش قديم التنسيق (قبل v2) لا يمكن الجزم أنه
+    ///    افتراضي (ملح عشوائي)، فيُفرض تغييره عند أول دخول ناجح بدل تعطيله.
+    /// </summary>
+    public static class DefaultAccountGuard
+    {
+        // بصمات SHA-256 (hex) لنصوص هاشات مزروعة معروفة تاريخياً.
+        // ليست هاشات كلمات مرور ولا تصلح للتحقق من أي كلمة مرور.
+        private static readonly HashSet<string> KnownDefaultHashFingerprints =
+            new(StringComparer.OrdinalIgnoreCase)
+            {
+                "23aa3dae1abbb982bad1e5fa153e3c2535b8f531d45562d5f5c45b8ae832b9b0",
+                "06f68b6279d67139077a107a2864c32644394c74c8c302ef2ad909549bbfaa24",
+                "fc3c743b3444aff61648e7659a3fe1416de7f4f0cb1bc3727b7d634f2ab681b2",
+                "84e9c684c8ceeeb789f11748d08c5adb6ab2055fa833f507554f3ed7e20c3eed",
+                "4875e4a3fbfe8477118cbafecf9358e5421c06bfe650b305762116cbc3ee1919",
+                "4e2f558508dd6f17ae1a014f2269fc9c4c3d85ff43999798aab42d3d46a8f5b2",
+            };
+
+        private static readonly HashSet<string> SeededUsernames =
+            new(StringComparer.OrdinalIgnoreCase) { "admin", "accountant", "viewer" };
+
+        /// <summary>آخر نتيجة تدقيق في هذه الجلسة (لتنبيه المدير بعد دخوله).</summary>
+        public static DefaultAccountAuditResult? LastAudit { get; private set; }
+
+        public static bool IsKnownDefaultHash(string? passwordHash)
+        {
+            if (string.IsNullOrEmpty(passwordHash)) return false;
+            var fingerprint = Convert.ToHexString(
+                SHA256.HashData(Encoding.UTF8.GetBytes(passwordHash)));
+            return KnownDefaultHashFingerprints.Contains(fingerprint);
+        }
+
+        public static bool IsSeededUsername(string? username) =>
+            username != null && SeededUsernames.Contains(username.Trim());
+
+        /// <summary>
+        /// هل يجب فرض تغيير كلمة المرور على هذا الحساب عند الدخول؟
+        /// (علم صريح، أو هاش افتراضي معروف، أو اسم مزروع بهاش قديم التنسيق)
+        /// </summary>
+        public static bool MustForcePasswordChange(User user) =>
+            user.MustChangePassword
+            || IsKnownDefaultHash(user.PasswordHash)
+            || (IsSeededUsername(user.Username)
+                && PasswordHasher.IsLegacyFormat(user.PasswordHash));
+
+        private static bool IsUsableAdmin(User user) =>
+            user.IsActive
+            && user.Role == UserRole.Admin
+            && !string.IsNullOrEmpty(user.PasswordHash)
+            && !IsKnownDefaultHash(user.PasswordHash);
+
+        /// <summary>
+        /// تدقيق كل الحسابات وتأمينها. آمن للتكرار (idempotent) ويُستدعى
+        /// عند بدء التشغيل وبعد كل تغيير كلمة مرور مفروض.
+        /// </summary>
+        public static DefaultAccountAuditResult AuditAndSecure(AppDbContext context)
+        {
+            var users = context.Users.ToList();
+            var defaults = users.Where(u => IsKnownDefaultHash(u.PasswordHash)).ToList();
+
+            bool hasUsableAdmin = users.Any(IsUsableAdmin);
+
+            // الحساب الوحيد الذي قد يبقى مفعَّلاً من الافتراضيين: أول مدير
+            // افتراضي، وفقط عند غياب أي مدير آخر بكلمة مرور خاصة.
+            User? recoveryAdmin = hasUsableAdmin
+                ? null
+                : defaults
+                    .Where(u => u.Role == UserRole.Admin)
+                    .OrderBy(u => u.Id)
+                    .FirstOrDefault();
+
+            int disabledNow = 0;
+            foreach (var user in defaults)
+            {
+                user.MustChangePassword = true;
+                if (recoveryAdmin != null && user.Id == recoveryAdmin.Id)
+                {
+                    // طريق الدخول الوحيد: لا يُعطَّل قبل إنشاء/تغيير بديل،
+                    // لكن الدخول به يفرض التغيير فوراً (LoginPage).
+                    user.IsActive = true;
+                }
+                else if (user.IsActive)
+                {
+                    user.IsActive = false;
+                    disabledNow++;
+                }
+            }
+
+            int legacyForced = 0;
+            foreach (var user in users)
+            {
+                if (IsKnownDefaultHash(user.PasswordHash)) continue;
+                if (IsSeededUsername(user.Username)
+                    && PasswordHasher.IsLegacyFormat(user.PasswordHash)
+                    && !user.MustChangePassword)
+                {
+                    user.MustChangePassword = true;
+                    legacyForced++;
+                }
+            }
+
+            if (context.ChangeTracker.HasChanges())
+                context.SaveChanges();
+
+            var result = new DefaultAccountAuditResult
+            {
+                DefaultAccountsFound = defaults.Count,
+                DisabledNow = disabledNow,
+                SoleDefaultAdminKeptForRecovery = recoveryAdmin != null,
+                LegacySeededForcedChange = legacyForced,
+            };
+            LastAudit = result;
+            return result;
+        }
+
+        /// <summary>نص تنبيه عربي للمدير بعدد الحسابات المتأثرة (بلا أسماء أو قيم).</summary>
+        public static string BuildAdminNotice(DefaultAccountAuditResult result)
+        {
+            var lines = new List<string>();
+            if (result.DefaultAccountsFound > 0)
+            {
+                lines.Add(
+                    $"وجد البرنامج {result.DefaultAccountsFound} حساباً ما زال بكلمة مرور افتراضية معروفة تاريخياً.");
+                if (result.DisabledNow > 0)
+                    lines.Add($"عُطّل منها {result.DisabledNow} حساباً ولن يستطيع الدخول حتى تعيّن له كلمة مرور جديدة من صفحة إدارة المستخدمين.");
+                if (result.SoleDefaultAdminKeptForRecovery)
+                    lines.Add("تُرك حساب مدير واحد مفعَّلاً مع فرض تغيير كلمة مروره عند الدخول حتى لا تُقفل خارج البرنامج؛ غيّر كلمة مروره فوراً ثم عيّن كلمات مرور جديدة لباقي الحسابات من صفحة إدارة المستخدمين.");
+            }
+            if (result.LegacySeededForcedChange > 0)
+                lines.Add($"وفُرض تغيير كلمة المرور على {result.LegacySeededForcedChange} حساباً قديماً عند أول دخول ناجح له.");
+            return string.Join("\n", lines);
+        }
+    }
+}

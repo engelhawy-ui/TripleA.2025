@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.EntityFrameworkCore;
@@ -68,6 +68,8 @@ namespace SimpleAccountingAppNew.Services
 
             // Transaction واحدة لكل الحذف؛ إن كان المستدعي داخل Transaction
             // قائمة نعمل ضمنها ولا نلتزم/نتراجع نيابة عنه.
+            // تنظيف نظامي عند بدء التشغيل، لا حذف يباشره المستخدم.
+            using var systemScope = PermissionService.BeginSystemSaveScope();
             using var transaction = context.Database.CurrentTransaction == null
                 ? context.Database.BeginTransaction()
                 : null;

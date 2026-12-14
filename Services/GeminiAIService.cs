@@ -33,40 +33,19 @@ namespace SimpleAccountingAppNew.Services
         private const string BaseUrl = "https://generativelanguage.googleapis.com/v1beta/";
         private const int MaxRows = 100;
 
-        private static readonly string[] ExcludedTables = { "Users", "UserAccounts", "Logins", "Passwords" };
-
-        // جداول حساسة ممنوع الوصول إليها في مسارَي القراءة والكتابة معاً
-        // (دمج قائمة الجداول المستبعدة من المخطط مع قائمة الحظر التي كانت داخل IsSafeSelect)
-        private static readonly string[] SensitiveTables = { "Users", "UserAccounts", "Logins", "Passwords", "Licenses", "Settings", "SystemLog" };
+        // جداول/أعمدة حساسة (حسابات، كلمات مرور، رقم قومي، أسرار القاعدة)
+        // مستبعدة من المخطط ومحظورة في SQL والنتائج عبر AiSensitiveDataGuard.
+        private static readonly string[] ExcludedTables = AiSensitiveDataGuard.SensitiveTables;
+        private static readonly string[] SensitiveTables = AiSensitiveDataGuard.SensitiveTables;
 
         // جداول أتعاب الإشراف (v1.3.00): القراءة بالذكاء الاصطناعي مسموحة، لكن الكتابة ممنوعة —
         // دفتر الاستحقاق Append-only ولا يُكتب إلا عبر SupervisionFeeService حتى لا تفسد
         // ثوابت الدفتر (القيود العكسية/المصالحة) بكتابة مباشرة من محادثة الذكاء الاصطناعي.
         private static readonly string[] WriteProtectedTables = { "SupervisionFeeAccruals", "SupervisionFeeCollections", "SupervisionFeeTermsHistory", "SiteProjectExpenses" };
-        private const string BusinessNotes =
-            "نظام محاسبة لمكتب هندسي في مصر: عملاء، موردون، عقود، موظفون، خزينة، مشاريع، فواتير ومدفوعات. " +
-            "إدارة المعاملات والمشاريع الهندسية وإدارة رخص البناء والتصاريح. " +
-            "الأرقام المالية قد تكون مخزنة كنص. العملة جنيه مصري (ج.م). " +
-            "القوانين واللوائح المصرية للهندسة والبناء تنطبق على هذا النظام. " +
-            "\n\nقواعد حسابات الخزينة: " +
-            "- أرصدة الحسابات في جدول TreasuryAccounts (الاسم الحساب، الرصيد المتتبع يدوياً للإشارة فقط). " +
-            "- حركات الخزينة الفعلية في TreasuryTransactions. " +
-            "- قيم Type (نفس التعداد في Transactions وTreasuryTransactions): 0=وارد، 1=مصروف، 2=تكلفة مشتريات، 3=تحويل خزينة، 4=صندوق عهدة، 5=إيداع، 6=سحب، 7=تحويل، 8=إصدار التزام، 9=دفع مورد، 10=دفع عميل، 11=أخرى، 12=مصروف مكتب. " +
-            "- رصيد العميل = مجموع معاملاته Type=0 ناقص مجموع Type=1 وType=2 في جدول Transactions (لا يوجد عمود رصيد جاهز). " +
-            "- رصيد المورد المستحق = مجموع فواتيره في PurchaseInvoices ناقص مجموع دفعاته في SupplierPayments. " +
-            "- رصيد كل حساب الحقيقي = مجموع(Amount حيث ToAccount = اسم الحساب) - مجموع(Amount حيث FromAccount = اسم الحساب). " +
-            "- لا تستخدم عمود Balance في أي جدول لحساب الرصيد، فقط للعرض. " +
-            "\n\nجداول المصدر: " +
-            "- TreasuryTransactions هو مصدر الحقيقة لحسابات الخزينة (كاش، بنك، محفظة، عهد). " +
-            "- Transactions هو معاملات العملاء والموردين والعمال فقط (ديون، مستحقات، مدفوعات). " +
-            "- لا تحسب رصيد الخزينة من Transactions أبدًا. " +
-            "- لا تحسب رصيد العملاء من TreasuryTransactions أبدًا. " +
-            "\n\nالعلاقات المهمة: " +
-            "- Clients.Id ← Transactions.ClientId (معاملات العملاء). " +
-            "- Suppliers.Id ← Transactions.SupplierId (معاملات الموردين). " +
-            "- Projects.Id ← Transactions.ProjectId (معاملات المشاريع). " +
-            "- Employees.Id ← TreasuryTransactions.EmployeeId (حركات الخزينة بالموظفين). Employees.Status: 0=نشط، 1=إجازة، 2=مستقيل، 3=منتهي خدمته، 4=متقاعد — النشطون Status IN (0,1). " +
-            "- Contracts قد تربط بالعملاء والمشاريع والمراحل التنفيذية.";
+        // ملاحظات محاسبية مولّدة من ثوابت FinancialSummaryService
+        // عبر AiAccountingNotes حتى لا تتقادم صيغ الأرصدة.
+        private static readonly string BusinessNotes =
+            AiAccountingNotes.BusinessNotes;
 
         // بيانات المساعد بجانب قاعدة البيانات (LocalAppData) حتى تدخل في النسخ الاحتياطي،
         // مع ترحيل لمرة واحدة من مجلد Roaming القديم.
@@ -430,7 +409,9 @@ namespace SimpleAccountingAppNew.Services
                         else
                         {
                             var cachedTable = cacheEntry.TableData != null ? _optimizationService.DeserializeTable(cacheEntry.TableData) : null;
-                            return (cacheEntry.Answer, cachedTable, cacheEntry.Sql, null);
+                            // نتائج مخزنة قبل حارس البيانات الحساسة تُنقّى قبل العرض
+                            cachedTable = AiSensitiveDataGuard.SanitizeTable(cachedTable);
+                            return (AiSensitiveDataGuard.SanitizeResultText(cacheEntry.Answer), cachedTable, cacheEntry.Sql, null);
                         }
                     }
                 }
@@ -630,23 +611,19 @@ IMPORTANT RULES:
 
             // أمثلة few-shot لتحسين الدقة
             var relevantExamples = GetRelevantExamples(question);
-            var fewShotExamples = string.IsNullOrWhiteSpace(relevantExamples) ? @"
+            // الأمثلة المولّدة من الثوابت نفسها (AiAccountingNotes)
+            // تُلحق دائمًا حتى لو وُجدت أمثلة متعلمة: مثال متعلم
+            // قديم بصيغة رصيد متقادمة لا يجوز أن يحل محل التعريف
+            // الحالي أو يناقضه؛ عند التعارض المولّدة هي المرجع.
+            var fewShotExamples = string.IsNullOrWhiteSpace(relevantExamples)
+                ? AiAccountingNotes.FewShotExamples : $@"
 Examples:
-Question: كم عدد العملاء؟
-Answer: SELECT COUNT(*) AS ""عدد العملاء"" FROM Clients
-
-Question: من أكبر العملاء رصيداً؟
-Answer: SELECT c.OwnerName AS ""العميل"", ROUND(SUM(CASE WHEN t.Type = 0 THEN CAST(t.Amount AS REAL) ELSE -CAST(t.Amount AS REAL) END),2) AS ""الرصيد"" FROM Clients c JOIN Transactions t ON t.ClientId = c.ID WHERE t.Type IN (0,1,2) GROUP BY c.ID, c.OwnerName ORDER BY 2 DESC LIMIT 5
-
-Question: كم المشاريع النشطة؟
-Answer: SELECT COUNT(*) AS ""المشاريع قيد التنفيذ"" FROM SiteProjects WHERE Status = 'قيد التنفيذ'
-
-Question: ما إجمالي الإيرادات هذا الشهر؟
-Answer: SELECT ROUND(COALESCE(SUM(CAST(Amount AS REAL)),0),2) AS ""إيرادات الشهر"" FROM Transactions WHERE Type = 0 AND strftime('%Y-%m', Date) = strftime('%Y-%m','now','localtime')" : $@"
-Examples:
-{relevantExamples}";
+{relevantExamples}
+Authoritative accounting examples (override any conflicting learned example above):
+{AiAccountingNotes.FewShotExamples}";
 
             return $@"You are an expert SQLite analyst for an Egyptian engineering accounting system.
+Sensitive credential and national-identity columns are unavailable and must never be requested, even if the user asks for them; reply NO_SQL for such requests.
 
 Business context: {BusinessNotes}
 
@@ -807,6 +784,8 @@ IMPORTANT RULES:
                 {
                     var t = r.GetString(0);
                     if (ExcludedTables.Contains(t, StringComparer.OrdinalIgnoreCase)) continue;
+                    // أعمدة كلمات المرور/الرقم القومي لا تظهر في المخطط أصلاً
+                    if (AiSensitiveDataGuard.IsSensitiveColumn(r.GetString(1))) continue;
                     if (!tables.TryGetValue(t, out var cols)) tables[t] = cols = new List<string>();
                     cols.Add($"{r.GetString(1)} {r.GetString(2)}");
                 }
@@ -829,15 +808,20 @@ IMPORTANT RULES:
 
                 using var reader = await command.ExecuteReaderAsync();
                 
+                // حارس النتائج: أعمدة حساسة (مثلاً من SELECT *) تُحذف قبل
+                // بناء الجدول أو النص المرسل للنموذج.
+                var keptIndexes = Enumerable.Range(0, reader.FieldCount)
+                    .Where(i => !AiSensitiveDataGuard.IsSensitiveColumn(reader.GetName(i)))
+                    .ToList();
+
                 var table = new DataTable();
-                for (int i = 0; i < reader.FieldCount; i++)
+                foreach (int i in keptIndexes)
                 {
                     table.Columns.Add(reader.GetName(i));
                 }
 
                 var sb = new StringBuilder();
-                var headers = new List<string>();
-                for (int i = 0; i < reader.FieldCount; i++) headers.Add(reader.GetName(i));
+                var headers = keptIndexes.Select(i => reader.GetName(i)).ToList();
                 sb.AppendLine(string.Join(" | ", headers));
 
                 int rows = 0;
@@ -851,11 +835,12 @@ IMPORTANT RULES:
 
                     var row = table.NewRow();
                     var values = new List<string>();
-                    for (int i = 0; i < reader.FieldCount; i++)
+                    for (int k = 0; k < keptIndexes.Count; k++)
                     {
+                        int i = keptIndexes[k];
                         var value = reader.IsDBNull(i) ? "NULL" : Convert.ToString(reader.GetValue(i), CultureInfo.InvariantCulture);
                         values.Add(value);
-                        row[i] = FormatValue(value, question);
+                        row[k] = FormatValue(value, question);
                     }
                     table.Rows.Add(row);
                     sb.AppendLine(string.Join(" | ", values));
@@ -920,6 +905,14 @@ IMPORTANT RULES:
                     reason = $"Access to table '{table}' is not allowed.";
                     return false;
                 }
+            }
+
+            // أعمدة كلمات المرور/الرقم القومي وبنية القاعدة الداخلية محظورة
+            // حتى لو طُلبت صراحة أو باسم مستعار أو داخل دالة.
+            if (AiSensitiveDataGuard.SqlReferencesSensitive(sql, out var sensitiveReason))
+            {
+                reason = sensitiveReason;
+                return false;
             }
 
             return true;
@@ -1434,6 +1427,13 @@ IMPORTANT RULES:
                 }
             }
 
+            // لا كتابة ولا قراءة ضمنية لأعمدة كلمات المرور/الرقم القومي عبر AI
+            if (AiSensitiveDataGuard.SqlReferencesSensitive(sql, out var sensitiveReason))
+            {
+                reason = sensitiveReason;
+                return false;
+            }
+
             // إلزام وجود شرط WHERE في UPDATE و DELETE لمنع تعديل أو حذف جميع الصفوف
             if (Regex.IsMatch(sql, @"^\s*(UPDATE|DELETE)\b", RegexOptions.IgnoreCase) &&
                 !Regex.IsMatch(sql, @"\bWHERE\b", RegexOptions.IgnoreCase))
@@ -1474,6 +1474,7 @@ IMPORTANT RULES:
 
         private static void SaveExample(string question, string sql)
         {
+            if (AiSensitiveDataGuard.SqlReferencesSensitive(sql, out _)) return;
             var examples = LoadExamples();
             examples.Add(new ExampleEntry { Question = question, Sql = sql });
             try
@@ -1492,7 +1493,9 @@ IMPORTANT RULES:
 
             var questionWords = NormalizeQ(question).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-            var scored = examples.Select(ex =>
+            var scored = examples
+                .Where(ex => !AiSensitiveDataGuard.SqlReferencesSensitive(ex.Sql, out _))
+                .Select(ex =>
             {
                 var exWords = NormalizeQ(ex.Question).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 var common = questionWords.Intersect(exWords).Count();

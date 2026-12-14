@@ -62,12 +62,14 @@
             <DataGrid.Columns>
                 <DataGridTextColumn Header="اسم المستخدم" Binding="{Binding Username}" Width="*"/>
                 <DataGridTextColumn Header="الصلاحية" Binding="{Binding Role}" Width="*"/>
+                <DataGridTextColumn Header="الحالة" Binding="{Binding StatusText}" Width="*"/>
                 <DataGridTemplateColumn Header="إجراءات" Width="Auto">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <StackPanel Orientation="Horizontal">
                                 <Button Content="تعديل" Margin="5,0" Click="EditUser_Click" Style="{StaticResource SuccessButtonStyle}" Padding="8,4"/>
-                                <Button Content="حذف" Click="DeleteUser_Click" Style="{StaticResource DangerButtonStyle}" Padding="8,4"/>
+                                <Button Content="حذف" Margin="5,0" Click="DeleteUser_Click" Style="{StaticResource DangerButtonStyle}" Padding="8,4"/>
+                                <Button Content="تعطيل/تفعيل" Click="ToggleActiveUser_Click" Style="{StaticResource SuccessButtonStyle}" Padding="8,4"/>
                             </StackPanel>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>

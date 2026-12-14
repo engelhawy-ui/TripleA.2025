@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using Microsoft.Data.Sqlite;
@@ -107,56 +107,52 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
-        public void ApplyFirstRunAdmin_ShouldUpdateAdminPassword()
+        public void FreshDatabase_ShouldHaveNoSeededUsers()
         {
-            // Arrange: إنشاء قاعدة بيانات وتطبيق SeedDefaultUsers
             CreateDb(_tempDbPath);
-            using (var ctx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
-                .UseSqlite($"Data Source={_tempDbPath}").Options))
-            {
-                DatabaseSeeder.SeedDefaultUsers(ctx);
-            }
+            using var ctx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+                .UseSqlite($"Data Source={_tempDbPath}").Options);
+            DatabaseSeeder.SeedDefaultUsers(ctx);
+            Assert.Empty(ctx.Users.ToList());
+        }
 
-            // Act: تحديث كلمة مرور المدير
+        [Fact]
+        public void ApplyFirstRunAdmin_ShouldCreateAdminWithChosenUsername()
+        {
+            CreateDb(_tempDbPath);
             string newPassword = "NewPassword123";
             string passwordHash = PasswordHasher.HashPassword(newPassword);
-            ApplyFirstRunAdmin(_tempDbPath, "admin", passwordHash);
 
-            // Assert: التحقق من تحديث كلمة المرور
             using (var ctx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
                 .UseSqlite($"Data Source={_tempDbPath}").Options))
             {
-                var adminUser = ctx.Users.FirstOrDefault(u => u.Username == "admin");
-                Assert.NotNull(adminUser);
+                var result = FirstRunAdminService.ApplyFirstRunAdmin(
+                    ctx, "office.owner", passwordHash);
+                Assert.Equal(FirstRunAdminResult.Created, result);
+            }
+
+            using (var ctx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+                .UseSqlite($"Data Source={_tempDbPath}").Options))
+            {
+                var adminUser = Assert.Single(ctx.Users.ToList());
+                Assert.Equal("office.owner", adminUser.Username);
                 Assert.True(PasswordHasher.VerifyPassword(newPassword, adminUser.PasswordHash));
             }
         }
 
         [Fact]
-        public void ApplyFirstRunAdmin_ShouldDeleteDefaultAccounts()
+        public void ApplyFirstRunAdmin_ShouldRefuseWhenUsersExist()
         {
-            // Arrange: إنشاء قاعدة بيانات وتطبيق SeedDefaultUsers
             CreateDb(_tempDbPath);
-            using (var ctx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
-                .UseSqlite($"Data Source={_tempDbPath}").Options))
-            {
-                DatabaseSeeder.SeedDefaultUsers(ctx);
-            }
+            using var ctx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+                .UseSqlite($"Data Source={_tempDbPath}").Options);
+            FirstRunAdminService.ApplyFirstRunAdmin(ctx, "office.owner",
+                PasswordHasher.HashPassword("NewPassword123"));
 
-            // Act: تحديث كلمة مرور المدير
-            string passwordHash = PasswordHasher.HashPassword("NewPassword123");
-            ApplyFirstRunAdmin(_tempDbPath, "admin", passwordHash);
-
-            // Assert: التحقق من حذف حسابي accountant وviewer
-            using (var ctx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
-                .UseSqlite($"Data Source={_tempDbPath}").Options))
-            {
-                var accountantUser = ctx.Users.FirstOrDefault(u => u.Username == "ACC@2024");
-                var viewerUser = ctx.Users.FirstOrDefault(u => u.Username == "VIEW@2024");
-
-                Assert.Null(accountantUser);
-                Assert.Null(viewerUser);
-            }
+            var second = FirstRunAdminService.ApplyFirstRunAdmin(ctx, "another.owner",
+                PasswordHasher.HashPassword("OtherPassword123"));
+            Assert.Equal(FirstRunAdminResult.AlreadyHasUsers, second);
+            Assert.Single(ctx.Users.ToList());
         }
 
         [Fact]
@@ -202,36 +198,6 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         // Helper methods
-        private void ApplyFirstRunAdmin(string dbPath, string username, string passwordHash)
-        {
-            using (var ctx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
-                .UseSqlite($"Data Source={dbPath}").Options))
-            {
-                var adminUser = ctx.Users.FirstOrDefault(u => u.Username == "admin");
-                if (adminUser != null)
-                {
-                    adminUser.PasswordHash = passwordHash;
-                    ctx.SaveChanges();
-                }
-
-                // حذف حسابي accountant وviewer المزروعين (الأسماء الصحيحة)
-                var accountantUser = ctx.Users.FirstOrDefault(u => u.Username == "accountant");
-                var viewerUser = ctx.Users.FirstOrDefault(u => u.Username == "viewer");
-
-                if (accountantUser != null && accountantUser.PasswordHash == DatabaseSeeder.DefaultAccountantHash)
-                {
-                    ctx.Users.Remove(accountantUser);
-                }
-
-                if (viewerUser != null && viewerUser.PasswordHash == DatabaseSeeder.DefaultViewerHash)
-                {
-                    ctx.Users.Remove(viewerUser);
-                }
-
-                ctx.SaveChanges();
-            }
-        }
-
         private void AdoptDatabaseFile(string stagedPath, string livePath, string statePath)
         {
             // مسح جميع pools قبل فحص السلامة

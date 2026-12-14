@@ -92,6 +92,7 @@ namespace SimpleAccountingAppNew
         public Engineer? Engineer { get; set; }
 
         public string? UrbanUsername { get; set; }
+        // تُخزَّن مشفرة (ClientSecretProtector) ولا تُعرض صريحة إلا للمصرّح
         public string? UrbanPassword { get; set; }
         public string? UrbanMotherName { get; set; }
         public string? UrbanEmail { get; set; }

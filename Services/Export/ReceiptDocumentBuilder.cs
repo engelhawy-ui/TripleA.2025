@@ -223,6 +223,12 @@ namespace SimpleAccountingAppNew.Services.Export
             if (choice == MessageBoxResult.Cancel)
                 return;
 
+            // طباعة الإيصال المباشرة تكتب PDF مؤقتًا خارج ExportService
+            // فحارسها هنا قبل أي كتابة (الحفظ يمر بحارس حوار التصدير)
+            if (choice == MessageBoxResult.Yes
+                && !PermissionService.RequireOrWarn(AppPermission.Print, owner))
+                return;
+
             // سياق تسجيل الإيصال: الطرف ورقم الإيصال مرجعًا وتاريخه
             // فترةً — من بيانات الإيصال نفسها، لا شيء مخترع.
             var auditContext = new ExportAuditContext(
@@ -289,6 +295,8 @@ namespace SimpleAccountingAppNew.Services.Export
         public static void ShowPrintWindow(ReceiptData data, Window? owner)
         {
             if (data == null) throw new ArgumentNullException(nameof(data));
+            if (!PermissionService.RequireOrWarn(AppPermission.Print, owner))
+                return;
             var settings = SettingsManager.CurrentSettings;
             data = WithOfficeContact(data,
                 settings?.OfficeWhatsApp, settings?.OfficeWebsite);

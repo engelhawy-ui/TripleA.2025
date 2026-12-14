@@ -49,6 +49,16 @@ namespace SimpleAccountingAppNew
                     return;
                 }
 
+                // نفس قيود نموذج المستخدم حتى لا يُنشأ حساب لا يقبله الدخول
+                if (username.Length < 3 || username.Length > 50
+                    || username.Any(char.IsWhiteSpace))
+                {
+                    txtPasswordError.Visibility = Visibility.Visible;
+                    txtPasswordError.Text = "اسم المستخدم يجب أن يكون بين 3 و50 حرفاً وبدون مسافات";
+                    txtUsername.Focus();
+                    return;
+                }
+
                 // التحقق من كلمة المرور
                 if (string.IsNullOrEmpty(password) || password.Length < 8)
                 {
@@ -64,7 +74,7 @@ namespace SimpleAccountingAppNew
                     return;
                 }
 
-                // إنشاء قاعدة جديدة وتحديث المدير
+                // إنشاء قاعدة جديدة وحساب المدير بالاسم المكتوب فعلاً
                 try
                 {
                     CreateNewDatabase(username, password);
@@ -111,7 +121,8 @@ namespace SimpleAccountingAppNew
         private void CreateNewDatabase(string username, string password)
         {
             // قاعدة البيانات سيتم إنشاؤها في OnStartup بعد هذا النافذة
-            // نحتاج فقط لحفظ اسم المستخدم وكلمة المرور للاستخدام لاحقاً
+            // نحتاج فقط لحفظ اسم المستخدم وهاش كلمة المرور للاستخدام لاحقاً
+            // (الهاش فقط، لا كلمة المرور الصريحة، ويُحذف الملف بعد التطبيق)
             // سنستخدم ملف مؤقت لتخزين هذه المعلومات
             string tempSettingsPath = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),

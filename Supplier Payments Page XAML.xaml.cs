@@ -592,12 +592,9 @@ namespace SimpleAccountingAppNew
 
         private async void DeletePaymentButton_Click(object sender, RoutedEventArgs e)
         {
-            // التحقق من الصلاحيات - فقط Admin و Accountant يمكنهم الحذف
-            if (CurrentUser.LoggedInUser?.Role == UserRole.Viewer)
-            {
-                MessageBox.Show("ليس لديك صلاحية لحذف الدفعات. اتصل بالمسؤول.", "صلاحية غير كافية", MessageBoxButton.OK, MessageBoxImage.Warning);
+            // الحذف Admin/Manager فقط بقرار الأدوار
+            if (!PermissionService.RequireOrWarn(AppPermission.Delete, this))
                 return;
-            }
 
             if (SelectedSupplierPayment == null)
             {

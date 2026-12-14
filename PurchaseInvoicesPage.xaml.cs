@@ -896,12 +896,10 @@ namespace SimpleAccountingAppNew
 
         private async void DeleteInvoice_Click(object sender, RoutedEventArgs e)
         {
-            // التحقق من الصلاحيات - فقط Admin و Accountant يمكنهم الحذف
-            if (CurrentUser.LoggedInUser?.Role == UserRole.Viewer)
-            {
-                MessageBox.Show("ليس لديك صلاحية لحذف الفواتير. اتصل بالمسؤول.", "صلاحية غير كافية", MessageBoxButton.OK, MessageBoxImage.Warning);
+            // الحذف Admin/Manager فقط بقرار الأدوار (كان Accountant
+            // يمر هنا سابقًا؛ التعليق القديم لم يطابق الكود أصلًا)
+            if (!PermissionService.RequireOrWarn(AppPermission.Delete, this))
                 return;
-            }
 
             if (SelectedPurchaseInvoice == null || SelectedPurchaseInvoice.ID == 0)
             {

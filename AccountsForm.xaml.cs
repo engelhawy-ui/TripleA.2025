@@ -574,6 +574,8 @@ namespace SimpleAccountingAppNew
 
         private async void DeleteTransaction_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.Delete, this))
+                return;
             if (((Button)sender).DataContext is not Transaction transaction) return;
 
             if (transaction.Type == TransactionType.SupervisionFeeAccrual)
@@ -953,6 +955,9 @@ namespace SimpleAccountingAppNew
 
         private void SendWhatsAppButton_Click(object sender, RoutedEventArgs e)
         {
+            // إخراج كشف الحساب لواتساب/الحافظة تصدير فعلي للبيانات
+            if (!PermissionService.RequireOrWarn(AppPermission.Export, this))
+                return;
             var snapshot = LoadStatementSnapshot();
             if (snapshot == null) return;
 

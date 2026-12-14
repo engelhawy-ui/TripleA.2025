@@ -210,47 +210,52 @@ namespace SimpleAccountingAppNew
             if (currentUserRole.HasValue)
             {
                 string userName = CurrentUser.LoggedInUser?.Username ?? "مستخدم";
-                string roleText = currentUserRole switch
-                {
-                    UserRole.Admin => "المسؤول",
-                    UserRole.Manager => "المدير",
-                    UserRole.Accountant => "المحاسب",
-                    UserRole.Employee => "الموظف",
-                    UserRole.Viewer => "المشاهد",
-                    _ => "مستخدم"
-                };
-
-                UserInfoTextBlock.Text = $"مرحباً {userName} ({roleText})";
+                UserInfoTextBlock.Text =
+                    $"مرحباً {userName} ({PermissionService.RoleDisplayName(currentUserRole)})";
                 WelcomeTextBlock.Text = $"مرحباً {userName} في النظام";
             }
 
-            bool isAdmin = currentUserRole == UserRole.Admin;
-            bool isManager = currentUserRole == UserRole.Manager;
-            bool isAccountant = currentUserRole == UserRole.Accountant;
-            bool isEmployee = currentUserRole == UserRole.Employee;
-            bool isViewer = currentUserRole == UserRole.Viewer;
+            // ظهور الوجهات من مصفوفة الصلاحيات المركزية وحدها
+            // (PermissionService) لا من فحوص أدوار مبعثرة هنا.
+            // التوزيع يحفظ سلوك الواجهة القائم: شاشات السجلات
+            // المالية Admin/Manager/Accountant، الملخصات والتقارير
+            // لهم وللعارض، والتشغيلي (مصروفات/مواقع/AutoCAD) لمن
+            // يملك الإضافة؛ والحساس (إعدادات/نسخ/مستخدمون/موظفون)
+            // Admin/Manager بقرار الأدوار — المدير يراه الآن بعد أن
+            // كان Admin فقط. الإخفاء وحده ليس حماية: حراس الفتح
+            // داخل الصفحات الحساسة والخدمات يعيدون الفحص فعليًا.
+            bool Can(AppPermission permission) =>
+                PermissionService.Can(currentUserRole, permission);
+            void Show(UIElement? element, AppPermission permission)
+            {
+                if (element != null)
+                    element.Visibility = Can(permission)
+                        ? Visibility.Visible : Visibility.Collapsed;
+            }
 
-            // Show/hide buttons based on role
-            if (TransactionsButton != null) TransactionsButton.Visibility = (isAdmin || isManager || isAccountant) ? Visibility.Visible : Visibility.Collapsed;
-            if (ClientsSummaryButton != null) ClientsSummaryButton.Visibility = (isAdmin || isManager || isAccountant || isViewer) ? Visibility.Visible : Visibility.Collapsed;
-            if (DashboardButton != null) DashboardButton.Visibility = (isAdmin || isManager || isAccountant || isViewer) ? Visibility.Visible : Visibility.Collapsed;
-            if (ClientsButton != null) ClientsButton.Visibility = (isAdmin || isManager || isAccountant) ? Visibility.Visible : Visibility.Collapsed;
-            if (SuppliersButton != null) SuppliersButton.Visibility = (isAdmin || isManager || isAccountant) ? Visibility.Visible : Visibility.Collapsed;
-            if (PurchaseInvoicesButton != null) PurchaseInvoicesButton.Visibility = (isAdmin || isManager || isAccountant) ? Visibility.Visible : Visibility.Collapsed;
-            if (SupplierAccountStatementButton != null) SupplierAccountStatementButton.Visibility = (isAdmin || isManager || isAccountant || isViewer) ? Visibility.Visible : Visibility.Collapsed;
-            if (OfficeExpensesButton != null) OfficeExpensesButton.Visibility = (isAdmin || isManager || isAccountant || isEmployee) ? Visibility.Visible : Visibility.Collapsed;
-            if (TreasuryButton != null) TreasuryButton.Visibility = (isAdmin || isManager || isAccountant) ? Visibility.Visible : Visibility.Collapsed;
-            if (ContractsButton != null) ContractsButton.Visibility = (isAdmin || isManager || isAccountant) ? Visibility.Visible : Visibility.Collapsed;
-            if (WorkflowButton != null) WorkflowButton.Visibility = (isAdmin || isManager || isAccountant) ? Visibility.Visible : Visibility.Collapsed;
-            if (ReportsButton != null) ReportsButton.Visibility = (isAdmin || isManager || isAccountant || isViewer) ? Visibility.Visible : Visibility.Collapsed;
-            if (SettingsButton != null) SettingsButton.Visibility = isAdmin ? Visibility.Visible : Visibility.Collapsed;
-            if (BackupButton != null) BackupButton.Visibility = isAdmin ? Visibility.Visible : Visibility.Collapsed;
-            if (ManageEmployeesButton != null) ManageEmployeesButton.Visibility = (isAdmin || isManager) ? Visibility.Visible : Visibility.Collapsed;
-            if (SupplierPaymentsButton != null) SupplierPaymentsButton.Visibility = (isAdmin || isManager || isAccountant) ? Visibility.Visible : Visibility.Collapsed;
-            if (SiteManagementButton != null) SiteManagementButton.Visibility = (isAdmin || isManager || isAccountant || isEmployee) ? Visibility.Visible : Visibility.Collapsed;
-            if (UserManagementSection != null) UserManagementSection.Visibility = isAdmin ? Visibility.Visible : Visibility.Collapsed;
-            if (AIChatButton != null) AIChatButton.Visibility = (isAdmin || isManager || isAccountant) ? Visibility.Visible : Visibility.Collapsed;
-            if (AutoCADImportButton != null) AutoCADImportButton.Visibility = (isAdmin || isManager || isAccountant || isEmployee) ? Visibility.Visible : Visibility.Collapsed;
+            Show(TransactionsButton, AppPermission.ViewFinancialRecords);
+            Show(ClientsButton, AppPermission.ViewFinancialRecords);
+            Show(SuppliersButton, AppPermission.ViewFinancialRecords);
+            Show(PurchaseInvoicesButton, AppPermission.ViewFinancialRecords);
+            Show(SupplierPaymentsButton, AppPermission.ViewFinancialRecords);
+            Show(TreasuryButton, AppPermission.ViewFinancialRecords);
+            Show(ContractsButton, AppPermission.ViewFinancialRecords);
+            Show(WorkflowButton, AppPermission.ViewFinancialRecords);
+            Show(AIChatButton, AppPermission.ViewFinancialRecords);
+
+            Show(ClientsSummaryButton, AppPermission.ViewReports);
+            Show(DashboardButton, AppPermission.ViewReports);
+            Show(SupplierAccountStatementButton, AppPermission.ViewReports);
+            Show(ReportsButton, AppPermission.ViewReports);
+
+            Show(OfficeExpensesButton, AppPermission.Create);
+            Show(SiteManagementButton, AppPermission.Create);
+            Show(AutoCADImportButton, AppPermission.Create);
+
+            Show(SettingsButton, AppPermission.ManageSettings);
+            Show(BackupButton, AppPermission.Backup);
+            Show(ManageEmployeesButton, AppPermission.ManageEmployees);
+            Show(UserManagementSection, AppPermission.ManageUsers);
         }
 
         private void TransactionsButton_Click(object sender, RoutedEventArgs e)
@@ -336,6 +341,8 @@ namespace SimpleAccountingAppNew
 
         public void SettingsButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings, this))
+                return;
             // إخفاء المحتوى الأصلي وإظهار Frame
             WelcomeSection.Visibility = Visibility.Collapsed;
             MenuScrollViewer.Visibility = Visibility.Collapsed;
@@ -354,6 +361,8 @@ namespace SimpleAccountingAppNew
 
         private void BackupButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.Backup, this))
+                return;
             OpenWindowWithFullScreen(new BackupRestoreWindow());
         }
 
@@ -497,6 +506,8 @@ namespace SimpleAccountingAppNew
 
         private void UserManagementButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageUsers, this))
+                return;
             OpenWindowWithFullScreen(new UserManagementPage());
         }
 
@@ -550,6 +561,8 @@ namespace SimpleAccountingAppNew
 
         private void ManageEmployeesButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageEmployees, this))
+                return;
             WindowStateService.Navigate(this, new EmployeesPage());
         }
 

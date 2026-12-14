@@ -136,24 +136,57 @@ namespace SimpleAccountingAppNew
                         {
                             if (PasswordHasher.VerifyPassword(password, user.PasswordHash))
                             {
-                                // إجبار تغيير كلمة المرور الافتراضية للحسابات الجاهزة (admin/accountant/viewer)
-                                if (IsDefaultSeededLogin(username, password))
+                                // حساب معطَّل (منها الافتراضية المعروفة): لا دخول
+                                // حتى يعيّن المدير كلمة مرور جديدة من إدارة المستخدمين.
+                                // يُكشف التعطيل بعد نجاح التحقق فقط.
+                                if (!user.IsActive)
                                 {
-                                    var changeWindow = new ForceChangePasswordWindow(username);
-                                    changeWindow.Owner = this;
-                                    if (changeWindow.ShowDialog() == true && !string.IsNullOrEmpty(changeWindow.NewPassword))
+                                    ShowError("هذا الحساب معطَّل. اطلب من المدير تعيين كلمة مرور جديدة له من صفحة إدارة المستخدمين.");
+                                    PasswordBox.Clear();
+                                    PasswordBox.Focus();
+                                    return;
+                                }
+
+                                // فرض تغيير كلمة المرور: علم صريح، أو هاش افتراضي
+                                // معروف، أو حساب مزروع الاسم بهاش قديم التنسيق.
+                                if (DefaultAccountGuard.MustForcePasswordChange(user))
+                                {
+                                    string? newPassword = null;
+                                    for (int attempt = 0; attempt < 3 && newPassword == null; attempt++)
                                     {
-                                        user.PasswordHash = PasswordHasher.HashPassword(changeWindow.NewPassword);
-                                        dbContext.SaveChanges();
-                                        password = changeWindow.NewPassword;
+                                        var changeWindow = new ForceChangePasswordWindow(username);
+                                        changeWindow.Owner = this;
+                                        if (changeWindow.ShowDialog() != true
+                                            || string.IsNullOrEmpty(changeWindow.NewPassword))
+                                        {
+                                            break;
+                                        }
+                                        if (changeWindow.NewPassword == password)
+                                        {
+                                            MessageBox.Show("كلمة المرور الجديدة يجب أن تختلف عن الحالية.",
+                                                "تغيير كلمة المرور", MessageBoxButton.OK, MessageBoxImage.Warning);
+                                            continue;
+                                        }
+                                        newPassword = changeWindow.NewPassword;
                                     }
-                                    else
+
+                                    if (newPassword == null)
                                     {
-                                        ShowError("يجب تغيير كلمة المرور الافتراضية للمتابعة.");
+                                        ShowError("يجب تغيير كلمة المرور الحالية للمتابعة.");
                                         PasswordBox.Clear();
                                         PasswordBox.Focus();
                                         return;
                                     }
+
+                                    user.PasswordHash = PasswordHasher.HashPassword(newPassword);
+                                    user.MustChangePassword = false;
+                                    user.IsActive = true;
+                                    dbContext.SaveChanges();
+                                    password = newPassword;
+
+                                    // بعد تأمين هذا الحساب قد يصبح تعطيل باقي
+                                    // الحسابات الافتراضية آمناً الآن.
+                                    DefaultAccountGuard.AuditAndSecure(dbContext);
                                 }
                                 else if (PasswordHasher.NeedsRehash(user.PasswordHash))
                                 {
@@ -179,6 +212,14 @@ namespace SimpleAccountingAppNew
 
                                 // Show success message briefly
                                 MessageBox.Show($"مرحباً بك، {user.Username}!", "تسجيل دخول ناجح", MessageBoxButton.OK, MessageBoxImage.Information);
+
+                                // تنبيه المدير بعدد الحسابات الافتراضية المتأثرة
+                                if ((user.Role == UserRole.Admin || user.Role == UserRole.Manager)
+                                    && DefaultAccountGuard.LastAudit is { NeedsAdminNotice: true } audit)
+                                {
+                                    MessageBox.Show(DefaultAccountGuard.BuildAdminNotice(audit),
+                                        "تنبيه أمان الحسابات", MessageBoxButton.OK, MessageBoxImage.Warning);
+                                }
 
                                 // Check for unread notifications
                                 int unreadCount = dbContext.Notifications.Count(n => !n.IsRead);
@@ -372,22 +413,6 @@ namespace SimpleAccountingAppNew
             return Encoding.UTF8.GetString(decrypted);
         }
 
-        // الحسابات الافتراضية: ما ينشئه DatabaseSeeder بكلمة المرور "123"،
-        // وكلمات المرور الموثقة للحسابات المزروعة بالترحيلات (fix6 🔴-1) —
-        // الدخول بأي منها يفرض تغيير كلمة المرور فوراً.
-        private static bool IsDefaultSeededLogin(string username, string password)
-        {
-            var seededUsernames = new[] { "admin", "accountant", "viewer" };
-            if (!seededUsernames.Contains(username, StringComparer.OrdinalIgnoreCase)) return false;
-            if (password == "123") return true;
-            return username.ToLowerInvariant() switch
-            {
-                "admin" => password == "TRIPLE@2024",
-                "accountant" => password == "ACC@2024",
-                "viewer" => password == "VIEW@2024",
-                _ => false
-            };
-        }
     }
 
     public static class CurrentUser

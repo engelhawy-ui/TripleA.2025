@@ -45,6 +45,14 @@ namespace SimpleAccountingAppNew.Services
             if (password == null) throw new ArgumentNullException(nameof(password));
             if (hashedPassword == null) throw new ArgumentNullException(nameof(hashedPassword));
 
+            // تنسيق ASP.NET Core Identity v3 (قواعد أُنشئت بترحيلات قديمة):
+            // يُتحقق منه كما هو بدل إعادة تعيينه لقيمة معروفة، ثم يُرقّى
+            // لهاش v2 بعد دخول ناجح عبر NeedsRehash.
+            if (IsIdentityV3Format(hashedPassword))
+            {
+                return VerifyIdentityV3(password, hashedPassword);
+            }
+
             // التنسيق الجديد (يبدأ بـ "v2:")
             if (hashedPassword.StartsWith(CurrentFormatPrefix + ":", StringComparison.Ordinal))
             {
@@ -113,6 +121,71 @@ namespace SimpleAccountingAppNew.Services
                 // مقارنة ثابتة الزمن لمنع هجمات التوقيت
                 return CryptographicOperations.FixedTimeEquals(key, legacyExpectedKey);
             }
+        }
+
+
+        /// <summary>هل الهاش بتنسيق Identity v3 (بايت ترويسة 0x01 بعد فك Base64)؟</summary>
+        public static bool IsIdentityV3Format(string? hashedPassword)
+        {
+            if (string.IsNullOrEmpty(hashedPassword)) return false;
+            if (hashedPassword.StartsWith(CurrentFormatPrefix + ":", StringComparison.Ordinal)) return false;
+            try
+            {
+                var bytes = Convert.FromBase64String(hashedPassword);
+                // 1 ترويسة + 4 PRF + 4 جولات + 4 طول ملح + ملح + مفتاح
+                return bytes.Length >= 13 + 16 && bytes[0] == 0x01;
+            }
+            catch (FormatException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>هل الهاش بالتنسيق القديم قبل v2 (ملح+مفتاح Base64 أو Identity)؟</summary>
+        public static bool IsLegacyFormat(string? hashedPassword)
+        {
+            if (string.IsNullOrEmpty(hashedPassword)) return false;
+            return !hashedPassword.StartsWith(CurrentFormatPrefix + ":", StringComparison.Ordinal);
+        }
+
+        // تحقق Identity v3: PBKDF2 بالترويسة (PRF/جولات/طول ملح) بصيغة
+        // big-endian. أي تلف يرجع false ولا يرمي أبداً.
+        private static bool VerifyIdentityV3(string password, string hashedPassword)
+        {
+            byte[] bytes;
+            try { bytes = Convert.FromBase64String(hashedPassword); }
+            catch (FormatException) { return false; }
+            if (bytes.Length < 13 || bytes[0] != 0x01) return false;
+
+            uint ReadUInt32BE(int offset) =>
+                ((uint)bytes[offset] << 24) | ((uint)bytes[offset + 1] << 16) |
+                ((uint)bytes[offset + 2] << 8) | bytes[offset + 3];
+
+            uint prf = ReadUInt32BE(1);
+            uint iterations = ReadUInt32BE(5);
+            uint saltLength = ReadUInt32BE(9);
+            if (iterations == 0 || iterations > 10_000_000) return false;
+            if (saltLength == 0 || 13 + saltLength >= bytes.Length) return false;
+
+            var algorithm = prf switch
+            {
+                0 => HashAlgorithmName.SHA1,
+                1 => HashAlgorithmName.SHA256,
+                2 => HashAlgorithmName.SHA512,
+                _ => default(HashAlgorithmName?)
+            };
+            if (algorithm == null) return false;
+
+            var salt = new byte[saltLength];
+            Buffer.BlockCopy(bytes, 13, salt, 0, (int)saltLength);
+            int keyLength = bytes.Length - 13 - (int)saltLength;
+            var expectedKey = new byte[keyLength];
+            Buffer.BlockCopy(bytes, 13 + (int)saltLength, expectedKey, 0, keyLength);
+
+            using var derive = new Rfc2898DeriveBytes(
+                password, salt, (int)iterations, algorithm.Value);
+            var key = derive.GetBytes(keyLength);
+            return CryptographicOperations.FixedTimeEquals(key, expectedKey);
         }
 
         /// <summary>

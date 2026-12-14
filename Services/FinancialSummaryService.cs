@@ -42,6 +42,22 @@
 // لفواتير المشتريات في التقارير يقتصر على فواتير المكتب مع عرض
 // فواتير العميل المباشرة توثيقيًا خارج الإجماليات.
 //
+// رصيد العميل تعريف ضيق آخر (كشف العميل وملخص الأرصدة):
+// وارد فقط يزيده، ومصروف + تكلفة مشتريات + مرآة أتعاب الإشراف
+// تنقصه خصمًا (المستحق على العميل هو الأتعاب فقط، لا قيمة
+// خامات دفعها مباشرة). ليس هو دخل التقارير الموحّد أعلاه:
+// الإيداع ودفع العميل لا يدخلان رصيد العميل بهذا التعريف.
+// ثوابته ClientBalanceCreditTypes/ClientBalanceDebitTypes هنا
+// حتى تُولَّد منها ملاحظات/أمثلة الذكاء الاصطناعي فلا تتقادم.
+//
+// رصيد المورد المستحق على المكتب (كشف المورد): فواتير
+// PurchaseInvoices بدافع SupplierDebtPayer (Office) فقط —
+// فواتير دفع العميل مباشرة توثيقية خارج الرصيد مسددة كانت أو
+// مستحقة على العميل — ناقص دفعات SupplierPayments العادية:
+// بلا فاتورة مرتبطة، أو مرتبطة بفاتورة Office. أي دفعة مرتبطة
+// خطأً بفاتورة عميل مباشرة مستبعدة من الدائن كما في الكشف
+// (SupplierBalancePaymentFilter هو صيغة الاستبعاد نفسها).
+//
 // تعريفات ضيقة مسمّاة (ليست الدخل العام، ولا تُقرأ على أنها هو):
 //  - IsClientRevenueType: وارد + دفع عميل فقط (بلا إيداع) —
 //    «أعلى العملاء» في لوحة التحكم؛ الإيداع ليس إيراد عميل.
@@ -57,6 +73,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Linq.Expressions;
 using SimpleAccountingAppNew.Models;
 
 namespace SimpleAccountingAppNew.Services
@@ -177,6 +194,46 @@ namespace SimpleAccountingAppNew.Services
             TransactionType.SupervisionFeeAccrual
         };
 
+        /// <summary>
+        /// أنواع تزيد رصيد العميل (تعريف كشف العميل الضيق، لا دخل
+        /// التقارير الموحّد): وارد فقط — الإيداع ودفع العميل خارجان.
+        /// </summary>
+        public static readonly TransactionType[] ClientBalanceCreditTypes =
+        {
+            TransactionType.Income
+        };
+
+        /// <summary>
+        /// أنواع تنقص رصيد العميل خصمًا: مصروف + تكلفة مشتريات +
+        /// مرآة أتعاب الإشراف المستحقة (من NonCashMirrorTypes حتى
+        /// لا تنفصل المرآة عن تعريفها). قيمة خامات دفعها العميل
+        /// مباشرة خارج الرصيد؛ المستحق عليه هو الأتعاب فقط.
+        /// </summary>
+        public static readonly TransactionType[] ClientBalanceDebitTypes =
+            new[] { TransactionType.Expense, TransactionType.CostOfPurchase }
+                .Concat(NonCashMirrorTypes)
+                .ToArray();
+
+        /// <summary>
+        /// دافع فاتورة الشراء الوحيد الذي يصنع مديونية مورد على
+        /// المكتب. فواتير دفع العميل مباشرة (Payer != Office)
+        /// توثيقية خارج رصيد المورد في الكشف والتنبيه وملاحظات AI.
+        /// </summary>
+        public const PurchaseInvoicePayer SupplierDebtPayer =
+            PurchaseInvoicePayer.Office;
+
+        /// <summary>
+        /// دفعات المورد الداخلة في رصيده المستحق، بصيغة كشف المورد
+        /// نفسها: دفعة بلا فاتورة مرتبطة، أو مرتبطة بفاتورة
+        /// <see cref="SupplierDebtPayer"/>. الدفعة المرتبطة خطأً
+        /// بفاتورة دفعها العميل مباشرة مستبعدة (لا SupplierPayment
+        /// لها بالتصميم). تعبير قابل للترجمة في استعلام EF.
+        /// </summary>
+        public static readonly Expression<Func<SupplierPayment, bool>>
+            SupplierBalancePaymentFilter =
+                sp => sp.PurchaseInvoice == null
+                      || sp.PurchaseInvoice.Payer == SupplierDebtPayer;
+
         /// <summary>مجموعة أنواع المصروفات لأساس معيّن.</summary>
         public static TransactionType[] ExpenseTypes(FinancialBasis basis) => basis switch
         {
@@ -204,6 +261,14 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public static bool IsSupervisionFeeMirrorType(TransactionType type) =>
             NonCashMirrorTypes.Contains(type);
+
+        /// <summary>هل النوع يزيد رصيد العميل بتعريف كشفه (وارد فقط)؟</summary>
+        public static bool IsClientBalanceCreditType(TransactionType type) =>
+            ClientBalanceCreditTypes.Contains(type);
+
+        /// <summary>هل النوع ينقص رصيد العميل خصمًا (مصروف/مشتريات/مرآة أتعاب)؟</summary>
+        public static bool IsClientBalanceDebitType(TransactionType type) =>
+            ClientBalanceDebitTypes.Contains(type);
 
         /// <summary>اتجاه النوع على أساس معيّن: إيراد/مصروف/خارج المجموعتين
         /// (مرآة أتعاب الإشراف Outside دائمًا — ليست دخلًا ولا مصروفًا).</summary>

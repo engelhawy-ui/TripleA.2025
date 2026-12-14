@@ -537,6 +537,8 @@ namespace SimpleAccountingAppNew
 
         private void DeleteExpenseButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.Delete, this))
+                return;
             if (sender is Button btn && btn.CommandParameter is OfficeExpense exp)
             {
                 if (MessageBox.Show($"متأكد من حذف\n{exp.Description} ؟\nسيتم حذف حركة الخزينة المرتبطة به أيضًا.", "تأكيد", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)

@@ -67,6 +67,10 @@ namespace SimpleAccountingAppNew.Services
 
         public void SetBackupPath(string backupPath)
         {
+            if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Backup))
+                throw new PermissionDeniedException(AppPermission.Backup,
+                    PermissionService.DeniedMessage(
+                        PermissionService.CurrentRole, AppPermission.Backup));
             _backupPath = backupPath;
             Directory.CreateDirectory(_backupPath);
         }
@@ -74,6 +78,10 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>نسخة تلقائية AutoBackup_*.db؛ يُحتفظ بأحدث 7 منها فقط.</summary>
         public async Task<bool> CreateBackupAsync()
         {
+            // مستخدم مسجل بلا صلاحية نسخ لا ينشئ نسخًا؛ غياب الجلسة
+            // (نسخ يومي/تلقائي قبل الدخول) يمر — انظر PermissionService
+            if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Backup))
+                return false;
             try
             {
                 string destination = Path.Combine(_backupPath,
@@ -92,6 +100,8 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>نسخة مباشرة إلى مسار يختاره المستخدم (.db فقط، آمنة مع WAL).</summary>
         public async Task<bool> CreateDirectBackupAsync(string destinationPath)
         {
+            if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Backup))
+                return false;
             try
             {
                 await Task.Run(() => BackupFileStore.CreateSqliteBackup(LiveDbPath, destinationPath));
@@ -110,6 +120,8 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public async Task<bool> EnsureDailyBackupAsync()
         {
+            if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Backup))
+                return false;
             try
             {
                 string dailyPath = Path.Combine(_backupPath,
@@ -135,6 +147,10 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public async Task<bool> RestoreBackupAsync(string backupFilePath)
         {
+            if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Restore))
+                throw new PermissionDeniedException(AppPermission.Restore,
+                    PermissionService.DeniedMessage(
+                        PermissionService.CurrentRole, AppPermission.Restore));
             // أرشيف شامل (.zip ببيان معروف) يُستعاد شاملًا؛ zip بلا بيان يُرفض صراحة
             if (backupFilePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
             {
@@ -167,6 +183,10 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>استعادة إلى مسار مخصص واعتماده مسارًا حيًا في الإعدادات الموحدة.</summary>
         public async Task<bool> RestoreFromDbFileToCustomPathAsync(string dbFilePath, string targetPath)
         {
+            if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Restore))
+                throw new PermissionDeniedException(AppPermission.Restore,
+                    PermissionService.DeniedMessage(
+                        PermissionService.CurrentRole, AppPermission.Restore));
             if (!BackupFileStore.ValidateSqliteFile(dbFilePath, out string error))
                 throw new InvalidDataException("ملف النسخة غير سليم، ولم يتم استبدال أي شيء: " + error);
 
@@ -271,6 +291,10 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public async Task<BackupFileStore.FullBackupInfo> CreateFullBackupAsync(string destinationZipPath)
         {
+            if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Backup))
+                throw new PermissionDeniedException(AppPermission.Backup,
+                    PermissionService.DeniedMessage(
+                        PermissionService.CurrentRole, AppPermission.Backup));
             string liveDb = LiveDbPath;
             IReadOnlyList<BackupFileStore.AttachmentRoot> roots = ResolveAttachmentRoots();
             string backupDir = _backupPath;
@@ -284,6 +308,10 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public async Task<BackupFileStore.FullRestoreInfo> RestoreFullBackupAsync(string archivePath)
         {
+            if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Restore))
+                throw new PermissionDeniedException(AppPermission.Restore,
+                    PermissionService.DeniedMessage(
+                        PermissionService.CurrentRole, AppPermission.Restore));
             if (!BackupFileStore.IsFullBackupArchive(archivePath, out string error))
                 throw new InvalidDataException(
                     "الملف ليس نسخة شاملة من TRIPLE.A، ولم يتم استبدال أي شيء: " + error);

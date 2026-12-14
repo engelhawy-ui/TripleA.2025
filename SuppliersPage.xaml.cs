@@ -161,6 +161,8 @@ namespace SimpleAccountingAppNew
 
         private void DeleteSupplier_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.Delete, this))
+                return;
             if (SelectedSupplier != null && SelectedSupplier.ID != 0)
             {
                 int invoiceCount = _context.PurchaseInvoices.Count(pi => pi.SupplierOrContractorId == SelectedSupplier.ID);

@@ -254,6 +254,9 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         {
             if (_exportOrPrintInProgress)
                 return;
+            // إخراج ملخص التقرير لواتساب/الحافظة تصدير فعلي للبيانات
+            if (!PermissionService.RequireOrWarn(AppPermission.Export, this))
+                return;
             if (ProjectComboBox.SelectedItem is not SiteProject project || project.Id <= 0)
             {
                 MessageBox.Show("الرجاء اختيار مشروع", "تنبيه",

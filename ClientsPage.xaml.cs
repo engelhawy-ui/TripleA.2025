@@ -50,6 +50,52 @@ namespace SimpleAccountingAppNew
         private bool _isEditMode = false;
         private bool _isAddingNewClient = false;
 
+        // كلمة مرور بوابة العميل: مخفية افتراضياً، تُفك عند العرض المصرّح
+        // وتُشفَّر عند الحفظ (ClientSecretProtector).
+        private bool _urbanPasswordVisible = false;
+        private string? _urbanPasswordUndecryptableStored;
+        private string? _urbanPasswordStoredOriginal;
+        private string _enteredUrbanPassword = string.Empty;
+
+        private static bool CanRevealUrbanPassword =>
+            CurrentUser.LoggedInUser?.Role is UserRole.Admin
+                or UserRole.Manager or UserRole.Accountant;
+
+        private string EnteredUrbanPassword =>
+            _urbanPasswordVisible ? UrbanPasswordVisibleTextBox.Text : UrbanPasswordBox.Password;
+
+        private void SetUrbanPasswordDisplay(string? plaintext)
+        {
+            _urbanPasswordVisible = false;
+            UrbanPasswordBox.Password = plaintext ?? string.Empty;
+            UrbanPasswordVisibleTextBox.Text = plaintext ?? string.Empty;
+            UrbanPasswordBox.Visibility = Visibility.Visible;
+            UrbanPasswordVisibleTextBox.Visibility = Visibility.Collapsed;
+        }
+
+        private void ToggleUrbanPasswordButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!CanRevealUrbanPassword)
+            {
+                MessageBox.Show("إظهار كلمة مرور بوابة العميل متاح للمدير والمحاسب فقط.",
+                    "صلاحية غير كافية", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            _urbanPasswordVisible = !_urbanPasswordVisible;
+            if (_urbanPasswordVisible)
+            {
+                UrbanPasswordVisibleTextBox.Text = UrbanPasswordBox.Password;
+                UrbanPasswordBox.Visibility = Visibility.Collapsed;
+                UrbanPasswordVisibleTextBox.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                UrbanPasswordBox.Password = UrbanPasswordVisibleTextBox.Text;
+                UrbanPasswordVisibleTextBox.Visibility = Visibility.Collapsed;
+                UrbanPasswordBox.Visibility = Visibility.Visible;
+            }
+        }
+
         private ObservableCollection<Engineer> _engineers = new(); // قائمة المهندسين
         public ObservableCollection<Engineer> Engineers
         {
@@ -507,7 +553,9 @@ namespace SimpleAccountingAppNew
 
             // حفظ بيانات موقع هيئة المجتمعات العمرانية
             CurrentClient.UrbanUsername = UrbanUsernameTextBox.Text;
-            CurrentClient.UrbanPassword = UrbanPasswordTextBox.Text;
+            // لا تُكتب كلمة المرور صريحة في الكائن؛ تُشفَّر داخل سياق الحفظ
+            _enteredUrbanPassword = EnteredUrbanPassword;
+            CurrentClient.UrbanPassword = _enteredUrbanPassword;
             CurrentClient.UrbanMotherName = UrbanMotherNameTextBox.Text;
             CurrentClient.UrbanEmail = UrbanEmailTextBox.Text;
             CurrentClient.UrbanLandCode = UrbanLandCodeTextBox.Text;
@@ -536,6 +584,16 @@ namespace SimpleAccountingAppNew
                         MessageBox.Show($"كود العميل {CurrentClient.ClientCode} مستخدم لعميل آخر.", "كود مكرر", MessageBoxButton.OK, MessageBoxImage.Warning);
                         return;
                     }
+
+                    // تشفير كلمة بوابة العميل قبل أي كتابة؛ والقيمة المتعذر
+                    // فكّها تُحفظ كما هي إن لم يُدخل بديل حتى لا تضيع صامتاً.
+                    CurrentClient.UrbanPassword =
+                        !CanRevealUrbanPassword
+                            ? _urbanPasswordStoredOriginal
+                            : string.IsNullOrEmpty(_enteredUrbanPassword)
+                              && _urbanPasswordUndecryptableStored != null
+                                ? _urbanPasswordUndecryptableStored
+                                : ClientSecretProtector.Protect(dbContext, _enteredUrbanPassword);
 
                     if (_isAddingNewClient)
                     {
@@ -630,7 +688,31 @@ namespace SimpleAccountingAppNew
 
             // عرض بيانات موقع هيئة المجتمعات العمرانية
             UrbanUsernameTextBox.Text = client.UrbanUsername;
-            UrbanPasswordTextBox.Text = client.UrbanPassword;
+            _urbanPasswordUndecryptableStored = null;
+            _urbanPasswordStoredOriginal = client.UrbanPassword;
+            UrbanPasswordBox.ToolTip = null;
+            if (CanRevealUrbanPassword)
+            {
+                using var secretContext = new AppDbContext();
+                var (urbanPassword, secretStatus) =
+                    ClientSecretProtector.Unprotect(secretContext, client.UrbanPassword);
+                if (secretStatus == ClientSecretReadStatus.Undecryptable)
+                {
+                    _urbanPasswordUndecryptableStored = client.UrbanPassword;
+                    UrbanPasswordBox.ToolTip =
+                        "تعذّر فك كلمة المرور المحفوظة (مفتاح مختلف). القيمة محفوظة كما هي؛ أدخل كلمة المرور من جديد لاستبدالها.";
+                    SetUrbanPasswordDisplay(null);
+                }
+                else
+                {
+                    SetUrbanPasswordDisplay(urbanPassword);
+                }
+            }
+            else
+            {
+                // غير المصرّح لا يرى القيمة ولا تُفك له أصلاً
+                SetUrbanPasswordDisplay(null);
+            }
             UrbanMotherNameTextBox.Text = client.UrbanMotherName;
             UrbanEmailTextBox.Text = client.UrbanEmail;
             UrbanLandCodeTextBox.Text = client.UrbanLandCode;
@@ -671,7 +753,9 @@ namespace SimpleAccountingAppNew
 
             // مسح بيانات موقع هيئة المجتمعات العمرانية
             UrbanUsernameTextBox.Clear();
-            UrbanPasswordTextBox.Clear();
+            _urbanPasswordUndecryptableStored = null;
+            _urbanPasswordStoredOriginal = null;
+            SetUrbanPasswordDisplay(null);
             UrbanMotherNameTextBox.Clear();
             UrbanEmailTextBox.Clear();
             UrbanLandCodeTextBox.Clear();
@@ -709,7 +793,14 @@ namespace SimpleAccountingAppNew
 
             // تمكين/تعطيل حقول بيانات موقع هيئة المجتمعات العمرانية
             UrbanUsernameTextBox.IsReadOnly = isReadOnly;
-            UrbanPasswordTextBox.IsReadOnly = isReadOnly;
+            UrbanPasswordBox.IsEnabled = !isReadOnly && CanRevealUrbanPassword;
+            UrbanPasswordVisibleTextBox.IsReadOnly = isReadOnly || !CanRevealUrbanPassword;
+            ToggleUrbanPasswordButton.IsEnabled = CanRevealUrbanPassword;
+            if (isReadOnly && _urbanPasswordVisible)
+            {
+                // إعادة الإخفاء عند الخروج من وضع التعديل/العرض
+                SetUrbanPasswordDisplay(EnteredUrbanPassword);
+            }
             UrbanMotherNameTextBox.IsReadOnly = isReadOnly;
             UrbanEmailTextBox.IsReadOnly = isReadOnly;
             UrbanLandCodeTextBox.IsReadOnly = isReadOnly;

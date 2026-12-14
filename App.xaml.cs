@@ -550,10 +550,8 @@ namespace SimpleAccountingAppNew
                         LogException(dedupEx, "ContractDeduplication");
                     }
 
-                    // Create default users if needed
-                    DatabaseSeeder.SeedDefaultUsers(dbContext);
-
-                    // تطبيق بيانات المدير من أول تشغيل (إن وجدت)
+                    // حساب المدير الأول من أول تشغيل (إن وجد ملفه المؤقت):
+                    // يُنشأ بالاسم المكتوب فعلاً وفقط على قاعدة بلا مستخدمين.
                     string tempSettingsPath = Path.Combine(
                         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                         "TripleA_UserData",
@@ -570,30 +568,13 @@ namespace SimpleAccountingAppNew
                             {
                                 string username = firstrunSettings.GetProperty("Username").GetString();
                                 string passwordHash = firstrunSettings.GetProperty("Password").GetString();
-
-                                // تحديث كلمة مرور المدير - الهاش جاهز، لا تعيد التجزئة
-                                var adminUser = dbContext.Users.FirstOrDefault(u => u.Username == "admin");
-                                if (adminUser != null)
+                                var applied = FirstRunAdminService.ApplyFirstRunAdmin(
+                                    dbContext, username, passwordHash);
+                                if (applied != FirstRunAdminResult.Created)
                                 {
-                                    adminUser.PasswordHash = passwordHash;
-                                    dbContext.SaveChanges();
+                                    LogException(new Exception(
+                                        $"First-run admin not applied: {applied}"), "ApplyFirstRunSettings");
                                 }
-
-                                // حذف حسابي accountant وviewer المزروعين (فقط في هذا المسار)
-                                var accountantUser = dbContext.Users.FirstOrDefault(u => u.Username == "accountant");
-                                var viewerUser = dbContext.Users.FirstOrDefault(u => u.Username == "viewer");
-
-                                if (accountantUser != null && accountantUser.PasswordHash == DatabaseSeeder.DefaultAccountantHash)
-                                {
-                                    dbContext.Users.Remove(accountantUser);
-                                }
-
-                                if (viewerUser != null && viewerUser.PasswordHash == DatabaseSeeder.DefaultViewerHash)
-                                {
-                                    dbContext.Users.Remove(viewerUser);
-                                }
-
-                                dbContext.SaveChanges();
                             }
                         }
                         catch (Exception ex)
@@ -602,7 +583,7 @@ namespace SimpleAccountingAppNew
                         }
                         finally
                         {
-                            // حذف ملف الإعدادات المؤقت دائماً
+                            // حذف ملف الإعدادات المؤقت دائماً (يحمل هاش كلمة المرور)
                             if (File.Exists(tempSettingsPath))
                             {
                                 try
@@ -615,6 +596,76 @@ namespace SimpleAccountingAppNew
                                 }
                             }
                         }
+                    }
+
+                    // قاعدة بلا أي مستخدمين (جديدة أو مسترجعة فارغة): شاشة أول
+                    // تشغيل بدل قفل صاحب البرنامج خارجاً بلا أي حساب دخول.
+                    if (!dbContext.Users.Any())
+                    {
+                        // تحرير مقابض الملف تحسباً لاختيار استرجاع قاعدة سحابية
+                        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+                        var setupWindow = new FirstRunSetupWindow();
+                        if (setupWindow.ShowDialog() != true)
+                        {
+                            ShutdownApplication();
+                            return;
+                        }
+
+                        if (File.Exists(tempSettingsPath))
+                        {
+                            try
+                            {
+                                var settingsJson = File.ReadAllText(tempSettingsPath);
+                                var firstrunSettings = System.Text.Json.JsonSerializer.Deserialize<dynamic>(settingsJson);
+                                if (firstrunSettings != null && firstrunSettings.GetProperty("Mode").GetString() == "NewDatabase")
+                                {
+                                    FirstRunAdminService.ApplyFirstRunAdmin(
+                                        dbContext,
+                                        firstrunSettings.GetProperty("Username").GetString(),
+                                        firstrunSettings.GetProperty("Password").GetString());
+                                }
+                            }
+                            catch (Exception ex)
+                            {
+                                LogException(ex, "ApplyFirstRunSettings");
+                            }
+                            finally
+                            {
+                                try { File.Delete(tempSettingsPath); } catch { }
+                            }
+                        }
+
+                        if (!dbContext.Users.Any())
+                        {
+                            MessageBox.Show(
+                                "لا يوجد أي حساب مستخدم للدخول. أعد تشغيل البرنامج وأكمل إعداد أول تشغيل.",
+                                "إعداد أول تشغيل", MessageBoxButton.OK, MessageBoxImage.Warning);
+                            ShutdownApplication();
+                            return;
+                        }
+                    }
+
+                    // إبطال الحسابات الافتراضية المعروفة دون قفل صاحب البرنامج،
+                    // مع تنبيه فوري بعددها حتى لا يفاجأ صاحبها عند الدخول،
+                    // ويُعاد التنبيه للمدير بعد دخوله من LoginPage.
+                    var accountAudit = DatabaseSeeder.SeedDefaultUsers(dbContext);
+                    if (accountAudit.NeedsAdminNotice)
+                    {
+                        MessageBox.Show(
+                            DefaultAccountGuard.BuildAdminNotice(accountAudit),
+                            "تنبيه أمان الحسابات", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    }
+
+                    // تشفير كلمات مرور بوابة العملاء القديمة الصريحة مرة واحدة
+                    try
+                    {
+                        ClientSecretProtector.MigrateLegacyValues(dbContext);
+                    }
+                    catch (Exception ex)
+                    {
+                        // فشل التشفير لا يمنع التشغيل؛ القيم تبقى كما هي
+                        // ويُعاد المحاولة في التشغيل التالي.
+                        LogException(ex, "MigrateClientSecrets");
                     }
 
                     // Recalculate all workflows progress with weighted calculation (only once)

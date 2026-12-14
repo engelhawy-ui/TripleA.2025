@@ -1,5 +1,6 @@
 using System;
 using System.Windows;
+using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew.Services.Export
 {
@@ -28,6 +29,12 @@ namespace SimpleAccountingAppNew.Services.Export
         public static void ShowPrintWindow(ReportDocument document, Window? owner)
         {
             if (document == null) throw new ArgumentNullException(nameof(document));
+
+            // نافذة المعاينة/الطباعة للطباعة والحفظ معًا؛ من لا يملك
+            // صلاحية الطباعة (Viewer/Employee) لا يفتحها أصلًا،
+            // وأزرار الحفظ داخلها محروسة بصلاحية التصدير أيضًا.
+            if (!PermissionService.RequireOrWarn(AppPermission.Print, owner))
+                return;
 
             var window = new Views.PrintPreviewWindow(
                 document,

@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using Microsoft.Win32;
+using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew.Services.Export
 {
@@ -147,12 +148,28 @@ namespace SimpleAccountingAppNew.Services.Export
             CancellationToken cancellationToken = default,
             ExportAuditContext? auditContext = null)
         {
-            ApplyOfficeContact(document);
-
             // سياق التسجيل الافتراضي من ترويسة المستند كتصدير؛ نقاط
             // الطباعة/الإيصال تمرر سياقها حتى يُسجَّل الفعل باسمه.
             var audit = auditContext
                 ?? ExportAuditRecorder.FromDocument(document, ExportAuditAction.Export);
+
+            // فحص صلاحية مركزي قبل أي توليد: التصدير بصلاحية Export
+            // والتوليد لغرض الطباعة/الإيصال بصلاحية Print. يرفض
+            // مستخدمًا مسجلًا بلا صلاحية (Viewer/Employee) ويُسجَّل
+            // الرفض في سجل التدقيق؛ غياب الجلسة (اختبارات/داخلي)
+            // لا يُرفض هنا وحراس الواجهة يرفضونه — انظر PermissionService.
+            var requiredPermission = audit.IsPrint
+                ? AppPermission.Print : AppPermission.Export;
+            if (PermissionService.IsDeniedForLoggedInUser(requiredPermission))
+            {
+                var denied = PermissionService.DeniedMessage(
+                    PermissionService.CurrentRole, requiredPermission);
+                RecordAudit(audit, ExportAuditOutcome.Failure, format,
+                    targetPath, denied, document.Header.UserName);
+                return ExportResult.Fail(format, denied);
+            }
+
+            ApplyOfficeContact(document);
 
             IReportWriter writer;
             try
@@ -339,6 +356,19 @@ namespace SimpleAccountingAppNew.Services.Export
             bool showMessage = true,
             ExportAuditContext? auditContext = null)
         {
+            // حارس واجهة قبل فتح حوار الحفظ أصلًا (يرفض غياب الجلسة
+            // أيضًا) حتى لا يختار المحظور ملفًا ثم يُرفض بعدها.
+            if (!PermissionService.CanCurrentUser(AppPermission.Export))
+            {
+                var denied = ExportResult.Fail(ExportFormat.Excel,
+                    PermissionService.DeniedMessage(
+                        PermissionService.CurrentRole, AppPermission.Export));
+                if (showMessage)
+                    MessageBox.Show(denied.ErrorMessage, "صلاحية غير كافية",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                return denied;
+            }
+
             var formats = (allowedFormats ?? TabularFormats)
                 .Where(Supports).Distinct().ToList();
             if (formats.Count == 0)

@@ -16,6 +16,7 @@ namespace SimpleAccountingAppNew.Views
         public SidebarControl()
         {
             InitializeComponent();
+            ApplyRoleVisibility();
             // بحث شامل (بند 10): Ctrl+K من أي نافذة تحمل القائمة الجانبية
             Loaded += (_, _) =>
             {
@@ -26,6 +27,25 @@ namespace SimpleAccountingAppNew.Views
                     host.PreviewKeyDown += Host_PreviewKeyDown;
                 }
             };
+        }
+
+        /// <summary>
+        /// وجهات الشريط حسب الدور عبر خدمة الصلاحيات المركزية:
+        /// الوجهات التشغيلية عرض للجميع (يبقى العرض للعارض)،
+        /// والحساسة (موظفون/نسخ/مستخدمون) تختفي عمّن لا يملكها،
+        /// وحراس الضغط أدناه يعيدون الفحص فعليًا عند الفتح.
+        /// </summary>
+        private void ApplyRoleVisibility()
+        {
+            EmployeesSidebarButton.Visibility =
+                PermissionService.CanCurrentUser(AppPermission.ManageEmployees)
+                    ? Visibility.Visible : Visibility.Collapsed;
+            BackupSidebarButton.Visibility =
+                PermissionService.CanCurrentUser(AppPermission.Backup)
+                    ? Visibility.Visible : Visibility.Collapsed;
+            UsersSidebarButton.Visibility =
+                PermissionService.CanCurrentUser(AppPermission.ManageUsers)
+                    ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void Host_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -130,6 +150,9 @@ namespace SimpleAccountingAppNew.Views
 
         private void Employees_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageEmployees,
+                    Window.GetWindow(this)))
+                return;
             WindowStateService.Navigate(Window.GetWindow(this), new EmployeesPage());
         }
 
@@ -144,11 +167,17 @@ namespace SimpleAccountingAppNew.Views
 
         private void Backup_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.Backup,
+                    Window.GetWindow(this)))
+                return;
             WindowStateService.Navigate(Window.GetWindow(this), new BackupRestoreWindow());
         }
 
         private void Users_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageUsers,
+                    Window.GetWindow(this)))
+                return;
             WindowStateService.Navigate(Window.GetWindow(this), new UserManagementPage());
         }
 

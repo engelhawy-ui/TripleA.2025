@@ -1,0 +1,293 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using SimpleAccountingAppNew.Models;
+
+namespace SimpleAccountingAppNew.Services
+{
+    /// <summary>
+    /// صلاحية واحدة قابلة للفحص مركزيًا. الوجهات الحساسة (إعدادات/
+    /// مستخدمون/نسخ/استعادة/سجل تدقيق/موظفون) صلاحيات مستقلة حتى
+    /// لا تُستنتج من صلاحية عامة كالتصدير.
+    /// </summary>
+    public enum AppPermission
+    {
+        /// <summary>عرض الشاشات والبيانات (كل الأدوار).</summary>
+        View,
+        /// <summary>عرض شاشات السجلات المالية التشغيلية (حسابات/خزينة/عقود/موردون...).</summary>
+        ViewFinancialRecords,
+        /// <summary>عرض الملخصات ولوحة المعلومات ومركز التقارير وكشوف الحساب.</summary>
+        ViewReports,
+        /// <summary>إضافة سجلات جديدة.</summary>
+        Create,
+        /// <summary>تعديل سجلات قائمة.</summary>
+        Edit,
+        /// <summary>حذف سجلات.</summary>
+        Delete,
+        /// <summary>تصدير/حفظ ملفات خارج البرنامج (ومشاركة واتساب للكشوف).</summary>
+        Export,
+        /// <summary>الطباعة.</summary>
+        Print,
+        /// <summary>إدارة حسابات المستخدمين وأدوارهم وكلمات مرورهم.</summary>
+        ManageUsers,
+        /// <summary>إعدادات البرنامج وصفحاتها الفرعية (مهندسون/نماذج/تكاليف تراخيص/مفتاح AI).</summary>
+        ManageSettings,
+        /// <summary>إدارة بيانات الموظفين.</summary>
+        ManageEmployees,
+        /// <summary>إنشاء نسخة احتياطية.</summary>
+        Backup,
+        /// <summary>استعادة نسخة احتياطية فوق البيانات الحالية.</summary>
+        Restore,
+        /// <summary>عرض سجل تدقيق التصدير والطباعة.</summary>
+        ViewExportAudit
+    }
+
+    /// <summary>
+    /// رفض صلاحية برسالة عربية جاهزة للعرض. يرث
+    /// <see cref="UnauthorizedAccessException"/> حتى تلتقطه المسارات
+    /// القائمة التي تعرض ex.Message، ويحمل الصلاحية المرفوضة لمن
+    /// يحتاج تمييزها (مثل حارس الحفظ المركزي في AppDbContext).
+    /// </summary>
+    public sealed class PermissionDeniedException : UnauthorizedAccessException
+    {
+        public AppPermission Permission { get; }
+
+        public PermissionDeniedException(AppPermission permission, string message)
+            : base(message) => Permission = permission;
+    }
+
+    /// <summary>
+    /// خدمة الصلاحيات المركزية الوحيدة — مصفوفة الأدوار بقرار
+    /// المستخدم (2026-12-14):
+    ///   Admin وManager: كل شيء.
+    ///   Accountant: عرض وإضافة وتعديل وتصدير وطباعة — بلا حذف،
+    ///     وبلا إعدادات/مستخدمين/نسخ/استعادة/موظفين/سجل تدقيق.
+    ///   Employee: عرض وإضافة وتعديل تشغيلي فقط — بلا حذف ولا
+    ///     تصدير/طباعة ولا إعدادات/مستخدمين/نسخ/استعادة.
+    ///     (افتراض موثق: لم يكن لـEmployee تعريف صلاحيات صريح قبل
+    ///     هذا البند؛ هذا هو الحد الأدنى التشغيلي المتسق مع قرار
+    ///     الأدوار، ويحتاج تأكيد المستخدم إن أراد أوسع/أضيق.)
+    ///   Viewer: عرض فقط — لا إضافة/تعديل/حذف/تصدير/طباعة.
+    /// إدارة المستخدمين والنسخ والاستعادة والإعدادات Admin/Manager
+    /// فقط. غياب الدور (لا جلسة) = لا صلاحية في الفحص النقي
+    /// <see cref="Can(UserRole?, AppPermission)"/>.
+    ///
+    /// طبقتا إنفاذ:
+    /// 1) واجهة: <see cref="RequireOrWarn"/> وحراس الفتح — ترفض
+    ///    غياب الجلسة أيضًا وتعرض رسالة عربية.
+    /// 2) خدمة: <see cref="IsDeniedForLoggedInUser"/> — ترفض فقط
+    ///    مستخدمًا مسجلًا بلا صلاحية، وتسمح بغياب الجلسة لأن
+    ///    مسارات داخلية مشروعة تعمل قبل تسجيل الدخول (النسخ
+    ///    اليومي عند بدء التشغيل) ولأن اختبارات النواة تولّد دون
+    ///    جلسة. داخل الواجهة الجلسة موجودة دائمًا بعد الدخول،
+    ///    وحراس الواجهة يرفضون غيابها، فلا يفتح هذا بابًا للمستخدم.
+    ///
+    /// واجهة حارس الحفظ المركزي (AppDbContext.SaveChanges، يضيفه
+    /// المنسق): <see cref="CanDeleteCurrentUser"/> و
+    /// <see cref="CanEditCurrentUser"/> و<see cref="CanCreateCurrentUser"/>
+    /// للفحص، و<see cref="RequireCurrentUser"/> للرمي برسالة عربية.
+    /// تنبيه للمنسق: الحارس المركزي يجب أن يسمح بغياب الجلسة
+    /// (تهيئة/بذر/اختبارات) أو يستثنيها صراحة، وإلا كسر بدء
+    /// التشغيل قبل الدخول — القرار له، والواجهة هنا لا تفرضه.
+    /// </summary>
+    public static class PermissionService
+    {
+        private static readonly IReadOnlyDictionary<UserRole, HashSet<AppPermission>> Matrix =
+            new Dictionary<UserRole, HashSet<AppPermission>>
+            {
+                [UserRole.Admin] = new(Enum.GetValues<AppPermission>()),
+                [UserRole.Manager] = new(Enum.GetValues<AppPermission>()),
+                [UserRole.Accountant] = new()
+                {
+                    AppPermission.View, AppPermission.ViewFinancialRecords,
+                    AppPermission.ViewReports, AppPermission.Create,
+                    AppPermission.Edit, AppPermission.Export, AppPermission.Print
+                },
+                [UserRole.Employee] = new()
+                {
+                    AppPermission.View, AppPermission.Create, AppPermission.Edit
+                },
+                [UserRole.Viewer] = new()
+                {
+                    AppPermission.View, AppPermission.ViewReports
+                }
+            };
+
+        // ---------- الفحص النقي (قابل للاختبار دون واجهة/جلسة) ----------
+
+        /// <summary>هل للدور هذه الصلاحية؟ غياب الدور = لا.</summary>
+        public static bool Can(UserRole? role, AppPermission permission)
+            => role.HasValue
+               && Matrix.TryGetValue(role.Value, out var set)
+               && set.Contains(permission);
+
+        /// <summary>كل صلاحيات الدور (للعرض/الاختبار).</summary>
+        public static IReadOnlyCollection<AppPermission> PermissionsOf(UserRole role)
+            => Matrix.TryGetValue(role, out var set)
+                ? new List<AppPermission>(set)
+                : Array.Empty<AppPermission>();
+
+        public static string RoleDisplayName(UserRole? role) => role switch
+        {
+            UserRole.Admin => "المسؤول",
+            UserRole.Manager => "المدير",
+            UserRole.Accountant => "المحاسب",
+            UserRole.Employee => "الموظف",
+            UserRole.Viewer => "المشاهد",
+            _ => "غير مسجل الدخول"
+        };
+
+        /// <summary>اسم عربي قصير للفعل المحظور، لصياغة الرسائل.</summary>
+        public static string PermissionDisplayName(AppPermission permission) => permission switch
+        {
+            AppPermission.View => "العرض",
+            AppPermission.ViewFinancialRecords => "عرض السجلات المالية",
+            AppPermission.ViewReports => "عرض التقارير والملخصات",
+            AppPermission.Create => "الإضافة",
+            AppPermission.Edit => "التعديل",
+            AppPermission.Delete => "الحذف",
+            AppPermission.Export => "التصدير",
+            AppPermission.Print => "الطباعة",
+            AppPermission.ManageUsers => "إدارة المستخدمين",
+            AppPermission.ManageSettings => "تعديل الإعدادات",
+            AppPermission.ManageEmployees => "إدارة الموظفين",
+            AppPermission.Backup => "النسخ الاحتياطي",
+            AppPermission.Restore => "استعادة النسخ الاحتياطية",
+            AppPermission.ViewExportAudit => "عرض سجل تدقيق التصدير والطباعة",
+            _ => "هذا الإجراء"
+        };
+
+        /// <summary>رسالة رفض عربية موحدة جاهزة للعرض على المستخدم.</summary>
+        public static string DeniedMessage(UserRole? role, AppPermission permission)
+            => role.HasValue
+                ? $"ليس لديك صلاحية {PermissionDisplayName(permission)} بدورك الحالي ({RoleDisplayName(role)}). " +
+                  "إن احتجت هذا الإجراء فاطلبه من المسؤول أو المدير."
+                : $"يلزم تسجيل الدخول أولًا قبل {PermissionDisplayName(permission)}.";
+
+        // ---------- المستخدم الحالي (CurrentUser.LoggedInUser) ----------
+
+        public static UserRole? CurrentRole => CurrentUser.LoggedInUser?.Role;
+
+        public static bool CanCurrentUser(AppPermission permission)
+            => Can(CurrentRole, permission);
+
+        // واجهة صريحة لحارس الحفظ المركزي وحراس الحذف الموضعية.
+        public static bool CanCreateCurrentUser() => CanCurrentUser(AppPermission.Create);
+        public static bool CanEditCurrentUser() => CanCurrentUser(AppPermission.Edit);
+        public static bool CanDeleteCurrentUser() => CanCurrentUser(AppPermission.Delete);
+
+        /// <summary>
+        /// فحص خدمي: true فقط إن وُجدت جلسة ودورها بلا الصلاحية.
+        /// غياب الجلسة لا يُرفض هنا (مسارات داخلية/اختبارات — انظر
+        /// توثيق الصنف)؛ حراس الواجهة يرفضون غيابها.
+        /// </summary>
+        public static bool IsDeniedForLoggedInUser(AppPermission permission)
+            => CurrentRole.HasValue && !Can(CurrentRole, permission);
+
+        /// <summary>
+        /// يرمي <see cref="PermissionDeniedException"/> برسالة عربية
+        /// إن لم يملك المستخدم الحالي الصلاحية (بما فيه غياب الجلسة).
+        /// للخدمات وحارس الحفظ المركزي حيث لا واجهة تعرض الرسالة.
+        /// </summary>
+        public static void RequireCurrentUser(AppPermission permission)
+        {
+            if (!CanCurrentUser(permission))
+                throw new PermissionDeniedException(
+                    permission, DeniedMessage(CurrentRole, permission));
+        }
+
+        // ---------- نطاق الحفظ النظامي الداخلي ----------
+
+        private static readonly AsyncLocal<int> SystemSaveDepth = new();
+
+        /// <summary>
+        /// هل الحفظ الحالي داخل نطاق نظامي داخلي (توليد إشعارات
+        /// تلقائي، تنظيف عقود مكررة عند بدء التشغيل، تسوية مرايا
+        /// محاسبية أثناء تعديل مشروع)؟ حارس AppDbContext يستثنيه
+        /// حتى لا يكسر عمليات لا يباشرها المستخدم بنفسه. لا يُستخدم
+        /// حول إجراء حذف يباشره المستخدم من الواجهة أبدًا.
+        /// </summary>
+        public static bool IsSystemSaveScope => SystemSaveDepth.Value > 0;
+
+        /// <summary>يفتح نطاق حفظ نظامي داخلي حتى التخلص منه.</summary>
+        public static IDisposable BeginSystemSaveScope()
+        {
+            SystemSaveDepth.Value++;
+            return new SystemSaveScope();
+        }
+
+        private sealed class SystemSaveScope : IDisposable
+        {
+            private bool _disposed;
+            public void Dispose()
+            {
+                if (_disposed) return;
+                _disposed = true;
+                SystemSaveDepth.Value = Math.Max(0, SystemSaveDepth.Value - 1);
+            }
+        }
+
+        // ---------- حراس الواجهة ----------
+
+        /// <summary>
+        /// حارس واجهة: true إن مسموح؛ وإلا يعرض رسالة الرفض العربية
+        /// ويعيد false ليوقف المستدعي الإجراء فورًا.
+        /// </summary>
+        public static bool RequireOrWarn(AppPermission permission, Window? owner = null)
+        {
+            if (CanCurrentUser(permission))
+                return true;
+            var message = DeniedMessage(CurrentRole, permission);
+            if (owner != null)
+                MessageBox.Show(owner, message, "صلاحية غير كافية",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            else
+                MessageBox.Show(message, "صلاحية غير كافية",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+
+        /// <summary>
+        /// حارس فتح نافذة حساسة: عند أول تحميل، إن لم يملك المستخدم
+        /// الصلاحية تُعرض الرسالة وتُغلق النافذة قبل أي تفاعل.
+        /// يُستدعى من منشئ النافذة نفسها حتى يسري مهما كان مسار الفتح.
+        /// </summary>
+        public static void GuardWindowOnLoad(Window window, AppPermission permission)
+        {
+            window.Loaded += (_, _) =>
+            {
+                if (!RequireOrWarn(permission, window))
+                    window.Close();
+            };
+        }
+
+        /// <summary>
+        /// حارس فتح صفحة حساسة داخل Frame: عند التحميل، إن لم يملك
+        /// المستخدم الصلاحية يُستبدل محتوى الصفحة برسالة الرفض
+        /// (لا عناصر قابلة للتفاعل) وتُعرض الرسالة مرة واحدة.
+        /// </summary>
+        public static void GuardPageOnLoad(Page page, AppPermission permission)
+        {
+            page.Loaded += (_, _) =>
+            {
+                if (CanCurrentUser(permission))
+                    return;
+                var message = DeniedMessage(CurrentRole, permission);
+                page.Content = new TextBlock
+                {
+                    Text = message,
+                    FontSize = 16,
+                    TextWrapping = TextWrapping.Wrap,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(24),
+                    FlowDirection = FlowDirection.RightToLeft
+                };
+                MessageBox.Show(message, "صلاحية غير كافية",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            };
+        }
+    }
+}
