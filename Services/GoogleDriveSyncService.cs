@@ -142,6 +142,19 @@ namespace SimpleAccountingAppNew.Services
         public string? LastWarningKind { get; set; }
         /// <summary>وقت آخر مصالحة «اعتبار المستعادة هي الأساس» ناجحة.</summary>
         public DateTime? LastRestoreReconciledUtc { get; set; }
+        /// <summary>
+        /// هل محتوى ملف درايف الحالي مشفر (بند 22)؟ null = لم يُفحص
+        /// بعد (حالة قبل هذا الحقل). يُحدَّث عند كل رفع/تنزيل فعلي
+        /// من المحتوى نفسه، ويمنع مسار «محدّثة» السريع من ترك نسخة
+        /// صريحة على درايف بعد تفعيل التشفير (أو مشفرة بعد تعطيله).
+        /// </summary>
+        public bool? RemoteEncrypted { get; set; }
+        /// <summary>
+        /// نسخة درايف مشفرة بكلمة السر السابقة لا الحالية: تُعاد
+        /// كتابتها بالحالية في أول مزامنة ممكنة حتى يكتمل تدوير
+        /// كلمة السر ولا تبقى نسخة درايف بالقديمة إلى أجل غير معلوم.
+        /// </summary>
+        public bool RemoteEncryptedWithPreviousPassword { get; set; }
     }
 
     /// <summary>خطورة شارة حالة المزامنة في الصفحة الرئيسية.</summary>
@@ -319,6 +332,76 @@ namespace SimpleAccountingAppNew.Services
             return Convert.ToHexString(hash).ToLowerInvariant();
         }
         private static string ConflictsFolder => Path.Combine(TripleAFolder, "conflicts");
+
+        // ---------------------------------------------------------------
+        // تشفير ملف درايف (بند 22): الاسم على درايف يبقى database.db
+        // والمحتوى حاوية مشفرة عند التفعيل. التشفير/الفك عند حدود
+        // الرفع/التنزيل فقط، فكل منطق الحارس والبصمات والأجيال والدمج
+        // يعمل على صريح محلي كما كان. MD5 درايف بصمة المحتوى المشفر
+        // المرفوع، وتُفحص على الخام المنزَّل قبل فكه. كلمة السر من
+        // المخزن المحلي (DPAPI) لأن المزامنة التلقائية بلا حاضر؛
+        // غيابها/خطؤها يوقف المزامنة برسالة صريحة ولا يرفع صريحًا
+        // بديلًا ولا يستبدل محليًا. القاعدة الحية والأصل والمرحّل
+        // ملفات محلية صريحة — انظر docs/SECURITY-BACKUP-ENCRYPTION.md.
+        // ---------------------------------------------------------------
+
+        private static bool EncryptionDesired => BackupEncryptionPolicy.IsEnabled;
+
+        /// <summary>
+        /// فك ملف منزَّل في مكانه إن كان مشفرًا. يعيد هل كان مشفرًا.
+        /// كلمة مفقودة/خاطئة ترمي BackupEncryptionException برسالة
+        /// عربية؛ المستدعي لم يمس أي نسخة بعد عند هذه النقطة.
+        /// </summary>
+        private static bool DecryptDownloadedIfEncrypted(
+            string path, string? passwordOverride = null)
+            => DecryptDownloadedIfEncrypted(path, out _, passwordOverride);
+
+        private static bool DecryptDownloadedIfEncrypted(
+            string path, out bool usedPreviousPassword, string? passwordOverride = null)
+        {
+            usedPreviousPassword = false;
+            if (!BackupFileEncryption.IsEncryptedFile(path))
+                return false;
+            // المُدخلة وحدها إن وُجدت، وإلا المحفوظة: الحالية ثم
+            // السابقة — نسخة Drive قد تكون بكلمة ما قبل التغيير،
+            // والرفع التالي يعيد تشفيرها بالحالية.
+            IReadOnlyList<string> passwords = !string.IsNullOrEmpty(passwordOverride)
+                ? new[] { passwordOverride }
+                : BackupEncryptionPolicy.TryGetDecryptPasswords();
+            if (passwords.Count == 0)
+                throw new BackupEncryptionException(
+                    "نسخة Google Drive مشفرة بكلمة سر، ولا توجد كلمة سر محفوظة على " +
+                    "هذا الجهاز. أدخل كلمة سر التشفير نفسها في الإعدادات ← أمان النسخ " +
+                    "والمزامنة ثم زامن مرة أخرى — لم يتم تغيير أي نسخة.");
+            string plainTemp = path + ".plain-" + Guid.NewGuid().ToString("N") + ".db";
+            try
+            {
+                WrongBackupPasswordException? lastWrong = null;
+                for (int i = 0; i < passwords.Count; i++)
+                {
+                    try
+                    {
+                        BackupFileEncryption.DecryptFile(path, plainTemp, passwords[i]);
+                        // الثانية في القائمة هي السابقة (المُدخلة وحدها أولى دائمًا)
+                        usedPreviousPassword = i > 0;
+                        lastWrong = null;
+                        break;
+                    }
+                    catch (WrongBackupPasswordException ex)
+                    {
+                        lastWrong = ex;
+                    }
+                }
+                if (lastWrong != null)
+                    throw lastWrong;
+                File.Move(plainTemp, path, overwrite: true);
+            }
+            finally
+            {
+                TryDeleteFile(plainTemp);
+            }
+            return true;
+        }
         /// <summary>
         /// علامة «استُعيدت نسخة ولم تُصالَح حالة المزامنة بعد». تبقى عبر إعادة
         /// التشغيل حتى يختار المستخدم المصالحة من الإعدادات أو تنجح مزامنة
@@ -382,12 +465,17 @@ namespace SimpleAccountingAppNew.Services
         }
 
         /// <summary>
-        /// تنزيل قاعدة البيانات من Drive إلى مسار محدد.
+        /// تنزيل قاعدة درايف إلى مسار (أول تشغيل): إن كانت مشفرة
+        /// تُفك بكلمة السر المُدخلة أو المحفوظة، وغيابها/خطؤها يرمي
+        /// BackupEncryptionException ليطلبها المستدعي من المستخدم.
+        /// يعيد هل كانت نسخة درايف مشفرة.
         /// </summary>
-        public async Task DownloadDatabaseAsync(string fileId, string destinationPath, CancellationToken cancellationToken = default)
+        public async Task<bool> DownloadDatabaseAsync(string fileId, string destinationPath,
+            CancellationToken cancellationToken = default, string? password = null)
         {
             var service = await GetDriveServiceAsync(cancellationToken);
             await DownloadFileAsync(service, fileId, destinationPath, cancellationToken);
+            return DecryptDownloadedIfEncrypted(destinationPath, password);
         }
 
         /// <summary>
@@ -401,7 +489,8 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>
         /// إنشاء حالة المزامنة الأولية بعد تنزيل قاعدة من السحابة.
         /// </summary>
-        public async Task InitializeCloudSyncStateAsync(string remoteFileId, CancellationToken cancellationToken = default)
+        public async Task InitializeCloudSyncStateAsync(string remoteFileId,
+            CancellationToken cancellationToken = default, bool? remoteEncrypted = null)
         {
             var service = await GetDriveServiceAsync(cancellationToken);
             var state = LoadState() ?? new CloudSyncState();
@@ -409,6 +498,8 @@ namespace SimpleAccountingAppNew.Services
             state.RemoteFileId = remoteFileId;
             state.LastSyncUtc = DateTime.UtcNow;
             state.LastDirection = "Download";
+            if (remoteEncrypted.HasValue)
+                state.RemoteEncrypted = remoteEncrypted.Value;
 
             // حساب بصمة القاعدة المحلية
             string livePath = GetLiveDatabasePath();
@@ -869,6 +960,17 @@ namespace SimpleAccountingAppNew.Services
                 {
                     return new CloudSyncResult { Status = CloudSyncStatus.Error, Message = ex.Message };
                 }
+                catch (BackupEncryptionException ex)
+                {
+                    // كلمة سر تشفير مفقودة/خاطئة: تحذير محفوظ يظهر في
+                    // الإعدادات والشارة، لا خطأ عام يبتلعه التلقائي.
+                    LogError($"SyncAsync: backup encryption: {ex.Message}");
+                    var state = LoadState() ?? new CloudSyncState();
+                    SetSyncWarning(state, ex.Message);
+                    SaveState(state);
+                    return new CloudSyncResult
+                        { Status = CloudSyncStatus.Error, Message = ex.Message };
+                }
                 catch (OperationCanceledException)
                 {
                     return new CloudSyncResult { Status = CloudSyncStatus.Error, Message = "تم إلغاء عملية المزامنة." };
@@ -1039,7 +1141,14 @@ namespace SimpleAccountingAppNew.Services
             // أي نقص (حالة مفقودة/قديمة، جيل legacy، اختلاف أصل) يسقط إلى
             // تنزيل المحتوى الحالي وتقييم الحارس أدناه، فلا افتراض أن السحابة
             // لم تتغير اعتماداً على الحالة وحدها.
+            // صيغة درايف يجب أن تطابق قرار التشفير الحالي أيضًا، وإلا
+            // سقطنا لتنزيل المحتوى وإعادة رفعه بالصيغة المطلوبة أدناه
+            bool remoteFormatMatches = EncryptionDesired
+                ? state.RemoteEncrypted == true &&
+                  !state.RemoteEncryptedWithPreviousPassword
+                : state.RemoteEncrypted != true;
             if (remoteMatchesState && localMatchesSynced && localMatchesAncestor
+                && remoteFormatMatches
                 && state.PendingDownload == null
                 && state.LastSyncedGeneration != null && localGeneration != null)
             {
@@ -1070,6 +1179,24 @@ namespace SimpleAccountingAppNew.Services
                 throw new RemoteChangedDuringSyncException(
                     "محتوى الملف المنزّل لا يطابق md5Checksum المعلن — تغيّرت السحابة أثناء التنزيل.");
             }
+
+            // فك التشفير بعد فحص MD5 الخام وقبل أي فحص محتوى؛ كلمة
+            // خاطئة/مفقودة ترمي فيلتقطها SyncCore بتحذير محفوظ.
+            bool remoteEncrypted;
+            bool remoteUsedPreviousPassword;
+            try
+            {
+                remoteEncrypted = DecryptDownloadedIfEncrypted(
+                    DownloadTempPath, out remoteUsedPreviousPassword);
+            }
+            catch
+            {
+                TryDeleteFile(DownloadTempPath);
+                TryDeleteFile(SnapshotPath);
+                throw;
+            }
+            state.RemoteEncrypted = remoteEncrypted;
+            state.RemoteEncryptedWithPreviousPassword = remoteUsedPreviousPassword;
 
             if (!ValidateDatabaseFile(DownloadTempPath, out string remoteError))
             {
@@ -1155,6 +1282,25 @@ namespace SimpleAccountingAppNew.Services
 
                 case SyncGuardDecision.UpToDate:
                 {
+                    // المحتوى متطابق لكن صيغة درايف لا تطابق قرار
+                    // التشفير (فُعّل/عُطّل للتو): إعادة رفع اللقطة
+                    // نفسها بالصيغة المطلوبة وبنفس الجيل، فلا يبدو
+                    // لجهاز آخر أن المحتوى تقدّم.
+                    if (remoteEncrypted != EncryptionDesired ||
+                        (EncryptionDesired && remoteUsedPreviousPassword))
+                    {
+                        TryDeleteFile(DownloadTempPath);
+                        long reformatGeneration = remoteGeneration
+                            ?? NextUploadGeneration(localGeneration, null, ancestorGeneration);
+                        return await UploadAsync(service, state, folderId, remoteFile,
+                            localHash, reformatGeneration, progress, cancellationToken,
+                            bootstrapOnly: true,
+                            stampGenerationOverride: remoteGeneration,
+                            successMessage: EncryptionDesired
+                                ? "قاعدة البيانات محدّثة — وتم تشفير نسخة Google Drive بكلمة سرك."
+                                : "قاعدة البيانات محدّثة — وأُعيد رفع نسخة Google Drive دون تشفير كما اخترت في الإعدادات.");
+                    }
+
                     // تطابق مثبت بالبصمة: إعادة تأسيس الحالة والأصل على النسخة
                     // المتطابقة (يشمل حالة مفقودة أو ما بعد قطع وإعادة اتصال)
                     if (remoteGeneration == null)
@@ -1250,8 +1396,12 @@ namespace SimpleAccountingAppNew.Services
         private async Task<CloudSyncResult> UploadAsync(
             DriveService service, CloudSyncState state, string folderId, DriveFile? remoteFile,
             string localHash, long newGeneration, IProgress<string>? progress, CancellationToken cancellationToken,
-            bool bootstrapOnly = false)
+            bool bootstrapOnly = false, long? stampGenerationOverride = null,
+            string? successMessage = null)
         {
+            // جيل الختم: الجديد عادة، أو جيل درايف نفسه عند إعادة
+            // رفع المحتوى ذاته بصيغة تشفير مختلفة فقط.
+            long stampGeneration = stampGenerationOverride ?? newGeneration;
             progress?.Report(bootstrapOnly
                 ? "جارٍ تأسيس جيل المزامنة في نسخة جوجل درايف…"
                 : "جارٍ رفع قاعدة البيانات إلى جوجل درايف…");
@@ -1280,7 +1430,7 @@ namespace SimpleAccountingAppNew.Services
             // _SyncMeta مستبعد من بصمة المحتوى فلا تتغير البصمة، وإن فشل الرفع
             // لا يبقى في الحي جيل كاذب. الحي يُختم بالجيل المحجوز التالي بعد
             // نجاح الرفع فقط (انظر مخطط الأجيال أعلى SyncCoreAsync).
-            StampSyncGeneration(SnapshotPath, newGeneration);
+            StampSyncGeneration(SnapshotPath, stampGeneration);
             string? snapshotIdentity = TryReadDatabaseIdentity(SnapshotPath);
             if (string.IsNullOrEmpty(snapshotIdentity) && !string.IsNullOrEmpty(state.DatabaseId))
             {
@@ -1298,7 +1448,9 @@ namespace SimpleAccountingAppNew.Services
             state.LastSyncUtc = DateTime.UtcNow;
             state.LastDirection = bootstrapOnly ? "UpToDate" : "Upload";
             state.PendingDownload = null;
-            state.LastSyncedGeneration = newGeneration;
+            state.LastSyncedGeneration = stampGeneration;
+            state.RemoteEncrypted = EncryptionDesired;
+            state.RemoteEncryptedWithPreviousPassword = false;
             if (!string.IsNullOrEmpty(snapshotIdentity))
             {
                 state.DatabaseId = snapshotIdentity;
@@ -1314,14 +1466,14 @@ namespace SimpleAccountingAppNew.Services
 
             // حجز الجيل التالي في الحي بعد نجاح الرفع فقط، حتى تكون تعديلاته
             // القادمة (حذفاً مشروعاً ضمناً) سليلة مؤكدة بجيل أكبر من السحابة
-            EnsureLiveReservedGeneration(newGeneration);
+            EnsureLiveReservedGeneration(stampGeneration);
 
             return new CloudSyncResult
             {
                 Status = bootstrapOnly ? CloudSyncStatus.UpToDate : CloudSyncStatus.Uploaded,
-                Message = bootstrapOnly
+                Message = successMessage ?? (bootstrapOnly
                     ? "قاعدة البيانات محدّثة — وتم تأسيس جيل المزامنة في نسخة جوجل درايف لحماية الرفع القادم."
-                    : "تم رفع قاعدة البيانات إلى جوجل درايف بنجاح."
+                    : "تم رفع قاعدة البيانات إلى جوجل درايف بنجاح.")
             };
         }
 
@@ -1333,6 +1485,22 @@ namespace SimpleAccountingAppNew.Services
             DriveService service, string folderId, DriveFile? remoteFile,
             string filePath, CancellationToken cancellationToken)
         {
+            // تشفير مفعَّل: يُرفع مشفرًا من ملف مؤقت ويُحذف بعده؛
+            // كلمة سر مفقودة ترمي قبل أي رفع (لا صريح بديل أبدًا).
+            string? encryptionPassword = BackupEncryptionPolicy.PasswordForNewBackup();
+            string uploadPath = filePath;
+            string? encryptedTemp = null;
+            if (encryptionPassword != null)
+            {
+                encryptedTemp = Path.Combine(TripleAFolder,
+                    $"upload-encrypted-{Environment.ProcessId}.enc");
+                await Task.Run(() => BackupFileEncryption.EncryptFile(
+                    filePath, encryptedTemp, encryptionPassword), cancellationToken);
+                uploadPath = encryptedTemp;
+            }
+
+            try
+            {
             var metadata = new DriveFile
             {
                 Name = RemoteDatabaseName,
@@ -1340,7 +1508,7 @@ namespace SimpleAccountingAppNew.Services
             };
 
             DriveFile uploaded;
-            await using (var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            await using (var stream = new FileStream(uploadPath, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
                 if (remoteFile != null)
                 {
@@ -1376,6 +1544,12 @@ namespace SimpleAccountingAppNew.Services
             }
 
             return uploaded;
+            }
+            finally
+            {
+                if (encryptedTemp != null)
+                    TryDeleteFile(encryptedTemp);
+            }
         }
 
         /// <summary>
@@ -1417,6 +1591,23 @@ namespace SimpleAccountingAppNew.Services
                 throw new RemoteChangedDuringSyncException(
                     "محتوى الملف المنزّل لا يطابق md5Checksum المعلن — تغيّرت السحابة أثناء التنزيل.");
             }
+
+            // فك التشفير بعد فحص MD5 الخام؛ المرحّل المحلي صريح
+            // ليُطبق عند بدء التشغيل دون طلب كلمة سر.
+            bool wasEncrypted;
+            bool usedPreviousPassword;
+            try
+            {
+                wasEncrypted = DecryptDownloadedIfEncrypted(
+                    DownloadTempPath, out usedPreviousPassword);
+            }
+            catch
+            {
+                TryDeleteFile(DownloadTempPath);
+                throw;
+            }
+            state.RemoteEncrypted = wasEncrypted;
+            state.RemoteEncryptedWithPreviousPassword = usedPreviousPassword;
 
             // التحقق قبل لمس أي شيء: ترويسة SQLite + فحص سلامة كامل
             if (!ValidateDatabaseFile(DownloadTempPath, out string validationError))
@@ -1479,11 +1670,27 @@ namespace SimpleAccountingAppNew.Services
 
             await DownloadFileAsync(service, remoteFile.Id, conflictPath, cancellationToken);
 
+            // نسخة التعارض تبقى كما هي على درايف: مشفرة إن كانت
+            // مشفرة (بامتداد .db.enc صادق) فلا نضيف صريحًا جديدًا
+            // لمجلد التعارضات، واستعادتها من نافذة النسخ تطلب كلمة السر.
+            bool conflictEncrypted = BackupFileEncryption.IsEncryptedFile(conflictPath);
+            state.RemoteEncrypted = conflictEncrypted;
+            if (conflictEncrypted)
+            {
+                string encryptedConflictPath =
+                    BackupFileEncryption.EncryptedPathFor(conflictPath);
+                File.Move(conflictPath, encryptedConflictPath, overwrite: true);
+                conflictPath = encryptedConflictPath;
+            }
+
             string message = !string.IsNullOrEmpty(warningMessage)
                 ? warningMessage
                 : "يوجد تعارض: تغيّرت قاعدة البيانات على هذا الجهاز وعلى السحابة منذ آخر مزامنة. " +
                   "لم يتم استبدال أي نسخة. تم حفظ النسخة السحابية كملف تعارض لمراجعتها يدوياً.";
 
+            if (conflictEncrypted)
+                message += " نسخة التعارض مشفرة بكلمة سر النسخ (‎.db.enc‎) — " +
+                           "استعادتها من نافذة النسخ الاحتياطي تطلب كلمة السر.";
             state.LastConflictUtc = DateTime.UtcNow;
             state.LastConflictFilePath = conflictPath;
             // التحذير محفوظ في الحالة حتى لا تبتلعه المزامنة التلقائية الصامتة؛
@@ -1528,6 +1735,10 @@ namespace SimpleAccountingAppNew.Services
                     throw new RemoteChangedDuringSyncException(
                         "محتوى الملف المنزّل للدمج لا يطابق md5Checksum المعلن — تغيّرت السحابة أثناء التنزيل.");
                 }
+
+                // فك بعد فحص MD5 الخام وقبل الدمج؛ كلمة خاطئة ترمي
+                // فيلتقطها SyncCore بتحذير محفوظ دون مساس بأي نسخة.
+                DecryptDownloadedIfEncrypted(DownloadTempPath);
 
                 if (!ValidateDatabaseFile(DownloadTempPath, out string cloudError))
                 {
@@ -1595,6 +1806,8 @@ namespace SimpleAccountingAppNew.Services
                 state.LastSyncUtc = DateTime.UtcNow;
                 state.LastDirection = "Download";
                 state.LastSyncedGeneration = mergedGeneration;
+                state.RemoteEncrypted = EncryptionDesired;
+                state.RemoteEncryptedWithPreviousPassword = false;
                 // دمج نظيف يمسح التحذير؛ تعارضات حقيقية بانتظار الحسم تُحفظ
                 // تحذيراً ظاهراً في بطاقة المزامنة حتى لا تُنسى
                 if (mergeResult.Conflicts.Count > 0)
@@ -2414,7 +2627,7 @@ namespace SimpleAccountingAppNew.Services
                 return false;
             }
 
-            // من هنا فصاعداً كل خطوة تُسجَّل في sync-apply.log — الصمت في هذه الدالة
+            // من هنا فصاعداً كل خطوة تُسجَّل في السجل التشخيصي الموحد (SyncApply) — الصمت في هذه الدالة
             // كلّفنا ليلة كاملة من التخمين (2026-11-30)
             LogApply($"staged file found: {PendingDownloadPath} ({new FileInfo(PendingDownloadPath).Length} bytes)");
 
@@ -2483,6 +2696,7 @@ namespace SimpleAccountingAppNew.Services
                         Directory.CreateDirectory(backupDir);
                         string backupPath = Path.Combine(backupDir, $"backup_changed_since_snapshot_{DateTime.Now:yyyyMMdd_HHmmss}.db");
                         CreateSnapshot(liveDbPath, backupPath);
+                        backupPath = BackupEncryptionPolicy.EncryptInPlaceIfEnabled(backupPath);
                         LogApply($"backup saved due to post-snapshot changes: {backupPath}");
                         
                         LogApply("download rejected: local database changed since snapshot - user work protected");
@@ -2499,6 +2713,10 @@ namespace SimpleAccountingAppNew.Services
                     Directory.CreateDirectory(backupDir);
                     string backupPath = Path.Combine(backupDir, $"backup_before_cloud_download_{DateTime.Now:yyyyMMdd_HHmmss}.db");
                     CreateSnapshot(liveDbPath, backupPath);
+                    // نسخة أمان قبل الاستبدال: مشفرة إن كان التشفير
+                    // مفعَّلًا، وفشلها (كلمة مفقودة) يوقف التطبيق
+                    // قبل الاستبدال ويبقي المرحّل لتشغيل تالٍ.
+                    backupPath = BackupEncryptionPolicy.EncryptInPlaceIfEnabled(backupPath);
                     LogApply($"pre-swap backup written: {backupPath}");
                 }
 
@@ -2593,20 +2811,9 @@ namespace SimpleAccountingAppNew.Services
         }
 
         /// <summary>سجل خطوات تطبيق التنزيلات المُرحّلة — ملف مستقل حتى لا تضيع وسط أخطاء المزامنة.</summary>
-        private static void LogApply(string message)
-        {
-            try
-            {
-                Directory.CreateDirectory(TripleAFolder);
-                File.AppendAllText(
-                    Path.Combine(TripleAFolder, "sync-apply.log"),
-                    $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}");
-            }
-            catch
-            {
-                // التسجيل لا يجب أن يعطّل البرنامج أبداً
-            }
-        }
+        private static void LogApply(string message) =>
+            // سجل تشخيصي واحد مدوّر (بند 20) بدل sync-apply.log منفصل
+            RotatingLogService.WriteInfo("SyncApply", message);
 
         // ---------------------------------------------------------------
         // أدوات مساعدة: لقطة SQLite، بصمة، تحقق، حالة، سجل
@@ -2866,19 +3073,8 @@ namespace SimpleAccountingAppNew.Services
             }
         }
 
-        private static void LogError(string message)
-        {
-            try
-            {
-                Directory.CreateDirectory(TripleAFolder);
-                File.AppendAllText(
-                    Path.Combine(TripleAFolder, "sync-errors.log"),
-                    $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}");
-            }
-            catch
-            {
-                // تسجيل الخطأ لا يجب أن يعطّل البرنامج أبداً
-            }
-        }
+        private static void LogError(string message) =>
+            // سجل تشخيصي واحد مدوّر (بند 20) بدل sync-errors.log منفصل
+            RotatingLogService.WriteError("Sync", message);
     }
 }

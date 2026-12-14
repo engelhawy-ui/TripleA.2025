@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -93,17 +93,18 @@ namespace SimpleAccountingAppNew.Services
 
         public string FilePath => _path;
 
+        /// <summary>المسار الافتراضي الوحيد لملف دفتر الأسعار.</summary>
+        public static string DefaultFilePath => Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "TripleA_UserData", "price-book.json");
+
         /// <param name="path">مسار price-book.json — null يعني المسار الافتراضي في LocalAppData.</param>
         /// <param name="seedFromQuantitySettings">
         /// عند غياب الملف أو تلفه: بذر الأسعار من quantity-settings.json المجاور إن وجد.
         /// </param>
         public PriceBookService(string? path = null, bool seedFromQuantitySettings = true)
         {
-            _path = string.IsNullOrWhiteSpace(path)
-                ? Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "TripleA_UserData", "price-book.json")
-                : path;
+            _path = string.IsNullOrWhiteSpace(path) ? DefaultFilePath : path;
             Load(seedFromQuantitySettings);
         }
 
@@ -234,6 +235,11 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public bool SetPrice(string key, double price, string? nameAr = null, string? unitAr = null)
         {
+            // تحديث الدفتر تعديل بيانات: مستخدم مسجل بلا صلاحية
+            // تعديل (العارض) لا يغيّره من أي شاشة؛ غياب الجلسة
+            // (تهيئة/اختبارات) يمر كنمط PermissionService الخدمي.
+            if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Edit))
+                return false;
             if (string.IsNullOrWhiteSpace(key) || double.IsNaN(price) ||
                 double.IsInfinity(price) || price < 0)
                 return false;

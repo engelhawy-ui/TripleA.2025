@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 
 namespace SimpleAccountingAppNew.Services.Export
@@ -102,23 +102,9 @@ namespace SimpleAccountingAppNew.Services.Export
             }
         }
 
-        private static void LogAuditFailure(Exception ex)
-        {
-            try
-            {
-                var logDir = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "TripleA_UserData", "Logs");
-                Directory.CreateDirectory(logDir);
-                File.AppendAllText(
-                    Path.Combine(logDir, $"export-audit_{DateTime.Now:yyyyMMdd}.log"),
-                    $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] [ERROR] [ExportAudit.Record] {ex}\n");
-            }
-            catch
-            {
-                // حتى سجل الخطأ فشل: ابتلاع أخير موثق هنا، فالتدقيق
-                // لا يعطّل العمل مهما حدث.
-            }
-        }
+        private static void LogAuditFailure(Exception ex) =>
+            // فشل كتابة التدقيق نفسه يذهب لسجل التشخيص الواحد المدوّر؛
+            // سجل التدقيق (JSONL بسلسلة بصمات) يبقى مستقلًا كما هو.
+            RotatingLogService.WriteError("ExportAudit.Record", ex.Message, ex);
     }
 }

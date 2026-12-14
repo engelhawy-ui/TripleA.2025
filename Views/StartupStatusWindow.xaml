@@ -1,0 +1,29 @@
+<Window x:Class="SimpleAccountingAppNew.Views.StartupStatusWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="TRIPLE.A"
+        Width="460" Height="240"
+        FlowDirection="RightToLeft"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Background="#1F2A37">
+    <Border BorderBrush="#3498DB" BorderThickness="2" CornerRadius="10" Padding="28">
+        <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="TRIPLE.A"
+                       FontSize="30" FontWeight="Bold" Foreground="White"
+                       HorizontalAlignment="Center" Margin="0,0,0,8"/>
+            <TextBlock Text="جارٍ بدء التشغيل…"
+                       FontSize="17" FontWeight="Bold" Foreground="#D6EAF8"
+                       HorizontalAlignment="Center" Margin="0,0,0,16"/>
+            <ProgressBar IsIndeterminate="True" Height="10" Margin="0,0,0,16"
+                         Foreground="#3498DB" Background="#34495E"/>
+            <TextBlock x:Name="StatusText"
+                       Text="تهيئة البرنامج…"
+                       FontSize="14" Foreground="White"
+                       TextAlignment="Center" TextWrapping="Wrap"
+                       MinHeight="42"/>
+        </StackPanel>
+    </Border>
+</Window>

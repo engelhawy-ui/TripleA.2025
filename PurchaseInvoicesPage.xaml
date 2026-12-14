@@ -226,6 +226,31 @@
                                        Text="{Binding SelectedPurchaseInvoice.TotalAmount, Mode=OneWay, StringFormat='N2'}"/>
                         </Grid>
 
+                        <!-- اقتراح سعر دفتر الأسعار/تحديثه (بند 21): ظاهر صريح
+                             ولا يطبق إلا بنقرة التأكيد -->
+                        <Border x:Name="PriceSuggestionBorder" Visibility="Collapsed"
+                                Background="#FFF8E1" BorderBrush="#F39C12" BorderThickness="1"
+                                CornerRadius="5" Padding="12" Margin="0,16,0,0">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="PriceSuggestionText" Grid.Column="0"
+                                           TextWrapping="Wrap" VerticalAlignment="Center"
+                                           Foreground="{StaticResource DarkTextColor}"/>
+                                <Button x:Name="ApplyPriceSuggestionButton" Grid.Column="1"
+                                        Content="تأكيد" Click="ApplyPriceSuggestion_Click"
+                                        Style="{StaticResource PrimaryButtonStyle}"
+                                        Padding="16,6" Height="36" MinWidth="150" Margin="10,0,0,0"/>
+                                <Button Grid.Column="2" Content="تجاهل"
+                                        Click="DismissPriceSuggestion_Click"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Padding="14,6" Height="36" MinWidth="90" Margin="8,0,0,0"/>
+                            </Grid>
+                        </Border>
+
                         <TextBlock Text="بنود الفاتورة" FontWeight="Bold" FontSize="16" Margin="0,20,0,10" Foreground="{StaticResource DarkTextColor}"/>
 
                         <DataGrid x:Name="InvoiceItemsDataGrid"
@@ -233,6 +258,7 @@
                                   CanUserAddRows="{Binding IsEditable}"
                                   CanUserDeleteRows="{Binding IsEditable}"
                                   ItemsSource="{Binding SelectedPurchaseInvoice.Items}"
+                                  CellEditEnding="InvoiceItemsDataGrid_CellEditEnding"
                                   Style="{StaticResource DataGridStyle}"
                                   ColumnHeaderStyle="{StaticResource DataGridColumnHeaderStyle}"
                                   RowStyle="{StaticResource DataGridRowStyle}"

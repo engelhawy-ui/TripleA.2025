@@ -4197,6 +4197,9 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
                     b.Property<string>("PaymentStatus")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("ProfessionalLicenseContractId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int?>("PurchaseInvoiceId")
                         .HasColumnType("INTEGER");
 
@@ -4219,6 +4222,8 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
                     b.HasIndex("ClientId");
 
                     b.HasIndex("EmployeeId");
+
+                    b.HasIndex("ProfessionalLicenseContractId");
 
                     b.HasIndex("PurchaseInvoiceId");
 

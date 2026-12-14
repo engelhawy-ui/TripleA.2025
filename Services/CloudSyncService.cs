@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using SimpleAccountingAppNew.Services;
@@ -27,6 +28,23 @@ namespace SimpleAccountingAppNew.Services
             }
         }
 
+        /// <summary>
+        /// ملفات النسخ القابلة للمزامنة لمجلد سحابي محلي: الصريحة
+        /// والمشفرة (.db.enc/.zip.enc) معًا — استبعاد المشفرة كان
+        /// سيترك أحدث النسخ خارج المجلد السحابي بصمت بعد تفعيل
+        /// التشفير. المحتوى يُنسخ كما هو؛ الفك عند الاستعادة فقط.
+        /// </summary>
+        private static string[] BackupFilesIn(string directory) =>
+            Directory.Exists(directory)
+                ? Directory.GetFiles(directory)
+                    // .zip الصريحة لا تُنسخ كما كان السلوك؛ المشفرة
+                    // الشاملة .zip.enc تُنسخ حتى لا تبقى خارج المجلد
+                    .Where(f => f.EndsWith(".db", StringComparison.OrdinalIgnoreCase) ||
+                                f.EndsWith(".db.enc", StringComparison.OrdinalIgnoreCase) ||
+                                f.EndsWith(".zip.enc", StringComparison.OrdinalIgnoreCase))
+                    .ToArray()
+                : Array.Empty<string>();
+
         public async Task<bool> SyncToCloudAsync()
         {
             try
@@ -41,7 +59,7 @@ namespace SimpleAccountingAppNew.Services
                 }
                 
                 // Copy all backup files to cloud sync folder
-                var backupFiles = Directory.GetFiles(_localBackupPath, "*.db");
+                var backupFiles = BackupFilesIn(_localBackupPath);
                 
                 if (backupFiles.Length == 0)
                 {
@@ -120,7 +138,7 @@ namespace SimpleAccountingAppNew.Services
                 }
                 
                 // Copy all cloud files to local backup folder
-                var cloudFiles = Directory.GetFiles(_cloudSyncPath, "*.db");
+                var cloudFiles = BackupFilesIn(_cloudSyncPath);
                 
                 if (cloudFiles.Length == 0)
                 {
@@ -210,7 +228,7 @@ namespace SimpleAccountingAppNew.Services
                 }
                 
                 // Create a symbolic link or copy files
-                var backupFiles = Directory.GetFiles(_localBackupPath, "*.db");
+                var backupFiles = BackupFilesIn(_localBackupPath);
                 
                 if (backupFiles.Length == 0)
                 {
@@ -284,7 +302,7 @@ namespace SimpleAccountingAppNew.Services
                 }
                 
                 // Copy files to Dropbox folder
-                var backupFiles = Directory.GetFiles(_localBackupPath, "*.db");
+                var backupFiles = BackupFilesIn(_localBackupPath);
                 
                 if (backupFiles.Length == 0)
                 {
@@ -335,7 +353,7 @@ namespace SimpleAccountingAppNew.Services
 
         public bool IsCloudSyncAvailable()
         {
-            return Directory.Exists(_cloudSyncPath) && Directory.GetFiles(_cloudSyncPath, "*.db").Length > 0;
+            return BackupFilesIn(_cloudSyncPath).Length > 0;
         }
 
         public int GetCloudBackupCount()
@@ -343,7 +361,7 @@ namespace SimpleAccountingAppNew.Services
             if (!Directory.Exists(_cloudSyncPath))
                 return 0;
                 
-            return Directory.GetFiles(_cloudSyncPath, "*.db").Length;
+            return BackupFilesIn(_cloudSyncPath).Length;
         }
     }
 }

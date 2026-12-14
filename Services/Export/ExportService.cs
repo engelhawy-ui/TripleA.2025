@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -307,14 +307,8 @@ namespace SimpleAccountingAppNew.Services.Export
                 }
                 else
                 {
-                    // نفس مجلد سجل البرنامج الفعلي حتى يجد الدعم الخطأ حيث يبحث.
-                    var logDir = Path.Combine(
-                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                        "TripleA_UserData", "Logs");
-                    Directory.CreateDirectory(logDir);
-                    File.AppendAllText(
-                        Path.Combine(logDir, $"export_{DateTime.Now:yyyyMMdd}.log"),
-                        $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] [ERROR] [{source}] {ex}\n");
+                    // سجل البرنامج الواحد المدوّر (بند 20)
+                    RotatingLogService.WriteError(source, ex.Message, ex);
                 }
             }
             catch

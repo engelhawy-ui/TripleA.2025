@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -54,10 +54,178 @@ namespace SimpleAccountingAppNew.Views
             AccountComboBox.SelectedIndex = 0;
             CategoryComboBox.SelectedIndex = 0;
 
+            LoadTemplates();
+
             // Load initial data
             LoadData();
 
             this.Closing += (s, e) => DbContextManager.DisposeSharedContext();
+        }
+
+
+        // ───────────────────────────────────────────────
+        //  قوالب التقارير المخصصة المحفوظة بالاسم (بند 21)
+        // ───────────────────────────────────────────────
+
+        private readonly CustomReportTemplateService _templates = new();
+
+        private void LoadTemplates(string? selectName = null)
+        {
+            try
+            {
+                var templates = _templates.GetAll();
+                TemplatesComboBox.ItemsSource = templates;
+                TemplatesComboBox.SelectedItem = selectName == null
+                    ? null
+                    : templates.FirstOrDefault(t => string.Equals(
+                        t.Name, selectName, StringComparison.OrdinalIgnoreCase));
+                bool hasTemplates = templates.Count > 0;
+                ApplyTemplateButton.IsEnabled = hasTemplates
+                    && PermissionService.CanCurrentUser(AppPermission.ViewReports);
+                DeleteTemplateButton.IsEnabled = hasTemplates
+                    && PermissionService.CanCurrentUser(AppPermission.Delete);
+                SaveTemplateButton.IsEnabled =
+                    PermissionService.CanCurrentUser(AppPermission.Edit);
+                TemplateNameTextBox.IsEnabled =
+                    PermissionService.CanCurrentUser(AppPermission.Edit);
+            }
+            catch (Exception ex)
+            {
+                // ملف قوالب تالف: رسالة صريحة، لا مسح صامت للقوالب
+                TemplatesComboBox.ItemsSource = null;
+                ApplyTemplateButton.IsEnabled = false;
+                DeleteTemplateButton.IsEnabled = false;
+                MessageBox.Show(ex.Message, "قوالب التقارير",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private CustomReportTemplate? SelectedTemplate =>
+            TemplatesComboBox.SelectedItem as CustomReportTemplate;
+
+        private void ApplyTemplateButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!PermissionService.RequireOrWarn(AppPermission.ViewReports, this))
+                return;
+            var template = SelectedTemplate;
+            if (template == null)
+            {
+                MessageBox.Show("اختر قالبًا محفوظًا من القائمة أولًا.",
+                    "قوالب التقارير", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            // استدعاء صريح: الفلاتر والفترة كما حُفظت تمامًا، ثم
+            // إنشاء التقرير بها فورًا حتى يرى المستخدم نتيجتها.
+            SelectComboValue(ReportTypeComboBox, template.ReportType);
+            SelectComboValue(AccountComboBox, template.Account);
+            SelectComboValue(CategoryComboBox, template.Category);
+            FromDateDatePicker.SelectedDate = template.FromDate.Date;
+            ToDateDatePicker.SelectedDate = template.ToDate.Date;
+            TemplateNameTextBox.Text = template.Name;
+            GenerateReport(showMessage: false);
+        }
+
+        private static void SelectComboValue(ComboBox combo, string value)
+        {
+            foreach (var item in combo.Items.OfType<ComboBoxItem>())
+            {
+                if (string.Equals(item.Content?.ToString(), value,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    combo.SelectedItem = item;
+                    return;
+                }
+            }
+            // قيمة لم تعد في القائمة: لا تخمين — تبقى الاختيارات كما هي
+            // وسيظهر الفرق في الفلاتر قبل إنشاء التقرير.
+        }
+
+        private void SaveTemplateButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!PermissionService.RequireOrWarn(AppPermission.Edit, this))
+                return;
+            string name = TemplateNameTextBox.Text?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                MessageBox.Show("اكتب اسمًا للقالب أولًا حتى يمكن استدعاؤه به لاحقًا.",
+                    "قوالب التقارير", MessageBoxButton.OK, MessageBoxImage.Warning);
+                TemplateNameTextBox.Focus();
+                return;
+            }
+            if (!TryReadFilters(out var filters))
+                return;
+
+            try
+            {
+                var existing = _templates.Get(name);
+                if (existing != null && MessageBox.Show(
+                        $"يوجد قالب باسم «{existing.Name}» محفوظ بتاريخ {existing.SavedAt:dd/MM/yyyy}. " +
+                        "استبداله بالفلاتر الحالية؟",
+                        "استبدال قالب", MessageBoxButton.YesNo, MessageBoxImage.Question)
+                    != MessageBoxResult.Yes)
+                    return;
+
+                bool replaced = _templates.Save(new CustomReportTemplate
+                {
+                    Name = name,
+                    ReportType = filters.ReportType,
+                    FromDate = filters.FromDate,
+                    ToDate = filters.ToDate,
+                    Account = filters.Account,
+                    Category = filters.Category
+                });
+                LoadTemplates(name);
+                MessageBox.Show(replaced
+                        ? $"تم استبدال قالب «{name}» بالفلاتر الحالية."
+                        : $"تم حفظ قالب «{name}». استدعِه لاحقًا من قائمة القوالب المحفوظة.",
+                    "قوالب التقارير", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "قوالب التقارير",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void DeleteTemplateButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!PermissionService.RequireOrWarn(AppPermission.Delete, this))
+                return;
+            var template = SelectedTemplate;
+            if (template == null)
+            {
+                MessageBox.Show("اختر القالب المراد حذفه من القائمة أولًا.",
+                    "قوالب التقارير", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            if (MessageBox.Show(
+                    $"حذف قالب «{template.Name}» نهائيًا؟ لن يتأثر أي تقرير أو بيانات مالية.",
+                    "حذف قالب", MessageBoxButton.YesNo, MessageBoxImage.Question)
+                != MessageBoxResult.Yes)
+                return;
+
+            try
+            {
+                if (_templates.Delete(template.Name))
+                {
+                    TemplateNameTextBox.Text = string.Empty;
+                    LoadTemplates();
+                    MessageBox.Show($"تم حذف قالب «{template.Name}».",
+                        "قوالب التقارير", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                else
+                {
+                    LoadTemplates();
+                    MessageBox.Show("لم يعد هذا القالب موجودًا — حُدّثت القائمة.",
+                        "قوالب التقارير", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "قوالب التقارير",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
 
         private void LoadData()

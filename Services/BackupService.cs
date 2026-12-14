@@ -63,6 +63,194 @@ namespace SimpleAccountingAppNew.Services
 
         private string LiveDbPath => _liveDbPathOverride ?? DataMigration.GetDatabasePath();
 
+        /// <summary>
+        /// آخر خطأ نسخ بصيغة عربية للعرض/السجل: مسارات bool القديمة
+        /// (تلقائي/يومي/مباشر) لا ترمي، فبدون هذا كان فشل التشفير
+        /// (كلمة سر مفقودة مثلًا) صامتًا تمامًا.
+        /// </summary>
+        public string? LastError { get; private set; }
+
+        // ------------------------------------------------------------
+        // تشفير النسخ (بند 22): القرار وكلمة السر من BackupEncryptionPolicy
+        // وحدها. مفعَّل بلا كلمة سر = فشل صريح، لا نسخة صريحة بديلة.
+        // وجهة .enc مع تشفير معطَّل تُرفض حتى لا يُكتب صريح باسم مشفر.
+        // ------------------------------------------------------------
+
+        private static (string ActualPath, string? Password) ResolveNewDestination(
+            string destinationPath)
+        {
+            string? password = BackupEncryptionPolicy.PasswordForNewBackup();
+            if (password == null)
+            {
+                if (BackupFileEncryption.HasEncryptedExtension(destinationPath))
+                    throw new BackupEncryptionException(
+                        "اسم الوجهة ينتهي بـ .enc لكن تشفير النسخ معطَّل في الإعدادات؛ " +
+                        "فعّل التشفير وعيّن كلمة سره من الإعدادات، أو اختر اسمًا بلا .enc. " +
+                        "لم يتم إنشاء أي نسخة.");
+                return (destinationPath, null);
+            }
+            return (BackupFileEncryption.EncryptedPathFor(destinationPath), password);
+        }
+
+        /// <summary>إنشاء نسخة قاعدة إلى وجهة فعلية، مشفرة إن وُجدت كلمة سر.</summary>
+        private static void CreateDbBackupMaybeEncrypted(
+            string liveDbPath, string actualDestination, string? password)
+        {
+            if (password == null)
+            {
+                BackupFileStore.CreateSqliteBackup(liveDbPath, actualDestination);
+                return;
+            }
+            // صريح مؤقت بجانب الوجهة ثم تشفير وحذف: لا يبقى صريح
+            // باسم نسخة، وفشل التشفير يحذف المؤقت ولا يترك ناقصًا.
+            string plainTemp = actualDestination + ".plain-" +
+                               Guid.NewGuid().ToString("N") + ".db";
+            try
+            {
+                BackupFileStore.CreateSqliteBackup(liveDbPath, plainTemp);
+                BackupFileEncryption.EncryptFile(plainTemp, actualDestination, password);
+            }
+            finally
+            {
+                try { if (File.Exists(plainTemp)) File.Delete(plainTemp); } catch { }
+            }
+        }
+
+        /// <summary>إنشاء أرشيف شامل إلى وجهة فعلية، مشفرًا إن وُجدت كلمة سر.</summary>
+        private static BackupFileStore.FullBackupInfo CreateFullMaybeEncrypted(
+            string liveDbPath,
+            IReadOnlyList<BackupFileStore.AttachmentRoot> roots,
+            string actualDestination,
+            IEnumerable<string> excludedPaths,
+            string? password)
+        {
+            if (password == null)
+                return BackupFileStore.CreateFullBackup(
+                    liveDbPath, roots, actualDestination, excludedPaths);
+
+            string plainTemp = actualDestination + ".plain-" +
+                               Guid.NewGuid().ToString("N") + ".zip";
+            try
+            {
+                BackupFileStore.FullBackupInfo info = BackupFileStore.CreateFullBackup(
+                    liveDbPath, roots, plainTemp,
+                    excludedPaths.Concat(new[] { actualDestination }));
+                BackupFileEncryption.EncryptFile(plainTemp, actualDestination, password);
+                return new BackupFileStore.FullBackupInfo
+                {
+                    ArchivePath = actualDestination,
+                    AttachmentFileCount = info.AttachmentFileCount,
+                    AttachmentBytes = info.AttachmentBytes,
+                    ArchiveBytes = new FileInfo(actualDestination).Length,
+                    Skipped = info.Skipped,
+                    CreatedUtc = info.CreatedUtc
+                };
+            }
+            finally
+            {
+                try { if (File.Exists(plainTemp)) File.Delete(plainTemp); } catch { }
+            }
+        }
+
+        /// <summary>
+        /// فك نسخة مشفرة إلى ملف مؤقت صريح للاستعادة/الفحص. يعيد
+        /// (مسار الصريح، هل هو مؤقت يجب حذفه، الامتداد الداخلي).
+        /// كلمة السر: المُدخلة عند الاستعادة أولًا، ثم المحفوظة؛
+        /// غيابهما خطأ صريح يطلب إدخالها، والخاطئة ترمي من الفك.
+        /// </summary>
+        internal static (string PlainPath, bool IsTemp, string InnerExtension)
+            DecryptToTempIfEncrypted(string backupFilePath, string? passwordOverride)
+        {
+            if (!BackupFileEncryption.IsEncryptedFile(backupFilePath))
+                return (backupFilePath, false, Path.GetExtension(backupFilePath));
+
+            // المُدخلة وحدها إن وُجدت، وإلا المحفوظة: الحالية ثم
+            // السابقة (نسخ ما قبل تغيير كلمة السر).
+            IReadOnlyList<string> passwords = !string.IsNullOrEmpty(passwordOverride)
+                ? new[] { passwordOverride }
+                : BackupEncryptionPolicy.TryGetDecryptPasswords();
+            if (passwords.Count == 0)
+                throw new BackupEncryptionException(
+                    "هذه النسخة مشفرة بكلمة سر، ولا توجد كلمة سر محفوظة على هذا الجهاز. " +
+                    "أدخل كلمة سر النسخة عند الاستعادة، أو عيّنها في الإعدادات ← " +
+                    "أمان النسخ والمزامنة. لم يتم استبدال أي شيء.");
+
+            string inner = backupFilePath;
+            if (BackupFileEncryption.HasEncryptedExtension(inner))
+                inner = inner[..^BackupFileEncryption.EncryptedExtension.Length];
+            string innerExtension = Path.GetExtension(inner);
+            if (string.IsNullOrEmpty(innerExtension))
+                innerExtension = ".db";
+            string tempPath = Path.Combine(Path.GetTempPath(),
+                "triplea-restore-" + Guid.NewGuid().ToString("N") + innerExtension);
+            WrongBackupPasswordException? lastWrong = null;
+            foreach (string password in passwords)
+            {
+                try
+                {
+                    BackupFileEncryption.DecryptFile(backupFilePath, tempPath, password);
+                    return (tempPath, true, innerExtension);
+                }
+                catch (WrongBackupPasswordException ex)
+                {
+                    lastWrong = ex;
+                }
+            }
+            throw lastWrong ?? new WrongBackupPasswordException();
+        }
+
+        /// <summary>
+        /// كلمة سر نسخة أمان ما قبل الاستعادة: إن كان التشفير مفعَّلًا
+        /// فهي المحفوظة (أو المُدخلة للاستعادة)، وغيابهما يوقف
+        /// الاستعادة قبل أي مساس بدل ترك أمان صريح — تعطيل التشفير
+        /// من الإعدادات هو القرار الصريح البديل.
+        /// </summary>
+        private static string? SafetyPassword(string? passwordOverride)
+        {
+            if (!BackupEncryptionPolicy.IsEnabled)
+                return null;
+            return BackupEncryptionPolicy.TryGetStoredPassword()
+                   ?? (!string.IsNullOrEmpty(passwordOverride)
+                       ? passwordOverride
+                       : throw new BackupPasswordMissingException());
+        }
+
+        private static void DeleteTempQuietly(string path, bool isTemp)
+        {
+            if (!isTemp)
+                return;
+            try { if (File.Exists(path)) File.Delete(path); } catch { }
+        }
+
+        /// <summary>
+        /// فحص نسخة (صريحة أو مشفرة) دون استعادتها: مشفرة تُفك
+        /// مؤقتًا بكلمة السر المُدخلة/المحفوظة ثم تُفحص كقاعدة أو
+        /// أرشيف شامل بحسب امتدادها الداخلي.
+        /// </summary>
+        public bool ValidateBackupFile(string backupFilePath, string? password, out string error)
+        {
+            string plainPath = backupFilePath;
+            bool isTemp = false;
+            try
+            {
+                string innerExtension;
+                (plainPath, isTemp, innerExtension) =
+                    DecryptToTempIfEncrypted(backupFilePath, password);
+                if (innerExtension.Equals(".zip", StringComparison.OrdinalIgnoreCase))
+                    return BackupFileStore.IsFullBackupArchive(plainPath, out error);
+                return BackupFileStore.ValidateSqliteFile(plainPath, out error);
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return false;
+            }
+            finally
+            {
+                DeleteTempQuietly(plainPath, isTemp);
+            }
+        }
+
         public string GetBackupPath() => _backupPath;
 
         public void SetBackupPath(string backupPath)
@@ -86,31 +274,46 @@ namespace SimpleAccountingAppNew.Services
             {
                 string destination = Path.Combine(_backupPath,
                     BackupFileStore.AutoPrefix + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".db");
-                await Task.Run(() => BackupFileStore.CreateSqliteBackup(LiveDbPath, destination));
+                (string actual, string? password) = ResolveNewDestination(destination);
+                string live = LiveDbPath;
+                await Task.Run(() => CreateDbBackupMaybeEncrypted(live, actual, password));
                 BackupFileStore.CleanupPattern(_backupPath, BackupFileStore.AutoPrefix, keep: 7);
+                LastError = null;
                 return true;
             }
             catch (Exception ex)
             {
+                LastError = ex.Message;
                 Console.WriteLine($"Backup failed: {ex.Message}");
                 return false;
             }
         }
 
-        /// <summary>نسخة مباشرة إلى مسار يختاره المستخدم (.db فقط، آمنة مع WAL).</summary>
-        public async Task<bool> CreateDirectBackupAsync(string destinationPath)
+        /// <summary>نسخة مباشرة إلى مسار يختاره المستخدم (.db، أو .db.enc مشفرة).</summary>
+        public async Task<bool> CreateDirectBackupAsync(string destinationPath) =>
+            await CreateDirectBackupWithPathAsync(destinationPath) != null;
+
+        /// <summary>
+        /// كالمباشرة لكن تعيد المسار الفعلي المكتوب (يلحق .enc عند
+        /// تفعيل التشفير) أو null عند الفشل مع LastError.
+        /// </summary>
+        public async Task<string?> CreateDirectBackupWithPathAsync(string destinationPath)
         {
             if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Backup))
-                return false;
+                return null;
             try
             {
-                await Task.Run(() => BackupFileStore.CreateSqliteBackup(LiveDbPath, destinationPath));
-                return true;
+                (string actual, string? password) = ResolveNewDestination(destinationPath);
+                string live = LiveDbPath;
+                await Task.Run(() => CreateDbBackupMaybeEncrypted(live, actual, password));
+                LastError = null;
+                return actual;
             }
             catch (Exception ex)
             {
+                LastError = ex.Message;
                 Console.WriteLine($"Direct backup failed: {ex.Message}");
-                return false;
+                return null;
             }
         }
 
@@ -126,15 +329,22 @@ namespace SimpleAccountingAppNew.Services
             {
                 string dailyPath = Path.Combine(_backupPath,
                     BackupFileStore.DailyPrefix + DateTime.Now.ToString("yyyyMMdd") + ".db");
-                if (File.Exists(dailyPath))
+                // نسخة اليوم موجودة صريحة أو مشفرة: لا ثانية في اليوم
+                // نفسه حتى لو فُعّل التشفير في منتصفه.
+                if (File.Exists(dailyPath) ||
+                    File.Exists(BackupFileEncryption.EncryptedPathFor(dailyPath)))
                     return true;
 
-                await Task.Run(() => BackupFileStore.CreateSqliteBackup(LiveDbPath, dailyPath));
+                (string actual, string? password) = ResolveNewDestination(dailyPath);
+                string live = LiveDbPath;
+                await Task.Run(() => CreateDbBackupMaybeEncrypted(live, actual, password));
                 BackupFileStore.CleanupPattern(_backupPath, BackupFileStore.DailyPrefix, keep: 14);
+                LastError = null;
                 return true;
             }
             catch (Exception ex)
             {
+                LastError = ex.Message;
                 Console.WriteLine($"Daily backup failed: {ex.Message}");
                 return false;
             }
@@ -145,64 +355,95 @@ namespace SimpleAccountingAppNew.Services
         /// SQLite سليم يُستعاد، وغيره (ومنها .abk النصية القديمة) يُرفض
         /// دون مساس بالحالية.
         /// </summary>
-        public async Task<bool> RestoreBackupAsync(string backupFilePath)
+        public async Task<bool> RestoreBackupAsync(
+            string backupFilePath, string? password = null)
         {
             if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Restore))
                 throw new PermissionDeniedException(AppPermission.Restore,
                     PermissionService.DeniedMessage(
                         PermissionService.CurrentRole, AppPermission.Restore));
-            // أرشيف شامل (.zip ببيان معروف) يُستعاد شاملًا؛ zip بلا بيان يُرفض صراحة
-            if (backupFilePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+
+            // مشفرة: تُفك مؤقتًا بكلمة السر المُدخلة/المحفوظة أولًا؛
+            // خاطئة/مفقودة ترمي قبل أي مساس بالحالية.
+            (string plainPath, bool isTemp, string innerExtension) =
+                DecryptToTempIfEncrypted(backupFilePath, password);
+            try
             {
-                if (!BackupFileStore.IsFullBackupArchive(backupFilePath, out string zipError))
+                // أرشيف شامل (.zip ببيان معروف) يُستعاد شاملًا؛ zip بلا بيان يُرفض صراحة
+                if (innerExtension.Equals(".zip", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!BackupFileStore.IsFullBackupArchive(plainPath, out string zipError))
+                        throw new InvalidDataException(
+                            "الملف ليس نسخة شاملة من TRIPLE.A، ولم يتم استبدال أي شيء: " + zipError);
+                    await RestoreFullBackupAsync(plainPath, password);
+                    return true;
+                }
+
+                if (!BackupFileStore.ValidateSqliteFile(plainPath, out string error))
+                {
                     throw new InvalidDataException(
-                        "الملف ليس نسخة شاملة من TRIPLE.A، ولم يتم استبدال أي شيء: " + zipError);
-                await RestoreFullBackupAsync(backupFilePath);
+                        "ملف النسخة ليس قاعدة SQLite سليمة، ولم يتم استبدال أي شيء: " + error +
+                        (backupFilePath.EndsWith(".abk", StringComparison.OrdinalIgnoreCase)
+                            ? "\nملفات .abk النصية القديمة كانت جزئية ولا تُستعاد؛ استخدم نسخة .db."
+                            : string.Empty));
+                }
+
+                string? safetyPassword = SafetyPassword(password);
+                string currentDbPath = LiveDbPath;
+                DbContextManager.DisposeSharedContext();
+                _context?.Dispose();
+                await Task.Delay(500).ConfigureAwait(false);
+
+                await Task.Run(() =>
+                    BackupFileStore.RestoreSqliteBackup(
+                        plainPath, currentDbPath, _backupPath, safetyPassword));
                 return true;
             }
-
-            if (!BackupFileStore.ValidateSqliteFile(backupFilePath, out string error))
+            finally
             {
-                throw new InvalidDataException(
-                    "ملف النسخة ليس قاعدة SQLite سليمة، ولم يتم استبدال أي شيء: " + error +
-                    (backupFilePath.EndsWith(".abk", StringComparison.OrdinalIgnoreCase)
-                        ? "\nملفات .abk النصية القديمة كانت جزئية ولا تُستعاد؛ استخدم نسخة .db."
-                        : string.Empty));
+                DeleteTempQuietly(plainPath, isTemp);
             }
-
-            string currentDbPath = LiveDbPath;
-            DbContextManager.DisposeSharedContext();
-            _context?.Dispose();
-            await Task.Delay(500).ConfigureAwait(false);
-
-            await Task.Run(() =>
-                BackupFileStore.RestoreSqliteBackup(backupFilePath, currentDbPath, _backupPath));
-            return true;
         }
 
         /// <summary>استعادة إلى مسار مخصص واعتماده مسارًا حيًا في الإعدادات الموحدة.</summary>
-        public async Task<bool> RestoreFromDbFileToCustomPathAsync(string dbFilePath, string targetPath)
+        public async Task<bool> RestoreFromDbFileToCustomPathAsync(
+            string dbFilePath, string targetPath, string? password = null)
         {
             if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Restore))
                 throw new PermissionDeniedException(AppPermission.Restore,
                     PermissionService.DeniedMessage(
                         PermissionService.CurrentRole, AppPermission.Restore));
-            if (!BackupFileStore.ValidateSqliteFile(dbFilePath, out string error))
-                throw new InvalidDataException("ملف النسخة غير سليم، ولم يتم استبدال أي شيء: " + error);
 
-            DbContextManager.DisposeSharedContext();
-            _context?.Dispose();
-            await Task.Delay(500).ConfigureAwait(false);
+            (string plainPath, bool isTemp, _) =
+                DecryptToTempIfEncrypted(dbFilePath, password);
+            try
+            {
+                if (!BackupFileStore.ValidateSqliteFile(plainPath, out string error))
+                    throw new InvalidDataException(
+                        "ملف النسخة غير سليم، ولم يتم استبدال أي شيء: " + error);
 
-            await Task.Run(() =>
-                BackupFileStore.RestoreSqliteBackup(dbFilePath, targetPath, _backupPath));
+                string? safetyPassword = SafetyPassword(password);
+                DbContextManager.DisposeSharedContext();
+                _context?.Dispose();
+                await Task.Delay(500).ConfigureAwait(false);
 
-            // AllowCustomDatabasePath شرط لاحترام المسار في DataMigration؛
-            // كان يُكتب المسار وحده فيُتجاهل عند أول تشغيل تالٍ
-            SettingsManager.CurrentSettings.DatabasePath = targetPath;
-            SettingsManager.CurrentSettings.AllowCustomDatabasePath = true;
-            SettingsManager.SaveSettings();
-            return true;
+                // الهدف مسار قاعدة حية جديدة: يُكتب صريحًا دائمًا،
+                // التشفير للنسخ لا للقاعدة الحية أبدًا.
+                await Task.Run(() =>
+                    BackupFileStore.RestoreSqliteBackup(
+                        plainPath, targetPath, _backupPath, safetyPassword));
+
+                // AllowCustomDatabasePath شرط لاحترام المسار في DataMigration؛
+                // كان يُكتب المسار وحده فيُتجاهل عند أول تشغيل تالٍ
+                SettingsManager.CurrentSettings.DatabasePath = targetPath;
+                SettingsManager.CurrentSettings.AllowCustomDatabasePath = true;
+                SettingsManager.SaveSettings();
+                return true;
+            }
+            finally
+            {
+                DeleteTempQuietly(plainPath, isTemp);
+            }
         }
 
         /// <summary>كل النسخ المرئية (.db و.zip الشاملة)، الأحدث أولًا.</summary>
@@ -278,6 +519,9 @@ namespace SimpleAccountingAppNew.Services
                 // ملف الإعدادات نفسه حتى لا يفقد النقل لجهاز آخر
                 // إعدادات المكتب ووجهة النسخة الشاملة (v02.15.03)
                 new("AppSettings", Path.Combine(roaming, "SimpleAccountingAppNew", "appsettings.json"))
+                    { IsFile = true },
+                // قوالب التقارير المخصصة ملف منفرد (v02.15.06)
+                new("CustomReportTemplates", Path.Combine(local, "TripleA_UserData", "custom-report-templates.json"))
                     { IsFile = true }
             };
 
@@ -312,12 +556,13 @@ namespace SimpleAccountingAppNew.Services
                 throw new PermissionDeniedException(AppPermission.Backup,
                     PermissionService.DeniedMessage(
                         PermissionService.CurrentRole, AppPermission.Backup));
+            (string actual, string? password) = ResolveNewDestination(destinationZipPath);
             string liveDb = LiveDbPath;
             IReadOnlyList<BackupFileStore.AttachmentRoot> roots = ResolveAttachmentRoots();
             string backupDir = _backupPath;
             BackupFileStore.FullBackupInfo info = await Task.Run(() =>
-                BackupFileStore.CreateFullBackup(
-                    liveDb, roots, destinationZipPath, new[] { backupDir }));
+                CreateFullMaybeEncrypted(
+                    liveDb, roots, actual, new[] { backupDir }, password));
             RecordLastFullBackup(info.CreatedUtc);
             return info;
         }
@@ -461,15 +706,18 @@ namespace SimpleAccountingAppNew.Services
                 string archivePath = Path.Combine(destinationDir,
                     BackupFileStore.FullAutoPrefix +
                     nowUtc.ToLocalTime().ToString("yyyyMMdd_HHmmss") + ".zip");
+                // كلمة سر مفقودة مع تشفير مفعَّل = Failed برسالتها
+                // (تظهر في تنبيه الجدولة)، لا أرشيف صريح بديل.
+                (string actual, string? password) = ResolveNewDestination(archivePath);
 
                 string liveDb = LiveDbPath;
                 IReadOnlyList<BackupFileStore.AttachmentRoot> roots =
                     ResolveAttachmentRoots();
                 string backupDir = _backupPath;
                 BackupFileStore.FullBackupInfo info = await Task.Run(() =>
-                    BackupFileStore.CreateFullBackup(
-                        liveDb, roots, archivePath,
-                        new[] { backupDir, destinationDir }));
+                    CreateFullMaybeEncrypted(
+                        liveDb, roots, actual,
+                        new[] { backupDir, destinationDir }, password));
 
                 settings.LastFullBackupUtc = info.CreatedUtc;
                 try { saveSettings?.Invoke(); }
@@ -498,30 +746,43 @@ namespace SimpleAccountingAppNew.Services
         /// استعادة نسخة شاملة فوق القاعدة الحية وجذور المرفقات الحالية،
         /// بنفس إغلاق السياق قبل الاستبدال كاستعادة القاعدة فقط.
         /// </summary>
-        public async Task<BackupFileStore.FullRestoreInfo> RestoreFullBackupAsync(string archivePath)
+        public async Task<BackupFileStore.FullRestoreInfo> RestoreFullBackupAsync(
+            string archivePath, string? password = null)
         {
             if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Restore))
                 throw new PermissionDeniedException(AppPermission.Restore,
                     PermissionService.DeniedMessage(
                         PermissionService.CurrentRole, AppPermission.Restore));
-            if (!BackupFileStore.IsFullBackupArchive(archivePath, out string error))
-                throw new InvalidDataException(
-                    "الملف ليس نسخة شاملة من TRIPLE.A، ولم يتم استبدال أي شيء: " + error);
 
-            string liveDb = LiveDbPath;
-            IReadOnlyList<BackupFileStore.AttachmentRoot> roots = ResolveAttachmentRoots();
-            string backupDir = _backupPath;
+            (string plainPath, bool isTemp, _) =
+                DecryptToTempIfEncrypted(archivePath, password);
+            try
+            {
+                if (!BackupFileStore.IsFullBackupArchive(plainPath, out string error))
+                    throw new InvalidDataException(
+                        "الملف ليس نسخة شاملة من TRIPLE.A، ولم يتم استبدال أي شيء: " + error);
 
-            DbContextManager.DisposeSharedContext();
-            _context?.Dispose();
-            await Task.Delay(500).ConfigureAwait(false);
+                string? safetyPassword = SafetyPassword(password);
+                string liveDb = LiveDbPath;
+                IReadOnlyList<BackupFileStore.AttachmentRoot> roots = ResolveAttachmentRoots();
+                string backupDir = _backupPath;
 
-            BackupFileStore.FullRestoreInfo info = await Task.Run(() =>
-                BackupFileStore.RestoreFullBackup(
-                    archivePath, liveDb, roots, backupDir, new[] { backupDir }));
+                DbContextManager.DisposeSharedContext();
+                _context?.Dispose();
+                await Task.Delay(500).ConfigureAwait(false);
 
-            FixLogoPathAfterRestore(roots);
-            return info;
+                BackupFileStore.FullRestoreInfo info = await Task.Run(() =>
+                    BackupFileStore.RestoreFullBackup(
+                        plainPath, liveDb, roots, backupDir, new[] { backupDir },
+                        safetyPassword));
+
+                FixLogoPathAfterRestore(roots);
+                return info;
+            }
+            finally
+            {
+                DeleteTempQuietly(plainPath, isTemp);
+            }
         }
 
         /// <summary>

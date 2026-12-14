@@ -126,7 +126,8 @@ namespace SimpleAccountingAppNew.Services
         /// الحالي في مجلد الأمان، حذف WAL/SHM البالية، ثم استبدال ذري.
         /// يعيد مسار نسخة الأمان أو null إن لم يوجد هدف سابق.
         /// </summary>
-        public static string? RestoreSqliteBackup(string backupDbPath, string targetDbPath, string safetyDirectory)
+        public static string? RestoreSqliteBackup(string backupDbPath, string targetDbPath,
+            string safetyDirectory, string? safetyEncryptionPassword = null)
         {
             if (!ValidateSqliteFile(backupDbPath, out string error))
                 throw new InvalidDataException("ملف النسخة غير سليم، ولم يتم استبدال أي شيء: " + error);
@@ -142,6 +143,17 @@ namespace SimpleAccountingAppNew.Services
                 safetyPath = Path.Combine(safetyDirectory,
                     "PreRestore_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".db");
                 CreateSqliteBackup(targetDbPath, safetyPath);
+                // نسخة الأمان نسخة احتياطية كاملة المعنى: إن كان
+                // التشفير مفعَّلًا تُشفَّر هي أيضًا ولا تبقى صريحة
+                // في مجلد النسخ تنقض الغرض من التشفير.
+                if (!string.IsNullOrEmpty(safetyEncryptionPassword))
+                {
+                    string encryptedSafety = BackupFileEncryption.EncryptedPathFor(safetyPath);
+                    BackupFileEncryption.EncryptFile(
+                        safetyPath, encryptedSafety, safetyEncryptionPassword);
+                    File.Delete(safetyPath);
+                    safetyPath = encryptedSafety;
+                }
             }
 
             string tempPath = targetDbPath + ".restore-" + Guid.NewGuid().ToString("N") + ".db";
@@ -191,7 +203,13 @@ namespace SimpleAccountingAppNew.Services
             if (!Directory.Exists(backupDirectory) || keep < 0)
                 return 0;
 
-            var files = Directory.GetFiles(backupDirectory, prefix + "*" + extension)
+            // النسخ المشفرة (.db.enc/.zip.enc) تدور مع نمطها نفسه
+            // وبنفس عدد الاحتفاظ، حتى لا تتراكم عند تفعيل التشفير
+            // ولا تُحذف نسخ ما قبل التفعيل خارج العدد.
+            var files = Directory.GetFiles(backupDirectory, prefix + "*")
+                .Where(f => f.EndsWith(extension, StringComparison.OrdinalIgnoreCase) ||
+                            f.EndsWith(extension + BackupFileEncryption.EncryptedExtension,
+                                StringComparison.OrdinalIgnoreCase))
                 .Select(f => new FileInfo(f))
                 .OrderByDescending(f => f.LastWriteTime)
                 .Skip(keep)
@@ -273,15 +291,17 @@ namespace SimpleAccountingAppNew.Services
             public string Name { get; init; } = string.Empty;
             public string FullPath { get; init; } = string.Empty;
             public BackupKind Kind { get; init; }
+            /// <summary>نسخة مشفرة بكلمة سر (.enc) — الاستعادة تطلبها.</summary>
+            public bool IsEncrypted { get; init; }
             public long SizeBytes { get; init; }
             public DateTime LastWriteTime { get; init; }
 
-            public string KindLabel => Kind switch
+            public string KindLabel => (Kind switch
             {
                 BackupKind.FullWithAttachments => "شامل بالمرفقات",
                 BackupKind.DatabaseOnly => "قاعدة بيانات فقط",
                 _ => "أرشيف غير معروف"
-            };
+            }) + (IsEncrypted ? " — مشفرة 🔒" : string.Empty);
 
             public override string ToString() => $"{Name}  —  {KindLabel}";
         }
@@ -670,7 +690,8 @@ namespace SimpleAccountingAppNew.Services
             string targetDbPath,
             IReadOnlyList<AttachmentRoot> targetRoots,
             string safetyDirectory,
-            IEnumerable<string>? excludedPaths = null)
+            IEnumerable<string>? excludedPaths = null,
+            string? safetyEncryptionPassword = null)
         {
             ValidateRoots(targetRoots);
             string archiveFull = Path.GetFullPath(archivePath);
@@ -732,7 +753,8 @@ namespace SimpleAccountingAppNew.Services
                 // 3) نسخة أمان شاملة من الحالي قبل الاستبدال
                 Directory.CreateDirectory(safetyFull);
                 string? safetyPath = CreateSafetyCopy(
-                    targetDbFull, manifest, targetByName, safetyFull, excludedPaths);
+                    targetDbFull, manifest, targetByName, safetyFull, excludedPaths,
+                    safetyEncryptionPassword);
 
                 // 4) تبديل جذور المرفقات (مع تراجع)، ثم القاعدة أخيرًا
                 var swaps = new List<RootSwap>();
@@ -764,7 +786,8 @@ namespace SimpleAccountingAppNew.Services
                         }
                     }
 
-                    RestoreSqliteBackup(stagedDb, targetDbFull, safetyFull);
+                    RestoreSqliteBackup(stagedDb, targetDbFull, safetyFull,
+                        safetyEncryptionPassword);
                 }
                 catch
                 {
@@ -854,12 +877,20 @@ namespace SimpleAccountingAppNew.Services
             var entries = new List<BackupListEntry>();
             foreach (string file in Directory.GetFiles(backupDirectory))
             {
-                string ext = Path.GetExtension(file);
+                // مشفرة: الامتداد الداخلي (.db.enc/.zip.enc) يحدد النوع،
+                // والمحتوى (magic) يؤكد التشفير — ملف .enc غريب لا
+                // يُعرض كنسخة مشفرة منا.
+                bool encrypted = BackupFileEncryption.HasEncryptedExtension(file) &&
+                                 BackupFileEncryption.IsEncryptedFile(file);
+                string effective = encrypted
+                    ? file[..^BackupFileEncryption.EncryptedExtension.Length]
+                    : file;
+                string ext = Path.GetExtension(effective);
                 BackupKind kind;
                 if (ext.Equals(".db", StringComparison.OrdinalIgnoreCase))
                     kind = BackupKind.DatabaseOnly;
                 else if (ext.Equals(".zip", StringComparison.OrdinalIgnoreCase))
-                    kind = IsFullBackupArchive(file, out _)
+                    kind = encrypted || IsFullBackupArchive(file, out _)
                         ? BackupKind.FullWithAttachments
                         : BackupKind.UnknownArchive;
                 else
@@ -871,6 +902,7 @@ namespace SimpleAccountingAppNew.Services
                     Name = info.Name,
                     FullPath = info.FullName,
                     Kind = kind,
+                    IsEncrypted = encrypted,
                     SizeBytes = info.Length,
                     LastWriteTime = info.LastWriteTime
                 });
@@ -1213,7 +1245,8 @@ namespace SimpleAccountingAppNew.Services
             FullBackupManifest manifest,
             Dictionary<string, AttachmentRoot> targetByName,
             string safetyFull,
-            IEnumerable<string>? excludedPaths)
+            IEnumerable<string>? excludedPaths,
+            string? safetyEncryptionPassword = null)
         {
             var currentRoots = manifest.Roots
                 .Select(r => targetByName[r.Name])
@@ -1231,6 +1264,14 @@ namespace SimpleAccountingAppNew.Services
                 string safetyZip = UniquePath(Path.Combine(safetyFull,
                     FullPreRestorePrefix + stamp + ".zip"));
                 CreateFullBackup(targetDbFull, currentRoots, safetyZip, excludedPaths);
+                if (!string.IsNullOrEmpty(safetyEncryptionPassword))
+                {
+                    string encryptedSafety = BackupFileEncryption.EncryptedPathFor(safetyZip);
+                    BackupFileEncryption.EncryptFile(
+                        safetyZip, encryptedSafety, safetyEncryptionPassword);
+                    File.Delete(safetyZip);
+                    return encryptedSafety;
+                }
                 return safetyZip;
             }
 
@@ -1251,6 +1292,26 @@ namespace SimpleAccountingAppNew.Services
                 if (!Directory.Exists(root.Path))
                     continue;
                 CopyDirectory(root.Path, Path.Combine(safetyFolder, root.Name));
+            }
+            // فرع بلا قاعدة: المرفقات في مجلد — إن كان التشفير
+            // مفعَّلًا تُضغط وتُشفَّر فلا تبقى صريحة في مجلد النسخ.
+            if (!string.IsNullOrEmpty(safetyEncryptionPassword) &&
+                Directory.Exists(safetyFolder))
+            {
+                string tempZip = safetyFolder + ".zip";
+                string encryptedSafety = tempZip + BackupFileEncryption.EncryptedExtension;
+                try
+                {
+                    ZipFile.CreateFromDirectory(safetyFolder, tempZip);
+                    BackupFileEncryption.EncryptFile(
+                        tempZip, encryptedSafety, safetyEncryptionPassword);
+                }
+                finally
+                {
+                    DeleteQuietly(tempZip);
+                }
+                Directory.Delete(safetyFolder, recursive: true);
+                return encryptedSafety;
             }
             return safetyFolder;
         }

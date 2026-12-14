@@ -1342,16 +1342,10 @@ IMPORTANT RULES:
             }
         }
 
-        private static void LogError(string message)
-        {
-            try
-            {
-                Directory.CreateDirectory(AppFolder);
-                File.AppendAllText(Path.Combine(AppFolder, "ai-errors.log"),
-                    $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {Truncate(message, 2000)}{Environment.NewLine}");
-            }
-            catch (Exception ex) { App.LogException(ex, "WriteAIErrorLog"); }
-        }
+        private static void LogError(string message) =>
+            // سجل تشخيصي واحد مدوّر (بند 20) بدل ai-errors.log منفصل؛
+            // سجل تدقيق كتابة AI يبقى مستقلًا عمدًا.
+            RotatingLogService.WriteError("AI", Truncate(message, 2000));
 
         private static string GetMimeType(string filePath)
         {
@@ -1446,20 +1440,23 @@ IMPORTANT RULES:
                 string destination = Path.Combine(backupDir,
                     AiWriteBackupPrefix + DateTime.Now.ToString("yyyyMMdd_HHmmss_fff") + ".db");
 
-                bool created = await backupService.CreateDirectBackupAsync(destination);
-                if (!created || !File.Exists(destination)
-                    || new FileInfo(destination).Length == 0)
+                // المسار الفعلي قد يلحق .enc عند تفعيل التشفير،
+                // والفحص يفك المشفرة مؤقتًا بكلمة السر المحفوظة.
+                string? actual = await backupService.CreateDirectBackupWithPathAsync(destination);
+                if (actual == null || !File.Exists(actual)
+                    || new FileInfo(actual).Length == 0)
                 {
-                    return (null, "تعذّر إنشاء نسخة الأمان قبل الكتابة.");
+                    return (null, "تعذّر إنشاء نسخة الأمان قبل الكتابة. " +
+                                  (backupService.LastError ?? string.Empty));
                 }
-                if (!BackupFileStore.ValidateSqliteFile(destination, out string validationError))
+                if (!backupService.ValidateBackupFile(actual, null, out string validationError))
                 {
                     return (null, "نسخة الأمان المنشأة لم تجتز فحص السلامة: " + validationError);
                 }
 
                 BackupFileStore.CleanupPattern(backupDir, AiWriteBackupPrefix,
                     AiWriteBackupsToKeep);
-                return (destination, null);
+                return (actual, null);
             }
             catch (Exception ex)
             {

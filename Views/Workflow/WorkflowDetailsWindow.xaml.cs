@@ -134,6 +134,9 @@ namespace SimpleAccountingAppNew.Views.Workflow
                 // تحديث أزرار التحكم
                 UpdateControlButtons();
 
+                // قسم الرخصة الصادرة (بند 18)
+                RefreshIssuedLicenseSection();
+
                 // تحميل سجل الحركات
                 var movements = await _movementService.GetWorkflowMovementsAsync(_workflowId);
                 MovementsItemsControl.ItemsSource = movements.OrderByDescending(m => m.OccurredAt).ToList();
@@ -159,6 +162,236 @@ namespace SimpleAccountingAppNew.Views.Workflow
             {
                 CloseWorkflowButton.Visibility = Visibility.Collapsed;
                 ReopenWorkflowButton.Visibility = Visibility.Visible;
+            }
+        }
+
+        // ===== الرخصة الصادرة (بند 18) =====
+        // حقول LicenseDetail كانت بالنموذج بلا شاشة ولا تنبيه.
+        // القسم يظهر لطلب ترخيص فقط (نوعه «ترخيص» أو له تفاصيل
+        // رخصة)، والانتهاء يُشتق من الإصدار + المدة (افتراضي
+        // المكتب من الإعدادات، وتجاوز لكل رخصة) ما لم يُكتب صراحة.
+
+        private bool _licenseCompletionAsked;
+
+        private bool IsLicenseWorkflow =>
+            _workflow != null &&
+            (_workflow.WorkflowType?.Name == "ترخيص" || _workflow.LicenseDetail != null);
+
+        private int SettingValidityMonths =>
+            LicenseExpiryLogic.NormalizeSettingMonths(
+                SettingsManager.CurrentSettings?.LicenseValidityMonths);
+
+        private void RefreshIssuedLicenseSection()
+        {
+            IssuedLicenseSection.Visibility = IsLicenseWorkflow
+                ? Visibility.Visible : Visibility.Collapsed;
+            if (!IsLicenseWorkflow)
+                return;
+
+            var detail = _workflow!.LicenseDetail;
+            LicenseNumberTextBox.Text = detail?.LicenseNumber ?? "";
+            LicenseIssueDatePicker.SelectedDate = detail?.IssueDate;
+            LicenseDurationTextBox.Text = detail?.Duration?.ToString() ?? "";
+            LicenseDurationLabel.Text =
+                $"مدة الصلاحية (شهر) — فارغة = افتراضي المكتب ({SettingValidityMonths} شهرًا):";
+            LicenseExpiryDatePicker.SelectedDate = detail?.ExpiryDate;
+
+            var expiry = LicenseExpiryLogic.DeriveExpiry(
+                detail?.IssueDate, detail?.Duration,
+                SettingValidityMonths, detail?.ExpiryDate);
+            if (expiry == null)
+            {
+                LicenseExpiryStatusText.Text =
+                    "لم تُسجَّل بيانات رخصة صادرة بعد — املأ الرقم وتاريخ الإصدار " +
+                    "وسيُشتق الانتهاء ويُراقب بتنبيه قبل 60 ثم 30 يومًا.";
+            }
+            else
+            {
+                int days = LicenseExpiryLogic.DaysRemaining(expiry.Value, DateTime.Today);
+                string derived = detail?.ExpiryDate == null ? " (مشتق)" : "";
+                LicenseExpiryStatusText.Text = days < 0
+                    ? $"انتهت الرخصة{derived} في {expiry.Value:yyyy-MM-dd} منذ {-days} يوم."
+                    : $"تنتهي الرخصة{derived} في {expiry.Value:yyyy-MM-dd} — يتبقى {days} يوم.";
+            }
+        }
+
+        private async void SaveIssuedLicenseButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!PermissionService.RequireOrWarn(AppPermission.Edit, this))
+                return;
+            if (_workflow == null)
+                return;
+            try
+            {
+                int? duration = null;
+                if (!string.IsNullOrWhiteSpace(LicenseDurationTextBox.Text))
+                {
+                    if (!int.TryParse(LicenseDurationTextBox.Text.Trim(), out int parsed) ||
+                        parsed <= 0 || parsed > LicenseExpiryLogic.MaxValidityMonths)
+                    {
+                        MessageBox.Show(
+                            $"مدة الصلاحية يجب أن تكون عدد أشهر صحيحًا بين 1 و{LicenseExpiryLogic.MaxValidityMonths}، أو فارغة لافتراضي المكتب.",
+                            "مدة غير صحيحة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                    duration = parsed;
+                }
+                if (LicenseExpiryDatePicker.SelectedDate.HasValue &&
+                    LicenseIssueDatePicker.SelectedDate.HasValue &&
+                    LicenseExpiryDatePicker.SelectedDate.Value.Date <
+                    LicenseIssueDatePicker.SelectedDate.Value.Date)
+                {
+                    MessageBox.Show("تاريخ الانتهاء قبل تاريخ الإصدار — راجع التاريخين.",
+                        "تواريخ غير صحيحة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
+                var detail = await _context.LicenseDetails
+                    .FirstOrDefaultAsync(d => d.WorkflowId == _workflowId);
+                if (detail == null)
+                {
+                    detail = new LicenseDetail { WorkflowId = _workflowId };
+                    _context.LicenseDetails.Add(detail);
+                }
+                detail.LicenseNumber = string.IsNullOrWhiteSpace(LicenseNumberTextBox.Text)
+                    ? null : LicenseNumberTextBox.Text.Trim();
+                detail.IssueDate = LicenseIssueDatePicker.SelectedDate?.Date;
+                detail.Duration = duration;
+                detail.ExpiryDate = LicenseExpiryDatePicker.SelectedDate?.Date;
+                await _context.SaveChangesAsync();
+
+                await LoadWorkflowAsync();
+                MessageBox.Show("تم حفظ بيانات الرخصة الصادرة.",
+                    "حفظ الرخصة", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ArabicError.Format("حفظ بيانات الرخصة", ex),
+                    "حفظ الرخصة", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        /// <summary>
+        /// سؤال اختياري واحد عند إكمال ترخيص (بند 18): إن اكتمل
+        /// الطلب (إغلاقه أو بلوغ خطواته 100%) ولا انتهاء مسجلًا
+        /// بعد، يُسأل مرة واحدة عن رقم الرخصة وتاريخ إصدارها
+        /// (اليوم افتراضيًا) فيُشتق الانتهاء، أو يتخطى بلا أي أثر.
+        /// لا سؤال إن كان الانتهاء/الإصدار مسجلًا أصلًا، ولا لمن
+        /// لا يملك صلاحية التعديل.
+        /// </summary>
+        private async System.Threading.Tasks.Task AskIssuedLicenseOnceAsync()
+        {
+            if (_licenseCompletionAsked || !IsLicenseWorkflow)
+                return;
+            var detail = _workflow!.LicenseDetail;
+            if (detail?.ExpiryDate.HasValue == true || detail?.IssueDate.HasValue == true)
+                return;
+            if (!PermissionService.CanCurrentUser(AppPermission.Edit))
+                return;
+            _licenseCompletionAsked = true;
+
+            var numberBox = new TextBox
+            {
+                Text = detail?.LicenseNumber ?? "",
+                FontSize = 14, Padding = new Thickness(6),
+                FlowDirection = FlowDirection.LeftToRight,
+                TextAlignment = TextAlignment.Right,
+                Margin = new Thickness(20, 4, 20, 10)
+            };
+            var issuePicker = new DatePicker
+            {
+                SelectedDate = DateTime.Today,
+                FontSize = 14,
+                FlowDirection = FlowDirection.LeftToRight,
+                Margin = new Thickness(20, 4, 20, 16)
+            };
+            var skipButton = new Button
+            {
+                Content = "تخطي الآن", FontSize = 14, FontWeight = FontWeights.Bold,
+                Padding = new Thickness(22, 9, 22, 9), Margin = new Thickness(0, 0, 10, 0),
+                IsDefault = true, IsCancel = true,
+                ToolTip = "التخطي هو الافتراضي — يمكنك تسجيل الرخصة لاحقًا من قسم «الرخصة الصادرة»"
+            };
+            var saveButton = new Button
+            {
+                Content = "حفظ الرخصة", FontSize = 14,
+                Padding = new Thickness(22, 9, 22, 9),
+                Background = System.Windows.Media.Brushes.SeaGreen,
+                Foreground = System.Windows.Media.Brushes.White
+            };
+            var buttons = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(20, 0, 20, 20)
+            };
+            buttons.Children.Add(skipButton);
+            buttons.Children.Add(saveButton);
+
+            var layout = new StackPanel();
+            layout.Children.Add(new TextBlock
+            {
+                Text = $"اكتمل طلب الترخيص. هل صدرت الرخصة؟ سجّل رقمها وتاريخ إصدارها " +
+                       $"وسيُشتق انتهاؤها (المدة الافتراضية {SettingValidityMonths} شهرًا، " +
+                       "قابلة للتعديل لاحقًا من قسم «الرخصة الصادرة») ويُنبَّه قبل انتهائها " +
+                       "بـ60 ثم 30 يومًا. السؤال اختياري تمامًا.",
+                FontSize = 14, TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(20, 20, 20, 10)
+            });
+            layout.Children.Add(new TextBlock
+            {
+                Text = "رقم الرخصة (اختياري):", FontSize = 13,
+                Margin = new Thickness(20, 0, 20, 0)
+            });
+            layout.Children.Add(numberBox);
+            layout.Children.Add(new TextBlock
+            {
+                Text = "تاريخ الإصدار:", FontSize = 13,
+                Margin = new Thickness(20, 0, 20, 0)
+            });
+            layout.Children.Add(issuePicker);
+            layout.Children.Add(buttons);
+
+            var dialog = new Window
+            {
+                Title = "صدرت الرخصة؟",
+                Content = layout,
+                Width = 500,
+                SizeToContent = SizeToContent.Height,
+                ResizeMode = ResizeMode.NoResize,
+                FlowDirection = FlowDirection.RightToLeft,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Owner = this,
+                ShowInTaskbar = false
+            };
+            bool saveClicked = false;
+            skipButton.Click += (_, _) => dialog.DialogResult = false;
+            saveButton.Click += (_, _) => { saveClicked = true; dialog.DialogResult = true; };
+            dialog.Loaded += (_, _) => skipButton.Focus();
+
+            if (dialog.ShowDialog() != true || !saveClicked)
+                return;
+
+            try
+            {
+                var row = await _context.LicenseDetails
+                    .FirstOrDefaultAsync(d => d.WorkflowId == _workflowId);
+                if (row == null)
+                {
+                    row = new LicenseDetail { WorkflowId = _workflowId };
+                    _context.LicenseDetails.Add(row);
+                }
+                if (!string.IsNullOrWhiteSpace(numberBox.Text))
+                    row.LicenseNumber = numberBox.Text.Trim();
+                row.IssueDate = (issuePicker.SelectedDate ?? DateTime.Today).Date;
+                // الانتهاء يبقى فارغًا ليُشتق من الإصدار والمدة السارية
+                await _context.SaveChangesAsync();
+                await LoadWorkflowAsync();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ArabicError.Format("حفظ بيانات الرخصة", ex),
+                    "حفظ الرخصة", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -210,9 +443,13 @@ namespace SimpleAccountingAppNew.Views.Workflow
 
                         // حفظ التغيير فوراً (مع سبب الإلغاء/التخطي)
                         await _workflowService.UpdateStepStatusAsync(stepId, newStatus, reason);
-                        
+
                         // إعادة تحميل المعاملة لتحديث العرض
                         await LoadWorkflowAsync();
+
+                        // إكمال ترخيص ببلوغ 100%: سؤال اختياري واحد (بند 18)
+                        if (_workflow != null && _workflow.ProgressPercentage >= 100m)
+                            await AskIssuedLicenseOnceAsync();
                     }
                 }
             }
@@ -398,6 +635,8 @@ namespace SimpleAccountingAppNew.Views.Workflow
                         await _workflowService.CloseWorkflowAsync(_workflowId, reason);
                         await LoadWorkflowAsync();
                         MessageBox.Show("تم إغلاق المعاملة بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                        // إكمال ترخيص بإغلاقه: سؤال اختياري واحد (بند 18)
+                        await AskIssuedLicenseOnceAsync();
                     }
                     catch (Exception ex)
                     {

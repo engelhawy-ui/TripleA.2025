@@ -66,6 +66,19 @@ namespace SimpleAccountingAppNew
         public int FullBackupKeepCount { get; set; } = 4;
         // آخر نسخة شاملة ناجحة (مجدولة أو يدوية) — أساس تنبيه القدم
         public DateTime? LastFullBackupUtc { get; set; }
+
+        // أمان النسخ والمزامنة (بند 22): تشفير اختياري للنسخ الاحتياطية
+        // وملف Google Drive بكلمة سر المستخدم. كلمة السر نفسها لا تُحفظ
+        // هنا أبدًا (هذا الملف يدخل النسخة الشاملة) بل في مخزن DPAPI
+        // مستقل — انظر BackupEncryptionSecretStore. غياب الحقول من ملف
+        // إعدادات قديم = القيم الافتراضية: تشفير معطَّل (سلوك اليوم)،
+        // حد محاولات 5، قفل خمول معطَّل حتى يفعّله المدير صراحة.
+        public bool BackupEncryptionEnabled { get; set; } = false;
+        // حد محاولات الدخول الفاشلة قبل قفل مؤقت متدرج (0 = معطَّل)
+        public int MaxFailedLoginAttempts { get; set; } = 5;
+        // قفل الجلسة بعد خمول بهذا العدد من الدقائق (0 = معطَّل)؛
+        // القفل يعيد تسجيل الدخول فقط ولا يغلق النوافذ ولا يفقد عملًا
+        public int IdleSessionLockMinutes { get; set; } = 0;
         public string CompanyAddress { get; set; } = "Default Address";
         public string CompanyPhone { get; set; } = string.Empty;
         public string CompanyEmail { get; set; } = string.Empty;
@@ -74,6 +87,17 @@ namespace SimpleAccountingAppNew
         // وترويسات مخرجات النواة، وغيابهما من ملف قديم = فارغ.
         public string OfficeWhatsApp { get; set; } = string.Empty;
         public string OfficeWebsite { get; set; } = string.Empty;
+
+        // مدة صلاحية الرخصة الصادرة بالأشهر (بند 18): الافتراضي
+        // الموثق 12 شهرًا — رخصة البناء صالحة سنة من صدورها (قانون
+        // البناء 119 لسنة 2008). قابلة للتغيير من الإعدادات، وتتجاوزها
+        // مدة كل رخصة على حدة، ويعلو عليهما انتهاء مكتوب صراحة.
+        // غيابها من ملف إعدادات قديم = الافتراضي دون كسر.
+        public int LicenseValidityMonths { get; set; } = 12;
+
+        // أقصى عمر مسموح لعهدة مفتوحة بالأيام قبل تنبيه التجاوز
+        // (بند 19): الافتراضي 30 يومًا، قابل للتغيير من الإعدادات.
+        public int CustodyMaxAgeDays { get; set; } = 30;
         public string CompanyLogo { get; set; } = string.Empty;
 
         // آخر حالة نافذة رئيسية (توريث عبر التنقل واستعادة عند بدء

@@ -71,6 +71,7 @@ namespace SimpleAccountingAppNew.Services
         public List<Notification> GetAllNotifications()
         {
             return _context.Notifications
+                .AsNoTracking()
                 .OrderBy(n => n.IsRead)
                 .ThenByDescending(n => n.CreatedAt)
                 .ToList();
@@ -82,6 +83,7 @@ namespace SimpleAccountingAppNew.Services
         public List<Notification> GetUnreadNotifications()
         {
             return _context.Notifications
+                .AsNoTracking()
                 .Where(n => !n.IsRead)
                 .OrderByDescending(n => n.CreatedAt)
                 .ToList();
@@ -114,13 +116,19 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public void MarkAllAsRead()
         {
-            var unreadNotifications = _context.Notifications.Where(n => !n.IsRead).ToList();
-            foreach (var notification in unreadNotifications)
-            {
-                notification.IsRead = true;
-                notification.ReadAt = DateTime.Now;
-            }
-            _context.SaveChanges();
+            // تحديث SQL واحد بدل تحميل كل غير المقروء (بند 20).
+            // ExecuteUpdate يتجاوز حارس SaveChanges، فالصلاحية
+            // تُفحص هنا صراحة لمستخدم مسجل بلا تعديل.
+            if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Edit))
+                throw new PermissionDeniedException(AppPermission.Edit,
+                    PermissionService.DeniedMessage(
+                        PermissionService.CurrentRole, AppPermission.Edit));
+            var now = DateTime.Now;
+            _context.Notifications
+                .Where(n => !n.IsRead)
+                .ExecuteUpdate(setters => setters
+                    .SetProperty(n => n.IsRead, true)
+                    .SetProperty(n => n.ReadAt, now));
         }
 
         /// <summary>
@@ -141,9 +149,15 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public void DeleteAllRead()
         {
-            var readNotifications = _context.Notifications.Where(n => n.IsRead).ToList();
-            _context.Notifications.RemoveRange(readNotifications);
-            _context.SaveChanges();
+            // حذف SQL واحد بدل تحميل كل المقروء؛ الصلاحية صريحة
+            // هنا لأن ExecuteDelete يتجاوز حارس SaveChanges.
+            if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Delete))
+                throw new PermissionDeniedException(AppPermission.Delete,
+                    PermissionService.DeniedMessage(
+                        PermissionService.CurrentRole, AppPermission.Delete));
+            _context.Notifications
+                .Where(n => n.IsRead)
+                .ExecuteDelete();
         }
 
         /// <summary>
@@ -323,17 +337,26 @@ namespace SimpleAccountingAppNew.Services
             // وDashboardPage يستعلم عن "Unpaid") — لذا القيم الفارغة (بيانات قديمة بلا حالة)
             // لا تُحتسب متأخرة حتى لا يُغرق الفحص الجدول بسجل تاريخي كامل.
             var delayedThreshold = DateTime.Now.AddDays(-7);
+            // إسقاط بالحقول اللازمة فقط (بند 20): لا كيان عميل/موظف
+            // كامل لكل معاملة متأخرة.
             var delayedTransactions = _context.Transactions
-                .Include(t => t.Client)
-                .Include(t => t.Employee)
+                .AsNoTracking()
                 .Where(t => t.Date < delayedThreshold && t.PaymentStatus == "Unpaid" &&
                             t.Type == TransactionType.Income)
+                .Select(t => new
+                {
+                    t.ID,
+                    t.Date,
+                    t.Type,
+                    t.Amount,
+                    ClientName = t.Client != null ? t.Client.OwnerName : null
+                })
                 .ToList();
 
             foreach (var transaction in delayedTransactions)
             {
                 var daysDelayed = (DateTime.Now - transaction.Date).Days;
-                var clientName = transaction.Client?.OwnerName ?? "غير محدد";
+                var clientName = transaction.ClientName ?? "غير محدد";
                 var typeDisplayName = GetEnumDisplayName(transaction.Type);
 
                 CreateAutoNotification(
@@ -367,12 +390,10 @@ namespace SimpleAccountingAppNew.Services
             // قبل الحساب كما في FinancialSummaryService.
             // GetTreasuryBasedSummary، حتى لو ظهرت خطأً في حركات
             // الخزينة (وTreasuryBalanceService يستبعدها أيضًا داخليًا).
-            var treasuryTransactions = _context.TreasuryTransactions
-                .Where(t => !FinancialSummaryService.NonCashMirrorTypes.Contains(t.Type))
-                .ToList();
-
+            // تجميع SQL بمجموعين (بند 20) بدل تحميل كل حركات
+            // الخزينة عند كل فحص دوري.
             var treasuryBalance =
-                TreasuryBalanceService.GetOfficialBalance(treasuryTransactions);
+                TreasuryBalanceService.GetOfficialBalance(_context.TreasuryTransactions);
 
             if (treasuryBalance < TreasuryShortageThreshold)
             {
@@ -431,13 +452,23 @@ namespace SimpleAccountingAppNew.Services
                 .Where(kvp => kvp.Value > SupplierOverdueThreshold)
                 .ToList();
 
+            // أسماء الموردين فوق الحد بإسقاط واحد، لا Find لكل مورد
+            var supplierIdsWithBalance = suppliersWithBalance.Select(kvp => kvp.Key).ToList();
+            var supplierNames = supplierIdsWithBalance.Count == 0
+                ? new Dictionary<int, string>()
+                : _context.SuppliersOrContractors
+                    .AsNoTracking()
+                    .Where(sp => supplierIdsWithBalance.Contains(sp.ID))
+                    .Select(sp => new { sp.ID, sp.Name })
+                    .ToDictionary(sp => sp.ID, sp => sp.Name);
+
             foreach (var kvp in suppliersWithBalance)
             {
                 var supplierId = kvp.Key;
                 var balance = kvp.Value;
 
-                var supplier = _context.SuppliersOrContractors.Find(supplierId);
-                var supplierName = supplier?.Name ?? "مورد غير معروف";
+                var supplierName = supplierNames.TryGetValue(supplierId, out var name)
+                    ? name : "مورد غير معروف";
 
                 CreateAutoNotification(
                     title: "رصيد مستحق للمورد",
@@ -455,28 +486,33 @@ namespace SimpleAccountingAppNew.Services
 
         private void CheckEmployeeContractExpiry()
         {
-            // فحص عقود الموظفين المنتهية خلال 30 يوم
-            var expiryThreshold = DateTime.Now.AddDays(30);
-            var employees = _context.Employees.Where(e => e.Status == EmployeeStatus.Active || e.Status == EmployeeStatus.OnLeave).ToList(); // لا تنبيهات عقود للسابقين
+            // فحص عقود الموظفين المنتهية خلال 30 يوم: الفلترة
+            // والإسقاط في SQL (بند 20) بدل تحميل كل الحاليين،
+            // ولا تنبيهات عقود للسابقين.
+            var now = DateTime.Now;
+            var expiryThreshold = now.AddDays(30);
+            var employees = _context.Employees
+                .AsNoTracking()
+                .Where(e => (e.Status == EmployeeStatus.Active || e.Status == EmployeeStatus.OnLeave)
+                            && e.ContractEndDate.HasValue
+                            && e.ContractEndDate.Value <= expiryThreshold
+                            && e.ContractEndDate.Value > now)
+                .Select(e => new { e.Id, e.Name, ContractEndDate = e.ContractEndDate!.Value })
+                .ToList();
 
             foreach (var employee in employees)
             {
-                if (employee.ContractEndDate.HasValue &&
-                    employee.ContractEndDate <= expiryThreshold &&
-                    employee.ContractEndDate > DateTime.Now)
-                {
-                    var daysRemaining = (employee.ContractEndDate.Value - DateTime.Now).Days;
-                    CreateAutoNotification(
-                        title: "انتهاء عقد موظف",
-                        message: $"عقد الموظف {employee.Name} سينتهي خلال {daysRemaining} يوم",
-                        type: NotificationType.EmployeeContractExpiring,
-                        priority: daysRemaining <= 7 ? NotificationPriority.High : NotificationPriority.Medium,
-                        relatedEntityId: employee.Id,
-                        relatedEntityType: "Employee",
-                        renotifyWindowDays: 7,
-                        actionUrl: $"EmployeeDetails?id={employee.Id}",
-                        actionButtonText: "رؤية الموظف");
-                }
+                var daysRemaining = (employee.ContractEndDate - now).Days;
+                CreateAutoNotification(
+                    title: "انتهاء عقد موظف",
+                    message: $"عقد الموظف {employee.Name} سينتهي خلال {daysRemaining} يوم",
+                    type: NotificationType.EmployeeContractExpiring,
+                    priority: daysRemaining <= 7 ? NotificationPriority.High : NotificationPriority.Medium,
+                    relatedEntityId: employee.Id,
+                    relatedEntityType: "Employee",
+                    renotifyWindowDays: 7,
+                    actionUrl: $"EmployeeDetails?id={employee.Id}",
+                    actionButtonText: "رؤية الموظف");
             }
         }
 
@@ -484,7 +520,9 @@ namespace SimpleAccountingAppNew.Services
         {
             // فحص المشاريع المتوقفة
             var pausedProjects = _context.SiteProjects
+                .AsNoTracking()
                 .Where(p => p.Status == "متوقفة")
+                .Select(p => new { p.Id, p.ProjectName, p.UpdatedAt, p.CreatedAt })
                 .ToList();
 
             foreach (var project in pausedProjects)
@@ -508,9 +546,11 @@ namespace SimpleAccountingAppNew.Services
             // فحص خطوات الـ Workflow المتأخرة (أكثر من أسبوع)
             var delayedThreshold = DateTime.Now.AddDays(-7);
             var delayedSteps = _context.WorkflowSteps
+                .AsNoTracking()
                 .Where(ws => ws.StartDate.HasValue &&
                            ws.StartDate < delayedThreshold &&
                            ws.Status == "قيد التنفيذ")
+                .Select(ws => new { ws.Id, ws.Name, ws.StartDate })
                 .ToList();
 
             foreach (var step in delayedSteps)
@@ -535,11 +575,19 @@ namespace SimpleAccountingAppNew.Services
             // ومشروعها غير مؤرشف
             var today = DateTime.Now.Date;
             var delayedStages = _context.SiteProjectStages
-                .Include(s => s.Project)
+                .AsNoTracking()
                 .Where(s => s.PlannedEndDate.HasValue &&
                             s.PlannedEndDate.Value < today &&
                             s.Status != "مكتملة" &&
                             !s.Project.IsArchived)
+                .Select(s => new
+                {
+                    s.Id,
+                    s.StageName,
+                    s.ProjectId,
+                    ProjectName = s.Project.ProjectName,
+                    s.PlannedEndDate
+                })
                 .ToList();
 
             foreach (var stage in delayedStages)
@@ -547,7 +595,7 @@ namespace SimpleAccountingAppNew.Services
                 var daysDelayed = (today - stage.PlannedEndDate!.Value.Date).Days;
                 CreateAutoNotification(
                     title: "تأخر مرحلة مشروع",
-                    message: $"مرحلة «{stage.StageName}» في مشروع «{stage.Project.ProjectName}» تجاوزت تاريخها المخطط منذ {daysDelayed} يوم ولم تُكمل بعد",
+                    message: $"مرحلة «{stage.StageName}» في مشروع «{stage.ProjectName}» تجاوزت تاريخها المخطط منذ {daysDelayed} يوم ولم تُكمل بعد",
                     type: NotificationType.SiteStageDelayed,
                     priority: NotificationPriority.Medium,
                     relatedEntityId: stage.Id,
@@ -564,12 +612,13 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public void DeleteAllAutoNotifications()
         {
-            var autoNotifications = _context.Notifications
+            if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Delete))
+                throw new PermissionDeniedException(AppPermission.Delete,
+                    PermissionService.DeniedMessage(
+                        PermissionService.CurrentRole, AppPermission.Delete));
+            _context.Notifications
                 .Where(n => n.Type != NotificationType.General)
-                .ToList();
-
-            _context.Notifications.RemoveRange(autoNotifications);
-            _context.SaveChanges();
+                .ExecuteDelete();
         }
 
         /// <summary>

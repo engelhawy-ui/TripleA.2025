@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services.SiteManagement;
@@ -77,7 +77,11 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         private async System.Threading.Tasks.Task LoadFiltersAsync()
         {
             // تحميل أنواع المشاريع
-            var projectTypes = await _context.SiteProjectTypes.Where(t => t.IsActive).ToListAsync();
+            var projectTypes = await _context.SiteProjectTypes
+                .AsNoTracking()
+                .Where(t => t.IsActive)
+                .Select(t => new { t.Id, t.TypeName })
+                .ToListAsync();
             ProjectTypeFilterComboBox.Items.Clear();
             ProjectTypeFilterComboBox.Items.Add(new ComboBoxItem { Content = "جميع الأنواع", Tag = "" });
             foreach (var type in projectTypes)
@@ -87,7 +91,10 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             ProjectTypeFilterComboBox.SelectedIndex = 0;
 
             // تحميل المهندسين (ItemsSource حتى يعمل بحث الكتابة الموحد، بند 12)
-            var engineers = await _context.Engineers.ToListAsync();
+            var engineers = await _context.Engineers
+                .AsNoTracking()
+                .Select(e => new { e.Id, e.Name })
+                .ToListAsync();
             var engineerItems = new List<ComboBoxItem>
                 { new ComboBoxItem { Content = "جميع المهندسين", Tag = "" } };
             engineerItems.AddRange(engineers.Select(engineer =>
@@ -96,7 +103,10 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             EngineerFilterComboBox.SelectedIndex = 0;
 
             // تحميل العملاء (ItemsSource حتى يعمل بحث الكتابة الموحد، بند 12)
-            var clients = await _context.Clients.ToListAsync();
+            var clients = await _context.Clients
+                .AsNoTracking()
+                .Select(c => new { c.ID, c.OwnerName })
+                .ToListAsync();
             var clientItems = new List<ComboBoxItem>
                 { new ComboBoxItem { Content = "جميع العملاء", Tag = "" } };
             clientItems.AddRange(clients.Select(client =>
@@ -171,13 +181,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 if (ShowArchivedCheckBox.IsChecked == true)
                 {
                     // الخدمة تستبعد المؤرشفة دائمًا — تُجلب هنا مباشرة حتى يمكن فتحها وإلغاء أرشفتها
-                    var archived = await _context.SiteProjects
-                        .Include(p => p.Client)
-                        .Include(p => p.ProjectType)
-                        .Include(p => p.ResponsibleEngineer)
-                        .Where(p => p.IsArchived)
-                        .OrderByDescending(p => p.ArchivedAt)
-                        .ToListAsync();
+                    var archived = await _projectService.GetArchivedProjectsAsync();
                     filteredProjects = filteredProjects.Concat(archived).ToList();
                 }
 

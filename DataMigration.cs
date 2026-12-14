@@ -6,6 +6,21 @@ using SimpleAccountingAppNew.Models;
 
 namespace SimpleAccountingAppNew
 {
+    /// <summary>
+    /// مسار قاعدة مخصص مضبوط في الإعدادات لكن ملفه غير موجود
+    /// (نُقل/حُذف/قرص غير متصل). رسالته عربية صريحة بالمسار
+    /// وما يجب فعله، بدل السقوط الصامت لقاعدة افتراضية فارغة
+    /// تبدو كأن البيانات ضاعت (بند 20).
+    /// </summary>
+    public sealed class MissingCustomDatabaseException : FileNotFoundException
+    {
+        public string CustomPath { get; }
+
+        public MissingCustomDatabaseException(string customPath)
+            : base(DataMigration.BuildMissingCustomDatabaseMessage(customPath), customPath)
+            => CustomPath = customPath;
+    }
+
     public static class DataMigration
     {
         private static readonly string UserDataPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TripleA_UserData");
@@ -22,13 +37,15 @@ namespace SimpleAccountingAppNew
             string oldPath1 = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TRIPLE.A", "database.db");
             string oldPath2 = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SimpleAccountingApp", "database.db");
 
-            // التحقق من مسار قاعدة مخصص من الإعدادات
-            string customPath = GetCustomDatabasePath();
-            if (!string.IsNullOrEmpty(customPath) && File.Exists(customPath))
-            {
-                // المستخدم اختار مسار مخصص - احترمه ولا تُرحّل
+            // التحقق من مسار قاعدة مخصص من الإعدادات: يُحترم كما هو
+            // حتى لو كان ملفه مفقودًا الآن — لا سقوط للمسار الافتراضي
+            // ولا إنشاء قاعدة فارغة صامتة مكانه. بدء التشغيل يفحص
+            // GetMissingCustomDatabasePath قبل فتح أي سياق ويعرض
+            // الرسالة الصريحة ويتوقف (بعد تطبيق تنزيل سحابي مرحّل
+            // إن وُجد، لأنه قد يعيد الملف نفسه).
+            string? customPath = GetCustomDatabasePath();
+            if (!string.IsNullOrEmpty(customPath))
                 return customPath;
-            }
 
             // الحالات الأربع: قديم فقط/جديد فقط/الاتنين/لا شيء
             bool newExists = File.Exists(newPath);
@@ -177,6 +194,67 @@ namespace SimpleAccountingAppNew
             {
                 tritriple.Services.LoggingService.LogError(
                     "ContractDeduplication", ex, "فشل تنظيف العقود المكررة بعد تحويل العقود القديمة");
+            }
+        }
+
+        /// <summary>المسار الافتراضي للقاعدة (LocalAppData\TripleA_UserData\database.db).</summary>
+        public static string DefaultDatabasePath => NewPath;
+
+        /// <summary>
+        /// هل الإعدادات تضبط مسارًا مخصصًا فعلًا؟ مسار يساوي الافتراضي
+        /// ليس مخصصًا ولو كان خيار السماح مفعّلًا — غيابه تثبيت جديد
+        /// عادي تتعامل معه شاشة أول تشغيل، لا خطأ مسار مفقود.
+        /// </summary>
+        public static bool IsCustomDatabasePath(
+            bool allowCustom, string? configuredPath, string defaultPath)
+        {
+            if (!allowCustom || string.IsNullOrWhiteSpace(configuredPath))
+                return false;
+            try
+            {
+                return !string.Equals(
+                    Path.GetFullPath(configuredPath.Trim()),
+                    Path.GetFullPath(defaultPath),
+                    StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return true; // مسار لا يُحلَّل: مخصص مشكوك فيه، لا افتراضي صامت
+            }
+        }
+
+        /// <summary>فحص نقي: مسار مخصص مضبوط وملفه غير موجود.</summary>
+        public static bool IsMissingCustomDatabasePath(
+            bool allowCustom, string? configuredPath, string defaultPath, bool fileExists) =>
+            IsCustomDatabasePath(allowCustom, configuredPath, defaultPath) && !fileExists;
+
+        /// <summary>رسالة عربية صريحة لمسار قاعدة مخصص مفقود.</summary>
+        public static string BuildMissingCustomDatabaseMessage(string customPath) =>
+            "مسار قاعدة البيانات المخصص المضبوط في الإعدادات غير موجود:\n" +
+            customPath + "\n\n" +
+            "لم يُنشئ البرنامج قاعدة فارغة ولم يستخدم مسارًا آخر، حتى لا تظهر بياناتك كأنها ضاعت.\n" +
+            "أعد توصيل القرص أو أعد ملف القاعدة إلى مكانه ثم شغّل البرنامج، " +
+            "أو استعد نسخة احتياطية إلى هذا المسار. إن كان النقل مقصودًا فحدّث المسار من الإعدادات بعد استعادة الملف.";
+
+        /// <summary>
+        /// المسار المخصص المضبوط إن كان ملفه مفقودًا الآن، وإلا null.
+        /// يقرأ الإعدادات الموحدة فقط ولا ينشئ أي ملف أو مجلد.
+        /// </summary>
+        public static string? GetMissingCustomDatabasePath()
+        {
+            try
+            {
+                AppSettings settings = UnifiedSettingsStore.Load();
+                return IsMissingCustomDatabasePath(
+                        settings.AllowCustomDatabasePath, settings.DatabasePath,
+                        NewPath, !string.IsNullOrWhiteSpace(settings.DatabasePath)
+                                 && File.Exists(settings.DatabasePath))
+                    ? settings.DatabasePath.Trim()
+                    : null;
+            }
+            catch
+            {
+                return null; // تلف الإعدادات له مساره الصريح القائم
             }
         }
 

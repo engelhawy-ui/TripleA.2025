@@ -62,6 +62,19 @@ namespace SimpleAccountingAppNew
                         _ => 1
                     };
                 RefreshFullBackupStatus();
+                BackupEncryptionCheckBox.IsChecked =
+                    SettingsManager.CurrentSettings.BackupEncryptionEnabled;
+                MaxLoginAttemptsTextBox.Text =
+                    SettingsManager.CurrentSettings.MaxFailedLoginAttempts.ToString();
+                IdleLockMinutesTextBox.Text =
+                    SettingsManager.CurrentSettings.IdleSessionLockMinutes.ToString();
+                RefreshBackupEncryptionStatus();
+                LicenseValidityMonthsTextBox.Text =
+                    SimpleAccountingAppNew.Services.LicenseExpiryLogic.NormalizeSettingMonths(
+                        SettingsManager.CurrentSettings.LicenseValidityMonths).ToString();
+                CustodyMaxAgeDaysTextBox.Text =
+                    SimpleAccountingAppNew.Services.CustodyAgingLogic.NormalizeMaxAgeDays(
+                        SettingsManager.CurrentSettings.CustodyMaxAgeDays).ToString();
                 LogoPathTextBox.Text = SettingsManager.CurrentSettings.LogoPath ?? string.Empty;
                 ClientFilesPathTextBox.Text = SettingsManager.CurrentSettings.ClientFilesSavePath;
                 DatabasePathTextBox.Text = SettingsManager.CurrentSettings.DatabasePath; // مسار قاعدة البيانات للعرض فقط
@@ -399,6 +412,143 @@ namespace SimpleAccountingAppNew
             return false;
         }
 
+        private void RefreshBackupEncryptionStatus()
+        {
+            bool hasPassword = BackupEncryptionPolicy.HasStoredPassword;
+            BackupEncryptionStatusTextBlock.Text = hasPassword
+                ? "كلمة سر محفوظة على هذا الجهاز (مشفرة بحماية ويندوز DPAPI ولا تظهر هنا) — اترك الحقلين فارغين للإبقاء عليها."
+                : "لا توجد كلمة سر محفوظة على هذا الجهاز بعد — عيّنها قبل تفعيل التشفير.";
+            DeleteBackupPasswordButton.IsEnabled = hasPassword;
+        }
+
+        private void DeleteBackupPasswordButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings,
+                    Window.GetWindow(this)))
+                return;
+            bool confirmed = SafeConfirm.Ask(Window.GetWindow(this),
+                "حذف كلمة سر تشفير النسخ المحفوظة على هذا الجهاز؟\n\n" +
+                "• النسخ المشفرة ونسخة Google Drive المشفرة لن تُفك من هذا الجهاز " +
+                "إلا بإدخال كلمة السر يدويًا عند الاستعادة/التنزيل.\n" +
+                "• إن نسيت كلمة السر نفسها فالنسخ المشفرة ضائعة نهائيًا — لا استرداد.\n" +
+                "• إن كان التشفير مفعَّلًا ستفشل النسخ والمزامنة صراحة حتى تعيّن " +
+                "كلمة سر جديدة أو تعطّل التشفير.",
+                "حذف كلمة سر التشفير المحفوظة",
+                yesText: "نعم، احذفها", noText: "لا، إبقاء");
+            if (!confirmed)
+                return;
+            try
+            {
+                BackupEncryptionPolicy.DeleteStoredPassword();
+                BackupEncryptionPasswordBox.Clear();
+                BackupEncryptionConfirmBox.Clear();
+                RefreshBackupEncryptionStatus();
+                MessageBox.Show("حُذفت كلمة السر المحفوظة من هذا الجهاز.",
+                    "أمان النسخ والمزامنة", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "أمان النسخ والمزامنة",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        /// <summary>
+        /// تحقق قسم أمان النسخ قبل أي حفظ: أرقام ضمن حدودها، وكلمة
+        /// سر جديدة متطابقة وكافية، وتأكيد صريح عند التفعيل/التغيير/
+        /// التعطيل لأن نسيانها فقدان نهائي للنسخ المشفرة.
+        /// يعيد false بعد رسالة عربية إن رُفض الحفظ كله.
+        /// </summary>
+        private bool ValidateSecuritySettingsBeforeSave(
+            out int maxAttempts, out int idleMinutes, out string? newPassword)
+        {
+            maxAttempts = 5;
+            idleMinutes = 0;
+            newPassword = null;
+
+            if (!int.TryParse(MaxLoginAttemptsTextBox.Text.Trim(), out maxAttempts) ||
+                maxAttempts < 0 || maxAttempts > LoginAttemptLimiter.MaxConfigurableAttempts)
+            {
+                MessageBox.Show(
+                    $"حد محاولات الدخول يجب أن يكون رقمًا بين 0 (معطَّل) و{LoginAttemptLimiter.MaxConfigurableAttempts}.",
+                    "أمان النسخ والمزامنة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MaxLoginAttemptsTextBox.Focus();
+                return false;
+            }
+            if (!int.TryParse(IdleLockMinutesTextBox.Text.Trim(), out idleMinutes) ||
+                idleMinutes < 0 || idleMinutes > 480)
+            {
+                MessageBox.Show(
+                    "قفل الخمول يجب أن يكون رقم دقائق بين 0 (معطَّل) و480.",
+                    "أمان النسخ والمزامنة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                IdleLockMinutesTextBox.Focus();
+                return false;
+            }
+
+            string password = BackupEncryptionPasswordBox.Password;
+            string confirm = BackupEncryptionConfirmBox.Password;
+            bool encryptionWanted = BackupEncryptionCheckBox.IsChecked == true;
+            bool wasEnabled = SettingsManager.CurrentSettings.BackupEncryptionEnabled;
+
+            if (!string.IsNullOrEmpty(password) || !string.IsNullOrEmpty(confirm))
+            {
+                if (password.Length < BackupFileEncryption.MinPasswordLength)
+                {
+                    MessageBox.Show(
+                        $"كلمة سر التشفير يجب أن تكون {BackupFileEncryption.MinPasswordLength} أحرف على الأقل — وكلما طالت كان أفضل، فهي حماية النسخة كلها.",
+                        "أمان النسخ والمزامنة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    BackupEncryptionPasswordBox.Focus();
+                    return false;
+                }
+                if (password != confirm)
+                {
+                    MessageBox.Show("كلمة سر التشفير وتأكيدها غير متطابقين.",
+                        "أمان النسخ والمزامنة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    BackupEncryptionConfirmBox.Focus();
+                    return false;
+                }
+                newPassword = password;
+            }
+
+            if (encryptionWanted && newPassword == null &&
+                !BackupEncryptionPolicy.HasStoredPassword)
+            {
+                MessageBox.Show(
+                    "لا يمكن تفعيل التشفير بلا كلمة سر: عيّن كلمة سر التشفير وأكّدها أولًا. " +
+                    "تذكّر: نسيانها يعني فقدان النسخ المشفرة نهائيًا.",
+                    "أمان النسخ والمزامنة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                BackupEncryptionPasswordBox.Focus();
+                return false;
+            }
+
+            // تأكيد صريح عند قرارات لا رجعة في أثرها على النسخ القائمة
+            string? confirmMessage = null;
+            if (encryptionWanted && !wasEnabled)
+                confirmMessage =
+                    "تفعيل تشفير النسخ الاحتياطية وملف Google Drive؟\n\n" +
+                    "• النسخ الجديدة ورفع Drive التالي ستكون مشفرة بكلمة سرك.\n" +
+                    "• نسيان كلمة السر = فقدان تلك النسخ نهائيًا، بلا أي استرداد.\n" +
+                    "• فعّلها بنفس كلمة السر على كل جهاز يزامن نفس حساب Drive.";
+            else if (newPassword != null && BackupEncryptionPolicy.HasStoredPassword)
+                confirmMessage =
+                    "تغيير كلمة سر تشفير النسخ؟\n\n" +
+                    "• النسخ الجديدة ورفع Drive التالي بكلمة السر الجديدة.\n" +
+                    "• النسخ المشفرة القديمة تبقى بكلمة السر القديمة — إن نسيتها ضاعت.\n" +
+                    "• حدّث كلمة السر على كل جهاز يزامن نفس حساب Drive.";
+            else if (!encryptionWanted && wasEnabled)
+                confirmMessage =
+                    "تعطيل تشفير النسخ الاحتياطية وملف Google Drive؟\n\n" +
+                    "• النسخ الجديدة صريحة، ونسخة Drive تُعاد صريحة في المزامنة التالية.\n" +
+                    "• النسخ المشفرة القديمة تبقى مشفرة وتحتاج كلمة سرها عند الاستعادة.";
+            if (confirmMessage != null &&
+                !SafeConfirm.Ask(Window.GetWindow(this), confirmMessage,
+                    "أمان النسخ والمزامنة",
+                    yesText: "نعم، متابعة", noText: "لا، إلغاء الحفظ"))
+                return false;
+
+            return true;
+        }
+
         private void SaveSettingsButton_Click(object sender, RoutedEventArgs e)
         {
             if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings,
@@ -406,6 +556,26 @@ namespace SimpleAccountingAppNew
                 return;
             if (SettingsManager.CurrentSettings == null) return;
             if (!ValidateTemplatePathsBeforeSave()) return;
+            if (!ValidateSecuritySettingsBeforeSave(
+                    out int maxLoginAttempts, out int idleLockMinutes,
+                    out string? newEncryptionPassword))
+                return;
+            // إعدادا بندي 18 و19: أعداد صحيحة موجبة ضمن حد معقول
+            if (!int.TryParse(LicenseValidityMonthsTextBox.Text.Trim(), out int licenseMonths) ||
+                licenseMonths <= 0 ||
+                licenseMonths > SimpleAccountingAppNew.Services.LicenseExpiryLogic.MaxValidityMonths)
+            {
+                MessageBox.Show("مدة صلاحية الرخصة يجب أن تكون عدد أشهر صحيحًا بين 1 و120 (الافتراضي الموثق 12).",
+                    "إعداد غير صحيح", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            if (!int.TryParse(CustodyMaxAgeDaysTextBox.Text.Trim(), out int custodyDays) ||
+                custodyDays <= 0 || custodyDays > 365)
+            {
+                MessageBox.Show("مدة تنبيه العهدة يجب أن تكون عدد أيام صحيحًا بين 1 و365 (الافتراضي 30).",
+                    "إعداد غير صحيح", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
 
             SettingsManager.CurrentSettings.CompanyName = CompanyNameTextBox.Text;
             SettingsManager.CurrentSettings.CompanyAddress = CompanyAddressTextBox.Text.Trim();
@@ -427,6 +597,8 @@ namespace SimpleAccountingAppNew
                     2 => 30,
                     _ => 7
                 };
+            SettingsManager.CurrentSettings.LicenseValidityMonths = licenseMonths;
+            SettingsManager.CurrentSettings.CustodyMaxAgeDays = custodyDays;
             SettingsManager.CurrentSettings.ClientFilesSavePath = ClientFilesPathTextBox.Text;
 
             SettingsManager.CurrentSettings.ExcelFile1Path = ExcelFile1PathTextBox.Text;
@@ -447,8 +619,27 @@ namespace SimpleAccountingAppNew
             SettingsManager.CurrentSettings.WordFile3Path = WordFile3PathTextBox.Text;
 
             SettingsManager.CurrentSettings.AllowCustomDatabasePath = AllowCustomDatabasePathCheckBox.IsChecked ?? false;
+            SettingsManager.CurrentSettings.BackupEncryptionEnabled =
+                BackupEncryptionCheckBox.IsChecked == true;
+            SettingsManager.CurrentSettings.MaxFailedLoginAttempts = maxLoginAttempts;
+            SettingsManager.CurrentSettings.IdleSessionLockMinutes = idleLockMinutes;
+
+            try
+            {
+                if (newEncryptionPassword != null)
+                    BackupEncryptionPolicy.SavePassword(newEncryptionPassword);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("تعذر حفظ كلمة سر التشفير، ولم تُحفظ الإعدادات: " + ex.Message,
+                    "أمان النسخ والمزامنة", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
 
             SettingsManager.SaveSettings();
+            BackupEncryptionPasswordBox.Clear();
+            BackupEncryptionConfirmBox.Clear();
+            RefreshBackupEncryptionStatus();
             RefreshFullBackupStatus();
             MessageBox.Show("تم حفظ الإعدادات بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
         }

@@ -72,8 +72,33 @@ namespace SimpleAccountingAppNew.Services
         public int ExpiredContractsCount { get; init; }
         public int UpcomingContractsCount => ExpiringContractsCount - ExpiredContractsCount;
 
+        /// <summary>أعمار مديونية الموردين 0-30/31-60/+60 (بند 19) —
+        /// تفصيل لمستحق الموردين أعلاه لا مبلغ فوقه.</summary>
+        public DebtAgingResult DebtAging { get; init; } =
+            new(new AgingBucket(0, 0), new AgingBucket(0, 0), new AgingBucket(0, 0), null, 0);
+
+        /// <summary>أقدم عهدة مفتوحة بعمرها (بند 19)، أو null إن لا عهد مفتوحة.</summary>
+        public OpenCustodyAging? OldestOpenCustody { get; init; }
+
+        /// <summary>كل العهد المفتوحة بأعمارها مرتبة بالأقدم (للعرض/التصدير).</summary>
+        public IReadOnlyList<OpenCustodyAging> CustodyAging { get; init; } =
+            Array.Empty<OpenCustodyAging>();
+
         /// <summary>التنبيهات الذكية الحية نفسها (للقائمة والتصدير).</summary>
         public IReadOnlyList<SmartAlert> Alerts { get; init; } = Array.Empty<SmartAlert>();
+
+        /// <summary>سطر شرائح أعمار المديونية لبطاقة الموردين (بند 19).</summary>
+        public string DebtAgingText => DebtAging.Total > 0
+            ? $"الأعمار: 0-30 يوم {DebtAging.Days0To30.Amount:N2} • " +
+              $"31-60 يوم {DebtAging.Days31To60.Amount:N2} • " +
+              $"أقدم من 60 يوم {DebtAging.Over60.Amount:N2} ج.م"
+            : "لا مديونية موردين قائمة";
+
+        /// <summary>سطر أقدم عهدة مفتوحة لبطاقة العهد (بند 19).</summary>
+        public string OldestCustodyText => OldestOpenCustody == null
+            ? "لا عهد مفتوحة"
+            : $"أقدم عهدة مفتوحة: {OldestOpenCustody.AccountName} " +
+              $"({OldestOpenCustody.Balance:N2} ج.م) منذ {OldestOpenCustody.OldestAgeDays} يوم";
     }
 
     /// <summary>بناء اللقطة من مدخلات نقية — قابل للاختبار بلا قاعدة.</summary>
@@ -84,9 +109,13 @@ namespace SimpleAccountingAppNew.Services
             IEnumerable<Transaction> clientTransactions,
             IEnumerable<SupplierBalanceInput> supplierBalances,
             IReadOnlyList<SmartAlert> alerts,
-            DateTime today)
+            DateTime today,
+            DebtAgingResult? debtAging = null)
         {
-            var treasury = TreasuryBalanceService.GetBreakdown(treasuryTransactions);
+            var treasuryList = treasuryTransactions.ToList();
+            var treasury = TreasuryBalanceService.GetBreakdown(treasuryList);
+            // أعمار العهد FIFO من الحركات نفسها (بند 19)
+            var custodyAging = CustodyAgingLogic.Compute(treasuryList, today);
 
             // رصيد العميل بتعريف ملخص الأرصدة: وارد يزيده، ومصروف +
             // تكلفة مشتريات + مرآة أتعاب إشراف تنقصه. غيرها (إيداع/
@@ -149,6 +178,14 @@ namespace SimpleAccountingAppNew.Services
                 ExpiringContractsCount = expiring.Count,
                 ExpiredContractsCount = expiring.Count(a =>
                     a.DueDate.HasValue && a.DueDate.Value.Date < today.Date),
+                DebtAging = debtAging ?? new DebtAgingResult(
+                    new AgingBucket(0, 0), new AgingBucket(0, 0),
+                    new AgingBucket(0, 0), null, 0),
+                CustodyAging = custodyAging,
+                OldestOpenCustody = custodyAging
+                    .Where(c => c.Balance > 0 && c.OldestOpenDate.HasValue)
+                    .OrderByDescending(c => c.OldestAgeDays)
+                    .FirstOrDefault(),
                 Alerts = alerts
             };
         }
@@ -194,10 +231,11 @@ namespace SimpleAccountingAppNew.Services
                 .ToList();
 
             var alerts = SmartAlertsService.Load(context, today);
+            var debtAging = SmartAlertsService.LoadDebtAging(context, today);
 
             return MorningBoardBuilder.Build(
                 treasuryTransactions, clientTransactions, supplierBalances,
-                alerts, today);
+                alerts, today, debtAging);
         }
     }
 
@@ -258,7 +296,23 @@ namespace SimpleAccountingAppNew.Services
                     new("تراخيص متوقفة", ReportValue.FromNumber(snapshot.StalledLicensesCount)),
                     new("منها عاجلة", ReportValue.FromNumber(snapshot.UrgentStalledLicensesCount)),
                     new($"عقود تنتهي/انتهت حديثًا (منتهية {snapshot.ExpiredContractsCount}، قاربة {snapshot.UpcomingContractsCount})",
-                        ReportValue.FromNumber(snapshot.ExpiringContractsCount))
+                        ReportValue.FromNumber(snapshot.ExpiringContractsCount)),
+                    // أعمار المديونية تفصيل لمستحق الموردين لا فوقه (بند 19)
+                    new($"من مستحق الموردين: عمر 0-30 يوم ({snapshot.DebtAging.Days0To30.InvoiceCount} فاتورة)",
+                        ReportValue.FromMoney(snapshot.DebtAging.Days0To30.Amount)),
+                    new($"من مستحق الموردين: عمر 31-60 يوم ({snapshot.DebtAging.Days31To60.InvoiceCount} فاتورة)",
+                        ReportValue.FromMoney(snapshot.DebtAging.Days31To60.Amount)),
+                    new($"من مستحق الموردين: أقدم من 60 يوم ({snapshot.DebtAging.Over60.InvoiceCount} فاتورة)",
+                        ReportValue.FromMoney(snapshot.DebtAging.Over60.Amount),
+                        snapshot.DebtAging.Over60.Amount > 0
+                            ? SummaryEmphasis.Expense : SummaryEmphasis.Neutral),
+                    new(snapshot.OldestOpenCustody == null
+                            ? "أقدم عهدة مفتوحة"
+                            : $"أقدم عهدة مفتوحة: {snapshot.OldestOpenCustody.AccountName} " +
+                              $"منذ {snapshot.OldestOpenCustody.OldestAgeDays} يوم",
+                        snapshot.OldestOpenCustody == null
+                            ? ReportValue.Empty
+                            : ReportValue.FromMoney(snapshot.OldestOpenCustody.Balance))
                 }
             });
 
@@ -271,18 +325,29 @@ namespace SimpleAccountingAppNew.Services
                 {
                     new("account", "حساب العهدة", ReportValueKind.Text, 34),
                     new("balance", "الرصيد", ReportValueKind.Money, 18,
-                        ReportAlignment.Center, isSummable: true)
+                        ReportAlignment.Center, isSummable: true),
+                    new("oldest", "أقدم مبلغ مفتوح", ReportValueKind.Date, 16,
+                        ReportAlignment.Center),
+                    new("age", "عمره (يوم)", ReportValueKind.Number, 14,
+                        ReportAlignment.Center)
                 }
             };
-            foreach (var person in snapshot.OpenCustodyByPerson)
+            foreach (var open in snapshot.CustodyAging)
             {
                 custody.Rows.Add(ReportRow.Data(
-                    ReportValue.FromText(person.Key),
-                    ReportValue.FromMoney(person.Value)));
+                    ReportValue.FromText(open.AccountName),
+                    ReportValue.FromMoney(open.Balance),
+                    open.OldestOpenDate.HasValue
+                        ? ReportValue.FromDate(open.OldestOpenDate.Value)
+                        : ReportValue.Empty,
+                    open.OldestOpenDate.HasValue
+                        ? ReportValue.FromNumber(open.OldestAgeDays)
+                        : ReportValue.Empty));
             }
-            if (snapshot.OpenCustodyByPerson.Count > 0)
+            if (snapshot.CustodyAging.Count > 0)
                 custody.Rows.Add(ReportRow.Total(
-                    ReportValue.FromText("إجمالي العهد"), ReportValue.Empty));
+                    ReportValue.FromText("إجمالي العهد"), ReportValue.Empty,
+                    ReportValue.Empty, ReportValue.Empty));
             document.Sections.Add(custody);
 
             var alerts = new TableSection

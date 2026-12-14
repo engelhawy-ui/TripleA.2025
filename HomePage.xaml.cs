@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -364,11 +364,11 @@ namespace SimpleAccountingAppNew
                     : "لا مستحقات على العملاء";
                 MorningSuppliersTotalText.Text = Money(board.SupplierDueTotal);
                 MorningSuppliersDetailText.Text = board.SupplierDueCount > 0
-                    ? $"{board.SupplierDueCount} مورد له رصيد مستحق"
+                    ? $"{board.SupplierDueCount} مورد له رصيد مستحق\n{board.DebtAgingText}"
                     : "لا مستحق للموردين";
                 MorningCustodyTotalText.Text = Money(t.Custody);
                 MorningCustodyDetailText.Text = board.OpenCustodyCount > 0
-                    ? $"{board.OpenCustodyCount} عهدة مفتوحة — داخلة في رصيد الخزينة"
+                    ? $"{board.OpenCustodyCount} عهدة مفتوحة — داخلة في رصيد الخزينة\n{board.OldestCustodyText}"
                     : "لا عهد مفتوحة";
                 MorningLicensesTotalText.Text = board.StalledLicensesCount.ToString();
                 MorningLicensesDetailText.Text = board.StalledLicensesCount > 0
@@ -815,21 +815,9 @@ namespace SimpleAccountingAppNew
             base.OnClosed(e);
         }
 
-        private void LogShutdownEvent(string message)
-        {
-            try
-            {
-                string logDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TripleA_UserData", "Logs");
-                Directory.CreateDirectory(logDir);
-                string logFilePath = Path.Combine(logDir, $"shutdown_{DateTime.Now:yyyyMMdd_HHmmss}.log");
-                string logMessage = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {message}\n";
-                File.AppendAllText(logFilePath, logMessage);
-            }
-            catch
-            {
-                // Ignore logging errors
-            }
-        }
+        private void LogShutdownEvent(string message) =>
+            // سجل واحد مدوّر (بند 20) بدل ملف إغلاق جديد كل مرة
+            RotatingLogService.WriteInfo("Shutdown", message);
 
         private void LoadVersionInfo()
         {

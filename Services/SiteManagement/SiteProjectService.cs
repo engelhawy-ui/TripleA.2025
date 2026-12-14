@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using System;
 using System.Collections.Generic;
@@ -16,16 +16,74 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             _context = context;
         }
 
-        // الحصول على جميع المواقع
-        public async Task<List<SiteProject>> GetAllProjectsAsync()
-        {
-            return await _context.SiteProjects
-                .Include(p => p.Client)
-                .Include(p => p.ProjectType)
-                .Include(p => p.ResponsibleEngineer)
-                .Where(p => !p.IsArchived)
+        /// <summary>
+        /// إسقاط قائمة المشروعات (بند 20): حقول البطاقة/البحث فقط،
+        /// بلا مراحل أو مرفقات أو يوميات وبلا كيانات عميل/مهندس
+        /// كاملة، وبلا تتبع حتى لا تُحفظ حالة عرض مشتقة بالصدفة.
+        /// التفاصيل الكاملة تبقى في GetProjectByIdAsync لمشروع واحد.
+        /// </summary>
+        private IQueryable<SiteProject> ProjectListQuery(bool archived) =>
+            _context.SiteProjects
+                .AsNoTracking()
+                .Where(p => p.IsArchived == archived)
+                .Select(p => new SiteProject
+                {
+                    Id = p.Id,
+                    ProjectCode = p.ProjectCode,
+                    ProjectName = p.ProjectName,
+                    ClientId = p.ClientId,
+                    PhoneNumber = p.PhoneNumber,
+                    SiteAddress = p.SiteAddress,
+                    PieceNumber = p.PieceNumber,
+                    ProjectTypeId = p.ProjectTypeId,
+                    PlannedEndDate = p.PlannedEndDate,
+                    ResponsibleEngineerId = p.ResponsibleEngineerId,
+                    CoverImagePath = p.CoverImagePath,
+                    Status = p.Status,
+                    ProgressPercentage = p.ProgressPercentage,
+                    CreatedAt = p.CreatedAt,
+                    ArchivedAt = p.ArchivedAt,
+                    IsArchived = p.IsArchived,
+                    Client = new Client { ID = p.Client.ID, OwnerName = p.Client.OwnerName },
+                    ProjectType = new SiteProjectType
+                    {
+                        Id = p.ProjectType.Id,
+                        TypeName = p.ProjectType.TypeName
+                    },
+                    ResponsibleEngineer = p.ResponsibleEngineer == null
+                        ? null
+                        : new Engineer
+                        {
+                            Id = p.ResponsibleEngineer.Id,
+                            Name = p.ResponsibleEngineer.Name
+                        }
+                });
+
+        // الحصول على جميع المواقع (إسقاط قائمة)
+        public async Task<List<SiteProject>> GetAllProjectsAsync() =>
+            await ProjectListQuery(archived: false)
                 .OrderByDescending(p => p.CreatedAt)
                 .ToListAsync();
+
+        /// <summary>المشروعات المؤرشفة بنفس إسقاط القائمة الخفيف.</summary>
+        public async Task<List<SiteProject>> GetArchivedProjectsAsync() =>
+            await ProjectListQuery(archived: true)
+                .OrderByDescending(p => p.ArchivedAt)
+                .ToListAsync();
+
+        /// <summary>
+        /// حالة العرض المشتقة من عدّادات حالات المراحل، بنفس أسبقية
+        /// السلوك القائم: قيد التنفيذ، ثم متوقفة، ثم كلها مكتملة،
+        /// وإلا لم تبدأ. بلا مراحل تبقى الحالة المخزنة كما هي.
+        /// </summary>
+        public static string DeriveDisplayStatus(
+            int stageCount, int inProgress, int stopped, int completed, string storedStatus)
+        {
+            if (stageCount <= 0) return storedStatus;
+            if (inProgress > 0) return "قيد التنفيذ";
+            if (stopped > 0) return "متوقفة";
+            if (completed >= stageCount) return "مكتملة";
+            return "لم تبدأ";
         }
 
         // الحصول على موقع بالمعرف
@@ -94,36 +152,47 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             await AddAuditLogAsync(projectId, "ProjectArchived", "أرشفة المشروع", null, null);
         }
 
-        // الحصول على إحصائيات المواقع
+        // الحصول على إحصائيات المواقع: عدّادات SQL مجمعة (بند 20)
+        // بدل تحميل كل المشروعات لحساب خمسة أرقام.
         public async Task<Dictionary<string, int>> GetProjectStatisticsAsync()
         {
-            var projects = await _context.SiteProjects
+            var byStatus = await _context.SiteProjects
+                .AsNoTracking()
                 .Where(p => !p.IsArchived)
+                .GroupBy(p => p.Status)
+                .Select(g => new { Status = g.Key, Count = g.Count() })
                 .ToListAsync();
+            int CountOf(string status) =>
+                byStatus.FirstOrDefault(x => x.Status == status)?.Count ?? 0;
+            var now = DateTime.UtcNow;
+            int delayed = await _context.SiteProjects
+                .AsNoTracking()
+                .CountAsync(p => !p.IsArchived
+                                 && p.PlannedEndDate.HasValue
+                                 && p.PlannedEndDate.Value < now
+                                 && p.Status != "مكتملة");
 
             return new Dictionary<string, int>
             {
-                ["Total"] = projects.Count,
-                ["InProgress"] = projects.Count(p => p.Status == "قيد التنفيذ"),
-                ["Stopped"] = projects.Count(p => p.Status == "متوقفة"),
-                ["Delayed"] = projects.Count(p => IsProjectDelayed(p)),
-                ["Completed"] = projects.Count(p => p.Status == "مكتملة")
+                ["Total"] = byStatus.Sum(x => x.Count),
+                ["InProgress"] = CountOf("قيد التنفيذ"),
+                ["Stopped"] = CountOf("متوقفة"),
+                ["Delayed"] = delayed,
+                ["Completed"] = CountOf("مكتملة")
             };
         }
 
-        // البحث في المواقع
+        // البحث في المواقع: فلترة في SQL ثم إسقاط القائمة، وحالة
+        // العرض من تجميع عدّادات المراحل لا من تحميلها كلها.
         public async Task<List<SiteProject>> SearchProjectsAsync(string searchTerm, int? typeId = null, int? engineerId = null, int? clientId = null)
         {
-            var query = _context.SiteProjects
-                .Include(p => p.Client)
-                .Include(p => p.ProjectType)
-                .Include(p => p.ResponsibleEngineer)
-                .Include(p => p.Stages)
+            var idsQuery = _context.SiteProjects
+                .AsNoTracking()
                 .Where(p => !p.IsArchived);
 
             if (!string.IsNullOrEmpty(searchTerm))
             {
-                query = query.Where(p =>
+                idsQuery = idsQuery.Where(p =>
                     p.ProjectName.Contains(searchTerm) ||
                     p.ProjectCode.Contains(searchTerm) ||
                     p.Client.OwnerName.Contains(searchTerm) ||
@@ -133,34 +202,43 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             }
 
             if (typeId.HasValue)
-                query = query.Where(p => p.ProjectTypeId == typeId.Value);
+                idsQuery = idsQuery.Where(p => p.ProjectTypeId == typeId.Value);
 
             if (engineerId.HasValue)
-                query = query.Where(p => p.ResponsibleEngineerId == engineerId.Value);
+                idsQuery = idsQuery.Where(p => p.ResponsibleEngineerId == engineerId.Value);
 
             if (clientId.HasValue)
-                query = query.Where(p => p.ClientId == clientId.Value);
+                idsQuery = idsQuery.Where(p => p.ClientId == clientId.Value);
 
-            var projects = await query.OrderByDescending(p => p.CreatedAt).ToListAsync();
+            var ids = await idsQuery.Select(p => p.Id).ToListAsync();
+            if (ids.Count == 0)
+                return new List<SiteProject>();
 
-            // تحديث حالة المشروع بناءً على المراحل
+            var projects = await ProjectListQuery(archived: false)
+                .Where(p => ids.Contains(p.Id))
+                .OrderByDescending(p => p.CreatedAt)
+                .ToListAsync();
+
+            var stageCounts = await _context.SiteProjectStages
+                .AsNoTracking()
+                .Where(stage => ids.Contains(stage.ProjectId))
+                .GroupBy(stage => stage.ProjectId)
+                .Select(g => new
+                {
+                    ProjectId = g.Key,
+                    Total = g.Count(),
+                    InProgress = g.Count(stage => stage.Status == "قيد التنفيذ"),
+                    Stopped = g.Count(stage => stage.Status == "متوقفة"),
+                    Completed = g.Count(stage => stage.Status == "مكتملة")
+                })
+                .ToDictionaryAsync(x => x.ProjectId);
+
             foreach (var project in projects)
             {
-                if (project.Stages != null && project.Stages.Any())
-                {
-                    var hasInProgress = project.Stages.Any(s => s.Status == "قيد التنفيذ");
-                    var hasStopped = project.Stages.Any(s => s.Status == "متوقفة");
-                    var allCompleted = project.Stages.All(s => s.Status == "مكتملة");
-
-                    if (hasInProgress)
-                        project.Status = "قيد التنفيذ";
-                    else if (hasStopped)
-                        project.Status = "متوقفة";
-                    else if (allCompleted)
-                        project.Status = "مكتملة";
-                    else
-                        project.Status = "لم تبدأ";
-                }
+                if (stageCounts.TryGetValue(project.Id, out var counts))
+                    project.Status = DeriveDisplayStatus(
+                        counts.Total, counts.InProgress, counts.Stopped,
+                        counts.Completed, project.Status);
             }
 
             return projects;
@@ -170,7 +248,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         private async Task<string> GenerateProjectCodeAsync()
         {
             var lastProject = await _context.SiteProjects
+                .AsNoTracking()
                 .OrderByDescending(p => p.Id)
+                .Select(p => new { p.Id, p.ProjectCode })
                 .FirstOrDefaultAsync();
 
             if (lastProject == null)
@@ -184,15 +264,6 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             }
 
             return $"PRJ{lastProject.Id + 1:D3}";
-        }
-
-        // التحقق من تأخير المشروع
-        private bool IsProjectDelayed(SiteProject project)
-        {
-            if (project.PlannedEndDate == null || project.Status == "مكتملة")
-                return false;
-
-            return DateTime.UtcNow > project.PlannedEndDate.Value;
         }
 
         // إضافة سجل تدقيق

@@ -327,6 +327,7 @@
 
         <!-- العمود الأيمن: المخطط الزمني -->
         <Border Grid.Column="2" Grid.Row="1" Grid.RowSpan="2" Background="white" CornerRadius="10" Padding="20" Margin="10,0,0,0">
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel>
                 <TextBlock Text="المخطط الزمني" FontSize="18" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,15"/>
 
@@ -336,7 +337,41 @@
                         <StackPanel x:Name="GanttStackPanel"/>
                     </ScrollViewer>
                 </Border>
+
+                <!-- [بند 18] الرخصة الصادرة: رقم/إصدار/مدة/انتهاء كانت
+                     بالنموذج بلا شاشة. الانتهاء يُشتق من الإصدار +
+                     المدة (افتراضي المكتب 12 شهرًا من الإعدادات،
+                     وقابل للتجاوز لكل رخصة) ما لم يُكتب صراحة. -->
+                <Border x:Name="IssuedLicenseSection" Background="#FEF9E7" CornerRadius="6"
+                        Padding="15" BorderBrush="#F9E79F" BorderThickness="1" Margin="0,20,0,0"
+                        Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock Text="الرخصة الصادرة" FontSize="16" FontWeight="Bold"
+                                   Foreground="#2C3E50" Margin="0,0,0,10"/>
+                        <TextBlock Text="رقم الرخصة:" FontSize="12" Foreground="#5D6D7E"/>
+                        <TextBox x:Name="LicenseNumberTextBox" FontSize="13" Padding="4"
+                                 Margin="0,2,0,10" FlowDirection="LeftToRight" TextAlignment="Right"/>
+                        <TextBlock Text="تاريخ الإصدار:" FontSize="12" Foreground="#5D6D7E"/>
+                        <DatePicker x:Name="LicenseIssueDatePicker" FontSize="13"
+                                    Margin="0,2,0,10" FlowDirection="LeftToRight"/>
+                        <TextBlock x:Name="LicenseDurationLabel" Text="مدة الصلاحية (شهر) — فارغة = افتراضي المكتب:"
+                                   FontSize="12" Foreground="#5D6D7E" TextWrapping="Wrap"/>
+                        <TextBox x:Name="LicenseDurationTextBox" FontSize="13" Padding="4"
+                                 Margin="0,2,0,10" FlowDirection="LeftToRight" TextAlignment="Right"/>
+                        <TextBlock Text="تاريخ الانتهاء — فارغ = يُشتق من الإصدار والمدة:"
+                                   FontSize="12" Foreground="#5D6D7E" TextWrapping="Wrap"/>
+                        <DatePicker x:Name="LicenseExpiryDatePicker" FontSize="13"
+                                    Margin="0,2,0,10" FlowDirection="LeftToRight"/>
+                        <TextBlock x:Name="LicenseExpiryStatusText" FontSize="12" FontWeight="Bold"
+                                   Foreground="#7D6608" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                        <Button x:Name="SaveIssuedLicenseButton" Content="حفظ بيانات الرخصة"
+                                Height="34" Background="#27AE60" Foreground="White" FontWeight="Bold"
+                                Click="SaveIssuedLicenseButton_Click"
+                                ToolTip="حفظ رقم الرخصة وإصدارها ومدتها وانتهائها — التنبيه قبل الانتهاء بـ60 ثم 30 يومًا في التنبيهات الذكية"/>
+                    </StackPanel>
+                </Border>
             </StackPanel>
+          </ScrollViewer>
         </Border>
     </Grid>
 </Window>

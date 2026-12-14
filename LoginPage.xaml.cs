@@ -19,11 +19,61 @@ namespace SimpleAccountingAppNew
 
         private bool _isPasswordVisible = false;
 
-        public LoginPage()
+        // قفل خمول الجلسة (بند 22): نفس شاشة الدخول، لكن بلا تعبئة
+        // كلمة سر محفوظة، ولا يفتح إلا نفس المستخدم، ونجاحه يعيد
+        // النوافذ المخفية كما هي بدل فتح الرئيسية من جديد.
+        private readonly bool _idleLock;
+        private readonly string? _lockedUsername;
+        private bool _unlocking;
+        private readonly LoginAttemptLimiter _attemptLimiter = new();
+
+        public LoginPage() : this(idleLock: false, lockedUsername: null)
         {
+        }
+
+        public LoginPage(bool idleLock, string? lockedUsername)
+        {
+            _idleLock = idleLock;
+            _lockedUsername = lockedUsername;
             InitializeComponent();
             LoadCompanyInfo();
             LoadLoginCredentials();
+            if (_idleLock)
+            {
+                if (!string.IsNullOrEmpty(_lockedUsername))
+                    UsernameTextBox.Text = _lockedUsername;
+                // لا كلمة سر معبأة في القفل أبدًا، حتى مع «تذكرني»
+                PasswordBox.Clear();
+                VisiblePasswordTextBox.Text = string.Empty;
+                ShowError("قُفلت الجلسة لعدم النشاط. أدخل كلمة مرورك للمتابعة من حيث توقفت — عملك كما هو لم يُغلق.");
+                PasswordBox.Focus();
+            }
+        }
+
+        private int MaxLoginAttempts =>
+            SettingsManager.CurrentSettings?.MaxFailedLoginAttempts
+            ?? LoginAttemptLimiter.DefaultMaxAttempts;
+
+        private static string FormatLockRemaining(TimeSpan remaining)
+        {
+            if (remaining.TotalMinutes >= 1)
+                return $"{Math.Ceiling(remaining.TotalMinutes):0} دقيقة";
+            return $"{Math.Max(1, Math.Ceiling(remaining.TotalSeconds)):0} ثانية";
+        }
+
+        /// <summary>تسجيل فشل دخول وعرض رسالة عامة + حالة الحد.</summary>
+        private void RegisterLoginFailure(string username)
+        {
+            LoginLockState state = _attemptLimiter.RecordFailure(username, MaxLoginAttempts);
+            string message = "اسم المستخدم أو كلمة المرور غير صحيحة.";
+            if (state.IsLocked)
+                message += $" قُفل هذا الحساب مؤقتًا بعد محاولات فاشلة متكررة — حاول بعد {FormatLockRemaining(state.RemainingLock)}.";
+            else if (state.AttemptsRemainingBeforeLock != int.MaxValue &&
+                     state.AttemptsRemainingBeforeLock <= 2)
+                message += $" تبقّى {state.AttemptsRemainingBeforeLock} محاولة قبل قفل مؤقت.";
+            ShowError(message);
+            PasswordBox.Clear();
+            PasswordBox.Focus();
         }
 
         private void LoadCompanyInfo()
@@ -124,6 +174,17 @@ namespace SimpleAccountingAppNew
                 return;
             }
 
+            // قفل مؤقت قائم: لا تُفحص كلمة المرور أصلًا حتى ينتهي
+            LoginLockState lockState = _attemptLimiter.Check(username, MaxLoginAttempts);
+            if (lockState.IsLocked)
+            {
+                ShowError("هذا الحساب مقفل مؤقتًا بعد محاولات دخول فاشلة متكررة. " +
+                          $"حاول بعد {FormatLockRemaining(lockState.RemainingLock)}.");
+                PasswordBox.Clear();
+                PasswordBox.Focus();
+                return;
+            }
+
             try
             {
                 using (var dbContext = new AppDbContext())
@@ -136,6 +197,22 @@ namespace SimpleAccountingAppNew
                         {
                             if (PasswordHasher.VerifyPassword(password, user.PasswordHash))
                             {
+                                // قفل الخمول لا يفتحه إلا صاحب الجلسة
+                                // نفسه؛ دخول غيره هنا لا يُحسب فشلًا
+                                // ولا يفتح نوافذ عمل غيره.
+                                if (_idleLock &&
+                                    !string.Equals(username, _lockedUsername,
+                                        StringComparison.OrdinalIgnoreCase))
+                                {
+                                    ShowError("الجلسة المقفلة تخص مستخدمًا آخر. يجب أن يدخل صاحب الجلسة نفسه لفتحها، أو اخرج من البرنامج.");
+                                    PasswordBox.Clear();
+                                    PasswordBox.Focus();
+                                    return;
+                                }
+
+                                // كلمة صحيحة: تصفير حد المحاولات وتدرجه
+                                _attemptLimiter.RecordSuccess(username);
+
                                 // حساب معطَّل (منها الافتراضية المعروفة): لا دخول
                                 // حتى يعيّن المدير كلمة مرور جديدة من إدارة المستخدمين.
                                 // يُكشف التعطيل بعد نجاح التحقق فقط.
@@ -210,6 +287,16 @@ namespace SimpleAccountingAppNew
                                     ClearSavedLoginCredentials();
                                 }
 
+                                if (_idleLock)
+                                {
+                                    // فتح قفل الخمول: إعادة النوافذ كما
+                                    // كانت، بلا ترحيب ولا إشعارات ولا
+                                    // تنقل للرئيسية يفقد موضع العمل.
+                                    _unlocking = true;
+                                    App.UnlockIdleSession(this);
+                                    return;
+                                }
+
                                 // Show success message briefly
                                 MessageBox.Show($"مرحباً بك، {user.Username}!", "تسجيل دخول ناجح", MessageBoxButton.OK, MessageBoxImage.Information);
 
@@ -237,25 +324,21 @@ namespace SimpleAccountingAppNew
                             }
                             else
                             {
-                                ShowError("اسم المستخدم أو كلمة المرور غير صحيحة.");
-                                PasswordBox.Clear();
-                                PasswordBox.Focus();
+                                RegisterLoginFailure(username);
                             }
                         }
                         catch (FormatException)
                         {
                             // fix6 (🔴-4): الهاش التالف يعني دخولاً مرفوضاً فقط — لا يُعرض
                             // أي إعادة تعيين لكلمة المرور من شاشة الدخول أبداً.
-                            ShowError("اسم المستخدم أو كلمة المرور غير صحيحة.");
-                            PasswordBox.Clear();
-                            PasswordBox.Focus();
+                            RegisterLoginFailure(username);
                         }
                     }
                     else
                     {
-                        ShowError("اسم المستخدم أو كلمة المرور غير صحيحة.");
-                        PasswordBox.Clear();
-                        PasswordBox.Focus();
+                        // مستخدم غير موجود يُحسب بنفس الحد وبنفس
+                        // الرسالة العامة، فلا يكشف الحد وجود الحساب.
+                        RegisterLoginFailure(username);
                     }
                 }
             }
@@ -273,6 +356,21 @@ namespace SimpleAccountingAppNew
             // Add red border to username and password fields
             UsernameBorder.BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(239, 68, 68));
             PasswordBorder.BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(239, 68, 68));
+        }
+
+        protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+        {
+            // إغلاق شاشة قفل الخمول بـ X كان سيترك النوافذ مخفية
+            // والبرنامج يعمل بلا أي نافذة مرئية: يُمنع، والخروج
+            // من زر الخروج الصريح وحده.
+            if (_idleLock && !_unlocking)
+            {
+                e.Cancel = true;
+                ShowError("الجلسة مقفلة لعدم النشاط. أدخل كلمة مرورك للمتابعة، أو استخدم زر الخروج لإغلاق البرنامج.");
+                PasswordBox.Focus();
+                return;
+            }
+            base.OnClosing(e);
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)

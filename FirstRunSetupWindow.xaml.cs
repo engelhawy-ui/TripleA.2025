@@ -166,7 +166,30 @@ namespace SimpleAccountingAppNew
                 "TripleA_UserData",
                 "database_staged.db");
 
-            await _syncService.DownloadDatabaseAsync(databaseInfo.Id, tempStagedPath, cancellationToken);
+            // نسخة درايف مشفرة (بند 22): تُطلب كلمة سرها من المستخدم
+            // هنا — لا كلمة محفوظة على جهاز جديد بطبيعة الحال.
+            bool wasEncrypted;
+            string? enteredPassword = null;
+            try
+            {
+                wasEncrypted = await _syncService.DownloadDatabaseAsync(
+                    databaseInfo.Id, tempStagedPath, cancellationToken);
+            }
+            catch (BackupEncryptionException)
+            {
+                enteredPassword = Views.BackupPasswordPrompt.Ask(this,
+                    "نسخة Google Drive مشفرة بكلمة سر.\n" +
+                    "أدخل كلمة سر التشفير نفسها المستخدمة على الجهاز الآخر لفكها وتنزيلها. " +
+                    "نسيانها يعني تعذر استرداد هذه النسخة نهائيًا.");
+                if (enteredPassword == null)
+                {
+                    try { File.Delete(tempStagedPath); } catch { }
+                    throw new Exception(
+                        "أُلغي إدخال كلمة سر النسخة المشفرة، ولم يتم تنزيل أي شيء.");
+                }
+                wasEncrypted = await _syncService.DownloadDatabaseAsync(
+                    databaseInfo.Id, tempStagedPath, cancellationToken, enteredPassword);
+            }
 
             // فحص سلامة قاعدة البيانات
             if (!await _syncService.VerifyDatabaseIntegrityAsync(tempStagedPath, cancellationToken))
@@ -180,9 +203,23 @@ namespace SimpleAccountingAppNew
             File.Move(tempStagedPath, livePath, true);
 
             // إنشاء حالة المزامنة
-            await _syncService.InitializeCloudSyncStateAsync(databaseInfo.Id, cancellationToken);
+            await _syncService.InitializeCloudSyncStateAsync(
+                databaseInfo.Id, cancellationToken, wasEncrypted);
 
-            txtCloudStatus.Text = "تم تنزيل قاعدة البيانات بنجاح!";
+            if (wasEncrypted)
+            {
+                // نسخة سحابية مشفرة تعني أن التشفير قرار قائم على
+                // الجهاز الآخر: يُفعَّل هنا بنفس كلمة السر حتى لا
+                // تُرفع النسخة التالية صريحة فوق المشفرة.
+                if (enteredPassword != null)
+                    BackupEncryptionPolicy.SavePassword(enteredPassword);
+                SettingsManager.CurrentSettings.BackupEncryptionEnabled = true;
+                SettingsManager.SaveSettings();
+            }
+
+            txtCloudStatus.Text = wasEncrypted
+                ? "تم تنزيل قاعدة البيانات المشفرة وفكها بنجاح، وفُعّل التشفير على هذا الجهاز بنفس كلمة السر."
+                : "تم تنزيل قاعدة البيانات بنجاح!";
         }
     }
 }

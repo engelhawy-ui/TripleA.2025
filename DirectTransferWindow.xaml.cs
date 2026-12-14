@@ -71,6 +71,7 @@ namespace SimpleAccountingAppNew.Views
                 {
                     _selectedFromAccount = value;
                     OnPropertyChanged();
+                    UpdateEmployeeSelectionVisibility();
                 }
             }
         }
@@ -84,8 +85,7 @@ namespace SimpleAccountingAppNew.Views
                 {
                     _selectedToAccount = value;
                     OnPropertyChanged();
-                    // تحديث ظهور حقل الموظف بناءً على الحساب الوجهة
-                    EmployeeSelectionVisibility = (value != null && value.Contains("عهدة")) ? Visibility.Visible : Visibility.Collapsed;
+                    UpdateEmployeeSelectionVisibility();
                 }
             }
         }
@@ -157,6 +157,12 @@ namespace SimpleAccountingAppNew.Views
             SelectedToAccount = TreasuryAccounts.Skip(1).FirstOrDefault() ?? string.Empty;
         }
 
+        private void UpdateEmployeeSelectionVisibility() =>
+            EmployeeSelectionVisibility =
+                (SelectedFromAccount?.Contains("عهدة") == true ||
+                 SelectedToAccount?.Contains("عهدة") == true)
+                    ? Visibility.Visible : Visibility.Collapsed;
+
         private async void LoadEmployees()
         {
             Employees.Clear();
@@ -165,10 +171,8 @@ namespace SimpleAccountingAppNew.Views
             {
                 Employees.Add(emp);
             }
-            if (!Employees.Any())
-            {
-                Employees.Add(new Employee { Id = 1, Name = "موظف افتراضي" }); // استخدام Id هنا
-            }
+            // لا موظف وهمي: إن لم يوجد موظف نشط يبقى الاختيار فارغًا
+            // ويُمنع تحويل العهدة حتى يُختار موظف حقيقي بمعرفه (بند 19)
             SelectedEmployee = Employees.FirstOrDefault();
         }
 
@@ -201,19 +205,27 @@ namespace SimpleAccountingAppNew.Views
                 return;
             }
 
-            // منطق خاص للتحويل إلى حساب عهدة
+            // العهدة تُربط بالموظف بمعرفه لا بمطابقة الاسم (بند 19):
+            // إصدار عهدة إليه أو تصفية/إرجاع منها كلاهما يحمل معرفه،
+            // وتحويل بلا عهدة لا يحمل معرف موظف مخترعًا.
+            string finalFromAccount = SelectedFromAccount;
             string finalToAccount = SelectedToAccount;
-            int employeeId = CurrentUser.LoggedInUser?.EmployeeId ?? 1; // الافتراضي هو الموظف المسجل دخوله
+            int? employeeId = null;
+            bool fromCustody = SelectedFromAccount != null && SelectedFromAccount.Contains("عهدة");
+            bool toCustody = SelectedToAccount != null && SelectedToAccount.Contains("عهدة");
 
-            if (SelectedToAccount != null && SelectedToAccount.Contains("عهدة"))
+            if (fromCustody || toCustody)
             {
                 if (SelectedEmployee == null)
                 {
-                    MessageBox.Show("الرجاء تحديد الموظف الذي ستُحول إليه العهدة.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show("الرجاء تحديد الموظف صاحب العهدة.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
-                finalToAccount = $"عهدة {SelectedEmployee.Name}";
-                employeeId = SelectedEmployee.Id; // <-- تم التصحيح هنا من ID إلى Id
+                employeeId = SelectedEmployee.Id;
+                if (toCustody)
+                    finalToAccount = $"عهدة {SelectedEmployee.Name.Trim()}";
+                if (fromCustody)
+                    finalFromAccount = $"عهدة {SelectedEmployee.Name.Trim()}";
             }
 
             // تحذير عند عدم كفاية الرصيد مع إمكانية المتابعة (الأرصدة قد تكون سالبة تاريخيًا)
@@ -231,7 +243,7 @@ namespace SimpleAccountingAppNew.Views
                 Amount = TransferAmount,
                 Date = TransferDate,
                 Type = TransactionType.Transfer,
-                FromAccount = SelectedFromAccount,
+                FromAccount = finalFromAccount,
                 ToAccount = finalToAccount,
                 Description = TransferDescription,
                 EmployeeId = employeeId,

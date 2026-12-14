@@ -145,6 +145,20 @@ namespace SimpleAccountingAppNew.Views
             }
         }
 
+        /// <summary>
+        /// كلمة سر نسخة مشفرة عند الاستعادة: تُطلب من المستخدم دائمًا
+        /// (حتى لو محفوظة) تأكيدًا لمعرفته بها؛ الإلغاء = لا استعادة.
+        /// </summary>
+        private string? AskBackupPasswordIfEncrypted(string path)
+        {
+            if (!BackupFileEncryption.IsEncryptedFile(path))
+                return string.Empty; // ليست مشفرة: لا كلمة سر مطلوبة
+            return BackupPasswordPrompt.Ask(this,
+                $"النسخة «{Path.GetFileName(path)}» مشفرة بكلمة سر.\n" +
+                "أدخل كلمة سر التشفير لفكها واستعادتها. كلمة خاطئة أو إلغاء " +
+                "يعني عدم استبدال أي شيء.");
+        }
+
         private async void CreateBackupButton_Click(object sender, RoutedEventArgs e)
         {
             if (!PermissionService.RequireOrWarn(AppPermission.Backup, this))
@@ -156,21 +170,33 @@ namespace SimpleAccountingAppNew.Views
                     ? "جاري إنشاء نسخة شاملة بالمرفقات..."
                     : "جاري إنشاء نسخة قاعدة بيانات فقط...", true);
 
+                // التشفير مفعَّل: الاسم والمرشح .enc صراحة حتى يرى
+                // المستخدم أنه يحفظ نسخة مشفرة لا قاعدة صريحة.
+                bool encrypt = BackupEncryptionPolicy.IsEnabled;
+                string encSuffix = encrypt ? BackupFileEncryption.EncryptedExtension : string.Empty;
                 SaveFileDialog saveFileDialog = new SaveFileDialog();
                 if (full)
                 {
-                    saveFileDialog.Filter = "نسخة شاملة بالمرفقات (*.zip)|*.zip";
-                    saveFileDialog.DefaultExt = ".zip";
+                    saveFileDialog.Filter = encrypt
+                        ? "نسخة شاملة مشفرة (*.zip.enc)|*.zip.enc"
+                        : "نسخة شاملة بالمرفقات (*.zip)|*.zip";
+                    saveFileDialog.DefaultExt = ".zip" + encSuffix;
                     saveFileDialog.FileName =
-                        $"{BackupFileStore.FullManualPrefix}{DateTime.Now:yyyyMMdd_HHmmss}.zip";
-                    saveFileDialog.Title = "حفظ النسخة الشاملة بالمرفقات";
+                        $"{BackupFileStore.FullManualPrefix}{DateTime.Now:yyyyMMdd_HHmmss}.zip{encSuffix}";
+                    saveFileDialog.Title = encrypt
+                        ? "حفظ النسخة الشاملة المشفرة بالمرفقات"
+                        : "حفظ النسخة الشاملة بالمرفقات";
                 }
                 else
                 {
-                    saveFileDialog.Filter = "قاعدة بيانات فقط (*.db)|*.db";
-                    saveFileDialog.DefaultExt = ".db";
-                    saveFileDialog.FileName = $"Backup_{DateTime.Now:yyyyMMdd_HHmmss}.db";
-                    saveFileDialog.Title = "حفظ نسخة قاعدة البيانات فقط";
+                    saveFileDialog.Filter = encrypt
+                        ? "قاعدة بيانات مشفرة (*.db.enc)|*.db.enc"
+                        : "قاعدة بيانات فقط (*.db)|*.db";
+                    saveFileDialog.DefaultExt = ".db" + encSuffix;
+                    saveFileDialog.FileName = $"Backup_{DateTime.Now:yyyyMMdd_HHmmss}.db{encSuffix}";
+                    saveFileDialog.Title = encrypt
+                        ? "حفظ نسخة قاعدة البيانات المشفرة"
+                        : "حفظ نسخة قاعدة البيانات فقط";
                 }
                 saveFileDialog.InitialDirectory = _selectedBackupPath;
 
@@ -191,27 +217,30 @@ namespace SimpleAccountingAppNew.Views
                         ? $"\nتُخطي {info.Skipped.Count} عنصر (روابط رمزية/مستثنى) وسُجّل في بيان الأرشيف."
                         : string.Empty;
                     MessageBox.Show(
-                        $"تم إنشاء النسخة الشاملة بالمرفقات بنجاح!\nالمسار: {saveFileDialog.FileName}\n" +
+                        $"تم إنشاء النسخة الشاملة بالمرفقات بنجاح!\nالمسار: {info.ArchivePath}\n" +
                         $"ملفات المرفقات: {info.AttachmentFileCount} ({FormatFileSize(info.AttachmentBytes)})\n" +
                         $"حجم الأرشيف: {FormatFileSize(info.ArchiveBytes)}{skippedNote}",
                         "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 else
                 {
-                    bool success = await _backupService.CreateDirectBackupAsync(saveFileDialog.FileName);
-                    if (success)
+                    string? actualPath = await _backupService
+                        .CreateDirectBackupWithPathAsync(saveFileDialog.FileName);
+                    if (actualPath != null)
                     {
                         UpdateStatus("تم إنشاء نسخة قاعدة البيانات بنجاح", false);
                         LoadBackupFiles();
                         MessageBox.Show(
-                            $"تم إنشاء نسخة قاعدة بيانات فقط بنجاح!\nالمسار: {saveFileDialog.FileName}\n" +
-                            $"حجم الملف: {new FileInfo(saveFileDialog.FileName).Length:N0} بايت",
+                            $"تم إنشاء نسخة قاعدة بيانات فقط بنجاح!\nالمسار: {actualPath}\n" +
+                            $"حجم الملف: {new FileInfo(actualPath).Length:N0} بايت",
                             "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                     }
                     else
                     {
                         UpdateStatus("فشل إنشاء النسخة الاحتياطية", false);
-                        MessageBox.Show("فشل إنشاء النسخة الاحتياطية", "خطأ",
+                        MessageBox.Show(
+                            "فشل إنشاء النسخة الاحتياطية. " +
+                            (_backupService.LastError ?? string.Empty), "خطأ",
                             MessageBoxButton.OK, MessageBoxImage.Error);
                     }
                 }
@@ -254,9 +283,18 @@ namespace SimpleAccountingAppNew.Views
                 if (result != MessageBoxResult.Yes)
                     return;
 
+                string? backupPassword = AskBackupPasswordIfEncrypted(selected.FullPath);
+                if (backupPassword == null)
+                {
+                    UpdateStatus("أُلغيت الاستعادة — لم تُدخل كلمة سر النسخة المشفرة", false);
+                    return;
+                }
+
                 UpdateStatus("جاري استعادة النسخة الاحتياطية...", true);
 
-                bool success = await _backupService.RestoreBackupAsync(selected.FullPath);
+                bool success = await _backupService.RestoreBackupAsync(
+                    selected.FullPath,
+                    string.IsNullOrEmpty(backupPassword) ? null : backupPassword);
 
                 if (success)
                 {
@@ -291,9 +329,10 @@ namespace SimpleAccountingAppNew.Views
             {
                 OpenFileDialog openFileDialog = new OpenFileDialog();
                 openFileDialog.Filter =
-                    "نسخ TRIPLE.A (*.zip;*.db)|*.zip;*.db|" +
-                    "شامل بالمرفقات (*.zip)|*.zip|قاعدة بيانات فقط (*.db)|*.db";
-                openFileDialog.Title = "اختر نسخة للاستعادة (شاملة بالمرفقات أو قاعدة فقط)";
+                    "نسخ TRIPLE.A (*.zip;*.db;*.zip.enc;*.db.enc)|*.zip;*.db;*.zip.enc;*.db.enc|" +
+                    "شامل بالمرفقات (*.zip;*.zip.enc)|*.zip;*.zip.enc|" +
+                    "قاعدة بيانات فقط (*.db;*.db.enc)|*.db;*.db.enc";
+                openFileDialog.Title = "اختر نسخة للاستعادة (شاملة بالمرفقات أو قاعدة فقط، مشفرة أو صريحة)";
                 openFileDialog.CheckFileExists = true;
                 openFileDialog.CheckPathExists = true;
 
@@ -312,9 +351,16 @@ namespace SimpleAccountingAppNew.Views
                     // Get file info
                     FileInfo fileInfo = new FileInfo(selectedFile);
                     string fileSize = FormatFileSize(fileInfo.Length);
-                    bool isDbFile = selectedFile.EndsWith(".db", StringComparison.OrdinalIgnoreCase);
-                    bool isFullArchive = selectedFile.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) &&
-                        BackupFileStore.IsFullBackupArchive(selectedFile, out _);
+                    // مشفرة: النوع من الامتداد الداخلي، وكلمة السر تُطلب
+                    // قبل أي استعادة؛ أرشيف شامل مشفر لا يُفحص بيانه
+                    // إلا بعد الفك داخل الخدمة.
+                    bool isEncrypted = BackupFileEncryption.IsEncryptedFile(selectedFile);
+                    string innerName = BackupFileEncryption.HasEncryptedExtension(selectedFile)
+                        ? selectedFile[..^BackupFileEncryption.EncryptedExtension.Length]
+                        : selectedFile;
+                    bool isDbFile = innerName.EndsWith(".db", StringComparison.OrdinalIgnoreCase);
+                    bool isFullArchive = innerName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) &&
+                        (isEncrypted || BackupFileStore.IsFullBackupArchive(selectedFile, out _));
 
                     // Different confirmation based on file type
                     string confirmationMessage;
@@ -354,6 +400,15 @@ namespace SimpleAccountingAppNew.Views
                     if (result != MessageBoxResult.Yes)
                         return;
 
+                    string? backupPassword = AskBackupPasswordIfEncrypted(selectedFile);
+                    if (backupPassword == null)
+                    {
+                        UpdateStatus("أُلغيت الاستعادة — لم تُدخل كلمة سر النسخة المشفرة", false);
+                        return;
+                    }
+                    string? restorePassword =
+                        string.IsNullOrEmpty(backupPassword) ? null : backupPassword;
+
                     UpdateStatus("جاري استعادة قاعدة البيانات...", true);
 
                     bool success;
@@ -362,7 +417,7 @@ namespace SimpleAccountingAppNew.Views
                     if (isFullArchive)
                     {
                         BackupFileStore.FullRestoreInfo info =
-                            await _backupService.RestoreFullBackupAsync(selectedFile);
+                            await _backupService.RestoreFullBackupAsync(selectedFile, restorePassword);
                         success = true;
                         if (info.Warnings.Count > 0)
                             MessageBox.Show(
@@ -383,7 +438,7 @@ namespace SimpleAccountingAppNew.Views
                         if (locationResult == MessageBoxResult.Yes)
                         {
                             // Restore to current location
-                            success = await _backupService.RestoreBackupAsync(selectedFile);
+                            success = await _backupService.RestoreBackupAsync(selectedFile, restorePassword);
                         }
                         else if (locationResult == MessageBoxResult.No)
                         {
@@ -395,7 +450,7 @@ namespace SimpleAccountingAppNew.Views
 
                             if (saveFileDialog.ShowDialog() == true)
                             {
-                                success = await _backupService.RestoreFromDbFileToCustomPathAsync(selectedFile, saveFileDialog.FileName);
+                                success = await _backupService.RestoreFromDbFileToCustomPathAsync(selectedFile, saveFileDialog.FileName, restorePassword);
                                 // لا رسالة منفصلة: معالج النجاح العام أسفله
                                 // يفرض إعادة التشغيل ومصالحة المزامنة (بند 7)
                                 restoredToCustomPath = success;
@@ -414,7 +469,7 @@ namespace SimpleAccountingAppNew.Views
                     else
                     {
                         // غير .db: الخدمة تحكم بالمحتوى وترفض غير السليم
-                        success = await _backupService.RestoreBackupAsync(selectedFile);
+                        success = await _backupService.RestoreBackupAsync(selectedFile, restorePassword);
                     }
 
                     if (success)
@@ -875,7 +930,8 @@ namespace SimpleAccountingAppNew.Views
                 }
                 else
                 {
-                    UpdateStatus("فشل إنشاء النسخة الاحتياطية التلقائية", false);
+                    UpdateStatus("فشل إنشاء النسخة الاحتياطية التلقائية: " +
+                                 (_backupService.LastError ?? string.Empty), false);
                 }
             }
             catch (Exception ex)

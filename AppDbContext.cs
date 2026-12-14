@@ -264,6 +264,10 @@ namespace SimpleAccountingAppNew
             modelBuilder.Entity<Transaction>()
                 .HasIndex(t => new { t.Date, t.ClientId });
 
+            // ربط الوارد بعقد ترخيص (بند 18): رقم فقط بلا مفتاح أجنبي
+            modelBuilder.Entity<Transaction>()
+                .HasIndex(t => t.ProfessionalLicenseContractId);
+
             modelBuilder.Entity<TreasuryTransaction>()
                 .HasIndex(t => new { t.Date, t.RelatedAccountId });
 

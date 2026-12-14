@@ -1,4 +1,4 @@
-// DashboardPage.xaml.cs
+﻿// DashboardPage.xaml.cs
 // [بند 14] لوحة صباح المكتب: بطاقات حالة حقيقية (خزينة رسمية
 // بتفصيلها، مستحقات عملاء، مستحق موردين، عهد مفتوحة، تراخيص
 // متوقفة، عقود تنتهي) + التنبيهات الحية، من MorningBoardService
@@ -66,11 +66,11 @@ namespace SimpleAccountingAppNew
                 : "لا مستحقات على العملاء";
             SuppliersTotalText.Text = Money(board.SupplierDueTotal);
             SuppliersDetailText.Text = board.SupplierDueCount > 0
-                ? $"{board.SupplierDueCount} مورد له رصيد مستحق (فواتير المكتب ناقص دفعاته)"
+                ? $"{board.SupplierDueCount} مورد له رصيد مستحق (فواتير المكتب ناقص دفعاته)\n{board.DebtAgingText}"
                 : "لا مستحق للموردين";
             CustodyTotalText.Text = Money(t.Custody);
             CustodyDetailText.Text = board.OpenCustodyCount > 0
-                ? $"{board.OpenCustodyCount} عهدة مفتوحة لدى أفراد — داخلة في رصيد الخزينة لا فوقه"
+                ? $"{board.OpenCustodyCount} عهدة مفتوحة لدى أفراد — داخلة في رصيد الخزينة لا فوقه\n{board.OldestCustodyText}"
                 : "لا عهد مفتوحة";
             LicensesTotalText.Text = board.StalledLicensesCount.ToString();
             LicensesDetailText.Text = board.StalledLicensesCount > 0

@@ -17,7 +17,15 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>عقد انتهى حديثًا أو ينتهي قريبًا (تاريخ نهاية حقيقي).</summary>
         ContractExpiring = 2,
         /// <summary>طلب ترخيص (Workflow) واقف عند مرحلة/خطوة بلا حركة.</summary>
-        LicenseStalled = 3
+        LicenseStalled = 3,
+        /// <summary>رخصة صادرة قربت تنتهي (60/30 يومًا) أو انتهت (بند 18).</summary>
+        LicenseExpiring = 4,
+        /// <summary>باقي أتعاب عقد ترخيص مستحق غير محصّل (بند 18).</summary>
+        LicenseFeesDue = 5,
+        /// <summary>أقدم عهدة مفتوحة تجاوزت المدة المسموحة (بند 19).</summary>
+        CustodyOverdue = 6,
+        /// <summary>مديونية موردين تجاوز عمرها 60 يومًا (بند 19).</summary>
+        SupplierDebtAged = 7
     }
 
     /// <summary>
@@ -46,6 +54,10 @@ namespace SimpleAccountingAppNew.Services
             SmartAlertKind.Receivable => "مستحق",
             SmartAlertKind.ContractExpiring => "عقد ينتهي",
             SmartAlertKind.LicenseStalled => "ترخيص واقف",
+            SmartAlertKind.LicenseExpiring => "رخصة تنتهي",
+            SmartAlertKind.LicenseFeesDue => "أتعاب ترخيص",
+            SmartAlertKind.CustodyOverdue => "عهدة قديمة",
+            SmartAlertKind.SupplierDebtAged => "مديونية قديمة",
             _ => "تنبيه"
         };
 
@@ -83,6 +95,21 @@ namespace SimpleAccountingAppNew.Services
         decimal ProgressPercentage, string? StageName, string? CurrentStepName,
         string? CurrentStepStatus, DateTime? StepDueDate, DateTime LastActivity);
 
+    /// <summary>رخصة صادرة بانتهائها المشتق/المكتوب (بند 18).</summary>
+    public sealed record IssuedLicenseInput(
+        int WorkflowId, string Title, string ClientName,
+        string? LicenseNumber, DateTime? IssueDate, DateTime ExpiryDate);
+
+    /// <summary>باقي أتعاب عقد ترخيص (بند 18) — الباقي محسوب بـ LicenseFeesLogic.</summary>
+    public sealed record LicenseFeesDueInput(
+        int ContractId, string ContractNumber, string ClientName,
+        decimal TotalFees, decimal Collected, decimal Remaining);
+
+    /// <summary>عهدة مفتوحة تجاوزت المدة (بند 19) — الاسم للعرض، والربط بالمعرف.</summary>
+    public sealed record CustodyOverdueInput(
+        int? EmployeeId, string HolderName, decimal Balance,
+        DateTime OldestOpenDate, int AgeDays, int MaxAgeDays);
+
     /// <summary>
     /// بناء التنبيهات الذكية وملخص واتساب — منطق خالص بلا واجهة ولا قاعدة
     /// بيانات حتى يُختبر ببيانات اصطناعية. لا أرقام هواتف تدخل هنا أصلًا:
@@ -107,7 +134,11 @@ namespace SimpleAccountingAppNew.Services
             IEnumerable<SupervisionReceivableInput> supervisionReceivables,
             IEnumerable<ContractExpiryInput> contracts,
             IEnumerable<LicenseWorkflowInput> licenseWorkflows,
-            DateTime today)
+            DateTime today,
+            IEnumerable<IssuedLicenseInput>? issuedLicenses = null,
+            IEnumerable<LicenseFeesDueInput>? licenseFees = null,
+            IEnumerable<CustodyOverdueInput>? overdueCustodies = null,
+            DebtAgingResult? debtAging = null)
         {
             var alerts = new List<SmartAlert>();
             var day = today.Date;
@@ -225,6 +256,104 @@ namespace SimpleAccountingAppNew.Services
                 });
             }
 
+            // 5) رخص صادرة قربت تنتهي أو انتهت (بند 18): تنبيه عند
+            //    60 يومًا ويشتد عند 30، والمنتهية تبقى حتى تُجدَّد.
+            foreach (var license in issuedLicenses ?? Enumerable.Empty<IssuedLicenseInput>())
+            {
+                var priority = LicenseExpiryLogic.AlertPriority(license.ExpiryDate, day);
+                if (priority == null)
+                    continue;
+                int days = LicenseExpiryLogic.DaysRemaining(license.ExpiryDate, day);
+                string number = string.IsNullOrWhiteSpace(license.LicenseNumber)
+                    ? "بلا رقم مسجل" : $"رقم {license.LicenseNumber}";
+                var (title, detail) = days < 0
+                    ? ($"رخصة منتهية ({number}) — {license.ClientName}",
+                       $"انتهت الرخصة منذ {-days} يوم؛ جدّدها أو حدّث بياناتها في طلب الترخيص.")
+                    : days == 0
+                        ? ($"رخصة تنتهي اليوم ({number}) — {license.ClientName}",
+                           "تاريخ انتهاء الرخصة هو اليوم.")
+                        : ($"رخصة قربت تنتهي ({number}) — {license.ClientName}",
+                           $"يتبقى {days} يوم على انتهاء الرخصة" +
+                           (license.IssueDate.HasValue
+                               ? $" (صدرت {license.IssueDate.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)})."
+                               : "."));
+                alerts.Add(new SmartAlert(
+                    SmartAlertKind.LicenseExpiring, priority.Value, title, detail,
+                    null, license.ExpiryDate.Date, "انتهاء الرخصة")
+                {
+                    Target = new NotificationTarget(
+                        NotificationTargetKind.LicenseWorkflow, license.WorkflowId,
+                        "فتح طلب الترخيص")
+                });
+            }
+
+            // 6) باقي أتعاب عقود الترخيص مستحقًا ظاهرًا (بند 18).
+            foreach (var fees in licenseFees ?? Enumerable.Empty<LicenseFeesDueInput>())
+            {
+                if (fees.Remaining <= 0)
+                    continue;
+                var number = string.IsNullOrWhiteSpace(fees.ContractNumber)
+                    ? $"#{fees.ContractId}" : fees.ContractNumber;
+                alerts.Add(new SmartAlert(
+                    SmartAlertKind.LicenseFeesDue,
+                    fees.Remaining >= ReceivableUrgentAmount
+                        ? NotificationPriority.High : NotificationPriority.Medium,
+                    $"باقي أتعاب عقد ترخيص {number} — {fees.ClientName}",
+                    $"إجمالي الأتعاب {Money(fees.TotalFees)}، المحصّل {Money(fees.Collected)}، " +
+                    $"والباقي المستحق {Money(fees.Remaining)}.",
+                    fees.Remaining,
+                    null, // لا تاريخ استحقاق مسجل لباقي الأتعاب — لا يُخترع
+                    "تاريخ الاستحقاق")
+                {
+                    Target = new NotificationTarget(
+                        NotificationTargetKind.LicenseContract, fees.ContractId,
+                        "فتح عقد الترخيص")
+                });
+            }
+
+            // 7) عهد مفتوحة تجاوزت المدة المسموحة (بند 19).
+            foreach (var custody in overdueCustodies ?? Enumerable.Empty<CustodyOverdueInput>())
+            {
+                alerts.Add(new SmartAlert(
+                    SmartAlertKind.CustodyOverdue,
+                    custody.AgeDays >= custody.MaxAgeDays * 2
+                        ? NotificationPriority.High : NotificationPriority.Medium,
+                    $"عهدة مفتوحة منذ {custody.AgeDays} يوم — {custody.HolderName}",
+                    $"رصيد العهدة {Money(custody.Balance)}، وأقدم مبلغ لم يُصفَّ بعد من " +
+                    $"{custody.OldestOpenDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)} " +
+                    $"تجاوز المدة المسموحة ({custody.MaxAgeDays} يومًا) — صفِّها أو جدّدها.",
+                    custody.Balance,
+                    custody.OldestOpenDate.Date, "أقدم عهدة مفتوحة")
+                {
+                    Target = custody.EmployeeId.HasValue
+                        ? new NotificationTarget(
+                            NotificationTargetKind.Employee, custody.EmployeeId.Value,
+                            "فتح الموظف")
+                        : new NotificationTarget(
+                            NotificationTargetKind.Treasury, null, "فتح الخزينة")
+                });
+            }
+
+            // 8) مديونية موردين تجاوز عمرها 60 يومًا (بند 19) —
+            //    تنبيه ملخص واحد، والتفصيل بشرائحه في لوحة الصباح.
+            if (debtAging != null && debtAging.Over60.Amount > 0)
+            {
+                alerts.Add(new SmartAlert(
+                    SmartAlertKind.SupplierDebtAged,
+                    NotificationPriority.High,
+                    $"مديونية موردين أقدم من 60 يومًا: {Money(debtAging.Over60.Amount)}",
+                    $"{debtAging.Over60.InvoiceCount} فاتورة متبقٍّ منها هذا المبلغ، " +
+                    $"وأقدم فاتورة غير مسددة من " +
+                    $"{debtAging.OldestUnpaidInvoiceDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "—"} " +
+                    $"({debtAging.OldestUnpaidAgeDays} يوم). شرائح الأعمار في لوحة صباح المكتب.",
+                    debtAging.Over60.Amount,
+                    debtAging.OldestUnpaidInvoiceDate, "أقدم فاتورة غير مسددة")
+                {
+                    Target = new NotificationTarget(
+                        NotificationTargetKind.Supplier, null, "فتح الموردين")
+                });
+            }
+
             // ترتيب العرض: الأولوية أولًا، ثم الأقرب تاريخًا (بلا تاريخ أخيرًا)، ثم الأكبر مبلغًا.
             return alerts
                 .OrderByDescending(a => a.Priority)
@@ -249,7 +378,7 @@ namespace SimpleAccountingAppNew.Services
             sb.AppendLine($"ملخص تنبيهات المكتب — {today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}");
             if (alerts.Count == 0)
             {
-                sb.AppendLine("لا توجد تنبيهات حاليًا: لا مستحقات، ولا عقود قربت تنتهي، ولا تراخيص واقفة.");
+                sb.AppendLine("لا توجد تنبيهات حاليًا: لا مستحقات، ولا عقود أو رخص قربت تنتهي، ولا تراخيص واقفة، ولا عهد أو مديونية قديمة.");
                 return sb.ToString().TrimEnd();
             }
 
@@ -260,8 +389,12 @@ namespace SimpleAccountingAppNew.Services
             if (receivableTotal > 0)
                 sb.AppendLine($"إجمالي المستحقات: {Money(receivableTotal)}");
 
+            AppendGroup(sb, alerts, SmartAlertKind.LicenseFeesDue, "باقي أتعاب عقود الترخيص");
             AppendGroup(sb, alerts, SmartAlertKind.ContractExpiring, "عقود قربت تخلص");
+            AppendGroup(sb, alerts, SmartAlertKind.LicenseExpiring, "رخص صادرة قربت تنتهي");
             AppendGroup(sb, alerts, SmartAlertKind.LicenseStalled, "تراخيص واقفة");
+            AppendGroup(sb, alerts, SmartAlertKind.CustodyOverdue, "عهد مفتوحة قديمة");
+            AppendGroup(sb, alerts, SmartAlertKind.SupplierDebtAged, "مديونية موردين قديمة");
             return sb.ToString().TrimEnd();
         }
 
@@ -292,14 +425,133 @@ namespace SimpleAccountingAppNew.Services
     /// </summary>
     public static class SmartAlertsService
     {
-        public static List<SmartAlert> Load(AppDbContext context, DateTime today)
+        public static List<SmartAlert> Load(
+            AppDbContext context, DateTime today,
+            int? licenseValidityMonths = null, int? custodyMaxAgeDays = null)
         {
+            // إعدادا بندي 18 و19 من إعدادات المكتب ما لم يُمرَّرا صراحة
+            // (الاختبارات تمررهما حتى لا تقرأ إعدادات جهاز حقيقي).
+            var settings = licenseValidityMonths.HasValue && custodyMaxAgeDays.HasValue
+                ? null : SettingsManager.CurrentSettings;
+            int validityMonths = LicenseExpiryLogic.NormalizeSettingMonths(
+                licenseValidityMonths ?? settings?.LicenseValidityMonths);
+            int maxCustodyDays = CustodyAgingLogic.NormalizeMaxAgeDays(
+                custodyMaxAgeDays ?? settings?.CustodyMaxAgeDays);
+
             return SmartAlertsBuilder.Build(
                 LoadClientBalances(context),
                 LoadSupervisionReceivables(context),
                 LoadContractExpiries(context, today),
                 LoadLicenseWorkflows(context),
-                today);
+                today,
+                LoadIssuedLicenses(context, validityMonths),
+                LoadLicenseFeesDue(context),
+                LoadOverdueCustodies(context, today, maxCustodyDays),
+                LoadDebtAging(context, today));
+        }
+
+        // رخص صادرة (بند 18): كل LicenseDetail له انتهاء مكتوب أو
+        // إصدار يُشتق منه الانتهاء بمدة الرخصة/الإعداد. طلب مؤرشف
+        // خارج — أرشفته قرار إغلاق متعمد.
+        private static List<IssuedLicenseInput> LoadIssuedLicenses(
+            AppDbContext context, int validityMonths)
+        {
+            return context.LicenseDetails
+                .Include(d => d.Workflow)
+                .ThenInclude(w => w.Client)
+                .Where(d => !d.Workflow.IsArchived &&
+                            (d.ExpiryDate.HasValue || d.IssueDate.HasValue))
+                .ToList()
+                .Select(d => new
+                {
+                    Detail = d,
+                    Expiry = LicenseExpiryLogic.DeriveExpiry(
+                        d.IssueDate, d.Duration, validityMonths, d.ExpiryDate)
+                })
+                .Where(x => x.Expiry.HasValue)
+                .Select(x => new IssuedLicenseInput(
+                    x.Detail.WorkflowId, x.Detail.Workflow.Title,
+                    x.Detail.Workflow.Client?.OwnerName ?? "العميل",
+                    x.Detail.LicenseNumber, x.Detail.IssueDate, x.Expiry!.Value))
+                .ToList();
+        }
+
+        // باقي أتعاب عقود الترخيص (بند 18) بتعريف LicenseFeesLogic:
+        // المحصّل وارد مرتبط صراحة بالعقد + قيد الدفعة الأولى
+        // المرتبط بالعقد ولو لم يحمل رابط العقد بعد (قيود قديمة).
+        private static List<LicenseFeesDueInput> LoadLicenseFeesDue(AppDbContext context)
+        {
+            var contracts = context.ProfessionalLicenseContracts
+                .Include(c => c.Client)
+                .ToList();
+            if (contracts.Count == 0)
+                return new List<LicenseFeesDueInput>();
+
+            var downPaymentTxIds = contracts
+                .Where(c => c.DownPaymentTransactionId.HasValue)
+                .Select(c => c.DownPaymentTransactionId!.Value).ToHashSet();
+            var income = context.Transactions
+                .Where(t => t.Type == TransactionType.Income &&
+                            (t.ProfessionalLicenseContractId.HasValue ||
+                             downPaymentTxIds.Contains(t.ID)))
+                .Select(t => new { t.ID, t.ProfessionalLicenseContractId, t.Amount })
+                .ToList();
+
+            return contracts.Select(c =>
+            {
+                decimal linked = income
+                    .Where(t => t.ProfessionalLicenseContractId == c.ID ||
+                                (c.DownPaymentTransactionId.HasValue &&
+                                 t.ID == c.DownPaymentTransactionId.Value))
+                    .Sum(t => t.Amount);
+                decimal collected = LicenseFeesLogic.Collected(
+                    c.DownPaymentAmount, c.DownPaymentTransactionId, linked);
+                return new LicenseFeesDueInput(
+                    c.ID, c.ContractNumber, c.Client?.OwnerName ?? "العميل",
+                    c.TotalFees, collected, c.TotalFees - collected);
+            }).Where(f => f.Remaining > 0).ToList();
+        }
+
+        // عهد تجاوزت المدة (بند 19): FIFO من حركات الخزينة،
+        // واسم صاحبها من الموظف بمعرفه لا من اسم الحساب.
+        private static List<CustodyOverdueInput> LoadOverdueCustodies(
+            AppDbContext context, DateTime today, int maxAgeDays)
+        {
+            var transactions = context.TreasuryTransactions.AsNoTracking().ToList();
+            var overdue = CustodyAgingLogic.Compute(transactions, today)
+                .Where(c => c.IsOverdue(maxAgeDays))
+                .ToList();
+            if (overdue.Count == 0)
+                return new List<CustodyOverdueInput>();
+
+            var employeeNames = context.Employees.AsNoTracking()
+                .Select(e => new { e.Id, e.Name }).ToList()
+                .ToDictionary(e => e.Id, e => e.Name);
+            return overdue.Select(c => new CustodyOverdueInput(
+                c.EmployeeId,
+                c.EmployeeId.HasValue &&
+                employeeNames.TryGetValue(c.EmployeeId.Value, out var name)
+                    ? name
+                    : c.AccountName,
+                c.Balance, c.OldestOpenDate!.Value, c.OldestAgeDays, maxAgeDays))
+                .ToList();
+        }
+
+        // أعمار مديونية الموردين (بند 19) بنفس تعريف مستحق
+        // الموردين في لوحة الصباح: فواتير المكتب ودفعات رصيد المورد.
+        public static DebtAgingResult LoadDebtAging(AppDbContext context, DateTime today)
+        {
+            var invoices = context.PurchaseInvoices.AsNoTracking()
+                .Where(i => i.Payer == FinancialSummaryService.SupplierDebtPayer)
+                .Select(i => new InvoiceAgingInput(
+                    i.SupplierOrContractorId, i.ID, i.InvoiceDate, i.TotalAmount))
+                .ToList();
+            var payments = context.SupplierPayments.AsNoTracking()
+                .Where(FinancialSummaryService.SupplierBalancePaymentFilter)
+                .Select(p => new SupplierPaymentAgingInput(
+                    p.SupplierOrContractorId, p.PurchaseInvoiceId, p.Amount))
+                .ToList();
+            return DebtAgingLogic.Compute(invoices, payments, today);
         }
 
         // أرصدة العملاء بنفس تعريف CheckClientBalances/ملخص الأرصدة:

@@ -10,6 +10,9 @@ using SimpleAccountingAppNew.Settings;
 using Microsoft.Data.Sqlite;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Collections.Generic;
+using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace SimpleAccountingAppNew
 {
@@ -21,7 +24,7 @@ namespace SimpleAccountingAppNew
         private static NotificationSchedulerService? _notificationScheduler;
         private static System.Threading.Timer? _dailyBackupTimer;
         public static int UnreadNotificationCount { get; set; } = 0;
-        private static string? _logFilePath;
+        private static Views.StartupStatusWindow? _startupStatusWindow;
         private static Mutex? _singleInstanceMutex;
         public static string? CurrentUsername { get; set; }
 
@@ -34,18 +37,175 @@ namespace SimpleAccountingAppNew
         private static bool _isPrimaryInstance = false; // هذه العملية صاحبة قفل النسخة الواحدة
         private static bool _restarting = false; // إعادة تشغيل مقصودة: لا مزامنة إغلاق فوقها
 
-        private static void InitializeLogging()
+        // قفل خمول الجلسة (بند 22): إخفاء النوافذ وطلب دخول صاحب
+        // الجلسة نفسه، دون إغلاق أي نافذة أو فقد عمل غير محفوظ.
+        private static DispatcherTimer? _idleLockTimer;
+        private static DateTime _lastActivityUtc = DateTime.UtcNow;
+        private static bool _idleLocked = false;
+        private static readonly List<Window> _idleHiddenWindows = new();
+
+        private static void StartIdleSessionLockWatch()
+        {
+            if (_idleLockTimer != null)
+                return;
+            _lastActivityUtc = DateTime.UtcNow;
+            InputManager.Current.PreProcessInput += (_, e) =>
+            {
+                if (e.StagingItem.Input is MouseEventArgs or KeyEventArgs
+                    or TouchEventArgs or StylusEventArgs)
+                    _lastActivityUtc = DateTime.UtcNow;
+            };
+            _idleLockTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromSeconds(15)
+            };
+            _idleLockTimer.Tick += (_, _) => CheckIdleSessionLock();
+            _idleLockTimer.Start();
+        }
+
+        private static void CheckIdleSessionLock()
         {
             try
             {
-                string logDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TripleA_UserData", "Logs");
-                Directory.CreateDirectory(logDir);
-                _logFilePath = Path.Combine(logDir, $"app_{DateTime.Now:yyyyMMdd_HHmmss}.log");
+                if (_idleLocked || _shuttingDown || CurrentUser.LoggedInUser == null)
+                    return;
+                int idleMinutes = SettingsManager.CurrentSettings?.IdleSessionLockMinutes ?? 0;
+                if (idleMinutes <= 0)
+                    return;
+                if (DateTime.UtcNow - _lastActivityUtc < TimeSpan.FromMinutes(idleMinutes))
+                    return;
+                LockIdleSession();
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Error initializing logging: {ex.Message}");
+                LogException(ex, "IdleSessionLock");
             }
+        }
+
+        private static void LockIdleSession()
+        {
+            string username = CurrentUser.LoggedInUser?.Username ?? CurrentUsername ?? string.Empty;
+            _idleHiddenWindows.Clear();
+            foreach (Window window in Current.Windows.Cast<Window>().ToList())
+            {
+                if (window.IsVisible)
+                {
+                    _idleHiddenWindows.Add(window);
+                    window.Hide();
+                }
+            }
+            _idleLocked = true;
+            var login = new LoginPage(idleLock: true, lockedUsername: username);
+            login.Show();
+            login.Activate();
+            LogException(new Exception("Idle session locked."), "IdleSessionLock");
+        }
+
+        /// <summary>فتح قفل الخمول بعد دخول صاحب الجلسة: إعادة النوافذ كما كانت.</summary>
+        public static void UnlockIdleSession(LoginPage login)
+        {
+            foreach (Window window in _idleHiddenWindows.ToList())
+            {
+                try { window.Show(); }
+                catch (Exception ex) { LogException(ex, "IdleSessionUnlock"); }
+            }
+            _idleHiddenWindows.Clear();
+            _idleLocked = false;
+            _lastActivityUtc = DateTime.UtcNow;
+            login.Close();
+            LogException(new Exception("Idle session unlocked."), "IdleSessionLock");
+        }
+
+        /// <summary>
+        /// فك نسخة مشفرة مؤقتًا لمسارات بدء التشغيل (استيراد/ما قبل
+        /// ترحيل): المحفوظة أولًا، فإن غابت أو أخطأت يُطلب من
+        /// المستخدم مرة. يعيد false برسالة عربية عند الإلغاء/الخطأ.
+        /// </summary>
+        private static bool TryDecryptBackupForStartup(
+            string backupPath, out string plainPath, out bool isTemp, out string error)
+        {
+            plainPath = backupPath;
+            isTemp = false;
+            error = string.Empty;
+            if (!BackupFileEncryption.IsEncryptedFile(backupPath))
+                return true;
+            try
+            {
+                (plainPath, isTemp, _) =
+                    BackupService.DecryptToTempIfEncrypted(backupPath, null);
+                return true;
+            }
+            catch (BackupEncryptionException)
+            {
+                string? entered = Views.BackupPasswordPrompt.Ask(null,
+                    $"النسخة «{Path.GetFileName(backupPath)}» مشفرة بكلمة سر.\n" +
+                    "أدخل كلمة سر التشفير لفكها. الإلغاء أو كلمة خاطئة يعني عدم استخدامها.");
+                if (entered == null)
+                {
+                    error = "أُلغي إدخال كلمة سر النسخة المشفرة.";
+                    return false;
+                }
+                try
+                {
+                    (plainPath, isTemp, _) =
+                        BackupService.DecryptToTempIfEncrypted(backupPath, entered);
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    error = ex.Message;
+                    return false;
+                }
+            }
+        }
+
+        private static void InitializeLogging()
+        {
+            // سجل تشخيصي واحد مدوّر لكل البرنامج (بند 20) بدل ملف
+            // جديد باسم وقت التشغيل عند كل إقلاع.
+            RotatingLogService.InitializeDefault();
+        }
+
+        // ---------- شاشة حالة بدء التشغيل (بند 20) ----------
+
+        private static void ShowStartupStatus(string status)
+        {
+            try
+            {
+                _startupStatusWindow ??= new Views.StartupStatusWindow();
+                _startupStatusWindow.SetStatus(status);
+                if (!_startupStatusWindow.IsVisible)
+                    _startupStatusWindow.Show();
+            }
+            catch
+            {
+                // شاشة الحالة تجميلية: فشلها لا يمنع بدء التشغيل
+                _startupStatusWindow = null;
+            }
+        }
+
+        private async Task SetStartupStatusAsync(string status)
+        {
+            ShowStartupStatus(status);
+            // إفساح المجال لخيط الواجهة لرسم الحالة قبل المرحلة
+            // الثقيلة التالية المتزامنة، فلا تبقى الشاشة مجمدة على
+            // مرحلة قديمة طوال الإقلاع.
+            try
+            {
+                await Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+            }
+            catch { /* رسم الحالة لا يعطّل مرحلة بدء التشغيل نفسها */ }
+        }
+
+        private static void HideStartupStatus()
+        {
+            try { _startupStatusWindow?.Hide(); } catch { }
+        }
+
+        private static void CloseStartupStatus()
+        {
+            try { _startupStatusWindow?.Close(); } catch { }
+            _startupStatusWindow = null;
         }
 
 
@@ -85,7 +245,11 @@ namespace SimpleAccountingAppNew
                 using (var context = new AppDbContext())
                 {
                     var backupService = new BackupService(context);
-                    await backupService.EnsureDailyBackupAsync();
+                    if (!await backupService.EnsureDailyBackupAsync() &&
+                        !string.IsNullOrEmpty(backupService.LastError))
+                        LogException(new Exception(
+                            "Daily backup failed: " + backupService.LastError),
+                            "DailyBackup");
                 }
             }
             catch (Exception ex)
@@ -139,27 +303,9 @@ namespace SimpleAccountingAppNew
 
         internal static void LogException(Exception ex, string context = "")
         {
-            try
-            {
-                if (_logFilePath == null) return;
-
-                string logMessage = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {context}\n" +
-                                   $"Exception: {ex.GetType().Name}\n" +
-                                   $"Message: {ex.Message}\n" +
-                                   $"StackTrace: {ex.StackTrace}\n";
-
-                if (ex.InnerException != null)
-                {
-                    logMessage += $"Inner Exception: {ex.InnerException.Message}\n";
-                }
-
-                File.AppendAllText(_logFilePath, logMessage + "\n" + new string('-', 80) + "\n");
-            }
-            catch
-            {
-                // If logging fails, at least write to debug
-                System.Diagnostics.Debug.WriteLine($"Error logging exception: {ex.Message}");
-            }
+            // كل أخطاء البرنامج إلى السجل الواحد المدوّر نفسه.
+            RotatingLogService.WriteError(
+                string.IsNullOrWhiteSpace(context) ? "App" : context, ex.Message, ex);
         }
 
         private void SetupExceptionHandlers()
@@ -492,6 +638,7 @@ namespace SimpleAccountingAppNew
             // Initialize logging and exception handlers first
             InitializeLogging();
             this.SetupExceptionHandlers();
+            ShowStartupStatus("قراءة الإعدادات…");
 
             // Initialize settings and directories
             try
@@ -547,6 +694,7 @@ namespace SimpleAccountingAppNew
                 }));
 
             // Initialize settings
+            await SetStartupStatusAsync("تهيئة الإعدادات والنوافذ…");
             SettingsManager.LoadSettings();
 
             // آخر حالة نافذة رئيسية محفوظة، لتطبَّق على أول صفحة بعد الدخول
@@ -569,15 +717,55 @@ namespace SimpleAccountingAppNew
                 string backupPath = args.Length > 2 ? args[2] : 
                     Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), 
                     "simpleaccounting_backup.db");
-                DatabaseImporter.ImportFromBackup(backupPath);
+                await SetStartupStatusAsync("استيراد النسخة الاحتياطية…");
+                if (!TryDecryptBackupForStartup(backupPath,
+                        out string importPlainPath, out bool importIsTemp,
+                        out string importError))
+                {
+                    MessageBox.Show(
+                        "تعذر فك النسخة الاحتياطية المشفرة، ولم يُستورد شيء:\n" + importError,
+                        "استيراد نسخة مشفرة", MessageBoxButton.OK, MessageBoxImage.Error);
+                    CloseStartupStatus();
+                    Shutdown();
+                    return;
+                }
+                try
+                {
+                    DatabaseImporter.ImportFromBackup(importPlainPath);
+                }
+                finally
+                {
+                    if (importIsTemp)
+                    {
+                        try { File.Delete(importPlainPath); } catch { }
+                    }
+                }
                 // استيراد نسخة فوق الحية استعادة بكل معنى المزامنة:
                 // تُعلَّم المصالحة معلّقة حتى لا تصطدم أول مزامنة تالية
                 // بحارس الرفع قبل قرار المستخدم
                 GoogleDriveSyncService.MarkRestoreCompleted("استيراد نسخة احتياطية (--import-backup)");
+                CloseStartupStatus();
                 Shutdown();
                 return;
             }
 
+            // مسار قاعدة مخصص مفقود: رسالة صريحة وتوقف، لا قاعدة
+            // فارغة صامتة (بند 20). الاستثناء الوحيد تنزيل سحابي
+            // مرحّل بانتظار التطبيق — قد يعيد الملف نفسه، فيُطبَّق
+            // أولًا ثم يُعاد الفحص بعده.
+            string? missingCustomDb = DataMigration.GetMissingCustomDatabasePath();
+            if (missingCustomDb != null && !GoogleDriveSyncService.HasPendingDownload)
+            {
+                CloseStartupStatus();
+                MessageBox.Show(
+                    DataMigration.BuildMissingCustomDatabaseMessage(missingCustomDb),
+                    "قاعدة البيانات غير موجودة",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+                Shutdown();
+                return;
+            }
+
+            await SetStartupStatusAsync("فحص المزامنة المرحّلة…");
             // تطبيق أي تنزيل سحابي مُرحَّل (pending-download) قبل فتح قاعدة البيانات
             // أو إنشاء أي DbContext — الاستبدال أثناء التشغيل غير آمن مع اتصالات مفتوحة
             try
@@ -609,27 +797,46 @@ namespace SimpleAccountingAppNew
                 LogException(ex, "RestoreReconciliation");
             }
 
+            // إعادة فحص المسار المخصص بعد تطبيق التنزيل المرحّل:
+            // إن بقي مفقودًا فلا فتح لسياق ينشئ قاعدة فارغة مكانه.
+            missingCustomDb = DataMigration.GetMissingCustomDatabasePath();
+            if (missingCustomDb != null)
+            {
+                CloseStartupStatus();
+                MessageBox.Show(
+                    DataMigration.BuildMissingCustomDatabaseMessage(missingCustomDb),
+                    "قاعدة البيانات غير موجودة",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+                Shutdown();
+                return;
+            }
+
+            await SetStartupStatusAsync("فحص قاعدة البيانات…");
             // كشف التثبيت الجديد: ملف القاعدة الحية غير موجود قبل Migrate
             bool isNewInstall = !File.Exists(GoogleDriveSyncService.GetLiveDatabasePath());
 
             // شاشة أول تشغيل للتثبيت الجديد فقط
             if (isNewInstall)
             {
+                HideStartupStatus();
                 var firstRunWindow = new FirstRunSetupWindow();
                 bool? result = firstRunWindow.ShowDialog();
 
                 if (result != true)
                 {
                     // المستخدم ألغى - إنهاء البرنامج
+                    CloseStartupStatus();
                     ShutdownApplication();
                     return;
                 }
+                ShowStartupStatus("تهيئة قاعدة البيانات…");
 
                 // إذا اختار "الاتصال بالسحابة"، قاعدة البيانات موجودة الآن
                 // إذا اختار "قاعدة جديدة"، سنقوم بإنشائها في الخطوات التالية
             }
 
             // Initialize database
+            await SetStartupStatusAsync("تهيئة قاعدة البيانات…");
             try
             {
                 // Use SettingsManager for database path (unified system)
@@ -650,6 +857,7 @@ namespace SimpleAccountingAppNew
                     // لا تُستعاد صامتاً أبداً — قد تكون أقدم من شغل حقيقي
                     // أو من حالة لا علاقة لها بهذا الترحيل.
                     string? preMigrationBackupPath = null;
+                    await SetStartupStatusAsync("فحص تحديثات قاعدة البيانات…");
                     var pendingMigrations = dbContext.Database.GetPendingMigrations().ToList();
                     if (pendingMigrations.Any())
                     {
@@ -669,13 +877,22 @@ namespace SimpleAccountingAppNew
                                 sourceConnection.BackupDatabase(backupConnection);
                             }
 
-                            preMigrationBackupPath = backupPath;
-                            LogException(new Exception($"Pre-migration backup created: {backupFileName}"), "MigrationBackup");
+                            // نسخة ما قبل الترحيل نسخة احتياطية كاملة:
+                            // مشفرة إن كان التشفير مفعَّلًا (وفشل
+                            // تشفيرها يعامل كفشل نسخ أدناه بحوار صريح)
+                            preMigrationBackupPath =
+                                BackupEncryptionPolicy.EncryptInPlaceIfEnabled(backupPath);
+                            LogException(new Exception(
+                                $"Pre-migration backup created: {Path.GetFileName(preMigrationBackupPath)}"),
+                                "MigrationBackup");
 
                             // تقليم نسخ ما قبل الترحيل فقط (آخر 5): النمط
                             // العام backup_*.db كان يحذف أيضاً نسخ أمان
                             // أخرى في المجلد (قبل تنزيل سحابي مثلاً)
-                            var oldPreMigrationBackups = Directory.GetFiles(backupDir, "backup_v*_to_pending_*.db")
+                            var oldPreMigrationBackups = Directory
+                                .GetFiles(backupDir, "backup_v*_to_pending_*")
+                                .Where(f => f.EndsWith(".db", StringComparison.OrdinalIgnoreCase) ||
+                                            f.EndsWith(".db.enc", StringComparison.OrdinalIgnoreCase))
                                 .OrderByDescending(f => File.GetCreationTime(f))
                                 .Skip(5);
 
@@ -708,6 +925,7 @@ namespace SimpleAccountingAppNew
 
                             if (!proceed)
                             {
+                                CloseStartupStatus();
                                 Shutdown();
                                 return;
                             }
@@ -733,6 +951,7 @@ namespace SimpleAccountingAppNew
                             throw new Exception("TEST: Simulated migration failure for testing (TRIPLEA_FAIL_MIGRATION=1)");
                         }
 #endif
+                        await SetStartupStatusAsync("تحديث قاعدة البيانات…");
                         dbContext.Database.Migrate();
                     }
                     catch (Exception migrationEx)
@@ -742,12 +961,46 @@ namespace SimpleAccountingAppNew
                         // مرشح الاستعادة الوحيد: نسخة ما قبل ترحيل هذا
                         // التشغيل إن وُجدت وكانت سليمة — لا أحدث نسخة
                         // خروج/يومية صامتاً، ولا استعادة بلا موافقة صريحة
+                        // نسخة ما قبل ترحيل مشفرة تُفك مؤقتًا أولًا
+                        // (محفوظة أو بطلب كلمة السر)؛ تعذر الفك = لا
+                        // مرشح استعادة، والنسخة المشفرة باقية في مكانها.
+                        string? candidatePath = preMigrationBackupPath;
+                        string? decryptedCandidateTemp = null;
+                        if (!string.IsNullOrEmpty(preMigrationBackupPath) &&
+                            BackupFileEncryption.IsEncryptedFile(preMigrationBackupPath))
+                        {
+                            if (TryDecryptBackupForStartup(preMigrationBackupPath,
+                                    out string plainCandidate, out bool candidateIsTemp,
+                                    out string decryptError))
+                            {
+                                candidatePath = plainCandidate;
+                                decryptedCandidateTemp = candidateIsTemp ? plainCandidate : null;
+                            }
+                            else
+                            {
+                                LogException(new Exception(
+                                    "Pre-migration backup decrypt failed: " + decryptError),
+                                    "MigrationRestore");
+                                candidatePath = null;
+                            }
+                        }
                         string? restoreCandidate = ChooseMigrationRestoreCandidate(
-                            preMigrationBackupPath,
+                            candidatePath,
                             path => GoogleDriveSyncService.ValidateDatabaseFile(path, out _));
+                        // اسم المرشح المؤقت يجب أن يطابق نمط ما قبل
+                        // الترحيل؛ فكّنا إلى اسم عشوائي فيُقبل هنا
+                        // صراحة ما دام هو ملف هذا التشغيل نفسه مفكوكًا.
+                        if (restoreCandidate == null && decryptedCandidateTemp != null &&
+                            GoogleDriveSyncService.ValidateDatabaseFile(
+                                decryptedCandidateTemp, out _))
+                            restoreCandidate = decryptedCandidateTemp;
 
                         if (restoreCandidate == null)
                         {
+                            if (decryptedCandidateTemp != null)
+                            {
+                                try { File.Delete(decryptedCandidateTemp); } catch { }
+                            }
                             MessageBox.Show(
                                 $"فشل تحديث قاعدة البيانات، ولا توجد نسخة ما قبل ترحيل سليمة من هذا التشغيل للاستعادة منها، " +
                                 $"فلن تُستعاد أي نسخة أخرى تلقائياً.\n\n{migrationEx.Message}\n\n" +
@@ -756,6 +1009,7 @@ namespace SimpleAccountingAppNew
                                 "فشل تحديث قاعدة البيانات",
                                 MessageBoxButton.OK,
                                 MessageBoxImage.Error);
+                            CloseStartupStatus();
                             Shutdown();
                             return;
                         }
@@ -772,11 +1026,16 @@ namespace SimpleAccountingAppNew
 
                         if (!restoreChoice)
                         {
+                            if (decryptedCandidateTemp != null)
+                            {
+                                try { File.Delete(decryptedCandidateTemp); } catch { }
+                            }
                             MessageBox.Show(
                                 "لم تُستعاد أي نسخة. قاعدة البيانات قد تكون في حالة ترحيل جزئي — " +
                                 "لا تستخدم البرنامج وتواصل مع الدعم الفني.",
                                 "فشل تحديث قاعدة البيانات",
                                 MessageBoxButton.OK, MessageBoxImage.Warning);
+                            CloseStartupStatus();
                             Shutdown();
                             return;
                         }
@@ -812,11 +1071,17 @@ namespace SimpleAccountingAppNew
                                 "خطأ حرج", MessageBoxButton.OK, MessageBoxImage.Error);
                         }
 
+                        if (decryptedCandidateTemp != null)
+                        {
+                            try { File.Delete(decryptedCandidateTemp); } catch { }
+                        }
+                        CloseStartupStatus();
                         Shutdown();
                         return;
                     }
 
                     // Enable WAL Mode for better concurrency
+                    await SetStartupStatusAsync("تهيئة الحسابات والبيانات…");
                     AppDbContext.EnableWalMode();
 
                     // تنظيف العقود المكررة من تحويل النظام القديم (مطابقة
@@ -886,12 +1151,15 @@ namespace SimpleAccountingAppNew
                     {
                         // تحرير مقابض الملف تحسباً لاختيار استرجاع قاعدة سحابية
                         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+                        HideStartupStatus();
                         var setupWindow = new FirstRunSetupWindow();
                         if (setupWindow.ShowDialog() != true)
                         {
+                            CloseStartupStatus();
                             ShutdownApplication();
                             return;
                         }
+                        ShowStartupStatus("تهيئة الحسابات والبيانات…");
 
                         if (File.Exists(tempSettingsPath))
                         {
@@ -919,6 +1187,7 @@ namespace SimpleAccountingAppNew
 
                         if (!dbContext.Users.Any())
                         {
+                            CloseStartupStatus();
                             MessageBox.Show(
                                 "لا يوجد أي حساب مستخدم للدخول. أعد تشغيل البرنامج وأكمل إعداد أول تشغيل.",
                                 "إعداد أول تشغيل", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -950,6 +1219,7 @@ namespace SimpleAccountingAppNew
                         LogException(ex, "MigrateClientSecrets");
                     }
 
+                    await SetStartupStatusAsync("فحص مرفقات الموظفين…");
                     // استيراد مرفقات الموظفين القديمة (PhotoPath وملفات
                     // EmployeeFiles على القرص) داخل القاعدة أول تشغيل
                     // إن وُجدت ملفاتها، مع بقاء المسارات احتياطًا.
@@ -973,6 +1243,7 @@ namespace SimpleAccountingAppNew
                         LogException(ex, "MigrateEmployeeAttachments");
                     }
 
+                    await SetStartupStatusAsync("حساب تقدم سير العمل…");
                     // Recalculate all workflows progress with weighted calculation (only once)
                     var progressService = new WorkflowProgressService(dbContext);
                     try
@@ -985,6 +1256,7 @@ namespace SimpleAccountingAppNew
                         System.Diagnostics.Debug.WriteLine($"Error recalculating progress: {ex.Message}");
                     }
 
+                    await SetStartupStatusAsync("تشغيل الإشعارات…");
                     // Start notification scheduler
                     try
                     {
@@ -1021,9 +1293,24 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 LogException(ex, "InitializeDatabase");
+                string? missingNow = ex is MissingCustomDatabaseException missingEx
+                    ? missingEx.CustomPath
+                    : DataMigration.GetMissingCustomDatabasePath();
+                if (missingNow != null)
+                {
+                    // لا متابعة لشاشة دخول على قاعدة مفقودة/فارغة
+                    CloseStartupStatus();
+                    MessageBox.Show(
+                        DataMigration.BuildMissingCustomDatabaseMessage(missingNow),
+                        "قاعدة البيانات غير موجودة",
+                        MessageBoxButton.OK, MessageBoxImage.Error);
+                    Shutdown();
+                    return;
+                }
                 MessageBox.Show($"حدث خطأ أثناء تهيئة قاعدة البيانات: {ex.Message}\n\nتم تسجيل الخطأ في سجل الأحداث.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
 
+            await SetStartupStatusAsync("تهيئة النسخ الاحتياطي…");
             // النسخ الاحتياطي اليومي التلقائي: مرة عند بدء التشغيل إذا لم تُنشأ نسخة اليوم،
             // ثم مؤقّت كل 24 ساعة طالما البرنامج يعمل
             try
@@ -1047,10 +1334,12 @@ namespace SimpleAccountingAppNew
             BackupSchedulerService.StartShared();
 
             // Open login window (this prevents the app from exiting immediately)
+            CloseStartupStatus();
             try
             {
                 LoginPage loginWindow = new LoginPage();
                 loginWindow.Show();
+                StartIdleSessionLockWatch();
 
                 // علم اكتمال بدء التشغيل بعد ظهور شاشة الدخول فقط
                 _startupComplete = true;
@@ -1081,7 +1370,8 @@ namespace SimpleAccountingAppNew
             string name = Path.GetFileName(fileName);
             return name.StartsWith("backup_v", StringComparison.OrdinalIgnoreCase)
                 && name.Contains("_to_pending_", StringComparison.OrdinalIgnoreCase)
-                && name.EndsWith(".db", StringComparison.OrdinalIgnoreCase);
+                && (name.EndsWith(".db", StringComparison.OrdinalIgnoreCase) ||
+                    name.EndsWith(".db.enc", StringComparison.OrdinalIgnoreCase));
         }
 
         /// <summary>
@@ -1180,7 +1470,12 @@ namespace SimpleAccountingAppNew
                         {
                             var backupService = new BackupService(ctx);
                             string backupFile = Path.Combine(settings.BackupPath, $"backup_{DateTime.Now:yyyyMMdd_HHmmss}.db");
-                            backupService.CreateDirectBackupAsync(backupFile).GetAwaiter().GetResult();
+                            if (!backupService.CreateDirectBackupAsync(backupFile)
+                                    .GetAwaiter().GetResult() &&
+                                !string.IsNullOrEmpty(backupService.LastError))
+                                LogException(new Exception(
+                                    "Exit backup failed: " + backupService.LastError),
+                                    "OnExit");
                         }
                     }).GetAwaiter().GetResult();
 

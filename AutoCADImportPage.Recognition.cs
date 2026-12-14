@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
@@ -177,6 +177,77 @@ namespace SimpleAccountingAppNew
         {
             dgRecPrices.ItemsSource = null;
             dgRecPrices.ItemsSource = PriceBook.GetAll().ToList();
+        }
+
+        /// <summary>
+        /// اقتراح تحديث سعر بند دفتر الأسعار من آخر فاتورة شراء
+        /// مطابقة (بند 21): عرض السعر والمورد والتاريخ ورقم الفاتورة،
+        /// ولا تحديث إلا بتأكيد نقرة واحدة من المستخدم.
+        /// </summary>
+        private void btnRecPriceFromInvoice_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button button
+                || button.DataContext is not PriceBookService.PriceBookItem bookItem)
+                return;
+            if (!PermissionService.RequireOrWarn(AppPermission.Edit, Window.GetWindow(this)))
+                return;
+
+            PriceBookUpdateSuggestion? suggestion;
+            try
+            {
+                using var context = new AppDbContext();
+                suggestion = PriceBookInvoiceLogic.SuggestUpdateFromLastInvoice(
+                    context, bookItem);
+            }
+            catch (Exception ex)
+            {
+                App.LogException(ex, "PriceBookLastInvoice");
+                MessageBox.Show($"تعذر قراءة آخر فاتورة مطابقة:\n{ex.Message}",
+                    "دفتر الأسعار", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            if (suggestion == null)
+            {
+                MessageBox.Show(
+                    $"لا توجد فاتورة شراء مطابقة لبند «{bookItem.NameAr}» بوحدة متوافقة " +
+                    "بسعر مختلف عن سعر الدفتر الحالي، فلا اقتراح تحديث.",
+                    "دفتر الأسعار", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            string unit = string.IsNullOrWhiteSpace(suggestion.UnitAr)
+                ? "وحدة" : suggestion.UnitAr;
+            string current = suggestion.CurrentIsSeed
+                ? $"السعر الإرشادي الحالي {suggestion.CurrentBookPrice:N2} ج/{unit} (لم يؤكد بفاتورة بعد)"
+                : $"سعر الدفتر الحالي {suggestion.CurrentBookPrice:N2} ج/{unit}";
+            var choice = MessageBox.Show(
+                $"بند «{suggestion.NameAr}»\n{current}\n" +
+                $"آخر فاتورة مطابقة: {suggestion.InvoicePrice:N2} ج/{unit} — " +
+                $"فاتورة {suggestion.InvoiceNumber} بتاريخ {suggestion.InvoiceDate:dd/MM/yyyy}" +
+                (string.IsNullOrWhiteSpace(suggestion.SupplierName)
+                    ? "" : $" من {suggestion.SupplierName}") +
+                "\n\nتحديث سعر الدفتر إلى سعر الفاتورة؟",
+                "تحديث دفتر الأسعار", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (choice != MessageBoxResult.Yes)
+                return;
+
+            if (PriceBook.SetPrice(suggestion.Key,
+                    (double)suggestion.InvoicePrice,
+                    suggestion.NameAr, suggestion.UnitAr))
+            {
+                RefreshPriceGrid();
+                if (_recCalcResult != null) RecCalcIsCurrent();
+                MessageBox.Show(
+                    $"تم تحديث سعر «{suggestion.NameAr}» إلى {suggestion.InvoicePrice:N2} ج/{unit} من آخر فاتورة مطابقة.",
+                    "دفتر الأسعار", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            else
+            {
+                MessageBox.Show(
+                    "لم يُحفظ تحديث دفتر الأسعار. تحقق من صلاحية التعديل ومن إمكانية الكتابة في مجلد بيانات البرنامج، ثم أعد المحاولة.",
+                    "دفتر الأسعار", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
 
         private void btnRecBrowse_Click(object sender, RoutedEventArgs e)

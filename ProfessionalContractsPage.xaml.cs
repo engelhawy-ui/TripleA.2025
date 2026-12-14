@@ -90,8 +90,26 @@ namespace SimpleAccountingAppNew
                             c.ContractDate,
                             ClientName = c.Client == null ? string.Empty : c.Client.OwnerName,
                             c.TotalFees,
+                            c.DownPaymentAmount,
+                            c.DownPaymentTransactionId,
                             c.Notes
                         })
+                        .ToListAsync();
+
+                    // باقي أتعاب عقود الترخيص ظاهرًا (بند 18) بنفس
+                    // تعريف التنبيهات: محصّل مرتبط صراحة + دفعة أولى
+                    // غير مسجلة، والباقي = الإجمالي − المحصّل.
+                    var licenseDownTxIds = licenseContracts
+                        .Where(c => c.DownPaymentTransactionId.HasValue)
+                        .Select(c => c.DownPaymentTransactionId!.Value).ToHashSet();
+                    var licenseContractIds = licenseContracts.Select(c => c.ID).ToHashSet();
+                    var licenseIncome = await context.Transactions
+                        .AsNoTracking()
+                        .Where(t => t.Type == TransactionType.Income &&
+                                    ((t.ProfessionalLicenseContractId.HasValue &&
+                                      licenseContractIds.Contains(t.ProfessionalLicenseContractId.Value)) ||
+                                     licenseDownTxIds.Contains(t.ID)))
+                        .Select(t => new { t.ID, t.ProfessionalLicenseContractId, t.Amount })
                         .ToListAsync();
 
                     Contracts.Clear();
@@ -132,6 +150,14 @@ namespace SimpleAccountingAppNew
                     }
                     foreach (var contract in licenseContracts)
                     {
+                        decimal linked = licenseIncome
+                            .Where(t => t.ProfessionalLicenseContractId == contract.ID ||
+                                        (contract.DownPaymentTransactionId.HasValue &&
+                                         t.ID == contract.DownPaymentTransactionId.Value))
+                            .Sum(t => t.Amount);
+                        decimal collected = SimpleAccountingAppNew.Services.LicenseFeesLogic.Collected(
+                            contract.DownPaymentAmount, contract.DownPaymentTransactionId, linked);
+                        decimal remaining = contract.TotalFees - collected;
                         Contracts.Add(new ProfessionalContractRow
                         {
                             ID = contract.ID,
@@ -140,7 +166,9 @@ namespace SimpleAccountingAppNew
                             ContractNumber = contract.ContractNumber,
                             ContractDate = contract.ContractDate,
                             ClientName = contract.ClientName,
-                            FeesDisplay = contract.TotalFees.ToString("N2"),
+                            FeesDisplay = remaining > 0
+                                ? $"{contract.TotalFees:N2} — محصّل: {collected:N2} | باقي مستحق: {remaining:N2}"
+                                : $"{contract.TotalFees:N2} — محصّل بالكامل",
                             Notes = contract.Notes
                         });
                     }

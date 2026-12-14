@@ -119,6 +119,34 @@ namespace SimpleAccountingAppNew.Services
         public static decimal GetOfficialBalance(IEnumerable<TreasuryTransaction> transactions) =>
             GetBreakdown(transactions).Total;
 
+        /// <summary>
+        /// نفس الرصيد الرسمي بتجميع SQL (بند 20): مجموعان فقط
+        /// (داخل لحساب رسمي − خارج منه) بدل تحميل كل حركات الخزينة
+        /// في الذاكرة عند كل فحص إشعارات. مرآة استحقاق الأتعاب
+        /// مستبعدة كما في OfficialDelta، وحساب العهدة أي اسم
+        /// يحمل علامة «عهدة» كما في IsCustodyAccount.
+        /// </summary>
+        public static decimal GetOfficialBalance(IQueryable<TreasuryTransaction> transactions)
+        {
+            var cash = CashAccount;
+            var bank = BankAccount;
+            var wallet = WalletAccount;
+            var custody = CustodyMarker;
+            decimal inflow = transactions
+                .Where(t => t.Type != TransactionType.SupervisionFeeAccrual &&
+                            (t.ToAccount == cash || t.ToAccount == bank ||
+                             t.ToAccount == wallet ||
+                             (t.ToAccount != null && t.ToAccount.Contains(custody))))
+                .Sum(t => (decimal?)t.Amount) ?? 0m;
+            decimal outflow = transactions
+                .Where(t => t.Type != TransactionType.SupervisionFeeAccrual &&
+                            (t.FromAccount == cash || t.FromAccount == bank ||
+                             t.FromAccount == wallet ||
+                             (t.FromAccount != null && t.FromAccount.Contains(custody))))
+                .Sum(t => (decimal?)t.Amount) ?? 0m;
+            return inflow - outflow;
+        }
+
         /// <summary>إجمالي العهد لدى الأفراد من مجموعة حركات (مكوّن من الرصيد الرسمي).</summary>
         public static decimal GetCustodyBalance(IEnumerable<TreasuryTransaction> transactions) =>
             transactions.Sum(CustodyDelta);

@@ -42,6 +42,13 @@ namespace SimpleAccountingAppNew
         [ForeignKey("ClientId")]
         public Client? Client { get; set; }
 
+        // ربط صريح بعقد ترخيص (بند 18): وارد عميل حُصّل من أتعاب
+        // عقد ترخيص بعينه، باقتراح عند الإدخال وتأكيد المستخدم فقط
+        // — لا يُستنتج من اسم البند أو المبلغ. رقم ربط فقط بلا
+        // مفتاح أجنبي (كنموذج ربط المهام) فحذف العقد لا يحذف
+        // الحركة ولا يُمنع بسببها، وnull = غير مرتبط كما كان.
+        public int? ProfessionalLicenseContractId { get; set; }
+
         // --- التغييرات الجديدة هنا ---
         public int? PurchaseInvoiceId { get; set; }
         [ForeignKey("PurchaseInvoiceId")]

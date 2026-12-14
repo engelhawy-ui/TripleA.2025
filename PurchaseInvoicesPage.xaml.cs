@@ -91,6 +91,16 @@ namespace SimpleAccountingAppNew
         // نجاح الحفظ حتى لا يحدث أي ربط/فكّ صامتًا.
         private readonly List<string> _pendingLinkNotes = new();
 
+        // دفتر الأسعار واقتراحاته (بند 21) + تحميل بنود الفاتورة
+        // المحددة كسولًا بدل تحميل بنود ومرفقات كل الفواتير (بند 20)
+        private PriceBookService? _priceBook;
+        private PriceBookService PriceBook => _priceBook ??= new PriceBookService();
+        private readonly HashSet<int> _loadedItemInvoiceIds = new();
+        private PurchaseInvoiceItem? _suggestedItem;
+        private PriceBookService.PriceBookItem? _suggestedBookItem;
+        private string? _dismissedSuggestionKey;
+        private List<PriceBookUpdateSuggestion> _pendingBookUpdates = new();
+
         private bool _isEditable;
         public bool IsEditable
         {
@@ -141,6 +151,9 @@ namespace SimpleAccountingAppNew
                 {
                     UnsubscribeFromItems(_selectedPurchaseInvoice);
                     _selectedPurchaseInvoice = value;
+                    // بنود الفاتورة المحددة فقط عند الحاجة (بند 20)
+                    if (!_isAddingNewInvoice && !_isEditMode)
+                        LoadSelectedInvoiceItems(_selectedPurchaseInvoice);
                     OnPropertyChanged();
                     SubscribeToItems(_selectedPurchaseInvoice);
 
@@ -500,44 +513,114 @@ namespace SimpleAccountingAppNew
         private void LoadPurchaseInvoices()
         {
             _allPurchaseInvoices.Clear();
+            _loadedItemInvoiceIds.Clear();
 
             // «مدفوعة» محسوبة عند كل تحميل من دفعات الموردين المرتبطة،
             // فتتحدث تلقائيًا بعد أي تعديل/حذف دفعات في صفحتها ثم عودة
-            // أو إعادة تحميل هنا. التجميع في الذاكرة: مبالغ decimal في
-            // SQLite نصية وتمثيلها قد يختلف.
+            // أو إعادة تحميل هنا. التجميع في SQL (بند 20) بدل سحب
+            // كل الدفعات وتجميعها في الذاكرة.
             var paidByInvoice = _context.SupplierPayments
                 .AsNoTracking()
                 .Where(sp => sp.PurchaseInvoiceId.HasValue)
-                .Select(sp => new { InvoiceId = sp.PurchaseInvoiceId!.Value, sp.Amount })
-                .ToList()
-                .GroupBy(sp => sp.InvoiceId)
-                .ToDictionary(g => g.Key, g => g.Sum(sp => sp.Amount));
+                .GroupBy(sp => sp.PurchaseInvoiceId!.Value)
+                .Select(g => new { InvoiceId = g.Key, Total = g.Sum(sp => sp.Amount) })
+                .ToDictionary(g => g.InvoiceId, g => g.Total);
 
+            // إسقاط قائمة (بند 20): لا AttachmentData ولا بنود ولا
+            // كيانات مورد/عميل كاملة لكل فاتورة — البنود تُحمَّل
+            // للفاتورة المحددة فقط والمرفق عند عرضه فقط.
             var invoices = _context.PurchaseInvoices
-                .Include(pi => pi.SupplierOrContractor)
-                .Include(pi => pi.Client)
-                .Include(pi => pi.Items)
                 .AsNoTracking()
+                .Select(pi => new PurchaseInvoice
+                {
+                    ID = pi.ID,
+                    InvoiceNumber = pi.InvoiceNumber,
+                    InvoiceDate = pi.InvoiceDate,
+                    SupplierOrContractorId = pi.SupplierOrContractorId,
+                    SupplierOrContractor = pi.SupplierOrContractor == null
+                        ? null
+                        : new SupplierOrContractor
+                        {
+                            ID = pi.SupplierOrContractor.ID,
+                            Name = pi.SupplierOrContractor.Name,
+                            PhoneNumber = pi.SupplierOrContractor.PhoneNumber
+                        },
+                    ClientId = pi.ClientId,
+                    Client = pi.Client == null
+                        ? null
+                        : new Client
+                        {
+                            ID = pi.Client.ID,
+                            OwnerName = pi.Client.OwnerName,
+                            ClientCode = pi.Client.ClientCode,
+                            PieceNumber = pi.Client.PieceNumber,
+                            PhoneNumber = pi.Client.PhoneNumber
+                        },
+                    TotalAmount = pi.TotalAmount,
+                    IsPaid = pi.IsPaid,
+                    Payer = pi.Payer,
+                    IsApproved = pi.IsApproved,
+                    ApprovedAt = pi.ApprovedAt,
+                    SupervisionContractId = pi.SupervisionContractId,
+                    SiteProjectId = pi.SiteProjectId,
+                    AppliedFeePercentage = pi.AppliedFeePercentage,
+                    Notes = pi.Notes,
+                    CreatedDate = pi.CreatedDate,
+                    LastModifiedDate = pi.LastModifiedDate,
+                    AttachmentFilename = pi.AttachmentFilename,
+                    AttachmentType = pi.AttachmentType,
+                    UpdatedAtUtc = pi.UpdatedAtUtc,
+                    SyncId = pi.SyncId,
+                    Items = new ObservableCollection<PurchaseInvoiceItem>()
+                })
                 .ToList();
 
             foreach (var invoice in invoices)
             {
-                if (invoice.Items == null)
-                {
-                    invoice.Items = new ObservableCollection<PurchaseInvoiceItem>();
-                }
-                else if (invoice.Items is not ObservableCollection<PurchaseInvoiceItem>)
-                {
-                    invoice.Items = new ObservableCollection<PurchaseInvoiceItem>(invoice.Items);
-                }
-
                 invoice.IsPaidComputed = PurchaseInvoicePageLogic.ComputeIsPaid(
                     invoice.Payer, invoice.TotalAmount,
                     paidByInvoice.TryGetValue(invoice.ID, out decimal paid) ? paid : 0m);
                 _allPurchaseInvoices.Add(invoice);
-                SubscribeToItems(invoice);
             }
             ApplyInvoiceSearch();
+        }
+
+        /// <summary>
+        /// تحميل بنود فاتورة محددة واحدة بإسقاط خفيف عند أول تحديد
+        /// لها (بند 20). فاتورة بلا بنود تُعلَّم محمّلة حتى لا يتكرر
+        /// الاستعلام عند كل تحديد.
+        /// </summary>
+        private void LoadSelectedInvoiceItems(PurchaseInvoice? invoice)
+        {
+            if (invoice == null || invoice.ID <= 0)
+                return;
+            if (invoice.Items is { Count: > 0 })
+            {
+                _loadedItemInvoiceIds.Add(invoice.ID);
+                return;
+            }
+            if (!_loadedItemInvoiceIds.Add(invoice.ID))
+                return;
+
+            var items = _context.PurchaseInvoiceItems
+                .AsNoTracking()
+                .Where(item => item.PurchaseInvoiceId == invoice.ID)
+                .OrderBy(item => item.ID)
+                .Select(item => new PurchaseInvoiceItem
+                {
+                    ID = item.ID,
+                    PurchaseInvoiceId = item.PurchaseInvoiceId,
+                    GeneralItem = item.GeneralItem,
+                    ItemDescription = item.ItemDescription,
+                    Unit = item.Unit,
+                    Quantity = item.Quantity,
+                    UnitPrice = item.UnitPrice,
+                    Notes = item.Notes,
+                    CreatedDate = item.CreatedDate,
+                    LastModifiedDate = item.LastModifiedDate
+                })
+                .ToList();
+            invoice.Items = new ObservableCollection<PurchaseInvoiceItem>(items);
         }
 
         // خانة بحث موحدة لقائمة الفواتير (بند 11): فلترة فورية بنفس
@@ -598,21 +681,39 @@ namespace SimpleAccountingAppNew
         private void LoadSuppliers()
         {
             SuppliersList.Clear();
-            var suppliers = _context.SuppliersOrContractors.OrderBy(s => s.Name).ToList();
+            // إسقاط بحث/اختيار فقط (بند 20): لا بيانات بنكية/ضريبية
+            var suppliers = _context.SuppliersOrContractors
+                .AsNoTracking()
+                .OrderBy(s => s.Name)
+                .Select(s => new SupplierOrContractor
+                {
+                    ID = s.ID,
+                    Name = s.Name,
+                    PhoneNumber = s.PhoneNumber
+                })
+                .ToList();
             foreach (var supplier in suppliers)
-            {
                 SuppliersList.Add(supplier);
-            }
         }
 
         private void LoadClients()
         {
             ClientsList.Clear();
-            var clients = _context.Clients.OrderBy(c => c.OwnerName).ToList();
+            // إسقاط بحث/اختيار فقط (بند 20): لا أسرار بوابة ولا بيانات شخصية زائدة
+            var clients = _context.Clients
+                .AsNoTracking()
+                .OrderBy(c => c.OwnerName)
+                .Select(c => new Client
+                {
+                    ID = c.ID,
+                    OwnerName = c.OwnerName,
+                    ClientCode = c.ClientCode,
+                    PieceNumber = c.PieceNumber,
+                    PhoneNumber = c.PhoneNumber
+                })
+                .ToList();
             foreach (var client in clients)
-            {
                 ClientsList.Add(client);
-            }
         }
 
         // ───────────────────────────────────────────────
@@ -1011,6 +1112,7 @@ namespace SimpleAccountingAppNew
                 _pendingLinkNotes.Clear();
                 _isAddingNewInvoice = false;
                 _isEditMode = true;
+                _loadedItemInvoiceIds.Add(invoiceToEdit.ID);
                 SelectedPurchaseInvoice = invoiceToEdit;
                 UpdateControlStates(true);
                 // التسليح بعد تعبئة الحقول من الفاتورة المحمّلة
@@ -1114,6 +1216,7 @@ namespace SimpleAccountingAppNew
 
                         transaction.Commit();
 
+                        _loadedItemInvoiceIds.Remove(invoiceToDelete.ID);
                         LoadPurchaseInvoices();
                         ResetForm();
 
@@ -1378,6 +1481,11 @@ namespace SimpleAccountingAppNew
                 _context.SaveChanges();
                 transaction.Commit();
 
+                int savedInvoiceId = SelectedPurchaseInvoice.ID;
+                var savedItems = SelectedPurchaseInvoice.Items?.ToList()
+                    ?? new List<PurchaseInvoiceItem>();
+                PreparePriceBookUpdateSuggestions(savedInvoiceId, savedItems);
+
                 LoadPurchaseInvoices();
                 ResetForm();
 
@@ -1396,6 +1504,7 @@ namespace SimpleAccountingAppNew
                         ? $"\nحُدّث عميل {syncedPaymentClients} دفعة مرتبطة ليطابق عميل الفاتورة."
                         : string.Empty),
                     "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                ShowPendingPriceBookUpdates();
                 return true;
             }
             catch (Exception ex)
@@ -1435,6 +1544,7 @@ namespace SimpleAccountingAppNew
 
         private void ResetForm()
         {
+            HidePriceSuggestion();
             _dirty.Disarm();
             _pendingLinkNotes.Clear();
             UnsubscribeFromItems(SelectedPurchaseInvoice);
@@ -1525,6 +1635,27 @@ namespace SimpleAccountingAppNew
 
         private void ViewImage_Click(object sender, RoutedEventArgs e)
         {
+            // المرفق يُحمَّل لفاتورة واحدة عند عرضه فقط (بند 20) —
+            // قائمة الفواتير لا تسحب أي BLOB.
+            if (SelectedPurchaseInvoice != null
+                && (SelectedPurchaseInvoice.AttachmentData == null
+                    || SelectedPurchaseInvoice.AttachmentData.Length == 0)
+                && SelectedPurchaseInvoice.ID > 0
+                && !string.IsNullOrWhiteSpace(SelectedPurchaseInvoice.AttachmentFilename))
+            {
+                var attachment = _context.PurchaseInvoices
+                    .AsNoTracking()
+                    .Where(pi => pi.ID == SelectedPurchaseInvoice.ID)
+                    .Select(pi => new { pi.AttachmentData, pi.AttachmentType, pi.AttachmentFilename })
+                    .FirstOrDefault();
+                if (attachment != null)
+                {
+                    SelectedPurchaseInvoice.AttachmentData = attachment.AttachmentData;
+                    SelectedPurchaseInvoice.AttachmentType = attachment.AttachmentType;
+                    SelectedPurchaseInvoice.AttachmentFilename = attachment.AttachmentFilename;
+                }
+            }
+
             if (SelectedPurchaseInvoice?.AttachmentData == null || SelectedPurchaseInvoice.AttachmentData.Length == 0)
             {
                 MessageBox.Show("لا يوجد ملف مرفق.", "معلومات", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -1690,6 +1821,192 @@ namespace SimpleAccountingAppNew
             {
                 CalculateTotalAmount();
             }
+            if (sender is PurchaseInvoiceItem item
+                && e.PropertyName is nameof(PurchaseInvoiceItem.GeneralItem)
+                    or nameof(PurchaseInvoiceItem.UnitPrice))
+            {
+                EvaluatePriceBookSuggestion(item);
+            }
+        }
+
+        private void InvoiceItemsDataGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
+        {
+            // الوصف/الوحدة لا يُشعران PropertyChanged؛ التقييم بعد
+            // اعتماد قيمة الخلية حتى يقرأ القيم النهائية.
+            if (e.Row.Item is PurchaseInvoiceItem item)
+                Dispatcher.BeginInvoke(new Action(() => EvaluatePriceBookSuggestion(item)));
+        }
+
+        // ───────────────────────────────────────────────
+        //  دفتر الأسعار يغذي الفواتير (بند 21)
+        // ───────────────────────────────────────────────
+
+        /// <summary>
+        /// اقتراح سعر دفتر الأسعار لبند فاتورة قيد الإدخال. لا يُكتب
+        /// أي سعر صامتًا: الشريط يعرض البند والسعر والوحدة وحالة
+        /// السعر، والتطبيق بنقرة التأكيد فقط. بند له سعر مدخل لا
+        /// يُقترح عليه حتى لا يُستبدل إدخال المستخدم.
+        /// </summary>
+        private void EvaluatePriceBookSuggestion(PurchaseInvoiceItem? item)
+        {
+            if (!IsEditable || item == null || item.UnitPrice > 0
+                || _pendingBookUpdates.Count > 0)
+            {
+                if (_pendingBookUpdates.Count == 0)
+                    HidePriceSuggestion();
+                return;
+            }
+
+            PriceBookService.PriceBookItem? match;
+            try
+            {
+                match = PriceBookInvoiceLogic.Match(
+                    PriceBook.GetAll(), item.GeneralItem, item.ItemDescription, item.Unit);
+            }
+            catch (Exception ex)
+            {
+                App.LogException(ex, "PriceBookInvoiceSuggestion");
+                HidePriceSuggestion();
+                return;
+            }
+
+            if (match == null || match.LastPrice <= 0
+                || _dismissedSuggestionKey == SuggestionKey(item, match))
+            {
+                HidePriceSuggestion();
+                return;
+            }
+
+            _suggestedItem = item;
+            _suggestedBookItem = match;
+            string unit = string.IsNullOrWhiteSpace(match.UnitAr) ? "وحدة" : match.UnitAr;
+            string freshness = match.IsSeed
+                ? "سعر إرشادي أولي لم يؤكد بفاتورة بعد"
+                : $"آخر سعر مؤكد بتاريخ {match.UpdatedAt:dd/MM/yyyy}";
+            PriceSuggestionText.Text =
+                $"سعر دفتر الأسعار لبند «{match.NameAr}»: {match.LastPrice:N2} ج/{unit} ({freshness}). " +
+                "استخدامه سعرًا لهذا البند؟ لن يتغير شيء إلا بنقرة التأكيد.";
+            ApplyPriceSuggestionButton.Content = "استخدام سعر الدفتر";
+            PriceSuggestionBorder.Visibility = Visibility.Visible;
+        }
+
+        private static string SuggestionKey(
+            PurchaseInvoiceItem item, PriceBookService.PriceBookItem bookItem) =>
+            $"{item.GetHashCode()}:{bookItem.Key}";
+
+        /// <summary>
+        /// بعد حفظ فاتورة: اقتراح تحديث دفتر الأسعار من بنودها إن
+        /// كانت هذه الفاتورة هي آخر فاتورة مطابقة لكل بند. فشل
+        /// الاقتراح لا يمس حفظ الفاتورة الذي تم.
+        /// </summary>
+        private void PreparePriceBookUpdateSuggestions(
+            int invoiceId, List<PurchaseInvoiceItem> savedItems)
+        {
+            _pendingBookUpdates = new List<PriceBookUpdateSuggestion>();
+            if (!PermissionService.CanCurrentUser(AppPermission.Edit))
+                return;
+            try
+            {
+                var bookItems = PriceBook.GetAll();
+                var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var item in savedItems)
+                {
+                    var match = PriceBookInvoiceLogic.Match(
+                        bookItems, item.GeneralItem, item.ItemDescription, item.Unit);
+                    if (match == null || !keys.Add(match.Key))
+                        continue;
+                    var suggestion = PriceBookInvoiceLogic.SuggestUpdateFromLastInvoice(
+                        _context, match);
+                    if (suggestion != null && suggestion.InvoiceId == invoiceId)
+                        _pendingBookUpdates.Add(suggestion);
+                }
+            }
+            catch (Exception ex)
+            {
+                App.LogException(ex, "PriceBookUpdateSuggestion");
+                _pendingBookUpdates.Clear();
+            }
+        }
+
+        private void ShowPendingPriceBookUpdates()
+        {
+            if (_pendingBookUpdates.Count == 0)
+                return;
+            _suggestedItem = null;
+            _suggestedBookItem = null;
+            var lines = _pendingBookUpdates.Take(3).Select(u =>
+            {
+                string unit = string.IsNullOrWhiteSpace(u.UnitAr) ? "وحدة" : u.UnitAr;
+                string current = u.CurrentIsSeed
+                    ? $"الإرشادي {u.CurrentBookPrice:N2} ج/{unit}"
+                    : $"{u.CurrentBookPrice:N2} ج/{unit}";
+                return $"«{u.NameAr}»: {current} ← {u.InvoicePrice:N2} ج/{unit} " +
+                       $"من فاتورة {u.InvoiceNumber} بتاريخ {u.InvoiceDate:dd/MM/yyyy}" +
+                       (string.IsNullOrWhiteSpace(u.SupplierName) ? "" : $" ({u.SupplierName})");
+            });
+            string text = "تحديث دفتر الأسعار من آخر فاتورة مطابقة؟\n"
+                + string.Join("\n", lines);
+            if (_pendingBookUpdates.Count > 3)
+                text += $"\nو{_pendingBookUpdates.Count - 3} بند آخر.";
+            text += "\nلن يتحدث الدفتر إلا بنقرة التأكيد.";
+            PriceSuggestionText.Text = text;
+            ApplyPriceSuggestionButton.Content = _pendingBookUpdates.Count == 1
+                ? "تحديث سعر الدفتر"
+                : $"تحديث {_pendingBookUpdates.Count} أسعار";
+            PriceSuggestionBorder.Visibility = Visibility.Visible;
+        }
+
+        private void ApplyPriceSuggestion_Click(object sender, RoutedEventArgs e)
+        {
+            // تحديث الدفتر من فاتورة محفوظة
+            if (_pendingBookUpdates.Count > 0)
+            {
+                if (!PermissionService.RequireOrWarn(AppPermission.Edit, this))
+                    return;
+                int updated = 0;
+                foreach (var suggestion in _pendingBookUpdates)
+                {
+                    if (PriceBook.SetPrice(suggestion.Key,
+                            (double)suggestion.InvoicePrice,
+                            suggestion.NameAr, suggestion.UnitAr))
+                        updated++;
+                }
+                _pendingBookUpdates.Clear();
+                HidePriceSuggestion();
+                if (updated > 0)
+                    MessageBox.Show(
+                        $"تم تحديث {updated} سعر في دفتر الأسعار من آخر فاتورة مطابقة.",
+                        "دفتر الأسعار", MessageBoxButton.OK, MessageBoxImage.Information);
+                else
+                    MessageBox.Show(
+                        "لم يُحفظ تحديث دفتر الأسعار. تحقق من صلاحية التعديل ومن إمكانية الكتابة في مجلد بيانات البرنامج، ثم أعد المحاولة.",
+                        "دفتر الأسعار", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            // تطبيق سعر الدفتر على بند قيد الإدخال
+            if (!IsEditable || _suggestedItem == null || _suggestedBookItem == null)
+                return;
+            _suggestedItem.UnitPrice = (decimal)_suggestedBookItem.LastPrice;
+            _dirty.MarkDirty();
+            CalculateTotalAmount();
+            HidePriceSuggestion();
+        }
+
+        private void DismissPriceSuggestion_Click(object sender, RoutedEventArgs e)
+        {
+            if (_suggestedItem != null && _suggestedBookItem != null)
+                _dismissedSuggestionKey = SuggestionKey(_suggestedItem, _suggestedBookItem);
+            _pendingBookUpdates.Clear();
+            HidePriceSuggestion();
+        }
+
+        private void HidePriceSuggestion()
+        {
+            if (PriceSuggestionBorder != null)
+                PriceSuggestionBorder.Visibility = Visibility.Collapsed;
+            _suggestedItem = null;
+            _suggestedBookItem = null;
         }
 
         private void CalculateTotalButton_Click(object sender, RoutedEventArgs e)
@@ -1743,6 +2060,8 @@ namespace SimpleAccountingAppNew
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 return null;
             }
+            if (!IsEditable)
+                LoadSelectedInvoiceItems(SelectedPurchaseInvoice);
             bool unsaved = IsEditable || SelectedPurchaseInvoice.ID == 0;
             if (unsaved && MessageBox.Show(
                     "هذه الفاتورة في وضع التحرير أو لم تُحفظ بعد.\n" +

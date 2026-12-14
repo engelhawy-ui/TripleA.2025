@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -35,10 +35,6 @@ namespace SimpleAccountingAppNew.Services
         /// أن يمسّ المثبّت ملفات البرنامج — بدل قتله قسريًا وهو يعمل.
         /// </summary>
         public const int InstallerStartDelaySeconds = 8;
-
-        private static readonly string LogPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "TripleA", "update-log.txt");
 
         private readonly HttpClient _httpClient;
         private readonly string _currentVersion;
@@ -459,21 +455,9 @@ namespace SimpleAccountingAppNew.Services
             catch (Exception ex) { App.LogException(ex, "UpdateShowMessage"); }
         }
 
-        private static void Log(string message)
-        {
-            try
-            {
-                var directory = Path.GetDirectoryName(LogPath);
-                if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
-                {
-                    Directory.CreateDirectory(directory);
-                }
-
-                var logMessage = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}";
-                File.AppendAllText(LogPath, logMessage + Environment.NewLine);
-            }
-            catch (Exception ex) { App.LogException(ex, "WriteUpdateLog"); }
-        }
+        private static void Log(string message) =>
+            // سجل واحد مدوّر (بند 20) بدل update-log.txt مستقل
+            RotatingLogService.WriteInfo("Update", message);
     }
 
     public class GitHubRelease

@@ -755,6 +755,8 @@ namespace SimpleAccountingAppNew
             var tx = new Transaction
             {
                 ClientId = contract.ClientId,
+                // ربط صريح بالعقد (بند 18) حتى يُحسب في محصّل أتعابه
+                ProfessionalLicenseContractId = contract.ID > 0 ? contract.ID : null,
                 Item = DownPaymentItem(contract),
                 Amount = amount,
                 Date = date,
@@ -832,6 +834,7 @@ namespace SimpleAccountingAppNew
             string treasuryAccountName = method == "بنك" ? "حساب بنكي" : method;
 
             tx.ClientId = contract.ClientId;
+            tx.ProfessionalLicenseContractId = contract.ID;
             tx.Item = DownPaymentItem(contract);
             tx.Amount = amount;
             tx.Date = date;

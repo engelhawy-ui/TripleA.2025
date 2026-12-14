@@ -65,6 +65,7 @@ namespace SimpleAccountingAppNew
                 using (var context = new AppDbContext())
                 {
                     var stored = context.Notifications
+                        .AsNoTracking()
                         .OrderBy(n => n.IsRead)
                         .ThenByDescending(n => n.CreatedAt)
                         .ToList();
@@ -126,7 +127,7 @@ namespace SimpleAccountingAppNew
                 else if (_smartAlerts.Count == 0)
                 {
                     SmartAlertsEmptyText.Text =
-                        "لا توجد تنبيهات ذكية حاليًا: لا مستحقات، ولا عقود قربت تنتهي، ولا تراخيص واقفة.";
+                        "لا توجد تنبيهات ذكية حاليًا: لا مستحقات، ولا عقود أو رخص قربت تنتهي، ولا تراخيص واقفة، ولا عهد أو مديونية قديمة.";
                     SmartAlertsEmptyText.Visibility = Visibility.Visible;
                 }
                 else
@@ -383,13 +384,9 @@ namespace SimpleAccountingAppNew
             {
                 using (var context = new AppDbContext())
                 {
-                    var unreadNotifications = context.Notifications.Where(n => !n.IsRead).ToList();
-                    foreach (var notification in unreadNotifications)
-                    {
-                        notification.IsRead = true;
-                        notification.ReadAt = DateTime.Now;
-                    }
-                    context.SaveChanges();
+                    // تحديث SQL واحد عبر الخدمة (بند 20)؛ حارس
+                    // الصلاحية أعلاه وفي الخدمة معًا.
+                    new NotificationService(context).MarkAllAsRead();
                 }
 
                 LoadNotifications();
@@ -415,8 +412,9 @@ namespace SimpleAccountingAppNew
                 {
                     using (var context = new AppDbContext())
                     {
-                        context.Notifications.RemoveRange(context.Notifications);
-                        context.SaveChanges();
+                        // حذف SQL واحد (بند 20) بعد حارس Delete
+                        // والتأكيد الآمن أعلاه — لا تحميل لكل الصفوف.
+                        context.Notifications.ExecuteDelete();
                     }
 
                     LoadNotifications();

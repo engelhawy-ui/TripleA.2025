@@ -281,9 +281,15 @@ namespace SimpleAccountingAppNew
                 MessageBox.Show("يرجى اختيار طريقة الدفع.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
+            // اقتراح ربط الوارد بعقد ترخيص مفتوح (بند 18): يُقترح
+            // فقط ولا يُربط إلا بتأكيد المستخدم، والافتراضي «لا».
+            int? licenseContractId = typeEnum == TransactionType.Income
+                ? ProposeLicenseContractLink(selectedClient, amount)
+                : null;
             var newTransaction = new Transaction
             {
                 ClientId = selectedClient.ID,
+                ProfessionalLicenseContractId = licenseContractId,
                 Item = ItemTextBox.Text.Trim(),
                 Amount = amount,
                 Date = DatePicker.SelectedDate.Value,
@@ -386,6 +392,133 @@ namespace SimpleAccountingAppNew
                 _addTransactionBusy = false;
                 AddTransactionButton.IsEnabled = true;
                 SaveAndAddAnotherButton.IsEnabled = true;
+            }
+        }
+
+        /// <summary>
+        /// اقتراح ربط وارد عميل بعقد ترخيص مفتوح له باقي أتعاب
+        /// (بند 18). الربط لا يحدث إلا بتأكيد صريح والافتراضي
+        /// الرفض؛ وبلا عقد مفتوح لا سؤال أصلًا (إدخال أقل). عند
+        /// تعدد العقود المفتوحة يختار المستخدم واحدًا أو يتخطى.
+        /// يعيد رقم العقد المؤكد أو null.
+        /// </summary>
+        private int? ProposeLicenseContractLink(Client client, decimal amount)
+        {
+            try
+            {
+                var contracts = _context.ProfessionalLicenseContracts
+                    .Where(c => c.ClientId == client.ID)
+                    .ToList();
+                if (contracts.Count == 0)
+                    return null;
+
+                var downPaymentTxIds = contracts
+                    .Where(c => c.DownPaymentTransactionId.HasValue)
+                    .Select(c => c.DownPaymentTransactionId!.Value).ToHashSet();
+                var contractIds = contracts.Select(c => c.ID).ToHashSet();
+                var income = _context.Transactions
+                    .Where(t => t.Type == TransactionType.Income &&
+                                ((t.ProfessionalLicenseContractId.HasValue &&
+                                  contractIds.Contains(t.ProfessionalLicenseContractId.Value)) ||
+                                 downPaymentTxIds.Contains(t.ID)))
+                    .Select(t => new { t.ID, t.ProfessionalLicenseContractId, t.Amount })
+                    .ToList();
+
+                var candidates = LicenseFeesLogic.OrderCandidates(contracts.Select(c =>
+                {
+                    decimal linked = income
+                        .Where(t => t.ProfessionalLicenseContractId == c.ID ||
+                                    (c.DownPaymentTransactionId.HasValue &&
+                                     t.ID == c.DownPaymentTransactionId.Value))
+                        .Sum(t => t.Amount);
+                    decimal collected = LicenseFeesLogic.Collected(
+                        c.DownPaymentAmount, c.DownPaymentTransactionId, linked);
+                    return new OpenLicenseContractCandidate(
+                        c.ID, c.ContractNumber, c.ContractDate,
+                        c.TotalFees, collected, c.TotalFees - collected);
+                }));
+                if (candidates.Count == 0)
+                    return null;
+
+                if (candidates.Count == 1)
+                {
+                    var only = candidates[0];
+                    bool link = SafeConfirm.Ask(this,
+                        $"لهذا العميل عقد ترخيص مفتوح {only.ContractNumber} " +
+                        $"باقي أتعابه {only.Remaining:N2} ج.م.\n" +
+                        $"هل هذا الوارد ({amount:N2} ج.م) تحصيل من أتعاب هذا العقد؟\n" +
+                        "«نعم» تربطه بالعقد فينقص باقيه، و«لا» تسجّله واردًا عامًا كما كان.",
+                        "ربط الوارد بعقد ترخيص؟",
+                        yesText: "نعم، اربطه بالعقد",
+                        noText: "لا، وارد عام");
+                    return link ? only.ContractId : null;
+                }
+
+                // عقود مفتوحة متعددة: اختيار واحد أو تخطٍّ (الافتراضي)
+                var list = new ListBox
+                {
+                    FontSize = 14,
+                    Margin = new Thickness(20, 10, 20, 10),
+                    MaxHeight = 220,
+                    ItemsSource = candidates.Select(c =>
+                        $"عقد {c.ContractNumber} — باقي أتعابه {c.Remaining:N2} ج.م").ToList()
+                };
+                list.SelectedIndex = 0;
+                var skipButton = new Button
+                {
+                    Content = "لا، وارد عام", FontSize = 14, FontWeight = FontWeights.Bold,
+                    Padding = new Thickness(22, 9, 22, 9), Margin = new Thickness(0, 0, 10, 0),
+                    IsDefault = true, IsCancel = true
+                };
+                var linkButton = new Button
+                {
+                    Content = "اربطه بالعقد المحدد", FontSize = 14,
+                    Padding = new Thickness(22, 9, 22, 9),
+                    Background = System.Windows.Media.Brushes.SeaGreen,
+                    Foreground = System.Windows.Media.Brushes.White
+                };
+                var buttons = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    Margin = new Thickness(20, 0, 20, 20)
+                };
+                buttons.Children.Add(skipButton);
+                buttons.Children.Add(linkButton);
+                var layout = new StackPanel();
+                layout.Children.Add(new TextBlock
+                {
+                    Text = $"لهذا العميل {candidates.Count} عقود ترخيص مفتوحة. " +
+                           $"هل هذا الوارد ({amount:N2} ج.م) تحصيل من أتعاب أحدها؟",
+                    FontSize = 14, TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(20, 20, 20, 0)
+                });
+                layout.Children.Add(list);
+                layout.Children.Add(buttons);
+                var dialog = new Window
+                {
+                    Title = "ربط الوارد بعقد ترخيص؟",
+                    Content = layout,
+                    Width = 520,
+                    SizeToContent = SizeToContent.Height,
+                    ResizeMode = ResizeMode.NoResize,
+                    FlowDirection = FlowDirection.RightToLeft,
+                    WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                    Owner = this,
+                    ShowInTaskbar = false
+                };
+                bool linkClicked = false;
+                skipButton.Click += (_, _) => dialog.DialogResult = false;
+                linkButton.Click += (_, _) => { linkClicked = true; dialog.DialogResult = true; };
+                dialog.Loaded += (_, _) => skipButton.Focus();
+                if (dialog.ShowDialog() != true || !linkClicked || list.SelectedIndex < 0)
+                    return null;
+                return candidates[list.SelectedIndex].ContractId;
+            }
+            catch
+            {
+                // فشل الاقتراح لا يعطّل تسجيل الوارد نفسه
+                return null;
             }
         }
 
