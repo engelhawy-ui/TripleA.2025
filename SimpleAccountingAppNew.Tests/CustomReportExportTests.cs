@@ -75,14 +75,37 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void Classification_CostPettyOtherAreExpensesWithTrueCategory()
         {
-            // كل نوع مصنّف صراحة، ولا نوع يسقط في «تحويل» افتراضيًا
+            // كل نوع مصنّف صراحة في مجموعة واحدة من أربع، ولا نوع
+            // يسقط في «تحويل» افتراضيًا: مرآة أتعاب الإشراف المستحقة
+            // (حزمة العميل المباشر) مجموعة رابعة خارج الإيرادات
+            // والمصروفات والتحويلات، وليست حركة خزينة.
             foreach (var type in Enum.GetValues<TransactionType>())
             {
                 var classified = CustomReportExportBuilder.IsIncomeType(type) ? 1 : 0;
                 classified += CustomReportExportBuilder.IsExpenseType(type) ? 1 : 0;
                 classified += CustomReportExportBuilder.IsTransferType(type) ? 1 : 0;
+                classified += CustomReportExportBuilder.IsMirrorType(type) ? 1 : 0;
                 Assert.Equal(1, classified);
             }
+
+            Assert.Equal(CustomReportExportBuilder.MirrorLabel,
+                CustomReportExportBuilder.DirectionOf(TransactionType.SupervisionFeeAccrual));
+
+            // ولو وُجدت المرآة خطأً في لقطة حركات الخزينة لا تظهر
+            // في الكشف ولا تحرّك أي إجمالي أو رصيد (قبل الفترة وداخلها)
+            var withMirror = Snapshot();
+            withMirror.Add(Tx(90, 2, TransactionType.SupervisionFeeAccrual,
+                7777m, "عميل تجريبي", "كاش", "مرآة قبل الفترة"));
+            withMirror.Add(Tx(91, 20, TransactionType.SupervisionFeeAccrual,
+                6666m, "عميل تجريبي", "كاش", "مرآة داخل الفترة"));
+            var mirrorResult = CustomReportExportBuilder.Compute(withMirror, Filters());
+            Assert.Equal(7, mirrorResult.Rows.Count);
+            Assert.Equal(7000m, mirrorResult.OpeningBalance);
+            Assert.Equal(5000m, mirrorResult.TotalIncome);
+            Assert.Equal(4150m, mirrorResult.TotalExpense);
+            Assert.Equal(3000m, mirrorResult.TotalTransfers);
+            Assert.Equal(1, mirrorResult.TransferCount);
+            Assert.Equal(7850m, mirrorResult.ClosingBalance);
 
             Assert.Equal("مصروف", CustomReportExportBuilder.DirectionOf(TransactionType.CostOfPurchase));
             Assert.Equal("مصروف", CustomReportExportBuilder.DirectionOf(TransactionType.PettyCash));

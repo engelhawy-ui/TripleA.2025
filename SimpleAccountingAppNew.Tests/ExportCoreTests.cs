@@ -166,7 +166,9 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("3,350.00", html);    // إجمالي الدائن محسوب من الصفوف
             Assert.Contains("لا توجد بيانات", html); // حالة فارغة صريحة
             Assert.Contains("@page", html);
-            Assert.Contains("print-color-adjust:exact", html);
+            // الفاصلة المنقوطة والمسافة قبلها تميّز الخاصية القياسية عن
+            // -webkit-print-color-adjust فلا يمر الاختبار بها وحدها.
+            Assert.Contains("; print-color-adjust: exact;", html);
         }
 
         [Fact]
@@ -353,9 +355,22 @@ namespace SimpleAccountingAppNew.Tests
             var excel = Generate(new ExcelReportWriter(), doc);
             using var workbook = new XLWorkbook(new MemoryStream(excel));
             var sheet = workbook.Worksheet("بنود الفواتير");
-            var footer = sheet.PageSetup.Footer.Center.GetText(XLHFOccurrence.AllPages);
-            Assert.True(footer.Length <= 255);
-            Assert.Contains("صفحة", footer);
+            // AddText(AllPages) يكتب النص في odd/even/firstFooter معًا،
+            // لكن GetText(AllPages) بعد إعادة الفتح يرجع فارغًا في
+            // ClosedXML (AllPages للكتابة المجمعة لا مخزن قراءة)،
+            // فتُفحص المواضع الثلاثة الفعلية كلٌّ على حدة.
+            foreach (var occurrence in new[]
+            {
+                XLHFOccurrence.OddPages,
+                XLHFOccurrence.EvenPages,
+                XLHFOccurrence.FirstPage
+            })
+            {
+                var footer = sheet.PageSetup.Footer.Center.GetText(occurrence);
+                Assert.True(footer.Length <= 255,
+                    $"تذييل {occurrence} تجاوز 255 حرفًا: {footer.Length}");
+                Assert.Contains("صفحة", footer);
+            }
         }
 
     }

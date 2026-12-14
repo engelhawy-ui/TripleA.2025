@@ -1136,6 +1136,9 @@ namespace SimpleAccountingAppNew
             if (amount < 0)
                 throw new ArgumentOutOfRangeException(nameof(amount), amount, "المبلغ سالب.");
             var rounded = Math.Round(amount, 2, MidpointRounding.AwayFromZero);
+            if (rounded >= 1_000_000_000_000m)
+                throw new ArgumentOutOfRangeException(nameof(amount), amount,
+                    "المبلغ أكبر من حد التفقيط المدعوم (أقل من تريليون جنيه).");
             var pounds = (long)Math.Truncate(rounded);
             var piasters = (int)Math.Round((rounded - pounds) * 100m);
 
@@ -1212,6 +1215,12 @@ namespace SimpleAccountingAppNew
                     >= 3 and <= 10 => $"{ThreeDigitsInWords(group)} {scale.Few}",
                     _ when group % 100 is >= 3 and <= 10 =>
                         $"{ThreeDigitsInWords(group)} {scale.Few}",
+                    // 101 ألف = «مائة وألف» لا «مائة وواحد ألفًا»،
+                    // و102 ألف = «مائة وألفان» لا «مائة واثنان ألفًا»
+                    _ when group % 100 == 1 =>
+                        $"{ThreeDigitsInWords(group - 1)} و{scale.One}",
+                    _ when group % 100 == 2 =>
+                        $"{ThreeDigitsInWords(group - 2)} و{scale.Two}",
                     _ when group % 100 == 0 =>
                         $"{ThreeDigitsInWords(group)} {scale.One}",
                     _ => $"{ThreeDigitsInWords(group)} {scale.Many}"

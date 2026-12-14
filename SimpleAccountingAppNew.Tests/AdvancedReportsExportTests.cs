@@ -262,7 +262,9 @@ namespace SimpleAccountingAppNew.Tests
                 var html = await File.ReadAllTextAsync(htmlPath!);
                 Assert.Contains("لا توجد مصروفات معاملات", html);
                 Assert.Contains("لا توجد معاملات مرتبطة بعملاء", html);
-                Assert.Contains("لا توجد فواتير مشتريات", html);
+                // بعد فصل فواتير العميل المباشرة (حزمة العميل المباشر)
+                // قسم التفاصيل لفواتير المكتب وحدها ونص فراغه باسمه.
+                Assert.Contains("لا توجد فواتير مكتب في الفترة المختارة", html);
                 Assert.Contains("فبراير 2026", html);
             }
             finally
@@ -309,8 +311,9 @@ namespace SimpleAccountingAppNew.Tests
                 Assert.Equal(12000m, SumFormulaReferences(monthlySheet, formulaCell.FormulaA1));
 
                 var invoiceSheet = workbook.Worksheet("فواتير المشتريات");
+                // التسمية بعد فصل فواتير العميل المباشرة: «فاتورة مكتب»
                 var invoiceTotalRow = invoiceSheet.CellsUsed()
-                    .First(c => c.GetString().Contains("الإجمالي (3 فاتورة)"))
+                    .First(c => c.GetString().Contains("الإجمالي (3 فاتورة مكتب)"))
                     .Address.RowNumber;
                 var invoiceFormula = invoiceSheet.Cell(invoiceTotalRow, 6);
                 Assert.True(invoiceFormula.HasFormula);

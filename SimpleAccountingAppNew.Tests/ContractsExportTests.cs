@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Windows.Documents;
 using SimpleAccountingAppNew.Models;
 using Xunit;
@@ -161,7 +162,11 @@ namespace SimpleAccountingAppNew.Tests
             Assert.DoesNotContain("رقم قومي", text);
             Assert.DoesNotContain("ترخيص البناء رقم", text);
             Assert.DoesNotContain("ملاحظات إضافية", text);
-            Assert.DoesNotContain("غير محدد", text);
+            // «غير محدد» كقيمة نائبة مستقلة فقط: نص العقد الشرعي فيه
+            // «أعمال أخرى غير محددة بهذا العقد» فالبحث النصي المجرد
+            // كان يلتقطها ويفشل رغم عدم وجود أي حقل ناقص مطبوع
+            Assert.False(Regex.IsMatch(text, "غير محدد(?!ة)"),
+                "ظهرت قيمة نائبة «غير محدد» في نص العقد");
             Assert.DoesNotContain("بدون اسم", text);
         }
 
@@ -269,11 +274,16 @@ namespace SimpleAccountingAppNew.Tests
         [InlineData(1, "جنيه مصري واحد")]
         [InlineData(2, "جنيهان مصريان")]
         [InlineData(5, "خمسة جنيهات مصرية")]
+        [InlineData(10, "عشرة جنيهات مصرية")]
         [InlineData(11, "أحد عشر جنيهًا مصريًا")]
+        [InlineData(21, "واحد وعشرون جنيهًا مصريًا")]
         [InlineData(100, "مائة جنيه مصري")]
         [InlineData(5000, "خمسة آلاف جنيه مصري")]
+        [InlineData(10000, "عشرة آلاف جنيه مصري")]
         [InlineData(12500, "اثنا عشر ألفًا وخمسمائة جنيه مصري")]
         [InlineData(100000, "مائة ألف جنيه مصري")]
+        [InlineData(101000, "مائة وألف جنيه مصري")]
+        [InlineData(102000, "مائة وألفان جنيه مصري")]
         [InlineData(1000000, "مليون جنيه مصري")]
         [InlineData(2500000, "مليونان وخمسمائة ألف جنيه مصري")]
         public void AmountInWords_Pounds(decimal amount, string expected) =>
@@ -282,6 +292,7 @@ namespace SimpleAccountingAppNew.Tests
         [Theory]
         [InlineData(12500.50, "اثنا عشر ألفًا وخمسمائة جنيه مصري وخمسون قرشًا")]
         [InlineData(100.01, "مائة جنيه مصري وقرش واحد")]
+        [InlineData(100.10, "مائة جنيه مصري وعشرة قروش")]
         [InlineData(100.25, "مائة جنيه مصري وخمسة وعشرون قرشًا")]
         public void AmountInWords_WithPiasters(decimal amount, string expected) =>
             Assert.Equal(expected, ProfessionalContractDocumentBuilder.AmountInWords(amount));
@@ -290,6 +301,11 @@ namespace SimpleAccountingAppNew.Tests
         public void AmountInWords_Negative_Throws() =>
             Assert.Throws<ArgumentOutOfRangeException>(
                 () => ProfessionalContractDocumentBuilder.AmountInWords(-1m));
+
+        [Fact]
+        public void AmountInWords_TrillionOrMore_ThrowsInsteadOfCrashing() =>
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => ProfessionalContractDocumentBuilder.AmountInWords(1_000_000_000_000m));
 
         [Fact]
         public void FeesParagraph_CarriesAmountAndTafqeet()

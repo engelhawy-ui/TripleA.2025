@@ -352,7 +352,10 @@ namespace SimpleAccountingAppNew.Views
     /// عهدة/أخرى — «تكلفة مشتريات» و«صندوق عهدة» و«أخرى» مصروفات
     /// بتصنيفها الحقيقي وليست «تحويل». تحويل = تحويل/تحويل خزينة
     /// فقط، ولا يدخل في الإيرادات ولا المصروفات ولا صافي الحركة
-    /// ولا يغيّر الرصيد الجاري.
+    /// ولا يغيّر الرصيد الجاري. مرآة أتعاب الإشراف المستحقة
+    /// (SupervisionFeeAccrual) قيد استحقاق على العميل وليست حركة
+    /// خزينة أصلًا: مصنّفة صراحة خارج المجموعات الثلاث ولا تظهر
+    /// في الكشف حتى لو وُجدت خطأً في جدول حركات الخزينة.
     ///
     /// الرصيد الافتتاحي والجاري حسب النوع (إيراد + / مصروف −)
     /// وبنفس فلاتر التقرير، من أول حركة مسجلة — ليس رصيد
@@ -368,6 +371,10 @@ namespace SimpleAccountingAppNew.Views
         public const string ExpenseLabel = "مصروف";
         public const string TransferLabel = "تحويل";
 
+        /// <summary>مرآة أتعاب إشراف مستحقة: خارج الإيرادات
+        /// والمصروفات والتحويلات، وليست حركة خزينة.</summary>
+        public const string MirrorLabel = "مرآة أتعاب — خارج الإيرادات والمصروفات";
+
         // التعريف الموحّد من FinancialSummaryService (بند 6): دخل
         // واحد لكل التقارير، ومصروفات أساس الكشف المخصص الشامل
         // CustomStatement (التشغيلي + إصدار التزام + أخرى).
@@ -380,14 +387,20 @@ namespace SimpleAccountingAppNew.Views
         public static bool IsTransferType(TransactionType type) =>
             FinancialSummaryService.IsTransferType(type);
 
-        /// <summary>اتجاه الحركة: إيراد/مصروف/تحويل — تصنيف شامل لكل الأنواع.</summary>
+        /// <summary>هل النوع مرآة أتعاب إشراف مستحقة (خارج كل المجموعات)؟</summary>
+        public static bool IsMirrorType(TransactionType type) =>
+            FinancialSummaryService.IsSupervisionFeeMirrorType(type);
+
+        /// <summary>
+        /// اتجاه الحركة: إيراد/مصروف/تحويل/مرآة — كل نوع مصنّف
+        /// صراحة، ولا نوع يسقط في «تحويل» افتراضيًا (مرآة أتعاب
+        /// الإشراف Outside على كل أساس وليست تحويلًا).
+        /// </summary>
         public static string DirectionOf(TransactionType type) =>
-            FinancialSummaryService.DirectionOf(type, FinancialBasis.CustomStatement) switch
-            {
-                FinancialDirection.Income => IncomeLabel,
-                FinancialDirection.Expense => ExpenseLabel,
-                _ => TransferLabel
-            };
+            IsIncomeType(type) ? IncomeLabel :
+            IsExpenseType(type) ? ExpenseLabel :
+            IsTransferType(type) ? TransferLabel :
+            MirrorLabel;
 
         /// <summary>التصنيف الحقيقي للحركة: اسم نوعها بالعربي كما هو معرّف.</summary>
         public static string CategoryDisplayName(TransactionType type)
@@ -465,7 +478,12 @@ namespace SimpleAccountingAppNew.Views
                     "صحّح الفترة أولًا، ولن يُنشأ تقرير بفترة معكوسة.");
 
             var ordered = snapshot.OrderBy(t => t.Date).ThenBy(t => t.Id).ToList();
-            var matching = ordered.Where(t => PassesFilters(t, filters)).ToList();
+            // مرآة أتعاب الإشراف ليست حركة خزينة: تُستبعد قبل أي
+            // فلتر أو رصيد حتى لو وُجدت خطأً في هذا الجدول (نفس
+            // استبعاد GetTreasuryBasedSummary وTreasuryBalanceService).
+            var matching = ordered
+                .Where(t => !IsMirrorType(t.Type) && PassesFilters(t, filters))
+                .ToList();
 
             var opening = matching.Where(t => t.Date.Date < from).Sum(SignedDelta);
 
@@ -653,7 +671,8 @@ namespace SimpleAccountingAppNew.Views
                 "دفع مورد/إصدار التزام/تكلفة مشتريات/صندوق عهدة/أخرى — فـ«تكلفة مشتريات» و«صندوق عهدة» " +
                 "و«أخرى» مصروفات بتصنيفها الحقيقي وليست تحويلات. التحويلات هي تحويل/تحويل خزينة فقط، " +
                 "وتظهر بمبلغها وحسابَي من/إلى ولا تدخل في الإيرادات ولا المصروفات ولا صافي الحركة " +
-                "ولا تغيّر الرصيد الجاري.",
+                "ولا تغيّر الرصيد الجاري. مرآة أتعاب الإشراف المستحقة قيد على العميل وليست حركة " +
+                "خزينة، فلا تظهر في هذا الكشف ولا تدخل أي إجمالي فيه.",
                 $"الرصيد الافتتاحي هو مجموع (إيرادات − مصروفات) كل الحركات المطابقة لنفس الفلاتر " +
                 $"قبل {DateText(from)}، والرصيد الجاري يبدأ منه ويتحرك باتجاه كل حركة. هذا رصيد " +
                 "حسب نوع الحركة وبنفس فلاتر التقرير، وليس رصيد الخزينة الرسمي " +

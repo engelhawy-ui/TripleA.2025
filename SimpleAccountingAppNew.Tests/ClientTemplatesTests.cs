@@ -328,18 +328,31 @@ namespace SimpleAccountingAppNew.Tests
             finally { TryDelete(path); }
         }
 
-        // ---------- التفقيط: حالات الانهيار القديمة عند 10 ----------
+        // ---------- التفقيط ----------
+        // التوقعات بالصياغة العربية الصحيحة لتمييز العدد: 3–10 جمع
+        // («عشرة جنيهات»)، 11–99 مفرد منصوب («أحد عشر جنيهًا»)،
+        // والمائة/الألف ومضاعفاتهما مفرد («مائة جنيه»، «عشرة آلاف جنيه»).
+        // التوقعات القديمة («أحد عشر جنيهات»/«مائة جنيهات»/«ألف جنيهات»)
+        // كانت خاطئة لغويًا فصُححت هنا، والدالة نفسها كانت مكسورة أصلًا
+        // («عشرة وجنيهات» و«واحد وجنيه واحد») فأصبحت تفوّض لمصدر
+        // التفقيط الواحد المستعمل في العقود والإيصالات.
 
         [Theory]
-        [InlineData(0, "صفر جنيهات")]
+        [InlineData(0, "صفر جنيه")]
         [InlineData(1, "جنيه واحد")]
         [InlineData(2, "جنيهان")]
+        [InlineData(3, "ثلاثة جنيهات")]
         [InlineData(10, "عشرة جنيهات")]
-        [InlineData(11, "أحد عشر جنيهات")]
-        [InlineData(100, "مائة جنيهات")]
-        [InlineData(1000, "ألف جنيهات")]
-        [InlineData(10000, "عشرة آلاف جنيهات")]
-        [InlineData(10000000, "عشرة ملايين جنيهات")]
+        [InlineData(11, "أحد عشر جنيهًا")]
+        [InlineData(21, "واحد وعشرون جنيهًا")]
+        [InlineData(100, "مائة جنيه")]
+        [InlineData(1000, "ألف جنيه")]
+        [InlineData(10000, "عشرة آلاف جنيه")]
+        [InlineData(11000, "أحد عشر ألفًا جنيه")]
+        [InlineData(12500, "اثنا عشر ألفًا وخمسمائة جنيه")]
+        [InlineData(101000, "مائة وألف جنيه")]
+        [InlineData(2500000, "مليونان وخمسمائة ألف جنيه")]
+        [InlineData(10000000, "عشرة ملايين جنيه")]
         public void ConvertToArabicWords_KnownAmounts(decimal amount, string expected)
         {
             Assert.Equal(expected, ClientTemplateFiles.ConvertToArabicWords(amount));
@@ -348,8 +361,13 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void ConvertToArabicWords_PiastersEdgeCases()
         {
-            Assert.Equal("جنيه واحد وعشرة قرشًا",
+            // عشرة قروش بالجمع لا «عشرة قرشًا» كما كان التوقع القديم
+            Assert.Equal("جنيه واحد وعشرة قروش",
                 ClientTemplateFiles.ConvertToArabicWords(1.10m));
+            Assert.Equal("عشرة قروش",
+                ClientTemplateFiles.ConvertToArabicWords(0.10m));
+            Assert.Equal("مائة جنيه وخمسة وعشرون قرشًا",
+                ClientTemplateFiles.ConvertToArabicWords(100.25m));
             // تقريب 99.9 قرشًا يُرحَّل جنيهًا بدل الانهيار
             Assert.Equal("جنيهان", ClientTemplateFiles.ConvertToArabicWords(1.999m));
         }

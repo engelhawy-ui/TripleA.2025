@@ -258,8 +258,8 @@ $Recycle.Bin/
 # بصمت (لن يظهر في git status). أبقيناهما لأن البرنامج يولّد ملفات
 # حساسة بهذه الامتدادات (settings.json، client_secret.json،
 # sync-state.json...). أي ملف مصدر .json/.xml جديد لازم له استثناء
-# صريح !path هنا، مثل version.json أدناه — وهو ملف المصدر الوحيد
-# المعروف حاليًا بهذه الامتدادات.
+# صريح !path هنا، مثل version.json وglobal.json أدناه — وهما ملفا
+# المصدر المعروفان حاليًا بهذه الامتدادات.
 *.settings
 *.config
 *.json
@@ -267,6 +267,11 @@ $Recycle.Bin/
 
 # استثناءات
 !version.json
+# global.json يثبّت SDK 8 (rollForward) — لولا الاستثناء لابتلعه *.json
+!/global.json
+# أيقونة البرنامج الفعلية: ApplicationIcon في csproj وSetupIconFile في
+# Setup.iss — لولا الاستثناء لابتلعها *.ico ولم تصل GitHub
+!/RIPLE A.ico
 
 # Temporary files
 *.tmp

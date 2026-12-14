@@ -698,131 +698,24 @@ namespace SimpleAccountingAppNew
                 .ToList();
         }
 
-        internal static string ConvertToArabicWords(decimal amount)
-        {
-            if (amount == 0) return "صفر جنيهات";
-
-            // قوائم الأرقام والوحدات
-            string[] ones = { "", "واحد", "اثنان", "ثلاثة", "أربعة", "خمسة", "ستة", "سبعة", "ثمانية", "تسعة" };
-            string[] teens = { "عشرة", "أحد عشر", "اثنا عشر", "ثلاثة عشر", "أربعة عشر", "خمسة عشر", "ستة عشر", "سبعة عشر", "ثمانية عشر", "تسعة عشر" };
-            string[] tens = { "", "", "عشرون", "ثلاثون", "أربعون", "خمسون", "ستون", "سبعون", "ثمانون", "تسعون" };
-            string[] hundreds = { "", "مائة", "مائتان", "ثلاثمائة", "أربعمائة", "خمسمائة", "ستمائة", "سبعمائة", "ثمانمائة", "تسعمائة" };
-            string[] thousands = { "", "ألف", "ألفان", "ثلاثة آلاف", "أربعة آلاف", "خمسة آلاف", "ستة آلاف", "سبعة آلاف", "ثمانية آلاف", "تسعة آلاف", "آلاف" };
-            string[] millions = { "", "مليون", "مليونان", "ثلاثة ملايين", "أربعة ملايين", "خمسة ملايين", "ستة ملايين", "سبعة ملايين", "ثمانية ملايين", "تسعة ملايين", "ملايين" };
-
-            long pounds = (long)Math.Floor(amount);
-            int piasters = (int)Math.Round((amount - pounds) * 100);
-            if (piasters == 100)
-            {
-                // تقريب القروش قد يصل 100 (مثل 1.999) — يُرحَّل جنيهًا كاملًا
-                pounds += 1;
-                piasters = 0;
-            }
-            long totalPounds = pounds;
-
-            List<string> result = new List<string>();
-
-            // تحويل الجزء الصحيح (الجنيهات)
-            if (pounds > 0)
-            {
-                // ملايين
-                if (pounds >= 1000000)
-                {
-                    long millionsCount = pounds / 1000000;
-                    pounds %= 1000000;
-                    if (millionsCount == 1)
-                        result.Add(millions[1]);
-                    else if (millionsCount == 2)
-                        result.Add(millions[2]);
-                    else if (millionsCount < 10)
-                        result.Add($"{ones[millionsCount]} {millions[10]}");
-                    else if (millionsCount == 10)
-                        result.Add($"عشرة {millions[10]}");
-                    else
-                        result.Add($"{ConvertToArabicWords(millionsCount)} {millions[10]}");
-                }
-
-                // آلاف
-                if (pounds >= 1000)
-                {
-                    long thousandsCount = pounds / 1000;
-                    pounds %= 1000;
-                    if (thousandsCount == 1)
-                        result.Add(thousands[1]);
-                    else if (thousandsCount == 2)
-                        result.Add(thousands[2]);
-                    else if (thousandsCount < 10)
-                        result.Add(thousands[thousandsCount]);
-                    else if (thousandsCount == 10)
-                        result.Add($"عشرة {thousands[10]}");
-                    else
-                        result.Add($"{ConvertToArabicWords(thousandsCount)} {thousands[10]}");
-                }
-
-                // مئات
-                if (pounds >= 100)
-                {
-                    long hundredsCount = pounds / 100;
-                    pounds %= 100;
-                    result.Add(hundreds[hundredsCount]);
-                }
-
-                // عشرات وآحاد
-                if (pounds > 0)
-                {
-                    if (pounds < 10)
-                        result.Add(ones[pounds]);
-                    else if (pounds <= 19)
-                        result.Add(teens[pounds - 10]);
-                    else
-                    {
-                        long ten = pounds / 10;
-                        long one = pounds % 10;
-                        if (one == 0)
-                            result.Add(tens[ten]);
-                        else
-                            result.Add($"{tens[ten]} و{ones[one]}");
-                    }
-                }
-
-                // إضافة كلمة "جنيه"
-                if (totalPounds == 1)
-                    result.Add("جنيه واحد");
-                else if (totalPounds == 2)
-                    result.Add("جنيهان");
-                else
-                    result.Add("جنيهات");
-            }
-
-            // تحويل القروش
-            if (piasters > 0)
-            {
-                if (piasters < 10)
-                {
-                    if (piasters == 1)
-                        result.Add("قرش واحد");
-                    else if (piasters == 2)
-                        result.Add("قرشان");
-                    else
-                        result.Add($"{ones[piasters]} قروش");
-                }
-                else if (piasters <= 19)
-                {
-                    result.Add($"{teens[piasters - 10]} قرشًا");
-                }
-                else
-                {
-                    int ten = piasters / 10;
-                    int one = piasters % 10;
-                    if (one == 0)
-                        result.Add($"{tens[ten]} قرشًا");
-                    else
-                        result.Add($"{tens[ten]} و{ones[one]} قرشًا");
-                }
-            }
-
-            return string.Join(" و", result.Where(s => !string.IsNullOrEmpty(s)));
-        }
+        /// <summary>
+        /// تفقيط تكلفة الترخيص لقوالب العميل. كان هنا محوّل مستقل مكسور:
+        /// يربط كل جزء بـ«و» بما فيه اسم العملة («عشرة وجنيهات»)، ويستدعي
+        /// نفسه للآلاف/الملايين فوق عشرة فيُدخل «جنيهات» داخل العدد
+        /// («اثنا عشر وجنيهات آلاف»)، ويقدّم العشرات على الآحاد
+        /// («عشرون وخمسة»)، ويكرر الواحد/الاثنين («واحد وجنيه واحد»).
+        /// الآن مصدر تفقيط واحد في البرنامج كله
+        /// (<see cref="ProfessionalContractDocumentBuilder.AmountInWords"/>،
+        /// المستعمل في العقود والإيصالات) وتُحذف منه صفة «مصري» فقط لأن
+        /// موضع القالب لا يحملها. السالب يرمي استثناءً كما في العقود —
+        /// تكلفة الترخيص مجموع بنود لا يكون سالبًا.
+        /// </summary>
+        internal static string ConvertToArabicWords(decimal amount) =>
+            ProfessionalContractDocumentBuilder.AmountInWords(amount)
+                .Replace(" مصريان", string.Empty)
+                .Replace(" مصرية", string.Empty)
+                .Replace(" مصريًا", string.Empty)
+                .Replace(" مصري", string.Empty);
     }
 
     public partial class ExcelFilesPage : Window

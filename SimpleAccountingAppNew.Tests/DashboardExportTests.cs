@@ -132,7 +132,12 @@ namespace SimpleAccountingAppNew.Tests
             var doc = BuildSample();
 
             Assert.Empty(doc.Validate());
-            Assert.Equal(10, Summary(doc).Metrics.Count);
+            // 11 مؤشرًا: العشرة الأصلية + سطر مرآة أتعاب الإشراف
+            // التوثيقي (حزمة العميل المباشر) خارج الدخل والمصروفات.
+            Assert.Equal(11, Summary(doc).Metrics.Count);
+            Assert.Equal((ReportValueKind.Money, 0m),
+                (Metric(doc, "أتعاب إشراف مستحقة — مرآة توثيقية خارج الدخل والمصروفات والخزينة (0 قيد)").Kind,
+                 Metric(doc, "أتعاب إشراف مستحقة — مرآة توثيقية خارج الدخل والمصروفات والخزينة (0 قيد)").Number));
             Assert.Equal((ReportValueKind.Money, 160000m),
                 (Metric(doc, "إجمالي الدخل").Kind, Metric(doc, "إجمالي الدخل").Number));
             Assert.Equal((ReportValueKind.Money, 60000m),
