@@ -17,6 +17,13 @@ namespace SimpleAccountingAppNew.Services.Export
         public string DialogFilter => "ملف ويب HTML (*.html)|*.html";
         public string DisplayName => "HTML";
 
+        private readonly bool _grayscale;
+
+        /// <param name="grayscale">تدرج رمادي عبر CSS ‏filter على body
+        /// (طباعة أبيض وأسود) مع إبقاء print-color-adjust كما هو.</param>
+        public HtmlReportWriter(bool grayscale = false)
+            => _grayscale = grayscale;
+
         public void Write(ReportDocument document, Stream stream)
         {
             document.ThrowIfInvalid();
@@ -39,6 +46,7 @@ namespace SimpleAccountingAppNew.Services.Export
             sb.AppendLine($@"
 * {{ box-sizing: border-box; }}
 body {{ font-family: {ReportTheme.FontFamilyCss}; margin: 24px; color: #1c2733; background: #fff; direction: rtl; text-align: right; line-height: 1.7; }}
+{(_grayscale ? "body { filter: grayscale(1); }" : string.Empty)}
 header .office {{ text-align: right; font-size: 19px; font-weight: bold; color: {ReportTheme.NavyHex}; }}
 header h1 {{ text-align: right; font-size: 17px; margin: 4px 0; color: {ReportTheme.NavyHex}; }}
 .meta {{ color: {ReportTheme.MutedTextHex}; font-size: 13px; margin: 2px 0; text-align: right; }}

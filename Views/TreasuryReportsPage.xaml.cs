@@ -537,13 +537,13 @@ namespace SimpleAccountingAppNew.Views
 
         // مخرج موحد للتقارير السريعة السبعة: مستند عبر النواة
         // يُصدَّر بصيغة يختارها المستخدم (Excel/HTML/PDF/CSV)
-        // أو يُطبع PDF على الطابعة الافتراضية — لا رسالة فقط.
+        // أو يذهب لنافذة المعاينة/الطباعة الموحدة — لا رسالة فقط.
         private async Task OfferExportOrPrintAsync(ReportDocument document, string reportName)
         {
             var choice = MessageBox.Show(
                 $"{reportName} جاهز.\n\n" +
                 "نعم: تصدير بصيغة تختارها (Excel / HTML / PDF / CSV)\n" +
-                "لا: طباعة على الطابعة الافتراضية\n" +
+                "لا: معاينة وطباعة (اختيار الطابعة والنسخ والألوان، وحفظ PDF/HTML/Excel من النافذة)\n" +
                 "إلغاء: لا شيء",
                 reportName, MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
 
@@ -554,46 +554,25 @@ namespace SimpleAccountingAppNew.Views
             }
             else if (choice == MessageBoxResult.No)
             {
-                await PrintDocumentAsync(document, reportName);
+                PrintDocument(document, reportName);
             }
         }
 
-        private async Task PrintDocumentAsync(ReportDocument document, string reportName)
+        // الطباعة من نفس المستند: نافذة معاينة/طباعة موحدة
+        // (طباعة مباشرة على طابعة مختارة وحفظ PDF/HTML/Excel من
+        // النافذة) — لا PDF مؤقت للطابعة الافتراضية.
+        private void PrintDocument(ReportDocument document, string reportName)
         {
-            var service = new ExportService();
-            var tempPath = Path.Combine(Path.GetTempPath(),
-                service.BuildFileName(document, ExportFormat.Pdf));
-            // اسم فريد حتى لا يصطدم بملف طباعة سابق ما زال مفتوحًا
-            tempPath = Path.Combine(Path.GetTempPath(),
-                $"{Path.GetFileNameWithoutExtension(tempPath)}_{Guid.NewGuid():N}.pdf");
-
-            var auditContext = ExportAuditRecorder.FromDocument(document, ExportAuditAction.Print);
-            var result = await service.GenerateAsync(document, ExportFormat.Pdf, tempPath, auditContext: auditContext);
-            if (!result.Success || result.FilePath == null)
-            {
-                MessageBox.Show(result.ErrorMessage ?? "تعذر تجهيز ملف الطباعة.",
-                    "طباعة", MessageBoxButton.OK, MessageBoxImage.Error);
-                return;
-            }
-
             try
             {
-                StatusText.Text = "🖨️ جاري إرسال التقرير للطابعة...";
-                // الطباعة عبر نظام التشغيل قد تنتظر التطبيق المقترن،
-                // فلا تُحبس واجهة المستخدم أثناءها
-                await Task.Run(() => ShellPrintService.PrintFile(result.FilePath, 1, auditContext));
-                StatusText.Text = "✅ أُرسل التقرير للطابعة";
-                MessageBox.Show(
-                    $"أُرسل {reportName} إلى الطابعة الافتراضية.\n" +
-                    $"لم يُحذف ملف الطباعة المؤقت؛ مكانه:\n{result.FilePath}\n" +
-                    "ويمكن حذفه بعد انتهاء الطباعة.",
-                    "طباعة", MessageBoxButton.OK, MessageBoxImage.Information);
+                StatusText.Text = "🖨️ معاينة وطباعة التقرير...";
+                ReportPrintHelper.ShowPrintWindow(document, this);
+                StatusText.Text = "جاهز";
             }
             catch (Exception ex)
             {
                 StatusText.Text = "❌ فشلت الطباعة";
-                MessageBox.Show($"حدث خطأ أثناء الطباعة: {ex.Message}\n\n" +
-                    $"ملف التقرير محفوظ في:\n{result.FilePath}",
+                MessageBox.Show($"حدث خطأ أثناء طباعة {reportName}: {ex.Message}",
                     "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -652,7 +631,7 @@ namespace SimpleAccountingAppNew.Views
         // كما كانت في الشاشة دون تغيير (انظر TreasuryExportBuilder).
 
         // كشف الخزينة: دفتر الفترة/الحساب المطبقين برصيد جارٍ —
-        // Excel/HTML/PDF/CSV أو طباعة
+        // Excel/HTML/PDF/CSV أو معاينة/طباعة
         private async void TreasuryStatement_Click(object sender, RoutedEventArgs e)
         {
             var from = FromDate;
@@ -679,7 +658,7 @@ namespace SimpleAccountingAppNew.Views
         }
 
         // حركة اليوم: وارد/صادر اليوم حسب النوع + الرصيد الرسمي —
-        // Excel/HTML/PDF/CSV أو طباعة
+        // Excel/HTML/PDF/CSV أو معاينة/طباعة
         private async void TodayMovement_Click(object sender, RoutedEventArgs e)
         {
             try
@@ -697,7 +676,7 @@ namespace SimpleAccountingAppNew.Views
         }
 
         // جرد الخزينة: الرصيد الرسمي بتفصيله والعهد لكل شخص —
-        // Excel/HTML/PDF/CSV أو طباعة
+        // Excel/HTML/PDF/CSV أو معاينة/طباعة
         private async void InventoryReport_Click(object sender, RoutedEventArgs e)
         {
             try
@@ -715,7 +694,7 @@ namespace SimpleAccountingAppNew.Views
         }
 
         // المصروفات الرئيسية: أكبر 10 بنود مصروف/تكلفة مشتريات —
-        // Excel/HTML/PDF/CSV أو طباعة
+        // Excel/HTML/PDF/CSV أو معاينة/طباعة
         private async void MajorExpenses_Click(object sender, RoutedEventArgs e)
         {
             var from = FromDate;
@@ -737,7 +716,7 @@ namespace SimpleAccountingAppNew.Views
         }
 
         // تقرير الدخل: دخل الفترة حسب النوع مجمعًا بالوصف —
-        // Excel/HTML/PDF/CSV أو طباعة
+        // Excel/HTML/PDF/CSV أو معاينة/طباعة
         private async void IncomeReport_Click(object sender, RoutedEventArgs e)
         {
             var from = FromDate;
@@ -759,7 +738,7 @@ namespace SimpleAccountingAppNew.Views
         }
 
         // تقرير المصروفات: مصروفات الفترة حسب النوع مجمعة بالوصف —
-        // Excel/HTML/PDF/CSV أو طباعة
+        // Excel/HTML/PDF/CSV أو معاينة/طباعة
         private async void ExpenseReport_Click(object sender, RoutedEventArgs e)
         {
             var from = FromDate;
@@ -781,7 +760,7 @@ namespace SimpleAccountingAppNew.Views
         }
 
         // تحليل الأداء: وارد مقابل مصروفات الفترة ونسبتهما —
-        // Excel/HTML/PDF/CSV أو طباعة (كان رسالة فقط بلا إخراج)
+        // Excel/HTML/PDF/CSV أو معاينة/طباعة (كان رسالة فقط بلا إخراج)
         private async void PerformanceAnalysis_Click(object sender, RoutedEventArgs e)
         {
             var from = FromDate;

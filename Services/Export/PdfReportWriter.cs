@@ -17,6 +17,9 @@ namespace SimpleAccountingAppNew.Services.Export
 
         /// <summary>مسار ملف خط (.ttf/.otf) مرخّص للتضمين، اختياري.</summary>
         public string? FontFilePath { get; set; }
+
+        /// <summary>إخراج بتدرج رمادي (طباعة أبيض وأسود) بدل الألوان.</summary>
+        public bool Grayscale { get; set; }
     }
 
     /// <summary>
@@ -51,7 +54,8 @@ namespace SimpleAccountingAppNew.Services.Export
                 landscape: MaxColumns(document) > 6,
                 footerText: document.FooterText,
                 fontFilePath: _options.FontFilePath,
-                topMargin: topMargin);
+                topMargin: topMargin,
+                grayscale: _options.Grayscale);
             builder.SetRunningHeader(document.Header.OfficeName,
                 document.Header.Title, metaLines);
             foreach (var section in document.Sections)

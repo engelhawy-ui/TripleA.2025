@@ -135,6 +135,10 @@ namespace SimpleAccountingAppNew
                         Contracts.Add(contract);
                     }
                 }
+
+                // إعادة التحميل تلغي التحديد — لا تبقى أزرار مفعّلة على عقد غير محدد
+                ContractsDataGrid.SelectedItem = null;
+                UpdateActionButtons(null);
             }
             catch (Exception ex)
             {
@@ -171,14 +175,68 @@ namespace SimpleAccountingAppNew
 
         private void ContractsDataGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            var selected = ContractsDataGrid.SelectedItem as ProfessionalContractRow;
-            // مصروفات الخدمة لعقود التراخيص فقط — مصروفات عقود الإشراف تُدار من نافذة المشروع
-            if (ServiceExpensesButton != null)
-                ServiceExpensesButton.IsEnabled = selected?.ContractType == "عقد تراخيص ورسومات";
-            // ربط الدفعات لعقود الإشراف فقط
-            if (LinkCollectionButton != null)
-                LinkCollectionButton.IsEnabled = selected?.ContractType == "عقد إشراف هندسي";
+            UpdateActionButtons(ContractsDataGrid.SelectedItem as ProfessionalContractRow);
         }
+
+        /// <summary>
+        /// تفعيل/تعطيل أزرار الإجراءات حسب التحديد، مع تحديث التلميحات
+        /// التوضيحية لزري مصروفات الخدمة وربط دفعة أتعاب: الفائدة دائمًا،
+        /// وسبب التعطيل صراحة عند التعطيل (التلميح يظهر حتى والزر معطّل
+        /// بفضل ToolTipService.ShowOnDisabled في XAML).
+        /// </summary>
+        private void UpdateActionButtons(ProfessionalContractRow? selected)
+        {
+            bool hasSelection = selected != null;
+            foreach (var button in new[] { EditButton, PrintButton, ExportWordButton, ExportPdfButton, DeleteButton })
+            {
+                if (button == null) continue;
+                button.IsEnabled = hasSelection;
+                button.ToolTip = hasSelection
+                    ? null
+                    : "اختر عقدًا من الجدول أولًا لتفعيل هذا الزر.";
+            }
+
+            const string serviceBenefit =
+                "مصروفات الخدمة: تسجيل ومتابعة مصروفات تنفيذ خدمة عقد التراخيص والرسومات " +
+                "(رسوم حكومية، طباعة، مشتريات…)، ومنها ما دفعه المكتب نيابةً عن العميل ويُسترد منه.";
+            if (ServiceExpensesButton != null)
+            {
+                ServiceExpensesButton.IsEnabled = selected?.ContractType == "عقد تراخيص ورسومات";
+                ServiceExpensesButton.ToolTip = MakeToolTip(
+                    selected == null
+                        ? serviceBenefit + " الزر معطّل الآن: اختر عقد تراخيص ورسومات من الجدول أولًا."
+                        : selected.ContractType == "عقد تراخيص ورسومات"
+                            ? serviceBenefit + $" اضغط لفتح مصروفات العقد {selected.ContractNumber}."
+                            : serviceBenefit + " الزر معطّل لأن العقد المحدد عقد إشراف هندسي — " +
+                              "مصروفات عقود الإشراف تُدار من مشروع الموقع، وهذا الزر لعقود التراخيص والرسومات فقط. " +
+                              "اختر عقد تراخيص ورسومات لتفعيله.");
+            }
+
+            const string linkBenefit =
+                "ربط دفعة أتعاب: ربط دفعة محصّلة من العميل بعقد الإشراف المحدد وتخصيصها أتعابًا " +
+                "أو استردادًا لمبالغ دُفعت نيابةً عنه، فيُحدَّث المحصّل والمتبقي على العقد دون إنشاء معاملة جديدة.";
+            if (LinkCollectionButton != null)
+            {
+                LinkCollectionButton.IsEnabled = selected?.ContractType == "عقد إشراف هندسي";
+                LinkCollectionButton.ToolTip = MakeToolTip(
+                    selected == null
+                        ? linkBenefit + " الزر معطّل الآن: اختر عقد إشراف هندسي من الجدول أولًا."
+                        : selected.ContractType == "عقد إشراف هندسي"
+                            ? linkBenefit + $" اضغط لربط دفعة بالعقد {selected.ContractNumber}."
+                            : linkBenefit + " الزر معطّل لأن العقد المحدد عقد تراخيص ورسومات — " +
+                              "ربط دفعات الأتعاب لعقود الإشراف الهندسي فقط. اختر عقد إشراف هندسي لتفعيله.");
+            }
+        }
+
+        private static ToolTip MakeToolTip(string text) => new ToolTip
+        {
+            Content = new TextBlock
+            {
+                Text = text,
+                TextWrapping = TextWrapping.Wrap,
+                MaxWidth = 340
+            }
+        };
 
         private async void ServiceExpensesButton_Click(object sender, RoutedEventArgs e)
         {
@@ -247,7 +305,10 @@ namespace SimpleAccountingAppNew
 
         private void ContractsDataGrid_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
         {
-            if (ContractsDataGrid.SelectedItem is ProfessionalContractRow)
+            // النقر المزدوج على صف فقط — لا على الترويسة أو شريط التمرير
+            if (e.OriginalSource is System.Windows.DependencyObject source &&
+                ItemsControl.ContainerFromElement(ContractsDataGrid, source) is DataGridRow &&
+                ContractsDataGrid.SelectedItem is ProfessionalContractRow)
                 EditButton_Click(sender, e);
         }
 
@@ -260,7 +321,8 @@ namespace SimpleAccountingAppNew
             }
 
             var result = MessageBox.Show(
-                $"هل أنت متأكد من حذف العقد {selectedContract.ContractNumber}؟",
+                $"هل أنت متأكد من حذف {selectedContract.ContractType} رقم {selectedContract.ContractNumber} " +
+                $"للعميل «{selectedContract.ClientName}» بتاريخ {selectedContract.ContractDate:dd/MM/yyyy}؟",
                 "تأكيد الحذف",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question);
@@ -346,8 +408,9 @@ namespace SimpleAccountingAppNew
         }
 
         // ===================== إخراج العقد: مصدر نص واحد لكل الصيغ =====================
-        // الطباعة/المعاينة (FlowDocument) وWord وPDF تُبنى كلها من قائمة
-        // الفقرات نفسها التي ينتجها ProfessionalContractDocumentBuilder،
+        // الطباعة/المعاينة (نافذة الطباعة الموحدة بمعاينة FlowDocument
+        // من الفقرات نفسها) وWord وPDF تُبنى كلها من قائمة الفقرات
+        // نفسها التي ينتجها ProfessionalContractDocumentBuilder،
         // فلا توجد نسخ نصوص متوازية تختلف بين صيغة وأخرى. قبل أي إخراج
         // يعمل حارس الحقول الإلزامية: عقد ناقص الحقول الجوهرية يُمنع من
         // الإخراج برسالة تسمي الحقول الناقصة (قرار موثق في الباني).
@@ -357,10 +420,80 @@ namespace SimpleAccountingAppNew
             var built = await BuildSelectedContractAsync("للطباعة");
             if (built == null) return;
 
-            var previewWindow = new PrintPreviewWindow(
-                ProfessionalContractDocumentBuilder.ToFlowDocument(built.Value.Paragraphs));
-            previewWindow.Title = built.Value.Title;
-            previewWindow.ShowDialog();
+            var paragraphs = built.Value.Paragraphs;
+
+            // مستند نواة بنفس فقرات العقد حرفيًا (قسم نصي واحد، بلا
+            // تذييل مضاف) لحفظ HTML/Excel من نافذة الطباعة؛ المعاينة
+            // والطباعة من ToFlowDocument كما كانت، وحفظ PDF بكاتب
+            // العقد نفسه WritePdf — فلا يتغير نص العقد في أي صيغة.
+            // نص العقد أسود أصلًا، فوضع الألوان/الأبيض والأسود لا
+            // يغيّر المعاينة ولا PDF.
+            var document = new ReportDocument
+            {
+                Header = new ReportHeader
+                {
+                    ReportType = "عقد",
+                    Title = built.Value.Title,
+                    EntityCode = built.Value.ContractNumber
+                },
+                Sections = new List<ReportSection>
+                {
+                    new TextSection
+                    {
+                        Title = "نص العقد",
+                        Paragraphs = paragraphs.Select(p => p.Text).ToList()
+                    }
+                },
+                FooterText = string.Empty
+            };
+
+            // سياقا التدقيق كما في إخراج العقد القائم: Print للطباعة
+            // وExport للحفظ، بنوع «عقد» وعنوان المعاينة ورقم العقد
+            // مرجعًا (كسياقي Word/PDF في هذه الصفحة).
+            ExportAuditContext AuditContext(ExportAuditAction action) => new(
+                action, "عقد", built.Value.Title,
+                reference: built.Value.ContractNumber);
+
+            var window = new Views.PrintPreviewWindow(
+                document,
+                AuditContext(ExportAuditAction.Print),
+                AuditContext(ExportAuditAction.Export),
+                _ => ProfessionalContractDocumentBuilder.ToFlowDocument(paragraphs),
+                customPdfSave: async (_, path) =>
+                {
+                    // كتابة ذرية: مؤقت في نفس المجلد ثم نقل فوق الهدف.
+                    var directory = Path.GetDirectoryName(
+                        Path.GetFullPath(path))!;
+                    var tempPath = Path.Combine(directory,
+                        $".{Path.GetFileNameWithoutExtension(path)}." +
+                        $"{Guid.NewGuid():N}.tmp");
+                    try
+                    {
+                        await Task.Run(() =>
+                        {
+                            Directory.CreateDirectory(directory);
+                            using var stream = new FileStream(tempPath,
+                                FileMode.Create, FileAccess.Write);
+                            ProfessionalContractDocumentBuilder.WritePdf(
+                                paragraphs, stream);
+                        });
+                        File.Move(tempPath, path, overwrite: true);
+                    }
+                    catch
+                    {
+                        try
+                        {
+                            if (File.Exists(tempPath)) File.Delete(tempPath);
+                        }
+                        catch { /* مؤقت يتيم أفضل من إخفاء الخطأ الأصلي */ }
+                        throw;
+                    }
+                },
+                title: built.Value.Title);
+            var owner = Window.GetWindow(this);
+            if (owner != null)
+                window.Owner = owner;
+            window.ShowDialog();
         }
 
         private async void ExportWordButton_Click(object sender, RoutedEventArgs e)

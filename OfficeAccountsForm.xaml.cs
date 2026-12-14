@@ -642,39 +642,20 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        // الطباعة من نفس المستند: PDF مؤقت من النواة يُرسل للطابعة الافتراضية.
-        private async void Print_Click(object sender, RoutedEventArgs e)
+        // الطباعة من نفس المستند: نافذة معاينة/طباعة موحدة
+        // (معاينة BuildGeneric، طباعة مباشرة على طابعة مختارة،
+        // وحفظ PDF/HTML/Excel من النافذة) — لا PDF مؤقت للطابعة
+        // الافتراضية. سياق التدقيق Print من المستند نفسه كما كان.
+        private void Print_Click(object sender, RoutedEventArgs e)
         {
-            string? tempPath = null;
             try
             {
                 var document = BuildExportDocumentSnapshot();
-                var service = new ExportService();
-                tempPath = Path.Combine(Path.GetTempPath(),
-                    service.BuildFileName(document, ExportFormat.Pdf));
-                // سياق طباعة كسائر النقاط: بدونه كان التوليد المؤقت
-                // يُسجَّل «تصديرًا» ثم الطباعة بلا سياق — سجلان لفعل واحد.
-                var auditContext = ExportAuditRecorder.FromDocument(
-                    document, ExportAuditAction.Print);
-                var result = await service.GenerateAsync(document, ExportFormat.Pdf,
-                    tempPath, auditContext: auditContext);
-                if (!result.Success || result.FilePath == null)
-                {
-                    MessageBox.Show(result.ErrorMessage ?? "تعذّر إنشاء ملف الطباعة.",
-                        "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
-                    return;
-                }
-                tempPath = result.FilePath;
-                ShellPrintService.PrintFile(tempPath, 1, auditContext);
+                ReportPrintHelper.ShowPrintWindow(document, this);
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء الطباعة:\n{ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-            finally
-            {
-                try { if (tempPath != null && File.Exists(tempPath)) File.Delete(tempPath); }
-                catch { /* ملف مؤقت يتيم أفضل من إخفاء نتيجة الطباعة */ }
+                MessageBox.Show($"حدث خطأ أثناء الطباعة:\n{ex.Message}", "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 

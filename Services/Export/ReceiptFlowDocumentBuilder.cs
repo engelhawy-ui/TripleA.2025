@@ -1,0 +1,698 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace SimpleAccountingAppNew.Services.Export
+{
+    /// <summary>
+    /// باني مستند المعاينة/الطباعة المباشرة (FlowDocument) بنفس هوية
+    /// النواة: إيصال A4 يعكس تصميم PDF المعتمد (إطار مزدوج وترويسة
+    /// مكتب وعنوان وصندوق مبلغ وتوقيع وختم وتذييل تواصل)، ومستند عام
+    /// لأقسام النواة (ملخص/جدول/نص/صورة/مجموعة) لتعميم نافذة الطباعة
+    /// لاحقًا على التقارير. الألوان من ReportTheme وحدها، وفي وضع
+    /// الأبيض والأسود تمر كلها على PrintOptions.GrayscaleHex فيطابق
+    /// المعروض ما سيخرج رماديًا (الشعار أيضًا يُحوَّل رماديًا).
+    /// لا قاعدة بيانات ولا ملفات عدا قراءة الشعار إن وُجد مساره.
+    /// </summary>
+    public static class ReceiptFlowDocumentBuilder
+    {
+        // A4 بوحدات WPF (DIP = 1/96 بوصة): 210×297 مم.
+        public const double A4WidthDip = 210.0 / 25.4 * 96.0;   // ≈ 793.7
+        public const double A4HeightDip = 297.0 / 25.4 * 96.0;  // ≈ 1122.5
+
+        private const string BodyTextHex = "#000000";
+
+        /// <summary>مستند معاينة إيصال قبض/دفع A4 RTL بتصميم الإيصال المعتمد.</summary>
+        public static FlowDocument Build(ReceiptData data, PrintColorMode colorMode)
+        {
+            if (data == null) throw new ArgumentNullException(nameof(data));
+            // نفس تحقق باني المستند (مبلغ موجب واسم طرف) قبل أي رسم.
+            _ = ReceiptDocumentBuilder.Build(data);
+
+            var palette = new Palette(colorMode);
+            var isReceipt = data.Kind == ReceiptKind.ClientReceipt;
+            var title = isReceipt ? "إيصال استلام" : "إيصال دفع";
+            var copyLabel = isReceipt ? "نسخة للعميل" : "نسخة للمورد";
+            var amountText = data.Amount.ToString(ReportTheme.MoneyFormat,
+                CultureInfo.InvariantCulture);
+            var amountWords =
+                ProfessionalContractDocumentBuilder.AmountInWords(data.Amount);
+            var contact = ReceiptDocumentBuilder.OfficeContactLines(data).ToList();
+
+            var blocks = new List<Block>();
+
+            var logo = LogoBlock(data.LogoPath, colorMode);
+            if (logo != null) blocks.Add(logo);
+
+            // ترويسة المكتب كاملة من اليمين كما في PDF.
+            blocks.Add(Para(data.OfficeName ?? string.Empty, 21, bold: true,
+                color: palette.Brush(ReportTheme.NavyHex),
+                margin: new Thickness(0, 0, 0, 2)));
+            foreach (var line in contact)
+                blocks.Add(Para(line, 12, color: palette.Brush(ReportTheme.MutedTextHex),
+                    margin: new Thickness(0, 0, 0, 1), lineHeight: 16));
+
+            blocks.Add(Para(title, 25, bold: true,
+                color: palette.Brush(ReportTheme.NavyHex),
+                align: TextAlignment.Center, margin: new Thickness(0, 12, 0, 2)));
+            blocks.Add(Para(copyLabel, 12.5,
+                color: palette.Brush(ReportTheme.MutedTextHex),
+                align: TextAlignment.Center, margin: new Thickness(0, 0, 0, 10)));
+
+            blocks.Add(MakeTable(palette,
+                new[] { "رقم الإيصال", "التاريخ", "تاريخ الإصدار" },
+                new[] { 1.0, 1.0, 1.0 },
+                new List<IReadOnlyList<Cell>>
+                {
+                    new[]
+                    {
+                        Cell.Center(OrMissing(data.ReceiptNumber)),
+                        Cell.Center(data.Date.ToString(ReportTheme.DateFormat,
+                            CultureInfo.InvariantCulture)),
+                        Cell.Center(data.IssuedAt.ToString(ReportTheme.DateTimeFormat,
+                            CultureInfo.InvariantCulture))
+                    }
+                }));
+
+            blocks.Add(SectionTitle(palette, isReceipt ? "بيانات العميل" : "بيانات المورد"));
+            var partyRows = new List<IReadOnlyList<Cell>>
+            {
+                Row(isReceipt ? "استلمنا من السيد/ة" : "دفعنا إلى السيد/ة",
+                    data.PartyName.Trim())
+            };
+            if (!string.IsNullOrWhiteSpace(data.PartyCode))
+                partyRows.Add(Row(isReceipt ? "كود العميل" : "كود المورد",
+                    data.PartyCode.Trim()));
+            if (!string.IsNullOrWhiteSpace(data.PartyPhone))
+                partyRows.Add(Row("الهاتف", data.PartyPhone.Trim()));
+            if (!string.IsNullOrWhiteSpace(data.PartyAddress))
+                partyRows.Add(Row("العنوان", data.PartyAddress.Trim()));
+            blocks.Add(MakeTable(palette, new[] { "البند", "البيان" },
+                new[] { 1.0, 2.2 }, partyRows));
+
+            // صندوق المبلغ رقمًا وكلمات كما في PDF المعتمد.
+            blocks.Add(AmountBox(palette,
+                $"{amountText} {ReportTheme.CurrencyLabel}",
+                amountWords + " فقط لا غير"));
+
+            blocks.Add(SectionTitle(palette, "تفاصيل الحركة"));
+            var detailRows = new List<IReadOnlyList<Cell>>
+            {
+                Row("وسيلة الدفع", OrMissing(data.PaymentMethod))
+            };
+            if (!string.IsNullOrWhiteSpace(data.AccountName))
+                detailRows.Add(Row("الحساب", data.AccountName.Trim()));
+            detailRows.Add(Row("وذلك مقابل", OrMissing(data.Description)));
+            if (!string.IsNullOrWhiteSpace(data.Reference))
+                detailRows.Add(Row("مرجع مرتبط", data.Reference.Trim()));
+            if (!string.IsNullOrWhiteSpace(data.Notes))
+                detailRows.Add(Row("ملاحظات", data.Notes.Trim()));
+            if (data.RemainingAfter.HasValue)
+                detailRows.Add(new[]
+                {
+                    new Cell(data.RemainingLabel ?? "الرصيد المتبقي بعد هذه الحركة")
+                    {
+                        Bold = true, FillHex = ReportTheme.TotalFillHex
+                    },
+                    new Cell(data.RemainingAfter.Value.ToString(
+                            ReportTheme.MoneyFormat, CultureInfo.InvariantCulture)
+                        + " " + ReportTheme.CurrencyLabel)
+                    {
+                        Bold = true, FillHex = ReportTheme.TotalFillHex
+                    }
+                });
+            blocks.Add(MakeTable(palette, new[] { "البند", "البيان" },
+                new[] { 1.0, 2.2 }, detailRows));
+
+            blocks.Add(SignatureStampTable(palette,
+                isReceipt ? "توقيع المستلم" : "توقيع الدافع", "ختم المكتب"));
+
+            blocks.Add(Para(
+                "يُحتفظ بهذا الإيصال لإثبات الحركة المذكورة أعلاه، ولا يُعتد بأي تعديل عليه بعد الإصدار.",
+                12, color: palette.Brush(ReportTheme.MutedTextHex),
+                margin: new Thickness(0, 8, 0, 0)));
+
+            var footerContact = string.Join(" — ",
+                new[] { data.OfficeName, data.OfficePhone, data.OfficeWhatsApp, data.OfficeWebsite }
+                    .Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v!.Trim()));
+            if (footerContact.Length > 0)
+            {
+                var footer = Para(footerContact, 11.5,
+                    color: palette.Brush(ReportTheme.MutedTextHex),
+                    align: TextAlignment.Center,
+                    margin: new Thickness(0, 14, 0, 0));
+                footer.BorderBrush = palette.Brush(ReportTheme.BorderHex);
+                footer.BorderThickness = new Thickness(0, 1, 0, 0);
+                footer.Padding = new Thickness(0, 6, 0, 0);
+                blocks.Add(footer);
+            }
+
+            return FramedDocument(palette, blocks);
+        }
+
+        /// <summary>
+        /// مستند معاينة عام من ReportDocument النواة: ترويسة مكتب
+        /// وعنوان وبيانات جهة/فترة/فلاتر، ثم الأقسام كما هي (ملخص
+        /// وجدول ونص وصورة ومجموعة متداخلة) بنفس ألوان النواة وقواعد
+        /// صفوف الإجمالي، وتذييل المستند. أساس تعميم نافذة الطباعة
+        /// على التقارير لاحقًا دون تغيير النافذة.
+        /// </summary>
+        public static FlowDocument BuildGeneric(ReportDocument document,
+            PrintColorMode colorMode)
+        {
+            if (document == null) throw new ArgumentNullException(nameof(document));
+            document.ThrowIfInvalid();
+
+            var palette = new Palette(colorMode);
+            var h = document.Header;
+            var blocks = new List<Block>();
+
+            var logo = LogoBlock(h.LogoPath, colorMode);
+            if (logo != null) blocks.Add(logo);
+            if (!string.IsNullOrWhiteSpace(h.OfficeName))
+                blocks.Add(Para(h.OfficeName.Trim(), 19, bold: true,
+                    color: palette.Brush(ReportTheme.NavyHex),
+                    margin: new Thickness(0, 0, 0, 2)));
+            blocks.Add(Para(h.Title, 21, bold: true,
+                color: palette.Brush(ReportTheme.NavyHex),
+                align: TextAlignment.Center, margin: new Thickness(0, 8, 0, 4)));
+
+            var meta = new List<string>();
+            if (!string.IsNullOrWhiteSpace(h.EntityName))
+                meta.Add(h.EntityName.Trim() +
+                    (string.IsNullOrWhiteSpace(h.EntityCode)
+                        ? string.Empty : $" ({h.EntityCode.Trim()})"));
+            if (!string.IsNullOrWhiteSpace(h.PeriodText))
+                meta.Add("الفترة: " + h.PeriodText.Trim());
+            meta.AddRange(h.AppliedFilters
+                .Where(f => !string.IsNullOrWhiteSpace(f)).Select(f => f.Trim()));
+            if (!string.IsNullOrWhiteSpace(h.OfficeContactLine))
+                meta.Add(h.OfficeContactLine!);
+            meta.Add("تاريخ الإصدار: " + h.IssuedAt.ToString(
+                ReportTheme.DateTimeFormat, CultureInfo.InvariantCulture));
+            foreach (var line in meta)
+                blocks.Add(Para(line, 12,
+                    color: palette.Brush(ReportTheme.MutedTextHex),
+                    align: TextAlignment.Center,
+                    margin: new Thickness(0, 0, 0, 1), lineHeight: 16));
+
+            foreach (var section in document.Sections)
+                AddSection(palette, blocks, section);
+
+            if (!string.IsNullOrWhiteSpace(document.FooterText))
+            {
+                var footer = Para(document.FooterText.Trim(), 11.5,
+                    color: palette.Brush(ReportTheme.MutedTextHex),
+                    align: TextAlignment.Center,
+                    margin: new Thickness(0, 16, 0, 0));
+                footer.BorderBrush = palette.Brush(ReportTheme.BorderHex);
+                footer.BorderThickness = new Thickness(0, 1, 0, 0);
+                footer.Padding = new Thickness(0, 6, 0, 0);
+                blocks.Add(footer);
+            }
+
+            return FramedDocument(palette, blocks);
+        }
+
+        // ---------- أقسام المستند العام ----------
+
+        private static void AddSection(Palette palette, List<Block> blocks,
+            ReportSection section)
+        {
+            switch (section)
+            {
+                case SummarySection summary:
+                    blocks.Add(SectionTitle(palette, summary.Title));
+                    var rows = summary.Metrics.Select(m => (IReadOnlyList<Cell>)new[]
+                    {
+                        new Cell(m.Label)
+                        {
+                            Bold = m.Emphasis == SummaryEmphasis.Total,
+                            FillHex = m.Emphasis == SummaryEmphasis.Total
+                                ? ReportTheme.TotalFillHex : null
+                        },
+                        new Cell(m.Value.FormatForDisplay())
+                        {
+                            Bold = m.Emphasis != SummaryEmphasis.Neutral,
+                            FillHex = m.Emphasis == SummaryEmphasis.Total
+                                ? ReportTheme.TotalFillHex : null,
+                            ColorHex = m.Emphasis switch
+                            {
+                                SummaryEmphasis.Income => ReportTheme.IncomeHex,
+                                SummaryEmphasis.Expense => ReportTheme.ExpenseHex,
+                                _ => null
+                            }
+                        }
+                    }).ToList();
+                    blocks.Add(MakeTable(palette, new[] { "البند", "القيمة" },
+                        new[] { 1.0, 1.4 }, rows));
+                    break;
+
+                case TableSection table:
+                    blocks.Add(SectionTitle(palette, table.Title));
+                    if (table.Rows.Count == 0)
+                    {
+                        blocks.Add(Para(table.EmptyText, 12.5,
+                            color: palette.Brush(ReportTheme.MutedTextHex),
+                            margin: new Thickness(0, 2, 0, 6)));
+                        break;
+                    }
+                    var tableRows = new List<IReadOnlyList<Cell>>();
+                    foreach (var row in table.Rows)
+                    {
+                        if (row.Kind == ReportRowKind.Note)
+                        {
+                            tableRows.Add(new[]
+                            {
+                                new Cell(row.Cells.FirstOrDefault()?.FormatForDisplay()
+                                        ?? string.Empty)
+                                {
+                                    Span = Math.Max(1, table.Columns.Count),
+                                    ColorHex = ReportTheme.MutedTextHex
+                                }
+                            });
+                            continue;
+                        }
+                        var cells = new List<Cell>();
+                        for (int c = 0; c < table.Columns.Count; c++)
+                        {
+                            var column = table.Columns[c];
+                            var value = c < row.Cells.Count
+                                ? row.Cells[c] : ReportValue.Empty;
+                            // إجمالي قابل للجمع فارغ الخلية يُعرض محسوبًا
+                            // من صفوف البيانات كما في HTML/PDF.
+                            var display = value.Kind == ReportValueKind.Empty
+                                && column.IsSummable
+                                && row.Kind is ReportRowKind.Total or ReportRowKind.Subtotal
+                                ? ReportValue.FromMoney(table.SumDataRows(c))
+                                    .FormatForDisplay()
+                                : value.FormatForDisplay();
+                            cells.Add(new Cell(display)
+                            {
+                                Bold = row.Kind is ReportRowKind.Total
+                                    or ReportRowKind.Subtotal,
+                                FillHex = row.Kind switch
+                                {
+                                    ReportRowKind.Total => ReportTheme.TotalFillHex,
+                                    ReportRowKind.Subtotal => ReportTheme.SubtotalFillHex,
+                                    ReportRowKind.Reconciliation => ReportTheme.ReconFillHex,
+                                    _ => null
+                                },
+                                Align = column.Alignment switch
+                                {
+                                    ReportAlignment.Center => TextAlignment.Center,
+                                    ReportAlignment.Left => TextAlignment.Left,
+                                    _ => TextAlignment.Right
+                                }
+                            });
+                        }
+                        tableRows.Add(cells);
+                    }
+                    blocks.Add(MakeTable(palette,
+                        table.Columns.Select(c => c.DisplayTitle).ToArray(),
+                        table.Columns.Select(c => Math.Max(1.0, c.Width)).ToArray(),
+                        tableRows));
+                    break;
+
+                case TextSection text:
+                    blocks.Add(SectionTitle(palette, text.Title));
+                    foreach (var paragraph in text.Paragraphs
+                                 .Where(p => !string.IsNullOrWhiteSpace(p)))
+                        blocks.Add(Para(paragraph.Trim(), 12.5,
+                            margin: new Thickness(0, 0, 0, 4), lineHeight: 19));
+                    break;
+
+                case ImageSection image:
+                    blocks.Add(SectionTitle(palette, image.Title));
+                    var imageBlock = PngBlock(image.PngBytes, colorModeOf(palette));
+                    if (imageBlock != null)
+                    {
+                        blocks.Add(imageBlock);
+                        if (!string.IsNullOrWhiteSpace(image.Caption))
+                            blocks.Add(Para(image.Caption.Trim(), 11.5,
+                                color: palette.Brush(ReportTheme.MutedTextHex),
+                                align: TextAlignment.Center,
+                                margin: new Thickness(0, 2, 0, 6)));
+                    }
+                    else
+                    {
+                        blocks.Add(Para(image.EmptyText, 12.5,
+                            color: palette.Brush(ReportTheme.MutedTextHex),
+                            margin: new Thickness(0, 2, 0, 6)));
+                    }
+                    break;
+
+                case GroupSection group:
+                    var groupTitle = Para(group.Title, 14, bold: true,
+                        color: palette.Brush(ReportTheme.NavyHex),
+                        margin: new Thickness(0, 14, 0, 4));
+                    groupTitle.Background = palette.Brush(ReportTheme.GroupFillHex);
+                    groupTitle.Padding = new Thickness(8, 5, 8, 5);
+                    blocks.Add(groupTitle);
+                    if (!string.IsNullOrWhiteSpace(group.Subtitle))
+                        blocks.Add(Para(group.Subtitle.Trim(), 12,
+                            color: palette.Brush(ReportTheme.MutedTextHex),
+                            margin: new Thickness(0, 0, 0, 4)));
+                    foreach (var child in group.Children)
+                        AddSection(palette, blocks, child);
+                    break;
+            }
+        }
+
+        private static PrintColorMode colorModeOf(Palette palette) => palette.Mode;
+
+        // ---------- لبنات الرسم ----------
+
+        /// <summary>إطار مزدوج داخل هامش آمن حول كل المحتوى، صفحة A4 RTL.</summary>
+        private static FlowDocument FramedDocument(Palette palette, List<Block> blocks)
+        {
+            var inner = new Section
+            {
+                BorderBrush = palette.Brush(ReportTheme.NavyHex),
+                BorderThickness = new Thickness(0.75),
+                Padding = new Thickness(20, 14, 20, 14),
+                Margin = new Thickness(0)
+            };
+            inner.Blocks.AddRange(blocks);
+
+            var outer = new Section
+            {
+                BorderBrush = palette.Brush(ReportTheme.NavyHex),
+                BorderThickness = new Thickness(2.5),
+                Padding = new Thickness(5),
+                Margin = new Thickness(0)
+            };
+            outer.Blocks.Add(inner);
+
+            var document = new FlowDocument(outer)
+            {
+                PageWidth = A4WidthDip,
+                PageHeight = A4HeightDip,
+                PagePadding = new Thickness(30),
+                ColumnWidth = A4WidthDip - 60,
+                FlowDirection = FlowDirection.RightToLeft,
+                FontFamily = new FontFamily("Segoe UI, Tahoma, Arial"),
+                FontSize = 13,
+                Foreground = palette.Brush(BodyTextHex),
+                Background = palette.Brush(ReportTheme.HeaderTextHex),
+                Language = XmlLanguage.GetLanguage("ar-EG")
+            };
+            return document;
+        }
+
+        private static Paragraph Para(string text, double size, bool bold = false,
+            Brush? color = null, TextAlignment align = TextAlignment.Right,
+            Thickness? margin = null, double lineHeight = 0)
+        {
+            var paragraph = new Paragraph(new Run(text ?? string.Empty))
+            {
+                FontSize = size,
+                FontWeight = bold ? FontWeights.Bold : FontWeights.Normal,
+                TextAlignment = align,
+                FlowDirection = FlowDirection.RightToLeft,
+                Margin = margin ?? new Thickness(0)
+            };
+            if (color != null) paragraph.Foreground = color;
+            if (lineHeight > 0) paragraph.LineHeight = lineHeight;
+            return paragraph;
+        }
+
+        /// <summary>شريط عنوان قسم: خلفية كحلية فاتحة ونص أبيض عريض كما في PDF.</summary>
+        private static Paragraph SectionTitle(Palette palette, string title)
+        {
+            var paragraph = Para(title ?? string.Empty, 14, bold: true,
+                color: palette.Brush(ReportTheme.HeaderTextHex),
+                margin: new Thickness(0, 14, 0, 6));
+            paragraph.Background = palette.Brush(ReportTheme.NavyLightHex);
+            paragraph.Padding = new Thickness(8, 5, 8, 5);
+            return paragraph;
+        }
+
+        private sealed class Cell
+        {
+            public string Text { get; }
+            public bool Bold { get; init; }
+            public string? FillHex { get; init; }
+            public string? ColorHex { get; init; }
+            public TextAlignment Align { get; init; } = TextAlignment.Right;
+            public int Span { get; init; } = 1;
+
+            public Cell(string text) => Text = text ?? string.Empty;
+
+            public static Cell Center(string text)
+                => new(text) { Align = TextAlignment.Center };
+        }
+
+        private static IReadOnlyList<Cell> Row(string label, string value)
+            => new[] { new Cell(label), new Cell(value) };
+
+        /// <summary>
+        /// جدول RTL برأس كحلي وصفوف متناوبة وحدود موحدة؛ أول عمود
+        /// أقصى اليمين. عرض الأعمدة نسبي (نجمي) فيتأقلم مع مقاس
+        /// الورقة/الاتجاه عند الطباعة.
+        /// </summary>
+        private static Table MakeTable(Palette palette, string[] headers,
+            double[] widths, List<IReadOnlyList<Cell>> rows, double fontSize = 13)
+        {
+            var table = new Table
+            {
+                CellSpacing = 0,
+                FlowDirection = FlowDirection.RightToLeft,
+                Margin = new Thickness(0, 0, 0, 4)
+            };
+            for (int i = 0; i < headers.Length; i++)
+                table.Columns.Add(new TableColumn
+                {
+                    Width = new GridLength(
+                        i < widths.Length ? Math.Max(0.1, widths[i]) : 1,
+                        GridUnitType.Star)
+                });
+
+            var group = new TableRowGroup();
+            var headerRow = new TableRow();
+            foreach (var header in headers)
+                headerRow.Cells.Add(MakeCell(palette, new Cell(header)
+                {
+                    Bold = true,
+                    FillHex = ReportTheme.NavyHex,
+                    ColorHex = ReportTheme.HeaderTextHex,
+                    Align = TextAlignment.Center
+                }, fontSize));
+            group.Rows.Add(headerRow);
+
+            var alt = false;
+            foreach (var row in rows)
+            {
+                var tableRow = new TableRow();
+                foreach (var cell in row)
+                {
+                    var effective = cell;
+                    if (cell.FillHex == null && alt)
+                        effective = new Cell(cell.Text)
+                        {
+                            Bold = cell.Bold,
+                            FillHex = ReportTheme.AltRowHex,
+                            ColorHex = cell.ColorHex,
+                            Align = cell.Align,
+                            Span = cell.Span
+                        };
+                    tableRow.Cells.Add(MakeCell(palette, effective, fontSize));
+                }
+                if (row.All(c => c.FillHex == null)) alt = !alt;
+                group.Rows.Add(tableRow);
+            }
+            table.RowGroups.Add(group);
+            return table;
+        }
+
+        private static TableCell MakeCell(Palette palette, Cell cell, double fontSize)
+        {
+            var tableCell = new TableCell(Para(cell.Text, fontSize, bold: cell.Bold,
+                color: palette.Brush(cell.ColorHex ?? BodyTextHex), align: cell.Align,
+                lineHeight: fontSize + 6))
+            {
+                BorderBrush = palette.Brush(ReportTheme.BorderHex),
+                BorderThickness = new Thickness(0.75),
+                Padding = new Thickness(8, 5, 8, 5),
+                FlowDirection = FlowDirection.RightToLeft
+            };
+            if (cell.FillHex != null)
+                tableCell.Background = palette.Brush(cell.FillHex);
+            if (cell.Span > 1)
+                tableCell.ColumnSpan = cell.Span;
+            return tableCell;
+        }
+
+        private static Table AmountBox(Palette palette, string mainLine, string subLine)
+        {
+            var cell = new TableCell
+            {
+                BorderBrush = palette.Brush(ReportTheme.NavyHex),
+                BorderThickness = new Thickness(1.2),
+                Background = palette.Brush(ReportTheme.TotalFillHex),
+                Padding = new Thickness(12, 10, 12, 10),
+                FlowDirection = FlowDirection.RightToLeft
+            };
+            cell.Blocks.Add(Para(mainLine, 23, bold: true,
+                color: palette.Brush(ReportTheme.NavyHex),
+                align: TextAlignment.Center, margin: new Thickness(0, 0, 0, 2)));
+            cell.Blocks.Add(Para(subLine, 14.5,
+                align: TextAlignment.Center));
+
+            var table = new Table
+            {
+                CellSpacing = 0,
+                FlowDirection = FlowDirection.RightToLeft,
+                Margin = new Thickness(0, 12, 0, 4)
+            };
+            table.Columns.Add(new TableColumn
+                { Width = new GridLength(1, GridUnitType.Star) });
+            var group = new TableRowGroup();
+            var row = new TableRow();
+            row.Cells.Add(cell);
+            group.Rows.Add(row);
+            table.RowGroups.Add(group);
+            return table;
+        }
+
+        private static Table SignatureStampTable(Palette palette,
+            string signatureLabel, string stampLabel)
+        {
+            var table = new Table
+            {
+                CellSpacing = 0,
+                FlowDirection = FlowDirection.RightToLeft,
+                Margin = new Thickness(0, 14, 0, 4)
+            };
+            table.Columns.Add(new TableColumn
+                { Width = new GridLength(1, GridUnitType.Star) });
+            table.Columns.Add(new TableColumn
+                { Width = new GridLength(1, GridUnitType.Star) });
+            var group = new TableRowGroup();
+            var row = new TableRow();
+            foreach (var label in new[] { signatureLabel, stampLabel })
+            {
+                var cell = new TableCell
+                {
+                    BorderBrush = palette.Brush(ReportTheme.BorderHex),
+                    BorderThickness = new Thickness(0.75),
+                    Padding = new Thickness(10, 8, 10, 8),
+                    FlowDirection = FlowDirection.RightToLeft
+                };
+                cell.Blocks.Add(Para(label, 13.5, bold: true,
+                    color: palette.Brush(ReportTheme.NavyHex)));
+                // ارتفاع يكفي التوقيع/الختم فعليًا على A4.
+                cell.Blocks.Add(Para("\u00A0", 30, lineHeight: 46));
+                row.Cells.Add(cell);
+            }
+            group.Rows.Add(row);
+            table.RowGroups.Add(group);
+            return table;
+        }
+
+        /// <summary>شعار صغير أعلى المستند من اليمين؛ غيابه/فساده لا يُسقط المعاينة.</summary>
+        private static Block? LogoBlock(string? logoPath, PrintColorMode colorMode)
+        {
+            if (string.IsNullOrWhiteSpace(logoPath) || !File.Exists(logoPath))
+                return null;
+            try
+            {
+                var bitmap = new BitmapImage();
+                bitmap.BeginInit();
+                bitmap.UriSource = new Uri(Path.GetFullPath(logoPath));
+                bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                bitmap.DecodePixelWidth = 360;
+                bitmap.EndInit();
+                bitmap.Freeze();
+                return ImageBlock(bitmap, colorMode, maxHeight: 58);
+            }
+            catch
+            {
+                // شعار تالف لا يمنع الطباعة (نفس قاعدة PDF).
+                return null;
+            }
+        }
+
+        private static Block? PngBlock(byte[]? pngBytes, PrintColorMode colorMode)
+        {
+            if (pngBytes is not { Length: > 0 })
+                return null;
+            try
+            {
+                using var stream = new MemoryStream(pngBytes);
+                var bitmap = new BitmapImage();
+                bitmap.BeginInit();
+                bitmap.StreamSource = stream;
+                bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                bitmap.EndInit();
+                bitmap.Freeze();
+                return ImageBlock(bitmap, colorMode, maxHeight: 420);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static Block ImageBlock(BitmapSource source, PrintColorMode colorMode,
+            double maxHeight)
+        {
+            BitmapSource image = source;
+            if (colorMode == PrintColorMode.Grayscale)
+            {
+                var gray = new FormatConvertedBitmap();
+                gray.BeginInit();
+                gray.Source = source;
+                gray.DestinationFormat = PixelFormats.Gray8;
+                gray.EndInit();
+                gray.Freeze();
+                image = gray;
+            }
+            var control = new Image
+            {
+                Source = image,
+                Stretch = Stretch.Uniform,
+                MaxHeight = maxHeight,
+                MaxWidth = 640,
+                HorizontalAlignment = HorizontalAlignment.Right
+            };
+            return new BlockUIContainer(control)
+            {
+                Margin = new Thickness(0, 0, 0, 6),
+                FlowDirection = FlowDirection.RightToLeft
+            };
+        }
+
+        private static string OrMissing(string? value)
+            => string.IsNullOrWhiteSpace(value) ? "غير مسجل" : value.Trim();
+
+        /// <summary>ألوان المستند في الوضع المختار، مجمدة وقابلة للمشاركة.</summary>
+        private sealed class Palette
+        {
+            public PrintColorMode Mode { get; }
+            private readonly Dictionary<string, Brush> _cache = new();
+
+            public Palette(PrintColorMode mode) => Mode = mode;
+
+            public Brush Brush(string hex)
+            {
+                if (_cache.TryGetValue(hex, out var cached))
+                    return cached;
+                var effective = PrintOptions.ApplyColorMode(hex, Mode);
+                var color = (Color)ColorConverter.ConvertFromString(effective);
+                var brush = new SolidColorBrush(color);
+                brush.Freeze();
+                _cache[hex] = brush;
+                return brush;
+            }
+        }
+    }
+}

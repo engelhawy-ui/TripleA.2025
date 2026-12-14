@@ -1,0 +1,143 @@
+<Window x:Class="SimpleAccountingAppNew.Views.PrintPreviewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="معاينة الطباعة" Height="820" Width="1180"
+        MinHeight="620" MinWidth="920"
+        WindowStartupLocation="CenterOwner"
+        FlowDirection="RightToLeft"
+        Background="#F8F9FA">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- الترويسة -->
+        <Border Grid.Row="0" Background="#2C3E50" Padding="18,12" CornerRadius="8"
+                Margin="0,0,0,14">
+            <StackPanel>
+                <TextBlock x:Name="WindowTitleText" Text="معاينة الطباعة"
+                           FontSize="19" FontWeight="Bold" Foreground="White"/>
+                <TextBlock Text="راجع المستند كما سيخرج، واختر الطابعة والنسخ والاتجاه ومقاس الورقة والألوان، ثم اطبع مباشرة أو احفظ نسخة."
+                           FontSize="12" Foreground="#BDC3C7" Margin="0,4,0,0"
+                           TextWrapping="Wrap"/>
+            </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="300"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- خيارات الطباعة (أول عمود = أقصى اليمين في RTL) -->
+            <Border Grid.Column="0" Background="White" BorderBrush="#E5E7EB"
+                    BorderThickness="1" CornerRadius="8" Padding="16"
+                    Margin="0,0,14,0" VerticalAlignment="Stretch">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                        <TextBlock Text="الطابعة" FontSize="13" FontWeight="SemiBold"
+                                   Foreground="#374151" Margin="0,0,0,6"/>
+                        <ComboBox x:Name="PrinterCombo" Height="36" FontSize="13"
+                                  VerticalContentAlignment="Center"/>
+                        <TextBlock x:Name="NoPrinterText" Visibility="Collapsed"
+                                   Text="لا توجد طابعات مثبتة على هذا الجهاز. يمكنك حفظ نسخة PDF أو بتنسيق آخر، أو تثبيت طابعة ثم إعادة فتح النافذة."
+                                   FontSize="12.5" Foreground="#C0392B"
+                                   TextWrapping="Wrap" Margin="0,8,0,0"/>
+
+                        <TextBlock Text="عدد النسخ" FontSize="13" FontWeight="SemiBold"
+                                   Foreground="#374151" Margin="0,16,0,6"/>
+                        <TextBox x:Name="CopiesBox" Height="36" FontSize="13"
+                                 Text="1" Padding="8,0"
+                                 VerticalContentAlignment="Center"
+                                 FlowDirection="LeftToRight" TextAlignment="Center"/>
+
+                        <TextBlock Text="اتجاه الورقة" FontSize="13" FontWeight="SemiBold"
+                                   Foreground="#374151" Margin="0,16,0,6"/>
+                        <ComboBox x:Name="OrientationCombo" Height="36" FontSize="13"
+                                  VerticalContentAlignment="Center"/>
+
+                        <TextBlock Text="مقاس الورقة" FontSize="13" FontWeight="SemiBold"
+                                   Foreground="#374151" Margin="0,16,0,6"/>
+                        <ComboBox x:Name="PaperCombo" Height="36" FontSize="13"
+                                  VerticalContentAlignment="Center"/>
+
+                        <CheckBox x:Name="FitToPageCheck" IsChecked="True"
+                                  Content="ملاءمة للصفحة"
+                                  FontSize="13" Foreground="#374151"
+                                  Margin="0,18,0,0"/>
+
+                        <TextBlock Text="الألوان" FontSize="13" FontWeight="SemiBold"
+                                   Foreground="#374151" Margin="0,18,0,6"/>
+                        <RadioButton x:Name="ColorRadio" GroupName="PrintColors"
+                                     Content="ملون" IsChecked="True"
+                                     FontSize="13" Foreground="#374151"/>
+                        <RadioButton x:Name="GrayscaleRadio" GroupName="PrintColors"
+                                     Content="أبيض وأسود"
+                                     FontSize="13" Foreground="#374151"
+                                     Margin="0,8,0,0"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <!-- المعاينة -->
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <StackPanel Grid.Row="0" Orientation="Horizontal"
+                            HorizontalAlignment="Left" Margin="0,0,0,8">
+                    <Button Content="تكبير +" Width="84" Height="30" Margin="4,0"
+                            FontSize="12.5" Click="ZoomInButton_Click"/>
+                    <Button Content="تصغير −" Width="84" Height="30" Margin="4,0"
+                            FontSize="12.5" Click="ZoomOutButton_Click"/>
+                    <Button Content="ملاءمة الصفحة" Width="110" Height="30" Margin="4,0"
+                            FontSize="12.5" Click="ZoomFitButton_Click"/>
+                </StackPanel>
+                <Border Grid.Row="1" Background="#374151" CornerRadius="8"
+                        Padding="14">
+                    <FlowDocumentPageViewer x:Name="PreviewViewer"
+                                            Background="White"
+                                            Zoom="50"/>
+                </Border>
+            </Grid>
+        </Grid>
+
+        <TextBlock x:Name="StatusText" Grid.Row="2" FontSize="12.5"
+                   Foreground="#374151" TextWrapping="Wrap"
+                   Margin="2,12,2,0"/>
+
+        <!-- الأزرار -->
+        <StackPanel Grid.Row="3" Orientation="Horizontal"
+                    HorizontalAlignment="Center" Margin="0,14,0,0">
+            <Button x:Name="PrintButton" Content="طباعة" Width="140" Height="38"
+                    Margin="6,0" Background="#2C3E50" Foreground="White"
+                    FontSize="14" FontWeight="SemiBold" Click="PrintButton_Click"/>
+            <Button x:Name="SavePdfButton" Content="حفظ PDF" Width="140" Height="38"
+                    Margin="6,0" Background="#34495E" Foreground="White"
+                    FontSize="14" FontWeight="SemiBold" Click="SavePdfButton_Click"/>
+            <Button x:Name="SaveOtherButton" Content="حفظ بتنسيق آخر"
+                    Width="160" Height="38" Margin="6,0"
+                    Background="White" Foreground="#2C3E50"
+                    BorderBrush="#2C3E50" BorderThickness="1"
+                    FontSize="14" FontWeight="SemiBold" Click="SaveOtherButton_Click">
+                <Button.ContextMenu>
+                    <ContextMenu FlowDirection="RightToLeft">
+                        <MenuItem Header="حفظ HTML" Tag="Html"
+                                  Click="SaveOtherFormat_Click"/>
+                        <MenuItem Header="حفظ Excel" Tag="Excel"
+                                  Click="SaveOtherFormat_Click"/>
+                    </ContextMenu>
+                </Button.ContextMenu>
+            </Button>
+            <Button x:Name="CancelButton" Content="إلغاء" Width="120" Height="38"
+                    Margin="6,0" Background="#95A5A6" Foreground="White"
+                    FontSize="14" FontWeight="SemiBold" Click="CancelButton_Click"
+                    IsCancel="True"/>
+        </StackPanel>
+    </Grid>
+</Window>

@@ -156,11 +156,11 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains(document.Header.AppliedFilters,
                 f => f.Contains("تُحسب الدفعة مرة واحدة"));
 
-            var ledger = document.Sections.OfType<TableSection>()
-                .Single(t => t.Title == "دفتر الحركات");
-            var paymentRow = ledger.Rows
+            var paymentsTable = document.Sections.OfType<TableSection>()
+                .Single(t => t.Title == "الدفعات");
+            var paymentRow = paymentsTable.Rows
                 .Where(r => r.Kind == ReportRowKind.Data)
-                .Single(r => r.Cells[5].Number == 400m);
+                .Single(r => r.Cells[4].Number == 400m);
             Assert.Contains("تنبيه", paymentRow.Cells[3].Text);
             Assert.Contains(ClientB.OwnerName, paymentRow.Cells[3].Text);
 

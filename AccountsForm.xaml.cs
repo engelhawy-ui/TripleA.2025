@@ -5,7 +5,6 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Text.RegularExpressions;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 using Microsoft.EntityFrameworkCore;
@@ -13,8 +12,6 @@ using SimpleAccountingAppNew.Views;
 using System.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
 using System.Globalization;
-using System.IO;
-using System.Threading.Tasks;
 using SimpleAccountingAppNew.Services.Export;
 
 namespace SimpleAccountingAppNew
@@ -26,8 +23,13 @@ namespace SimpleAccountingAppNew
         private List<Client> _allClients = new List<Client>();
         private bool _clientSearchGuard;
         private bool _statementExportBusy;
+        private bool _addTransactionBusy;
 
-        public AccountsForm()
+        /// <param name="preselectedClientId">
+        /// عميل يُختار عند الفتح (الرجوع من صفحة المشتريات بعد فاتورة
+        /// خامات دفعها العميل)؛ غيابه أو عدم وجوده يختار أول عميل كالمعتاد.
+        /// </param>
+        public AccountsForm(int? preselectedClientId = null)
         {
             InitializeComponent();
             _context = DbContextManager.GetSharedContext();
@@ -35,7 +37,7 @@ namespace SimpleAccountingAppNew
             // تحديث عنوان النافذة باسم الشركة الحالي فور فتح النموذج
             UpdateCompanyInfoInTitle();
 
-            InitializeDataFromDatabase();
+            InitializeDataFromDatabase(preselectedClientId);
             TransactionsDataGrid.ItemsSource = _currentClientTransactions;
 
             // بحث فوري أثناء الكتابة في قائمة العملاء
@@ -69,7 +71,7 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private void InitializeDataFromDatabase()
+        private void InitializeDataFromDatabase(int? preselectedClientId = null)
         {
             try
             {
@@ -77,7 +79,10 @@ namespace SimpleAccountingAppNew
                 if (_allClients.Any())
                 {
                     ClientComboBox.ItemsSource = _allClients;
-                    ClientComboBox.SelectedIndex = 0;
+                    var preselected = preselectedClientId.HasValue
+                        ? _allClients.FirstOrDefault(c => c.ID == preselectedClientId.Value)
+                        : null;
+                    ClientComboBox.SelectedItem = preselected ?? _allClients[0];
                 }
                 var employees = _context.Employees.Where(e => e.Status == EmployeeStatus.Active || e.Status == EmployeeStatus.OnLeave).OrderBy(e => e.Name).ToList(); // النشطون فقط لعهدة جديدة
                 if (employees.Any())
@@ -136,6 +141,26 @@ namespace SimpleAccountingAppNew
                 UpdateClientDetails(selectedClient);
                 UpdateTransactionsDataGrid(selectedClient.ID);
                 CalculateBalances();
+            }
+            else
+            {
+                // أثناء بحث بلا تطابق يزول الاختيار؛ لا تبقَ بيانات/أرصدة
+                // العميل السابق معروضة كأنها للبحث الحالي.
+                PlotNumberTextBlock.Text = string.Empty;
+                NeighborhoodTextBlock.Text = string.Empty;
+                AdjacentTextBlock.Text = string.Empty;
+                CityTextBlock.Text = string.Empty;
+                PlotNumberLabel.Text = "رقم القطعة: ";
+                NeighborhoodLabel.Text = "المجاورة: ";
+                AdjacentLabel.Text = "الحي: ";
+                CityLabel.Text = "المدينة: ";
+                _currentClientTransactions.Clear();
+                TotalIncome.Text = string.Empty;
+                TotalExpense.Text = string.Empty;
+                RemainingBalance.Text = string.Empty;
+                ClientBalance.Text = string.Empty;
+                SupervisionFeesNote.Text = string.Empty;
+                SupervisionFeesNote.Visibility = Visibility.Collapsed;
             }
         }
 
@@ -196,15 +221,18 @@ namespace SimpleAccountingAppNew
 
         private async void AddTransactionButton_Click(object sender, RoutedEventArgs e)
         {
+            if (_addTransactionBusy) return;
+            decimal? parsedAmount = MoneyTextParser.TryParse(AmountTextBox.Text);
             if (ClientComboBox.SelectedItem == null ||
                 TransactionTypeComboBox.SelectedItem == null ||
                 string.IsNullOrWhiteSpace(ItemTextBox.Text) ||
-                !decimal.TryParse(AmountTextBox.Text, out decimal amount) || amount <= 0 ||
+                !parsedAmount.HasValue || parsedAmount.Value <= 0 ||
                 DatePicker.SelectedDate == null)
             {
                 MessageBox.Show("يرجى ملء جميع الحقول المطلوبة بشكل صحيح.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
+            decimal amount = parsedAmount.Value;
             var selectedClient = (Client)ClientComboBox.SelectedItem;
             var transactionTypeContent = ((ComboBoxItem)TransactionTypeComboBox.SelectedItem).Content.ToString();
             string paymentMethod = string.Empty;
@@ -254,10 +282,10 @@ namespace SimpleAccountingAppNew
             var newTransaction = new Transaction
             {
                 ClientId = selectedClient.ID,
-                Item = ItemTextBox.Text,
+                Item = ItemTextBox.Text.Trim(),
                 Amount = amount,
                 Date = DatePicker.SelectedDate.Value,
-                Notes = NotesTextBox.Text,
+                Notes = NotesTextBox.Text.Trim(),
                 Type = typeEnum,
                 PaymentCode = paymentMethod,
                 EmployeeId = employee?.Id,
@@ -265,6 +293,9 @@ namespace SimpleAccountingAppNew
                 PaymentStatus = "Paid"
             };
             IDbContextTransaction? transactionScope = null;
+            // منع نقرة مزدوجة تنشئ المعاملة ومرآة الخزينة مرتين.
+            _addTransactionBusy = true;
+            AddTransactionButton.IsEnabled = false;
             try
             {
                 transactionScope = await _context.Database.BeginTransactionAsync();
@@ -326,7 +357,7 @@ namespace SimpleAccountingAppNew
                     MessageBox.Show("هل تريد طباعة إيصال استلام لهذه الحركة الآن؟", "إيصال استلام",
                         MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
                 {
-                    await PrintReceiptForTransactionAsync(newTransaction.ID);
+                    PrintReceiptForTransaction(newTransaction.ID);
                 }
             }
             catch (Exception ex)
@@ -335,12 +366,20 @@ namespace SimpleAccountingAppNew
                 MessageBox.Show($"حدث خطأ أثناء حفظ البيانات: {ex.Message}", "خطأ في قاعدة البيانات", MessageBoxButton.OK, MessageBoxImage.Error);
                 Console.WriteLine($"Exception: {ex.Message}");
             }
+            finally
+            {
+                _addTransactionBusy = false;
+                AddTransactionButton.IsEnabled = true;
+            }
         }
 
-        // فاتورة خامات دفعها العميل مباشرة: تُفتح صفحة المشتريات بالعميل
-        // المحدد ووضع client-direct. قيمة الخامات لا تدخل وارد/منصرف
-        // الحساب ولا الخزينة؛ عند الاعتماد تُرحَّل أتعاب الإشراف فقط
-        // كحركة SupervisionFeeAccrual مرتبطة بالفاتورة (يديرها القلب).
+        // فاتورة خامات دفعها العميل مباشرة (مفصلة): تنقّل يقفل نافذة
+        // الحسابات الحالية ويفتح المشتريات بوضع client-direct للعميل
+        // المحدد، فلا تبقى نافذتان. عند إغلاق المشتريات نرجع لحسابات
+        // العميل نفسه — إلا إن كان المستخدم قد تنقّل بنفسه من القائمة
+        // الجانبية/زر الرئيسية لوجهة أخرى ما تزال مفتوحة، فلا نفتح
+        // نافذة ثانية فوق وجهته. الفحص مؤجل لما بعد اكتمال التنقل لأن
+        // الوجهة تُفتح قبل إغلاق المشتريات في نمط WindowStateService.
         private void ClientDirectInvoiceButton_Click(object sender, RoutedEventArgs e)
         {
             if (ClientComboBox.SelectedItem is not Client selectedClient)
@@ -350,26 +389,61 @@ namespace SimpleAccountingAppNew
                 return;
             }
 
-            var page = new PurchaseInvoicesPage(selectedClient.ID, clientDirect: true);
+            int clientId = selectedClient.ID;
+            var page = new PurchaseInvoicesPage(clientId, clientDirect: true);
+            bool returned = false;
             page.Closed += (_, _) =>
             {
-                // بعد إغلاق صفحة المشتريات قد تكون أتعاب مستحقة جديدة
-                // رُحّلت لحساب العميل — حدّث الجدول والإجماليات من القاعدة.
-                try
-                {
-                    if (ClientComboBox.SelectedItem is Client current)
+                Application.Current.Dispatcher.BeginInvoke(
+                    System.Windows.Threading.DispatcherPriority.Background,
+                    new Action(() =>
                     {
-                        UpdateTransactionsDataGrid(current.ID);
-                        CalculateBalances();
-                    }
-                }
-                catch (Exception ex)
-                {
-                    System.Diagnostics.Debug.WriteLine(
-                        $"Refresh after client-direct invoice failed: {ex.Message}");
-                }
+                        int otherMainWindows = Application.Current.Windows
+                            .OfType<Window>()
+                            .Count(w => !ReferenceEquals(w, page)
+                                        && w.IsVisible
+                                        && WindowStateService.IsMainPage(w));
+                        if (!ClientAccountsNavigationLogic.ShouldReturnToAccounts(
+                                returned, otherMainWindows))
+                            return;
+                        returned = true;
+                        WindowStateService.Navigate(null,
+                            new AccountsForm(clientId),
+                            closeCurrent: false, captureFromCurrent: false);
+                    }));
             };
-            page.Show();
+            WindowStateService.Navigate(this, page);
+        }
+
+        // إضافة سريعة لخامات دفعها العميل دون مغادرة حسابه: حوار صغير
+        // ينشئ نفس فاتورة الدفع المباشر المعتمدة، وبعد الحفظ تُحدَّث
+        // الحركات والإجماليات فيظهر مستحق الأتعاب فورًا. الإلغاء بلا أثر.
+        private void QuickClientDirectButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (ClientComboBox.SelectedItem is not Client selectedClient)
+            {
+                MessageBox.Show("يرجى اختيار العميل أولاً لإضافة خامات دفعها مباشرة.",
+                    "إضافة سريعة — خامات دفعها العميل",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var dialog = new QuickClientDirectMaterialWindow(
+                selectedClient.ID, selectedClient.OwnerName)
+            {
+                Owner = this
+            };
+            if (dialog.ShowDialog() == true && dialog.Result != null)
+            {
+                UpdateTransactionsDataGrid(selectedClient.ID);
+                CalculateBalances();
+                MessageBox.Show(
+                    $"سُجّلت فاتورة الخامات رقم {dialog.Result.Invoice.InvoiceNumber} " +
+                    $"بقيمة {dialog.Result.Invoice.TotalAmount:N2} ج.م دفعها العميل مباشرة.\n" +
+                    $"المستحق على العميل هو أتعاب الإشراف فقط: {dialog.Result.AccruedFee:N2} ج.م.",
+                    "إضافة سريعة — خامات دفعها العميل",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+            }
         }
 
         private async void EditTransaction_Click(object sender, RoutedEventArgs e)
@@ -552,9 +626,13 @@ namespace SimpleAccountingAppNew
 
         private void AmountTextBox_PreviewTextInput(object sender, TextCompositionEventArgs e)
         {
-            // السماح بالأرقام ونقطة عشرية واحدة (المبالغ بالقرش موجودة فعليًا)
-            e.Handled = !e.Text.All(c => char.IsDigit(c) ||
-                (c == '.' && !((TextBox)sender).Text.Contains('.', StringComparison.Ordinal)));
+            // أرقام غربية/عربية وفاصلة آلاف وعلامة عشرية واحدة؛
+            // القراءة الفعلية عبر MoneyTextParser عند الحفظ.
+            string current = ((TextBox)sender).Text;
+            bool hasDecimal = current.Contains('.') || current.Contains(',')
+                || current.Contains('٫');
+            e.Handled = !e.Text.All(c => char.IsDigit(c) || c == '٬'
+                || ((c == '.' || c == ',' || c == '٫') && !hasDecimal));
         }
 
         private void UpdateClientDetails(Client client)
@@ -635,10 +713,8 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            this.Hide();
-            HomePage homePage = new HomePage();
-            homePage.Show();
-            this.Close();
+            // تنقّل مركزي: تُفتح الرئيسية وتُقفل هذه النافذة، بلا نافذتين.
+            WindowStateService.Navigate(this, new HomePage());
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
@@ -727,7 +803,7 @@ namespace SimpleAccountingAppNew
                 clientDirectInvoices, contractNumbers, siteProjectNames);
         }
 
-        private async void PrintButton_Click(object sender, RoutedEventArgs e)
+        private void PrintButton_Click(object sender, RoutedEventArgs e)
         {
             if (_statementExportBusy) return;
             var snapshot = LoadStatementSnapshot();
@@ -736,34 +812,16 @@ namespace SimpleAccountingAppNew
             _statementExportBusy = true;
             try
             {
-                // الطباعة من نفس مستند الكشف: PDF مؤقت عبر نواة التصدير ثم
-                // إرساله للطابعة الافتراضية عبر ShellPrintService — لا مسار
-                // طباعة منفصل ولا طباعة بصرية قاصّة للشبكة.
+                // نافذة المعاينة/الطباعة الجديدة من نفس مستند الكشف:
+                // معاينة كما ستخرج، طباعة مباشرة على طابعة مختارة،
+                // وحفظ PDF/HTML/Excel من النافذة نفسها — بلا PDF مؤقت
+                // ولا تطبيق مقترن ولا طباعة بصرية قاصّة للشبكة.
                 var document = ClientStatementReportBuilder.Build(snapshot);
-                var service = new ExportService();
-                string printDir = Path.Combine(Path.GetTempPath(), "TRIPLE.A", "Print");
-                Directory.CreateDirectory(printDir);
-                string tempPath = Path.Combine(printDir,
-                    service.BuildFileName(document, ExportFormat.Pdf));
-
-                var auditContext = ExportAuditRecorder.FromDocument(document, ExportAuditAction.Print);
-                var result = await service.GenerateAsync(document, ExportFormat.Pdf, tempPath, auditContext: auditContext);
-                if (!result.Success || result.FilePath == null)
-                {
-                    MessageBox.Show(result.ErrorMessage ?? "تعذر إنشاء ملف الطباعة.",
-                        "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
-                    return;
-                }
-
-                await Task.Run(() => ShellPrintService.PrintFile(result.FilePath, 1, auditContext));
-                MessageBox.Show(
-                    "أُرسل كشف الحساب إلى الطابعة الافتراضية عبر التطبيق المقترن بملفات PDF في النظام.\n" +
-                    $"لم يُحذف الملف المؤقت؛ مكانه:\n{result.FilePath}\nويمكن حذفه بعد انتهاء الطباعة.",
-                    "طباعة", MessageBoxButton.OK, MessageBoxImage.Information);
+                ReportPrintHelper.ShowPrintWindow(document, this);
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء الطباعة: {ex.Message}", "خطأ",
+                MessageBox.Show($"حدث خطأ أثناء فتح نافذة طباعة كشف الحساب: {ex.Message}", "خطأ",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
             finally
@@ -772,7 +830,7 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private async void PrintReceiptButton_Click(object sender, RoutedEventArgs e)
+        private void PrintReceiptButton_Click(object sender, RoutedEventArgs e)
         {
             if (TransactionsDataGrid.SelectedItem is not Transaction selected)
             {
@@ -786,7 +844,7 @@ namespace SimpleAccountingAppNew
                     "إيصال استلام", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
-            await PrintReceiptForTransactionAsync(selected.ID);
+            PrintReceiptForTransaction(selected.ID);
         }
 
         /// <summary>
@@ -796,7 +854,7 @@ namespace SimpleAccountingAppNew
         /// دفعها العميل مباشرة، بترتيب التاريخ ثم الرقم).
         /// قراءة وطباعة فقط، بلا أي تغيير في الحسابات.
         /// </summary>
-        private async Task PrintReceiptForTransactionAsync(int transactionId)
+        private void PrintReceiptForTransaction(int transactionId)
         {
             if (_statementExportBusy) return;
             var snapshot = LoadStatementSnapshot();
@@ -850,7 +908,12 @@ namespace SimpleAccountingAppNew
                 Notes: tx.Notes);
 
             _statementExportBusy = true;
-            try { await ReceiptPrintHelper.PrintOrSaveAsync(receiptData, this); }
+            try
+            {
+                // نافذة معاينة/طباعة الإيصال الجديدة: طباعة مباشرة على
+                // طابعة مختارة بتصميم الإيصال المعتمد، أو حفظ PDF/HTML/Excel.
+                ReceiptPrintHelper.ShowPrintWindow(receiptData, this);
+            }
             catch (Exception ex)
             {
                 MessageBox.Show($"حدث خطأ أثناء إنشاء الإيصال: {ex.Message}", "إيصال استلام",
@@ -893,29 +956,66 @@ namespace SimpleAccountingAppNew
             var snapshot = LoadStatementSnapshot();
             if (snapshot == null) return;
 
-            string? rawPhone = snapshot.Client.PhoneNumber;
-            if (string.IsNullOrWhiteSpace(rawPhone))
+            // الملخص من نفس لقطة الكشف وإجمالياته، لا من نصوص الشاشة.
+            // يُنسخ في الحافظة دائمًا احتياطيًا — حتى عند رقم ناقص/
+            // غير صالح — حتى يمكن لصقه يدويًا في أي محادثة.
+            string message = ClientStatementReportBuilder.BuildWhatsAppMessage(snapshot);
+            bool copied = TryCopyToClipboard(message);
+
+            var phone = WhatsAppPhoneNormalizer.Normalize(snapshot.Client.PhoneNumber);
+            if (!phone.IsValid)
             {
-                MessageBox.Show("لا يوجد رقم هاتف مسجل لهذا العميل.", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(
+                    phone.ErrorMessage +
+                    (copied
+                        ? "\n\nنُسخ نص كشف الحساب في الحافظة احتياطيًا؛ الصقه يدويًا في محادثة العميل إن أردت."
+                        : "\n\nوتعذّر أيضًا نسخ نص الكشف في الحافظة؛ جرّب زر التصدير بدلًا من ذلك."),
+                    "واتساب — رقم العميل",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
-            string phoneNumber = Regex.Replace(rawPhone.Trim(), "[^0-9]", "");
-            if (phoneNumber.StartsWith("0"))
-                phoneNumber = "20" + phoneNumber.Substring(1);
 
-            // الملخص من نفس لقطة الكشف وإجمالياته، لا من نصوص الشاشة
-            string message = ClientStatementReportBuilder.BuildWhatsAppMessage(snapshot);
-            string whatsappUrl =
-                $"https://web.whatsapp.com/send?phone={phoneNumber}&text={Uri.EscapeDataString(message)}";
+            // رابط wa.me الرسمي برقم دولي ونص مشفّر: يفتح المحادثة
+            // والنص جاهز فيها، ولا يُرسل تلقائيًا — المستخدم يراجع
+            // ويضغط إرسال بنفسه داخل واتساب.
+            string whatsappUrl = WhatsAppPhoneNormalizer.BuildWaMeUrl(
+                phone.InternationalDigits!, message);
             try
             {
-                Process.Start(new ProcessStartInfo(whatsappUrl) { UseShellExecute = true });
+                Process.Start(new ProcessStartInfo(whatsappUrl)
+                    { UseShellExecute = true });
+                MessageBox.Show(
+                    "فُتحت محادثة واتساب العميل ونص كشف الحساب جاهز فيها — لم يُرسل شيء تلقائيًا؛ راجعه واضغط إرسال بنفسك." +
+                    (copied
+                        ? "\nونُسخ النص أيضًا في الحافظة احتياطيًا إن لم يظهر كاملًا في المحادثة."
+                        : "\nتنبيه: تعذّر نسخ النص في الحافظة احتياطيًا."),
+                    "واتساب — كشف الحساب",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"لا يمكن فتح واتساب ويب في المتصفح. {ex.Message}", "خطأ",
+                MessageBox.Show(
+                    $"تعذّر فتح رابط واتساب في المتصفح: {ex.Message}" +
+                    (copied
+                        ? "\n\nنُسخ نص كشف الحساب في الحافظة؛ الصقه يدويًا في محادثة العميل."
+                        : string.Empty),
+                    "واتساب — كشف الحساب",
                     MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private static bool TryCopyToClipboard(string text)
+        {
+            try
+            {
+                Clipboard.SetText(text);
+                return true;
+            }
+            catch
+            {
+                // الحافظة قد تكون مشغولة ببرنامج آخر لحظيًا؛ النسخ
+                // احتياطي فلا يُسقط فتح المحادثة ولا يُخفى فشله.
+                return false;
             }
         }
 

@@ -57,9 +57,13 @@ namespace SimpleAccountingAppNew.Services.Export
         private readonly IExportAuditSink _auditSink;
         private readonly Func<(string? WhatsApp, string? Website)> _officeContactProvider;
 
+        /// <param name="grayscale">إخراج HTML/PDF بتدرج رمادي (طباعة
+        /// أبيض وأسود)؛ يُدمج مع PdfReportOptions.Grayscale بأيٍّ منهما
+        /// مفعَّلًا، دون تعديل كائن خيارات المستدعي.</param>
         public ExportService(PdfReportOptions? pdfOptions = null, Action<string, Exception>? logger = null,
             IExportAuditSink? auditSink = null,
-            Func<(string? WhatsApp, string? Website)>? officeContactProvider = null)
+            Func<(string? WhatsApp, string? Website)>? officeContactProvider = null,
+            bool grayscale = false)
         {
             _logger = logger;
             _auditSink = auditSink ?? ExportAuditLog.DefaultSink;
@@ -68,9 +72,14 @@ namespace SimpleAccountingAppNew.Services.Export
             // التوليد ملف إعدادات الجهاز)؛ قابل للحقن للاختبارات.
             _officeContactProvider = officeContactProvider ?? (() =>
                 (CompanyInfoService.OfficeWhatsApp, CompanyInfoService.OfficeWebsite));
-            RegisterWriter(new ExcelReportWriter());
-            RegisterWriter(new HtmlReportWriter());
-            RegisterWriter(new PdfReportWriter(pdfOptions));
+            RegisterWriter(new ExcelReportWriter(grayscale));
+            RegisterWriter(new HtmlReportWriter(grayscale));
+            RegisterWriter(new PdfReportWriter(new PdfReportOptions
+            {
+                FontFamily = pdfOptions?.FontFamily ?? ReportTheme.PdfFontFamily,
+                FontFilePath = pdfOptions?.FontFilePath,
+                Grayscale = grayscale || (pdfOptions?.Grayscale ?? false)
+            }));
             RegisterWriter(new CsvReportWriter());
         }
 

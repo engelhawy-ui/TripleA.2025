@@ -277,6 +277,75 @@ namespace SimpleAccountingAppNew.Services.Export
                 $"لم يُحذف الملف المؤقت؛ مكانه:\n{tempPath}\nويمكن حذفه بعد انتهاء الطباعة.",
                 "طباعة إيصال", MessageBoxButton.OK, MessageBoxImage.Information);
         }
+
+        /// <summary>
+        /// فتح نافذة معاينة/طباعة الإيصال حوارية: معاينة بتصميم
+        /// الإيصال المعتمد، وطباعة مباشرة على طابعة مختارة، وحفظ
+        /// PDF بكاتب الإيصال A4 نفسه (ملونًا أو رماديًا حسب اختيار
+        /// النافذة) أو HTML/Excel من مستند النواة. سياقا التدقيق من
+        /// بيانات الإيصال نفسها: ReceiptPrint للطباعة وReceiptSave
+        /// للحفظ، بالطرف ورقم الإيصال مرجعًا وتاريخه فترةً.
+        /// </summary>
+        public static void ShowPrintWindow(ReceiptData data, Window? owner)
+        {
+            if (data == null) throw new ArgumentNullException(nameof(data));
+            var settings = SettingsManager.CurrentSettings;
+            data = WithOfficeContact(data,
+                settings?.OfficeWhatsApp, settings?.OfficeWebsite);
+            var document = ReceiptDocumentBuilder.Build(data);
+
+            ExportAuditContext AuditContext(ExportAuditAction action) => new(
+                action,
+                document.Header.ReportType,
+                document.Header.Title,
+                entityName: data.PartyName.Trim(),
+                entityCode: string.IsNullOrWhiteSpace(data.PartyCode)
+                    ? null : data.PartyCode.Trim(),
+                periodText: data.Date.ToString(ReportTheme.DateFormat,
+                    CultureInfo.InvariantCulture),
+                reference: string.IsNullOrWhiteSpace(data.ReceiptNumber)
+                    ? null : data.ReceiptNumber.Trim());
+
+            var window = new Views.PrintPreviewWindow(
+                document,
+                AuditContext(ExportAuditAction.ReceiptPrint),
+                AuditContext(ExportAuditAction.ReceiptSave),
+                mode => ReceiptFlowDocumentBuilder.Build(data, mode),
+                customPdfSave: async (mode, path) =>
+                {
+                    // كتابة ذرية: مؤقت في نفس المجلد ثم نقل فوق الهدف،
+                    // فلا يبقى PDF نصف مكتوب عند أي فشل.
+                    var directory = Path.GetDirectoryName(
+                        Path.GetFullPath(path))!;
+                    var tempPath = Path.Combine(directory,
+                        $".{Path.GetFileNameWithoutExtension(path)}." +
+                        $"{Guid.NewGuid():N}.tmp");
+                    try
+                    {
+                        await Task.Run(() =>
+                        {
+                            Directory.CreateDirectory(directory);
+                            using var stream = File.Create(tempPath);
+                            ReceiptPdfWriter.Write(data, stream,
+                                grayscale: mode == PrintColorMode.Grayscale);
+                        });
+                        File.Move(tempPath, path, overwrite: true);
+                    }
+                    catch
+                    {
+                        try
+                        {
+                            if (File.Exists(tempPath)) File.Delete(tempPath);
+                        }
+                        catch { /* مؤقت يتيم أفضل من إخفاء الخطأ الأصلي */ }
+                        throw;
+                    }
+                },
+                title: document.Header.Title);
+            if (owner != null)
+                window.Owner = owner;
+            window.ShowDialog();
+        }
     }
 
     /// <summary>
@@ -288,7 +357,9 @@ namespace SimpleAccountingAppNew.Services.Export
     /// </summary>
     public static class ReceiptPdfWriter
     {
-        public static void Write(ReceiptData data, Stream stream)
+        /// <param name="grayscale">طباعة بتدرج رمادي: ألوان الإيصال
+        /// وإطاره وترويسته وشعاره رمادية بنفس الإضاءة، والتصميم كما هو.</param>
+        public static void Write(ReceiptData data, Stream stream, bool grayscale = false)
         {
             // التحقق نفسه كباني المستند (مبلغ موجب واسم طرف).
             _ = ReceiptDocumentBuilder.Build(data);
@@ -305,9 +376,14 @@ namespace SimpleAccountingAppNew.Services.Export
                     .Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v!.Trim()));
             using var builder = new ITextPdfBuilder(stream,
                 footerText: footerContact,
-                topMargin: 60, pageFrame: true, preserveReceiptLayout: true);
+                topMargin: 60, pageFrame: true, preserveReceiptLayout: true,
+                grayscale: grayscale);
 
-            builder.AddLogo(data.LogoPath);
+            // الشعار عند الرمادي نسخة رمادية مؤقتة إن نجح التحويل،
+            // وإلا الأصلي (الطابعة الأبيض والأسود تدرّجه بنفسها).
+            var grayscaleLogo = grayscale
+                ? TryCreateGrayscaleLogo(data.LogoPath) : null;
+            builder.AddLogo(grayscaleLogo ?? data.LogoPath);
             // ترويسة المكتب كاملة، تبدأ من اليمين.
             builder.AddParagraph(data.OfficeName, 17, bold: true,
                 colorHex: ReportTheme.NavyHex, spaceAfter: 2);
@@ -388,6 +464,57 @@ namespace SimpleAccountingAppNew.Services.Export
                 "يُحتفظ بهذا الإيصال لإثبات الحركة المذكورة أعلاه، ولا يُعتد بأي تعديل عليه بعد الإصدار.",
                 9.5f, colorHex: ReportTheme.MutedTextHex, spaceAfter: 2);
             builder.Finish();
+            if (grayscaleLogo != null)
+            {
+                try { File.Delete(grayscaleLogo); }
+                catch { /* مؤقت في مجلد النظام؛ بقاؤه لا يضر */ }
+            }
+        }
+
+        /// <summary>
+        /// نسخة PNG رمادية مؤقتة من الشعار بنفس الإضاءة المدركة
+        /// (System.Drawing عبر Microsoft.Windows.Compatibility،
+        /// الشفافية محفوظة). أي فشل (ملف تالف/صيغة غريبة) يرجع
+        /// null فيُستخدم الشعار الأصلي ولا تسقط الطباعة.
+        /// </summary>
+        private static string? TryCreateGrayscaleLogo(string? logoPath)
+        {
+            if (string.IsNullOrWhiteSpace(logoPath) || !File.Exists(logoPath))
+                return null;
+            try
+            {
+                // البرنامج Windows فقط (net8.0-windows)؛ System.Drawing
+                // متاح عبر Microsoft.Windows.Compatibility.
+#pragma warning disable CA1416
+                using var source = System.Drawing.Image.FromFile(logoPath);
+                using var gray = new System.Drawing.Bitmap(source.Width, source.Height,
+                    System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                using (var graphics = System.Drawing.Graphics.FromImage(gray))
+                using (var attributes = new System.Drawing.Imaging.ImageAttributes())
+                {
+                    attributes.SetColorMatrix(new System.Drawing.Imaging.ColorMatrix(new[]
+                    {
+                        new[] { 0.299f, 0.299f, 0.299f, 0f, 0f },
+                        new[] { 0.587f, 0.587f, 0.587f, 0f, 0f },
+                        new[] { 0.114f, 0.114f, 0.114f, 0f, 0f },
+                        new[] { 0f, 0f, 0f, 1f, 0f },
+                        new[] { 0f, 0f, 0f, 0f, 1f }
+                    }));
+                    graphics.DrawImage(source,
+                        new System.Drawing.Rectangle(0, 0, gray.Width, gray.Height),
+                        0, 0, source.Width, source.Height,
+                        System.Drawing.GraphicsUnit.Pixel, attributes);
+                }
+                var tempPath = Path.Combine(Path.GetTempPath(),
+                    $"triplea-logo-gray-{Guid.NewGuid():N}.png");
+                gray.Save(tempPath, System.Drawing.Imaging.ImageFormat.Png);
+                return tempPath;
+#pragma warning restore CA1416
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         private static string Missing(string? value)

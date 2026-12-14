@@ -18,6 +18,10 @@ namespace SimpleAccountingAppNew.Services.Export
         public string DialogFilter => "ملف Excel (*.xlsx)|*.xlsx";
         public string DisplayName => "Excel";
 
+        private readonly bool _grayscale;
+
+        public ExcelReportWriter(bool grayscale = false) => _grayscale = grayscale;
+
         private const double MinColumnWidth = 9;
         private const double MaxColumnWidth = 42;
 
@@ -38,7 +42,27 @@ namespace SimpleAccountingAppNew.Services.Export
             foreach (var state in sheets.Values)
                 FinalizeSheet(state);
 
+            if (_grayscale)
+                ApplyGrayscale(workbook);
+
             workbook.SaveAs(stream);
+        }
+
+        /// <summary>تحويل كل ألوان الخلايا المستخدمة لتدرج رمادي قبل الحفظ.</summary>
+        private static void ApplyGrayscale(XLWorkbook workbook)
+        {
+            foreach (var sheet in workbook.Worksheets)
+            foreach (var cell in sheet.CellsUsed())
+            {
+                var fill = cell.Style.Fill.BackgroundColor;
+                if (fill.ColorType == XLColorType.Color)
+                    cell.Style.Fill.BackgroundColor = XLColor.FromHtml(
+                        PrintOptions.GrayscaleHex(fill.Color.ToArgb().ToString("X8")[2..].Insert(0, "#")));
+                var font = cell.Style.Font.FontColor;
+                if (font.ColorType == XLColorType.Color)
+                    cell.Style.Font.FontColor = XLColor.FromHtml(
+                        PrintOptions.GrayscaleHex(font.Color.ToArgb().ToString("X8")[2..].Insert(0, "#")));
+            }
         }
 
         private sealed class SheetState

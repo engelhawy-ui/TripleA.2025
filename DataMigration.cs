@@ -86,14 +86,29 @@ namespace SimpleAccountingAppNew
         /// الحالي (ProfessionalLicenseContracts / ProfessionalSupervisionContracts)،
         /// ثم حذف الصفوف القديمة بعد التحويل. آمن للتكرار: لا يحوّل عقدًا رقمه
         /// موجود أصلًا في النظام الجديد، وبعد أول تشغيل ناجح لا تبقى صفوف قديمة.
-        /// الأتعاب: TotalFees إن وُجدت وإلا GrandTotal (سجلات قديمة كانت تضع
-        /// المبلغ في الإجمالي فقط). لا تُنشأ أي حركات خزينة أو دفعات.
+        /// حارس منع التكرار مزدوج: فحص قاعدة البيانات + مجموعة أرقام أُنشئت
+        /// في هذه الدفعة نفسها — فحص Any وحده لا يرى الصفوف المعلّقة قبل
+        /// SaveChanges، فكان صفّان قديمان بنفس الرقم يُنشئان عقدين مكررين.
+        /// بعد التحويل (أو بدونه) يعمل تنظيف المكررات المطابقة غير المرتبطة
+        /// من تحويلات سابقة. الأتعاب: TotalFees إن وُجدت وإلا GrandTotal
+        /// (سجلات قديمة كانت تضع المبلغ في الإجمالي فقط). لا تُنشأ أي حركات
+        /// خزينة أو دفعات.
         /// </summary>
         public static void ConvertLegacyContracts(AppDbContext context)
         {
             var legacy = context.NewContracts.ToList();
-            if (legacy.Count == 0)
-                return;
+            // أرقام موجودة أصلًا + ما سيُنشأ في هذه الدفعة، بمقارنة بعد
+            // Trim وبلا حساسية لحالة الأحرف حتى لا يتسلل «ctr-1» بجانب «CTR-1».
+            var knownLicenseNumbers = new System.Collections.Generic.HashSet<string>(
+                context.ProfessionalLicenseContracts
+                    .Select(c => c.ContractNumber).ToList()
+                    .Select(n => (n ?? string.Empty).Trim()),
+                StringComparer.OrdinalIgnoreCase);
+            var knownSupervisionNumbers = new System.Collections.Generic.HashSet<string>(
+                context.ProfessionalSupervisionContracts
+                    .Select(c => c.ContractNumber).ToList()
+                    .Select(n => (n ?? string.Empty).Trim()),
+                StringComparer.OrdinalIgnoreCase);
 
             foreach (var old in legacy)
             {
@@ -102,12 +117,12 @@ namespace SimpleAccountingAppNew
                     : old.ContractNumber.Trim();
                 var fees = old.TotalFees > 0 ? old.TotalFees : old.GrandTotal;
                 var note = string.IsNullOrWhiteSpace(old.Notes)
-                    ? "محوّل تلقائيًا من نظام العقود القديم"
-                    : old.Notes + " (محوّل تلقائيًا من نظام العقود القديم)";
+                    ? Services.ContractDeduplicationService.LegacyConversionNoteMarker
+                    : old.Notes + " (" + Services.ContractDeduplicationService.LegacyConversionNoteMarker + ")";
 
                 if (old.ContractType == ContractType.LandLicenseContract)
                 {
-                    if (!context.ProfessionalLicenseContracts.Any(c => c.ContractNumber == number))
+                    if (knownLicenseNumbers.Add(number))
                     {
                         context.ProfessionalLicenseContracts.Add(new ProfessionalLicenseContract
                         {
@@ -127,7 +142,7 @@ namespace SimpleAccountingAppNew
                 }
                 else
                 {
-                    if (!context.ProfessionalSupervisionContracts.Any(c => c.ContractNumber == number))
+                    if (knownSupervisionNumbers.Add(number))
                     {
                         context.ProfessionalSupervisionContracts.Add(new ProfessionalSupervisionContract
                         {
@@ -148,7 +163,21 @@ namespace SimpleAccountingAppNew
                 context.NewContracts.Remove(old);
             }
 
-            context.SaveChanges();
+            if (legacy.Count > 0)
+                context.SaveChanges();
+
+            // تنظيف مكررات تحويلات سابقة (مطابقة تمامًا وغير مرتبطة فقط).
+            // فشله لا يلغي التحويل ولا يمنع التشغيل — يُسجَّل ويُعاد في
+            // التشغيل التالي (التنظيف عند بدء التشغيل في App أيضًا).
+            try
+            {
+                Services.ContractDeduplicationService.Cleanup(context);
+            }
+            catch (Exception ex)
+            {
+                tritriple.Services.LoggingService.LogError(
+                    "ContractDeduplication", ex, "فشل تنظيف العقود المكررة بعد تحويل العقود القديمة");
+            }
         }
 
         private static string? GetCustomDatabasePath()

@@ -60,7 +60,7 @@
                             Style="{StaticResource UnifiedExitButtonStyle}"
                             Click="ExitButton_Click"/>
                 </StackPanel>
-                <TextBlock Grid.Column="1" Text="Accounts Management" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="إدارة حسابات العملاء" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Grid>
 
             <StackPanel Grid.Row="1" Grid.Column="0">
@@ -78,6 +78,7 @@
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
@@ -139,9 +140,12 @@
                             <TextBox x:Name="NotesTextBox" Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="3" Margin="5" AcceptsReturn="True" TextWrapping="Wrap" Height="60"/>
                             <Button x:Name="AddTransactionButton" Content="إضافة معاملة" Grid.Row="6" Grid.Column="1" Margin="5" Padding="10,5" Height="40"
                                     Background="#27AE60" Foreground="White" Cursor="Hand" Click="AddTransactionButton_Click"/>
-                            <Button x:Name="ClientDirectInvoiceButton" Content="فاتورة خامات دفعها العميل" Grid.Row="6" Grid.Column="2" Grid.ColumnSpan="3" Margin="5" Padding="10,5" Height="40"
+                            <Button x:Name="ClientDirectInvoiceButton" Content="فاتورة خامات دفعها العميل (مفصلة)" Grid.Row="6" Grid.Column="2" Grid.ColumnSpan="3" Margin="5" Padding="10,5" Height="40"
                                     Background="#8E44AD" Foreground="White" Cursor="Hand" Click="ClientDirectInvoiceButton_Click"
-                                    ToolTip="فتح صفحة المشتريات بوضع «دفعها العميل مباشرة» للعميل المحدد: قيمة الخامات لا تدخل وارد/منصرف الحساب، والمستحق على العميل هو أتعاب الإشراف فقط"/>
+                                    ToolTip="الانتقال لصفحة المشتريات بوضع «دفعها العميل مباشرة» للعميل المحدد (تُقفل هذه النافذة وترجع إليها بعد إغلاق المشتريات): قيمة الخامات لا تدخل وارد/منصرف الحساب، والمستحق على العميل هو أتعاب الإشراف فقط"/>
+                            <Button x:Name="QuickClientDirectButton" Content="إضافة سريعة: خامات دفعها العميل" Grid.Row="7" Grid.Column="2" Grid.ColumnSpan="3" Margin="5" Padding="10,5" Height="40"
+                                    Background="#6C3483" Foreground="White" Cursor="Hand" Click="QuickClientDirectButton_Click"
+                                    ToolTip="حوار صغير لتسجيل خامات دفعها العميل مباشرة (بند ومبلغ أو كمية×سعر وتاريخ ومورد اختياري) دون مغادرة حساب العميل؛ المستحق هو أتعاب الإشراف فقط"/>
                         </Grid>
                     </StackPanel>
                 </Border>
@@ -202,10 +206,11 @@
                                    TextWrapping="Wrap" Visibility="Collapsed"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                             <Button x:Name="PrintButton" Content="طباعة" Margin="5" Padding="15,5" Height="40" Background="#3498DB" Foreground="White" Cursor="Hand" Click="PrintButton_Click"
-                                    ToolTip="طباعة كشف الحساب كاملًا (ملخص + دفتر حركات + بنود الفواتير) على الطابعة الافتراضية"/>
+                                    ToolTip="معاينة وطباعة كشف الحساب كاملًا (ملخص + دفتر حركات + بنود الفواتير) على طابعة مختارة، أو حفظه PDF/HTML/Excel"/>
                             <Button x:Name="PrintReceiptButton" Content="طباعة إيصال استلام" Margin="5" Padding="15,5" Height="40" Background="#27AE60" Foreground="White" Cursor="Hand" Click="PrintReceiptButton_Click"
-                                    ToolTip="إيصال استلام للحركة الواردة المحددة في الجدول (طباعة أو حفظ PDF/HTML)"/>
-                            <Button x:Name="SendWhatsAppButton" Content="إرسال عبر واتس آب" Margin="5" Padding="15,5" Height="40" Background="#17A2B8" Foreground="White" Cursor="Hand" Click="SendWhatsAppButton_Click"/>
+                                    ToolTip="معاينة وطباعة إيصال استلام للحركة الواردة المحددة في الجدول على طابعة مختارة، أو حفظه PDF/HTML/Excel"/>
+                            <Button x:Name="SendWhatsAppButton" Content="واتساب: كشف الحساب" Margin="5" Padding="15,5" Height="40" Background="#17A2B8" Foreground="White" Cursor="Hand" Click="SendWhatsAppButton_Click"
+                                    ToolTip="يفتح محادثة واتساب العميل بنص الكشف جاهزًا (لا يُرسل تلقائيًا — تراجعه وتضغط إرسال بنفسك) وينسخ النص في الحافظة احتياطيًا"/>
                             <Button x:Name="ExportStatementButton" Content="تصدير كشف الحساب" Margin="5" Padding="15,5" Height="40" Background="#F39C12" Foreground="White" Cursor="Hand" Click="ExportStatement_Click"
                                     ToolTip="تصدير نفس الكشف بصيغة Excel أو PDF أو HTML أو CSV"/>
                         </StackPanel>
@@ -220,8 +225,8 @@
                     <TextBlock Text="تفاصيل قطعة الأرض" FontWeight="SemiBold" FontSize="14" Foreground="White" Margin="0,0,0,5"/>
                     <StackPanel Margin="0,5,0,10">
                         <TextBlock x:Name="PlotNumberLabel" Text="رقم القطعة: " FontWeight="Bold" Foreground="White" Margin="0,3"/>
-                        <TextBlock x:Name="NeighborhoodLabel" Text="الحي: " FontWeight="Bold" Foreground="White" Margin="0,3"/>
-                        <TextBlock x:Name="AdjacentLabel" Text="المجاورة: " FontWeight="Bold" Foreground="White" Margin="0,3"/>
+                        <TextBlock x:Name="NeighborhoodLabel" Text="المجاورة: " FontWeight="Bold" Foreground="White" Margin="0,3"/>
+                        <TextBlock x:Name="AdjacentLabel" Text="الحي: " FontWeight="Bold" Foreground="White" Margin="0,3"/>
                         <TextBlock x:Name="CityLabel" Text="المدينة: " FontWeight="Bold" Foreground="White" Margin="0,3"/>
                     </StackPanel>
                     <TextBlock Text="حالة الحساب" FontWeight="SemiBold" FontSize="14" Foreground="White" Margin="0,15,0,5"/>

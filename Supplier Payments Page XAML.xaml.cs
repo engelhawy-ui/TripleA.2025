@@ -1023,7 +1023,9 @@ namespace SimpleAccountingAppNew
                     PartyAddress: payment.SupplierOrContractor?.Address,
                     Notes: payment.Notes);
 
-                await ReceiptPrintHelper.PrintOrSaveAsync(receiptData, this);
+                // نافذة معاينة/طباعة الإيصال (زر الإيصال والعرض بعد
+                // حفظ دفعة جديدة يمران هنا معًا).
+                ReceiptPrintHelper.ShowPrintWindow(receiptData, this);
             }
             catch (Exception ex)
             {
@@ -1035,7 +1037,7 @@ namespace SimpleAccountingAppNew
         private static string? CleanSetting(string? value)
             => string.IsNullOrWhiteSpace(value) || value == "Default Address" ? null : value.Trim();
 
-        private async void PrintPaymentsButton_Click(object sender, RoutedEventArgs e)
+        private void PrintPaymentsButton_Click(object sender, RoutedEventArgs e)
         {
             try
             {
@@ -1069,40 +1071,11 @@ namespace SimpleAccountingAppNew
                     UserName = App.CurrentUsername
                 };
                 var document = SupplierPaymentsReportBuilder.Build(snapshot);
-                var exportService = new ExportService();
-                var printDir = System.IO.Path.Combine(
-                    System.IO.Path.GetTempPath(), "TRIPLE.A", "Print");
-                var target = System.IO.Path.Combine(printDir,
-                    exportService.BuildFileName(document, ExportFormat.Pdf));
-                var auditContext = ExportAuditRecorder.FromDocument(document, ExportAuditAction.Print);
-                var result = await exportService.GenerateAsync(
-                    document, ExportFormat.Pdf, target, auditContext: auditContext);
-                if (!result.Success || result.FilePath == null)
-                {
-                    MessageBox.Show(result.ErrorMessage ?? "تعذر إنشاء ملف الطباعة.",
-                        "طباعة كشف المدفوعات", MessageBoxButton.OK, MessageBoxImage.Error);
-                    return;
-                }
 
-                try
-                {
-                    await Task.Run(() => ShellPrintService.PrintFile(result.FilePath, 1, auditContext));
-                }
-                catch (Exception printEx)
-                {
-                    // تعذّرت الطباعة المباشرة: افتح نفس الـ PDF للطباعة منه.
-                    try
-                    {
-                        System.Diagnostics.Process.Start(
-                            new System.Diagnostics.ProcessStartInfo(result.FilePath)
-                            { UseShellExecute = true });
-                    }
-                    catch { /* الرسالة التالية تشرح مكان الملف */ }
-                    MessageBox.Show(
-                        printEx.Message +
-                        $"\nفُتح ملف الكشف للطباعة منه:\n{result.FilePath}",
-                        "طباعة كشف المدفوعات", MessageBoxButton.OK, MessageBoxImage.Warning);
-                }
+                // نافذة معاينة/طباعة موحدة من نفس المستند: طباعة
+                // مباشرة على طابعة مختارة وحفظ PDF/HTML/Excel من
+                // النافذة — لا PDF مؤقت للطابعة الافتراضية.
+                ReportPrintHelper.ShowPrintWindow(document, this);
             }
             catch (Exception ex)
             {

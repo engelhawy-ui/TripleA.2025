@@ -7,7 +7,7 @@
         xmlns:converters="clr-namespace:SimpleAccountingAppNew.Converters"
         xmlns:views="clr-namespace:SimpleAccountingAppNew.Views"
         mc:Ignorable="d"
-        Title="إدارة فواتير المشتريات" Height="950" Width="1600"
+        Title="إدارة فواتير المشتريات" Height="950" Width="1600" MinHeight="650" MinWidth="1150"
         FlowDirection="RightToLeft"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource PrimaryBackgroundColor}">
@@ -58,17 +58,23 @@
             </Grid>
 
             <Border Grid.Column="0" Grid.Row="1" Style="{StaticResource BorderStyle}" Margin="0,0,10,0">
-                <StackPanel>
-                    <TextBlock Text="قائمة فواتير المشتريات" FontWeight="Bold" FontSize="16" Margin="0,0,0,10" Foreground="{StaticResource DarkTextColor}"/>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Text="قائمة فواتير المشتريات" FontWeight="Bold" FontSize="16" Margin="0,0,0,10" Foreground="{StaticResource DarkTextColor}"/>
 
-                    <!-- أزرار التحكم أعلى الجدول -->
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,15">
-                        <Button x:Name="AddNewInvoiceButton" Content="إضافة فاتورة جديدة" Click="AddNewInvoice_Click" Margin="0,0,10,0" Style="{StaticResource PrimaryButtonStyle}" Height="35" Width="120"/>
-                        <Button x:Name="EditInvoiceButton" Content="تعديل" Click="EditInvoice_Click" Margin="0,0,10,0" Style="{StaticResource SecondaryButtonStyle}" Height="35" Width="90" IsEnabled="{Binding IsEditEnabled}"/>
-                        <Button x:Name="DeleteInvoiceButton" Content="حذف" Click="DeleteInvoice_Click" Style="{StaticResource DangerButtonStyle}" Height="35" Width="90" IsEnabled="{Binding IsDeleteEnabled}"/>
-                    </StackPanel>
+                    <!-- أزرار التحكم أعلى الجدول: عرض تلقائي على قد النص
+                         (MinWidth فقط) حتى لا يُقصّ النص أبدًا -->
+                    <WrapPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,15">
+                        <Button x:Name="AddNewInvoiceButton" Content="إضافة فاتورة جديدة" Click="AddNewInvoice_Click" Margin="4" Padding="18,6" Style="{StaticResource PrimaryButtonStyle}" Height="38" MinWidth="190"/>
+                        <Button x:Name="EditInvoiceButton" Content="تعديل" Click="EditInvoice_Click" Margin="4" Padding="18,6" Style="{StaticResource SecondaryButtonStyle}" Height="38" MinWidth="100" IsEnabled="{Binding IsEditEnabled}"/>
+                        <Button x:Name="DeleteInvoiceButton" Content="حذف" Click="DeleteInvoice_Click" Margin="4" Padding="18,6" Style="{StaticResource DangerButtonStyle}" Height="38" MinWidth="100" IsEnabled="{Binding IsDeleteEnabled}"/>
+                    </WrapPanel>
 
-                    <DataGrid x:Name="PurchaseInvoicesDataGrid"
+                    <DataGrid Grid.Row="2" x:Name="PurchaseInvoicesDataGrid"
                               AutoGenerateColumns="False"
                               IsReadOnly="True"
                               SelectionMode="Single"
@@ -81,7 +87,6 @@
                               RowStyle="{StaticResource DataGridRowStyle}"
                               CellStyle="{StaticResource DataGridCellStyle}"
                               SelectionChanged="PurchaseInvoicesDataGrid_SelectionChanged"
-                              MaxHeight="400"
                               ScrollViewer.VerticalScrollBarVisibility="Auto">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="رقم الفاتورة" Binding="{Binding InvoiceNumber}" Width="*"/>
@@ -91,10 +96,11 @@
                             <DataGridTextColumn Header="الإجمالي" Binding="{Binding TotalAmount, StringFormat='N2'}" Width="*"/>
                             <DataGridTextColumn Header="الدافع" Binding="{Binding PayerDisplay}" Width="*"/>
                             <DataGridCheckBoxColumn Header="معتمدة" Binding="{Binding IsApproved}" Width="Auto"/>
-                            <DataGridCheckBoxColumn Header="مدفوعة" Binding="{Binding IsPaid}" Width="Auto"/>
+                            <!-- مدفوعة محسوبة من الدفعات المرتبطة عند التحميل، لا من IsPaid اليدوي -->
+                            <DataGridCheckBoxColumn Header="مدفوعة" Binding="{Binding IsPaidComputed}" Width="Auto"/>
                         </DataGrid.Columns>
                     </DataGrid>
-                </StackPanel>
+                </Grid>
             </Border>
 
             <Border Grid.Column="1" Grid.Row="1" Style="{StaticResource BorderStyle}">
@@ -110,8 +116,6 @@
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
@@ -159,64 +163,42 @@
                                       SelectionChanged="PayerComboBox_SelectionChanged"
                                       Style="{StaticResource ComboBoxStyle}" IsEnabled="{Binding IsEditable}"/>
 
+                            <!-- لا خانة تاريخ اعتماد: تاريخ الفاتورة هو تاريخ الاعتماد.
+                                 ولا خانتي عقد النسبة/مشروع الموقع: يُربطان تلقائيًا
+                                 في الخلفية من بيانات العميل عند الدفع المباشر. -->
                             <TextBlock Grid.Row="3" Grid.Column="0" Text="الاستلام والاعتماد:" Margin="0,8,10,8" VerticalAlignment="Center"/>
-                            <CheckBox Grid.Row="3" Grid.Column="1"
-                                      Content="تم استلام المشتريات واعتماد الفاتورة"
+                            <CheckBox Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3"
+                                      Content="تم استلام المشتريات واعتماد الفاتورة (بتاريخ الفاتورة)"
                                       IsChecked="{Binding SelectedPurchaseInvoice.IsApproved, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                       VerticalAlignment="Center" Margin="5" IsEnabled="{Binding IsEditable}"/>
-                            <TextBlock Grid.Row="3" Grid.Column="2" Text="تاريخ الاعتماد:" Margin="0,8,10,8" VerticalAlignment="Center"/>
-                            <DatePicker Grid.Row="3" Grid.Column="3" Height="32" Margin="0,5,0,5"
-                                        SelectedDate="{Binding SelectedPurchaseInvoice.ApprovedAt, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                        Style="{StaticResource DatePickerStyle}" IsEnabled="{Binding IsEditable}"/>
 
-                            <TextBlock Grid.Row="4" Grid.Column="0" Text="عقد إشراف بنسبة:" Margin="0,8,10,8" VerticalAlignment="Center"/>
-                            <ComboBox x:Name="SupervisionContractComboBox" Grid.Row="4" Grid.Column="1" Height="32" Margin="0,5,0,5"
-                                      ItemsSource="{Binding SupervisionContractOptions}"
-                                      DisplayMemberPath="Display"
-                                      SelectedValuePath="Id"
-                                      SelectedValue="{Binding SelectedPurchaseInvoice.SupervisionContractId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                      Style="{StaticResource ComboBoxStyle}" IsEnabled="{Binding IsClientDirectEditable}"/>
-
-                            <TextBlock Grid.Row="4" Grid.Column="2" Text="مشروع الموقع (اختياري):" Margin="0,8,10,8" VerticalAlignment="Center"/>
-                            <ComboBox x:Name="SiteProjectComboBox" Grid.Row="4" Grid.Column="3" Height="32" Margin="0,5,0,5"
-                                      ItemsSource="{Binding SiteProjectOptions}"
-                                      DisplayMemberPath="Display"
-                                      SelectedValuePath="Id"
-                                      SelectedValue="{Binding SelectedPurchaseInvoice.SiteProjectId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                      Style="{StaticResource ComboBoxStyle}" IsEnabled="{Binding IsClientDirectEditable}"/>
-
-                            <Border Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="4" Margin="0,6,0,6" Padding="10"
+                            <Border Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="4" Margin="0,6,0,6" Padding="10"
                                     BorderThickness="1" BorderBrush="{StaticResource DarkTextColor}" CornerRadius="4">
                                 <TextBlock TextWrapping="Wrap" Foreground="{StaticResource DarkTextColor}"
-                                           Text="قاعدة نسبة الإشراف هي صافي قيمة الفاتورة المسجلة من بنودها. إذا دفع العميل للمورد مباشرة لا يدخل مبلغ المشتريات خزينة المكتب ولا يُسجل مديونية مورد على المكتب، ولا يُحمَّل على العميل كتكلفة مشتريات؛ المستحق على العميل عند الاعتماد واختيار عقد نسبة هو أتعاب النسبة فقط. تاريخ الاعتماد اختياري، وإن تُرك فارغًا يُستخدم تاريخ الفاتورة لتاريخ استحقاق الأتعاب."/>
+                                           Text="قاعدة نسبة الإشراف هي صافي قيمة الفاتورة المسجلة من بنودها. إذا دفع العميل للمورد مباشرة لا يدخل مبلغ المشتريات خزينة المكتب ولا يُسجل مديونية مورد على المكتب، ولا يُحمَّل على العميل كتكلفة مشتريات؛ المستحق على العميل عند الاعتماد هو أتعاب النسبة فقط، وتاريخ استحقاقها هو تاريخ الفاتورة نفسه. عقد الإشراف بنسبة ومشروع الموقع يُربطان تلقائيًا من بيانات العميل، ولا يُسأل عنهما إلا إن تعددا فعلًا."/>
                             </Border>
 
-                            <TextBlock Grid.Row="6" Grid.Column="0" Text="ملاحظات الفاتورة:" Margin="0,8,10,8" VerticalAlignment="Center"/>
-                            <TextBox x:Name="InvoiceNotesTextBox" Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="3" Height="60" Margin="0,5,0,5"
-                                     Text="{Binding SelectedPurchaseInvoice.Notes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" 
-                                     AcceptsReturn="True" TextWrapping="Wrap" 
+                            <TextBlock Grid.Row="5" Grid.Column="0" Text="ملاحظات الفاتورة:" Margin="0,8,10,8" VerticalAlignment="Center"/>
+                            <TextBox x:Name="InvoiceNotesTextBox" Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="3" Height="60" Margin="0,5,0,5"
+                                     Text="{Binding SelectedPurchaseInvoice.Notes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                     AcceptsReturn="True" TextWrapping="Wrap"
                                      Style="{StaticResource TextBoxStyle}" IsEnabled="{Binding IsEditable}"/>
 
-                            <TextBlock Grid.Row="7" Grid.Column="0" Text="مرفق الفاتورة:" Margin="0,8,10,8" VerticalAlignment="Center"/>
-                            <StackPanel Grid.Row="7" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,5,0,5" VerticalAlignment="Center">
-                                <Button x:Name="AttachFileButton" Content="رفع ملف" Click="AttachFile_Click" Margin="0,0,10,0" 
-                                        Style="{StaticResource SecondaryButtonStyle}" Height="30" Width="90" IsEnabled="{Binding IsEditable}"/>
-                                <TextBlock Text="{Binding SelectedPurchaseInvoice.AttachmentFilename}" VerticalAlignment="Center" 
-                                           TextWrapping="Wrap" MaxWidth="150" Foreground="{StaticResource DarkTextColor}"/>
-                                <Button x:Name="ViewImageButton" Content="عرض" Click="ViewImage_Click" Margin="10,0,0,0" 
-                                        Style="{StaticResource SecondaryButtonStyle}" Height="30" Width="70"/>
+                            <TextBlock Grid.Row="6" Grid.Column="0" Text="مرفق الفاتورة:" Margin="0,8,10,8" VerticalAlignment="Center"/>
+                            <StackPanel Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,5,0,5" VerticalAlignment="Center">
+                                <Button x:Name="AttachFileButton" Content="رفع ملف" Click="AttachFile_Click" Margin="0,0,10,0" Padding="14,4"
+                                        Style="{StaticResource SecondaryButtonStyle}" Height="32" MinWidth="100" IsEnabled="{Binding IsEditable}"/>
+                                <TextBlock Text="{Binding SelectedPurchaseInvoice.AttachmentFilename}" VerticalAlignment="Center"
+                                           TextWrapping="Wrap" MaxWidth="220" Foreground="{StaticResource DarkTextColor}"/>
+                                <Button x:Name="ViewImageButton" Content="عرض" Click="ViewImage_Click" Margin="10,0,0,0" Padding="14,4"
+                                        Style="{StaticResource SecondaryButtonStyle}" Height="32" MinWidth="80"/>
                             </StackPanel>
 
-                            <Image x:Name="InvoiceImage" Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="4" Margin="0,10,0,0"
+                            <Image x:Name="InvoiceImage" Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="4" Margin="0,10,0,0"
                                    MaxWidth="400" MaxHeight="300"/>
 
-                            <TextBlock Grid.Row="9" Grid.Column="0" Text="مدفوعة بالكامل؟" Margin="0,8,10,8" VerticalAlignment="Center"/>
-                            <CheckBox x:Name="IsPaidCheckBox" Grid.Row="9" Grid.Column="1"
-                                      IsChecked="{Binding SelectedPurchaseInvoice.IsPaid, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" 
-                                      VerticalAlignment="Center" Margin="5" IsEnabled="{Binding IsPaidEditable}"/>
-
-                            <TextBlock Grid.Row="10" Grid.Column="0" Text="إجمالي الفاتورة:" Margin="0,8,10,8" VerticalAlignment="Center" FontWeight="Bold"/>
-                            <TextBlock x:Name="TotalAmountTextBlock" Grid.Row="10" Grid.Column="1" Grid.ColumnSpan="3"
+                            <TextBlock Grid.Row="8" Grid.Column="0" Text="إجمالي الفاتورة:" Margin="0,8,10,8" VerticalAlignment="Center" FontWeight="Bold"/>
+                            <TextBlock x:Name="TotalAmountTextBlock" Grid.Row="8" Grid.Column="1" Grid.ColumnSpan="3"
                                        FontWeight="Bold" FontSize="16" Margin="5,0,0,0"
                                        Text="{Binding SelectedPurchaseInvoice.TotalAmount, Mode=OneWay, StringFormat='N2'}"/>
                         </Grid>
@@ -284,8 +266,8 @@
                                 <DataGridTemplateColumn Width="Auto">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
-                                            <Button Content="حذف" Click="DeleteInvoiceItem_Click" 
-                                                    Style="{StaticResource DangerButtonStyle}" Height="25" Width="45" 
+                                            <Button Content="حذف" Click="DeleteInvoiceItem_Click"
+                                                    Style="{StaticResource DangerButtonStyle}" Height="28" MinWidth="64" Padding="10,2" FontSize="13"
                                                     IsEnabled="{Binding DataContext.IsEditable, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
@@ -293,28 +275,25 @@
                             </DataGrid.Columns>
                         </DataGrid>
 
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,10,0,0">
-                            <Button x:Name="AddItemButton" Content="إضافة بند" Click="AddItemButton_Click" Margin="0,0,10,0" 
-                                    Style="{StaticResource SecondaryButtonStyle}" Height="30" Width="100" IsEnabled="{Binding IsEditable}"/>
-                            <Button x:Name="ImportFromExcelButton" Content="استيراد من Excel" Click="ImportFromExcelButton_Click" Margin="0,0,10,0" 
-                                    Style="{StaticResource PrimaryButtonStyle}" Height="30" Width="110" IsEnabled="{Binding IsEditable}"/>
-                            <Button x:Name="CalculateTotalButton" Content="حساب الإجمالي" Click="CalculateTotalButton_Click" 
-                                    Style="{StaticResource PrimaryButtonStyle}" Height="30" Width="110" IsEnabled="{Binding IsEditable}"/>
-                        </StackPanel>
-
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
-                            <Button x:Name="ExportInvoiceButton" Content="تصدير الفاتورة" Click="ExportInvoice_Click"
-                                    Style="{StaticResource PrimaryButtonStyle}" Height="40" Width="130" Margin="0,0,15,0"/>
-                            <Button x:Name="PrintInvoiceButton" Content="طباعة الفاتورة" Click="PrintInvoice_Click"
-                                    Style="{StaticResource SecondaryButtonStyle}" Height="40" Width="130"/>
-                        </StackPanel>
-
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
-                            <Button x:Name="SaveInvoiceButton" Content="حفظ الفاتورة" Click="SaveInvoice_Click" Margin="0,0,15,0" 
-                                    Style="{StaticResource SuccessButtonStyle}" Height="40" Width="110" IsEnabled="{Binding IsSavable}"/>
-                            <Button x:Name="CancelEditButton" Content="إلغاء" Click="CancelEdit_Click" 
-                                    Style="{StaticResource DangerButtonStyle}" Height="40" Width="110" IsEnabled="{Binding IsCancellable}"/>
-                        </StackPanel>
+                        <!-- كل أزرار أسفل الصفحة في صف واحد أنيق؛ WrapPanel
+                             يلفّها لصف ثانٍ فقط إن ضاقت النافذة فعلًا.
+                             عرض تلقائي (MinWidth) فلا يُقصّ أي نص. -->
+                        <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0">
+                            <Button x:Name="AddItemButton" Content="إضافة بند" Click="AddItemButton_Click" Margin="4" Padding="14,6"
+                                    Style="{StaticResource SecondaryButtonStyle}" Height="38" MinWidth="118" IsEnabled="{Binding IsEditable}"/>
+                            <Button x:Name="ImportFromExcelButton" Content="استيراد من Excel" Click="ImportFromExcelButton_Click" Margin="4" Padding="14,6"
+                                    Style="{StaticResource PrimaryButtonStyle}" Height="38" MinWidth="150" IsEnabled="{Binding IsEditable}"/>
+                            <Button x:Name="CalculateTotalButton" Content="حساب الإجمالي" Click="CalculateTotalButton_Click" Margin="4" Padding="14,6"
+                                    Style="{StaticResource PrimaryButtonStyle}" Height="38" MinWidth="128" IsEnabled="{Binding IsEditable}"/>
+                            <Button x:Name="ExportInvoiceButton" Content="تصدير الفاتورة" Click="ExportInvoice_Click" Margin="4" Padding="14,6"
+                                    Style="{StaticResource PrimaryButtonStyle}" Height="38" MinWidth="138"/>
+                            <Button x:Name="PrintInvoiceButton" Content="طباعة الفاتورة" Click="PrintInvoice_Click" Margin="4" Padding="14,6"
+                                    Style="{StaticResource SecondaryButtonStyle}" Height="38" MinWidth="138"/>
+                            <Button x:Name="SaveInvoiceButton" Content="حفظ الفاتورة" Click="SaveInvoice_Click" Margin="4" Padding="14,6"
+                                    Style="{StaticResource SuccessButtonStyle}" Height="38" MinWidth="128" IsEnabled="{Binding IsSavable}"/>
+                            <Button x:Name="CancelEditButton" Content="إلغاء" Click="CancelEdit_Click" Margin="4" Padding="14,6"
+                                    Style="{StaticResource DangerButtonStyle}" Height="38" MinWidth="100" IsEnabled="{Binding IsCancellable}"/>
+                        </WrapPanel>
                     </StackPanel>
                 </ScrollViewer>
             </Border>

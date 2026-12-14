@@ -42,6 +42,12 @@
             </Style.Triggers>
         </Style>
 
+        <!-- التفاف اسم العميل الطويل بدل قصّه -->
+        <Style x:Key="WrapTextElementStyle" TargetType="{x:Type TextBlock}">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+
         <!-- DataGrid Style -->
         <Style x:Key="ModernDataGridStyle" TargetType="DataGrid">
             <Setter Property="Background" Value="White"/>
@@ -87,9 +93,6 @@
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Content="رجوع لمركز التقارير"
-                                Style="{StaticResource UnifiedBackButtonStyle}"
-                                Click="BackToReportsCenter_Click"/>
                         <Button Content="الرئيسية"
                                 Style="{StaticResource UnifiedHomeButtonStyle}"
                                 Click="HomeButton_Click"/>
@@ -108,22 +111,25 @@
             </StackPanel>
 
             <!-- DataGrid للعملاء -->
-            <DataGrid x:Name="ClientsDataGrid" Grid.Row="2" Style="{StaticResource ModernDataGridStyle}" Margin="0,0,0,12">
+            <DataGrid x:Name="ClientsDataGrid" Grid.Row="2" Style="{StaticResource ModernDataGridStyle}" Margin="0,0,0,12"
+                      HorizontalScrollBarVisibility="Auto">
+                <!-- أعمدة المال بعرض واسع ثابت حتى لا تُقص الأرصدة الكبيرة -->
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="اسم العميل" Binding="{Binding OwnerName}" Width="*"/>
-                    <DataGridTextColumn Header="الكود" Binding="{Binding ClientCode}" Width="90"/>
-                    <DataGridTextColumn Header="رقم القطعة" Binding="{Binding PieceNumber}" Width="100"/>
-                    <DataGridTextColumn Header="الحي" Binding="{Binding NeighborhoodNumber}" Width="80"/>
-                    <DataGridTextColumn Header="المجاورة" Binding="{Binding DistrictNumber}" Width="80"/>
-                    <DataGridTextColumn Header="الوارد" Binding="{Binding TotalIncome, StringFormat=N2}" Width="130"/>
-                    <DataGridTextColumn Header="المنصرف" Binding="{Binding TotalExpense, StringFormat=N2}" Width="130"/>
-                    <DataGridTextColumn Header="الرصيد الحالي" Binding="{Binding Balance, StringFormat=N2}" Width="130"/>
+                    <DataGridTextColumn Header="اسم العميل" Binding="{Binding OwnerName}" Width="*" MinWidth="220"
+                                        ElementStyle="{StaticResource WrapTextElementStyle}"/>
+                    <DataGridTextColumn Header="الكود" Binding="{Binding ClientCode}" Width="100" MinWidth="90"/>
+                    <DataGridTextColumn Header="رقم القطعة" Binding="{Binding PieceNumber}" Width="110" MinWidth="100"/>
+                    <DataGridTextColumn Header="الحي" Binding="{Binding NeighborhoodNumber}" Width="90" MinWidth="80"/>
+                    <DataGridTextColumn Header="المجاورة" Binding="{Binding DistrictNumber}" Width="90" MinWidth="80"/>
+                    <DataGridTextColumn Header="الوارد" Binding="{Binding TotalIncome, StringFormat=N2}" Width="160" MinWidth="145"/>
+                    <DataGridTextColumn Header="المنصرف" Binding="{Binding TotalExpense, StringFormat=N2}" Width="160" MinWidth="145"/>
+                    <DataGridTextColumn Header="الرصيد الحالي" Binding="{Binding Balance, StringFormat=N2}" Width="175" MinWidth="160"/>
                 </DataGrid.Columns>
             </DataGrid>
 
             <!-- الإجماليات -->
             <Border Grid.Row="3" Background="White" CornerRadius="6" Padding="12" Margin="0,0,0,15" BorderBrush="#E5E7EB" BorderThickness="1">
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                <WrapPanel HorizontalAlignment="Left">
                     <Label Content="إجمالي الوارد:" FontWeight="Bold" Foreground="#059669"/>
                     <TextBlock x:Name="TotalIncomeText" Text="0.00" FontWeight="Bold" VerticalAlignment="Center" Margin="2,0,15,0" Foreground="#059669"/>
 
@@ -132,12 +138,12 @@
 
                     <Label Content="الرصيد الكلي:" FontWeight="Bold" Foreground="#2563EB"/>
                     <TextBlock x:Name="TotalBalanceText" Text="0.00" FontWeight="Bold" VerticalAlignment="Center" Margin="2,0,0,0" Foreground="#2563EB"/>
-                </StackPanel>
+                </WrapPanel>
             </Border>
 
             <!-- الأزرار -->
             <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,5,0,0">
-                <Button Content="طباعة" Click="PrintButton_Click" Style="{StaticResource ActionButtonStyle}" Background="#10B981" Width="110" Height="38" Margin="5,0"/>
+                <Button Content="طباعة" ToolTip="معاينة الملخص وطباعته أو حفظه من نافذة الطباعة" Click="PrintButton_Click" Style="{StaticResource ActionButtonStyle}" Background="#10B981" Width="110" Height="38" Margin="5,0"/>
                 <Button Content="تصدير" ToolTip="Excel / HTML / PDF / CSV — بنفس فلاتر وترتيب الشاشة لحظة الضغط" Click="ExportButton_Click" Style="{StaticResource ActionButtonStyle}" Background="#F59E0B" Width="120" Height="38" Margin="5,0"/>
             </StackPanel>
         </Grid>

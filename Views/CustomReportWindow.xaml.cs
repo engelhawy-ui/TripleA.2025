@@ -217,46 +217,17 @@ namespace SimpleAccountingAppNew.Views
             }
         }
 
-        private async void PrintReportButton_Click(object sender, RoutedEventArgs e)
+        private void PrintReportButton_Click(object sender, RoutedEventArgs e)
         {
             try
             {
                 if (!TryBuildDocument("طباعة", out var document))
                     return;
 
-                // الطباعة من نفس المستند: PDF عبر نواة التصدير ثم
-                // إرسال للطابعة الافتراضية عبر نظام التشغيل.
-                var service = new ExportService();
-                var tempPath = Path.Combine(Path.GetTempPath(),
-                    service.BuildFileName(document, ExportFormat.Pdf));
-                // اسم فريد حتى لا يصطدم بملف طباعة سابق ما زال مفتوحًا
-                tempPath = Path.Combine(Path.GetTempPath(),
-                    $"{Path.GetFileNameWithoutExtension(tempPath)}_{Guid.NewGuid():N}.pdf");
-
-                var auditContext = ExportAuditRecorder.FromDocument(document, ExportAuditAction.Print);
-                var result = await service.GenerateAsync(document, ExportFormat.Pdf, tempPath, auditContext: auditContext);
-                if (!result.Success || result.FilePath == null)
-                {
-                    MessageBox.Show(result.ErrorMessage ?? "تعذر تجهيز ملف الطباعة.",
-                        "طباعة", MessageBoxButton.OK, MessageBoxImage.Error);
-                    return;
-                }
-
-                try
-                {
-                    await Task.Run(() => ShellPrintService.PrintFile(result.FilePath, 1, auditContext));
-                    MessageBox.Show(
-                        "أُرسل التقرير المخصص إلى الطابعة الافتراضية.\n" +
-                        $"لم يُحذف ملف الطباعة المؤقت؛ مكانه:\n{result.FilePath}\n" +
-                        "ويمكن حذفه بعد انتهاء الطباعة.",
-                        "طباعة", MessageBoxButton.OK, MessageBoxImage.Information);
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show($"حدث خطأ أثناء الطباعة: {ex.Message}\n\n" +
-                                    $"ملف التقرير محفوظ في:\n{result.FilePath}",
-                        "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
-                }
+                // الطباعة من نفس المستند: نافذة معاينة/طباعة موحدة
+                // (طباعة مباشرة على طابعة مختارة وحفظ PDF/HTML/Excel
+                // من النافذة) — لا PDF مؤقت للطابعة الافتراضية.
+                ReportPrintHelper.ShowPrintWindow(document, this);
             }
             catch (Exception ex)
             {

@@ -143,32 +143,31 @@ namespace SimpleAccountingAppNew.Tests
                 new decimal?[] { 500m, 1250m, 1000m, 750m },
                 summary.Metrics.Select(m => m.Value.Number).ToArray());
 
-            // دفتر الحركات برصيد جارٍ يبدأ من الافتتاحي
-            var ledger = document.Sections.OfType<TableSection>()
-                .Single(t => t.Title == "دفتر الحركات");
-            Assert.Equal(ReportRowKind.Reconciliation, ledger.Rows[0].Kind);
-            Assert.Equal(500m, ledger.Rows[0].Cells[6].Number);
+            // قسما الفواتير المستحقة ثم الدفعات، برصيد جارٍ من الافتتاحي
+            var invoicesTable = document.Sections.OfType<TableSection>()
+                .Single(t => t.Title == "الفواتير المستحقة");
+            Assert.Equal(ReportRowKind.Reconciliation, invoicesTable.Rows[0].Kind);
+            Assert.Equal(500m, invoicesTable.Rows[0].Cells[5].Number);
+            var invoiceRow = invoicesTable.Rows.Single(r => r.Kind == ReportRowKind.Data);
+            Assert.Equal(1250m, invoiceRow.Cells[4].Number);
+            Assert.Equal(1750m, invoiceRow.Cells[5].Number); // 500+1250
+            Assert.Equal(1250m, invoicesTable.SumDataRows(4));
 
-            var movements = ledger.Rows.Where(r => r.Kind == ReportRowKind.Data).ToList();
-            Assert.Equal(2, movements.Count);
-            Assert.Equal(1250m, movements[0].Cells[4].Number); // مدين الفاتورة
-            Assert.Equal(1750m, movements[0].Cells[6].Number); // 500+1250
-            Assert.Equal(1000m, movements[1].Cells[5].Number); // دائن الدفعة
-            Assert.Equal(750m, movements[1].Cells[6].Number);  // 1750−1000
-
-            // صف الإجمالي: مدين/دائن فارغان لصيغة SUM حية، والرصيد النهائي صريح
-            var totalRow = ledger.Rows.Single(r => r.Kind == ReportRowKind.Total);
+            var paymentsTable = document.Sections.OfType<TableSection>()
+                .Single(t => t.Title == "الدفعات");
+            var paymentRow = paymentsTable.Rows.Single(r => r.Kind == ReportRowKind.Data);
+            Assert.Equal(1000m, paymentRow.Cells[4].Number);
+            Assert.Equal(750m, paymentRow.Cells[5].Number); // 1750−1000
+            var totalRow = paymentsTable.Rows.Single(r => r.Kind == ReportRowKind.Total);
             Assert.Equal(ReportValueKind.Empty, totalRow.Cells[4].Kind);
-            Assert.Equal(ReportValueKind.Empty, totalRow.Cells[5].Kind);
-            Assert.Equal(750m, totalRow.Cells[6].Number);
-            Assert.Equal(1250m, ledger.SumDataRows(4));
-            Assert.Equal(1000m, ledger.SumDataRows(5));
+            Assert.Equal(750m, totalRow.Cells[5].Number);
+            Assert.Equal(1000m, paymentsTable.SumDataRows(4));
 
             // الفلاتر وعدد الصفوف في الترويسة واسم الملف
             Assert.Contains(document.Header.AppliedFilters,
                 f => f.Contains("المورد: مورد تجريبي"));
             Assert.Contains(document.Header.AppliedFilters,
-                f => f.Contains("عدد صفوف دفتر الحركات: 2"));
+                f => f.Contains("عدد صفوف الكشف: 2"));
             var fileName = new ExportService().BuildFileName(document, ExportFormat.Excel);
             Assert.Contains("2_حركة", fileName);
             Assert.EndsWith(".xlsx", fileName);
@@ -184,15 +183,17 @@ namespace SimpleAccountingAppNew.Tests
             var summary = Assert.IsType<SummarySection>(document.Sections[0]);
             Assert.All(summary.Metrics, m => Assert.Equal(0m, m.Value.Number));
 
-            var ledger = document.Sections.OfType<TableSection>()
-                .Single(t => t.Title == "دفتر الحركات");
-            Assert.Empty(ledger.Rows);
-            Assert.Contains("لا توجد حركات", ledger.EmptyText);
+            var invoicesTable = document.Sections.OfType<TableSection>()
+                .Single(t => t.Title == "الفواتير المستحقة");
+            Assert.Contains("لا توجد فواتير مستحقة", invoicesTable.EmptyText);
+            var paymentsTable = document.Sections.OfType<TableSection>()
+                .Single(t => t.Title == "الدفعات");
+            Assert.Contains("لا توجد دفعات", paymentsTable.EmptyText);
 
             var invoiceSection = Assert.IsType<TextSection>(document.Sections[^1]);
             Assert.Contains("لا توجد فواتير", invoiceSection.Paragraphs.Single());
             Assert.Contains(document.Header.AppliedFilters,
-                f => f.Contains("عدد صفوف دفتر الحركات: 0"));
+                f => f.Contains("عدد صفوف الكشف: 0"));
         }
 
         [Fact]
@@ -204,7 +205,7 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("كشف حساب المورد", html);
             Assert.Contains("أسمنت", html);
             Assert.Contains("تسوية صريحة", html);
-            Assert.Contains("عدد صفوف دفتر الحركات: 1", html);
+            Assert.Contains("عدد صفوف الكشف: 1", html);
         }
 
         [Fact]

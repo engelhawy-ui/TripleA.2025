@@ -1,7 +1,8 @@
 // SiteReportsWindow.xaml.cs
 // مرحلة 4 — توحيد تصدير تقارير الموقع: زر تصدير واحد يفتح حوار النواة
-// (Excel/HTML/PDF لكل الأنواع + Word لتقرير العميل) وزر طباعة يطبع PDF
-// من نفس المستند — أُلغي راديو الصيغة وزر «تصدير PDF» الذي كان يرفض
+// (Excel/HTML/PDF لكل الأنواع + Word لتقرير العميل) وزر طباعة يفتح
+// نافذة المعاينة/الطباعة الموحدة من نفس المستند — أُلغي راديو الصيغة
+// وزر «تصدير PDF» الذي كان يرفض
 // تقرير العميل، وطباعة النص القديمة المقصوصة.
 using System;
 using System.Collections.Generic;
@@ -199,71 +200,33 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         }
 
         /// <summary>
-        /// الطباعة من نفس مستند التقرير (لكل الأنواع بما فيها تقرير العميل):
-        /// يُولَّد PDF بنواة التصدير ويُرسل للطابعة الافتراضية عبر التطبيق
-        /// المقترن بملفات PDF — لا نص منفصل مقصوص.
+        /// الطباعة من نفس مستند التقرير (لكل الأنواع بما فيها تقرير
+        /// العميل): نافذة معاينة/طباعة موحدة (معاينة BuildGeneric،
+        /// طباعة مباشرة على طابعة مختارة، وحفظ PDF/HTML/Excel من
+        /// النافذة) — لا PDF مؤقت للطابعة الافتراضية ولا نص مقصوص.
+        /// ملحوظة: حفظ Word لتقرير العميل يبقى من زر التصدير كما هو؛
+        /// نافذة الطباعة تحفظ PDF/HTML/Excel فقط.
         /// </summary>
-        private async void PrintButton_Click(object sender, RoutedEventArgs e)
+        private void PrintButton_Click(object sender, RoutedEventArgs e)
         {
             if (_exportOrPrintInProgress)
                 return;
             _exportOrPrintInProgress = true;
-            string? tempPath = null;
             try
             {
                 if (!TryBuildDocument(out var document, out _))
                     return;
 
-                tempPath = Path.Combine(Path.GetTempPath(),
-                    $"TRIPLEA_SiteReport_{Guid.NewGuid():N}.pdf");
-
-                var result = await CreateExportService()
-                    .GenerateAsync(document, ExportFormat.Pdf, tempPath,
-                        auditContext: ExportAuditRecorder.FromDocument(document, ExportAuditAction.Print));
-                if (!result.Success || result.FilePath == null)
-                {
-                    MessageBox.Show(result.ErrorMessage ?? "تعذّر إنشاء ملف الطباعة.",
-                        "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
-                    return;
-                }
-
-                tempPath = result.FilePath;
-                // الإرسال قد ينتظر التطبيق المقترن — لا نعلّق واجهة المستخدم
-                await Task.Run(() => ShellPrintService.PrintFile(tempPath, copies: 1,
-                        auditContext: ExportAuditRecorder.FromDocument(document, ExportAuditAction.Print)));
-
-                var cleanupNote = TryDeleteTempFile(tempPath)
-                    ? string.Empty
-                    : $"\nلم يُحذف الملف المؤقت لأن التطبيق المقترن قد يكون ما زال يستخدمه؛ مكانه:\n{tempPath}\nويمكن حذفه بعد انتهاء الطباعة.";
-                MessageBox.Show(
-                    "تم إرسال التقرير إلى الطابعة الافتراضية عبر التطبيق المقترن بملفات PDF في النظام." + cleanupNote,
-                    "طباعة", MessageBoxButton.OK, MessageBoxImage.Information);
+                ReportPrintHelper.ShowPrintWindow(document, this);
             }
             catch (Exception ex)
             {
-                var note = tempPath != null && File.Exists(tempPath)
-                    ? $"\nالملف المؤقت موجود في:\n{tempPath}"
-                    : string.Empty;
-                MessageBox.Show($"حدث خطأ أثناء الطباعة: {ex.Message}{note}",
+                MessageBox.Show($"حدث خطأ أثناء الطباعة: {ex.Message}",
                     "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
             }
             finally
             {
                 _exportOrPrintInProgress = false;
-            }
-        }
-
-        private static bool TryDeleteTempFile(string path)
-        {
-            try
-            {
-                if (File.Exists(path))
-                    File.Delete(path);
-                return true;
-            }
-            catch
-            {
-                return false;
             }
         }
     }

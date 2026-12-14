@@ -40,11 +40,11 @@ namespace SimpleAccountingAppNew
             new(PurchaseInvoicePayer.ClientDirectPayable,
                 "العميل سيدفع للمورد مباشرة (غير مسددة — ليست مديونية على المكتب)")
         };
-        private ObservableCollection<SupervisionContractOption> _supervisionContractOptions = new();
-        private ObservableCollection<SiteProjectOption> _siteProjectOptions = new();
         private bool _isAddingNewInvoice = false;
         private bool _isEditMode = false;
-        private bool _refreshingSupervisionOptions = false;
+        // ملاحظات الربط الخلفي التلقائي أثناء التحرير؛ تُعرض في رسالة
+        // نجاح الحفظ حتى لا يحدث أي ربط/فكّ صامتًا.
+        private readonly List<string> _pendingLinkNotes = new();
 
         private bool _isEditable;
         public bool IsEditable
@@ -81,17 +81,6 @@ namespace SimpleAccountingAppNew
             set { _isDeleteEnabled = value; OnPropertyChanged(); }
         }
 
-        /// <summary>العقد والمشروع قابلان للاختيار فقط أثناء تحرير فاتورة دفع مباشر.</summary>
-        public bool IsClientDirectEditable =>
-            IsEditable && SelectedPurchaseInvoice?.Payer != PurchaseInvoicePayer.Office;
-
-        /// <summary>
-        /// حالة السداد يدوية في فواتير المكتب فقط؛ في الدفع المباشر تشتق من
-        /// حالة الدافع نفسها حتى لا تتناقض «دفع العميل» مع «غير مدفوعة».
-        /// </summary>
-        public bool IsPaidEditable =>
-            IsEditable && SelectedPurchaseInvoice?.Payer == PurchaseInvoicePayer.Office;
-
         public ObservableCollection<PurchaseInvoice> PurchaseInvoices
         {
             get => _purchaseInvoices;
@@ -109,8 +98,6 @@ namespace SimpleAccountingAppNew
                     _selectedPurchaseInvoice = value;
                     OnPropertyChanged();
                     SubscribeToItems(_selectedPurchaseInvoice);
-                    RefreshSupervisionOptions();
-                    NotifyPayerDependentStates();
 
                     if (!_isAddingNewInvoice && !_isEditMode)
                         UpdateControlStates(false);
@@ -134,18 +121,6 @@ namespace SimpleAccountingAppNew
         {
             get => _payerOptions;
             set { _payerOptions = value; OnPropertyChanged(); }
-        }
-
-        public ObservableCollection<SupervisionContractOption> SupervisionContractOptions
-        {
-            get => _supervisionContractOptions;
-            set { _supervisionContractOptions = value; OnPropertyChanged(); }
-        }
-
-        public ObservableCollection<SiteProjectOption> SiteProjectOptions
-        {
-            get => _siteProjectOptions;
-            set { _siteProjectOptions = value; OnPropertyChanged(); }
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;
@@ -184,6 +159,10 @@ namespace SimpleAccountingAppNew
                     IsPaid = clientDirect
                 };
                 UpdateControlStates(true);
+                // ربط خلفي فوري إن كان للعميل عقد نسبة/مشروع وحيد؛
+                // التعدد يُسأل عنه بحوار عند الحفظ لا عند فتح النافذة.
+                if (clientDirect && preselectedClientId.HasValue)
+                    EnsureClientDirectLinks(allowDialog: false, _pendingLinkNotes);
             }
         }
 
@@ -199,21 +178,10 @@ namespace SimpleAccountingAppNew
             public string Display { get; }
         }
 
-        public sealed class SupervisionContractOption
+        /// <summary>خيار في حوار اختيار عقد النسبة/مشروع الموقع عند تعددهما.</summary>
+        private sealed class LinkChoiceOption
         {
-            public SupervisionContractOption(int? id, string display)
-            {
-                Id = id;
-                Display = display;
-            }
-
-            public int? Id { get; }
-            public string Display { get; }
-        }
-
-        public sealed class SiteProjectOption
-        {
-            public SiteProjectOption(int? id, string display)
+            public LinkChoiceOption(int? id, string display)
             {
                 Id = id;
                 Display = display;
@@ -459,12 +427,23 @@ namespace SimpleAccountingAppNew
             LoadPurchaseInvoices();
             LoadSuppliers();
             LoadClients();
-            RefreshSupervisionOptions();
         }
 
         private void LoadPurchaseInvoices()
         {
             PurchaseInvoices.Clear();
+
+            // «مدفوعة» محسوبة عند كل تحميل من دفعات الموردين المرتبطة،
+            // فتتحدث تلقائيًا بعد أي تعديل/حذف دفعات في صفحتها ثم عودة
+            // أو إعادة تحميل هنا. التجميع في الذاكرة: مبالغ decimal في
+            // SQLite نصية وتمثيلها قد يختلف.
+            var paidByInvoice = _context.SupplierPayments
+                .AsNoTracking()
+                .Where(sp => sp.PurchaseInvoiceId.HasValue)
+                .Select(sp => new { InvoiceId = sp.PurchaseInvoiceId!.Value, sp.Amount })
+                .ToList()
+                .GroupBy(sp => sp.InvoiceId)
+                .ToDictionary(g => g.Key, g => g.Sum(sp => sp.Amount));
 
             var invoices = _context.PurchaseInvoices
                 .Include(pi => pi.SupplierOrContractor)
@@ -484,6 +463,9 @@ namespace SimpleAccountingAppNew
                     invoice.Items = new ObservableCollection<PurchaseInvoiceItem>(invoice.Items);
                 }
 
+                invoice.IsPaidComputed = PurchaseInvoicePageLogic.ComputeIsPaid(
+                    invoice.Payer, invoice.TotalAmount,
+                    paidByInvoice.TryGetValue(invoice.ID, out decimal paid) ? paid : 0m);
                 PurchaseInvoices.Add(invoice);
                 SubscribeToItems(invoice);
             }
@@ -509,108 +491,323 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private void NotifyPayerDependentStates()
+        // ───────────────────────────────────────────────
+        //  الربط الخلفي لعقد النسبة ومشروع الموقع
+        //  (لا خانات لهما في الشاشة: الإدخال على قد الضرورة)
+        // ───────────────────────────────────────────────
+
+        private List<ProfessionalSupervisionContract> ClientPercentageContracts(int clientId)
+            => _context.ProfessionalSupervisionContracts
+                .AsNoTracking()
+                .Where(c => c.ClientId == clientId)
+                .OrderByDescending(c => c.ContractDate)
+                .ThenByDescending(c => c.ID)
+                .ToList()
+                .Where(c => c.EffectiveKind == SupervisionContractKind.Percentage)
+                .ToList();
+
+        private List<SiteProject> ClientSiteProjects(int clientId)
+            => _context.SiteProjects
+                .AsNoTracking()
+                .Where(pr => pr.ClientId == clientId)
+                .OrderBy(pr => pr.ProjectName)
+                .ThenBy(pr => pr.Id)
+                .ToList();
+
+        private static string ContractDisplay(ProfessionalSupervisionContract contract)
         {
-            OnPropertyChanged(nameof(IsClientDirectEditable));
-            OnPropertyChanged(nameof(IsPaidEditable));
+            string number = string.IsNullOrWhiteSpace(contract.ContractNumber)
+                ? $"عقد #{contract.ID}"
+                : contract.ContractNumber.Trim();
+            string projectName = string.IsNullOrWhiteSpace(contract.ProjectName)
+                ? string.Empty
+                : $" — {contract.ProjectName.Trim()}";
+            return $"{number}{projectName} — {contract.FeesPercentage:0.####}%";
+        }
+
+        private static string ProjectDisplay(SiteProject project)
+        {
+            string code = string.IsNullOrWhiteSpace(project.ProjectCode)
+                ? $"مشروع #{project.Id}"
+                : project.ProjectCode.Trim();
+            return $"{code} — {project.ProjectName}";
         }
 
         /// <summary>
-        /// عقود النسبة ومشاريع الموقع الخاصة بعميل الفاتورة الحالي فقط.
-        /// يُبقى العقد/المشروع الحالي ظاهرًا حتى لو أصبح غير متوافق بعد
-        /// تغيير العميل أو نوع العقد، حتى يراه المستخدم ويصححه بدل أن
-        /// يختفي الربط صامتًا؛ والتحقق عند الحفظ يمنع بقاء عدم التوافق.
+        /// يربط فاتورة الدفع المباشر في الخلفية بمشروع موقع العميل وعقد
+        /// إشرافه بنسبة: الرابط القائم الصحيح (يخص العميل الحالي) يبقى
+        /// كما هو ولا يُفكّ صامتًا أبدًا، والوحيد يُربط تلقائيًا،
+        /// والمتعدد يُسأل عنه بحوار اختيار صغير عند الحفظ فقط
+        /// (allowDialog)، وإن لم يوجد عقد نسبة وفاتورة معتمدة تُعاد
+        /// رسالة عربية واضحة. مشروع مرتبط بعقد يفرض عقده على الفاتورة
+        /// (توافقًا مع تحقق خدمة التسوية)، وعقد قائم صحيح يحصر مشاريع
+        /// الاختيار في المتوافقة معه. تغيير العميل نفسه هو الحالة
+        /// الوحيدة التي يُستبدل فيها رابط لا يخص العميل الجديد، ويُذكر
+        /// ذلك في notes ليظهر للمستخدم في رسالة الحفظ.
+        /// يعيد null عند المتابعة، أو رسالة خطأ عربية، أو
+        /// <see cref="LinkChoiceCancelled"/> إن ألغى المستخدم الحوار.
         /// </summary>
-        private void RefreshSupervisionOptions(int? clientIdOverride = null)
+        private const string LinkChoiceCancelled = "\0cancelled";
+
+        private string? EnsureClientDirectLinks(bool allowDialog, List<string> notes,
+            int? clientIdOverride = null)
         {
-            if (_refreshingSupervisionOptions) return;
-            _refreshingSupervisionOptions = true;
-            try
+            var invoice = SelectedPurchaseInvoice;
+            if (invoice == null || invoice.Payer == PurchaseInvoicePayer.Office)
+                return null;
+            int? clientId = clientIdOverride ?? invoice.ClientId;
+            if (!clientId.HasValue)
+                return null; // رسالة «عميل مطلوب» عند الحفظ تتولى هذه الحالة
+
+            var contracts = ClientPercentageContracts(clientId.Value);
+            var projects = ClientSiteProjects(clientId.Value);
+
+            // صحة الروابط القائمة: تخص العميل الحالي فعلًا؟
+            ProfessionalSupervisionContract? existingContract = invoice.SupervisionContractId.HasValue
+                ? _context.ProfessionalSupervisionContracts.AsNoTracking()
+                    .FirstOrDefault(c => c.ID == invoice.SupervisionContractId.Value)
+                : null;
+            bool contractKept = existingContract != null &&
+                                existingContract.ClientId == clientId.Value;
+            SiteProject? existingProject = invoice.SiteProjectId.HasValue
+                ? _context.SiteProjects.AsNoTracking()
+                    .FirstOrDefault(pr => pr.Id == invoice.SiteProjectId.Value)
+                : null;
+            bool projectKept = existingProject != null &&
+                               existingProject.ClientId == clientId.Value;
+
+            // رابطان قائمان صحيحان لكن متناقضان (المشروع مرتبط بعقد
+            // آخر): لا إصلاح صامت؛ رسالة واضحة عند الحفظ فقط.
+            if (contractKept && projectKept &&
+                existingProject!.SupervisionContractId.HasValue &&
+                existingProject.SupervisionContractId.Value != existingContract!.ID)
             {
-                int? clientId = clientIdOverride ?? SelectedPurchaseInvoice?.ClientId;
-                int? selectedContractId = SelectedPurchaseInvoice?.SupervisionContractId;
-                int? selectedProjectId = SelectedPurchaseInvoice?.SiteProjectId;
+                return allowDialog
+                    ? "مشروع الموقع المرتبط بهذه الفاتورة مرتبط بعقد إشراف مختلف عن عقد النسبة المرتبط بها. " +
+                      "وحّد ربط المشروع بالعقد من إدارة الموقع/العقود ثم احفظ من جديد؛ لم يُغيَّر أي رابط تلقائيًا."
+                    : null;
+            }
 
-                var contracts = _context.ProfessionalSupervisionContracts
-                    .AsNoTracking()
-                    .Where(c => (clientId.HasValue && c.ClientId == clientId.Value) ||
-                                (selectedContractId.HasValue && c.ID == selectedContractId.Value))
-                    .OrderByDescending(c => c.ContractDate)
-                    .ThenByDescending(c => c.ID)
-                    .ToList()
-                    .Where(c => c.EffectiveKind == SupervisionContractKind.Percentage ||
-                                c.ID == selectedContractId)
-                    .ToList();
+            // 1) مشروع الموقع: مرشحوه محصورون في المتوافقة مع عقد قائم صحيح.
+            var projectCandidates = contractKept
+                ? projects.Where(pr => !pr.SupervisionContractId.HasValue ||
+                                       pr.SupervisionContractId.Value == existingContract!.ID).ToList()
+                : projects;
+            var projectDecision = PurchaseInvoicePageLogic.ResolveAutoLink(
+                invoice.SiteProjectId, projectKept,
+                projectCandidates.Select(pr => pr.Id).ToList());
+            SiteProject? resolvedProject = projectKept ? existingProject : null;
+            switch (projectDecision.Decision)
+            {
+                case AutoLinkDecision.KeepExisting:
+                    break;
+                case AutoLinkDecision.Assign:
+                    resolvedProject = projectCandidates.First(pr => pr.Id == projectDecision.Id);
+                    invoice.SiteProjectId = resolvedProject.Id;
+                    notes.Add($"رُبطت الفاتورة تلقائيًا بمشروع الموقع الوحيد للعميل: {ProjectDisplay(resolvedProject)}.");
+                    break;
+                case AutoLinkDecision.NeedChoice:
+                    if (!allowDialog) break; // يُسأل عند الحفظ
+                    var projectChoice = ShowLinkChoiceDialog(
+                        "اختيار مشروع الموقع",
+                        "لهذا العميل أكثر من مشروع موقع. اختر المشروع الذي تخصه هذه الفاتورة:",
+                        projectCandidates
+                            .Select(pr => new LinkChoiceOption(pr.Id, ProjectDisplay(pr)))
+                            .Prepend(new LinkChoiceOption(null, "— بدون مشروع موقع —"))
+                            .ToList());
+                    if (projectChoice == null) return LinkChoiceCancelled;
+                    if (!projectChoice.Id.HasValue && invoice.SiteProjectId.HasValue && !projectKept)
+                        notes.Add("أُلغي ربط مشروع موقع لا يخص العميل الحالي باختيارك «بدون مشروع موقع».");
+                    invoice.SiteProjectId = projectChoice.Id;
+                    resolvedProject = projectChoice.Id.HasValue
+                        ? projectCandidates.First(pr => pr.Id == projectChoice.Id.Value)
+                        : null;
+                    if (resolvedProject != null)
+                        notes.Add($"رُبطت الفاتورة بمشروع الموقع المختار: {ProjectDisplay(resolvedProject)}.");
+                    break;
+                case AutoLinkDecision.None:
+                    if (invoice.SiteProjectId.HasValue && !projectKept)
+                    {
+                        invoice.SiteProjectId = null;
+                        notes.Add("أُلغي ربط مشروع موقع لا يخص العميل الحالي (لا مشروع موقع لهذا العميل).");
+                    }
+                    resolvedProject = null;
+                    break;
+            }
 
-                var contractOptions = new ObservableCollection<SupervisionContractOption>
+            // 2) عقد النسبة: مشروع محلول مرتبط بعقد يفرض ذلك العقد.
+            if (!contractKept && resolvedProject?.SupervisionContractId is int projectContractId)
+            {
+                var projectContract = contracts.FirstOrDefault(c => c.ID == projectContractId);
+                if (projectContract != null)
                 {
-                    new(null, "— بدون عقد نسبة —")
-                };
-                foreach (var contract in contracts)
-                {
-                    string number = string.IsNullOrWhiteSpace(contract.ContractNumber)
-                        ? $"عقد #{contract.ID}"
-                        : contract.ContractNumber.Trim();
-                    string projectName = string.IsNullOrWhiteSpace(contract.ProjectName)
-                        ? string.Empty
-                        : $" — {contract.ProjectName.Trim()}";
-                    string warning = contract.ClientId != clientId
-                        ? " (لا يخص العميل الحالي)"
-                        : contract.EffectiveKind != SupervisionContractKind.Percentage
-                            ? " (ليس عقد نسبة)"
-                            : string.Empty;
-                    contractOptions.Add(new SupervisionContractOption(
-                        contract.ID,
-                        $"{number}{projectName} — {contract.FeesPercentage:0.####}%{warning}"));
+                    invoice.SupervisionContractId = projectContract.ID;
+                    notes.Add($"رُبطت الفاتورة تلقائيًا بعقد النسبة المرتبط بمشروع الموقع: {ContractDisplay(projectContract)}.");
+                    contractKept = true;
+                    existingContract = projectContract;
                 }
-                SupervisionContractOptions = contractOptions;
-
-                var projects = _context.SiteProjects
-                    .AsNoTracking()
-                    .Where(p => (clientId.HasValue && p.ClientId == clientId.Value) ||
-                                (selectedProjectId.HasValue && p.Id == selectedProjectId.Value))
-                    .OrderBy(p => p.ProjectName)
-                    .ThenBy(p => p.Id)
-                    .ToList();
-
-                var projectOptions = new ObservableCollection<SiteProjectOption>
+                else if (invoice.IsApproved && allowDialog)
                 {
-                    new(null, "— بدون مشروع موقع —")
-                };
-                foreach (var project in projects)
-                {
-                    string code = string.IsNullOrWhiteSpace(project.ProjectCode)
-                        ? $"مشروع #{project.Id}"
-                        : project.ProjectCode.Trim();
-                    string warning = project.ClientId != clientId
-                        ? " (لا يخص العميل الحالي)"
-                        : string.Empty;
-                    projectOptions.Add(new SiteProjectOption(
-                        project.Id,
-                        $"{code} — {project.ProjectName}{warning}"));
+                    return "مشروع الموقع المرتبط بهذه الفاتورة مرتبط بعقد إشراف ليس عقد نسبة مئوية، " +
+                           "فلا يمكن احتساب أتعاب نسبة منها. اجعل عقد المشروع عقد نسبة أو فكّ ربط المشروع بالعقد من إدارة الموقع ثم احفظ من جديد.";
                 }
-                SiteProjectOptions = projectOptions;
-
-                // استبدال ItemsSource قد يدفع ComboBox لتصفير SelectedValue
-                // لحظيًا؛ نعيد الربط الأصلي ثم ننبّه الربط لعرضه.
-                if (SelectedPurchaseInvoice != null)
+                else if (invoice.SupervisionContractId.HasValue && allowDialog)
                 {
-                    SelectedPurchaseInvoice.SupervisionContractId = selectedContractId;
-                    SelectedPurchaseInvoice.SiteProjectId = selectedProjectId;
-                    OnPropertyChanged(nameof(SelectedPurchaseInvoice));
+                    // غير معتمدة: عقد قائم لا يخص العميل الحالي يُلغى
+                    // بملاحظة بدل حفظ رابط متناقض ترفضه التسوية.
+                    invoice.SupervisionContractId = null;
+                    notes.Add("أُلغي ربط عقد نسبة لا يخص العميل الحالي.");
                 }
             }
-            finally
+
+            if (!contractKept)
             {
-                _refreshingSupervisionOptions = false;
+                var contractDecision = PurchaseInvoicePageLogic.ResolveAutoLink(
+                    invoice.SupervisionContractId, existingBelongsToClient: false,
+                    contracts.Select(c => c.ID).ToList());
+                switch (contractDecision.Decision)
+                {
+                    case AutoLinkDecision.Assign:
+                        var only = contracts.First(c => c.ID == contractDecision.Id);
+                        invoice.SupervisionContractId = only.ID;
+                        notes.Add($"رُبطت الفاتورة تلقائيًا بعقد النسبة الوحيد للعميل: {ContractDisplay(only)}.");
+                        contractKept = true;
+                        break;
+                    case AutoLinkDecision.NeedChoice:
+                        if (!allowDialog) break;
+                        var options = contracts
+                            .Select(c => new LinkChoiceOption(c.ID, ContractDisplay(c)))
+                            .ToList();
+                        if (!invoice.IsApproved)
+                            options.Insert(0, new LinkChoiceOption(null, "— بدون عقد نسبة الآن —"));
+                        var contractChoice = ShowLinkChoiceDialog(
+                            "اختيار عقد الإشراف بنسبة",
+                            "لهذا العميل أكثر من عقد إشراف بنسبة. اختر العقد الذي تُحتسب أتعابه من هذه الفاتورة:",
+                            options);
+                        if (contractChoice == null) return LinkChoiceCancelled;
+                        invoice.SupervisionContractId = contractChoice.Id;
+                        if (contractChoice.Id.HasValue)
+                        {
+                            notes.Add("رُبطت الفاتورة بعقد النسبة المختار: " +
+                                      ContractDisplay(contracts.First(c => c.ID == contractChoice.Id.Value)) + ".");
+                            contractKept = true;
+                        }
+                        else if (invoice.SupervisionContractId.HasValue)
+                        {
+                            invoice.SupervisionContractId = null;
+                            notes.Add("أُلغي ربط عقد نسبة لا يخص العميل الحالي.");
+                        }
+                        break;
+                    case AutoLinkDecision.None:
+                        if (invoice.SupervisionContractId.HasValue && allowDialog && !invoice.IsApproved)
+                        {
+                            invoice.SupervisionContractId = null;
+                            notes.Add("أُلغي ربط عقد نسبة لا يخص العميل الحالي (لا عقد نسبة لهذا العميل).");
+                        }
+                        break;
+                }
             }
+
+            if (allowDialog && invoice.IsApproved && !contractKept)
+            {
+                return contracts.Count == 0
+                    ? "اعتماد فاتورة دفع مباشر يحتاج عقد إشراف بنسبة يخص العميل حتى تُحتسب الأتعاب المستحقة، " +
+                      "ولا يوجد لهذا العميل أي عقد نسبة. أنشئ عقد إشراف بنسبة للعميل أولًا، أو ألغِ اعتماد الفاتورة واحفظها غير معتمدة."
+                    : "اعتماد فاتورة دفع مباشر يحتاج اختيار عقد إشراف بنسبة يخص العميل حتى تُحتسب الأتعاب المستحقة.";
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// حوار اختيار صغير (RTL) لعقد النسبة/مشروع الموقع عند تعددهما
+        /// فعلًا. يعيد الخيار المحدد، أو null إن ألغى المستخدم.
+        /// </summary>
+        private LinkChoiceOption? ShowLinkChoiceDialog(
+            string title, string prompt, List<LinkChoiceOption> options)
+        {
+            var list = new ListBox
+            {
+                ItemsSource = options,
+                DisplayMemberPath = nameof(LinkChoiceOption.Display),
+                Margin = new Thickness(12, 6, 12, 6),
+                MinHeight = 120,
+                MaxHeight = 320
+            };
+            if (options.Count > 0) list.SelectedIndex = 0;
+
+            var okButton = new Button
+            {
+                Content = "اختيار",
+                MinWidth = 110,
+                Height = 36,
+                Margin = new Thickness(4),
+                Padding = new Thickness(14, 6, 14, 6),
+                IsDefault = true
+            };
+            var cancelButton = new Button
+            {
+                Content = "إلغاء",
+                MinWidth = 110,
+                Height = 36,
+                Margin = new Thickness(4),
+                Padding = new Thickness(14, 6, 14, 6),
+                IsCancel = true
+            };
+            var buttons = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 6, 0, 12)
+            };
+            buttons.Children.Add(okButton);
+            buttons.Children.Add(cancelButton);
+
+            var panel = new StackPanel();
+            panel.Children.Add(new TextBlock
+            {
+                Text = prompt,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(12, 12, 12, 0)
+            });
+            panel.Children.Add(list);
+            panel.Children.Add(buttons);
+
+            var dialog = new Window
+            {
+                Title = title,
+                Content = panel,
+                Width = 520,
+                SizeToContent = SizeToContent.Height,
+                ResizeMode = ResizeMode.NoResize,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Owner = this,
+                FlowDirection = FlowDirection.RightToLeft,
+                ShowInTaskbar = false
+            };
+            LinkChoiceOption? result = null;
+            okButton.Click += (_, _) =>
+            {
+                result = list.SelectedItem as LinkChoiceOption;
+                dialog.DialogResult = result != null;
+            };
+            list.MouseDoubleClick += (_, _) =>
+            {
+                result = list.SelectedItem as LinkChoiceOption;
+                if (result != null) dialog.DialogResult = true;
+            };
+            return dialog.ShowDialog() == true ? result : null;
         }
 
         private void ClientComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            int? clientId = e.AddedItems.OfType<Client>().FirstOrDefault()?.ID
-                ?? SelectedPurchaseInvoice?.ClientId;
-            RefreshSupervisionOptions(clientId);
+            // عند اختيار العميل أثناء التحرير: ربط خلفي فوري للوحيد؛
+            // التعدد لا يزعج بحوار هنا، يُسأل عنه عند الحفظ.
+            if (!IsEditable || SelectedPurchaseInvoice == null ||
+                SelectedPurchaseInvoice.Payer == PurchaseInvoicePayer.Office)
+                return;
+            int? clientId = e.AddedItems.OfType<Client>().FirstOrDefault()?.ID;
+            if (clientId.HasValue)
+                EnsureClientDirectLinks(allowDialog: false, _pendingLinkNotes, clientId);
         }
 
         private void PayerComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -625,8 +822,17 @@ namespace SimpleAccountingAppNew
                 else if (payer == PurchaseInvoicePayer.ClientDirectPayable)
                     SelectedPurchaseInvoice.IsPaid = false;
                 OnPropertyChanged(nameof(SelectedPurchaseInvoice));
+
+                // التحويل إلى دفع مباشر: ربط خلفي فوري للوحيد إن وُجد عميل.
+                if (payer != PurchaseInvoicePayer.Office &&
+                    SelectedPurchaseInvoice.ClientId.HasValue)
+                {
+                    // الدافع في النموذج قد لا يكون حُدّث بالربط بعد؛
+                    // نضبطه هنا حتى يعمل الربط على الحالة الجديدة.
+                    SelectedPurchaseInvoice.Payer = payer;
+                    EnsureClientDirectLinks(allowDialog: false, _pendingLinkNotes);
+                }
             }
-            NotifyPayerDependentStates();
         }
 
         private void PurchaseInvoicesDataGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -638,6 +844,7 @@ namespace SimpleAccountingAppNew
 
         private void AddNewInvoice_Click(object sender, RoutedEventArgs e)
         {
+            _pendingLinkNotes.Clear();
             _isAddingNewInvoice = true;
             _isEditMode = false;
 
@@ -675,6 +882,7 @@ namespace SimpleAccountingAppNew
                     invoiceToEdit.Items = new ObservableCollection<PurchaseInvoiceItem>(invoiceToEdit.Items ?? Enumerable.Empty<PurchaseInvoiceItem>());
                 }
 
+                _pendingLinkNotes.Clear();
                 _isAddingNewInvoice = false;
                 _isEditMode = true;
                 SelectedPurchaseInvoice = invoiceToEdit;
@@ -852,6 +1060,16 @@ namespace SimpleAccountingAppNew
             bool isClientDirect = SelectedPurchaseInvoice.Payer != PurchaseInvoicePayer.Office;
             bool savedApproved = SelectedPurchaseInvoice.IsApproved;
             decimal clientDirectFee = 0m;
+
+            // تاريخ الفاتورة هو تاريخ الاعتماد دائمًا (لا خانة اعتماد):
+            // معتمدة ← ApprovedAt = InvoiceDate، غير معتمدة ← null.
+            SelectedPurchaseInvoice.ApprovedAt =
+                PurchaseInvoicePageLogic.NormalizeApprovedAt(
+                    SelectedPurchaseInvoice.IsApproved,
+                    SelectedPurchaseInvoice.InvoiceDate);
+
+            // ملاحظات الربط الخلفي (من الاختيار ومن الحفظ) لرسالة النجاح.
+            var linkNotes = new List<string>(_pendingLinkNotes);
             if (isClientDirect)
             {
                 if (!SelectedPurchaseInvoice.ClientId.HasValue)
@@ -860,18 +1078,21 @@ namespace SimpleAccountingAppNew
                         "عميل مطلوب", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
-                if (SelectedPurchaseInvoice.IsApproved &&
-                    !SelectedPurchaseInvoice.SupervisionContractId.HasValue)
+
+                // ربط خلفي لعقد النسبة/مشروع الموقع؛ التعدد يُسأل عنه
+                // الآن بحوار، وغياب عقد النسبة مع الاعتماد رسالة واضحة.
+                string? linkError = EnsureClientDirectLinks(allowDialog: true, linkNotes);
+                if (linkError == LinkChoiceCancelled)
+                    return; // ألغى المستخدم الاختيار؛ لا حفظ ولا تغيير مقصود
+                if (linkError != null)
                 {
-                    MessageBox.Show("اعتماد فاتورة دفع مباشر يحتاج اختيار عقد إشراف بنسبة يخص العميل حتى تُحتسب الأتعاب المستحقة.",
-                        "عقد نسبة مطلوب", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show(linkError, "عقد نسبة مطلوب",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
 
                 SelectedPurchaseInvoice.IsPaid =
                     SelectedPurchaseInvoice.Payer == PurchaseInvoicePayer.ClientDirectPaid;
-                if (!SelectedPurchaseInvoice.IsApproved)
-                    SelectedPurchaseInvoice.ApprovedAt = null;
 
                 if (SelectedPurchaseInvoice.ID > 0)
                 {
@@ -1038,7 +1259,10 @@ namespace SimpleAccountingAppNew
                         : clientDirectFee > 0m
                             ? $"\nأتعاب إشراف مستحقة على العميل: {clientDirectFee:N2} ج.م فقط؛ لم يدخل مبلغ المشتريات خزينة المكتب ولم يُسجل مديونية مورد عليه."
                             : "\nصافي أتعاب الإشراف المستحقة صفر بعد التقريب/التسوية.";
-                MessageBox.Show("تم حفظ الفاتورة بنجاح." + clientDirectMessage +
+                string linkMessage = linkNotes.Count > 0
+                    ? "\n" + string.Join("\n", linkNotes.Distinct())
+                    : string.Empty;
+                MessageBox.Show("تم حفظ الفاتورة بنجاح." + clientDirectMessage + linkMessage +
                     (syncedPaymentClients > 0
                         ? $"\nحُدّث عميل {syncedPaymentClients} دفعة مرتبطة ليطابق عميل الفاتورة."
                         : string.Empty),
@@ -1080,6 +1304,7 @@ namespace SimpleAccountingAppNew
 
         private void ResetForm()
         {
+            _pendingLinkNotes.Clear();
             UnsubscribeFromItems(SelectedPurchaseInvoice);
             SelectedPurchaseInvoice = new PurchaseInvoice();
             _isAddingNewInvoice = false;
@@ -1097,7 +1322,6 @@ namespace SimpleAccountingAppNew
             IsCancellable = isEditing;
             IsEditEnabled = !isEditing && SelectedPurchaseInvoice?.ID > 0;
             IsDeleteEnabled = !isEditing && SelectedPurchaseInvoice?.ID > 0;
-            NotifyPayerDependentStates();
 
             if (PurchaseInvoicesDataGrid != null)
                 PurchaseInvoicesDataGrid.IsEnabled = !isEditing;
@@ -1434,7 +1658,7 @@ namespace SimpleAccountingAppNew
             finally { _invoiceExportBusy = false; }
         }
 
-        private async void PrintInvoice_Click(object sender, RoutedEventArgs e)
+        private void PrintInvoice_Click(object sender, RoutedEventArgs e)
         {
             if (_invoiceExportBusy) return;
             var document = BuildSelectedInvoiceDocument();
@@ -1442,28 +1666,11 @@ namespace SimpleAccountingAppNew
             _invoiceExportBusy = true;
             try
             {
-                // الطباعة من PDF نفس مستند التصدير — لا مسار طباعة منفصل
-                var service = new ExportService();
-                string printDir = Path.Combine(Path.GetTempPath(), "TRIPLE.A", "Print");
-                Directory.CreateDirectory(printDir);
-                string baseName = Path.GetFileNameWithoutExtension(
-                    service.BuildFileName(document, ExportFormat.Pdf));
-                string tempPath = Path.Combine(printDir,
-                    $"{baseName}_{DateTime.Now:HHmmss}.pdf");
-                var auditContext = ExportAuditRecorder.FromDocument(document, ExportAuditAction.Print);
-                var result = await service.GenerateAsync(document, ExportFormat.Pdf, tempPath, auditContext: auditContext);
-                if (!result.Success || result.FilePath == null)
-                {
-                    MessageBox.Show(result.ErrorMessage ?? "تعذر إنشاء ملف الطباعة.",
-                        "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
-                    return;
-                }
-                await System.Threading.Tasks.Task.Run(
-                    () => ShellPrintService.PrintFile(result.FilePath, 1, auditContext));
-                MessageBox.Show(
-                    "أُرسلت فاتورة الشراء إلى الطابعة الافتراضية عبر التطبيق المقترن بملفات PDF في النظام.\n" +
-                    $"لم يُحذف الملف المؤقت؛ مكانه:\n{result.FilePath}\nويمكن حذفه بعد انتهاء الطباعة.",
-                    "طباعة الفاتورة", MessageBoxButton.OK, MessageBoxImage.Information);
+                // تعميم الطباعة: نفس مستند التصدير إلى نافذة
+                // المعاينة/الطباعة الموحدة (معاينة، اختيار طابعة
+                // ونسخ واتجاه، وحفظ PDF/HTML/Excel منها)، وسياق
+                // تدقيق Print من المستند نفسه داخل المساعد.
+                ReportPrintHelper.ShowPrintWindow(document, this);
             }
             catch (Exception ex)
             {
@@ -1489,6 +1696,71 @@ namespace SimpleAccountingAppNew
             }
         }
     }
+    /// <summary>قرار الربط الخلفي لعقد النسبة/مشروع الموقع.</summary>
+    internal enum AutoLinkDecision
+    {
+        /// <summary>رابط قائم يخص العميل الحالي: يبقى كما هو.</summary>
+        KeepExisting,
+        /// <summary>مرشح وحيد: يُربط تلقائيًا.</summary>
+        Assign,
+        /// <summary>أكثر من مرشح: يُسأل المستخدم بحوار اختيار.</summary>
+        NeedChoice,
+        /// <summary>لا مرشح: لا ربط (وأي رابط لا يخص العميل يُلغى بملاحظة).</summary>
+        None
+    }
+
+    internal readonly record struct AutoLinkResult(AutoLinkDecision Decision, int? Id);
+
+    /// <summary>
+    /// منطق صفحة المشتريات النقي (بلا واجهة ولا قاعدة) لاختباره مباشرة:
+    /// «مدفوعة» المحسوبة، تاريخ الاعتماد = تاريخ الفاتورة، وقرار
+    /// الربط الخلفي وحيد/متعدد/منعدم.
+    /// </summary>
+    internal static class PurchaseInvoicePageLogic
+    {
+        /// <summary>
+        /// مدفوعة للعرض: مجموع دفعات الموردين المرتبطة &gt;= الإجمالي
+        /// والإجمالي &gt; 0. فاتورة «العميل دفع مباشرة» مسددة بتعريف
+        /// حالتها حتى لو لم تُعتمد بعد (الاعتماد لاستحقاق الأتعاب لا
+        /// لوقوع الدفع، ولا دفعات مكتب لها أصلًا)؛ و«سيدفع مباشرة»
+        /// غير مدفوعة ما لم تغطها دفعات مرتبطة فعلًا. لا اعتماد على
+        /// IsPaid اليدوي هنا إطلاقًا.
+        /// </summary>
+        public static bool ComputeIsPaid(
+            PurchaseInvoicePayer payer, decimal totalAmount, decimal linkedPaymentsSum)
+        {
+            if (totalAmount <= 0m) return false;
+            if (payer == PurchaseInvoicePayer.ClientDirectPaid) return true;
+            return linkedPaymentsSum >= totalAmount;
+        }
+
+        /// <summary>
+        /// تاريخ الاعتماد المحفوظ: تاريخ الفاتورة نفسه إن اعتُمدت،
+        /// وnull إن لم تُعتمد. لا خانة اعتماد في الشاشة.
+        /// </summary>
+        public static DateTime? NormalizeApprovedAt(bool isApproved, DateTime invoiceDate)
+            => isApproved ? invoiceDate : null;
+
+        /// <summary>
+        /// قرار ربط عقد/مشروع: رابط قائم يخص العميل الحالي يُحفظ كما
+        /// هو مهما تعددت المرشحات (لا فكّ صامت لروابط قديمة)؛ بلا
+        /// رابط صالح: وحيد يُربط، متعدد يُسأل، منعدم لا ربط.
+        /// </summary>
+        public static AutoLinkResult ResolveAutoLink(
+            int? existingId, bool existingBelongsToClient,
+            IReadOnlyCollection<int> candidateIds)
+        {
+            if (existingId.HasValue && existingBelongsToClient)
+                return new AutoLinkResult(AutoLinkDecision.KeepExisting, existingId);
+            return candidateIds.Count switch
+            {
+                0 => new AutoLinkResult(AutoLinkDecision.None, null),
+                1 => new AutoLinkResult(AutoLinkDecision.Assign, candidateIds.First()),
+                _ => new AutoLinkResult(AutoLinkDecision.NeedChoice, null)
+            };
+        }
+    }
+
     /// <summary>
     /// بناء مستند فاتورة شراء واحدة لنواة التصدير الموحدة: ترويسة
     /// مورد/رقم/تاريخ/عميل، بنود كاملة، مجموع فرعي بصيغة SUM حية في
@@ -1515,7 +1787,12 @@ namespace SimpleAccountingAppNew
         public static string PaymentStatusText(PurchaseInvoice invoice, decimal? paidAmount)
         {
             string status;
-            if (paidAmount.HasValue)
+            if (invoice.Payer == PurchaseInvoicePayer.ClientDirectPaid && invoice.TotalAmount > 0)
+            {
+                // مسددة بتعريف حالتها؛ لا دفعات مكتب مرتبطة بها أصلًا.
+                status = "مدفوعة بالكامل (دفعها العميل مباشرة)";
+            }
+            else if (paidAmount.HasValue)
             {
                 if (invoice.TotalAmount > 0 && paidAmount.Value >= invoice.TotalAmount)
                     status = "مدفوعة بالكامل";

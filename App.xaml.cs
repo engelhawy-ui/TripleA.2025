@@ -537,6 +537,19 @@ namespace SimpleAccountingAppNew
                     // Enable WAL Mode for better concurrency
                     AppDbContext.EnableWalMode();
 
+                    // تنظيف العقود المكررة من تحويل النظام القديم (مطابقة
+                    // تمامًا وغير مرتبطة بأي شيء فقط، نسخة واحدة من كل
+                    // مجموعة، داخل Transaction مع تسجيل). فشله لا يمنع
+                    // التشغيل ويُعاد في التشغيل التالي.
+                    try
+                    {
+                        ContractDeduplicationService.Cleanup(dbContext);
+                    }
+                    catch (Exception dedupEx)
+                    {
+                        LogException(dedupEx, "ContractDeduplication");
+                    }
+
                     // Create default users if needed
                     DatabaseSeeder.SeedDefaultUsers(dbContext);
 

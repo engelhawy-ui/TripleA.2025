@@ -41,12 +41,17 @@ namespace SimpleAccountingAppNew.Services.Export
         // الإيصالات معتمدة كما هي من المستخدم (2026-12-13): نحفظ
         // محاذاتها وبولدها الأصليين ولا نطبق إصلاح الكشوف عليها.
         private readonly bool _preserveReceiptLayout;
+        // طباعة بتدرج رمادي: كل لون يمر بـThemedColor فيتحول رماديًا
+        // بنفس إضاءته، بما فيه الترويسة والتذييل وإطار الصفحة.
+        private readonly bool _grayscale;
 
         public ITextPdfBuilder(Stream stream, bool landscape = false,
             string? footerText = null, string? fontFilePath = null, float topMargin = 92,
-            bool pageFrame = false, bool preserveReceiptLayout = false)
+            bool pageFrame = false, bool preserveReceiptLayout = false,
+            bool grayscale = false)
         {
             _preserveReceiptLayout = preserveReceiptLayout;
+            _grayscale = grayscale;
             (_regular, _bold) = LoadFonts(fontFilePath, preserveReceiptLayout);
             var pageSize = landscape ? PageSize.A4.Rotate() : PageSize.A4;
             // الهامش يُضبط قبل الفتح؛ تغييره بعده لا يؤثر في الصفحة الأولى.
@@ -54,7 +59,8 @@ namespace SimpleAccountingAppNew.Services.Export
             _writer = PdfWriter.GetInstance(_document, stream);
             _writer.RunDirection = PdfWriter.RUN_DIRECTION_RTL;
             _writer.PageEvent = new HeaderFooterEvent(_regular, _bold,
-                footerText ?? ReportTheme.FooterText, pageFrame, preserveReceiptLayout);
+                footerText ?? ReportTheme.FooterText, pageFrame, preserveReceiptLayout,
+                grayscale);
             _document.Open();
         }
 
@@ -74,7 +80,7 @@ namespace SimpleAccountingAppNew.Services.Export
         {
             var style = (bold ? iTextSharp.text.Font.BOLD : iTextSharp.text.Font.NORMAL)
                         | (italic ? iTextSharp.text.Font.ITALIC : 0);
-            return new Font(bold ? _bold : _regular, size, style, ParseColor(colorHex));
+            return new Font(bold ? _bold : _regular, size, style, ThemedColor(colorHex));
         }
 
         public void AddParagraph(string text, float size = 11, bool bold = false,
@@ -136,8 +142,8 @@ namespace SimpleAccountingAppNew.Services.Export
             var cell = new PdfPCell
             {
                 RunDirection = PdfWriter.RUN_DIRECTION_RTL,
-                BackgroundColor = ParseColor(ReportTheme.TotalFillHex),
-                BorderColor = ParseColor(ReportTheme.NavyHex),
+                BackgroundColor = ThemedColor(ReportTheme.TotalFillHex),
+                BorderColor = ThemedColor(ReportTheme.NavyHex),
                 BorderWidth = 1f,
                 PaddingTop = 8,
                 PaddingBottom = 8,
@@ -174,7 +180,7 @@ namespace SimpleAccountingAppNew.Services.Export
                 var cell = new PdfPCell
                 {
                     RunDirection = PdfWriter.RUN_DIRECTION_RTL,
-                    BorderColor = ParseColor(ReportTheme.BorderHex),
+                    BorderColor = ThemedColor(ReportTheme.BorderHex),
                     BorderWidth = 0.8f,
                     MinimumHeight = 68,
                     PaddingTop = 8,
@@ -376,11 +382,11 @@ namespace SimpleAccountingAppNew.Services.Export
                 PaddingBottom = _preserveReceiptLayout ? 6 : 7,
                 PaddingLeft = 6,
                 PaddingRight = 6,
-                BorderColor = ParseColor(ReportTheme.BorderHex),
+                BorderColor = ThemedColor(ReportTheme.BorderHex),
                 BorderWidth = 0.5f
             };
             if (fillHex != null)
-                cell.BackgroundColor = ParseColor(fillHex);
+                cell.BackgroundColor = ThemedColor(fillHex);
             return cell;
         }
 
@@ -394,6 +400,14 @@ namespace SimpleAccountingAppNew.Services.Export
         internal static string FixBidi(string? text)
             => string.IsNullOrEmpty(text) ? string.Empty
                : LtrToken.Replace(text, m => "\u200E" + m.Value + "\u200E");
+
+        /// <summary>
+        /// كل ألوان المستند تمر من هنا: في وضع التدرج الرمادي تتحول
+        /// بنفس إضاءتها قبل التحليل، وفي الملون تبقى كما هي تمامًا.
+        /// </summary>
+        private BaseColor ThemedColor(string? hex)
+            => ParseColor(_grayscale && hex != null
+                ? PrintOptions.GrayscaleHex(hex) : hex);
 
         internal static BaseColor ParseColor(string? hex)
         {
@@ -476,16 +490,25 @@ namespace SimpleAccountingAppNew.Services.Export
 
             private readonly bool _pageFrame;
             private readonly bool _preserveReceiptLayout;
+            private readonly bool _grayscale;
 
             public HeaderFooterEvent(BaseFont regular, BaseFont bold, string footerText,
-                bool pageFrame = false, bool preserveReceiptLayout = false)
+                bool pageFrame = false, bool preserveReceiptLayout = false,
+                bool grayscale = false)
             {
                 _regular = regular;
                 _bold = bold;
                 _footerText = footerText;
                 _pageFrame = pageFrame;
                 _preserveReceiptLayout = preserveReceiptLayout;
+                _grayscale = grayscale;
             }
+
+            // الترويسة والتذييل وإطار الصفحة وخط الفصل ورقم الصفحات:
+            // كلها تمر من هنا فتتدرج رماديًا مع باقي المستند.
+            private BaseColor ThemedColor(string? hex)
+                => ParseColor(_grayscale && hex != null
+                    ? PrintOptions.GrayscaleHex(hex) : hex);
 
             public override void OnOpenDocument(PdfWriter writer, Document document)
                 => _totalTemplate = writer.DirectContent.CreateTemplate(40, 14);
@@ -499,7 +522,7 @@ namespace SimpleAccountingAppNew.Services.Export
                     // حتى لا يُقصّ على أي طابعة A4.
                     var w = document.PageSize.Width;
                     var h = document.PageSize.Height;
-                    cb.SetColorStroke(ParseColor(ReportTheme.NavyHex));
+                    cb.SetColorStroke(ThemedColor(ReportTheme.NavyHex));
                     cb.SetLineWidth(1.4f);
                     cb.Rectangle(28, 28, w - 56, h - 56);
                     cb.Stroke();
@@ -527,7 +550,7 @@ namespace SimpleAccountingAppNew.Services.Export
                     DrawRtl(cb, line, _regular, 8.5f, ReportTheme.MutedTextHex, right, y);
                     y -= 12;
                 }
-                cb.SetColorStroke(ParseColor(ReportTheme.NavyHex));
+                cb.SetColorStroke(ThemedColor(ReportTheme.NavyHex));
                 cb.SetLineWidth(1);
                 cb.MoveTo(left, y + 4);
                 cb.LineTo(right, y + 4);
@@ -553,7 +576,7 @@ namespace SimpleAccountingAppNew.Services.Export
                 if (_totalTemplate == null) return;
                 _totalTemplate.BeginText();
                 _totalTemplate.SetFontAndSize(_regular, 8);
-                _totalTemplate.SetColorFill(ParseColor(ReportTheme.MutedTextHex));
+                _totalTemplate.SetColorFill(ThemedColor(ReportTheme.MutedTextHex));
                 _totalTemplate.ShowText((writer.PageNumber - 1).ToString());
                 _totalTemplate.EndText();
             }
@@ -564,7 +587,7 @@ namespace SimpleAccountingAppNew.Services.Export
                 var column = new ColumnText(cb);
                 column.RunDirection = PdfWriter.RUN_DIRECTION_RTL;
                 column.SetSimpleColumn(rightX - width, y - 20, rightX, y + 8);
-                var p = new Paragraph(FixBidi(text), new iTextSharp.text.Font(font, size, iTextSharp.text.Font.NORMAL, ParseColor(colorHex)))
+                var p = new Paragraph(FixBidi(text), new iTextSharp.text.Font(font, size, iTextSharp.text.Font.NORMAL, ThemedColor(colorHex)))
                 {
                     Alignment = _preserveReceiptLayout ? Element.ALIGN_RIGHT : Element.ALIGN_LEFT,
                     Leading = size * 1.5f

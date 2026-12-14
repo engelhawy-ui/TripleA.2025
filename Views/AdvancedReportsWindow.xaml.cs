@@ -21,7 +21,7 @@ namespace SimpleAccountingAppNew.Views
     /// لقطة واحدة لحظة الضغط (فترة واحدة تُقرأ مرة، إعادة استعلام من
     /// قاعدة البيانات، حساب كل الأقسام منها) تغذي الشاشة نفسها و
     /// ReportDocument واحدًا عبر ExportService (Excel/HTML/PDF وCSV
-    /// إضافي) والطباعة (PDF من المستند نفسه). لا نسخ أرقام من نصوص
+    /// إضافي) والطباعة (نافذة معاينة/طباعة من المستند نفسه). لا نسخ أرقام من نصوص
     /// الشاشة، لا ملف بفترتين، لا مسارات Excel/PDF/طباعة منفصلة.
     ///
     /// مصادر الأرقام (تعريف موحّد في FinancialSummaryService — بند 6،
@@ -334,68 +334,29 @@ namespace SimpleAccountingAppNew.Views
         }
 
         /// <summary>
-        /// الطباعة من نفس مستند التقرير: PDF عبر نواة التصدير يُرسل
-        /// للطابعة الافتراضية عبر التطبيق المقترن — لا FlowDocument منفصل
-        /// ولا أرقام من نصوص الشاشة.
+        /// الطباعة من نفس مستند التقرير: نافذة معاينة/طباعة موحدة
+        /// (معاينة BuildGeneric، طباعة مباشرة على طابعة مختارة،
+        /// وحفظ PDF/HTML/Excel من النافذة) — لا PDF مؤقت ولا
+        /// إرسال للطابعة الافتراضية عبر تطبيق مقترن.
         /// </summary>
-        private async void PrintReportButton_Click(object sender, RoutedEventArgs e)
+        private void PrintReportButton_Click(object sender, RoutedEventArgs e)
         {
             if (_exportOrPrintInProgress)
                 return;
             _exportOrPrintInProgress = true;
-            string? tempPath = null;
             try
             {
                 var document = BuildSnapshotDocument();
-                tempPath = Path.Combine(Path.GetTempPath(),
-                    $"TRIPLEA_AdvancedReports_{Guid.NewGuid():N}.pdf");
-
-                var result = await new ExportService()
-                    .GenerateAsync(document, ExportFormat.Pdf, tempPath,
-                        auditContext: ExportAuditRecorder.FromDocument(document, ExportAuditAction.Print));
-                if (!result.Success || result.FilePath == null)
-                {
-                    MessageBox.Show(result.ErrorMessage ?? "تعذّر إنشاء ملف الطباعة.",
-                        "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
-                    return;
-                }
-
-                tempPath = result.FilePath;
-                await Task.Run(() => ShellPrintService.PrintFile(tempPath, copies: 1,
-                        auditContext: ExportAuditRecorder.FromDocument(document, ExportAuditAction.Print)));
-
-                var cleanupNote = TryDeleteTempFile(tempPath)
-                    ? string.Empty
-                    : $"\nلم يُحذف الملف المؤقت لأن التطبيق المقترن قد يكون ما زال يستخدمه؛ مكانه:\n{tempPath}\nويمكن حذفه بعد انتهاء الطباعة.";
-                MessageBox.Show(
-                    "تم إرسال التقرير المتقدم إلى الطابعة الافتراضية عبر التطبيق المقترن بملفات PDF في النظام." + cleanupNote,
-                    "طباعة", MessageBoxButton.OK, MessageBoxImage.Information);
+                ReportPrintHelper.ShowPrintWindow(document, this);
             }
             catch (Exception ex)
             {
-                var note = tempPath != null && File.Exists(tempPath)
-                    ? $"\nالملف المؤقت موجود في:\n{tempPath}"
-                    : string.Empty;
-                MessageBox.Show($"حدث خطأ أثناء الطباعة: {ex.Message}{note}",
+                MessageBox.Show($"حدث خطأ أثناء الطباعة: {ex.Message}",
                     "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
             }
             finally
             {
                 _exportOrPrintInProgress = false;
-            }
-        }
-
-        private static bool TryDeleteTempFile(string path)
-        {
-            try
-            {
-                if (File.Exists(path))
-                    File.Delete(path);
-                return true;
-            }
-            catch
-            {
-                return false;
             }
         }
 

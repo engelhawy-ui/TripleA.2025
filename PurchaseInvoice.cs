@@ -48,7 +48,24 @@ namespace SimpleAccountingAppNew.Models
         [Column(TypeName = "decimal(18, 2)")]
         public decimal TotalAmount { get; set; }
 
+        /// <summary>
+        /// علامة سداد تاريخية/يدوية محفوظة في قاعدة البيانات (لا تُحذف).
+        /// تُبقيها صفحة دفعات الموردين ومسار الحفظ مشتقة من الدفعات
+        /// المرتبطة، لكن عرض «مدفوعة» في قائمة المشتريات لا يعتمد عليها
+        /// بعد الآن؛ العرض من <see cref="IsPaidComputed"/> المحسوبة.
+        /// </summary>
         public bool IsPaid { get; set; } = false;
+
+        /// <summary>
+        /// «مدفوعة» المحسوبة للعرض فقط (لا تُخزن): تُضبط عند تحميل قائمة
+        /// المشتريات من مجموع دفعات الموردين المرتبطة بالفاتورة
+        /// (مجموع الدفعات &gt;= الإجمالي والإجمالي &gt; 0)، أو إن كان
+        /// العميل دفع للمورد مباشرة (ClientDirectPaid) فهي مسددة بتعريف
+        /// حالتها ولو لم تُعتمد بعد — الاعتماد يخص استحقاق الأتعاب لا
+        /// وقوع الدفع. انظر PurchaseInvoicePageLogic.ComputeIsPaid.
+        /// </summary>
+        [NotMapped]
+        public bool IsPaidComputed { get; set; }
 
         /// <summary>
         /// دافع الفاتورة. الافتراضي Office لحفظ سلوك كل الفواتير القديمة كما هو؛
@@ -63,7 +80,15 @@ namespace SimpleAccountingAppNew.Models
         /// </summary>
         public bool IsApproved { get; set; } = true;
 
-        /// <summary>تاريخ الاعتماد إن سُجّل صراحة؛ غيابه يعني تاريخ الفاتورة عند إنشاء مرآة الأتعاب.</summary>
+        /// <summary>
+        /// تاريخ الاعتماد. لا خانة له في الشاشة بعد الآن: تاريخ الفاتورة
+        /// هو تاريخ الاعتماد، وعند كل حفظ من صفحة المشتريات يُضبط
+        /// ApprovedAt = InvoiceDate إن كانت معتمدة وnull إن لم تكن
+        /// (PurchaseInvoicePageLogic.NormalizeApprovedAt)، فيسري تاريخ
+        /// الفاتورة على مرآة الأتعاب (ApprovedAt ?? InvoiceDate) دائمًا.
+        /// الفواتير القديمة بقيمة مختلفة لا تُمسّ حتى تُحفظ من الصفحة؛
+        /// وعندئذ يتغير تاريخ المرآة فقط لا مبلغ الأتعاب المستحقة.
+        /// </summary>
         public DateTime? ApprovedAt { get; set; }
 
         /// <summary>عقد الإشراف بنسبة الذي تُحتسب أتعابه من هذه الفاتورة عند الدفع المباشر.</summary>
