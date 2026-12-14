@@ -36,6 +36,10 @@ namespace SimpleAccountingAppNew.Services
         ManageSettings,
         /// <summary>إدارة بيانات الموظفين.</summary>
         ManageEmployees,
+        /// <summary>عرض مرفقات الموظفين داخل القاعدة (صورة/بطاقة/مؤهل/عقد) — مدير ومحاسب فقط، العارض والموظف لا يريانها.</summary>
+        ViewEmployeeAttachments,
+        /// <summary>إضافة مرفقات الموظفين وتنزيلها/فتحها — مدير ومحاسب فقط؛ الحذف يبقى بصلاحية Delete (مدير فقط).</summary>
+        ManageEmployeeAttachments,
         /// <summary>إنشاء نسخة احتياطية.</summary>
         Backup,
         /// <summary>استعادة نسخة احتياطية فوق البيانات الحالية.</summary>
@@ -63,7 +67,9 @@ namespace SimpleAccountingAppNew.Services
     /// المستخدم (2026-12-14):
     ///   Admin وManager: كل شيء.
     ///   Accountant: عرض وإضافة وتعديل وتصدير وطباعة — بلا حذف،
-    ///     وبلا إعدادات/مستخدمين/نسخ/استعادة/موظفين/سجل تدقيق.
+    ///     وبلا إعدادات/مستخدمين/نسخ/استعادة/إدارة موظفين/سجل
+    ///     تدقيق؛ لكن مرفقات الموظفين عرضًا وإضافة وتنزيلًا له
+    ///     (v02.15.02) وحذفها للمدير فقط.
     ///   Employee: عرض وإضافة وتعديل تشغيلي فقط — بلا حذف ولا
     ///     تصدير/طباعة ولا إعدادات/مستخدمين/نسخ/استعادة.
     ///     (افتراض موثق: لم يكن لـEmployee تعريف صلاحيات صريح قبل
@@ -103,7 +109,12 @@ namespace SimpleAccountingAppNew.Services
                 {
                     AppPermission.View, AppPermission.ViewFinancialRecords,
                     AppPermission.ViewReports, AppPermission.Create,
-                    AppPermission.Edit, AppPermission.Export, AppPermission.Print
+                    AppPermission.Edit, AppPermission.Export, AppPermission.Print,
+                    // مرفقات الموظفين: عرض وإضافة وتنزيل للمحاسب بقرار
+                    // v02.15.02، والحذف للمدير فقط (Delete) وبيانات
+                    // الموظف نفسها (ManageEmployees) لا تفتح للمحاسب.
+                    AppPermission.ViewEmployeeAttachments,
+                    AppPermission.ManageEmployeeAttachments
                 },
                 [UserRole.Employee] = new()
                 {
@@ -153,6 +164,8 @@ namespace SimpleAccountingAppNew.Services
             AppPermission.ManageUsers => "إدارة المستخدمين",
             AppPermission.ManageSettings => "تعديل الإعدادات",
             AppPermission.ManageEmployees => "إدارة الموظفين",
+            AppPermission.ViewEmployeeAttachments => "عرض مرفقات الموظفين",
+            AppPermission.ManageEmployeeAttachments => "إضافة وتنزيل مرفقات الموظفين",
             AppPermission.Backup => "النسخ الاحتياطي",
             AppPermission.Restore => "استعادة النسخ الاحتياطية",
             AppPermission.ViewExportAudit => "عرض سجل تدقيق التصدير والطباعة",

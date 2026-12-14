@@ -37,6 +37,10 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             _feeService = new SupervisionFeeService(_tabContext);
             _projectId = projectId;
 
+            ImportScheduleButton.IsEnabled =
+                Services.PermissionService.CanCurrentUser(Services.AppPermission.Edit);
+            ScheduleTemplateButton.IsEnabled =
+                Services.PermissionService.CanCurrentUser(Services.AppPermission.Export);
             Loaded += SiteProjectDetailsWindow_Loaded;
         }
 
@@ -266,6 +270,41 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             catch (Exception ex)
             {
                 MessageBox.Show($"خطأ: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private async void ImportScheduleButton_Click(object sender, RoutedEventArgs e)
+        {
+            // استيراد الجدول الزمني إضافة/تعديل: العارض (عرض فقط) ممنوع،
+            // والمحاسب/الموظف/المدير مسموحون (لا حذف في الاستيراد أصلًا).
+            if (!Services.PermissionService.RequireOrWarn(Services.AppPermission.Edit)) return;
+            var window = new ImportScheduleWindow(_projectId) { Owner = this };
+            if (window.ShowDialog() == true)
+            {
+                await LoadProjectAsync();
+            }
+        }
+
+        private void ScheduleTemplateButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!Services.PermissionService.RequireOrWarn(Services.AppPermission.Export)) return;
+            var dialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "حفظ قالب الجدول الزمني",
+                Filter = "Excel (*.xlsx)|*.xlsx",
+                FileName = "قالب-الجدول-الزمني.xlsx"
+            };
+            if (dialog.ShowDialog(this) != true) return;
+            try
+            {
+                new SiteScheduleImportService(_context).ExportTemplate(dialog.FileName);
+                MessageBox.Show("تم تصدير القالب. املأه ثم استورده بزر «استيراد جدول زمني».",
+                    "تم", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"تعذّر تصدير القالب: {ex.Message}", "خطأ",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 

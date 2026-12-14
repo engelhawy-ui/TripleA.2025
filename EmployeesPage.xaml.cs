@@ -16,17 +16,56 @@ namespace SimpleAccountingAppNew
     {
         private readonly AppDbContext _dbContext;
         private Employee? _currentEmployee;
-        private string? _currentPhotoPath;
-        private List<EmployeeFile> _employeeFiles = new List<EmployeeFile>();
+        private List<EmployeeAttachmentInfo> _employeeFiles = new List<EmployeeAttachmentInfo>();
+        // صورة مختارة لموظف جديد لم يُحفظ بعد — تُحفظ داخل القاعدة بعد حفظ الموظف
+        private (string FileName, byte[] Bytes)? _pendingPhoto;
+
+        // صلاحيات الصفحة: المدير يدير الموظفين ومرفقاتهم، والمحاسب
+        // يدخل لوضع المرفقات فقط (عرض/إضافة/تنزيل، بلا حذف وبلا
+        // تعديل بيانات وبلا رؤية الرواتب/البنك/البطاقة)، والعارض
+        // والموظف لا يريان المرفقات ولا الصفحة.
+        private readonly bool _canManageEmployees =
+            PermissionService.CanCurrentUser(AppPermission.ManageEmployees);
+        private readonly bool _canViewAttachments =
+            PermissionService.CanCurrentUser(AppPermission.ViewEmployeeAttachments);
+        private readonly bool _canManageAttachments =
+            PermissionService.CanCurrentUser(AppPermission.ManageEmployeeAttachments);
 
         public EmployeesPage()
         {
             InitializeComponent();
             _dbContext = new AppDbContext();
+            if (!_canManageEmployees && !_canViewAttachments)
+                PermissionService.GuardWindowOnLoad(
+                    this, AppPermission.ManageEmployees);
+            ApplyRoleMode();
             LoadEmployees();
             LoadCompanyLogo();
             EnableForm(false);
         }
+
+        private void ApplyRoleMode()
+        {
+            bool attachmentsOnly = !_canManageEmployees;
+            AddEmployeeButton.IsEnabled = _canManageEmployees;
+            EditEmployeeButton.IsEnabled = _canManageEmployees;
+            EndServiceButton.IsEnabled = _canManageEmployees;
+            ReactivateButton.IsEnabled = _canManageEmployees;
+            DeleteEmployeeButton.IsEnabled = _canManageEmployees;
+            SaveButton.IsEnabled = _canManageEmployees;
+            ChangePhotoButton.IsEnabled = _canManageEmployees;
+            RemovePhotoButton.IsEnabled = _canManageEmployees &&
+                PermissionService.CanCurrentUser(AppPermission.Delete);
+            UploadIdCardButton.IsEnabled = _canManageAttachments;
+            UploadCertificateButton.IsEnabled = _canManageAttachments;
+            UploadContractButton.IsEnabled = _canManageAttachments;
+            UploadOtherFileButton.IsEnabled = _canManageAttachments;
+            if (attachmentsOnly)
+                Title = "مرفقات الموظفين";
+        }
+
+        private bool RequireManageEmployees() =>
+            PermissionService.RequireOrWarn(AppPermission.ManageEmployees, this);
 
         private void LoadEmployees()
         {
@@ -119,7 +158,7 @@ namespace SimpleAccountingAppNew
             StatusBadgeBorder.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x27, 0xAE, 0x60));
             EmployeesListBox.SelectedItem = null;
             _currentEmployee = null;
-            _currentPhotoPath = null;
+            _pendingPhoto = null;
             EmployeePhotoImage.Source = null;
             NoPhotoText.Visibility = Visibility.Visible;
             _employeeFiles.Clear();
@@ -131,17 +170,25 @@ namespace SimpleAccountingAppNew
             if (EmployeesListBox.SelectedItem is Employee selectedEmployee)
             {
                 _currentEmployee = selectedEmployee;
+                _pendingPhoto = null;
                 EnableForm(false);
                 NameTextBox.Text = selectedEmployee.Name;
                 JobTitleTextBox.Text = selectedEmployee.JobTitle;
-                BaseSalaryTextBox.Text = selectedEmployee.BaseSalary.ToString();
+                // وضع المرفقات (المحاسب): الرواتب والتأمين والبنك
+                // ورقم البطاقة لا تظهر — ليست جزءًا من صلاحيته
+                BaseSalaryTextBox.Text = _canManageEmployees
+                    ? selectedEmployee.BaseSalary.ToString() : "—";
                 HireDateTextBox.Text = selectedEmployee.HireDate.ToShortDateString();
-                NetSalaryTextBox.Text = selectedEmployee.NetSalary.ToString();
+                NetSalaryTextBox.Text = _canManageEmployees
+                    ? selectedEmployee.NetSalary.ToString() : "—";
                 PhoneNumberTextBox.Text = selectedEmployee.PhoneNumber;
                 EmailTextBox.Text = selectedEmployee.Email;
-                InsuranceNumberTextBox.Text = selectedEmployee.InsuranceNumber;
-                BankAccountNumberTextBox.Text = selectedEmployee.BankAccountNumber;
-                IdCardNumberTextBox.Text = selectedEmployee.IdCardNumber;
+                InsuranceNumberTextBox.Text = _canManageEmployees
+                    ? selectedEmployee.InsuranceNumber : "—";
+                BankAccountNumberTextBox.Text = _canManageEmployees
+                    ? selectedEmployee.BankAccountNumber : "—";
+                IdCardNumberTextBox.Text = _canManageEmployees
+                    ? selectedEmployee.IdCardNumber : "—";
                 AddressTextBox.Text = selectedEmployee.Address;
                 NotesTextBox.Text = selectedEmployee.Notes;
                 OrganizationalStructureTextBox.Text = selectedEmployee.OrganizationalStructure;
@@ -154,8 +201,7 @@ namespace SimpleAccountingAppNew
                     selectedEmployee.IsCurrentEmployee
                         ? System.Windows.Media.Color.FromRgb(0x27, 0xAE, 0x60)
                         : System.Windows.Media.Color.FromRgb(0x7F, 0x8C, 0x8D));
-                _currentPhotoPath = selectedEmployee.PhotoPath;
-                LoadEmployeePhoto(selectedEmployee.PhotoPath);
+                LoadEmployeePhoto(selectedEmployee.Id);
                 LoadEmployeeFiles(selectedEmployee.Id);
             }
             else
@@ -167,6 +213,7 @@ namespace SimpleAccountingAppNew
 
         private void AddEmployee_Click(object sender, RoutedEventArgs e)
         {
+            if (!RequireManageEmployees()) return;
             ClearForm();
             EnableForm(true);
             _currentEmployee = new Employee();
@@ -174,6 +221,7 @@ namespace SimpleAccountingAppNew
 
         private void EditEmployee_Click(object sender, RoutedEventArgs e)
         {
+            if (!RequireManageEmployees()) return;
             if (EmployeesListBox.SelectedItem is Employee selectedEmployee)
             {
                 _currentEmployee = selectedEmployee;
@@ -187,6 +235,7 @@ namespace SimpleAccountingAppNew
 
         private void Save_Click(object sender, RoutedEventArgs e)
         {
+            if (!RequireManageEmployees()) return;
             if (_currentEmployee is null)
             {
                 MessageBox.Show("الرجاء الضغط على 'إضافة موظف' أو تحديد موظف لتعديله أولًا.", "تحذير", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -212,7 +261,6 @@ namespace SimpleAccountingAppNew
                 _currentEmployee.Notes = NotesTextBox.Text;
                 _currentEmployee.OrganizationalStructure = OrganizationalStructureTextBox.Text;
                 _currentEmployee.Permissions = PermissionsTextBox.Text;
-                _currentEmployee.PhotoPath = _currentPhotoPath;
 
                 // هنا تم التعديل باستخدام TryParse للتحقق من صحة المدخلات
                 if (decimal.TryParse(BaseSalaryTextBox.Text.Trim(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out decimal baseSalary) && baseSalary >= 0)
@@ -276,8 +324,7 @@ namespace SimpleAccountingAppNew
                             existingEmployee.BaseSalary = _currentEmployee.BaseSalary;
                             existingEmployee.NetSalary = _currentEmployee.NetSalary;
                             existingEmployee.HireDate = _currentEmployee.HireDate;
-                            existingEmployee.PhotoPath = _currentEmployee.PhotoPath;
-                            
+
                             context.Employees.Update(existingEmployee);
                         }
                     }
@@ -288,6 +335,25 @@ namespace SimpleAccountingAppNew
                     }
 
                     context.SaveChanges();
+                }
+
+                // صورة مختارة قبل حفظ موظف جديد: تدخل القاعدة الآن
+                if (_pendingPhoto is { } pending && _currentEmployee.Id > 0)
+                {
+                    try
+                    {
+                        using var photoContext = new AppDbContext();
+                        EmployeeAttachmentService.SetPersonalPhoto(
+                            photoContext, _currentEmployee.Id,
+                            pending.FileName, pending.Bytes);
+                    }
+                    catch (Exception photoEx)
+                    {
+                        MessageBox.Show(
+                            $"حُفظت بيانات الموظف لكن تعذر حفظ الصورة داخل القاعدة: {photoEx.Message}",
+                            "الصورة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    }
+                    _pendingPhoto = null;
                 }
 
                 MessageBox.Show(isNewEmployee ? "تم حفظ الموظف الجديد بنجاح." : "تم تعديل بيانات الموظف بنجاح.",
@@ -354,6 +420,7 @@ namespace SimpleAccountingAppNew
         // ===== دورة حياة الموظف: إنهاء الخدمة / إعادة التفعيل =====
         private void EndService_Click(object sender, RoutedEventArgs e)
         {
+            if (!RequireManageEmployees()) return;
             if (EmployeesListBox.SelectedItem is not Employee selected)
             {
                 MessageBox.Show("الرجاء تحديد موظف أولًا.", "تحذير", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -438,6 +505,7 @@ namespace SimpleAccountingAppNew
 
         private void Reactivate_Click(object sender, RoutedEventArgs e)
         {
+            if (!RequireManageEmployees()) return;
             if (EmployeesListBox.SelectedItem is not Employee selected)
             {
                 MessageBox.Show("الرجاء تحديد موظف أولًا (من فلتر «السابقون» أو «الكل»).", "تحذير", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -494,239 +562,315 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        // دوال الصور
+        // ===== الصورة الشخصية داخل القاعدة =====
         private void ChangePhoto_Click(object sender, RoutedEventArgs e)
         {
-            OpenFileDialog openFileDialog = new OpenFileDialog
+            if (!RequireManageEmployees()) return;
+            if (_currentEmployee is null)
             {
-                Filter = "ملفات الصور|*.jpg;*.jpeg;*.png;*.bmp|جميع الملفات|*.*",
+                MessageBox.Show("الرجاء إضافة أو تحديد موظف أولًا.", "تحذير",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var openFileDialog = new OpenFileDialog
+            {
+                Filter = "ملفات الصور|*.jpg;*.jpeg;*.png;*.bmp",
                 Title = "اختر صورة الموظف"
             };
+            if (openFileDialog.ShowDialog() != true)
+                return;
 
-            if (openFileDialog.ShowDialog() == true)
+            try
             {
-                try
-                {
-                    // حفظ الصورة في مجلد الصور
-                    string appDataPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SimpleAccountingApp", "EmployeePhotos");
-                    if (!Directory.Exists(appDataPath))
-                        Directory.CreateDirectory(appDataPath);
+                byte[] bytes = File.ReadAllBytes(openFileDialog.FileName);
+                string fileName = Path.GetFileName(openFileDialog.FileName);
+                // تحقق وضغط مبكر حتى يظهر أي رفض قبل الحفظ
+                EmployeeAttachmentService.Prepare(
+                    fileName, bytes, EmployeeAttachmentType.PersonalPhoto);
 
-                    string fileName = $"{Guid.NewGuid()}_{Path.GetFileName(openFileDialog.FileName)}";
-                    string filePath = Path.Combine(appDataPath, fileName);
-                    File.Copy(openFileDialog.FileName, filePath, true);
-
-                    _currentPhotoPath = filePath;
-                    LoadEmployeePhoto(filePath);
-                }
-                catch (Exception ex)
+                if (_currentEmployee.Id > 0)
                 {
-                    MessageBox.Show($"حدث خطأ أثناء تحميل الصورة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    using var context = new AppDbContext();
+                    EmployeeAttachmentService.SetPersonalPhoto(
+                        context, _currentEmployee.Id, fileName, bytes);
+                    _pendingPhoto = null;
+                    LoadEmployeePhoto(_currentEmployee.Id);
+                    LoadEmployeeFiles(_currentEmployee.Id);
+                    MessageBox.Show("حُفظت الصورة الشخصية داخل قاعدة البيانات.",
+                        "تم", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
+                else
+                {
+                    _pendingPhoto = (fileName, bytes);
+                    ShowPhotoBytes(bytes);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "الصورة الشخصية",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
         private void RemovePhoto_Click(object sender, RoutedEventArgs e)
         {
-            // لا نحذف الملف من القرص قبل الحفظ حتى لا تضيع الصورة عند إلغاء التعديل
-            _currentPhotoPath = null;
-            EmployeePhotoImage.Source = null;
-            NoPhotoText.Visibility = Visibility.Visible;
+            if (!RequireManageEmployees()) return;
+            if (!PermissionService.RequireOrWarn(AppPermission.Delete, this))
+                return;
+            if (_currentEmployee is null)
+                return;
+            if (MessageBox.Show("حذف الصورة الشخصية نهائيًا من قاعدة البيانات؟",
+                    "تأكيد الحذف", MessageBoxButton.YesNo,
+                    MessageBoxImage.Question) != MessageBoxResult.Yes)
+                return;
+            try
+            {
+                _pendingPhoto = null;
+                if (_currentEmployee.Id > 0)
+                {
+                    using var context = new AppDbContext();
+                    EmployeeAttachmentService.RemovePersonalPhoto(
+                        context, _currentEmployee.Id);
+                    LoadEmployeeFiles(_currentEmployee.Id);
+                }
+                EmployeePhotoImage.Source = null;
+                NoPhotoText.Visibility = Visibility.Visible;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "حذف الصورة",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
 
-        private void LoadEmployeePhoto(string? photoPath)
+        /// <summary>الصورة من القاعدة أولًا (وإلا المسار القديم إن وُجد ملفه).</summary>
+        private void LoadEmployeePhoto(int employeeId)
         {
-            if (!string.IsNullOrEmpty(photoPath) && File.Exists(photoPath))
+            byte[]? bytes = null;
+            if (employeeId > 0 && _canViewAttachments)
+            {
+                using var context = new AppDbContext();
+                bytes = EmployeeAttachmentService.GetPersonalPhotoBytes(
+                    context, employeeId);
+            }
+            ShowPhotoBytes(bytes);
+        }
+
+        private void ShowPhotoBytes(byte[]? bytes)
+        {
+            if (bytes is { Length: > 0 })
             {
                 try
                 {
-                    BitmapImage bitmap = new();
-                    using (FileStream stream = File.OpenRead(photoPath))
+                    var bitmap = new BitmapImage();
+                    using (var stream = new MemoryStream(bytes))
                     {
                         bitmap.BeginInit();
                         bitmap.CacheOption = BitmapCacheOption.OnLoad;
                         bitmap.StreamSource = stream;
                         bitmap.EndInit();
                     }
+                    bitmap.Freeze();
                     EmployeePhotoImage.Source = bitmap;
                     NoPhotoText.Visibility = Visibility.Collapsed;
+                    return;
                 }
                 catch
                 {
-                    EmployeePhotoImage.Source = null;
-                    NoPhotoText.Visibility = Visibility.Visible;
+                    // صورة غير قابلة للعرض: نعرض «لا توجد صورة»
                 }
             }
-            else
-            {
-                EmployeePhotoImage.Source = null;
-                NoPhotoText.Visibility = Visibility.Visible;
-            }
+            EmployeePhotoImage.Source = null;
+            NoPhotoText.Visibility = Visibility.Visible;
         }
 
-        // دوال الملفات
+        // ===== مرفقات الموظف داخل القاعدة =====
         private void LoadEmployeeFiles(int employeeId = 0)
         {
-            using (var context = new AppDbContext())
+            if (!_canViewAttachments)
             {
-                if (employeeId > 0)
-                {
-                    _employeeFiles = context.EmployeeFiles.Where(f => f.EmployeeId == employeeId).ToList();
-                }
-                else
-                {
-                    _employeeFiles = new List<EmployeeFile>();
-                }
-            }
-
-            EmployeeFilesListView.ItemsSource = _employeeFiles.Select(f => new
-            {
-                FileName = f.FileName,
-                Category = f.Category ?? "غير محدد",
-                FilePath = f.FilePath,
-                Icon = GetFileIcon(f.FileName)
-            }).ToList();
-
-            NoFilesText.Visibility = _employeeFiles.Any() ? Visibility.Collapsed : Visibility.Visible;
-        }
-
-        private string GetFileIcon(string fileName)
-        {
-            string extension = Path.GetExtension(fileName).ToLower();
-            return extension switch
-            {
-                ".pdf" => "📄",
-                ".doc" or ".docx" => "📝",
-                ".xls" or ".xlsx" => "📊",
-                ".jpg" or ".jpeg" or ".png" or ".bmp" => "🖼️",
-                _ => "📎"
-            };
-        }
-
-        private void UploadIdCard_Click(object sender, RoutedEventArgs e)
-        {
-            UploadFile("البطاقة");
-        }
-
-        private void UploadCertificate_Click(object sender, RoutedEventArgs e)
-        {
-            UploadFile("المؤهل");
-        }
-
-        private void UploadContract_Click(object sender, RoutedEventArgs e)
-        {
-            UploadFile("عقد العمل");
-        }
-
-        private void UploadOtherFile_Click(object sender, RoutedEventArgs e)
-        {
-            UploadFile("ملف آخر");
-        }
-
-        private void UploadFile(string category)
-        {
-            if (_currentEmployee == null || _currentEmployee.Id == 0)
-            {
-                MessageBox.Show("الرجاء إضافة أو تحديد موظف أولاً.", "تحذير", MessageBoxButton.OK, MessageBoxImage.Warning);
+                _employeeFiles = new List<EmployeeAttachmentInfo>();
+                EmployeeFilesListView.ItemsSource = null;
+                NoFilesText.Text = "لا صلاحية لعرض مرفقات الموظفين";
+                NoFilesText.Visibility = Visibility.Visible;
                 return;
             }
 
-            OpenFileDialog openFileDialog = new OpenFileDialog
+            if (employeeId > 0)
+            {
+                using var context = new AppDbContext();
+                _employeeFiles = EmployeeAttachmentService.ListForEmployee(
+                    context, employeeId);
+            }
+            else
+            {
+                _employeeFiles = new List<EmployeeAttachmentInfo>();
+            }
+
+            EmployeeFilesListView.ItemsSource = _employeeFiles;
+            NoFilesText.Text = "لا توجد مرفقات لهذا الموظف";
+            NoFilesText.Visibility = _employeeFiles.Any()
+                ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        private void UploadIdCard_Click(object sender, RoutedEventArgs e) =>
+            UploadFile(EmployeeAttachmentType.IdCard);
+
+        private void UploadCertificate_Click(object sender, RoutedEventArgs e) =>
+            UploadFile(EmployeeAttachmentType.QualificationCertificate);
+
+        private void UploadContract_Click(object sender, RoutedEventArgs e) =>
+            UploadFile(EmployeeAttachmentType.EmploymentContract);
+
+        private void UploadOtherFile_Click(object sender, RoutedEventArgs e) =>
+            UploadFile(EmployeeAttachmentType.Other);
+
+        private void UploadFile(EmployeeAttachmentType type)
+        {
+            if (!PermissionService.RequireOrWarn(
+                    AppPermission.ManageEmployeeAttachments, this))
+                return;
+            if (_currentEmployee == null || _currentEmployee.Id == 0)
+            {
+                MessageBox.Show("الرجاء إضافة أو تحديد موظف محفوظ أولًا.", "تحذير",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var openFileDialog = new OpenFileDialog
             {
                 Filter = "جميع الملفات|*.*",
-                Title = $"اختر ملف {category}"
+                Title = $"اختر ملف {EmployeeFile.DisplayName(type)}"
             };
+            if (openFileDialog.ShowDialog() != true)
+                return;
 
-            if (openFileDialog.ShowDialog() == true)
+            try
             {
-                try
-                {
-                    // حفظ الملف في مجلد الملفات
-                    string appDataPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SimpleAccountingApp", "EmployeeFiles");
-                    if (!Directory.Exists(appDataPath))
-                        Directory.CreateDirectory(appDataPath);
-
-                    string fileName = $"{Guid.NewGuid()}_{Path.GetFileName(openFileDialog.FileName)}";
-                    string filePath = Path.Combine(appDataPath, fileName);
-                    File.Copy(openFileDialog.FileName, filePath, true);
-
-                    using (var context = new AppDbContext())
-                    {
-                        var employeeFile = new EmployeeFile
-                        {
-                            EmployeeId = _currentEmployee.Id,
-                            FileName = Path.GetFileName(openFileDialog.FileName),
-                            FilePath = filePath,
-                            Category = category,
-                            FileSizeBytes = new FileInfo(filePath).Length,
-                            UploadedAt = DateTime.UtcNow
-                        };
-
-                        context.EmployeeFiles.Add(employeeFile);
-                        context.SaveChanges();
-                    }
-
-                    LoadEmployeeFiles(_currentEmployee.Id);
-                    MessageBox.Show($"تم رفع ملف {category} بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show($"حدث خطأ أثناء رفع الملف: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                }
+                byte[] bytes = File.ReadAllBytes(openFileDialog.FileName);
+                using var context = new AppDbContext();
+                var added = EmployeeAttachmentService.Add(
+                    context, _currentEmployee.Id, type,
+                    Path.GetFileName(openFileDialog.FileName), bytes);
+                LoadEmployeeFiles(_currentEmployee.Id);
+                MessageBox.Show(
+                    $"حُفظ مرفق «{added.FileName}» ({added.TypeDisplay}، " +
+                    $"{added.SizeDisplay}) داخل قاعدة البيانات.",
+                    "تم", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "إضافة مرفق",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
+        private EmployeeAttachmentInfo? AttachmentFromTag(object sender) =>
+            sender is Button button && button.Tag is int id
+                ? _employeeFiles.FirstOrDefault(f => f.Id == id)
+                : null;
+
         private void ViewFile_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is Button button && button.Tag is string filePath && File.Exists(filePath))
+            if (!PermissionService.RequireOrWarn(
+                    AppPermission.ManageEmployeeAttachments, this))
+                return;
+            var info = AttachmentFromTag(sender);
+            if (info is null) return;
+            try
             {
-                try
-                {
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                using var context = new AppDbContext();
+                var content = EmployeeAttachmentService.GetContent(context, info.Id);
+                // نسخة مؤقتة للفتح بالبرنامج الافتراضي — المحتوى
+                // الأصلي يبقى داخل القاعدة
+                string tempDir = Path.Combine(
+                    Path.GetTempPath(), "TripleA_EmployeeAttachments");
+                Directory.CreateDirectory(tempDir);
+                string tempPath = Path.Combine(tempDir,
+                    $"{info.Id}_{SanitizeFileName(content.FileName)}");
+                File.WriteAllBytes(tempPath, content.Bytes);
+                System.Diagnostics.Process.Start(
+                    new System.Diagnostics.ProcessStartInfo
                     {
-                        FileName = filePath,
+                        FileName = tempPath,
                         UseShellExecute = true
                     });
-                }
-                catch (Exception ex)
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "فتح المرفق",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void DownloadFile_Click(object sender, RoutedEventArgs e)
+        {
+            if (!PermissionService.RequireOrWarn(
+                    AppPermission.ManageEmployeeAttachments, this))
+                return;
+            var info = AttachmentFromTag(sender);
+            if (info is null) return;
+            try
+            {
+                using var context = new AppDbContext();
+                var content = EmployeeAttachmentService.GetContent(context, info.Id);
+                var saveDialog = new SaveFileDialog
                 {
-                    MessageBox.Show($"حدث خطأ أثناء فتح الملف: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                }
+                    FileName = content.FileName,
+                    Title = "تنزيل المرفق"
+                };
+                if (saveDialog.ShowDialog() != true)
+                    return;
+                File.WriteAllBytes(saveDialog.FileName, content.Bytes);
+                MessageBox.Show($"نُزّل المرفق «{content.FileName}» بنجاح.",
+                    "تم", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "تنزيل المرفق",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
         private void DeleteFile_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is Button button && button.Tag is string filePath)
+            // حذف المرفقات للمدير فقط
+            if (!PermissionService.RequireOrWarn(AppPermission.Delete, this))
+                return;
+            var info = AttachmentFromTag(sender);
+            if (info is null) return;
+            if (MessageBox.Show(
+                    $"حذف المرفق «{info.FileName}» ({info.TypeDisplay}) " +
+                    "نهائيًا من قاعدة البيانات؟",
+                    "تأكيد الحذف", MessageBoxButton.YesNo,
+                    MessageBoxImage.Question) != MessageBoxResult.Yes)
+                return;
+            try
             {
-                if (MessageBox.Show("هل أنت متأكد من حذف هذا الملف؟", "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                using var context = new AppDbContext();
+                EmployeeAttachmentService.Delete(context, info.Id);
+                if (_currentEmployee != null)
                 {
-                    try
-                    {
-                        if (File.Exists(filePath))
-                            File.Delete(filePath);
-
-                        using (var context = new AppDbContext())
-                        {
-                            var file = context.EmployeeFiles.FirstOrDefault(f => f.FilePath == filePath);
-                            if (file != null)
-                            {
-                                context.EmployeeFiles.Remove(file);
-                                context.SaveChanges();
-                            }
-                        }
-
-                        if (_currentEmployee != null)
-                            LoadEmployeeFiles(_currentEmployee.Id);
-
-                        MessageBox.Show("تم حذف الملف بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
-                    }
-                    catch (Exception ex)
-                    {
-                        MessageBox.Show($"حدث خطأ أثناء حذف الملف: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                    }
+                    LoadEmployeeFiles(_currentEmployee.Id);
+                    if (info.Type == EmployeeAttachmentType.PersonalPhoto)
+                        LoadEmployeePhoto(_currentEmployee.Id);
                 }
+                MessageBox.Show("حُذف المرفق.", "تم",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
             }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "حذف المرفق",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private static string SanitizeFileName(string fileName)
+        {
+            foreach (char invalid in Path.GetInvalidFileNameChars())
+                fileName = fileName.Replace(invalid, '_');
+            return fileName;
         }
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)

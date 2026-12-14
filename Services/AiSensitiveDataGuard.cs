@@ -20,6 +20,8 @@ namespace SimpleAccountingAppNew.Services
         {
             "Users", "UserAccounts", "Logins", "Passwords",
             "Licenses", "Settings", "SystemLog", "_SyncMeta", "_MergeConflicts",
+            // مرفقات الموظفين داخل القاعدة (بطاقة/عقد/صورة BLOB) لا تصل للذكاء الاصطناعي
+            "EmployeeFiles",
         };
 
         private static readonly string[] SensitiveColumnExact =

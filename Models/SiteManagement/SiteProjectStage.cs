@@ -18,6 +18,14 @@ namespace SimpleAccountingAppNew.Models.SiteManagement
         [MaxLength(200)]
         public string StageName { get; set; } = string.Empty;
 
+        /// <summary>كود المرحلة الاختياري (من استيراد الجدول الزمني) — مفتاح المطابقة الأول عند إعادة الاستيراد حتى لا تتكرر المرحلة لو تغيّر اسمها.</summary>
+        [MaxLength(50)]
+        public string? StageCode { get; set; }
+
+        /// <summary>أكواد/أسماء المراحل السابقة كما وردت في ملف الجدول الزمني (مفصولة بفاصلة) — توثيق للعلاقة، لا يُستخدم في حساب التواريخ.</summary>
+        [MaxLength(500)]
+        public string? PredecessorCodes { get; set; }
+
         [MaxLength(1000)]
         public string? Description { get; set; }
 

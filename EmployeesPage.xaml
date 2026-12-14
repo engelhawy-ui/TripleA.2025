@@ -443,7 +443,7 @@
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
-                            <TextBlock Text="📁 ملفات الموظف" Foreground="White" FontSize="15" FontWeight="Bold" Margin="0,0,0,10"/>
+                            <TextBlock Text="📁 مرفقات الموظف (داخل قاعدة البيانات)" Foreground="White" FontSize="15" FontWeight="Bold" Margin="0,0,0,10"/>
                             
                             <!-- أزرار رفع سريعة -->
                             <UniformGrid Grid.Row="1" Columns="2" Margin="0,0,0,10">
@@ -469,17 +469,18 @@
                                                         <TextBlock Text="{Binding Icon}" FontSize="14" Margin="0,0,6,0"/>
                                                         <StackPanel Grid.Column="1">
                                                             <TextBlock Text="{Binding FileName}" Foreground="White" FontSize="12" FontWeight="SemiBold"/>
-                                                            <TextBlock Text="{Binding Category}" Foreground="#7F8C8D" FontSize="10"/>
+                                                            <TextBlock Text="{Binding DetailsDisplay}" Foreground="#7F8C8D" FontSize="10"/>
                                                         </StackPanel>
                                                         <StackPanel Grid.Column="2" Orientation="Horizontal">
-                                                            <Button Content="👁️" Style="{StaticResource DocButtonStyle}" Width="28" Background="Transparent" Tag="{Binding FilePath}" Click="ViewFile_Click"/>
-                                                            <Button Content="🗑️" Style="{StaticResource DocButtonStyle}" Width="28" Background="Transparent" Foreground="#E74C3C" Tag="{Binding FilePath}" Click="DeleteFile_Click"/>
+                                                            <Button Content="👁️" Style="{StaticResource DocButtonStyle}" Width="28" Background="Transparent" Tag="{Binding Id}" Click="ViewFile_Click" ToolTip="فتح المرفق"/>
+                                                            <Button Content="⬇️" Style="{StaticResource DocButtonStyle}" Width="28" Background="Transparent" Tag="{Binding Id}" Click="DownloadFile_Click" ToolTip="تنزيل المرفق"/>
+                                                            <Button Content="🗑️" Style="{StaticResource DocButtonStyle}" Width="28" Background="Transparent" Foreground="#E74C3C" Tag="{Binding Id}" Click="DeleteFile_Click" IsEnabled="{Binding CanDelete}" ToolTip="حذف المرفق (للمدير فقط)"/>
                                                         </StackPanel>
                                                     </Grid>
                                                 </DataTemplate>
                                             </ListView.ItemTemplate>
                                         </ListView>
-                                        <TextBlock x:Name="NoFilesText" Text="لا توجد ملفات مرفوعة" Foreground="#7F8C8D" FontSize="12" HorizontalAlignment="Center" Margin="0,20"/>
+                                        <TextBlock x:Name="NoFilesText" Text="لا توجد مرفقات لهذا الموظف" Foreground="#7F8C8D" FontSize="12" HorizontalAlignment="Center" Margin="0,20"/>
                                     </StackPanel>
                                 </ScrollViewer>
                             </Border>

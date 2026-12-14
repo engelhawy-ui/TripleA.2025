@@ -37,8 +37,10 @@ namespace SimpleAccountingAppNew.Views
         /// </summary>
         private void ApplyRoleVisibility()
         {
+            // المحاسب يصل لصفحة الموظفين لوضع المرفقات فقط
             EmployeesSidebarButton.Visibility =
-                PermissionService.CanCurrentUser(AppPermission.ManageEmployees)
+                PermissionService.CanCurrentUser(AppPermission.ManageEmployees) ||
+                PermissionService.CanCurrentUser(AppPermission.ViewEmployeeAttachments)
                     ? Visibility.Visible : Visibility.Collapsed;
             BackupSidebarButton.Visibility =
                 PermissionService.CanCurrentUser(AppPermission.Backup)
@@ -150,8 +152,9 @@ namespace SimpleAccountingAppNew.Views
 
         private void Employees_Click(object sender, RoutedEventArgs e)
         {
-            if (!PermissionService.RequireOrWarn(AppPermission.ManageEmployees,
-                    Window.GetWindow(this)))
+            if (!PermissionService.CanCurrentUser(AppPermission.ManageEmployees) &&
+                !PermissionService.RequireOrWarn(
+                    AppPermission.ViewEmployeeAttachments, Window.GetWindow(this)))
                 return;
             WindowStateService.Navigate(Window.GetWindow(this), new EmployeesPage());
         }

@@ -492,8 +492,18 @@ namespace SimpleAccountingAppNew.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("AttachmentType")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Category")
                         .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<byte[]>("Content")
+                        .HasColumnType("BLOB");
+
+                    b.Property<string>("ContentType")
+                        .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Description")
@@ -509,12 +519,18 @@ namespace SimpleAccountingAppNew.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<string>("FilePath")
-                        .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
 
                     b.Property<long>("FileSizeBytes")
                         .HasColumnType("INTEGER");
+
+                    b.Property<long>("OriginalSizeBytes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Sha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
 
                     b.Property<DateTime>("UploadedAt")
                         .HasColumnType("TEXT");
@@ -1935,6 +1951,10 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.SiteProjectSta
                     b.Property<DateTime?>("PlannedStartDate")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("PredecessorCodes")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
                     b.Property<decimal>("ProgressPercentage")
                         .HasColumnType("TEXT");
 
@@ -1946,6 +1966,10 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.SiteProjectSta
 
                     b.Property<int>("SortOrder")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("StageCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("StageName")
                         .IsRequired()

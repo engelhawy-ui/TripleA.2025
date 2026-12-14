@@ -1,0 +1,99 @@
+<Window x:Class="SimpleAccountingAppNew.Views.SiteManagement.ImportScheduleWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="استيراد جدول زمني" Height="760" Width="1180"
+        MinHeight="560" MinWidth="900"
+        WindowStartupLocation="CenterScreen"
+        FlowDirection="RightToLeft"
+        Background="#F5F6FA">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- اختيار الملف -->
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
+            <Button x:Name="ChooseFileButton" Content="اختيار ملف الجدول الزمني…" Width="230" Height="38"
+                    Background="#1F3864" Foreground="White" FontSize="14" Click="ChooseFileButton_Click"/>
+            <Button x:Name="ExportTemplateButton" Content="تصدير قالب Excel جاهز" Width="200" Height="38" Margin="10,0,0,0"
+                    Background="#3498DB" Foreground="White" FontSize="14" Click="ExportTemplateButton_Click"/>
+            <TextBlock x:Name="FileNameText" Text="يدعم Excel ‏(.xlsx) وCSV وMS Project XML ‏(.xml)"
+                       FontSize="13" Foreground="#2C3E50" VerticalAlignment="Center" Margin="14,0,0,0"/>
+        </StackPanel>
+
+        <!-- مطابقة الأعمدة -->
+        <Border Grid.Row="1" Background="White" CornerRadius="8" Padding="12" Margin="0,0,0,10"
+                BorderBrush="#E0E0E0" BorderThickness="1">
+            <StackPanel>
+                <TextBlock Text="مطابقة الأعمدة (مقترحة تلقائيًا من عناوين الملف — عدّلها إن لزم ثم أعد المعاينة)"
+                           FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,8"/>
+                <WrapPanel x:Name="MappingPanel"/>
+                <Button x:Name="RefreshPreviewButton" Content="إعادة المعاينة بالمطابقة الحالية" Width="260" Height="34"
+                        Background="#16A085" Foreground="White" FontSize="13" Margin="0,8,0,0"
+                        HorizontalAlignment="Right" Click="RefreshPreviewButton_Click" IsEnabled="False"/>
+            </StackPanel>
+        </Border>
+
+        <!-- خيارات صريحة -->
+        <Border Grid.Row="2" Background="White" CornerRadius="8" Padding="12" Margin="0,0,0,10"
+                BorderBrush="#E0E0E0" BorderThickness="1">
+            <WrapPanel>
+                <CheckBox x:Name="IncludeSummaryCheckBox" Content="تضمين مهام الملخص كمراحل (MS Project)"
+                          FontSize="13" Margin="0,0,22,6" Click="OptionCheckBox_Click"/>
+                <CheckBox x:Name="ApplyProgressCheckBox" Content="تطبيق نسبة الإنجاز والحالة من الملف"
+                          FontSize="13" Margin="0,0,22,6" Click="OptionCheckBox_Click"/>
+                <CheckBox x:Name="ApplyActualCheckBox" Content="تطبيق التواريخ الفعلية من الملف"
+                          FontSize="13" Margin="0,0,22,6" Click="OptionCheckBox_Click"/>
+                <CheckBox x:Name="ExcludeErrorsCheckBox" Content="استبعاد الصفوف الخاطئة صراحة والمتابعة بالباقي"
+                          FontSize="13" Margin="0,0,0,6" Click="ExcludeErrorsCheckBox_Click"/>
+                <TextBlock Text="بدون تفعيل الخيارين الأوسطين لا تُمس نسبة الإنجاز أو الحالة أو التواريخ الفعلية للمراحل القائمة."
+                           FontSize="12" Foreground="#7F8C8D" Margin="0,2,0,0"/>
+            </WrapPanel>
+        </Border>
+
+        <!-- معاينة الصفوف -->
+        <DataGrid Grid.Row="3" x:Name="PreviewGrid" AutoGenerateColumns="False"
+                  CanUserAddRows="False" CanUserDeleteRows="False"
+                  GridLinesVisibility="Horizontal" HeadersVisibility="Column"
+                  FontSize="13" RowHeight="30" Background="White"
+                  BorderBrush="#E0E0E0" BorderThickness="1">
+            <DataGrid.Columns>
+                <DataGridCheckBoxColumn Header="تضمين" Binding="{Binding Include, UpdateSourceTrigger=PropertyChanged}" Width="55"/>
+                <DataGridTextColumn Header="صف" Binding="{Binding RowNumber}" Width="45" IsReadOnly="True"/>
+                <DataGridTextColumn Header="المرحلة" Binding="{Binding StageName}" Width="190" IsReadOnly="True"/>
+                <DataGridTextColumn Header="الكود" Binding="{Binding StageCode}" Width="80" IsReadOnly="True"/>
+                <DataGridTextColumn Header="البدء المخطط" Binding="{Binding PlannedStart, StringFormat=yyyy-MM-dd}" Width="105" IsReadOnly="True"/>
+                <DataGridTextColumn Header="الانتهاء المخطط" Binding="{Binding PlannedEnd, StringFormat=yyyy-MM-dd}" Width="110" IsReadOnly="True"/>
+                <DataGridTextColumn Header="المدة" Binding="{Binding DurationDays}" Width="55" IsReadOnly="True"/>
+                <DataGridTextColumn Header="الوزن ٪" Binding="{Binding Weight, StringFormat=0.##}" Width="65" IsReadOnly="True"/>
+                <DataGridTextColumn Header="السابقة" Binding="{Binding Predecessor}" Width="90" IsReadOnly="True"/>
+                <DataGridTextColumn Header="الإجراء" Binding="{Binding PreviewAction}" Width="150" IsReadOnly="True"/>
+                <DataGridTextColumn Header="الأخطاء والتنبيهات" Binding="{Binding ErrorsText}" Width="*" IsReadOnly="True">
+                    <DataGridTextColumn.ElementStyle>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="TextWrapping" Value="Wrap"/>
+                            <Setter Property="Foreground" Value="#C0392B"/>
+                        </Style>
+                    </DataGridTextColumn.ElementStyle>
+                </DataGridTextColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <TextBlock Grid.Row="4" x:Name="SummaryText" FontSize="13" Foreground="#2C3E50"
+                   Margin="0,10,0,0" TextWrapping="Wrap"
+                   Text="اختر ملفًا لعرض المعاينة قبل أي حفظ."/>
+
+        <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,0">
+            <Button x:Name="ApplyButton" Content="تطبيق الاستيراد" Width="190" Height="40"
+                    Background="#27AE60" Foreground="White" FontSize="15" FontWeight="Bold"
+                    Click="ApplyButton_Click" IsEnabled="False"/>
+            <Button Content="إلغاء" Width="110" Height="40" Margin="12,0,0,0" FontSize="14"
+                    Click="CancelButton_Click"/>
+        </StackPanel>
+    </Grid>
+</Window>

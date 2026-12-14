@@ -668,6 +668,29 @@ namespace SimpleAccountingAppNew
                         LogException(ex, "MigrateClientSecrets");
                     }
 
+                    // استيراد مرفقات الموظفين القديمة (PhotoPath وملفات
+                    // EmployeeFiles على القرص) داخل القاعدة أول تشغيل
+                    // إن وُجدت ملفاتها، مع بقاء المسارات احتياطًا.
+                    // idempotent وفشله لا يمنع التشغيل ويُعاد التالي.
+                    try
+                    {
+                        var legacyAttachments =
+                            EmployeeAttachmentService.MigrateLegacyAttachments(dbContext);
+                        if (legacyAttachments.TotalImported > 0 ||
+                            legacyAttachments.Failed > 0)
+                            LogException(new Exception(
+                                $"Employee attachments legacy import: " +
+                                $"photos={legacyAttachments.PhotosImported}, " +
+                                $"files={legacyAttachments.FilesImported}, " +
+                                $"missing={legacyAttachments.MissingFiles}, " +
+                                $"failed={legacyAttachments.Failed}"),
+                                "MigrateEmployeeAttachments");
+                    }
+                    catch (Exception ex)
+                    {
+                        LogException(ex, "MigrateEmployeeAttachments");
+                    }
+
                     // Recalculate all workflows progress with weighted calculation (only once)
                     var progressService = new WorkflowProgressService(dbContext);
                     try

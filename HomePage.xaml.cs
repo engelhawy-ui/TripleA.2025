@@ -254,7 +254,12 @@ namespace SimpleAccountingAppNew
 
             Show(SettingsButton, AppPermission.ManageSettings);
             Show(BackupButton, AppPermission.Backup);
-            Show(ManageEmployeesButton, AppPermission.ManageEmployees);
+            // المحاسب يدخل صفحة الموظفين لوضع المرفقات فقط (عرض/إضافة/تنزيل)
+            if (ManageEmployeesButton != null)
+                ManageEmployeesButton.Visibility =
+                    Can(AppPermission.ManageEmployees) ||
+                    Can(AppPermission.ViewEmployeeAttachments)
+                        ? Visibility.Visible : Visibility.Collapsed;
             Show(UserManagementSection, AppPermission.ManageUsers);
         }
 
@@ -561,7 +566,9 @@ namespace SimpleAccountingAppNew
 
         private void ManageEmployeesButton_Click(object sender, RoutedEventArgs e)
         {
-            if (!PermissionService.RequireOrWarn(AppPermission.ManageEmployees, this))
+            if (!PermissionService.CanCurrentUser(AppPermission.ManageEmployees) &&
+                !PermissionService.RequireOrWarn(
+                    AppPermission.ViewEmployeeAttachments, this))
                 return;
             WindowStateService.Navigate(this, new EmployeesPage());
         }

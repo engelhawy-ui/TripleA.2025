@@ -55,7 +55,10 @@ namespace SimpleAccountingAppNew.Tests
             {
                 AppPermission.View, AppPermission.ViewFinancialRecords,
                 AppPermission.ViewReports, AppPermission.Create,
-                AppPermission.Edit, AppPermission.Export, AppPermission.Print
+                AppPermission.Edit, AppPermission.Export, AppPermission.Print,
+                // مرفقات الموظفين عرضًا وإضافة وتنزيلًا (v02.15.02)
+                AppPermission.ViewEmployeeAttachments,
+                AppPermission.ManageEmployeeAttachments
             };
             foreach (var permission in All)
                 Assert.Equal(allowed.Contains(permission),
