@@ -32,6 +32,8 @@ namespace SimpleAccountingAppNew.Services
         public const string DailyPrefix = "DailyBackup_";
         public const string ManualPrefix = "Backup_";
         public const string FullManualPrefix = "FullBackup_";
+        /// <summary>نسخ شاملة مجدولة تلقائيًا — وحدها ما يدور تلقائيًا من .zip.</summary>
+        public const string FullAutoPrefix = "FullAutoBackup_";
         public const string FullPreRestorePrefix = "PreRestoreFull_";
 
         /// <summary>إنشاء نسخة SQLite سليمة من المصدر إلى الوجهة (.db فقط).</summary>
@@ -175,12 +177,21 @@ namespace SimpleAccountingAppNew.Services
         }
 
         /// <summary>تدوير نمط تلقائي واحد فقط؛ لا يمس اليدوية أبدًا.</summary>
-        public static int CleanupPattern(string backupDirectory, string prefix, int keep)
+        public static int CleanupPattern(string backupDirectory, string prefix, int keep) =>
+            CleanupPattern(backupDirectory, prefix, keep, ".db");
+
+        /// <summary>
+        /// تدوير نمط بامتداد محدد. للنسخ الشاملة المجدولة يُستدعى
+        /// بـFullAutoPrefix و.zip فقط، فلا تُمس اليدوية FullBackup_
+        /// ولا نسخ الأمان PreRestoreFull_ أبدًا.
+        /// </summary>
+        public static int CleanupPattern(
+            string backupDirectory, string prefix, int keep, string extension)
         {
             if (!Directory.Exists(backupDirectory) || keep < 0)
                 return 0;
 
-            var files = Directory.GetFiles(backupDirectory, prefix + "*.db")
+            var files = Directory.GetFiles(backupDirectory, prefix + "*" + extension)
                 .Select(f => new FileInfo(f))
                 .OrderByDescending(f => f.LastWriteTime)
                 .Skip(keep)
@@ -238,8 +249,16 @@ namespace SimpleAccountingAppNew.Services
         private const string DatabaseEntryName = "database/database.db";
         private const string AttachmentsPrefix = "attachments/";
 
-        /// <summary>جذر مرفقات: اسم ثابت داخل الأرشيف ومساره الفعلي على القرص.</summary>
-        public sealed record AttachmentRoot(string Name, string Path);
+        /// <summary>
+        /// جذر مرفقات: اسم ثابت داخل الأرشيف ومساره الفعلي على القرص.
+        /// IsFile=true يعني الجذر ملف واحد بعينه لا مجلد (دفتر
+        /// الأسعار price-book.json داخل مجلد بيانات مزدحم لا يصح
+        /// ضمّه كله)؛ يُحفظ داخل الأرشيف باسمه تحت attachments/&lt;Name&gt;/.
+        /// </summary>
+        public sealed record AttachmentRoot(string Name, string Path)
+        {
+            public bool IsFile { get; init; }
+        }
 
         public enum BackupKind
         {
@@ -290,6 +309,21 @@ namespace SimpleAccountingAppNew.Services
             public string Name { get; set; } = string.Empty;
             public string SourcePath { get; set; } = string.Empty;
             public bool Existed { get; set; }
+            public bool IsFile { get; set; }
+        }
+
+        /// <summary>
+        /// ملف مرجعي خارجي: مسار خام في القاعدة لا ينسخه البرنامج
+        /// لمجلد يملكه (مرفق سير عمل/صورة غلاف مشروع). يُجمع عند
+        /// النسخ تحت جذر اصطناعي يملكه البرنامج، وعند الاستعادة
+        /// تُكتب قيمة العمود من جديد لمساره المستعاد مطابقةً تامة.
+        /// </summary>
+        private sealed class ManifestReferencedFile
+        {
+            public string ArchivePath { get; set; } = string.Empty;
+            public string Table { get; set; } = string.Empty;
+            public string Column { get; set; } = string.Empty;
+            public string OriginalValue { get; set; } = string.Empty;
         }
 
         private sealed class ManifestFile
@@ -309,6 +343,7 @@ namespace SimpleAccountingAppNew.Services
             public List<ManifestRoot> Roots { get; set; } = new();
             public List<string> Directories { get; set; } = new();
             public List<ManifestFile> Files { get; set; } = new();
+            public List<ManifestReferencedFile> ReferencedFiles { get; set; } = new();
             public List<string> Skipped { get; set; } = new();
         }
 
@@ -317,6 +352,26 @@ namespace SimpleAccountingAppNew.Services
             WriteIndented = true,
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase
         };
+
+        /// <summary>
+        /// أعمدة المسارات الخارجية الخام التي تُجمع ملفاتها في النسخ
+        /// الشامل رغم أنها خارج أي مجلد يملكه البرنامج: مرفقات سير
+        /// العمل (WorkflowService.AddAttachmentAsync يحفظ المسار كما
+        /// هو دون نسخ) وصورة غلاف المشروع (منتقي الملفات في
+        /// CreateSiteProjectWindow يحفظ مسار المستخدم الخام). الجذر
+        /// الاصطناعي لكل عمود مجلد يملكه البرنامج تُستعاد الملفات
+        /// إليه وتُعاد كتابة قيم العمود لمساراتها الجديدة.
+        /// </summary>
+        private static readonly (string Table, string Column, string RootName)[]
+            ReferencedPathColumns =
+            {
+                ("WorkflowAttachments", "FilePath", "WorkflowAttachments"),
+                ("SiteProjects", "CoverImagePath", "ProjectCovers")
+            };
+
+        /// <summary>أسماء الجذور الاصطناعية للملفات المرجعية الخارجية.</summary>
+        public static IReadOnlyList<string> ReferencedRootNames =>
+            ReferencedPathColumns.Select(c => c.RootName).Distinct().ToList();
 
         /// <summary>
         /// إنشاء أرشيف شامل: لقطة قاعدة موثّقة + كل ملفات جذور المرفقات
@@ -381,15 +436,45 @@ namespace SimpleAccountingAppNew.Services
                     foreach (AttachmentRoot root in roots)
                     {
                         string rootFull = Path.GetFullPath(root.Path);
-                        bool existed = Directory.Exists(rootFull);
+                        bool existed = root.IsFile
+                            ? File.Exists(rootFull)
+                            : Directory.Exists(rootFull);
                         manifest.Roots.Add(new ManifestRoot
                         {
                             Name = root.Name,
                             SourcePath = rootFull,
-                            Existed = existed
+                            Existed = existed,
+                            IsFile = root.IsFile
                         });
                         if (!existed)
                             continue;
+
+                        if (root.IsFile)
+                        {
+                            // جذر ملف واحد (دفتر الأسعار): يُحفظ باسمه
+                            // تحت جذر الأرشيف، ولا يُضم مجلده الأب كله
+                            if (excluded.Contains(rootFull) ||
+                                IsUnderExcluded(rootFull, excluded))
+                            {
+                                manifest.Skipped.Add(rootFull + " (مستثنى)");
+                                continue;
+                            }
+                            ManifestFile fileEntry;
+                            try
+                            {
+                                fileEntry = AddFileToZip(zip, rootFull,
+                                    AttachmentsPrefix + root.Name + "/" +
+                                    Path.GetFileName(rootFull));
+                            }
+                            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                            {
+                                throw new IOException(
+                                    $"تعذرت قراءة ملف جذر أثناء النسخ الشامل، فأُلغيت النسخة كلها بدل نسخة ناقصة: {rootFull}\n{ex.Message}", ex);
+                            }
+                            manifest.Files.Add(fileEntry);
+                            attachmentBytes += fileEntry.Size;
+                            continue;
+                        }
 
                         foreach (string dir in EnumerateDirectoriesSafe(rootFull, excluded, manifest.Skipped))
                         {
@@ -414,6 +499,20 @@ namespace SimpleAccountingAppNew.Services
                             attachmentBytes += entry.Size;
                         }
                     }
+
+                    // ملفات مرجعية خارجية (سير عمل/أغلفة مشاريع):
+                    // تُقرأ قيمها من لقطة القاعدة نفسها فتطابق النسخة
+                    attachmentBytes += AddReferencedFilesToZip(
+                        zip, stagedDb, roots, excluded, manifest);
+                    // جذر اصطناعي لم يوجد على القرص لكن ضُمّت تحته
+                    // ملفات مرجعية: موجود في الأرشيف فعليًا، وإلا
+                    // صفّت الاستعادة هدفه ولم تركّب ملفاته
+                    foreach (ManifestRoot mRoot in manifest.Roots)
+                        if (!mRoot.Existed && manifest.ReferencedFiles.Any(r =>
+                                r.ArchivePath.StartsWith(
+                                    AttachmentsPrefix + mRoot.Name + "/",
+                                    StringComparison.OrdinalIgnoreCase)))
+                            mRoot.Existed = true;
 
                     manifest.Directories.Sort(StringComparer.Ordinal);
                     manifest.Files.Sort((a, b) => string.CompareOrdinal(a.Path, b.Path));
@@ -452,6 +551,114 @@ namespace SimpleAccountingAppNew.Services
         }
 
         /// <summary>
+        /// جمع الملفات المرجعية الخارجية من لقطة القاعدة: لكل عمود
+        /// معروف، كل قيمة مسار مميزة ملفها موجود وخارج كل الجذور
+        /// والمستثنيات تُضم تحت جذرها الاصطناعي باسم مسبوق ببصمة
+        /// مسارها (لا تصادم أسماء). قيمة ملفها مفقود أصلًا مرجع
+        /// مكسور قبل النسخ: تُسجَّل في Skipped صراحة ولا تُفشل
+        /// النسخة، أما ملف موجود غير مقروء فيفشلها كأي مرفق.
+        /// عمود جذره الاصطناعي غير ممرر في roots لا يُجمع (لا وجهة
+        /// استعادة معروفة له).
+        /// </summary>
+        private static long AddReferencedFilesToZip(
+            ZipArchive zip,
+            string stagedDbPath,
+            IReadOnlyList<AttachmentRoot> roots,
+            HashSet<string> excluded,
+            FullBackupManifest manifest)
+        {
+            var rootNames = new HashSet<string>(
+                roots.Select(r => r.Name), StringComparer.OrdinalIgnoreCase);
+            var specs = ReferencedPathColumns
+                .Where(s => rootNames.Contains(s.RootName)).ToList();
+            if (specs.Count == 0)
+                return 0;
+
+            var alreadyArchived = new HashSet<string>(
+                manifest.Files.Select(f => f.Path), StringComparer.OrdinalIgnoreCase);
+            long bytes = 0;
+
+            using var connection = new SqliteConnection(
+                $"Data Source={stagedDbPath};Mode=ReadOnly;Pooling=False");
+            connection.Open();
+
+            foreach ((string table, string column, string rootName) in specs)
+            {
+                if (!TableColumnExists(connection, null, table, column))
+                    continue;
+
+                var values = new List<string>();
+                using (var select = connection.CreateCommand())
+                {
+                    select.CommandText =
+                        $"SELECT DISTINCT \"{column}\" FROM \"{table}\" " +
+                        $"WHERE \"{column}\" IS NOT NULL AND \"{column}\" <> '';";
+                    using var reader = select.ExecuteReader();
+                    while (reader.Read())
+                        values.Add(reader.GetString(0));
+                }
+
+                foreach (string value in values)
+                {
+                    string full;
+                    try { full = Path.GetFullPath(value); }
+                    catch { manifest.Skipped.Add(value + " (مسار مرجعي غير صالح)"); continue; }
+
+                    // داخل جذر ممرر أصلًا: مغطى بضم الجذر نفسه
+                    bool covered = roots.Any(r => !r.IsFile &&
+                        IsUnderDirectory(full, Path.GetFullPath(r.Path)));
+                    if (covered)
+                        continue;
+                    if (excluded.Contains(full) || IsUnderExcluded(full, excluded))
+                    {
+                        manifest.Skipped.Add(full + " (مستثنى)");
+                        continue;
+                    }
+                    if (!File.Exists(full))
+                    {
+                        manifest.Skipped.Add(
+                            $"{full} (ملف مرجعي مفقود على القرص: {table}.{column})");
+                        continue;
+                    }
+                    if ((File.GetAttributes(full) & FileAttributes.ReparsePoint) != 0)
+                    {
+                        manifest.Skipped.Add(full + " (رابط رمزي)");
+                        continue;
+                    }
+
+                    string hash8 = Convert.ToHexString(
+                        SHA256.HashData(Encoding.UTF8.GetBytes(
+                            full.ToLowerInvariant()))).Substring(0, 8).ToLowerInvariant();
+                    string archivePath = AttachmentsPrefix + rootName + "/" +
+                        hash8 + "_" + Path.GetFileName(full);
+                    if (!alreadyArchived.Add(archivePath))
+                        continue;
+
+                    ManifestFile entry;
+                    try
+                    {
+                        entry = AddFileToZip(zip, full, archivePath);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        throw new IOException(
+                            $"تعذرت قراءة ملف مرجعي أثناء النسخ الشامل، فأُلغيت النسخة كلها بدل نسخة ناقصة: {full}\n{ex.Message}", ex);
+                    }
+                    manifest.Files.Add(entry);
+                    manifest.ReferencedFiles.Add(new ManifestReferencedFile
+                    {
+                        ArchivePath = archivePath,
+                        Table = table,
+                        Column = column,
+                        OriginalValue = value
+                    });
+                    bytes += entry.Size;
+                }
+            }
+            return bytes;
+        }
+
+        /// <summary>
         /// استعادة شاملة: تحقق كامل قبل أي مساس، نسخة أمان شاملة من
         /// الحالي، تبديل المرفقات مع تراجع عند الفشل، ثم استبدال
         /// القاعدة بآلية الاستعادة الآمنة نفسها. مسارات المرفقات
@@ -474,6 +681,16 @@ namespace SimpleAccountingAppNew.Services
             foreach (AttachmentRoot root in targetRoots)
             {
                 string rootFull = Path.GetFullPath(root.Path);
+                if (root.IsFile)
+                {
+                    // جذر ملف واحد: الخطر تطابق المسار نفسه لا الاحتواء
+                    if (string.Equals(archiveFull, rootFull, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(targetDbFull, rootFull, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(safetyFull, rootFull, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException(
+                            $"مسار الأرشيف أو القاعدة أو مجلد الأمان يطابق جذر ملف سيُستبدل ({rootFull}). لم يتم استبدال أي شيء.");
+                    continue;
+                }
                 if (IsUnderDirectory(archiveFull, rootFull))
                     throw new InvalidDataException(
                         $"ملف الأرشيف داخل مجلد مرفقات سيُستبدل ({rootFull})؛ انقله لمكان آخر أولًا. لم يتم استبدال أي شيء.");
@@ -523,9 +740,28 @@ namespace SimpleAccountingAppNew.Services
                 {
                     foreach (ManifestRoot mRoot in manifest.Roots)
                     {
-                        string targetRoot = Path.GetFullPath(targetByName[mRoot.Name].Path);
+                        AttachmentRoot target = targetByName[mRoot.Name];
+                        string targetRoot = Path.GetFullPath(target.Path);
                         string stagedRoot = Path.Combine(stagingDir, "attachments", mRoot.Name);
-                        swaps.Add(SwapRoot(stagedRoot, targetRoot, mRoot.Existed));
+                        if (target.IsFile || mRoot.IsFile)
+                        {
+                            // ملف الجذر المرحّل باسمه داخل الأرشيف
+                            string? stagedFile = manifest.Files
+                                .Select(f => f.Path)
+                                .FirstOrDefault(p => p.StartsWith(
+                                    AttachmentsPrefix + mRoot.Name + "/",
+                                    StringComparison.OrdinalIgnoreCase));
+                            swaps.Add(SwapFileRoot(
+                                stagedFile == null
+                                    ? null
+                                    : Path.Combine(stagingDir,
+                                        stagedFile.Replace('/', Path.DirectorySeparatorChar)),
+                                targetRoot, mRoot.Existed));
+                        }
+                        else
+                        {
+                            swaps.Add(SwapRoot(stagedRoot, targetRoot, mRoot.Existed));
+                        }
                     }
 
                     RestoreSqliteBackup(stagedDb, targetDbFull, safetyFull);
@@ -539,13 +775,23 @@ namespace SimpleAccountingAppNew.Services
                 // نجاح: حذف النسخ الجانبية القديمة (أفضل جهد؛ نسخة الأمان موجودة)
                 foreach (RootSwap swap in swaps)
                 {
-                    if (swap.AsidePath != null && Directory.Exists(swap.AsidePath))
+                    if (swap.AsidePath == null)
+                        continue;
+                    try
                     {
-                        try { Directory.Delete(swap.AsidePath, recursive: true); }
-                        catch (Exception ex)
+                        if (swap.IsFile)
                         {
-                            warnings.Add($"تعذر حذف المجلد القديم الجانبي {swap.AsidePath}: {ex.Message}");
+                            if (File.Exists(swap.AsidePath))
+                                File.Delete(swap.AsidePath);
                         }
+                        else if (Directory.Exists(swap.AsidePath))
+                        {
+                            Directory.Delete(swap.AsidePath, recursive: true);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        warnings.Add($"تعذر حذف القديم الجانبي {swap.AsidePath}: {ex.Message}");
                     }
                 }
 
@@ -639,6 +885,7 @@ namespace SimpleAccountingAppNew.Services
             public string TargetRoot { get; init; } = string.Empty;
             public string? AsidePath { get; init; }
             public bool Installed { get; init; }
+            public bool IsFile { get; init; }
         }
 
         private static void ValidateRoots(IReadOnlyList<AttachmentRoot> roots)
@@ -868,6 +1115,23 @@ namespace SimpleAccountingAppNew.Services
                         throw new InvalidDataException(
                             $"مجلد في البيان لجذر غير معرّف ({dir})، ولم يتم استبدال أي شيء.");
                 }
+                // ملفات مرجعية: فقط الأعمدة المعروفة، ومسارها ملف
+                // مذكور في البيان تحت جذر معروف — بيان معدّل لا يوجه
+                // إعادة الكتابة لجدول أو عمود اعتباطي
+                manifest.ReferencedFiles ??= new List<ManifestReferencedFile>();
+                foreach (ManifestReferencedFile referenced in manifest.ReferencedFiles)
+                {
+                    bool knownColumn = ReferencedPathColumns.Any(c =>
+                        string.Equals(c.Table, referenced.Table, StringComparison.OrdinalIgnoreCase) &&
+                        string.Equals(c.Column, referenced.Column, StringComparison.OrdinalIgnoreCase) &&
+                        referenced.ArchivePath.StartsWith(
+                            AttachmentsPrefix + c.RootName + "/",
+                            StringComparison.OrdinalIgnoreCase));
+                    if (!knownColumn || !expected.ContainsKey(referenced.ArchivePath) ||
+                        string.IsNullOrEmpty(referenced.OriginalValue))
+                        throw new InvalidDataException(
+                            $"ملف مرجعي غير صالح في البيان ({referenced.ArchivePath})، ولم يتم استبدال أي شيء.");
+                }
 
                 foreach (string name in entries.Keys)
                     if (!expected.ContainsKey(name))
@@ -954,8 +1218,10 @@ namespace SimpleAccountingAppNew.Services
             var currentRoots = manifest.Roots
                 .Select(r => targetByName[r.Name])
                 .ToList();
-            bool anyAttachments = currentRoots.Any(r => Directory.Exists(r.Path) &&
-                Directory.EnumerateFileSystemEntries(r.Path).Any());
+            bool anyAttachments = currentRoots.Any(r => r.IsFile
+                ? File.Exists(r.Path)
+                : Directory.Exists(r.Path) &&
+                  Directory.EnumerateFileSystemEntries(r.Path).Any());
             if (!File.Exists(targetDbFull) && !anyAttachments)
                 return null;
 
@@ -972,6 +1238,16 @@ namespace SimpleAccountingAppNew.Services
                 FullPreRestorePrefix + stamp));
             foreach (AttachmentRoot root in currentRoots)
             {
+                if (root.IsFile)
+                {
+                    if (!File.Exists(root.Path))
+                        continue;
+                    string destDir = Path.Combine(safetyFolder, root.Name);
+                    Directory.CreateDirectory(destDir);
+                    File.Copy(root.Path,
+                        Path.Combine(destDir, Path.GetFileName(root.Path)));
+                    continue;
+                }
                 if (!Directory.Exists(root.Path))
                     continue;
                 CopyDirectory(root.Path, Path.Combine(safetyFolder, root.Name));
@@ -1034,6 +1310,52 @@ namespace SimpleAccountingAppNew.Services
             return new RootSwap { TargetRoot = targetRoot, AsidePath = aside, Installed = installed };
         }
 
+        /// <summary>نقل ملف الجذر الحالي جانبًا وتركيب المرحّل مكانه (دفتر الأسعار).</summary>
+        private static RootSwap SwapFileRoot(
+            string? stagedFile, string targetFile, bool existedInArchive)
+        {
+            string? aside = null;
+            if (File.Exists(targetFile))
+            {
+                aside = targetFile + ".pre-restore-" +
+                        Guid.NewGuid().ToString("N").Substring(0, 8);
+                File.Move(targetFile, aside);
+            }
+
+            bool installed = false;
+            try
+            {
+                if (existedInArchive)
+                {
+                    if (stagedFile == null || !File.Exists(stagedFile))
+                        throw new InvalidDataException(
+                            $"ملف جذر مذكور في البيان غير موجود مرحّلًا ({targetFile})، ولم يتم استبدال أي شيء.");
+                    string? parent = Path.GetDirectoryName(targetFile);
+                    if (!string.IsNullOrEmpty(parent))
+                        Directory.CreateDirectory(parent);
+                    try { File.Move(stagedFile, targetFile); }
+                    catch (IOException) { File.Copy(stagedFile, targetFile); }
+                    installed = true;
+                }
+            }
+            catch
+            {
+                if (installed && File.Exists(targetFile))
+                    DeleteQuietly(targetFile);
+                if (aside != null && File.Exists(aside) && !File.Exists(targetFile))
+                    File.Move(aside, targetFile);
+                throw;
+            }
+
+            return new RootSwap
+            {
+                TargetRoot = targetFile,
+                AsidePath = aside,
+                Installed = installed,
+                IsFile = true
+            };
+        }
+
         private static void RollbackSwaps(List<RootSwap> swaps, List<string> warnings)
         {
             for (int i = swaps.Count - 1; i >= 0; i--)
@@ -1041,10 +1363,20 @@ namespace SimpleAccountingAppNew.Services
                 RootSwap swap = swaps[i];
                 try
                 {
-                    if (Directory.Exists(swap.TargetRoot))
-                        Directory.Delete(swap.TargetRoot, recursive: true);
-                    if (swap.AsidePath != null && Directory.Exists(swap.AsidePath))
-                        Directory.Move(swap.AsidePath, swap.TargetRoot);
+                    if (swap.IsFile)
+                    {
+                        if (File.Exists(swap.TargetRoot))
+                            File.Delete(swap.TargetRoot);
+                        if (swap.AsidePath != null && File.Exists(swap.AsidePath))
+                            File.Move(swap.AsidePath, swap.TargetRoot);
+                    }
+                    else
+                    {
+                        if (Directory.Exists(swap.TargetRoot))
+                            Directory.Delete(swap.TargetRoot, recursive: true);
+                        if (swap.AsidePath != null && Directory.Exists(swap.AsidePath))
+                            Directory.Move(swap.AsidePath, swap.TargetRoot);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -1103,7 +1435,12 @@ namespace SimpleAccountingAppNew.Services
                     ("SiteAttachments", "ThumbnailPath")
                 },
                 ["EmployeeFiles"] = new[] { ("EmployeeFiles", "FilePath") },
-                ["EmployeePhotos"] = new[] { ("Employees", "PhotoPath") }
+                ["EmployeePhotos"] = new[] { ("Employees", "PhotoPath") },
+                // جذرا الملفات المرجعية: قيم سبق استعادتها داخل
+                // الجذر المملوك تُعاد كتابتها بالبادئة عند النقل،
+                // والقيم الخارجية الخام تُكتب مطابقةً تامة أدناه
+                ["WorkflowAttachments"] = new[] { ("WorkflowAttachments", "FilePath") },
+                ["ProjectCovers"] = new[] { ("SiteProjects", "CoverImagePath") }
             };
 
         private static int RewriteAttachmentPathsInDb(
@@ -1124,7 +1461,7 @@ namespace SimpleAccountingAppNew.Services
                     continue;
                 rewrites.Add((oldRoot, newRoot, columns));
             }
-            if (rewrites.Count == 0)
+            if (rewrites.Count == 0 && manifest.ReferencedFiles.Count == 0)
                 return 0;
 
             int changed = 0;
@@ -1173,12 +1510,36 @@ namespace SimpleAccountingAppNew.Services
                     }
                 }
             }
+
+            // ملفات مرجعية خارجية: القيمة الأصلية الخام تُستبدل
+            // بمسار الملف المستعاد داخل جذره الاصطناعي المملوك
+            foreach (ManifestReferencedFile referenced in manifest.ReferencedFiles)
+            {
+                string[] parts = referenced.ArchivePath.Split('/');
+                if (parts.Length < 3 ||
+                    !targetByName.TryGetValue(parts[1], out AttachmentRoot? targetRoot) ||
+                    !TableColumnExists(connection, transaction,
+                        referenced.Table, referenced.Column))
+                    continue;
+                string newValue = Path.Combine(
+                    Path.GetFullPath(targetRoot.Path),
+                    string.Join(Path.DirectorySeparatorChar.ToString(),
+                        parts.Skip(2)));
+                using var update = connection.CreateCommand();
+                update.Transaction = transaction;
+                update.CommandText =
+                    $"UPDATE \"{referenced.Table}\" SET \"{referenced.Column}\" = $new " +
+                    $"WHERE \"{referenced.Column}\" = $old;";
+                update.Parameters.AddWithValue("$new", newValue);
+                update.Parameters.AddWithValue("$old", referenced.OriginalValue);
+                changed += update.ExecuteNonQuery();
+            }
             transaction.Commit();
             return changed;
         }
 
         private static bool TableColumnExists(
-            SqliteConnection connection, SqliteTransaction transaction, string table, string column)
+            SqliteConnection connection, SqliteTransaction? transaction, string table, string column)
         {
             using var command = connection.CreateCommand();
             command.Transaction = transaction;

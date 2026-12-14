@@ -219,6 +219,17 @@
                         </Border>
                     </Grid>
 
+                    <!-- شارة حالة المزامنة: تظهر فقط عند تعارض/تحذير محفوظ/تنزيل
+                         معلّق/استعادة بانتظار مصالحة، وتنقل لبطاقة المزامنة في الإعدادات -->
+                    <Button x:Name="SyncStatusBadgeButton"
+                            Style="{StaticResource HeaderToolButtonStyle}"
+                            Click="SyncStatusBadgeButton_Click"
+                            Visibility="Collapsed">
+                        <TextBlock x:Name="SyncStatusBadgeText"
+                                   Text="حالة المزامنة"
+                                   VerticalAlignment="Center"/>
+                    </Button>
+
                     <Button x:Name="UpdateButton"
                             Style="{StaticResource HeaderToolButtonStyle}"
                             Click="UpdateButton_Click"

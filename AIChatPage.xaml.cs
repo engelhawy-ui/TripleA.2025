@@ -831,7 +831,9 @@ namespace SimpleAccountingAppNew
             return await Dispatcher.InvokeAsync(() =>
             {
                 var result = MessageBox.Show(
-                    $"المساعد الذكي يريد تنفيذ العملية التالية:\n\n{description}\n\nالاستعلام:\n{sql}\n\nهل توافق على تنفيذ هذه العملية؟",
+                    $"المساعد الذكي يريد تنفيذ العملية التالية:\n\n{description}\n\nالاستعلام:\n{sql}\n\n" +
+                    "قبل التنفيذ ستُنشأ نسخة أمان تلقائية من قاعدة البيانات، وسيُسجَّل الإجراء في سجل تدقيق كتابة الذكاء الاصطناعي، " +
+                    $"وأي عملية تؤثر في أكثر من {GeminiAIService.MaxAiWriteRows} صفًا ستُلغى كاملة.\n\nهل توافق على تنفيذ هذه العملية؟",
                     "تأكيد تعديل قاعدة البيانات",
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Warning);
@@ -841,10 +843,19 @@ namespace SimpleAccountingAppNew
 
         private async Task ExecuteDatabaseChangeAsync(string sql, string description, Button? executeButton = null)
         {
+            // حصر كتابة AI بالمسؤول/المدير في الواجهة أيضًا؛ الخدمة
+            // تفرضه مجددًا عند التنفيذ فلا يعتمد على إخفاء الزر.
+            if (!GeminiAIService.CurrentUserCanWriteViaAi)
+            {
+                AddMessage(GeminiAIService.AiWriteDeniedMessage(
+                    PermissionService.CurrentRole), false);
+                return;
+            }
+
             if (await ConfirmDatabaseChangeAsync(sql, description))
             {
-                AddMessage("جاري تنفيذ التعديل...", false);
-                var (success, error) = await _aiService.ExecuteNonQueryAsync(sql);
+                AddMessage("جاري إنشاء نسخة الأمان ثم تنفيذ التعديل...", false);
+                var (success, message) = await _aiService.ExecuteNonQueryAsync(sql);
                 if (success)
                 {
                     // منع إعادة التنفيذ بالخطأ (تكرار INSERT عند الضغط مرتين)
@@ -853,17 +864,27 @@ namespace SimpleAccountingAppNew
                         executeButton.IsEnabled = false;
                         executeButton.Content = "تم التنفيذ ✓";
                     }
-                    AddMessage("تم تنفيذ التعديل بنجاح!", false);
+                    // رسالة الخدمة تحمل عدد الصفوف واسم نسخة الأمان
+                    AddMessage(message ?? "تم تنفيذ التعديل بنجاح!", false);
                 }
                 else
                 {
-                    AddMessage($"فشل تنفيذ التعديل:\n{error}", false);
+                    AddMessage($"لم يُنفَّذ التعديل:\n{message}", false);
                 }
             }
         }
 
         private async Task AddClientFromJsonAsync(string json, List<string>? images = null)
         {
+            // كتابة من بيانات استخرجها الذكاء الاصطناعي: نفس حصر
+            // المدير ونسخة الأمان والتدقيق ككتابة SQL، لا مسار جانبي.
+            if (!GeminiAIService.CurrentUserCanWriteViaAi)
+            {
+                AddMessage(GeminiAIService.AiWriteDeniedMessage(
+                    PermissionService.CurrentRole), false);
+                return;
+            }
+
             try
             {
                 // استخراج نص الصور برؤية Gemini عند الحاجة
@@ -910,11 +931,56 @@ namespace SimpleAccountingAppNew
 
                 if (await ConfirmDatabaseChangeAsync("", $"إضافة العميل: {name} (كود {client.ClientCode})"))
                 {
-                    AddMessage("جاري إضافة العميل...", false);
+                    AddMessage("جاري إنشاء نسخة الأمان ثم إضافة العميل...", false);
+
+                    // سجل التدقيق ونسخة الأمان قبل الكتابة، كمسار SQL تمامًا
+                    var auditUser = CurrentUser.LoggedInUser;
+                    AiWriteAuditEntry AuditEntry(string outcome, string? backup, string? detail)
+                        => new AiWriteAuditEntry
+                        {
+                            Username = auditUser?.Username ?? string.Empty,
+                            Role = auditUser?.Role.ToString() ?? string.Empty,
+                            Operation = "ADD_CLIENT",
+                            Sql = $"إضافة عميل من استخراج صورة: {name} (كود {client.ClientCode})",
+                            Outcome = outcome,
+                            RowsAffected = outcome == "Committed" ? 1 : null,
+                            SafetyBackupPath = backup,
+                            Detail = detail
+                        };
+                    try
+                    {
+                        GeminiAIService.AppendAiWriteAudit(AuditEntry("Started", null, null));
+                    }
+                    catch (Exception auditEx)
+                    {
+                        AddMessage($"تعذّرت كتابة سجل تدقيق كتابة الذكاء الاصطناعي، فلم يُضف العميل: {auditEx.Message}", false);
+                        return;
+                    }
+
+                    var (backupPath, backupError) =
+                        await GeminiAIService.CreateAiWriteSafetyBackupAsync();
+                    if (backupPath == null)
+                    {
+                        try { GeminiAIService.AppendAiWriteAudit(AuditEntry("BackupFailed", null, backupError)); } catch { }
+                        AddMessage($"تعذّر إنشاء نسخة الأمان قبل الكتابة، فلم يُضف العميل: {backupError}", false);
+                        return;
+                    }
+
                     using var context = new AppDbContext();
                     context.Clients.Add(client);
                     await context.SaveChangesAsync();
-                    AddMessage($"تم إضافة العميل '{name}' بنجاح بكود {client.ClientCode}!", false);
+
+                    string auditWarning = string.Empty;
+                    try
+                    {
+                        GeminiAIService.AppendAiWriteAudit(AuditEntry("Committed", backupPath, null));
+                    }
+                    catch (Exception auditEx)
+                    {
+                        auditWarning = $"\nتحذير: تعذّرت كتابة سطر إتمام سجل التدقيق: {auditEx.Message}";
+                    }
+                    AddMessage($"تم إضافة العميل '{name}' بنجاح بكود {client.ClientCode}! " +
+                        $"نسخة الأمان قبل التنفيذ: {Path.GetFileName(backupPath)}{auditWarning}", false);
                 }
             }
             catch (Exception ex)
@@ -1063,9 +1129,16 @@ namespace SimpleAccountingAppNew
             if (entry.Sql != null && System.Text.RegularExpressions.Regex.IsMatch(entry.Sql,
                     @"^\s*(INSERT|UPDATE|DELETE)", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
             {
+                // التنفيذ للمسؤول/المدير فقط؛ لغيره زر معطّل يشرح السبب
+                // بدل زر يبدو عاملًا ثم يفشل (والخدمة تفرض الحصر أصلًا).
+                bool canWrite = GeminiAIService.CurrentUserCanWriteViaAi;
                 var executeButton = new Button
                 {
-                    Content = "تنفيذ التعديل",
+                    Content = canWrite ? "تنفيذ التعديل" : "تنفيذ التعديل (للمدير فقط)",
+                    IsEnabled = canWrite,
+                    ToolTip = canWrite
+                        ? "تُنشأ نسخة أمان ويُسجَّل الإجراء قبل التنفيذ"
+                        : GeminiAIService.AiWriteDeniedMessage(PermissionService.CurrentRole),
                     FontSize = 11,
                     Margin = new Thickness(10, 0, 0, 0),
                     Padding = new Thickness(10, 2, 10, 2),
@@ -1083,9 +1156,14 @@ namespace SimpleAccountingAppNew
 
             if (!entry.IsUser && entry.ExtractedJson != null)
             {
+                bool canWrite = GeminiAIService.CurrentUserCanWriteViaAi;
                 var addClientButton = new Button
                 {
-                    Content = "إضافة العميل",
+                    Content = canWrite ? "إضافة العميل" : "إضافة العميل (للمدير فقط)",
+                    IsEnabled = canWrite,
+                    ToolTip = canWrite
+                        ? "تُنشأ نسخة أمان ويُسجَّل الإجراء قبل الإضافة"
+                        : GeminiAIService.AiWriteDeniedMessage(PermissionService.CurrentRole),
                     FontSize = 11,
                     Margin = new Thickness(10, 0, 0, 0),
                     Padding = new Thickness(10, 2, 10, 2),

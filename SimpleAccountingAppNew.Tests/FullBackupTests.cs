@@ -1,9 +1,11 @@
-using System;
+﻿using System;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Microsoft.Data.Sqlite;
 using SimpleAccountingAppNew.Services;
 using Xunit;
@@ -367,5 +369,263 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains(restoreService.GetBackupEntries(),
                 e => e.Kind == BackupFileStore.BackupKind.FullWithAttachments);
         }
+        // ---------- البند 5: جذور خارجة سابقًا + جدولة + مصغرات + تنظيف مؤقت ----------
+
+        private static void MakeDbWithReferenced(
+            string path, string marker, string workflowFile, string coverFile, string missingFile)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            using var connection = new SqliteConnection($"Data Source={path};Pooling=False");
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText =
+                "CREATE TABLE T(v TEXT); INSERT INTO T VALUES($v);" +
+                "CREATE TABLE WorkflowAttachments(Id INTEGER PRIMARY KEY, FilePath TEXT);" +
+                "CREATE TABLE SiteProjects(Id INTEGER PRIMARY KEY, CoverImagePath TEXT);";
+            command.Parameters.AddWithValue("$v", marker);
+            command.ExecuteNonQuery();
+            using var insert = connection.CreateCommand();
+            insert.CommandText =
+                "INSERT INTO WorkflowAttachments(FilePath) VALUES($w),($m);" +
+                "INSERT INTO SiteProjects(CoverImagePath) VALUES($c);";
+            insert.Parameters.AddWithValue("$w", workflowFile);
+            insert.Parameters.AddWithValue("$m", missingFile);
+            insert.Parameters.AddWithValue("$c", coverFile);
+            insert.ExecuteNonQuery();
+        }
+
+        private static string ReadSingle(string db, string sql)
+        {
+            using var connection = new SqliteConnection(
+                $"Data Source={db};Mode=ReadOnly;Pooling=False");
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            return (string)command.ExecuteScalar()!;
+        }
+
+        [Fact]
+        public void FullBackup_IncludesWorkflowCoverAndPriceBook_RestoreRewritesPaths()
+        {
+            // ملفات خارجية خام خارج أي جذر يملكه البرنامج
+            string external = P("external", "docs");
+            Directory.CreateDirectory(external);
+            string workflowFile = Path.Combine(external, "license.pdf");
+            string coverFile = Path.Combine(external, "cover.jpg");
+            File.WriteAllText(workflowFile, "%PDF-workflow");
+            File.WriteAllBytes(coverFile, RandomNumberGenerator.GetBytes(3000));
+
+            string srcDb = P("src5", "data", "database.db");
+            MakeDbWithReferenced(srcDb, "SRC5", workflowFile, coverFile,
+                Path.Combine(external, "gone.pdf"));
+            string srcPriceBook = P("src5", "userdata", "price-book.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(srcPriceBook)!);
+            File.WriteAllText(srcPriceBook, "{\"items\":[1]}");
+
+            var srcRoots = new[]
+            {
+                new BackupFileStore.AttachmentRoot("WorkflowAttachments", P("src5", "userdata", "WorkflowAttachments")),
+                new BackupFileStore.AttachmentRoot("ProjectCovers", P("src5", "userdata", "ProjectCovers")),
+                new BackupFileStore.AttachmentRoot("PriceBook", srcPriceBook) { IsFile = true }
+            };
+            string backupDir = P("backups5");
+            Directory.CreateDirectory(backupDir);
+            string archive = Path.Combine(backupDir, "FullBackup_5.zip");
+            BackupFileStore.FullBackupInfo info = BackupFileStore.CreateFullBackup(
+                srcDb, srcRoots, archive, new[] { backupDir });
+
+            Assert.Equal(3, info.AttachmentFileCount); // سير عمل + غلاف + دفتر أسعار
+            Assert.Contains(info.Skipped, s => s.Contains("مفقود"));
+            using (var zip = ZipFile.OpenRead(archive))
+            {
+                var names = zip.Entries.Select(e => e.FullName).ToList();
+                Assert.Contains(names, n => n.StartsWith("attachments/WorkflowAttachments/") && n.EndsWith("license.pdf"));
+                Assert.Contains(names, n => n.StartsWith("attachments/ProjectCovers/") && n.EndsWith("cover.jpg"));
+                Assert.Contains("attachments/PriceBook/price-book.json", names);
+            }
+
+            // جهاز هدف بجذور مختلفة ودفتر أسعار قديم
+            string dstDb = P("dst5", "data", "database.db");
+            MakeDbWithReferenced(dstDb, "DST5", "x", "y", "z");
+            string dstPriceBook = P("dst5", "userdata", "price-book.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(dstPriceBook)!);
+            File.WriteAllText(dstPriceBook, "{\"items\":[old]}");
+            var dstRoots = new[]
+            {
+                new BackupFileStore.AttachmentRoot("WorkflowAttachments", P("dst5", "userdata", "WorkflowAttachments")),
+                new BackupFileStore.AttachmentRoot("ProjectCovers", P("dst5", "userdata", "ProjectCovers")),
+                new BackupFileStore.AttachmentRoot("PriceBook", dstPriceBook) { IsFile = true }
+            };
+
+            BackupFileStore.FullRestoreInfo restore = BackupFileStore.RestoreFullBackup(
+                archive, dstDb, dstRoots, backupDir, new[] { backupDir });
+
+            Assert.Equal("SRC5", ReadMarker(dstDb));
+            Assert.Equal("{\"items\":[1]}", File.ReadAllText(dstPriceBook));
+            string restoredWorkflow = ReadSingle(dstDb,
+                "SELECT FilePath FROM WorkflowAttachments WHERE FilePath LIKE '%license.pdf'");
+            Assert.StartsWith(dstRoots[0].Path, restoredWorkflow, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal("%PDF-workflow", File.ReadAllText(restoredWorkflow));
+            string restoredCover = ReadSingle(dstDb, "SELECT CoverImagePath FROM SiteProjects");
+            Assert.StartsWith(dstRoots[1].Path, restoredCover, StringComparison.OrdinalIgnoreCase);
+            Assert.True(File.Exists(restoredCover));
+            Assert.True(restore.RewrittenDbPaths >= 2);
+            // نسخة الأمان الشاملة من الهدف تحمل دفتر أسعاره القديم
+            Assert.NotNull(restore.SafetyArchivePath);
+            using var safety = ZipFile.OpenRead(restore.SafetyArchivePath!);
+            Assert.Contains(safety.Entries,
+                e => e.FullName == "attachments/PriceBook/price-book.json");
+        }
+
+        [Fact]
+        public void ScheduleEvaluate_DisabledNoDestinationDueNotDue()
+        {
+            DateTime now = new(2026, 12, 14, 12, 0, 0, DateTimeKind.Utc);
+
+            var disabled = BackupSchedulerService.Evaluate(false, null, 7, null, now);
+            Assert.Equal(FullBackupScheduleState.Disabled, disabled.State);
+            Assert.Null(disabled.WarningMessage);
+
+            var noDestNever = BackupSchedulerService.Evaluate(true, "", 7, null, now);
+            Assert.Equal(FullBackupScheduleState.NoDestination, noDestNever.State);
+            Assert.True(noDestNever.IsStale);
+            Assert.NotNull(noDestNever.WarningMessage);
+
+            var noDestRecent = BackupSchedulerService.Evaluate(
+                true, null, 7, now.AddDays(-2), now);
+            Assert.Equal(FullBackupScheduleState.NoDestination, noDestRecent.State);
+            Assert.False(noDestRecent.IsStale);
+            Assert.Null(noDestRecent.WarningMessage);
+
+            var due = BackupSchedulerService.Evaluate(
+                true, P("dest"), 7, now.AddDays(-8), now);
+            Assert.Equal(FullBackupScheduleState.Due, due.State);
+            Assert.Equal(8, due.DaysSinceLastFullBackup);
+
+            var notDue = BackupSchedulerService.Evaluate(
+                true, P("dest"), 7, now.AddDays(-3), now);
+            Assert.Equal(FullBackupScheduleState.NotDue, notDue.State);
+            Assert.Equal(now.AddDays(4), notDue.NextDueUtc);
+        }
+
+        [Fact]
+        public async Task EnsureScheduledFullBackup_CreatesRotatesAndThenNotDue()
+        {
+            var (srcDb, srcRoots, _) = CreateSourceArchive();
+            string destination = P("scheduled-dest");
+            Directory.CreateDirectory(destination);
+            // مجدولة قديمة ×3 + يدوية لا تُمس أبدًا
+            for (int i = 0; i < 3; i++)
+            {
+                string old = Path.Combine(destination,
+                    BackupFileStore.FullAutoPrefix + $"2026010{i}_000000.zip");
+                File.WriteAllText(old, "old");
+                File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-30 + i));
+            }
+            string manual = Path.Combine(destination, "FullBackup_manual.zip");
+            File.WriteAllText(manual, "manual");
+
+            var service = new BackupService(null, P("svc5-backups"), srcDb, srcRoots);
+            var settings = new AppSettings
+            {
+                FullBackupScheduleEnabled = true,
+                FullBackupDestinationPath = destination,
+                FullBackupIntervalDays = 7,
+                FullBackupKeepCount = 2,
+                LastFullBackupUtc = null
+            };
+            DateTime now = DateTime.UtcNow;
+            var result = await service.EnsureScheduledFullBackupAsync(settings, null, now);
+
+            Assert.Equal(BackupService.ScheduledFullBackupOutcome.Created, result.Outcome);
+            Assert.NotNull(result.ArchivePath);
+            Assert.True(File.Exists(result.ArchivePath));
+            Assert.True(BackupFileStore.IsFullBackupArchive(result.ArchivePath!, out _));
+            Assert.NotNull(settings.LastFullBackupUtc);
+            Assert.True(File.Exists(manual));
+            Assert.Equal(2, Directory.GetFiles(
+                destination, BackupFileStore.FullAutoPrefix + "*.zip").Length);
+
+            var again = await service.EnsureScheduledFullBackupAsync(
+                settings, null, now.AddDays(1));
+            Assert.Equal(BackupService.ScheduledFullBackupOutcome.NotDue, again.Outcome);
+
+            var noDest = await service.EnsureScheduledFullBackupAsync(
+                new AppSettings { FullBackupDestinationPath = "" }, null, now);
+            Assert.Equal(BackupService.ScheduledFullBackupOutcome.NoDestination, noDest.Outcome);
+            Assert.NotNull(noDest.Message);
+        }
+
+        [Fact]
+        public void ValidateFullBackupDestination_InsideAttachmentRoot_Rejected()
+        {
+            var (srcDb, srcRoots, _) = CreateSourceArchive();
+            var service = new BackupService(null, P("svc5b-backups"), srcDb, srcRoots);
+            Assert.Throws<ArgumentException>(() =>
+                service.ValidateFullBackupDestination(
+                    Path.Combine(srcRoots[0].Path, "backups")));
+            service.ValidateFullBackupDestination(P("outside-dest")); // لا يرمي
+        }
+
+        [Fact]
+        public void CleanupTempCopies_DeletesOnlyEmployeeAttachmentTemp()
+        {
+            string tempRoot = P("temproot");
+            string empTemp = Path.Combine(tempRoot,
+                EmployeeAttachmentService.TempFolderName, "sub");
+            Directory.CreateDirectory(empTemp);
+            File.WriteAllText(Path.Combine(empTemp, "1_id.pdf"), "x");
+            File.WriteAllText(Path.Combine(tempRoot,
+                EmployeeAttachmentService.TempFolderName, "2_contract.pdf"), "y");
+            string other = Path.Combine(tempRoot, "OtherApp");
+            Directory.CreateDirectory(other);
+            File.WriteAllText(Path.Combine(other, "keep.txt"), "keep");
+
+            int deleted = EmployeeAttachmentService.CleanupTempCopies(tempRoot);
+
+            Assert.Equal(2, deleted);
+            Assert.True(File.Exists(Path.Combine(other, "keep.txt")));
+            Assert.Equal(0, EmployeeAttachmentService.CleanupTempCopies(P("no-such")));
+        }
+
+        private static byte[] MakePng(int width, int height)
+        {
+            var random = new Random(7);
+            int stride = width * 4;
+            var pixels = new byte[stride * height];
+            random.NextBytes(pixels);
+            for (int i = 3; i < pixels.Length; i += 4)
+                pixels[i] = 255;
+            var bitmap = BitmapSource.Create(
+                width, height, 96, 96, PixelFormats.Bgra32, null, pixels, stride);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            using var stream = new MemoryStream();
+            encoder.Save(stream);
+            return stream.ToArray();
+        }
+
+        [Fact]
+        public void CreateThumbnailBytes_RealDownscaleNotFullCopy()
+        {
+            byte[] original = MakePng(1600, 1200);
+            byte[]? thumb = EmployeeAttachmentService.CreateThumbnailBytes(original);
+
+            Assert.NotNull(thumb);
+            Assert.True(thumb!.Length < original.Length);
+            var decoded = new BitmapImage();
+            using (var stream = new MemoryStream(thumb))
+            {
+                decoded.BeginInit();
+                decoded.CacheOption = BitmapCacheOption.OnLoad;
+                decoded.StreamSource = stream;
+                decoded.EndInit();
+            }
+            Assert.True(Math.Max(decoded.PixelWidth, decoded.PixelHeight) <=
+                        EmployeeAttachmentService.ThumbnailMaxDimension);
+            Assert.Null(EmployeeAttachmentService.CreateThumbnailBytes(
+                new byte[] { 1, 2, 3 }));
+        }
+
     }
 }

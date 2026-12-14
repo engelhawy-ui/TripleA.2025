@@ -229,9 +229,16 @@ namespace SimpleAccountingAppNew.Services
         //   ينسخها البرنامج فلا تدخل).
         // - مرفقات فواتير الشراء BLOB داخل القاعدة (AttachmentData)
         //   فتغطيها لقطة القاعدة نفسها.
-        // - CoverImagePath وWorkflowAttachment.FilePath ومسارات
-        //   الرسومات: مسارات خارجية خام لا ينسخها البرنامج لأي مجلد
-        //   يملكه، فلا يمكن ضمّها بصدق — تبقى خارج النسخ الشامل.
+        // - مرفقات سير العمل وصورة غلاف المشروع: مسارات خارجية خام
+        //   (WorkflowAttachments.FilePath وSiteProjects.CoverImagePath)
+        //   تُجمع ملفاتها عند النسخ تحت جذرين يملكهما البرنامج
+        //   (WorkflowAttachments وProjectCovers في TripleA_UserData)
+        //   وتُعاد كتابة قيم العمودين عند الاستعادة — انظر
+        //   BackupFileStore.ReferencedPathColumns.
+        // - دفتر الأسعار: ملف واحد %LocalAppData%\TripleA_UserData\
+        //   price-book.json (PriceBookService) — جذر ملف منفرد، لا
+        //   يُضم مجلد TripleA_UserData كله (فيه القاعدة والمزامنة).
+        // - مسارات الرسومات الخارجية الخام تبقى خارج النسخ الشامل.
         //
         // المزامنة: Google Drive يزامن database.db وحده، وCloudSync
         // ينسخ *.db فقط؛ الأرشيف الشامل .zip خارج المزامنتين أصلًا
@@ -261,7 +268,17 @@ namespace SimpleAccountingAppNew.Services
                     ? settings!.ContractsPath
                     : Path.Combine(local, "TripleA_UserData", "Contracts")),
                 new("Logos", Path.Combine(roaming, "SimpleAccountingAppNew", "Logos")),
-                new("AI", Path.Combine(local, "TripleA_UserData", "AI"))
+                new("AI", Path.Combine(local, "TripleA_UserData", "AI")),
+                // جذرا استعادة الملفات المرجعية الخارجية (سير عمل/أغلفة)
+                new("WorkflowAttachments", Path.Combine(local, "TripleA_UserData", "WorkflowAttachments")),
+                new("ProjectCovers", Path.Combine(local, "TripleA_UserData", "ProjectCovers")),
+                // دفتر الأسعار ملف منفرد لا مجلد
+                new("PriceBook", Path.Combine(local, "TripleA_UserData", "price-book.json"))
+                    { IsFile = true },
+                // ملف الإعدادات نفسه حتى لا يفقد النقل لجهاز آخر
+                // إعدادات المكتب ووجهة النسخة الشاملة (v02.15.03)
+                new("AppSettings", Path.Combine(roaming, "SimpleAccountingAppNew", "appsettings.json"))
+                    { IsFile = true }
             };
 
             // إزالة التكرار والتداخل: الجذر الواقع داخل جذر آخر يغطيه الأب
@@ -298,8 +315,183 @@ namespace SimpleAccountingAppNew.Services
             string liveDb = LiveDbPath;
             IReadOnlyList<BackupFileStore.AttachmentRoot> roots = ResolveAttachmentRoots();
             string backupDir = _backupPath;
-            return await Task.Run(() => BackupFileStore.CreateFullBackup(
-                liveDb, roots, destinationZipPath, new[] { backupDir }));
+            BackupFileStore.FullBackupInfo info = await Task.Run(() =>
+                BackupFileStore.CreateFullBackup(
+                    liveDb, roots, destinationZipPath, new[] { backupDir }));
+            RecordLastFullBackup(info.CreatedUtc);
+            return info;
+        }
+
+        /// <summary>
+        /// تسجيل آخر نسخة شاملة ناجحة في الإعدادات (أساس تنبيه
+        /// القدم والجدولة). فشل الحفظ لا يبطل نسخة ناجحة.
+        /// </summary>
+        private static void RecordLastFullBackup(DateTime createdUtc)
+        {
+            try
+            {
+                if (SettingsManager.CurrentSettings == null)
+                    return;
+                SettingsManager.CurrentSettings.LastFullBackupUtc = createdUtc;
+                SettingsManager.SaveSettings();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Recording last full backup failed: {ex.Message}");
+            }
+        }
+
+        // ============================================================
+        // النسخة الشاملة المجدولة لوجهة محلية
+        // ============================================================
+
+        public enum ScheduledFullBackupOutcome
+        {
+            Created,
+            NotDue,
+            Disabled,
+            NoDestination,
+            Denied,
+            Failed
+        }
+
+        public sealed record ScheduledFullBackupResult(
+            ScheduledFullBackupOutcome Outcome,
+            FullBackupScheduleDecision Decision,
+            string? ArchivePath,
+            string? Message);
+
+        /// <summary>حالة الجدولة/القدم الحالية للعرض في الإعدادات ونافذة النسخ.</summary>
+        public FullBackupScheduleDecision GetFullBackupScheduleDecision(
+            DateTime? nowUtc = null)
+        {
+            var settings = SettingsManager.CurrentSettings;
+            return BackupSchedulerService.Evaluate(
+                settings?.FullBackupScheduleEnabled ?? true,
+                settings?.FullBackupDestinationPath,
+                settings?.FullBackupIntervalDays ?? 7,
+                settings?.LastFullBackupUtc,
+                nowUtc ?? DateTime.UtcNow);
+        }
+
+        /// <summary>
+        /// التحقق من وجهة النسخ الشامل المجدول قبل اعتمادها: مجلد
+        /// محلي لا يقع داخل جذر مرفقات (وإلا رفضت الاستعادة
+        /// الأرشيف من داخله) ولا يطابق ملفًا قائمًا.
+        /// </summary>
+        public void ValidateFullBackupDestination(string destinationPath)
+        {
+            if (string.IsNullOrWhiteSpace(destinationPath))
+                throw new ArgumentException(
+                    "اختر مجلد وجهة للنسخة الشاملة المجدولة أولًا.", nameof(destinationPath));
+            string full = Path.GetFullPath(destinationPath.Trim());
+            if (File.Exists(full))
+                throw new ArgumentException(
+                    "وجهة النسخة الشاملة يجب أن تكون مجلدًا لا ملفًا: " + full,
+                    nameof(destinationPath));
+            foreach (BackupFileStore.AttachmentRoot root in ResolveAttachmentRoots())
+            {
+                if (root.IsFile)
+                    continue;
+                string rootFull = Path.GetFullPath(root.Path)
+                    .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                if (string.Equals(full, rootFull, StringComparison.OrdinalIgnoreCase) ||
+                    full.StartsWith(rootFull + Path.DirectorySeparatorChar,
+                        StringComparison.OrdinalIgnoreCase))
+                    throw new ArgumentException(
+                        $"وجهة النسخة الشاملة داخل مجلد مرفقات ({rootFull})؛ " +
+                        "اختر مجلدًا خارج مجلدات بيانات البرنامج حتى لا تنسخ النسخة نفسها " +
+                        "وحتى تقبل الاستعادة الأرشيف من مكانه.",
+                        nameof(destinationPath));
+            }
+        }
+
+        /// <summary>
+        /// إنشاء النسخة الشاملة المجدولة إن استحقت، إلى الوجهة
+        /// المحلية المختارة في الإعدادات، مع تدوير المجدولة وحدها
+        /// (FullAutoBackup_*.zip) لآخر عدد مضبوط. لا رفع سحابي.
+        /// مستخدم مسجل بلا صلاحية نسخ لا ينشئ شيئًا (Denied)؛
+        /// غياب الجلسة عند بدء التشغيل يمر كالنسخ اليومي.
+        /// </summary>
+        public Task<ScheduledFullBackupResult> EnsureScheduledFullBackupAsync(
+            DateTime? nowUtc = null)
+        {
+            var settings = SettingsManager.CurrentSettings ?? new AppSettings();
+            return EnsureScheduledFullBackupAsync(
+                settings, SettingsManager.SaveSettings, nowUtc ?? DateTime.UtcNow);
+        }
+
+        /// <summary>نسخة قابلة للاختبار بإعدادات اصطناعية وحفظ اصطناعي.</summary>
+        public async Task<ScheduledFullBackupResult> EnsureScheduledFullBackupAsync(
+            AppSettings settings, Action? saveSettings, DateTime nowUtc)
+        {
+            FullBackupScheduleDecision decision = BackupSchedulerService.Evaluate(
+                settings.FullBackupScheduleEnabled,
+                settings.FullBackupDestinationPath,
+                settings.FullBackupIntervalDays,
+                settings.LastFullBackupUtc,
+                nowUtc);
+
+            if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Backup))
+                return new ScheduledFullBackupResult(
+                    ScheduledFullBackupOutcome.Denied, decision, null,
+                    PermissionService.DeniedMessage(
+                        PermissionService.CurrentRole, AppPermission.Backup));
+
+            switch (decision.State)
+            {
+                case FullBackupScheduleState.Disabled:
+                    return new ScheduledFullBackupResult(
+                        ScheduledFullBackupOutcome.Disabled, decision, null, null);
+                case FullBackupScheduleState.NoDestination:
+                    return new ScheduledFullBackupResult(
+                        ScheduledFullBackupOutcome.NoDestination, decision, null,
+                        decision.WarningMessage);
+                case FullBackupScheduleState.NotDue:
+                    return new ScheduledFullBackupResult(
+                        ScheduledFullBackupOutcome.NotDue, decision, null, null);
+            }
+
+            string destinationDir = Path.GetFullPath(
+                settings.FullBackupDestinationPath.Trim());
+            try
+            {
+                ValidateFullBackupDestination(destinationDir);
+                Directory.CreateDirectory(destinationDir);
+                string archivePath = Path.Combine(destinationDir,
+                    BackupFileStore.FullAutoPrefix +
+                    nowUtc.ToLocalTime().ToString("yyyyMMdd_HHmmss") + ".zip");
+
+                string liveDb = LiveDbPath;
+                IReadOnlyList<BackupFileStore.AttachmentRoot> roots =
+                    ResolveAttachmentRoots();
+                string backupDir = _backupPath;
+                BackupFileStore.FullBackupInfo info = await Task.Run(() =>
+                    BackupFileStore.CreateFullBackup(
+                        liveDb, roots, archivePath,
+                        new[] { backupDir, destinationDir }));
+
+                settings.LastFullBackupUtc = info.CreatedUtc;
+                try { saveSettings?.Invoke(); }
+                catch (Exception ex)
+                {
+                    Console.WriteLine(
+                        $"Recording scheduled full backup failed: {ex.Message}");
+                }
+
+                int keep = Math.Clamp(settings.FullBackupKeepCount, 1, 100);
+                BackupFileStore.CleanupPattern(
+                    destinationDir, BackupFileStore.FullAutoPrefix, keep, ".zip");
+
+                return new ScheduledFullBackupResult(
+                    ScheduledFullBackupOutcome.Created, decision,
+                    info.ArchivePath, null);
+            }
+            catch (Exception ex)
+            {
+                return new ScheduledFullBackupResult(
+                    ScheduledFullBackupOutcome.Failed, decision, null, ex.Message);
+            }
         }
 
         /// <summary>

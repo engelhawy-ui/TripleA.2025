@@ -71,8 +71,36 @@ namespace SimpleAccountingAppNew.Views
             PermissionService.GuardWindowOnLoad(this, AppPermission.Backup);
         }
 
+        /// <summary>حالة النسخة الشاملة: آخر نسخة وتنبيه القدم إن مرت الفترة بلا نسخة.</summary>
+        private void RefreshFullBackupStatus()
+        {
+            try
+            {
+                var settings = SettingsManager.CurrentSettings;
+                var decision = _backupService.GetFullBackupScheduleDecision();
+                string last = settings?.LastFullBackupUtc.HasValue == true
+                    ? $"آخر نسخة شاملة: {settings.LastFullBackupUtc!.Value.ToLocalTime():yyyy-MM-dd HH:mm}"
+                    : "لا توجد نسخة شاملة بعد";
+                FullBackupStatusTextBlock.Text = decision.WarningMessage != null
+                    ? "⚠️ " + last + " — " + decision.WarningMessage.Replace("\n", " ")
+                    : last + (decision.State == FullBackupScheduleState.Disabled
+                        ? " — الجدولة معطلة من الإعدادات"
+                        : string.IsNullOrWhiteSpace(settings?.FullBackupDestinationPath)
+                            ? " — اختر وجهة النسخة الشاملة المجدولة من الإعدادات"
+                            : $" — الوجهة المجدولة: {settings.FullBackupDestinationPath}");
+                FullBackupStatusTextBlock.Foreground = decision.WarningMessage != null
+                    ? System.Windows.Media.Brushes.DarkOrange
+                    : System.Windows.Media.Brushes.Gray;
+            }
+            catch
+            {
+                // سطر حالة لا يعطل نافذة النسخ
+            }
+        }
+
         private void LoadBackupFiles()
         {
+            RefreshFullBackupStatus();
             try
             {
                 var backupFiles = _backupService.GetBackupEntries();
@@ -233,9 +261,12 @@ namespace SimpleAccountingAppNew.Views
                 if (success)
                 {
                     UpdateStatus("تم استعادة النسخة الاحتياطية بنجاح", false);
-                    LoadBackupFiles();
-                    MessageBox.Show("تم استعادة النسخة الاحتياطية بنجاح\n\nيرجى إعادة تشغيل التطبيق لتحميل البيانات المستعادة", "نجاح",
-                        MessageBoxButton.OK, MessageBoxImage.Information);
+                    // بند 7 (تنسيق واجهة الاستعادة، أقل تغيير): فرض إعادة
+                    // التشغيل فوراً مع خيار مصالحة المزامنة، بدل رسالة
+                    // «يرجى إعادة التشغيل» التي كانت تترك العمل على بيانات
+                    // قديمة في الذاكرة فوق المستعادة. BackupService لا يُلمس.
+                    App.HandleRestoreCompleted(this,
+                        $"استعادة من قائمة النسخ: {selected.Name}");
                 }
                 else
                 {
@@ -326,6 +357,7 @@ namespace SimpleAccountingAppNew.Views
                     UpdateStatus("جاري استعادة قاعدة البيانات...", true);
 
                     bool success;
+                    bool restoredToCustomPath = false;
 
                     if (isFullArchive)
                     {
@@ -364,11 +396,9 @@ namespace SimpleAccountingAppNew.Views
                             if (saveFileDialog.ShowDialog() == true)
                             {
                                 success = await _backupService.RestoreFromDbFileToCustomPathAsync(selectedFile, saveFileDialog.FileName);
-                                if (success)
-                                {
-                                    MessageBox.Show("تم تحديث مسار قاعدة البيانات في الإعدادات.\n\nيرجى إعادة تشغيل التطبيق لاستخدام المسار الجديد.", "معلومات",
-                                        MessageBoxButton.OK, MessageBoxImage.Information);
-                                }
+                                // لا رسالة منفصلة: معالج النجاح العام أسفله
+                                // يفرض إعادة التشغيل ومصالحة المزامنة (بند 7)
+                                restoredToCustomPath = success;
                             }
                             else
                             {
@@ -390,8 +420,10 @@ namespace SimpleAccountingAppNew.Views
                     if (success)
                     {
                         UpdateStatus("تم استعادة قاعدة البيانات بنجاح", false);
-                        MessageBox.Show("تم استعادة قاعدة البيانات بنجاح\n\nيرجى إعادة تشغيل التطبيق لتحميل البيانات المستعادة", "نجاح",
-                            MessageBoxButton.OK, MessageBoxImage.Information);
+                        // بند 7: فرض إعادة التشغيل + خيار مصالحة المزامنة
+                        App.HandleRestoreCompleted(this, restoredToCustomPath
+                            ? $"استعادة من ملف إلى مسار مخصص حُدّث في الإعدادات: {Path.GetFileName(selectedFile)}"
+                            : $"استعادة من ملف: {Path.GetFileName(selectedFile)}");
                     }
                     else
                     {

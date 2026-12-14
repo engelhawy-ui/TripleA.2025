@@ -1,51 +1,173 @@
 using System;
-using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.Extensions.Logging;
-using SimpleAccountingAppNew.Services;
+using System.Windows;
 
 namespace SimpleAccountingAppNew.Services
 {
-    public class BackupSchedulerService
+    /// <summary>حالة جدولة النسخة الشاملة بالمرفقات عند لحظة فحص.</summary>
+    public enum FullBackupScheduleState
     {
-        private readonly ILogger<BackupSchedulerService> _logger;
-        private readonly BackupService _backupService;
-        private readonly System.Threading.Timer _timer;
-        private readonly TimeSpan _backupInterval;
+        /// <summary>المستخدم عطّل الجدولة صراحة — لا نسخ ولا تنبيه.</summary>
+        Disabled,
+        /// <summary>مفعّلة لكن لم تُختر وجهة محلية بعد — لا نسخ، وتنبيه إن قدمت آخر نسخة.</summary>
+        NoDestination,
+        /// <summary>وجهة مختارة وآخر نسخة حديثة — لا شيء مستحق.</summary>
+        NotDue,
+        /// <summary>مستحقة الآن (لم تُنشأ قط أو مرت الفترة).</summary>
+        Due
+    }
 
-        public BackupSchedulerService(ILogger<BackupSchedulerService> logger, BackupService backupService)
+    /// <summary>قرار جدولة نقي قابل للاختبار دون قرص أو واجهة.</summary>
+    public sealed record FullBackupScheduleDecision(
+        FullBackupScheduleState State,
+        bool IsStale,
+        int? DaysSinceLastFullBackup,
+        DateTime? NextDueUtc,
+        string? WarningMessage);
+
+    /// <summary>
+    /// جدولة النسخة الشاملة بالمرفقات إلى وجهة محلية يختارها
+    /// المستخدم مرة في الإعدادات. لا رفع سحابي للمرفقات هنا ولا
+    /// في أي مسار: الأرشيف .zip يبقى على القرص المحلي/الخارجي
+    /// الذي اختاره المستخدم، ومزامنة Drive تبقى لقاعدة البيانات
+    /// وحدها كما هي.
+    ///
+    /// الفحص عند بدء التشغيل ثم كل 6 ساعات طالما البرنامج يعمل
+    /// (البرنامج المكتبي قد يبقى مفتوحًا أيامًا). التنبيه يظهر
+    /// مرة واحدة في التشغيل إن مرت الفترة بلا نسخة شاملة ولم
+    /// يمكن إنشاؤها تلقائيًا (بلا وجهة أو فشل الإنشاء).
+    /// الصلاحية: الإنشاء نفسه عبر BackupService فيخضع لصلاحية
+    /// النسخ (Admin/Manager) لمستخدم مسجل، وغياب الجلسة عند بدء
+    /// التشغيل يمر كالنسخ اليومي القائم.
+    /// </summary>
+    public static class BackupSchedulerService
+    {
+        private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(6);
+        private static Timer? _timer;
+        private static bool _started;
+        private static bool _warningShown;
+        private static readonly object Gate = new();
+
+        /// <summary>تطبيع الفترة: قيمة تالفة/صفرية تعود للأسبوع الافتراضي.</summary>
+        public static int NormalizeIntervalDays(int intervalDays) =>
+            intervalDays <= 0 ? 7 : Math.Min(intervalDays, 365);
+
+        /// <summary>
+        /// قرار الجدولة والقدم. القدم = لا نسخة شاملة قط، أو مرت
+        /// الفترة كاملة منذ آخر نسخة ناجحة (مجدولة أو يدوية).
+        /// </summary>
+        public static FullBackupScheduleDecision Evaluate(
+            bool enabled,
+            string? destinationPath,
+            int intervalDays,
+            DateTime? lastFullBackupUtc,
+            DateTime nowUtc)
         {
-            _logger = logger;
-            _backupService = backupService;
-            _backupInterval = TimeSpan.FromHours(24); // Daily backup
-            _timer = new System.Threading.Timer(PerformBackup, null, TimeSpan.Zero, _backupInterval);
+            int interval = NormalizeIntervalDays(intervalDays);
+            int? daysSince = lastFullBackupUtc.HasValue
+                ? Math.Max(0, (int)(nowUtc - lastFullBackupUtc.Value).TotalDays)
+                : null;
+            bool isStale = !lastFullBackupUtc.HasValue ||
+                           nowUtc - lastFullBackupUtc.Value >= TimeSpan.FromDays(interval);
+            DateTime? nextDue = lastFullBackupUtc.HasValue
+                ? lastFullBackupUtc.Value + TimeSpan.FromDays(interval)
+                : nowUtc;
+
+            if (!enabled)
+                return new FullBackupScheduleDecision(
+                    FullBackupScheduleState.Disabled, isStale, daysSince, null, null);
+
+            if (string.IsNullOrWhiteSpace(destinationPath))
+            {
+                string? warning = isStale
+                    ? (lastFullBackupUtc.HasValue
+                        ? $"مرت {daysSince} يومًا بلا نسخة احتياطية شاملة بالمرفقات، " +
+                          "ولم تُختر وجهة محلية للنسخ الشامل المجدول بعد.\n" +
+                          "اختر مجلد الوجهة مرة واحدة من الإعدادات (قسم النسخ الاحتياطي) " +
+                          "ليُنشأ الأرشيف الشامل تلقائيًا كل فترة، أو عطّل الجدولة من هناك إن لم تردها."
+                        : "لا توجد أي نسخة احتياطية شاملة بالمرفقات بعد، " +
+                          "ولم تُختر وجهة محلية للنسخ الشامل المجدول بعد.\n" +
+                          "اختر مجلد الوجهة مرة واحدة من الإعدادات (قسم النسخ الاحتياطي) " +
+                          "ليُنشأ الأرشيف الشامل تلقائيًا كل فترة، أو عطّل الجدولة من هناك إن لم تردها.")
+                    : null;
+                return new FullBackupScheduleDecision(
+                    FullBackupScheduleState.NoDestination, isStale, daysSince, nextDue, warning);
+            }
+
+            return new FullBackupScheduleDecision(
+                isStale ? FullBackupScheduleState.Due : FullBackupScheduleState.NotDue,
+                isStale, daysSince, nextDue, null);
         }
 
-        private async void PerformBackup(object state)
+        /// <summary>
+        /// بدء صيانة التشغيل مرة واحدة: تنظيف نسخ مرفقات الموظفين
+        /// المؤقتة من الجلسة السابقة، فحص النسخة الشاملة المجدولة
+        /// فورًا، ثم مؤقت فحص دوري. يُستدعى بسطر واحد من App.
+        /// </summary>
+        public static void StartShared()
+        {
+            lock (Gate)
+            {
+                if (_started)
+                    return;
+                _started = true;
+            }
+
+            try
+            {
+                EmployeeAttachmentService.CleanupTempCopies();
+            }
+            catch
+            {
+                // تنظيف مؤقت لا يمنع بدء التشغيل أبدًا
+            }
+
+            _ = CheckOnceAsync();
+            _timer = new Timer(
+                _ => _ = CheckOnceAsync(), null, CheckInterval, CheckInterval);
+        }
+
+        private static async Task CheckOnceAsync()
         {
             try
             {
-                _logger.LogInformation("Starting scheduled backup...");
-                bool success = await _backupService.CreateBackupAsync();
-                
-                if (success)
+                var service = new BackupService(null);
+                BackupService.ScheduledFullBackupResult result =
+                    await service.EnsureScheduledFullBackupAsync();
+
+                string? warning = result.Outcome switch
                 {
-                    _logger.LogInformation("Scheduled backup completed successfully");
-                }
-                else
-                {
-                    _logger.LogError("Scheduled backup failed");
-                }
+                    BackupService.ScheduledFullBackupOutcome.NoDestination =>
+                        result.Decision.WarningMessage,
+                    BackupService.ScheduledFullBackupOutcome.Failed =>
+                        "تعذر إنشاء النسخة الاحتياطية الشاملة المجدولة بالمرفقات:\n" +
+                        result.Message +
+                        "\nتحقق من مجلد الوجهة في الإعدادات (موجود وقابل للكتابة) " +
+                        "ثم أنشئ نسخة شاملة يدويًا من نافذة النسخ الاحتياطي.",
+                    _ => null
+                };
+                if (!string.IsNullOrEmpty(warning))
+                    ShowWarningOnce(warning);
             }
-            catch (Exception ex)
+            catch
             {
-                _logger.LogError(ex, "Error occurred during scheduled backup");
+                // فحص الجدولة لا يعطل البرنامج؛ القدم يظهر في
+                // الإعدادات ونافذة النسخ عند فتحهما
             }
         }
 
-        public void Dispose()
+        private static void ShowWarningOnce(string warning)
         {
-            _timer?.Dispose();
+            lock (Gate)
+            {
+                if (_warningShown)
+                    return;
+                _warningShown = true;
+            }
+            Application.Current?.Dispatcher.BeginInvoke(() =>
+                MessageBox.Show(warning, "تنبيه النسخة الشاملة",
+                    MessageBoxButton.OK, MessageBoxImage.Warning));
         }
     }
 }

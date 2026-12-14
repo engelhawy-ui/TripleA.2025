@@ -162,20 +162,25 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             return "other";
         }
 
-        // إنشاء صورة مصغرة
-        private async Task<string> CreateThumbnailAsync(string originalPath, string folderPath)
+        // إنشاء صورة مصغرة حقيقية مصغّرة الأبعاد (كانت نسخة كاملة
+        // الحجم من الأصل باسم _thumb فتضاعف حجم المرفقات والنسخ
+        // الشامل). التصغير بأدوات WPF المدمجة عبر
+        // EmployeeAttachmentService.CreateThumbnailBytes، والناتج
+        // JPEG دائمًا فيحمل امتداد .jpg بصدق. تعذر فك الترميز =
+        // لا مصغرة (null) بدل مصغرة كاذبة.
+        private async Task<string?> CreateThumbnailAsync(string originalPath, string folderPath)
         {
             try
             {
-                // للتبسيط، سنقوم بنسخ الملف الأصلي كصورة مصغرة
-                // في التطبيق الفعلي، يجب استخدام مكتبة معالجة الصور
+                byte[] original = await File.ReadAllBytesAsync(originalPath);
+                byte[]? thumbnail = await Task.Run(() =>
+                    EmployeeAttachmentService.CreateThumbnailBytes(original));
+                if (thumbnail is not { Length: > 0 })
+                    return null;
+
                 var originalFileName = Path.GetFileNameWithoutExtension(originalPath);
-                var thumbnailFileName = $"{originalFileName}_thumb{Path.GetExtension(originalPath)}";
-                var thumbnailPath = Path.Combine(folderPath, thumbnailFileName);
-
-                // نسخ الملف (يمكن تحسين هذا لاستخدام معالجة صور حقيقية)
-                await Task.Run(() => File.Copy(originalPath, thumbnailPath));
-
+                var thumbnailPath = Path.Combine(folderPath, $"{originalFileName}_thumb.jpg");
+                await File.WriteAllBytesAsync(thumbnailPath, thumbnail);
                 return thumbnailPath;
             }
             catch

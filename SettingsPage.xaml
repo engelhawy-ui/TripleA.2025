@@ -129,6 +129,10 @@
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
                             <Label Content="مسار حفظ ملفات العملاء:" Grid.Row="0" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
@@ -210,6 +214,21 @@
                             <Button x:Name="SelectBackupPathButton" Content="اختيار مسار" Grid.Row="19" Grid.Column="2" Margin="5,0,0,0" Click="SelectBackupPathButton_Click" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
 
                             <CheckBox x:Name="AutoBackupCheckBox" Content="تفعيل النسخ الاحتياطي التلقائي" Grid.Row="20" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,10,0,0"/>
+
+                            <Label Content="وجهة النسخة الشاملة المجدولة:" Grid.Row="21" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <TextBox x:Name="FullBackupDestinationTextBox" Grid.Row="21" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <Button x:Name="SelectFullBackupDestinationButton" Content="اختيار مسار" Grid.Row="21" Grid.Column="2" Margin="5,0,0,0" Click="SelectFullBackupDestinationButton_Click" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
+
+                            <CheckBox x:Name="FullBackupScheduleCheckBox" Content="تفعيل النسخة الشاملة بالمرفقات تلقائيًا إلى الوجهة أعلاه (محلية فقط، بلا رفع سحابي)" Grid.Row="22" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,10,0,0"/>
+
+                            <Label Content="فترة النسخة الشاملة:" Grid.Row="23" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="FullBackupIntervalComboBox" Grid.Row="23" Grid.Column="1" Margin="5" Height="32" VerticalContentAlignment="Center">
+                                <ComboBoxItem Content="كل يوم"/>
+                                <ComboBoxItem Content="كل أسبوع"/>
+                                <ComboBoxItem Content="كل شهر"/>
+                            </ComboBox>
+
+                            <TextBlock x:Name="FullBackupStatusTextBlock" Grid.Row="24" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,5,0,0" TextWrapping="Wrap" Foreground="#7F8C8D"/>
                         </Grid>
                     </StackPanel>
                 </Border>
@@ -227,7 +246,7 @@
                                     Click="ManageLicenseCostsButton_Click"
                                     Style="{StaticResource PrimaryButtonStyle}" Padding="15,8"/>
                             <Button x:Name="ManageClientModelsButton" Content="نماذج العملاء"
-                                    Width="180" Height="40" Margin="10,0,0,0"
+                                    Width="180" Height="40" Margin="10,0,0,8"
                                     Click="ManageClientModelsButton_Click"
                                     Style="{StaticResource PrimaryButtonStyle}" Padding="15,8"/>
                         </StackPanel>
@@ -280,28 +299,39 @@
                                   Foreground="#7F8C8D"
                                   Margin="0,0,0,15"
                                   TextWrapping="Wrap"/>
-                        <StackPanel Orientation="Horizontal">
+                        <!-- WrapPanel لا StackPanel: أزرار البطاقة قد تزيد (إعادة
+                             تشغيل/مصالحة استعادة/حل تعارضات دمج) فلا تُقصّ -->
+                        <WrapPanel Orientation="Horizontal">
                             <Button x:Name="CloudSyncButton"
                                     Content="مزامنة الآن"
                                     Style="{StaticResource PrimaryButtonStyle}"
                                     Padding="20,8"
+                                    Margin="0,0,0,8"
                                     Click="CloudSyncButton_Click"/>
                             <Button x:Name="RestartButton"
                                     Content="إعادة تشغيل الآن"
                                     Style="{StaticResource SuccessButtonStyle}"
                                     Padding="20,8"
-                                    Margin="10,0,0,0"
+                                    Margin="10,0,0,8"
                                     Visibility="Collapsed"
                                     Click="RestartButton_Click"/>
+                            <Button x:Name="ReconcileRestoreButton"
+                                    Content="اعتبار المستعادة هي الأساس"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Padding="15,8"
+                                    Margin="10,0,0,8"
+                                    FontSize="12"
+                                    Visibility="Collapsed"
+                                    Click="ReconcileRestoreButton_Click"/>
                             <Button x:Name="CloudDisconnectButton"
                                     Content="قطع الاتصال بحساب جوجل"
                                     Style="{StaticResource SecondaryButtonStyle}"
                                     Padding="15,8"
-                                    Margin="10,0,0,0"
+                                    Margin="10,0,0,8"
                                     FontSize="12"
                                     Visibility="Collapsed"
                                     Click="CloudDisconnectButton_Click"/>
-                        </StackPanel>
+                        </WrapPanel>
                     </StackPanel>
                 </Border>
             </StackPanel>

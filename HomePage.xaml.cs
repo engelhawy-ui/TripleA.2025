@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -33,6 +33,7 @@ namespace SimpleAccountingAppNew
             LoadCompanyInfo();
             LoadUserStats();
             CheckUserRolePermissions();
+            RefreshSyncBadge();
             LoadVersionInfo();
 
             // استعادة حالة Full Screen
@@ -94,9 +95,75 @@ namespace SimpleAccountingAppNew
             _dateTimeTimer.Start();
         }
 
+        private int _syncBadgeTick;
+
         private void UpdateDateTime(object? sender, EventArgs e)
         {
             DateTimeTextBlock.Text = DateTime.Now.ToString("dddd, dd MMMM yyyy HH:mm:ss");
+
+            // شارة المزامنة كل 10 ثوانٍ: المزامنة التلقائية عند بدء التشغيل
+            // قد تنتهي (بتحذير أو تنزيل معلّق) بعد فتح الرئيسية، فلا تبقى
+            // الشارة على حالة لحظة الفتح. قراءة حالة محلية فقط، لا شبكة.
+            if (++_syncBadgeTick >= 10)
+            {
+                _syncBadgeTick = 0;
+                RefreshSyncBadge();
+            }
+        }
+
+        /// <summary>
+        /// شارة حالة المزامنة في الترويسة: تعارض/منع رفع، استعادة بانتظار
+        /// مصالحة، تحذير محفوظ، تعارضات دمج، أو تنزيل معلّق بانتظار إعادة
+        /// التشغيل. تظهر فقط لمن يملك صلاحية الإعدادات لأن وجهتها بطاقة
+        /// المزامنة فيها (Admin/Manager بقرار الأدوار) — غيرهم لا يرى زراً
+        /// يقوده لرفض صلاحية.
+        /// </summary>
+        private void RefreshSyncBadge()
+        {
+            try
+            {
+                if (!PermissionService.CanCurrentUser(AppPermission.ManageSettings))
+                {
+                    SyncStatusBadgeButton.Visibility = Visibility.Collapsed;
+                    return;
+                }
+
+                SyncBadgeInfo badge = GoogleDriveSyncService.GetSyncBadgeInfo();
+                if (!badge.Visible)
+                {
+                    SyncStatusBadgeButton.Visibility = Visibility.Collapsed;
+                    return;
+                }
+
+                SyncStatusBadgeText.Text = badge.Text;
+                SyncStatusBadgeButton.ToolTip = badge.Detail;
+                SyncStatusBadgeButton.Background = new SolidColorBrush(
+                    (Color)ColorConverter.ConvertFromString(badge.Severity switch
+                    {
+                        SyncBadgeSeverity.Conflict => "#922B21",
+                        SyncBadgeSeverity.Warning => "#7D6608",
+                        _ => "#1A5276"
+                    }));
+                SyncStatusBadgeButton.BorderBrush = new SolidColorBrush(
+                    (Color)ColorConverter.ConvertFromString(badge.Severity switch
+                    {
+                        SyncBadgeSeverity.Conflict => "#CD6155",
+                        SyncBadgeSeverity.Warning => "#D4AC0D",
+                        _ => "#5DADE2"
+                    }));
+                SyncStatusBadgeButton.Visibility = Visibility.Visible;
+            }
+            catch
+            {
+                // فشل قراءة الحالة لا يكسر الرئيسية؛ الشارة تختبئ حتى التحديث التالي
+                SyncStatusBadgeButton.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        private void SyncStatusBadgeButton_Click(object sender, RoutedEventArgs e)
+        {
+            // نفس مسار زر الإعدادات بحارس صلاحيته، لبطاقة المزامنة فيها
+            SettingsButton_Click(sender, e);
         }
 
         private void LoadCompanyInfo()
@@ -362,6 +429,8 @@ namespace SimpleAccountingAppNew
             MenuScrollViewer.Visibility = Visibility.Visible;
             MainFrame.Visibility = Visibility.Collapsed;
             MainFrame.Navigate(null);
+            // العودة من الإعدادات قد تكون بعد مصالحة/مزامنة غيّرت الحالة
+            RefreshSyncBadge();
         }
 
         private void BackupButton_Click(object sender, RoutedEventArgs e)
@@ -393,6 +462,18 @@ namespace SimpleAccountingAppNew
 
         private async void UpdateButton_Click(object sender, RoutedEventArgs e)
         {
+            // التحديث تثبيت على الجهاز: للمدير وحده كالإعدادات (v02.15.03)
+            if (Services.PermissionService.IsDeniedForLoggedInUser(
+                    Services.AppPermission.ManageSettings))
+            {
+                MessageBox.Show(
+                    Services.PermissionService.DeniedMessage(
+                        Services.PermissionService.CurrentRole,
+                        Services.AppPermission.ManageSettings),
+                    "صلاحية غير متاحة", MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
             var updateService = new Services.UpdateService();
             
             // إظهار رسالة جاري التحقق

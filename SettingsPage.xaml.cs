@@ -50,6 +50,18 @@ namespace SimpleAccountingAppNew
                 ContractsPathTextBox.Text = SettingsManager.CurrentSettings.ContractsPath ?? string.Empty;
                 BackupPathTextBox.Text = SettingsManager.CurrentSettings.BackupPath ?? string.Empty;
                 AutoBackupCheckBox.IsChecked = SettingsManager.CurrentSettings.AutoBackup;
+                FullBackupDestinationTextBox.Text =
+                    SettingsManager.CurrentSettings.FullBackupDestinationPath ?? string.Empty;
+                FullBackupScheduleCheckBox.IsChecked =
+                    SettingsManager.CurrentSettings.FullBackupScheduleEnabled;
+                FullBackupIntervalComboBox.SelectedIndex =
+                    SettingsManager.CurrentSettings.FullBackupIntervalDays switch
+                    {
+                        <= 1 => 0,
+                        >= 30 => 2,
+                        _ => 1
+                    };
+                RefreshFullBackupStatus();
                 LogoPathTextBox.Text = SettingsManager.CurrentSettings.LogoPath ?? string.Empty;
                 ClientFilesPathTextBox.Text = SettingsManager.CurrentSettings.ClientFilesSavePath;
                 DatabasePathTextBox.Text = SettingsManager.CurrentSettings.DatabasePath; // مسار قاعدة البيانات للعرض فقط
@@ -192,6 +204,57 @@ namespace SimpleAccountingAppNew
             {
                 BackupPathTextBox.Text = folderDialog.FolderName;
             }
+        }
+
+        private void SelectFullBackupDestinationButton_Click(object sender, RoutedEventArgs e)
+        {
+            var folderDialog = new Microsoft.Win32.OpenFolderDialog
+            {
+                Title = "اختر مجلد وجهة النسخة الشاملة المجدولة (محلي فقط)",
+                InitialDirectory = !string.IsNullOrWhiteSpace(FullBackupDestinationTextBox.Text)
+                    ? FullBackupDestinationTextBox.Text
+                    : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+            };
+            if (folderDialog.ShowDialog() != true)
+                return;
+            try
+            {
+                // وجهة داخل مجلد مرفقات مرفوضة قبل اعتمادها
+                new BackupService(null).ValidateFullBackupDestination(folderDialog.FolderName);
+                FullBackupDestinationTextBox.Text = folderDialog.FolderName;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "وجهة النسخة الشاملة",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        /// <summary>سطر حالة النسخة الشاملة: آخر نسخة وتنبيه القدم إن وجد.</summary>
+        private void RefreshFullBackupStatus()
+        {
+            var settings = SettingsManager.CurrentSettings;
+            if (settings == null)
+                return;
+            var decision = BackupSchedulerService.Evaluate(
+                FullBackupScheduleCheckBox.IsChecked ?? true,
+                FullBackupDestinationTextBox.Text,
+                settings.FullBackupIntervalDays,
+                settings.LastFullBackupUtc,
+                DateTime.UtcNow);
+            string last = settings.LastFullBackupUtc.HasValue
+                ? $"آخر نسخة شاملة: {settings.LastFullBackupUtc.Value.ToLocalTime():yyyy-MM-dd HH:mm}"
+                : "لا توجد نسخة شاملة بعد";
+            FullBackupStatusTextBlock.Text = decision.WarningMessage != null
+                ? "⚠️ " + last + " — " + decision.WarningMessage.Replace("\n", " ")
+                : last + (decision.State == FullBackupScheduleState.Disabled
+                    ? " — الجدولة معطلة"
+                    : decision.NextDueUtc.HasValue
+                        ? $" — النسخة المجدولة التالية بعد {decision.NextDueUtc.Value.ToLocalTime():yyyy-MM-dd}"
+                        : string.Empty);
+            FullBackupStatusTextBlock.Foreground = decision.WarningMessage != null
+                ? System.Windows.Media.Brushes.DarkOrange
+                : System.Windows.Media.Brushes.Gray;
         }
 
         private void SelectClientFilesPathButton_Click(object sender, RoutedEventArgs e)
@@ -353,6 +416,17 @@ namespace SimpleAccountingAppNew
             SettingsManager.CurrentSettings.ContractsPath = ContractsPathTextBox.Text;
             SettingsManager.CurrentSettings.BackupPath = BackupPathTextBox.Text;
             SettingsManager.CurrentSettings.AutoBackup = AutoBackupCheckBox.IsChecked ?? true;
+            SettingsManager.CurrentSettings.FullBackupDestinationPath =
+                FullBackupDestinationTextBox.Text.Trim();
+            SettingsManager.CurrentSettings.FullBackupScheduleEnabled =
+                FullBackupScheduleCheckBox.IsChecked ?? true;
+            SettingsManager.CurrentSettings.FullBackupIntervalDays =
+                FullBackupIntervalComboBox.SelectedIndex switch
+                {
+                    0 => 1,
+                    2 => 30,
+                    _ => 7
+                };
             SettingsManager.CurrentSettings.ClientFilesSavePath = ClientFilesPathTextBox.Text;
 
             SettingsManager.CurrentSettings.ExcelFile1Path = ExcelFile1PathTextBox.Text;
@@ -375,6 +449,7 @@ namespace SimpleAccountingAppNew
             SettingsManager.CurrentSettings.AllowCustomDatabasePath = AllowCustomDatabasePathCheckBox.IsChecked ?? false;
 
             SettingsManager.SaveSettings();
+            RefreshFullBackupStatus();
             MessageBox.Show("تم حفظ الإعدادات بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
@@ -661,6 +736,16 @@ namespace SimpleAccountingAppNew
                 ? $" — توجد {mergeConflicts} تعارضات دمج بانتظار قرارك (زر «حل تعارضات الدمج»)."
                 : string.Empty;
 
+            // زر مصالحة الاستعادة يظهر ما دامت العلامة قائمة، متصلاً كان
+            // الحساب أم لا — المصالحة قرار محلي على حالة المزامنة
+            bool restorePending = GoogleDriveSyncService.HasRestoreReconciliationPending;
+            ReconcileRestoreButton.Visibility = restorePending
+                ? Visibility.Visible : Visibility.Collapsed;
+            string restoreNote = restorePending
+                ? " — توجد استعادة بانتظار المصالحة: المزامنة التلقائية متوقفة حتى تختار " +
+                  "«اعتبار المستعادة هي الأساس» أو تزامِن يدوياً."
+                : string.Empty;
+
             try
             {
                 var syncService = new GoogleDriveSyncService();
@@ -679,7 +764,7 @@ namespace SimpleAccountingAppNew
                 {
                     RestartButton.Visibility = GoogleDriveSyncService.HasPendingDownload
                         ? Visibility.Visible : Visibility.Collapsed;
-                    CloudSyncStatusText.Text = "غير متصل بحساب جوجل — اضغط «مزامنة الآن» للاتصال والمزامنة." + warningNote + conflictsNote;
+                    CloudSyncStatusText.Text = "غير متصل بحساب جوجل — اضغط «مزامنة الآن» للاتصال والمزامنة." + restoreNote + warningNote + conflictsNote;
                     return;
                 }
 
@@ -710,7 +795,7 @@ namespace SimpleAccountingAppNew
                     statusText += $" — آخر تعارض: {state.LastConflictUtc.Value.ToLocalTime():yyyy/MM/dd HH:mm} (محفوظ كملف تعارض).";
                 }
 
-                CloudSyncStatusText.Text = statusText + warningNote + conflictsNote;
+                CloudSyncStatusText.Text = statusText + restoreNote + warningNote + conflictsNote;
             }
             catch
             {
@@ -739,7 +824,7 @@ namespace SimpleAccountingAppNew
                 _mergeConflictsButton = new Button
                 {
                     Padding = new Thickness(15, 8, 15, 8),
-                    Margin = new Thickness(10, 0, 0, 0),
+                    Margin = new Thickness(10, 0, 0, 8),
                     FontSize = 12,
                     Visibility = Visibility.Collapsed
                 };
@@ -898,6 +983,53 @@ namespace SimpleAccountingAppNew
             }
         }
 
+        private void ReconcileRestoreButton_Click(object sender, RoutedEventArgs e)
+        {
+            // المصالحة قرار استعادة لا إعدادات فقط: صلاحية Restore صراحة
+            // فوق حارس صفحة الإعدادات (ManageSettings)
+            if (!PermissionService.RequireOrWarn(AppPermission.Restore,
+                    Window.GetWindow(this)))
+                return;
+
+            var confirm = MessageBox.Show(
+                "اعتبار النسخة المستعادة هي الأساس؟\n\n" +
+                "• تصبح النسخة المستعادة هي المعتمدة، وتُرفع إلى جوجل درايف في المزامنة التالية " +
+                "بدل نسختها الحالية ما دامت نسخة درايف على آخر اتفاق معروف.\n" +
+                "• إن كانت نسخة درايف قد تقدّمت من جهاز آخر بعد آخر اتفاق، فلن تُكتب فوقها: " +
+                "سيمنع حارس الرفع ذلك ويعرض التعارض كالمعتاد.\n" +
+                "• يُلغى أي تنزيل سحابي مرحّل حتى لا يمحو المستعادة عند إعادة التشغيل.\n\n" +
+                "هل تريد المتابعة؟",
+                "مصالحة حالة المزامنة بعد الاستعادة",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+
+            if (confirm != MessageBoxResult.Yes)
+                return;
+
+            try
+            {
+                RestoreReconciliationResult result =
+                    GoogleDriveSyncService.ReconcileRestoredDatabaseAsBaseline();
+                MessageBox.Show(
+                    result.Message + (result.Success
+                        ? "\n\nاضغط «مزامنة الآن» لرفع النسخة المستعادة إلى جوجل درايف."
+                        : string.Empty),
+                    "مصالحة حالة المزامنة بعد الاستعادة",
+                    MessageBoxButton.OK,
+                    result.Success ? MessageBoxImage.Information : MessageBoxImage.Warning);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"فشلت المصالحة ولم يتغير شيء: {ex.Message}",
+                    "مصالحة حالة المزامنة بعد الاستعادة",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                RefreshCloudSyncStatus();
+            }
+        }
+
         private void RestartButton_Click(object sender, RoutedEventArgs e)
         {
             var confirm = MessageBox.Show(
@@ -908,8 +1040,9 @@ namespace SimpleAccountingAppNew
 
             if (confirm == MessageBoxResult.Yes)
             {
-                Process.Start(Process.GetCurrentProcess().MainModule.FileName);
-                Application.Current.Shutdown();
+                // إعادة تشغيل آمنة مع قفل النسخة الواحدة ومزامنة الإغلاق:
+                // النسخة الجديدة تنتظر خروج هذه قبل أن تبدأ (App.RestartApplication)
+                App.RestartApplication("تطبيق تنزيل سحابي مرحّل");
             }
         }
 

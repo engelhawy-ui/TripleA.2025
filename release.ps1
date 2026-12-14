@@ -91,14 +91,32 @@ Write-ColorOutput Green "=========================================="
 Write-ColorOutput Green "TRIPLE.A Release Script - Version $Version"
 Write-ColorOutput Green "=========================================="
 
-# 2. إيقاف البرنامج إذا كان يعمل
-Write-ColorOutput Yellow "1. إيقاف البرنامج إذا كان يعمل..."
+# 2. إغلاق البرنامج رشيقًا إذا كان يعمل (نافذة الإغلاق أولًا حتى
+# يكمل نسخة الخروج وتحرير الأقفال؛ القتل القسري آخر حل فقط إن
+# لم يستجب، مع تحذير صريح)
+Write-ColorOutput Yellow "1. إغلاق البرنامج إذا كان يعمل..."
 try {
-    Get-Process -Name "TRIPLE.A" -ErrorAction SilentlyContinue | Stop-Process -Force
-    Start-Sleep -Seconds 2
-    Write-ColorOutput Green "✓ تم إيقاف البرنامج"
+    $runningApp = Get-Process -Name "TRIPLE.A" -ErrorAction SilentlyContinue
+    if ($runningApp) {
+        foreach ($proc in $runningApp) {
+            $null = $proc.CloseMainWindow()
+        }
+        $deadline = (Get-Date).AddSeconds(15)
+        while ((Get-Process -Name "TRIPLE.A" -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) {
+            Start-Sleep -Milliseconds 500
+        }
+        $stillRunning = Get-Process -Name "TRIPLE.A" -ErrorAction SilentlyContinue
+        if ($stillRunning) {
+            Write-ColorOutput Yellow "- لم يستجب البرنامج للإغلاق الرشيق خلال 15 ثانية؛ سيُقتل قسريًا حتى لا تُقفل ملفاته أثناء البناء"
+            $stillRunning | Stop-Process -Force
+            Start-Sleep -Seconds 2
+        }
+        Write-ColorOutput Green "✓ تم إغلاق البرنامج"
+    } else {
+        Write-ColorOutput Green "✓ البرنامج لا يعمل"
+    }
 } catch {
-    Write-ColorOutput Yellow "- تعذّر إيقاف البرنامج (أو أنه لا يعمل أصلاً)؛ إن كان يعمل فأغلقه يدوياً حتى لا تُقفل ملفاته أثناء البناء"
+    Write-ColorOutput Yellow "- تعذّر إغلاق البرنامج (أو أنه لا يعمل أصلاً)؛ إن كان يعمل فأغلقه يدوياً حتى لا تُقفل ملفاته أثناء البناء"
 }
 
 # 3. تحديث الإصدار في الملفات الثلاثة
@@ -158,18 +176,34 @@ Write-ColorOutput Yellow "6. إنشاء ملف التثبيت..."
 Assert-StepSucceeded "إنشاء ملف التثبيت (ISCC.exe Setup.iss)"
 Write-ColorOutput Green "✓ تم إنشاء ملف التثبيت"
 
-# 8. رفع إلى GitHub
+# 7ب. بصمة SHA-256 منشورة مع الإصدار: UpdateService يرفض تثبيت
+# أي إصدار بلا أصل بصمة مرافق (triplea.v$Version.exe.sha256)
+# أو ببصمة لا تطابق المثبّت المنزَّل. الصيغة قياسية sha256sum:
+# "<البصمة>  <اسم الملف>" بترميز ASCII حتى تُقرأ بأي أداة.
+$installerPath = "./Releases/triplea.v$Version.exe"
+$checksumPath = "$installerPath.sha256"
+if (-not (Test-Path $installerPath)) {
+    Write-ColorOutput Red "✗ توقف: ملف المثبّت غير موجود بعد إنشائه: $installerPath"
+    Write-ColorOutput Red "لن يُرفع إصدار بلا مثبّت ولا بصمة؛ تحقق من مخرجات Inno Setup واسم الملف في Setup.iss."
+    exit 1
+}
+$installerHash = (Get-FileHash -Path $installerPath -Algorithm SHA256).Hash.ToLowerInvariant()
+Set-Content -Path $checksumPath -Value "$installerHash  triplea.v$Version.exe" -Encoding Ascii
+Write-ColorOutput Green "✓ بصمة SHA-256 للمثبّت: $installerHash"
+Write-ColorOutput Green "✓ ملف البصمة المرافق: $checksumPath"
+
+# 8. رفع إلى GitHub (المثبّت وبصمته معًا في الريبوين)
 Write-ColorOutput Yellow "7. رفع إلى GitHub..."
 
 # الريبو الرئيسي
 Write-ColorOutput Cyan "   - رفع إلى TripleA.2025..."
-gh release create v$Version "./Releases/triplea.v$Version.exe" --notes "الإصدار $Version"
+gh release create v$Version $installerPath $checksumPath --notes "الإصدار $Version`nSHA-256: $installerHash"
 Assert-StepSucceeded "رفع الإصدار إلى TripleA.2025 (gh release create)" `
     -Hint "تنبيه: لم يُرفع شيء إلى TripleA-Releases بعد، ولم تُحفظ تغييرات Git."
 
 # ريبو التحديثات
 Write-ColorOutput Cyan "   - رفع إلى TripleA-Releases..."
-gh release create v$Version "./Releases/triplea.v$Version.exe" --repo ahmedalhawy3/TripleA-Releases --notes "الإصدار $Version"
+gh release create v$Version $installerPath $checksumPath --repo ahmedalhawy3/TripleA-Releases --notes "الإصدار $Version`nSHA-256: $installerHash"
 Assert-StepSucceeded "رفع الإصدار إلى TripleA-Releases (gh release create)" `
     -Hint "تنبيه: الرفع إلى TripleA.2025 تمّ قبل هذه الخطوة؛ لا تعيد السكربت كاملاً قبل معالجة ذلك، لأن إنشاء نفس الإصدار هناك سيفشل لوجوده، وإعادة التشغيل تزيد رقم الإصدار."
 
@@ -208,3 +242,4 @@ Write-ColorOutput Green "=========================================="
 Write-ColorOutput Green "تم إنشاء الإصدار $Version بنجاح!"
 Write-ColorOutput Green "=========================================="
 Write-ColorOutput Yellow "مسار ملف التثبيت: Releases\triplea.v$Version.exe"
+Write-ColorOutput Yellow "مسار ملف البصمة: Releases\triplea.v$Version.exe.sha256 (SHA-256: $installerHash)"

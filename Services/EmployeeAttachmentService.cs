@@ -89,6 +89,18 @@ namespace SimpleAccountingAppNew.Services
         private const int ImageMaxDimension = 1920;
         private const int ImageJpegQuality = 85;
 
+        /// <summary>أقصى بعد للصورة المصغرة الحقيقية (عرض قوائم المرفقات).</summary>
+        public const int ThumbnailMaxDimension = 320;
+        private const int ThumbnailJpegQuality = 75;
+
+        /// <summary>
+        /// مجلد النسخ المؤقتة لفتح المرفقات بالبرنامج الافتراضي
+        /// داخل %TEMP% — نفس الاسم الذي تكتبه EmployeesPage عند
+        /// الفتح، ويُنظَّف عند بدء التشغيل حتى لا تتراكم نسخ من
+        /// مستندات الموظفين خارج القاعدة.
+        /// </summary>
+        public const string TempFolderName = "TripleA_EmployeeAttachments";
+
         // ---------- تجهيز المحتوى (ضغط + بصمة + حد حجم) ----------
 
         public sealed record PreparedAttachment(
@@ -210,6 +222,64 @@ namespace SimpleAccountingAppNew.Services
             {
                 return null;
             }
+        }
+
+        /// <summary>
+        /// صورة مصغرة حقيقية: تصغير أبعاد فعلي لحد أقصى ثم JPEG،
+        /// بدل نسخة كاملة الحجم باسم _thumb. يعيد null إن تعذر
+        /// فك ترميز الصورة (لا مصغرة خير من مصغرة كاذبة الحجم).
+        /// صورة أصغر من الحد أصلًا تُعاد ترميزها كما هي الأبعاد.
+        /// </summary>
+        public static byte[]? CreateThumbnailBytes(
+            byte[] bytes, int maxDimension = ThumbnailMaxDimension)
+        {
+            if (bytes is null || bytes.Length == 0 || maxDimension <= 0)
+                return null;
+            return TryCompressImage(bytes, maxDimension, ThumbnailJpegQuality);
+        }
+
+        /// <summary>
+        /// حذف نسخ المرفقات المؤقتة في %TEMP%\TripleA_EmployeeAttachments
+        /// من جلسات سابقة. يُستدعى عند بدء التشغيل (البرنامج نسخة
+        /// واحدة، فلا ملف مفتوح من جلسة حية أخرى). ملف ما زال
+        /// مقفلًا بعارض خارجي يُترك للتشغيل التالي. يعيد عدد
+        /// المحذوف، ولا يرمي أبدًا.
+        /// </summary>
+        public static int CleanupTempCopies(string? tempRootOverride = null)
+        {
+            int deleted = 0;
+            try
+            {
+                string tempDir = Path.Combine(
+                    tempRootOverride ?? Path.GetTempPath(), TempFolderName);
+                if (!Directory.Exists(tempDir))
+                    return 0;
+                foreach (string file in Directory.GetFiles(
+                             tempDir, "*", SearchOption.AllDirectories))
+                {
+                    try
+                    {
+                        File.Delete(file);
+                        deleted++;
+                    }
+                    catch
+                    {
+                        // مقفل بعارض خارجي: يُترك للتشغيل التالي
+                    }
+                }
+                foreach (string dir in Directory.GetDirectories(
+                             tempDir, "*", SearchOption.AllDirectories)
+                             .OrderByDescending(d => d.Length))
+                {
+                    try { Directory.Delete(dir, recursive: false); }
+                    catch { /* غير فارغ بسبب ملف مقفل */ }
+                }
+            }
+            catch
+            {
+                // تنظيف مؤقت لا يمنع بدء التشغيل
+            }
+            return deleted;
         }
 
         private static BitmapSource ApplyExifOrientation(BitmapImage image)

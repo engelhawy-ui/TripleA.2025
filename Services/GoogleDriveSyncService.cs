@@ -132,7 +132,41 @@ namespace SimpleAccountingAppNew.Services
         /// المزامنة التلقائية الصامتة، ويُمسح عند أول مزامنة نظيفة ناجحة.
         /// </summary>
         public string? LastWarningMessage { get; set; }
+        /// <summary>
+        /// نوع آخر تحذير محفوظ: Conflict / BlockedRemoteNewer / Unrecognized /
+        /// MergeConflicts / Restore / Other — لشارة حالة المزامنة في الرئيسية
+        /// حتى لا تستنتج النوع من نص الرسالة أو من توقيت آخر تعارض قديم
+        /// (LastConflictUtc لا يُمسح أبداً فلا يصلح وحده دليل تعارض قائم).
+        /// null في حالات محفوظة قبل هذا الحقل.
+        /// </summary>
+        public string? LastWarningKind { get; set; }
+        /// <summary>وقت آخر مصالحة «اعتبار المستعادة هي الأساس» ناجحة.</summary>
+        public DateTime? LastRestoreReconciledUtc { get; set; }
     }
+
+    /// <summary>خطورة شارة حالة المزامنة في الصفحة الرئيسية.</summary>
+    public enum SyncBadgeSeverity
+    {
+        None,
+        /// <summary>معلومة تنتظر إجراءً بسيطاً (تنزيل معلّق بانتظار إعادة التشغيل).</summary>
+        Info,
+        /// <summary>تحذير محفوظ أو مصالحة استعادة أو تعارضات دمج بانتظار الحسم.</summary>
+        Warning,
+        /// <summary>تعارض مزامنة أو منع رفع فوق سحابة أحدث — يحتاج مراجعة.</summary>
+        Conflict
+    }
+
+    /// <summary>
+    /// شارة حالة المزامنة: نص قصير للشارة وتفصيل كامل للتلميح (Tooltip).
+    /// منطق نقي في <see cref="GoogleDriveSyncService.EvaluateSyncBadge"/>
+    /// حتى يُختبر دون قرص أو شبكة.
+    /// </summary>
+    public sealed record SyncBadgeInfo(
+        bool Visible, SyncBadgeSeverity Severity, string Text, string Detail);
+
+    /// <summary>نتيجة مصالحة «اعتبار المستعادة هي الأساس».</summary>
+    public sealed record RestoreReconciliationResult(
+        bool Success, string Message, long? StampedGeneration);
 
     /// <summary>
     /// مخزن رموز OAuth يحفظ الرمز مشفراً بـ DPAPI (نطاق CurrentUser) —
@@ -285,6 +319,15 @@ namespace SimpleAccountingAppNew.Services
             return Convert.ToHexString(hash).ToLowerInvariant();
         }
         private static string ConflictsFolder => Path.Combine(TripleAFolder, "conflicts");
+        /// <summary>
+        /// علامة «استُعيدت نسخة ولم تُصالَح حالة المزامنة بعد». تبقى عبر إعادة
+        /// التشغيل حتى يختار المستخدم المصالحة من الإعدادات أو تنجح مزامنة
+        /// نظيفة أو يُقطع الاتصال — وطوال بقائها تتوقف المزامنة التلقائية
+        /// (بدءاً وإغلاقاً) حتى لا تصطدم النسخة المستعادة بحارس الرفع برسالة
+        /// محيّرة قبل أن يقرر المستخدم مصيرها.
+        /// </summary>
+        private static string RestoreMarkerPath =>
+            Path.Combine(TripleAFolder, "restore-reconciliation.json");
 
         private readonly DpapiDataStore _dataStore;
         private DriveService? _driveService;
@@ -306,6 +349,9 @@ namespace SimpleAccountingAppNew.Services
 
         /// <summary>قراءة حالة المزامنة المحفوظة (بدون أي اتصال بالشبكة).</summary>
         public static CloudSyncState? GetSavedState() => LoadState();
+
+        /// <summary>هل توجد استعادة بانتظار مصالحة حالة المزامنة؟ (فحص ملف محلي فقط)</summary>
+        public static bool HasRestoreReconciliationPending => File.Exists(RestoreMarkerPath);
 
         // ---------------------------------------------------------------
         // دوال لشاشة أول التشغيل (FirstRunSetupWindow)
@@ -453,6 +499,8 @@ namespace SimpleAccountingAppNew.Services
             try { if (File.Exists(SyncStatePath)) File.Delete(SyncStatePath); } catch (Exception ex) { App.LogException(ex, "DeleteSyncState"); }
             try { if (File.Exists(PendingDownloadPath)) File.Delete(PendingDownloadPath); } catch (Exception ex) { App.LogException(ex, "DeletePendingDownload"); }
             try { if (File.Exists(AncestorPath)) File.Delete(AncestorPath); } catch (Exception ex) { App.LogException(ex, "DeleteAncestor"); }
+            // قطع الاتصال اعتماد جديد من الصفر: علامة مصالحة الاستعادة لا معنى لها بعده
+            try { if (File.Exists(RestoreMarkerPath)) File.Delete(RestoreMarkerPath); } catch (Exception ex) { App.LogException(ex, "DeleteRestoreMarker"); }
             _driveService = null;
         }
 
@@ -506,7 +554,19 @@ namespace SimpleAccountingAppNew.Services
                     return new CloudSyncResult { Status = CloudSyncStatus.Error, Message = "تم إلغاء المزامنة." };
                 }
 
-                return await SyncCoreAsync(progress, cancellationToken);
+                CloudSyncResult result = await SyncCoreAsync(progress, cancellationToken);
+
+                // مزامنة نظيفة بعد استعادة (رفع/محدّثة/دمج/تنزيل مرحّل بقرار
+                // المستخدم الصريح) تعني أن حالة المزامنة تصالحت فعلاً مع
+                // النسخة الحالية، فلا تبقى علامة المصالحة معلّقة. التعارض
+                // ومنع الرفع والخطأ يُبقونها ظاهرة في الشارة والإعدادات.
+                if (result.Status is CloudSyncStatus.Uploaded or CloudSyncStatus.UpToDate
+                    or CloudSyncStatus.Merged or CloudSyncStatus.Downloaded)
+                {
+                    ClearRestoreMarker();
+                }
+
+                return result;
             }
             finally
             {
@@ -614,11 +674,22 @@ namespace SimpleAccountingAppNew.Services
             }
         }
 
-        /// <summary>حفظ تحذير مزامنة في الحالة ليعرض في بطاقة الإعدادات — المزامنة التلقائية لا تبتلعه.</summary>
-        private static void SetSyncWarning(CloudSyncState state, string message)
+        // أنواع التحذير المحفوظ (LastWarningKind) — ثوابت نصية حتى تبقى
+        // الحالة المحفوظة مقروءة يدوياً في sync-state.json
+        internal const string WarningKindConflict = "Conflict";
+        internal const string WarningKindBlockedRemoteNewer = "BlockedRemoteNewer";
+        internal const string WarningKindUnrecognized = "Unrecognized";
+        internal const string WarningKindMergeConflicts = "MergeConflicts";
+        internal const string WarningKindRestore = "Restore";
+        internal const string WarningKindOther = "Other";
+
+        /// <summary>حفظ تحذير مزامنة في الحالة ليعرض في بطاقة الإعدادات وشارة الرئيسية — المزامنة التلقائية لا تبتلعه.</summary>
+        private static void SetSyncWarning(CloudSyncState state, string message,
+            string kind = WarningKindOther)
         {
             state.LastWarningUtc = DateTime.UtcNow;
             state.LastWarningMessage = message;
+            state.LastWarningKind = kind;
         }
 
         /// <summary>مسح التحذير المحفوظ عند مزامنة نظيفة ناجحة.</summary>
@@ -626,6 +697,7 @@ namespace SimpleAccountingAppNew.Services
         {
             state.LastWarningUtc = null;
             state.LastWarningMessage = null;
+            state.LastWarningKind = null;
         }
 
         // ---------------------------------------------------------------
@@ -922,7 +994,7 @@ namespace SimpleAccountingAppNew.Services
                                  "لذلك رفضت المزامنة حتى لا تُستبدل النسخة السحابية بقاعدة غريبة. لم يتم تغيير أي نسخة. " +
                                  "إذا كنت قد استبدلت القاعدة عمداً وتريد اعتماد الحالية، اقطع الاتصال بحساب جوجل من الصفحة الرئيسية ثم أعد الاتصال والمزامنة.";
                 LogError("SyncAsync: refused to sync — local database identity does not match the synced lineage.");
-                SetSyncWarning(state, message);
+                SetSyncWarning(state, message, WarningKindUnrecognized);
                 SaveState(state);
                 TryDeleteFile(SnapshotPath);
                 return new CloudSyncResult
@@ -1028,7 +1100,7 @@ namespace SimpleAccountingAppNew.Services
                                  "لذلك رفضت المزامنة حتى لا تُستبدل نسخة درايف بقاعدة غريبة. لم يتم تغيير أي نسخة. " +
                                  "إذا كنت قد استبدلت القاعدة عمداً وتريد اعتماد الحالية، اقطع الاتصال بحساب جوجل من الصفحة الرئيسية ثم أعد الاتصال والمزامنة.";
                 LogError("SyncAsync: refused to sync — local database identity does not match the cloud lineage.");
-                SetSyncWarning(state, message);
+                SetSyncWarning(state, message, WarningKindUnrecognized);
                 SaveState(state);
                 return new CloudSyncResult
                 {
@@ -1376,7 +1448,8 @@ namespace SimpleAccountingAppNew.Services
             // التحذير محفوظاً ظاهراً حتى تطبق النسخة وتتم مزامنة نظيفة
             if (!string.IsNullOrEmpty(warningMessage))
             {
-                SetSyncWarning(state, warningMessage);
+                // المستدعي الوحيد برسالة تحذير هنا هو منع الرفع فوق سحابة أحدث
+                SetSyncWarning(state, warningMessage, WarningKindBlockedRemoteNewer);
             }
             else
             {
@@ -1415,7 +1488,8 @@ namespace SimpleAccountingAppNew.Services
             state.LastConflictFilePath = conflictPath;
             // التحذير محفوظ في الحالة حتى لا تبتلعه المزامنة التلقائية الصامتة؛
             // يظهر في بطاقة المزامنة بالإعدادات ويُمسح عند مزامنة نظيفة قادمة
-            SetSyncWarning(state, message);
+            SetSyncWarning(state, message,
+                blockedRemoteNewer ? WarningKindBlockedRemoteNewer : WarningKindConflict);
             SaveState(state);
 
             return new CloudSyncResult
@@ -1527,7 +1601,8 @@ namespace SimpleAccountingAppNew.Services
                 {
                     SetSyncWarning(state,
                         $"تم الدمج التلقائي لكن توجد {mergeResult.Conflicts.Count} تعارضات حقيقية لم تُحسم تلقائياً — " +
-                        "أعد تشغيل البرنامج ثم احسمها من الصفحة الرئيسية.");
+                        "أعد تشغيل البرنامج ثم احسمها من الصفحة الرئيسية.",
+                        WarningKindMergeConflicts);
                 }
                 else
                 {
@@ -1671,6 +1746,503 @@ namespace SimpleAccountingAppNew.Services
             {
                 return 0;
             }
+        }
+
+        // ---------------------------------------------------------------
+        // شارة حالة المزامنة في الرئيسية + مصالحة الاستعادة + مزامنة الإغلاق
+        // (بند 7: تنبيه مزامنة فوري ومصالحة)
+        // ---------------------------------------------------------------
+
+        /// <summary>
+        /// تقييم شارة حالة المزامنة من الحالة المحفوظة فقط — منطق نقي بلا
+        /// قرص أو شبكة. الشارة تظهر عند: تعارض/منع رفع، استعادة بانتظار
+        /// مصالحة، تحذير محفوظ، تعارضات دمج غير محسومة، أو تنزيل معلّق
+        /// بانتظار إعادة التشغيل. النص لأخطر حالة قائمة، والتفصيل يجمع
+        /// كل الحالات القائمة لتلميح الشارة. تعارض قديم حُلّ بمزامنة نظيفة
+        /// لا يُظهر الشارة: الحكم لنوع التحذير المحفوظ الحالي لا لتوقيت
+        /// آخر تعارض (الذي لا يُمسح أبداً).
+        /// </summary>
+        public static SyncBadgeInfo EvaluateSyncBadge(
+            CloudSyncState? state, bool hasPendingDownload,
+            int unresolvedMergeConflicts, bool restoreReconciliationPending)
+        {
+            var details = new List<string>();
+            string? text = null;
+            var severity = SyncBadgeSeverity.None;
+
+            void Consider(SyncBadgeSeverity candidateSeverity, string candidateText, string detail)
+            {
+                details.Add(detail);
+                if (candidateSeverity > severity)
+                {
+                    severity = candidateSeverity;
+                    text = candidateText;
+                }
+            }
+
+            string? warning = state?.LastWarningMessage;
+            string? warningKind = state?.LastWarningKind;
+            bool hasWarning = !string.IsNullOrEmpty(warning);
+
+            // حالات محفوظة قبل حقل النوع: تعارض كان آخر ما حدث إن تطابق
+            // توقيتا التعارض والتحذير تقريباً (يُكتبان معاً في HandleConflict)
+            bool legacyConflict = hasWarning && warningKind == null
+                && state!.LastConflictUtc.HasValue && state.LastWarningUtc.HasValue
+                && Math.Abs((state.LastWarningUtc.Value - state.LastConflictUtc.Value).TotalMinutes) < 1;
+
+            if (hasWarning && (warningKind == WarningKindConflict
+                || warningKind == WarningKindBlockedRemoteNewer || legacyConflict))
+            {
+                Consider(SyncBadgeSeverity.Conflict,
+                    "⚠ تعارض مزامنة يحتاج مراجعة",
+                    "تعارض مزامنة: " + warning);
+            }
+            else if (hasWarning && warningKind != WarningKindRestore
+                && warningKind != WarningKindMergeConflicts)
+            {
+                Consider(SyncBadgeSeverity.Warning,
+                    "⚠ تحذير مزامنة",
+                    "تحذير مزامنة محفوظ: " + warning);
+            }
+
+            if (restoreReconciliationPending)
+            {
+                Consider(SyncBadgeSeverity.Warning,
+                    "⚠ استعادة بانتظار مصالحة المزامنة",
+                    "استُعيدت نسخة احتياطية ولم تُصالَح حالة المزامنة بعد — " +
+                    "من الإعدادات اختر «اعتبار المستعادة هي الأساس» أو زامِن يدوياً. " +
+                    "المزامنة التلقائية متوقفة حتى تقرر.");
+            }
+            else if (hasWarning && warningKind == WarningKindRestore)
+            {
+                // تحذير استعادة بلا علامة (حُلّت العلامة وبقي النص): يظهر
+                // تحذيراً عادياً حتى تمسحه مزامنة نظيفة
+                Consider(SyncBadgeSeverity.Warning,
+                    "⚠ تحذير مزامنة",
+                    "تحذير مزامنة محفوظ: " + warning);
+            }
+
+            if (unresolvedMergeConflicts > 0)
+            {
+                Consider(SyncBadgeSeverity.Warning,
+                    $"⚠ تعارضات دمج ({unresolvedMergeConflicts}) بانتظار الحسم",
+                    $"توجد {unresolvedMergeConflicts} تعارضات دمج حقيقية غير محسومة — احسمها من بطاقة المزامنة في الإعدادات.");
+            }
+            else if (hasWarning && warningKind == WarningKindMergeConflicts)
+            {
+                Consider(SyncBadgeSeverity.Warning,
+                    "⚠ تحذير مزامنة",
+                    "تحذير مزامنة محفوظ: " + warning);
+            }
+
+            if (hasPendingDownload)
+            {
+                Consider(SyncBadgeSeverity.Info,
+                    "⬇ نسخة سحابية بانتظار إعادة التشغيل",
+                    "تم تنزيل نسخة أحدث من جوجل درايف وتجهيزها — أعد تشغيل البرنامج لتطبيقها.");
+            }
+
+            if (text == null)
+            {
+                return new SyncBadgeInfo(false, SyncBadgeSeverity.None, string.Empty, string.Empty);
+            }
+
+            return new SyncBadgeInfo(true, severity, text,
+                string.Join("\n", details) + "\nاضغط لفتح الإعدادات.");
+        }
+
+        /// <summary>شارة حالة المزامنة الحالية من القرص المحلي فقط (لا شبكة).</summary>
+        public static SyncBadgeInfo GetSyncBadgeInfo() => EvaluateSyncBadge(
+            GetSavedState(), HasPendingDownload,
+            CountUnresolvedMergeConflicts(), HasRestoreReconciliationPending);
+
+        /// <summary>
+        /// إعلان اكتمال استعادة نسخة احتياطية فوق القاعدة الحية. واجهة
+        /// التنسيق الوحيدة المطلوبة من مسار الاستعادة (BackupService/
+        /// نافذة الاستعادة — عامل آخر): استدعاء واحد بعد نجاح الاستعادة،
+        /// ثم فرض إعادة التشغيل من App.HandleRestoreCompleted.
+        /// الآثار: علامة مصالحة تبقى عبر إعادة التشغيل، إلغاء أي تنزيل
+        /// سحابي مرحّل (تطبيقه عند إعادة التشغيل كان سيمحو المستعادة
+        /// للتو)، وتحذير محفوظ يظهر في الشارة وبطاقة الإعدادات.
+        /// لا تلمس نسخة الأصل ولا آخر اتفاق مع درايف — المصالحة قرار
+        /// صريح لاحق من المستخدم.
+        /// </summary>
+        public static void MarkRestoreCompleted(string? sourceDescription = null)
+        {
+            try
+            {
+                Directory.CreateDirectory(TripleAFolder);
+                string json = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    RestoredUtc = DateTime.UtcNow,
+                    Source = sourceDescription ?? string.Empty
+                }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+                File.WriteAllText(RestoreMarkerPath, json);
+            }
+            catch (Exception ex)
+            {
+                LogError($"MarkRestoreCompleted: marker write failed: {ex.Message}");
+            }
+
+            // تنزيل مرحّل قبل الاستعادة لا يجب أن يُطبق فوق المستعادة
+            DeleteStagedFiles();
+
+            var state = LoadState();
+            if (state != null)
+            {
+                state.PendingDownload = null;
+                SetSyncWarning(state,
+                    "تمت استعادة نسخة احتياطية فوق قاعدة البيانات. المزامنة التلقائية متوقفة " +
+                    "حتى تقرر: من بطاقة المزامنة في الإعدادات اختر «اعتبار المستعادة هي الأساس» " +
+                    "لتصبح النسخة المستعادة هي المعتمدة وتُرفع إلى جوجل درايف في المزامنة التالية، " +
+                    "أو زامِن يدوياً ليتعامل حارس الرفع والدمج مع النسختين كما هما.",
+                    WarningKindRestore);
+                SaveState(state);
+            }
+
+            LogApply($"restore completed, reconciliation pending: {sourceDescription}");
+        }
+
+        private static void ClearRestoreMarker()
+        {
+            try
+            {
+                if (File.Exists(RestoreMarkerPath))
+                {
+                    File.Delete(RestoreMarkerPath);
+                }
+            }
+            catch (Exception ex)
+            {
+                LogError($"ClearRestoreMarker: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// هل تبدو القاعدة الحية نسخة مستعادة أقدم من آخر اتفاق مع درايف؟
+        /// منطق نقي: نفس سلالة آخر اتفاق، بصمة مختلفة عن آخر متفق عليه
+        /// وعن الأصل، وجيل أقدم من جيل الاتفاق أو غائب (نسخة legacy).
+        /// السليل الطبيعي المعدَّل يحمل دائماً جيلاً محجوزاً أكبر من جيل
+        /// الاتفاق فلا يُعلَّم أبداً، والقاعدة الغريبة السلالة يعالجها
+        /// حارس القاعدة غير المعروفة لا المصالحة.
+        /// </summary>
+        internal static bool LooksLikeRestoredOlderDatabase(
+            CloudSyncState? state, string? liveIdentity,
+            long? liveGeneration, string? liveFingerprint)
+        {
+            if (state?.LastSyncedGeneration == null
+                || string.IsNullOrEmpty(state.DatabaseId)
+                || string.IsNullOrEmpty(liveFingerprint))
+            {
+                return false;
+            }
+
+            if (!string.Equals(liveIdentity, state.DatabaseId, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            if (liveGeneration.HasValue
+                && liveGeneration.Value >= state.LastSyncedGeneration.Value)
+            {
+                return false;
+            }
+
+            if (string.Equals(liveFingerprint, state.LastSyncedLocalHash,
+                    StringComparison.OrdinalIgnoreCase)
+                || string.Equals(liveFingerprint, state.AncestorFingerprint,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// كشف استعادة لم تمر بمسار الاستعادة المعلن (نسخ ملف يدوياً أو
+        /// استعادة بإصدار أقدم) عند بدء التشغيل، وتعليمها للمصالحة بدل أن
+        /// تصطدم المزامنة التلقائية بحارس الرفع برسالة محيّرة. يعيد true
+        /// إن كانت المصالحة معلّقة (علامة قائمة أو كشف جديد) — وعندها
+        /// يجب تخطي المزامنة التلقائية بدءاً وإغلاقاً. الفحص الرخيص أولاً
+        /// (الهوية والجيل) ولا تُحسب بصمة المحتوى إلا عند اشتباه حقيقي.
+        /// </summary>
+        public static bool DetectAndMarkRestoredDatabase()
+        {
+            if (HasRestoreReconciliationPending)
+            {
+                return true;
+            }
+
+            try
+            {
+                var state = LoadState();
+                if (state?.LastSyncedGeneration == null
+                    || string.IsNullOrEmpty(state.DatabaseId))
+                {
+                    return false;
+                }
+
+                string liveDbPath = ResolveLiveDbPath();
+                if (!File.Exists(liveDbPath))
+                {
+                    return false;
+                }
+
+                string? liveIdentity = TryReadDatabaseIdentity(liveDbPath);
+                long? liveGeneration = TryReadSyncGeneration(liveDbPath);
+
+                // خروج رخيص للمسار الطبيعي: سليل محجوز الجيل أو سلالة أخرى
+                if (!string.Equals(liveIdentity, state.DatabaseId, StringComparison.Ordinal)
+                    || (liveGeneration.HasValue
+                        && liveGeneration.Value >= state.LastSyncedGeneration.Value))
+                {
+                    return false;
+                }
+
+                string liveFingerprint = ComputeContentFingerprint(liveDbPath);
+                if (!LooksLikeRestoredOlderDatabase(
+                        state, liveIdentity, liveGeneration, liveFingerprint))
+                {
+                    return false;
+                }
+
+                LogApply($"restored older database detected at startup " +
+                         $"(liveGen={liveGeneration}, agreedGen={state.LastSyncedGeneration})");
+                MarkRestoreCompleted("اكتُشفت عند بدء التشغيل: قاعدة أقدم جيلاً من آخر مزامنة");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                LogError($"DetectAndMarkRestoredDatabase: {ex.Message}");
+                return HasRestoreReconciliationPending;
+            }
+        }
+
+        /// <summary>
+        /// مصالحة «اعتبار المستعادة هي الأساس» بقرار صريح من المستخدم
+        /// (صلاحية Restore): تُختم القاعدة الحية المستعادة بجيل أكبر من
+        /// آخر جيل متفق عليه مع درايف ومن جيل الأصل ومن جيلها الحالي،
+        /// وتُعتمد هويتها سلالةً للمزامنة، ويُلغى التنزيل المرحّل
+        /// والتحذير وعلامة المصالحة. لا تُمس بصمات آخر اتفاق ولا نسخة
+        /// الأصل: تبقى الحقيقة أن درايف على الاتفاق القديم، والمزامنة
+        /// التالية تنزّل محتوى درايف الفعلي وتقيّمه بالحارس كالمعتاد —
+        /// فإن كان درايف ما زال على الاتفاق المعروف سمح الحارس بالرفع
+        /// لأن المستعادة صارت سليلة مؤكدة بقرار صاحبها، وإن تقدّم درايف
+        /// من جهاز آخر بما يتجاوز الجيل المختوم منع الحارس الرفع كالمعتاد.
+        /// المصالحة لا تضعف الحارس أبداً؛ هي قرار موثّق يغيّر مدخلاته.
+        /// </summary>
+        public static RestoreReconciliationResult ReconcileRestoredDatabaseAsBaseline()
+        {
+            if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Restore))
+            {
+                throw new PermissionDeniedException(AppPermission.Restore,
+                    PermissionService.DeniedMessage(
+                        PermissionService.CurrentRole, AppPermission.Restore));
+            }
+
+            var state = LoadState() ?? new CloudSyncState();
+            RestoreReconciliationResult result = ReconcileRestoredAsBaselineCore(
+                ResolveLiveDbPath(),
+                File.Exists(AncestorPath) ? AncestorPath : null,
+                state);
+
+            if (result.Success)
+            {
+                SaveState(state);
+                DeleteStagedFiles();
+                ClearRestoreMarker();
+                LogApply($"restore reconciled as baseline: stampedGen={result.StampedGeneration}");
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// نواة المصالحة بمسارات صريحة للاختبار: تتحقق من سلامة الحية،
+        /// تختم الجيل، تعتمد الهوية، وتحدّث الحالة الممررة في الذاكرة
+        /// (الحفظ على المستدعي). فشل التحقق لا يغيّر شيئاً.
+        /// </summary>
+        internal static RestoreReconciliationResult ReconcileRestoredAsBaselineCore(
+            string liveDbPath, string? ancestorDbPath, CloudSyncState state)
+        {
+            ArgumentNullException.ThrowIfNull(state);
+
+            if (!ValidateDatabaseFile(liveDbPath, out string validationError))
+            {
+                return new RestoreReconciliationResult(false,
+                    "قاعدة البيانات الحالية غير سليمة فلم تتم المصالحة ولم يتغير شيء: "
+                    + validationError, null);
+            }
+
+            string? liveIdentity = TryReadDatabaseIdentity(liveDbPath);
+            bool adoptedForeignLineage = !string.IsNullOrEmpty(liveIdentity)
+                && !string.IsNullOrEmpty(state.DatabaseId)
+                && !string.Equals(liveIdentity, state.DatabaseId, StringComparison.Ordinal);
+            if (string.IsNullOrEmpty(liveIdentity))
+            {
+                // نسخة مستعادة legacy بلا هوية: تُنشأ فيها الآن وتُعتمد،
+                // وإلا رفضها حارس القاعدة غير المعروفة في أول مزامنة
+                liveIdentity = CreateDatabaseIdentity(liveDbPath);
+            }
+            state.DatabaseId = liveIdentity;
+
+            long? ancestorGeneration = ancestorDbPath != null
+                && ValidateDatabaseFile(ancestorDbPath, out _)
+                    ? TryReadSyncGeneration(ancestorDbPath)
+                    : null;
+            long? liveGeneration = TryReadSyncGeneration(liveDbPath);
+
+            long stampedGeneration = Math.Max(
+                Math.Max(state.LastSyncedGeneration ?? 0, ancestorGeneration ?? 0),
+                liveGeneration ?? 0) + 1;
+            StampSyncGeneration(liveDbPath, stampedGeneration);
+
+            state.PendingDownload = null;
+            state.LastRestoreReconciledUtc = DateTime.UtcNow;
+            ClearSyncWarning(state);
+            // LastSyncedLocalHash / LastSyncedRemoteMd5 / AncestorFingerprint
+            // تبقى كما هي عمداً: آخر اتفاق فعلي مع درايف لم يتغير بعد،
+            // والمزامنة التالية هي من يقدّمها بعد رفع ناجح يسمح به الحارس.
+
+            string message =
+                "اعتُبرت النسخة المستعادة هي الأساس. في المزامنة التالية ستُرفع إلى جوجل درايف " +
+                "بدل نسختها الحالية ما دامت نسخة درايف على آخر اتفاق معروف؛ وإن كانت نسخة درايف " +
+                "قد تقدّمت من جهاز آخر بعد ذلك فسيمنع حارس الرفع الكتابة فوقها ويعرض التعارض كالمعتاد.";
+            if (adoptedForeignLineage)
+            {
+                message += " ملحوظة: النسخة المستعادة من سلالة مختلفة عن آخر سلالة متزامنة، " +
+                           "وقد اعتُمدت هويتها بقرارك الصريح هذا.";
+            }
+
+            return new RestoreReconciliationResult(true, message, stampedGeneration);
+        }
+
+        /// <summary>مهلة مزامنة الإغلاق القصوى — الإغلاق لا يتعلق بالمزامنة أبداً.</summary>
+        public static readonly TimeSpan ExitSyncTimeout = TimeSpan.FromSeconds(20);
+
+        /// <summary>
+        /// مزامنة عند إغلاق البرنامج بمهلة قصيرة وإلغاء آمن: لا تعمل إن لم
+        /// يوجد اتصال محفوظ، أو وُجد تنزيل مرحّل بانتظار إعادة التشغيل
+        /// (الإغلاق نفسه هو خطوة تطبيقه)، أو استعادة بانتظار مصالحة.
+        /// عند انقضاء المهلة تُلغى المزامنة تعاونياً، وإن لم تستجب أجزاء
+        /// لا تقبل الإلغاء (بصمة/دمج) يُترك العمل ويُكمل الإغلاق — أي رفع
+        /// وصل درايف ولم يُحفظ أثره في الحالة تعيد المزامنة التالية
+        /// تقييمه من محتوى درايف الفعلي بالحارس، فلا كتابة عمياء ممكنة.
+        /// تعيد null إن تُخطيت المزامنة قصداً.
+        /// </summary>
+        public async Task<CloudSyncResult?> SyncOnExitAsync(
+            TimeSpan? timeout = null, CancellationToken cancellationToken = default)
+        {
+            if (!IsConnected)
+            {
+                return null;
+            }
+            if (HasPendingDownload)
+            {
+                LogApply("exit sync skipped: staged download awaits restart");
+                return null;
+            }
+            if (HasRestoreReconciliationPending)
+            {
+                LogApply("exit sync skipped: restore reconciliation pending");
+                return null;
+            }
+
+            TimeSpan limit = timeout ?? ExitSyncTimeout;
+            CloudSyncResult result = await RunSyncWithTimeoutAsync(
+                token => SyncAsync(null, token), limit,
+                gracePeriod: TimeSpan.FromSeconds(5), cancellationToken);
+            LogApply($"exit sync finished: status={result.Status}, message={result.Message}");
+            return result;
+        }
+
+        /// <summary>
+        /// تشغيل مزامنة بمهلة صريحة: إلغاء تعاوني عند انقضائها، وفترة
+        /// سماح قصيرة لاستجابة الإلغاء، ثم ترك العمل دون انتظار أبدي.
+        /// قابلة للاختبار بعمليات وهمية دون درايف حقيقي.
+        /// </summary>
+        internal static async Task<CloudSyncResult> RunSyncWithTimeoutAsync(
+            Func<CancellationToken, Task<CloudSyncResult>> operation,
+            TimeSpan timeout, TimeSpan gracePeriod,
+            CancellationToken externalToken = default)
+        {
+            using var timeoutSource =
+                CancellationTokenSource.CreateLinkedTokenSource(externalToken);
+            timeoutSource.CancelAfter(timeout);
+
+            Task<CloudSyncResult> operationTask;
+            try
+            {
+                operationTask = operation(timeoutSource.Token);
+            }
+            catch (Exception ex)
+            {
+                LogError($"exit sync failed to start: {ex.Message}");
+                return new CloudSyncResult
+                {
+                    Status = CloudSyncStatus.Error,
+                    Message = "تعذّر بدء مزامنة الإغلاق — ستتم المزامنة عند بدء التشغيل التالي."
+                };
+            }
+
+            Task completed = await Task.WhenAny(
+                operationTask, Task.Delay(timeout + gracePeriod));
+
+            if (completed == operationTask)
+            {
+                CloudSyncResult result;
+                try
+                {
+                    result = await operationTask;
+                }
+                catch (OperationCanceledException) when (!externalToken.IsCancellationRequested)
+                {
+                    result = new CloudSyncResult
+                    {
+                        Status = CloudSyncStatus.Error,
+                        Message = "تم إلغاء عملية المزامنة."
+                    };
+                }
+                catch (Exception ex)
+                {
+                    LogError($"exit sync failed: {ex.Message}");
+                    return new CloudSyncResult
+                    {
+                        Status = CloudSyncStatus.Error,
+                        Message = "فشلت مزامنة الإغلاق — ستتم المزامنة عند بدء التشغيل التالي."
+                    };
+                }
+                if (timeoutSource.IsCancellationRequested
+                    && result.Status == CloudSyncStatus.Error
+                    && !externalToken.IsCancellationRequested)
+                {
+                    // أُلغيت تعاونياً بسبب المهلة لا بسبب خطأ مزامنة حقيقي
+                    return new CloudSyncResult
+                    {
+                        Status = CloudSyncStatus.Error,
+                        Message = $"انتهت مهلة مزامنة الإغلاق ({timeout.TotalSeconds:0} ثانية) " +
+                                  "فأُلغيت بأمان دون تعليق الإغلاق. ستتم المزامنة عند بدء التشغيل التالي."
+                    };
+                }
+                return result;
+            }
+
+            // العمل لم يستجب للإلغاء داخل فترة السماح: لا نعلّق الإغلاق.
+            // نراقب استثناءه لاحقاً حتى لا يبقى غير ملاحظ، ونكمل الإغلاق؛
+            // حالة المزامنة على القرص تبقى كما كانت قبل المحاولة أو كما
+            // كتبها الحارس، والمزامنة التالية تعيد التقييم من المحتوى الفعلي.
+            _ = operationTask.ContinueWith(
+                t => LogError($"exit sync abandoned after timeout: {t.Exception?.GetBaseException().Message}"),
+                TaskContinuationOptions.OnlyOnFaulted);
+            LogError($"exit sync timed out after {timeout.TotalSeconds:0}s " +
+                     $"(+{gracePeriod.TotalSeconds:0}s grace) and was abandoned to not hang shutdown.");
+            return new CloudSyncResult
+            {
+                Status = CloudSyncStatus.Error,
+                Message = $"انتهت مهلة مزامنة الإغلاق ({timeout.TotalSeconds:0} ثانية) " +
+                          "فأُلغيت بأمان دون تعليق الإغلاق. ستتم المزامنة عند بدء التشغيل التالي."
+            };
         }
 
         // ---------------------------------------------------------------

@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Data;
+using System.Data.Common;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -28,10 +29,50 @@ namespace SimpleAccountingAppNew.Services
         public bool IsPdf { get; set; }
     }
 
+    /// <summary>سطر واحد في سجل تدقيق كتابة الذكاء الاصطناعي (JSON Lines محلي).</summary>
+    public sealed class AiWriteAuditEntry
+    {
+        public DateTime TimestampUtc { get; set; } = DateTime.UtcNow;
+        public string Username { get; set; } = string.Empty;
+        public string Role { get; set; } = string.Empty;
+        /// <summary>INSERT/UPDATE/DELETE أو ADD_CLIENT لكتابة EF من استخراج صورة.</summary>
+        public string Operation { get; set; } = string.Empty;
+        public string Sql { get; set; } = string.Empty;
+        /// <summary>Started/Committed/RolledBack/Rejected/BackupFailed/Failed.</summary>
+        public string Outcome { get; set; } = string.Empty;
+        public int? RowsAffected { get; set; }
+        public string? SafetyBackupPath { get; set; }
+        public string? Detail { get; set; }
+    }
+
+    /// <summary>نتيجة تنفيذ كتابة AI بعد كل الحراس (صلاحية/شرط/نسخة أمان/معاملة).</summary>
+    public sealed class AiWriteResult
+    {
+        public bool Success { get; set; }
+        public string Message { get; set; } = string.Empty;
+        public int RowsAffected { get; set; }
+        public string? SafetyBackupPath { get; set; }
+    }
+
     public class GeminiAIService
     {
         private const string BaseUrl = "https://generativelanguage.googleapis.com/v1beta/";
         private const int MaxRows = 100;
+
+        /// <summary>
+        /// حد الصفوف المتأثرة بكتابة AI واحدة. تجاوزه يلغي المعاملة
+        /// (Rollback) كاملة: الكتابة الجماعية الواسعة مكانها شاشات
+        /// البرنامج لا محادثة تولّد SQL، ومن يحتاج أكثر ينفّذ على دفعات
+        /// صريحة أو من الشاشة المختصة.
+        /// </summary>
+        public const int MaxAiWriteRows = 100;
+
+        /// <summary>بادئة نسخ الأمان التلقائية قبل أي كتابة AI (تظهر في قائمة النسخ وقابلة للاستعادة).</summary>
+        public const string AiWriteBackupPrefix = "AiWriteBackup_";
+
+        // يُحتفظ بأحدث 20 نسخة أمان لكتابة AI؛ الأقدم تُدوَّر حتى لا
+        // يمتلئ مجلد النسخ بنسخة كاملة قبل كل تعديل صغير.
+        private const int AiWriteBackupsToKeep = 20;
 
         // جداول/أعمدة حساسة (حسابات، كلمات مرور، رقم قومي، أسرار القاعدة)
         // مستبعدة من المخطط ومحظورة في SQL والنتائج عبر AiSensitiveDataGuard.
@@ -1345,38 +1386,273 @@ IMPORTANT RULES:
             return null;
         }
 
-        // دالة لتنفيذ استعلام تعديل/إضافة على قاعدة البيانات
+        // ================= كتابة AI: صلاحية ونسخة أمان ومعاملة وتدقيق =================
+
+        /// <summary>
+        /// كتابة قاعدة البيانات عبر محادثة الذكاء الاصطناعي محصورة
+        /// بالمسؤول والمدير (Admin/Manager) — نفس من يملكون النسخ
+        /// والاستعادة والإعدادات في مصفوفة v02.15.01. المحاسب والموظف
+        /// والمشاهد يقرأون بالمساعد ولا يكتبون به، وغياب الجلسة مرفوض
+        /// هنا صراحة لأن الكتابة إجراء مستخدم مباشر لا مسار داخلي.
+        /// </summary>
+        internal static bool CanRoleWriteViaAi(UserRole? role)
+            => role is UserRole.Admin or UserRole.Manager;
+
+        /// <summary>هل يستطيع المستخدم الحالي تنفيذ كتابة AI؟ (لإظهار/تعطيل زر التنفيذ)</summary>
+        public static bool CurrentUserCanWriteViaAi
+            => CanRoleWriteViaAi(PermissionService.CurrentRole);
+
+        internal static string AiWriteDeniedMessage(UserRole? role)
+            => "كتابة قاعدة البيانات عبر المساعد الذكي محصورة بالمسؤول والمدير فقط" +
+               (role.HasValue
+                   ? $"، ودورك الحالي ({PermissionService.RoleDisplayName(role)}) لا يملكها. اطلب التنفيذ من المدير أو نفّذ التعديل من شاشة البرنامج المختصة."
+                   : "، ويلزم تسجيل الدخول أولًا.");
+
+        /// <summary>مسار سجل تدقيق كتابة AI (JSON Lines بجانب بيانات المساعد).</summary>
+        internal static string AiWriteAuditLogPath
+            => Path.Combine(AppFolder, "ai-write-audit.log");
+
+        private static readonly object AiWriteAuditLock = new object();
+
+        /// <summary>
+        /// إلحاق سطر تدقيق واحد. يرمي عند الفشل عمدًا: المستدعي قبل
+        /// التنفيذ يوقف الكتابة إن تعذّر التسجيل، وبعد التنفيذ يحذّر.
+        /// لا تُسجَّل أي مفاتيح أو أسرار — SQL كما وافق عليه المدير فقط.
+        /// </summary>
+        internal static void AppendAiWriteAudit(AiWriteAuditEntry entry)
+        {
+            Directory.CreateDirectory(AppFolder);
+            var line = JsonSerializer.Serialize(entry);
+            lock (AiWriteAuditLock)
+            {
+                File.AppendAllText(AiWriteAuditLogPath,
+                    line + Environment.NewLine, Encoding.UTF8);
+            }
+        }
+
+        /// <summary>
+        /// نسخة أمان تلقائية كاملة قبل أي كتابة AI، في مجلد النسخ
+        /// الاحتياطي نفسه وببادئة معروفة فتظهر في قائمة النسخ وقابلة
+        /// للاستعادة كأي نسخة. تُفحص سلامتها قبل اعتمادها، ويُحتفظ
+        /// بأحدث <see cref="AiWriteBackupsToKeep"/> منها فقط.
+        /// </summary>
+        internal static async Task<(string? path, string? error)> CreateAiWriteSafetyBackupAsync()
+        {
+            try
+            {
+                var backupService = new BackupService(null);
+                string backupDir = backupService.GetBackupPath();
+                Directory.CreateDirectory(backupDir);
+                string destination = Path.Combine(backupDir,
+                    AiWriteBackupPrefix + DateTime.Now.ToString("yyyyMMdd_HHmmss_fff") + ".db");
+
+                bool created = await backupService.CreateDirectBackupAsync(destination);
+                if (!created || !File.Exists(destination)
+                    || new FileInfo(destination).Length == 0)
+                {
+                    return (null, "تعذّر إنشاء نسخة الأمان قبل الكتابة.");
+                }
+                if (!BackupFileStore.ValidateSqliteFile(destination, out string validationError))
+                {
+                    return (null, "نسخة الأمان المنشأة لم تجتز فحص السلامة: " + validationError);
+                }
+
+                BackupFileStore.CleanupPattern(backupDir, AiWriteBackupPrefix,
+                    AiWriteBackupsToKeep);
+                return (destination, null);
+            }
+            catch (Exception ex)
+            {
+                return (null, "تعذّر إنشاء نسخة الأمان قبل الكتابة: " + ex.Message);
+            }
+        }
+
+        // دالة لتنفيذ استعلام تعديل/إضافة على قاعدة البيانات.
+        // لا تنفيذ إلا بكل الحراس معًا: دور مدير، SQL آمن بشرط غير
+        // تافه، سطر تدقيق يُكتب قبل التنفيذ، نسخة أمان سليمة، ومعاملة
+        // واحدة تُلغى كاملة إن تجاوزت الصفوف المتأثرة الحد.
         public async Task<(bool success, string? error)> ExecuteNonQueryAsync(string sql)
         {
             if (!_hasKey)
                 return (false, "لم يتم العثور على مفتاح Gemini.");
 
-            if (!IsSafeNonQuery(sql, out var reason))
-                return (false, reason);
+            var user = CurrentUser.LoggedInUser;
+            var result = await ExecuteWriteCoreAsync(
+                sql,
+                user?.Username ?? string.Empty,
+                user?.Role,
+                async () =>
+                {
+                    var (path, error) = await CreateAiWriteSafetyBackupAsync();
+                    if (path == null)
+                        throw new InvalidOperationException(
+                            error ?? "تعذّر إنشاء نسخة الأمان قبل الكتابة.");
+                    return path;
+                },
+                () => new SqliteConnection(
+                    $"Data Source={DataMigration.GetDatabasePath()};Foreign Keys=True"),
+                AppendAiWriteAudit);
+            return (result.Success, result.Message);
+        }
 
+        /// <summary>
+        /// قلب تنفيذ كتابة AI القابل للاختبار بقاعدة مؤقتة: لا يلمس
+        /// قاعدة حقيقية ولا Drive؛ النسخة والاتصال والتدقيق تُحقن.
+        /// ترتيب الحراس مقصود: صلاحية ← سلامة SQL ← تدقيق «بدأ» (شرط
+        /// لا يقبل الفشل) ← نسخة أمان سليمة ← معاملة بحد صفوف.
+        /// </summary>
+        internal static async Task<AiWriteResult> ExecuteWriteCoreAsync(
+            string sql,
+            string username,
+            UserRole? role,
+            Func<Task<string?>> createSafetyBackupAsync,
+            Func<DbConnection> connectionFactory,
+            Action<AiWriteAuditEntry> appendAudit,
+            int maxRows = MaxAiWriteRows)
+        {
+            string operation = FirstSqlKeyword(sql);
+            AiWriteAuditEntry Entry(string outcome, int? rows = null,
+                string? backup = null, string? detail = null) => new AiWriteAuditEntry
+                {
+                    Username = username ?? string.Empty,
+                    Role = role?.ToString() ?? string.Empty,
+                    Operation = operation,
+                    Sql = sql ?? string.Empty,
+                    Outcome = outcome,
+                    RowsAffected = rows,
+                    SafetyBackupPath = backup,
+                    Detail = detail
+                };
+            void AuditBestEffort(AiWriteAuditEntry entry)
+            {
+                try { appendAudit(entry); } catch { /* الرفض/الفشل نفسه هو الرسالة */ }
+            }
+            AiWriteResult Fail(string message, string? backup = null, int rows = 0)
+                => new AiWriteResult
+                {
+                    Success = false,
+                    Message = message,
+                    RowsAffected = rows,
+                    SafetyBackupPath = backup
+                };
+
+            if (!CanRoleWriteViaAi(role))
+            {
+                string message = AiWriteDeniedMessage(role);
+                AuditBestEffort(Entry("Rejected", detail: message));
+                return Fail(message);
+            }
+
+            if (!IsSafeNonQuery(sql, out string reason))
+            {
+                AuditBestEffort(Entry("Rejected", detail: reason));
+                return Fail(reason);
+            }
+
+            // سجل التدقيق شرط قبل التنفيذ لا توثيق بعده: إن تعذّرت
+            // كتابته لا تُنفَّذ كتابة بلا أثر.
             try
             {
-                using var ctx = new AppDbContext();
-                var connection = ctx.Database.GetDbConnection();
-                await connection.OpenAsync();
-
-                using var command = connection.CreateCommand();
-                command.CommandText = sql;
-                command.CommandTimeout = 30;
-
-                var rowsAffected = await command.ExecuteNonQueryAsync();
-                connection.Close();
-
-                return (true, $"تم تنفيذ العملية بنجاح. تأثر {rowsAffected} صفوف.");
+                appendAudit(Entry("Started"));
             }
             catch (Exception ex)
             {
+                return Fail("تعذّرت كتابة سجل تدقيق كتابة الذكاء الاصطناعي، فلم يُنفَّذ شيء: "
+                    + ex.Message);
+            }
+
+            string? backupPath;
+            try
+            {
+                backupPath = await createSafetyBackupAsync();
+            }
+            catch (Exception ex)
+            {
+                AuditBestEffort(Entry("BackupFailed", detail: ex.Message));
+                return Fail("تعذّر إنشاء نسخة الأمان قبل الكتابة، فلم يُنفَّذ شيء: "
+                    + ex.Message);
+            }
+            if (string.IsNullOrWhiteSpace(backupPath) || !File.Exists(backupPath)
+                || new FileInfo(backupPath).Length == 0)
+            {
+                const string message = "تعذّر إنشاء نسخة أمان سليمة قبل الكتابة، فلم يُنفَّذ شيء.";
+                AuditBestEffort(Entry("BackupFailed", backup: backupPath, detail: message));
+                return Fail(message);
+            }
+
+            try
+            {
+                using var connection = connectionFactory();
+                await connection.OpenAsync();
+                using var transaction = connection.BeginTransaction();
+
+                int rowsAffected;
+                using (var command = connection.CreateCommand())
+                {
+                    command.Transaction = transaction;
+                    command.CommandText = sql;
+                    command.CommandTimeout = 30;
+                    rowsAffected = await command.ExecuteNonQueryAsync();
+                }
+
+                if (rowsAffected < 0 || rowsAffected > maxRows)
+                {
+                    transaction.Rollback();
+                    string message = rowsAffected < 0
+                        ? "تعذّر معرفة عدد الصفوف المتأثرة، فأُلغيت العملية كاملة ولم يتغير شيء."
+                        : $"العملية تؤثر في {rowsAffected} صفًا، فوق الحد المسموح لكتابة الذكاء الاصطناعي ({maxRows} صفًا)، فأُلغيت كاملة ولم يتغير شيء. نفّذها على دفعات أصغر بشرط أدق أو من شاشة البرنامج المختصة.";
+                    AuditBestEffort(Entry("RolledBack", rowsAffected, backupPath, message));
+                    return Fail(message, backupPath, rowsAffected);
+                }
+
+                transaction.Commit();
+
+                string message2 = $"تم تنفيذ العملية بنجاح. تأثر {rowsAffected} صفوف. " +
+                    $"نسخة الأمان قبل التنفيذ: {Path.GetFileName(backupPath)}";
+                try
+                {
+                    appendAudit(Entry("Committed", rowsAffected, backupPath));
+                }
+                catch (Exception ex)
+                {
+                    // التنفيذ تمّ وحُفظ؛ لا نكذب بفشله، لكن غياب سطر
+                    // الإتمام يُعلن صراحة (سطر «بدأ» موجود أصلًا).
+                    message2 += $"\nتحذير: تعذّرت كتابة سطر إتمام سجل التدقيق: {ex.Message}";
+                }
+
+                return new AiWriteResult
+                {
+                    Success = true,
+                    Message = message2,
+                    RowsAffected = rowsAffected,
+                    SafetyBackupPath = backupPath
+                };
+            }
+            catch (Exception ex)
+            {
+                // التخلص من المعاملة دون Commit يلغيها في SQLite.
                 LogError($"ExecuteNonQuery error: {ex.Message}");
-                return (false, $"حدث خطأ: {ex.Message}");
+                AuditBestEffort(Entry("Failed", backup: backupPath, detail: ex.Message));
+                return Fail($"حدث خطأ ولم تُحفظ أي تغييرات (أُلغيت المعاملة): {ex.Message}",
+                    backupPath);
             }
         }
 
-        private static bool IsSafeNonQuery(string sql, out string reason)
+        private static string FirstSqlKeyword(string? sql)
+        {
+            var match = Regex.Match(sql ?? string.Empty, @"^\s*([A-Za-z]+)");
+            return match.Success ? match.Groups[1].Value.ToUpperInvariant() : string.Empty;
+        }
+
+        /// <summary>
+        /// فحص SQL الكتابة قبل أي تنفيذ. الفحوص البنيوية تجري على نص
+        /// مُنقّى (بلا تعليقات وبلا محتوى نصوص حرفية) حتى لا يختبئ
+        /// WHERE داخل تعليق أو قيمة، ولا تُرفض قيمة تحتوي فاصلة
+        /// منقوطة أو كلمة محظورة. UPDATE/DELETE بلا WHERE علوي أو
+        /// بشرط تافه (1=1 وأمثاله أو فرع OR تافه) مرفوضان؛ وحد
+        /// الصفوف في المعاملة هو الشبكة الأخيرة لأي شرط واسع آخر.
+        /// </summary>
+        internal static bool IsSafeNonQuery(string sql, out string reason)
         {
             reason = null;
 
@@ -1386,31 +1662,48 @@ IMPORTANT RULES:
                 return false;
             }
 
+            string stripped = StripSqlNoise(sql);
+
             // السماح بـ INSERT, UPDATE, DELETE
-            if (!Regex.IsMatch(sql, @"^\s*(INSERT|UPDATE|DELETE)\b", RegexOptions.IgnoreCase))
+            if (!Regex.IsMatch(stripped, @"^\s*(INSERT|UPDATE|DELETE)\b", RegexOptions.IgnoreCase))
             {
                 reason = "يُسمح فقط بعمليات INSERT, UPDATE, DELETE.";
                 return false;
             }
 
-            // منع العمليات الخطرة
-            if (Regex.IsMatch(sql, @"\b(DROP|ALTER|CREATE|TRUNCATE|VACUUM|REINDEX|ATTACH|DETACH)\b", RegexOptions.IgnoreCase))
+            // منع عمليات متعددة (الفاصلة داخل قيمة نصية لا تُحسب)
+            if (stripped.Contains(";"))
+            {
+                reason = "يُسمح بعملية واحدة فقط.";
+                return false;
+            }
+
+            // منع العمليات الخطرة وبنية القاعدة الداخلية
+            if (Regex.IsMatch(stripped, @"\b(DROP|ALTER|CREATE|TRUNCATE|VACUUM|REINDEX|ATTACH|DETACH|PRAGMA)\b", RegexOptions.IgnoreCase))
             {
                 reason = "عمليات التعديل على الهيكل غير مسموحة.";
                 return false;
             }
 
-            // منع عمليات متعددة
-            if (sql.Contains(";"))
+            // INSERT OR REPLACE يحذف الصف المتعارض ويعيد إدخاله (خطر
+            // حذف متسلسل صامت)؛ الإضافة العادية أو التعديل الصريح فقط.
+            if (Regex.IsMatch(stripped, @"^\s*INSERT\s+OR\s+REPLACE\b", RegexOptions.IgnoreCase))
             {
-                reason = "يُسمح بعملية واحدة فقط.";
+                reason = "عملية INSERT OR REPLACE غير مسموحة من المساعد الذكي.";
+                return false;
+            }
+
+            // RETURNING يجعل عدد الصفوف المتأثرة غير معروف لحدّ المعاملة
+            if (Regex.IsMatch(stripped, @"\bRETURNING\b", RegexOptions.IgnoreCase))
+            {
+                reason = "عبارة RETURNING غير مسموحة في كتابة المساعد الذكي.";
                 return false;
             }
 
             // منع التعديل على جداول حساسة (نفس قائمة الحظر المستخدمة في مسار القراءة IsSafeSelect)
             foreach (var table in SensitiveTables)
             {
-                if (Regex.IsMatch(sql, $@"\b{table}\b", RegexOptions.IgnoreCase))
+                if (Regex.IsMatch(stripped, $@"\b{table}\b", RegexOptions.IgnoreCase))
                 {
                     reason = $"غير مسموح بالتعديل على جدول '{table}'.";
                     return false;
@@ -1420,7 +1713,7 @@ IMPORTANT RULES:
             // جداول أتعاب الإشراف: الكتابة عبر الخدمة المخصصة فقط (دفتر Append-only)
             foreach (var table in WriteProtectedTables)
             {
-                if (Regex.IsMatch(sql, $@"\b{table}\b", RegexOptions.IgnoreCase))
+                if (Regex.IsMatch(stripped, $@"\b{table}\b", RegexOptions.IgnoreCase))
                 {
                     reason = $"غير مسموح بالتعديل على جدول '{table}' من المحادثة — تُدار أتعاب الإشراف من شاشات المشاريع والعقود فقط.";
                     return false;
@@ -1428,21 +1721,299 @@ IMPORTANT RULES:
             }
 
             // لا كتابة ولا قراءة ضمنية لأعمدة كلمات المرور/الرقم القومي عبر AI
-            if (AiSensitiveDataGuard.SqlReferencesSensitive(sql, out var sensitiveReason))
+            if (AiSensitiveDataGuard.SqlReferencesSensitive(stripped, out var sensitiveReason))
             {
                 reason = sensitiveReason;
                 return false;
             }
 
-            // إلزام وجود شرط WHERE في UPDATE و DELETE لمنع تعديل أو حذف جميع الصفوف
-            if (Regex.IsMatch(sql, @"^\s*(UPDATE|DELETE)\b", RegexOptions.IgnoreCase) &&
-                !Regex.IsMatch(sql, @"\bWHERE\b", RegexOptions.IgnoreCase))
+            // UPDATE وDELETE: شرط WHERE علوي حقيقي غير تافه إلزامي.
+            // WHERE داخل استعلام فرعي أو تعليق أو قيمة لا يكفي.
+            if (Regex.IsMatch(stripped, @"^\s*(UPDATE|DELETE)\b", RegexOptions.IgnoreCase))
             {
-                reason = "عمليات UPDATE و DELETE تتطلب وجود شرط WHERE.";
-                return false;
+                string? whereClause = ExtractTopLevelWhereClause(stripped);
+                if (whereClause == null)
+                {
+                    reason = "عمليات UPDATE و DELETE تتطلب وجود شرط WHERE يحدد الصفوف المقصودة.";
+                    return false;
+                }
+                if (IsTrivialWhereClause(whereClause))
+                {
+                    reason = "شرط WHERE تافه (يطابق كل الصفوف تقريبًا مثل 1=1) غير مسموح في كتابة المساعد الذكي؛ حدّد الصفوف بشرط انتقائي صريح.";
+                    return false;
+                }
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// تنقية SQL للفحص البنيوي: حذف التعليقات، إفراغ النصوص
+        /// الحرفية إلى '' (مع إبقاء نمط LIKE البري كله %/_ كما هو
+        /// حتى يُكشف كشرط تافه)، وفك اقتباس أسماء الجداول/الأعمدة
+        /// حتى لا يختبئ اسم محظور داخل "…" أو […] أو `…`.
+        /// </summary>
+        internal static string StripSqlNoise(string sql)
+        {
+            var sb = new StringBuilder(sql.Length);
+            int i = 0;
+            while (i < sql.Length)
+            {
+                char c = sql[i];
+
+                // تعليق سطر -- حتى نهاية السطر
+                if (c == '-' && i + 1 < sql.Length && sql[i + 1] == '-')
+                {
+                    while (i < sql.Length && sql[i] != '\n') i++;
+                    sb.Append(' ');
+                    continue;
+                }
+                // تعليق كتلة /* ... */
+                if (c == '/' && i + 1 < sql.Length && sql[i + 1] == '*')
+                {
+                    i += 2;
+                    while (i + 1 < sql.Length && !(sql[i] == '*' && sql[i + 1] == '/')) i++;
+                    i = Math.Min(sql.Length, i + 2);
+                    sb.Append(' ');
+                    continue;
+                }
+                // نص حرفي '...' (مع '' مهربّة)
+                if (c == '\'')
+                {
+                    int start = i;
+                    i++;
+                    var content = new StringBuilder();
+                    while (i < sql.Length)
+                    {
+                        if (sql[i] == '\'')
+                        {
+                            if (i + 1 < sql.Length && sql[i + 1] == '\'')
+                            {
+                                content.Append('\'');
+                                i += 2;
+                                continue;
+                            }
+                            i++;
+                            break;
+                        }
+                        content.Append(sql[i]);
+                        i++;
+                    }
+                    string literal = content.ToString();
+                    bool wildcardOnly = literal.Length > 0
+                        && literal.All(ch => ch == '%' || ch == '_');
+                    sb.Append(wildcardOnly ? sql.Substring(start, i - start) : "''");
+                    continue;
+                }
+                // اسم مقتبس "..." أو `...` أو [...]: يبقى الاسم مكشوفًا
+                if (c == '"' || c == '`' || c == '[')
+                {
+                    char close = c == '[' ? ']' : c;
+                    i++;
+                    sb.Append(' ');
+                    while (i < sql.Length && sql[i] != close)
+                    {
+                        sb.Append(sql[i]);
+                        i++;
+                    }
+                    if (i < sql.Length) i++;
+                    sb.Append(' ');
+                    continue;
+                }
+
+                sb.Append(c);
+                i++;
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// نص شرط WHERE العلوي (عمق أقواس صفر) أو null إن غاب.
+        /// يُقتطع ما بعد ORDER BY/LIMIT العلويين حتى لا يفسدا فحص
+        /// التفاهة (WHERE 1=1 LIMIT 5 ما زال تافهًا).
+        /// </summary>
+        internal static string? ExtractTopLevelWhereClause(string strippedSql)
+        {
+            int whereEnd = FindTopLevelKeywordEnd(strippedSql, "WHERE", 0);
+            if (whereEnd < 0) return null;
+
+            string clause = strippedSql.Substring(whereEnd);
+            foreach (string tail in new[] { "ORDER", "LIMIT" })
+            {
+                int tailStart = FindTopLevelKeywordStart(clause, tail, 0);
+                if (tailStart >= 0)
+                    clause = clause.Substring(0, tailStart);
+            }
+            return clause.Trim();
+        }
+
+        private static int FindTopLevelKeywordStart(string text, string keyword, int from)
+        {
+            int depth = 0;
+            for (int i = from; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (c == '(') depth++;
+                else if (c == ')') depth = Math.Max(0, depth - 1);
+                else if (depth == 0 && IsKeywordAt(text, i, keyword))
+                    return i;
+            }
+            return -1;
+        }
+
+        private static int FindTopLevelKeywordEnd(string text, string keyword, int from)
+        {
+            int start = FindTopLevelKeywordStart(text, keyword, from);
+            return start < 0 ? -1 : start + keyword.Length;
+        }
+
+        private static bool IsKeywordAt(string text, int index, string keyword)
+        {
+            if (index + keyword.Length > text.Length) return false;
+            if (string.Compare(text, index, keyword, 0, keyword.Length,
+                    StringComparison.OrdinalIgnoreCase) != 0)
+                return false;
+            bool beforeOk = index == 0
+                || !(char.IsLetterOrDigit(text[index - 1]) || text[index - 1] == '_');
+            int after = index + keyword.Length;
+            bool afterOk = after >= text.Length
+                || !(char.IsLetterOrDigit(text[after]) || text[after] == '_');
+            return beforeOk && afterOk;
+        }
+
+        /// <summary>تقسيم شرط على كلمة ربط علوية (OR/AND) دون ما داخل الأقواس.</summary>
+        private static List<string> SplitTopLevel(string text, string keyword)
+        {
+            var parts = new List<string>();
+            int depth = 0;
+            int partStart = 0;
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (c == '(') depth++;
+                else if (c == ')') depth = Math.Max(0, depth - 1);
+                else if (depth == 0 && IsKeywordAt(text, i, keyword))
+                {
+                    parts.Add(text.Substring(partStart, i - partStart));
+                    i += keyword.Length - 1;
+                    partStart = i + 1;
+                }
+            }
+            parts.Add(text.Substring(partStart));
+            return parts;
+        }
+
+        private static string StripOuterParens(string text)
+        {
+            string t = text.Trim();
+            while (t.Length >= 2 && t[0] == '(' && t[t.Length - 1] == ')')
+            {
+                int depth = 0;
+                bool wrapsAll = true;
+                for (int i = 0; i < t.Length; i++)
+                {
+                    if (t[i] == '(') depth++;
+                    else if (t[i] == ')')
+                    {
+                        depth--;
+                        if (depth == 0 && i < t.Length - 1)
+                        {
+                            wrapsAll = false;
+                            break;
+                        }
+                    }
+                }
+                if (!wrapsAll) break;
+                t = t.Substring(1, t.Length - 2).Trim();
+            }
+            return t;
+        }
+
+        /// <summary>
+        /// هل شرط WHERE تافه انتقائيًا؟ أي فرع OR علوي تافه يجعل
+        /// الشرط كله يطابق كل الصفوف. ما لا يُكشف هنا (شرط واسع
+        /// بصيغة غير معروفة) يمسكه حد الصفوف مع التراجع في المعاملة.
+        /// </summary>
+        internal static bool IsTrivialWhereClause(string whereClause)
+        {
+            string clause = StripOuterParens(whereClause ?? string.Empty);
+            if (clause.Length == 0) return true;
+            return SplitTopLevel(clause, "OR").Any(IsTrivialCondition);
+        }
+
+        private static bool IsTrivialCondition(string condition)
+        {
+            string c = StripOuterParens(condition ?? string.Empty);
+            if (c.Length == 0) return true;
+
+            // AND علوي: تافه فقط إن كانت كل أجزائه تافهة
+            // (Id=5 AND 1=1 يبقى انتقائيًا ومسموحًا).
+            var andParts = SplitTopLevel(c, "AND");
+            if (andParts.Count > 1)
+                return andParts.All(IsTrivialCondition);
+
+            string compact = Regex.Replace(c, @"\s+", string.Empty)
+                .ToUpperInvariant();
+
+            if (compact is "1" or "TRUE" or "NOTFALSE" or "NOT0")
+                return true;
+
+            // مقارنة ثابت بثابت: 1=1، 2>1، 1<>0، ''='' (النصوص مُفرغة)
+            var constant = Regex.Match(compact,
+                @"^(\d+(?:\.\d+)?|'')(=|<>|!=|>=|<=|>|<)(\d+(?:\.\d+)?|'')$");
+            if (constant.Success)
+                return EvaluateConstantComparison(
+                    constant.Groups[1].Value, constant.Groups[2].Value,
+                    constant.Groups[3].Value);
+
+            // العمود بنفسه: Id=Id أو Id>=Id أو Id<=Id
+            if (Regex.IsMatch(compact,
+                    @"^([A-Z_][A-Z0-9_]*(?:\.[A-Z_][A-Z0-9_]*)?)(=|>=|<=)\1$"))
+                return true;
+
+            // عمود IS NOT NULL وحده: المفتاح لا يكون NULL أصلًا
+            if (Regex.IsMatch(compact,
+                    @"^[A-Z_][A-Z0-9_]*(?:\.[A-Z_][A-Z0-9_]*)?ISNOTNULL$"))
+                return true;
+
+            // LIKE بنمط بري فيه % يطابق كل قيمة غير NULL
+            var like = Regex.Match(compact,
+                @"^[A-Z_][A-Z0-9_]*(?:\.[A-Z_][A-Z0-9_]*)?LIKE'([%_]+)'$");
+            if (like.Success && like.Groups[1].Value.Contains('%'))
+                return true;
+
+            return false;
+        }
+
+        private static bool EvaluateConstantComparison(string left, string op, string right)
+        {
+            int comparison;
+            if (left == "''" && right == "''")
+            {
+                comparison = 0;
+            }
+            else if (decimal.TryParse(left, NumberStyles.Number,
+                         CultureInfo.InvariantCulture, out decimal l)
+                     && decimal.TryParse(right, NumberStyles.Number,
+                         CultureInfo.InvariantCulture, out decimal r))
+            {
+                comparison = l.CompareTo(r);
+            }
+            else
+            {
+                return false;
+            }
+
+            return op switch
+            {
+                "=" => comparison == 0,
+                "<>" or "!=" => comparison != 0,
+                ">" => comparison > 0,
+                "<" => comparison < 0,
+                ">=" => comparison >= 0,
+                "<=" => comparison <= 0,
+                _ => false
+            };
         }
 
         private class GeminiResponse { public Candidate[]? candidates { get; set; } }

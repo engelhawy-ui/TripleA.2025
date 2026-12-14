@@ -218,12 +218,14 @@
                             <!-- نوع النسخة اليدوية -->
                             <TextBlock Text="نوع النسخة:" FontWeight="Bold" Margin="0,8,0,4"/>
                             <RadioButton x:Name="FullBackupRadio" GroupName="BackupKind"
-                                         Content="شامل بالمرفقات (.zip) — قاعدة البيانات + صور الموقع وملفات العملاء والموظفين والعقود"
+                                         Content="شامل بالمرفقات (.zip) — قاعدة البيانات + صور الموقع وملفات العملاء والموظفين والعقود ومرفقات سير العمل وأغلفة المشاريع ودفتر الأسعار"
                                          IsChecked="True" Margin="0,3"/>
                             <RadioButton x:Name="DbOnlyBackupRadio" GroupName="BackupKind"
                                          Content="قاعدة بيانات فقط (.db) — بلا مرفقات"
                                          Margin="0,3"/>
-                            <TextBlock Text="النسخ التلقائي واليومي أدناه قاعدة بيانات فقط دائمًا، ولا يدخل الأرشيف الشامل في مزامنة Drive."
+                            <TextBlock Text="النسخ التلقائي واليومي أدناه قاعدة بيانات فقط دائمًا. النسخة الشاملة المجدولة تُضبط وجهتها المحلية وفترتها من الإعدادات، ولا يدخل الأرشيف الشامل في مزامنة Drive ولا يُرفع سحابيًا."
+                                       Foreground="#7F8C8D" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,4"/>
+                            <TextBlock x:Name="FullBackupStatusTextBlock"
                                        Foreground="#7F8C8D" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,4"/>
 
                             <!-- Create Backup with Location -->

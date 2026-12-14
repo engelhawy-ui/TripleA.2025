@@ -53,6 +53,19 @@ namespace SimpleAccountingAppNew
         public bool AutoBackup { get; set; } = true;
         // 0=يوميًا 1=أسبوعيًا 2=شهريًا 3=عند الخروج (نافذة النسخ الاحتياطي)
         public int BackupIntervalIndex { get; set; } = 0;
+
+        // النسخة الشاملة المجدولة بالمرفقات: وجهة محلية يختارها
+        // المستخدم مرة في الإعدادات (فارغة = لم تُختر بعد فلا نسخ
+        // مجدول ولا رفع سحابي للمرفقات دون قرار صريح). غيابها من
+        // ملف إعدادات قديم = القيم الافتراضية هنا دون كسر.
+        public string FullBackupDestinationPath { get; set; } = string.Empty;
+        public bool FullBackupScheduleEnabled { get; set; } = true;
+        // كل كم يوم تُنشأ نسخة شاملة مجدولة (1/7/30 من الواجهة)
+        public int FullBackupIntervalDays { get; set; } = 7;
+        // يُحتفظ بأحدث هذا العدد من النسخ المجدولة FullAutoBackup_ فقط
+        public int FullBackupKeepCount { get; set; } = 4;
+        // آخر نسخة شاملة ناجحة (مجدولة أو يدوية) — أساس تنبيه القدم
+        public DateTime? LastFullBackupUtc { get; set; }
         public string CompanyAddress { get; set; } = "Default Address";
         public string CompanyPhone { get; set; } = string.Empty;
         public string CompanyEmail { get; set; } = string.Empty;

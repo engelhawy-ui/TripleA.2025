@@ -1,11 +1,11 @@
-﻿; TRIPLE.A - نظام المحاسبة الهندسية المتكامل
+; TRIPLE.A - نظام المحاسبة الهندسية المتكامل
 ; معالج تثبيت احترافي باستخدام Inno Setup
 
 #define MyAppName "TRIPLE.A"
 #define MyAppPublisher "HCO Engineering Consultancy"
 #define MyAppURL "https://github.com/ahmedalhawy3/TripleA.2025"
 #define MyAppExeName "TRIPLE.A.exe"
-#define MyAppVersion "02.15.02"
+#define MyAppVersion "02.15.03"
 #define MyAppAssocName "TRIPLE.A Accounting System"
 #define MyAppAssocExt ".triplea"
 
@@ -76,9 +76,7 @@ function InitializeSetup(): Boolean;
 var
   ResultCode: Integer;
 begin
-  // إغلاق TRIPLE.A.exe قبل التثبيت لتجنب مشكلة الملفات المغلولة
-  Exec('taskkill', '/F /IM TRIPLE.A.exe', '', SW_HIDE, ewNoWait, ResultCode);
-  // انتظار 3 ثوانٍ للتأكد من إغلاق الملفات
-  Sleep(3000);
+  // لا قتل قسري: CloseApplications=yes يغلق البرنامج رشيقًا عبر
+  // Restart Manager فيحفظ نسخة الخروج ومزامنة الإغلاق (v02.15.03)
   Result := True;
 end;

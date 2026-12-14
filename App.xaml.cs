@@ -31,6 +31,8 @@ namespace SimpleAccountingAppNew
         private static bool _shuttingDown = false;
         private static bool _startupComplete = false;
         private static bool _transitioningWindows = false; // علم مؤقت لتعطيل شبكة الأمان أثناء الانتقال
+        private static bool _isPrimaryInstance = false; // هذه العملية صاحبة قفل النسخة الواحدة
+        private static bool _restarting = false; // إعادة تشغيل مقصودة: لا مزامنة إغلاق فوقها
 
         private static void InitializeLogging()
         {
@@ -59,8 +61,8 @@ namespace SimpleAccountingAppNew
 
                 if (release != null)
                 {
-                    // Show update banner (will be implemented in UI)
-                    LogException(new Exception($"Update available: {release.TagName}"), "UpdateCheck");
+                    // إشعار تحديث ظاهر للمستخدم (بند 6) بدل سطر سجل صامت
+                    UpdateService.NotifyUpdateAvailable(release);
                 }
             }
             catch (Exception ex)
@@ -102,6 +104,18 @@ namespace SimpleAccountingAppNew
                 var syncService = new GoogleDriveSyncService();
                 if (!syncService.IsConnected)
                 {
+                    return;
+                }
+
+                // استعادة بانتظار مصالحة (معلنة أو مكتشفة عند بدء التشغيل):
+                // لا مزامنة تلقائية حتى يقرر المستخدم من الإعدادات، حتى لا
+                // تصطدم المستعادة بحارس الرفع برسالة محيّرة قبل قراره.
+                // الشارة في الرئيسية وبطاقة الإعدادات تعرضان الحالة.
+                if (GoogleDriveSyncService.HasRestoreReconciliationPending)
+                {
+                    LogException(new Exception(
+                        "Auto cloud sync skipped: restore reconciliation pending."),
+                        "CloudSyncAuto");
                     return;
                 }
 
@@ -215,6 +229,162 @@ namespace SimpleAccountingAppNew
             }
         }
 
+
+        /// <summary>
+        /// إعادة تشغيل البرنامج بأمان: تُطلق نسخة جديدة تنتظر خروج هذه
+        /// العملية (--restart-wait) قبل فحص قفل النسخة الواحدة، ثم تُغلق
+        /// الحالية إغلاقاً طبيعياً. الإطلاق المباشر ثم الإغلاق (السلوك
+        /// القديم في زر إعادة التشغيل بالإعدادات) كان يصطدم بقفل النسخة
+        /// الواحدة فتُغلق النسختان معاً بدل إعادة التشغيل. مزامنة الإغلاق
+        /// تُتخطى عند إعادة التشغيل: أسبابها (تطبيق تنزيل مرحّل/استعادة)
+        /// تعني أن القاعدة الحالية ليست ما يجب رفعه الآن.
+        /// </summary>
+        public static void RestartApplication(string reason)
+        {
+            if (_restarting)
+            {
+                return;
+            }
+            _restarting = true;
+            LogException(new Exception($"RestartApplication: {reason}"), "RestartApplication");
+
+            try
+            {
+                string? exePath = System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName;
+                if (!string.IsNullOrEmpty(exePath))
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = exePath,
+                        Arguments = $"--restart-wait {Environment.ProcessId}",
+                        UseShellExecute = true
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                // فشل إطلاق النسخة الجديدة لا يمنع الإغلاق الآمن؛ المستخدم
+                // يعيد التشغيل يدوياً وكل الحالة محفوظة على القرص
+                LogException(ex, "RestartApplication");
+                MessageBox.Show(
+                    "تعذّر إطلاق نسخة جديدة تلقائياً. سيُغلق البرنامج الآن — أعد تشغيله يدوياً.",
+                    "إعادة تشغيل البرنامج", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+
+            ShutdownApplication();
+        }
+
+        /// <summary>
+        /// ما بعد نجاح استعادة نسخة احتياطية فوق القاعدة الحية — نقطة
+        /// التنسيق الوحيدة مع مسار الاستعادة: تُعلَّم المصالحة معلّقة،
+        /// ثم يُفرض إعادة التشغيل قبل أي عمل آخر (البيانات في ذاكرة
+        /// النوافذ المفتوحة صارت قديمة والكتابة منها فوق المستعادة خطر
+        /// حقيقي). الخيار الوحيد للمستخدم هو مصير حالة المزامنة:
+        /// اعتبار المستعادة هي الأساس الآن، أو إعادة التشغيل فقط
+        /// والمصالحة لاحقاً من الإعدادات. إغلاق الحوار من X يعني إعادة
+        /// التشغيل فقط — لا خيار «متابعة العمل دون إعادة تشغيل».
+        /// </summary>
+        public static void HandleRestoreCompleted(Window? owner, string? sourceDescription = null)
+        {
+            GoogleDriveSyncService.MarkRestoreCompleted(sourceDescription);
+
+            bool reconcileAsBaseline = ShowRestoreRestartDialog(owner);
+            if (reconcileAsBaseline)
+            {
+                try
+                {
+                    RestoreReconciliationResult result =
+                        GoogleDriveSyncService.ReconcileRestoredDatabaseAsBaseline();
+                    MessageBox.Show(result.Message,
+                        "مصالحة حالة المزامنة بعد الاستعادة",
+                        MessageBoxButton.OK,
+                        result.Success ? MessageBoxImage.Information : MessageBoxImage.Warning);
+                }
+                catch (Exception ex)
+                {
+                    LogException(ex, "RestoreReconciliation");
+                    MessageBox.Show(
+                        $"فشلت المصالحة الآن ({ex.Message}). يمكنك إتمامها بعد إعادة التشغيل " +
+                        "من بطاقة المزامنة في الإعدادات — المزامنة التلقائية متوقفة حتى تقرر.",
+                        "مصالحة حالة المزامنة بعد الاستعادة",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            }
+
+            RestartApplication("بعد استعادة نسخة احتياطية");
+        }
+
+        /// <summary>
+        /// حوار فرض إعادة التشغيل بعد الاستعادة. يعيد true إن اختار
+        /// المستخدم اعتبار المستعادة هي الأساس قبل إعادة التشغيل.
+        /// </summary>
+        private static bool ShowRestoreRestartDialog(Window? owner)
+        {
+            bool reconcile = false;
+            var dialog = new Window
+            {
+                Title = "تمت الاستعادة — إعادة التشغيل مطلوبة",
+                Width = 560,
+                Height = 340,
+                WindowStartupLocation = owner != null
+                    ? WindowStartupLocation.CenterOwner
+                    : WindowStartupLocation.CenterScreen,
+                Owner = owner,
+                ResizeMode = ResizeMode.NoResize,
+                FlowDirection = FlowDirection.RightToLeft,
+                Background = System.Windows.Media.Brushes.White
+            };
+
+            var panel = new System.Windows.Controls.StackPanel
+            {
+                Margin = new Thickness(24)
+            };
+            panel.Children.Add(new System.Windows.Controls.TextBlock
+            {
+                Text = "تمت استعادة النسخة الاحتياطية بنجاح.\n\n" +
+                       "يجب إعادة تشغيل البرنامج الآن قبل أي عمل آخر، لأن البيانات المعروضة " +
+                       "في النوافذ المفتوحة صارت قديمة والكتابة منها قد تمحو المستعادة.\n\n" +
+                       "اختر مصير حالة المزامنة مع جوجل درايف:",
+                FontSize = 14,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 18)
+            });
+
+            var baselineButton = new System.Windows.Controls.Button
+            {
+                Content = "اعتبار المستعادة هي الأساس وإعادة التشغيل",
+                FontSize = 14,
+                Padding = new Thickness(16, 10, 16, 10),
+                Margin = new Thickness(0, 0, 0, 10),
+                ToolTip = "تصبح النسخة المستعادة هي المعتمدة وتُرفع إلى جوجل درايف في المزامنة التالية، " +
+                          "ما دامت نسخة درايف على آخر اتفاق معروف"
+            };
+            baselineButton.Click += (_, _) =>
+            {
+                reconcile = true;
+                dialog.DialogResult = true;
+            };
+            panel.Children.Add(baselineButton);
+
+            var restartOnlyButton = new System.Windows.Controls.Button
+            {
+                Content = "إعادة التشغيل فقط — أقرر المصالحة لاحقاً من الإعدادات",
+                FontSize = 14,
+                Padding = new Thickness(16, 10, 16, 10),
+                ToolTip = "المزامنة التلقائية تبقى متوقفة وتظهر شارة في الرئيسية حتى تقرر"
+            };
+            restartOnlyButton.Click += (_, _) =>
+            {
+                reconcile = false;
+                dialog.DialogResult = false;
+            };
+            panel.Children.Add(restartOnlyButton);
+
+            dialog.Content = panel;
+            dialog.ShowDialog();
+            return reconcile;
+        }
+
         public static void BeginWindowTransition()
         {
             _transitioningWindows = true;
@@ -260,8 +430,43 @@ namespace SimpleAccountingAppNew
             }
         }
 
+        /// <summary>
+        /// انتظار خروج العملية السابقة عند إعادة تشغيل مقصودة
+        /// (--restart-wait &lt;pid&gt;) حتى 30 ثانية. انقضاء المهلة لا
+        /// يمنع البدء: فحص قفل النسخة الواحدة التالي يحسم كالمعتاد.
+        /// </summary>
+        private static void WaitForPreviousInstanceIfRestarting()
+        {
+            try
+            {
+                string[] args = Environment.GetCommandLineArgs();
+                for (int i = 1; i < args.Length - 1; i++)
+                {
+                    if (args[i] == "--restart-wait"
+                        && int.TryParse(args[i + 1], out int previousPid)
+                        && previousPid != Environment.ProcessId)
+                    {
+                        using var previous =
+                            System.Diagnostics.Process.GetProcessById(previousPid);
+                        previous.WaitForExit(30000);
+                        return;
+                    }
+                }
+            }
+            catch
+            {
+                // العملية السابقة خرجت أصلاً أو تعذر فحصها — نكمل البدء الطبيعي
+            }
+        }
+
         protected override async void OnStartup(StartupEventArgs e)
         {
+            // إعادة تشغيل مقصودة (RestartApplication): النسخة السابقة ما
+            // زالت تُغلق وتمسك قفل النسخة الواحدة وربما تنهي نسخة الإغلاق
+            // الاحتياطية — ننتظر خروجها فعلياً قبل فحص القفل حتى لا نصطدم
+            // بها ولا نتسابق معها على القاعدة وحالة المزامنة.
+            WaitForPreviousInstanceIfRestarting();
+
             // منع تشغيل نسختين معاً: نسخة ثانية خفية بقيت تعمل في الخلفية (2026-11-30)
             // كانت تمسك ملف القاعدة وتكتب فوق حالة المزامنة فتفسد تطبيق التنزيلات السحابية
             try
@@ -274,10 +479,12 @@ namespace SimpleAccountingAppNew
                     Shutdown();
                     return;
                 }
+                _isPrimaryInstance = true;
             }
             catch (AbandonedMutexException)
             {
                 // نسخة سابقة أُغلقت قسراً وتركت القفل — نعتبر أنفسنا النسخة الأولى ونكمل
+                _isPrimaryInstance = true;
             }
             catch
             {
@@ -353,6 +560,10 @@ namespace SimpleAccountingAppNew
                     Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), 
                     "simpleaccounting_backup.db");
                 DatabaseImporter.ImportFromBackup(backupPath);
+                // استيراد نسخة فوق الحية استعادة بكل معنى المزامنة:
+                // تُعلَّم المصالحة معلّقة حتى لا تصطدم أول مزامنة تالية
+                // بحارس الرفع قبل قرار المستخدم
+                GoogleDriveSyncService.MarkRestoreCompleted("استيراد نسخة احتياطية (--import-backup)");
                 Shutdown();
                 return;
             }
@@ -369,6 +580,23 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 LogException(ex, "CloudSyncPendingDownload");
+            }
+
+            // كشف استعادة لم تُعلن (نسخ ملف يدوياً/إصدار أقدم): تُعلَّم
+            // للمصالحة وتتوقف المزامنة التلقائية حتى يقرر المستخدم من
+            // الإعدادات، بدل اصطدامها بحارس الرفع برسالة محيّرة.
+            try
+            {
+                if (GoogleDriveSyncService.DetectAndMarkRestoredDatabase())
+                {
+                    LogException(new Exception(
+                        "Restore reconciliation pending at startup; auto sync paused until user decides."),
+                        "RestoreReconciliation");
+                }
+            }
+            catch (Exception ex)
+            {
+                LogException(ex, "RestoreReconciliation");
             }
 
             // كشف التثبيت الجديد: ملف القاعدة الحية غير موجود قبل Migrate
@@ -406,7 +634,12 @@ namespace SimpleAccountingAppNew
 
                 using (var dbContext = new AppDbContext())
                 {
-                    // Check if there are pending migrations
+                    // نسخة ما قبل الترحيل لهذا التشغيل تحديداً: هي وحدها
+                    // مرشحة الاستعادة عند فشل الترحيل، وبموافقة المستخدم.
+                    // أحدث نسخة في المجلد (نسخة إغلاق/قبل تنزيل سحابي/يومية)
+                    // لا تُستعاد صامتاً أبداً — قد تكون أقدم من شغل حقيقي
+                    // أو من حالة لا علاقة لها بهذا الترحيل.
+                    string? preMigrationBackupPath = null;
                     var pendingMigrations = dbContext.Database.GetPendingMigrations().ToList();
                     if (pendingMigrations.Any())
                     {
@@ -417,8 +650,8 @@ namespace SimpleAccountingAppNew
                         // Create backup using SQLite backup API (not File.Copy for WAL databases)
                         try
                         {
-                            using (var sourceConnection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={dbPath}"))
-                            using (var backupConnection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={backupPath}"))
+                            using (var sourceConnection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={dbPath};Pooling=False"))
+                            using (var backupConnection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={backupPath};Pooling=False"))
                             {
                                 sourceConnection.Open();
                                 backupConnection.Open();
@@ -426,14 +659,17 @@ namespace SimpleAccountingAppNew
                                 sourceConnection.BackupDatabase(backupConnection);
                             }
 
-                            LogException(new Exception($"Backup created: {backupFileName}"), "MigrationBackup");
+                            preMigrationBackupPath = backupPath;
+                            LogException(new Exception($"Pre-migration backup created: {backupFileName}"), "MigrationBackup");
 
-                            // Keep only last 5 backups
-                            var backupFiles = Directory.GetFiles(backupDir, "backup_*.db")
+                            // تقليم نسخ ما قبل الترحيل فقط (آخر 5): النمط
+                            // العام backup_*.db كان يحذف أيضاً نسخ أمان
+                            // أخرى في المجلد (قبل تنزيل سحابي مثلاً)
+                            var oldPreMigrationBackups = Directory.GetFiles(backupDir, "backup_v*_to_pending_*.db")
                                 .OrderByDescending(f => File.GetCreationTime(f))
                                 .Skip(5);
 
-                            foreach (var oldBackup in backupFiles)
+                            foreach (var oldBackup in oldPreMigrationBackups)
                             {
                                 try
                                 {
@@ -448,17 +684,18 @@ namespace SimpleAccountingAppNew
                         catch (Exception backupEx)
                         {
                             LogException(backupEx, "MigrationBackup");
-                            MessageBox.Show(
-                                $"فشل إنشاء النسخة الاحتياطية قبل التحديث:\n\n{backupEx.Message}\n\nهل تريد المتابعة؟",
-                                "تحذير: النسخ الاحتياطية",
+                            // حوار واحد حاسم (السابق كان يسأل سؤالين
+                            // ويتجاهل إجابة الأول): بلا نسخة ما قبل ترحيل
+                            // لن توجد استعادة تلقائية عند الفشل
+                            var proceed = MessageBox.Show(
+                                $"فشل إنشاء النسخة الاحتياطية قبل تحديث قاعدة البيانات:\n\n{backupEx.Message}\n\n" +
+                                "إن تابعت وفشل التحديث فلن توجد نسخة ما قبل ترحيل للاستعادة منها.\n\n" +
+                                "هل تريد متابعة التحديث دون نسخة احتياطية؟",
+                                "تحذير: النسخة الاحتياطية قبل التحديث",
                                 MessageBoxButton.YesNo,
                                 MessageBoxImage.Warning);
 
-                            if (MessageBoxResult.No == MessageBox.Show(
-                                "هل تريد إلغاء عملية التحديث؟",
-                                "إلغاء التحديث",
-                                MessageBoxButton.YesNo,
-                                MessageBoxImage.Question))
+                            if (proceed != MessageBoxResult.Yes)
                             {
                                 Shutdown();
                                 return;
@@ -491,47 +728,81 @@ namespace SimpleAccountingAppNew
                     {
                         LogException(migrationEx, "DatabaseMigration");
 
-                        // Find the most recent backup
-                        var backupFiles = Directory.GetFiles(backupDir, "backup_*.db")
-                            .OrderByDescending(f => File.GetCreationTime(f))
-                            .FirstOrDefault();
+                        // مرشح الاستعادة الوحيد: نسخة ما قبل ترحيل هذا
+                        // التشغيل إن وُجدت وكانت سليمة — لا أحدث نسخة
+                        // خروج/يومية صامتاً، ولا استعادة بلا موافقة صريحة
+                        string? restoreCandidate = ChooseMigrationRestoreCandidate(
+                            preMigrationBackupPath,
+                            path => GoogleDriveSyncService.ValidateDatabaseFile(path, out _));
 
-                        if (backupFiles != null)
-                        {
-                            // استرجاع تلقائي بدون سؤال المستخدم
-                            try
-                            {
-                                dbContext.Dispose();
-                                using (var sourceConnection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={backupFiles}"))
-                                using (var targetConnection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={dbPath}"))
-                                {
-                                    sourceConnection.Open();
-                                    targetConnection.Open();
-                                    sourceConnection.BackupDatabase(targetConnection);
-                                }
-                                MessageBox.Show($"Migration failed. Auto-restored from backup.\n\n{migrationEx.Message}\n\nBackup: {Path.GetFileName(backupFiles)}\n\nContact support.", "Migration Failed - Auto-Restored", MessageBoxButton.OK, MessageBoxImage.Error);
-                                Shutdown();
-                                return;
-                            }
-                            catch (Exception restoreEx)
-                            {
-                                LogException(restoreEx, "BackupRestore");
-                                MessageBox.Show($"Migration failed AND restore failed.\n\nMigration: {migrationEx.Message}\nRestore: {restoreEx.Message}\n\nContact support.", "Critical Error", MessageBoxButton.OK, MessageBoxImage.Error);
-                                Shutdown();
-                                return;
-                            }
-                        }
-                        else
+                        if (restoreCandidate == null)
                         {
                             MessageBox.Show(
-                                $"فشل تحديث قاعدة البيانات ولا توجد نسخة احتياطية:\n\n{migrationEx.Message}\n\nيرجى التواصل مع الدعم الفني.",
-                                "فشل التحديث",
+                                $"فشل تحديث قاعدة البيانات، ولا توجد نسخة ما قبل ترحيل سليمة من هذا التشغيل للاستعادة منها، " +
+                                $"فلن تُستعاد أي نسخة أخرى تلقائياً.\n\n{migrationEx.Message}\n\n" +
+                                $"النسخ الاحتياطية موجودة في:\n{backupDir}\n\n" +
+                                "يرجى التواصل مع الدعم الفني قبل أي محاولة استعادة يدوية.",
+                                "فشل تحديث قاعدة البيانات",
                                 MessageBoxButton.OK,
                                 MessageBoxImage.Error);
-
                             Shutdown();
                             return;
                         }
+
+                        var restoreChoice = MessageBox.Show(
+                            $"فشل تحديث قاعدة البيانات:\n\n{migrationEx.Message}\n\n" +
+                            $"توجد نسخة ما قبل الترحيل من هذا التشغيل:\n{Path.GetFileName(restoreCandidate)}\n\n" +
+                            "هل تريد استعادتها فوق قاعدة البيانات الحالية؟\n" +
+                            "سيعود البرنامج لقاعدة ما قبل التحديث، وسيحاول التحديث نفسه عند التشغيل التالي " +
+                            "بهذا الإصدار — تواصل مع الدعم الفني قبل إعادة التشغيل.",
+                            "فشل تحديث قاعدة البيانات",
+                            MessageBoxButton.YesNo,
+                            MessageBoxImage.Error);
+
+                        if (restoreChoice != MessageBoxResult.Yes)
+                        {
+                            MessageBox.Show(
+                                "لم تُستعاد أي نسخة. قاعدة البيانات قد تكون في حالة ترحيل جزئي — " +
+                                "لا تستخدم البرنامج وتواصل مع الدعم الفني.",
+                                "فشل تحديث قاعدة البيانات",
+                                MessageBoxButton.OK, MessageBoxImage.Warning);
+                            Shutdown();
+                            return;
+                        }
+
+                        try
+                        {
+                            dbContext.Dispose();
+                            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+                            using (var sourceConnection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={restoreCandidate};Pooling=False"))
+                            using (var targetConnection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={dbPath};Pooling=False"))
+                            {
+                                sourceConnection.Open();
+                                targetConnection.Open();
+                                sourceConnection.BackupDatabase(targetConnection);
+                            }
+                            LogException(new Exception(
+                                $"Restored pre-migration backup with user consent: {Path.GetFileName(restoreCandidate)}"),
+                                "MigrationRestore");
+                            MessageBox.Show(
+                                "تمت استعادة نسخة ما قبل الترحيل بموافقتك.\n\n" +
+                                "سيُغلق البرنامج الآن. تواصل مع الدعم الفني قبل إعادة التشغيل بهذا الإصدار " +
+                                "حتى لا يتكرر فشل التحديث نفسه.",
+                                "فشل تحديث قاعدة البيانات — تمت الاستعادة",
+                                MessageBoxButton.OK, MessageBoxImage.Warning);
+                        }
+                        catch (Exception restoreEx)
+                        {
+                            LogException(restoreEx, "BackupRestore");
+                            MessageBox.Show(
+                                $"فشل تحديث قاعدة البيانات وفشلت أيضاً استعادة نسخة ما قبل الترحيل.\n\n" +
+                                $"التحديث: {migrationEx.Message}\nالاستعادة: {restoreEx.Message}\n\n" +
+                                $"نسخة ما قبل الترحيل محفوظة في:\n{restoreCandidate}\n\nتواصل مع الدعم الفني.",
+                                "خطأ حرج", MessageBoxButton.OK, MessageBoxImage.Error);
+                        }
+
+                        Shutdown();
+                        return;
                     }
 
                     // Enable WAL Mode for better concurrency
@@ -760,6 +1031,10 @@ namespace SimpleAccountingAppNew
                 LogException(ex, "DailyBackupTimer");
             }
 
+            // النسخة الشاملة المجدولة بالمرفقات + تنظيف نسخ مرفقات
+            // الموظفين المؤقتة + تنبيه القدم (سطر واحد، التفاصيل في الخدمة)
+            BackupSchedulerService.StartShared();
+
             // Open login window (this prevents the app from exiting immediately)
             try
             {
@@ -780,34 +1055,71 @@ namespace SimpleAccountingAppNew
             _ = RunStartupCloudSyncAsync();
         }
 
+
+        /// <summary>
+        /// هل اسم الملف نسخة ما قبل ترحيل (backup_v{إصدار}_to_pending_{وقت}.db)؟
+        /// نسخ الإغلاق واليومية وقبل التنزيل السحابي ليست مرشحة استعادة
+        /// فشل ترحيل أبداً.
+        /// </summary>
+        internal static bool IsPreMigrationBackupFileName(string? fileName)
+        {
+            if (string.IsNullOrEmpty(fileName))
+            {
+                return false;
+            }
+            string name = Path.GetFileName(fileName);
+            return name.StartsWith("backup_v", StringComparison.OrdinalIgnoreCase)
+                && name.Contains("_to_pending_", StringComparison.OrdinalIgnoreCase)
+                && name.EndsWith(".db", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// مرشح استعادة فشل الترحيل الوحيد: نسخة ما قبل ترحيل هذا
+        /// التشغيل إن طابقت النمط وكانت سليمة. لا بحث في المجلد عن
+        /// «الأحدث» — ذلك كان يستعيد نسخة إغلاق/يومية صامتاً فوق شغل
+        /// حقيقي. منطق نقي للاختبار.
+        /// </summary>
+        internal static string? ChooseMigrationRestoreCandidate(
+            string? preMigrationBackupPath, Func<string, bool> isValidDatabase)
+        {
+            if (string.IsNullOrEmpty(preMigrationBackupPath)
+                || !IsPreMigrationBackupFileName(preMigrationBackupPath))
+            {
+                return null;
+            }
+            return isValidDatabase(preMigrationBackupPath)
+                ? preMigrationBackupPath
+                : null;
+        }
+
         protected override void OnExit(ExitEventArgs e)
         {
             LogException(new Exception($"OnExit called. StackTrace: {Environment.StackTrace}"), "OnExit");
             System.Diagnostics.Debug.WriteLine("OnExit called");
 
-            // Watchdog: Force kill process after 5 seconds if anything hangs
+            // نسخة ثانية رُفضت بقفل النسخة الواحدة: لا نسخة إغلاق
+            // احتياطية ولا مزامنة إغلاق منها — كانت تتسابق مع النسخة
+            // الأساسية على القاعدة وحالة المزامنة وهي تُغلق
+            if (!_isPrimaryInstance)
+            {
+                LogException(new Exception("OnExit: non-primary instance, skipping exit backup/sync."), "OnExit");
+                base.OnExit(e);
+                return;
+            }
+
+            // Watchdog أخير فقط: 60 ثانية تتسع لنسخة الإغلاق الاحتياطية
+            // ولمهلة مزامنة الإغلاق (20 ثانية + سماح الإلغاء) — الخمس
+            // ثوانٍ السابقة كانت تقتل الإغلاق أثناء نسخته الاحتياطية نفسها
             new Thread(() =>
             {
-                Thread.Sleep(5000);
+                Thread.Sleep(60000);
                 LogException(new Exception("Watchdog triggered - forcing Environment.Exit(0)"), "OnExit");
                 Environment.Exit(0);
             })
             { IsBackground = true }.Start();
 
-            // Release single-instance mutex
-            try
-            {
-                LogException(new Exception($"Releasing single-instance mutex (is null: {_singleInstanceMutex == null})"), "OnExit");
-                _singleInstanceMutex?.ReleaseMutex();
-                _singleInstanceMutex?.Dispose();
-                _singleInstanceMutex = null;
-                LogException(new Exception("Single-instance mutex released and disposed"), "OnExit");
-            }
-            catch (Exception ex)
-            {
-                LogException(ex, "ReleaseMutex");
-                System.Diagnostics.Debug.WriteLine($"Error releasing mutex: {ex.Message}");
-            }
+            // قفل النسخة الواحدة يُحرَّر بعد نسخة/مزامنة الإغلاق لا
+            // قبلهما، حتى لا تبدأ نسخة جديدة وتتسابق معهما على القاعدة
 
             // Stop daily backup timer
             try
@@ -869,6 +1181,49 @@ namespace SimpleAccountingAppNew
                 LogException(ex, "ExitBackup");
                 // Log error but don't prevent exit
                 Console.WriteLine($"Error during exit backup: {ex.Message}");
+            }
+
+            // مزامنة إغلاق بمهلة قصيرة (20 ثانية) وإلغاء آمن: آخر شغل
+            // الجلسة يصل درايف دون أن يتعلق الإغلاق بالشبكة. تُتخطى عند
+            // إعادة تشغيل مقصودة (تطبيق تنزيل مرحّل/استعادة) وإن لم يكتمل
+            // بدء التشغيل أصلاً (فشل ترحيل/إلغاء أول تشغيل) — وداخل
+            // الخدمة تُتخطى أيضاً عند تنزيل مرحّل أو مصالحة استعادة معلّقة
+            // أو غياب اتصال محفوظ.
+            try
+            {
+                if (_startupComplete && !_restarting)
+                {
+                    LogException(new Exception(
+                        $"Starting exit sync (timeout {GoogleDriveSyncService.ExitSyncTimeout.TotalSeconds:0}s)"),
+                        "ExitSync");
+                    CloudSyncResult? exitSyncResult = Task.Run(
+                        () => new GoogleDriveSyncService().SyncOnExitAsync())
+                        .GetAwaiter().GetResult();
+                    LogException(new Exception(exitSyncResult == null
+                        ? "Exit sync skipped (not connected / staged download / restore pending)."
+                        : $"Exit sync result: {exitSyncResult.Status} - {exitSyncResult.Message}"),
+                        "ExitSync");
+                }
+            }
+            catch (Exception ex)
+            {
+                // فشل مزامنة الإغلاق لا يمنع الإغلاق أبداً؛ المزامنة
+                // التالية عند بدء التشغيل تعيد التقييم بالحارس
+                LogException(ex, "ExitSync");
+            }
+
+            // Release single-instance mutex (after exit backup/sync)
+            try
+            {
+                _singleInstanceMutex?.ReleaseMutex();
+                _singleInstanceMutex?.Dispose();
+                _singleInstanceMutex = null;
+                LogException(new Exception("Single-instance mutex released and disposed"), "OnExit");
+            }
+            catch (Exception ex)
+            {
+                LogException(ex, "ReleaseMutex");
+                System.Diagnostics.Debug.WriteLine($"Error releasing mutex: {ex.Message}");
             }
 
             LogException(new Exception("Calling base.OnExit(e)"), "OnExit");
