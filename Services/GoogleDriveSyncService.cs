@@ -51,6 +51,8 @@ namespace SimpleAccountingAppNew.Services
         Merged,
         /// <summary>القاعدة المحلية ليست القاعدة التي تعرفها المزامنة — رُفض الرفع حمايةً للنسخة السحابية.</summary>
         UnrecognizedLocalDatabase,
+        /// <summary>نسخة درايف أحدث من المحلية (جيلاً أو محتوى) — منع حارس الرفع الكتابة فوقها وحُفظت كتعارض/تحذير.</summary>
+        BlockedRemoteNewer,
         /// <summary>لا يوجد اتصال محفوظ بحساب جوجل.</summary>
         NotConnected,
         /// <summary>حدث خطأ (تفاصيله في ملف السجل).</summary>
@@ -117,6 +119,19 @@ namespace SimpleAccountingAppNew.Services
         /// الهوية وحدها تفرّق. انظر حارس القاعدة غير المعروفة في SyncCoreAsync.
         /// </summary>
         public string? DatabaseId { get; set; }
+        /// <summary>
+        /// جيل المزامنة (SyncGeneration في _SyncMeta) لآخر نسخة متفق عليها مع درايف.
+        /// مرجع احتياطي فقط عند غياب جيل ملف الأصل — الحقيقة دائماً من الملفات نفسها
+        /// (المحلي/المنزّل من درايف/الأصل)، لا من هذه الحالة وحدها.
+        /// </summary>
+        public long? LastSyncedGeneration { get; set; }
+        /// <summary>وقت آخر تحذير مزامنة محفوظ (منع رفع/تعارض) — يُعرض في بطاقة المزامنة بالإعدادات.</summary>
+        public DateTime? LastWarningUtc { get; set; }
+        /// <summary>
+        /// نص آخر تحذير مزامنة بالعربية. يُحفظ عند منع الرفع أو التعارض حتى لا تبتلعه
+        /// المزامنة التلقائية الصامتة، ويُمسح عند أول مزامنة نظيفة ناجحة.
+        /// </summary>
+        public string? LastWarningMessage { get; set; }
     }
 
     /// <summary>
@@ -361,7 +376,32 @@ namespace SimpleAccountingAppNew.Services
             CreateSnapshot(livePath, AncestorPath);
             state.AncestorFingerprint = liveFingerprint;
 
+            // هوية السلالة وجيل المزامنة من النسخة المنزّلة نفسها، وبيانات ملف
+            // درايف الحالية حتى لا تبدو أول مزامنة تالية «حالة مفقودة» بلا داعٍ
+            state.DatabaseId = TryReadDatabaseIdentity(AncestorPath) ?? state.DatabaseId;
+            state.LastSyncedGeneration = TryReadSyncGeneration(AncestorPath);
+            try
+            {
+                var getRequest = service.Files.Get(remoteFileId);
+                getRequest.Fields = "id,md5Checksum,modifiedTime,headRevisionId";
+                var remote = await getRequest.ExecuteAsync(cancellationToken);
+                state.LastSyncedRemoteMd5 = remote?.Md5Checksum;
+                state.LastSyncedRemoteModifiedTime = remote?.ModifiedTime?.ToString("o");
+            }
+            catch (Exception ex)
+            {
+                LogError($"InitializeCloudSyncState: remote metadata fetch failed: {ex.Message}");
+            }
+            ClearSyncWarning(state);
+
             SaveState(state);
+
+            // حجز الجيل التالي في الحي إن كانت النسخة المنزّلة تحمل جيلاً،
+            // حتى تكون تعديلاته القادمة سليلة مؤكدة (انظر مخطط الأجيال)
+            if (state.LastSyncedGeneration.HasValue)
+            {
+                EnsureLiveReservedGeneration(state.LastSyncedGeneration.Value);
+            }
         }
 
         // ---------------------------------------------------------------
@@ -436,243 +476,744 @@ namespace SimpleAccountingAppNew.Services
                 return new CloudSyncResult { Status = CloudSyncStatus.Error, Message = "تم إلغاء المزامنة." };
             }
 
+            IDisposable? processLock = null;
             try
             {
-                return await SyncCoreAsync(progress, cancellationToken);
-            }
-            finally
-            {
-                SyncGate.Release();
-            }
-        }
-
-        private async Task<CloudSyncResult> SyncCoreAsync(IProgress<string>? progress, CancellationToken cancellationToken)
-        {
-            try
-            {
-                if (!IsConnected)
-                {
-                    return new CloudSyncResult
-                    {
-                        Status = CloudSyncStatus.NotConnected,
-                        Message = "غير متصل بحساب جوجل. اضغط «مزامنة الآن» للاتصال أولاً."
-                    };
-                }
-
-                progress?.Report("جارٍ الاتصال بجوجل درايف…");
-                var service = await GetDriveServiceAsync(cancellationToken);
-                var state = LoadState() ?? new CloudSyncState();
-
-                progress?.Report("جارٍ التحقق من مجلد المزامنة على درايف…");
-                string folderId = await EnsureRemoteFolderAsync(service, state, cancellationToken);
-                var remoteFile = await FindRemoteDatabaseAsync(service, state, folderId, cancellationToken);
-
-                // لقطة محلية متسقة + بصمتها (أبداً من الملف الحي مباشرة)
-                string localDbPath = ResolveLiveDbPath();
-                bool localExists = File.Exists(localDbPath);
-
-                // هوية سلالة القاعدة (إصدار 1.2): إن لم تكن الحالة تعرف هوية بعد،
-                // نعتمد هوية القاعدة الحالية أو ننشئها فيها — قبل أخذ اللقطة حتى تحملها
-                // النسخة المرفوعة إلى درايف. الاعتماد الأولي ثقة-عند-أول-استخدام (TOFU):
-                // الحارس يشتدّ من أول مزامنة ناجحة بعدها. انظر CHANGES-v1.2-merge.md.
-                if (localExists && state.DatabaseId == null)
-                {
-                    try
-                    {
-                        state.DatabaseId = TryReadDatabaseIdentity(localDbPath) ?? CreateDatabaseIdentity(localDbPath);
-                        SaveState(state);
-                    }
-                    catch (Exception identityEx)
-                    {
-                        LogError($"SyncAsync: database identity bootstrap failed: {identityEx.Message}");
-                    }
-                }
-
-                string? localHash = null;
-                if (localExists)
-                {
-                    progress?.Report("جارٍ تجهيز نسخة محلية آمنة للمقارنة…");
-                    CleanupStaleSnapshots();
-                    await Task.Run(() => CreateSnapshot(localDbPath, SnapshotPath), cancellationToken);
-                    localHash = ComputeContentFingerprint(SnapshotPath);
-                }
-
-                bool localChanged = localExists &&
-                    (state.LastSyncedLocalHash == null ||
-                     !string.Equals(state.LastSyncedLocalHash, localHash, StringComparison.OrdinalIgnoreCase));
-
-                bool remoteChanged = remoteFile != null &&
-                    (state.RemoteFileId == null ||
-                     !string.Equals(state.RemoteFileId, remoteFile.Id, StringComparison.Ordinal) ||
-                     state.LastSyncedRemoteMd5 == null ||
-                     !string.Equals(state.LastSyncedRemoteMd5, remoteFile.Md5Checksum, StringComparison.OrdinalIgnoreCase));
-
-                if (!localExists && remoteFile == null)
+                // قفل عبر العمليات فوق SyncGate: البوابة تمنع تزامن مزامنتين داخل هذه
+                // العملية، والقفل يمنع نسخة ثانية من البرنامج (أو عملية أخرى) من
+                // المزامنة في اللحظة نفسها — أحد مسارات حادثة 2026-12-13 المحتملة،
+                // إذ قد تقرأ عمليتان الحالة نفسها ثم ترفع القديمة فوق الجديدة.
+                // المسار مشتق من مجلد TripleA نفسه الذي يحمل sync-state والأصل،
+                // لأن الحالة المشتركة هي ما يجب حمايته. المهلة 30 ثانية: تكفي
+                // لمزامنة عادية جارية، وبعدها رسالة عربية واضحة بدل انتظار صامت.
+                // الاحتجاز في Task.Run حتى لا يتجمد خيط الواجهة أثناء الانتظار.
+                progress?.Report("جارٍ التحقق من عدم وجود مزامنة أخرى تعمل…");
+                string lockPath = Path.Combine(TripleAFolder, "sync-process.lock");
+                processLock = await Task.Run(
+                    () => SyncProcessLock.TryAcquire(lockPath, TimeSpan.FromSeconds(30)));
+                if (processLock == null)
                 {
                     return new CloudSyncResult
                     {
                         Status = CloudSyncStatus.Error,
-                        Message = "لم يتم العثور على قاعدة بيانات محلية ولا على نسخة سحابية للمزامنة."
+                        Message = "توجد عملية مزامنة أخرى تعمل الآن (ربما نسخة أخرى من البرنامج). " +
+                                  "انتظر حتى تنتهي ثم حاول مرة أخرى — لم يتم تغيير أي نسخة."
                     };
                 }
 
-                // ---------------------------------------------------------------
-                // حارس القاعدة غير المعروفة (إصدار 1.2) — درس حادثة 2026-12-02:
-                // المزامنة التلقائية رفعت قاعدة تجريبية فارغة فوق النسخة السحابية
-                // الحقيقية لأن «المحلي تغيّر والسحابي لم يتغيّر» بدا لها رفعاً عادياً.
-                // بصمة المحتوى وحدها لا تفرّق بين نسخة معدّلة من قاعدتنا وقاعدة غريبة
-                // (أي تعديل يغيّر البصمة)، لذلك القرار الحاسم لهوية السلالة (_SyncMeta):
-                // قاعدة لا تطابق بصمتها آخر حالة معروفة ولا تحمل هوية السلالة المحفوظة
-                // تُرفض — يدوياً وتلقائياً — قبل أي رفع أو دمج.
-                // أول مزامنة على الإطلاق (لا توجد حالة سابقة) مستثناة بطبيعتها.
-                // ---------------------------------------------------------------
-                if (localExists && localHash != null && state.LastSyncedLocalHash != null
-                    && !string.Equals(localHash, state.LastSyncedLocalHash, StringComparison.OrdinalIgnoreCase)
-                    && (state.AncestorFingerprint == null
-                        || !string.Equals(localHash, state.AncestorFingerprint, StringComparison.OrdinalIgnoreCase)))
+                if (cancellationToken.IsCancellationRequested)
                 {
-                    string? localIdentity = null;
-                    try { localIdentity = TryReadDatabaseIdentity(localDbPath); } catch (Exception ex) { App.LogException(ex, "ReadDatabaseIdentity"); }
+                    return new CloudSyncResult { Status = CloudSyncStatus.Error, Message = "تم إلغاء المزامنة." };
+                }
 
-                    if (state.DatabaseId != null
-                        && !string.Equals(localIdentity, state.DatabaseId, StringComparison.Ordinal))
+                return await SyncCoreAsync(progress, cancellationToken);
+            }
+            finally
+            {
+                processLock?.Dispose();
+                SyncGate.Release();
+            }
+        }
+
+        // ---------------------------------------------------------------
+        // حارس رفع المزامنة (SyncUploadGuard) — درس حادثة 2026-12-13:
+        // رُفعت نسخة كاملة إلى درايف 12:15:32، وبعد 16 ثانية رُفعت فوقها نسخة
+        // محلية قديمة ناقصة 25 مصروفاً و26 قيد خزينة، لأن localChanged/
+        // remoteChanged المحسوبتين من sync-state بدتا رفعاً عادياً (حالة مشتركة
+        // أو قديمة جعلت remoteChanged=false رغم أن السحابة أحدث فعلياً).
+        // القاعدة الجديدة: لا رفع أعمى أبداً. إن وُجد ملف سحابي يُنزَّل محتواه
+        // الحالي وتُقارن بصمته وجيله بالأصل والمحلي عبر الحارس قبل أي قرار رفع،
+        // وقبل الرفع نفسه تُعاد قراءة بيانات ملف درايف لحظياً ومقارنتها بما بُني
+        // عليه القرار؛ إن تغيّرت يُعاد التقييم كاملاً (حلقة محدودة) أو تتوقف
+        // المزامنة برسالة عربية — لا تُكتب نسخة فوق نسخة أحدث منها أبداً.
+        // ---------------------------------------------------------------
+
+        /// <summary>يُرمى عندما يتغيّر ملف درايف بين قرار المزامنة وتنفيذه — يعيد التقييم بدل الكتابة فوق نسخة أحدث.</summary>
+        private sealed class RemoteChangedDuringSyncException : Exception
+        {
+            public RemoteChangedDuringSyncException(string message) : base(message) { }
+        }
+
+        /// <summary>لقطة بيانات ملف درايف التي بُني عليها قرار المزامنة، للمقارنة اللحظية قبل أي رفع.</summary>
+        private sealed class RemoteFileBasis
+        {
+            public string Id { get; init; } = string.Empty;
+            public string? Md5Checksum { get; init; }
+            public string? ModifiedTimeRaw { get; init; }
+            public DateTime? ModifiedTime { get; init; }
+            public string? HeadRevisionId { get; init; }
+
+            public static RemoteFileBasis From(DriveFile file) => new RemoteFileBasis
+            {
+                Id = file.Id,
+                Md5Checksum = file.Md5Checksum,
+                ModifiedTimeRaw = file.ModifiedTimeRaw,
+                ModifiedTime = file.ModifiedTime,
+                HeadRevisionId = file.HeadRevisionId
+            };
+
+            public bool Matches(DriveFile current)
+            {
+                if (current.Trashed == true)
+                {
+                    return false;
+                }
+                if (!string.Equals(Id, current.Id, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+                if (!string.Equals(Md5Checksum ?? string.Empty, current.Md5Checksum ?? string.Empty,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+                if (!string.IsNullOrEmpty(HeadRevisionId) && !string.IsNullOrEmpty(current.HeadRevisionId)
+                    && !string.Equals(HeadRevisionId, current.HeadRevisionId, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+                if (!string.IsNullOrEmpty(ModifiedTimeRaw) && !string.IsNullOrEmpty(current.ModifiedTimeRaw))
+                {
+                    return string.Equals(ModifiedTimeRaw, current.ModifiedTimeRaw, StringComparison.Ordinal);
+                }
+                if (ModifiedTime.HasValue && current.ModifiedTime.HasValue)
+                {
+                    return ModifiedTime.Value == current.ModifiedTime.Value;
+                }
+                return true;
+            }
+        }
+
+        /// <summary>
+        /// إعادة قراءة بيانات ملف درايف لحظياً قبل الرفع ومقارنتها بأساس القرار
+        /// (id + md5Checksum + modifiedTime + headRevisionId إن توفر). فحص MD5 مقابل
+        /// sync-state وحده لا يكفي — هو سبب الحادثة — لأن الحالة قد تكون قديمة أو
+        /// كتبتها عملية أخرى. أي اختلاف يرمي RemoteChangedDuringSyncException
+        /// فيُعاد تقييم الحارس على المحتوى الحالي بدل الرفع الأعمى.
+        /// </summary>
+        private static async Task VerifyRemoteUnchangedAsync(
+            DriveService service, RemoteFileBasis basis, CancellationToken cancellationToken)
+        {
+            DriveFile? current;
+            try
+            {
+                var request = service.Files.Get(basis.Id);
+                request.Fields = "id,name,md5Checksum,modifiedTime,headRevisionId,trashed";
+                current = await request.ExecuteAsync(cancellationToken);
+            }
+            catch (Exception ex) when (ex.Message.Contains("404") || ex.Message.Contains("Not Found"))
+            {
+                throw new RemoteChangedDuringSyncException(
+                    "ملف قاعدة البيانات على درايف حُذف أو نُقل أثناء المزامنة.");
+            }
+
+            if (current == null || !basis.Matches(current))
+            {
+                throw new RemoteChangedDuringSyncException(
+                    "تغيّرت بيانات ملف درايف (id/md5Checksum/modifiedTime/headRevisionId) عمّا بُني عليه قرار المزامنة.");
+            }
+        }
+
+        /// <summary>حفظ تحذير مزامنة في الحالة ليعرض في بطاقة الإعدادات — المزامنة التلقائية لا تبتلعه.</summary>
+        private static void SetSyncWarning(CloudSyncState state, string message)
+        {
+            state.LastWarningUtc = DateTime.UtcNow;
+            state.LastWarningMessage = message;
+        }
+
+        /// <summary>مسح التحذير المحفوظ عند مزامنة نظيفة ناجحة.</summary>
+        private static void ClearSyncWarning(CloudSyncState state)
+        {
+            state.LastWarningUtc = null;
+            state.LastWarningMessage = null;
+        }
+
+        // ---------------------------------------------------------------
+        // جيل المزامنة SyncGeneration داخل _SyncMeta (بجانب DatabaseId،
+        // والمستبعد أصلاً من بصمة المحتوى ومن الدمج الثلاثي).
+        //
+        // مخطط الأجيال (مهم لفهم قرارات الحارس):
+        // - النسخة المتفق عليها على درايف ونسخة الأصل تحملان الجيل G.
+        // - القاعدة الحية تحمل بعد كل اتفاق الجيل G+1 «محجوزاً» لتعديلاتها
+        //   القادمة، فيكون أي تعديل محلي لاحق — بما فيه حذف مشروع لصفوف —
+        //   سليلاً مؤكداً بجيل أكبر من جيل السحابة فيسمح الحارس برفعه.
+        //   بدون الحجز يتساوى الجيلان، وعندها يمنع الحارس (بحق، احتياطاً)
+        //   أي نسخة محلية تفتقد صفوفاً من الأصل لأنه لا يميّز الحذف المشروع
+        //   من النسخة القديمة الناقصة — أي يُمنع كل حذف مشروع إلى الأبد.
+        // - الرفع يختم اللقطة المرفوعة فقط بالجيل الجديد قبل الرفع، ولا يختم
+        //   الحي بالجيل المحجوز التالي إلا بعد نجاح الرفع فعلاً: فشل الرفع لا
+        //   يخلق جيلاً كاذباً في الحي يمنع مزامنة لاحقة، والبصمة لا تتأثر لأن
+        //   _SyncMeta مستبعد منها. إن نجح الرفع على الخادم وضاع الرد، يطابق
+        //   المحلي السحابة بالبصمة فيُصلح مسار «محدّثة» حجز الحي.
+        // - التنزيل/الدمج المرحّل يحمل جيل السحابة/الناتج مع الملف، وعند
+        //   تطبيقه عند بدء التشغيل يُختم الحي بالجيل المحجوز التالي.
+        // - Legacy بلا جيل: لا يُؤسَّس جيل إلا عند تطابق مثبت بالبصمة أو رفع
+        //   سمح به الحارس بمقارنة الأصل وفحص الصفوف — لا افتراض من الحالة.
+        // ---------------------------------------------------------------
+
+        private const string GenerationKey = "SyncGeneration";
+
+        /// <summary>قراءة جيل المزامنة من ملف قاعدة (null عند غياب الجدول/الصف أو قيمة غير صالحة — legacy).</summary>
+        private static long? TryReadSyncGeneration(string dbPath)
+        {
+            try
+            {
+                if (!File.Exists(dbPath))
+                {
+                    return null;
+                }
+
+                using var connection = new SqliteConnection($"Data Source={dbPath};Mode=ReadOnly;Pooling=False");
+                connection.Open();
+
+                using (var check = connection.CreateCommand())
+                {
+                    check.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=@name";
+                    check.Parameters.AddWithValue("@name", IdentityTableName);
+                    if (Convert.ToInt64(check.ExecuteScalar()) == 0)
                     {
-                        LogError("SyncAsync: refused to sync — local database identity does not match the synced lineage.");
-                        return new CloudSyncResult
-                        {
-                            Status = CloudSyncStatus.UnrecognizedLocalDatabase,
-                            Message = "تنبيه: قاعدة البيانات الموجودة على هذا الجهاز ليست نفس القاعدة التي تمت مزامنتها سابقاً مع هذا الحساب، " +
-                                      "لذلك رفضت المزامنة حتى لا تُستبدل النسخة السحابية بقاعدة غريبة. لم يتم تغيير أي نسخة. " +
-                                      "إذا كنت قد استبدلت القاعدة عمداً وتريد اعتماد الحالية، اقطع الاتصال بحساب جوجل من الصفحة الرئيسية ثم أعد الاتصال والمزامنة."
-                        };
+                        return null;
                     }
                 }
 
-                // الاثنان تغيّرا → دمج ثلاثي إن وُجدت نسخة الأصل المشترك، وإلا سلوك
-                // التعارض القديم (لا تُكتب أي نسخة فوق الأخرى أبداً)
-                if (localChanged && remoteChanged && remoteFile != null)
+                using var command = connection.CreateCommand();
+                command.CommandText = $"SELECT \"Value\" FROM \"{IdentityTableName}\" WHERE \"Key\" = @key";
+                command.Parameters.AddWithValue("@key", GenerationKey);
+                string? raw = command.ExecuteScalar() as string;
+                if (raw != null
+                    && long.TryParse(raw.Trim(), System.Globalization.NumberStyles.Integer,
+                        System.Globalization.CultureInfo.InvariantCulture, out long generation)
+                    && generation > 0)
                 {
-                    // تعارض وهمي؟ النسختان متطابقتان في المحتوى رغم أن
-                    // بصمات آخر مزامنة مفقودة/قديمة (مثلاً بعد قطع الاتصال
-                    // وإعادة الاتصال، حيث يمسح DisconnectAsync ملف الحالة).
-                    // قارن بصمة المحتوى، لا بصمة الملف: إذا تطابقتا أعد
-                    // تأسيس الحالة على النسخة المتطابقة وارجع «محدّثة».
-                    progress?.Report("جارٍ التحقق مما إذا كانت النسختان متطابقتين…");
-                    TryDeleteFile(DownloadTempPath);
-                    await DownloadFileAsync(service, remoteFile.Id, DownloadTempPath, cancellationToken);
-                    if (ValidateDatabaseFile(DownloadTempPath, out _))
+                    return generation;
+                }
+                return null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>كتابة قيمة في _SyncMeta لملف قاعدة (إنشاء الجدول عند الحاجة) — للقطات والنسخ المرحّلة والحي بعد اتفاق فقط.</summary>
+        private static void WriteSyncMetaValue(string dbPath, string key, string value)
+        {
+            using var connection = new SqliteConnection($"Data Source={dbPath};Pooling=False");
+            connection.Open();
+
+            using (var pragma = connection.CreateCommand())
+            {
+                pragma.CommandText = "PRAGMA busy_timeout=5000";
+                pragma.ExecuteNonQuery();
+            }
+
+            using (var create = connection.CreateCommand())
+            {
+                create.CommandText =
+                    $"CREATE TABLE IF NOT EXISTS \"{IdentityTableName}\" (\"Key\" TEXT PRIMARY KEY, \"Value\" TEXT)";
+                create.ExecuteNonQuery();
+            }
+
+            using var upsert = connection.CreateCommand();
+            upsert.CommandText =
+                $"INSERT INTO \"{IdentityTableName}\" (\"Key\", \"Value\") VALUES (@key, @value) " +
+                "ON CONFLICT(\"Key\") DO UPDATE SET \"Value\" = excluded.\"Value\"";
+            upsert.Parameters.AddWithValue("@key", key);
+            upsert.Parameters.AddWithValue("@value", value);
+            upsert.ExecuteNonQuery();
+        }
+
+        /// <summary>ختم جيل مزامنة في ملف قاعدة (لقطة مرفوعة/ناتج دمج/حي بعد اتفاق).</summary>
+        private static void StampSyncGeneration(string dbPath, long generation) =>
+            WriteSyncMetaValue(dbPath, GenerationKey,
+                generation.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        /// <summary>
+        /// جيل النسخة المرفوعة: أكبر من جيل السحابة والأصل يقيناً، ولا يقل عن جيل
+        /// المحلي المحجوز. Legacy (كلها null) يبدأ من 1.
+        /// </summary>
+        private static long NextUploadGeneration(long? localGeneration, long? remoteGeneration, long? ancestorGeneration)
+        {
+            long candidate = Math.Max((remoteGeneration ?? 0) + 1, (ancestorGeneration ?? 0) + 1);
+            return Math.Max(candidate, localGeneration ?? 0);
+        }
+
+        /// <summary>
+        /// ضمان أن القاعدة الحية تحمل جيلاً محجوزاً أكبر من جيل النسخة المتفق عليها،
+        /// حتى تكون تعديلاتها القادمة سليلة مؤكدة. أفضل جهد: الفشل يُسجَّل ولا يُفشل
+        /// مزامنة نجحت فعلاً — مسار «محدّثة» القادم يعيد المحاولة.
+        /// </summary>
+        private static void EnsureLiveReservedGeneration(long agreedGeneration)
+        {
+            try
+            {
+                string liveDbPath = ResolveLiveDbPath();
+                if (!File.Exists(liveDbPath))
+                {
+                    return;
+                }
+
+                long? liveGeneration = TryReadSyncGeneration(liveDbPath);
+                if (liveGeneration == null || liveGeneration.Value <= agreedGeneration)
+                {
+                    StampSyncGeneration(liveDbPath, agreedGeneration + 1);
+                }
+            }
+            catch (Exception ex)
+            {
+                LogError($"EnsureLiveReservedGeneration: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// حلقة إعادة تقييم محدودة: إن تغيّر ملف درايف بين قرار الحارس وتنفيذه
+        /// (رُفع فوقه من جهاز/عملية أخرى أثناء فحصنا) نعيد التقييم كاملاً على
+        /// المحتوى الحالي بدل الكتابة فوقه، وبعد 3 محاولات نتوقف بتحذير محفوظ.
+        /// </summary>
+        private async Task<CloudSyncResult> SyncCoreAsync(IProgress<string>? progress, CancellationToken cancellationToken)
+        {
+            const int maxAttempts = 3;
+            for (int attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    return await SyncAttemptAsync(progress, cancellationToken);
+                }
+                catch (RemoteChangedDuringSyncException ex)
+                {
+                    LogError($"SyncAsync: remote changed during sync (attempt {attempt}/{maxAttempts}): {ex.Message}");
+                    if (attempt >= maxAttempts)
                     {
-                        string remoteContentHash = ComputeContentFingerprint(DownloadTempPath);
-                        if (string.Equals(remoteContentHash, localHash, StringComparison.OrdinalIgnoreCase))
-                        {
-                            state.RemoteFileId = remoteFile.Id;
-                            state.RemoteFolderId = folderId;
-                            state.LastSyncedLocalHash = localHash;
-                            state.LastSyncedRemoteMd5 = remoteFile.Md5Checksum;
-                            state.LastSyncedRemoteModifiedTime = remoteFile.ModifiedTime?.ToString("o");
-                            state.LastSyncUtc = DateTime.UtcNow;
-                            state.LastDirection = "UpToDate";
-                            state.PendingDownload = null;
-                            RefreshAncestor(DownloadTempPath, localHash, state);
-                            SaveState(state);
-                            TryDeleteFile(DownloadTempPath);
-                            return new CloudSyncResult
-                            {
-                                Status = CloudSyncStatus.UpToDate,
-                                Message = "قاعدة البيانات محدّثة — لا توجد تغييرات للمزامنة."
-                            };
-                        }
+                        string warning = "تغيّرت نسخة جوجل درايف أثناء المزامنة أكثر من مرة، فأوقفت المزامنة " +
+                                         "دون الكتابة فوقها. حاول المزامنة مرة أخرى بعد قليل.";
+                        var state = LoadState() ?? new CloudSyncState();
+                        SetSyncWarning(state, warning);
+                        SaveState(state);
+                        return new CloudSyncResult { Status = CloudSyncStatus.Error, Message = warning };
                     }
-                    TryDeleteFile(DownloadTempPath);
-
-                    string ancestorError = string.Empty;
-                    if (File.Exists(AncestorPath) && ValidateDatabaseFile(AncestorPath, out ancestorError))
+                    progress?.Report("تغيّرت نسخة جوجل درايف أثناء الفحص — جارٍ إعادة التقييم قبل أي رفع…");
+                }
+                catch (ClientSecretMissingException ex)
+                {
+                    return new CloudSyncResult { Status = CloudSyncStatus.Error, Message = ex.Message };
+                }
+                catch (OperationCanceledException)
+                {
+                    return new CloudSyncResult { Status = CloudSyncStatus.Error, Message = "تم إلغاء عملية المزامنة." };
+                }
+                catch (Exception ex)
+                {
+                    LogError($"SyncAsync: {ex}");
+                    return new CloudSyncResult
                     {
-                        return await MergeAndSyncAsync(service, state, folderId, remoteFile, progress, cancellationToken);
-                    }
-
-                    if (File.Exists(AncestorPath))
-                    {
-                        LogError($"SyncAsync: ancestor snapshot unusable, falling back to conflict: {ancestorError}");
-                    }
-                    return await HandleConflictAsync(service, state, remoteFile, progress, cancellationToken);
+                        Status = CloudSyncStatus.Error,
+                        Message = "حدث خطأ أثناء المزامنة. تأكد من اتصال الإنترنت وحاول مرة أخرى — التفاصيل محفوظة في ملف السجل."
+                    };
                 }
+            }
+        }
 
-                if (localChanged)
+        private async Task<CloudSyncResult> SyncAttemptAsync(IProgress<string>? progress, CancellationToken cancellationToken)
+        {
+            if (!IsConnected)
+            {
+                return new CloudSyncResult
                 {
-                    return await UploadAsync(service, state, folderId, remoteFile, localHash!, progress, cancellationToken);
-                }
+                    Status = CloudSyncStatus.NotConnected,
+                    Message = "غير متصل بحساب جوجل. اضغط «مزامنة الآن» للاتصال أولاً."
+                };
+            }
 
-                if (remoteChanged && remoteFile != null)
+            progress?.Report("جارٍ الاتصال بجوجل درايف…");
+            var service = await GetDriveServiceAsync(cancellationToken);
+            var state = LoadState() ?? new CloudSyncState();
+
+            progress?.Report("جارٍ التحقق من مجلد المزامنة على درايف…");
+            string folderId = await EnsureRemoteFolderAsync(service, state, cancellationToken);
+            var remoteFile = await FindRemoteDatabaseAsync(service, state, folderId, cancellationToken);
+
+            string localDbPath = ResolveLiveDbPath();
+            bool localExists = File.Exists(localDbPath);
+
+            if (!localExists && remoteFile == null)
+            {
+                return new CloudSyncResult
                 {
-                    return await DownloadAndStageAsync(service, state, remoteFile, progress, cancellationToken);
-                }
+                    Status = CloudSyncStatus.Error,
+                    Message = "لم يتم العثور على قاعدة بيانات محلية ولا على نسخة سحابية للمزامنة."
+                };
+            }
 
-                // إذا لم يوجد ملف سحابي ولم تتغير المحلية (قاعدة جديدة فارغة لم تُرفع بعد) نرفعها
-                if (remoteFile == null && localExists)
+            if (!localExists)
+            {
+                // لا محلي يُكتب فوقه ولا رفع يُخشى منه: تنزيل مرحّل مباشرة
+                return await DownloadAndStageAsync(service, state, remoteFile!, progress, cancellationToken);
+            }
+
+            // هوية سلالة القاعدة (إصدار 1.2): إن لم تكن الحالة تعرف هوية بعد،
+            // نعتمد هوية القاعدة الحالية أو ننشئها فيها — قبل أخذ اللقطة حتى تحملها
+            // النسخة المرفوعة إلى درايف. الاعتماد الأولي ثقة-عند-أول-استخدام (TOFU):
+            // الحارس يشتدّ من أول مزامنة ناجحة بعدها، وفحص هوية نسخة درايف المنزّلة
+            // أدناه يمنع اعتماد قاعدة غريبة فوق سلالة سحابية قائمة. انظر CHANGES-v1.2-merge.md.
+            if (state.DatabaseId == null)
+            {
+                try
                 {
-                    return await UploadAsync(service, state, folderId, null, localHash!, progress, cancellationToken);
+                    state.DatabaseId = TryReadDatabaseIdentity(localDbPath) ?? CreateDatabaseIdentity(localDbPath);
+                    SaveState(state);
                 }
-
-                // لا شيء تغيّر: المحلي يطابق السحابي الآن، فهذه لحظة اتفاق —
-                // نتقدّم بنسخة الأصل المشترك إلى اللقطة الحالية (إلا إذا كان هناك
-                // تنزيل مُرحّل لم يُطبق بعد؛ عندها يتقدم الأصل عند التطبيق)
-                if (localHash != null && state.PendingDownload == null)
+                catch (Exception identityEx)
                 {
-                    RefreshAncestor(SnapshotPath, localHash, state);
+                    LogError($"SyncAsync: database identity bootstrap failed: {identityEx.Message}");
                 }
+            }
 
+            // لقطة محلية متسقة + بصمتها (أبداً من الملف الحي مباشرة)
+            progress?.Report("جارٍ تجهيز نسخة محلية آمنة للمقارنة…");
+            CleanupStaleSnapshots();
+            await Task.Run(() => CreateSnapshot(localDbPath, SnapshotPath), cancellationToken);
+            string localHash = ComputeContentFingerprint(SnapshotPath);
+            string? localIdentity = null;
+            try { localIdentity = TryReadDatabaseIdentity(SnapshotPath); }
+            catch (Exception ex) { App.LogException(ex, "ReadDatabaseIdentity"); }
+            long? localGeneration = TryReadSyncGeneration(SnapshotPath);
+
+            // نسخة الأصل المشترك: البصمة والجيل من الملف نفسه لا من الحالة،
+            // فالحالة قد تكون قديمة أو كتبتها عملية أخرى (درس الحادثة)
+            string ancestorError = string.Empty;
+            bool ancestorFileUsable = File.Exists(AncestorPath) && ValidateDatabaseFile(AncestorPath, out ancestorError);
+            if (File.Exists(AncestorPath) && !ancestorFileUsable)
+            {
+                LogError($"SyncAsync: ancestor snapshot unusable: {ancestorError}");
+            }
+            string? ancestorIdentity = ancestorFileUsable ? TryReadDatabaseIdentity(AncestorPath) : null;
+            if (ancestorFileUsable
+                && !string.IsNullOrEmpty(ancestorIdentity) && !string.IsNullOrEmpty(localIdentity)
+                && !string.Equals(ancestorIdentity, localIdentity, StringComparison.Ordinal))
+            {
+                // أصل من سلالة غريبة لا يصلح مرجعاً للدمج ولا للمقارنة
+                LogError("SyncAsync: ancestor identity does not match local lineage; ignoring ancestor.");
+                ancestorFileUsable = false;
+            }
+            string? ancestorHash = ancestorFileUsable
+                ? ComputeContentFingerprint(AncestorPath)
+                : state.AncestorFingerprint;
+            long? ancestorGeneration = ancestorFileUsable ? TryReadSyncGeneration(AncestorPath) : null;
+            ancestorGeneration ??= state.LastSyncedGeneration;
+
+            // ---------------------------------------------------------------
+            // حارس القاعدة غير المعروفة (إصدار 1.2) — درس حادثة 2026-12-02:
+            // المزامنة التلقائية رفعت قاعدة تجريبية فارغة فوق النسخة السحابية
+            // الحقيقية لأن «المحلي تغيّر والسحابي لم يتغيّر» بدا لها رفعاً عادياً.
+            // بصمة المحتوى وحدها لا تفرّق بين نسخة معدّلة من قاعدتنا وقاعدة غريبة
+            // (أي تعديل يغيّر البصمة)، لذلك القرار الحاسم لهوية السلالة (_SyncMeta):
+            // قاعدة لا تطابق بصمتها آخر حالة معروفة ولا تحمل هوية السلالة المحفوظة
+            // تُرفض — يدوياً وتلقائياً — قبل أي رفع أو دمج.
+            // أول مزامنة على الإطلاق (لا توجد حالة سابقة) مستثناة بطبيعتها.
+            // ---------------------------------------------------------------
+            if (state.LastSyncedLocalHash != null
+                && !string.Equals(localHash, state.LastSyncedLocalHash, StringComparison.OrdinalIgnoreCase)
+                && (ancestorHash == null
+                    || !string.Equals(localHash, ancestorHash, StringComparison.OrdinalIgnoreCase))
+                && state.DatabaseId != null
+                && !string.Equals(localIdentity, state.DatabaseId, StringComparison.Ordinal))
+            {
+                string message = "تنبيه: قاعدة البيانات الموجودة على هذا الجهاز ليست نفس القاعدة التي تمت مزامنتها سابقاً مع هذا الحساب، " +
+                                 "لذلك رفضت المزامنة حتى لا تُستبدل النسخة السحابية بقاعدة غريبة. لم يتم تغيير أي نسخة. " +
+                                 "إذا كنت قد استبدلت القاعدة عمداً وتريد اعتماد الحالية، اقطع الاتصال بحساب جوجل من الصفحة الرئيسية ثم أعد الاتصال والمزامنة.";
+                LogError("SyncAsync: refused to sync — local database identity does not match the synced lineage.");
+                SetSyncWarning(state, message);
+                SaveState(state);
+                TryDeleteFile(SnapshotPath);
+                return new CloudSyncResult
+                {
+                    Status = CloudSyncStatus.UnrecognizedLocalDatabase,
+                    Message = message
+                };
+            }
+
+            // تنزيل مرحّل يطابق نسخة درايف الحالية والمحلي لم يتغير منذ ترحيله:
+            // لا قرار جديد يُتخذ، بانتظار إعادة التشغيل فقط
+            if (remoteFile != null && state.PendingDownload != null
+                && !string.IsNullOrEmpty(state.PendingDownload.RemoteMd5)
+                && string.Equals(state.PendingDownload.RemoteMd5, remoteFile.Md5Checksum, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(localHash, state.LastSyncedLocalHash, StringComparison.OrdinalIgnoreCase))
+            {
+                TryDeleteFile(SnapshotPath);
+                return new CloudSyncResult
+                {
+                    Status = CloudSyncStatus.Downloaded,
+                    Message = "توجد نسخة أحدث تم تنزيلها بالفعل — أعد تشغيل البرنامج لتطبيقها على قاعدة البيانات."
+                };
+            }
+
+            if (remoteFile == null)
+            {
+                // لا ملف سحابي: لا شيء يُمحى بالرفع، لكن UploadAsync يعيد التحقق
+                // لحظياً من عدم ظهور ملف أثناء المزامنة قبل الإنشاء
+                long newGeneration = NextUploadGeneration(localGeneration, null, ancestorGeneration);
+                return await UploadAsync(service, state, folderId, null, localHash, newGeneration, progress, cancellationToken);
+            }
+
+            bool localMatchesSynced = string.Equals(localHash, state.LastSyncedLocalHash, StringComparison.OrdinalIgnoreCase);
+            bool localMatchesAncestor = ancestorHash != null
+                && string.Equals(localHash, ancestorHash, StringComparison.OrdinalIgnoreCase);
+            bool remoteMatchesState = state.LastSyncedRemoteMd5 != null
+                && string.Equals(state.RemoteFileId, remoteFile.Id, StringComparison.Ordinal)
+                && string.Equals(state.LastSyncedRemoteMd5, remoteFile.Md5Checksum, StringComparison.OrdinalIgnoreCase);
+
+            // خمول مثبت بالكامل: المحلي = آخر متفق عليه = الأصل، وبيانات ملف
+            // درايف تطابق الحالة، والأجيال مؤسسة — لا قرار رفع أصلاً حتى يُفحص.
+            // أي نقص (حالة مفقودة/قديمة، جيل legacy، اختلاف أصل) يسقط إلى
+            // تنزيل المحتوى الحالي وتقييم الحارس أدناه، فلا افتراض أن السحابة
+            // لم تتغير اعتماداً على الحالة وحدها.
+            if (remoteMatchesState && localMatchesSynced && localMatchesAncestor
+                && state.PendingDownload == null
+                && state.LastSyncedGeneration != null && localGeneration != null)
+            {
+                EnsureLiveReservedGeneration(state.LastSyncedGeneration.Value);
+                ClearSyncWarning(state);
                 state.LastSyncUtc = DateTime.UtcNow;
                 SaveState(state);
+                TryDeleteFile(SnapshotPath);
                 return new CloudSyncResult
                 {
                     Status = CloudSyncStatus.UpToDate,
                     Message = "قاعدة البيانات محدّثة — لا توجد تغييرات للمزامنة."
                 };
             }
-            catch (ClientSecretMissingException ex)
+
+            // لا رفع أعمى: نزّل محتوى درايف الحالي وقارن بصمته وجيله بالأصل
+            // والمحلي عبر الحارس قبل أي قرار — خاصة مسار الحادثة حيث تبدو
+            // السحابة «لم تتغير» في الحالة بينما المحلي مختلف عن آخر متفق عليه.
+            progress?.Report("جارٍ تنزيل نسخة جوجل درايف الحالية ومقارنتها قبل أي قرار رفع…");
+            TryDeleteFile(DownloadTempPath);
+            await DownloadFileAsync(service, remoteFile.Id, DownloadTempPath, cancellationToken);
+
+            // المحتوى المنزّل يجب أن يطابق بيانات الملف التي سيُبنى عليها القرار
+            if (!string.IsNullOrEmpty(remoteFile.Md5Checksum)
+                && !string.Equals(ComputeFileMd5(DownloadTempPath), remoteFile.Md5Checksum, StringComparison.OrdinalIgnoreCase))
             {
-                return new CloudSyncResult { Status = CloudSyncStatus.Error, Message = ex.Message };
+                TryDeleteFile(DownloadTempPath);
+                throw new RemoteChangedDuringSyncException(
+                    "محتوى الملف المنزّل لا يطابق md5Checksum المعلن — تغيّرت السحابة أثناء التنزيل.");
             }
-            catch (OperationCanceledException)
+
+            if (!ValidateDatabaseFile(DownloadTempPath, out string remoteError))
             {
-                return new CloudSyncResult { Status = CloudSyncStatus.Error, Message = "تم إلغاء عملية المزامنة." };
+                TryDeleteFile(DownloadTempPath);
+                TryDeleteFile(SnapshotPath);
+                string warning = "نسخة قاعدة البيانات على جوجل درايف غير سليمة، فأوقفت المزامنة ولم تُستبدل أي نسخة. " +
+                                 "راجع نسخة درايف يدوياً قبل أي مزامنة قادمة.";
+                LogError($"SyncAsync: downloaded cloud copy failed validation: {remoteError}");
+                SetSyncWarning(state, warning);
+                SaveState(state);
+                return new CloudSyncResult { Status = CloudSyncStatus.Error, Message = warning };
             }
-            catch (Exception ex)
+
+            string remoteHash = ComputeContentFingerprint(DownloadTempPath);
+            long? remoteGeneration = TryReadSyncGeneration(DownloadTempPath);
+            string? remoteIdentity = TryReadDatabaseIdentity(DownloadTempPath);
+
+            // هوية سلالة نسخة درايف نفسها: محلي غريب عن سلالة السحابة يُرفض حتى
+            // لو كانت الحالة المحلية مفقودة (بعد قطع وإعادة اتصال مثلاً) — إلا
+            // إن تطابق المحتوى بالبصمة فلا خطر كتابة ويُعاد تأسيس الحالة أدناه.
+            if (!string.IsNullOrEmpty(remoteIdentity) && !string.IsNullOrEmpty(localIdentity)
+                && !string.Equals(remoteIdentity, localIdentity, StringComparison.Ordinal)
+                && !string.Equals(remoteHash, localHash, StringComparison.OrdinalIgnoreCase))
             {
-                LogError($"SyncAsync: {ex}");
+                TryDeleteFile(DownloadTempPath);
+                TryDeleteFile(SnapshotPath);
+                string message = "تنبيه: قاعدة البيانات الموجودة على هذا الجهاز ليست من سلالة النسخة الموجودة على جوجل درايف، " +
+                                 "لذلك رفضت المزامنة حتى لا تُستبدل نسخة درايف بقاعدة غريبة. لم يتم تغيير أي نسخة. " +
+                                 "إذا كنت قد استبدلت القاعدة عمداً وتريد اعتماد الحالية، اقطع الاتصال بحساب جوجل من الصفحة الرئيسية ثم أعد الاتصال والمزامنة.";
+                LogError("SyncAsync: refused to sync — local database identity does not match the cloud lineage.");
+                SetSyncWarning(state, message);
+                SaveState(state);
                 return new CloudSyncResult
                 {
-                    Status = CloudSyncStatus.Error,
-                    Message = "حدث خطأ أثناء المزامنة. تأكد من اتصال الإنترنت وحاول مرة أخرى — التفاصيل محفوظة في ملف السجل."
+                    Status = CloudSyncStatus.UnrecognizedLocalDatabase,
+                    Message = message
                 };
+            }
+
+            bool localMissingAncestorRows = false;
+            if (ancestorFileUsable && !localMatchesAncestor)
+            {
+                try
+                {
+                    localMissingAncestorRows = SyncUploadGuard.HasMissingAncestorRows(AncestorPath, SnapshotPath);
+                }
+                catch (Exception ex)
+                {
+                    // فشل الفحص لا يفتح باب الرفع الأعمى وحده: البصمات والأجيال
+                    // ما زالت تحسم، والفشل يُسجَّل للمراجعة
+                    LogError($"SyncAsync: HasMissingAncestorRows failed: {ex.Message}");
+                }
+            }
+
+            // RemoteKnown=true لأن محتوى السحابة الحالي نُزّل وفُحص سلامته وبصمته
+            // في هذه المحاولة نفسها — لا اعتماد على حالة محفوظة قد تكون قديمة.
+            // الحالة المفقودة/القديمة لا تبرر رفعاً عند الحارس أصلاً: بلا أصل
+            // معروف ومحلي مختلف عن آخر متفق عليه يكون القرار تعارضاً لا رفعاً.
+            var guardInput = new SyncGuardInput
+            {
+                LocalHash = localHash,
+                RemoteHash = remoteHash,
+                AncestorHash = ancestorHash,
+                LastSyncedLocalHash = state.LastSyncedLocalHash,
+                LocalGeneration = localGeneration,
+                RemoteGeneration = remoteGeneration,
+                AncestorGeneration = ancestorGeneration,
+                RemoteKnown = true,
+                LocalMissingAncestorRows = localMissingAncestorRows
+            };
+            var (decision, reason) = SyncUploadGuard.Evaluate(guardInput);
+            LogApply($"guard decision={decision} localGen={localGeneration} remoteGen={remoteGeneration} " +
+                     $"ancestorGen={ancestorGeneration} missingAncestorRows={localMissingAncestorRows} reason={reason}");
+
+            switch (decision)
+            {
+                case SyncGuardDecision.AllowUpload:
+                {
+                    TryDeleteFile(DownloadTempPath);
+                    long newGeneration = NextUploadGeneration(localGeneration, remoteGeneration, ancestorGeneration);
+                    return await UploadAsync(service, state, folderId, remoteFile, localHash, newGeneration, progress, cancellationToken);
+                }
+
+                case SyncGuardDecision.UpToDate:
+                {
+                    // تطابق مثبت بالبصمة: إعادة تأسيس الحالة والأصل على النسخة
+                    // المتطابقة (يشمل حالة مفقودة أو ما بعد قطع وإعادة اتصال)
+                    if (remoteGeneration == null)
+                    {
+                        // تأسيس جيل legacy آمن عند تطابق مثبت: رفع اللقطة نفسها
+                        // مختومة بجيل حتى تحمي الأجيال الرفع القادم. المحتوى لا
+                        // يتغير (بصمة _SyncMeta مستبعدة)، والنتيجة «محدّثة».
+                        TryDeleteFile(DownloadTempPath);
+                        long bootstrapGeneration = NextUploadGeneration(localGeneration, null, ancestorGeneration);
+                        return await UploadAsync(service, state, folderId, remoteFile, localHash,
+                            bootstrapGeneration, progress, cancellationToken, bootstrapOnly: true);
+                    }
+
+                    state.RemoteFileId = remoteFile.Id;
+                    state.RemoteFolderId = folderId;
+                    state.LastSyncedLocalHash = localHash;
+                    state.LastSyncedRemoteMd5 = remoteFile.Md5Checksum;
+                    state.LastSyncedRemoteModifiedTime = remoteFile.ModifiedTime?.ToString("o");
+                    state.LastSyncUtc = DateTime.UtcNow;
+                    state.LastDirection = "UpToDate";
+                    state.PendingDownload = null;
+                    state.LastSyncedGeneration = remoteGeneration;
+                    if (!string.IsNullOrEmpty(localIdentity))
+                    {
+                        state.DatabaseId = localIdentity;
+                    }
+                    else if (!string.IsNullOrEmpty(remoteIdentity))
+                    {
+                        state.DatabaseId = remoteIdentity;
+                    }
+                    ClearSyncWarning(state);
+                    // الأصل من نسخة درايف المنزّلة حتى يحمل جيل السحابة الحالي
+                    RefreshAncestor(DownloadTempPath, remoteHash, state);
+                    SaveState(state);
+                    TryDeleteFile(DownloadTempPath);
+                    TryDeleteFile(SnapshotPath);
+                    EnsureLiveReservedGeneration(remoteGeneration.Value);
+                    return new CloudSyncResult
+                    {
+                        Status = CloudSyncStatus.UpToDate,
+                        Message = "قاعدة البيانات محدّثة — لا توجد تغييرات للمزامنة."
+                    };
+                }
+
+                case SyncGuardDecision.DownloadRemote:
+                {
+                    TryDeleteFile(DownloadTempPath);
+                    TryDeleteFile(SnapshotPath);
+                    return await DownloadAndStageAsync(service, state, remoteFile, progress, cancellationToken);
+                }
+
+                case SyncGuardDecision.MergeOrConflict:
+                {
+                    TryDeleteFile(DownloadTempPath);
+                    if (ancestorFileUsable)
+                    {
+                        return await MergeAndSyncAsync(service, state, folderId, remoteFile,
+                            localGeneration, remoteGeneration, ancestorGeneration, progress, cancellationToken);
+                    }
+
+                    TryDeleteFile(SnapshotPath);
+                    return await HandleConflictAsync(service, state, remoteFile, progress, cancellationToken,
+                        warningMessage: "تغيّرت النسخة المحلية ونسخة جوجل درايف معاً ولا توجد نسخة أصل مشترك صالحة " +
+                                        "للدمج التلقائي، فلم تُستبدل أي نسخة وحُفظت نسخة درايف كملف تعارض لمراجعتها يدوياً. " + reason);
+                }
+
+                case SyncGuardDecision.BlockRemoteNewer:
+                default:
+                {
+                    // منع مطلق للكتابة فوق السحابة، مع تحذير محفوظ وتوجيه آمن:
+                    // المحلي هو الأصل القديم نفسه => تنزيل مرحّل لا يفقد شغلاً،
+                    // وإن اختلف الاثنان عن الأصل => تعارض محفوظ للمراجعة/الدمج.
+                    // أي قرار غير معروف مستقبلاً يسقط هنا احتياطاً (fail-closed).
+                    TryDeleteFile(DownloadTempPath);
+                    TryDeleteFile(SnapshotPath);
+                    string warning = "تحذير: نسخة جوجل درايف أحدث من نسخة هذا الجهاز أو تحتوي قيوداً غير موجودة محلياً، " +
+                                     "لذلك لم تُستبدل نسخة درايف بالنسخة المحلية. " + reason;
+                    LogError($"SyncAsync: upload blocked by guard (remote newer): {reason}");
+
+                    if (localMatchesAncestor)
+                    {
+                        return await DownloadAndStageAsync(service, state, remoteFile, progress, cancellationToken,
+                            warningMessage: warning + " تم تنزيل النسخة الأحدث وتجهيزها — أعد تشغيل البرنامج لتطبيقها.");
+                    }
+
+                    return await HandleConflictAsync(service, state, remoteFile, progress, cancellationToken,
+                        warningMessage: warning + " وحُفظت نسخة درايف كملف تعارض لمراجعتها ودمجها بأمان يدوياً.",
+                        blockedRemoteNewer: true);
+                }
             }
         }
 
         private async Task<CloudSyncResult> UploadAsync(
             DriveService service, CloudSyncState state, string folderId, DriveFile? remoteFile,
-            string localHash, IProgress<string>? progress, CancellationToken cancellationToken)
+            string localHash, long newGeneration, IProgress<string>? progress, CancellationToken cancellationToken,
+            bool bootstrapOnly = false)
         {
-            progress?.Report("جارٍ رفع قاعدة البيانات إلى جوجل درايف…");
+            progress?.Report(bootstrapOnly
+                ? "جارٍ تأسيس جيل المزامنة في نسخة جوجل درايف…"
+                : "جارٍ رفع قاعدة البيانات إلى جوجل درايف…");
 
-            // فحص التزامن قبل الرفع: إعادة قراءة MD5 للملف السحابي مباشرة
+            // إعادة فحص لحظية قبل الرفع: مقارنة بيانات ملف درايف الآن بما بُني
+            // عليه قرار الحارس (id/md5Checksum/modifiedTime/headRevisionId).
+            // فحص MD5 مقابل sync-state وحده لا يكفي — هو سبب حادثة 2026-12-13 —
+            // لأن الحالة قد تكون قديمة أو كتبتها عملية أخرى. أي تغيّر يرمي
+            // RemoteChangedDuringSyncException فيُعاد التقييم كاملاً ولا يُرفع شيء.
             if (remoteFile != null)
             {
-                var checkRequest = service.Files.Get(remoteFile.Id);
-                checkRequest.Fields = "md5Checksum,modifiedTime";
-                var currentRemote = await checkRequest.ExecuteAsync(cancellationToken);
-
-                if (currentRemote != null && currentRemote.Md5Checksum != state.LastSyncedRemoteMd5)
+                await VerifyRemoteUnchangedAsync(service, RemoteFileBasis.From(remoteFile), cancellationToken);
+            }
+            else
+            {
+                // القرار كان إنشاء ملف جديد: تأكد لحظياً أنه لم يظهر ملف أثناء المزامنة
+                var appeared = await FindRemoteDatabaseAsync(service, state, folderId, cancellationToken);
+                if (appeared != null)
                 {
-                    progress?.Report("تم تغيير الملف السحابي منذ آخر مزامنة - جارٍ إعادة الفحص…");
-
-                    // الملف السحابي تغير - نرجع Error برسالة واضحة
-                    return new CloudSyncResult
-                    {
-                        Status = CloudSyncStatus.Error,
-                        Message = "تم تغيير الملف السحابي أثناء المزامنة. حاول المزامنة مرة أخرى."
-                    };
+                    throw new RemoteChangedDuringSyncException(
+                        "ظهر ملف قاعدة بيانات على درايف أثناء المزامنة بعد أن كان القرار إنشاء ملف جديد.");
                 }
+            }
+
+            // ختم الجيل الجديد على اللقطة المرفوعة فقط قبل الرفع، لا على الحي:
+            // _SyncMeta مستبعد من بصمة المحتوى فلا تتغير البصمة، وإن فشل الرفع
+            // لا يبقى في الحي جيل كاذب. الحي يُختم بالجيل المحجوز التالي بعد
+            // نجاح الرفع فقط (انظر مخطط الأجيال أعلى SyncCoreAsync).
+            StampSyncGeneration(SnapshotPath, newGeneration);
+            string? snapshotIdentity = TryReadDatabaseIdentity(SnapshotPath);
+            if (string.IsNullOrEmpty(snapshotIdentity) && !string.IsNullOrEmpty(state.DatabaseId))
+            {
+                WriteSyncMetaValue(SnapshotPath, IdentityKey, state.DatabaseId);
+                snapshotIdentity = state.DatabaseId;
             }
 
             var uploaded = await UploadFileToDriveAsync(service, folderId, remoteFile, SnapshotPath, cancellationToken);
@@ -683,19 +1224,32 @@ namespace SimpleAccountingAppNew.Services
             state.LastSyncedRemoteMd5 = uploaded.Md5Checksum;
             state.LastSyncedRemoteModifiedTime = uploaded.ModifiedTime?.ToString("o");
             state.LastSyncUtc = DateTime.UtcNow;
-            state.LastDirection = "Upload";
+            state.LastDirection = bootstrapOnly ? "UpToDate" : "Upload";
             state.PendingDownload = null;
+            state.LastSyncedGeneration = newGeneration;
+            if (!string.IsNullOrEmpty(snapshotIdentity))
+            {
+                state.DatabaseId = snapshotIdentity;
+            }
+            ClearSyncWarning(state);
 
-            // الرفع الناجح لحظة اتفاق: المحلي صار هو السحابي — تقدّم بالأصل المشترك
+            // الرفع الناجح لحظة اتفاق: المحلي صار هو السحابي — تقدّم بالأصل
+            // المشترك من اللقطة المختومة نفسها حتى يحمل الأصل جيل الاتفاق
             RefreshAncestor(SnapshotPath, localHash, state);
             SaveState(state);
 
             TryDeleteFile(SnapshotPath);
 
+            // حجز الجيل التالي في الحي بعد نجاح الرفع فقط، حتى تكون تعديلاته
+            // القادمة (حذفاً مشروعاً ضمناً) سليلة مؤكدة بجيل أكبر من السحابة
+            EnsureLiveReservedGeneration(newGeneration);
+
             return new CloudSyncResult
             {
-                Status = CloudSyncStatus.Uploaded,
-                Message = "تم رفع قاعدة البيانات إلى جوجل درايف بنجاح."
+                Status = bootstrapOnly ? CloudSyncStatus.UpToDate : CloudSyncStatus.Uploaded,
+                Message = bootstrapOnly
+                    ? "قاعدة البيانات محدّثة — وتم تأسيس جيل المزامنة في نسخة جوجل درايف لحماية الرفع القادم."
+                    : "تم رفع قاعدة البيانات إلى جوجل درايف بنجاح."
             };
         }
 
@@ -719,7 +1273,7 @@ namespace SimpleAccountingAppNew.Services
                 if (remoteFile != null)
                 {
                     var request = service.Files.Update(metadata, remoteFile.Id, stream, metadata.MimeType);
-                    request.Fields = "id,md5Checksum,modifiedTime";
+                    request.Fields = "id,md5Checksum,modifiedTime,headRevisionId";
                     var uploadProgress = await request.UploadAsync(cancellationToken);
                     if (uploadProgress.Status != UploadStatus.Completed)
                     {
@@ -731,7 +1285,7 @@ namespace SimpleAccountingAppNew.Services
                 {
                     metadata.Parents = new List<string> { folderId };
                     var request = service.Files.Create(metadata, stream, metadata.MimeType);
-                    request.Fields = "id,md5Checksum,modifiedTime";
+                    request.Fields = "id,md5Checksum,modifiedTime,headRevisionId";
                     var uploadProgress = await request.UploadAsync(cancellationToken);
                     if (uploadProgress.Status != UploadStatus.Completed)
                     {
@@ -745,7 +1299,7 @@ namespace SimpleAccountingAppNew.Services
             if (string.IsNullOrEmpty(uploaded.Md5Checksum))
             {
                 var getRequest = service.Files.Get(uploaded.Id);
-                getRequest.Fields = "id,md5Checksum,modifiedTime";
+                getRequest.Fields = "id,md5Checksum,modifiedTime,headRevisionId";
                 uploaded = await getRequest.ExecuteAsync(cancellationToken);
             }
 
@@ -774,12 +1328,23 @@ namespace SimpleAccountingAppNew.Services
 
         private async Task<CloudSyncResult> DownloadAndStageAsync(
             DriveService service, CloudSyncState state, DriveFile remoteFile,
-            IProgress<string>? progress, CancellationToken cancellationToken)
+            IProgress<string>? progress, CancellationToken cancellationToken,
+            string? warningMessage = null)
         {
             progress?.Report("جارٍ تنزيل النسخة الأحدث من جوجل درايف…");
 
             TryDeleteFile(DownloadTempPath);
             await DownloadFileAsync(service, remoteFile.Id, DownloadTempPath, cancellationToken);
+
+            // المحتوى المنزّل يجب أن يطابق بيانات الملف التي بُني عليها القرار؛
+            // اختلافه يعني أن السحابة تغيّرت أثناء التنزيل فيُعاد التقييم كاملاً
+            if (!string.IsNullOrEmpty(remoteFile.Md5Checksum)
+                && !string.Equals(ComputeFileMd5(DownloadTempPath), remoteFile.Md5Checksum, StringComparison.OrdinalIgnoreCase))
+            {
+                TryDeleteFile(DownloadTempPath);
+                throw new RemoteChangedDuringSyncException(
+                    "محتوى الملف المنزّل لا يطابق md5Checksum المعلن — تغيّرت السحابة أثناء التنزيل.");
+            }
 
             // التحقق قبل لمس أي شيء: ترويسة SQLite + فحص سلامة كامل
             if (!ValidateDatabaseFile(DownloadTempPath, out string validationError))
@@ -793,10 +1358,12 @@ namespace SimpleAccountingAppNew.Services
                 };
             }
 
-            // الترحيل فقط — الاستبدال الفعلي عند بدء التشغيل التالي (قبل فتح أي DbContext)
+            // الترحيل فقط — الاستبدال الفعلي عند بدء التشغيل التالي (قبل فتح أي DbContext)،
+            // وجيل السحابة وهويتها ينتقلان مع الملف المرحّل نفسه
             File.Copy(DownloadTempPath, PendingDownloadPath, true);
             TryDeleteFile(DownloadTempPath);
 
+            state.RemoteFileId = remoteFile.Id;
             state.PendingDownload = new PendingDownloadInfo
             {
                 RemoteFileId = remoteFile.Id,
@@ -805,19 +1372,32 @@ namespace SimpleAccountingAppNew.Services
                 StagedFileHash = ComputeSha256(PendingDownloadPath),
                 StagedUtc = DateTime.UtcNow
             };
+            // تنزيل نظيف يمسح التحذير؛ تنزيل بعد منع رفع (سحابة أحدث) يُبقي
+            // التحذير محفوظاً ظاهراً حتى تطبق النسخة وتتم مزامنة نظيفة
+            if (!string.IsNullOrEmpty(warningMessage))
+            {
+                SetSyncWarning(state, warningMessage);
+            }
+            else
+            {
+                ClearSyncWarning(state);
+            }
             SaveState(state);
             LogApply($"staged download from Drive: fileId={remoteFile.Id}, md5={remoteFile.Md5Checksum}");
 
             return new CloudSyncResult
             {
                 Status = CloudSyncStatus.Downloaded,
-                Message = "تم تنزيل نسخة أحدث من السحابة. أعد تشغيل البرنامج لتطبيقها على قاعدة البيانات."
+                Message = !string.IsNullOrEmpty(warningMessage)
+                    ? warningMessage
+                    : "تم تنزيل نسخة أحدث من السحابة. أعد تشغيل البرنامج لتطبيقها على قاعدة البيانات."
             };
         }
 
         private async Task<CloudSyncResult> HandleConflictAsync(
             DriveService service, CloudSyncState state, DriveFile remoteFile,
-            IProgress<string>? progress, CancellationToken cancellationToken)
+            IProgress<string>? progress, CancellationToken cancellationToken,
+            string? warningMessage = null, bool blockedRemoteNewer = false)
         {
             progress?.Report("تم اكتشاف تعارض بين النسختين — جارٍ حفظ النسخة السحابية كنسخة تعارض…");
 
@@ -826,15 +1406,22 @@ namespace SimpleAccountingAppNew.Services
 
             await DownloadFileAsync(service, remoteFile.Id, conflictPath, cancellationToken);
 
+            string message = !string.IsNullOrEmpty(warningMessage)
+                ? warningMessage
+                : "يوجد تعارض: تغيّرت قاعدة البيانات على هذا الجهاز وعلى السحابة منذ آخر مزامنة. " +
+                  "لم يتم استبدال أي نسخة. تم حفظ النسخة السحابية كملف تعارض لمراجعتها يدوياً.";
+
             state.LastConflictUtc = DateTime.UtcNow;
             state.LastConflictFilePath = conflictPath;
+            // التحذير محفوظ في الحالة حتى لا تبتلعه المزامنة التلقائية الصامتة؛
+            // يظهر في بطاقة المزامنة بالإعدادات ويُمسح عند مزامنة نظيفة قادمة
+            SetSyncWarning(state, message);
             SaveState(state);
 
             return new CloudSyncResult
             {
-                Status = CloudSyncStatus.Conflict,
-                Message = "يوجد تعارض: تغيّرت قاعدة البيانات على هذا الجهاز وعلى السحابة منذ آخر مزامنة. " +
-                          "لم يتم استبدال أي نسخة. تم حفظ النسخة السحابية كملف تعارض لمراجعتها يدوياً.",
+                Status = blockedRemoteNewer ? CloudSyncStatus.BlockedRemoteNewer : CloudSyncStatus.Conflict,
+                Message = message,
                 ConflictFilePath = conflictPath
             };
         }
@@ -849,6 +1436,7 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         private async Task<CloudSyncResult> MergeAndSyncAsync(
             DriveService service, CloudSyncState state, string folderId, DriveFile remoteFile,
+            long? localGeneration, long? remoteGeneration, long? ancestorGeneration,
             IProgress<string>? progress, CancellationToken cancellationToken)
         {
             progress?.Report("تغيّرت النسختان معاً — جارٍ الدمج الثلاثي بين نسخة الجهاز ونسخة السحابة…");
@@ -857,6 +1445,15 @@ namespace SimpleAccountingAppNew.Services
             {
                 TryDeleteFile(DownloadTempPath);
                 await DownloadFileAsync(service, remoteFile.Id, DownloadTempPath, cancellationToken);
+
+                // الدمج يجب أن يبنى على محتوى السحابة الذي قيّمه الحارس نفسه؛
+                // اختلاف MD5 يعني تغيّراً أثناء التنزيل فيُعاد التقييم كاملاً
+                if (!string.IsNullOrEmpty(remoteFile.Md5Checksum)
+                    && !string.Equals(ComputeFileMd5(DownloadTempPath), remoteFile.Md5Checksum, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new RemoteChangedDuringSyncException(
+                        "محتوى الملف المنزّل للدمج لا يطابق md5Checksum المعلن — تغيّرت السحابة أثناء التنزيل.");
+                }
 
                 if (!ValidateDatabaseFile(DownloadTempPath, out string cloudError))
                 {
@@ -888,6 +1485,22 @@ namespace SimpleAccountingAppNew.Services
                     };
                 }
 
+                // جيل ناتج الدمج أكبر من أجيال الطرفين والأصل يقيناً، ويُختم في
+                // الناتج نفسه قبل رفعه وترحيله فينتقل مع الملف إلى الحي عند التطبيق
+                long mergedGeneration = Math.Max(
+                    Math.Max(localGeneration ?? 0, remoteGeneration ?? 0),
+                    Math.Max(ancestorGeneration ?? 0, state.LastSyncedGeneration ?? 0)) + 1;
+                StampSyncGeneration(MergeOutputPath, mergedGeneration);
+                if (string.IsNullOrEmpty(TryReadDatabaseIdentity(MergeOutputPath))
+                    && !string.IsNullOrEmpty(state.DatabaseId))
+                {
+                    WriteSyncMetaValue(MergeOutputPath, IdentityKey, state.DatabaseId);
+                }
+
+                // إعادة فحص لحظية قبل رفع الناتج: إن تغيّر ملف درايف عمّا بُني
+                // عليه الدمج لا يُرفع الناتج فوقه، ويُعاد تقييم الحارس كاملاً
+                await VerifyRemoteUnchangedAsync(service, RemoteFileBasis.From(remoteFile), cancellationToken);
+
                 progress?.Report("اكتمل الدمج — جارٍ رفع النتيجة إلى جوجل درايف…");
                 var uploaded = await UploadFileToDriveAsync(service, folderId, remoteFile, MergeOutputPath, cancellationToken);
 
@@ -907,6 +1520,19 @@ namespace SimpleAccountingAppNew.Services
                 state.LastSyncedRemoteModifiedTime = uploaded.ModifiedTime?.ToString("o");
                 state.LastSyncUtc = DateTime.UtcNow;
                 state.LastDirection = "Download";
+                state.LastSyncedGeneration = mergedGeneration;
+                // دمج نظيف يمسح التحذير؛ تعارضات حقيقية بانتظار الحسم تُحفظ
+                // تحذيراً ظاهراً في بطاقة المزامنة حتى لا تُنسى
+                if (mergeResult.Conflicts.Count > 0)
+                {
+                    SetSyncWarning(state,
+                        $"تم الدمج التلقائي لكن توجد {mergeResult.Conflicts.Count} تعارضات حقيقية لم تُحسم تلقائياً — " +
+                        "أعد تشغيل البرنامج ثم احسمها من الصفحة الرئيسية.");
+                }
+                else
+                {
+                    ClearSyncWarning(state);
+                }
                 // LastSyncedLocalHash و AncestorFingerprint لا يتغيران هنا عمداً:
                 // المحلي الحي لم يُطبق الناتج بعد، والأصل يتقدم عند التطبيق فقط.
                 SaveState(state);
@@ -1163,7 +1789,7 @@ namespace SimpleAccountingAppNew.Services
                 try
                 {
                     var getRequest = service.Files.Get(state.RemoteFileId);
-                    getRequest.Fields = "id,name,md5Checksum,modifiedTime,trashed";
+                    getRequest.Fields = "id,name,md5Checksum,modifiedTime,headRevisionId,trashed";
                     var existing = await getRequest.ExecuteAsync(cancellationToken);
                     if (existing != null && existing.Trashed != true)
                     {
@@ -1179,7 +1805,7 @@ namespace SimpleAccountingAppNew.Services
             // 2) البحث بالاسم داخل مجلد المزامنة
             var listRequest = service.Files.List();
             listRequest.Q = $"name = '{RemoteDatabaseName}' and '{folderId}' in parents and trashed = false";
-            listRequest.Fields = "files(id,name,md5Checksum,modifiedTime)";
+            listRequest.Fields = "files(id,name,md5Checksum,modifiedTime,headRevisionId)";
             listRequest.Spaces = "drive";
             listRequest.PageSize = 1;
             var listResult = await listRequest.ExecuteAsync(cancellationToken);
@@ -1353,7 +1979,28 @@ namespace SimpleAccountingAppNew.Services
                 state.PendingDownload = null;
                 state.LastSyncedLocalHash = liveFingerprint;
 
+                // هوية السلالة وجيل المزامنة انتقلا مع الملف المطبق نفسه:
+                // اعتمادهما في الحالة، ثم حجز الجيل التالي في الحي حتى تكون
+                // تعديلاته القادمة سليلة مؤكدة بجيل أكبر من جيل السحابة.
+                // نسخة الأصل أُخذت أعلاه قبل الحجز فتحمل جيل الاتفاق نفسه.
+                string? appliedIdentity = TryReadDatabaseIdentity(liveDbPath);
+                if (!string.IsNullOrEmpty(appliedIdentity))
+                {
+                    state.DatabaseId = appliedIdentity;
+                }
+                long? appliedGeneration = TryReadSyncGeneration(liveDbPath);
+                if (appliedGeneration.HasValue)
+                {
+                    state.LastSyncedGeneration = appliedGeneration;
+                }
+
                 SaveState(state);
+
+                if (appliedGeneration.HasValue)
+                {
+                    EnsureLiveReservedGeneration(appliedGeneration.Value);
+                    LogApply($"live reserved generation ensured after apply (agreed={appliedGeneration.Value})");
+                }
                 LogApply("staged download applied successfully");
                 return true;
             }

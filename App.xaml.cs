@@ -107,6 +107,15 @@ namespace SimpleAccountingAppNew
 
                 var result = await syncService.SyncAsync(null, CancellationToken.None);
                 LogException(new Exception($"Auto cloud sync result: {result.Status} - {result.Message}"), "CloudSyncAuto");
+
+                // التحذير لا يُبتلع صامتاً: حارس الرفع يحفظه في sync-state
+                // (LastWarningMessage) فيظهر في بطاقة المزامنة بصفحة الإعدادات
+                // عند فتحها، ونسجّله هنا صراحة أيضاً حتى لا يضيع أثره
+                string? savedWarning = GoogleDriveSyncService.GetSavedState()?.LastWarningMessage;
+                if (!string.IsNullOrEmpty(savedWarning))
+                {
+                    LogException(new Exception($"Auto cloud sync warning saved for Settings page: {savedWarning}"), "CloudSyncAutoWarning");
+                }
             }
             catch (Exception ex)
             {

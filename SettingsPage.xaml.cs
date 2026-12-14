@@ -650,15 +650,22 @@ namespace SimpleAccountingAppNew
                 bool connected = syncService.IsConnected;
                 CloudDisconnectButton.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
 
+                // تحذير المزامنة المحفوظ (منع رفع فوق سحابة أحدث/تعارض) يظهر
+                // دائماً في البطاقة حتى لو حدث أثناء المزامنة التلقائية الصامتة،
+                // ويختفي وحده بعد أول مزامنة نظيفة ناجحة
+                var state = GoogleDriveSyncService.GetSavedState();
+                string warningNote = !string.IsNullOrEmpty(state?.LastWarningMessage)
+                    ? $" — ⚠ تحذير مزامنة{(state!.LastWarningUtc != null ? $" ({state.LastWarningUtc.Value.ToLocalTime():yyyy/MM/dd HH:mm})" : string.Empty)}: {state.LastWarningMessage}"
+                    : string.Empty;
+
                 if (!connected)
                 {
                     RestartButton.Visibility = GoogleDriveSyncService.HasPendingDownload
                         ? Visibility.Visible : Visibility.Collapsed;
-                    CloudSyncStatusText.Text = "غير متصل بحساب جوجل — اضغط «مزامنة الآن» للاتصال والمزامنة." + conflictsNote;
+                    CloudSyncStatusText.Text = "غير متصل بحساب جوجل — اضغط «مزامنة الآن» للاتصال والمزامنة." + warningNote + conflictsNote;
                     return;
                 }
 
-                var state = GoogleDriveSyncService.GetSavedState();
                 string statusText;
                 if (state?.LastSyncUtc != null)
                 {
@@ -686,7 +693,7 @@ namespace SimpleAccountingAppNew
                     statusText += $" — آخر تعارض: {state.LastConflictUtc.Value.ToLocalTime():yyyy/MM/dd HH:mm} (محفوظ كملف تعارض).";
                 }
 
-                CloudSyncStatusText.Text = statusText + conflictsNote;
+                CloudSyncStatusText.Text = statusText + warningNote + conflictsNote;
             }
             catch
             {
@@ -805,6 +812,11 @@ namespace SimpleAccountingAppNew
                     case CloudSyncStatus.UnrecognizedLocalDatabase:
                         CloudSyncStatusText.Text = result.Message;
                         MessageBox.Show(result.Message, "المزامنة السحابية — قاعدة غير معروفة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        break;
+
+                    case CloudSyncStatus.BlockedRemoteNewer:
+                        CloudSyncStatusText.Text = result.Message;
+                        MessageBox.Show(result.Message + $"\n\nملف التعارض:\n{result.ConflictFilePath}", "المزامنة السحابية — نسخة درايف أحدث", MessageBoxButton.OK, MessageBoxImage.Warning);
                         break;
 
                     case CloudSyncStatus.NotConnected:
