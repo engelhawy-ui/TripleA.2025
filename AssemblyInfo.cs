@@ -2,11 +2,11 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Windows;
 
-// رقم النسخة الرقمي 2.14.3، ويُعرض للمستخدم بصيغة v02.14.03
+// رقم النسخة الرقمي 2.14.4، ويُعرض للمستخدم بصيغة v02.14.04
 // (version.json يحمل صيغة العرض، والمقارنة في التحديث رقمية).
-[assembly: AssemblyVersion("2.14.3.0")]
-[assembly: AssemblyFileVersion("2.14.3.0")]
-[assembly: AssemblyInformationalVersion("v02.14.03")]
+[assembly: AssemblyVersion("2.14.4.0")]
+[assembly: AssemblyFileVersion("2.14.4.0")]
+[assembly: AssemblyInformationalVersion("v02.14.04")]
 
 [assembly: ThemeInfo(
     ResourceDictionaryLocation.None,            //where theme specific resource dictionaries are located

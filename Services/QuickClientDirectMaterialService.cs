@@ -549,6 +549,22 @@ namespace SimpleAccountingAppNew.Services
             string description = input.Description!.Trim();
             DateTime date = input.Date!.Value.Date;
 
+            // تحقق وجود المراجع قبل أي حفظ: بدونه يصل للمستخدم خطأ
+            // قيد مفتاح أجنبي تقني بدل رسالة عربية واضحة.
+            if (!await _context.Clients.AnyAsync(c => c.ID == input.ClientId))
+                throw new InvalidOperationException(
+                    "العميل المختار لم يعد موجودًا؛ حدّث القائمة واختر عميلًا آخر.");
+            if (input.SupervisionContractId.HasValue
+                && !await _context.ProfessionalSupervisionContracts
+                    .AnyAsync(c => c.ID == input.SupervisionContractId.Value))
+                throw new InvalidOperationException(
+                    "عقد الإشراف المختار لم يعد موجودًا؛ حدّث القائمة واختر عقدًا آخر.");
+            if (input.SiteProjectId.HasValue
+                && !await _context.SiteProjects
+                    .AnyAsync(p => p.Id == input.SiteProjectId.Value))
+                throw new InvalidOperationException(
+                    "مشروع الموقع المختار لم يعد موجودًا؛ حدّث القائمة واختر مشروعًا آخر أو اتركه فارغًا.");
+
             await using var transaction =
                 await _context.Database.BeginTransactionAsync();
             try
