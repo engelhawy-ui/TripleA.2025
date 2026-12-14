@@ -152,6 +152,14 @@ namespace SimpleAccountingAppNew
         // To-Do List System
         public DbSet<TodoItem> TodoItems { get; set; }
 
+        // الشركاء وتوزيع الأرباح (v02.16.00)
+        public DbSet<Partner> Partners { get; set; }
+        public DbSet<PartnerSharePeriod> PartnerSharePeriods { get; set; }
+        public DbSet<PartnerProjectMembership> PartnerProjectMemberships { get; set; }
+        public DbSet<PartnerDistribution> PartnerDistributions { get; set; }
+        public DbSet<PartnerDistributionLine> PartnerDistributionLines { get; set; }
+        public DbSet<PartnerCurrentEntry> PartnerCurrentEntries { get; set; }
+
         // Quantity Takeoff System
         public DbSet<QuantityTakeoff> QuantityTakeoffs { get; set; }
         public DbSet<BrickMaterial> BrickMaterials { get; set; }
@@ -249,6 +257,62 @@ namespace SimpleAccountingAppNew
                 .HasOne(a => a.SiteProject)
                 .WithMany()
                 .HasForeignKey(a => a.SiteProjectId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // ===== الشركاء وتوزيع الأرباح (v02.16.00) =====
+            modelBuilder.Entity<PartnerSharePeriod>()
+                .HasIndex(s => new { s.PartnerId, s.EffectiveFrom });
+            modelBuilder.Entity<PartnerProjectMembership>()
+                .HasIndex(m => new { m.SiteProjectId, m.PartnerId });
+            modelBuilder.Entity<PartnerDistribution>()
+                .HasIndex(d => new { d.Scope, d.SiteProjectId, d.PeriodFrom, d.PeriodTo });
+            modelBuilder.Entity<PartnerDistributionLine>()
+                .HasIndex(l => new { l.DistributionId, l.PartnerId })
+                .IsUnique();
+            modelBuilder.Entity<PartnerCurrentEntry>()
+                .HasIndex(e => new { e.PartnerId, e.EntryDate });
+            modelBuilder.Entity<PartnerCurrentEntry>()
+                .HasIndex(e => e.DistributionId);
+            modelBuilder.Entity<PartnerCurrentEntry>()
+                .HasIndex(e => e.TreasuryTransactionId);
+
+            // دفتر الشركاء Append-only: لا حذف تبعي يمسح توزيعًا
+            // مقفلًا أو قيد جارٍ تبعًا لحذف شريك/مشروع/حركة خزينة.
+            modelBuilder.Entity<PartnerSharePeriod>()
+                .HasOne(s => s.Partner).WithMany()
+                .HasForeignKey(s => s.PartnerId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<PartnerProjectMembership>()
+                .HasOne(m => m.Partner).WithMany()
+                .HasForeignKey(m => m.PartnerId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<PartnerProjectMembership>()
+                .HasOne(m => m.SiteProject).WithMany()
+                .HasForeignKey(m => m.SiteProjectId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<PartnerDistribution>()
+                .HasOne(d => d.SiteProject).WithMany()
+                .HasForeignKey(d => d.SiteProjectId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<PartnerDistributionLine>()
+                .HasOne(l => l.Distribution).WithMany()
+                .HasForeignKey(l => l.DistributionId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<PartnerDistributionLine>()
+                .HasOne(l => l.Partner).WithMany()
+                .HasForeignKey(l => l.PartnerId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<PartnerCurrentEntry>()
+                .HasOne(e => e.Partner).WithMany()
+                .HasForeignKey(e => e.PartnerId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<PartnerCurrentEntry>()
+                .HasOne(e => e.Distribution).WithMany()
+                .HasForeignKey(e => e.DistributionId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<PartnerCurrentEntry>()
+                .HasOne(e => e.TreasuryTransaction).WithMany()
+                .HasForeignKey(e => e.TreasuryTransactionId)
                 .OnDelete(DeleteBehavior.Restrict);
 
             // إضافة Indexes على الحقول المفتاحية لتحسين الأداء

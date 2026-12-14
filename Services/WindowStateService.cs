@@ -192,6 +192,7 @@ namespace SimpleAccountingAppNew.Services
             "SimpleAccountingAppNew.TreasuryWindow",
             "SimpleAccountingAppNew.OfficeAccountsForm",
             "SimpleAccountingAppNew.EmployeesPage",
+            "SimpleAccountingAppNew.PartnersPage",
             "SimpleAccountingAppNew.UserManagementPage",
             "SimpleAccountingAppNew.ExcelFilesPage",
             "SimpleAccountingAppNew.NotificationsWindow",

@@ -22,6 +22,18 @@ namespace SimpleAccountingAppNew.Services
             "Licenses", "Settings", "SystemLog", "_SyncMeta", "_MergeConflicts",
             // مرفقات الموظفين داخل القاعدة (بطاقة/عقد/صورة BLOB) لا تصل للذكاء الاصطناعي
             "EmployeeFiles",
+            // بيانات الشركاء (v02.16.00): توزيعات أرباح وأرصدة جارٍ
+            // ومسحوبات — داخلية للمدير فقط، لا مخططها ولا صفوفها
+            // تصل للذكاء الاصطناعي. الصيغتان مفرد/جمع احتياطًا لاسم
+            // الجدول الفعلي عند إنشاء النماذج.
+            "Partners", "Partner",
+            "PartnerSharePeriods", "PartnerSharePeriod",
+            "PartnerProjectMemberships", "PartnerProjectMembership",
+            "PartnerDistributions", "PartnerDistribution",
+            "PartnerDistributionLines", "PartnerDistributionLine",
+            "PartnerCurrentEntries", "PartnerCurrentEntry",
+            "PartnerSharePeriods", "PartnerSharePeriod",
+            "PartnerProjectMemberships", "PartnerProjectMembership",
         };
 
         private static readonly string[] SensitiveColumnExact =

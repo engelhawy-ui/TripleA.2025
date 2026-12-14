@@ -45,7 +45,9 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>استعادة نسخة احتياطية فوق البيانات الحالية.</summary>
         Restore,
         /// <summary>عرض سجل تدقيق التصدير والطباعة.</summary>
-        ViewExportAudit
+        ViewExportAudit,
+        /// <summary>الشركاء وتوزيع الأرباح — مدير فقط (أرقام حساسة).</summary>
+        ManagePartners
     }
 
     /// <summary>

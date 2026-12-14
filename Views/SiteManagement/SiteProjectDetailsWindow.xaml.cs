@@ -41,6 +41,10 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 Services.PermissionService.CanCurrentUser(Services.AppPermission.Edit);
             ScheduleTemplateButton.IsEnabled =
                 Services.PermissionService.CanCurrentUser(Services.AppPermission.Export);
+            // شركاء هذا المشروع للمدير وحده: الزر مخفي عن غيره،
+            // وحارس الضغط يعيد الفحص قبل التنقل.
+            ProjectPartnersButton.Visibility = PartnersPage.IsManager
+                ? Visibility.Visible : Visibility.Collapsed;
             Loaded += SiteProjectDetailsWindow_Loaded;
         }
 
@@ -490,6 +494,14 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     MessageBox.Show($"خطأ: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
             }
+        }
+
+        private void ProjectPartnersButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!PartnersPage.RequireManager(this))
+                return;
+            // تنقل لصفحة الشركاء مفلترة بالمشروع الحالي (تبويب العضوية)
+            Services.WindowStateService.Navigate(this, new PartnersPage(_projectId));
         }
 
         private void PrintReportButton_Click(object sender, RoutedEventArgs e)

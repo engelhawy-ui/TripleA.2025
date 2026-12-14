@@ -53,6 +53,9 @@ namespace SimpleAccountingAppNew.Views
             SiteManagementSidebarButton.Visibility = VisibleIf(AppPermission.Create);
             AutoCadSidebarButton.Visibility = VisibleIf(AppPermission.Create);
             SettingsSidebarButton.Visibility = VisibleIf(AppPermission.ManageSettings);
+            // الشركاء وتوزيع الأرباح للمدير وحده (Admin/Manager)
+            PartnersSidebarButton.Visibility = PartnersPage.IsManager
+                ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private static Visibility VisibleIf(AppPermission permission) =>
@@ -220,6 +223,13 @@ namespace SimpleAccountingAppNew.Views
                     AppPermission.ViewEmployeeAttachments, Window.GetWindow(this)))
                 return;
             WindowStateService.Navigate(Window.GetWindow(this), new EmployeesPage());
+        }
+
+        private void Partners_Click(object sender, RoutedEventArgs e)
+        {
+            if (!PartnersPage.RequireManager(Window.GetWindow(this)))
+                return;
+            WindowStateService.Navigate(Window.GetWindow(this), new PartnersPage());
         }
 
         private void Reports_Click(object sender, RoutedEventArgs e)

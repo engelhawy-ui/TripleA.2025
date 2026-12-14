@@ -327,6 +327,11 @@ namespace SimpleAccountingAppNew
                     Can(AppPermission.ViewEmployeeAttachments)
                         ? Visibility.Visible : Visibility.Collapsed;
             Show(UserManagementSection, AppPermission.ManageUsers);
+            // الشركاء وتوزيع الأرباح للمدير وحده (Admin/Manager):
+            // تُخفى البطاقة عن غيره، وحارس الضغط وفتح الصفحة يعيدان الفحص.
+            if (PartnersButton != null)
+                PartnersButton.Visibility = PartnersPage.IsManager
+                    ? Visibility.Visible : Visibility.Collapsed;
         }
 
 
@@ -481,6 +486,13 @@ namespace SimpleAccountingAppNew
         private void TreasuryButton_Click(object sender, RoutedEventArgs e)
         {
             OpenWindowWithFullScreen(new TreasuryWindow());
+        }
+
+        private void PartnersButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!PartnersPage.RequireManager(this))
+                return;
+            OpenWindowWithFullScreen(new PartnersPage());
         }
 
         private void ContractsButton_Click(object sender, RoutedEventArgs e)

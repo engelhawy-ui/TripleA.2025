@@ -77,6 +77,8 @@
                     <Button Content="💰 الخزينة" Style="{StaticResource SidebarButtonStyle}" Click="Treasury_Click"/>
                     <Button Content="🏠 مصروفات المكتب" Style="{StaticResource SidebarButtonStyle}" Click="OfficeExpenses_Click"/>
                     <Button x:Name="EmployeesSidebarButton" Content="👔 إدارة الموظفين" Style="{StaticResource SidebarButtonStyle}" Click="Employees_Click"/>
+                    <Button x:Name="PartnersSidebarButton" Content="🤝 الشركاء وتوزيع الأرباح" Style="{StaticResource SidebarButtonStyle}" Click="Partners_Click"
+                            ToolTip="نسب الشركاء وعضوية المشروعات وتوزيع الأرباح والمسحوبات (للمدير فقط)"/>
 
                     <Separator Background="#334155" Margin="5,5"/>
                     <TextBlock Text="النظام والإعدادات" Foreground="#94A3B8" FontSize="11" Margin="15,5,15,2" FontWeight="Bold"/>
