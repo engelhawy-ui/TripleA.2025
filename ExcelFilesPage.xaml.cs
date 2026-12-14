@@ -1119,16 +1119,12 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            this.Hide();
-            new HomePage().Show();
-            Close();
+            WindowStateService.Navigate(this, new HomePage());
         }
 
         private void BackToClientManagementButton_Click(object sender, RoutedEventArgs e)
         {
-            this.Hide();
-            new ClientsPage().Show();
-            Close();
+            WindowStateService.Navigate(this, new ClientsPage());
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)

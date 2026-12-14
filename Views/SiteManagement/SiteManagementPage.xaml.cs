@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services.SiteManagement;
 using System;
@@ -267,9 +268,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            var homePage = new HomePage();
-            homePage.Show();
-            this.Close();
+            WindowStateService.Navigate(this, new HomePage());
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
@@ -282,9 +281,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
             if (result == MessageBoxResult.Yes)
             {
-                var loginPage = new LoginPage();
-                loginPage.Show();
-                this.Close();
+                WindowStateService.Navigate(this, new LoginPage(), applyToDestination: false);
             }
         }
 

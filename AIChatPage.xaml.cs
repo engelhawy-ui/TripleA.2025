@@ -187,9 +187,7 @@ namespace SimpleAccountingAppNew
             var currentWindow = Window.GetWindow(this);
             if (currentWindow != null)
             {
-                currentWindow.Hide();
-                new HomePage().Show();
-                currentWindow.Close();
+                WindowStateService.Navigate(currentWindow, new HomePage());
             }
         }
 

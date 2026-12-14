@@ -37,12 +37,15 @@ namespace SimpleAccountingAppNew
         public string? Profession { get; set; }
 
         // ** الرصيد المحسوب من المعاملات **
-        // التعريف المعتمد (ملخص أرصدة العملاء): الوارد − (المصروفات + تكلفة المشتريات)
+        // التعريف المعتمد (ملخص أرصدة العملاء): الوارد − (المصروفات + تكلفة
+        // المشتريات + أتعاب الإشراف المستحقة عن خامات دفعها العميل مباشرة).
+        // قيمة الخامات نفسها لا تدخل الرصيد؛ المستحق على العميل هو الأتعاب فقط.
         [NotMapped]  // لا يتم حفظه في قاعدة البيانات
         public decimal Balance =>
             Transactions.Where(t => t.Type == Models.TransactionType.Income).Sum(t => t.Amount)
             - Transactions.Where(t => t.Type == Models.TransactionType.Expense
-                                   || t.Type == Models.TransactionType.CostOfPurchase).Sum(t => t.Amount);
+                                   || t.Type == Models.TransactionType.CostOfPurchase
+                                   || t.Type == Models.TransactionType.SupervisionFeeAccrual).Sum(t => t.Amount);
 
         [StringLength(50, ErrorMessage = "رقم القطعة يجب أن لا يتجاوز 50 حرف")]
         public string? PieceNumber { get; set; }

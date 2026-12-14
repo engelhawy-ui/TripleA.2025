@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore.Storage;
 using SimpleAccountingAppNew.Models;
+using SimpleAccountingAppNew.Models.SiteManagement;
 using System.Windows.Input;
 using Microsoft.Win32;
 using System.IO;
@@ -30,8 +31,20 @@ namespace SimpleAccountingAppNew
         private PurchaseInvoice _selectedPurchaseInvoice = new();
         private ObservableCollection<SupplierOrContractor> _suppliersList = new();
         private ObservableCollection<Client> _clientsList = new();
+        private ObservableCollection<PurchaseInvoicePayerOption> _payerOptions = new()
+        {
+            new(PurchaseInvoicePayer.Office,
+                "المكتب يدفع للمورد (تكلفة ومديونية/خزينة المكتب)"),
+            new(PurchaseInvoicePayer.ClientDirectPaid,
+                "العميل دفع للمورد مباشرة (مسددة — لا خزينة ولا مديونية مكتب)"),
+            new(PurchaseInvoicePayer.ClientDirectPayable,
+                "العميل سيدفع للمورد مباشرة (غير مسددة — ليست مديونية على المكتب)")
+        };
+        private ObservableCollection<SupervisionContractOption> _supervisionContractOptions = new();
+        private ObservableCollection<SiteProjectOption> _siteProjectOptions = new();
         private bool _isAddingNewInvoice = false;
         private bool _isEditMode = false;
+        private bool _refreshingSupervisionOptions = false;
 
         private bool _isEditable;
         public bool IsEditable
@@ -68,6 +81,17 @@ namespace SimpleAccountingAppNew
             set { _isDeleteEnabled = value; OnPropertyChanged(); }
         }
 
+        /// <summary>العقد والمشروع قابلان للاختيار فقط أثناء تحرير فاتورة دفع مباشر.</summary>
+        public bool IsClientDirectEditable =>
+            IsEditable && SelectedPurchaseInvoice?.Payer != PurchaseInvoicePayer.Office;
+
+        /// <summary>
+        /// حالة السداد يدوية في فواتير المكتب فقط؛ في الدفع المباشر تشتق من
+        /// حالة الدافع نفسها حتى لا تتناقض «دفع العميل» مع «غير مدفوعة».
+        /// </summary>
+        public bool IsPaidEditable =>
+            IsEditable && SelectedPurchaseInvoice?.Payer == PurchaseInvoicePayer.Office;
+
         public ObservableCollection<PurchaseInvoice> PurchaseInvoices
         {
             get => _purchaseInvoices;
@@ -85,6 +109,8 @@ namespace SimpleAccountingAppNew
                     _selectedPurchaseInvoice = value;
                     OnPropertyChanged();
                     SubscribeToItems(_selectedPurchaseInvoice);
+                    RefreshSupervisionOptions();
+                    NotifyPayerDependentStates();
 
                     if (!_isAddingNewInvoice && !_isEditMode)
                         UpdateControlStates(false);
@@ -104,18 +130,97 @@ namespace SimpleAccountingAppNew
             set { _clientsList = value; OnPropertyChanged(); }
         }
 
+        public ObservableCollection<PurchaseInvoicePayerOption> PayerOptions
+        {
+            get => _payerOptions;
+            set { _payerOptions = value; OnPropertyChanged(); }
+        }
+
+        public ObservableCollection<SupervisionContractOption> SupervisionContractOptions
+        {
+            get => _supervisionContractOptions;
+            set { _supervisionContractOptions = value; OnPropertyChanged(); }
+        }
+
+        public ObservableCollection<SiteProjectOption> SiteProjectOptions
+        {
+            get => _siteProjectOptions;
+            set { _siteProjectOptions = value; OnPropertyChanged(); }
+        }
+
         public event PropertyChangedEventHandler? PropertyChanged;
         protected void OnPropertyChanged([CallerMemberName] string? propertyName = null)
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
 
-        public PurchaseInvoicesPage()
+        /// <summary>
+        /// فتح الصفحة عاديًا، أو فتح فاتورة جديدة مباشرة لعميل محدد من
+        /// حسابات العملاء. عند clientDirect تبدأ الفاتورة بحالة «العميل
+        /// دفع للمورد مباشرة» المسددة، وهي حالة زر خامات العميل المباشرة؛
+        /// ويمكن تغييرها إلى «سيدفع مباشرة» قبل الحفظ إن لم تُسدد بعد.
+        /// </summary>
+        public PurchaseInvoicesPage(int? preselectedClientId = null, bool clientDirect = false)
         {
             InitializeComponent();
             DataContext = this;
             LoadData();
             UpdateControlStates(false);
+
+            if (preselectedClientId.HasValue || clientDirect)
+            {
+                _isAddingNewInvoice = true;
+                _isEditMode = false;
+                SelectedPurchaseInvoice = new PurchaseInvoice
+                {
+                    InvoiceNumber = GenerateInvoiceNumber(),
+                    Items = new ObservableCollection<PurchaseInvoiceItem>(),
+                    InvoiceDate = DateTime.Today,
+                    ClientId = preselectedClientId,
+                    Payer = clientDirect
+                        ? PurchaseInvoicePayer.ClientDirectPaid
+                        : PurchaseInvoicePayer.Office,
+                    IsApproved = true,
+                    IsPaid = clientDirect
+                };
+                UpdateControlStates(true);
+            }
+        }
+
+        public sealed class PurchaseInvoicePayerOption
+        {
+            public PurchaseInvoicePayerOption(PurchaseInvoicePayer value, string display)
+            {
+                Value = value;
+                Display = display;
+            }
+
+            public PurchaseInvoicePayer Value { get; }
+            public string Display { get; }
+        }
+
+        public sealed class SupervisionContractOption
+        {
+            public SupervisionContractOption(int? id, string display)
+            {
+                Id = id;
+                Display = display;
+            }
+
+            public int? Id { get; }
+            public string Display { get; }
+        }
+
+        public sealed class SiteProjectOption
+        {
+            public SiteProjectOption(int? id, string display)
+            {
+                Id = id;
+                Display = display;
+            }
+
+            public int? Id { get; }
+            public string Display { get; }
         }
 
         // ───────────────────────────────────────────────
@@ -354,6 +459,7 @@ namespace SimpleAccountingAppNew
             LoadPurchaseInvoices();
             LoadSuppliers();
             LoadClients();
+            RefreshSupervisionOptions();
         }
 
         private void LoadPurchaseInvoices()
@@ -403,6 +509,126 @@ namespace SimpleAccountingAppNew
             }
         }
 
+        private void NotifyPayerDependentStates()
+        {
+            OnPropertyChanged(nameof(IsClientDirectEditable));
+            OnPropertyChanged(nameof(IsPaidEditable));
+        }
+
+        /// <summary>
+        /// عقود النسبة ومشاريع الموقع الخاصة بعميل الفاتورة الحالي فقط.
+        /// يُبقى العقد/المشروع الحالي ظاهرًا حتى لو أصبح غير متوافق بعد
+        /// تغيير العميل أو نوع العقد، حتى يراه المستخدم ويصححه بدل أن
+        /// يختفي الربط صامتًا؛ والتحقق عند الحفظ يمنع بقاء عدم التوافق.
+        /// </summary>
+        private void RefreshSupervisionOptions(int? clientIdOverride = null)
+        {
+            if (_refreshingSupervisionOptions) return;
+            _refreshingSupervisionOptions = true;
+            try
+            {
+                int? clientId = clientIdOverride ?? SelectedPurchaseInvoice?.ClientId;
+                int? selectedContractId = SelectedPurchaseInvoice?.SupervisionContractId;
+                int? selectedProjectId = SelectedPurchaseInvoice?.SiteProjectId;
+
+                var contracts = _context.ProfessionalSupervisionContracts
+                    .AsNoTracking()
+                    .Where(c => (clientId.HasValue && c.ClientId == clientId.Value) ||
+                                (selectedContractId.HasValue && c.ID == selectedContractId.Value))
+                    .OrderByDescending(c => c.ContractDate)
+                    .ThenByDescending(c => c.ID)
+                    .ToList()
+                    .Where(c => c.EffectiveKind == SupervisionContractKind.Percentage ||
+                                c.ID == selectedContractId)
+                    .ToList();
+
+                var contractOptions = new ObservableCollection<SupervisionContractOption>
+                {
+                    new(null, "— بدون عقد نسبة —")
+                };
+                foreach (var contract in contracts)
+                {
+                    string number = string.IsNullOrWhiteSpace(contract.ContractNumber)
+                        ? $"عقد #{contract.ID}"
+                        : contract.ContractNumber.Trim();
+                    string projectName = string.IsNullOrWhiteSpace(contract.ProjectName)
+                        ? string.Empty
+                        : $" — {contract.ProjectName.Trim()}";
+                    string warning = contract.ClientId != clientId
+                        ? " (لا يخص العميل الحالي)"
+                        : contract.EffectiveKind != SupervisionContractKind.Percentage
+                            ? " (ليس عقد نسبة)"
+                            : string.Empty;
+                    contractOptions.Add(new SupervisionContractOption(
+                        contract.ID,
+                        $"{number}{projectName} — {contract.FeesPercentage:0.####}%{warning}"));
+                }
+                SupervisionContractOptions = contractOptions;
+
+                var projects = _context.SiteProjects
+                    .AsNoTracking()
+                    .Where(p => (clientId.HasValue && p.ClientId == clientId.Value) ||
+                                (selectedProjectId.HasValue && p.Id == selectedProjectId.Value))
+                    .OrderBy(p => p.ProjectName)
+                    .ThenBy(p => p.Id)
+                    .ToList();
+
+                var projectOptions = new ObservableCollection<SiteProjectOption>
+                {
+                    new(null, "— بدون مشروع موقع —")
+                };
+                foreach (var project in projects)
+                {
+                    string code = string.IsNullOrWhiteSpace(project.ProjectCode)
+                        ? $"مشروع #{project.Id}"
+                        : project.ProjectCode.Trim();
+                    string warning = project.ClientId != clientId
+                        ? " (لا يخص العميل الحالي)"
+                        : string.Empty;
+                    projectOptions.Add(new SiteProjectOption(
+                        project.Id,
+                        $"{code} — {project.ProjectName}{warning}"));
+                }
+                SiteProjectOptions = projectOptions;
+
+                // استبدال ItemsSource قد يدفع ComboBox لتصفير SelectedValue
+                // لحظيًا؛ نعيد الربط الأصلي ثم ننبّه الربط لعرضه.
+                if (SelectedPurchaseInvoice != null)
+                {
+                    SelectedPurchaseInvoice.SupervisionContractId = selectedContractId;
+                    SelectedPurchaseInvoice.SiteProjectId = selectedProjectId;
+                    OnPropertyChanged(nameof(SelectedPurchaseInvoice));
+                }
+            }
+            finally
+            {
+                _refreshingSupervisionOptions = false;
+            }
+        }
+
+        private void ClientComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            int? clientId = e.AddedItems.OfType<Client>().FirstOrDefault()?.ID
+                ?? SelectedPurchaseInvoice?.ClientId;
+            RefreshSupervisionOptions(clientId);
+        }
+
+        private void PayerComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            var payer = e.AddedItems.OfType<PurchaseInvoicePayerOption>().FirstOrDefault()?.Value
+                ?? SelectedPurchaseInvoice?.Payer
+                ?? PurchaseInvoicePayer.Office;
+            if (SelectedPurchaseInvoice != null && IsEditable)
+            {
+                if (payer == PurchaseInvoicePayer.ClientDirectPaid)
+                    SelectedPurchaseInvoice.IsPaid = true;
+                else if (payer == PurchaseInvoicePayer.ClientDirectPayable)
+                    SelectedPurchaseInvoice.IsPaid = false;
+                OnPropertyChanged(nameof(SelectedPurchaseInvoice));
+            }
+            NotifyPayerDependentStates();
+        }
+
         private void PurchaseInvoicesDataGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             _isAddingNewInvoice = false;
@@ -419,7 +645,10 @@ namespace SimpleAccountingAppNew
             {
                 InvoiceNumber = GenerateInvoiceNumber(),
                 Items = new ObservableCollection<PurchaseInvoiceItem>(),
-                InvoiceDate = DateTime.Today
+                InvoiceDate = DateTime.Today,
+                Payer = PurchaseInvoicePayer.Office,
+                IsApproved = true,
+                IsPaid = false
             };
 
             UpdateControlStates(true);
@@ -457,7 +686,7 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private void DeleteInvoice_Click(object sender, RoutedEventArgs e)
+        private async void DeleteInvoice_Click(object sender, RoutedEventArgs e)
         {
             // التحقق من الصلاحيات - فقط Admin و Accountant يمكنهم الحذف
             if (CurrentUser.LoggedInUser?.Role == UserRole.Viewer)
@@ -476,6 +705,14 @@ namespace SimpleAccountingAppNew
                 .Where(sp => sp.PurchaseInvoiceId == SelectedPurchaseInvoice.ID)
                 .ToList();
             string deleteWarning = $"هل أنت متأكد من حذف الفاتورة رقم {SelectedPurchaseInvoice.InvoiceNumber}؟";
+            decimal accruedFee = _context.SupervisionFeeAccruals
+                .Where(a => a.SourceType == SupervisionAccrualSource.PurchaseInvoicePercentage &&
+                            a.SourceId == SelectedPurchaseInvoice.ID)
+                .Sum(a => (decimal?)a.Amount) ?? 0m;
+            if (accruedFee != 0m)
+            {
+                deleteWarning += $"\n\nسيُعكس استحقاق أتعاب إشراف صافي قدره {accruedFee:N2} ج.م بصفوف عكسية في سجل الاستحقاق، وستُحذف مرآته من رصيد العميل قبل حذف الفاتورة.";
+            }
             if (linkedPayments.Count > 0)
             {
                 deleteWarning += $"\n\nتنبيه: توجد {linkedPayments.Count} دفعة مرتبطة بهذه الفاتورة بإجمالي {linkedPayments.Sum(sp => sp.Amount):N2} ج.م." +
@@ -496,6 +733,26 @@ namespace SimpleAccountingAppNew
 
                     if (invoiceToDelete != null)
                     {
+                        // عكس الاستحقاق وحذف مرآة الأتعاب (وأي CostOfPurchase)
+                        // قبل حذف الفاتورة، داخل Transaction نفسها، حتى لا
+                        // يبقى مستحق أو مرآة يتيمة إن فشل أي جزء لاحق.
+                        var invoiceSnapshot = new PurchaseInvoice
+                        {
+                            ID = invoiceToDelete.ID,
+                            InvoiceNumber = invoiceToDelete.InvoiceNumber,
+                            InvoiceDate = invoiceToDelete.InvoiceDate,
+                            ClientId = invoiceToDelete.ClientId,
+                            TotalAmount = invoiceToDelete.TotalAmount,
+                            Payer = invoiceToDelete.Payer,
+                            IsApproved = invoiceToDelete.IsApproved,
+                            ApprovedAt = invoiceToDelete.ApprovedAt,
+                            SupervisionContractId = invoiceToDelete.SupervisionContractId,
+                            SiteProjectId = invoiceToDelete.SiteProjectId,
+                            AppliedFeePercentage = invoiceToDelete.AppliedFeePercentage
+                        };
+                        await new ClientDirectPurchaseService(_context)
+                            .PrepareDeleteAsync(invoiceSnapshot, App.CurrentUsername);
+
                         // إلغاء اشتراك الأحداث لمنع تسرب الذاكرة
                         if (invoiceToDelete.Items != null)
                         {
@@ -541,7 +798,7 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private void SaveInvoice_Click(object sender, RoutedEventArgs e)
+        private async void SaveInvoice_Click(object sender, RoutedEventArgs e)
         {
             if (SelectedPurchaseInvoice == null ||
                 string.IsNullOrWhiteSpace(SelectedPurchaseInvoice.InvoiceNumber) ||
@@ -554,8 +811,20 @@ namespace SimpleAccountingAppNew
 
             CalculateTotalAmount();
 
+            // مرتجع/خصم كامل لفاتورة دفع مباشر قائمة قد يصفّر صافيها؛
+            // نسمح بالصفر هنا فقط حتى تعكس التسوية الأتعاب بالكامل بدل
+            // إجبار المستخدم على حذف الفاتورة الموثقة. الجديد وOffice
+            // يبقيان على قاعدة الإجمالي الموجب التاريخية.
+            bool allowZeroClientDirectReturn =
+                SelectedPurchaseInvoice.ID > 0 &&
+                SelectedPurchaseInvoice.Payer != PurchaseInvoicePayer.Office &&
+                SelectedPurchaseInvoice.TotalAmount == 0m;
             if (SelectedPurchaseInvoice.Items == null ||
-                !SelectedPurchaseInvoice.Items.Any(i => (i.Quantity ?? 0m) != 0m || (i.UnitPrice ?? 0m) != 0m))
+                (!SelectedPurchaseInvoice.Items.Any(i => (i.Quantity ?? 0m) != 0m || (i.UnitPrice ?? 0m) != 0m) &&
+                 !(allowZeroClientDirectReturn &&
+                   SelectedPurchaseInvoice.Items.Any(i =>
+                       !string.IsNullOrWhiteSpace(i.GeneralItem) ||
+                       !string.IsNullOrWhiteSpace(i.ItemDescription)))))
             {
                 MessageBox.Show("أضف بندًا واحدًا على الأقل للفاتورة قبل الحفظ.", "بنود ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
@@ -565,7 +834,8 @@ namespace SimpleAccountingAppNew
                 MessageBox.Show("لا يمكن أن تكون الكمية أو سعر الوحدة بالسالب.", "بيانات غير صحيحة", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
-            if (SelectedPurchaseInvoice.TotalAmount <= 0)
+            if (SelectedPurchaseInvoice.TotalAmount < 0 ||
+                (SelectedPurchaseInvoice.TotalAmount == 0 && !allowZeroClientDirectReturn))
             {
                 MessageBox.Show("إجمالي الفاتورة يجب أن يكون أكبر من صفر.", "بيانات غير صحيحة", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
@@ -578,6 +848,83 @@ namespace SimpleAccountingAppNew
                 return;
             }
             SelectedPurchaseInvoice.InvoiceNumber = invoiceNumber;
+
+            bool isClientDirect = SelectedPurchaseInvoice.Payer != PurchaseInvoicePayer.Office;
+            bool savedApproved = SelectedPurchaseInvoice.IsApproved;
+            decimal clientDirectFee = 0m;
+            if (isClientDirect)
+            {
+                if (!SelectedPurchaseInvoice.ClientId.HasValue)
+                {
+                    MessageBox.Show("فاتورة الشراء التي يدفعها العميل مباشرة يجب أن ترتبط بعميل محدد.",
+                        "عميل مطلوب", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                if (SelectedPurchaseInvoice.IsApproved &&
+                    !SelectedPurchaseInvoice.SupervisionContractId.HasValue)
+                {
+                    MessageBox.Show("اعتماد فاتورة دفع مباشر يحتاج اختيار عقد إشراف بنسبة يخص العميل حتى تُحتسب الأتعاب المستحقة.",
+                        "عقد نسبة مطلوب", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
+                SelectedPurchaseInvoice.IsPaid =
+                    SelectedPurchaseInvoice.Payer == PurchaseInvoicePayer.ClientDirectPaid;
+                if (!SelectedPurchaseInvoice.IsApproved)
+                    SelectedPurchaseInvoice.ApprovedAt = null;
+
+                if (SelectedPurchaseInvoice.ID > 0)
+                {
+                    var linkedOfficePayments = _context.SupplierPayments
+                        .Where(sp => sp.PurchaseInvoiceId == SelectedPurchaseInvoice.ID)
+                        .ToList();
+                    if (linkedOfficePayments.Count > 0)
+                    {
+                        MessageBox.Show(
+                            $"لا يمكن تحويل هذه الفاتورة إلى دفع عميل مباشر لأن عليها {linkedOfficePayments.Count} دفعة مكتب مرتبطة " +
+                            $"بإجمالي {linkedOfficePayments.Sum(sp => sp.Amount):N2} ج.م.\n" +
+                            "هذه الدفعات حركات خزينة حقيقية؛ احذفها أو فك ربطها من صفحة دفعات الموردين أولًا إن كانت مسجلة بالخطأ، أو أبقِ الفاتورة على المكتب.",
+                            "دفعات مكتب مرتبطة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                }
+
+                // نفس الشراء قد يكون سُجّل مصروف مشروع ClientDirect من
+                // إدارة الموقع؛ تسجيله فاتورة أيضًا قد يضاعف تكلفة المشروع
+                // وأتعاب النسبة، لذلك لا يمر التطابق إلا بتأكيد صريح.
+                DateTime invoiceDay = SelectedPurchaseInvoice.InvoiceDate.Date;
+                DateTime nextDay = invoiceDay.AddDays(1);
+                int clientId = SelectedPurchaseInvoice.ClientId.Value;
+                int? siteProjectId = SelectedPurchaseInvoice.SiteProjectId;
+                var duplicateExpenses = _context.SiteProjectExpenses
+                    .AsNoTracking()
+                    .Where(exp => exp.PaidBy == SiteExpensePaidBy.ClientDirect &&
+                                  exp.ExpenseKind == SiteExpenseKind.ProjectCost &&
+                                  exp.IncludeInFeeBase &&
+                                  exp.Date >= invoiceDay && exp.Date < nextDay &&
+                                  (siteProjectId.HasValue
+                                      ? exp.SiteProjectId == siteProjectId.Value
+                                      : exp.SiteProjectId.HasValue &&
+                                        _context.SiteProjects.Any(p =>
+                                            p.Id == exp.SiteProjectId.Value &&
+                                            p.ClientId == clientId)))
+                    .ToList()
+                    // مطابقة المبلغ في الذاكرة: decimal يُخزن نصيًا في
+                    // SQLite وتمثيله قد يختلف (100000 مقابل 100000.00).
+                    .Where(exp => exp.Amount == SelectedPurchaseInvoice.TotalAmount)
+                    .ToList();
+                if (duplicateExpenses.Count > 0 &&
+                    MessageBox.Show(
+                        $"يوجد {duplicateExpenses.Count} مصروف مشروع مسجل كدفع عميل مباشر بنفس التاريخ والمبلغ" +
+                        (siteProjectId.HasValue ? " والمشروع" : " ولعميل الفاتورة نفسه") +
+                        $":\n{duplicateExpenses[0].Description} — {duplicateExpenses[0].Amount:N2} ج.م بتاريخ {duplicateExpenses[0].Date:dd/MM/yyyy}.\n\n" +
+                        "إن كان هو نفس الشراء، فحفظ الفاتورة أيضًا قد يضاعف تكلفة المشروع وأتعاب النسبة. هل تؤكد أنه شراء مختلف وتريد الحفظ؟",
+                        "احتمال ازدواج تسجيل", MessageBoxButton.YesNo, MessageBoxImage.Warning)
+                    != MessageBoxResult.Yes)
+                {
+                    return;
+                }
+            }
 
             int syncedPaymentClients = 0;
             using var transaction = _context.Database.BeginTransaction();
@@ -597,68 +944,84 @@ namespace SimpleAccountingAppNew
 
                 _context.SaveChanges();
 
-                // حالة السداد تُشتق من الدفعات المرتبطة فعليًا حتى لا تنحرف
-                // عن الواقع؛ وإن لم توجد دفعات مرتبطة نعتمد على اختيار المستخدم.
-                decimal paidSoFar = _context.SupplierPayments
-                    .Where(sp => sp.PurchaseInvoiceId == SelectedPurchaseInvoice.ID)
-                    .Sum(sp => (decimal?)sp.Amount) ?? 0m;
-                if (paidSoFar > 0)
-                    SelectedPurchaseInvoice.IsPaid = paidSoFar >= SelectedPurchaseInvoice.TotalAmount;
-                string paymentStatus = SelectedPurchaseInvoice.IsPaid ? "Paid" : "Unpaid";
-
-                // معاملة تكلفة المشتريات المرتبطة: تحديث في مكانها (لا حذف وإعادة
-                // إنشاء، حتى لا يتغير معرفها وتنكسر أي روابط)، وحذف أي تكرار،
-                // وحذفها نهائيًا لو أصبح الإجمالي صفرًا.
-                var linkedTransactions = _context.Transactions
-                    .Where(t => t.PurchaseInvoiceId == SelectedPurchaseInvoice.ID &&
-                                t.Type == TransactionType.CostOfPurchase)
-                    .OrderBy(t => t.ID)
-                    .ToList();
-
-                if (SelectedPurchaseInvoice.TotalAmount > 0)
+                if (isClientDirect)
                 {
-                    string supplierName = !string.IsNullOrWhiteSpace(SupplierComboBox.Text) ? SupplierComboBox.Text : "مورد";
-                    string clientName = !string.IsNullOrWhiteSpace(ClientComboBox.Text) ? ClientComboBox.Text : "عميل";
-
-                    var costTransaction = linkedTransactions.FirstOrDefault();
-                    if (costTransaction == null)
-                    {
-                        costTransaction = new Transaction { Type = TransactionType.CostOfPurchase };
-                        _context.Transactions.Add(costTransaction);
-                    }
-                    costTransaction.PaymentCode = SelectedPurchaseInvoice.InvoiceNumber;
-                    costTransaction.Item = "تكلفة مشتريات";
-                    costTransaction.Amount = SelectedPurchaseInvoice.TotalAmount;
-                    costTransaction.Date = SelectedPurchaseInvoice.InvoiceDate;
-                    costTransaction.Notes = $"فاتورة مشتريات رقم {SelectedPurchaseInvoice.InvoiceNumber}";
-                    costTransaction.FromAccount = supplierName;
-                    costTransaction.ToAccount = clientName;
-                    costTransaction.Operation = "تحميل تكلفة";
-                    costTransaction.ClientId = SelectedPurchaseInvoice.ClientId;
-                    costTransaction.PurchaseInvoiceId = SelectedPurchaseInvoice.ID;
-                    costTransaction.PaymentStatus = paymentStatus;
-
-                    foreach (var duplicate in linkedTransactions.Skip(1))
-                        _context.Transactions.Remove(duplicate);
+                    // بعد أول حفظ وأصبح للفاتورة ID: الخدمة تحذف أي
+                    // CostOfPurchase، وتسوّي استحقاق النسبة ومرآته فقط.
+                    // لا CostOfPurchase جديد ولا خزينة ولا دفعة مورد هنا.
+                    clientDirectFee = await new ClientDirectPurchaseService(_context)
+                        .ReconcileInvoiceAsync(SelectedPurchaseInvoice, App.CurrentUsername);
                 }
                 else
                 {
-                    _context.Transactions.RemoveRange(linkedTransactions);
-                }
+                    // التحويل من دفع مباشر إلى المكتب يصفّر الاستحقاق
+                    // والمرآة أولًا، ثم يسير مسار Office التاريخي كما هو.
+                    await new ClientDirectPurchaseService(_context)
+                        .ReconcileInvoiceAsync(SelectedPurchaseInvoice, App.CurrentUsername);
 
-                // عميل الدفعات المرتبطة نسخة من عميل الفاتورة: مزامنته عند
-                // تغيير عميل الفاتورة حتى لا تُحسب الدفعة على عميلين في
-                // كشوف المورد المفلترة بعميل. إن أُلغي عميل الفاتورة تُترك
-                // الدفعات كما هي (مرجعها عندئذ عميلها المسجل).
-                if (SelectedPurchaseInvoice.ClientId.HasValue)
-                {
-                    foreach (var linkedPayment in _context.SupplierPayments
-                                 .Where(sp => sp.PurchaseInvoiceId == SelectedPurchaseInvoice.ID &&
-                                              sp.CustomerId != SelectedPurchaseInvoice.ClientId))
+                    // حالة السداد تُشتق من الدفعات المرتبطة فعليًا حتى لا تنحرف
+                    // عن الواقع؛ وإن لم توجد دفعات مرتبطة نعتمد على اختيار المستخدم.
+                    decimal paidSoFar = _context.SupplierPayments
+                        .Where(sp => sp.PurchaseInvoiceId == SelectedPurchaseInvoice.ID)
+                        .Sum(sp => (decimal?)sp.Amount) ?? 0m;
+                    if (paidSoFar > 0)
+                        SelectedPurchaseInvoice.IsPaid = paidSoFar >= SelectedPurchaseInvoice.TotalAmount;
+                    string paymentStatus = SelectedPurchaseInvoice.IsPaid ? "Paid" : "Unpaid";
+
+                    // معاملة تكلفة المشتريات المرتبطة: تحديث في مكانها (لا حذف وإعادة
+                    // إنشاء، حتى لا يتغير معرفها وتنكسر أي روابط)، وحذف أي تكرار،
+                    // وحذفها نهائيًا لو أصبح الإجمالي صفرًا.
+                    var linkedTransactions = _context.Transactions
+                        .Where(t => t.PurchaseInvoiceId == SelectedPurchaseInvoice.ID &&
+                                    t.Type == TransactionType.CostOfPurchase)
+                        .OrderBy(t => t.ID)
+                        .ToList();
+
+                    if (SelectedPurchaseInvoice.TotalAmount > 0)
                     {
-                        linkedPayment.CustomerId = SelectedPurchaseInvoice.ClientId;
-                        linkedPayment.Client = null;
-                        syncedPaymentClients++;
+                        string supplierName = !string.IsNullOrWhiteSpace(SupplierComboBox.Text) ? SupplierComboBox.Text : "مورد";
+                        string clientName = !string.IsNullOrWhiteSpace(ClientComboBox.Text) ? ClientComboBox.Text : "عميل";
+
+                        var costTransaction = linkedTransactions.FirstOrDefault();
+                        if (costTransaction == null)
+                        {
+                            costTransaction = new Transaction { Type = TransactionType.CostOfPurchase };
+                            _context.Transactions.Add(costTransaction);
+                        }
+                        costTransaction.PaymentCode = SelectedPurchaseInvoice.InvoiceNumber;
+                        costTransaction.Item = "تكلفة مشتريات";
+                        costTransaction.Amount = SelectedPurchaseInvoice.TotalAmount;
+                        costTransaction.Date = SelectedPurchaseInvoice.InvoiceDate;
+                        costTransaction.Notes = $"فاتورة مشتريات رقم {SelectedPurchaseInvoice.InvoiceNumber}";
+                        costTransaction.FromAccount = supplierName;
+                        costTransaction.ToAccount = clientName;
+                        costTransaction.Operation = "تحميل تكلفة";
+                        costTransaction.ClientId = SelectedPurchaseInvoice.ClientId;
+                        costTransaction.PurchaseInvoiceId = SelectedPurchaseInvoice.ID;
+                        costTransaction.PaymentStatus = paymentStatus;
+
+                        foreach (var duplicate in linkedTransactions.Skip(1))
+                            _context.Transactions.Remove(duplicate);
+                    }
+                    else
+                    {
+                        _context.Transactions.RemoveRange(linkedTransactions);
+                    }
+
+                    // عميل الدفعات المرتبطة نسخة من عميل الفاتورة: مزامنته عند
+                    // تغيير عميل الفاتورة حتى لا تُحسب الدفعة على عميلين في
+                    // كشوف المورد المفلترة بعميل. إن أُلغي عميل الفاتورة تُترك
+                    // الدفعات كما هي (مرجعها عندئذ عميلها المسجل).
+                    if (SelectedPurchaseInvoice.ClientId.HasValue)
+                    {
+                        foreach (var linkedPayment in _context.SupplierPayments
+                                     .Where(sp => sp.PurchaseInvoiceId == SelectedPurchaseInvoice.ID &&
+                                                  sp.CustomerId != SelectedPurchaseInvoice.ClientId))
+                        {
+                            linkedPayment.CustomerId = SelectedPurchaseInvoice.ClientId;
+                            linkedPayment.Client = null;
+                            syncedPaymentClients++;
+                        }
                     }
                 }
 
@@ -668,7 +1031,14 @@ namespace SimpleAccountingAppNew
                 LoadPurchaseInvoices();
                 ResetForm();
 
-                MessageBox.Show("تم حفظ الفاتورة بنجاح." +
+                string clientDirectMessage = !isClientDirect
+                    ? string.Empty
+                    : !savedApproved
+                        ? "\nلم تُستحق أتعاب إشراف بعد لأن الفاتورة غير معتمدة."
+                        : clientDirectFee > 0m
+                            ? $"\nأتعاب إشراف مستحقة على العميل: {clientDirectFee:N2} ج.م فقط؛ لم يدخل مبلغ المشتريات خزينة المكتب ولم يُسجل مديونية مورد عليه."
+                            : "\nصافي أتعاب الإشراف المستحقة صفر بعد التقريب/التسوية.";
+                MessageBox.Show("تم حفظ الفاتورة بنجاح." + clientDirectMessage +
                     (syncedPaymentClients > 0
                         ? $"\nحُدّث عميل {syncedPaymentClients} دفعة مرتبطة ليطابق عميل الفاتورة."
                         : string.Empty),
@@ -685,9 +1055,18 @@ namespace SimpleAccountingAppNew
         {
             // استرجاع أي تعديلات/حذف بنود غير محفوظة على السياق الثابت،
             // حتى لا تُحفظ لاحقًا بالصدفة عند أي SaveChanges آخر.
+            int cancelledInvoiceId = SelectedPurchaseInvoice?.ID ?? 0;
             foreach (var entry in _context.ChangeTracker.Entries().ToList())
             {
-                if (entry.Entity is PurchaseInvoice || entry.Entity is PurchaseInvoiceItem)
+                bool isInvoiceGraph = entry.Entity is PurchaseInvoice || entry.Entity is PurchaseInvoiceItem;
+                bool isInvoiceAccrual = entry.Entity is SupervisionFeeAccrual accrual &&
+                    accrual.SourceType == SupervisionAccrualSource.PurchaseInvoicePercentage &&
+                    accrual.SourceId == cancelledInvoiceId;
+                bool isInvoiceTransaction = entry.Entity is Transaction transaction &&
+                    transaction.PurchaseInvoiceId == cancelledInvoiceId;
+                bool isInvoicePayment = entry.Entity is SupplierPayment payment &&
+                    payment.PurchaseInvoiceId == cancelledInvoiceId;
+                if (isInvoiceGraph || isInvoiceAccrual || isInvoiceTransaction || isInvoicePayment)
                 {
                     if (entry.State == EntityState.Added)
                         entry.State = EntityState.Detached;
@@ -718,6 +1097,7 @@ namespace SimpleAccountingAppNew
             IsCancellable = isEditing;
             IsEditEnabled = !isEditing && SelectedPurchaseInvoice?.ID > 0;
             IsDeleteEnabled = !isEditing && SelectedPurchaseInvoice?.ID > 0;
+            NotifyPayerDependentStates();
 
             if (PurchaseInvoicesDataGrid != null)
                 PurchaseInvoicesDataGrid.IsEnabled = !isEditing;

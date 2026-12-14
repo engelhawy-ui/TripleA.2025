@@ -1,4 +1,4 @@
-// TreasuryBalanceService.cs
+﻿// TreasuryBalanceService.cs
 // التعريف الرسمي الوحيد لرصيد الخزينة (قرار المالك النهائي 2026-12-10):
 // رصيد الخزينة = كاش + حساب بنكي + محفظة + عهد، وكل حساب يُحسب من
 // أسماء الحسابات في الحركات (إلى − من) — نفس طريقة TreasuryPage.
@@ -62,6 +62,8 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public static decimal OfficialDelta(TreasuryTransaction transaction)
         {
+            // مرآة أتعاب الإشراف المستحقة ليست نقدًا ولا تحرّك الخزينة أبدًا.
+            if (transaction.Type == TransactionType.SupervisionFeeAccrual) return 0;
             decimal delta = 0;
             if (IsOfficialAccount(transaction.ToAccount))
                 delta += transaction.Amount;
@@ -73,6 +75,7 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>أثر حركة واحدة على إجمالي العهد لدى الأفراد.</summary>
         public static decimal CustodyDelta(TreasuryTransaction transaction)
         {
+            if (transaction.Type == TransactionType.SupervisionFeeAccrual) return 0;
             decimal delta = 0;
             if (IsCustodyAccount(transaction.ToAccount))
                 delta += transaction.Amount;
@@ -89,7 +92,7 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>تفصيل الرصيد الرسمي لكل حساب شاملًا العهد بتفصيلها، من مجموعة حركات.</summary>
         public static TreasuryBalanceBreakdown GetBreakdown(IEnumerable<TreasuryTransaction> transactions)
         {
-            var list = transactions as ICollection<TreasuryTransaction> ?? transactions.ToList();
+            var list = transactions.Where(t => t.Type != TransactionType.SupervisionFeeAccrual).ToList();
 
             var custodyByPerson = new Dictionary<string, decimal>();
             foreach (var t in list)

@@ -244,7 +244,9 @@ namespace SimpleAccountingAppNew.Services
         private void CheckClientBalances()
         {
             // حساب الأرصدة بنفس تعريف ClientsSummaryPage: لكل عميل
-            // الدخل (Income) − (المصروفات Expense + تكلفة المشتريات CostOfPurchase)
+            // الدخل (Income) − (المصروفات Expense + تكلفة المشتريات CostOfPurchase
+            // + أتعاب الإشراف المستحقة SupervisionFeeAccrual عن خامات دفعها
+            // العميل مباشرة؛ قيمة الخامات نفسها خارج الرصيد)
             // عبر تجميع Transactions — أبدًا لا استعلام على Client.Balance
             // (خاصية [NotMapped] محسوبة لا يستطيع EF ترجمتها وتجمع بلا تمييز إشارة).
             var incomeByClient = _context.Transactions
@@ -255,7 +257,8 @@ namespace SimpleAccountingAppNew.Services
 
             var expenseByClient = _context.Transactions
                 .Where(t => t.ClientId != null &&
-                            (t.Type == TransactionType.Expense || t.Type == TransactionType.CostOfPurchase))
+                            (t.Type == TransactionType.Expense || t.Type == TransactionType.CostOfPurchase
+                             || t.Type == TransactionType.SupervisionFeeAccrual))
                 .GroupBy(t => t.ClientId)
                 .Select(g => new { ClientId = g.Key, Total = g.Sum(t => t.Amount) })
                 .ToList();

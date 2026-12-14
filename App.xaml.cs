@@ -31,7 +31,6 @@ namespace SimpleAccountingAppNew
         private static bool _shuttingDown = false;
         private static bool _startupComplete = false;
         private static bool _transitioningWindows = false; // علم مؤقت لتعطيل شبكة الأمان أثناء الانتقال
-        private static WindowState _lastMainWindowState = WindowState.Normal; // آخر حالة نافذة رئيسية (تكبير/عادي)
 
         private static void InitializeLogging()
         {
@@ -303,31 +302,12 @@ namespace SimpleAccountingAppNew
                 {
                     if (sender is Window w)
                     {
-                        // تثبيت الشاشة الكاملة/التكبير عبر التنقل: كل صفحة نافذة
-                        // مستقلة، فبدون هذا تسقط الحالة مع كل انتقال (خاصة من
-                        // الشريط الجانبي الذي لا يطبّق Full Screen بنفسه).
-                        bool isMainLike = w.ResizeMode == ResizeMode.CanResize ||
-                                          w.ResizeMode == ResizeMode.CanResizeWithGrip;
-                        if (isMainLike)
-                        {
-                            if (IsFullScreen)
-                            {
-                                w.WindowStyle = WindowStyle.None;
-                                w.WindowState = WindowState.Maximized;
-                            }
-                            else if (_lastMainWindowState == WindowState.Maximized &&
-                                     w.WindowState == WindowState.Normal)
-                            {
-                                w.WindowState = WindowState.Maximized;
-                            }
-
-                            w.StateChanged += (_, _) =>
-                            {
-                                if (w.WindowState != WindowState.Minimized)
-                                    _lastMainWindowState = w.WindowState;
-                            };
-                        }
-
+                        // توريث حالة النافذة الرئيسية (تكبير/حجم/موضع) عبر
+                        // التنقل: المسارات المركزية تطبّق قبل Show عبر
+                        // WindowStateService.Navigate، وهذه شبكة أمان لأي
+                        // صفحة رئيسية فُتحت دون المساعد. الحوارات المملوكة
+                        // وثابتة الحجم لا يمسّها شيء (انظر الخدمة).
+                        WindowStateService.OnWindowLoaded(w);
 
                         w.Closed += (_, _) => Dispatcher.BeginInvoke(new Action(() =>
                         {
@@ -342,6 +322,9 @@ namespace SimpleAccountingAppNew
 
             // Initialize settings
             SettingsManager.LoadSettings();
+
+            // آخر حالة نافذة رئيسية محفوظة، لتطبَّق على أول صفحة بعد الدخول
+            WindowStateService.RestorePersisted();
 
             // Check for updates in background (non-blocking) - won't block app if offline
             try

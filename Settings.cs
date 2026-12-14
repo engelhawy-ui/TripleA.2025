@@ -63,6 +63,16 @@ namespace SimpleAccountingAppNew
         public string OfficeWebsite { get; set; } = string.Empty;
         public string CompanyLogo { get; set; } = string.Empty;
 
+        // آخر حالة نافذة رئيسية (توريث عبر التنقل واستعادة عند بدء
+        // التشغيل): غيابها من ملف قديم = لم تُحفظ بعد، فتبقى أحجام
+        // XAML الافتراضية كما هي دون كسر أي إعداد قائم.
+        public bool MainWindowStateSaved { get; set; } = false;
+        public bool MainWindowMaximized { get; set; } = false;
+        public double MainWindowLeft { get; set; } = 0;
+        public double MainWindowTop { get; set; } = 0;
+        public double MainWindowWidth { get; set; } = 0;
+        public double MainWindowHeight { get; set; } = 0;
+
         // evento que se dispara cuando cambian las configuraciones
         public static event EventHandler? SettingsChanged;
 

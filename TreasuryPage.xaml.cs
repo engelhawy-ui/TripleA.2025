@@ -224,8 +224,8 @@ namespace SimpleAccountingAppNew.Views
 
         private void ReportsButton_Click(object sender, RoutedEventArgs e)
         {
-            TreasuryReportsPage reportsPage = new TreasuryReportsPage();
-            reportsPage.Show();
+            WindowStateService.Navigate(
+                Window.GetWindow(this), new TreasuryReportsPage(), closeCurrent: false);
         }
 
         private void EmployeeCommitmentButton_Click(object sender, RoutedEventArgs e)
@@ -236,10 +236,7 @@ namespace SimpleAccountingAppNew.Views
 
         private void HomePage_Click(object sender, RoutedEventArgs e)
         {
-            Window.GetWindow(this)?.Hide();
-            HomePage homePage = new();
-            homePage.Show();
-            Window.GetWindow(this)?.Close();
+            WindowStateService.Navigate(Window.GetWindow(this), new HomePage());
         }
 
         private void Exit_Click(object sender, RoutedEventArgs e)

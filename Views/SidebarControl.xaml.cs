@@ -4,6 +4,7 @@ using System.Windows.Input;
 using System.Linq;
 using SimpleAccountingAppNew;
 using SimpleAccountingAppNew.Models;
+using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Views.Workflow;
 
 namespace SimpleAccountingAppNew.Views
@@ -60,113 +61,61 @@ namespace SimpleAccountingAppNew.Views
 
         private void Home_Click(object sender, RoutedEventArgs e)
         {
-            App.BeginWindowTransition();
-            try
-            {
-                var window = Window.GetWindow(this);
-                var homePage = new HomePage();
-                homePage.Show();
-                window?.Close();
-            }
-            finally { App.EndWindowTransition(); }
+            WindowStateService.Navigate(Window.GetWindow(this), new HomePage());
         }
 
         private void Clients_Click(object sender, RoutedEventArgs e)
         {
-            App.BeginWindowTransition();
-            var accountsForm = new AccountsForm();
-            accountsForm.Show();
-            CloseCurrentWindow();
-            App.EndWindowTransition();
+            WindowStateService.Navigate(Window.GetWindow(this), new AccountsForm());
         }
 
         private void ClientBalances_Click(object sender, RoutedEventArgs e)
         {
-            App.BeginWindowTransition();
-            var clientsSummaryPage = new ClientsSummaryPage();
-            clientsSummaryPage.Show();
-            CloseCurrentWindow();
-            App.EndWindowTransition();
+            WindowStateService.Navigate(Window.GetWindow(this), new ClientsSummaryPage());
         }
 
         private void Contracts_Click(object sender, RoutedEventArgs e)
         {
-            App.BeginWindowTransition();
-            var window = Window.GetWindow(this);
-            var contractsWindow = new ProfessionalContractsWindow();
-            contractsWindow.Show();
-            window?.Close();
-            App.EndWindowTransition();
+            WindowStateService.Navigate(Window.GetWindow(this), new ProfessionalContractsWindow());
         }
 
         private void Workflow_Click(object sender, RoutedEventArgs e)
         {
-            App.BeginWindowTransition();
-            var workflowDashboard = new WorkflowDashboard();
-            workflowDashboard.Show();
-            CloseCurrentWindow();
-            App.EndWindowTransition();
+            WindowStateService.Navigate(Window.GetWindow(this), new WorkflowDashboard());
         }
 
         private void Suppliers_Click(object sender, RoutedEventArgs e)
         {
-            App.BeginWindowTransition();
-            var suppliersPage = new SuppliersPage();
-            suppliersPage.Show();
-            CloseCurrentWindow();
-            App.EndWindowTransition();
+            WindowStateService.Navigate(Window.GetWindow(this), new SuppliersPage());
         }
 
         private void PurchaseInvoices_Click(object sender, RoutedEventArgs e)
         {
-            App.BeginWindowTransition();
-            var purchaseInvoicesPage = new PurchaseInvoicesPage();
-            purchaseInvoicesPage.Show();
-            CloseCurrentWindow();
-            App.EndWindowTransition();
+            WindowStateService.Navigate(Window.GetWindow(this), new PurchaseInvoicesPage());
         }
 
         private void SupplierPayments_Click(object sender, RoutedEventArgs e)
         {
-            App.BeginWindowTransition();
-            var supplierPaymentsPage = new SupplierPaymentsPage();
-            supplierPaymentsPage.Show();
-            CloseCurrentWindow();
-            App.EndWindowTransition();
+            WindowStateService.Navigate(Window.GetWindow(this), new SupplierPaymentsPage());
         }
 
         private void SupplierStatement_Click(object sender, RoutedEventArgs e)
         {
-            App.BeginWindowTransition();
-            var supplierStatementPage = new SupplierAccountStatementPage();
-            supplierStatementPage.Show();
-            CloseCurrentWindow();
-            App.EndWindowTransition();
+            WindowStateService.Navigate(Window.GetWindow(this), new SupplierAccountStatementPage());
         }
 
         private void Treasury_Click(object sender, RoutedEventArgs e)
         {
-            App.BeginWindowTransition();
-            var treasuryWindow = new TreasuryWindow();
-            treasuryWindow.Show();
-            CloseCurrentWindow();
-            App.EndWindowTransition();
+            WindowStateService.Navigate(Window.GetWindow(this), new TreasuryWindow());
         }
 
         private void OfficeExpenses_Click(object sender, RoutedEventArgs e)
         {
-            App.BeginWindowTransition();
-
             try
             {
-                // إنشاء نافذة مصروفات المكتب
-                var officeAccountsForm = new OfficeAccountsForm();
-
-                // فتح النافذة الجديدة بدون Owner
-                officeAccountsForm.Show();
-
-                // إغلاق النافذة القديمة
-                CloseCurrentWindow();
+                // فتح نافذة مصروفات المكتب بدون Owner وإغلاق القديمة،
+                // مع توريث حالة النافذة الحالية
+                WindowStateService.Navigate(Window.GetWindow(this), new OfficeAccountsForm());
             }
             catch (Exception ex)
             {
@@ -177,19 +126,11 @@ namespace SimpleAccountingAppNew.Views
                     MessageBoxImage.Error
                 );
             }
-            finally
-            {
-                App.EndWindowTransition();
-            }
         }
 
         private void Employees_Click(object sender, RoutedEventArgs e)
         {
-            App.BeginWindowTransition();
-            var employeesPage = new EmployeesPage();
-            employeesPage.Show();
-            CloseCurrentWindow();
-            App.EndWindowTransition();
+            WindowStateService.Navigate(Window.GetWindow(this), new EmployeesPage());
         }
 
         private void Reports_Click(object sender, RoutedEventArgs e)
@@ -198,29 +139,17 @@ namespace SimpleAccountingAppNew.Views
             // ReportsCenterWindow («مركز التقارير») instead of going straight
             // to AdvancedReportsWindow. AdvancedReportsWindow remains fully
             // reachable as the first entry inside the hub.
-            App.BeginWindowTransition();
-            var reportsCenterWindow = new ReportsCenterWindow();
-            reportsCenterWindow.Show();
-            CloseCurrentWindow();
-            App.EndWindowTransition();
+            WindowStateService.Navigate(Window.GetWindow(this), new ReportsCenterWindow());
         }
 
         private void Backup_Click(object sender, RoutedEventArgs e)
         {
-            App.BeginWindowTransition();
-            var backupWindow = new BackupRestoreWindow();
-            backupWindow.Show();
-            CloseCurrentWindow();
-            App.EndWindowTransition();
+            WindowStateService.Navigate(Window.GetWindow(this), new BackupRestoreWindow());
         }
 
         private void Users_Click(object sender, RoutedEventArgs e)
         {
-            App.BeginWindowTransition();
-            var userManagementPage = new UserManagementPage();
-            userManagementPage.Show();
-            CloseCurrentWindow();
-            App.EndWindowTransition();
+            WindowStateService.Navigate(Window.GetWindow(this), new UserManagementPage());
         }
 
         private void Logout_Click(object sender, RoutedEventArgs e)
@@ -228,20 +157,11 @@ namespace SimpleAccountingAppNew.Views
             if (MessageBox.Show("هل أنت متأكد أنك تريد تسجيل الخروج؟", "تأكيد تسجيل الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
             {
                 CurrentUser.LoggedInUser = null;
-                App.BeginWindowTransition();
-                try
-                {
-                    new LoginPage().Show();
-                    CloseCurrentWindow();
-                }
-                finally { App.EndWindowTransition(); }
+                // تُلتقط حالة النافذة وتُحفظ لما بعد الدخول التالي،
+                // ولا تُفرض على شاشة الدخول ثابتة الحجم
+                WindowStateService.Navigate(
+                    Window.GetWindow(this), new LoginPage(), applyToDestination: false);
             }
-        }
-
-        private void CloseCurrentWindow()
-        {
-            var window = Window.GetWindow(this);
-            window?.Close();
         }
     }
 }

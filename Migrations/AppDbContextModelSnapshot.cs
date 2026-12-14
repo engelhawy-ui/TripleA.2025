@@ -1093,6 +1093,12 @@ namespace SimpleAccountingAppNew.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<decimal?>("AppliedFeePercentage")
+                        .HasColumnType("decimal(18, 4)");
+
+                    b.Property<DateTime?>("ApprovedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<byte[]>("AttachmentData")
                         .HasColumnType("BLOB");
 
@@ -1116,6 +1122,9 @@ namespace SimpleAccountingAppNew.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("IsApproved")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("IsPaid")
                         .HasColumnType("INTEGER");
 
@@ -1125,7 +1134,16 @@ namespace SimpleAccountingAppNew.Migrations
                     b.Property<string>("Notes")
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("Payer")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("SiteProjectId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("SupplierOrContractorId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("SupervisionContractId")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("SyncId")
@@ -1142,7 +1160,11 @@ namespace SimpleAccountingAppNew.Migrations
 
                     b.HasIndex("ClientId");
 
+                    b.HasIndex("SiteProjectId");
+
                     b.HasIndex("SupplierOrContractorId");
+
+                    b.HasIndex("SupervisionContractId");
 
                     b.HasIndex("InvoiceNumber", "InvoiceDate");
 
@@ -2116,7 +2138,7 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.SiteProjectSta
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
 
-                    b.Property<int>("SiteProjectId")
+                    b.Property<int?>("SiteProjectId")
                         .HasColumnType("INTEGER");
 
                     b.Property<int?>("SourceId")
@@ -4307,15 +4329,29 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
                         .HasForeignKey("ClientId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("SimpleAccountingAppNew.Models.SiteManagement.SiteProject", "SiteProject")
+                        .WithMany()
+                        .HasForeignKey("SiteProjectId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("SimpleAccountingAppNew.SupplierOrContractor", "SupplierOrContractor")
                         .WithMany()
                         .HasForeignKey("SupplierOrContractorId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("SimpleAccountingAppNew.Models.ProfessionalSupervisionContract", "SupervisionContract")
+                        .WithMany()
+                        .HasForeignKey("SupervisionContractId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Client");
 
+                    b.Navigation("SiteProject");
+
                     b.Navigation("SupplierOrContractor");
+
+                    b.Navigation("SupervisionContract");
                 });
 
             modelBuilder.Entity("SimpleAccountingAppNew.Models.PurchaseInvoiceItem", b =>
@@ -4978,8 +5014,7 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.SiteProjectSta
                     b.HasOne("SimpleAccountingAppNew.Models.SiteManagement.SiteProject", "SiteProject")
                         .WithMany()
                         .HasForeignKey("SiteProjectId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("SimpleAccountingAppNew.Models.SiteManagement.SiteProjectStage", "Stage")
                         .WithMany()

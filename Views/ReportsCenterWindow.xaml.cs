@@ -9,6 +9,7 @@
 // audit R1) and stays reachable from TreasuryPage exactly as before.
 using System;
 using System.Windows;
+using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Views.SiteManagement;
 
 namespace SimpleAccountingAppNew.Views
@@ -34,20 +35,12 @@ namespace SimpleAccountingAppNew.Views
 
         private void OpenWindow(Window window)
         {
-            App.BeginWindowTransition();
-            try
-            {
-                // No Owner on purpose: the hub closes itself right after
-                // showing the target (same open/close pattern as
-                // SidebarControl), and a WPF owner closing would close the
-                // owned window with it.
-                window.Show();
-                Close();
-            }
-            finally
-            {
-                App.EndWindowTransition();
-            }
+            // No Owner on purpose: the hub closes itself right after
+            // showing the target (same open/close pattern as
+            // SidebarControl), and a WPF owner closing would close the
+            // owned window with it. Window state (maximized/size/place)
+            // is inherited from the hub via WindowStateService.
+            WindowStateService.Navigate(this, window);
         }
 
         // مالي

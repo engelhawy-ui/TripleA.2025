@@ -65,8 +65,10 @@ namespace SimpleAccountingAppNew
         /// <summary>
         /// استعلام ملخصات كل العملاء من قاعدة البيانات الآن (لقطة طازجة،
         /// بلا تتبع EF حتى لا تعود قيم عميل قديمة من ذاكرة السياق المشترك).
-        /// التعريفات كما هي دون تغيير: الوارد = Income،
-        /// المنصرف = Expense + CostOfPurchase، الرصيد = الوارد − المنصرف،
+        /// التعريفات: الوارد = Income،
+        /// المنصرف = Expense + CostOfPurchase + أتعاب الإشراف المستحقة
+        /// (SupervisionFeeAccrual عن خامات دفعها العميل مباشرة — قيمة
+        /// الخامات نفسها خارج الرصيد)، الرصيد = الوارد − المنصرف،
         /// وكلها تراكمية لكل الفترات (لا فلتر فترة في هذه الشاشة).
         /// </summary>
         private List<ClientSummary> QueryAllSummaries()
@@ -82,7 +84,8 @@ namespace SimpleAccountingAppNew
                 .ToDictionary(x => x.ClientId, x => x.Total);
             var expenseByClient = _context.Transactions
                 .Where(t => t.ClientId != null &&
-                            (t.Type == TransactionType.Expense || t.Type == TransactionType.CostOfPurchase))
+                            (t.Type == TransactionType.Expense || t.Type == TransactionType.CostOfPurchase
+                             || t.Type == TransactionType.SupervisionFeeAccrual))
                 .GroupBy(t => t.ClientId)
                 .Select(g => new { ClientId = g.Key, Total = g.Sum(t => t.Amount) })
                 .ToList()
@@ -478,7 +481,7 @@ namespace SimpleAccountingAppNew
                 SheetName = ReportTitle,
                 Paragraphs = new List<string>
                 {
-                    "الوارد = مجموع معاملات الدخل لكل عميل، والمنصرف = المصروفات + تكلفة المشتريات، " +
+                    "الوارد = مجموع معاملات الدخل لكل عميل، والمنصرف = المصروفات + تكلفة المشتريات + أتعاب الإشراف المستحقة عن خامات دفعها العميل مباشرة (قيمة الخامات نفسها خارج الرصيد)، " +
                     "والرصيد الحالي = الوارد − المنصرف. الأرصدة تراكمية لكل الفترات حتى تاريخ الإصدار، " +
                     "والإجماليات محسوبة من العملاء الظاهرين في هذا التقرير فقط."
                 }

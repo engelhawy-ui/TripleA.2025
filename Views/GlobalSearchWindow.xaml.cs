@@ -124,11 +124,12 @@ namespace SimpleAccountingAppNew.Views
                     GlobalSearchKind.Contract => new ProfessionalContractsWindow(),
                     _ => new HomePage()
                 };
-                // نفس نمط القائمة الجانبية: فتح الجديد ثم إغلاق الحالي
+                // نفس نمط القائمة الجانبية: فتح الجديد ثم إغلاق الحالي،
+                // مع توريث حالة نافذة المالك (الصفحة الرئيسية المغادرة)
                 App.BeginWindowTransition();
                 try
                 {
-                    target.Show();
+                    WindowStateService.Navigate(owner, target, closeCurrent: false);
                     Close();
                     owner?.Close();
                 }

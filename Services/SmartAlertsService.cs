@@ -59,7 +59,7 @@ namespace SimpleAccountingAppNew.Services
 
     // ===== مدخلات نقية للبناء (تُجمع من القاعدة في SmartAlertsService.Load) =====
 
-    /// <param name="Balance">رصيد العميل بتعريف ملخص الأرصدة: وارد − (مصروفات + تكلفة مشتريات).</param>
+    /// <param name="Balance">رصيد العميل بتعريف ملخص الأرصدة: وارد − (مصروفات + تكلفة مشتريات + أتعاب إشراف مستحقة عن خامات دفعها العميل مباشرة).</param>
     public sealed record ClientBalanceInput(int ClientId, string ClientName, decimal Balance, DateTime? LastActivity);
 
     /// <param name="RemainingFees">أتعاب مستحقة − محصّلة (سجل الاستحقاق/الربط).</param>
@@ -281,7 +281,9 @@ namespace SimpleAccountingAppNew.Services
         }
 
         // أرصدة العملاء بنفس تعريف CheckClientBalances/ملخص الأرصدة:
-        // وارد (Income) − (مصروفات Expense + تكلفة مشتريات CostOfPurchase).
+        // وارد (Income) − (مصروفات Expense + تكلفة مشتريات CostOfPurchase
+        // + أتعاب إشراف مستحقة SupervisionFeeAccrual؛ قيمة خامات العميل
+        // المباشرة نفسها خارج الرصيد).
         private static List<ClientBalanceInput> LoadClientBalances(AppDbContext context)
         {
             var income = context.Transactions
@@ -291,7 +293,8 @@ namespace SimpleAccountingAppNew.Services
                 .ToList().ToDictionary(x => x.ClientId, x => x.Total);
             var expense = context.Transactions
                 .Where(t => t.ClientId != null &&
-                            (t.Type == TransactionType.Expense || t.Type == TransactionType.CostOfPurchase))
+                            (t.Type == TransactionType.Expense || t.Type == TransactionType.CostOfPurchase
+                             || t.Type == TransactionType.SupervisionFeeAccrual))
                 .GroupBy(t => t.ClientId)
                 .Select(g => new { ClientId = g.Key, Total = g.Sum(t => t.Amount) })
                 .ToList().ToDictionary(x => x.ClientId, x => x.Total);

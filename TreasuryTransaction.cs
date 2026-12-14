@@ -42,7 +42,12 @@ namespace SimpleAccountingAppNew.Models
         Other,
 
         [Display(Name = "مصروف مكتب")]
-        OfficeExpense
+        OfficeExpense,
+
+        // يُضاف في النهاية فقط حتى لا تتغير القيم الرقمية المخزنة للأنواع القديمة.
+        // مرآة رصيد عميل لأتعاب نسبة مستحقة، وليست حركة خزينة.
+        [Display(Name = "استحقاق أتعاب إشراف")]
+        SupervisionFeeAccrual
     }
     public class TreasuryTransaction
     {

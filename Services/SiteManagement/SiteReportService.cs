@@ -128,6 +128,24 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         public decimal RecoverableRemaining { get; set; }
     }
 
+    /// <summary>
+    /// تكاليف مشروع وتحمل العميل: تكاليف المشروع (مصروفات موقع
+    /// ProjectCost + فواتير عميل مباشرة معتمدة مرتبطة بالمشروع أو
+    /// بعقده عند غياب SiteProjectId)، منها ما دفعه العميل مباشرة،
+    /// والأتعاب المستحقة، والإجمالي = تكاليف + أتعاب. أي منع ازدواج
+    /// أو استبعاد حذر يُوثَّق في Warnings ويظهر في التقرير.
+    /// </summary>
+    public sealed class SiteReportProjectCosts
+    {
+        public decimal ProjectCosts { get; set; }
+        public decimal ClientDirectCosts { get; set; }
+        public decimal AccruedFees { get; set; }
+        public bool HasSupervisionContract { get; set; }
+        public bool FeesLoadFailed { get; set; }
+        public decimal TotalClientBorne => ProjectCosts + AccruedFees;
+        public List<string> Warnings { get; set; } = new();
+    }
+
     /// <summary>لقطة مشروع موقع كاملة كما يراها باني التقرير.</summary>
     public sealed class SiteReportData
     {
@@ -158,6 +176,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         public List<SiteReportPhoto> Photos { get; set; } = new();
 
         public SiteReportFees? Fees { get; set; }
+        public SiteReportProjectCosts? ProjectCosts { get; set; }
 
         /// <summary>فشل تحميل الأتعاب (لا غياب عقد) — يُصرَّح به في القسم المالي بدل الصمت.</summary>
         public bool FeesLoadFailed { get; set; }
@@ -275,6 +294,10 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             }
 
             document.Sections.Add(StagesTable(data));
+
+            // تقرير المشروع يعرض تكاليفه وتحمل العميل وأتعابه أسطرًا
+            // مستقلة دائمًا (تقرير داخلي) متى حُمّلت اللقطة المالية.
+            AddFinancial(document, data, includeClientBalance: false);
         }
 
         // ----- أقسام مشتركة -----
@@ -531,12 +554,17 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             return group;
         }
 
-        private static void AddFinancial(ReportDocument document, SiteReportData data)
+        private static void AddFinancial(
+            ReportDocument document, SiteReportData data,
+            bool includeClientBalance = true)
         {
             var metrics = new List<SummaryMetric>();
-            if (data.Client != null)
+            if (includeClientBalance && data.Client != null)
             {
-                metrics.Add(new SummaryMetric("رصيد العميل",
+                // الرصيد شامل مرآة أتعاب الإشراف المستحقة على العميل
+                // (SupervisionFeeAccrual) — انظر حسابه في المحمّل.
+                metrics.Add(new SummaryMetric(
+                    "رصيد العميل (شامل أتعاب الإشراف المستحقة)",
                     ReportValue.FromMoney(data.Client.Balance), SummaryEmphasis.Total));
             }
             if (metrics.Count > 0)
@@ -546,6 +574,54 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     Title = "التدفق المالي",
                     Metrics = metrics
                 });
+            }
+
+            if (data.ProjectCosts != null)
+            {
+                var costs = data.ProjectCosts;
+                var costMetrics = new List<SummaryMetric>
+                {
+                    new("تكاليف المشروع",
+                        ReportValue.FromMoney(costs.ProjectCosts), SummaryEmphasis.Expense),
+                    new("منها دفعها العميل مباشرة",
+                        ReportValue.FromMoney(costs.ClientDirectCosts))
+                };
+                if (costs.FeesLoadFailed)
+                {
+                    // لا إجمالي تحمل ناقص يُقرأ كاملًا: الأتعاب مجهولة هنا
+                    // ويُصرَّح بفشل تحميلها في قسم الأتعاب والتحذيرات.
+                    costMetrics.Add(new SummaryMetric(
+                        "أتعاب إشراف مستحقة",
+                        ReportValue.FromText("تعذّر تحميلها — راجع عقد الإشراف")));
+                }
+                else
+                {
+                    costMetrics.Add(new SummaryMetric(
+                        costs.HasSupervisionContract
+                            ? "أتعاب إشراف مستحقة"
+                            : "أتعاب إشراف مستحقة (لا عقد إشراف مرتبط)",
+                        ReportValue.FromMoney(costs.AccruedFees)));
+                    costMetrics.Add(new SummaryMetric(
+                        "إجمالي تحمل العميل (تكاليف المشروع + الأتعاب المستحقة)",
+                        ReportValue.FromMoney(costs.TotalClientBorne),
+                        SummaryEmphasis.Total));
+                }
+                document.Sections.Add(new SummarySection
+                {
+                    Title = "تكاليف المشروع وتحمل العميل",
+                    SheetName = "تكاليف المشروع",
+                    Metrics = costMetrics
+                });
+
+                if (costs.Warnings.Count > 0)
+                {
+                    document.Sections.Add(new TextSection
+                    {
+                        Title = "تنبيهات تكاليف المشروع",
+                        SheetName = "تكاليف المشروع",
+                        Paragraphs = costs.Warnings.ToList()
+                    });
+                }
             }
 
             if (data.Fees != null)
@@ -615,7 +691,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     }
                 });
             }
-            else if (metrics.Count == 0)
+            else if (metrics.Count == 0 && data.ProjectCosts == null)
             {
                 document.Sections.Add(new TextSection
                 {
@@ -702,6 +778,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             // رصيد العميل بتعريف ملخص الأرصدة من الحركات نفسها؛ خاصية
             // Client.Balance تعتمد على مجموعة Transactions المحمّلة،
             // وهي غير محمّلة هنا فكانت تعيد صفرًا دائمًا في التقرير.
+            // مرآة أتعاب الإشراف (SupervisionFeeAccrual) قيد مستحق على
+            // العميل فيُخصم من رصيده هنا — وهي ليست دخل مكتب ولا
+            // مصروفه، والدخل يبقى الأتعاب المحصّلة (وارد) فقط.
             var clientBalance = clientData == null ? 0m
                 : (_context.Transactions
                         .Where(t => t.ClientId == clientData.ID
@@ -710,7 +789,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                   - (_context.Transactions
                         .Where(t => t.ClientId == clientData.ID
                                     && (t.Type == TransactionType.Expense
-                                        || t.Type == TransactionType.CostOfPurchase))
+                                        || t.Type == TransactionType.CostOfPurchase
+                                        || t.Type == TransactionType.SupervisionFeeAccrual))
                         .Sum(t => (decimal?)t.Amount) ?? 0m);
             var contractData = project.SupervisionContractId.HasValue
                 ? _context.ProfessionalSupervisionContracts
@@ -842,10 +922,15 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 }).ToList();
             }
 
-            if (kind == SiteReportKind.Client && options.IncludeFinancial)
+            // المالية لتقرير العميل عند طلبها، ولتقرير المشروع دائمًا:
+            // تكاليف المشروع ومنها دفع العميل المباشر والأتعاب المستحقة
+            // وإجمالي تحمل العميل أسطر مستقلة في التقريرين.
+            if (kind == SiteReportKind.Project
+                || (kind == SiteReportKind.Client && options.IncludeFinancial))
             {
                 data.Fees = LoadSupervisionFees(project, stages, out var failed);
                 data.FeesLoadFailed = failed;
+                data.ProjectCosts = LoadProjectCosts(project, data.Fees, failed);
             }
 
             return data;
@@ -871,6 +956,114 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             {
                 return null; // تُصرَّح «غير متوفرة» في المستند بدل إسقاط التقرير
             }
+        }
+
+        /// <summary>
+        /// تكاليف المشروع وتحمل العميل من مصدرين بلا ازدواج:
+        /// مصروفات الموقع ProjectCost المرتبطة بالمشروع، وفواتير
+        /// الشراء التي دفعها العميل مباشرة (Payer != Office) المعتمدة
+        /// المرتبطة بالمشروع نفسه — أو بعقد إشراف المشروع عند غياب
+        /// SiteProjectId بشرط ألا يشارك العقد مشروع آخر وألا يختلف
+        /// عميل الفاتورة عن عميل المشروع. فاتورة تطابق مصروف موقع
+        /// ClientDirect تمامًا (مشروع/تاريخ/مبلغ) تُحسب مرة واحدة
+        /// ويُوثَّق منع الازدواج تحذيرًا في التقرير. مبالغ النيابة
+        /// PassThrough خارج تكاليف المشروع (قسمها المسترد قائم).
+        /// </summary>
+        private SiteReportProjectCosts LoadProjectCosts(
+            SiteProject project, SiteReportFees? fees, bool feesLoadFailed)
+        {
+            var costs = new SiteReportProjectCosts
+            {
+                HasSupervisionContract = project.SupervisionContractId.HasValue,
+                FeesLoadFailed = feesLoadFailed,
+                AccruedFees = fees?.AccruedFees ?? 0m
+            };
+
+            var expenses = _context.SiteProjectExpenses
+                .Where(e => e.SiteProjectId == project.Id
+                            && e.ExpenseKind == SiteExpenseKind.ProjectCost)
+                .OrderBy(e => e.Date).ThenBy(e => e.Id)
+                .ToList();
+            costs.ProjectCosts = expenses.Sum(e => e.Amount);
+            costs.ClientDirectCosts = expenses
+                .Where(e => e.PaidBy == SiteExpensePaidBy.ClientDirect)
+                .Sum(e => e.Amount);
+
+            // ربط بالعقد عند غياب المشروع حذر: عقد يشاركه مشروع آخر
+            // لا يُنسب إليه مبلغ بلا SiteProjectId (ازدواج عبر مشاريع).
+            bool contractIsExclusive = false;
+            if (project.SupervisionContractId.HasValue)
+            {
+                contractIsExclusive = _context.SiteProjects
+                    .Count(p => p.SupervisionContractId
+                                == project.SupervisionContractId.Value) == 1;
+            }
+
+            var candidateInvoices = _context.PurchaseInvoices
+                .Where(pi => pi.Payer != PurchaseInvoicePayer.Office
+                             && (pi.SiteProjectId == project.Id
+                                 || (pi.SiteProjectId == null
+                                     && project.SupervisionContractId.HasValue
+                                     && pi.SupervisionContractId
+                                        == project.SupervisionContractId.Value)))
+                .OrderBy(pi => pi.InvoiceDate).ThenBy(pi => pi.ID)
+                .ToList();
+
+            // مصروفات ClientDirect القابلة للمطابقة، تُستهلك واحدة لواحدة
+            var matchableExpenses = expenses
+                .Where(e => e.PaidBy == SiteExpensePaidBy.ClientDirect)
+                .ToList();
+
+            foreach (var invoice in candidateInvoices)
+            {
+                string label = $"فاتورة {invoice.InvoiceNumber} " +
+                               $"بتاريخ {invoice.InvoiceDate:dd/MM/yyyy} " +
+                               $"بمبلغ {invoice.TotalAmount:N2} ج.م";
+
+                if (invoice.SiteProjectId == null && !contractIsExclusive)
+                {
+                    costs.Warnings.Add(
+                        $"تنبيه: {label} مرتبطة بعقد إشراف يشاركه أكثر من " +
+                        "مشروع وبلا مشروع محدد — لم تُحسب في تكاليف هذا " +
+                        "المشروع منعًا للازدواج؛ اربطها بمشروعها صراحة.");
+                    continue;
+                }
+                if (invoice.ClientId.HasValue
+                    && invoice.ClientId.Value != project.ClientId)
+                {
+                    costs.Warnings.Add(
+                        $"تنبيه: {label} عميلها مختلف عن عميل المشروع — " +
+                        "لم تُحسب في تكاليف هذا المشروع؛ راجع ربطها.");
+                    continue;
+                }
+                if (!invoice.IsApproved)
+                {
+                    costs.Warnings.Add(
+                        $"تنبيه: {label} دفعها العميل مباشرة ولم تُعتمد " +
+                        "بعد — لم تُحسب في تكاليف المشروع حتى اعتمادها.");
+                    continue;
+                }
+
+                var duplicateExpense = matchableExpenses.FirstOrDefault(e =>
+                    e.Date.Date == invoice.InvoiceDate.Date
+                    && e.Amount == invoice.TotalAmount);
+                if (duplicateExpense != null)
+                {
+                    matchableExpenses.Remove(duplicateExpense);
+                    costs.Warnings.Add(
+                        $"تنبيه ازدواج محتمل: {label} تطابق مصروف موقع " +
+                        $"«{duplicateExpense.Description}» دفعها العميل " +
+                        "مباشرة بنفس التاريخ والمبلغ — حُسبت مرة واحدة " +
+                        "فقط في تكاليف المشروع (ضمن مصروفات الموقع)، " +
+                        "ولم تُضف الفاتورة مرة ثانية.");
+                    continue;
+                }
+
+                costs.ProjectCosts += invoice.TotalAmount;
+                costs.ClientDirectCosts += invoice.TotalAmount;
+            }
+
+            return costs;
         }
 
         // كل أرقام الأتعاب من SupervisionFeeService (نفس مصدر ما قبل التوحيد).

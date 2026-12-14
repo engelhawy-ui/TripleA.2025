@@ -97,8 +97,8 @@ namespace SimpleAccountingAppNew.Tests
 
             Assert.Empty(doc.Validate());
             Assert.Equal(20000m, Metric(doc, "إجمالي الواردات"));
-            Assert.Equal(1750m, Metric(doc, "إجمالي المنصرف (مصروفات + تكلفة مشتريات)"));
-            Assert.Equal(18250m, Metric(doc, "الرصيد المتبقي"));
+            Assert.Equal(1750m, Metric(doc, "إجمالي مصروفات/تكاليف المكتب (مصروفات + تكلفة مشتريات)"));
+            Assert.Equal(18250m, Metric(doc, "الرصيد المتبقي (وارد − مصروفات مكتب − أتعاب مستحقة)"));
 
             // ترويسة: فترة وفلاتر وعدد صفوف
             Assert.Contains("05/01/2026", doc.Header.PeriodText);
@@ -148,7 +148,7 @@ namespace SimpleAccountingAppNew.Tests
 
             Assert.Empty(doc.Validate());
             Assert.Equal(0m, Metric(doc, "إجمالي الواردات"));
-            Assert.Equal(0m, Metric(doc, "الرصيد المتبقي"));
+            Assert.Equal(0m, Metric(doc, "الرصيد المتبقي (وارد − مصروفات مكتب − أتعاب مستحقة)"));
             var ledger = Ledger(doc);
             Assert.DoesNotContain(ledger.Rows, r => r.Kind == ReportRowKind.Data);
             Assert.Contains("لا توجد حركات", ledger.EmptyText);
@@ -180,8 +180,8 @@ namespace SimpleAccountingAppNew.Tests
             var doc = ClientStatementReportBuilder.Build(snapshot);
             Assert.Empty(doc.Validate());
             // المنصرف يعتمد مبلغ الحركة 900 لا إجمالي الفاتورة 1,000
-            Assert.Equal(900m, Metric(doc, "إجمالي المنصرف (مصروفات + تكلفة مشتريات)"));
-            Assert.Equal(4100m, Metric(doc, "الرصيد المتبقي"));
+            Assert.Equal(900m, Metric(doc, "إجمالي مصروفات/تكاليف المكتب (مصروفات + تكلفة مشتريات)"));
+            Assert.Equal(4100m, Metric(doc, "الرصيد المتبقي (وارد − مصروفات مكتب − أتعاب مستحقة)"));
 
             var items = doc.Sections.OfType<GroupSection>().Single()
                 .Children.OfType<TableSection>().Single();
@@ -209,7 +209,7 @@ namespace SimpleAccountingAppNew.Tests
                 new DateTime(2026, 1, 31), "مكتب تجريبي");
 
             var doc = ClientStatementReportBuilder.Build(snapshot);
-            Assert.Equal(1000m, Metric(doc, "الرصيد المتبقي"));
+            Assert.Equal(1000m, Metric(doc, "الرصيد المتبقي (وارد − مصروفات مكتب − أتعاب مستحقة)"));
             var data = Ledger(doc).Rows.Where(r => r.Kind == ReportRowKind.Data).ToList();
             Assert.Equal(2, data.Count);
             Assert.Equal(1000m, data[1].Cells[8].Number); // الرصيد الجاري لم يتغير
@@ -226,7 +226,7 @@ namespace SimpleAccountingAppNew.Tests
             string message = ClientStatementReportBuilder.BuildWhatsAppMessage(snapshot);
 
             Assert.Contains("إجمالي الواردات: *20,000.00 ج.م*", message);
-            Assert.Contains("إجمالي المنصرف: *1,750.00 ج.م*", message);
+            Assert.Contains("مصروفات/تكاليف المكتب: *1,750.00 ج.م*", message);
             Assert.Contains("الرصيد المتبقي: *18,250.00 ج.م*", message);
             Assert.Contains("+20,000.00 ج.م", message);
             Assert.Contains("-500.00 ج.م", message);

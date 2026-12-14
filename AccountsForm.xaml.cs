@@ -337,11 +337,58 @@ namespace SimpleAccountingAppNew
             }
         }
 
+        // فاتورة خامات دفعها العميل مباشرة: تُفتح صفحة المشتريات بالعميل
+        // المحدد ووضع client-direct. قيمة الخامات لا تدخل وارد/منصرف
+        // الحساب ولا الخزينة؛ عند الاعتماد تُرحَّل أتعاب الإشراف فقط
+        // كحركة SupervisionFeeAccrual مرتبطة بالفاتورة (يديرها القلب).
+        private void ClientDirectInvoiceButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (ClientComboBox.SelectedItem is not Client selectedClient)
+            {
+                MessageBox.Show("يرجى اختيار العميل أولاً لإنشاء فاتورة خامات دفعها مباشرة.",
+                    "فاتورة خامات دفعها العميل", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var page = new PurchaseInvoicesPage(selectedClient.ID, clientDirect: true);
+            page.Closed += (_, _) =>
+            {
+                // بعد إغلاق صفحة المشتريات قد تكون أتعاب مستحقة جديدة
+                // رُحّلت لحساب العميل — حدّث الجدول والإجماليات من القاعدة.
+                try
+                {
+                    if (ClientComboBox.SelectedItem is Client current)
+                    {
+                        UpdateTransactionsDataGrid(current.ID);
+                        CalculateBalances();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine(
+                        $"Refresh after client-direct invoice failed: {ex.Message}");
+                }
+            };
+            page.Show();
+        }
+
         private async void EditTransaction_Click(object sender, RoutedEventArgs e)
         {
             try
             {
                 var transaction = (Transaction)((Button)sender).DataContext;
+                if (transaction.Type == TransactionType.SupervisionFeeAccrual)
+                {
+                    MessageBox.Show("هذه الحركة أتعاب إشراف مستحقة تُدار من فاتورة الخامات التي دفعها العميل مباشرة، ولا تُعدَّل يدويًا من حسابات العملاء حتى لا تنفصل عن الفاتورة. عدّل الفاتورة نفسها من صفحة المشتريات.",
+                        "أتعاب إشراف مستحقة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                if (transaction.PurchaseInvoiceId.HasValue)
+                {
+                    MessageBox.Show("هذه المعاملة مرتبطة بفاتورة مشتريات ولا يمكن تعديلها من هنا حتى لا تنفصل الفاتورة عن حساب العميل أو تُنشأ مرآة خزينة وهمية. عدّل الفاتورة نفسها من صفحة المشتريات.",
+                        "معاملة مرتبطة بفاتورة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
                 // نافذة التعديل تعدّل الكائن نفسه؛ نحفظ نسخة للاسترجاع عند فشل الحفظ
                 var snapshot = (transaction.Item, transaction.Amount, transaction.Date, transaction.Notes, transaction.Type);
                 var editWindow = new EditTransactionWindow(transaction);
@@ -455,6 +502,13 @@ namespace SimpleAccountingAppNew
         {
             if (((Button)sender).DataContext is not Transaction transaction) return;
 
+            if (transaction.Type == TransactionType.SupervisionFeeAccrual)
+            {
+                MessageBox.Show("هذه الحركة أتعاب إشراف مستحقة تُدار من فاتورة الخامات التي دفعها العميل مباشرة، ولا تُحذف يدويًا من حسابات العملاء حتى لا تنفصل عن الفاتورة. احذف الفاتورة نفسها أو ألغِ اعتمادها من صفحة المشتريات.",
+                    "أتعاب إشراف مستحقة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
             if (transaction.PurchaseInvoiceId.HasValue)
             {
                 MessageBox.Show("هذه المعاملة مرتبطة بفاتورة مشتريات ولا يمكن حذفها من هنا حتى لا تنفصل الفاتورة عن حساب العميل. احذف الفاتورة نفسها من صفحة المشتريات.",
@@ -536,14 +590,34 @@ namespace SimpleAccountingAppNew
                 decimal totalIncome = _context.Transactions
                                                 .Where(t => t.ClientId == selectedClient.ID && t.Type == TransactionType.Income)
                                                 .Sum(t => t.Amount);
-                decimal totalExpense = _context.Transactions
+                decimal officeExpense = _context.Transactions
                                                 .Where(t => t.ClientId == selectedClient.ID && (t.Type == TransactionType.Expense || t.Type == TransactionType.CostOfPurchase))
                                                 .Sum(t => t.Amount);
+                // أتعاب الإشراف المستحقة عن خامات دفعها العميل مباشرة:
+                // تزيد المنصرف/المستحق على العميل بقيمة الأتعاب فقط —
+                // قيمة الخامات نفسها لا تدخل وارد/منصرف الحساب إطلاقًا
+                // (فاتورة حديد 100,000 بنسبة 10% تحرّك الرصيد 10,000 لا 100,000).
+                decimal supervisionFees = _context.Transactions
+                                                .Where(t => t.ClientId == selectedClient.ID && t.Type == TransactionType.SupervisionFeeAccrual)
+                                                .Sum(t => t.Amount);
+                decimal totalExpense = officeExpense + supervisionFees;
                 decimal remainingBalance = totalIncome - totalExpense;
                 TotalIncome.Text = $"{totalIncome:N2}";
                 TotalExpense.Text = $"{totalExpense:N2}";
                 RemainingBalance.Text = $"{remainingBalance:N2}";
                 ClientBalance.Text = $"{remainingBalance:N2}";
+                if (supervisionFees != 0m)
+                {
+                    SupervisionFeesNote.Text =
+                        $"المنصرف يشمل أتعاب إشراف مستحقة {supervisionFees:N2} ج.م عن خامات دفعها العميل مباشرة " +
+                        $"(مصروفات/تكاليف مكتب {officeExpense:N2} ج.م) — قيمة الخامات نفسها خارج وارد/منصرف الحساب.";
+                    SupervisionFeesNote.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    SupervisionFeesNote.Text = string.Empty;
+                    SupervisionFeesNote.Visibility = Visibility.Collapsed;
+                }
             }
         }
 
@@ -611,9 +685,46 @@ namespace SimpleAccountingAppNew
                 .OrderBy(t => t.Date).ThenBy(t => t.ID)
                 .ToList();
 
+            // فواتير الخامات التي دفعها العميل مباشرة (مسددة منه أو
+            // مستحقة عليه للمورد) ببنودها وموردها — قسم مستقل في الكشف
+            // خارج وارد/منصرف النقدي، وتشمل غير المعتمدة أيضًا حتى لا
+            // تختفي فاتورة مسجلة من كشف العميل. عقد الإشراف ومشروع
+            // الموقع يُحمَّلان برقميهما إلى قواميس أسماء في اللقطة.
+            var clientDirectInvoices = _context.PurchaseInvoices.AsNoTracking()
+                .Where(pi => pi.ClientId == client.ID
+                             && pi.Payer != PurchaseInvoicePayer.Office)
+                .Include(pi => pi.Items)
+                .Include(pi => pi.SupplierOrContractor)
+                .OrderBy(pi => pi.InvoiceDate).ThenBy(pi => pi.ID)
+                .ToList();
+
+            var contractIds = clientDirectInvoices
+                .Select(pi => pi.SupervisionContractId)
+                .Where(id => id.HasValue).Select(id => id!.Value)
+                .Distinct().ToList();
+            var contractNumbers = contractIds.Count == 0
+                ? new Dictionary<int, string>()
+                : _context.ProfessionalSupervisionContracts.AsNoTracking()
+                    .Where(c => contractIds.Contains(c.ID))
+                    .ToDictionary(c => c.ID, c => c.ContractNumber);
+
+            var siteProjectIds = clientDirectInvoices
+                .Select(pi => pi.SiteProjectId)
+                .Where(id => id.HasValue).Select(id => id!.Value)
+                .Distinct().ToList();
+            var siteProjectNames = siteProjectIds.Count == 0
+                ? new Dictionary<int, string>()
+                : _context.SiteProjects.AsNoTracking()
+                    .Where(sp => siteProjectIds.Contains(sp.Id))
+                    .ToDictionary(sp => sp.Id,
+                        sp => string.IsNullOrWhiteSpace(sp.ProjectCode)
+                            ? sp.ProjectName
+                            : $"{sp.ProjectCode} — {sp.ProjectName}");
+
             string? logoPath = CompanyInfoService.HasLogo ? CompanyInfoService.LogoPath : null;
             return new ClientStatementSnapshot(client, transactions, DateTime.Now,
-                CompanyInfoService.CompanyName, logoPath);
+                CompanyInfoService.CompanyName, logoPath,
+                clientDirectInvoices, contractNumbers, siteProjectNames);
         }
 
         private async void PrintButton_Click(object sender, RoutedEventArgs e)
@@ -681,7 +792,8 @@ namespace SimpleAccountingAppNew
         /// <summary>
         /// إيصال استلام لحركة واردة من لقطة الكشف نفسها: المتبقي بعد
         /// الحركة هو الرصيد الجاري في دفتر الكشف حتى هذه الحركة
-        /// (وارد − منصرف − تكلفة مشتريات بترتيب التاريخ ثم الرقم).
+        /// (وارد − منصرف − تكلفة مشتريات − أتعاب إشراف مستحقة عن خامات
+        /// دفعها العميل مباشرة، بترتيب التاريخ ثم الرقم).
         /// قراءة وطباعة فقط، بلا أي تغيير في الحسابات.
         /// </summary>
         private async Task PrintReceiptForTransactionAsync(int transactionId)
@@ -701,9 +813,11 @@ namespace SimpleAccountingAppNew
             foreach (var t in snapshot.Transactions)
             {
                 // نفس تعريف رصيد الكشف: الوارد يزيد، والمصروف/تكلفة
-                // المشتريات ينقص، والأنواع الأخرى لا تؤثر في الرصيد.
+                // المشتريات/أتعاب الإشراف المستحقة تنقص (الأتعاب فقط،
+                // لا قيمة خامات العميل المباشرة)، والأنواع الأخرى لا تؤثر.
                 remaining += t.Type == TransactionType.Income ? t.Amount
                     : t.Type is TransactionType.Expense or TransactionType.CostOfPurchase
+                        or TransactionType.SupervisionFeeAccrual
                         ? -t.Amount : 0m;
                 if (t.ID == tx.ID) break;
             }
@@ -837,13 +951,20 @@ namespace SimpleAccountingAppNew
     internal sealed class ClientStatementSnapshot
     {
         public ClientStatementSnapshot(Client client, IReadOnlyList<Transaction> transactions,
-            DateTime issuedAt, string officeName, string? logoPath = null)
+            DateTime issuedAt, string officeName, string? logoPath = null,
+            IReadOnlyList<PurchaseInvoice>? clientDirectInvoices = null,
+            IReadOnlyDictionary<int, string>? supervisionContractNumbers = null,
+            IReadOnlyDictionary<int, string>? siteProjectNames = null)
         {
             Client = client;
             Transactions = transactions;
             IssuedAt = issuedAt;
             OfficeName = officeName;
             LogoPath = logoPath;
+            ClientDirectInvoices = clientDirectInvoices ?? Array.Empty<PurchaseInvoice>();
+            SupervisionContractNumbers = supervisionContractNumbers
+                ?? new Dictionary<int, string>();
+            SiteProjectNames = siteProjectNames ?? new Dictionary<int, string>();
         }
 
         public Client Client { get; }
@@ -851,21 +972,42 @@ namespace SimpleAccountingAppNew
         public DateTime IssuedAt { get; }
         public string OfficeName { get; }
         public string? LogoPath { get; }
+
+        /// <summary>
+        /// فواتير خامات دفعها العميل مباشرة (Payer غير Office) ببنودها
+        /// وموردها، شاملة غير المعتمدة. قيمتها خارج وارد/منصرف النقدي؛
+        /// المستحق على العميل منها هو أتعاب الإشراف فقط، وتظهر كحركة
+        /// SupervisionFeeAccrual مرتبطة بالفاتورة ضمن Transactions.
+        /// </summary>
+        public IReadOnlyList<PurchaseInvoice> ClientDirectInvoices { get; }
+
+        /// <summary>رقم عقد الإشراف برقمه (SupervisionContractId) إن وُجد.</summary>
+        public IReadOnlyDictionary<int, string> SupervisionContractNumbers { get; }
+
+        /// <summary>اسم مشروع الموقع برقمه (SiteProjectId) إن وُجد.</summary>
+        public IReadOnlyDictionary<int, string> SiteProjectNames { get; }
     }
 
     /// <summary>
     /// بناء مستند كشف حساب العميل (ReportDocument) ورسالة واتساب من لقطة
     /// واحدة، بلا أي اعتماد على الواجهة حتى يُختبر ببيانات اصطناعية.
-    /// تعريف الرصيد كما هو في التطبيق: الوارد − (المصروفات + تكلفة
-    /// المشتريات)، والمبالغ المعتمدة مبالغ الحركات المسجلة بالحساب؛
+    /// تعريف الرصيد: الوارد − (مصروفات/تكاليف المكتب + أتعاب الإشراف
+    /// المستحقة عن خامات دفعها العميل مباشرة)، والمبالغ المعتمدة مبالغ
+    /// الحركات المسجلة بالحساب؛ قيمة خامات العميل المباشرة نفسها خارج
+    /// وارد/منصرف النقدي وتظهر في قسم مستقل ببنودها وحالتها وأتعابها.
     /// بنود الفواتير تفصيلية مع سطر تسوية صريح عند أي فرق.
     /// </summary>
     internal static class ClientStatementReportBuilder
     {
         private const decimal Tolerance = 0.005m;
 
-        public static (decimal Income, decimal Expense, decimal Remaining) Totals(
-            ClientStatementSnapshot snapshot)
+        /// <summary>
+        /// إجماليات الكشف مفصلة: وارد، مصروفات/تكاليف مكتب، أتعاب إشراف
+        /// مستحقة (مرايا SupervisionFeeAccrual فقط — لا قيمة خامات
+        /// العميل المباشرة)، ومتبقٍ = وارد − مصروفات − أتعاب.
+        /// </summary>
+        public static (decimal Income, decimal Expense, decimal SupervisionFees,
+            decimal Remaining) Totals(ClientStatementSnapshot snapshot)
         {
             decimal income = snapshot.Transactions
                 .Where(t => t.Type == TransactionType.Income).Sum(t => t.Amount);
@@ -873,14 +1015,27 @@ namespace SimpleAccountingAppNew
                 .Where(t => t.Type == TransactionType.Expense
                          || t.Type == TransactionType.CostOfPurchase)
                 .Sum(t => t.Amount);
-            return (income, expense, income - expense);
+            decimal supervisionFees = snapshot.Transactions
+                .Where(t => t.Type == TransactionType.SupervisionFeeAccrual)
+                .Sum(t => t.Amount);
+            return (income, expense, supervisionFees,
+                income - expense - supervisionFees);
         }
 
         private static List<Transaction> Sorted(ClientStatementSnapshot snapshot)
             => snapshot.Transactions.OrderBy(t => t.Date).ThenBy(t => t.ID).ToList();
 
+        // مصروفات/تكاليف المكتب وحدها (بلا أتعاب الإشراف المستحقة)
         private static bool IsExpense(Transaction t)
             => t.Type == TransactionType.Expense || t.Type == TransactionType.CostOfPurchase;
+
+        // مرآة أتعاب الإشراف المستحقة عن فاتورة خامات دفعها العميل مباشرة
+        private static bool IsSupervisionFee(Transaction t)
+            => t.Type == TransactionType.SupervisionFeeAccrual;
+
+        // كل ما ينقص رصيد العميل: مصروفات/تكاليف مكتب + أتعاب مستحقة
+        private static bool IsOutflow(Transaction t)
+            => IsExpense(t) || IsSupervisionFee(t);
 
         internal static string TypeLabel(TransactionType type) => type switch
         {
@@ -896,6 +1051,7 @@ namespace SimpleAccountingAppNew
             TransactionType.PaySupplier => "دفع مورد",
             TransactionType.CustomerPayment => "دفعة عميل",
             TransactionType.OfficeExpense => "مصروف مكتب",
+            TransactionType.SupervisionFeeAccrual => "أتعاب إشراف مستحقة",
             _ => "أخرى"
         };
 
@@ -917,27 +1073,109 @@ namespace SimpleAccountingAppNew
             }.Where(s => s != null));
 
         private static string PeriodText(List<Transaction> transactions)
-            => transactions.Count == 0
-                ? "كل الحركات (لا حركات مسجلة)"
-                : $"كل الحركات من {transactions.Min(t => t.Date):dd/MM/yyyy} إلى {transactions.Max(t => t.Date):dd/MM/yyyy}";
+            => PeriodText(transactions, null);
 
-        // فواتير المشتريات المرتبطة بحركات العميل، بترتيب أول حركة مرتبطة
+        // الفترة تشمل تواريخ فواتير العميل المباشرة أيضًا: فاتورة غير
+        // معتمدة بلا حركة أتعاب بعد يجب ألا تقع خارج فترة كشف يعرضها.
+        private static string PeriodText(List<Transaction> transactions,
+            List<ClientDirectInvoiceView>? clientDirect)
+        {
+            var dates = transactions.Select(t => t.Date)
+                .Concat((clientDirect ?? new List<ClientDirectInvoiceView>())
+                    .Select(v => v.Invoice.InvoiceDate))
+                .ToList();
+            return dates.Count == 0
+                ? "كل الحركات (لا حركات مسجلة)"
+                : $"كل الحركات من {dates.Min():dd/MM/yyyy} إلى {dates.Max():dd/MM/yyyy}";
+        }
+
+        // فواتير مشتريات المكتب المرتبطة بحركات العميل، بترتيب أول حركة
+        // مرتبطة. فواتير العميل المباشرة مستثناة: لها قسمها المستقل،
+        // ومرآة أتعابها ليست «مبلغًا معتمدًا» من قيمة الفاتورة.
         private static List<(PurchaseInvoice Invoice, List<Transaction> Linked)> Invoices(
             List<Transaction> transactions)
-            => transactions.Where(t => t.PurchaseInvoice != null)
+            => transactions.Where(t => t.PurchaseInvoice != null
+                                       && t.PurchaseInvoice.Payer == PurchaseInvoicePayer.Office)
                 .GroupBy(t => t.PurchaseInvoice!.ID)
                 .Select(g => (Invoice: g.First().PurchaseInvoice!, Linked: g.ToList()))
                 .ToList();
+
+        // ---------- فواتير خامات دفعها العميل مباشرة ----------
+        // القيمة نفسها خارج وارد/منصرف النقدي وخارج الخزينة؛ المستحق
+        // على العميل هو أتعاب الإشراف فقط، وتُقرأ من مرآتها المرتبطة
+        // بالفاتورة (SupervisionFeeAccrual) لا تُعاد حسابها هنا حتى
+        // يطابق القسمُ الملخصَ ودفترَ الحركات دائمًا.
+
+        private sealed record ClientDirectInvoiceView(
+            PurchaseInvoice Invoice, decimal AccruedFees, string Status);
+
+        private static string ClientDirectStatus(PurchaseInvoice invoice)
+            => !invoice.IsApproved
+                ? "غير معتمدة — لا أتعاب مستحقة بعد"
+                : invoice.Payer == PurchaseInvoicePayer.ClientDirectPaid
+                    ? "مسددة من العميل للمورد مباشرة"
+                    : "مستحقة على العميل للمورد";
+
+        private static decimal AppliedFeePercentage(PurchaseInvoice invoice)
+            => invoice.AppliedFeePercentage is decimal percentage ? percentage : 0m;
+
+        // الأتعاب المتوقعة عند الاعتماد (للعرض فقط عند غياب مرآة مستحقة)
+        private static decimal ExpectedFees(PurchaseInvoice invoice)
+            => Math.Round(invoice.TotalAmount * AppliedFeePercentage(invoice) / 100m, 2);
+
+        private static List<ClientDirectInvoiceView> ClientDirectInvoices(
+            ClientStatementSnapshot snapshot, List<Transaction> transactions)
+        {
+            // مصدرا الفواتير: قائمة اللقطة المحمّلة من القاعدة (تشمل غير
+            // المعتمدة بلا مرآة)، وأي فاتورة عميل مباشرة مرتبطة بحركة
+            // أتعاب في الدفتر ولم تصل في القائمة — حتى لا يظهر مستحق
+            // في الملخص بلا فاتورة تفسره في القسم المستقل.
+            var byId = new Dictionary<int, PurchaseInvoice>();
+            foreach (var invoice in snapshot.ClientDirectInvoices)
+                byId[invoice.ID] = invoice;
+            foreach (var t in transactions)
+            {
+                if (t.PurchaseInvoice != null
+                    && t.PurchaseInvoice.Payer != PurchaseInvoicePayer.Office)
+                    byId.TryAdd(t.PurchaseInvoice.ID, t.PurchaseInvoice);
+            }
+
+            return byId.Values
+                .OrderBy(pi => pi.InvoiceDate).ThenBy(pi => pi.ID)
+                .Select(pi => new ClientDirectInvoiceView(
+                    pi,
+                    transactions
+                        .Where(t => IsSupervisionFee(t)
+                                    && (t.PurchaseInvoiceId == pi.ID
+                                        || t.PurchaseInvoice?.ID == pi.ID))
+                        .Sum(t => t.Amount),
+                    ClientDirectStatus(pi)))
+                .ToList();
+        }
+
+        private static (decimal Costs, decimal Fees, decimal ClientBorne)
+            ClientDirectTotals(List<ClientDirectInvoiceView> views)
+        {
+            decimal costs = views.Sum(v => v.Invoice.TotalAmount);
+            decimal fees = views.Sum(v => v.AccruedFees);
+            return (costs, fees, costs + fees);
+        }
+
+        private static string PercentageText(decimal percentage)
+            => percentage.ToString("0.##", CultureInfo.InvariantCulture) + "%";
 
         public static ReportDocument Build(ClientStatementSnapshot snapshot)
         {
             var client = snapshot.Client;
             var transactions = Sorted(snapshot);
-            var (income, expense, remaining) = Totals(snapshot);
+            var (income, expense, supervisionFees, remaining) = Totals(snapshot);
             var invoices = Invoices(transactions);
+            var clientDirect = ClientDirectInvoices(snapshot, transactions);
+            var (directCosts, directFees, directBorne) = ClientDirectTotals(clientDirect);
             int incomeCount = transactions.Count(t => t.Type == TransactionType.Income);
             int expenseCount = transactions.Count(IsExpense);
-            int otherCount = transactions.Count - incomeCount - expenseCount;
+            int feeCount = transactions.Count(IsSupervisionFee);
+            int otherCount = transactions.Count - incomeCount - expenseCount - feeCount;
             int costWithoutInvoice = transactions.Count(t =>
                 t.Type == TransactionType.CostOfPurchase && t.PurchaseInvoice == null);
 
@@ -952,13 +1190,17 @@ namespace SimpleAccountingAppNew
                     EntityName = client.OwnerName,
                     EntityCode = string.IsNullOrWhiteSpace(client.ClientCode)
                         ? null : client.ClientCode,
-                    PeriodText = PeriodText(transactions),
+                    PeriodText = PeriodText(transactions, clientDirect),
                     AppliedFilters = new List<string>
                     {
                         "الفلاتر المطبقة: لا فلاتر فترة/نوع/بحث على الحركات في شاشة حسابات العملاء — الكشف يشمل كل حركات العميل",
-                        $"عدد صفوف دفتر الحركات: {transactions.Count} (وارد {incomeCount}، منصرف {expenseCount}" +
+                        $"عدد صفوف دفتر الحركات: {transactions.Count} (وارد {incomeCount}، منصرف مكتب {expenseCount}" +
+                            (feeCount > 0 ? $"، أتعاب إشراف مستحقة {feeCount}" : string.Empty) +
                             (otherCount > 0 ? $"، أنواع أخرى {otherCount}" : string.Empty) + ")",
-                        $"عدد فواتير المشتريات المفصلة البنود: {invoices.Count}"
+                        $"عدد فواتير مشتريات المكتب المفصلة البنود: {invoices.Count}" +
+                            (clientDirect.Count > 0
+                                ? $"، وفواتير خامات دفعها العميل مباشرة: {clientDirect.Count} (قيمتها خارج وارد/منصرف النقدي)"
+                                : string.Empty)
                     },
                     IssuedAt = snapshot.IssuedAt
                 }
@@ -972,13 +1214,27 @@ namespace SimpleAccountingAppNew
                 Metrics = new List<SummaryMetric>
                 {
                     new("إجمالي الواردات", ReportValue.FromMoney(income), SummaryEmphasis.Income),
-                    new("إجمالي المنصرف (مصروفات + تكلفة مشتريات)",
+                    new("إجمالي مصروفات/تكاليف المكتب (مصروفات + تكلفة مشتريات)",
                         ReportValue.FromMoney(expense), SummaryEmphasis.Expense),
-                    new("الرصيد المتبقي", ReportValue.FromMoney(remaining), SummaryEmphasis.Total),
+                    new("أتعاب إشراف مستحقة (عن خامات دفعها العميل مباشرة)",
+                        ReportValue.FromMoney(supervisionFees), SummaryEmphasis.Expense),
+                    new("الرصيد المتبقي (وارد − مصروفات مكتب − أتعاب مستحقة)",
+                        ReportValue.FromMoney(remaining), SummaryEmphasis.Total),
                     new("عدد الحركات", ReportValue.FromNumber(transactions.Count)),
-                    new("عدد فواتير المشتريات المفصلة", ReportValue.FromNumber(invoices.Count))
+                    new("عدد فواتير مشتريات المكتب المفصلة", ReportValue.FromNumber(invoices.Count))
                 }
             };
+            if (clientDirect.Count > 0)
+            {
+                // خارج وارد/منصرف النقدي: للعلم والتحمل الكلي فقط،
+                // والمستحق داخل الرصيد هو الأتعاب وحدها أعلاه.
+                summary.Metrics.Add(new SummaryMetric(
+                    "تكاليف دفعها العميل مباشرة (خارج وارد/منصرف النقدي)",
+                    ReportValue.FromMoney(directCosts)));
+                summary.Metrics.Add(new SummaryMetric(
+                    "إجمالي ما تحمله العميل عنها (التكاليف + الأتعاب المستحقة)",
+                    ReportValue.FromMoney(directBorne)));
+            }
             string plot = PlotText(client);
             if (plot.Length > 0)
                 summary.Metrics.Add(new SummaryMetric("بيانات القطعة", ReportValue.FromText(plot)));
@@ -1011,19 +1267,32 @@ namespace SimpleAccountingAppNew
             {
                 seq++;
                 bool isIncome = t.Type == TransactionType.Income;
-                bool isExpense = IsExpense(t);
+                bool isFee = IsSupervisionFee(t);
+                bool isOutflow = IsOutflow(t);
                 if (isIncome) running += t.Amount;
-                else if (isExpense) running -= t.Amount;
-                // الأنواع الأخرى تظهر في الدفتر ولا تدخل تعريف رصيد العميل
+                else if (isOutflow) running -= t.Amount;
+                // الأنواع الأخرى تظهر في الدفتر ولا تدخل تعريف رصيد العميل.
+                // مرآة الأتعاب في عمود المنصرف بقيمة الأتعاب فقط، وبيانها
+                // وربطها بالفاتورة يميزانها عن منصرف المكتب النقدي.
 
-                string item = !string.IsNullOrWhiteSpace(t.Item) ? t.Item : (t.Notes ?? string.Empty);
+                string item = isFee
+                    ? (string.IsNullOrWhiteSpace(t.Item)
+                        ? "أتعاب إشراف مستحقة عن خامات دفعها العميل مباشرة" : t.Item)
+                    : !string.IsNullOrWhiteSpace(t.Item) ? t.Item : (t.Notes ?? string.Empty);
                 string notes = JoinNotes(
                     string.IsNullOrWhiteSpace(t.Item) ? null : t.Notes,
                     t.PurchaseInvoice?.SupplierOrContractor?.Name is { Length: > 0 } supplier
                         ? $"المورد: {supplier}" : null,
+                    isFee && t.PurchaseInvoice != null
+                        ? $"أتعاب {PercentageText(AppliedFeePercentage(t.PurchaseInvoice))} " +
+                          $"من قيمة فاتورة {Money(t.PurchaseInvoice.TotalAmount)} ج.م دفعها العميل " +
+                          "مباشرة — قيمة الخامات خارج وارد/منصرف النقدي، والمستحق هو الأتعاب فقط"
+                        : null,
+                    isFee && t.PurchaseInvoice == null
+                        ? "أتعاب إشراف مستحقة بلا فاتورة مرتبطة في اللقطة" : null,
                     t.Type == TransactionType.CostOfPurchase && t.PurchaseInvoice == null
                         ? "تكلفة مشتريات بلا فاتورة مرتبطة" : null,
-                    !isIncome && !isExpense
+                    !isIncome && !isOutflow
                         ? "نوع غير داخل في تعريف رصيد العميل (وارد/منصرف) — لم يؤثر في الرصيد الجاري" : null);
 
                 ledger.Rows.Add(ReportRow.Data(
@@ -1032,11 +1301,13 @@ namespace SimpleAccountingAppNew
                     ReportValue.FromText(TypeLabel(t.Type)),
                     ReportValue.FromText(item),
                     ReportValue.FromText(t.PurchaseInvoice?.InvoiceNumber),
-                    ReportValue.FromText(!string.IsNullOrWhiteSpace(t.PaymentCode)
-                        ? t.PaymentCode
-                        : t.PurchaseInvoice != null ? "فاتورة مشتريات" : null),
+                    ReportValue.FromText(isFee
+                        ? "مستحقة على العميل"
+                        : !string.IsNullOrWhiteSpace(t.PaymentCode)
+                            ? t.PaymentCode
+                            : t.PurchaseInvoice != null ? "فاتورة مشتريات" : null),
                     isIncome ? ReportValue.FromMoney(t.Amount) : ReportValue.Empty,
-                    isExpense ? ReportValue.FromMoney(t.Amount) : ReportValue.Empty,
+                    isOutflow ? ReportValue.FromMoney(t.Amount) : ReportValue.Empty,
                     ReportValue.FromMoney(running),
                     ReportValue.FromText(notes)));
             }
@@ -1051,13 +1322,22 @@ namespace SimpleAccountingAppNew
                     ReportValue.Empty, ReportValue.Empty,
                     ReportValue.Empty, ReportValue.Empty,
                     ReportValue.FromMoney(remaining),
-                    ReportValue.FromText("الرصيد المتبقي = الوارد − المنصرف")));
+                    ReportValue.FromText(
+                        "الرصيد المتبقي = الوارد − مصروفات/تكاليف المكتب − أتعاب الإشراف المستحقة" +
+                        (feeCount > 0
+                            ? $" (عمود المنصرف يشمل الأتعاب المستحقة {Money(supervisionFees)} ج.م؛ " +
+                              "قيمة خامات العميل المباشرة ليست فيه)"
+                            : string.Empty))));
             }
             document.Sections.Add(ledger);
 
-            // ---------- قسم لكل فاتورة مشتريات ببنودها ----------
+            // ---------- قسم لكل فاتورة مشتريات مكتب ببنودها ----------
             foreach (var (invoice, linked) in invoices)
                 document.Sections.Add(BuildInvoiceSection(invoice, linked));
+
+            // ---------- تكاليف دفعها العميل مباشرة (قسم مستقل) ----------
+            if (clientDirect.Count > 0)
+                document.Sections.Add(BuildClientDirectSection(snapshot, clientDirect));
 
             // ---------- ملاحظات ----------
             var notesSection = new TextSection
@@ -1066,7 +1346,7 @@ namespace SimpleAccountingAppNew
                 SheetName = "ملخص الحساب",
                 Paragraphs = new List<string>
                 {
-                    "الرصيد المتبقي = إجمالي الواردات − (المصروفات + تكلفة المشتريات). " +
+                    "الرصيد المتبقي = إجمالي الواردات − مصروفات/تكاليف المكتب − أتعاب الإشراف المستحقة. " +
                     "المبالغ المعتمدة في الإجماليات هي مبالغ الحركات المسجلة بالحساب؛ " +
                     "بنود الفواتير تفصيلية، ويظهر سطر تسوية صريح إن اختلف مجموع بنود " +
                     "فاتورة عن إجماليها أو عن المبلغ المعتمد بالحساب."
@@ -1076,6 +1356,17 @@ namespace SimpleAccountingAppNew
                 notesSection.Paragraphs.Add(
                     $"تنبيه: توجد {otherCount} حركة بأنواع أخرى (غير وارد/منصرف) معروضة في " +
                     "دفتر الحركات دون أن تدخل في إجماليات الوارد/المنصرف أو الرصيد.");
+            if (clientDirect.Count > 0)
+                notesSection.Paragraphs.Add(
+                    $"تكاليف دفعها العميل مباشرة بإجمالي {Money(directCosts)} ج.م معروضة في قسمها " +
+                    "المستقل خارج وارد/منصرف النقدي؛ لم تدخل قيمتها في الرصيد، والمستحق على " +
+                    $"العميل منها هو أتعاب الإشراف فقط ({Money(directFees)} ج.م)، فيكون إجمالي " +
+                    $"ما تحمله عنها {Money(directBorne)} ج.م.");
+            if (Math.Abs(directFees - supervisionFees) > Tolerance)
+                notesSection.Paragraphs.Add(
+                    $"تنبيه: أتعاب الإشراف المستحقة في الملخص {Money(supervisionFees)} ج.م بينما " +
+                    $"المرتبطة بفواتير العميل المباشرة المعروضة {Money(directFees)} ج.م؛ الفرق " +
+                    "حركة أتعاب بلا فاتورة عميل مباشرة مقابلة في اللقطة — راجع ربط الفواتير.");
             if (costWithoutInvoice > 0)
                 notesSection.Paragraphs.Add(
                     $"تنبيه: توجد {costWithoutInvoice} حركة تكلفة مشتريات بلا فاتورة مرتبطة؛ " +
@@ -1083,6 +1374,213 @@ namespace SimpleAccountingAppNew
             document.Sections.Add(notesSection);
 
             return document;
+        }
+
+        private static List<ReportColumn> InvoiceItemColumns() => new()
+        {
+            new("seq", "م", ReportValueKind.Number, 7, ReportAlignment.Center),
+            new("general", "البند العام", ReportValueKind.Text, 22),
+            new("item", "الصنف/الوصف", ReportValueKind.Text, 34),
+            new("unit", "الوحدة", ReportValueKind.Text, 12, ReportAlignment.Center),
+            new("qty", "الكمية", ReportValueKind.Quantity, 13, ReportAlignment.Center),
+            new("price", "سعر الوحدة", ReportValueKind.Money, 16, ReportAlignment.Center),
+            new("total", "إجمالي البند", ReportValueKind.Money, 18, ReportAlignment.Center, isSummable: true),
+            new("notes", "ملاحظات", ReportValueKind.Text, 34)
+        };
+
+        // صفوف بنود فاتورة؛ يعيد مجموع البنود المحسوب للتسوية
+        private static decimal AddInvoiceItemRows(
+            TableSection table, List<PurchaseInvoiceItem> items)
+        {
+            decimal itemsSum = 0m;
+            int seq = 0;
+            foreach (var item in items)
+            {
+                seq++;
+                // إجمالي البند: الكمية × السعر إن وُجدا، وإلا الإجمالي المسجل
+                decimal? lineTotal = null;
+                if (item.Quantity.HasValue && item.UnitPrice.HasValue)
+                    lineTotal = item.Quantity.Value * item.UnitPrice.Value;
+                else if (item.LineTotal != 0m)
+                    lineTotal = item.LineTotal;
+                if (lineTotal.HasValue) itemsSum += lineTotal.Value;
+
+                table.Rows.Add(ReportRow.Data(
+                    ReportValue.FromNumber(seq),
+                    ReportValue.FromText(item.GeneralItem),
+                    ReportValue.FromText(item.ItemDescription),
+                    ReportValue.FromText(item.Unit),
+                    item.Quantity.HasValue
+                        ? ReportValue.FromQuantity(item.Quantity.Value) : ReportValue.Empty,
+                    item.UnitPrice.HasValue
+                        ? ReportValue.FromMoney(item.UnitPrice.Value) : ReportValue.Empty,
+                    lineTotal.HasValue
+                        ? ReportValue.FromMoney(lineTotal.Value) : ReportValue.Empty,
+                    ReportValue.FromText(item.Notes)));
+            }
+            return itemsSum;
+        }
+
+        /// <summary>
+        /// قسم مستقل «تكاليف دفعها العميل مباشرة» خارج وارد/منصرف
+        /// النقدي: كل فاتورة ببنودها وحالتها وقيمتها ونسبتها وأتعابها
+        /// المستحقة، ثم إجمالي التكاليف والأتعاب وإجمالي تحمل العميل.
+        /// </summary>
+        private static GroupSection BuildClientDirectSection(
+            ClientStatementSnapshot snapshot, List<ClientDirectInvoiceView> views)
+        {
+            var (costs, fees, borne) = ClientDirectTotals(views);
+            var group = new GroupSection
+            {
+                Title = "تكاليف دفعها العميل مباشرة",
+                SheetName = "تكاليف دفعها العميل",
+                Subtitle =
+                    "خامات سددها العميل للمورد مباشرة أو ما زالت مستحقة عليه له؛ " +
+                    "قيمتها خارج وارد/منصرف النقدي وخارج الخزينة، والمستحق على " +
+                    "العميل في حسابه هو أتعاب الإشراف فقط."
+            };
+
+            foreach (var view in views)
+                group.Children.Add(BuildClientDirectInvoiceSection(snapshot, view));
+
+            var totalsTable = new TableSection
+            {
+                Title = "إجماليات تكاليف دفعها العميل مباشرة",
+                // ورقة Excel مستقلة: أعمدته الثلاثة على ورقة البنود ذات
+                // الأعمدة الثمانية كانت ستشوّه عروض أعمدتها
+                SheetName = "إجماليات تكاليف العميل",
+                EmptyText = "لا توجد فواتير خامات دفعها العميل مباشرة.",
+                Columns = new List<ReportColumn>
+                {
+                    new("label", "البيان", ReportValueKind.Text, 52),
+                    new("amount", "المبلغ", ReportValueKind.Money, 20, ReportAlignment.Center),
+                    new("notes", "ملاحظات", ReportValueKind.Text, 52)
+                }
+            };
+            totalsTable.Rows.Add(ReportRow.Data(
+                ReportValue.FromText("إجمالي تكاليف الخامات التي دفعها/يتحملها العميل مباشرة"),
+                ReportValue.FromMoney(costs),
+                ReportValue.FromText("خارج وارد/منصرف النقدي — لم تدخل في رصيد الحساب")));
+            totalsTable.Rows.Add(ReportRow.Data(
+                ReportValue.FromText("إجمالي أتعاب الإشراف المستحقة عنها"),
+                ReportValue.FromMoney(fees),
+                ReportValue.FromText("داخلة في منصرف الحساب ومخصومة من الرصيد المتبقي")));
+            totalsTable.Rows.Add(ReportRow.Total(
+                ReportValue.FromText("إجمالي ما تحمله العميل (التكاليف + الأتعاب المستحقة)"),
+                ReportValue.FromMoney(borne),
+                ReportValue.FromText("للبيان الكلي؛ المستحق للمكتب منها هو الأتعاب فقط")));
+            group.Children.Add(totalsTable);
+            return group;
+        }
+
+        private static GroupSection BuildClientDirectInvoiceSection(
+            ClientStatementSnapshot snapshot, ClientDirectInvoiceView view)
+        {
+            var invoice = view.Invoice;
+            var items = (invoice.Items ?? new List<PurchaseInvoiceItem>())
+                .OrderBy(i => i.ID).ToList();
+            string? supplier = invoice.SupplierOrContractor?.Name;
+            decimal percentage = AppliedFeePercentage(invoice);
+            decimal expected = ExpectedFees(invoice);
+            string? contractText = invoice.SupervisionContractId is int contractId
+                ? snapshot.SupervisionContractNumbers.TryGetValue(contractId, out var number)
+                    && !string.IsNullOrWhiteSpace(number)
+                    ? $"عقد إشراف رقم {number}" : $"عقد إشراف #{contractId}"
+                : null;
+            string? siteText = invoice.SiteProjectId is int siteId
+                ? snapshot.SiteProjectNames.TryGetValue(siteId, out var siteName)
+                    && !string.IsNullOrWhiteSpace(siteName)
+                    ? $"مشروع الموقع: {siteName}" : $"مشروع موقع #{siteId}"
+                : null;
+            string? approvedText = invoice.IsApproved
+                ? invoice.ApprovedAt is DateTime approvedAt
+                    ? $"اعتمدت بتاريخ {approvedAt:dd/MM/yyyy}" : "معتمدة"
+                : null;
+
+            var group = new GroupSection
+            {
+                Title = $"فاتورة خامات رقم {invoice.InvoiceNumber}" +
+                    (string.IsNullOrWhiteSpace(supplier) ? string.Empty : $" — {supplier}"),
+                SheetName = "تكاليف دفعها العميل",
+                Subtitle = JoinNotes(
+                    $"الحالة: {view.Status}",
+                    $"تاريخ الفاتورة: {invoice.InvoiceDate:dd/MM/yyyy}",
+                    $"قيمة الفاتورة: {Money(invoice.TotalAmount)} ج.م (خارج وارد/منصرف النقدي)",
+                    $"نسبة أتعاب الإشراف: {PercentageText(percentage)}",
+                    invoice.IsApproved
+                        ? $"أتعاب إشراف مستحقة: {Money(view.AccruedFees)} ج.م"
+                        : $"أتعاب متوقعة عند الاعتماد: {Money(expected)} ج.م (غير مستحقة بعد)",
+                    approvedText,
+                    contractText,
+                    siteText,
+                    invoice.Notes)
+            };
+
+            var table = new TableSection
+            {
+                Title = $"بنود فاتورة خامات رقم {invoice.InvoiceNumber}",
+                EmptyText =
+                    $"لا توجد بنود مسجلة لهذه الفاتورة. قيمتها {Money(invoice.TotalAmount)} ج.م، " +
+                    $"وحالتها: {view.Status}، ونسبة الأتعاب {PercentageText(percentage)}، " +
+                    $"والأتعاب المستحقة {Money(view.AccruedFees)} ج.م." +
+                    (string.IsNullOrWhiteSpace(invoice.Notes)
+                        ? string.Empty : $" ملاحظات الفاتورة: {invoice.Notes}"),
+                Columns = InvoiceItemColumns()
+            };
+
+            decimal itemsSum = AddInvoiceItemRows(table, items);
+            if (items.Count > 0)
+            {
+                table.Rows.Add(ReportRow.Subtotal(
+                    ReportValue.Empty, ReportValue.Empty,
+                    ReportValue.FromText("مجموع بنود الفاتورة"),
+                    ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
+                    ReportValue.Empty, ReportValue.Empty));
+                if (Math.Abs(itemsSum - invoice.TotalAmount) > Tolerance)
+                {
+                    table.Rows.Add(ReportRow.Reconciliation(
+                        ReportValue.Empty, ReportValue.Empty,
+                        ReportValue.FromText("تسوية: فرق بين مجموع البنود وقيمة الفاتورة"),
+                        ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
+                        ReportValue.FromMoney(invoice.TotalAmount - itemsSum),
+                        ReportValue.FromText(
+                            $"قيمة الفاتورة {Money(invoice.TotalAmount)} ج.م − مجموع البنود " +
+                            $"{Money(itemsSum)} ج.م؛ الفرق غير مفصّل في بنود مسجلة")));
+                }
+            }
+
+            table.Rows.Add(ReportRow.Total(
+                ReportValue.Empty, ReportValue.Empty,
+                ReportValue.FromText("قيمة الفاتورة (تحملها العميل مباشرة)"),
+                ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
+                ReportValue.FromMoney(invoice.TotalAmount),
+                ReportValue.FromText(view.Status)));
+            table.Rows.Add(ReportRow.Total(
+                ReportValue.Empty, ReportValue.Empty,
+                ReportValue.FromText(
+                    $"أتعاب إشراف مستحقة ({PercentageText(percentage)})"),
+                ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
+                ReportValue.FromMoney(view.AccruedFees),
+                ReportValue.FromText(JoinNotes(
+                    invoice.IsApproved
+                        ? "مستحقة على العميل وداخلة في منصرف الحساب"
+                        : $"غير معتمدة بعد؛ المتوقع عند الاعتماد {Money(expected)} ج.م",
+                    invoice.IsApproved && Math.Abs(view.AccruedFees - expected) > Tolerance
+                        ? $"الأتعاب الصافية المستحقة تختلف عن {PercentageText(percentage)} " +
+                          $"من القيمة ({Money(expected)} ج.م) — المعتمد هو مبلغ حركة الأتعاب المسجل"
+                        : null,
+                    !invoice.IsApproved && view.AccruedFees != 0m
+                        ? "تنبيه: توجد حركة أتعاب مرتبطة رغم عدم الاعتماد — راجع حالة الفاتورة"
+                        : null))));
+            table.Rows.Add(ReportRow.Total(
+                ReportValue.Empty, ReportValue.Empty,
+                ReportValue.FromText("إجمالي تحمل العميل عن هذه الفاتورة"),
+                ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
+                ReportValue.FromMoney(invoice.TotalAmount + view.AccruedFees),
+                ReportValue.FromText("القيمة للمورد مباشرة + الأتعاب المستحقة للمكتب")));
+
+            group.Children.Add(table);
+            return group;
         }
 
         private static GroupSection BuildInvoiceSection(
@@ -1122,45 +1620,10 @@ namespace SimpleAccountingAppNew
                     $"{Money(approved)} ج.م." +
                     (string.IsNullOrWhiteSpace(invoice.Notes)
                         ? string.Empty : $" ملاحظات الفاتورة: {invoice.Notes}"),
-                Columns = new List<ReportColumn>
-                {
-                    new("seq", "م", ReportValueKind.Number, 7, ReportAlignment.Center),
-                    new("general", "البند العام", ReportValueKind.Text, 22),
-                    new("item", "الصنف/الوصف", ReportValueKind.Text, 34),
-                    new("unit", "الوحدة", ReportValueKind.Text, 12, ReportAlignment.Center),
-                    new("qty", "الكمية", ReportValueKind.Quantity, 13, ReportAlignment.Center),
-                    new("price", "سعر الوحدة", ReportValueKind.Money, 16, ReportAlignment.Center),
-                    new("total", "إجمالي البند", ReportValueKind.Money, 18, ReportAlignment.Center, isSummable: true),
-                    new("notes", "ملاحظات", ReportValueKind.Text, 34)
-                }
+                Columns = InvoiceItemColumns()
             };
 
-            decimal itemsSum = 0m;
-            int seq = 0;
-            foreach (var item in items)
-            {
-                seq++;
-                // إجمالي البند: الكمية × السعر إن وُجدا، وإلا الإجمالي المسجل
-                decimal? lineTotal = null;
-                if (item.Quantity.HasValue && item.UnitPrice.HasValue)
-                    lineTotal = item.Quantity.Value * item.UnitPrice.Value;
-                else if (item.LineTotal != 0m)
-                    lineTotal = item.LineTotal;
-                if (lineTotal.HasValue) itemsSum += lineTotal.Value;
-
-                table.Rows.Add(ReportRow.Data(
-                    ReportValue.FromNumber(seq),
-                    ReportValue.FromText(item.GeneralItem),
-                    ReportValue.FromText(item.ItemDescription),
-                    ReportValue.FromText(item.Unit),
-                    item.Quantity.HasValue
-                        ? ReportValue.FromQuantity(item.Quantity.Value) : ReportValue.Empty,
-                    item.UnitPrice.HasValue
-                        ? ReportValue.FromMoney(item.UnitPrice.Value) : ReportValue.Empty,
-                    lineTotal.HasValue
-                        ? ReportValue.FromMoney(lineTotal.Value) : ReportValue.Empty,
-                    ReportValue.FromText(item.Notes)));
-            }
+            decimal itemsSum = AddInvoiceItemRows(table, items);
 
             if (items.Count > 0)
             {
@@ -1215,17 +1678,20 @@ namespace SimpleAccountingAppNew
         {
             var client = snapshot.Client;
             var transactions = Sorted(snapshot);
-            var (income, expense, remaining) = Totals(snapshot);
+            var (income, expense, supervisionFees, remaining) = Totals(snapshot);
+            var clientDirect = ClientDirectInvoices(snapshot, transactions);
+            var (directCosts, directFees, directBorne) = ClientDirectTotals(clientDirect);
 
             var sb = new System.Text.StringBuilder();
             sb.AppendLine($"*كشف حساب — {client.OwnerName}*");
             string plot = PlotText(client);
             if (plot.Length > 0) sb.AppendLine(plot);
-            sb.AppendLine($"الفترة: {PeriodText(transactions)}");
+            sb.AppendLine($"الفترة: {PeriodText(transactions, clientDirect)}");
             sb.AppendLine($"التاريخ: {snapshot.IssuedAt:dd/MM/yyyy}");
             sb.AppendLine("———————————");
             sb.AppendLine($"إجمالي الواردات: *{Money(income)} ج.م*");
-            sb.AppendLine($"إجمالي المنصرف: *{Money(expense)} ج.م*");
+            sb.AppendLine($"مصروفات/تكاليف المكتب: *{Money(expense)} ج.م*");
+            sb.AppendLine($"أتعاب إشراف مستحقة: *{Money(supervisionFees)} ج.م*");
             sb.AppendLine($"الرصيد المتبقي: *{Money(remaining)} ج.م*");
             sb.AppendLine("———————————");
             sb.AppendLine("*تفاصيل الحركات:*");
@@ -1234,12 +1700,48 @@ namespace SimpleAccountingAppNew
             foreach (var t in transactions)
             {
                 string sign = t.Type == TransactionType.Income ? "+"
-                    : IsExpense(t) ? "-" : string.Empty;
+                    : IsOutflow(t) ? "-" : string.Empty;
                 string invoiceRef = t.PurchaseInvoice == null
                     ? string.Empty : $" | فاتورة {t.PurchaseInvoice.InvoiceNumber}";
                 sb.AppendLine(
                     $"• {t.Date:dd/MM/yyyy} | {TypeLabel(t.Type)} | {t.Item}{invoiceRef} | " +
                     $"{sign}{Money(t.Amount)} ج.م");
+            }
+            if (clientDirect.Count > 0)
+            {
+                sb.AppendLine("———————————");
+                sb.AppendLine("*تكاليف دفعها العميل مباشرة* (خارج وارد/منصرف النقدي؛ المستحق للمكتب هو الأتعاب فقط):");
+                foreach (var view in clientDirect)
+                {
+                    var invoice = view.Invoice;
+                    string supplier = string.IsNullOrWhiteSpace(
+                        invoice.SupplierOrContractor?.Name)
+                        ? string.Empty : $" | {invoice.SupplierOrContractor!.Name}";
+                    string feesText = invoice.IsApproved
+                        ? $"أتعاب مستحقة {Money(view.AccruedFees)} ج.م"
+                        : $"أتعاب متوقعة عند الاعتماد {Money(ExpectedFees(invoice))} ج.م";
+                    sb.AppendLine(
+                        $"• فاتورة {invoice.InvoiceNumber}{supplier} | {view.Status} | " +
+                        $"القيمة {Money(invoice.TotalAmount)} ج.م | " +
+                        $"نسبة الأتعاب {PercentageText(AppliedFeePercentage(invoice))} | {feesText}");
+                    foreach (var item in (invoice.Items ?? new List<PurchaseInvoiceItem>())
+                                 .OrderBy(i => i.ID))
+                    {
+                        decimal? lineTotal = item.Quantity.HasValue && item.UnitPrice.HasValue
+                            ? item.Quantity.Value * item.UnitPrice.Value
+                            : item.LineTotal != 0m ? item.LineTotal : null;
+                        string qtyText = item.Quantity.HasValue
+                            ? $" | {item.Quantity.Value.ToString("0.###", CultureInfo.InvariantCulture)}" +
+                              (string.IsNullOrWhiteSpace(item.Unit) ? string.Empty : $" {item.Unit}")
+                            : string.Empty;
+                        sb.AppendLine(
+                            $"   - {item.ItemDescription}{qtyText}" +
+                            (lineTotal.HasValue ? $" | {Money(lineTotal.Value)} ج.م" : string.Empty));
+                    }
+                }
+                sb.AppendLine($"إجمالي التكاليف: *{Money(directCosts)} ج.م*");
+                sb.AppendLine($"إجمالي الأتعاب المستحقة: *{Money(directFees)} ج.م*");
+                sb.AppendLine($"إجمالي ما تحمله العميل: *{Money(directBorne)} ج.م*");
             }
             sb.AppendLine("———————————");
             sb.AppendLine(snapshot.OfficeName);
@@ -1266,6 +1768,7 @@ namespace SimpleAccountingAppNew
                 TransactionType.PaySupplier => "دفع مورد",
                 TransactionType.CustomerPayment => "دفعة عميل",
                 TransactionType.OfficeExpense => "مصروف مكتب",
+                TransactionType.SupervisionFeeAccrual => "أتعاب إشراف مستحقة",
                 _ => "أخرى"
             } : value?.ToString() ?? string.Empty;
         }

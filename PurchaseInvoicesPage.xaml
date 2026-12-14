@@ -89,6 +89,8 @@
                             <DataGridTextColumn Header="المورد" Binding="{Binding SupplierOrContractor.Name}" Width="*"/>
                             <DataGridTextColumn Header="العميل" Binding="{Binding Client.OwnerName}" Width="*"/>
                             <DataGridTextColumn Header="الإجمالي" Binding="{Binding TotalAmount, StringFormat='N2'}" Width="*"/>
+                            <DataGridTextColumn Header="الدافع" Binding="{Binding PayerDisplay}" Width="*"/>
+                            <DataGridCheckBoxColumn Header="معتمدة" Binding="{Binding IsApproved}" Width="Auto"/>
                             <DataGridCheckBoxColumn Header="مدفوعة" Binding="{Binding IsPaid}" Width="Auto"/>
                         </DataGrid.Columns>
                     </DataGrid>
@@ -108,6 +110,10 @@
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
@@ -141,16 +147,58 @@
                                       DisplayMemberPath="OwnerName"
                                       SelectedValuePath="ID"
                                       SelectedValue="{Binding SelectedPurchaseInvoice.ClientId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                      SelectionChanged="ClientComboBox_SelectionChanged"
                                       Style="{StaticResource ComboBoxStyle}" IsEnabled="{Binding IsEditable}"/>
 
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="ملاحظات الفاتورة:" Margin="0,8,10,8" VerticalAlignment="Center"/>
-                            <TextBox x:Name="InvoiceNotesTextBox" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Height="60" Margin="0,5,0,5" 
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="من دفع للمورد؟" Margin="0,8,10,8" VerticalAlignment="Center" FontWeight="Bold"/>
+                            <ComboBox x:Name="PayerComboBox" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Height="34" Margin="0,5,0,5"
+                                      ItemsSource="{Binding PayerOptions}"
+                                      DisplayMemberPath="Display"
+                                      SelectedValuePath="Value"
+                                      SelectedValue="{Binding SelectedPurchaseInvoice.Payer, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                      SelectionChanged="PayerComboBox_SelectionChanged"
+                                      Style="{StaticResource ComboBoxStyle}" IsEnabled="{Binding IsEditable}"/>
+
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="الاستلام والاعتماد:" Margin="0,8,10,8" VerticalAlignment="Center"/>
+                            <CheckBox Grid.Row="3" Grid.Column="1"
+                                      Content="تم استلام المشتريات واعتماد الفاتورة"
+                                      IsChecked="{Binding SelectedPurchaseInvoice.IsApproved, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                      VerticalAlignment="Center" Margin="5" IsEnabled="{Binding IsEditable}"/>
+                            <TextBlock Grid.Row="3" Grid.Column="2" Text="تاريخ الاعتماد:" Margin="0,8,10,8" VerticalAlignment="Center"/>
+                            <DatePicker Grid.Row="3" Grid.Column="3" Height="32" Margin="0,5,0,5"
+                                        SelectedDate="{Binding SelectedPurchaseInvoice.ApprovedAt, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        Style="{StaticResource DatePickerStyle}" IsEnabled="{Binding IsEditable}"/>
+
+                            <TextBlock Grid.Row="4" Grid.Column="0" Text="عقد إشراف بنسبة:" Margin="0,8,10,8" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="SupervisionContractComboBox" Grid.Row="4" Grid.Column="1" Height="32" Margin="0,5,0,5"
+                                      ItemsSource="{Binding SupervisionContractOptions}"
+                                      DisplayMemberPath="Display"
+                                      SelectedValuePath="Id"
+                                      SelectedValue="{Binding SelectedPurchaseInvoice.SupervisionContractId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                      Style="{StaticResource ComboBoxStyle}" IsEnabled="{Binding IsClientDirectEditable}"/>
+
+                            <TextBlock Grid.Row="4" Grid.Column="2" Text="مشروع الموقع (اختياري):" Margin="0,8,10,8" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="SiteProjectComboBox" Grid.Row="4" Grid.Column="3" Height="32" Margin="0,5,0,5"
+                                      ItemsSource="{Binding SiteProjectOptions}"
+                                      DisplayMemberPath="Display"
+                                      SelectedValuePath="Id"
+                                      SelectedValue="{Binding SelectedPurchaseInvoice.SiteProjectId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                      Style="{StaticResource ComboBoxStyle}" IsEnabled="{Binding IsClientDirectEditable}"/>
+
+                            <Border Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="4" Margin="0,6,0,6" Padding="10"
+                                    BorderThickness="1" BorderBrush="{StaticResource DarkTextColor}" CornerRadius="4">
+                                <TextBlock TextWrapping="Wrap" Foreground="{StaticResource DarkTextColor}"
+                                           Text="قاعدة نسبة الإشراف هي صافي قيمة الفاتورة المسجلة من بنودها. إذا دفع العميل للمورد مباشرة لا يدخل مبلغ المشتريات خزينة المكتب ولا يُسجل مديونية مورد على المكتب، ولا يُحمَّل على العميل كتكلفة مشتريات؛ المستحق على العميل عند الاعتماد واختيار عقد نسبة هو أتعاب النسبة فقط. تاريخ الاعتماد اختياري، وإن تُرك فارغًا يُستخدم تاريخ الفاتورة لتاريخ استحقاق الأتعاب."/>
+                            </Border>
+
+                            <TextBlock Grid.Row="6" Grid.Column="0" Text="ملاحظات الفاتورة:" Margin="0,8,10,8" VerticalAlignment="Center"/>
+                            <TextBox x:Name="InvoiceNotesTextBox" Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="3" Height="60" Margin="0,5,0,5"
                                      Text="{Binding SelectedPurchaseInvoice.Notes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" 
                                      AcceptsReturn="True" TextWrapping="Wrap" 
                                      Style="{StaticResource TextBoxStyle}" IsEnabled="{Binding IsEditable}"/>
 
-                            <TextBlock Grid.Row="3" Grid.Column="0" Text="مرفق الفاتورة:" Margin="0,8,10,8" VerticalAlignment="Center"/>
-                            <StackPanel Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,5,0,5" VerticalAlignment="Center">
+                            <TextBlock Grid.Row="7" Grid.Column="0" Text="مرفق الفاتورة:" Margin="0,8,10,8" VerticalAlignment="Center"/>
+                            <StackPanel Grid.Row="7" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,5,0,5" VerticalAlignment="Center">
                                 <Button x:Name="AttachFileButton" Content="رفع ملف" Click="AttachFile_Click" Margin="0,0,10,0" 
                                         Style="{StaticResource SecondaryButtonStyle}" Height="30" Width="90" IsEnabled="{Binding IsEditable}"/>
                                 <TextBlock Text="{Binding SelectedPurchaseInvoice.AttachmentFilename}" VerticalAlignment="Center" 
@@ -159,16 +207,16 @@
                                         Style="{StaticResource SecondaryButtonStyle}" Height="30" Width="70"/>
                             </StackPanel>
 
-                            <Image x:Name="InvoiceImage" Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="4" Margin="0,10,0,0" 
+                            <Image x:Name="InvoiceImage" Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="4" Margin="0,10,0,0"
                                    MaxWidth="400" MaxHeight="300"/>
 
-                            <TextBlock Grid.Row="5" Grid.Column="0" Text="مدفوعة بالكامل؟" Margin="0,8,10,8" VerticalAlignment="Center"/>
-                            <CheckBox x:Name="IsPaidCheckBox" Grid.Row="5" Grid.Column="1" 
+                            <TextBlock Grid.Row="9" Grid.Column="0" Text="مدفوعة بالكامل؟" Margin="0,8,10,8" VerticalAlignment="Center"/>
+                            <CheckBox x:Name="IsPaidCheckBox" Grid.Row="9" Grid.Column="1"
                                       IsChecked="{Binding SelectedPurchaseInvoice.IsPaid, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" 
-                                      VerticalAlignment="Center" Margin="5" IsEnabled="{Binding IsEditable}"/>
+                                      VerticalAlignment="Center" Margin="5" IsEnabled="{Binding IsPaidEditable}"/>
 
-                            <TextBlock Grid.Row="6" Grid.Column="0" Text="إجمالي الفاتورة:" Margin="0,8,10,8" VerticalAlignment="Center" FontWeight="Bold"/>
-                            <TextBlock x:Name="TotalAmountTextBlock" Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="3" 
+                            <TextBlock Grid.Row="10" Grid.Column="0" Text="إجمالي الفاتورة:" Margin="0,8,10,8" VerticalAlignment="Center" FontWeight="Bold"/>
+                            <TextBlock x:Name="TotalAmountTextBlock" Grid.Row="10" Grid.Column="1" Grid.ColumnSpan="3"
                                        FontWeight="Bold" FontSize="16" Margin="5,0,0,0"
                                        Text="{Binding SelectedPurchaseInvoice.TotalAmount, Mode=OneWay, StringFormat='N2'}"/>
                         </Grid>

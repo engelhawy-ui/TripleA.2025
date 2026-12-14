@@ -679,11 +679,8 @@ namespace SimpleAccountingAppNew.Views
         {
             try
             {
-                // Open the main window (HomePage)
-                this.Hide();
-                HomePage homePage = new HomePage();
-                homePage.Show();
-                this.Close();
+                // Open the main window (HomePage), inheriting window state
+                WindowStateService.Navigate(this, new HomePage());
             }
             catch (Exception ex)
             {

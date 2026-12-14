@@ -211,9 +211,13 @@ namespace SimpleAccountingAppNew
                 
                 var paidAmounts = invoicePayments.ToDictionary(x => x.InvoiceId, x => x.TotalPaid);
                 
+                // فواتير دفع العميل المباشر لا تظهر هنا أصلًا: ليست مديونية
+                // مورد على المكتب، وسداد العميل يُسجل بتغيير حالة الفاتورة
+                // من صفحة المشتريات لا بدفعة خزينة مكتبية.
                 IQueryable<PurchaseInvoice> query = _dbContext.PurchaseInvoices
                     .Include(pi => pi.SupplierOrContractor)
-                    .Include(pi => pi.Client);
+                    .Include(pi => pi.Client)
+                    .Where(pi => pi.Payer == PurchaseInvoicePayer.Office);
                 
                 // تطبيق فلاتر المورد والعميل
                 if (supplierId.HasValue && clientId.HasValue)
@@ -375,6 +379,15 @@ namespace SimpleAccountingAppNew
                     .FirstOrDefaultAsync(pi => pi.ID == SelectedSupplierPayment.PurchaseInvoiceId.Value);
                 if (linkedInvoice != null)
                 {
+                    if (linkedInvoice.Payer != PurchaseInvoicePayer.Office)
+                    {
+                        MessageBox.Show(
+                            $"الفاتورة {linkedInvoice.InvoiceNumber} مسجلة على أن العميل يدفع للمورد مباشرة، لذلك لا يمكن تسجيل دفعة مكتب عليها من صفحة دفعات الموردين.\n" +
+                            "عند سداد العميل للمورد غيّر حالة الفاتورة من صفحة المشتريات إلى «العميل دفع للمورد مباشرة»؛ لا تُنشأ هنا حركة خزينة ولا مديونية مورد على المكتب.",
+                            "فاتورة دفع عميل مباشر", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+
                     // عميل الدفعة المرتبطة بفاتورة هو عميل الفاتورة نفسه؛
                     // اختلافه يجعل الدفعة تظهر دائنة في كشفَي عميلين
                     if (linkedInvoice.ClientId.HasValue &&
@@ -524,6 +537,15 @@ namespace SimpleAccountingAppNew
             if (invoice == null)
                 return;
 
+            if (invoice.Payer != PurchaseInvoicePayer.Office)
+            {
+                // سداد الدفع المباشر يشتق من حالة الدافع، لا من دفعات مكتب
+                // لا يجوز أن توجد؛ حذف دفعة خاطئة قديمة لا يقلب فاتورة
+                // دفعها العميل إلى غير مسددة.
+                invoice.IsPaid = invoice.Payer == PurchaseInvoicePayer.ClientDirectPaid;
+                return;
+            }
+
             decimal totalPaid = await _dbContext.SupplierPayments
                 .Where(sp => sp.PurchaseInvoiceId == invoice.ID)
                 .SumAsync(sp => (decimal?)sp.Amount) ?? 0m;
@@ -669,6 +691,23 @@ namespace SimpleAccountingAppNew
 
         private async void PurchaseInvoiceComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (IsEditing &&
+                SelectedPurchaseInvoice != null &&
+                SelectedPurchaseInvoice.Payer != PurchaseInvoicePayer.Office)
+            {
+                MessageBox.Show(
+                    $"الفاتورة {SelectedPurchaseInvoice.InvoiceNumber} مسجلة على أن العميل يدفع للمورد مباشرة، فلا تُسجل عليها دفعة مكتب هنا.\n" +
+                    "عند سداد العميل غيّر حالة الفاتورة من صفحة المشتريات إلى «العميل دفع للمورد مباشرة».",
+                    "فاتورة دفع عميل مباشر", MessageBoxButton.OK, MessageBoxImage.Warning);
+                if (SelectedSupplierPayment != null)
+                {
+                    SelectedSupplierPayment.PurchaseInvoiceId = null;
+                    SelectedSupplierPayment.PurchaseInvoice = null;
+                }
+                SelectedPurchaseInvoice = null;
+                return;
+            }
+
             if (SelectedPurchaseInvoice != null && SelectedSupplierPayment != null)
             {
                 SelectedSupplierPayment.PurchaseInvoiceId = SelectedPurchaseInvoice.ID;

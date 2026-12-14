@@ -21,6 +21,103 @@
         <DropShadowEffect Color="Black" Direction="270" ShadowDepth="3" BlurRadius="8" Opacity="0.2"/>
     </Window.Effect>
 
+    <Window.Resources>
+        <!-- أزرار أدوات الترويسة: نمط شبحي موحد على الكحلي #2C3E50 -->
+        <Style x:Key="HeaderToolButtonStyle" TargetType="Button">
+            <Setter Property="Height" Value="38"/>
+            <Setter Property="Padding" Value="14,0"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="Background" Value="#34495E"/>
+            <Setter Property="Foreground" Value="#ECF0F1"/>
+            <Setter Property="BorderBrush" Value="#4A6572"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Chrome"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="19"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="#3D566E"/>
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#6C8CA3"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="#243342"/>
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#85C1E9"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#85C1E9"/>
+                                <Setter TargetName="Chrome" Property="BorderThickness" Value="2"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- زر الخروج: مميز بهدوء (حد ونص أحمر فاتح، بلا كتلة صارخة) -->
+        <Style x:Key="HeaderLogoutButtonStyle" TargetType="Button" BasedOn="{StaticResource HeaderToolButtonStyle}">
+            <Setter Property="Margin" Value="0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#F5B7B1"/>
+            <Setter Property="BorderBrush" Value="#A93226"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Chrome"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="19"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="#4A2C2A"/>
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#CD6155"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="#5B2C2C"/>
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#E6B0AA"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#E6B0AA"/>
+                                <Setter TargetName="Chrome" Property="BorderThickness" Value="2"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- شارة الإصدار بجانب اسم البرنامج -->
+        <Style x:Key="VersionBadgeButtonStyle" TargetType="Button" BasedOn="{StaticResource HeaderToolButtonStyle}">
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="Margin" Value="0,0,12,0"/>
+            <Setter Property="Background" Value="#243342"/>
+            <Setter Property="Foreground" Value="#AED6F1"/>
+            <Setter Property="BorderBrush" Value="#3D566E"/>
+            <Setter Property="FontSize" Value="11.5"/>
+        </Style>
+    </Window.Resources>
+
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -33,9 +130,9 @@
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="1.5*"/>
                 </Grid.ColumnDefinitions>
-                
+
                 <!-- Company Info -->
                 <StackPanel Grid.Column="0" Orientation="Horizontal">
                     <Border x:Name="CompanyLogoBorder" Width="40" Height="40" CornerRadius="20" Background="#3498DB" Margin="0,0,15,0">
@@ -51,131 +148,107 @@
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock x:Name="CompanyTitleTextBlock"
                                    Text="تريبل إيه للاستشارات الهندسية"
-                                   FontSize="24" 
+                                   FontSize="22"
                                    FontWeight="Bold"
-                                   Foreground="White"/>
+                                   Foreground="White"
+                                   TextTrimming="CharacterEllipsis"/>
                         <TextBlock Text="TRIPLE.A"
                                    FontSize="12"
                                    Foreground="#BDC3C7"
                                    Margin="0,2,0,0"/>
                     </StackPanel>
+
+                    <Button x:Name="VersionBadgeButton"
+                            Style="{StaticResource VersionBadgeButtonStyle}"
+                            Click="AboutButton_Click"
+                            ToolTip="حول البرنامج ومعلومات الإصدار">
+                        <TextBlock x:Name="VersionBadgeTextBlock"
+                                   Text="الإصدار"
+                                   FlowDirection="LeftToRight"
+                                   VerticalAlignment="Center"/>
+                    </Button>
                 </StackPanel>
                 
-                <!-- User Info -->
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border Background="#34495E" CornerRadius="20" Padding="15,8" Margin="0,0,15,0">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="👤" FontSize="16" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <!-- User Info + Header Tools -->
+                <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <Border Background="#34495E" BorderBrush="#4A6572" BorderThickness="1"
+                            CornerRadius="19" Height="38" Padding="14,0" Margin="0,0,12,0"
+                            VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="👤" FontSize="13" VerticalAlignment="Center" Margin="7,0,0,0"/>
                             <TextBlock x:Name="UserInfoTextBlock"
                                       Text="مرحباً"
-                                      FontSize="14"
-                                      Foreground="White"
-                                      VerticalAlignment="Center"/>
+                                      FontSize="13"
+                                      Foreground="#ECF0F1"
+                                      VerticalAlignment="Center"
+                                      MaxWidth="220"
+                                      TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </Border>
 
-                    <Grid Margin="0,0,15,0">
+                    <Grid Margin="0,0,8,0" VerticalAlignment="Center">
                         <Button x:Name="NotificationsButton"
-                                Content="🔔"
-                                Background="#F39C12"
-                                Foreground="White"
-                                BorderThickness="0"
-                                Padding="15,8"
-                                Cursor="Hand"
-                                Click="NotificationsButton_Click">
-                            <Button.Template>
-                                <ControlTemplate TargetType="Button">
-                                    <Border Background="{TemplateBinding Background}"
-                                            CornerRadius="20"
-                                            BorderThickness="{TemplateBinding BorderThickness}"
-                                            BorderBrush="{TemplateBinding BorderBrush}">
-                                        <ContentPresenter HorizontalAlignment="Center"
-                                                        VerticalAlignment="Center"/>
-                                    </Border>
-                                </ControlTemplate>
-                            </Button.Template>
+                                Style="{StaticResource HeaderToolButtonStyle}"
+                                Margin="0"
+                                Click="NotificationsButton_Click"
+                                ToolTip="الإشعارات">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="🔔" FontSize="13" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                <TextBlock Text="الإشعارات" VerticalAlignment="Center"/>
+                            </StackPanel>
                         </Button>
                         <Border x:Name="NotificationBadge"
-                                Background="#E74C3C"
+                                Background="#C0392B"
+                                BorderBrush="#2C3E50"
+                                BorderThickness="2"
                                 CornerRadius="10"
-                                Padding="5,2"
+                                MinWidth="20"
+                                Height="20"
+                                Padding="5,0"
                                 HorizontalAlignment="Right"
                                 VerticalAlignment="Top"
-                                Margin="0,-5,-5,0"
+                                Margin="0,-7,-7,0"
                                 Visibility="Collapsed">
                             <TextBlock x:Name="NotificationBadgeText"
                                       Text="0"
                                       FontSize="10"
                                       FontWeight="Bold"
-                                      Foreground="White"/>
+                                      Foreground="White"
+                                      HorizontalAlignment="Center"
+                                      VerticalAlignment="Center"/>
                         </Border>
                     </Grid>
 
                     <Button x:Name="UpdateButton"
-                            Background="#27AE60"
-                            Foreground="White"
-                            BorderThickness="0"
-                            Padding="20,12"
-                            Cursor="Hand"
+                            Style="{StaticResource HeaderToolButtonStyle}"
                             Click="UpdateButton_Click"
-                            ToolTip="التحقق من التحديثات"
-                            Margin="0,0,10,0">
-                        <Button.Template>
-                            <ControlTemplate TargetType="Button">
-                                <Border Background="{TemplateBinding Background}"
-                                        CornerRadius="20"
-                                        BorderThickness="{TemplateBinding BorderThickness}"
-                                        BorderBrush="{TemplateBinding BorderBrush}"
-                                        Padding="20,12">
-                                    <TextBlock Text="🔄" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                </Border>
-                            </ControlTemplate>
-                        </Button.Template>
+                            ToolTip="التحقق من التحديثات">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="🔄" FontSize="13" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                            <TextBlock Text="التحديث" VerticalAlignment="Center"/>
+                        </StackPanel>
                     </Button>
 
                     <Button x:Name="AboutButton"
-                            Background="#95A5A6"
-                            Foreground="White"
-                            BorderThickness="0"
-                            Padding="20,12"
-                            Cursor="Hand"
+                            Style="{StaticResource HeaderToolButtonStyle}"
                             Click="AboutButton_Click"
-                            ToolTip="حول البرنامج"
-                            Margin="0,0,10,0">
-                        <Button.Template>
-                            <ControlTemplate TargetType="Button">
-                                <Border Background="{TemplateBinding Background}"
-                                        CornerRadius="20"
-                                        BorderThickness="{TemplateBinding BorderThickness}"
-                                        BorderBrush="{TemplateBinding BorderBrush}"
-                                        Padding="20,12">
-                                    <TextBlock Text="ℹ️" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                </Border>
-                            </ControlTemplate>
-                        </Button.Template>
+                            ToolTip="حول البرنامج">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="ℹ️" FontSize="13" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                            <TextBlock Text="حول" VerticalAlignment="Center"/>
+                        </StackPanel>
                     </Button>
 
                     <Button x:Name="LogoutButton"
-                            Content="تسجيل الخروج"
-                            Background="#E74C3C"
-                            Foreground="White"
-                            BorderThickness="0"
-                            Padding="15,8"
-                            Cursor="Hand"
-                            Click="LogoutButton_Click">
-                        <Button.Template>
-                            <ControlTemplate TargetType="Button">
-                                <Border Background="{TemplateBinding Background}"
-                                        CornerRadius="20"
-                                        BorderThickness="{TemplateBinding BorderThickness}"
-                                        BorderBrush="{TemplateBinding BorderBrush}">
-                                    <ContentPresenter HorizontalAlignment="Center"
-                                                    VerticalAlignment="Center"/>
-                                </Border>
-                            </ControlTemplate>
-                        </Button.Template>
+                            Style="{StaticResource HeaderLogoutButtonStyle}"
+                            Click="LogoutButton_Click"
+                            ToolTip="تسجيل الخروج من البرنامج">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="⏻" FontSize="13" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                            <TextBlock Text="تسجيل الخروج" VerticalAlignment="Center"/>
+                        </StackPanel>
                     </Button>
-                </StackPanel>
+                </WrapPanel>
             </Grid>
         </Border>
 
@@ -735,7 +808,7 @@
                     <TextBlock x:Name="VersionTextBlock" 
                               Text="" 
                               FontSize="12" 
-                              Foreground="#32CD32"
+                              Foreground="#5D6D7E"
                               FontWeight="SemiBold"
                               VerticalAlignment="Center"/>
                 </StackPanel>

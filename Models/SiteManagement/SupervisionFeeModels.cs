@@ -37,7 +37,8 @@ namespace SimpleAccountingAppNew.Models.SiteManagement
         ExpensePercentage = 1, // من مصروف (عقد نسبة)
         StageProgress = 2,     // من تقدم مرحلة (عقد مبلغ ثابت)
         ManualAdjustment = 3,  // تسوية يدوية موثّقة
-        Reversal = 4           // عكس/تصحيح
+        Reversal = 4,          // عكس/تصحيح
+        PurchaseInvoicePercentage = 5 // نسبة من فاتورة شراء دفعها العميل مباشرة
     }
 
     /// <summary>تخصيص دفعة عميل عند ربطها بعقد إشراف.</summary>
@@ -119,8 +120,11 @@ namespace SimpleAccountingAppNew.Models.SiteManagement
         [ForeignKey("SupervisionContractId")]
         public virtual ProfessionalSupervisionContract? SupervisionContract { get; set; }
 
-        [Required]
-        public int SiteProjectId { get; set; }
+        /// <summary>
+        /// مشروع الموقع إن ارتبط الاستحقاق بمشروع. أصبح اختياريًا لأن فاتورة
+        /// شراء العميل المباشرة قد ترتبط بعقد نسبة دون مشروع موقع محدد.
+        /// </summary>
+        public int? SiteProjectId { get; set; }
         [ForeignKey("SiteProjectId")]
         public virtual SiteProject? SiteProject { get; set; }
 
@@ -131,7 +135,7 @@ namespace SimpleAccountingAppNew.Models.SiteManagement
         [Required]
         public SupervisionAccrualSource SourceType { get; set; }
 
-        /// <summary>معرّف المصدر: Id المصروف (ExpensePercentage) أو Id المرحلة (StageProgress).</summary>
+        /// <summary>معرّف المصدر: Id المصروف أو المرحلة أو فاتورة الشراء بحسب SourceType.</summary>
         public int? SourceId { get; set; }
 
         /// <summary>موقّع: موجب = استحقاق، سالب = عكس/تصحيح.</summary>

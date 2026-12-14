@@ -109,8 +109,8 @@ namespace SimpleAccountingAppNew
                 try
                 {
                     CategoryComboBox_SelectionChanged(null, null);
-                    UpdateCurrentTotal();
-                    UpdateStatistics();
+                    // لا إحصائيات هنا: خانة الإجمالي تُحسب فقط داخل
+                    // ApplyFilter من الصفوف المفلترة المعروضة فعلًا.
                 }
                 catch (Exception ex)
                 {
@@ -214,27 +214,55 @@ namespace SimpleAccountingAppNew
                 .ToList();
             foreach (var exp in expenses)
                 _officeExpenses.Add(exp);
-            UpdateCurrentTotal();
-            UpdateStatistics();
+            // بلا تحديث إحصائيات: ApplyFilter التالية في المنشئ تعيد
+            // ملء الشبكة بالصفوف المفلترة وتحسب الإجمالي منها وحدها.
         }
 
-        private void UpdateCurrentTotal()
+        // خانة «إجمالي المصروفات حسب الفلتر» والإحصائيات المرافقة:
+        // مصدر الحساب الوحيد هو _officeExpenses — نفس مجموعة الصفوف
+        // المعروضة في الشبكة — مع لقطة الفلاتر التي أنتجتها، فلا
+        // تُعاد اشتقاق أي تصفية هنا ولا يمكن أن تنحرف الخانة عن الجدول.
+        private void UpdateStatistics(OfficeExpensesFilterSnapshot snapshot)
         {
-            var total = _officeExpenses.Sum(e => e.Amount);
-            TotalExpensesText.Text = $"{total:N2} ج.م";
-        }
-
-        private void UpdateStatistics()
-        {
-            var total = _officeExpenses.Sum(e => e.Amount);
-            var count = _officeExpenses.Count;
+            var totals = OfficeExpensesReportBuilder.ComputeFilterTotal(_officeExpenses, snapshot);
             var max = _officeExpenses.Any() ? _officeExpenses.Max(e => e.Amount) : 0;
 
-            TotalExpensesText.Text = $"{total:N2} ج.م";
-            CountExpensesText.Text = count.ToString();
+            FilterTotalText.Text = $"{totals.Total:N2} ج.م";
+
+            string typeLabel = snapshot.ExpenseTypeFilter switch
+            {
+                OfficeExpensesReportBuilder.OfficeType => "مكتب فقط",
+                OfficeExpensesReportBuilder.PersonalType => "شخصي فقط",
+                _ => "الكل (مكتب + شخصي)"
+            };
+            string meta = $"عدد الحركات: {totals.Count} • الفترة: {totals.PeriodText}" +
+                          $" • النوع: {typeLabel} • الفئة: {snapshot.CategoryFilter}";
+            if (!string.IsNullOrEmpty(snapshot.Search))
+                meta += $" • بحث: «{snapshot.Search}»";
+            FilterTotalMetaText.Text = meta;
+
+            // التفصيل عند «الكل» فقط: مكتب + شخصي = الإجمالي، وأي
+            // صفوف غير محددة النوع تظهر ببندها حتى لا ينكسر الجمع.
+            if (totals.IsAllTypes)
+            {
+                string breakdown =
+                    $"مكتب: {totals.OfficeTotal:N2} ج.م ({totals.OfficeCount} حركة)" +
+                    $" + شخصي: {totals.PersonalTotal:N2} ج.م ({totals.PersonalCount} حركة)";
+                if (totals.UnknownCount > 0)
+                    breakdown += $" + غير محدد النوع: {totals.UnknownTotal:N2} ج.م ({totals.UnknownCount} حركة)";
+                breakdown += $" = {totals.Total:N2} ج.م";
+                FilterTotalBreakdownText.Text = breakdown;
+                FilterTotalBreakdownText.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                FilterTotalBreakdownText.Text = string.Empty;
+                FilterTotalBreakdownText.Visibility = Visibility.Collapsed;
+            }
+
             MaxExpenseText.Text = $"{max:N2} ج.م";
 
-            UpdateCategorySummary(total);
+            UpdateCategorySummary(totals.Total);
             UpdatePieChart();
         }
 
@@ -710,20 +738,25 @@ namespace SimpleAccountingAppNew
             };
         }
 
+        // نقطة التحديث الوحيدة للشبكة وخانة الإجمالي معًا: لقطة فلاتر
+        // واحدة تُنتج الصفوف المعروضة، ومنها نفسها يُحسب الإجمالي —
+        // وكل معالجات الفلاتر (سنة/شهر/نوع/فئة/بحث/مسح/تحديث) تمر هنا،
+        // فتتحدث الخانة فورًا مع أي تغيير. التصدير/الطباعة يلتقطان
+        // اللقطة نفسها (CaptureFilterSnapshot) ويطبقان ApplyFilters
+        // نفسها ثم ComputeFilterTotal نفسها في ملخص المستند.
         private void ApplyFilter()
         {
+            var snapshot = CaptureFilterSnapshot();
             _officeExpenses.Clear();
-            foreach (var item in GetFilteredExpenses())
+            foreach (var item in GetFilteredExpenses(snapshot))
                 _officeExpenses.Add(item);
-            UpdateCurrentTotal();
-            UpdateStatistics();
+            UpdateStatistics(snapshot);
         }
 
-        private List<OfficeExpense> GetFilteredExpenses()
+        private List<OfficeExpense> GetFilteredExpenses(OfficeExpensesFilterSnapshot snapshot)
         {
             if (_dbContext == null)
                 return new List<OfficeExpense>();
-            var snapshot = CaptureFilterSnapshot();
             // استعلام الفترة مجموعة فوقية فقط؛ الباني يعيد تطبيق كل الفلاتر
             // (النوع/الفئة/البحث) بنفس منطق التصدير حتى لا تتباعد الشاشة عنه.
             var inPeriod = _dbContext.OfficeExpenses
@@ -881,9 +914,7 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            this.Hide();
-            new HomePage().Show();
-            Close();
+            WindowStateService.Navigate(this, new HomePage());
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
@@ -907,7 +938,7 @@ namespace SimpleAccountingAppNew
     /// الشهر 0 = السنة كلها، و«الكل» في النوع/الفئة تعني بلا تصفية —
     /// لكنها تُوسم صراحة في الترويسة واسم الملف حتى لا تُقرأ كمكتب فقط.
     /// </summary>
-    internal sealed class OfficeExpensesFilterSnapshot
+    public sealed class OfficeExpensesFilterSnapshot
     {
         public int Year { get; set; } = DateTime.Now.Year;
         public int MonthIndex { get; set; }
@@ -929,6 +960,27 @@ namespace SimpleAccountingAppNew
             : PeriodStart.AddMonths(1);
 
         public string PeriodText => MonthIndex == 0 ? $"سنة {Year}" : $"{MonthName} {Year}";
+    }
+
+    /// <summary>
+    /// نتيجة حساب «إجمالي المصروفات حسب الفلتر» لصفوف معروضة بعينها.
+    /// التقسيم مكتب/شخصي/غير محدد تقسيم شامل متنافٍ (كل صف في بند
+    /// واحد بالضبط)، فمجموع البنود يساوي الإجمالي دائمًا بلا ازدواج؛
+    /// وعند غياب غير المحدد يكون مكتب + شخصي = الإجمالي.
+    /// </summary>
+    internal sealed class OfficeExpensesFilterTotal
+    {
+        public decimal Total { get; init; }
+        public int Count { get; init; }
+        public decimal OfficeTotal { get; init; }
+        public int OfficeCount { get; init; }
+        public decimal PersonalTotal { get; init; }
+        public int PersonalCount { get; init; }
+        public decimal UnknownTotal { get; init; }
+        public int UnknownCount { get; init; }
+        public string PeriodText { get; init; } = string.Empty;
+        /// <summary>فلتر النوع «الكل» — عندها فقط يُعرض تفصيل مكتب/شخصي.</summary>
+        public bool IsAllTypes { get; init; }
     }
 
     /// <summary>
@@ -964,6 +1016,53 @@ namespace SimpleAccountingAppNew
             return query.OrderByDescending(o => o.Date).ThenByDescending(o => o.ID).ToList();
         }
 
+        /// <summary>
+        /// حساب إجمالي الفلتر من الصفوف المعروضة نفسها — لا يعيد تطبيق
+        /// أي فلتر ولا يقرأ قاعدة بيانات، فلا سبيل لانحرافه عن الجدول.
+        /// الشاشة تمرر صفوف شبكتها، وBuildDocument يمرر صفوف مستنده
+        /// (الناتجة من ApplyFilters واللقطة نفسيهما)، فيتطابق إجمالي
+        /// الخانة مع ملخص التصدير لنفس الفلتر بحكم وحدة الدالة.
+        /// </summary>
+        public static OfficeExpensesFilterTotal ComputeFilterTotal(
+            IEnumerable<OfficeExpense> displayedRows, OfficeExpensesFilterSnapshot snapshot)
+        {
+            decimal total = 0, office = 0, personal = 0, unknown = 0;
+            int count = 0, officeCount = 0, personalCount = 0, unknownCount = 0;
+            foreach (var row in displayedRows)
+            {
+                total += row.Amount;
+                count++;
+                switch (NormalizeType(row.ExpenseType))
+                {
+                    case OfficeType:
+                        office += row.Amount;
+                        officeCount++;
+                        break;
+                    case PersonalType:
+                        personal += row.Amount;
+                        personalCount++;
+                        break;
+                    default:
+                        unknown += row.Amount;
+                        unknownCount++;
+                        break;
+                }
+            }
+            return new OfficeExpensesFilterTotal
+            {
+                Total = total,
+                Count = count,
+                OfficeTotal = office,
+                OfficeCount = officeCount,
+                PersonalTotal = personal,
+                PersonalCount = personalCount,
+                UnknownTotal = unknown,
+                UnknownCount = unknownCount,
+                PeriodText = snapshot.PeriodText,
+                IsAllTypes = snapshot.ExpenseTypeFilter == AllFilter
+            };
+        }
+
         /// <summary>نوع مطبَّع للتجميع: أي قيمة خارج مكتب/شخصي لا تُبتلع في أحدهما.</summary>
         public static string NormalizeType(string? expenseType)
         {
@@ -997,9 +1096,9 @@ namespace SimpleAccountingAppNew
             OfficeExpensesFilterSnapshot snapshot)
         {
             var rows = ApplyFilters(expenses, snapshot);
-            var office = rows.Where(o => NormalizeType(o.ExpenseType) == OfficeType).ToList();
-            var personal = rows.Where(o => NormalizeType(o.ExpenseType) == PersonalType).ToList();
-            var unknown = rows.Where(o => NormalizeType(o.ExpenseType) == UnknownType).ToList();
+            // نفس دالة حساب خانة الشاشة على نفس الصفوف: ملخص التصدير
+            // وإجمالي الفلتر المعروض رقم واحد بحكم وحدة المصدر.
+            var totals = ComputeFilterTotal(rows, snapshot);
 
             string typeLabel = snapshot.ExpenseTypeFilter switch
             {
@@ -1045,16 +1144,16 @@ namespace SimpleAccountingAppNew
             // ملخص مفصول صراحة حتى عند «الكل» أو عند تصفية نوع واحد (يظهر صفرًا)
             var summary = new SummarySection { Title = "ملخص المصروفات" };
             summary.Metrics.Add(new SummaryMetric("عدد الصفوف",
-                ReportValue.FromNumber(rows.Count)));
-            summary.Metrics.Add(new SummaryMetric($"إجمالي مصروفات المكتب ({office.Count} صف)",
-                ReportValue.FromMoney(office.Sum(o => o.Amount)), SummaryEmphasis.Expense));
-            summary.Metrics.Add(new SummaryMetric($"إجمالي المصروفات الشخصية ({personal.Count} صف)",
-                ReportValue.FromMoney(personal.Sum(o => o.Amount)), SummaryEmphasis.Expense));
-            if (unknown.Count > 0)
-                summary.Metrics.Add(new SummaryMetric($"إجمالي غير محدد النوع ({unknown.Count} صف)",
-                    ReportValue.FromMoney(unknown.Sum(o => o.Amount)), SummaryEmphasis.Expense));
+                ReportValue.FromNumber(totals.Count)));
+            summary.Metrics.Add(new SummaryMetric($"إجمالي مصروفات المكتب ({totals.OfficeCount} صف)",
+                ReportValue.FromMoney(totals.OfficeTotal), SummaryEmphasis.Expense));
+            summary.Metrics.Add(new SummaryMetric($"إجمالي المصروفات الشخصية ({totals.PersonalCount} صف)",
+                ReportValue.FromMoney(totals.PersonalTotal), SummaryEmphasis.Expense));
+            if (totals.UnknownCount > 0)
+                summary.Metrics.Add(new SummaryMetric($"إجمالي غير محدد النوع ({totals.UnknownCount} صف)",
+                    ReportValue.FromMoney(totals.UnknownTotal), SummaryEmphasis.Expense));
             summary.Metrics.Add(new SummaryMetric("الإجمالي الكلي",
-                ReportValue.FromMoney(rows.Sum(o => o.Amount)), SummaryEmphasis.Total));
+                ReportValue.FromMoney(totals.Total), SummaryEmphasis.Total));
             document.Sections.Add(summary);
 
             document.Sections.Add(BuildDetailsSection(rows, custodyOwnerByExpenseId));

@@ -3,6 +3,7 @@
 // البرنامج» موجودة داخل هيدر كل صفحة تقرير بجانب بعضها (قرار المالك)،
 // وهذا المساعد يوحد منطق الانتقال بين النوافذ.
 using System.Windows;
+using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew.Views
 {
@@ -24,18 +25,8 @@ namespace SimpleAccountingAppNew.Views
             }
         }
 
-        private static void Navigate(Window current, Window target)
-        {
-            App.BeginWindowTransition();
-            try
-            {
-                target.Show();
-                current.Close();
-            }
-            finally
-            {
-                App.EndWindowTransition();
-            }
-        }
+        // عبر خدمة توريث حالة النافذة: الوجهة ترث تكبير/حجم/موضع الحالية
+        private static void Navigate(Window current, Window target) =>
+            WindowStateService.Navigate(current, target);
     }
 }

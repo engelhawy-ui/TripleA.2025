@@ -1,4 +1,5 @@
 using System.Windows;
+using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew
 {
@@ -12,10 +13,7 @@ namespace SimpleAccountingAppNew
 
         private void BackButton_Click(object sender, RoutedEventArgs e)
         {
-            this.Hide();
-            HomePage homePage = new HomePage();
-            homePage.Show();
-            Close();
+            WindowStateService.Navigate(this, new HomePage());
         }
     }
 }

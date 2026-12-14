@@ -139,6 +139,9 @@
                             <TextBox x:Name="NotesTextBox" Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="3" Margin="5" AcceptsReturn="True" TextWrapping="Wrap" Height="60"/>
                             <Button x:Name="AddTransactionButton" Content="إضافة معاملة" Grid.Row="6" Grid.Column="1" Margin="5" Padding="10,5" Height="40"
                                     Background="#27AE60" Foreground="White" Cursor="Hand" Click="AddTransactionButton_Click"/>
+                            <Button x:Name="ClientDirectInvoiceButton" Content="فاتورة خامات دفعها العميل" Grid.Row="6" Grid.Column="2" Grid.ColumnSpan="3" Margin="5" Padding="10,5" Height="40"
+                                    Background="#8E44AD" Foreground="White" Cursor="Hand" Click="ClientDirectInvoiceButton_Click"
+                                    ToolTip="فتح صفحة المشتريات بوضع «دفعها العميل مباشرة» للعميل المحدد: قيمة الخامات لا تدخل وارد/منصرف الحساب، والمستحق على العميل هو أتعاب الإشراف فقط"/>
                         </Grid>
                     </StackPanel>
                 </Border>
@@ -189,11 +192,14 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="إجمالي الواردات:" Grid.Column="0" FontWeight="Bold" VerticalAlignment="Center"/>
                             <TextBlock x:Name="TotalIncome" Grid.Column="1" HorizontalAlignment="Left" FontWeight="Bold" VerticalAlignment="Center" Margin="5,0,0,0"/>
-                            <TextBlock Text="إجمالي المصروفات:" Grid.Column="2" FontWeight="Bold" VerticalAlignment="Center"/>
+                            <TextBlock Text="إجمالي المنصرف:" Grid.Column="2" FontWeight="Bold" VerticalAlignment="Center"
+                                       ToolTip="المصروفات + تكلفة المشتريات + أتعاب الإشراف المستحقة عن خامات دفعها العميل مباشرة"/>
                             <TextBlock x:Name="TotalExpense" Grid.Column="3" HorizontalAlignment="Left" FontWeight="Bold" VerticalAlignment="Center" Margin="5,0,0,0"/>
                             <TextBlock Text="الرصيد المتبقي:" Grid.Column="4" FontWeight="Bold" VerticalAlignment="Center"/>
                             <TextBlock x:Name="RemainingBalance" Grid.Column="5" HorizontalAlignment="Left" FontWeight="Bold" VerticalAlignment="Center" Margin="5,0,0,0"/>
                         </Grid>
+                        <TextBlock x:Name="SupervisionFeesNote" Margin="0,0,0,8" Foreground="#6C3483" FontWeight="SemiBold"
+                                   TextWrapping="Wrap" Visibility="Collapsed"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                             <Button x:Name="PrintButton" Content="طباعة" Margin="5" Padding="15,5" Height="40" Background="#3498DB" Foreground="White" Cursor="Hand" Click="PrintButton_Click"
                                     ToolTip="طباعة كشف الحساب كاملًا (ملخص + دفتر حركات + بنود الفواتير) على الطابعة الافتراضية"/>

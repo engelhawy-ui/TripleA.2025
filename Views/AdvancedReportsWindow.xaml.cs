@@ -32,8 +32,13 @@ namespace SimpleAccountingAppNew.Views
     ///   Transactions بنفس التعريف — إجمالياتها قد تختلف عن البطاقات
     ///   لاختلاف مصدر الجدول، ويُصرَّح بذلك في الشاشة والمخرجات.
     /// - أهم الموردين وتفاصيل الفواتير: فواتير المشتريات
-    ///   PurchaseInvoices؛ إجماليها للعلم ولا يُضاف للمصروفات
-    ///   (مرتبطة بمعاملات CostOfPurchase — إضافتها ازدواج).
+    ///   PurchaseInvoices؛ إجمالي فواتير المكتب للعلم ولا يُضاف
+    ///   للمصروفات (مرتبطة بمعاملات CostOfPurchase — إضافتها
+    ///   ازدواج). فواتير دفعها العميل مباشرة (Payer != Office)
+    ///   ليست تكلفة مكتب ولا مديونية مورد: خارج إجمالي الفواتير
+    ///   وأهم الموردين، وتظهر توثيقيًا بحالتها في التفاصيل وملخصها.
+    /// - مرآة أتعاب الإشراف (SupervisionFeeAccrual) في المعاملات
+    ///   ليست دخلًا ولا مصروفًا — الدخل هو الأتعاب المحصّلة فقط.
     /// </summary>
     public partial class AdvancedReportsWindow : Window, INotifyPropertyChanged
     {
@@ -169,6 +174,7 @@ namespace SimpleAccountingAppNew.Views
                     SupplierName = pi.SupplierOrContractor != null
                         ? pi.SupplierOrContractor.Name : null,
                     IsPaid = pi.IsPaid,
+                    Payer = pi.Payer,
                     Notes = pi.Notes,
                     TotalAmount = pi.TotalAmount
                 })
@@ -429,6 +435,10 @@ namespace SimpleAccountingAppNew.Views
         public int SupplierId { get; set; }
         public string? SupplierName { get; set; }
         public bool IsPaid { get; set; }
+
+        /// <summary>دافع الفاتورة: Office افتراضيًا (بيانات/اختبارات
+        /// سابقة)، وClientDirect* توثيقي خارج مديونية المكتب.</summary>
+        public PurchaseInvoicePayer Payer { get; set; } = PurchaseInvoicePayer.Office;
         public string? Notes { get; set; }
         public decimal TotalAmount { get; set; }
     }
@@ -459,9 +469,16 @@ namespace SimpleAccountingAppNew.Views
         public decimal SummaryNet => SummaryIncome - SummaryExpense;
         public int SummaryTransactionCount { get; set; }
 
-        // للعلم فقط — لا يُضاف للمصروفات
+        // للعلم فقط — لا يُضاف للمصروفات. فواتير المكتب وحدها؛
+        // فواتير العميل المباشرة في الإجمالي التوثيقي التالي.
         public decimal PurchaseInvoicesTotal { get; set; }
+        public decimal ClientDirectInvoicesTotal { get; set; }
+        public int ClientDirectInvoiceCount { get; set; }
         public int InvoiceCount { get; set; }
+
+        /// <summary>مرآة أتعاب إشراف مستحقة في معاملات الفترة —
+        /// توثيقية خارج الدخل والمصروفات.</summary>
+        public decimal SupervisionFeeMirrorTotal { get; set; }
         public int TransactionCount { get; set; }
 
         public List<MonthlyAnalysisData> Monthly { get; set; } = new();
@@ -519,6 +536,8 @@ namespace SimpleAccountingAppNew.Views
 
         public static string ArabicTypeName(TransactionType type)
         {
+            if (FinancialSummaryService.IsSupervisionFeeMirrorType(type))
+                return "أتعاب إشراف مستحقة (مرآة — خارج الدخل والمصروفات)";
             var field = typeof(TransactionType).GetField(type.ToString());
             var display = field?
                 .GetCustomAttributes(typeof(System.ComponentModel.DataAnnotations.DisplayAttribute), false)
@@ -551,7 +570,17 @@ namespace SimpleAccountingAppNew.Views
                 SummaryIncome = summary.Income,
                 SummaryExpense = summary.Expense,
                 SummaryTransactionCount = treasury.Count,
-                PurchaseInvoicesTotal = invoices.Sum(pi => pi.TotalAmount),
+                PurchaseInvoicesTotal = invoices
+                    .Where(pi => pi.Payer == PurchaseInvoicePayer.Office)
+                    .Sum(pi => pi.TotalAmount),
+                ClientDirectInvoicesTotal = invoices
+                    .Where(pi => pi.Payer != PurchaseInvoicePayer.Office)
+                    .Sum(pi => pi.TotalAmount),
+                ClientDirectInvoiceCount = invoices
+                    .Count(pi => pi.Payer != PurchaseInvoicePayer.Office),
+                SupervisionFeeMirrorTotal = transactions
+                    .Where(t => FinancialSummaryService.IsSupervisionFeeMirrorType(t.Type))
+                    .Sum(t => t.Amount),
                 InvoiceCount = invoices.Count,
                 TransactionCount = transactions.Count,
                 TreasuryDetail = treasury,
@@ -663,7 +692,10 @@ namespace SimpleAccountingAppNew.Views
         private static (List<TopSupplierData> Top, int TotalCount) ComputeTopSuppliers(
             List<AdvancedInvoiceRow> invoices)
         {
+            // أهم الموردين بفواتير المكتب فقط: فاتورة دفعها العميل
+            // مباشرة لا تصنع مديونية مكتب ولا ترفع موردًا في الترتيب.
             var grouped = invoices
+                .Where(pi => pi.Payer == PurchaseInvoicePayer.Office)
                 .GroupBy(pi => pi.SupplierId)
                 .Select(g => new TopSupplierData
                 {
@@ -774,7 +806,9 @@ namespace SimpleAccountingAppNew.Views
                         $"{analytics.Monthly.Count} شهر، {analytics.Categories.Count} فئة مصروف",
                         $"أهم العملاء: أعلى {analytics.TopClients.Count} من {analytics.TopClientsTotalCount} عميل " +
                         $"حسب إيرادات المعاملات — أهم الموردين: أعلى {analytics.TopSuppliers.Count} " +
-                        $"من {analytics.TopSuppliersTotalCount} مورد حسب إجمالي فواتير المشتريات",
+                        $"من {analytics.TopSuppliersTotalCount} مورد حسب إجمالي فواتير المكتب فقط " +
+                        $"(فواتير العميل المباشرة التوثيقية: {analytics.ClientDirectInvoiceCount} " +
+                        $"بإجمالي {analytics.ClientDirectInvoicesTotal:N2} ج.م خارج المديونية)",
                         "المصادر: النظرة العامة من حركات الخزينة؛ التحليل الشهري والفئات " +
                         "والعملاء والرسوم من المعاملات؛ الموردون والفواتير من فواتير المشتريات"
                     },
@@ -813,6 +847,8 @@ namespace SimpleAccountingAppNew.Views
             document.Sections.Add(BuildTopSuppliersTable(analytics));
             document.Sections.Add(BuildTreasuryDetailTable(analytics));
             document.Sections.Add(BuildInvoiceDetailTable(analytics));
+            if (analytics.ClientDirectInvoiceCount > 0)
+                document.Sections.Add(BuildClientDirectInvoiceDetailTable(analytics));
             return document;
         }
 
@@ -834,8 +870,12 @@ namespace SimpleAccountingAppNew.Views
                     ReportValue.FromNumber(analytics.TransactionCount)),
                 new("عدد فواتير المشتريات في الفترة",
                     ReportValue.FromNumber(analytics.InvoiceCount)),
-                new("إجمالي فواتير المشتريات — للعلم فقط، غير مضاف للمصروفات حتى لا يُحتسب مرتين",
-                    ReportValue.FromMoney(analytics.PurchaseInvoicesTotal))
+                new("إجمالي فواتير مشتريات المكتب — للعلم فقط، غير مضاف للمصروفات حتى لا يُحتسب مرتين",
+                    ReportValue.FromMoney(analytics.PurchaseInvoicesTotal)),
+                new($"فواتير دفعها العميل مباشرة ({analytics.ClientDirectInvoiceCount} فاتورة) — توثيقية خارج تكلفة المكتب ومديونية المورد",
+                    ReportValue.FromMoney(analytics.ClientDirectInvoicesTotal)),
+                new("أتعاب إشراف مستحقة — مرآة توثيقية خارج الدخل والمصروفات (الدخل هو المحصّل فقط)",
+                    ReportValue.FromMoney(analytics.SupervisionFeeMirrorTotal))
             }
         };
 
@@ -852,14 +892,19 @@ namespace SimpleAccountingAppNew.Views
                 "(Transactions) بنفس مجموعتي الأنواع؛ لذلك قد تختلف إجمالياتها عن " +
                 "بطاقات حركات الخزينة — اختلاف مصدر مُصرَّح به، لا خطأ جمع.",
                 "أهم الموردين وتفاصيل الفواتير من فواتير المشتريات (PurchaseInvoices) " +
-                "بتاريخ الفاتورة؛ إجمالي الفواتير للعلم ولا يُضاف لأي مصروفات لأن " +
-                "الفواتير مرتبطة بمعاملات تكلفة مشتريات ومدفوعات موردين محسوبة أصلًا.",
+                "بتاريخ الفاتورة؛ إجمالي فواتير المكتب للعلم ولا يُضاف لأي مصروفات لأن " +
+                "فواتير المكتب مرتبطة بمعاملات تكلفة مشتريات ومدفوعات موردين محسوبة أصلًا. " +
+                "فواتير دفعها العميل مباشرة ليست تكلفة مكتب ولا مديونية مورد: خارج " +
+                "الإجمالي وأهم الموردين، وتظهر في التفاصيل بحالتها (مسددة من العميل " +
+                "أو مستحقة على العميل للمورد) وبإجمالي توثيقي مستقل. مرآة أتعاب " +
+                "الإشراف المستحقة في المعاملات ليست دخلًا ولا مصروفًا — الدخل هو " +
+                "الأتعاب المحصّلة فقط.",
                 "السلسلة الشهرية كاملة من شهر البداية لشهر النهاية والأشهر بلا " +
                 "معاملات بأصفار. نسبة الربح الشهرية = الصافي ÷ الإيرادات، وتظهر " +
                 "صفرًا عند غياب إيرادات الشهر. نسبة الفئة = مبلغها ÷ إجمالي " +
                 "مصروفات المعاملات في الفترة.",
                 $"أهم العملاء أعلى {TopLimit} حسب إيرادات المعاملات المرتبطة بعميل، " +
-                $"وأهم الموردين أعلى {TopLimit} حسب إجمالي فواتيرهم؛ العدد الكلي " +
+                $"وأهم الموردين أعلى {TopLimit} حسب إجمالي فواتير المكتب لهم؛ العدد الكلي " +
                 "قبل القصّ مذكور في ترويسة التقرير."
             }
         };
@@ -974,9 +1019,9 @@ namespace SimpleAccountingAppNew.Views
         {
             var table = new TableSection
             {
-                Title = $"أهم الموردين حسب فواتير المشتريات (أعلى {TopLimit})",
+                Title = $"أهم الموردين حسب فواتير المكتب (أعلى {TopLimit})",
                 SheetName = "أهم الموردين",
-                EmptyText = "لا توجد فواتير مشتريات في الفترة المختارة.",
+                EmptyText = "لا توجد فواتير مكتب في الفترة المختارة.",
                 Columns = new List<ReportColumn>
                 {
                     new("supplier", "اسم المورد", ReportValueKind.Text, 34),
@@ -1022,8 +1067,12 @@ namespace SimpleAccountingAppNew.Views
                 table.Rows.Add(ReportRow.Data(
                     ReportValue.FromDate(row.Date),
                     ReportValue.FromText(ArabicTypeName(row.Type)),
-                    ReportValue.FromText(IsIncomeType(row.Type) ? "وارد"
-                        : IsExpenseType(row.Type) ? "منصرف" : "أخرى — خارج مجموعتي الإيرادات والمصروفات"),
+                    ReportValue.FromText(
+                        FinancialSummaryService.IsSupervisionFeeMirrorType(row.Type)
+                            ? "مرآة أتعاب — خارج الدخل والمصروفات والخزينة"
+                            : IsIncomeType(row.Type) ? "وارد"
+                            : IsExpenseType(row.Type) ? "منصرف"
+                            : "أخرى — خارج مجموعتي الإيرادات والمصروفات"),
                     ReportValue.FromMoney(row.Amount),
                     ReportValue.FromText(row.Description)));
             }
@@ -1038,12 +1087,33 @@ namespace SimpleAccountingAppNew.Views
         }
 
         private static TableSection BuildInvoiceDetailTable(AdvancedReportsAnalytics analytics)
+            => BuildInvoiceDetailTable(
+                analytics,
+                analytics.InvoiceDetail
+                    .Where(pi => pi.Payer == PurchaseInvoicePayer.Office).ToList(),
+                "تفاصيل فواتير المشتريات في الفترة (فواتير المكتب — مصدر أهم الموردين)",
+                "لا توجد فواتير مكتب في الفترة المختارة.");
+
+        private static TableSection BuildClientDirectInvoiceDetailTable(
+            AdvancedReportsAnalytics analytics)
+            => BuildInvoiceDetailTable(
+                analytics,
+                analytics.InvoiceDetail
+                    .Where(pi => pi.Payer != PurchaseInvoicePayer.Office).ToList(),
+                "فواتير دفعها العميل مباشرة في الفترة (توثيقية — خارج تكلفة المكتب ومديونية المورد)",
+                "لا توجد فواتير عميل مباشرة في الفترة المختارة.");
+
+        private static TableSection BuildInvoiceDetailTable(
+            AdvancedReportsAnalytics analytics,
+            List<AdvancedInvoiceRow> rows,
+            string title,
+            string emptyText)
         {
             var table = new TableSection
             {
-                Title = "تفاصيل فواتير المشتريات في الفترة (مصدر أهم الموردين)",
+                Title = title,
                 SheetName = "فواتير المشتريات",
-                EmptyText = "لا توجد فواتير مشتريات في الفترة المختارة.",
+                EmptyText = emptyText,
                 Columns = new List<ReportColumn>
                 {
                     new("date", "التاريخ", ReportValueKind.Date, 14, ReportAlignment.Center),
@@ -1054,25 +1124,43 @@ namespace SimpleAccountingAppNew.Views
                     new("total", "الإجمالي", ReportValueKind.Money, 18, ReportAlignment.Center, isSummable: true)
                 }
             };
-            foreach (var invoice in analytics.InvoiceDetail)
+            foreach (var invoice in rows)
             {
                 table.Rows.Add(ReportRow.Data(
                     ReportValue.FromDate(invoice.Date),
                     ReportValue.FromText(invoice.InvoiceNumber),
                     ReportValue.FromText(invoice.SupplierName),
-                    ReportValue.FromText(invoice.IsPaid ? "مسددة" : "غير مسددة"),
+                    ReportValue.FromText(InvoiceStatusText(invoice)),
                     ReportValue.FromText(invoice.Notes),
                     ReportValue.FromMoney(invoice.TotalAmount)));
             }
-            if (analytics.InvoiceDetail.Count > 0)
+            if (rows.Count > 0)
             {
+                bool clientDirect = rows[0].Payer != PurchaseInvoicePayer.Office;
                 table.Rows.Add(ReportRow.Total(
-                    ReportValue.FromText($"الإجمالي ({analytics.InvoiceCount} فاتورة) — للعلم، غير مضاف للمصروفات"),
+                    ReportValue.FromText(clientDirect
+                        ? $"الإجمالي التوثيقي ({rows.Count} فاتورة عميل مباشرة) — خارج تكلفة المكتب ومديونية المورد"
+                        : $"الإجمالي ({rows.Count} فاتورة مكتب) — للعلم، غير مضاف للمصروفات"),
                     ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
                     ReportValue.Empty, ReportValue.Empty));
             }
             return table;
         }
+
+        /// <summary>
+        /// حالة سداد الفاتورة بلا إيهام بمديونية مكتب: غير المسددة من
+        /// فواتير المكتب وحدها دين مكتب، والمستحقة من فواتير العميل
+        /// المباشرة على العميل للمورد.
+        /// </summary>
+        public static string InvoiceStatusText(AdvancedInvoiceRow invoice) =>
+            invoice.Payer switch
+            {
+                PurchaseInvoicePayer.ClientDirectPaid =>
+                    "مسددة من العميل مباشرة",
+                PurchaseInvoicePayer.ClientDirectPayable =>
+                    "مستحقة على العميل للمورد",
+                _ => invoice.IsPaid ? "مسددة" : "غير مسددة (على المكتب)"
+            };
     }
 
     // Data classes for binding

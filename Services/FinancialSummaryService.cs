@@ -24,9 +24,23 @@
 //     الرسمي (كاش+بنك+محفظة+عهد) تعريفه حسابي في
 //     TreasuryBalanceService ولا يُشتق من هذه المجاميع.
 //  3) CustomStatement (كشف مخصص شامل): أساس Operating مضافًا إليه
-//     إصدار التزام + أخرى، حتى يُصنَّف كل نوع غير التحويل إيرادًا
-//     أو مصروفًا ويتحرك الرصيد الجاري باتجاه كل حركة. الفرق عن
+//     إصدار التزام + أخرى، حتى يُصنَّف كل نوع غير التحويل ومرآة
+//     أتعاب الإشراف إيرادًا أو مصروفًا ويتحرك الرصيد الجاري باتجاه
+//     كل حركة نقدية. الفرق عن
 //     التقارير المتقدمة مسمّى بمبلغيه في مستند التقرير المخصص.
+//
+// مرآة أتعاب الإشراف (TransactionType.SupervisionFeeAccrual):
+// قيد استحقاق على العميل لعرض الأتعاب المستحقة في كشفه، وليست
+// دخل مكتب (الدخل هو الأتعاب المحصّلة فعلًا بوارد/دفع عميل) ولا
+// مصروف مكتب ولا حركة خزينة. لذلك هي خارج مجموعتي الإيرادات
+// والمصروفات على كل أساس — بما فيه الكشف المخصص الشامل — ولا
+// تدخل رصيد الخزينة الرسمي حتى لو ظهرت خطأً في جدول حركات
+// الخزينة (GetTreasuryBasedSummary يستبعدها قبل حساب الرصيد).
+// وفواتير الشراء التي دفعها العميل مباشرة
+// (PurchaseInvoice.Payer != Office) ليست تكلفة مكتب ولا مديونية
+// مورد: لا CostOfPurchase ولا SupplierPayment لها أصلًا، وأي جمع
+// لفواتير المشتريات في التقارير يقتصر على فواتير المكتب مع عرض
+// فواتير العميل المباشرة توثيقيًا خارج الإجماليات.
 //
 // تعريفات ضيقة مسمّاة (ليست الدخل العام، ولا تُقرأ على أنها هو):
 //  - IsClientRevenueType: وارد + دفع عميل فقط (بلا إيداع) —
@@ -153,6 +167,16 @@ namespace SimpleAccountingAppNew.Services
             TransactionType.TreasuryTransfer
         };
 
+        /// <summary>
+        /// قيود مرآة غير نقدية: استحقاق أتعاب إشراف على العميل.
+        /// ليست دخلًا (الدخل هو المحصّل فقط) ولا مصروف مكتب ولا
+        /// حركة خزينة — خارج كل الأسس، ورصيدها في الخزينة صفر.
+        /// </summary>
+        public static readonly TransactionType[] NonCashMirrorTypes =
+        {
+            TransactionType.SupervisionFeeAccrual
+        };
+
         /// <summary>مجموعة أنواع المصروفات لأساس معيّن.</summary>
         public static TransactionType[] ExpenseTypes(FinancialBasis basis) => basis switch
         {
@@ -174,7 +198,15 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>هل النوع تحويل (خارج الإيرادات والمصروفات دائمًا)؟</summary>
         public static bool IsTransferType(TransactionType type) => TransferTypes.Contains(type);
 
-        /// <summary>اتجاه النوع على أساس معيّن: إيراد/مصروف/خارج المجموعتين.</summary>
+        /// <summary>
+        /// هل النوع مرآة استحقاق أتعاب إشراف؟ قيد على العميل فقط:
+        /// لا دخل مكتب ولا مصروف مكتب ولا حركة خزينة على أي أساس.
+        /// </summary>
+        public static bool IsSupervisionFeeMirrorType(TransactionType type) =>
+            NonCashMirrorTypes.Contains(type);
+
+        /// <summary>اتجاه النوع على أساس معيّن: إيراد/مصروف/خارج المجموعتين
+        /// (مرآة أتعاب الإشراف Outside دائمًا — ليست دخلًا ولا مصروفًا).</summary>
         public static FinancialDirection DirectionOf(TransactionType type, FinancialBasis basis) =>
             IsIncomeType(type) ? FinancialDirection.Income :
             IsExpenseType(type, basis) ? FinancialDirection.Expense :
@@ -245,7 +277,12 @@ namespace SimpleAccountingAppNew.Services
         {
             var today = DateTime.Today;
 
-            var allTreasuryTransactions = context.TreasuryTransactions.ToList();
+            // مرآة أتعاب الإشراف ليست حركة خزينة أبدًا: تُستبعد قبل
+            // أي جمع أو رصيد رسمي حتى لو وُجدت خطأً في هذا الجدول،
+            // لأن OfficialDelta حسابي بالحسابات لا بالنوع.
+            var allTreasuryTransactions = context.TreasuryTransactions
+                .Where(t => !NonCashMirrorTypes.Contains(t.Type))
+                .ToList();
             var allTime = Summarize(
                 allTreasuryTransactions, FinancialBasis.TreasuryByType,
                 t => t.Type, t => t.Amount);

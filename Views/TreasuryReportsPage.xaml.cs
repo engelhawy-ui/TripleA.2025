@@ -313,7 +313,8 @@ namespace SimpleAccountingAppNew.Views
             // FinancialSummaryService (بند 6): CurrentBalance is the
             // OFFICIAL per-account balance (كاش+بنك+محفظة+عهد); today
             // income/expense are TreasuryByType period analysis (labeled as such).
-            StatusText.Text = $"📊 تم العثور على {_context.TreasuryTransactions.Count()} معاملة";
+            // مرآة أتعاب الإشراف ليست حركة خزينة ولا تُعدّ هنا
+            StatusText.Text = $"📊 تم العثور على {_context.TreasuryTransactions.Count(t => !FinancialSummaryService.NonCashMirrorTypes.Contains(t.Type))} معاملة";
 
             var summary = FinancialSummaryService.GetTreasuryBasedSummary(_context);
 
@@ -342,6 +343,7 @@ namespace SimpleAccountingAppNew.Views
         private void LoadRecentTransactions()
         {
             var rawTransactions = _context.TreasuryTransactions
+                .Where(t => !FinancialSummaryService.NonCashMirrorTypes.Contains(t.Type))
                 .OrderByDescending(t => t.Date).ThenByDescending(t => t.Id)
                 .Take(20)
                 .ToList();
@@ -383,6 +385,8 @@ namespace SimpleAccountingAppNew.Views
 
         private string GetTreasuryCategoryName(TreasuryTransaction transaction)
         {
+            if (FinancialSummaryService.IsSupervisionFeeMirrorType(transaction.Type))
+                return "أتعاب إشراف مستحقة (مرآة — ليست حركة خزينة)";
             if (FinancialSummaryService.IsIncomeType(transaction.Type))
                 return "إيداع";
             else if (FinancialSummaryService.IsExpenseType(
@@ -399,7 +403,8 @@ namespace SimpleAccountingAppNew.Views
             var startDate = FromDate.Date;
             var endDate = ToDate.Date;
             var transactions = _context.TreasuryTransactions
-                .Where(t => t.Date.Date >= startDate && t.Date.Date <= endDate)
+                .Where(t => t.Date.Date >= startDate && t.Date.Date <= endDate
+                            && !FinancialSummaryService.NonCashMirrorTypes.Contains(t.Type))
                 .OrderBy(t => t.Date)
                 .ToList();
 
@@ -440,7 +445,8 @@ namespace SimpleAccountingAppNew.Views
         private decimal CalculateTreasuryBalanceAtDate(DateTime date)
         {
             var transactions = _context.TreasuryTransactions
-                .Where(t => t.Date.Date <= date.Date)
+                .Where(t => t.Date.Date <= date.Date
+                            && !FinancialSummaryService.NonCashMirrorTypes.Contains(t.Type))
                 .ToList();
             return TreasuryBalanceService.GetOfficialBalance(transactions);
         }
@@ -476,6 +482,8 @@ namespace SimpleAccountingAppNew.Views
         private List<TreasuryTransaction> LoadTreasurySnapshot() =>
             _context.TreasuryTransactions
                 .AsNoTracking()
+                // مرآة أتعاب الإشراف أثرها في الخزينة صفر دائمًا
+                .Where(t => !FinancialSummaryService.NonCashMirrorTypes.Contains(t.Type))
                 .OrderBy(t => t.Date).ThenBy(t => t.Id)
                 .ToList();
 
@@ -848,6 +856,8 @@ namespace SimpleAccountingAppNew.Views
             [TransactionType.CustomerPayment] = "دفعة عميل",
             [TransactionType.Other] = "أخرى",
             [TransactionType.OfficeExpense] = "مصروفات مكتب",
+            [TransactionType.SupervisionFeeAccrual] =
+                "أتعاب إشراف مستحقة (مرآة — ليست حركة خزينة)",
         };
 
         public static string TypeDisplayName(TransactionType type) =>
@@ -890,6 +900,8 @@ namespace SimpleAccountingAppNew.Views
         public static string TypeCellText(TreasuryTransaction transaction)
         {
             var name = TypeDisplayName(transaction.Type);
+            if (FinancialSummaryService.IsSupervisionFeeMirrorType(transaction.Type))
+                return name;
             if (IsInternalTransfer(transaction))
                 return $"{name} — {InternalTransferTag}";
             if (!TreasuryBalanceService.IsOfficialAccount(transaction.FromAccount) &&
@@ -917,8 +929,15 @@ namespace SimpleAccountingAppNew.Views
                 IssuedAt = issuedAt
             };
 
+        // مرآة أتعاب الإشراف (SupervisionFeeAccrual) قيد استحقاق على
+        // العميل في جدول المعاملات، ليست دخلًا ولا مصروف مكتب ولا
+        // حركة خزينة: تُستبعد من كل مستندات الخزينة حتى لو مرّرها
+        // مستدعٍ خطأً ضمن حركات الخزينة، فأثرها في الرصيد صفر.
+        // وفواتير دفعها العميل مباشرة لا تولّد حركة خزينة أصلًا.
         private static List<TreasuryTransaction> Ordered(IEnumerable<TreasuryTransaction> snapshot) =>
-            snapshot.OrderBy(t => t.Date).ThenBy(t => t.Id).ToList();
+            snapshot
+                .Where(t => !FinancialSummaryService.IsSupervisionFeeMirrorType(t.Type))
+                .OrderBy(t => t.Date).ThenBy(t => t.Id).ToList();
 
         /// <summary>
         /// دفتر حركات الخزينة الكامل للفترة برصيد جارٍ، من لقطة واحدة
@@ -1060,7 +1079,7 @@ namespace SimpleAccountingAppNew.Views
                 {
                     filtered
                         ? $"الرصيد الجاري هو رصيد حساب {account} وحده (إلى − من) من بداية الحركات، والافتتاحي رصيده قبل {DateText(from)}."
-                        : "الرصيد الجاري هو رصيد الخزينة الرسمي (كاش+بنك+محفظة+عهد) — العهد لدى الأفراد داخله — والافتتاحي رصيده قبل بداية الفترة. التحويل الداخلي بين حسابين رسميين يظهر بمبلغه وحسابَي من/إلى ولا يغيّر الرصيد."
+                        : "الرصيد الجاري هو رصيد الخزينة الرسمي (كاش+بنك+محفظة+عهد) — العهد لدى الأفراد داخله — والافتتاحي رصيده قبل بداية الفترة. التحويل الداخلي بين حسابين رسميين يظهر بمبلغه وحسابَي من/إلى ولا يغيّر الرصيد. مرآة أتعاب الإشراف المستحقة وفواتير دفعها العميل مباشرة ليستا حركات خزينة وأثرهما هنا صفر."
                 }
             });
             return doc;
@@ -1340,9 +1359,12 @@ namespace SimpleAccountingAppNew.Views
             };
             foreach (var t in recent)
             {
-                var direction = IsInternalTransfer(t) ? InternalTransferTag
-                    : IsIncomeType(t.Type) ? "وارد"
-                    : IsExpenseType(t.Type) ? "صادر" : "تحويل";
+                var direction =
+                    FinancialSummaryService.IsSupervisionFeeMirrorType(t.Type)
+                        ? "مرآة أتعاب — ليست حركة خزينة"
+                        : IsInternalTransfer(t) ? InternalTransferTag
+                        : IsIncomeType(t.Type) ? "وارد"
+                        : IsExpenseType(t.Type) ? "صادر" : "تحويل";
                 recentTable.Rows.Add(ReportRow.Data(
                     ReportValue.FromDate(t.Date),
                     ReportValue.FromText(direction),
@@ -1413,7 +1435,7 @@ namespace SimpleAccountingAppNew.Views
                     new[]
                     {
                         $"الفترة: {PeriodText(from, to)}",
-                        "النوع: مصروف + تكلفة مشتريات (جدول الحركات العامة)",
+                        "النوع: مصروف + تكلفة مشتريات (جدول الحركات العامة) — مرآة أتعاب الإشراف خارج المصروفات",
                         "أكبر 10 بنود فقط — النسبة من إجمالي العشرة لا من كل مصروفات الفترة"
                     },
                     issuedAt, officeName)
@@ -1615,7 +1637,7 @@ namespace SimpleAccountingAppNew.Views
                     new[]
                     {
                         $"الفترة: {PeriodText(from, to)}",
-                        "المصدر: جدول الحركات العامة — الوارد نوع «وارد» فقط، والصادر مصروف + تكلفة مشتريات"
+                        "المصدر: جدول الحركات العامة — الوارد نوع «وارد» فقط (أتعاب محصّلة)، والصادر مصروف + تكلفة مشتريات؛ مرآة أتعاب الإشراف المستحقة خارج الدخل والمصروفات"
                     },
                     issuedAt, officeName)
             };

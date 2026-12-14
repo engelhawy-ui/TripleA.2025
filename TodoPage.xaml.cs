@@ -266,10 +266,7 @@ namespace SimpleAccountingAppNew
             var currentWindow = Window.GetWindow(this);
             if (currentWindow != null)
             {
-                currentWindow.Hide();
-                var homePage = new HomePage();
-                homePage.Show();
-                currentWindow.Close();
+                WindowStateService.Navigate(currentWindow, new HomePage());
             }
         }
 

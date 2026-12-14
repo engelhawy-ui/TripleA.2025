@@ -42,6 +42,9 @@ namespace SimpleAccountingAppNew
         private decimal _totalDebit;
         private decimal _totalCredit;
         private decimal _finalBalance;
+        private decimal _clientDirectDocumentaryTotal;
+        private decimal _clientDirectPaidTotal;
+        private decimal _clientDirectPayableTotal;
 
         public ObservableCollection<SupplierOrContractor> SuppliersList
         {
@@ -94,6 +97,9 @@ namespace SimpleAccountingAppNew
                     TotalDebit = 0;
                     TotalCredit = 0;
                     FinalBalance = 0;
+                    ClientDirectDocumentaryTotal = 0;
+                    ClientDirectPaidTotal = 0;
+                    ClientDirectPayableTotal = 0;
                 }
             }
         }
@@ -156,6 +162,43 @@ namespace SimpleAccountingAppNew
             set
             {
                 _finalBalance = value;
+                OnPropertyChanged();
+            }
+        }
+
+        /// <summary>
+        /// إجمالي توثيقي لفواتير دفعها العميل مباشرة في الفترة/الفلاتر
+        /// الحالية — خارج المدين والرصيد النهائي تمامًا (ليست مديونية
+        /// مكتب للمورد)، ويظهر مفصّلًا في قسم مستقل أسفل الكشف.
+        /// </summary>
+        public decimal ClientDirectDocumentaryTotal
+        {
+            get => _clientDirectDocumentaryTotal;
+            set
+            {
+                _clientDirectDocumentaryTotal = value;
+                OnPropertyChanged();
+            }
+        }
+
+        /// <summary>من الإجمالي التوثيقي: مسدد من العميل للمورد مباشرة.</summary>
+        public decimal ClientDirectPaidTotal
+        {
+            get => _clientDirectPaidTotal;
+            set
+            {
+                _clientDirectPaidTotal = value;
+                OnPropertyChanged();
+            }
+        }
+
+        /// <summary>من الإجمالي التوثيقي: مستحق على العميل للمورد (لا على المكتب).</summary>
+        public decimal ClientDirectPayableTotal
+        {
+            get => _clientDirectPayableTotal;
+            set
+            {
+                _clientDirectPayableTotal = value;
                 OnPropertyChanged();
             }
         }
@@ -259,6 +302,9 @@ namespace SimpleAccountingAppNew
                 TotalDebit = 0;
                 TotalCredit = 0;
                 FinalBalance = 0;
+                ClientDirectDocumentaryTotal = 0;
+                ClientDirectPaidTotal = 0;
+                ClientDirectPayableTotal = 0;
                 return;
             }
 
@@ -268,6 +314,7 @@ namespace SimpleAccountingAppNew
             using var context = new AppDbContext();
             var invoices = context.PurchaseInvoices
                                  .Include(pi => pi.Client)
+                                 .Include(pi => pi.Items)
                                  .Where(pi => pi.SupplierOrContractorId == SelectedSupplier.ID);
 
             var payments = context.SupplierPayments
@@ -297,8 +344,31 @@ namespace SimpleAccountingAppNew
                     SupplierPaymentClientAttribution.ForClient(SelectedClientFilter.ID));
             }
 
+            // فواتير دفعها العميل مباشرة (Payer != Office) ليست مدينًا
+            // على المكتب ولا تدخل الرصيد: تُعرض توثيقيًا في قسم مستقل
+            // أسفل الكشف بنفس فلاتر التاريخ/العميل المطبقة أعلاه.
+            var allInvoices = invoices.ToList();
+            var officeInvoices = allInvoices
+                .Where(pi => pi.Payer == PurchaseInvoicePayer.Office).ToList();
+            var clientDirectInvoices = allInvoices
+                .Where(pi => pi.Payer != PurchaseInvoicePayer.Office)
+                .OrderBy(pi => pi.InvoiceDate).ThenBy(pi => pi.ID).ToList();
+
+            // لا SupplierPayment لفاتورة عميل مباشرة بالتصميم؛ أي دفعة
+            // مرتبطة بها (بيانات قديمة/خاطئة) لا تُحسب دائنًا للمكتب
+            // وتُسمّى تنبيهًا في القسم التوثيقي بدل إخفائها.
+            var allPayments = payments.ToList();
+            var officePayments = allPayments
+                .Where(sp => sp.PurchaseInvoice == null
+                             || sp.PurchaseInvoice.Payer == PurchaseInvoicePayer.Office)
+                .ToList();
+            var clientDirectLinkedPayments = allPayments
+                .Where(sp => sp.PurchaseInvoice != null
+                             && sp.PurchaseInvoice.Payer != PurchaseInvoicePayer.Office)
+                .ToList();
+
             var combinedEntries = new List<AccountEntry>();
-            foreach (var invoice in invoices.ToList())
+            foreach (var invoice in officeInvoices)
             {
                 combinedEntries.Add(new AccountEntry
                 {
@@ -312,7 +382,7 @@ namespace SimpleAccountingAppNew
                 });
             }
 
-            foreach (var payment in payments.ToList())
+            foreach (var payment in officePayments)
             {
                 combinedEntries.Add(new AccountEntry
                 {
@@ -333,10 +403,17 @@ namespace SimpleAccountingAppNew
             decimal openingBalance = 0;
             if (FromDate.HasValue)
             {
+                // الافتتاحي من فواتير المكتب ودفعاته العادية فقط —
+                // فواتير العميل المباشرة قبل الفترة لا تصنع مديونية مكتب.
                 var priorInvoices = context.PurchaseInvoices
-                    .Where(pi => pi.SupplierOrContractorId == SelectedSupplier.ID && pi.InvoiceDate < FromDate.Value);
+                    .Where(pi => pi.SupplierOrContractorId == SelectedSupplier.ID
+                                 && pi.Payer == PurchaseInvoicePayer.Office
+                                 && pi.InvoiceDate < FromDate.Value);
                 var priorPayments = context.SupplierPayments
-                    .Where(sp => sp.SupplierOrContractorId == SelectedSupplier.ID && sp.PaymentDate < FromDate.Value);
+                    .Where(sp => sp.SupplierOrContractorId == SelectedSupplier.ID
+                                 && (sp.PurchaseInvoice == null
+                                     || sp.PurchaseInvoice.Payer == PurchaseInvoicePayer.Office)
+                                 && sp.PaymentDate < FromDate.Value);
                 if (SelectedClientFilter != null && SelectedClientFilter.ID != 0)
                 {
                     priorInvoices = priorInvoices.Where(pi => pi.ClientId == SelectedClientFilter.ID);
@@ -376,7 +453,101 @@ namespace SimpleAccountingAppNew
             }
 
             FinalBalance = openingBalance + TotalDebit - TotalCredit;
+
+            // قسم توثيقي مستقل: مدين/دائن صفر فلا يتحرك الرصيد، والمبلغ
+            // والحالة والبنود في البيان نفسه حتى تظهر في شبكة الشاشة
+            // الحالية بلا أعمدة إضافية.
+            ClientDirectPaidTotal = clientDirectInvoices
+                .Where(pi => pi.Payer == PurchaseInvoicePayer.ClientDirectPaid)
+                .Sum(pi => pi.TotalAmount);
+            ClientDirectPayableTotal = clientDirectInvoices
+                .Where(pi => pi.Payer == PurchaseInvoicePayer.ClientDirectPayable)
+                .Sum(pi => pi.TotalAmount);
+            ClientDirectDocumentaryTotal =
+                ClientDirectPaidTotal + ClientDirectPayableTotal;
+
+            if (clientDirectInvoices.Count > 0 || clientDirectLinkedPayments.Count > 0)
+            {
+                AccountStatementEntries.Add(new AccountEntry
+                {
+                    Date = clientDirectInvoices.FirstOrDefault()?.InvoiceDate
+                           ?? clientDirectLinkedPayments[0].PaymentDate,
+                    Description = "— فواتير دفعها العميل مباشرة (توثيقية، خارج رصيد المكتب) —",
+                    InvoiceNumber = "-",
+                    ClientName = "-",
+                    Debit = 0,
+                    Credit = 0,
+                    Balance = FinalBalance,
+                    Type = "ClientDirectHeader"
+                });
+
+                foreach (var invoice in clientDirectInvoices)
+                {
+                    var itemsText = invoice.Items == null || invoice.Items.Count == 0
+                        ? "بلا بنود مسجلة"
+                        : string.Join("، ", invoice.Items.Select(item =>
+                            $"{item.ItemDescription} × {(item.Quantity ?? 0):N2} {item.Unit} = {item.LineTotal:N2} ج.م"));
+                    AccountStatementEntries.Add(new AccountEntry
+                    {
+                        Date = invoice.InvoiceDate,
+                        Description =
+                            $"فاتورة دفعها العميل مباشرة — {ClientDirectStatusText(invoice.Payer)}" +
+                            $"{(invoice.IsApproved ? "" : " — غير معتمدة بعد")} — " +
+                            $"{invoice.TotalAmount:N2} ج.م (خارج الرصيد) — البنود: {itemsText}",
+                        InvoiceNumber = invoice.InvoiceNumber ?? "غير محدد",
+                        ClientName = invoice.Client?.OwnerName ?? "غير محدد",
+                        Debit = 0,
+                        Credit = 0,
+                        Balance = FinalBalance,
+                        DocumentaryAmount = invoice.TotalAmount,
+                        Type = "ClientDirectInvoice"
+                    });
+                }
+
+                foreach (var payment in clientDirectLinkedPayments)
+                {
+                    AccountStatementEntries.Add(new AccountEntry
+                    {
+                        Date = payment.PaymentDate,
+                        Description =
+                            $"تنبيه: دفعة مورد {payment.Amount:N2} ج.م مرتبطة بفاتورة دفعها " +
+                            "العميل مباشرة — لم تُحسب دائنًا في رصيد المكتب، راجع تسجيلها",
+                        InvoiceNumber = payment.PurchaseInvoice?.InvoiceNumber ?? "غير محدد",
+                        ClientName = SupplierPaymentClientAttribution.ClientDisplayName(payment),
+                        Debit = 0,
+                        Credit = 0,
+                        Balance = FinalBalance,
+                        DocumentaryAmount = payment.Amount,
+                        Type = "ClientDirectLinkedPaymentWarning"
+                    });
+                }
+
+                AccountStatementEntries.Add(new AccountEntry
+                {
+                    Date = clientDirectInvoices.LastOrDefault()?.InvoiceDate
+                           ?? clientDirectLinkedPayments[^1].PaymentDate,
+                    Description =
+                        $"إجمالي توثيقي خارج الرصيد: {ClientDirectDocumentaryTotal:N2} ج.م " +
+                        $"(مسدد من العميل: {ClientDirectPaidTotal:N2} ج.م، " +
+                        $"مستحق على العميل للمورد: {ClientDirectPayableTotal:N2} ج.م)",
+                    InvoiceNumber = "-",
+                    ClientName = "-",
+                    Debit = 0,
+                    Credit = 0,
+                    Balance = FinalBalance,
+                    DocumentaryAmount = ClientDirectDocumentaryTotal,
+                    Type = "ClientDirectTotal"
+                });
+            }
         }
+
+        /// <summary>حالة فاتورة العميل المباشرة كما تُقرأ في الكشف والمخرجات.</summary>
+        internal static string ClientDirectStatusText(PurchaseInvoicePayer payer) => payer switch
+        {
+            PurchaseInvoicePayer.ClientDirectPaid => "مسددة من العميل للمورد",
+            PurchaseInvoicePayer.ClientDirectPayable => "مستحقة على العميل للمورد",
+            _ => "فاتورة مكتب"
+        };
 
         private void SupplierComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
@@ -415,6 +586,9 @@ namespace SimpleAccountingAppNew
         /// الافتتاحي/المدين/الدائن/الرصيد هي تعريفات الشاشة نفسها دون تغيير:
         /// الافتتاحي كل ما قبل «من تاريخ» بنفس فلتر العميل، والمدين فواتير
         /// الفترة، والدائن مدفوعات الفترة، والرصيد = افتتاحي + مدين − دائن.
+        /// فواتير العميل المباشرة (Payer != Office) خارج الافتتاحي والمدين
+        /// والرصيد في الشاشة والمخرجات معًا، وتظهر بقسم توثيقي مستقل
+        /// ببنودها وحالتها وإجمالي خارج الرصيد، بنفس فلاتر التاريخ/العميل.
         /// </summary>
         private SupplierStatementSnapshot? CaptureSnapshot()
         {
@@ -474,14 +648,20 @@ namespace SimpleAccountingAppNew
             var payments = paymentsQuery
                 .OrderBy(sp => sp.PaymentDate).ThenBy(sp => sp.ID).ToList();
 
-            // رصيد افتتاحي بنفس تعريف الشاشة: كل ما قبل «من تاريخ» وبنفس فلتر العميل
+            // رصيد افتتاحي بنفس تعريف الشاشة: كل ما قبل «من تاريخ» وبنفس
+            // فلتر العميل، ومن فواتير المكتب ودفعاته العادية فقط
             decimal openingBalance = 0;
             if (from.HasValue)
             {
                 var priorInvoices = context.PurchaseInvoices
-                    .Where(pi => pi.SupplierOrContractorId == supplierId && pi.InvoiceDate < from.Value);
+                    .Where(pi => pi.SupplierOrContractorId == supplierId
+                                 && pi.Payer == PurchaseInvoicePayer.Office
+                                 && pi.InvoiceDate < from.Value);
                 var priorPayments = context.SupplierPayments
-                    .Where(sp => sp.SupplierOrContractorId == supplierId && sp.PaymentDate < from.Value);
+                    .Where(sp => sp.SupplierOrContractorId == supplierId
+                                 && (sp.PurchaseInvoice == null
+                                     || sp.PurchaseInvoice.Payer == PurchaseInvoicePayer.Office)
+                                 && sp.PaymentDate < from.Value);
                 if (clientId.HasValue)
                 {
                     priorInvoices = priorInvoices.Where(pi => pi.ClientId == clientId.Value);
@@ -601,6 +781,8 @@ namespace SimpleAccountingAppNew
         /// <summary>الرصيد قبل الفترة (فواتير سابقة − مدفوعات سابقة، بنفس فلتر العميل).</summary>
         public decimal OpeningBalance { get; set; }
 
+        /// <summary>كل فواتير الفترة بالفلاتر؛ الباني يفصل فواتير المكتب
+        /// (المدين) عن فواتير العميل المباشرة (توثيقية خارج الرصيد).</summary>
         public List<PurchaseInvoice> Invoices { get; set; } = new();
         public List<SupplierPayment> Payments { get; set; } = new();
         public DateTime IssuedAt { get; set; } = DateTime.Now;
@@ -611,20 +793,46 @@ namespace SimpleAccountingAppNew
     /// بناء مستند كشف حساب المورد لنواة التصدير: ملخص افتتاحي/مدين/دائن/رصيد،
     /// دفتر حركات برصيد جارٍ، وقسم لكل فاتورة ببنودها كاملة مع مجموع فرعي
     /// وتسوية صريحة عند اختلاف مجموع البنود عن إجمالي الفاتورة المعتمد.
+    /// فواتير العميل المباشرة لا تدخل المدين ولا الرصيد: قسم مستقل
+    /// «فواتير دفعها العميل مباشرة» ببنودها وحالتها وإجمالي توثيقي.
     /// منطق نقي بلا قاعدة بيانات ولا واجهة حتى يُختبر ببيانات اصطناعية.
     /// </summary>
     public static class SupplierStatementReportBuilder
     {
         public static ReportDocument Build(SupplierStatementSnapshot snapshot)
         {
-            var invoices = snapshot.Invoices
+            var allInvoices = snapshot.Invoices
                 .OrderBy(pi => pi.InvoiceDate).ThenBy(pi => pi.ID).ToList();
-            var payments = snapshot.Payments
+            // مدين الكشف فواتير المكتب فقط؛ فواتير العميل المباشرة
+            // توثيقية خارج الرصيد مهما كانت حالتها (مسددة/مستحقة).
+            var invoices = allInvoices
+                .Where(pi => pi.Payer == PurchaseInvoicePayer.Office).ToList();
+            var clientDirectInvoices = allInvoices
+                .Where(pi => pi.Payer != PurchaseInvoicePayer.Office).ToList();
+            var allPayments = snapshot.Payments
                 .OrderBy(sp => sp.PaymentDate).ThenBy(sp => sp.ID).ToList();
+            // دفعة مرتبطة بفاتورة عميل مباشرة لا تُحسب دائنًا للمكتب
+            // (لا SupplierPayment لها بالتصميم) وتُسمّى تنبيهًا أدناه.
+            var payments = allPayments
+                .Where(sp => sp.PurchaseInvoice == null
+                             || sp.PurchaseInvoice.Payer == PurchaseInvoicePayer.Office)
+                .ToList();
+            var clientDirectLinkedPayments = allPayments
+                .Where(sp => sp.PurchaseInvoice != null
+                             && sp.PurchaseInvoice.Payer != PurchaseInvoicePayer.Office)
+                .ToList();
 
             decimal totalDebit = invoices.Sum(pi => pi.TotalAmount);
             decimal totalCredit = payments.Sum(sp => sp.Amount);
             decimal finalBalance = snapshot.OpeningBalance + totalDebit - totalCredit;
+            decimal clientDirectPaidTotal = clientDirectInvoices
+                .Where(pi => pi.Payer == PurchaseInvoicePayer.ClientDirectPaid)
+                .Sum(pi => pi.TotalAmount);
+            decimal clientDirectPayableTotal = clientDirectInvoices
+                .Where(pi => pi.Payer == PurchaseInvoicePayer.ClientDirectPayable)
+                .Sum(pi => pi.TotalAmount);
+            decimal clientDirectDocumentaryTotal =
+                clientDirectPaidTotal + clientDirectPayableTotal;
             int movementCount = invoices.Count + payments.Count;
             string periodText = PeriodText(snapshot.FromDate, snapshot.ToDate);
 
@@ -645,7 +853,10 @@ namespace SimpleAccountingAppNew
                         $"العميل/المشروع: {snapshot.ClientFilterName ?? "كل العملاء"}",
                         $"الفترة: {periodText}",
                         $"عدد صفوف دفتر الحركات: {movementCount} " +
-                        $"(فواتير: {invoices.Count}، مدفوعات: {payments.Count})",
+                        $"(فواتير مكتب: {invoices.Count}، مدفوعات: {payments.Count})",
+                        $"فواتير دفعها العميل مباشرة (توثيقية خارج الرصيد): " +
+                        $"{clientDirectInvoices.Count} فاتورة بإجمالي " +
+                        $"{clientDirectDocumentaryTotal:N2} ج.م",
                         "إسناد دفعة المورد لعميل: عميل الفاتورة المرتبطة، وإلا عميل " +
                         "الدفعة المسجل — تُحسب الدفعة مرة واحدة لا في كشفَي عميلين"
                     },
@@ -654,26 +865,39 @@ namespace SimpleAccountingAppNew
                 }
             };
 
+            var summaryMetrics = new List<SummaryMetric>
+            {
+                new("رصيد افتتاحي قبل الفترة",
+                    ReportValue.FromMoney(snapshot.OpeningBalance)),
+                new("إجمالي المستحقات خلال الفترة (مدين — فواتير المكتب فقط)",
+                    ReportValue.FromMoney(totalDebit), SummaryEmphasis.Expense),
+                new("إجمالي المدفوعات خلال الفترة (دائن — مدفوعات)",
+                    ReportValue.FromMoney(totalCredit), SummaryEmphasis.Income),
+                new("الرصيد النهائي المستحق على المكتب",
+                    ReportValue.FromMoney(finalBalance), SummaryEmphasis.Total)
+            };
+            if (clientDirectInvoices.Count > 0)
+            {
+                summaryMetrics.Add(new SummaryMetric(
+                    "فواتير دفعها العميل مباشرة — إجمالي توثيقي خارج الرصيد",
+                    ReportValue.FromMoney(clientDirectDocumentaryTotal)));
+                summaryMetrics.Add(new SummaryMetric(
+                    "منها مسددة من العميل للمورد",
+                    ReportValue.FromMoney(clientDirectPaidTotal)));
+                summaryMetrics.Add(new SummaryMetric(
+                    "منها مستحقة على العميل للمورد (لا على المكتب)",
+                    ReportValue.FromMoney(clientDirectPayableTotal)));
+            }
             document.Sections.Add(new SummarySection
             {
                 Title = "ملخص الحساب",
                 SheetName = "ملخص الحساب",
-                Metrics = new List<SummaryMetric>
-                {
-                    new("رصيد افتتاحي قبل الفترة",
-                        ReportValue.FromMoney(snapshot.OpeningBalance)),
-                    new("إجمالي المستحقات خلال الفترة (مدين — فواتير)",
-                        ReportValue.FromMoney(totalDebit), SummaryEmphasis.Expense),
-                    new("إجمالي المدفوعات خلال الفترة (دائن — مدفوعات)",
-                        ReportValue.FromMoney(totalCredit), SummaryEmphasis.Income),
-                    new("الرصيد النهائي المستحق",
-                        ReportValue.FromMoney(finalBalance), SummaryEmphasis.Total)
-                }
+                Metrics = summaryMetrics
             });
 
             document.Sections.Add(BuildLedger(snapshot, invoices, payments, finalBalance));
 
-            if (invoices.Count == 0)
+            if (invoices.Count == 0 && clientDirectInvoices.Count == 0)
             {
                 document.Sections.Add(new TextSection
                 {
@@ -689,6 +913,45 @@ namespace SimpleAccountingAppNew
             {
                 foreach (var invoice in invoices)
                     document.Sections.Add(BuildInvoiceGroup(invoice));
+            }
+
+            if (clientDirectInvoices.Count > 0)
+            {
+                document.Sections.Add(new SummarySection
+                {
+                    Title = "فواتير دفعها العميل مباشرة (توثيقية — خارج رصيد المكتب)",
+                    SheetName = "فواتير العميل المباشرة",
+                    Metrics = new List<SummaryMetric>
+                    {
+                        new("عدد الفواتير",
+                            ReportValue.FromNumber(clientDirectInvoices.Count)),
+                        new("مسددة من العميل للمورد",
+                            ReportValue.FromMoney(clientDirectPaidTotal)),
+                        new("مستحقة على العميل للمورد",
+                            ReportValue.FromMoney(clientDirectPayableTotal)),
+                        new("الإجمالي التوثيقي خارج الرصيد",
+                            ReportValue.FromMoney(clientDirectDocumentaryTotal),
+                            SummaryEmphasis.Total)
+                    }
+                });
+                foreach (var invoice in clientDirectInvoices)
+                    document.Sections.Add(BuildInvoiceGroup(invoice));
+            }
+
+            if (clientDirectLinkedPayments.Count > 0)
+            {
+                document.Sections.Add(new TextSection
+                {
+                    Title = "تنبيهات دفعات مرتبطة بفواتير عميل مباشرة",
+                    SheetName = "ملخص الحساب",
+                    Paragraphs = clientDirectLinkedPayments.Select(payment =>
+                        $"تنبيه: دفعة {payment.TransactionNumber} بمبلغ " +
+                        $"{payment.Amount:N2} ج.م مرتبطة بفاتورة " +
+                        $"{payment.PurchaseInvoice?.InvoiceNumber ?? "غير محدد"} " +
+                        "التي دفعها العميل مباشرة؛ لم تُحسب دائنًا في رصيد " +
+                        "المكتب لأن فاتورة العميل المباشرة لا مديونية مكتب " +
+                        "ولا دفعة مورد لها — راجع تسجيل الدفعة.").ToList()
+                });
             }
 
             // اختلاف عميل الدفعة المسجل عن عميل فاتورتها يُسمّى صراحة ولا
@@ -832,20 +1095,32 @@ namespace SimpleAccountingAppNew
                 $"العميل/المشروع: {invoice.Client?.OwnerName ?? "غير محدد"}",
                 $"إجمالي الفاتورة المعتمد: {invoice.TotalAmount:N2} ج.م"
             };
+            if (invoice.Payer != PurchaseInvoicePayer.Office)
+            {
+                subtitleParts.Add(
+                    "دفعها العميل مباشرة — " +
+                    SupplierAccountStatementPage.ClientDirectStatusText(invoice.Payer) +
+                    (invoice.IsApproved ? "" : " — غير معتمدة بعد") +
+                    " — توثيقية خارج رصيد المكتب");
+            }
             if (!string.IsNullOrWhiteSpace(invoice.Notes))
                 subtitleParts.Add($"ملاحظات الفاتورة: {invoice.Notes.Trim()}");
 
             var group = new GroupSection
             {
-                Title = $"فاتورة {invoice.InvoiceNumber}",
+                Title = invoice.Payer == PurchaseInvoicePayer.Office
+                    ? $"فاتورة {invoice.InvoiceNumber}"
+                    : $"فاتورة دفعها العميل مباشرة {invoice.InvoiceNumber}",
                 Subtitle = string.Join(" — ", subtitleParts),
-                SheetName = "بنود الفواتير"
+                SheetName = invoice.Payer == PurchaseInvoicePayer.Office
+                    ? "بنود الفواتير"
+                    : "فواتير العميل المباشرة"
             };
 
             var table = new TableSection
             {
                 Title = $"بنود فاتورة {invoice.InvoiceNumber}",
-                SheetName = "بنود الفواتير",
+                SheetName = group.SheetName,
                 EmptyText = "لا توجد بنود مسجلة لهذه الفاتورة.",
                 Columns = new List<ReportColumn>
                 {
@@ -968,6 +1243,12 @@ namespace SimpleAccountingAppNew
         }
 
         public string Type { get; set; } = string.Empty;
+
+        /// <summary>
+        /// مبلغ توثيقي لصفوف فواتير العميل المباشرة فقط — لا يدخل
+        /// المدين/الدائن/الرصيد، ويظهر في البيان حتى يقرأ في الشاشة.
+        /// </summary>
+        public decimal DocumentaryAmount { get; set; }
 
         public event PropertyChangedEventHandler? PropertyChanged;
 

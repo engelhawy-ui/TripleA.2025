@@ -104,22 +104,29 @@ try {
 # 3. تحديث الإصدار في الملفات الثلاثة
 Write-ColorOutput Yellow "2. تحديث الإصدار في الملفات..."
 
-# csproj
+# صيغة العرض ست خانات v02.14.00، والرقم الرقمي 2.14.0 للمقارنة وcsproj
+$versionNumbers = $Version.TrimStart('v').Split('.') | ForEach-Object { [int]$_ }
+while ($versionNumbers.Count -lt 3) { $versionNumbers += 0 }
+$NumericVersion = "$($versionNumbers[0]).$($versionNumbers[1]).$($versionNumbers[2])"
+$PaddedVersion = '{0:00}.{1:00}.{2:00}' -f $versionNumbers[0], $versionNumbers[1], $versionNumbers[2]
+$DisplayVersion = "v$PaddedVersion"
+
+# csproj (رقمي)
 $csprojContent = Get-Content "SimpleAccountingAppNew.csproj" -Raw
-$csprojContent = $csprojContent -replace '<Version>.*?</Version>', "<Version>$Version</Version>"
+$csprojContent = $csprojContent -replace '<Version>.*?</Version>', "<Version>$NumericVersion</Version>"
 Set-Content "SimpleAccountingAppNew.csproj" $csprojContent -NoNewline
 
-# version.json
+# version.json (صيغة العرض؛ UpdateService ينزع v ويقارن رقميًا)
 $jsonContent = @{
-    Version = $Version
+    Version = $DisplayVersion
     ReleaseDate = (Get-Date).ToString("yyyy-MM-dd")
-    ReleaseNotes = "الإصدار $Version"
+    ReleaseNotes = "الإصدار $DisplayVersion"
 } | ConvertTo-Json
 Set-Content "version.json" $jsonContent
 
-# Setup.iss
+# Setup.iss (مبطّنة بلا v؛ اسم ملف المثبت يضيف v فيصبح triplea.v02.14.00)
 $setupContent = Get-Content "Setup.iss" -Raw
-$setupContent = $setupContent -replace 'MyAppVersion ".*?"', "MyAppVersion ""$Version"""
+$setupContent = $setupContent -replace 'MyAppVersion ".*?"', "MyAppVersion ""$PaddedVersion"""
 Set-Content "Setup.iss" $setupContent -NoNewline
 
 Write-ColorOutput Green "✓ تم تحديث الإصدار إلى $Version"

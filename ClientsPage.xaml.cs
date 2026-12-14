@@ -796,10 +796,7 @@ namespace SimpleAccountingAppNew
                 return;
             }
 
-            this.Hide();
-            ExcelFilesPage excelPage = new ExcelFilesPage(CurrentClient.ID);
-            excelPage.Show();
-            this.Close();
+            WindowStateService.Navigate(this, new ExcelFilesPage(CurrentClient.ID));
         }
 
         private static string SanitizeFolderName(string folderName)
@@ -818,10 +815,7 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            this.Hide();
-            HomePage homePage = new();
-            homePage.Show();
-            Close();
+            WindowStateService.Navigate(this, new HomePage());
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)

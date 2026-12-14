@@ -15,13 +15,13 @@ namespace SimpleAccountingAppNew
         public AppDbContext()
         {
             // تعيين Timeout افتراضي لجميع عمليات قاعدة البيانات (60 ثانية)
-            Database.SetCommandTimeout(TimeSpan.FromSeconds(60));
+            if (Database.IsRelational()) Database.SetCommandTimeout(TimeSpan.FromSeconds(60));
         }
 
         public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
         {
             // تعيين Timeout افتراضي لجميع عمليات قاعدة البيانات (60 ثانية)
-            Database.SetCommandTimeout(TimeSpan.FromSeconds(60));
+            if (Database.IsRelational()) Database.SetCommandTimeout(TimeSpan.FromSeconds(60));
         }
 
         public DbSet<Notification> Notifications { get; set; }
@@ -293,6 +293,20 @@ namespace SimpleAccountingAppNew
                 .WithMany()
                 .HasForeignKey(pi => pi.ClientId)
                 .OnDelete(DeleteBehavior.SetNull);
+
+            // فاتورة الدفع المباشر مرتبطة تاريخيًا بعقد النسبة ومشروع الموقع؛
+            // لا يُحذف أيٌّ منهما تبعًا ولا يُفك الربط صامتًا حتى لا تضيع
+            // نسبة الأتعاب المستحقة أو إسناد تكلفة المشروع.
+            modelBuilder.Entity<PurchaseInvoice>()
+                .HasOne(pi => pi.SupervisionContract)
+                .WithMany()
+                .HasForeignKey(pi => pi.SupervisionContractId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<PurchaseInvoice>()
+                .HasOne(pi => pi.SiteProject)
+                .WithMany()
+                .HasForeignKey(pi => pi.SiteProjectId)
+                .OnDelete(DeleteBehavior.Restrict);
 
             modelBuilder.Entity<PurchaseInvoiceItem>()
                 .HasOne(item => item.PurchaseInvoice)

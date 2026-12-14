@@ -325,9 +325,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            var homePage = new HomePage();
-            homePage.Show();
-            this.Close();
+            WindowStateService.Navigate(this, new HomePage());
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)

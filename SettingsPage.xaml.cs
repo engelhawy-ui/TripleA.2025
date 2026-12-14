@@ -421,7 +421,8 @@ namespace SimpleAccountingAppNew
             }
             else
             {
-                new HomePage().Show();
+                WindowStateService.Navigate(
+                    Window.GetWindow(this), new HomePage(), closeCurrent: false);
             }
         }
 

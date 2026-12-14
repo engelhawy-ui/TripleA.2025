@@ -4,9 +4,23 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using SimpleAccountingAppNew.Models.SiteManagement;
 
 namespace SimpleAccountingAppNew.Models
 {
+    /// <summary>من يتحمل سداد فاتورة الشراء للمورد.</summary>
+    public enum PurchaseInvoicePayer
+    {
+        /// <summary>المكتب يدفع للمورد؛ السلوك التاريخي الكامل (تكلفة ومديونية/خزينة مكتب).</summary>
+        Office = 0,
+
+        /// <summary>العميل دفع للمورد مباشرة؛ لا خزينة مكتب ولا مديونية مورد على المكتب.</summary>
+        ClientDirectPaid = 1,
+
+        /// <summary>العميل سيدفع للمورد مباشرة؛ غير مسددة، لكنها ليست مديونية على المكتب.</summary>
+        ClientDirectPayable = 2
+    }
+
     public class PurchaseInvoice : INotifyPropertyChanged
     {
         [Key]
@@ -35,6 +49,52 @@ namespace SimpleAccountingAppNew.Models
         public decimal TotalAmount { get; set; }
 
         public bool IsPaid { get; set; } = false;
+
+        /// <summary>
+        /// دافع الفاتورة. الافتراضي Office لحفظ سلوك كل الفواتير القديمة كما هو؛
+        /// حالتا ClientDirect تعنيان أن قيمة المشتريات تكلفة موثقة على مشروع العميل،
+        /// ولا تدخل خزينة المكتب ولا تُنشئ مديونية مورد عليه.
+        /// </summary>
+        public PurchaseInvoicePayer Payer { get; set; } = PurchaseInvoicePayer.Office;
+
+        /// <summary>
+        /// تم استلام المشتريات واعتماد الفاتورة. الافتراضي true لحفظ الفواتير
+        /// القديمة؛ وفي الدفع المباشر لا يستحق أتعاب النسبة إلا بعد الاعتماد.
+        /// </summary>
+        public bool IsApproved { get; set; } = true;
+
+        /// <summary>تاريخ الاعتماد إن سُجّل صراحة؛ غيابه يعني تاريخ الفاتورة عند إنشاء مرآة الأتعاب.</summary>
+        public DateTime? ApprovedAt { get; set; }
+
+        /// <summary>عقد الإشراف بنسبة الذي تُحتسب أتعابه من هذه الفاتورة عند الدفع المباشر.</summary>
+        public int? SupervisionContractId { get; set; }
+
+        [ForeignKey("SupervisionContractId")]
+        public ProfessionalSupervisionContract? SupervisionContract { get; set; }
+
+        /// <summary>مشروع الموقع المرتبط بالفاتورة إن وُجد (اختياري).</summary>
+        public int? SiteProjectId { get; set; }
+
+        [ForeignKey("SiteProjectId")]
+        public SiteProject? SiteProject { get; set; }
+
+        /// <summary>
+        /// نسبة الإشراف المجمّدة لهذه الفاتورة عند أول استحقاق؛ تغيير نسبة
+        /// العقد لاحقًا يسري على الفواتير الجديدة ولا يعيد تسعير هذه الفاتورة.
+        /// </summary>
+        [Column(TypeName = "decimal(18, 4)")]
+        public decimal? AppliedFeePercentage { get; set; }
+
+        [NotMapped]
+        public bool IsClientDirect => Payer != PurchaseInvoicePayer.Office;
+
+        [NotMapped]
+        public string PayerDisplay => Payer switch
+        {
+            PurchaseInvoicePayer.ClientDirectPaid => "العميل دفع مباشرة",
+            PurchaseInvoicePayer.ClientDirectPayable => "العميل سيدفع مباشرة",
+            _ => "المكتب"
+        };
 
         // خاصية محسوبة للمبلغ المتبقي (لا يتم تخزينها في قاعدة البيانات)
         [NotMapped]

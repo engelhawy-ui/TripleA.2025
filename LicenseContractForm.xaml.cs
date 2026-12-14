@@ -784,10 +784,7 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            this.Hide();
-            HomePage homePage = new HomePage();
-            homePage.Show();
-            this.Close();
+            WindowStateService.Navigate(this, new HomePage());
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)

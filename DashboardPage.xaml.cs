@@ -97,9 +97,15 @@ namespace SimpleAccountingAppNew
                 .Where(t => t.Date >= fromDate && t.Date < toExclusive)
                 .ToList();
 
-            // NOTE: purchase invoices are NOT added here. Every invoice
-            // already has a CostOfPurchase transaction (linked via
-            // PurchaseInvoiceId), so adding both counted purchases twice.
+            // NOTE: purchase invoices are NOT added here. Every office
+            // invoice already has a CostOfPurchase transaction (linked
+            // via PurchaseInvoiceId), so adding both counted purchases
+            // twice. Client-direct invoices (Payer != Office) have no
+            // CostOfPurchase/SupplierPayment at all — they are neither
+            // office cost nor supplier debt and never enter income,
+            // expense, categories, or alerts here. The supervision-fee
+            // mirror (SupervisionFeeAccrual) is likewise outside
+            // income/expense: office income is collected fees only.
             // التعريف الموحّد من FinancialSummaryService (بند 6):
             // دخل واحد، ومصروفات الأساس التشغيلي Operating.
             var previousIncome = _context.Transactions
@@ -128,9 +134,13 @@ namespace SimpleAccountingAppNew
                 .Where(t => t.Type == TransactionType.Income && t.PaymentStatus == "Unpaid")
                 .ToList();
 
-            // رصيد الخزينة بالتعريف الرسمي (كاش+بنك+محفظة+عهد)
+            // رصيد الخزينة بالتعريف الرسمي (كاش+بنك+محفظة+عهد) —
+            // مرآة أتعاب الإشراف ليست حركة خزينة فتُستبعد ولو وُجدت
+            // خطأً في جدول حركات الخزينة (أثرها صفر).
             var treasuryBalance = TreasuryBalanceService.GetOfficialBalance(
-                _context.TreasuryTransactions.AsNoTracking().ToList());
+                _context.TreasuryTransactions.AsNoTracking()
+                    .Where(t => !FinancialSummaryService.NonCashMirrorTypes.Contains(t.Type))
+                    .ToList());
 
             var lastMonthExpenses = _context.Transactions
                 .AsNoTracking()
@@ -378,6 +388,11 @@ namespace SimpleAccountingAppNew
         public decimal NetProfit => TotalIncome - TotalExpense;
         public int TotalTransactions { get; init; }
 
+        /// <summary>مرآة أتعاب إشراف مستحقة في الفترة — توثيقية خارج
+        /// الدخل والمصروفات والخزينة (الدخل هو المحصّل فقط).</summary>
+        public decimal SupervisionFeeMirrorTotal { get; init; }
+        public int SupervisionFeeMirrorCount { get; init; }
+
         public decimal PreviousIncome { get; init; }
         public decimal PreviousExpense { get; init; }
         public decimal PreviousNetProfit => PreviousIncome - PreviousExpense;
@@ -419,10 +434,12 @@ namespace SimpleAccountingAppNew
 
         /// <summary>
         /// حساب اللقطة من معاملات الفترة كما قُرئت لحظة الضغط، بنفس
-        /// تعريفات الشاشة: الدخل (وارد/إيداع/دفعة عميل)، المصروفات
-        /// (مصروف/سحب/دفع مورد/مصروف مكتب/تكلفة مشتريات/عهدة)،
-        /// المقارنة بالفترة المقابلة قبل 6 أشهر، أعلى 5 عملاء
-        /// (وارد+دفعات عميل فقط)، أحدث 10 معاملات.
+        /// تعريفات الشاشة: الدخل (وارد/إيداع/دفعة عميل — أتعاب محصّلة
+        /// فقط)، المصروفات (مصروف/سحب/دفع مورد/مصروف مكتب/تكلفة
+        /// مشتريات/عهدة)، المقارنة بالفترة المقابلة قبل 6 أشهر، أعلى
+        /// 5 عملاء (وارد+دفعات عميل فقط)، أحدث 10 معاملات. مرآة
+        /// أتعاب الإشراف خارج الدخل والمصروفات والفئات والتنبيهات،
+        /// وتُجمع توثيقيًا في سطر مستقل.
         /// </summary>
         public static DashboardSnapshot Compute(
             DateTime fromDate,
@@ -552,6 +569,10 @@ namespace SimpleAccountingAppNew
                 });
             }
 
+            var feeMirror = periodTransactions
+                .Where(t => FinancialSummaryService.IsSupervisionFeeMirrorType(t.Type))
+                .ToList();
+
             return new DashboardSnapshot
             {
                 FromDate = fromDate.Date,
@@ -559,6 +580,8 @@ namespace SimpleAccountingAppNew
                 TotalIncome = totalIncome,
                 TotalExpense = totalExpense,
                 TotalTransactions = periodTransactions.Count,
+                SupervisionFeeMirrorTotal = feeMirror.Sum(t => t.Amount),
+                SupervisionFeeMirrorCount = feeMirror.Count,
                 PreviousIncome = previousIncome,
                 PreviousExpense = previousExpense,
                 Monthly = monthly,
@@ -580,6 +603,8 @@ namespace SimpleAccountingAppNew
             TransactionType.Deposit => "إيداع",
             TransactionType.Withdrawal => "سحب",
             TransactionType.PettyCash => "عهدة",
+            TransactionType.SupervisionFeeAccrual =>
+                "أتعاب إشراف مستحقة (مرآة — خارج الدخل والمصروفات)",
             _ => "أخرى"
         };
 
@@ -615,7 +640,8 @@ namespace SimpleAccountingAppNew
                         $"المقارنة: الفترة المقابلة قبل 6 أشهر (من {snapshot.PreviousFromDate:yyyy/MM/dd} إلى {snapshot.PreviousToDate:yyyy/MM/dd}) — نسب التغير محسوبة منها",
                         $"أعلى العملاء: أعلى {TopClientsLimit} بوارد ودفعات العملاء في الفترة",
                         $"أحدث المعاملات: أحدث {RecentTransactionsLimit} معاملات في الفترة",
-                        "التنبيهات: متأخرات العملاء لكل الفترات، ورصيد الخزينة الحالي، ومصروفات آخر شهر — ليست مقيدة بفترة التقرير"
+                        "التنبيهات: متأخرات العملاء لكل الفترات، ورصيد الخزينة الحالي، ومصروفات آخر شهر — ليست مقيدة بفترة التقرير",
+                        "مرآة أتعاب الإشراف (SupervisionFeeAccrual) ليست دخلًا ولا مصروف مكتب ولا حركة خزينة — الدخل هو الأتعاب المحصّلة فقط، وفواتير دفعها العميل مباشرة ليست تكلفة مكتب ولا مديونية مورد"
                     },
                     IssuedAt = issuedAt
                 }
@@ -634,6 +660,8 @@ namespace SimpleAccountingAppNew
                     new("صافي الربح", ReportValue.FromMoney(snapshot.NetProfit), SummaryEmphasis.Total),
                     new("تغير صافي الربح عن الفترة السابقة", ReportValue.FromPercent(snapshot.ProfitChangeFraction)),
                     new("إجمالي المعاملات", ReportValue.FromNumber(snapshot.TotalTransactions)),
+                    new($"أتعاب إشراف مستحقة — مرآة توثيقية خارج الدخل والمصروفات والخزينة ({snapshot.SupervisionFeeMirrorCount} قيد)",
+                        ReportValue.FromMoney(snapshot.SupervisionFeeMirrorTotal)),
                     new("دخل الفترة السابقة", ReportValue.FromMoney(snapshot.PreviousIncome)),
                     new("مصروفات الفترة السابقة", ReportValue.FromMoney(snapshot.PreviousExpense)),
                     new("صافي ربح الفترة السابقة", ReportValue.FromMoney(snapshot.PreviousNetProfit))
@@ -777,7 +805,8 @@ namespace SimpleAccountingAppNew
                 SheetName = "المؤشرات",
                 Paragraphs = new List<string>
                 {
-                    "الدخل = وارد + إيداع + دفعة عميل، والمصروفات = مصروف + سحب + دفع مورد + مصروف مكتب + تكلفة مشتريات + عهدة، " +
+                    "الدخل = وارد + إيداع + دفعة عميل (المحصّل فعلًا؛ مرآة أتعاب الإشراف المستحقة ليست دخلًا وتظهر سطرًا توثيقيًا خارج الدخل والمصروفات والخزينة)، " +
+                    "والمصروفات = مصروف + سحب + دفع مورد + مصروف مكتب + تكلفة مشتريات + عهدة، " +
                     "وصافي الربح = الدخل − المصروفات، وإجمالي المعاملات عدد كل معاملات الفترة بكل أنواعها. " +
                     "نسبة التغير = (الحالي − السابق) ÷ السابق، وتظهر صفرًا إذا لم يكن أساس المقارنة موجبًا. " +
                     "إجمالي التحليل الشهري يطابق مؤشرَي الدخل والمصروفات، وإجمالي توزيع الفئات يطابق مؤشر المصروفات. " +

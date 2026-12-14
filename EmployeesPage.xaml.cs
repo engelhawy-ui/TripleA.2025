@@ -1,4 +1,5 @@
 ﻿using System;
+using SimpleAccountingAppNew.Services;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -475,18 +476,12 @@ namespace SimpleAccountingAppNew
 
         private void HomePage_Click(object sender, RoutedEventArgs e)
         {
-            this.Hide();
-            HomePage homePage = new();
-            homePage.Show();
-            Close();
+            WindowStateService.Navigate(this, new HomePage());
         }
 
         private void PreviousPage_Click(object sender, RoutedEventArgs e)
         {
-            this.Hide();
-            HomePage homePage = new();
-            homePage.Show();
-            Close();
+            WindowStateService.Navigate(this, new HomePage());
         }
 
         private void Exit_Click(object sender, RoutedEventArgs e)
@@ -734,9 +729,7 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            var homePage = new HomePage();
-            homePage.Show();
-            this.Close();
+            WindowStateService.Navigate(this, new HomePage());
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)

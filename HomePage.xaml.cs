@@ -71,22 +71,11 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        // دالة مساعدة لتطبيق حالة Full Screen على أي نافذة
-        private void ApplyFullScreenToWindow(Window window)
-        {
-            if (App.IsFullScreen)
-            {
-                window.WindowState = WindowState.Maximized;
-                window.WindowStyle = WindowStyle.None;
-            }
-        }
-
-        // دالة مساعدة لفتح نافذة مع تطبيق Full Screen
+        // فتح صفحة رئيسية مع توريث حالة هذه النافذة (تكبير/حجم/موضع،
+        // وملء الشاشة F11 يعلو عليها داخل الخدمة) ثم إغلاق الحالية
         private void OpenWindowWithFullScreen(Window window)
         {
-            ApplyFullScreenToWindow(window);
-            window.Show();
-            this.Close();
+            WindowStateService.Navigate(this, window);
         }
 
         private void OnSettingsChanged(object? sender, EventArgs e)
@@ -375,13 +364,9 @@ namespace SimpleAccountingAppNew
                 // تسجيل خروج فعلي: مسح المستخدم الحالي والعودة لشاشة الدخول
                 // (كان الزر يغلق البرنامج كله رغم اسمه)
                 CurrentUser.LoggedInUser = null;
-                App.BeginWindowTransition();
-                try
-                {
-                    new LoginPage().Show();
-                    Close();
-                }
-                finally { App.EndWindowTransition(); }
+                // تُلتقط الحالة وتُحفظ لما بعد الدخول التالي، ولا تُفرض
+                // على شاشة الدخول ثابتة الحجم
+                WindowStateService.Navigate(this, new LoginPage(), applyToDestination: false);
             }
         }
 
@@ -517,7 +502,6 @@ namespace SimpleAccountingAppNew
 
         private void TodoListButton_Click(object sender, RoutedEventArgs e)
         {
-            this.Hide();
             var todoWindow = new Window
             {
                 Title = "قائمة المهام",
@@ -530,20 +514,11 @@ namespace SimpleAccountingAppNew
                 ResizeMode = ResizeMode.CanResize
             };
 
-            // تطبيق حالة Full Screen
-            if (App.IsFullScreen)
-            {
-                todoWindow.WindowState = WindowState.Maximized;
-                todoWindow.WindowStyle = WindowStyle.None;
-            }
-
-            todoWindow.Show();
-            Close();
+            WindowStateService.Navigate(this, todoWindow);
         }
 
         private void AIChatButton_Click(object sender, RoutedEventArgs e)
         {
-            this.Hide();
             var aiChatWindow = new Window
             {
                 Title = "المساعد الذكي",
@@ -556,20 +531,11 @@ namespace SimpleAccountingAppNew
                 ResizeMode = ResizeMode.CanResize
             };
 
-            // تطبيق حالة Full Screen
-            if (App.IsFullScreen)
-            {
-                aiChatWindow.WindowState = WindowState.Maximized;
-                aiChatWindow.WindowStyle = WindowStyle.None;
-            }
-
-            aiChatWindow.Show();
-            Close();
+            WindowStateService.Navigate(this, aiChatWindow);
         }
 
         private void AutoCADImportButton_Click(object sender, MouseButtonEventArgs e)
         {
-            this.Hide();
             var autocadImportWindow = new Window
             {
                 Title = "استيراد من AutoCAD",
@@ -579,16 +545,12 @@ namespace SimpleAccountingAppNew
                 WindowStartupLocation = WindowStartupLocation.CenterScreen,
                 ResizeMode = ResizeMode.CanResize
             };
-            autocadImportWindow.Show();
-            Close();
+            WindowStateService.Navigate(this, autocadImportWindow);
         }
 
         private void ManageEmployeesButton_Click(object sender, RoutedEventArgs e)
         {
-            this.Hide();
-            EmployeesPage employeePage = new EmployeesPage();
-            employeePage.Show();
-            Close();
+            WindowStateService.Navigate(this, new EmployeesPage());
         }
 
         private void ManageAccountsButton_Click(object sender, RoutedEventArgs e)
@@ -677,6 +639,9 @@ namespace SimpleAccountingAppNew
                     {
                         string versionText = $"الإصدار الحالي: {versionInfo.Version} - آخر تحديث: {versionInfo.ReleaseDate}";
                         VersionTextBlock.Text = versionText;
+                        // شارة الترويسة من نفس مصدر النسخة (version.json) لا نص ثابت
+                        if (!string.IsNullOrWhiteSpace(versionInfo.Version))
+                            VersionBadgeTextBlock.Text = versionInfo.Version;
                     }
                 }
             }

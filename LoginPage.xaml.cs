@@ -188,12 +188,11 @@ namespace SimpleAccountingAppNew
                                     MessageBox.Show($"لديك {unreadCount} إشعار غير مقروء. اضغط على زر الإشعارات 🔔 لعرضها.", "إشعارات جديدة", MessageBoxButton.OK, MessageBoxImage.Information);
                                 }
 
-                                // Open home page
-                                HomePage homePage = new();
-                                homePage.Show();
-
-                                // Close login page immediately
-                                this.Close();
+                                // Open home page with the last saved main-window
+                                // state (maximized/size/place); the login window
+                                // itself is not a state source.
+                                WindowStateService.Navigate(
+                                    this, new HomePage(), captureFromCurrent: false);
                             }
                             else
                             {
