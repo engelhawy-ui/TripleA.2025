@@ -28,8 +28,16 @@ namespace SimpleAccountingAppNew
         private readonly ObservableCollection<Employee> _custodyEmployees = new();
         private OfficeExpense? _currentEditingExpense;
         private bool _isAddingOrEditing;
+        // اقتراحات الوصف والمستلم من المصروفات السابقة (بند 9)
+        private IReadOnlyList<string> _descriptionSuggestions = Array.Empty<string>();
+        private IReadOnlyList<string> _receiverSuggestions = Array.Empty<string>();
 
-        public OfficeAccountsForm()
+        /// <param name="preselectedExpenseId">
+        /// مصروف يُفتح عند بدء الصفحة (من البحث الشامل — بند 11):
+        /// تُضبط الفلاتر على سنته وبلا تضييق آخر، ويُحدَّد صفه
+        /// وتُعبَّأ بياناته في النموذج كما بزر «تعديل» تمامًا.
+        /// </param>
+        public OfficeAccountsForm(int? preselectedExpenseId = null)
         {
             try
             {
@@ -97,9 +105,14 @@ namespace SimpleAccountingAppNew
 
                 ExpenseTypeComboBox.SelectionChanged += ExpenseTypeComboBox_SelectionChanged;
 
+                TextBoxAutoComplete.Attach(DescriptionTextBox,
+                    () => _descriptionSuggestions);
+                TextBoxAutoComplete.Attach(ReceiverOtherTextBox,
+                    () => _receiverSuggestions);
                 try
                 {
                     LoadOfficeExpenses();
+                    RefreshEntrySuggestions();
                 }
                 catch (Exception ex)
                 {
@@ -126,7 +139,11 @@ namespace SimpleAccountingAppNew
                 ClearInputFields();
                 EnableInputFields(true);
                 SaveButton.IsEnabled = true;
+                SaveAndAddAnotherButton.IsEnabled = true;
                 CancelButton.IsEnabled = true;
+
+                if (preselectedExpenseId.HasValue)
+                    SelectExpenseById(preselectedExpenseId.Value);
             }
             catch (Exception ex)
             {
@@ -157,6 +174,31 @@ namespace SimpleAccountingAppNew
                 {
                     "أكل", "نقل", "ملابس", "فواتير", "فواتير منزلية", "صحة", "تعليم", "ترفيه", "أخرى"
                 };
+            }
+        }
+
+        // اقتراحات الوصف والمستلم من أحدث 2000 مصروف كقيم فقط،
+        // مرتبة بالتكرار ثم الأحدث؛ فشلها لا يعطل الصفحة.
+        private void RefreshEntrySuggestions()
+        {
+            try
+            {
+                var previous = _dbContext.OfficeExpenses.AsNoTracking()
+                    .OrderByDescending(e => e.Date).ThenByDescending(e => e.ID)
+                    .Take(2000)
+                    .Select(e => new { e.Description, e.Receiver, e.Date })
+                    .ToList();
+                _descriptionSuggestions = FasterEntryLogic.RankSuggestions(
+                    previous.Select(e => new FasterEntryLogic.SuggestionSource(
+                        e.Description, e.Date)));
+                _receiverSuggestions = FasterEntryLogic.RankSuggestions(
+                    previous.Select(e => new FasterEntryLogic.SuggestionSource(
+                        e.Receiver, e.Date)));
+            }
+            catch
+            {
+                _descriptionSuggestions = Array.Empty<string>();
+                _receiverSuggestions = Array.Empty<string>();
             }
         }
 
@@ -356,6 +398,43 @@ namespace SimpleAccountingAppNew
 
 
 
+        // فتح مصروف بعينه من البحث الشامل: فلاتر بلا تضييق على سنة
+        // المصروف نفسه (حتى لا يحجبه فلتر السنة الحالية)، ثم تحديد
+        // الصف وتعبئة النموذج كما يفعل زر «تعديل» في الشبكة.
+        private void SelectExpenseById(int expenseId)
+        {
+            var expense = _dbContext.OfficeExpenses.AsNoTracking()
+                .FirstOrDefault(e => e.ID == expenseId);
+            if (expense == null) return;
+
+            string year = expense.Date.Year.ToString();
+            if (YearComboBox.ItemsSource is List<string> years && !years.Contains(year))
+            {
+                years.Add(year);
+                years.Sort();
+                YearComboBox.ItemsSource = null;
+                YearComboBox.ItemsSource = years;
+            }
+            MonthComboBox.SelectedIndex = 0;
+            ExpenseTypeFilterComboBox.SelectedValue = "الكل";
+            CategoryFilterComboBox.SelectedValue = "الكل";
+            SearchTextBox.Clear();
+            YearComboBox.SelectedValue = year;
+            ApplyFilter();
+
+            var row = _officeExpenses.FirstOrDefault(e => e.ID == expenseId);
+            if (row == null) return;
+            OfficeExpensesDataGrid.SelectedItem = row;
+            Loaded += (_, _) => OfficeExpensesDataGrid.ScrollIntoView(row);
+            _currentEditingExpense = row;
+            _isAddingOrEditing = true;
+            FormTitleTextBlock.Text = "تعديل مصروف";
+            FillFormFromExpense(row);
+            EnableInputFields(true);
+            SaveButton.IsEnabled = true;
+            CancelButton.IsEnabled = true;
+        }
+
         private void EditExpenseButton_Click(object sender, RoutedEventArgs e)
         {
             if (sender is Button btn && btn.CommandParameter is OfficeExpense expense)
@@ -386,8 +465,22 @@ namespace SimpleAccountingAppNew
         }
 
         private void SaveExpenseButton_Click(object sender, RoutedEventArgs e)
+            => SaveExpenseCore(saveAndAddAnother: false);
+
+        private void SaveAndAddAnotherButton_Click(object sender, RoutedEventArgs e)
+            => SaveExpenseCore(saveAndAddAnother: true);
+
+        // مسار حفظ مصروف المكتب الأصلي الوحيد: الحفظ العادي
+        // و«حفظ وإضافة أخرى» و«تكرار» كلها تمر هنا بمرآة الخزينة
+        // وفحص الرصيد والعهدة والصلاحيات نفسها.
+        private bool SaveExpenseCore(
+            bool saveAndAddAnother, bool isDuplicate = false)
         {
-            if (!ValidateInputs()) return;
+            if (!PermissionService.RequireOrWarn(
+                    _currentEditingExpense == null
+                        ? AppPermission.Create : AppPermission.Edit, this))
+                return false;
+            if (!ValidateInputs()) return false;
 
             // قراءة القيم والتحقق منها قبل لمس الكائن المتتبَّع، حتى لا يبقى
             // معدّلًا في الذاكرة إذا توقف الحفظ (رصيد غير كافٍ مثلًا).
@@ -403,7 +496,7 @@ namespace SimpleAccountingAppNew
             if (string.IsNullOrWhiteSpace(paymentMethod))
             {
                 MessageBox.Show("الرجاء اختيار طريقة الدفع.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                return false;
             }
 
             // مرآة ما قبل التعديل تُقرأ قبل لمس المصروف المتتبَّع:
@@ -424,7 +517,7 @@ namespace SimpleAccountingAppNew
                 if (custody == null)
                 {
                     MessageBox.Show("الرجاء اختيار صاحب العهدة للصرف من عهدته.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
+                    return false;
                 }
                 fromAccount = custody.FromAccount;
                 custodyEmployeeId = custody.EmployeeId;
@@ -437,7 +530,7 @@ namespace SimpleAccountingAppNew
                     var allAccounts = _dbContext.TreasuryAccounts.Select(t => t.AccountName).ToList();
                     MessageBox.Show($"لم يتم العثور على حساب خزينة باسم: {fromAccount}\n\nالأسماء الموجودة في قاعدة البيانات:\n{string.Join("\n", allAccounts)}\n\nالرجاء التأكد من إنشاء حساب الخزينة في صفحة الخزينة.",
                         "حساب غير موجود", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
+                    return false;
                 }
             }
 
@@ -454,7 +547,7 @@ namespace SimpleAccountingAppNew
                 var proceed = MessageBox.Show(
                     $"رصيد حساب «{fromAccount}» غير كافٍ.\nالرصيد الحالي: {balance:N2} ج.م\nالمبلغ المطلوب: {amount:N2} ج.م\n\nهل تريد تسجيل المصروف رغم ذلك؟",
                     "رصيد غير كافٍ", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-                if (proceed != MessageBoxResult.Yes) return;
+                if (proceed != MessageBoxResult.Yes) return false;
             }
 
             var expense = _currentEditingExpense ?? new OfficeExpense();
@@ -505,22 +598,134 @@ namespace SimpleAccountingAppNew
             {
                 dbTransaction.Rollback();
                 MessageBox.Show($"حدث خطأ أثناء الحفظ:\n{ex.InnerException?.Message ?? ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                return;
+                return false;
             }
 
+            bool wasNewExpense = oldMirror == null
+                && expense.ID > 0 && _currentEditingExpense == null;
             SharedServices.TreasuryEvents.RaiseTransactionUpdated();
             _currentEditingExpense = null;
             // إظهار المصروف المحفوظ حتى لو كان بتاريخ خارج سنة التصفية الحالية
             if ((YearComboBox.ItemsSource as List<string>)?.Contains(expense.Date.Year.ToString()) == true)
                 YearComboBox.SelectedValue = expense.Date.Year.ToString();
             ApplyFilter();
-            ClearInputFields();
+            // إبقاء نوع المصروف والفئة وطريقة الدفع وصاحب العهدة
+            // والتاريخ للمصروف التالي، ومسح الوصف والمبلغ والمستلم
+            // والملاحظات فقط حتى لا يتكرر المصروف بالقصور.
+            ClearInputFields(keepEntryContext: true);
             EnableInputFields(true);
             SaveButton.IsEnabled = true;
+            SaveAndAddAnotherButton.IsEnabled = true;
             CancelButton.IsEnabled = true;
             FormTitleTextBlock.Text = "إضافة مصروف جديد";
-            MessageBox.Show("تم الحفظ بنجاح", "تم", MessageBoxButton.OK, MessageBoxImage.Information);
+            RefreshEntrySuggestions();
+            int savedExpenseId = expense.ID;
+            bool offerReceipt = FasterEntryLogic.ShouldOfferReceiptPrint(
+                PermissionService.CurrentRole, wasNewExpense,
+                receiptEligible: true);
+            ToastNotificationWindow.ShowSuccess(
+                isDuplicate ? "تم تكرار المصروف" : "تم الحفظ",
+                (isDuplicate
+                    ? $"كُرّر المصروف بتاريخ اليوم: {expense.Description} — {expense.Amount:N2} ج.م"
+                    : $"حُفظ المصروف: {expense.Description} — {expense.Amount:N2} ج.م")
+                + (saveAndAddAnother
+                    ? " — جاهز لإضافة أخرى بنفس النوع والفئة وطريقة الدفع والتاريخ."
+                    : string.Empty),
+                offerReceipt ? "طباعة إيصال" : null,
+                offerReceipt
+                    ? () => PrintReceiptForExpense(savedExpenseId)
+                    : null);
+            DescriptionTextBox.Focus();
+            return true;
         }
+
+        // «تكرار» مصروف مكتب: ملء نموذج الإضافة من مسودة بتاريخ
+        // اليوم (صاحب العهدة من مرآة الأصل اختيارًا في النموذج)
+        // ثم الحفظ بمسار الحفظ الأصلي نفسه فتُنشأ مرآة جديدة
+        // ويفحص الرصيد من جديد. إن نقص اختيار يبقى النموذج
+        // ممتلئًا لتصحيحه بدل حفظ ناقص.
+        private void DuplicateExpenseButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!PermissionService.RequireOrWarn(AppPermission.Create, this))
+                return;
+            if (sender is not Button btn
+                || btn.CommandParameter is not OfficeExpense source)
+                return;
+            var check = FasterEntryLogic.CheckOfficeExpenseDuplicate(source);
+            if (!check.Allowed)
+            {
+                MessageBox.Show(check.Reason, "تكرار مصروف",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var sourceMirror = FindExpenseMirror(source);
+            var draft = FasterEntryLogic.BuildOfficeExpenseDuplicate(
+                source, DateTime.Today);
+            _currentEditingExpense = null;
+            _isAddingOrEditing = true;
+            FormTitleTextBlock.Text = "إضافة مصروف جديد";
+            FillFormFromExpense(draft, sourceMirror, useMirrorOverride: true);
+            EnableInputFields(true);
+            SaveButton.IsEnabled = true;
+            SaveAndAddAnotherButton.IsEnabled = true;
+            CancelButton.IsEnabled = true;
+            SaveExpenseCore(saveAndAddAnother: false, isDuplicate: true);
+        }
+
+        // إيصال صرف لمصروف محفوظ، بإعادة استعلام لحظة الضغط من
+        // زر التوست. قراءة وطباعة فقط، بلا تغيير في الحسابات؛
+        // المستلم الناقص يُصرَّح «غير مسجل» ولا يُخترع.
+        private void PrintReceiptForExpense(int expenseId)
+        {
+            try
+            {
+                var expense = _dbContext.OfficeExpenses.AsNoTracking()
+                    .FirstOrDefault(e => e.ID == expenseId);
+                if (expense == null)
+                {
+                    MessageBox.Show("المصروف لم يعد موجودًا. حدّث الشاشة وحاول مجددًا.",
+                        "إيصال صرف مصروف", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                var mirror = _dbContext.TreasuryTransactions.AsNoTracking()
+                    .FirstOrDefault(t => t.Type == TransactionType.OfficeExpense
+                                         && t.RelatedAccountId == expense.ID);
+                var settings = SettingsManager.CurrentSettings;
+                var receiptData = new ReceiptData(
+                    ReceiptKind.OfficeExpense,
+                    CompanyInfoService.CompanyName,
+                    CompanyInfoService.HasLogo ? CompanyInfoService.LogoPath : null,
+                    $"EXP-{expense.ID}",
+                    expense.Date,
+                    string.IsNullOrWhiteSpace(expense.Receiver)
+                        ? "غير مسجل" : expense.Receiver.Trim(),
+                    null,
+                    expense.Amount,
+                    expense.PaymentMethod,
+                    mirror?.FromAccount ?? expense.PaymentMethod,
+                    expense.Description,
+                    $"فئة: {expense.Category} — نوع: {expense.ExpenseType}",
+                    null,
+                    null,
+                    DateTime.Now,
+                    OfficeActivity: "مكتب استشارات هندسية",
+                    OfficeAddress: CleanSetting(settings?.CompanyAddress),
+                    OfficePhone: CleanSetting(settings?.CompanyPhone),
+                    OfficeEmail: CleanSetting(settings?.CompanyEmail),
+                    Notes: expense.Notes);
+                ReceiptPrintHelper.ShowPrintWindow(receiptData, this);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"حدث خطأ أثناء إنشاء الإيصال: {ex.Message}",
+                    "إيصال صرف مصروف", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private static string? CleanSetting(string? value)
+            => string.IsNullOrWhiteSpace(value) || value == "Default Address"
+                ? null : value.Trim();
 
         private void CancelButton_Click(object? sender, RoutedEventArgs? e)
         {
@@ -531,6 +736,7 @@ namespace SimpleAccountingAppNew
             ClearInputFields();
             EnableInputFields(true);
             SaveButton.IsEnabled = true;
+            SaveAndAddAnotherButton.IsEnabled = true;
             CancelButton.IsEnabled = true;
             FormTitleTextBlock.Text = "إضافة مصروف جديد";
         }
@@ -784,7 +990,14 @@ namespace SimpleAccountingAppNew
             return true;
         }
 
-        private void FillFormFromExpense(OfficeExpense exp)
+        // تعبئة النموذج من مصروف (تعديل) أو مسودة تكرار؛ عند
+        // التكرار تُمرَّر مرآة الأصل صراحة لاشتقاق صاحب العهدة،
+        // لأن مسودة بلا رقم قد تطابق مرآة قديمة بالوصف والمبلغ
+        // وتاريخ اليوم خطأً لو بُحث عنها كأنها مصروف محفوظ.
+        private void FillFormFromExpense(
+            OfficeExpense exp,
+            TreasuryTransaction? mirrorOverride = null,
+            bool useMirrorOverride = false)
         {
             DescriptionTextBox.Text = exp.Description;
             AmountTextBox.Text = exp.Amount.ToString("N2");
@@ -818,7 +1031,8 @@ namespace SimpleAccountingAppNew
                 // صاحب العهدة الحالي من مرآة الخزينة — لا من المستلم:
                 // قد يدفع صاحب العهدة لمورد أو موظف آخر، ومطابقة
                 // المستلم كانت تعيد تعيين العهدة له عند أي حفظ.
-                var mirror = FindExpenseMirror(exp);
+                var mirror = useMirrorOverride
+                    ? mirrorOverride : FindExpenseMirror(exp);
                 Employee? currentOwner = null;
                 if (mirror?.EmployeeId != null)
                 {
@@ -856,10 +1070,19 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private void ClearInputFields()
+        // مسح حقول الإدخال؛ بعد الحفظ يُبقى سياق الإدخال المتكرر
+        // (النوع والفئة وطريقة الدفع وصاحب العهدة والتاريخ) ويُمسح
+        // الوصف والمبلغ والمستلم والملاحظات فقط. المسح الكامل
+        // للإلغاء والتهيئة كما كان.
+        private void ClearInputFields(bool keepEntryContext = false)
         {
             DescriptionTextBox.Clear();
             AmountTextBox.Clear();
+            NotesTextBox.Clear();
+            ReceiverOtherTextBox.Clear();
+            ReceiverEmployeeComboBox.SelectedIndex = -1;
+            if (keepEntryContext)
+                return;
             DatePicker.SelectedDate = DateTime.Today;
             ExpenseTypeComboBox.SelectedValue = "مكتب";
             UpdateCategoriesBasedOnExpenseType();
@@ -871,9 +1094,6 @@ namespace SimpleAccountingAppNew
             EmployeeAdvanceLabel.Visibility = Visibility.Collapsed;
             EmployeeAdvanceComboBox.Visibility = Visibility.Collapsed;
             RefreshCustodyEmployeeOptions();
-            NotesTextBox.Clear();
-            ReceiverOtherTextBox.Clear();
-            ReceiverEmployeeComboBox.SelectedIndex = -1;
         }
 
         private void EnableInputFields(bool enable)

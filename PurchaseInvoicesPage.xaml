@@ -1,6 +1,7 @@
 ﻿<Window x:Class="SimpleAccountingAppNew.PurchaseInvoicesPage"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:SimpleAccountingAppNew.Controls"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:SimpleAccountingAppNew"
@@ -62,6 +63,7 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
                     <TextBlock Grid.Row="0" Text="قائمة فواتير المشتريات" FontWeight="Bold" FontSize="16" Margin="0,0,0,10" Foreground="{StaticResource DarkTextColor}"/>
@@ -74,7 +76,28 @@
                         <Button x:Name="DeleteInvoiceButton" Content="حذف" Click="DeleteInvoice_Click" Margin="4" Padding="18,6" Style="{StaticResource DangerButtonStyle}" Height="38" MinWidth="100" IsEnabled="{Binding IsDeleteEnabled}"/>
                     </WrapPanel>
 
-                    <DataGrid Grid.Row="2" x:Name="PurchaseInvoicesDataGrid"
+                    <!-- خانة بحث موحدة بعدّاد نتائج وزر مسح (بند 11) -->
+                    <Grid Grid.Row="2" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox Grid.Column="0" x:Name="InvoiceSearchBox" Height="34" Padding="8,4"
+                                 VerticalContentAlignment="Center"
+                                 Style="{StaticResource TextBoxStyle}"
+                                 ToolTip="ابحث برقم الفاتورة أو المورد أو العميل أو التاريخ أو الإجمالي"
+                                 TextChanged="InvoiceSearchBox_TextChanged"/>
+                        <Button Grid.Column="1" x:Name="ClearInvoiceSearchButton" Content="مسح"
+                                Margin="6,0,0,0" Padding="14,4" Height="34" MinWidth="70"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Click="ClearInvoiceSearchButton_Click"/>
+                        <TextBlock Grid.Column="2" x:Name="InvoiceSearchCountText"
+                                   Margin="10,0,0,0" VerticalAlignment="Center"
+                                   FontWeight="SemiBold" Foreground="{StaticResource DarkTextColor}"/>
+                    </Grid>
+
+                    <DataGrid Grid.Row="3" x:Name="PurchaseInvoicesDataGrid"
                               AutoGenerateColumns="False"
                               IsReadOnly="True"
                               SelectionMode="Single"
@@ -143,7 +166,7 @@
                                       DisplayMemberPath="Name"
                                       SelectedValuePath="ID"
                                       SelectedValue="{Binding SelectedPurchaseInvoice.SupplierOrContractorId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                      Style="{StaticResource ComboBoxStyle}" IsEnabled="{Binding IsEditable}"/>
+                                      Style="{StaticResource ComboBoxStyle}" IsEnabled="{Binding IsEditable}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة"/>
 
                             <TextBlock Grid.Row="1" Grid.Column="2" Text="العميل/المشروع:" Margin="0,8,10,8" VerticalAlignment="Center"/>
                             <ComboBox x:Name="ClientComboBox" Grid.Row="1" Grid.Column="3" Height="32" Margin="0,5,0,5"
@@ -152,7 +175,7 @@
                                       SelectedValuePath="ID"
                                       SelectedValue="{Binding SelectedPurchaseInvoice.ClientId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                       SelectionChanged="ClientComboBox_SelectionChanged"
-                                      Style="{StaticResource ComboBoxStyle}" IsEnabled="{Binding IsEditable}"/>
+                                      Style="{StaticResource ComboBoxStyle}" IsEnabled="{Binding IsEditable}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="ClientCode,PieceNumber,PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة"/>
 
                             <TextBlock Grid.Row="2" Grid.Column="0" Text="من دفع للمورد؟" Margin="0,8,10,8" VerticalAlignment="Center" FontWeight="Bold"/>
                             <ComboBox x:Name="PayerComboBox" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Height="34" Margin="0,5,0,5"

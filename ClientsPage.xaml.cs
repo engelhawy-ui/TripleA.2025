@@ -17,8 +17,55 @@ using WpfApplication = System.Windows.Application; // تحديد Application ا�
 
 namespace SimpleAccountingAppNew
 {
-    public partial class ClientsPage : Window, ICompanyInfoContainer, INotifyPropertyChanged
+    public partial class ClientsPage : Window, ICompanyInfoContainer, INotifyPropertyChanged,
+        IUnsavedChangesSource, IKeyboardShortcutHost
     {
+        // حارس التغييرات غير المحفوظة (بند 8): مسلَّح في وضع الإضافة/
+        // التعديل فقط، ويُصفَّر بعد الحفظ/الإلغاء
+        private readonly DirtyTracker _dirty = new();
+        public bool HasUnsavedChanges => _dirty.IsDirty;
+        public string UnsavedChangesTitle => "بيانات العميل";
+        public System.Threading.Tasks.Task<bool> SaveUnsavedChangesAsync() =>
+            System.Threading.Tasks.Task.FromResult(SaveClient());
+        public void DiscardUnsavedChanges() =>
+            CancelButton_Click(this, new RoutedEventArgs());
+
+        // اختصارات لوحة المفاتيح (بند 10): مسارات الأزرار نفسها
+        public bool FocusFirstFieldOnOpen => false; // صفحة لا حوار
+        public bool TrySaveShortcut()
+        {
+            if (!SaveClientButton.IsEnabled) return false;
+            SaveClientButton_Click(this, new RoutedEventArgs());
+            return true;
+        }
+        public bool TryNewShortcut()
+        {
+            if (!AddClientButton.IsEnabled) return false;
+            AddClientButton_Click(this, new RoutedEventArgs());
+            return true;
+        }
+        public bool TryFocusSearchShortcut()
+        {
+            PieceNumberSearch.Focus();
+            PieceNumberSearch.SelectAll();
+            return true;
+        }
+        public bool TryPrintShortcut()
+        {
+            if (!PrintFilesButton.IsEnabled) return false;
+            PrintFilesButton_Click(this, new RoutedEventArgs());
+            return true;
+        }
+        public bool TryCancelShortcut()
+        {
+            if (!_isAddingNewClient && !_isEditMode) return false;
+            if (_dirty.IsDirty)
+                _ = UnsavedChangesGuard.ConfirmLeaveAsync(this);
+            else
+                CancelButton_Click(this, new RoutedEventArgs());
+            return true;
+        }
+
         private readonly ObservableCollection<Client> _allClients = new();
         private Client? _currentClientField; // حقل خاص لتخزين القيمة
         public Client? CurrentClient // خاصية عامة لربط البيانات
@@ -81,6 +128,7 @@ namespace SimpleAccountingAppNew
                     "صلاحية غير كافية", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
+            bool wasDirty = _dirty.IsDirty;
             _urbanPasswordVisible = !_urbanPasswordVisible;
             if (_urbanPasswordVisible)
             {
@@ -94,6 +142,8 @@ namespace SimpleAccountingAppNew
                 UrbanPasswordVisibleTextBox.Visibility = Visibility.Collapsed;
                 UrbanPasswordBox.Visibility = Visibility.Visible;
             }
+            if (!wasDirty)
+                _dirty.MarkClean();
         }
 
         private ObservableCollection<Engineer> _engineers = new(); // قائمة المهندسين
@@ -137,6 +187,11 @@ namespace SimpleAccountingAppNew
             LoadEngineers(); // تحميل المهندسين عند تهيئة الصفحة
             UpdateActionButtonsState();
             SetInputFieldsReadOnly(true);
+
+            // حارس التغييرات (بند 8): التسجيل بعد التحميل، والتسليح
+            // عند دخول وضع الإضافة/التعديل فقط
+            DirtyTracking.Attach(this, _dirty);
+            UnsavedChangesGuard.Register(this, this);
         }
 
         private static void UpdateOldClientCodes()
@@ -334,6 +389,10 @@ namespace SimpleAccountingAppNew
             // تعيين القيم الافتراضية للمدينة والمحافظة للقطعة
             PieceCityTextBox.Text = "العاشر من رمضان";
             PieceGovernorateTextBox.Text = "الشرقية";
+
+            // التسليح بعد تعبئة الافتراضيات حتى لا تُحسب تغييرًا
+            _dirty.Arm();
+            OwnerNameTextBox.Focus();
         }
 
         private static string GenerateNewClientCode()
@@ -440,6 +499,8 @@ namespace SimpleAccountingAppNew
                 _isEditMode = true;
                 _isAddingNewClient = false;
                 UpdateActionButtonsState();
+                _dirty.Arm();
+                OwnerNameTextBox.Focus();
             }
             else
             {
@@ -512,12 +573,15 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private void SaveClientButton_Click(object sender, RoutedEventArgs e)
+        private void SaveClientButton_Click(object sender, RoutedEventArgs e) =>
+            SaveClient();
+
+        private bool SaveClient()
         {
             if (CurrentClient == null)
             {
                 MessageBox.Show("لا يوجد عميل لحفظ بياناته.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                return;
+                return false;
             }
 
             // Update client data from UI
@@ -565,7 +629,7 @@ namespace SimpleAccountingAppNew
             if (validationErrors.Any())
             {
                 MessageBox.Show($"خطأ في البيانات:\n{string.Join("\n", validationErrors)}", "خطأ في التحقق", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                return false;
             }
 
             CurrentClient.OwnerName = CurrentClient.OwnerName?.Trim() ?? string.Empty;
@@ -582,7 +646,7 @@ namespace SimpleAccountingAppNew
                     if (duplicateCode)
                     {
                         MessageBox.Show($"كود العميل {CurrentClient.ClientCode} مستخدم لعميل آخر.", "كود مكرر", MessageBoxButton.OK, MessageBoxImage.Warning);
-                        return;
+                        return false;
                     }
 
                     // تشفير كلمة بوابة العميل قبل أي كتابة؛ والقيمة المتعذر
@@ -605,7 +669,7 @@ namespace SimpleAccountingAppNew
                         if (existingClient == null)
                         {
                             MessageBox.Show("لم يتم العثور على العميل في قاعدة البيانات.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                            return;
+                            return false;
                         }
                         dbContext.Entry(existingClient).CurrentValues.SetValues(CurrentClient);
                         existingClient.EngineerId = CurrentClient.EngineerId;
@@ -617,9 +681,11 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 MessageBox.Show($"حدث خطأ أثناء حفظ العميل: {ex.InnerException?.Message ?? ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                return;
+                return false;
             }
 
+            // تصفير العلم قبل إعادة العرض البرمجية حتى لا تُحسب تغييرًا
+            _dirty.Disarm();
             MessageBox.Show(_isAddingNewClient ? "تمت إضافة العميل بنجاح." : "تم تحديث بيانات العميل بنجاح.",
                 "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
 
@@ -635,6 +701,7 @@ namespace SimpleAccountingAppNew
             _isEditMode = false;
             _isAddingNewClient = false;
             UpdateActionButtonsState();
+            return true;
         }
 
         private void CalculateLandWidth_LostFocus(object sender, RoutedEventArgs e)
@@ -828,6 +895,7 @@ namespace SimpleAccountingAppNew
 
         private void CancelButton_Click(object sender, RoutedEventArgs e)
         {
+            _dirty.Disarm();
             if (_isAddingNewClient)
             {
                 ClearClientData();
@@ -909,8 +977,10 @@ namespace SimpleAccountingAppNew
             WindowStateService.Navigate(this, new HomePage());
         }
 
-        private void ExitButton_Click(object sender, RoutedEventArgs e)
+        private async void ExitButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!await UnsavedChangesGuard.ConfirmLeaveAsync(this))
+                return;
             if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من التطبيق؟", "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
             {
                 App.ShutdownApplication();

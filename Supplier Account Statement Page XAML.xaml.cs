@@ -7,7 +7,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
-using System.Windows.Data;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Export;
@@ -33,8 +32,6 @@ namespace SimpleAccountingAppNew
         private DateTime? _toDate;
         private List<SupplierOrContractor> _allSuppliers = new();
         private List<Client> _allClients = new();
-        private bool _comboFilterGuard;
-        private bool _comboCommitGuard;
         private decimal _totalDebit;
         private decimal _totalCredit;
         private decimal _finalBalance;
@@ -77,19 +74,15 @@ namespace SimpleAccountingAppNew
             get => _selectedSupplier;
             set
             {
-                // كتابة بحث في الخانة قد تُصفِّر SelectedItem في ComboBox
-                // مؤقتًا؛ لا يوجد في الواجهة اختيار «بلا مورد» مشروع،
-                // فتجاهل null ما دام مورد مطبق فعلًا حتى لا يختفي
-                // الكشف أثناء البحث، ويُستعاد الاسم عند إغلاق القائمة.
+                // بحث الكتابة الموحد (بند 12) يعلّق الرابط أثناء البحث
+                // فلا يصل null منه؛ ويبقى تجاهل null هنا حماية إضافية:
+                // لا يوجد اختيار «بلا مورد» مشروع، فلا يختفي الكشف
+                // المطبق بأي تصفير عابر.
                 if (value == null && _selectedSupplier != null)
                     return;
                 _selectedSupplier = value;
                 OnPropertyChanged();
-                if (_comboFilterGuard)
-                {
-                    // أثناء فلترة القائمة بالكتابة لا نمسح الكشف
-                }
-                else if (value != null)
+                if (value != null)
                 {
                     LoadAccountStatement();
                 }
@@ -111,14 +104,13 @@ namespace SimpleAccountingAppNew
             get => _selectedClientFilter;
             set
             {
-                // كما في المورد: null أثناء بحث الكتابة لا يلغي الفلتر
-                // المطبق؛ «كل العملاء» (ID=0) هو اختيار الإلغاء المشروع.
+                // كما في المورد: null العابر لا يلغي الفلتر المطبق؛
+                // «كل العملاء» (ID=0) هو اختيار الإلغاء المشروع.
                 if (value == null && _selectedClientFilter != null)
                     return;
                 _selectedClientFilter = value;
                 OnPropertyChanged();
-                if (!_comboFilterGuard)
-                    LoadAccountStatement();
+                LoadAccountStatement();
             }
         }
 
@@ -223,7 +215,6 @@ namespace SimpleAccountingAppNew
             DataContext = this;
             LoadSuppliers();
             LoadClients();
-            AttachComboSearch();
             FromDate = DateTime.Today.AddMonths(-1);
             ToDate = DateTime.Today;
         }
@@ -252,105 +243,9 @@ namespace SimpleAccountingAppNew
             ClientFilterComboBox.Text = "كل العملاء";
         }
 
-        // بحث فوري أثناء الكتابة في قائمتي المورد والعميل.
-        // السبب الحقيقي لخانة رمادية فارغة رغم تطبيق الاختيار: قالب
-        // ComboBoxStyle العام بلا PART_EditableTextBox، فمع
-        // IsEditable=True لا خانة نص أصلًا تُظهر الاسم أو تستقبل
-        // الكتابة — إصلاح v02.14.03 للفلترة لم يكن ليظهر أثره.
-        // الحل في قالب ComboBoxStyle العام في App.xaml (خانة نص
-        // بلون داكن على أبيض)، وهنا تبقى الفلترة على عرض
-        // (CollectionView) القائمة لا على القائمة نفسها حتى لا يُطرد
-        // العنصر المختار، ويبقى المختار داخل العرض دائمًا، وعند
-        // الاختيار يُلغى فلتر العرض ويُكتب الاسم صراحة في الخانة.
-        private void AttachComboSearch()
-        {
-            SupplierComboBox.AddHandler(
-                System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent,
-                new TextChangedEventHandler((s, e) => FilterComboView(
-                    SupplierComboBox,
-                    item => ((SupplierOrContractor)item).Name,
-                    item => false)));
-            ClientFilterComboBox.AddHandler(
-                System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent,
-                new TextChangedEventHandler((s, e) => FilterComboView(
-                    ClientFilterComboBox,
-                    item => ((Client)item).OwnerName,
-                    // «كل العملاء» يبقى متاحًا دائمًا مهما كان نص البحث
-                    item => ((Client)item).ID == 0)));
-        }
-
-        private void FilterComboView(
-            ComboBox combo,
-            Func<object, string?> nameOf,
-            Func<object, bool> alwaysVisible)
-        {
-            if (_comboFilterGuard || _comboCommitGuard) return;
-            // النص الخام كما كتبه المستخدم (مسافات الاسم جزء منه)،
-            // والقص للمطابقة فقط حتى لا تختفي مسافة أثناء الكتابة.
-            var rawText = combo.Text ?? string.Empty;
-            var text = rawText.Trim();
-            // النص هو اسم المختار نفسه = حدث اختيار لا بحث؛ لا نفلتر
-            // حتى لا نطرد الاختيار الذي كتب الاسم في الخانة توًا.
-            if (combo.SelectedItem != null &&
-                string.Equals(nameOf(combo.SelectedItem), text, StringComparison.Ordinal))
-                return;
-
-            var view = CollectionViewSource.GetDefaultView(combo.ItemsSource);
-            if (view == null) return;
-            var selected = combo.SelectedItem;
-
-            var editBox = combo.Template?.FindName("PART_EditableTextBox", combo) as TextBox;
-            int caret = editBox?.CaretIndex ?? rawText.Length;
-            _comboFilterGuard = true;
-            try
-            {
-                view.Filter = item => alwaysVisible(item)
-                    || ReferenceEquals(item, selected)
-                    || (nameOf(item)?.Contains(text, StringComparison.OrdinalIgnoreCase) ?? false);
-                view.Refresh();
-                // تحديث العرض قد يمس نص الخانة؛ أعده كما كُتب تمامًا
-                if (!string.Equals(combo.Text, rawText, StringComparison.Ordinal))
-                    combo.Text = rawText;
-                combo.IsDropDownOpen = view.Cast<object>().Any();
-                if (editBox != null)
-                    editBox.CaretIndex = Math.Min(caret, editBox.Text.Length);
-            }
-            finally
-            {
-                _comboFilterGuard = false;
-            }
-        }
-
-        /// <summary>
-        /// تثبيت اختيار من القائمة: إلغاء فلتر البحث عن العرض (القائمة
-        /// كاملة في الفتحة التالية) وكتابة اسم المختار في الخانة صراحة
-        /// وإغلاق القائمة، فلا تعود الخانة فارغة بعد الاختيار أبدًا.
-        /// </summary>
-        private void CommitComboSelection<T>(
-            ComboBox combo, T? selected, Func<T, string?> nameOf) where T : class
-        {
-            if (selected == null || _comboCommitGuard) return;
-            _comboCommitGuard = true;
-            _comboFilterGuard = true;
-            try
-            {
-                var view = CollectionViewSource.GetDefaultView(combo.ItemsSource);
-                if (view != null && view.Filter != null)
-                {
-                    view.Filter = null;
-                    view.Refresh();
-                }
-                if (!ReferenceEquals(combo.SelectedItem, selected))
-                    combo.SelectedItem = selected;
-                combo.Text = nameOf(selected) ?? string.Empty;
-                combo.IsDropDownOpen = false;
-            }
-            finally
-            {
-                _comboFilterGuard = false;
-                _comboCommitGuard = false;
-            }
-        }
+        // بحث المورد/العميل بالكتابة: سلوك SearchableComboBox الموحد
+        // (بند 12) بتطبيع عربي، بلا تصفير للاختيار المطبق أثناء البحث،
+        // واستعادة الاسم عند مغادرة الخانة — كان منطقًا محليًا هنا.
 
         public void LoadAccountStatement()
         {
@@ -648,67 +543,6 @@ namespace SimpleAccountingAppNew
             _ => "فاتورة مكتب"
         };
 
-        private void SupplierComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            // التحميل في SelectedSupplier setter؛ هنا نثبّت الاسم ظاهرًا
-            // في الخانة ونلغي فلتر البحث عن القائمة.
-            if (e.AddedItems.Count > 0 && e.AddedItems[0] is SupplierOrContractor supplier)
-                CommitComboSelection(SupplierComboBox, supplier, s => s.Name);
-        }
-
-        private void ClientFilterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (e.AddedItems.Count > 0 && e.AddedItems[0] is Client client)
-                CommitComboSelection(ClientFilterComboBox, client, c => c.OwnerName);
-        }
-
-        // كتابة بحث جزئي دون اختيار جديد لا تغيّر المطبق فعلًا؛ عند مغادرة
-        // الخانة أو إغلاق القائمة يعود اسم المختار المطبق ظاهرًا بدل نص
-        // بحث لا يطابق الكشف، ويُلغى فلتر البحث فتفتح القائمة كاملة.
-        // أثناء فتح القائمة لا نثبّت عند فقد التركيز حتى لا نغلقها في
-        // وجه اختيار جارٍ بالنقر على عنصر منها.
-        private void SupplierComboBox_LostFocus(object sender, RoutedEventArgs e)
-        {
-            if (!SupplierComboBox.IsDropDownOpen)
-                RestoreAppliedComboText(
-                    SupplierComboBox, SelectedSupplier, s => s.Name);
-        }
-
-        private void SupplierComboBox_DropDownClosed(object sender, EventArgs e)
-        {
-            // إغلاق لعدم وجود نتائج أثناء الكتابة لا يمسح نص البحث؛
-            // الاستعادة عند مغادرة الخانة فعلًا (LostFocus).
-            if (!SupplierComboBox.IsKeyboardFocusWithin)
-                RestoreAppliedComboText(
-                    SupplierComboBox, SelectedSupplier, s => s.Name);
-        }
-
-        private void ClientFilterComboBox_LostFocus(object sender, RoutedEventArgs e)
-        {
-            if (!ClientFilterComboBox.IsDropDownOpen)
-                RestoreAppliedComboText(
-                    ClientFilterComboBox, SelectedClientFilter, c => c.OwnerName);
-        }
-
-        private void ClientFilterComboBox_DropDownClosed(object sender, EventArgs e)
-        {
-            if (!ClientFilterComboBox.IsKeyboardFocusWithin)
-                RestoreAppliedComboText(
-                    ClientFilterComboBox, SelectedClientFilter, c => c.OwnerName);
-        }
-
-        private void RestoreAppliedComboText<T>(
-            ComboBox combo, T? applied, Func<T, string?> nameOf) where T : class
-        {
-            if (applied == null || _comboCommitGuard) return;
-            var view = CollectionViewSource.GetDefaultView(combo.ItemsSource);
-            if (!string.Equals(combo.Text?.Trim(), nameOf(applied),
-                    StringComparison.Ordinal)
-                || view?.Filter != null
-                || !ReferenceEquals(combo.SelectedItem, applied))
-                CommitComboSelection(combo, applied, nameOf);
-        }
-
         private void ApplyFilterButton_Click(object sender, RoutedEventArgs e)
         {
             if (SelectedSupplier == null)
@@ -732,7 +566,8 @@ namespace SimpleAccountingAppNew
             var allClients = ClientsList.FirstOrDefault(c => c.ID == 0);
             SelectedClientFilter = allClients;
             // الاسم ظاهر في الخانة بعد المسح أيضًا، لا خانة فارغة
-            CommitComboSelection(ClientFilterComboBox, allClients, c => c.OwnerName);
+            ClientFilterComboBox.SelectedItem = allClients;
+            ClientFilterComboBox.Text = allClients?.OwnerName ?? string.Empty;
             LoadAccountStatement();
         }
 

@@ -36,7 +36,7 @@
         <TextBox x:Name="NotesTextBox" Grid.Row="3" Grid.Column="1" Margin="5" AcceptsReturn="True" TextWrapping="Wrap" Height="60"/>
 
         <Label Content="النوع:" Grid.Row="4" Grid.Column="0" Margin="0,5"/>
-        <ComboBox x:Name="TransactionTypeComboBox" Grid.Row="4" Grid.Column="1" Margin="5"/>
+        <ComboBox x:Name="TransactionTypeComboBox" Grid.Row="4" Grid.Column="1" Margin="5" Style="{StaticResource ComboBoxStyle}"/>
         <!-- تم حذف ComboBoxItems من هنا -->
 
         <StackPanel Orientation="Horizontal" Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="2" HorizontalAlignment="Right" Margin="0,15,0,0">

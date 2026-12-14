@@ -36,7 +36,7 @@
                      TextWrapping="Wrap" AcceptsReturn="True" BorderBrush="#BDC3C7"/>
 
             <TextBlock Text="المرحلة المرتبطة" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
-            <ComboBox x:Name="StageComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7"/>
+            <ComboBox x:Name="StageComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7" Style="{StaticResource ComboBoxStyle}"/>
 
             <CheckBox x:Name="ShowInClientReportCheckBox"
                       Content="إظهار الصور المختارة في تقرير العميل"

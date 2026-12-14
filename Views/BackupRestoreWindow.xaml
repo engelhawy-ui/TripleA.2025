@@ -240,7 +240,7 @@
                                     <CheckBox x:Name="AutoBackupCheckBox" Content="تفعيل النسخ التلقائي" 
                                               IsChecked="True" Margin="0,4" Checked="AutoBackupCheckBox_CheckedChanged" Unchecked="AutoBackupCheckBox_CheckedChanged"/>
                                     <TextBlock Text="الفترة الزمنية:" Margin="0,4,0,4"/>
-                                    <ComboBox x:Name="BackupIntervalComboBox" Height="30" Margin="0,4" SelectionChanged="BackupIntervalComboBox_SelectionChanged" VerticalContentAlignment="Center">
+                                    <ComboBox x:Name="BackupIntervalComboBox" Height="30" Margin="0,4" SelectionChanged="BackupIntervalComboBox_SelectionChanged" VerticalContentAlignment="Center" Style="{StaticResource ComboBoxStyle}">
                                         <ComboBoxItem Content="كل يوم"/>
                                         <ComboBoxItem Content="كل أسبوع"/>
                                         <ComboBoxItem Content="كل شهر"/>
@@ -306,7 +306,7 @@
                             <CheckBox x:Name="AutoSyncCheckBox" Content="مزامنة تلقائية" 
                                       IsChecked="True" Margin="0,8"/>
 
-                            <ComboBox x:Name="CloudProviderComboBox" Margin="0,8" Height="32" VerticalContentAlignment="Center">
+                            <ComboBox x:Name="CloudProviderComboBox" Margin="0,8" Height="32" VerticalContentAlignment="Center" Style="{StaticResource ComboBoxStyle}">
                                 <ComboBoxItem Content="Google Drive"/>
                                 <ComboBoxItem Content="Dropbox"/>
                                 <ComboBoxItem Content="OneDrive"/>

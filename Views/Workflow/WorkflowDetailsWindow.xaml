@@ -156,7 +156,7 @@
                 </Grid.ColumnDefinitions>
 
                 <ComboBox Grid.Column="1" x:Name="StageSelectorComboBox" Width="200" Height="35" Margin="0,0,10,0"
-                          DisplayMemberPath="Name" SelectedValuePath="Id" FontSize="13"/>
+                          DisplayMemberPath="Name" SelectedValuePath="Id" FontSize="13" Style="{StaticResource ComboBoxStyle}"/>
                 <Button Grid.Column="2" x:Name="AddStepButton" Content="إضافة خطوة" Width="150" Height="35"
                         Background="#3498DB" Foreground="White" FontWeight="Bold" Click="AddStepButton_Click" Margin="0,0,10,0"/>
                 <TextBlock Grid.Column="3" Text="التغييرات تُحفظ تلقائيًا" VerticalAlignment="Center"
@@ -304,7 +304,7 @@
                                                                             Click="DeleteStepButton_Click" Tag="{Binding}"/>
                                                                     <ComboBox Width="150" Height="28" FontSize="12"
                                                                               SelectionChanged="StatusComboBox_SelectionChanged" Tag="{Binding Id}"
-                                                                              Loaded="StatusComboBox_Loaded" IsEditable="False"/>
+                                                                              Loaded="StatusComboBox_Loaded" IsEditable="False" Style="{StaticResource ComboBoxStyle}"/>
                                                                 </StackPanel>
                                                             </Grid>
                                                         </Grid>

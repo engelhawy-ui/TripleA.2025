@@ -1,6 +1,7 @@
 <Window x:Class="SimpleAccountingAppNew.Views.Workflow.CreateWorkflowWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:SimpleAccountingAppNew.Controls"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:SimpleAccountingAppNew.Views.Workflow"
@@ -29,23 +30,20 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <ComboBox x:Name="ClientComboBox" Grid.Column="0" Height="35"
-                              DisplayMemberPath="OwnerName" SelectedValuePath="ID"
-                              IsEditable="True" TextSearch.TextPath="OwnerName"/>
-                    <Button x:Name="SearchClientButton" Grid.Column="1" Content="بحث" Width="80" Height="35" Margin="10,0,0,0"
-                            Background="#3498DB" Foreground="White" Click="SearchClientButton_Click"/>
+                              DisplayMemberPath="OwnerName" SelectedValuePath="ID" TextSearch.TextPath="OwnerName" Style="{StaticResource ComboBoxStyle}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="ClientCode,PieceNumber,PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة"/>
                 </Grid>
 
                 <TextBlock Text="نوع المعاملة:" FontWeight="Bold" Margin="0,0,0,5"/>
                 <ComboBox x:Name="WorkflowTypeComboBox" Height="35" Margin="0,0,0,15"
-                          DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="WorkflowTypeComboBox_SelectionChanged"/>
+                          DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="WorkflowTypeComboBox_SelectionChanged" Style="{StaticResource ComboBoxStyle}"/>
 
                 <TextBlock Text="القالب:" FontWeight="Bold" Margin="0,0,0,5"/>
                 <ComboBox x:Name="TemplateComboBox" Height="35" Margin="0,0,0,15"
-                          DisplayMemberPath="Name" SelectedValuePath="Id"/>
+                          DisplayMemberPath="Name" SelectedValuePath="Id" Style="{StaticResource ComboBoxStyle}"/>
 
                 <TextBlock Text="المهندس المسؤول:" FontWeight="Bold" Margin="0,0,0,5"/>
                 <ComboBox x:Name="EngineerComboBox" Height="35" Margin="0,0,0,15"
-                          DisplayMemberPath="Name" SelectedValuePath="Id"/>
+                          DisplayMemberPath="Name" SelectedValuePath="Id" Style="{StaticResource ComboBoxStyle}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة"/>
 
                 <TextBlock Text="عنوان المعاملة (اختياري):" FontWeight="Bold" Margin="0,0,0,5"/>
                 <TextBox x:Name="TitleTextBox" Height="35" Margin="0,0,0,15"/>

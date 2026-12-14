@@ -1,6 +1,7 @@
 <Window x:Class="SimpleAccountingAppNew.Views.SiteManagement.CreateSiteProjectWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:SimpleAccountingAppNew.Controls"
         Title="إنشاء مشروع جديد" Height="650" Width="900"
         WindowStartupLocation="CenterScreen"
         FlowDirection="RightToLeft"
@@ -42,8 +43,8 @@
 
                             <TextBlock Text="العميل *" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
                             <ComboBox x:Name="ClientComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7" 
-                                      DisplayMemberPath="OwnerName" SelectedValuePath="ID" IsEditable="True"
-                                      SelectionChanged="ClientComboBox_SelectionChanged"/>
+                                      DisplayMemberPath="OwnerName" SelectedValuePath="ID"
+                                      SelectionChanged="ClientComboBox_SelectionChanged" Style="{StaticResource ComboBoxStyle}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="ClientCode,PieceNumber,PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة"/>
 
                             <TextBlock Text="رقم الهاتف" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
                             <TextBox x:Name="PhoneNumberTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="#BDC3C7"/>
@@ -60,7 +61,7 @@
                             <TextBox x:Name="PieceNumberTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="#BDC3C7"/>
 
                             <TextBlock Text="نوع المشروع *" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
-                            <ComboBox x:Name="ProjectTypeComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7"/>
+                            <ComboBox x:Name="ProjectTypeComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7" Style="{StaticResource ComboBoxStyle}"/>
 
                             <TextBlock Text="طبيعة العمل" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
                             <TextBox x:Name="WorkNatureTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="#BDC3C7"/>
@@ -78,7 +79,7 @@
 
                         <StackPanel Grid.Column="0">
                             <TextBlock Text="عقد الإشراف" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,5"/>
-                            <ComboBox x:Name="SupervisionContractComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7" SelectionChanged="SupervisionContractComboBox_SelectionChanged"/>
+                            <ComboBox x:Name="SupervisionContractComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7" SelectionChanged="SupervisionContractComboBox_SelectionChanged" Style="{StaticResource ComboBoxStyle}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="ContractNumber,Client.OwnerName" ToolTip="اكتب للبحث أو اختر من القائمة"/>
 
                             <TextBlock Text="تاريخ التعاقد" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
                             <DatePicker x:Name="ContractDatePicker" Height="35" FontSize="14" BorderBrush="#BDC3C7"/>
@@ -92,11 +93,11 @@
 
                         <StackPanel Grid.Column="1" Margin="20,0,0,0">
                             <TextBlock Text="المهندس المسؤول" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,5"/>
-                            <ComboBox x:Name="EngineerComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7"/>
+                            <ComboBox x:Name="EngineerComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7" Style="{StaticResource ComboBoxStyle}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة"/>
 
                             <TextBlock Text="المقاول" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
                             <ComboBox x:Name="ContractorComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7" 
-                                      DisplayMemberPath="Name" SelectedValuePath="ID" IsEditable="True"/>
+                                      DisplayMemberPath="Name" SelectedValuePath="ID" Style="{StaticResource ComboBoxStyle}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة"/>
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -148,10 +149,10 @@
                         </StackPanel>
 
                         <ComboBox x:Name="TemplateComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7" 
-                                  Visibility="Visible" Margin="0,0,0,10"/>
+                                  Visibility="Visible" Margin="0,0,0,10" Style="{StaticResource ComboBoxStyle}"/>
                         
                         <ComboBox x:Name="ExistingProjectComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7" 
-                                  Visibility="Collapsed" Margin="0,0,0,10"/>
+                                  Visibility="Collapsed" Margin="0,0,0,10" Style="{StaticResource ComboBoxStyle}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="ProjectCode,PieceNumber" ToolTip="اكتب للبحث أو اختر من القائمة"/>
                     </StackPanel>
                 </Border>
             </Grid>

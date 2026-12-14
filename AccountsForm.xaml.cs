@@ -20,10 +20,13 @@ namespace SimpleAccountingAppNew
     {
         private readonly AppDbContext _context;
         private ObservableCollection<Transaction> _currentClientTransactions = new ObservableCollection<Transaction>();
+        // كل حركات العميل المحدد؛ المعروضة هي المفلترة بخانة بحث السجل (بند 11)
+        private readonly List<Transaction> _allClientTransactions = new List<Transaction>();
         private List<Client> _allClients = new List<Client>();
-        private bool _clientSearchGuard;
         private bool _statementExportBusy;
         private bool _addTransactionBusy;
+        // اقتراحات حقل البند من بنود الحركات السابقة (بند 9)
+        private IReadOnlyList<string> _itemSuggestions = Array.Empty<string>();
 
         /// <param name="preselectedClientId">
         /// عميل يُختار عند الفتح (الرجوع من صفحة المشتريات بعد فاتورة
@@ -39,11 +42,9 @@ namespace SimpleAccountingAppNew
 
             InitializeDataFromDatabase(preselectedClientId);
             TransactionsDataGrid.ItemsSource = _currentClientTransactions;
+            TextBoxAutoComplete.Attach(ItemTextBox, () => _itemSuggestions);
 
-            // بحث فوري أثناء الكتابة في قائمة العملاء
-            ClientComboBox.AddHandler(
-                System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent,
-                new TextChangedEventHandler(ClientComboBox_SearchTextChanged));
+            // بحث العملاء بالكتابة: سلوك SearchableComboBox الموحد (بند 12)
 
             // Subscribe to window closing event
             this.Closing += AccountsForm_Closing;
@@ -90,6 +91,7 @@ namespace SimpleAccountingAppNew
                     EmployeePettyCashComboBox.ItemsSource = employees;
                 }
                 DatePicker.SelectedDate = DateTime.Today;
+                RefreshItemSuggestions();
             }
             catch (Exception ex)
             {
@@ -97,40 +99,24 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        // فلترة قائمة العملاء أثناء الكتابة: الاسم / الكود / رقم القطعة / التليفون
-        private void ClientComboBox_SearchTextChanged(object sender, TextChangedEventArgs e)
+        // اقتراحات البند: أحدث 2000 حركة كقيم فقط، مرتبة بالتكرار
+        // ثم الأحدث؛ فشلها لا يعطل الشاشة (إدخال حر بلا اقتراحات).
+        private void RefreshItemSuggestions()
         {
-            if (_clientSearchGuard) return;
-
-            var text = ClientComboBox.Text?.Trim() ?? string.Empty;
-
-            // لو النص هو اسم العميل المختار نفسه، لا تفلتر (حدث اختيار لا بحث)
-            if (ClientComboBox.SelectedItem is Client selected &&
-                string.Equals(selected.OwnerName, text, StringComparison.Ordinal))
-                return;
-
-            var filtered = string.IsNullOrEmpty(text)
-                ? _allClients
-                : _allClients.Where(c =>
-                    (c.OwnerName != null && c.OwnerName.Contains(text, StringComparison.OrdinalIgnoreCase)) ||
-                    (c.ClientCode != null && c.ClientCode.Contains(text, StringComparison.OrdinalIgnoreCase)) ||
-                    (c.PieceNumber != null && c.PieceNumber.Contains(text, StringComparison.OrdinalIgnoreCase)) ||
-                    (c.PhoneNumber != null && c.PhoneNumber.Contains(text)))
-                  .ToList();
-
-            _clientSearchGuard = true;
             try
             {
-                ClientComboBox.ItemsSource = filtered;
-                ClientComboBox.Text = text;
-                ClientComboBox.IsDropDownOpen = filtered.Count > 0;
-                // إعادة مؤشر الكتابة لنهاية النص
-                if (ClientComboBox.Template?.FindName("PART_EditableTextBox", ClientComboBox) is TextBox editBox)
-                    editBox.CaretIndex = editBox.Text.Length;
+                var previous = _context.Transactions.AsNoTracking()
+                    .OrderByDescending(t => t.Date).ThenByDescending(t => t.ID)
+                    .Take(2000)
+                    .Select(t => new { t.Item, t.Date })
+                    .ToList();
+                _itemSuggestions = FasterEntryLogic.RankSuggestions(
+                    previous.Select(t =>
+                        new FasterEntryLogic.SuggestionSource(t.Item, t.Date)));
             }
-            finally
+            catch
             {
-                _clientSearchGuard = false;
+                _itemSuggestions = Array.Empty<string>();
             }
         }
 
@@ -154,7 +140,11 @@ namespace SimpleAccountingAppNew
                 NeighborhoodLabel.Text = "المجاورة: ";
                 AdjacentLabel.Text = "الحي: ";
                 CityLabel.Text = "المدينة: ";
+                _allClientTransactions.Clear();
                 _currentClientTransactions.Clear();
+                if (TransactionSearchCountText != null)
+                    TransactionSearchCountText.Text =
+                        GlobalSearchService.ResultCountText(0, 0);
                 TotalIncome.Text = string.Empty;
                 TotalExpense.Text = string.Empty;
                 RemainingBalance.Text = string.Empty;
@@ -220,8 +210,20 @@ namespace SimpleAccountingAppNew
         }
 
         private async void AddTransactionButton_Click(object sender, RoutedEventArgs e)
+            => await AddTransactionCoreAsync(saveAndAddAnother: false);
+
+        private async void SaveAndAddAnotherButton_Click(object sender, RoutedEventArgs e)
+            => await AddTransactionCoreAsync(saveAndAddAnother: true);
+
+        // مسار إضافة حركة العميل الأصلي الوحيد: الإضافة العادية
+        // و«حفظ وإضافة أخرى» و«تكرار» كلها تمر هنا بمرآة الخزينة
+        // وصلاحية الإضافة نفسها، فلا مسار حفظ موازٍ لأي منها.
+        private async System.Threading.Tasks.Task AddTransactionCoreAsync(
+            bool saveAndAddAnother, bool isDuplicate = false)
         {
             if (_addTransactionBusy) return;
+            if (!PermissionService.RequireOrWarn(AppPermission.Create, this))
+                return;
             decimal? parsedAmount = MoneyTextParser.TryParse(AmountTextBox.Text);
             if (ClientComboBox.SelectedItem == null ||
                 TransactionTypeComboBox.SelectedItem == null ||
@@ -296,6 +298,7 @@ namespace SimpleAccountingAppNew
             // منع نقرة مزدوجة تنشئ المعاملة ومرآة الخزينة مرتين.
             _addTransactionBusy = true;
             AddTransactionButton.IsEnabled = false;
+            SaveAndAddAnotherButton.IsEnabled = false;
             try
             {
                 transactionScope = await _context.Database.BeginTransactionAsync();
@@ -350,15 +353,27 @@ namespace SimpleAccountingAppNew
                 await transactionScope.CommitAsync();
                 UpdateTransactionsDataGrid(selectedClient.ID);
                 CalculateBalances();
-                ClearInputFields();
+                // إبقاء العميل ونوع المعاملة وطريقة الدفع والموظف
+                // والتاريخ للحركة التالية، ومسح البند والمبلغ
+                // والملاحظات فقط حتى لا تتكرر الحركة بالقصور.
+                ClearInputFields(keepEntryContext: true);
+                RefreshItemSuggestions();
                 SharedServices.TreasuryEvents.RaiseTransactionUpdated();
-                MessageBox.Show("تم إضافة المعاملة بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
-                if (typeEnum == TransactionType.Income &&
-                    MessageBox.Show("هل تريد طباعة إيصال استلام لهذه الحركة الآن؟", "إيصال استلام",
-                        MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
-                {
-                    PrintReceiptForTransaction(newTransaction.ID);
-                }
+                int savedTransactionId = newTransaction.ID;
+                bool offerReceipt = FasterEntryLogic.ShouldOfferReceiptPrint(
+                    PermissionService.CurrentRole, wasNewEntry: true,
+                    receiptEligible: typeEnum == TransactionType.Income);
+                ToastNotificationWindow.ShowSuccess(
+                    isDuplicate ? "تم تكرار الحركة" : "تمت الإضافة",
+                    (isDuplicate
+                        ? $"كُرّرت الحركة بتاريخ اليوم: {newTransaction.Item} — {amount:N2} ج.م"
+                        : $"أُضيفت المعاملة: {newTransaction.Item} — {amount:N2} ج.م")
+                    + (saveAndAddAnother ? " — جاهز لإضافة أخرى بنفس النوع وطريقة الدفع والتاريخ." : string.Empty),
+                    offerReceipt ? "طباعة إيصال" : null,
+                    offerReceipt
+                        ? () => PrintReceiptForTransaction(savedTransactionId)
+                        : null);
+                ItemTextBox.Focus();
             }
             catch (Exception ex)
             {
@@ -370,7 +385,77 @@ namespace SimpleAccountingAppNew
             {
                 _addTransactionBusy = false;
                 AddTransactionButton.IsEnabled = true;
+                SaveAndAddAnotherButton.IsEnabled = true;
             }
+        }
+
+        // «تكرار» حركة عميل: ملء نموذج الإضافة من مسودة بتاريخ
+        // اليوم ثم الحفظ بمسار الإضافة الأصلي نفسه، فتُنشأ مرآة
+        // الخزينة من جديد ولا تُنسخ روابط فاتورة/أتعاب خطرة.
+        // إن نقص اختيار (موظف عهدة لم يعد نشطًا مثلًا) يبقى النموذج
+        // ممتلئًا لتصحيحه بدل حفظ ناقص.
+        private async void DuplicateTransaction_Click(object sender, RoutedEventArgs e)
+        {
+            if (!PermissionService.RequireOrWarn(AppPermission.Create, this))
+                return;
+            if (((Button)sender).DataContext is not Transaction source)
+                return;
+            var check = FasterEntryLogic.CheckClientTransactionDuplicate(source);
+            if (!check.Allowed)
+            {
+                MessageBox.Show(check.Reason, "تكرار حركة",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var draft = FasterEntryLogic.BuildClientTransactionDuplicate(
+                source, DateTime.Today);
+            if (ClientComboBox.SelectedItem is not Client selected
+                || selected.ID != draft.ClientId)
+            {
+                var owner = _allClients.FirstOrDefault(c => c.ID == draft.ClientId);
+                if (owner == null)
+                {
+                    MessageBox.Show("عميل هذه الحركة لم يعد موجودًا، فلا يمكن تكرارها.",
+                        "تكرار حركة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                ClientComboBox.SelectedItem = owner;
+            }
+
+            SelectComboBoxItemByContent(TransactionTypeComboBox,
+                draft.Type == TransactionType.Income ? "واردات" : "مصروفات");
+            // اختيار النوع يصفّر اختيارات طريقة الدفع، فتُضبط بعده
+            SelectComboBoxItemByContent(
+                draft.Type == TransactionType.Income
+                    ? IncomePaymentMethodComboBox
+                    : ExpensePaymentMethodComboBox,
+                draft.PaymentCode);
+            if (draft.PaymentCode == "عهدة" && draft.EmployeeId.HasValue
+                && EmployeePettyCashComboBox.ItemsSource is System.Collections.IEnumerable employees)
+            {
+                EmployeePettyCashComboBox.SelectedItem = employees
+                    .Cast<Employee>()
+                    .FirstOrDefault(em => em.Id == draft.EmployeeId.Value);
+            }
+            ItemTextBox.Text = draft.Item;
+            AmountTextBox.Text = draft.Amount.ToString(
+                "0.##", CultureInfo.InvariantCulture);
+            NotesTextBox.Text = draft.Notes ?? string.Empty;
+            DatePicker.SelectedDate = draft.Date;
+
+            await AddTransactionCoreAsync(
+                saveAndAddAnother: false, isDuplicate: true);
+        }
+
+        private static void SelectComboBoxItemByContent(
+            ComboBox comboBox, string? content)
+        {
+            comboBox.SelectedItem = comboBox.Items
+                .OfType<ComboBoxItem>()
+                .FirstOrDefault(item =>
+                    string.Equals(item.Content?.ToString(), content,
+                        StringComparison.Ordinal));
         }
 
         // فاتورة خامات دفعها العميل مباشرة (مفصلة): تنقّل يقفل نافذة
@@ -651,16 +736,56 @@ namespace SimpleAccountingAppNew
 
         private void UpdateTransactionsDataGrid(int clientId)
         {
-            _currentClientTransactions.Clear();
-            var clientTransactions = _context.Transactions
+            _allClientTransactions.Clear();
+            _allClientTransactions.AddRange(_context.Transactions
                                              .Where(t => t.ClientId == clientId)
                                              .Include(t => t.Client)
                                              .OrderBy(t => t.Date).ThenBy(t => t.ID)
-                                             .ToList();
-            foreach (var transaction in clientTransactions)
+                                             .ToList());
+            ApplyTransactionSearch();
+        }
+
+        // خانة بحث موحدة لسجل معاملات العميل (بند 11): فلترة فورية
+        // بنفس مطابقة البحث الشامل (تطبيع عربي) وعدّاد «X نتيجة» وزر
+        // مسح. عرض فقط: الأرصدة وكشف الحساب يُحسبان من كل الحركات
+        // في قاعدة البيانات ولا يتأثران بالفلترة.
+        private static readonly TransactionTypeArabicConverter TransactionTypeDisplay =
+            new TransactionTypeArabicConverter();
+
+        private static IEnumerable<string?> TransactionSearchFields(Transaction t) =>
+            new[]
             {
+                t.Item,
+                t.Notes,
+                t.PaymentCode,
+                t.Amount.ToString("N2"),
+                t.Date.ToString("dd/MM/yyyy"),
+                t.Date.ToString("yyyy/MM/dd"),
+                TransactionTypeDisplay.Convert(t.Type, typeof(string), null,
+                    CultureInfo.CurrentCulture) as string
+            };
+
+        private void ApplyTransactionSearch()
+        {
+            var filtered = _allClientTransactions
+                .Where(t => GlobalSearchService.MatchesListQuery(
+                    TransactionSearchFields(t), TransactionSearchBox?.Text))
+                .ToList();
+            _currentClientTransactions.Clear();
+            foreach (var transaction in filtered)
                 _currentClientTransactions.Add(transaction);
-            }
+            if (TransactionSearchCountText != null)
+                TransactionSearchCountText.Text = GlobalSearchService.ResultCountText(
+                    filtered.Count, _allClientTransactions.Count);
+        }
+
+        private void TransactionSearchBox_TextChanged(object sender, TextChangedEventArgs e) =>
+            ApplyTransactionSearch();
+
+        private void ClearTransactionSearchButton_Click(object sender, RoutedEventArgs e)
+        {
+            TransactionSearchBox.Clear(); // يطلق TextChanged فيعيد السجل كاملًا
+            TransactionSearchBox.Focus();
         }
 
         private void CalculateBalances()
@@ -701,16 +826,22 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private void ClearInputFields()
+        // مسح حقول الإدخال بعد الحفظ مع إبقاء سياق الإدخال المتكرر
+        // (النوع وطريقة الدفع والموظف والتاريخ)؛ المسح الكامل بلا
+        // إبقاء يبقى متاحًا لغير ما بعد الحفظ.
+        private void ClearInputFields(bool keepEntryContext = false)
         {
-            TransactionTypeComboBox.SelectedIndex = -1;
+            if (!keepEntryContext)
+            {
+                TransactionTypeComboBox.SelectedIndex = -1;
+                DatePicker.SelectedDate = DateTime.Today;
+                IncomePaymentMethodComboBox.SelectedIndex = -1;
+                ExpensePaymentMethodComboBox.SelectedIndex = -1;
+                EmployeePettyCashComboBox.SelectedIndex = -1;
+            }
             ItemTextBox.Clear();
             AmountTextBox.Clear();
             NotesTextBox.Clear();
-            DatePicker.SelectedDate = DateTime.Today;
-            IncomePaymentMethodComboBox.SelectedIndex = -1;
-            ExpensePaymentMethodComboBox.SelectedIndex = -1;
-            EmployeePettyCashComboBox.SelectedIndex = -1;
         }
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)

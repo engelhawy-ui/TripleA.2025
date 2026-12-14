@@ -42,7 +42,7 @@
             </Grid.ColumnDefinitions>
             <StackPanel Grid.Column="0">
                 <TextBlock Text="نوع التخصيص *" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,5"/>
-                <ComboBox x:Name="AllocationComboBox" Height="35" FontSize="14" SelectedIndex="0">
+                <ComboBox x:Name="AllocationComboBox" Height="35" FontSize="14" SelectedIndex="0" Style="{StaticResource ComboBoxStyle}">
                     <ComboBoxItem Content="أتعاب"/>
                     <ComboBoxItem Content="استرداد مبالغ نيابةً"/>
                 </ComboBox>

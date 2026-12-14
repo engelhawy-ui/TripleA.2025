@@ -1,6 +1,7 @@
 ﻿<Window x:Class="SimpleAccountingAppNew.Views.DirectTransferWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:SimpleAccountingAppNew.Controls"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
@@ -44,12 +45,6 @@
             <Setter Property="BorderBrush" Value="#BDC3C7"/>
             <Setter Property="BorderThickness" Value="1"/>
         </Style>
-        <Style TargetType="ComboBox">
-            <Setter Property="Padding" Value="5"/>
-            <Setter Property="Margin" Value="0,2"/>
-            <Setter Property="BorderBrush" Value="#BDC3C7"/>
-            <Setter Property="BorderThickness" Value="1"/>
-        </Style>
         <Style TargetType="DatePicker">
             <Setter Property="Padding" Value="5"/>
             <Setter Property="Margin" Value="0,2"/>
@@ -88,14 +83,14 @@
                 <DatePicker x:Name="TransferDatePicker" SelectedDate="{Binding TransferDate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
 
                 <TextBlock Text="من حساب:" Style="{StaticResource LabelStyle}"/>
-                <ComboBox x:Name="FromAccountComboBox" ItemsSource="{Binding TreasuryAccounts}" SelectedItem="{Binding SelectedFromAccount, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                <ComboBox x:Name="FromAccountComboBox" ItemsSource="{Binding TreasuryAccounts}" SelectedItem="{Binding SelectedFromAccount, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ComboBoxStyle}" Margin="0,2"/>
 
                 <TextBlock Text="إلى حساب:" Style="{StaticResource LabelStyle}"/>
-                <ComboBox x:Name="ToAccountComboBox" ItemsSource="{Binding TreasuryAccounts}" SelectedItem="{Binding SelectedToAccount, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" SelectionChanged="ToAccountComboBox_SelectionChanged"/>
+                <ComboBox x:Name="ToAccountComboBox" ItemsSource="{Binding TreasuryAccounts}" SelectedItem="{Binding SelectedToAccount, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" SelectionChanged="ToAccountComboBox_SelectionChanged" Style="{StaticResource ComboBoxStyle}" Margin="0,2"/>
 
                 <!-- حقل اختيار الموظف - يظهر فقط عند اختيار "عهدة" كحساب وجهة -->
                 <TextBlock x:Name="EmployeeLabel" Text="الموظف (للعهدة):" Style="{StaticResource LabelStyle}" Visibility="{Binding EmployeeSelectionVisibility}"/>
-                <ComboBox x:Name="EmployeeComboBox" ItemsSource="{Binding Employees}" DisplayMemberPath="Name" SelectedItem="{Binding SelectedEmployee, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Visibility="{Binding EmployeeSelectionVisibility}"/>
+                <ComboBox x:Name="EmployeeComboBox" ItemsSource="{Binding Employees}" DisplayMemberPath="Name" SelectedItem="{Binding SelectedEmployee, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Visibility="{Binding EmployeeSelectionVisibility}" Style="{StaticResource ComboBoxStyle}" Margin="0,2" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="JobTitle,PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة"/>
 
                 <TextBlock Text="الوصف/الملاحظات:" Style="{StaticResource LabelStyle}"/>
                 <TextBox x:Name="DescriptionTextBox" Text="{Binding TransferDescription, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Height="80" TextWrapping="Wrap" AcceptsReturn="True"/>

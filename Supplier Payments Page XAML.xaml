@@ -1,6 +1,7 @@
 ﻿<Window x:Class="SimpleAccountingAppNew.SupplierPaymentsPage"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:SimpleAccountingAppNew.Controls"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:SimpleAccountingAppNew"
@@ -216,7 +217,7 @@
                                   SelectedValue="{Binding SupplierOrContractorId, Mode=TwoWay}"
                                   SelectionChanged="SupplierOrContractorComboBox_SelectionChanged"
                                   Style="{StaticResource ComboBoxStyle}"
-                                  IsEnabled="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=IsEditing}"/>
+                                  IsEnabled="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=IsEditing}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة"/>
 
                         <Label Content="العميل:" Grid.Row="2" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
                         <ComboBox x:Name="CustomerComboBox" Grid.Row="2" Grid.Column="1" Margin="5" Height="32"
@@ -226,7 +227,7 @@
                                   SelectedValue="{Binding CustomerId, Mode=TwoWay}"
                                   SelectionChanged="CustomerComboBox_SelectionChanged"
                                   Style="{StaticResource ComboBoxStyle}"
-                                  IsEnabled="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=IsEditing}"/>
+                                  IsEnabled="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=IsEditing}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="ClientCode,PieceNumber,PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة"/>
 
                         <Label Content="فاتورة الشراء:" Grid.Row="3" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
                         <ComboBox x:Name="PurchaseInvoiceComboBox" Grid.Row="3" Grid.Column="1" Margin="5" Height="32"
@@ -235,7 +236,7 @@
                                   SelectedValue="{Binding PurchaseInvoiceId, Mode=TwoWay}"
                                   SelectionChanged="PurchaseInvoiceComboBox_SelectionChanged"
                                   Style="{StaticResource ComboBoxStyle}"
-                                  IsEnabled="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=IsEditing}">
+                                  IsEnabled="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=IsEditing}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="SupplierOrContractor.Name,Client.OwnerName" DisplayMemberPath="InvoiceNumber" ToolTip="اكتب للبحث أو اختر من القائمة">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal">
@@ -288,7 +289,7 @@
                                   SelectedValuePath="Id"
                                   SelectedValue="{Binding EmployeeId, Mode=TwoWay}"
                                   Style="{StaticResource ComboBoxStyle}"
-                                  IsEnabled="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=IsEditing}"/>
+                                  IsEnabled="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=IsEditing}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="JobTitle,PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة"/>
 
                         <Label Content="ملاحظات:" Grid.Row="8" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
                         <TextBox x:Name="NotesTextBox" Grid.Row="8" Grid.Column="1" Margin="5" Height="80"
@@ -303,6 +304,12 @@
                                 Click="SavePayment_Click"
                                 Style="{StaticResource PrimaryButtonStyle}"
                                 Height="40" Width="120" Margin="0,0,15,0"
+                                IsEnabled="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=IsEditing}"/>
+                        <Button x:Name="SaveAndAddAnotherButton" Content="حفظ وإضافة أخرى"
+                                Click="SaveAndAddAnotherButton_Click"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                Height="40" Width="160" Margin="0,0,15,0"
+                                ToolTip="حفظ الدفعة وبدء دفعة جديدة بنفس المورد وطريقة الدفع والتاريخ، بلا فاتورة أو مبلغ منقولين"
                                 IsEnabled="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=IsEditing}"/>
                         <Button x:Name="CancelEditButton" Content="إلغاء"
                                 Click="CancelEdit_Click"

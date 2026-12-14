@@ -342,7 +342,7 @@
                             <ComboBox x:Name="SortComboBox" 
                                       Width="150" 
                                       Margin="0,0,10,0"
-                                      SelectionChanged="SortChanged">
+                                      SelectionChanged="SortChanged" Style="{StaticResource ComboBoxStyle}">
                                 <ComboBoxItem Content="الأحدث أولاً" Tag="Newest"/>
                                 <ComboBoxItem Content="الأقدم أولاً" Tag="Oldest"/>
                                 <ComboBoxItem Content="الأولوية (عاجل أولاً)" Tag="Priority"/>

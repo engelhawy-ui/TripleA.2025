@@ -5,15 +5,17 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views.SiteManagement;
 using SimpleAccountingAppNew.Views.Workflow;
 
 namespace SimpleAccountingAppNew.Views
 {
     /// <summary>
-    /// نافذة البحث الشامل (بند 10) — تُفتح من القائمة الجانبية أو Ctrl+K.
-    /// قراءة فقط. الضغط يفتح العنصر نفسه فقط لطلبات الترخيص/المعاملات
-    /// (WorkflowDetailsWindow يقبل معرفًا)؛ بقية الصفحات منشئها بلا معاملات
-    /// فيُفتح القسم فقط، وهذا مصرَّح به في كل نتيجة (OpenHint).
+    /// نافذة البحث الشامل (بند 11) — تُفتح من القائمة الجانبية أو Ctrl+K.
+    /// قراءة فقط. الضغط يمرر معرف العنصر ويفتحه/يحدده بعينه في كل
+    /// الأنواع؛ الاستثناء الوحيد عقود NewContracts القديمة (لا صفحة
+    /// عرض لها) فيُفتح قسم العقود، وهذا مصرَّح به في النتيجة (OpenHint).
+    /// الأنواع المعروضة أصلًا محكومة بصلاحيات الدور في الخدمة.
     /// </summary>
     public partial class GlobalSearchWindow : Window
     {
@@ -108,20 +110,35 @@ namespace SimpleAccountingAppNew.Views
             {
                 if (hit.Kind == GlobalSearchKind.LicenseRequest)
                 {
-                    // التنقل الوحيد الذي يقبل معرف عنصر — يُفتح العنصر نفسه حوارًا
+                    // يُفتح العنصر نفسه حوارًا بمعرفه
                     var details = new WorkflowDetailsWindow(hit.Id);
                     if (owner != null) details.Owner = owner;
                     Close();
                     details.ShowDialog();
                     return;
                 }
+                if (hit.Kind == GlobalSearchKind.SiteProject)
+                {
+                    var details = new SiteProjectDetailsWindow(hit.Id);
+                    if (owner != null) details.Owner = owner;
+                    Close();
+                    details.ShowDialog();
+                    return;
+                }
 
+                // كل وجهة تستقبل معرف العنصر وتحدده/تفتحه بعينه؛
+                // العقد القديم (Legacy) وحده يفتح القسم بلا تحديد
                 Window target = hit.Kind switch
                 {
-                    GlobalSearchKind.Client => new AccountsForm(),
-                    GlobalSearchKind.Supplier => new SuppliersPage(),
-                    GlobalSearchKind.PurchaseInvoice => new PurchaseInvoicesPage(),
-                    GlobalSearchKind.Contract => new ProfessionalContractsWindow(),
+                    GlobalSearchKind.Client => new AccountsForm(hit.Id),
+                    GlobalSearchKind.Supplier => new SuppliersPage(hit.Id),
+                    GlobalSearchKind.PurchaseInvoice =>
+                        new PurchaseInvoicesPage(preselectedInvoiceId: hit.Id),
+                    GlobalSearchKind.Contract => hit.OpensExactItem
+                        ? new ProfessionalContractsWindow(hit.Id, hit.ContractSource)
+                        : new ProfessionalContractsWindow(),
+                    GlobalSearchKind.Employee => new EmployeesPage(hit.Id),
+                    GlobalSearchKind.OfficeExpense => new OfficeAccountsForm(hit.Id),
                     _ => new HomePage()
                 };
                 // نفس نمط القائمة الجانبية: فتح الجديد ثم إغلاق الحالي،
@@ -137,7 +154,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"تعذّر فتح القسم:\n{ex.Message}", "بحث شامل",
+                MessageBox.Show($"تعذّر فتح العنصر:\n{ex.Message}", "بحث شامل",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }

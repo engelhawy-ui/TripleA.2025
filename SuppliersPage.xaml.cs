@@ -61,7 +61,11 @@ namespace SimpleAccountingAppNew
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
 
-        public SuppliersPage()
+        /// <param name="preselectedSupplierId">
+        /// مورد يُحدَّد عند الفتح (من البحث الشامل — بند 11)؛ غيابه
+        /// أو عدم وجوده يترك الصفحة كما هي بلا تحديد.
+        /// </param>
+        public SuppliersPage(int? preselectedSupplierId = null)
         {
             InitializeComponent();
             _context = DbContextManager.GetSharedContext();
@@ -69,6 +73,16 @@ namespace SimpleAccountingAppNew
             TypeComboBox.ItemsSource = Enum.GetValues(typeof(SupplierType)).Cast<SupplierType>().ToList();
             TypeComboBox.SelectedIndex = 0;
             LoadSuppliers();
+            if (preselectedSupplierId.HasValue)
+            {
+                var preselected = Suppliers.FirstOrDefault(
+                    s => s.ID == preselectedSupplierId.Value);
+                if (preselected != null)
+                {
+                    SelectedSupplier = preselected;
+                    Loaded += (_, _) => SuppliersDataGrid.ScrollIntoView(preselected);
+                }
+            }
             SetInputFieldsReadOnly(true);
 
             // Subscribe to window closing event

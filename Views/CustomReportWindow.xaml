@@ -55,13 +55,6 @@
             <Setter Property="Cursor" Value="Hand"/>
         </Style>
         
-        <!-- Basic ComboBox Style -->
-        <Style x:Key="ComboBoxStyle" TargetType="ComboBox">
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="BorderBrush" Value="#BDC3C7"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="5"/>
-        </Style>
         
         <!-- Basic DatePicker Style -->
         <Style x:Key="DatePickerStyle" TargetType="DatePicker">

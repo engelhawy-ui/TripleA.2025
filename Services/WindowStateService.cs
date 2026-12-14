@@ -285,13 +285,21 @@ namespace SimpleAccountingAppNew.Services
         /// applyToDestination=false للخروج لشاشة الدخول (تُلتقط الحالة
         /// وتُحفظ ولا تُفرض على شاشة الدخول).
         /// </summary>
-        public static void Navigate(
+        public static async System.Threading.Tasks.Task Navigate(
             Window? current,
             Window destination,
             bool closeCurrent = true,
             bool captureFromCurrent = true,
             bool applyToDestination = true)
         {
+            // حارس التغييرات غير المحفوظة (بند 8): التنقل بالجانبية/
+            // الرئيسية لا يغادر نموذجًا متسخًا إلا بعد حفظ/تجاهل،
+            // و«بقاء» يلغي التنقل قبل إظهار الوجهة أصلًا.
+            if (closeCurrent && current != null &&
+                !ReferenceEquals(current, destination) &&
+                !await UnsavedChangesGuard.ConfirmLeaveAsync(current))
+                return;
+
             WindowPlacement? placement = null;
             if (captureFromCurrent && current != null && !ReferenceEquals(current, destination))
             {
@@ -333,6 +341,10 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public static void OnWindowLoaded(Window window)
         {
+            // اختصارات لوحة المفاتيح المركزية (بند 10) لكل النوافذ،
+            // لا للصفحات الرئيسية فقط — Ctrl+K من كل النوافذ.
+            KeyboardShortcutService.Attach(window);
+
             if (!IsMainPage(window))
                 return;
 

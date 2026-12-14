@@ -133,21 +133,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
             }
         }
 
-        private async void SearchClientButton_Click(object sender, RoutedEventArgs e)
-        {
-            var searchText = ClientComboBox.Text;
-            if (!string.IsNullOrWhiteSpace(searchText))
-            {
-                var filteredClients = await _context.Clients
-                    .Where(c => c.OwnerName.Contains(searchText) || c.PieceNumber.Contains(searchText))
-                    .ToListAsync();
-                ClientComboBox.ItemsSource = filteredClients;
-            }
-            else
-            {
-                await LoadDataAsync();
-            }
-        }
+        // بحث العميل بالكتابة داخل القائمة نفسها: SearchableComboBox (بند 12)
 
         private void CancelButton_Click(object sender, RoutedEventArgs e)
         {

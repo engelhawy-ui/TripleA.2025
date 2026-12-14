@@ -45,13 +45,6 @@
             <Setter Property="BorderThickness" Value="1"/>
             <!-- <Setter Property="CornerRadius" Value="5"/> -->
         </Style>
-        <Style TargetType="ComboBox">
-            <Setter Property="Padding" Value="5"/>
-            <Setter Property="Margin" Value="0,2"/>
-            <Setter Property="BorderBrush" Value="#BDC3C7"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <!-- <Setter Property="CornerRadius" Value="5"/> -->
-        </Style>
         <Style TargetType="DatePicker">
             <Setter Property="Padding" Value="5"/>
             <Setter Property="Margin" Value="0,2"/>
@@ -91,10 +84,10 @@
                 <DatePicker x:Name="WithdrawalDatePicker" SelectedDate="{Binding WithdrawalDate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
 
                 <TextBlock Text="حساب المصدر (من حساب):" Style="{StaticResource LabelStyle}"/>
-                <ComboBox x:Name="FromAccountComboBox" ItemsSource="{Binding TreasuryAccounts}" SelectedItem="{Binding SelectedTreasuryAccount, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                <ComboBox x:Name="FromAccountComboBox" ItemsSource="{Binding TreasuryAccounts}" SelectedItem="{Binding SelectedTreasuryAccount, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ComboBoxStyle}" Margin="0,2"/>
 
                 <TextBlock Text="وجهة السحب (إلى حساب):" Style="{StaticResource LabelStyle}"/>
-                <ComboBox x:Name="ToAccountComboBox" ItemsSource="{Binding WithdrawalDestinations}" SelectedItem="{Binding SelectedWithdrawalDestination, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                <ComboBox x:Name="ToAccountComboBox" ItemsSource="{Binding WithdrawalDestinations}" SelectedItem="{Binding SelectedWithdrawalDestination, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ComboBoxStyle}" Margin="0,2"/>
 
                 <TextBlock Text="الوصف/الملاحظات:" Style="{StaticResource LabelStyle}"/>
                 <TextBox x:Name="DescriptionTextBox" Text="{Binding WithdrawalDescription, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Height="80" TextWrapping="Wrap" AcceptsReturn="True"/>

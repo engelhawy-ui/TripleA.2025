@@ -27,7 +27,7 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0">
                         <TextBlock Text="الفئة" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,5"/>
-                        <ComboBox x:Name="CategoryComboBox" Height="35" FontSize="14" IsEditable="True">
+                        <ComboBox x:Name="CategoryComboBox" Height="35" FontSize="14" IsEditable="True" Style="{StaticResource ComboBoxStyle}">
                             <ComboBoxItem Content="خامات"/>
                             <ComboBoxItem Content="مصنعيات"/>
                             <ComboBoxItem Content="حراسة"/>
@@ -44,7 +44,7 @@
                 </Grid>
 
                 <TextBlock Text="نوع المصروف *" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
-                <ComboBox x:Name="KindComboBox" Height="35" FontSize="14" SelectionChanged="KindComboBox_SelectionChanged">
+                <ComboBox x:Name="KindComboBox" Height="35" FontSize="14" SelectionChanged="KindComboBox_SelectionChanged" Style="{StaticResource ComboBoxStyle}">
                     <ComboBoxItem Content="تكلفة مشروع (تدخل في أساس أتعاب الإشراف)"/>
                     <ComboBoxItem Content="مبالغ نيابةً عن العميل (رسوم/طباعة/مشتريات — لا تُحتسب أتعابًا)"/>
                 </ComboBox>
@@ -52,18 +52,18 @@
                 <CheckBox x:Name="IncludeInFeeBaseCheckBox" Content="يدخل في أساس احتساب نسبة الإشراف" FontSize="13" Foreground="#2C3E50" Margin="0,10,0,0" IsChecked="True"/>
 
                 <TextBlock Text="دفعه" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
-                <ComboBox x:Name="PaidByComboBox" Height="35" FontSize="14">
+                <ComboBox x:Name="PaidByComboBox" Height="35" FontSize="14" Style="{StaticResource ComboBoxStyle}">
                     <ComboBoxItem Content="المكتب"/>
                     <ComboBoxItem Content="العميل بنفسه (خامات اشتراها بنفسه)"/>
                 </ComboBox>
 
                 <StackPanel x:Name="StagePanel">
                     <TextBlock Text="المرحلة *" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
-                    <ComboBox x:Name="StageComboBox" Height="35" FontSize="14" DisplayMemberPath="StageName" SelectedValuePath="Id"/>
+                    <ComboBox x:Name="StageComboBox" Height="35" FontSize="14" DisplayMemberPath="StageName" SelectedValuePath="Id" Style="{StaticResource ComboBoxStyle}"/>
                 </StackPanel>
 
                 <TextBlock Text="طريقة الدفع" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
-                <ComboBox x:Name="PaymentMethodComboBox" Height="35" FontSize="14" IsEditable="True">
+                <ComboBox x:Name="PaymentMethodComboBox" Height="35" FontSize="14" IsEditable="True" Style="{StaticResource ComboBoxStyle}">
                     <ComboBoxItem Content="كاش"/>
                     <ComboBoxItem Content="حساب بنكي"/>
                     <ComboBoxItem Content="محفظة"/>

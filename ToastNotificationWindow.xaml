@@ -7,7 +7,7 @@
         Topmost="True"
         ShowInTaskbar="False"
         Width="400"
-        Height="120"
+        SizeToContent="Height"
         FlowDirection="RightToLeft">
     
     <Window.Resources>
@@ -54,12 +54,28 @@
                            FontWeight="Bold" 
                            Foreground="White"
                            TextWrapping="Wrap"/>
-                <TextBlock x:Name="MessageText" 
-                           Text="رسالة الإشعار" 
-                           FontSize="14" 
+                <TextBlock x:Name="MessageText"
+                           Text="رسالة الإشعار"
+                           FontSize="14"
                            Foreground="#ECF0F1"
                            TextWrapping="Wrap"
                            Margin="0,5,0,0"/>
+                <!-- زر إجراء اختياري (مثل «طباعة إيصال») يظهر فقط
+                     عند تمرير إجراء للمنشئ؛ التوست غير معطّل بدونه
+                     أو معه، ويختفي تلقائيًا إن لم يُضغط. -->
+                <Button x:Name="ActionButton"
+                        Content="إجراء"
+                        Visibility="Collapsed"
+                        HorizontalAlignment="Right"
+                        Margin="0,10,0,0"
+                        Padding="14,5"
+                        FontSize="14"
+                        FontWeight="Bold"
+                        Background="#27AE60"
+                        Foreground="White"
+                        BorderThickness="0"
+                        Cursor="Hand"
+                        Click="ActionButton_Click"/>
             </StackPanel>
 
             <!-- Close Button -->

@@ -42,7 +42,7 @@
                         <TextBlock Text="الطابعة" FontSize="13" FontWeight="SemiBold"
                                    Foreground="#374151" Margin="0,0,0,6"/>
                         <ComboBox x:Name="PrinterCombo" Height="36" FontSize="13"
-                                  VerticalContentAlignment="Center"/>
+                                  VerticalContentAlignment="Center" Style="{StaticResource ComboBoxStyle}"/>
                         <TextBlock x:Name="NoPrinterText" Visibility="Collapsed"
                                    Text="لا توجد طابعات مثبتة على هذا الجهاز. يمكنك حفظ نسخة PDF أو بتنسيق آخر، أو تثبيت طابعة ثم إعادة فتح النافذة."
                                    FontSize="12.5" Foreground="#C0392B"
@@ -58,12 +58,12 @@
                         <TextBlock Text="اتجاه الورقة" FontSize="13" FontWeight="SemiBold"
                                    Foreground="#374151" Margin="0,16,0,6"/>
                         <ComboBox x:Name="OrientationCombo" Height="36" FontSize="13"
-                                  VerticalContentAlignment="Center"/>
+                                  VerticalContentAlignment="Center" Style="{StaticResource ComboBoxStyle}"/>
 
                         <TextBlock Text="مقاس الورقة" FontSize="13" FontWeight="SemiBold"
                                    Foreground="#374151" Margin="0,16,0,6"/>
                         <ComboBox x:Name="PaperCombo" Height="36" FontSize="13"
-                                  VerticalContentAlignment="Center"/>
+                                  VerticalContentAlignment="Center" Style="{StaticResource ComboBoxStyle}"/>
 
                         <CheckBox x:Name="FitToPageCheck" IsChecked="True"
                                   Content="ملاءمة للصفحة"

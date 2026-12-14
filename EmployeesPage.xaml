@@ -391,7 +391,7 @@
                     <Border Grid.Row="0" Style="{StaticResource CardStyle}">
                         <StackPanel>
                             <TextBlock Text="قائمة العاملين" Foreground="White" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,0,0,10"/>
-                            <ComboBox x:Name="EmployeeFilterComboBox" Height="32" Margin="0,0,0,10" FontSize="14" SelectionChanged="EmployeeFilter_SelectionChanged">
+                            <ComboBox x:Name="EmployeeFilterComboBox" Height="32" Margin="0,0,0,10" FontSize="14" SelectionChanged="EmployeeFilter_SelectionChanged" Style="{StaticResource ComboBoxStyle}">
                                 <ComboBoxItem Content="النشطون" IsSelected="True"/>
                                 <ComboBoxItem Content="السابقون"/>
                                 <ComboBoxItem Content="الكل"/>

@@ -25,6 +25,14 @@ namespace SimpleAccountingAppNew
         private SupplierPayment? _selectedSupplierPayment;
         private decimal _totalPayments;
         private PurchaseInvoice? _selectedPurchaseInvoice;
+        // سياق آخر دفعة محفوظة (بند 9): يبقى المورد وطريقة الدفع
+        // والتاريخ وموظف العهدة للدفعة التالية بدل مسحها، ولا
+        // يُنقل مبلغ أو فاتورة أو عميل.
+        private int? _retainedSupplierId;
+        private string? _retainedPaymentMethod;
+        private DateTime? _retainedPaymentDate;
+        private int? _retainedEmployeeId;
+        private IReadOnlyList<string> _notesSuggestions = Array.Empty<string>();
 
         public ObservableCollection<SupplierPayment> SupplierPayments { get; set; } = new ObservableCollection<SupplierPayment>();
         public ObservableCollection<SupplierOrContractor> SuppliersList { get; set; } = new ObservableCollection<SupplierOrContractor>();
@@ -96,6 +104,7 @@ namespace SimpleAccountingAppNew
             InitializeComponent();
             _dbContext = new AppDbContext();
             DataContext = this;
+            TextBoxAutoComplete.Attach(NotesTextBox, () => _notesSuggestions);
 
             // تحديث أكواد الدفعات القديمة إلى الصيغة الجديدة
             UpdateOldPaymentCodes();
@@ -175,6 +184,7 @@ namespace SimpleAccountingAppNew
                 foreach (var item in _dbContext.SupplierPayments.Local) SupplierPayments.Add(item);
 
                 CalculateTotalPayments();
+                RefreshNotesSuggestions();
             }
             catch (Exception ex)
             {
@@ -281,6 +291,28 @@ namespace SimpleAccountingAppNew
             }
         }
 
+        // اقتراحات الملاحظات من أحدث 2000 دفعة كقيم فقط، مرتبة
+        // بالتكرار ثم الأحدث؛ فشلها لا يعطل الصفحة.
+        private void RefreshNotesSuggestions()
+        {
+            try
+            {
+                var previous = _dbContext.SupplierPayments.AsNoTracking()
+                    .OrderByDescending(sp => sp.PaymentDate)
+                    .ThenByDescending(sp => sp.ID)
+                    .Take(2000)
+                    .Select(sp => new { sp.Notes, sp.PaymentDate })
+                    .ToList();
+                _notesSuggestions = FasterEntryLogic.RankSuggestions(
+                    previous.Select(sp => new FasterEntryLogic.SuggestionSource(
+                        sp.Notes, sp.PaymentDate)));
+            }
+            catch
+            {
+                _notesSuggestions = Array.Empty<string>();
+            }
+        }
+
         private string GenerateTransactionNumber()
         {
             try
@@ -307,6 +339,15 @@ namespace SimpleAccountingAppNew
         }
 
         private async void SavePayment_Click(object sender, RoutedEventArgs e)
+            => await SavePaymentCoreAsync(saveAndAddAnother: false);
+
+        private async void SaveAndAddAnotherButton_Click(object sender, RoutedEventArgs e)
+            => await SavePaymentCoreAsync(saveAndAddAnother: true);
+
+        // مسار حفظ دفعة المورد الأصلي الوحيد: الحفظ العادي و«حفظ
+        // وإضافة أخرى» يمران هنا بمرآة الخزينة ومزامنة حالة
+        // الفاتورة والصلاحيات نفسها.
+        private async Task SavePaymentCoreAsync(bool saveAndAddAnother)
         {
             if (!IsEditing)
             {
@@ -319,6 +360,10 @@ namespace SimpleAccountingAppNew
                 MessageBox.Show("الرجاء اختيار أو إضافة دفعة أولاً.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
+
+            if (!PermissionService.RequireOrWarn(
+                    _isNewEntry ? AppPermission.Create : AppPermission.Edit, this))
+                return;
 
             if (SelectedSupplierPayment.SupplierOrContractorId <= 0)
             {
@@ -489,24 +534,46 @@ namespace SimpleAccountingAppNew
 
                 await transactionScope.CommitAsync();
 
-                MessageBox.Show("تم حفظ الدفعة بنجاح." +
-                    (correctedPaymentClient
-                        ? "\nصُحّح عميل الدفعة ليطابق عميل الفاتورة المرتبطة."
-                        : string.Empty),
-                    "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
-
                 int savedPaymentId = SelectedSupplierPayment.ID;
                 bool wasNewPayment = _isNewEntry;
+                decimal savedAmount = SelectedSupplierPayment.Amount;
+                string savedSupplierName =
+                    SelectedSupplierPayment.SupplierOrContractor?.Name ?? "المورد";
+                // إبقاء سياق الدفعة التالية قبل مسح النموذج
+                _retainedSupplierId = SelectedSupplierPayment.SupplierOrContractorId;
+                _retainedPaymentMethod = SelectedSupplierPayment.PaymentMethod;
+                _retainedPaymentDate = SelectedSupplierPayment.PaymentDate;
+                _retainedEmployeeId = SelectedSupplierPayment.EmployeeId;
                 ClearFields();
                 _isNewEntry = false;
                 IsEditing = false;
                 await ReloadSupplierPayments();
+                RefreshNotesSuggestions();
 
-                if (wasNewPayment &&
-                    MessageBox.Show("هل تريد طباعة إيصال دفع لهذه الدفعة الآن؟", "إيصال دفع",
-                        MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                if (saveAndAddAnother)
+                    StartNewPayment();
+
+                bool offerReceipt = FasterEntryLogic.ShouldOfferReceiptPrint(
+                    PermissionService.CurrentRole, wasNewPayment,
+                    receiptEligible: true);
+                ToastNotificationWindow.ShowSuccess(
+                    "تم حفظ الدفعة",
+                    $"حُفظت دفعة {savedSupplierName} — {savedAmount:N2} ج.م"
+                    + (correctedPaymentClient
+                        ? " صُحّح عميل الدفعة ليطابق عميل الفاتورة المرتبطة."
+                        : string.Empty)
+                    + (saveAndAddAnother
+                        ? " — جاهز لدفعة أخرى بنفس المورد وطريقة الدفع والتاريخ."
+                        : string.Empty),
+                    offerReceipt ? "طباعة إيصال" : null,
+                    offerReceipt
+                        ? () => { _ = PrintReceiptForPaymentAsync(savedPaymentId); }
+                        : null);
+
+                if (saveAndAddAnother)
                 {
-                    await PrintReceiptForPaymentAsync(savedPaymentId);
+                    AmountTextBox.Focus();
+                    AmountTextBox.SelectAll();
                 }
 
                 // إشعار صفحة كشف الحساب بإعادة التحميل
@@ -562,20 +629,36 @@ namespace SimpleAccountingAppNew
 
         private void AddNewPaymentButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.Create, this))
+                return;
+            StartNewPayment();
+        }
+
+        // بدء دفعة جديدة بسياق آخر دفعة محفوظة إن وُجد (المورد
+        // وطريقة الدفع والتاريخ وموظف العهدة)، وإلا بالافتراضيات
+        // الأولى كما كان. المبلغ والفاتورة والعميل والملاحظات
+        // تبدأ فارغة دائمًا.
+        private void StartNewPayment()
+        {
             ClearFields();
             _isNewEntry = true;
-            SelectedSupplierPayment = new SupplierPayment
-            {
-                PaymentDate = DateTime.Today,
-                Amount = 0,
-                PaymentMethod = PaymentMethods.FirstOrDefault() ?? string.Empty,
-                TransactionNumber = GenerateTransactionNumber(),
-                SupplierOrContractorId = SuppliersList.Any() ? SuppliersList.First().ID : 0
-            };
-            if (SuppliersList.Any())
-            {
-                SelectedSupplierPayment.SupplierOrContractor = SuppliersList.First();
-            }
+            int supplierId = _retainedSupplierId.HasValue
+                && SuppliersList.Any(su => su.ID == _retainedSupplierId.Value)
+                ? _retainedSupplierId.Value
+                : SuppliersList.Any() ? SuppliersList.First().ID : 0;
+            string paymentMethod = _retainedPaymentMethod != null
+                && PaymentMethods.Contains(_retainedPaymentMethod)
+                ? _retainedPaymentMethod
+                : PaymentMethods.FirstOrDefault() ?? string.Empty;
+            int? employeeId = _retainedEmployeeId.HasValue
+                && EmployeesList.Any(em => em.Id == _retainedEmployeeId.Value)
+                ? _retainedEmployeeId : null;
+            SelectedSupplierPayment = FasterEntryLogic.BuildNextSupplierPayment(
+                supplierId, paymentMethod,
+                _retainedPaymentDate ?? DateTime.Today,
+                employeeId, GenerateTransactionNumber());
+            SelectedSupplierPayment.SupplierOrContractor =
+                SuppliersList.FirstOrDefault(su => su.ID == supplierId);
             IsEditing = true;
         }
 
@@ -688,6 +771,15 @@ namespace SimpleAccountingAppNew
 
         private async void PurchaseInvoiceComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            // بحث الكتابة الموحد (بند 12) قد يعيد إطلاق الحدث بنفس
+            // الفاتورة المطبقة عند بدء البحث/إلغائه؛ لا إعادة تعبئة
+            // للمبلغ والملاحظات فوق تعديلات المستخدم حينها
+            var addedInvoice = e.AddedItems.OfType<PurchaseInvoice>().FirstOrDefault();
+            if (addedInvoice == null
+                || SelectedSupplierPayment?.PurchaseInvoiceId == addedInvoice.ID)
+                return;
+            SelectedPurchaseInvoice = addedInvoice;
+
             if (IsEditing &&
                 SelectedPurchaseInvoice != null &&
                 SelectedPurchaseInvoice.Payer != PurchaseInvoicePayer.Office)
@@ -740,7 +832,10 @@ namespace SimpleAccountingAppNew
             if (SelectedSupplierPayment != null && e.AddedItems.Count > 0)
             {
                 var selectedClient = e.AddedItems[0] as Client;
-                if (selectedClient != null)
+                // نفس العميل المطبق (استعادة بعد بحث ملغي، بند 12):
+                // لا مسح لاختيار الفاتورة
+                if (selectedClient != null
+                    && SelectedSupplierPayment.CustomerId != selectedClient.ID)
                 {
                     SelectedSupplierPayment.CustomerId = selectedClient.ID;
                     SelectedSupplierPayment.Client = selectedClient;
@@ -761,7 +856,10 @@ namespace SimpleAccountingAppNew
             if (SelectedSupplierPayment != null && e.AddedItems.Count > 0)
             {
                 var selectedSupplier = e.AddedItems[0] as SupplierOrContractor;
-                if (selectedSupplier != null)
+                // نفس المورد المطبق (استعادة بعد بحث ملغي، بند 12):
+                // لا مسح لاختيار الفاتورة
+                if (selectedSupplier != null
+                    && SelectedSupplierPayment.SupplierOrContractorId != selectedSupplier.ID)
                 {
                     SelectedSupplierPayment.SupplierOrContractorId = selectedSupplier.ID;
                     SelectedSupplierPayment.SupplierOrContractor = selectedSupplier;

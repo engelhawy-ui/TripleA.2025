@@ -24,10 +24,55 @@ using SimpleAccountingAppNew.Services.Export;
 
 namespace SimpleAccountingAppNew
 {
-    public partial class PurchaseInvoicesPage : Window, INotifyPropertyChanged
+    public partial class PurchaseInvoicesPage : Window, INotifyPropertyChanged,
+        IUnsavedChangesSource, IKeyboardShortcutHost
     {
+        // حارس التغييرات غير المحفوظة (بند 8): مسلَّح في وضع الإضافة/
+        // التعديل فقط، ويُصفَّر بعد الحفظ/الإلغاء (ResetForm)
+        private readonly DirtyTracker _dirty = new();
+        public bool HasUnsavedChanges => _dirty.IsDirty;
+        public string UnsavedChangesTitle => "فاتورة الشراء";
+        public System.Threading.Tasks.Task<bool> SaveUnsavedChangesAsync() =>
+            SaveInvoiceAsync();
+        public void DiscardUnsavedChanges() =>
+            // مسار الإلغاء القائم: يسترجع كيانات السياق الثابت حتى لا
+            // تُحفظ التعديلات المتجاهلة لاحقًا بالصدفة
+            CancelEdit_Click(this, new RoutedEventArgs());
+
+        // اختصارات لوحة المفاتيح (بند 10): مسارات الأزرار نفسها
+        public bool FocusFirstFieldOnOpen => false; // صفحة لا حوار
+        public bool TrySaveShortcut()
+        {
+            if (!IsSavable) return false;
+            SaveInvoice_Click(this, new RoutedEventArgs());
+            return true;
+        }
+        public bool TryNewShortcut()
+        {
+            if (IsEditable || !AddNewInvoiceButton.IsEnabled) return false;
+            AddNewInvoice_Click(this, new RoutedEventArgs());
+            return true;
+        }
+        public bool TryPrintShortcut()
+        {
+            if (!PrintInvoiceButton.IsEnabled) return false;
+            PrintInvoice_Click(this, new RoutedEventArgs());
+            return true;
+        }
+        public bool TryCancelShortcut()
+        {
+            if (!IsEditable) return false;
+            if (_dirty.IsDirty)
+                _ = UnsavedChangesGuard.ConfirmLeaveAsync(this);
+            else
+                CancelEdit_Click(this, new RoutedEventArgs());
+            return true;
+        }
+
         private static readonly AppDbContext _context = new();
         private ObservableCollection<PurchaseInvoice> _purchaseInvoices = new();
+        // كل الفواتير المحملة؛ PurchaseInvoices المعروضة هي المفلترة بخانة البحث (بند 11)
+        private readonly List<PurchaseInvoice> _allPurchaseInvoices = new();
         private PurchaseInvoice _selectedPurchaseInvoice = new();
         private ObservableCollection<SupplierOrContractor> _suppliersList = new();
         private ObservableCollection<Client> _clientsList = new();
@@ -134,13 +179,30 @@ namespace SimpleAccountingAppNew
         /// حسابات العملاء. عند clientDirect تبدأ الفاتورة بحالة «العميل
         /// دفع للمورد مباشرة» المسددة، وهي حالة زر خامات العميل المباشرة؛
         /// ويمكن تغييرها إلى «سيدفع مباشرة» قبل الحفظ إن لم تُسدد بعد.
+        /// <paramref name="preselectedInvoiceId"/> فاتورة قائمة تُحدَّد
+        /// عند الفتح (من البحث الشامل — بند 11).
         /// </summary>
-        public PurchaseInvoicesPage(int? preselectedClientId = null, bool clientDirect = false)
+        public PurchaseInvoicesPage(int? preselectedClientId = null, bool clientDirect = false,
+            int? preselectedInvoiceId = null)
         {
             InitializeComponent();
             DataContext = this;
             LoadData();
             UpdateControlStates(false);
+
+            if (preselectedInvoiceId.HasValue
+                && !preselectedClientId.HasValue && !clientDirect)
+            {
+                var preselected = PurchaseInvoices.FirstOrDefault(
+                    i => i.ID == preselectedInvoiceId.Value);
+                if (preselected != null)
+                {
+                    SelectedPurchaseInvoice = preselected;
+                    UpdateControlStates(false);
+                    Loaded += (_, _) =>
+                        PurchaseInvoicesDataGrid.ScrollIntoView(preselected);
+                }
+            }
 
             if (preselectedClientId.HasValue || clientDirect)
             {
@@ -164,6 +226,12 @@ namespace SimpleAccountingAppNew
                 if (clientDirect && preselectedClientId.HasValue)
                     EnsureClientDirectLinks(allowDialog: false, _pendingLinkNotes);
             }
+
+            // التسجيل بعد التحميل؛ التسليح فقط إن بدأنا في وضع إضافة
+            DirtyTracking.Attach(this, _dirty);
+            UnsavedChangesGuard.Register(this, this);
+            if (_isAddingNewInvoice)
+                _dirty.Arm();
         }
 
         public sealed class PurchaseInvoicePayerOption
@@ -431,7 +499,7 @@ namespace SimpleAccountingAppNew
 
         private void LoadPurchaseInvoices()
         {
-            PurchaseInvoices.Clear();
+            _allPurchaseInvoices.Clear();
 
             // «مدفوعة» محسوبة عند كل تحميل من دفعات الموردين المرتبطة،
             // فتتحدث تلقائيًا بعد أي تعديل/حذف دفعات في صفحتها ثم عودة
@@ -466,9 +534,65 @@ namespace SimpleAccountingAppNew
                 invoice.IsPaidComputed = PurchaseInvoicePageLogic.ComputeIsPaid(
                     invoice.Payer, invoice.TotalAmount,
                     paidByInvoice.TryGetValue(invoice.ID, out decimal paid) ? paid : 0m);
-                PurchaseInvoices.Add(invoice);
+                _allPurchaseInvoices.Add(invoice);
                 SubscribeToItems(invoice);
             }
+            ApplyInvoiceSearch();
+        }
+
+        // خانة بحث موحدة لقائمة الفواتير (بند 11): فلترة فورية بنفس
+        // مطابقة البحث الشامل (تطبيع عربي) وعدّاد «X نتيجة» وزر مسح.
+        // البحث عرض فقط — لا يمس البيانات ولا الإجماليات.
+        private static IEnumerable<string?> InvoiceSearchFields(PurchaseInvoice invoice) =>
+            new[]
+            {
+                invoice.InvoiceNumber,
+                invoice.SupplierOrContractor?.Name,
+                invoice.Client?.OwnerName,
+                invoice.InvoiceDate.ToString("dd/MM/yyyy"),
+                invoice.InvoiceDate.ToString("yyyy/MM/dd"),
+                invoice.TotalAmount.ToString("N2"),
+                invoice.PayerDisplay,
+                invoice.Notes
+            };
+
+        private void ApplyInvoiceSearch()
+        {
+            string? query = InvoiceSearchBox?.Text;
+            int? selectedId = SelectedPurchaseInvoice?.ID > 0
+                ? SelectedPurchaseInvoice.ID : null;
+            var filtered = _allPurchaseInvoices
+                .Where(i => GlobalSearchService.MatchesListQuery(
+                    InvoiceSearchFields(i), query))
+                .ToList();
+            PurchaseInvoices.Clear();
+            foreach (var invoice in filtered)
+                PurchaseInvoices.Add(invoice);
+            if (InvoiceSearchCountText != null)
+                InvoiceSearchCountText.Text = GlobalSearchService.ResultCountText(
+                    filtered.Count, _allPurchaseInvoices.Count);
+
+            var preserved = selectedId.HasValue
+                ? filtered.FirstOrDefault(i => i.ID == selectedId.Value) : null;
+            if (preserved != null)
+            {
+                SelectedPurchaseInvoice = preserved;
+            }
+            else if (selectedId.HasValue && !_isAddingNewInvoice && !_isEditMode)
+            {
+                // المحددة خرجت من نتائج البحث — لا تبقَ تفاصيلها معروضة
+                SelectedPurchaseInvoice = new PurchaseInvoice();
+                UpdateControlStates(false);
+            }
+        }
+
+        private void InvoiceSearchBox_TextChanged(object sender, TextChangedEventArgs e) =>
+            ApplyInvoiceSearch();
+
+        private void ClearInvoiceSearchButton_Click(object sender, RoutedEventArgs e)
+        {
+            InvoiceSearchBox.Clear(); // يطلق TextChanged فيعيد القائمة كاملة
+            InvoiceSearchBox.Focus();
         }
 
         private void LoadSuppliers()
@@ -839,6 +963,7 @@ namespace SimpleAccountingAppNew
         {
             _isAddingNewInvoice = false;
             _isEditMode = false;
+            _dirty.Disarm();
             UpdateControlStates(false);
         }
 
@@ -859,6 +984,7 @@ namespace SimpleAccountingAppNew
             };
 
             UpdateControlStates(true);
+            _dirty.Arm();
         }
 
         private void EditInvoice_Click(object sender, RoutedEventArgs e)
@@ -887,6 +1013,8 @@ namespace SimpleAccountingAppNew
                 _isEditMode = true;
                 SelectedPurchaseInvoice = invoiceToEdit;
                 UpdateControlStates(true);
+                // التسليح بعد تعبئة الحقول من الفاتورة المحمّلة
+                _dirty.Arm();
             }
             else
             {
@@ -1004,7 +1132,10 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private async void SaveInvoice_Click(object sender, RoutedEventArgs e)
+        private async void SaveInvoice_Click(object sender, RoutedEventArgs e) =>
+            await SaveInvoiceAsync();
+
+        private async System.Threading.Tasks.Task<bool> SaveInvoiceAsync()
         {
             if (SelectedPurchaseInvoice == null ||
                 string.IsNullOrWhiteSpace(SelectedPurchaseInvoice.InvoiceNumber) ||
@@ -1012,7 +1143,7 @@ namespace SimpleAccountingAppNew
                 SelectedPurchaseInvoice.InvoiceDate == default)
             {
                 MessageBox.Show("رقم الفاتورة، المورد، والتاريخ مطلوبون.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                return false;
             }
 
             CalculateTotalAmount();
@@ -1033,25 +1164,25 @@ namespace SimpleAccountingAppNew
                        !string.IsNullOrWhiteSpace(i.ItemDescription)))))
             {
                 MessageBox.Show("أضف بندًا واحدًا على الأقل للفاتورة قبل الحفظ.", "بنود ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                return false;
             }
             if (SelectedPurchaseInvoice.Items.Any(i => (i.Quantity ?? 0m) < 0m || (i.UnitPrice ?? 0m) < 0m))
             {
                 MessageBox.Show("لا يمكن أن تكون الكمية أو سعر الوحدة بالسالب.", "بيانات غير صحيحة", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                return false;
             }
             if (SelectedPurchaseInvoice.TotalAmount < 0 ||
                 (SelectedPurchaseInvoice.TotalAmount == 0 && !allowZeroClientDirectReturn))
             {
                 MessageBox.Show("إجمالي الفاتورة يجب أن يكون أكبر من صفر.", "بيانات غير صحيحة", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                return false;
             }
             string invoiceNumber = SelectedPurchaseInvoice.InvoiceNumber.Trim();
             if (_context.PurchaseInvoices.Any(pi => pi.ID != SelectedPurchaseInvoice.ID &&
                                                     pi.InvoiceNumber.Trim() == invoiceNumber))
             {
                 MessageBox.Show($"رقم الفاتورة {invoiceNumber} مستخدم بالفعل في فاتورة أخرى.", "رقم مكرر", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                return false;
             }
             SelectedPurchaseInvoice.InvoiceNumber = invoiceNumber;
 
@@ -1074,19 +1205,19 @@ namespace SimpleAccountingAppNew
                 {
                     MessageBox.Show("فاتورة الشراء التي يدفعها العميل مباشرة يجب أن ترتبط بعميل محدد.",
                         "عميل مطلوب", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
+                    return false;
                 }
 
                 // ربط خلفي لعقد النسبة/مشروع الموقع؛ التعدد يُسأل عنه
                 // الآن بحوار، وغياب عقد النسبة مع الاعتماد رسالة واضحة.
                 string? linkError = EnsureClientDirectLinks(allowDialog: true, linkNotes);
                 if (linkError == LinkChoiceCancelled)
-                    return; // ألغى المستخدم الاختيار؛ لا حفظ ولا تغيير مقصود
+                    return false; // ألغى المستخدم الاختيار؛ لا حفظ ولا تغيير مقصود
                 if (linkError != null)
                 {
                     MessageBox.Show(linkError, "عقد نسبة مطلوب",
                         MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
+                    return false;
                 }
 
                 SelectedPurchaseInvoice.IsPaid =
@@ -1104,7 +1235,7 @@ namespace SimpleAccountingAppNew
                             $"بإجمالي {linkedOfficePayments.Sum(sp => sp.Amount):N2} ج.م.\n" +
                             "هذه الدفعات حركات خزينة حقيقية؛ احذفها أو فك ربطها من صفحة دفعات الموردين أولًا إن كانت مسجلة بالخطأ، أو أبقِ الفاتورة على المكتب.",
                             "دفعات مكتب مرتبطة", MessageBoxButton.OK, MessageBoxImage.Warning);
-                        return;
+                        return false;
                     }
                 }
 
@@ -1141,7 +1272,7 @@ namespace SimpleAccountingAppNew
                         "احتمال ازدواج تسجيل", MessageBoxButton.YesNo, MessageBoxImage.Warning)
                     != MessageBoxResult.Yes)
                 {
-                    return;
+                    return false;
                 }
             }
 
@@ -1265,11 +1396,13 @@ namespace SimpleAccountingAppNew
                         ? $"\nحُدّث عميل {syncedPaymentClients} دفعة مرتبطة ليطابق عميل الفاتورة."
                         : string.Empty),
                     "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                return true;
             }
             catch (Exception ex)
             {
                 transaction.Rollback();
                 MessageBox.Show($"حدث خطأ أثناء الحفظ:\n{ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                return false;
             }
         }
 
@@ -1302,6 +1435,7 @@ namespace SimpleAccountingAppNew
 
         private void ResetForm()
         {
+            _dirty.Disarm();
             _pendingLinkNotes.Clear();
             UnsubscribeFromItems(SelectedPurchaseInvoice);
             SelectedPurchaseInvoice = new PurchaseInvoice();
@@ -1323,6 +1457,13 @@ namespace SimpleAccountingAppNew
 
             if (PurchaseInvoicesDataGrid != null)
                 PurchaseInvoicesDataGrid.IsEnabled = !isEditing;
+
+            // البحث معطّل أثناء الإضافة/التعديل حتى لا تسحب الفلترة
+            // التحديد من تحت فاتورة تُحرَّر
+            if (InvoiceSearchBox != null)
+                InvoiceSearchBox.IsEnabled = !isEditing;
+            if (ClearInvoiceSearchButton != null)
+                ClearInvoiceSearchButton.IsEnabled = !isEditing;
 
             if (InvoiceItemsDataGrid != null)
             {
@@ -1355,6 +1496,7 @@ namespace SimpleAccountingAppNew
                 SelectedPurchaseInvoice.AttachmentData = data;
                 SelectedPurchaseInvoice.AttachmentFilename = Path.GetFileName(ofd.FileName);
                 SelectedPurchaseInvoice.AttachmentType = Path.GetExtension(ofd.FileName).ToLower() == ".pdf" ? "PDF" : "Image";
+                _dirty.MarkDirty();
 
                 if (SelectedPurchaseInvoice.AttachmentType == "Image")
                 {
@@ -1428,6 +1570,7 @@ namespace SimpleAccountingAppNew
 
             obs.Add(newItem);
             newItem.PropertyChanged += PurchaseInvoiceItem_PropertyChanged;
+            _dirty.MarkDirty();
             CalculateTotalAmount();
         }
 
@@ -1444,6 +1587,7 @@ namespace SimpleAccountingAppNew
 
                 obs.Remove(item);
                 item.PropertyChanged -= PurchaseInvoiceItem_PropertyChanged;
+                _dirty.MarkDirty();
                 CalculateTotalAmount();
             }
         }
@@ -1541,6 +1685,7 @@ namespace SimpleAccountingAppNew
 
         private void PurchaseInvoiceItem_PropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
+            _dirty.MarkDirty();
             if (e.PropertyName is nameof(PurchaseInvoiceItem.Quantity) or nameof(PurchaseInvoiceItem.UnitPrice))
             {
                 CalculateTotalAmount();
@@ -1680,13 +1825,14 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            var home = new HomePage();
-            home.Show();
-            Close();
+            // عبر التنقل المركزي حتى يعترض حارس التغييرات قبل المغادرة
+            WindowStateService.Navigate(this, new HomePage());
         }
 
-        private void ExitButton_Click(object sender, RoutedEventArgs e)
+        private async void ExitButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!await UnsavedChangesGuard.ConfirmLeaveAsync(this))
+                return;
             if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من البرنامج؟",
                 "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
             {

@@ -86,24 +86,22 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             ProjectTypeFilterComboBox.SelectedIndex = 0;
 
-            // تحميل المهندسين
+            // تحميل المهندسين (ItemsSource حتى يعمل بحث الكتابة الموحد، بند 12)
             var engineers = await _context.Engineers.ToListAsync();
-            EngineerFilterComboBox.Items.Clear();
-            EngineerFilterComboBox.Items.Add(new ComboBoxItem { Content = "جميع المهندسين", Tag = "" });
-            foreach (var engineer in engineers)
-            {
-                EngineerFilterComboBox.Items.Add(new ComboBoxItem { Content = engineer.Name, Tag = engineer.Id });
-            }
+            var engineerItems = new List<ComboBoxItem>
+                { new ComboBoxItem { Content = "جميع المهندسين", Tag = "" } };
+            engineerItems.AddRange(engineers.Select(engineer =>
+                new ComboBoxItem { Content = engineer.Name, Tag = engineer.Id }));
+            EngineerFilterComboBox.ItemsSource = engineerItems;
             EngineerFilterComboBox.SelectedIndex = 0;
 
-            // تحميل العملاء
+            // تحميل العملاء (ItemsSource حتى يعمل بحث الكتابة الموحد، بند 12)
             var clients = await _context.Clients.ToListAsync();
-            ClientFilterComboBox.Items.Clear();
-            ClientFilterComboBox.Items.Add(new ComboBoxItem { Content = "جميع العملاء", Tag = "" });
-            foreach (var client in clients)
-            {
-                ClientFilterComboBox.Items.Add(new ComboBoxItem { Content = client.OwnerName, Tag = client.ID });
-            }
+            var clientItems = new List<ComboBoxItem>
+                { new ComboBoxItem { Content = "جميع العملاء", Tag = "" } };
+            clientItems.AddRange(clients.Select(client =>
+                new ComboBoxItem { Content = client.OwnerName, Tag = client.ID }));
+            ClientFilterComboBox.ItemsSource = clientItems;
             ClientFilterComboBox.SelectedIndex = 0;
         }
 

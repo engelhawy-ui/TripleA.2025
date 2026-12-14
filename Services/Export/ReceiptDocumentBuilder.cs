@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -14,7 +14,39 @@ namespace SimpleAccountingAppNew.Services.Export
         ClientReceipt,
 
         /// <summary>دفع مبلغ لمورد/مقاول (صادر).</summary>
-        SupplierPayment
+        SupplierPayment,
+
+        /// <summary>صرف مصروف مكتب/شخصي لمستلم (صادر، بند 9).</summary>
+        OfficeExpense
+    }
+
+    /// <summary>
+    /// عناوين الإيصال حسب نوعه، مصدر واحد لبناة المستند والمعاينة
+    /// وPDF حتى لا يخرج مصروف المكتب بعنوان «إيصال دفع» و«نسخة
+    /// للمورد» لمجرد أنه ليس استلام عميل.
+    /// </summary>
+    internal sealed record ReceiptLabels(
+        string Title, string PartyLabel, string CopyLabel,
+        string PartySection, string PartyCodeLabel,
+        string SignatureLabel, string ReportType);
+
+    internal static class ReceiptLabelCatalog
+    {
+        public static ReceiptLabels For(ReceiptKind kind) => kind switch
+        {
+            ReceiptKind.ClientReceipt => new(
+                "إيصال استلام", "استلمنا من السيد/ة", "نسخة للعميل",
+                "بيانات العميل", "كود العميل", "توقيع المستلم",
+                "إيصال_استلام"),
+            ReceiptKind.OfficeExpense => new(
+                "إيصال صرف مصروف", "دفعنا إلى السيد/ة", "نسخة للمكتب",
+                "بيانات المستلم", "كود المستلم", "توقيع الدافع",
+                "إيصال_صرف_مصروف"),
+            _ => new(
+                "إيصال دفع", "دفعنا إلى السيد/ة", "نسخة للمورد",
+                "بيانات المورد", "كود المورد", "توقيع الدافع",
+                "إيصال_دفع")
+        };
     }
 
     /// <summary>
@@ -66,10 +98,10 @@ namespace SimpleAccountingAppNew.Services.Export
             if (string.IsNullOrWhiteSpace(data.PartyName))
                 throw new ArgumentException("اسم العميل/المورد مفقود.", nameof(data));
 
-            var isReceipt = data.Kind == ReceiptKind.ClientReceipt;
-            var title = isReceipt ? "إيصال استلام" : "إيصال دفع";
-            var partyLabel = isReceipt ? "استلمنا من السيد/ة" : "دفعنا إلى السيد/ة";
-            var copyLabel = isReceipt ? "نسخة للعميل" : "نسخة للمورد";
+            var labels = ReceiptLabelCatalog.For(data.Kind);
+            var title = labels.Title;
+            var partyLabel = labels.PartyLabel;
+            var copyLabel = labels.CopyLabel;
             var amountText = data.Amount.ToString(ReportTheme.MoneyFormat,
                 CultureInfo.InvariantCulture);
             var amountWords =
@@ -83,7 +115,7 @@ namespace SimpleAccountingAppNew.Services.Export
                 Field(partyLabel, data.PartyName.Trim()),
             };
             if (!string.IsNullOrWhiteSpace(data.PartyCode))
-                rows.Add(Field(isReceipt ? "كود العميل" : "كود المورد", data.PartyCode.Trim()));
+                rows.Add(Field(labels.PartyCodeLabel, data.PartyCode.Trim()));
             rows.Add(Field("المبلغ", $"{amountText} {ReportTheme.CurrencyLabel}"));
             rows.Add(Field("المبلغ بالحروف", amountWords + " فقط لا غير"));
             rows.Add(Field("وسيلة الدفع", OrMissing(data.PaymentMethod)));
@@ -109,7 +141,7 @@ namespace SimpleAccountingAppNew.Services.Export
                 {
                     OfficeName = data.OfficeName ?? string.Empty,
                     LogoPath = data.LogoPath,
-                    ReportType = isReceipt ? "إيصال_استلام" : "إيصال_دفع",
+                    ReportType = labels.ReportType,
                     Title = title,
                     EntityName = data.PartyName.Trim(),
                     EntityCode = string.IsNullOrWhiteSpace(data.PartyCode)
@@ -147,7 +179,7 @@ namespace SimpleAccountingAppNew.Services.Export
                         SheetName = "إيصال",
                         Paragraphs = new List<string>
                         {
-                            (isReceipt ? "توقيع المستلم" : "توقيع الدافع") +
+                            labels.SignatureLabel +
                                 ": ..............................",
                             "ختم المكتب: ..............................",
                             copyLabel + " — يُحتفظ بهذا الإيصال لإثبات الحركة المذكورة أعلاه."
@@ -371,8 +403,8 @@ namespace SimpleAccountingAppNew.Services.Export
         {
             // التحقق نفسه كباني المستند (مبلغ موجب واسم طرف).
             _ = ReceiptDocumentBuilder.Build(data);
-            var isReceipt = data.Kind == ReceiptKind.ClientReceipt;
-            var title = isReceipt ? "إيصال استلام" : "إيصال دفع";
+            var labels = ReceiptLabelCatalog.For(data.Kind);
+            var title = labels.Title;
             var amountText = data.Amount.ToString(ReportTheme.MoneyFormat,
                 CultureInfo.InvariantCulture);
             var amountWords =
@@ -404,7 +436,7 @@ namespace SimpleAccountingAppNew.Services.Export
             builder.AddParagraph(title, 20, bold: true,
                 colorHex: ReportTheme.NavyHex,
                 alignment: iTextSharp.text.Element.ALIGN_CENTER, spaceAfter: 2);
-            builder.AddParagraph(isReceipt ? "نسخة للعميل" : "نسخة للمورد", 10,
+            builder.AddParagraph(labels.CopyLabel, 10,
                 colorHex: ReportTheme.MutedTextHex,
                 alignment: iTextSharp.text.Element.ALIGN_CENTER, spaceAfter: 8);
 
@@ -425,13 +457,13 @@ namespace SimpleAccountingAppNew.Services.Export
                 },
                 fontSize: 10.5f);
 
-            builder.AddSectionTitle(isReceipt ? "بيانات العميل" : "بيانات المورد");
+            builder.AddSectionTitle(labels.PartySection);
             var partyRows = new List<ITextPdfRow>
             {
-                new(isReceipt ? "استلمنا من السيد/ة" : "دفعنا إلى السيد/ة", data.PartyName.Trim())
+                new(labels.PartyLabel, data.PartyName.Trim())
             };
             if (!string.IsNullOrWhiteSpace(data.PartyCode))
-                partyRows.Add(new(isReceipt ? "كود العميل" : "كود المورد", data.PartyCode.Trim()));
+                partyRows.Add(new(labels.PartyCodeLabel, data.PartyCode.Trim()));
             if (!string.IsNullOrWhiteSpace(data.PartyPhone))
                 partyRows.Add(new("الهاتف", data.PartyPhone.Trim()));
             if (!string.IsNullOrWhiteSpace(data.PartyAddress))
@@ -466,7 +498,7 @@ namespace SimpleAccountingAppNew.Services.Export
 
             builder.AddSpacer(2);
             builder.AddSignatureStampBoxes(
-                isReceipt ? "توقيع المستلم" : "توقيع الدافع",
+                labels.SignatureLabel,
                 "ختم المكتب");
             builder.AddParagraph(
                 "يُحتفظ بهذا الإيصال لإثبات الحركة المذكورة أعلاه، ولا يُعتد بأي تعديل عليه بعد الإصدار.",

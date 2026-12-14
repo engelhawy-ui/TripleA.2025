@@ -21,6 +21,10 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         private string? _coverImagePath;
         private SiteProject? _existingProject;
         private bool _isLoading;
+        // آخر عميل/عقد طُبقت بياناته تلقائيًا؛ استعادة نفس الاختيار
+        // بعد بحث كتابة ملغي (بند 12) لا تكتب فوق تعديلات المستخدم
+        private int? _autoFilledClientId;
+        private int? _autoFilledContractId;
         private bool _isSaving;
 
         public CreateSiteProjectWindow()
@@ -182,8 +186,10 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         private void SupervisionContractComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (_isLoading) return;
-            if (SupervisionContractComboBox.SelectedItem is ProfessionalSupervisionContract contract)
+            if (SupervisionContractComboBox.SelectedItem is ProfessionalSupervisionContract contract
+                && _autoFilledContractId != contract.ID)
             {
+                _autoFilledContractId = contract.ID;
                 // استخراج البيانات من العقد تلقائياً
                 if (contract.Client != null)
                 {
@@ -200,8 +206,10 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         {
             // أثناء التحميل/التعديل لا نكتب فوق بيانات المشروع المحفوظة ببيانات العميل الافتراضية
             if (_isLoading || _existingProject != null) return;
-            if (ClientComboBox.SelectedItem is Client selectedClient)
+            if (ClientComboBox.SelectedItem is Client selectedClient
+                && _autoFilledClientId != selectedClient.ID)
             {
+                _autoFilledClientId = selectedClient.ID;
                 // تحميل البيانات من العميل تلقائياً
                 ProjectNameTextBox.Text = $"مشروع {selectedClient.OwnerName}";
                 CityTextBox.Text = selectedClient.PieceCity ?? string.Empty;

@@ -21,6 +21,12 @@ namespace SimpleAccountingAppNew
     {
         private readonly HomePage? _homePage;
         public ObservableCollection<ProfessionalContractRow> Contracts { get; } = new();
+        // كل العقود المحملة؛ Contracts المعروضة هي المفلترة بخانة البحث (بند 11)
+        private readonly List<ProfessionalContractRow> _allContracts = new();
+        // عقد يُحدَّد عند أول تحميل (من البحث الشامل) — بالمصدر مع
+        // المعرف لأن معرفات عقود الترخيص والإشراف تتكرر بين الجدولين
+        private int? _preselectedContractId;
+        private readonly GlobalSearchContractSource? _preselectedContractSource;
 
         public ProfessionalContractsPage()
             : this(null)
@@ -28,9 +34,18 @@ namespace SimpleAccountingAppNew
         }
 
         public ProfessionalContractsPage(HomePage? homePage)
+            : this(homePage, null, null)
+        {
+        }
+
+        public ProfessionalContractsPage(HomePage? homePage,
+            int? preselectedContractId,
+            GlobalSearchContractSource? preselectedContractSource)
         {
             InitializeComponent();
             _homePage = homePage;
+            _preselectedContractId = preselectedContractId;
+            _preselectedContractSource = preselectedContractSource;
             ContractsDataGrid.ItemsSource = Contracts;
             Loaded += async (_, _) => await LoadContractsAsync();
         }
@@ -106,6 +121,7 @@ namespace SimpleAccountingAppNew
                         Contracts.Add(new ProfessionalContractRow
                         {
                             ID = contract.ID,
+                            Source = GlobalSearchContractSource.Supervision,
                             ContractType = "عقد إشراف هندسي",
                             ContractNumber = contract.ContractNumber,
                             ContractDate = contract.ContractDate,
@@ -119,6 +135,7 @@ namespace SimpleAccountingAppNew
                         Contracts.Add(new ProfessionalContractRow
                         {
                             ID = contract.ID,
+                            Source = GlobalSearchContractSource.License,
                             ContractType = "عقد تراخيص ورسومات",
                             ContractNumber = contract.ContractNumber,
                             ContractDate = contract.ContractDate,
@@ -129,21 +146,75 @@ namespace SimpleAccountingAppNew
                     }
 
                     var orderedContracts = Contracts.OrderByDescending(c => c.ContractDate).ToList();
-                    Contracts.Clear();
-                    foreach (var contract in orderedContracts)
-                    {
-                        Contracts.Add(contract);
-                    }
+                    _allContracts.Clear();
+                    _allContracts.AddRange(orderedContracts);
                 }
 
-                // إعادة التحميل تلغي التحديد — لا تبقى أزرار مفعّلة على عقد غير محدد
-                ContractsDataGrid.SelectedItem = null;
-                UpdateActionButtons(null);
+                // الفلترة والتحديد والعدّاد من نقطة واحدة؛ إعادة التحميل
+                // بلا عقد محدد مسبقًا تلغي التحديد فلا تبقى أزرار مفعّلة
+                // على عقد غير محدد
+                ApplyContractSearch();
             }
             catch (Exception ex)
             {
                 MessageBox.Show($"خطأ في تحميل العقود: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
+        }
+
+        // خانة بحث موحدة لقائمة العقود (بند 11): فلترة فورية بنفس
+        // مطابقة البحث الشامل (تطبيع عربي) وعدّاد «X نتيجة» وزر مسح.
+        private static IEnumerable<string?> ContractSearchFields(ProfessionalContractRow row) =>
+            new[]
+            {
+                row.ContractNumber,
+                row.ClientName,
+                row.ContractType,
+                row.ContractDate.ToString("dd/MM/yyyy"),
+                row.ContractDate.ToString("yyyy/MM/dd"),
+                row.FeesDisplay,
+                row.Notes
+            };
+
+        private void ApplyContractSearch()
+        {
+            var previouslySelected = ContractsDataGrid.SelectedItem as ProfessionalContractRow;
+            var filtered = _allContracts
+                .Where(r => GlobalSearchService.MatchesListQuery(
+                    ContractSearchFields(r), ContractSearchBox?.Text))
+                .ToList();
+            Contracts.Clear();
+            foreach (var row in filtered)
+                Contracts.Add(row);
+            if (ContractSearchCountText != null)
+                ContractSearchCountText.Text = GlobalSearchService.ResultCountText(
+                    filtered.Count, _allContracts.Count);
+
+            ProfessionalContractRow? toSelect = null;
+            if (_preselectedContractId.HasValue)
+            {
+                toSelect = filtered.FirstOrDefault(r =>
+                    r.ID == _preselectedContractId.Value
+                    && (!_preselectedContractSource.HasValue
+                        || r.Source == _preselectedContractSource.Value));
+                _preselectedContractId = null; // مرة واحدة عند أول تحميل
+            }
+            else if (previouslySelected != null && filtered.Contains(previouslySelected))
+            {
+                toSelect = previouslySelected;
+            }
+            ContractsDataGrid.SelectedItem = toSelect;
+            if (toSelect != null)
+                ContractsDataGrid.ScrollIntoView(toSelect);
+            UpdateActionButtons(toSelect);
+        }
+
+        private void ContractSearchBox_TextChanged(object sender, TextChangedEventArgs e) =>
+            ApplyContractSearch();
+
+        private void ClearContractSearchButton_Click(object sender, RoutedEventArgs e)
+        {
+            ContractSearchBox.Clear(); // يطلق TextChanged فيعيد القائمة كاملة
+            ContractSearchBox.Focus();
         }
 
         private async void SupervisionContract_Click(object sender, RoutedEventArgs e)
@@ -684,6 +755,8 @@ namespace SimpleAccountingAppNew
         public sealed class ProfessionalContractRow
         {
             public int ID { get; init; }
+            // مصدر العقد (ترخيص/إشراف) — المعرف وحده يتكرر بين الجدولين
+            public GlobalSearchContractSource Source { get; init; }
             public string ContractType { get; init; } = string.Empty;
             public string ContractNumber { get; init; } = string.Empty;
             public DateTime ContractDate { get; init; }

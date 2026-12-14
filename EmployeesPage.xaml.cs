@@ -31,7 +31,12 @@ namespace SimpleAccountingAppNew
         private readonly bool _canManageAttachments =
             PermissionService.CanCurrentUser(AppPermission.ManageEmployeeAttachments);
 
-        public EmployeesPage()
+        /// <param name="preselectedEmployeeId">
+        /// موظف يُحدَّد عند الفتح (من البحث الشامل — بند 11)؛ إن كان
+        /// من السابقين يُوسَّع فلتر الحالة إلى «الكل» حتى يظهر ويُحدَّد.
+        /// الصلاحيات كما هي: حارس الصفحة ووضع المرفقات لا يتغيران.
+        /// </param>
+        public EmployeesPage(int? preselectedEmployeeId = null)
         {
             InitializeComponent();
             _dbContext = new AppDbContext();
@@ -40,8 +45,26 @@ namespace SimpleAccountingAppNew
                     this, AppPermission.ManageEmployees);
             ApplyRoleMode();
             LoadEmployees();
+            if (preselectedEmployeeId.HasValue)
+                SelectEmployeeById(preselectedEmployeeId.Value);
             LoadCompanyLogo();
             EnableForm(false);
+        }
+
+        private void SelectEmployeeById(int employeeId)
+        {
+            Employee? Find() => (EmployeesListBox.ItemsSource as System.Collections.IEnumerable)?
+                .Cast<Employee>().FirstOrDefault(e => e.Id == employeeId);
+            var employee = Find();
+            if (employee == null && EmployeeFilterComboBox.SelectedIndex != 2)
+            {
+                // موظف سابق خارج فلتر «النشطون» الافتراضي — وسّعه للكل
+                EmployeeFilterComboBox.SelectedIndex = 2; // يعيد التحميل
+                employee = Find();
+            }
+            if (employee == null) return;
+            EmployeesListBox.SelectedItem = employee;
+            Loaded += (_, _) => EmployeesListBox.ScrollIntoView(employee);
         }
 
         private void ApplyRoleMode()

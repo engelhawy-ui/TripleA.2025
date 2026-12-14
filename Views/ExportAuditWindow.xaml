@@ -55,11 +55,11 @@
                 <TextBlock Text="العملية:" FontSize="13" FontWeight="SemiBold"
                            Foreground="#374151" VerticalAlignment="Center" Margin="18,0,8,0"/>
                 <ComboBox x:Name="ActionCombo" Width="150" Height="34" FontSize="13"
-                          VerticalContentAlignment="Center"/>
+                          VerticalContentAlignment="Center" Style="{StaticResource ComboBoxStyle}"/>
                 <TextBlock Text="النتيجة:" FontSize="13" FontWeight="SemiBold"
                            Foreground="#374151" VerticalAlignment="Center" Margin="18,0,8,0"/>
                 <ComboBox x:Name="OutcomeCombo" Width="130" Height="34" FontSize="13"
-                          VerticalContentAlignment="Center"/>
+                          VerticalContentAlignment="Center" Style="{StaticResource ComboBoxStyle}"/>
                 <Button Content="تحديث" Width="100" Height="34" Margin="18,0,0,0"
                         Background="#3498DB" Foreground="White" BorderThickness="0"
                         FontSize="13" FontWeight="SemiBold" Cursor="Hand"

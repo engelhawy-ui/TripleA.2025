@@ -8,8 +8,31 @@ using SimpleAccountingAppNew.Services.SiteManagement;
 
 namespace SimpleAccountingAppNew
 {
-    public partial class SupervisionContractForm : Window
+    public partial class SupervisionContractForm : Window,
+        IUnsavedChangesSource, IKeyboardShortcutHost
     {
+        // حارس التغييرات غير المحفوظة (بند 8): يُسلَّح بعد التحميل فقط
+        private readonly DirtyTracker _dirty = new();
+        public bool HasUnsavedChanges => _dirty.IsDirty;
+        public string UnsavedChangesTitle => "عقد الإشراف";
+        public async System.Threading.Tasks.Task<bool> SaveUnsavedChangesAsync()
+        {
+            bool saved = await SaveContractAsync();
+            if (saved) TrySetDialogResultTrue();
+            return saved;
+        }
+        public void DiscardUnsavedChanges() => _dirty.Disarm();
+
+        // اختصارات لوحة المفاتيح (بند 10)
+        public bool EnterSavesForm => true;
+        public bool TrySaveShortcut() { SaveButton_Click(this, new RoutedEventArgs()); return true; }
+        public bool TryCancelShortcut() { Close(); return true; }
+
+        private void TrySetDialogResultTrue()
+        {
+            try { DialogResult = true; } catch { /* ليست حوارًا مفتوحًا بـ ShowDialog */ }
+        }
+
         private readonly AppDbContext _context;
         private ProfessionalSupervisionContract? _editingContract;
 
@@ -29,10 +52,15 @@ namespace SimpleAccountingAppNew
                 LoadContractForEditing(contractId.Value);
             }
 
-            this.Closing += SupervisionContractForm_Closing;
+            this.Closed += SupervisionContractForm_Closing;
+
+            // التسليح بعد اكتمال التحميل/التعبئة حتى لا يظهر الحوار بلا تغيير
+            DirtyTracking.Attach(this, _dirty);
+            UnsavedChangesGuard.Register(this, this);
+            _dirty.Arm();
         }
 
-        private void SupervisionContractForm_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+        private void SupervisionContractForm_Closing(object? sender, System.EventArgs e) // Closed: بعد الإغلاق الفعلي لا قبله
         {
             DbContextManager.DisposeSharedContext();
         }
@@ -289,25 +317,34 @@ namespace SimpleAccountingAppNew
 
         private async void SaveButton_Click(object sender, RoutedEventArgs e)
         {
+            if (await SaveContractAsync())
+            {
+                TrySetDialogResultTrue();
+                Close();
+            }
+        }
+
+        private async System.Threading.Tasks.Task<bool> SaveContractAsync()
+        {
             try
             {
                 // Validate
                 if (ClientComboBox.SelectedItem == null)
                 {
                     MessageBox.Show("الرجاء اختيار عميل", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                    return;
+                    return false;
                 }
 
                 if (EngineerComboBox.SelectedItem == null)
                 {
                     MessageBox.Show("الرجاء اختيار مهندس", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                    return;
+                    return false;
                 }
 
                 if (string.IsNullOrWhiteSpace(ContractNumberTextBox.Text))
                 {
                     MessageBox.Show("الرجاء إدخال رقم العقد", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                    return;
+                    return false;
                 }
 
                 var feesType = (FeesTypeComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString();
@@ -319,7 +356,7 @@ namespace SimpleAccountingAppNew
                     if (!TryParseAmount(TotalFeesTextBox.Text, out var fixedFees) || fixedFees <= 0)
                     {
                         MessageBox.Show("الرجاء إدخال مبلغ الأتعاب الصحيح", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                        return;
+                        return false;
                     }
 
                     totalFees = fixedFees;
@@ -330,19 +367,19 @@ namespace SimpleAccountingAppNew
                     {
                         MessageBox.Show("نسبة الأتعاب يجب أن تكون أكبر من صفر ولا تتجاوز 100%.\nمثال: اكتب 5 لنسبة خمسة بالمائة.",
                             "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                        return;
+                        return false;
                     }
 
                     if (string.IsNullOrWhiteSpace(FeeBasisTextBox.Text))
                     {
                         MessageBox.Show("يرجى تحديد أساس احتساب النسبة بوضوح.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                        return;
+                        return false;
                     }
                 }
                 else
                 {
                     MessageBox.Show("الرجاء اختيار نوع الأتعاب", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                    return;
+                    return false;
                 }
 
                 string contractNumber = ContractNumberTextBox.Text.Trim();
@@ -353,7 +390,7 @@ namespace SimpleAccountingAppNew
                 {
                     MessageBox.Show($"رقم العقد {contractNumber} مستخدم في عقد آخر. اختر رقمًا مختلفًا.",
                         "رقم مكرر", MessageBoxButton.OK, MessageBoxImage.Error);
-                    return;
+                    return false;
                 }
 
                 if (ContractEndDateDatePicker.SelectedDate.HasValue &&
@@ -362,7 +399,7 @@ namespace SimpleAccountingAppNew
                 {
                     MessageBox.Show("تاريخ انتهاء العقد قبل تاريخ العقد — راجع التواريخ.",
                         "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                    return;
+                    return false;
                 }
 
                 // Create contract
@@ -451,13 +488,14 @@ namespace SimpleAccountingAppNew
                         "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
 
+                _dirty.MarkClean();
                 MessageBox.Show("تم حفظ العقد بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
-                this.DialogResult = true;
-                this.Close();
+                return true;
             }
             catch (Exception ex)
             {
                 MessageBox.Show($"خطأ في الحفظ: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                return false;
             }
         }
 
@@ -494,19 +532,23 @@ namespace SimpleAccountingAppNew
 
         private void CancelButton_Click(object sender, RoutedEventArgs e)
         {
-            this.DialogResult = false;
+            // بلا DialogResult مسبق: الإغلاق يمر بحارس التغييرات أولًا
             this.Close();
         }
 
-        private void HomeButton_Click(object sender, RoutedEventArgs e)
+        private async void HomeButton_Click(object sender, RoutedEventArgs e)
         {
             var homePage = Owner as HomePage;
-            DialogResult = false;
+            if (!await UnsavedChangesGuard.ConfirmLeaveAsync(this))
+                return;
             homePage?.NavigateToDashboard();
+            this.Close();
         }
 
-        private void ExitButton_Click(object sender, RoutedEventArgs e)
+        private async void ExitButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!await UnsavedChangesGuard.ConfirmLeaveAsync(this))
+                return;
             if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
             {
                 Application.Current.Shutdown();
@@ -515,7 +557,6 @@ namespace SimpleAccountingAppNew
 
         private void BackButton_Click(object sender, RoutedEventArgs e)
         {
-            this.DialogResult = false;
             this.Close();
         }
     }

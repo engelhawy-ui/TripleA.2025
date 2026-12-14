@@ -222,7 +222,7 @@
                             <CheckBox x:Name="FullBackupScheduleCheckBox" Content="تفعيل النسخة الشاملة بالمرفقات تلقائيًا إلى الوجهة أعلاه (محلية فقط، بلا رفع سحابي)" Grid.Row="22" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,10,0,0"/>
 
                             <Label Content="فترة النسخة الشاملة:" Grid.Row="23" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <ComboBox x:Name="FullBackupIntervalComboBox" Grid.Row="23" Grid.Column="1" Margin="5" Height="32" VerticalContentAlignment="Center">
+                            <ComboBox x:Name="FullBackupIntervalComboBox" Grid.Row="23" Grid.Column="1" Margin="5" Height="32" VerticalContentAlignment="Center" Style="{StaticResource ComboBoxStyle}">
                                 <ComboBoxItem Content="كل يوم"/>
                                 <ComboBoxItem Content="كل أسبوع"/>
                                 <ComboBoxItem Content="كل شهر"/>
@@ -270,7 +270,7 @@
                             </Grid.ColumnDefinitions>
 
                             <Label Content="مصدر التحديث:" Grid.Row="0" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <ComboBox x:Name="UpdateSourceComboBox" Grid.Row="0" Grid.Column="1" Margin="5" Height="32">
+                            <ComboBox x:Name="UpdateSourceComboBox" Grid.Row="0" Grid.Column="1" Margin="5" Height="32" Style="{StaticResource ComboBoxStyle}">
                                 <ComboBoxItem Content="GitHub" Tag="github"/>
                                 <ComboBoxItem Content="موقع ويب محلي" Tag="web"/>
                             </ComboBox>
@@ -280,7 +280,7 @@
                             <Button x:Name="SelectUpdateUrlButton" Content="اختيار مجلد" Grid.Row="1" Grid.Column="2" Margin="5,0,0,0" Click="SelectUpdateUrlButton_Click" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
 
                             <Label Content="قناة التحديث:" Grid.Row="2" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <ComboBox x:Name="UpdateChannelComboBox" Grid.Row="2" Grid.Column="1" Margin="5" Height="32">
+                            <ComboBox x:Name="UpdateChannelComboBox" Grid.Row="2" Grid.Column="1" Margin="5" Height="32" Style="{StaticResource ComboBoxStyle}">
                                 <ComboBoxItem Content="Stable" Tag="stable"/>
                                 <ComboBoxItem Content="Beta" Tag="beta"/>
                             </ComboBox>

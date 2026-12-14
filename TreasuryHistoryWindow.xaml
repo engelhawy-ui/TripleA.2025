@@ -1,6 +1,7 @@
 <Window x:Class="SimpleAccountingAppNew.Views.TreasuryHistoryWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:SimpleAccountingAppNew.Controls"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:SimpleAccountingAppNew.Views"
@@ -45,12 +46,6 @@
         </Style>
         <!-- ستايل لحقول الإدخال -->
         <Style TargetType="TextBox">
-            <Setter Property="Padding" Value="5"/>
-            <Setter Property="Margin" Value="0,2"/>
-            <Setter Property="BorderBrush" Value="#BDC3C7"/>
-            <Setter Property="BorderThickness" Value="1"/>
-        </Style>
-        <Style TargetType="ComboBox">
             <Setter Property="Padding" Value="5"/>
             <Setter Property="Margin" Value="0,2"/>
             <Setter Property="BorderBrush" Value="#BDC3C7"/>
@@ -143,13 +138,13 @@
                     <DatePicker Grid.Row="0" Grid.Column="3" x:Name="ToDatePicker" SelectedDate="{Binding ToDate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0"/>
 
                     <TextBlock Grid.Row="0" Grid.Column="4" Text="نوع العملية:" Style="{StaticResource LabelStyle}" Margin="0,0,5,0" VerticalAlignment="Center"/>
-                    <ComboBox Grid.Row="0" Grid.Column="5" x:Name="TransactionTypeComboBox" ItemsSource="{Binding TransactionTypes}" SelectedItem="{Binding SelectedTransactionType, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0"/>
+                    <ComboBox Grid.Row="0" Grid.Column="5" x:Name="TransactionTypeComboBox" ItemsSource="{Binding TransactionTypes}" SelectedItem="{Binding SelectedTransactionType, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0" Style="{StaticResource ComboBoxStyle}"/>
 
                     <TextBlock Grid.Row="0" Grid.Column="6" Text="الحساب:" Style="{StaticResource LabelStyle}" Margin="0,0,5,0" VerticalAlignment="Center"/>
-                    <ComboBox Grid.Row="0" Grid.Column="7" x:Name="AccountComboBox" ItemsSource="{Binding TreasuryAccounts}" SelectedItem="{Binding SelectedAccount, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                    <ComboBox Grid.Row="0" Grid.Column="7" x:Name="AccountComboBox" ItemsSource="{Binding TreasuryAccounts}" SelectedItem="{Binding SelectedAccount, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ComboBoxStyle}" Margin="0,2"/>
 
                     <TextBlock Grid.Row="1" Grid.Column="0" Text="الموظف:" Style="{StaticResource LabelStyle}" Margin="0,0,5,0" VerticalAlignment="Center"/>
-                    <ComboBox Grid.Row="1" Grid.Column="1" x:Name="EmployeeComboBox" ItemsSource="{Binding Employees}" DisplayMemberPath="Name" SelectedItem="{Binding SelectedEmployee, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0"/>
+                    <ComboBox Grid.Row="1" Grid.Column="1" x:Name="EmployeeComboBox" ItemsSource="{Binding Employees}" DisplayMemberPath="Name" SelectedItem="{Binding SelectedEmployee, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0" Style="{StaticResource ComboBoxStyle}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="JobTitle,PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة"/>
 
                     <TextBlock Grid.Row="1" Grid.Column="2" Text="بحث بالوصف:" Style="{StaticResource LabelStyle}" Margin="0,0,5,0" VerticalAlignment="Center"/>
                     <TextBox Grid.Row="1" Grid.Column="3" x:Name="DescriptionSearchTextBox" Text="{Binding DescriptionSearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0"/>

@@ -22,7 +22,7 @@
             <TextBox x:Name="TemplateNameTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="#BDC3C7" Margin="0,0,0,15"/>
 
             <TextBlock Text="نوع المشروع:" FontSize="14" Foreground="#2C3E50" Margin="0,0,0,5"/>
-            <ComboBox x:Name="ProjectTypeComboBox" Height="35" Padding="10" FontSize="14" BorderBrush="#BDC3C7" Margin="0,0,0,15"/>
+            <ComboBox x:Name="ProjectTypeComboBox" Height="35" Padding="10" FontSize="14" BorderBrush="#BDC3C7" Margin="0,0,0,15" Style="{StaticResource ComboBoxStyle}"/>
 
             <TextBlock Text="الوصف:" FontSize="14" Foreground="#2C3E50" Margin="0,0,0,5"/>
             <TextBox x:Name="DescriptionTextBox" Height="80" Padding="10" FontSize="14" BorderBrush="#BDC3C7" TextWrapping="Wrap" AcceptsReturn="True" Margin="0,0,0,15"/>

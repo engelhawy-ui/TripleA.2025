@@ -45,13 +45,6 @@
             <Setter Property="BorderThickness" Value="1"/>
             <!-- <Setter Property="CornerRadius" Value="5"/> -->
         </Style>
-        <Style TargetType="ComboBox">
-            <Setter Property="Padding" Value="5"/>
-            <Setter Property="Margin" Value="0,2"/>
-            <Setter Property="BorderBrush" Value="#BDC3C7"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <!-- <Setter Property="CornerRadius" Value="5"/> -->
-        </Style>
         <Style TargetType="DatePicker">
             <Setter Property="Padding" Value="5"/>
             <Setter Property="Margin" Value="0,2"/>
@@ -91,10 +84,10 @@
                 <DatePicker x:Name="DepositDatePicker" SelectedDate="{Binding DepositDate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
 
                 <TextBlock Text="مصدر الإيداع (من حساب):" Style="{StaticResource LabelStyle}"/>
-                <ComboBox x:Name="FromAccountComboBox" ItemsSource="{Binding DepositSources}" SelectedItem="{Binding SelectedDepositSource, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                <ComboBox x:Name="FromAccountComboBox" ItemsSource="{Binding DepositSources}" SelectedItem="{Binding SelectedDepositSource, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ComboBoxStyle}" Margin="0,2"/>
 
                 <TextBlock Text="حساب الوجهة (إلى حساب):" Style="{StaticResource LabelStyle}"/>
-                <ComboBox x:Name="ToAccountComboBox" ItemsSource="{Binding TreasuryAccounts}" SelectedItem="{Binding SelectedTreasuryAccount, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                <ComboBox x:Name="ToAccountComboBox" ItemsSource="{Binding TreasuryAccounts}" SelectedItem="{Binding SelectedTreasuryAccount, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ComboBoxStyle}" Margin="0,2"/>
 
                 <TextBlock Text="الوصف/الملاحظات:" Style="{StaticResource LabelStyle}"/>
                 <TextBox x:Name="DescriptionTextBox" Text="{Binding DepositDescription, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Height="80" TextWrapping="Wrap" AcceptsReturn="True"/>

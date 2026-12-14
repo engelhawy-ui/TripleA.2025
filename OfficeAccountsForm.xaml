@@ -1,6 +1,7 @@
 ﻿<Window x:Class="SimpleAccountingAppNew.OfficeAccountsForm"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:SimpleAccountingAppNew.Controls"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:SimpleAccountingAppNew"
@@ -59,18 +60,6 @@
                 <Setter Property="Margin" Value="0,5,0,5"/>
             </Style>
 
-            <Style x:Key="InputComboBoxStyle" TargetType="ComboBox">
-                <Setter Property="Height" Value="35"/>
-                <Setter Property="Background" Value="#2C3E50"/>
-                <Setter Property="BorderBrush" Value="#7F8C8D"/>
-                <Setter Property="BorderThickness" Value="1"/>
-                <Setter Property="Foreground" Value="#2C3E50"/>
-                <Setter Property="FontWeight" Value="Bold"/>
-                <Setter Property="FontSize" Value="14"/>
-                <Setter Property="Padding" Value="10,0"/>
-                <Setter Property="HorizontalAlignment" Value="Stretch"/>
-                <Setter Property="Margin" Value="0,5,0,5"/>
-            </Style>
 
             <Style x:Key="ComboBoxItemStyle" TargetType="ComboBoxItem">
                 <Setter Property="Background" Value="#ECF0F1"/>
@@ -206,10 +195,10 @@
                                     </Grid.RowDefinitions>
 
                                 <TextBlock Grid.Row="0" Grid.Column="0" Text="نوع المصروف:" Style="{StaticResource InputLabelStyle}"/>
-                                <ComboBox Grid.Row="0" Grid.Column="1" x:Name="ExpenseTypeComboBox" Style="{StaticResource InputComboBoxStyle}" ItemContainerStyle="{StaticResource ComboBoxItemStyle}" SelectionChanged="ExpenseTypeComboBox_SelectionChanged"/>
+                                <ComboBox Grid.Row="0" Grid.Column="1" x:Name="ExpenseTypeComboBox" Style="{StaticResource ComboBoxStyle}" ItemContainerStyle="{StaticResource ComboBoxItemStyle}" SelectionChanged="ExpenseTypeComboBox_SelectionChanged"/>
 
                                 <TextBlock Grid.Row="1" Grid.Column="0" Text="الفئة:" Style="{StaticResource InputLabelStyle}"/>
-                                <ComboBox Grid.Row="1" Grid.Column="1" x:Name="CategoryComboBox" Style="{StaticResource InputComboBoxStyle}" ItemContainerStyle="{StaticResource ComboBoxItemStyle}" SelectionChanged="CategoryComboBox_SelectionChanged"/>
+                                <ComboBox Grid.Row="1" Grid.Column="1" x:Name="CategoryComboBox" Style="{StaticResource ComboBoxStyle}" ItemContainerStyle="{StaticResource ComboBoxItemStyle}" SelectionChanged="CategoryComboBox_SelectionChanged"/>
 
                                 <TextBlock Grid.Row="2" Grid.Column="0" Text="القيمة:" Style="{StaticResource InputLabelStyle}"/>
                                 <TextBox Grid.Row="2" Grid.Column="1" x:Name="AmountTextBox" Style="{StaticResource InputTextBoxStyle}" PreviewTextInput="AmountTextBox_PreviewTextInput"/>
@@ -221,13 +210,13 @@
                                 <TextBox Grid.Row="4" Grid.Column="1" x:Name="DescriptionTextBox" Style="{StaticResource InputTextBoxStyle}"/>
 
                                 <TextBlock Grid.Row="5" Grid.Column="0" Text="طريقة الدفع:" Style="{StaticResource InputLabelStyle}"/>
-                                <ComboBox Grid.Row="5" Grid.Column="1" x:Name="TreasuryAccountComboBox" Style="{StaticResource InputComboBoxStyle}" ItemContainerStyle="{StaticResource ComboBoxItemStyle}" SelectionChanged="TreasuryAccountComboBox_SelectionChanged"/>
+                                <ComboBox Grid.Row="5" Grid.Column="1" x:Name="TreasuryAccountComboBox" Style="{StaticResource ComboBoxStyle}" ItemContainerStyle="{StaticResource ComboBoxItemStyle}" SelectionChanged="TreasuryAccountComboBox_SelectionChanged"/>
 
                                 <TextBlock Grid.Row="6" Grid.Column="0" Text="صاحب العهدة:" Style="{StaticResource InputLabelStyle}" Visibility="Collapsed" x:Name="EmployeeAdvanceLabel"/>
-                                <ComboBox Grid.Row="6" Grid.Column="1" x:Name="EmployeeAdvanceComboBox" Style="{StaticResource InputComboBoxStyle}" ItemContainerStyle="{StaticResource ComboBoxItemStyle}" Visibility="Collapsed" DisplayMemberPath="Name"/>
+                                <ComboBox Grid.Row="6" Grid.Column="1" x:Name="EmployeeAdvanceComboBox" Style="{StaticResource ComboBoxStyle}" ItemContainerStyle="{StaticResource ComboBoxItemStyle}" Visibility="Collapsed" DisplayMemberPath="Name" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="JobTitle,PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة"/>
 
                                 <TextBlock Grid.Row="7" Grid.Column="0" Text="المستلم:" Style="{StaticResource InputLabelStyle}"/>
-                                <ComboBox Grid.Row="7" Grid.Column="1" x:Name="ReceiverEmployeeComboBox" Style="{StaticResource InputComboBoxStyle}" ItemContainerStyle="{StaticResource ComboBoxItemStyle}" Visibility="Collapsed"/>
+                                <ComboBox Grid.Row="7" Grid.Column="1" x:Name="ReceiverEmployeeComboBox" Style="{StaticResource ComboBoxStyle}" ItemContainerStyle="{StaticResource ComboBoxItemStyle}" Visibility="Collapsed" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="JobTitle,PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة"/>
                                 <TextBox Grid.Row="7" Grid.Column="1" x:Name="ReceiverOtherTextBox" Style="{StaticResource InputTextBoxStyle}" Visibility="Visible"/>
 
                                 <TextBlock Grid.Row="8" Grid.Column="0" Text="ملاحظات:" Style="{StaticResource InputLabelStyle}"/>
@@ -238,6 +227,8 @@
                                             HorizontalAlignment="Right" Margin="0,15,0,0">
                                     <Button x:Name="CancelButton" Content="❌ إلغاء" Style="{StaticResource ActionButtonStyle}" Background="#E74C3C" Padding="20,0" Width="120" Click="CancelButton_Click" IsEnabled="False"/>
                                     <Button x:Name="SaveButton" Content="💾 حفظ" Style="{StaticResource ActionButtonStyle}" Background="#2ECC71" Padding="20,0" Width="120" Click="SaveExpenseButton_Click" IsEnabled="False"/>
+                                    <Button x:Name="SaveAndAddAnotherButton" Content="حفظ وإضافة أخرى" Style="{StaticResource ActionButtonStyle}" Background="#1E8449" Padding="20,0" Width="170" Click="SaveAndAddAnotherButton_Click" IsEnabled="False"
+                                            ToolTip="حفظ المصروف والبقاء في النموذج لمصروف تالٍ بنفس النوع والفئة وطريقة الدفع والتاريخ"/>
                                 </StackPanel>
                             </Grid>
                         </Grid>
@@ -266,16 +257,16 @@
                                     </Grid.RowDefinitions>
 
                                 <TextBlock Grid.Row="0" Grid.Column="0" Text="نوع المصروف:" Style="{StaticResource InputLabelStyle}"/>
-                                <ComboBox Grid.Row="0" Grid.Column="1" x:Name="ExpenseTypeFilterComboBox" Style="{StaticResource InputComboBoxStyle}" SelectionChanged="ExpenseTypeFilterComboBox_SelectionChanged"/>
+                                <ComboBox Grid.Row="0" Grid.Column="1" x:Name="ExpenseTypeFilterComboBox" Style="{StaticResource ComboBoxStyle}" SelectionChanged="ExpenseTypeFilterComboBox_SelectionChanged"/>
 
                                 <TextBlock Grid.Row="1" Grid.Column="0" Text="السنة:" Style="{StaticResource InputLabelStyle}"/>
-                                <ComboBox Grid.Row="1" Grid.Column="1" x:Name="YearComboBox" Style="{StaticResource InputComboBoxStyle}" SelectionChanged="YearComboBox_SelectionChanged"/>
+                                <ComboBox Grid.Row="1" Grid.Column="1" x:Name="YearComboBox" Style="{StaticResource ComboBoxStyle}" SelectionChanged="YearComboBox_SelectionChanged"/>
 
                                 <TextBlock Grid.Row="2" Grid.Column="0" Text="تقرير شهري:" Style="{StaticResource InputLabelStyle}"/>
-                                <ComboBox Grid.Row="2" Grid.Column="1" x:Name="MonthComboBox" Style="{StaticResource InputComboBoxStyle}" SelectionChanged="MonthComboBox_SelectionChanged"/>
+                                <ComboBox Grid.Row="2" Grid.Column="1" x:Name="MonthComboBox" Style="{StaticResource ComboBoxStyle}" SelectionChanged="MonthComboBox_SelectionChanged"/>
 
                                 <TextBlock Grid.Row="3" Grid.Column="0" Text="الفئة:" Style="{StaticResource InputLabelStyle}"/>
-                                <ComboBox Grid.Row="3" Grid.Column="1" x:Name="CategoryFilterComboBox" Style="{StaticResource InputComboBoxStyle}" SelectionChanged="CategoryFilterComboBox_SelectionChanged"/>
+                                <ComboBox Grid.Row="3" Grid.Column="1" x:Name="CategoryFilterComboBox" Style="{StaticResource ComboBoxStyle}" SelectionChanged="CategoryFilterComboBox_SelectionChanged"/>
 
                                 <StackPanel Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal"
                                             HorizontalAlignment="Right" Margin="0,15,0,0">
@@ -400,6 +391,8 @@
                                             <DataTemplate>
                                                 <StackPanel Orientation="Horizontal">
                                                     <Button Content="✏️" Margin="3" Padding="8,3" Click="EditExpenseButton_Click" CommandParameter="{Binding}" Style="{StaticResource ActionButtonStyle}" Background="#F39C12" Width="35"/>
+                                                    <Button Content="تكرار" Margin="3" Padding="8,3" Click="DuplicateExpenseButton_Click" CommandParameter="{Binding}" Style="{StaticResource ActionButtonStyle}" Background="#2E86C1" Width="60"
+                                                            ToolTip="نسخ هذا المصروف بتاريخ اليوم عبر مسار الحفظ نفسه"/>
                                                     <Button Content="🗑️" Margin="3" Padding="8,3" Click="DeleteExpenseButton_Click" CommandParameter="{Binding}" Style="{StaticResource ActionButtonStyle}" Background="#E74C3C" Width="35"/>
                                                 </StackPanel>
                                             </DataTemplate>

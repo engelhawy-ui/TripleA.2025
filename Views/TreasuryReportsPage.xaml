@@ -126,7 +126,7 @@
                           ItemsSource="{Binding ExportAccounts}"
                           SelectedItem="{Binding SelectedExportAccount, Mode=TwoWay}"
                           Margin="5" Height="30" MinWidth="120"
-                          ToolTip="الكل: دفتر الخزينة برصيدها الرسمي (كاش+بنك+محفظة+عهد). حساب بعينه: دفتر ذلك الحساب برصيده وحده."/>
+                          ToolTip="الكل: دفتر الخزينة برصيدها الرسمي (كاش+بنك+محفظة+عهد). حساب بعينه: دفتر ذلك الحساب برصيده وحده." Style="{StaticResource ComboBoxStyle}"/>
 
                 <Button Grid.Column="6" Content="🔄 تحديث"
                        Style="{StaticResource ButtonStyle}"

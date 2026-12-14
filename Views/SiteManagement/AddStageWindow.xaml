@@ -1,6 +1,7 @@
 <Window x:Class="SimpleAccountingAppNew.Views.SiteManagement.AddStageWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:SimpleAccountingAppNew.Controls"
         Title="إضافة مرحلة جديدة" Height="500" Width="600"
         WindowStartupLocation="CenterScreen"
         FlowDirection="RightToLeft"
@@ -47,7 +48,7 @@
                 <TextBox x:Name="FixedFeeShareTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="#BDC3C7"/>
 
                 <TextBlock Text="المهندس المسؤول" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
-                <ComboBox x:Name="EngineerComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7"/>
+                <ComboBox x:Name="EngineerComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7" Style="{StaticResource ComboBoxStyle}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة"/>
 
                 <TextBlock Text="المقاول/فريق التنفيذ" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
                 <TextBox x:Name="ContractorTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="#BDC3C7"/>

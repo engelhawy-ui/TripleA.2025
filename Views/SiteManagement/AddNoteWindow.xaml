@@ -29,7 +29,7 @@
 
                     <StackPanel Grid.Column="0">
                         <TextBlock Text="الحالة" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,5"/>
-                        <ComboBox x:Name="StatusComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7">
+                        <ComboBox x:Name="StatusComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7" Style="{StaticResource ComboBoxStyle}">
                             <ComboBoxItem Content="مفتوحة" Tag="مفتوحة" IsSelected="True"/>
                             <ComboBoxItem Content="قيد المعالجة" Tag="قيد المعالجة"/>
                             <ComboBoxItem Content="مغلقة" Tag="مغلقة"/>
@@ -38,7 +38,7 @@
 
                     <StackPanel Grid.Column="1" Margin="20,0,0,0">
                         <TextBlock Text="الأولوية" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,5"/>
-                        <ComboBox x:Name="PriorityComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7">
+                        <ComboBox x:Name="PriorityComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7" Style="{StaticResource ComboBoxStyle}">
                             <ComboBoxItem Content="عادية" Tag="عادية" IsSelected="True"/>
                             <ComboBoxItem Content="متوسطة" Tag="متوسطة"/>
                             <ComboBoxItem Content="عالية" Tag="عالية"/>
@@ -48,7 +48,7 @@
                 </Grid>
 
                 <TextBlock Text="تصنيف الملاحظة (لتقرير العميل)" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
-                <ComboBox x:Name="CategoryComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7">
+                <ComboBox x:Name="CategoryComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7" Style="{StaticResource ComboBoxStyle}">
                     <ComboBoxItem Content="عام" Tag="عام" IsSelected="True"/>
                     <ComboBoxItem Content="معوق" Tag="معوق"/>
                     <ComboBoxItem Content="تغيير مقاول" Tag="تغيير مقاول"/>
@@ -58,7 +58,7 @@
                 </ComboBox>
 
                 <TextBlock Text="المرحلة المرتبطة" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
-                <ComboBox x:Name="StageComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7"/>
+                <ComboBox x:Name="StageComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7" Style="{StaticResource ComboBoxStyle}"/>
 
                 <TextBlock Text="تاريخ الاستحقاق" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
                 <DatePicker x:Name="DueDatePicker" Height="35" FontSize="14" BorderBrush="#BDC3C7"/>

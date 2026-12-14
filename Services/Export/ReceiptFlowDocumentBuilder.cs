@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -38,9 +38,9 @@ namespace SimpleAccountingAppNew.Services.Export
             _ = ReceiptDocumentBuilder.Build(data);
 
             var palette = new Palette(colorMode);
-            var isReceipt = data.Kind == ReceiptKind.ClientReceipt;
-            var title = isReceipt ? "إيصال استلام" : "إيصال دفع";
-            var copyLabel = isReceipt ? "نسخة للعميل" : "نسخة للمورد";
+            var labels = ReceiptLabelCatalog.For(data.Kind);
+            var title = labels.Title;
+            var copyLabel = labels.CopyLabel;
             var amountText = data.Amount.ToString(ReportTheme.MoneyFormat,
                 CultureInfo.InvariantCulture);
             var amountWords =
@@ -82,14 +82,14 @@ namespace SimpleAccountingAppNew.Services.Export
                     }
                 }));
 
-            blocks.Add(SectionTitle(palette, isReceipt ? "بيانات العميل" : "بيانات المورد"));
+            blocks.Add(SectionTitle(palette, labels.PartySection));
             var partyRows = new List<IReadOnlyList<Cell>>
             {
-                Row(isReceipt ? "استلمنا من السيد/ة" : "دفعنا إلى السيد/ة",
+                Row(labels.PartyLabel,
                     data.PartyName.Trim())
             };
             if (!string.IsNullOrWhiteSpace(data.PartyCode))
-                partyRows.Add(Row(isReceipt ? "كود العميل" : "كود المورد",
+                partyRows.Add(Row(labels.PartyCodeLabel,
                     data.PartyCode.Trim()));
             if (!string.IsNullOrWhiteSpace(data.PartyPhone))
                 partyRows.Add(Row("الهاتف", data.PartyPhone.Trim()));
@@ -133,7 +133,7 @@ namespace SimpleAccountingAppNew.Services.Export
                 new[] { 1.0, 2.2 }, detailRows));
 
             blocks.Add(SignatureStampTable(palette,
-                isReceipt ? "توقيع المستلم" : "توقيع الدافع", "ختم المكتب"));
+                labels.SignatureLabel, "ختم المكتب"));
 
             blocks.Add(Para(
                 "يُحتفظ بهذا الإيصال لإثبات الحركة المذكورة أعلاه، ولا يُعتد بأي تعديل عليه بعد الإصدار.",

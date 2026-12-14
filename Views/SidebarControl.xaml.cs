@@ -17,16 +17,8 @@ namespace SimpleAccountingAppNew.Views
         {
             InitializeComponent();
             ApplyRoleVisibility();
-            // بحث شامل (بند 10): Ctrl+K من أي نافذة تحمل القائمة الجانبية
-            Loaded += (_, _) =>
-            {
-                var host = Window.GetWindow(this);
-                if (host != null)
-                {
-                    host.PreviewKeyDown -= Host_PreviewKeyDown;
-                    host.PreviewKeyDown += Host_PreviewKeyDown;
-                }
-            };
+            // Ctrl+K للبحث الشامل مركزي الآن في KeyboardShortcutService
+            // (بند 10) ويعمل من كل النوافذ، لا من حاملة الجانبية فقط.
         }
 
         /// <summary>
@@ -48,15 +40,6 @@ namespace SimpleAccountingAppNew.Views
             UsersSidebarButton.Visibility =
                 PermissionService.CanCurrentUser(AppPermission.ManageUsers)
                     ? Visibility.Visible : Visibility.Collapsed;
-        }
-
-        private void Host_PreviewKeyDown(object sender, KeyEventArgs e)
-        {
-            if (e.Key == Key.K && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
-            {
-                OpenGlobalSearch();
-                e.Handled = true;
-            }
         }
 
         private void GlobalSearch_Click(object sender, RoutedEventArgs e) => OpenGlobalSearch();
