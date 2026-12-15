@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
@@ -102,8 +102,10 @@ namespace SimpleAccountingAppNew.Tests
             var summary = SmartAlertsBuilder.BuildWhatsAppSummary(alerts, Day);
             Assert.Contains("إجمالي المستحقات (أرصدة العملاء السالبة بتعريف لوحة الصباح، بلا إضافة باقي عقود الإشراف فوقها): 10,000.00 ج.م", summary);
             Assert.DoesNotContain("13,000.00", summary);
-            // تفصيل العقد يبقى معروضًا ومصرَّحًا أنه لا يُضاف
-            Assert.Contains("مستحق عقد إشراف SUP-T-3", summary);
+            // الملخص مجمّع: كود العقد واسم العميل لا يخرجان لواتساب،
+            // وتفصيل العقد يبقى في التنبيه نفسه داخل البرنامج
+            Assert.DoesNotContain("SUP-T-3", summary);
+            Assert.DoesNotContain("عميل تجريبي", summary);
             var supervision = Assert.Single(alerts,
                 a => a.Title.Contains("عقد إشراف"));
             Assert.False(supervision.CountsTowardReceivablesTotal);
@@ -126,7 +128,7 @@ namespace SimpleAccountingAppNew.Tests
                 Day);
 
             var summary = SmartAlertsBuilder.BuildWhatsAppSummary(alerts, Day);
-            Assert.Contains("مستحق عقد إشراف SUP-T-3", summary);
+            Assert.DoesNotContain("SUP-T-3", summary);
             Assert.Contains("إجمالي المستحقات (أرصدة العملاء السالبة بتعريف لوحة الصباح، بلا إضافة باقي عقود الإشراف فوقها): 0.00 ج.م", summary);
         }
 

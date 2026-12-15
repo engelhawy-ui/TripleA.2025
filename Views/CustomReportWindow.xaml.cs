@@ -159,11 +159,7 @@ namespace SimpleAccountingAppNew.Views
             try
             {
                 var existing = _templates.Get(name);
-                if (existing != null && MessageBox.Show(
-                        $"يوجد قالب باسم «{existing.Name}» محفوظ بتاريخ {existing.SavedAt:dd/MM/yyyy}. " +
-                        "استبداله بالفلاتر الحالية؟",
-                        "استبدال قالب", MessageBoxButton.YesNo, MessageBoxImage.Question)
-                    != MessageBoxResult.Yes)
+                if (existing != null && !SimpleAccountingAppNew.Services.SafeConfirm.Ask($"يوجد قالب باسم «{existing.Name}» محفوظ بتاريخ {existing.SavedAt:yyyy-MM-dd}. " + "استبداله بالفلاتر الحالية؟", "استبدال قالب", yesText: "نعم، استبدل"))
                     return;
 
                 bool replaced = _templates.Save(new CustomReportTemplate
@@ -199,10 +195,7 @@ namespace SimpleAccountingAppNew.Views
                     "قوالب التقارير", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
-            if (MessageBox.Show(
-                    $"حذف قالب «{template.Name}» نهائيًا؟ لن يتأثر أي تقرير أو بيانات مالية.",
-                    "حذف قالب", MessageBoxButton.YesNo, MessageBoxImage.Question)
-                != MessageBoxResult.Yes)
+            if (!SimpleAccountingAppNew.Services.SafeConfirm.Ask($"حذف قالب «{template.Name}» نهائيًا؟ لن يتأثر أي تقرير أو بيانات مالية.", "حذف قالب", yesText: "نعم، احذف"))
                 return;
 
             try
@@ -251,7 +244,7 @@ namespace SimpleAccountingAppNew.Views
             if (from > to)
             {
                 MessageBox.Show(
-                    $"تاريخ بداية الفترة ({from:dd/MM/yyyy}) بعد تاريخ نهايتها ({to:dd/MM/yyyy}) — " +
+                    $"تاريخ بداية الفترة ({from:yyyy-MM-dd}) بعد تاريخ نهايتها ({to:yyyy-MM-dd}) — " +
                     "صحّح الفترة أولًا، ولن يُنشأ تقرير بفترة معكوسة.",
                     "فترة معكوسة", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
@@ -359,11 +352,8 @@ namespace SimpleAccountingAppNew.Views
             if (rowCount > 0)
                 return true;
 
-            var choice = MessageBox.Show(
-                "لا توجد حركات مطابقة للفترة والفلاتر المختارة.\n\n" +
-                $"هل تريد {actionName} تقرير فارغ موثّق بالفترة والفلاتر والرصيد الافتتاحي؟",
-                "لا توجد بيانات", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-            return choice == MessageBoxResult.Yes;
+            var choice = SimpleAccountingAppNew.Services.SafeConfirm.Ask("لا توجد حركات مطابقة للفترة والفلاتر المختارة.\n\n" + $"هل تريد {actionName} تقرير فارغ موثّق بالفترة والفلاتر والرصيد الافتتاحي؟", "لا توجد بيانات");
+            return choice;
         }
 
         private async void ExportButton_Click(object sender, RoutedEventArgs e)
@@ -613,7 +603,7 @@ namespace SimpleAccountingAppNew.Views
             var to = filters.ToDate.Date;
             if (from > to)
                 throw new InvalidOperationException(
-                    $"تاريخ بداية الفترة ({from:dd/MM/yyyy}) بعد تاريخ نهايتها ({to:dd/MM/yyyy}) — " +
+                    $"تاريخ بداية الفترة ({from:yyyy-MM-dd}) بعد تاريخ نهايتها ({to:yyyy-MM-dd}) — " +
                     "صحّح الفترة أولًا، ولن يُنشأ تقرير بفترة معكوسة.");
 
             var ordered = snapshot.OrderBy(t => t.Date).ThenBy(t => t.Id).ToList();

@@ -60,7 +60,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" 
+                        <Border Background="{TemplateBinding Background}"
                                 CornerRadius="8"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -89,7 +89,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" 
+                        <Border Background="{TemplateBinding Background}"
                                 CornerRadius="8"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -118,7 +118,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" 
+                        <Border Background="{TemplateBinding Background}"
                                 CornerRadius="8"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -147,7 +147,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" 
+                        <Border Background="{TemplateBinding Background}"
                                 CornerRadius="8"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -244,8 +244,8 @@
                     <TextBlock Grid.Column="2" Text="إلى:" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#374151" FontWeight="SemiBold"/>
                     <DatePicker x:Name="ToDateDatePicker" Grid.Column="3" Width="140" Height="36" Margin="0,0,10,0" FontSize="13" HorizontalAlignment="Left"/>
 
-                    <Button x:Name="RefreshButton" Grid.Column="4" Content="🔄 تحديث" 
-                            Click="RefreshButton_Click" Style="{StaticResource PrimaryButtonStyle}" 
+                    <Button x:Name="RefreshButton" Grid.Column="4" Content="🔄 تحديث"
+                            Click="RefreshButton_Click" Style="{StaticResource PrimaryButtonStyle}"
                             MinWidth="120" MinHeight="36" HorizontalAlignment="Right"/>
                 </Grid>
             </Border>
@@ -261,10 +261,10 @@
                         <Setter Property="Template">
                             <Setter.Value>
                                 <ControlTemplate TargetType="TabItem">
-                                    <Border Name="Border" Background="White" CornerRadius="6,6,0,0" 
-                                            BorderThickness="1,1,1,0" BorderBrush="#E5E7EB" 
+                                    <Border Name="Border" Background="White" CornerRadius="6,6,0,0"
+                                            BorderThickness="1,1,1,0" BorderBrush="#E5E7EB"
                                             Padding="{TemplateBinding Padding}" Margin="{TemplateBinding Margin}">
-                                        <ContentPresenter x:Name="ContentSite" ContentSource="Header" 
+                                        <ContentPresenter x:Name="ContentSite" ContentSource="Header"
                                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                     </Border>
                                     <ControlTemplate.Triggers>
@@ -298,7 +298,7 @@
                                         <StackPanel HorizontalAlignment="Center">
                                             <TextBlock Text="💰" FontSize="30" HorizontalAlignment="Center" Margin="0,0,0,6"/>
                                             <TextBlock Text="إجمالي الإيرادات (حركات الخزينة)" FontSize="12" Foreground="#059669" FontWeight="Bold"/>
-                                            <TextBlock x:Name="TotalIncomeText" Text="0 ج.م" FontSize="18" FontWeight="Bold" 
+                                            <TextBlock x:Name="TotalIncomeText" Text="0 ج.م" FontSize="18" FontWeight="Bold"
                                                        Foreground="#059669" HorizontalAlignment="Center" Margin="0,6,0,0"/>
                                         </StackPanel>
                                     </Border>
@@ -308,7 +308,7 @@
                                         <StackPanel HorizontalAlignment="Center">
                                             <TextBlock Text="💸" FontSize="30" HorizontalAlignment="Center" Margin="0,0,0,6"/>
                                             <TextBlock Text="إجمالي المصروفات (حركات الخزينة)" FontSize="12" Foreground="#DC2626" FontWeight="Bold"/>
-                                            <TextBlock x:Name="TotalExpenseText" Text="0 ج.م" FontSize="18" FontWeight="Bold" 
+                                            <TextBlock x:Name="TotalExpenseText" Text="0 ج.م" FontSize="18" FontWeight="Bold"
                                                        Foreground="#DC2626" HorizontalAlignment="Center" Margin="0,6,0,0"/>
                                         </StackPanel>
                                     </Border>
@@ -318,7 +318,7 @@
                                         <StackPanel HorizontalAlignment="Center">
                                             <TextBlock Text="📈" FontSize="30" HorizontalAlignment="Center" Margin="0,0,0,6"/>
                                             <TextBlock Text="صافي الربح (حركات الخزينة)" FontSize="12" Foreground="#2563EB" FontWeight="Bold"/>
-                                            <TextBlock x:Name="NetProfitText" Text="0 ج.م" FontSize="18" FontWeight="Bold" 
+                                            <TextBlock x:Name="NetProfitText" Text="0 ج.م" FontSize="18" FontWeight="Bold"
                                                        Foreground="#2563EB" HorizontalAlignment="Center" Margin="0,6,0,0"/>
                                         </StackPanel>
                                     </Border>
@@ -328,7 +328,7 @@
                                         <StackPanel HorizontalAlignment="Center">
                                             <TextBlock Text="🔄" FontSize="30" HorizontalAlignment="Center" Margin="0,0,0,6"/>
                                             <TextBlock Text="عدد حركات الخزينة" FontSize="12" Foreground="#7C3AED" FontWeight="Bold"/>
-                                            <TextBlock x:Name="TotalTransactionsText" Text="0" FontSize="18" FontWeight="Bold" 
+                                            <TextBlock x:Name="TotalTransactionsText" Text="0" FontSize="18" FontWeight="Bold"
                                                        Foreground="#7C3AED" HorizontalAlignment="Center" Margin="0,6,0,0"/>
                                         </StackPanel>
                                     </Border>
@@ -357,7 +357,7 @@
                                               Style="{StaticResource ModernDataGridStyle}" AutoGenerateColumns="False">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="الفئة" Binding="{Binding Category}" Width="*"/>
-                                            <DataGridTextColumn Header="المبلغ" Binding="{Binding Amount, StringFormat=N0}" Width="*"/>
+                                            <DataGridTextColumn Header="المبلغ" Binding="{Binding Amount, StringFormat=N2}" Width="*"/>
                                             <DataGridTextColumn Header="النسبة" Binding="{Binding Percentage, StringFormat=P1}" Width="*"/>
                                         </DataGrid.Columns>
                                     </DataGrid>
@@ -371,9 +371,9 @@
                                               Style="{StaticResource ModernDataGridStyle}" AutoGenerateColumns="False">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="الشهر" Binding="{Binding Month}" Width="110"/>
-                                            <DataGridTextColumn Header="الإيرادات" Binding="{Binding Income, StringFormat=N0}" Width="110"/>
-                                            <DataGridTextColumn Header="المصروفات" Binding="{Binding Expense, StringFormat=N0}" Width="110"/>
-                                            <DataGridTextColumn Header="صافي الربح" Binding="{Binding NetProfit, StringFormat=N0}" Width="110"/>
+                                            <DataGridTextColumn Header="الإيرادات" Binding="{Binding Income, StringFormat=N2}" Width="110"/>
+                                            <DataGridTextColumn Header="المصروفات" Binding="{Binding Expense, StringFormat=N2}" Width="110"/>
+                                            <DataGridTextColumn Header="صافي الربح" Binding="{Binding NetProfit, StringFormat=N2}" Width="110"/>
                                             <DataGridTextColumn Header="نسبة الربح %" Binding="{Binding ProfitPercentage, StringFormat=N1}" Width="100"/>
                                             <DataGridTextColumn Header="عدد المعاملات" Binding="{Binding TransactionCount}" Width="110"/>
                                         </DataGrid.Columns>
@@ -390,15 +390,18 @@
                         <StackPanel>
                             <Border Style="{StaticResource CardStyle}">
                                 <StackPanel>
-                                    <TextBlock Text="⭐ أهم العملاء (حسب إيرادات المعاملات)" Style="{StaticResource HeaderStyle}"/>
+                                    <TextBlock Text="⭐ أهم العملاء (حسب إيراد العميل المحصّل: وارد + دفع عميل)" Style="{StaticResource HeaderStyle}"
+                                               ToolTip="الترتيب بإيراد العميل المحصّل بالفترة (وارد + دفع عميل فقط؛ الإيداع ومرآة أتعاب الإشراف خارجان)، أعلى 10 من ذوي إيراد موجب. المصروفات تشغيلية مرتبطة بالعميل بلا سحب، والصافي الإيراد ناقصها"/>
+                                    <TextBlock Text="تعريف: إيراد محصّل = وارد + دفع عميل (لا إيداع ولا مرآة أتعاب)؛ المصروفات تشغيلية مرتبطة بالعميل بلا سحب."
+                                               FontSize="12" Foreground="#5D6D7E" TextWrapping="Wrap" Margin="0,0,0,8"/>
                                     <DataGrid x:Name="TopClientsDataGrid" Height="260" Margin="0"
                                               Style="{StaticResource ModernDataGridStyle}" AutoGenerateColumns="False">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="اسم العميل" Binding="{Binding ClientName}" Width="*"/>
                                             <DataGridTextColumn Header="عدد المعاملات" Binding="{Binding TransactionCount}" Width="110"/>
-                                            <DataGridTextColumn Header="الإيرادات" Binding="{Binding TotalIncome, StringFormat=N0}" Width="110"/>
-                                            <DataGridTextColumn Header="المصروفات" Binding="{Binding TotalExpense, StringFormat=N0}" Width="110"/>
-                                            <DataGridTextColumn Header="صافي الإيرادات" Binding="{Binding TotalAmount, StringFormat=N0}" Width="110"/>
+                                            <DataGridTextColumn Header="إيراد العميل المحصّل" Binding="{Binding TotalIncome, StringFormat=N2}" Width="130"/>
+                                            <DataGridTextColumn Header="مصروفات تشغيلية مرتبطة" Binding="{Binding TotalExpense, StringFormat=N2}" Width="150"/>
+                                            <DataGridTextColumn Header="الصافي" Binding="{Binding TotalAmount, StringFormat=N2}" Width="110"/>
                                         </DataGrid.Columns>
                                     </DataGrid>
                                 </StackPanel>
@@ -412,7 +415,7 @@
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="اسم المورد" Binding="{Binding SupplierName}" Width="*"/>
                                             <DataGridTextColumn Header="عدد الفواتير" Binding="{Binding PaymentCount}" Width="120"/>
-                                            <DataGridTextColumn Header="إجمالي الفواتير" Binding="{Binding TotalAmount, StringFormat=N0}" Width="130"/>
+                                            <DataGridTextColumn Header="إجمالي الفواتير" Binding="{Binding TotalAmount, StringFormat=N2}" Width="130"/>
                                         </DataGrid.Columns>
                                     </DataGrid>
                                 </StackPanel>
@@ -445,8 +448,8 @@
 
             <!-- Action Buttons -->
             <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,15,0,0">
-                <Button x:Name="PrintReportButton" Content="🖨️ طباعة التقرير" 
-                        Click="PrintReportButton_Click" Style="{StaticResource PrimaryButtonStyle}" 
+                <Button x:Name="PrintReportButton" Content="🖨️ طباعة التقرير"
+                        Click="PrintReportButton_Click" Style="{StaticResource PrimaryButtonStyle}"
                         Width="140" Height="42" Margin="8,0"/>
                 <!-- تصدير موحد عبر ExportService: Excel/HTML/PDF وCSV إضافي من لقطة واحدة -->
                 <Button x:Name="ExportButton" Content="📊 تصدير التقرير"

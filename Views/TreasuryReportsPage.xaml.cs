@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -37,6 +37,7 @@ namespace SimpleAccountingAppNew.Views
         private decimal _custodyBalance;
         private decimal _todayIncome;
         private decimal _todayExpense;
+        private decimal _todayNonOperatingOutflow;
         private decimal _netToday;
         private int _todayIncomeCount;
         private int _todayExpenseCount;
@@ -136,6 +137,17 @@ namespace SimpleAccountingAppNew.Views
             {
                 _todayExpense = value;
                 OnPropertyChanged(nameof(TodayExpense));
+            }
+        }
+
+        /// <summary>صادر اليوم غير التشغيلي (شخصي + مسحوبات شركاء) — خارج مصروفات التشغيل.</summary>
+        public decimal TodayNonOperatingOutflow
+        {
+            get => _todayNonOperatingOutflow;
+            set
+            {
+                _todayNonOperatingOutflow = value;
+                OnPropertyChanged(nameof(TodayNonOperatingOutflow));
             }
         }
 
@@ -265,21 +277,21 @@ namespace SimpleAccountingAppNew.Views
         private void LoadData()
         {
             if (_isLoading) return; // Prevent multiple loads
-            
+
             try
             {
                 _isLoading = true;
                 StatusText.Text = "🔄 جاري التحميل...";
-                
+
                 // Load summary data
                 LoadSummaryData();
-                
+
                 // Load recent transactions
                 LoadRecentTransactions();
-                
+
                 // Load balance history
                 LoadBalanceHistory();
-                
+
                 // Update last update time
                 LastUpdateTime = DateTime.Now;
                 StatusText.Text = "✅ تم التحميل بنجاح";
@@ -287,13 +299,13 @@ namespace SimpleAccountingAppNew.Views
             catch (Exception ex)
             {
                 StatusText.Text = "❌ حدث خطأ";
-                
+
                 // Log the full exception details for debugging
                 var errorMessage = $"خطأ في تحميل البيانات: {ex.Message}\n\n" +
                                  $"نوع الاستثناء: {ex.GetType().Name}\n" +
                                  $"المصدر: {ex.Source}\n" +
                                  $"الـ Stack Trace: {ex.StackTrace}";
-                
+
                 // Show detailed error only in debug mode or for critical errors
                 #if DEBUG
                 MessageBox.Show(errorMessage, "خطأ في تحميل البيانات", MessageBoxButton.OK, MessageBoxImage.Error);
@@ -327,6 +339,7 @@ namespace SimpleAccountingAppNew.Views
 
             TodayIncome = summary.TodayIncome;
             TodayExpense = summary.TodayExpense;
+            TodayNonOperatingOutflow = summary.TodayNonOperatingOutflow;
             NetToday = summary.NetToday;
 
             TodayIncomeCount = summary.TodayIncomeCount;
@@ -378,7 +391,7 @@ namespace SimpleAccountingAppNew.Views
             {
                 RecentTransactions.Add(transaction);
             }
-            
+
             // Debug: Show recent transactions count
             StatusText.Text = $"📊 تم العثور على {transactions.Count} معاملة حديثة";
         }
@@ -399,7 +412,7 @@ namespace SimpleAccountingAppNew.Views
         private void LoadBalanceHistory()
         {
             BalanceHistory.Clear();
-            
+
             var startDate = FromDate.Date;
             var endDate = ToDate.Date;
             var transactions = _context.TreasuryTransactions
@@ -416,7 +429,7 @@ namespace SimpleAccountingAppNew.Views
             while (currentDate <= endDate)
             {
                 var dayTransactions = transactions.Where(t => t.Date.Date == currentDate.Date).ToList();
-                
+
                 foreach (var transaction in dayTransactions)
                 {
                     // تطور رصيد الخزينة الرسمي (كاش+بنك+محفظة+عهد)
@@ -432,11 +445,11 @@ namespace SimpleAccountingAppNew.Views
             {
                 BalanceHistory.Add(new BalanceHistoryItem
                 {
-                    Date = kvp.Key.ToString("dd/MM/yyyy"),
+                    Date = kvp.Key.ToString("yyyy-MM-dd"),
                     Balance = kvp.Value
                 });
             }
-            
+
             // Debug: Show balance history count
             StatusText.Text = $"📊 تم العثور على {dailyBalances.Count} يوم في تاريخ الرصيد";
         }
@@ -456,16 +469,16 @@ namespace SimpleAccountingAppNew.Views
             try
             {
                 StatusText.Text = "🔄 جاري تحديث البيانات...";
-                
+
                 // Force refresh of all data
                 LoadSummaryData();
                 LoadRecentTransactions();
                 LoadBalanceHistory();
-                
+
                 // Update last update time
                 LastUpdateTime = DateTime.Now;
                 StatusText.Text = "✅ تم التحديث بنجاح";
-                
+
                 // Show success message
                 MessageBox.Show("تم تحديث جميع البيانات بنجاح!", "تحديث", MessageBoxButton.OK, MessageBoxImage.Information);
             }
@@ -494,6 +507,17 @@ namespace SimpleAccountingAppNew.Views
                 .Where(t => t.Date.Date >= from.Date && t.Date.Date <= to.Date)
                 .OrderBy(t => t.Date).ThenBy(t => t.ID)
                 .ToList();
+
+        // مجموعتا تصنيف الصادر غير التشغيلي (شخصي/مسحوبات
+        // شركاء) لبناة المستندات — التعريف في FinancialSummaryService.
+        private (HashSet<int> Personal, HashSet<int> Partner) LoadNonOperatingSets() =>
+            (_context.OfficeExpenses.AsNoTracking()
+                .Where(e => e.ExpenseType == "شخصي")
+                .Select(e => e.ID).ToHashSet(),
+             _context.PartnerCurrentEntries.AsNoTracking()
+                .Where(e => e.Kind == PartnerCurrentEntryKind.Withdrawal
+                            && e.TreasuryTransactionId.HasValue)
+                .Select(e => e.TreasuryTransactionId!.Value).ToHashSet());
 
         private bool ValidatePeriod(DateTime from, DateTime to)
         {
@@ -545,7 +569,7 @@ namespace SimpleAccountingAppNew.Views
                 "نعم: تصدير بصيغة تختارها (Excel / HTML / PDF / CSV)\n" +
                 "لا: معاينة وطباعة (اختيار الطابعة والنسخ والألوان، وحفظ PDF/HTML/Excel من النافذة)\n" +
                 "إلغاء: لا شيء",
-                reportName, MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+                reportName, MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Cancel);
 
             if (choice == MessageBoxResult.Yes)
             {
@@ -663,9 +687,11 @@ namespace SimpleAccountingAppNew.Views
         {
             try
             {
+                var (personal, partner) = LoadNonOperatingSets();
                 var document = TreasuryExportBuilder.BuildTodayMovementDocument(
                     LoadTreasurySnapshot(), DateTime.Today,
-                    DateTime.Now, CompanyInfoService.CompanyName);
+                    DateTime.Now, CompanyInfoService.CompanyName,
+                    personal, partner);
                 await OfferExportOrPrintAsync(document, "حركة اليوم");
             }
             catch (Exception ex)
@@ -681,9 +707,11 @@ namespace SimpleAccountingAppNew.Views
         {
             try
             {
+                var (personal, partner) = LoadNonOperatingSets();
                 var document = TreasuryExportBuilder.BuildInventoryDocument(
                     LoadTreasurySnapshot(), DateTime.Today,
-                    DateTime.Now, CompanyInfoService.CompanyName);
+                    DateTime.Now, CompanyInfoService.CompanyName,
+                    personal, partner);
                 await OfferExportOrPrintAsync(document, "تقرير جرد الخزينة");
             }
             catch (Exception ex)
@@ -747,9 +775,11 @@ namespace SimpleAccountingAppNew.Views
                 return;
             try
             {
+                var (personal, partner) = LoadNonOperatingSets();
                 var document = TreasuryExportBuilder.BuildExpenseDocument(
                     LoadTreasurySnapshot(), from, to,
-                    DateTime.Now, CompanyInfoService.CompanyName);
+                    DateTime.Now, CompanyInfoService.CompanyName,
+                    personal, partner);
                 await OfferExportOrPrintAsync(document, "تقرير المصروفات");
             }
             catch (Exception ex)
@@ -851,6 +881,20 @@ namespace SimpleAccountingAppNew.Views
 
         public static bool IsExpenseType(TransactionType type) =>
             FinancialSummaryService.IsExpenseType(type, FinancialBasis.TreasuryByType);
+
+        /// <summary>
+        /// صادر غير تشغيلي (شخصي/مسحوبات شركاء) — خارج مصروفات
+        /// التشغيل في هذه المستندات، ويبقى صادرًا نقديًا في
+        /// الدفتر والرصيد الرسمي. بلا مجموعتي تصنيف تُعرَّف
+        /// مسحوبات الشركاء ببادئة حسابها وحدها.
+        /// </summary>
+        public static bool IsNonOperatingOutflow(
+            TreasuryTransaction transaction,
+            IReadOnlySet<int>? personalExpenseIds = null,
+            IReadOnlySet<int>? partnerTreasuryTransactionIds = null) =>
+            FinancialSummaryService.IsNonOperatingTreasuryOutflow(
+                transaction, personalExpenseIds,
+                partnerTreasuryTransactionIds);
 
         /// <summary>تحويل بين حسابين من حسابات الخزينة الرسمية: لا يغيّر الرصيد الرسمي.</summary>
         public static bool IsInternalTransfer(TreasuryTransaction transaction) =>
@@ -1075,13 +1119,15 @@ namespace SimpleAccountingAppNew.Views
             IReadOnlyList<string> appliedFilters,
             string periodText, string entityName,
             decimal finalOfficialBalance, decimal custodyBalance,
-            DateTime issuedAt, string? officeName = null)
+            DateTime issuedAt, string? officeName = null,
+            IReadOnlySet<int>? personalExpenseIds = null,
+            IReadOnlySet<int>? partnerTreasuryTransactionIds = null)
         {
             var rows = Ordered(filteredRows);
-            var periodTotals = FinancialSummaryService.Summarize(
-                rows, FinancialBasis.TreasuryByType, t => t.Type, t => t.Amount);
-            var totalDeposits = periodTotals.Income;
-            var totalWithdrawals = periodTotals.Expense;
+            var periodTotals = FinancialSummaryService.SummarizeTreasury(
+                rows, personalExpenseIds, partnerTreasuryTransactionIds);
+            var totalDeposits = periodTotals.Operating.Income;
+            var totalWithdrawals = periodTotals.Operating.Expense;
 
             var table = new TableSection
             {
@@ -1107,7 +1153,7 @@ namespace SimpleAccountingAppNew.Views
             {
                 table.Rows.Add(ReportRow.Data(
                     ReportValue.FromNumber(t.Id),
-                    ReportValue.FromText(t.Date.ToString("dd/MM/yyyy HH:mm",
+                    ReportValue.FromText(t.Date.ToString("yyyy-MM-dd HH:mm",
                         System.Globalization.CultureInfo.InvariantCulture)),
                     ReportValue.FromText(TypeCellText(t)),
                     ReportValue.FromMoney(t.Amount),
@@ -1147,9 +1193,12 @@ namespace SimpleAccountingAppNew.Views
                     new("عدد الحركات المعروضة", ReportValue.FromNumber(rows.Count)),
                     new("إيرادات الفترة (حسب النوع)", ReportValue.FromMoney(totalDeposits),
                         SummaryEmphasis.Income),
-                    new("مصروفات الفترة (حسب النوع)", ReportValue.FromMoney(totalWithdrawals),
+                    new("مصروفات تشغيلية بالفترة (حسب النوع، بلا شخصي/مسحوبات شركاء)",
+                        ReportValue.FromMoney(totalWithdrawals),
                         SummaryEmphasis.Expense),
-                    new("صافي الفترة (حسب النوع)",
+                    new("صادر غير تشغيلي بالفترة (شخصي + مسحوبات شركاء — نقدي لا مصروف تشغيل)",
+                        ReportValue.FromMoney(periodTotals.NonOperatingOutflow)),
+                    new("صافي الفترة التشغيلي (حسب النوع)",
                         ReportValue.FromMoney(totalDeposits - totalWithdrawals)),
                     new("رصيد الخزينة الرسمي (كاش+بنك+محفظة+عهد) — كل الحركات",
                         ReportValue.FromMoney(finalOfficialBalance), SummaryEmphasis.Total),
@@ -1167,15 +1216,17 @@ namespace SimpleAccountingAppNew.Views
         /// </summary>
         public static ReportDocument BuildTodayMovementDocument(
             IReadOnlyList<TreasuryTransaction> snapshot, DateTime today,
-            DateTime issuedAt, string? officeName = null)
+            DateTime issuedAt, string? officeName = null,
+            IReadOnlySet<int>? personalExpenseIds = null,
+            IReadOnlySet<int>? partnerTreasuryTransactionIds = null)
         {
             var day = today.Date;
             var ordered = Ordered(snapshot);
             var rows = ordered.Where(t => t.Date.Date == day).ToList();
-            var todayTotals = FinancialSummaryService.Summarize(
-                rows, FinancialBasis.TreasuryByType, t => t.Type, t => t.Amount);
-            var totalIn = todayTotals.Income;
-            var totalOut = todayTotals.Expense;
+            var todayTotals = FinancialSummaryService.SummarizeTreasury(
+                rows, personalExpenseIds, partnerTreasuryTransactionIds);
+            var totalIn = todayTotals.Operating.Income;
+            var totalOut = todayTotals.Operating.Expense;
             var officialBalance = TreasuryBalanceService.GetOfficialBalance(ordered);
             var custody = TreasuryBalanceService.GetCustodyBalance(ordered);
 
@@ -1209,7 +1260,11 @@ namespace SimpleAccountingAppNew.Views
                     ReportValue.FromText(t.ToAccount),
                     ReportValue.FromMoney(t.Amount),
                     IsIncomeType(t.Type) ? ReportValue.FromMoney(t.Amount) : ReportValue.Empty,
-                    IsExpenseType(t.Type) ? ReportValue.FromMoney(t.Amount) : ReportValue.Empty));
+                    // الصادر هنا تشغيلي: غير التشغيلي (شخصي/شركاء)
+                    // مبلغه في عمود المبلغ وملخصه سطر منفصل.
+                    IsExpenseType(t.Type) && !IsNonOperatingOutflow(
+                        t, personalExpenseIds, partnerTreasuryTransactionIds)
+                        ? ReportValue.FromMoney(t.Amount) : ReportValue.Empty));
             }
             table.Rows.Add(ReportRow.Total(
                 ReportValue.Empty, ReportValue.FromText("الإجمالي"),
@@ -1235,9 +1290,12 @@ namespace SimpleAccountingAppNew.Views
                 {
                     new("إيرادات اليوم (حسب النوع)", ReportValue.FromMoney(totalIn),
                         SummaryEmphasis.Income),
-                    new("مصروفات اليوم (حسب النوع)", ReportValue.FromMoney(totalOut),
+                    new("مصروفات تشغيلية اليوم (حسب النوع، بلا شخصي/مسحوبات شركاء)",
+                        ReportValue.FromMoney(totalOut),
                         SummaryEmphasis.Expense),
-                    new("صافي اليوم (حسب النوع)", ReportValue.FromMoney(totalIn - totalOut)),
+                    new("صادر غير تشغيلي اليوم (شخصي + مسحوبات شركاء — نقدي لا مصروف تشغيل)",
+                        ReportValue.FromMoney(todayTotals.NonOperatingOutflow)),
+                    new("صافي اليوم التشغيلي (حسب النوع)", ReportValue.FromMoney(totalIn - totalOut)),
                     new("رصيد الخزينة الرسمي (كاش+بنك+محفظة+عهد)",
                         ReportValue.FromMoney(officialBalance), SummaryEmphasis.Total),
                     new("منها عهد لدى الأفراد", ReportValue.FromMoney(custody))
@@ -1254,16 +1312,18 @@ namespace SimpleAccountingAppNew.Views
         /// </summary>
         public static ReportDocument BuildInventoryDocument(
             IReadOnlyList<TreasuryTransaction> snapshot, DateTime today,
-            DateTime issuedAt, string? officeName = null)
+            DateTime issuedAt, string? officeName = null,
+            IReadOnlySet<int>? personalExpenseIds = null,
+            IReadOnlySet<int>? partnerTreasuryTransactionIds = null)
         {
             var day = today.Date;
             var ordered = Ordered(snapshot);
             var breakdown = TreasuryBalanceService.GetBreakdown(ordered);
             var todayRows = ordered.Where(t => t.Date.Date == day).ToList();
-            var inventoryTotals = FinancialSummaryService.Summarize(
-                todayRows, FinancialBasis.TreasuryByType, t => t.Type, t => t.Amount);
-            var todayDeposits = inventoryTotals.Income;
-            var todayWithdrawals = inventoryTotals.Expense;
+            var inventoryTotals = FinancialSummaryService.SummarizeTreasury(
+                todayRows, personalExpenseIds, partnerTreasuryTransactionIds);
+            var todayDeposits = inventoryTotals.Operating.Income;
+            var todayWithdrawals = inventoryTotals.Operating.Expense;
             var recent = ordered.OrderByDescending(t => t.Date).ThenByDescending(t => t.Id)
                 .Take(5).ToList();
 
@@ -1292,9 +1352,12 @@ namespace SimpleAccountingAppNew.Views
                         SummaryEmphasis.Total),
                     new("إيداعات اليوم (حسب النوع)", ReportValue.FromMoney(todayDeposits),
                         SummaryEmphasis.Income),
-                    new("سحوبات اليوم (حسب النوع)", ReportValue.FromMoney(todayWithdrawals),
+                    new("مصروفات تشغيلية اليوم (حسب النوع، بلا شخصي/مسحوبات شركاء)",
+                        ReportValue.FromMoney(todayWithdrawals),
                         SummaryEmphasis.Expense),
-                    new("صافي اليوم (حسب النوع)",
+                    new("صادر غير تشغيلي اليوم (شخصي + مسحوبات شركاء — نقدي لا مصروف تشغيل)",
+                        ReportValue.FromMoney(inventoryTotals.NonOperatingOutflow)),
+                    new("صافي اليوم التشغيلي (حسب النوع)",
                         ReportValue.FromMoney(todayDeposits - todayWithdrawals))
                 }
             });
@@ -1439,13 +1502,26 @@ namespace SimpleAccountingAppNew.Views
         private static ReportDocument BuildGroupedByDescriptionDocument(
             IReadOnlyList<TreasuryTransaction> snapshot,
             DateTime fromDate, DateTime toDate, bool income,
-            DateTime issuedAt, string? officeName)
+            DateTime issuedAt, string? officeName,
+            IReadOnlySet<int>? personalExpenseIds = null,
+            IReadOnlySet<int>? partnerTreasuryTransactionIds = null)
         {
             var from = fromDate.Date;
             var to = toDate.Date;
-            var groups = Ordered(snapshot)
-                .Where(t => t.Date.Date >= from && t.Date.Date <= to &&
-                            (income ? IsIncomeType(t.Type) : IsExpenseType(t.Type)))
+            var periodRows = Ordered(snapshot)
+                .Where(t => t.Date.Date >= from && t.Date.Date <= to)
+                .ToList();
+            // تقرير المصروفات تشغيلي: الشخصي ومسحوبات الشركاء
+            // خارج بنوده وإجماليه، ومبلغهما المستبعد معلن.
+            decimal nonOperatingExcluded = income ? 0m : periodRows
+                .Where(t => IsNonOperatingOutflow(
+                    t, personalExpenseIds, partnerTreasuryTransactionIds))
+                .Sum(t => t.Amount);
+            var groups = periodRows
+                .Where(t => income
+                    ? IsIncomeType(t.Type)
+                    : IsExpenseType(t.Type) && !IsNonOperatingOutflow(
+                        t, personalExpenseIds, partnerTreasuryTransactionIds))
                 .GroupBy(t => t.Description ?? "غير محدد")
                 .Select(g => new { Item = g.Key, Amount = g.Sum(t => t.Amount), Count = g.Count() })
                 .OrderByDescending(g => g.Amount)
@@ -1490,7 +1566,7 @@ namespace SimpleAccountingAppNew.Views
                         $"الفترة: {PeriodText(from, to)}",
                         income
                             ? "النوع: وارد + إيداع + دفعة عميل (حركات الخزينة)"
-                            : "النوع: سحب + مصروف + مصروفات مكتب + دفع مورد + إصدار عهدة (حركات الخزينة)",
+                            : "النوع: سحب + مصروف + مصروفات مكتب + دفع مورد + إصدار عهدة (حركات الخزينة) — مصروفات تشغيلية فقط: الشخصي ومسحوبات الشركاء خارجها",
                         "التجميع بالوصف كما هو مسجل"
                     },
                     issuedAt, officeName)
@@ -1507,6 +1583,17 @@ namespace SimpleAccountingAppNew.Views
                         groups.Count > 0 ? total / groups.Count : 0))
                 }
             });
+            if (!income && nonOperatingExcluded != 0)
+                doc.Sections.Add(new TextSection
+                {
+                    Title = "صادر غير تشغيلي مستبعد",
+                    Paragraphs = new List<string>
+                    {
+                        $"شخصي + مسحوبات شركاء بمبلغ {nonOperatingExcluded:0.00} ج.م " +
+                        "خرج نقديًا من الخزينة في الفترة ولم يدخل بنود المصروفات " +
+                        "التشغيلية ولا إجماليها أعلاه — يظهر في دفتر الحركات والرصيد الرسمي."
+                    }
+                });
             doc.Sections.Add(table);
             return doc;
         }
@@ -1520,8 +1607,12 @@ namespace SimpleAccountingAppNew.Views
         public static ReportDocument BuildExpenseDocument(
             IReadOnlyList<TreasuryTransaction> snapshot,
             DateTime fromDate, DateTime toDate,
-            DateTime issuedAt, string? officeName = null) =>
-            BuildGroupedByDescriptionDocument(snapshot, fromDate, toDate, false, issuedAt, officeName);
+            DateTime issuedAt, string? officeName = null,
+            IReadOnlySet<int>? personalExpenseIds = null,
+            IReadOnlySet<int>? partnerTreasuryTransactionIds = null) =>
+            BuildGroupedByDescriptionDocument(snapshot, fromDate, toDate, false,
+                issuedAt, officeName,
+                personalExpenseIds, partnerTreasuryTransactionIds);
 
         /// <summary>
         /// تحليل الأداء: إيرادات الفترة (نوع وارد فقط) مقابل

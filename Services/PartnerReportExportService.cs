@@ -6,8 +6,8 @@
 // تكتب ملفات ولا تطبع بنفسها.
 //
 // حدود مقصودة:
-//  - تقرير داخلي للمدير فقط: مستخدم مسجل بدور غير Admin/Manager
-//    يُرفض هنا في الخدمة (لا في الواجهة وحدها)؛ غياب الجلسة يمر
+//  - تقرير داخلي للمدير فقط: يُفحص بصلاحية ManagePartners
+//    نفسها هنا في الخدمة (لا في الواجهة وحدها)؛ غياب الجلسة يمر
 //    كنمط طبقة الخدمات القائم (اختبارات/مسارات داخلية) وحراس
 //    الواجهة يرفضون غيابها — انظر PermissionService.
 //  - لا بيانات حساسة زائدة: اسم الشريك فقط (لا هاتف/رقم قومي/
@@ -15,6 +15,15 @@
 //  - تعريف الربح معلن في المستند نفسه سطرًا صريحًا: التوزيع على
 //    التحصيل الفعلي، والمستحق غير المحصّل يُعرض منفصلًا ولا يدخل
 //    الربح الموزع.
+//  - المستحق غير المحصّل لقطة تراكمية حتى نهاية كل توزيع،
+//    فلا يُجمع عبر التوزيعات (جمعه يضخّمه بتكرار اللقطات):
+//    الملخص يعرض لقطة أحدث توزيع وعموده غير قابل للجمع.
+//  - توزيع مشروع وتوزيع فترة متداخلان زمنيًا في التقرير
+//    تحذير صريح: قد يكون الربح نفسه موزعًا مرتين، وإجماليات
+//    الملخص عندئذ تجمع النطاقين كما هما لا تصححهما.
+//  - «ربح صافٍ موزع» قد لا يساوي مجموع الأنصبة (نسب عضوية
+//    مجموعها أقل من 100% أو خسارة بلا أوزان): الفرق سطر
+//    صريح «جزء غير موزع» حتى تتساوى المعادلة أمام القارئ.
 //  - رصيد الحساب الجاري من قيود PartnerCurrentEntry وحدها (هي
 //    دفتر الجاري)؛ أسطر التوزيع لا تُضاف فوقها حتى لا يُحسب
 //    النصيب مرتين إن كان محرك التوزيع يقيّد النصيب قيدًا جاريًا.
@@ -138,7 +147,7 @@ namespace SimpleAccountingAppNew.Services
                         $"من {fromDay:yyyy-MM-dd} إلى {to.Date:yyyy-MM-dd}",
                     AppliedFilters = new List<string>
                     {
-                        "الفترة بيوم التوزيع (DistributionDate) شاملة الطرفين",
+                        "الفترة بيوم التوزيع شاملة الطرفين",
                         "تقرير داخلي للمدير فقط — لا يُسلَّم للعملاء",
                         ProfitDefinitionLine
                     },
@@ -152,9 +161,15 @@ namespace SimpleAccountingAppNew.Services
             var totalDirect = distributions.Sum(d => d.DirectCosts);
             var totalOverhead = distributions.Sum(d => d.OverheadAmount);
             var totalNet = distributions.Sum(d => d.NetProfit);
-            var totalUndistributed =
-                distributions.Sum(d => d.UndistributedReceivable);
+            // لقطة تراكمية لا تُجمع: أحدث توزيع بفترة تنتهي آخرًا
+            // (ثم الأحدث تثبيتًا) هو المستحق القائم بنهايته.
+            var latestReceivable = distributions
+                .OrderBy(d => d.PeriodTo)
+                .ThenBy(d => d.DistributionDate).ThenBy(d => d.Id)
+                .LastOrDefault()?.UndistributedReceivable ?? 0m;
             var totalShares = lines.Sum(l => l.Amount);
+            var undistributedPart = totalNet - totalShares;
+            var overlapWarnings = OverlapWarnings(distributions);
             var periodWithdrawals = currentEntries
                 .Where(e => e.EntryDate >= fromDay && IsWithdrawal(e.Kind))
                 .Sum(e => Math.Abs(e.Amount));
@@ -183,11 +198,13 @@ namespace SimpleAccountingAppNew.Services
                     new("ربح صافٍ موزع",
                         ReportValue.FromMoney(totalNet),
                         SummaryEmphasis.Total),
-                    new("مستحق غير محصّل (منفصل — لا يدخل التوزيع)",
-                        ReportValue.FromMoney(totalUndistributed)),
+                    new("مستحق غير محصّل بنهاية أحدث توزيع (لقطة تراكمية — لا تُجمع ولا تدخل التوزيع)",
+                        ReportValue.FromMoney(latestReceivable)),
                     new("إجمالي أنصبة الشركاء بالفترة",
                         ReportValue.FromMoney(totalShares),
                         SummaryEmphasis.Total),
+                    new("جزء غير موزع من صافي الربح (صافي الربح − مجموع الأنصبة)",
+                        ReportValue.FromMoney(undistributedPart)),
                     new("مسحوبات الشركاء بالفترة",
                         ReportValue.FromMoney(periodWithdrawals),
                         SummaryEmphasis.Expense),
@@ -197,6 +214,24 @@ namespace SimpleAccountingAppNew.Services
                         SummaryEmphasis.Total)
                 }
             });
+
+            if (overlapWarnings.Count > 0 || undistributedPart != 0)
+            {
+                var warningParagraphs = new List<string>(overlapWarnings);
+                if (undistributedPart != 0)
+                    warningParagraphs.Add(
+                        $"صافي الربح الموزع ({totalNet:0.00}) لا يساوي مجموع أنصبة " +
+                        $"الشركاء ({totalShares:0.00}): الفرق {undistributedPart:0.00} " +
+                        "جزء غير موزع (نسب عضوية مجموعها أقل من 100% في زمن ما، أو " +
+                        "ربح/خسارة بلا أعضاء/أوزان) — ليس خطأ جمع، وهو معروض سطرًا " +
+                        "صريحًا في الملخص.");
+                document.Sections.Add(new TextSection
+                {
+                    Title = "تحذيرات وتسوية",
+                    SheetName = "تحذيرات وتسوية",
+                    Paragraphs = warningParagraphs
+                });
+            }
 
             // ---------- تعريف الربح ----------
             var definitionParagraphs = new List<string> { ProfitDefinitionLine };
@@ -235,9 +270,11 @@ namespace SimpleAccountingAppNew.Services
                         ReportAlignment.Right, isSummable: true),
                     new("net", "ربح صافٍ", ReportValueKind.Money, 18,
                         ReportAlignment.Right, isSummable: true),
-                    new("undistributed", "مستحق غير محصّل (منفصل)",
+                    // غير قابل للجمع: لقطة تراكمية لكل توزيع،
+                    // وجمع اللقطات يضخّم المستحق.
+                    new("undistributed", "مستحق غير محصّل (لقطة تراكمية — لا تُجمع)",
                         ReportValueKind.Money, 22,
-                        ReportAlignment.Right, isSummable: true)
+                        ReportAlignment.Right)
                 }
             };
             foreach (var d in distributions)
@@ -411,17 +448,49 @@ namespace SimpleAccountingAppNew.Services
 
         private static void RequireManager()
         {
-            var role = PermissionService.CurrentRole;
-            // غياب الجلسة يمر كنمط طبقة الخدمات (اختبارات/داخلي)؛
-            // أي دور مسجل غير Admin/Manager يُرفض — حتى المحاسب
+            // صلاحية الشركاء نفسها (للمدير وحده Admin/Manager) لا
+            // صلاحية تقارير عامة. غياب الجلسة يمر كنمط طبقة
+            // الخدمات (اختبارات/داخلي) وحراس الواجهة يرفضون غيابها؛
+            // أي دور مسجل بلا ManagePartners يُرفض — حتى المحاسب
             // صاحب صلاحية التصدير العامة لا يبني تقرير الشركاء.
-            if (role.HasValue
-                && role.Value is not (UserRole.Admin or UserRole.Manager))
+            if (PermissionService.IsDeniedForLoggedInUser(
+                    AppPermission.ManagePartners))
                 throw new PermissionDeniedException(
-                    AppPermission.ViewReports,
+                    AppPermission.ManagePartners,
                     "تقرير الشركاء (توزيعات الأرباح والحساب الجاري) " +
-                    $"للمدير فقط، ودورك الحالي ({PermissionService.RoleDisplayName(role)}) " +
+                    $"للمدير فقط، ودورك الحالي ({PermissionService.RoleDisplayName(PermissionService.CurrentRole)}) " +
                     "لا يملك هذه الصلاحية.");
+        }
+
+        /// <summary>
+        /// تحذيرات تداخل توزيعات التقرير: مشروع×فترة متداخلان
+        /// زمنيًا قد يوزعان الربح نفسه مرتين، ومتداخلان من نفس
+        /// النطاق (بيانات قديمة/مستوردة — التثبيت يمنعه) كذلك.
+        /// </summary>
+        internal static List<string> OverlapWarnings(
+            IReadOnlyList<PartnerDistribution> distributions)
+        {
+            var warnings = new List<string>();
+            for (int i = 0; i < distributions.Count; i++)
+            for (int j = i + 1; j < distributions.Count; j++)
+            {
+                var a = distributions[i];
+                var b = distributions[j];
+                if (a.PeriodFrom.Date > b.PeriodTo.Date
+                    || b.PeriodFrom.Date > a.PeriodTo.Date)
+                    continue;
+                string Describe(PartnerDistribution d) =>
+                    $"{(d.Scope == PartnerDistributionScope.Project ? "مشروع" : "فترة")} " +
+                    $"{d.PeriodFrom:yyyy-MM-dd} إلى {d.PeriodTo:yyyy-MM-dd}";
+                warnings.Add(a.Scope != b.Scope
+                    ? $"⚠️ توزيع {Describe(a)} وتوزيع {Describe(b)} متداخلان زمنيًا: " +
+                      "قد يكون ربح المشروع داخلًا في ربح الفترة وموزعًا مرتين، " +
+                      "وإجماليات هذا التقرير تجمع النطاقين كما هما — راجع قبل الاعتماد."
+                    : $"⚠️ توزيعان متداخلان من نفس النطاق ({Describe(a)} / " +
+                      $"{Describe(b)}): التثبيت الحالي يمنع ذلك، فوجودهما يعني " +
+                      "بيانات قديمة أو مستوردة قد تكرر توزيع الربح نفسه.");
+            }
+            return warnings;
         }
 
         // ---------- الحساب الجاري ----------
@@ -477,6 +546,16 @@ namespace SimpleAccountingAppNew.Services
         private static string ScopeLabel(PartnerDistribution distribution)
             => distribution.Scope == PartnerDistributionScope.Project
                 ? "مشروع" : "فترة عامة";
+
+        /// <summary>
+        /// نسبة شريك موزونة بالمبالغ لا متوسط حسابي لنسب
+        /// التوزيعات: مجموع نصيبه ÷ مجموع صافي ربح توزيعات
+        /// الموضوع × 100 (نقاط مئوية). صفر عند صافي موضوع صفر.
+        /// </summary>
+        internal static decimal WeightedSharePercent(
+            decimal partnerAmountTotal, decimal subjectNetProfitTotal) =>
+            subjectNetProfitTotal != 0
+                ? partnerAmountTotal / subjectNetProfitTotal * 100m : 0m;
 
         /// <summary>النسب مخزنة نقاطًا مئوية (40 = 40%) — لصيغة الكسر.</summary>
         internal static decimal NormalizePercent(decimal percentagePoints)

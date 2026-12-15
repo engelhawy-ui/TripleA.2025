@@ -1,17 +1,18 @@
-<Window x:Class="SimpleAccountingAppNew.AboutWindow"
+﻿<Window x:Class="SimpleAccountingAppNew.AboutWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="حول برنامج TRIPLE.A" 
-        Height="550" 
+        Title="حول برنامج TRIPLE.A"
+        Height="550"
         Width="600"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         Background="#F5F5F5"
+        FlowDirection="RightToLeft"
         FontFamily="Segoe UI">
-    
+
     <Window.Resources>
         <Style TargetType="TextBlock">
             <Setter Property="FontFamily" Value="Segoe UI"/>
@@ -28,24 +29,24 @@
 
         <!-- Header -->
         <StackPanel Grid.Row="0" HorizontalAlignment="Center" Margin="0,0,0,20">
-            <TextBlock Text="TRIPLE.A" 
-                       FontSize="36" 
-                       FontWeight="Bold" 
+            <TextBlock Text="TRIPLE.A"
+                       FontSize="36"
+                       FontWeight="Bold"
                        Foreground="#2C3E50"
                        HorizontalAlignment="Center"/>
-            <TextBlock Text="نظام المحاسبة الهندسية المتكامل" 
-                       FontSize="16" 
-                       Foreground="#7F8C8D"
+            <TextBlock Text="نظام المحاسبة الهندسية المتكامل"
+                       FontSize="16"
+                       Foreground="#566573"
                        HorizontalAlignment="Center"
                        Margin="0,5,0,0"/>
         </StackPanel>
 
         <!-- Content -->
-        <Border Grid.Row="1" 
-                Background="White" 
-                BorderBrush="#BDC3C7" 
-                BorderThickness="1" 
-                CornerRadius="5" 
+        <Border Grid.Row="1"
+                Background="White"
+                BorderBrush="#BDC3C7"
+                BorderThickness="1"
+                CornerRadius="5"
                 Padding="20">
             <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="300">
                 <StackPanel>
@@ -54,14 +55,14 @@
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    
-                    <TextBlock Grid.Column="0" 
-                               Text="الإصدار:" 
-                               FontWeight="SemiBold" 
+
+                    <TextBlock Grid.Column="0"
+                               Text="الإصدار:"
+                               FontWeight="SemiBold"
                                Foreground="#2C3E50"
                                VerticalAlignment="Center"/>
-                    <TextBlock Grid.Column="1" 
-                               Text="{Binding Version}" 
+                    <TextBlock Grid.Column="1"
+                               Text="{Binding Version}"
                                Foreground="#34495E"
                                VerticalAlignment="Center"
                                Margin="10,0,0,0"/>
@@ -72,14 +73,14 @@
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    
-                    <TextBlock Grid.Column="0" 
-                               Text="حزمة التثبيت:" 
-                               FontWeight="SemiBold" 
+
+                    <TextBlock Grid.Column="0"
+                               Text="حزمة التثبيت:"
+                               FontWeight="SemiBold"
                                Foreground="#2C3E50"
                                VerticalAlignment="Center"/>
-                    <TextBlock Grid.Column="1" 
-                               Text="TripleAApp" 
+                    <TextBlock Grid.Column="1"
+                               Text="TripleAApp"
                                Foreground="#34495E"
                                VerticalAlignment="Center"
                                Margin="10,0,0,0"/>
@@ -90,14 +91,14 @@
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    
-                    <TextBlock Grid.Column="0" 
-                               Text="موقع البيانات:" 
-                               FontWeight="SemiBold" 
+
+                    <TextBlock Grid.Column="0"
+                               Text="موقع البيانات:"
+                               FontWeight="SemiBold"
                                Foreground="#2C3E50"
                                VerticalAlignment="Center"/>
-                    <TextBlock Grid.Column="1" 
-                               Text="%LocalAppData%\TripleA_UserData\" 
+                    <TextBlock Grid.Column="1"
+                               Text="%LocalAppData%\TripleA_UserData\" FlowDirection="LeftToRight"
                                Foreground="#34495E"
                                VerticalAlignment="Center"
                                Margin="10,0,0,0"/>
@@ -105,8 +106,8 @@
 
                 <Separator Margin="0,10"/>
 
-                <TextBlock Text="معلومات التواصل:" 
-                           FontWeight="SemiBold" 
+                <TextBlock Text="معلومات التواصل:"
+                           FontWeight="SemiBold"
                            Foreground="#2C3E50"
                            Margin="0,10,0,5"/>
                 <Grid Margin="0,0,0,15">
@@ -114,14 +115,14 @@
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    
-                    <TextBlock Grid.Column="0" 
-                               Text="البريد الإلكتروني:" 
-                               FontWeight="SemiBold" 
+
+                    <TextBlock Grid.Column="0"
+                               Text="البريد الإلكتروني:"
+                               FontWeight="SemiBold"
                                Foreground="#2C3E50"
                                VerticalAlignment="Center"/>
-                    <TextBlock Grid.Column="1" 
-                               Text="eng.elhawy@gmail.com" 
+                    <TextBlock Grid.Column="1"
+                               Text="eng.elhawy@gmail.com" FlowDirection="LeftToRight"
                                Foreground="#3498DB"
                                TextDecorations="Underline"
                                Cursor="Hand"
@@ -132,35 +133,35 @@
 
                 <Separator Margin="0,10"/>
 
-                <TextBlock Text="حول البرنامج:" 
-                           FontWeight="SemiBold" 
+                <TextBlock Text="حول البرنامج:"
+                           FontWeight="SemiBold"
                            Foreground="#2C3E50"
                            Margin="0,10,0,5"/>
-                <TextBlock Text="TRIPLE.A هو نظام محاسبة هندسية متكامل لإدارة:" 
+                <TextBlock Text="TRIPLE.A هو نظام محاسبة هندسية متكامل لإدارة:"
                            Foreground="#34495E"
                            TextWrapping="Wrap"
                            Margin="0,0,0,5"/>
-                <TextBlock Text="• الحسابات والمعاملات المالية" 
+                <TextBlock Text="• الحسابات والمعاملات المالية"
                            Foreground="#34495E"
                            TextWrapping="Wrap"
                            Margin="20,0,0,5"/>
-                <TextBlock Text="• الخزينة ومصروفات المكتب" 
+                <TextBlock Text="• الخزينة ومصروفات المكتب"
                            Foreground="#34495E"
                            TextWrapping="Wrap"
                            Margin="20,0,0,5"/>
-                <TextBlock Text="• إدارة المشاريع والمواقع" 
+                <TextBlock Text="• إدارة المشاريع والمواقع"
                            Foreground="#34495E"
                            TextWrapping="Wrap"
                            Margin="20,0,0,5"/>
-                <TextBlock Text="• العقود والموظفين" 
+                <TextBlock Text="• العقود والموظفين"
                            Foreground="#34495E"
                            TextWrapping="Wrap"
                            Margin="20,0,0,5"/>
-                <TextBlock Text="• التقارير والملفات" 
+                <TextBlock Text="• التقارير والملفات"
                            Foreground="#34495E"
                            TextWrapping="Wrap"
                            Margin="20,0,0,5"/>
-                <TextBlock Text="• المساعد الذكي (AI)" 
+                <TextBlock Text="• المساعد الذكي (AI)"
                            Foreground="#34495E"
                            TextWrapping="Wrap"
                            Margin="20,0,0,0"/>
@@ -170,14 +171,14 @@
 
         <!-- Footer -->
         <StackPanel Grid.Row="2" Margin="0,20,0,0">
-            <TextBlock Text="جميع الحقوق محفوظة © 2024" 
-                       HorizontalAlignment="Center" 
-                       Foreground="#7F8C8D"
+            <TextBlock x:Name="CopyrightTextBlock" Text="جميع الحقوق محفوظة — مكتب تريبل إيه للاستشارات الهندسية"
+                       HorizontalAlignment="Center"
+                       Foreground="#566573"
                        FontSize="12"/>
-            <Button Content="إغلاق" 
-                    HorizontalAlignment="Center" 
-                    Width="120" 
-                    Height="35" 
+            <Button Content="إغلاق"
+                    HorizontalAlignment="Center"
+                    Width="120"
+                    Height="35"
                     Margin="0,15,0,0"
                     Click="CloseButton_Click"
                     Background="#3498DB"

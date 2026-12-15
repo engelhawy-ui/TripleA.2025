@@ -221,15 +221,8 @@ namespace SimpleAccountingAppNew
             string current = suggestion.CurrentIsSeed
                 ? $"السعر الإرشادي الحالي {suggestion.CurrentBookPrice:N2} ج/{unit} (لم يؤكد بفاتورة بعد)"
                 : $"سعر الدفتر الحالي {suggestion.CurrentBookPrice:N2} ج/{unit}";
-            var choice = MessageBox.Show(
-                $"بند «{suggestion.NameAr}»\n{current}\n" +
-                $"آخر فاتورة مطابقة: {suggestion.InvoicePrice:N2} ج/{unit} — " +
-                $"فاتورة {suggestion.InvoiceNumber} بتاريخ {suggestion.InvoiceDate:dd/MM/yyyy}" +
-                (string.IsNullOrWhiteSpace(suggestion.SupplierName)
-                    ? "" : $" من {suggestion.SupplierName}") +
-                "\n\nتحديث سعر الدفتر إلى سعر الفاتورة؟",
-                "تحديث دفتر الأسعار", MessageBoxButton.YesNo, MessageBoxImage.Question);
-            if (choice != MessageBoxResult.Yes)
+            var choice = SimpleAccountingAppNew.Services.SafeConfirm.Ask($"بند «{suggestion.NameAr}»\n{current}\n" + $"آخر فاتورة مطابقة: {suggestion.InvoicePrice:N2} ج/{unit} — " + $"فاتورة {suggestion.InvoiceNumber} بتاريخ {suggestion.InvoiceDate:yyyy-MM-dd}" + (string.IsNullOrWhiteSpace(suggestion.SupplierName) ? "" : $" من {suggestion.SupplierName}") + "\n\nتحديث سعر الدفتر إلى سعر الفاتورة؟", "تحديث دفتر الأسعار");
+            if (!choice)
                 return;
 
             if (PriceBook.SetPrice(suggestion.Key,
@@ -275,9 +268,7 @@ namespace SimpleAccountingAppNew
 
             // جلسة محفوظة لنفس الرسم؟
             var saved = CadRecognitionService.LoadSession(Path.GetFileName(_recFilePath));
-            if (saved != null && MessageBox.Show(
-                    $"توجد جلسة تعرف محفوظة لهذا الرسم ({saved.FileName}).\nتحميلها بدل إعادة التحليل؟",
-                    "جلسة محفوظة", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (saved != null && SimpleAccountingAppNew.Services.SafeConfirm.Ask($"توجد جلسة تعرف محفوظة لهذا الرسم ({saved.FileName}).\nتحميلها بدل إعادة التحليل؟", "جلسة محفوظة"))
             {
                 _recognition = saved;
                 // ShowRecognition تصفّر نتيجة حساب أي رسم سابق
@@ -472,11 +463,7 @@ namespace SimpleAccountingAppNew
             // قديمة؛ تحذير صريح، والتصدير عند الموافقة لجداول التعرف
             // والأسعار فقط دون «المقايسة» (ويُكتب ذلك داخل الملف نفسه).
             bool calcCurrent = RecCalcIsCurrent();
-            if (!calcCurrent && MessageBox.Show(
-                    "لا توجد نتيجة حساب مطابقة للمدخلات الحالية (لم تُحسب بعد أو تغيّرت المدخلات بعد الحساب).\n" +
-                    "التصدير الآن سيشمل جداول التعرف وجدول الأسعار فقط، دون ورقة «المقايسة».\n\nمتابعة التصدير؟",
-                    "لا توجد مقايسة حالية", MessageBoxButton.YesNo, MessageBoxImage.Warning)
-                != MessageBoxResult.Yes)
+            if (!calcCurrent && !SimpleAccountingAppNew.Services.SafeConfirm.Ask("لا توجد نتيجة حساب مطابقة للمدخلات الحالية (لم تُحسب بعد أو تغيّرت المدخلات بعد الحساب).\n" + "التصدير الآن سيشمل جداول التعرف وجدول الأسعار فقط، دون ورقة «المقايسة».\n\nمتابعة التصدير؟", "لا توجد مقايسة حالية"))
                 return;
             try
             {

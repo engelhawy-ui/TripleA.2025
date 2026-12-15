@@ -181,69 +181,119 @@ namespace SimpleAccountingAppNew
 
         public static void SaveSettings()
         {
+            if (!TrySaveSettings(out string? error))
+            {
+                MessageBox.Show(
+                    "حدث خطأ أثناء حفظ الإعدادات: " + error,
+                    "خطأ في حفظ الإعدادات", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        /// <summary>
+        /// حفظ إعدادات قابل للتحقق من نتيجته: SaveSettings القديمة
+        /// تبتلع الفشل في MessageBox وتعود void، فكان مستدعيها
+        /// (تغيير مسار القاعدة مثلًا) يعلن نجاحًا حتى لو لم يُكتب
+        /// شيء على القرص. من يبني قرارًا على الحفظ يستخدم هذه.
+        /// </summary>
+        public static bool TrySaveSettings(out string? error)
+        {
+            error = null;
             if (_loadFailure != null)
             {
                 // إعدادات الذاكرة لم تُحمَّل من القرص أصلًا (افتراضية):
                 // كتابتها تمحو الملف التالف/المستعاد القابل للإصلاح
-                MessageBox.Show(
-                    "لم تُحفظ الإعدادات لأن تحميلها من الملف فشل سابقًا:\n" +
-                    _loadFailure.Message,
-                    "خطأ في حفظ الإعدادات", MessageBoxButton.OK, MessageBoxImage.Error);
-                return;
+                error = "لم تُحفظ الإعدادات لأن تحميلها من الملف فشل سابقًا:\n" +
+                        _loadFailure.Message;
+                return false;
             }
             try
             {
-                // حفظ جميع الخصائص في CurrentSettings، بما في ذلك مسارات ملفات الإكسل
-                // هذا يضمن أن جميع الإعدادات يتم حفظها بشكل دائم
                 // كتابة ذرية في الملف المعتمد الوحيد فقط
                 UnifiedSettingsStore.Save(CurrentSettings);
                 PushOfficeContact();
-
-                // إطلاق حدث تغيير الإعدادات
                 SettingsChanged?.Invoke(null, EventArgs.Empty);
+                return true;
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء حفظ الإعدادات: {ex.Message}", "خطأ في حفظ الإعدادات", MessageBoxButton.OK, MessageBoxImage.Error);
+                error = ex.Message;
+                return false;
             }
         }
 
-        // تغيير مسار قاعدة البيانات: لقطة SQLite متسقة تشمل WAL
-        // (DataMigration.CopyDatabaseConsistent) لا File.Copy
-        // للملف وحده كان يفقد معاملات WAL غير المدمجة. رفض النسخ
-        // يلغي تغيير المسار كله بدل بدء قاعدة فارغة في الجديد،
-        // واستبدال قاعدة موجودة في الهدف يحتاج تأكيدًا صريحًا.
+        // تغيير مسار قاعدة البيانات مكتملًا لا نصفًا:
+        // - المصدر هو المسار الحي الفعلي (DataMigration.GetDatabasePath)
+        //   لا المخزن في الإعدادات، فقد يكون المخزن مخصصًا غير
+        //   مفعَّل فيشير لملف بائت بينما الحي افتراضي.
+        // - النسخ لقطة SQLite متسقة تشمل WAL (Backup API عبر
+        //   DataMigration.CopyDatabaseConsistent) مع فحص سلامة،
+        //   لا File.Copy للملف وحده يفقد معاملات WAL.
+        // - قاعدة قائمة في الهدف لا تُستبدل إلا بتأكيد صريح وبعد
+        //   نسخة أمان منها بجانبها.
+        // - السياق المشترك يُغلق وتُفرَّغ تجمعات SQLite قبل النسخ
+        //   وبعده حتى لا تكتب كتابات لاحقة في الملف القديم بينما
+        //   النسخ/المزامنة يقرآن الجديد (انقسام صامت).
+        // - اعتماد المسار الجديد لا ينجح إلا بحفظ إعدادات متحقَّق
+        //   منه بإعادة قراءته من القرص؛ فشل الحفظ يرجع بالذاكرة
+        //   للمسار القديم ويعلن الفشل — لا «نجاح» بلا كتابة.
+        // - نوافذ مفتوحة قد تحمل سياقاتها الخاصة على القديم، لذا
+        //   إعادة التشغيل جزء صريح من إتمام التغيير لا تلميح.
         public static bool ChangeDatabasePath(string newPath)
         {
+            string? previousStoredPath = CurrentSettings.DatabasePath;
+            bool previousAllowCustom = CurrentSettings.AllowCustomDatabasePath;
             try
             {
-                if (string.IsNullOrEmpty(newPath))
-                {
-                    MessageBox.Show("مسار قاعدة البيانات الجديد فارغ.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                    return false;
-                }
-
-                string oldPath = CurrentSettings.DatabasePath;
-                bool samePath = !string.IsNullOrEmpty(oldPath) && string.Equals(
-                    Path.GetFullPath(oldPath), Path.GetFullPath(newPath),
-                    StringComparison.OrdinalIgnoreCase);
-                if (samePath)
-                    return true;
-
-                if (string.IsNullOrEmpty(oldPath) || !File.Exists(oldPath))
+                if (string.IsNullOrWhiteSpace(newPath) || !IsDatabasePathValid(newPath.Trim()))
                 {
                     MessageBox.Show(
-                        "قاعدة البيانات الحالية غير موجودة في مسارها المضبوط:\n" + oldPath +
+                        "مسار قاعدة البيانات الجديد غير صالح: يجب أن يكون مسارًا محليًا مطلقًا ينتهي بـ .db، لا مسار شبكة.",
+                        "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return false;
+                }
+                newPath = Path.GetFullPath(newPath.Trim());
+
+                string oldPath = DataMigration.GetDatabasePath();
+                bool samePath = string.Equals(
+                    Path.GetFullPath(oldPath), newPath,
+                    StringComparison.OrdinalIgnoreCase);
+                if (samePath)
+                {
+                    // نفس الحي فعلًا: تثبيت الإعدادات عليه بتحقق،
+                    // حتى لا يبقى مخزنًا مسار آخر يربك التشغيل التالي
+                    CurrentSettings.DatabasePath = newPath;
+                    CurrentSettings.AllowCustomDatabasePath =
+                        DataMigration.IsCustomDatabasePath(
+                            true, newPath, DataMigration.DefaultDatabasePath);
+                    if (!TrySaveSettings(out string? sameError)
+                        || !VerifyStoredDatabasePath(newPath))
+                    {
+                        CurrentSettings.DatabasePath = previousStoredPath;
+                        CurrentSettings.AllowCustomDatabasePath = previousAllowCustom;
+                        MessageBox.Show(
+                            "تعذر حفظ مسار قاعدة البيانات في الإعدادات: " + sameError,
+                            "تغيير مسار قاعدة البيانات", MessageBoxButton.OK, MessageBoxImage.Error);
+                        return false;
+                    }
+                    return true;
+                }
+
+                if (!File.Exists(oldPath))
+                {
+                    MessageBox.Show(
+                        "قاعدة البيانات الحالية غير موجودة في مسارها الحي:\n" + oldPath +
                         "\nلن يُغيَّر المسار ولن تُنشأ قاعدة فارغة في الموقع الجديد.",
                         "تغيير مسار قاعدة البيانات", MessageBoxButton.OK, MessageBoxImage.Error);
                     return false;
                 }
 
+                string? targetSafetyPath = null;
                 if (File.Exists(newPath))
                 {
                     var overwrite = MessageBox.Show(
                         "توجد قاعدة بيانات أصلًا في الموقع الجديد:\n" + newPath +
-                        "\n\nهل تريد استبدالها بنسخة من القاعدة الحالية؟ ستُفقد بيانات قاعدة الهدف نهائيًا.",
+                        "\n\nهل تريد استبدالها بنسخة من القاعدة الحالية؟ " +
+                        "ستُحفظ نسخة أمان من قاعدة الهدف بجانبها قبل الاستبدال.",
                         "استبدال قاعدة موجودة", MessageBoxButton.YesNo, MessageBoxImage.Warning);
                     if (overwrite != MessageBoxResult.Yes)
                         return false;
@@ -258,24 +308,88 @@ namespace SimpleAccountingAppNew
                         return false;
                 }
 
+                // إغلاق السياق المشترك وتفريغ التجمعات قبل اللقطة:
+                // كتابة متأخرة في القديم بعد اللقطة كانت ستضيع من
+                // المسار الجديد دون أن يشعر أحد
+                Services.DbContextManager.DisposeSharedContext();
+                Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+
+                if (File.Exists(newPath))
+                {
+                    targetSafetyPath = UniqueSiblingPath(newPath,
+                        ".pre-path-change_" +
+                        DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".db");
+                    DataMigration.CopyDatabaseConsistent(newPath, targetSafetyPath);
+                }
+
                 DataMigration.CopyDatabaseConsistent(oldPath, newPath);
 
-                // تحديث المسار واعتماده مخصصًا إن اختلف عن الافتراضي،
-                // وإلا تجاهله DataMigration عند التشغيل التالي
                 CurrentSettings.DatabasePath = newPath;
                 CurrentSettings.AllowCustomDatabasePath =
                     DataMigration.IsCustomDatabasePath(
                         true, newPath, DataMigration.DefaultDatabasePath);
-                SaveSettings();
+                if (!TrySaveSettings(out string? saveError)
+                    || !VerifyStoredDatabasePath(newPath))
+                {
+                    // لم يثبت الاعتماد على القرص: الذاكرة ترجع
+                    // للقديم، والنسخة المنسوخة تبقى في الجديد
+                    // ملفًا عاديًا لا قاعدة حية معتمدة
+                    CurrentSettings.DatabasePath = previousStoredPath;
+                    CurrentSettings.AllowCustomDatabasePath = previousAllowCustom;
+                    MessageBox.Show(
+                        "نُسخت القاعدة إلى الموقع الجديد لكن تعذر اعتماد المسار في الإعدادات: " +
+                        (saveError ?? "إعادة قراءة الإعدادات لم تطابق المسار الجديد") +
+                        "\nلم يتغير المسار الحي؛ أصلح سبب الحفظ ثم أعد المحاولة.",
+                        "تغيير مسار قاعدة البيانات", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return false;
+                }
 
-                MessageBox.Show("تم تغيير مسار قاعدة البيانات بنجاح والتعامل معه فوراً.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                // أي سياق جديد بعد الآن يفتح المسار الجديد
+                Services.DbContextManager.DisposeSharedContext();
+                Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+
+                MessageBox.Show(
+                    "تم تغيير مسار قاعدة البيانات إلى:\n" + newPath +
+                    (targetSafetyPath != null
+                        ? "\nنسخة أمان قاعدة الهدف السابقة:\n" + targetSafetyPath
+                        : string.Empty) +
+                    "\n\nأعد تشغيل البرنامج الآن لإتمام التغيير: نوافذ مفتوحة قد " +
+                    "تحمل اتصالاتها على المسار القديم حتى إعادة التشغيل.",
+                    "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                 return true;
             }
             catch (Exception ex)
             {
+                CurrentSettings.DatabasePath = previousStoredPath;
+                CurrentSettings.AllowCustomDatabasePath = previousAllowCustom;
                 MessageBox.Show($"حدث خطأ أثناء تغيير مسار قاعدة البيانات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                 return false;
             }
+        }
+
+        /// <summary>إعادة قراءة الإعدادات من القرص والتأكد أن المسار المخزن هو المتوقع.</summary>
+        private static bool VerifyStoredDatabasePath(string expectedPath)
+        {
+            try
+            {
+                AppSettings stored = UnifiedSettingsStore.Load();
+                return string.Equals(
+                    Path.GetFullPath(stored.DatabasePath), Path.GetFullPath(expectedPath),
+                    StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static string UniqueSiblingPath(string path, string suffix)
+        {
+            string candidate = path + suffix;
+            int counter = 1;
+            while (File.Exists(candidate))
+                candidate = path + suffix + "." + counter++;
+            return candidate;
         }
 
         // دالة للتحقق من صحة مسار قاعدة البيانات (للاستخدام من UI)

@@ -176,8 +176,17 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Equal(60000m, Metric(summary, "تكاليف مباشرة"));
             Assert.Equal(15000m, Metric(summary, "تحميل مصروفات عامة"));
             Assert.Equal(75000m, Metric(summary, "ربح صافٍ موزع"));
-            Assert.Equal(20000m,
-                Metric(summary, "مستحق غير محصّل (منفصل — لا يدخل التوزيع)"));
+            // لقطة تراكمية لا تُجمع: أحدث توزيع بنهاية فترته
+            // (فترة حتى 31 ديسمبر) مستحقه صفر، فيحل محل لقطة
+            // المشروع 20k حتى 10 ديسمبر ولا يُضاف إليها.
+            Assert.Equal(0m,
+                Metric(summary, "مستحق غير محصّل بنهاية أحدث توزيع (لقطة تراكمية — لا تُجمع ولا تدخل التوزيع)"));
+            Assert.Equal(0m,
+                Metric(summary, "جزء غير موزع من صافي الربح (صافي الربح − مجموع الأنصبة)"));
+            // مشروع × فترة متداخلان: تحذير ازدواج صريح.
+            Assert.Contains(doc.Sections.OfType<TextSection>(),
+                sec => sec.Title == "تحذيرات وتسوية"
+                       && sec.Paragraphs.Any(t => t.Contains("متداخلان")));
             Assert.Equal(75000m, Metric(summary, "إجمالي أنصبة الشركاء بالفترة"));
             Assert.Equal(28000m, Metric(summary, "مسحوبات الشركاء بالفترة"));
             Assert.Equal(52000m,

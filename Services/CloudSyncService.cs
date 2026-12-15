@@ -1,367 +1,219 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
-using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew.Services
 {
+    /// <summary>
+    /// نسخ ملفات النسخ الاحتياطي من/إلى مجلد محلي وسيط
+    /// (Documents\AccountingAppCloudSync) قد يزامنه برنامج خارجي.
+    /// هذه ليست مزامنة سحابية بذاتها: مزامنة قاعدة البيانات
+    /// الحقيقية هي GoogleDriveSyncService من الإعدادات.
+    ///
+    /// قواعد الصدق هنا:
+    /// - نجاح = كل ملف نسخ قائم نُسخ وتحقق حجمه، أو كان محدّثًا
+    ///   أصلًا في الوجهة. أي ملف فارغ/فاشل يجعل النتيجة فشلًا
+    ///   مع LastError عربي بعدد المنسوخ والفاشل — لا true بعد
+    ///   ابتلاع أخطاء الملفات واحدًا واحدًا كما كان.
+    /// - النسخ ذري (مؤقت بجانب الوجهة ثم نقل): انقطاع في المنتصف
+    ///   لا يترك نسخة مقطوعة باسم نسخة صالحة.
+    /// - لا كتابة فوق وجهة أحدث من المصدر: «من السحابة» لا يمحو
+    ///   نسخة محلية أحدث بنسخة أقدم تحمل الاسم نفسه.
+    /// - إعداد Google Drive/Dropbox باختراع مجلد تحت Documents
+    ///   معطَّل صراحةً: لا شيء يضمن أن عميل المزامنة يراقب ذلك
+    ///   المجلد، فإعلان «تم الإعداد» كان نجاحًا كاذبًا.
+    /// القسم مخفي في نافذة النسخ منذ 1.1.1؛ الخدمة باقية للتوافق.
+    /// </summary>
     public class CloudSyncService
     {
-        private readonly ILogger<CloudSyncService> _logger;
+        private readonly ILogger<CloudSyncService>? _logger;
         private readonly string _localBackupPath;
         private readonly string _cloudSyncPath;
 
         public CloudSyncService(ILogger<CloudSyncService>? logger = null)
+            : this(
+                SettingsManager.CurrentSettings?.BackupPath
+                    ?? Path.Combine(Environment.GetFolderPath(
+                        Environment.SpecialFolder.LocalApplicationData),
+                        "TripleA_UserData", "Backup"),
+                Path.Combine(Environment.GetFolderPath(
+                    Environment.SpecialFolder.MyDocuments),
+                    "AccountingAppCloudSync"),
+                logger)
         {
-            _logger = logger;
-            // مجلد النسخ الحقيقي من الإعدادات الموحدة (كان مجلد مستندات لا تصله النسخ أصلًا)
-            _localBackupPath = SettingsManager.CurrentSettings?.BackupPath
-                ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TripleA_UserData", "Backup");
-            _cloudSyncPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "AccountingAppCloudSync");
-            
-            // Create cloud sync directory
-            if (!Directory.Exists(_cloudSyncPath))
-            {
-                Directory.CreateDirectory(_cloudSyncPath);
-            }
         }
 
+        /// <summary>منشئ قابل للاختبار بمسارات اصطناعية.</summary>
+        internal CloudSyncService(string localBackupPath, string cloudSyncPath,
+            ILogger<CloudSyncService>? logger = null)
+        {
+            _logger = logger;
+            _localBackupPath = localBackupPath;
+            _cloudSyncPath = cloudSyncPath;
+        }
+
+        /// <summary>آخر سبب فشل بصيغة عربية للعرض، أو null عند النجاح.</summary>
+        public string? LastError { get; private set; }
+
+        /// <summary>مجلد النسخ الوسيط المحلي (ليس سحابة بذاته).</summary>
+        public string CloudSyncPath => _cloudSyncPath;
+
         /// <summary>
-        /// ملفات النسخ القابلة للمزامنة لمجلد سحابي محلي: الصريحة
+        /// ملفات النسخ القابلة للنسخ للمجلد الوسيط: الصريحة
         /// والمشفرة (.db.enc/.zip.enc) معًا — استبعاد المشفرة كان
-        /// سيترك أحدث النسخ خارج المجلد السحابي بصمت بعد تفعيل
-        /// التشفير. المحتوى يُنسخ كما هو؛ الفك عند الاستعادة فقط.
+        /// سيترك أحدث النسخ خارج المجلد بصمت بعد تفعيل التشفير.
+        /// المحتوى يُنسخ كما هو؛ الفك عند الاستعادة فقط.
         /// </summary>
         private static string[] BackupFilesIn(string directory) =>
             Directory.Exists(directory)
                 ? Directory.GetFiles(directory)
-                    // .zip الصريحة لا تُنسخ كما كان السلوك؛ المشفرة
-                    // الشاملة .zip.enc تُنسخ حتى لا تبقى خارج المجلد
                     .Where(f => f.EndsWith(".db", StringComparison.OrdinalIgnoreCase) ||
                                 f.EndsWith(".db.enc", StringComparison.OrdinalIgnoreCase) ||
                                 f.EndsWith(".zip.enc", StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
                     .ToArray()
                 : Array.Empty<string>();
 
-        public async Task<bool> SyncToCloudAsync()
-        {
-            try
-            {
-                _logger?.LogInformation("Starting cloud sync...");
-                
-                // Check if local backup directory exists
-                if (!Directory.Exists(_localBackupPath))
-                {
-                    _logger?.LogWarning($"Local backup directory does not exist: {_localBackupPath}");
-                    return false;
-                }
-                
-                // Copy all backup files to cloud sync folder
-                var backupFiles = BackupFilesIn(_localBackupPath);
-                
-                if (backupFiles.Length == 0)
-                {
-                    _logger?.LogWarning("No backup files found to sync");
-                    return false;
-                }
-                
-                foreach (var sourceFile in backupFiles)
-                {
-                    try
-                    {
-                        var fileName = Path.GetFileName(sourceFile);
-                        var destinationFile = Path.Combine(_cloudSyncPath, fileName);
-                        
-                        // Check if source file exists and is not empty
-                        if (!File.Exists(sourceFile))
-                        {
-                            _logger?.LogWarning($"Source file does not exist: {sourceFile}");
-                            continue;
-                        }
-                        
-                        var fileInfo = new FileInfo(sourceFile);
-                        if (fileInfo.Length == 0)
-                        {
-                            _logger?.LogWarning($"Source file is empty: {sourceFile}");
-                            continue;
-                        }
-                        
-                        // Copy the file
-                        File.Copy(sourceFile, destinationFile, true);
-                        _logger?.LogInformation($"Synced {fileName} to cloud");
-                    }
-                    catch (Exception fileEx)
-                    {
-                        _logger?.LogError($"Error syncing file {sourceFile}: {fileEx.Message}");
-                        // Continue with other files even if one fails
-                    }
-                }
-                
-                _logger?.LogInformation("Cloud sync completed successfully");
-                return true;
-            }
-            catch (UnauthorizedAccessException ex)
-            {
-                _logger?.LogError(ex, "Cloud sync failed - Access denied");
-                return false;
-            }
-            catch (DirectoryNotFoundException ex)
-            {
-                _logger?.LogError(ex, "Cloud sync failed - Directory not found");
-                return false;
-            }
-            catch (IOException ex)
-            {
-                _logger?.LogError(ex, "Cloud sync failed - IO error");
-                return false;
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogError(ex, "Cloud sync failed");
-                return false;
-            }
-        }
+        public Task<bool> SyncToCloudAsync() =>
+            Task.Run(() => CopyBackupFiles(_localBackupPath, _cloudSyncPath,
+                "مجلد النسخ الاحتياطي المحلي", "المجلد الوسيط"));
 
-        public async Task<bool> SyncFromCloudAsync()
-        {
-            try
-            {
-                _logger?.LogInformation("Starting sync from cloud...");
-                
-                // Check if cloud sync directory exists
-                if (!Directory.Exists(_cloudSyncPath))
-                {
-                    _logger?.LogWarning($"Cloud sync directory does not exist: {_cloudSyncPath}");
-                    return false;
-                }
-                
-                // Copy all cloud files to local backup folder
-                var cloudFiles = BackupFilesIn(_cloudSyncPath);
-                
-                if (cloudFiles.Length == 0)
-                {
-                    _logger?.LogWarning("No cloud files found to sync");
-                    return false;
-                }
-                
-                foreach (var sourceFile in cloudFiles)
-                {
-                    try
-                    {
-                        var fileName = Path.GetFileName(sourceFile);
-                        var destinationFile = Path.Combine(_localBackupPath, fileName);
-                        
-                        // Check if source file exists and is not empty
-                        if (!File.Exists(sourceFile))
-                        {
-                            _logger?.LogWarning($"Cloud file does not exist: {sourceFile}");
-                            continue;
-                        }
-                        
-                        var fileInfo = new FileInfo(sourceFile);
-                        if (fileInfo.Length == 0)
-                        {
-                            _logger?.LogWarning($"Cloud file is empty: {sourceFile}");
-                            continue;
-                        }
-                        
-                        // Copy the file
-                        File.Copy(sourceFile, destinationFile, true);
-                        _logger?.LogInformation($"Synced {fileName} from cloud");
-                    }
-                    catch (Exception fileEx)
-                    {
-                        _logger?.LogError($"Error syncing file {sourceFile}: {fileEx.Message}");
-                        // Continue with other files even if one fails
-                    }
-                }
-                
-                _logger?.LogInformation("Sync from cloud completed successfully");
-                return true;
-            }
-            catch (UnauthorizedAccessException ex)
-            {
-                _logger?.LogError(ex, "Sync from cloud failed - Access denied");
-                return false;
-            }
-            catch (DirectoryNotFoundException ex)
-            {
-                _logger?.LogError(ex, "Sync from cloud failed - Directory not found");
-                return false;
-            }
-            catch (IOException ex)
-            {
-                _logger?.LogError(ex, "Sync from cloud failed - IO error");
-                return false;
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogError(ex, "Sync from cloud failed");
-                return false;
-            }
-        }
+        public Task<bool> SyncFromCloudAsync() =>
+            Task.Run(() => CopyBackupFiles(_cloudSyncPath, _localBackupPath,
+                "المجلد الوسيط", "مجلد النسخ الاحتياطي المحلي"));
 
-        public async Task<bool> SetupGoogleDriveSyncAsync()
+        private bool CopyBackupFiles(string sourceDir, string destinationDir,
+            string sourceLabel, string destinationLabel)
         {
+            LastError = null;
             try
             {
-                _logger?.LogInformation("Setting up Google Drive sync...");
-                
-                // This would integrate with Google Drive API
-                // For now, we'll use a simple folder that can be synced with Google Drive Desktop
-                var googleDrivePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Google Drive", "AccountingAppBackups");
-                
-                if (!Directory.Exists(googleDrivePath))
+                if (!Directory.Exists(sourceDir))
                 {
-                    try
-                    {
-                        Directory.CreateDirectory(googleDrivePath);
-                        _logger?.LogInformation($"Created Google Drive sync directory: {googleDrivePath}");
-                    }
-                    catch (Exception dirEx)
-                    {
-                        _logger?.LogError(dirEx, "Failed to create Google Drive sync directory");
-                        return false;
-                    }
-                }
-                
-                // Create a symbolic link or copy files
-                var backupFiles = BackupFilesIn(_localBackupPath);
-                
-                if (backupFiles.Length == 0)
-                {
-                    _logger?.LogWarning("No backup files found to sync with Google Drive");
+                    LastError = $"{sourceLabel} غير موجود: {sourceDir}";
+                    _logger?.LogWarning(LastError);
                     return false;
                 }
-                
-                foreach (var sourceFile in backupFiles)
+
+                string[] files = BackupFilesIn(sourceDir);
+                if (files.Length == 0)
                 {
+                    LastError = $"لا توجد ملفات نسخ احتياطي في {sourceLabel}: {sourceDir}";
+                    _logger?.LogWarning(LastError);
+                    return false;
+                }
+
+                Directory.CreateDirectory(destinationDir);
+                var failures = new List<string>();
+                int copied = 0, alreadyCurrent = 0;
+
+                foreach (string sourceFile in files)
+                {
+                    string fileName = Path.GetFileName(sourceFile);
+                    string destinationFile = Path.Combine(destinationDir, fileName);
                     try
                     {
-                        var fileName = Path.GetFileName(sourceFile);
-                        var destinationFile = Path.Combine(googleDrivePath, fileName);
-                        
-                        // Check if source file exists and is not empty
-                        if (!File.Exists(sourceFile))
+                        var sourceInfo = new FileInfo(sourceFile);
+                        if (!sourceInfo.Exists || sourceInfo.Length == 0)
                         {
-                            _logger?.LogWarning($"Source file does not exist: {sourceFile}");
+                            failures.Add($"{fileName} (فارغ أو اختفى)");
                             continue;
                         }
-                        
-                        var fileInfo = new FileInfo(sourceFile);
-                        if (fileInfo.Length == 0)
+
+                        // وجهة بنفس الحجم وأحدث/مساوية زمنيًا: محدّثة،
+                        // ولا تُكتب فوقها نسخة أقدم بالاسم نفسه أبدًا
+                        var destInfo = new FileInfo(destinationFile);
+                        if (destInfo.Exists
+                            && destInfo.Length == sourceInfo.Length
+                            && destInfo.LastWriteTimeUtc >= sourceInfo.LastWriteTimeUtc)
                         {
-                            _logger?.LogWarning($"Source file is empty: {sourceFile}");
+                            alreadyCurrent++;
                             continue;
                         }
-                        
-                        File.Copy(sourceFile, destinationFile, true);
-                        _logger?.LogInformation($"Synced {fileName} to Google Drive");
+                        if (destInfo.Exists
+                            && destInfo.LastWriteTimeUtc > sourceInfo.LastWriteTimeUtc)
+                        {
+                            failures.Add(
+                                $"{fileName} (الوجهة أحدث من المصدر، لم تُستبدل)");
+                            continue;
+                        }
+
+                        SyncAtomicFile.Copy(sourceFile, destinationFile);
+                        // الحفاظ على زمن المصدر حتى لا تبدو النسخة
+                        // المنسوخة أحدث من أصلها في مقارنة قادمة
+                        File.SetLastWriteTimeUtc(destinationFile,
+                            sourceInfo.LastWriteTimeUtc);
+                        if (new FileInfo(destinationFile).Length != sourceInfo.Length)
+                        {
+                            failures.Add($"{fileName} (حجم الوجهة لا يطابق المصدر)");
+                            continue;
+                        }
+                        copied++;
                     }
                     catch (Exception fileEx)
                     {
-                        _logger?.LogError($"Error syncing file {sourceFile} to Google Drive: {fileEx.Message}");
-                        // Continue with other files even if one fails
+                        _logger?.LogError(fileEx, "Error copying backup file {File}", sourceFile);
+                        failures.Add($"{fileName} ({fileEx.Message})");
                     }
                 }
-                
-                _logger?.LogInformation("Google Drive sync setup completed");
+
+                if (failures.Count > 0)
+                {
+                    LastError =
+                        $"لم تكتمل النسخ إلى {destinationLabel}: نُسخ {copied}، " +
+                        $"وكان محدّثًا {alreadyCurrent}، وفشل {failures.Count}: " +
+                        string.Join("؛ ", failures.Take(5));
+                    _logger?.LogWarning(LastError);
+                    return false;
+                }
+
+                _logger?.LogInformation(
+                    "Backup copy completed: {Copied} copied, {Current} already current",
+                    copied, alreadyCurrent);
                 return true;
             }
             catch (Exception ex)
             {
-                _logger?.LogError(ex, "Google Drive sync setup failed");
+                LastError = $"فشل النسخ إلى {destinationLabel}: {ex.Message}";
+                _logger?.LogError(ex, "Backup copy failed");
                 return false;
             }
         }
 
-        public async Task<bool> SetupDropboxSyncAsync()
+        /// <summary>
+        /// معطَّل صراحةً: إنشاء مجلد Documents\Google Drive ونسخ
+        /// النسخ إليه ليس إعداد مزامنة Google Drive — عميل Drive
+        /// الحقيقي يزامن مجلده الخاص، ولا ضمان أنه يراقب هذا
+        /// المجلد. مزامنة القاعدة الحقيقية من الإعدادات
+        /// (GoogleDriveSyncService) بصلاحية DriveFile.
+        /// </summary>
+        public Task<bool> SetupGoogleDriveSyncAsync()
         {
-            try
-            {
-                _logger?.LogInformation("Setting up Dropbox sync...");
-                
-                // This would integrate with Dropbox API
-                // For now, we'll use a simple folder that can be synced with Dropbox Desktop
-                var dropboxPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Dropbox", "AccountingAppBackups");
-                
-                if (!Directory.Exists(dropboxPath))
-                {
-                    try
-                    {
-                        Directory.CreateDirectory(dropboxPath);
-                        _logger?.LogInformation($"Created Dropbox sync directory: {dropboxPath}");
-                    }
-                    catch (Exception dirEx)
-                    {
-                        _logger?.LogError(dirEx, "Failed to create Dropbox sync directory");
-                        return false;
-                    }
-                }
-                
-                // Copy files to Dropbox folder
-                var backupFiles = BackupFilesIn(_localBackupPath);
-                
-                if (backupFiles.Length == 0)
-                {
-                    _logger?.LogWarning("No backup files found to sync with Dropbox");
-                    return false;
-                }
-                
-                foreach (var sourceFile in backupFiles)
-                {
-                    try
-                    {
-                        var fileName = Path.GetFileName(sourceFile);
-                        var destinationFile = Path.Combine(dropboxPath, fileName);
-                        
-                        // Check if source file exists and is not empty
-                        if (!File.Exists(sourceFile))
-                        {
-                            _logger?.LogWarning($"Source file does not exist: {sourceFile}");
-                            continue;
-                        }
-                        
-                        var fileInfo = new FileInfo(sourceFile);
-                        if (fileInfo.Length == 0)
-                        {
-                            _logger?.LogWarning($"Source file is empty: {sourceFile}");
-                            continue;
-                        }
-                        
-                        File.Copy(sourceFile, destinationFile, true);
-                        _logger?.LogInformation($"Synced {fileName} to Dropbox");
-                    }
-                    catch (Exception fileEx)
-                    {
-                        _logger?.LogError($"Error syncing file {sourceFile} to Dropbox: {fileEx.Message}");
-                        // Continue with other files even if one fails
-                    }
-                }
-                
-                _logger?.LogInformation("Dropbox sync setup completed");
-                return true;
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogError(ex, "Dropbox sync setup failed");
-                return false;
-            }
+            LastError =
+                "إعداد Google Drive من هنا معطَّل: نسخ النسخ إلى مجلد محلي " +
+                "لا يعني أن Google Drive يزامنه. استخدم مزامنة Google Drive " +
+                "الحقيقية من الإعدادات ← المزامنة السحابية.";
+            _logger?.LogWarning(LastError);
+            return Task.FromResult(false);
         }
 
-        public bool IsCloudSyncAvailable()
+        /// <summary>معطَّل صراحةً — كسابقه لDropbox.</summary>
+        public Task<bool> SetupDropboxSyncAsync()
         {
-            return BackupFilesIn(_cloudSyncPath).Length > 0;
+            LastError =
+                "إعداد Dropbox من هنا معطَّل: نسخ النسخ إلى مجلد محلي " +
+                "لا يعني أن Dropbox يزامنه. ضع مجلد النسخ الاحتياطي نفسه " +
+                "داخل مجلد Dropbox الحقيقي من الإعدادات إن أردت ذلك.";
+            _logger?.LogWarning(LastError);
+            return Task.FromResult(false);
         }
 
-        public int GetCloudBackupCount()
-        {
-            if (!Directory.Exists(_cloudSyncPath))
-                return 0;
-                
-            return BackupFilesIn(_cloudSyncPath).Length;
-        }
+        public bool IsCloudSyncAvailable() =>
+            BackupFilesIn(_cloudSyncPath).Length > 0;
+
+        public int GetCloudBackupCount() => BackupFilesIn(_cloudSyncPath).Length;
     }
 }

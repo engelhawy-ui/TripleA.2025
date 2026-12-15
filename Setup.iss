@@ -1,11 +1,14 @@
 ; TRIPLE.A - نظام المحاسبة الهندسية المتكامل
 ; معالج تثبيت احترافي باستخدام Inno Setup
+; كل المسارات نسبية لمجلد هذا الملف (لا مسار جهاز ثابت):
+; publish_v{MyAppVersion} حيث MyAppVersion مبطّنة 02.16.02،
+; وrelease.ps1 يطابق هذه الصيغة حرفيًا في النشر واسم المثبّت.
 
 #define MyAppName "TRIPLE.A"
 #define MyAppPublisher "HCO Engineering Consultancy"
 #define MyAppURL "https://github.com/ahmedalhawy3/TripleA.2025"
 #define MyAppExeName "TRIPLE.A.exe"
-#define MyAppVersion "02.16.01"
+#define MyAppVersion "02.16.02"
 #define MyAppAssocName "TRIPLE.A Accounting System"
 #define MyAppAssocExt ".triplea"
 
@@ -20,7 +23,7 @@ AppUpdatesURL={#MyAppURL}
 DefaultDirName={autopf}\TRIPLE.A
 DefaultGroupName=TRIPLE.A
 AllowNoIcons=yes
-OutputDir=E:\014\edit\SimpleAccountingAppNew\Releases
+OutputDir=Releases
 OutputBaseFilename=triplea.v{#MyAppVersion}
 Compression=lzma
 SolidCompression=yes
@@ -29,8 +32,8 @@ DisableDirPage=no
 DisableProgramGroupPage=no
 UninstallDisplayIcon={app}\{#MyAppExeName}
 CreateAppDir=yes
-LicenseFile=E:\014\edit\SimpleAccountingAppNew\LICENSE.txt
-SetupIconFile=E:\014\edit\SimpleAccountingAppNew\RIPLE A.ico
+LicenseFile=LICENSE.txt
+SetupIconFile=RIPLE A.ico
 CloseApplications=yes
 RestartApplications=no
 PrivilegesRequired=admin
@@ -45,13 +48,13 @@ Name: "quicklaunchicon"; Description: "إنشاء أيقونة في شريط ا�
 
 [Files]
 ; Main application files
-Source: "E:\014\edit\SimpleAccountingAppNew\publish_v{#MyAppVersion}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "publish_v{#MyAppVersion}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 ; Icon file
-Source: "E:\014\edit\SimpleAccountingAppNew\RIPLE A.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "RIPLE A.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 ; Version file for About window and UpdateService
-Source: "E:\014\edit\SimpleAccountingAppNew\version.json"; DestDir: "{app}"; Flags: ignoreversion
+Source: "version.json"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\RIPLE A.ico"

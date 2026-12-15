@@ -273,6 +273,164 @@ namespace SimpleAccountingAppNew.Tests
             finally { File.Delete(path); }
         }
 
+
+        private static ScheduleRawTable OneRowTable(
+            string duration, string weight, string progress = "0",
+            string? actualEnd = null) => new()
+        {
+            Kind = ScheduleSourceKind.Csv,
+            FileName = "one.csv",
+            Headers = new List<string>
+            {
+                "المرحلة", "البدء المخطط", "المدة (أيام)",
+                "الوزن ٪", "نسبة الإنجاز", "الانتهاء الفعلي"
+            },
+            Rows = new List<List<string?>>
+            {
+                new() { "مرحلة", "2027-01-03", duration, weight, progress, actualEnd }
+            }
+        };
+
+        private ScheduleImportRow BuildOne(ScheduleRawTable table)
+        {
+            using var ctx = NewContext();
+            var service = new SiteScheduleImportService(ctx);
+            return service.BuildRows(table,
+                SiteScheduleImportService.SuggestMapping(table.Headers)).Single();
+        }
+
+        [Fact]
+        public void Duration_NegativeRejected_MonthAndHourConvertedWithWarning()
+        {
+            var negative = BuildOne(OneRowTable("-5", "10"));
+            Assert.Contains(negative.Errors, e => e.Contains("سالبة"));
+
+            var month = BuildOne(OneRowTable("2 شهر", "10"));
+            Assert.False(month.HasErrors, month.ErrorsText);
+            Assert.Equal(60, month.DurationDays);
+            Assert.Contains(month.Warnings, w => w.Contains("حُوّلت المدة"));
+
+            var hours = BuildOne(OneRowTable("40 ساعة", "10"));
+            Assert.Equal(5, hours.DurationDays); // 40 ÷ 8 ساعات عمل
+            Assert.Contains(hours.Warnings, w => w.Contains("حُوّلت المدة"));
+
+            var compound = BuildOne(OneRowTable("أسبوع و3 أيام", "10"));
+            Assert.Contains(compound.Errors, e => e.Contains("مركبة"));
+        }
+
+        [Fact]
+        public void Weight_OneWithoutPercent_StaysOnePercentWithWarning()
+        {
+            var row = BuildOne(OneRowTable("30", "1"));
+            Assert.False(row.HasErrors, row.ErrorsText);
+            Assert.Equal(1m, row.Weight); // لا يصبح 100٪ صامتًا
+            Assert.Contains(row.Warnings, w => w.Contains("بلا علامة"));
+
+            var explicitPercent = BuildOne(OneRowTable("30", "100%"));
+            Assert.Equal(100m, explicitPercent.Weight);
+            Assert.DoesNotContain(explicitPercent.Warnings,
+                w => w.Contains("بلا علامة"));
+        }
+
+        [Fact]
+        public void CompletedWithProgress40_UnifiedTo100WithWarning()
+        {
+            var row = BuildOne(OneRowTable("30", "10",
+                progress: "40", actualEnd: "2027-02-01"));
+            Assert.Equal(100m, row.Progress);
+            Assert.Contains(row.Warnings, w => w.Contains("وُحّدت النسبة"));
+        }
+
+        [Fact]
+        public async Task Apply_CompletedStageWithProgress40_ReturnsToInProgress()
+        {
+            using var ctx = NewContext();
+            var project = SeedProject(ctx);
+            ctx.SiteProjectStages.Add(new SiteProjectStage
+            {
+                ProjectId = project.Id, StageName = "مرحلة",
+                Status = "مكتملة", ProgressPercentage = 100m, Weight = 10m
+            });
+            ctx.SaveChanges();
+            var service = new SiteScheduleImportService(ctx);
+            var table = OneRowTable("30", "10", progress: "40");
+            var rows = service.BuildRows(table,
+                SiteScheduleImportService.SuggestMapping(table.Headers));
+            await service.ApplyAsync(project.Id, rows,
+                new ScheduleImportOptions { ApplyProgressAndStatus = true });
+            var stage = await ctx.SiteProjectStages.SingleAsync();
+            Assert.Equal(40m, stage.ProgressPercentage);
+            Assert.Equal("قيد التنفيذ", stage.Status);
+        }
+
+        [Fact]
+        public void Csv_Windows1256_ReadsArabic()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+            Directory.CreateDirectory(dir);
+            try
+            {
+                // «المرحلة;البدء المخطط;المدة (أيام)» وصف عربي بترميز 1256
+                var text = "المرحلة;البدء المخطط;المدة (أيام)\n" +
+                           "أعمال الحفر والأساسات;2027-01-03;30\n";
+                var bytes = text.Select(ch => ch < 128
+                    ? (byte)ch
+                    : Windows1256Byte(ch)).ToArray();
+                var path = Path.Combine(dir, "arabic1256.csv");
+                File.WriteAllBytes(path, bytes);
+
+                using var ctx = NewContext();
+                var service = new SiteScheduleImportService(ctx);
+                var table = service.ReadFile(path);
+                Assert.Equal("المرحلة", table.Headers[0]);
+                var rows = service.BuildRows(table,
+                    SiteScheduleImportService.SuggestMapping(table.Headers));
+                Assert.Single(rows);
+                Assert.Equal("أعمال الحفر والأساسات", rows[0].StageName);
+                Assert.False(rows[0].HasErrors, rows[0].ErrorsText);
+            }
+            finally { Directory.Delete(dir, recursive: true); }
+        }
+
+        // ترميز حرف عربي إلى بايت Windows-1256 لبيانات الاختبار فقط
+        private static byte Windows1256Byte(char ch)
+        {
+            for (var b = 128; b < 256; b++)
+            {
+                if (SiteScheduleImportService.DecodeWindows1256(
+                        new[] { (byte)b })[0] == ch)
+                    return (byte)b;
+            }
+            throw new InvalidOperationException($"لا بايت 1256 للحرف {ch}");
+        }
+
+        [Fact]
+        public void ReadFile_RowAndSizeLimits_Enforced()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+            Directory.CreateDirectory(dir);
+            try
+            {
+                using var ctx = NewContext();
+                var service = new SiteScheduleImportService(ctx);
+
+                var manyRows = Path.Combine(dir, "many.csv");
+                File.WriteAllText(manyRows,
+                    "المرحلة;البدء المخطط;المدة (أيام)\n" +
+                    string.Concat(Enumerable.Range(0, SiteScheduleImportService.MaxRows + 1)
+                        .Select(i => $"مرحلة {i};2027-01-03;30\n")));
+                Assert.Throws<InvalidOperationException>(
+                    () => service.ReadFile(manyRows));
+
+                var bigFile = Path.Combine(dir, "big.csv");
+                using (var stream = new FileStream(bigFile, FileMode.Create))
+                    stream.SetLength(SiteScheduleImportService.MaxFileBytes + 1);
+                Assert.Throws<InvalidOperationException>(
+                    () => service.ReadFile(bigFile));
+            }
+            finally { Directory.Delete(dir, recursive: true); }
+        }
+
         [Fact]
         public void CsvAndTemplate_RoundTrip()
         {

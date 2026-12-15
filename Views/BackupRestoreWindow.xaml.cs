@@ -105,7 +105,7 @@ namespace SimpleAccountingAppNew.Views
             {
                 var backupFiles = _backupService.GetBackupEntries();
                 BackupFilesListBox.ItemsSource = backupFiles;
-                
+
                 if (backupFiles.Count == 0)
                 {
                     BackupInfoTextBlock.Text = "لا توجد نسخ احتياطية حالياً";
@@ -117,7 +117,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تحميل ملفات النسخ الاحتياطي: {ex.Message}", "خطأ", 
+                MessageBox.Show($"خطأ في تحميل ملفات النسخ الاحتياطي: {ex.Message}", "خطأ",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -276,11 +276,9 @@ namespace SimpleAccountingAppNew.Views
                       "سيتم استبدال قاعدة البيانات الحالية، وتبقى ملفات المرفقات الحالية كما هي.\n\n" +
                       "قبل الاستبدال تُنشأ تلقائيًا نسخة أمان من القاعدة الحالية.";
 
-                MessageBoxResult result = MessageBox.Show(
-                    confirmText, "تأكيد الاستعادة",
-                    MessageBoxButton.YesNo, MessageBoxImage.Question);
+                bool result = SimpleAccountingAppNew.Services.SafeConfirm.Ask(confirmText, "تأكيد الاستعادة", yesText: "نعم، استعد");
 
-                if (result != MessageBoxResult.Yes)
+                if (!result)
                     return;
 
                 string? backupPassword = AskBackupPasswordIfEncrypted(selected.FullPath);
@@ -391,13 +389,9 @@ namespace SimpleAccountingAppNew.Views
                             "يوصى بإنشاء نسخة احتياطية جديدة قبل الاستعادة.";
                     }
 
-                    MessageBoxResult result = MessageBox.Show(
-                        confirmationMessage,
-                        "تأكيد الاستعادة",
-                        MessageBoxButton.YesNo,
-                        MessageBoxImage.Question);
+                    bool result = SimpleAccountingAppNew.Services.SafeConfirm.Ask(confirmationMessage, "تأكيد الاستعادة", yesText: "نعم، استعد");
 
-                    if (result != MessageBoxResult.Yes)
+                    if (!result)
                         return;
 
                     string? backupPassword = AskBackupPasswordIfEncrypted(selectedFile);
@@ -433,7 +427,7 @@ namespace SimpleAccountingAppNew.Views
                             "- موقع مخصص (اختيار مسار جديد)",
                             "اختيار موقع الاستعادة",
                             MessageBoxButton.YesNoCancel,
-                            MessageBoxImage.Question);
+                            MessageBoxImage.Question, MessageBoxResult.Cancel);
 
                         if (locationResult == MessageBoxResult.Yes)
                         {
@@ -503,27 +497,27 @@ namespace SimpleAccountingAppNew.Views
             try
             {
                 UpdateStatus("جاري المزامنة مع السحابة...", true);
-                
+
                 bool success = await _cloudSyncService.SyncToCloudAsync();
-                
+
                 if (success)
                 {
                     UpdateStatus("تمت المزامنة مع السحابة بنجاح", false);
                     CheckCloudSyncStatus();
-                    MessageBox.Show("تمت المزامنة مع السحابة بنجاح", "نجاح", 
+                    MessageBox.Show("تمت المزامنة مع السحابة بنجاح", "نجاح",
                         MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 else
                 {
                     UpdateStatus("فشلت المزامنة مع السحابة", false);
-                    MessageBox.Show("فشلت المزامنة مع السحابة", "خطأ", 
+                    MessageBox.Show(_cloudSyncService.LastError ?? "فشلت المزامنة مع السحابة", "خطأ",
                         MessageBoxButton.OK, MessageBoxImage.Error);
                 }
             }
             catch (Exception ex)
             {
                 UpdateStatus("خطأ في المزامنة مع السحابة", false);
-                MessageBox.Show($"خطأ في المزامنة مع السحابة: {ex.Message}", "خطأ", 
+                MessageBox.Show($"خطأ في المزامنة مع السحابة: {ex.Message}", "خطأ",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -535,27 +529,27 @@ namespace SimpleAccountingAppNew.Views
             try
             {
                 UpdateStatus("جاري المزامنة من السحابة...", true);
-                
+
                 bool success = await _cloudSyncService.SyncFromCloudAsync();
-                
+
                 if (success)
                 {
                     UpdateStatus("تمت المزامنة من السحابة بنجاح", false);
                     LoadBackupFiles();
-                    MessageBox.Show("تمت المزامنة من السحابة بنجاح", "نجاح", 
+                    MessageBox.Show("تمت المزامنة من السحابة بنجاح", "نجاح",
                         MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 else
                 {
                     UpdateStatus("فشلت المزامنة من السحابة", false);
-                    MessageBox.Show("فشلت المزامنة من السحابة", "خطأ", 
+                    MessageBox.Show(_cloudSyncService.LastError ?? "فشلت المزامنة من السحابة", "خطأ",
                         MessageBoxButton.OK, MessageBoxImage.Error);
                 }
             }
             catch (Exception ex)
             {
                 UpdateStatus("خطأ في المزامنة من السحابة", false);
-                MessageBox.Show($"خطأ في المزامنة من السحابة: {ex.Message}", "خطأ", 
+                MessageBox.Show($"خطأ في المزامنة من السحابة: {ex.Message}", "خطأ",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -576,9 +570,9 @@ namespace SimpleAccountingAppNew.Views
                 }
 
                 UpdateStatus($"جاري إعداد المزامنة مع {selectedProvider}...", true);
-                
+
                 bool success = false;
-                
+
                 switch (selectedProvider)
                 {
                     case "Google Drive":
@@ -587,38 +581,33 @@ namespace SimpleAccountingAppNew.Views
                     case "Dropbox":
                         success = await _cloudSyncService.SetupDropboxSyncAsync();
                         break;
-                    case "OneDrive":
-                        // Similar implementation for OneDrive
-                        MessageBox.Show("إعداد OneDrive سيكون متاحاً قريباً", "معلومات", 
-                            MessageBoxButton.OK, MessageBoxImage.Information);
-                        return;
                     case "مجلد محلي":
                         success = await _cloudSyncService.SyncToCloudAsync();
                         break;
                     default:
-                        MessageBox.Show("مزود الخدمة غير مدعوم", "خطأ", 
+                        MessageBox.Show("مزود الخدمة غير مدعوم", "خطأ",
                             MessageBoxButton.OK, MessageBoxImage.Error);
                         return;
                 }
-                
+
                 if (success)
                 {
                     UpdateStatus($"تم إعداد المزامنة مع {selectedProvider} بنجاح", false);
                     CheckCloudSyncStatus();
-                    MessageBox.Show($"تم إعداد المزامنة مع {selectedProvider} بنجاح", "نجاح", 
+                    MessageBox.Show($"تم إعداد المزامنة مع {selectedProvider} بنجاح", "نجاح",
                         MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 else
                 {
                     UpdateStatus($"فشل إعداد المزامنة مع {selectedProvider}", false);
-                    MessageBox.Show($"فشل إعداد المزامنة مع {selectedProvider}", "خطأ", 
+                    MessageBox.Show(_cloudSyncService.LastError ?? $"فشل إعداد المزامنة مع {selectedProvider}", "خطأ",
                         MessageBoxButton.OK, MessageBoxImage.Error);
                 }
             }
             catch (Exception ex)
             {
                 UpdateStatus("خطأ في إعداد المزامنة", false);
-                MessageBox.Show($"خطأ في إعداد المزامنة: {ex.Message}", "خطأ", 
+                MessageBox.Show($"خطأ في إعداد المزامنة: {ex.Message}", "خطأ",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -665,7 +654,7 @@ namespace SimpleAccountingAppNew.Views
         {
             StatusTextBlock.Text = message;
             ProgressBar.Visibility = showProgress ? Visibility.Visible : Visibility.Collapsed;
-            
+
             if (showProgress)
             {
                 // Simulate progress (in real implementation, you'd update based on actual progress)
@@ -687,13 +676,13 @@ namespace SimpleAccountingAppNew.Views
                 }
                 else
                 {
-                    MessageBox.Show("مجلد النسخ الاحتياطي غير موجود", "معلومات", 
+                    MessageBox.Show("مجلد النسخ الاحتياطي غير موجود", "معلومات",
                         MessageBoxButton.OK, MessageBoxImage.Information);
                 }
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في فتح مجلد النسخ الاحتياطي: {ex.Message}", "خطأ", 
+                MessageBox.Show($"خطأ في فتح مجلد النسخ الاحتياطي: {ex.Message}", "خطأ",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -703,7 +692,7 @@ namespace SimpleAccountingAppNew.Views
             try
             {
                 string cloudSyncPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "AccountingAppCloudSync");
-                
+
                 if (Directory.Exists(cloudSyncPath))
                 {
                     Process.Start(new ProcessStartInfo
@@ -714,13 +703,13 @@ namespace SimpleAccountingAppNew.Views
                 }
                 else
                 {
-                    MessageBox.Show("مجلد المزامنة السحابية غير موجود", "معلومات", 
+                    MessageBox.Show("مجلد المزامنة السحابية غير موجود", "معلومات",
                         MessageBoxButton.OK, MessageBoxImage.Information);
                 }
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في فتح مجلد المزامنة السحابية: {ex.Message}", "خطأ", 
+                MessageBox.Show($"خطأ في فتح مجلد المزامنة السحابية: {ex.Message}", "خطأ",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -736,13 +725,12 @@ namespace SimpleAccountingAppNew.Views
         private void ShowCloudSyncPathButton_Click(object sender, RoutedEventArgs e)
         {
             string cloudSyncPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "AccountingAppCloudSync");
-            
+
             MessageBox.Show($"مسار مجلد المزامنة السحابية:\n\n{cloudSyncPath}\n\n" +
                           $"يمكنك إعداد هذا المجلد للمزامنة مع:\n" +
                           $"- Google Drive\n" +
                           $"- Dropbox\n" +
-                          $"- OneDrive\n" +
-                          $"- أي خدمة سحابية أخرى", 
+                          $"- أي خدمة سحابية أخرى",
                           "مسار المزامنة السحابية", MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
@@ -751,12 +739,12 @@ namespace SimpleAccountingAppNew.Views
             try
             {
                 Clipboard.SetText(_backupPath);
-                MessageBox.Show("تم نسخ مسار النسخ الاحتياطي إلى الحافظة", "نجاح", 
+                MessageBox.Show("تم نسخ مسار النسخ الاحتياطي إلى الحافظة", "نجاح",
                     MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في نسخ المسار: {ex.Message}", "خطأ", 
+                MessageBox.Show($"خطأ في نسخ المسار: {ex.Message}", "خطأ",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -767,12 +755,12 @@ namespace SimpleAccountingAppNew.Views
             {
                 string cloudSyncPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "AccountingAppCloudSync");
                 Clipboard.SetText(cloudSyncPath);
-                MessageBox.Show("تم نسخ مسار المزامنة السحابية إلى الحافظة", "نجاح", 
+                MessageBox.Show("تم نسخ مسار المزامنة السحابية إلى الحافظة", "نجاح",
                     MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في نسخ المسار: {ex.Message}", "خطأ", 
+                MessageBox.Show($"خطأ في نسخ المسار: {ex.Message}", "خطأ",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -786,7 +774,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في فتح الصفحة الرئيسية: {ex.Message}", "خطأ", 
+                MessageBox.Show($"خطأ في فتح الصفحة الرئيسية: {ex.Message}", "خطأ",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -796,17 +784,16 @@ namespace SimpleAccountingAppNew.Views
             try
             {
                 // Show confirmation dialog before exiting
-                var result = MessageBox.Show("هل أنت متأكد أنك تريد الخروج من التطبيق؟", 
-                    "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question);
-                
-                if (result == MessageBoxResult.Yes)
+                var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من التطبيق؟", "تأكيد الخروج", yesText: "نعم، الخروج");
+
+                if (result)
                 {
                     App.ShutdownApplication();
                 }
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في الخروج من التطبيق: {ex.Message}", "خطأ", 
+                MessageBox.Show($"خطأ في الخروج من التطبيق: {ex.Message}", "خطأ",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -916,7 +903,7 @@ namespace SimpleAccountingAppNew.Views
                 UpdateStatus("جاري إنشاء نسخة احتياطية تلقائية...", true);
 
                 var backupSuccess = await _backupService.CreateBackupAsync();
-                
+
                 if (backupSuccess)
                 {
                     // Clean up old backups if option is enabled
@@ -924,7 +911,7 @@ namespace SimpleAccountingAppNew.Views
                     {
                         CleanupOldBackups();
                     }
-                    
+
                     LoadBackupFiles();
                     UpdateStatus("تم إنشاء نسخة احتياطية تلقائية بنجاح", false);
                 }

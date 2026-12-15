@@ -27,6 +27,12 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.45"/>
+                    <Setter Property="Cursor" Value="Arrow"/>
+                </Trigger>
+            </Style.Triggers>
         </Style>
     </UserControl.Resources>
 
@@ -37,8 +43,8 @@
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <Button x:Name="ToggleSidebarButton" Content="≡ القائمة الرئيسية" 
-                    Style="{StaticResource SidebarButtonStyle}" 
+            <Button x:Name="ToggleSidebarButton" Content="≡ القائمة الرئيسية"
+                    Style="{StaticResource SidebarButtonStyle}"
                     HorizontalContentAlignment="Center"
                     Click="ToggleSidebarButton_Click" Background="#0F172A" FontWeight="Bold"/>
 

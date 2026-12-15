@@ -84,6 +84,8 @@ namespace SimpleAccountingAppNew.Views
         {
             InitializeComponent();
             ApplyRoleVisibility();
+            ApplyDestinationTooltips();
+            Loaded += (_, _) => HighlightCurrentPage();
             // Ctrl+K للبحث الشامل مركزي الآن في KeyboardShortcutService
             // (بند 10) ويعمل من كل النوافذ، لا من حاملة الجانبية فقط.
         }
@@ -129,6 +131,88 @@ namespace SimpleAccountingAppNew.Views
                 nameof(UsersSidebarButton), nameof(SettingsSidebarButton),
                 nameof(AiSidebarButton), nameof(AutoCadSidebarButton))
                 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        /// <summary>
+        /// تلميح لكل وجهة بلا تلميح وصفي: اسمها الكامل، فيظهر عند
+        /// طيّ الشريط (لا يبقى ظاهرًا إلا الأيقونة) وعند التمرير
+        /// عمومًا. وجهة محجوبة بالدور يبقى تلميحها سبب الرفض.
+        /// </summary>
+        private void ApplyDestinationTooltips()
+        {
+            foreach (var (button, _) in DestinationButtons())
+            {
+                if (button.ToolTip == null && button.Content is string label)
+                    button.ToolTip = label;
+            }
+            ToggleSidebarButton.ToolTip = "طيّ القائمة الجانبية أو توسيعها";
+            LogoutSidebarButton.ToolTip = "تسجيل الخروج من البرنامج";
+        }
+
+        /// <summary>
+        /// وجهة الشريط المقابلة لنوع النافذة/الصفحة الحاملة،
+        /// لتمييز الصفحة الحالية. نوع غير معروف = لا تمييز.
+        /// </summary>
+        internal static string? DestinationForHostType(string? hostTypeName)
+            => hostTypeName switch
+            {
+                "HomePage" => nameof(HomeSidebarButton),
+                "DashboardPage" => nameof(DashboardSidebarButton),
+                "NotificationsWindow" or "NotificationsPage"
+                    => nameof(NotificationsSidebarButton),
+                "TodoPage" => nameof(TodoSidebarButton),
+                "AccountsForm" => nameof(ClientsSidebarButton),
+                "ClientsPage" => nameof(ManageClientsSidebarButton),
+                "ClientsSummaryPage" => nameof(ClientBalancesSidebarButton),
+                "ProfessionalContractsWindow" or "ProfessionalContractsPage"
+                    => nameof(ContractsSidebarButton),
+                "WorkflowDashboard" => nameof(WorkflowSidebarButton),
+                "SiteManagementPage" => nameof(SiteManagementSidebarButton),
+                "SuppliersPage" => nameof(SuppliersSidebarButton),
+                "PurchaseInvoicesPage" => nameof(PurchaseInvoicesSidebarButton),
+                "SupplierPaymentsPage" => nameof(SupplierPaymentsSidebarButton),
+                "SupplierAccountStatementPage"
+                    => nameof(SupplierStatementSidebarButton),
+                "TreasuryWindow" or "TreasuryPage"
+                    => nameof(TreasurySidebarButton),
+                "OfficeAccountsForm" => nameof(OfficeExpensesSidebarButton),
+                "EmployeesPage" => nameof(EmployeesSidebarButton),
+                "PartnersPage" => nameof(PartnersSidebarButton),
+                "ReportsCenterWindow" => nameof(ReportsSidebarButton),
+                "BackupRestoreWindow" => nameof(BackupSidebarButton),
+                "UserManagementPage" => nameof(UsersSidebarButton),
+                "SettingsPage" => nameof(SettingsSidebarButton),
+                "AIChatPage" => nameof(AiSidebarButton),
+                "AutoCADImportPage" => nameof(AutoCadSidebarButton),
+                _ => null
+            };
+
+        /// <summary>
+        /// تمييز زر الصفحة الحالية بخلفية زرقاء وخط عريض حتى يعرف
+        /// المستخدم أين هو، مطويًا كان الشريط أو موسّعًا. النوع
+        /// الحامل: محتوى النافذة إن كان صفحة مستضافة، وإلا
+        /// النافذة نفسها.
+        /// </summary>
+        private void HighlightCurrentPage()
+        {
+            var window = Window.GetWindow(this);
+            string? hostType = (window?.Content as FrameworkElement)
+                ?.GetType().Name;
+            string? destination = DestinationForHostType(hostType)
+                ?? DestinationForHostType(window?.GetType().Name);
+            if (destination == null)
+                return;
+            foreach (var (button, name) in DestinationButtons())
+            {
+                if (name != destination)
+                    continue;
+                button.Background = new System.Windows.Media.SolidColorBrush(
+                    System.Windows.Media.Color.FromRgb(0x25, 0x63, 0xEB));
+                button.FontWeight = FontWeights.Bold;
+                if (button.ToolTip is string tip
+                    && !tip.Contains("الصفحة الحالية"))
+                    button.ToolTip = tip + " (الصفحة الحالية)";
+            }
         }
 
         private IEnumerable<(Button Button, string Destination)> DestinationButtons()
@@ -261,15 +345,30 @@ namespace SimpleAccountingAppNew.Views
 
         private void ToggleSidebarButton_Click(object sender, RoutedEventArgs e)
         {
+            isExpanded = !isExpanded;
+            SidebarBorder.Width = isExpanded ? 220 : 60;
+            // مطويًا: أيقونات ممركزة بلا عناوين أقسام مقصوصة،
+            // والاسم الكامل في تلميح كل زر (ApplyDestinationTooltips)
+            ToggleSidebarButton.Content = isExpanded ? "≡ القائمة الرئيسية" : "≡";
+            foreach (var (button, _) in DestinationButtons())
+                button.HorizontalContentAlignment = isExpanded
+                    ? HorizontalAlignment.Right
+                    : HorizontalAlignment.Center;
+            LogoutSidebarButton.HorizontalContentAlignment = isExpanded
+                ? HorizontalAlignment.Right
+                : HorizontalAlignment.Center;
+            var headerVisibility = isExpanded
+                ? Visibility.Visible : Visibility.Collapsed;
+            // عنوان قسم محجوب بالدور يبقى مخفيًا بعد التوسيع:
+            // إعادة تطبيق رؤية الدور عند التوسيع بدل إظهار الكل
             if (isExpanded)
-            {
-                SidebarBorder.Width = 60;
-                isExpanded = false;
-            }
+                ApplyRoleVisibility();
             else
             {
-                SidebarBorder.Width = 220;
-                isExpanded = true;
+                ClientsSectionHeader.Visibility = headerVisibility;
+                SuppliersSectionHeader.Visibility = headerVisibility;
+                FinanceSectionHeader.Visibility = headerVisibility;
+                SystemSectionHeader.Visibility = headerVisibility;
             }
         }
 

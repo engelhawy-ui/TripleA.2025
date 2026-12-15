@@ -168,11 +168,13 @@ namespace SimpleAccountingAppNew.Services
             (CadCategory.Text,      new[] { "نص", "كتابة", "جدول", "عنوان", "ملاحظات", "TEXT", "TXT", "SCHEDULE", "TITLE", "NOTES", "ANNOT", "LABEL", "TAG" }),
         };
 
-        /// <summary>تطبيع عربي للمقارنة: إ/أ/آ→ا، ة→ه، ى→ي، وحذف التشكيل.</summary>
-        private static string NormalizeAr(string s) => (s ?? "")
-            .Replace("إ", "ا").Replace("أ", "ا").Replace("آ", "ا")
-            .Replace("ة", "ه").Replace("ى", "ي")
-            .ToUpperInvariant();
+        /// <summary>تطبيع عربي للمقارنة: إ/أ/آ→ا، ة→ه، ى→ي، وتكبير لاتيني (تنفيذ موحد؛ التشكيل لا يُحذف هنا تاريخيًا).</summary>
+        private static string NormalizeAr(string s) =>
+            ArabicTextNormalizer.Normalize(s,
+                ArabicNormalizeOptions.HamzaAlef
+                | ArabicNormalizeOptions.TehMarbouta
+                | ArabicNormalizeOptions.AlefMaksura
+                | ArabicNormalizeOptions.UpperInvariant);
 
         /// <summary>تطبيع اسم لير للمطابقة والدمج: حذف النقط/المسافات/الشرطات
         /// (R.Footing = R Footing = R_Footing) وتصغير الحروف.</summary>

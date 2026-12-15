@@ -6,7 +6,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
     public partial class PauseStageWindow : Window
     {
         public string Reason { get; private set; } = string.Empty;
-        public bool ShowReasonToClient { get; private set; } = true;
+        public bool ShowReasonToClient { get; private set; }
 
         public PauseStageWindow(string stageName)
         {
@@ -24,7 +24,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 return;
             }
             Reason = ReasonTextBox.Text.Trim();
-            ShowReasonToClient = ShowReasonCheckBox.IsChecked ?? true;
+            ShowReasonToClient = ShowReasonCheckBox.IsChecked ?? false;
             DialogResult = true;
             Close();
         }

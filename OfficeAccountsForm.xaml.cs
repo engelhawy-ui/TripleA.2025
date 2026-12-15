@@ -51,6 +51,19 @@ namespace SimpleAccountingAppNew
         private bool CanSeePersonal =>
             CanSeePersonalExpenses(PermissionService.CurrentRole);
 
+        /// <summary>
+        /// صفوف الرواتب (فئة «رواتب الموظفين» وصيغها) للمدير
+        /// والمحاسب فقط؛ الموظف لا يراها في الشبكة ولا الإجمالي
+        /// ولا الاقتراحات ولا التصدير ولا فتح مصروف بعينه، ولا
+        /// يختار فئتها إدخالًا أو فلترة — كلها تمر بلقطة الفلاتر
+        /// واستعلامات الصفحة المفروض فيها الاستبعاد.
+        /// </summary>
+        internal static bool CanSeeSalaryExpenses(UserRole? role) =>
+            MonthlyDraftService.CanSeeSalaryExpenses(role);
+
+        private bool CanSeeSalaries =>
+            CanSeeSalaryExpenses(PermissionService.CurrentRole);
+
         /// <param name="preselectedExpenseId">
         /// مصروف يُفتح عند بدء الصفحة (من البحث الشامل — بند 11):
         /// تُضبط الفلاتر على سنته وبلا تضييق آخر، ويُحدَّد صفه
@@ -93,7 +106,8 @@ namespace SimpleAccountingAppNew
                 YearComboBox.SelectedValue = currentYear.ToString();
 
                 // فلتر فئة مستقل: اتحاد فئات المكتب والشخصي، والافتراضي «الكل»
-                CategoryFilterComboBox.ItemsSource = new List<string>
+                // فئة الرواتب لا تظهر أصلًا لمن لا يرى صفوفها
+                var categoryFilterOptions = new List<string>
                 {
                     "الكل",
                     "رواتب الموظفين", "إيجار", "فواتير (كهرباء، مياه، إنترنت)",
@@ -101,6 +115,9 @@ namespace SimpleAccountingAppNew
                     "أكل", "نقل", "ملابس", "فواتير", "فواتير منزلية", "صحة",
                     "تعليم", "ترفيه", "أخرى"
                 };
+                if (!CanSeeSalaries)
+                    categoryFilterOptions.Remove(MonthlyDraftService.SalaryCategory);
+                CategoryFilterComboBox.ItemsSource = categoryFilterOptions;
                 CategoryFilterComboBox.SelectedValue = "الكل";
 
                 try
@@ -137,7 +154,8 @@ namespace SimpleAccountingAppNew
                     () => _receiverSuggestions);
                 try
                 {
-                    LoadOfficeExpenses();
+                    // لا تحميل كامل ابتدائي: ApplyFilter التالية
+                    // تستبدل الشبكة بصفوف الفترة المفلترة وحدها
                     RefreshEntrySuggestions();
                 }
                 catch (Exception ex)
@@ -193,11 +211,14 @@ namespace SimpleAccountingAppNew
 
             if (expenseType == "مكتب")
             {
-                CategoryComboBox.ItemsSource = new List<string>
+                var categories = new List<string>
                 {
                     "رواتب الموظفين", "إيجار", "فواتير (كهرباء، مياه، إنترنت)",
                     "لوازم مكتبية", "صيانة", "نفقات تسويق", "ضرائب ورسوم", "أخرى"
                 };
+                if (!CanSeeSalaries)
+                    categories.Remove(MonthlyDraftService.SalaryCategory);
+                CategoryComboBox.ItemsSource = categories;
             }
             else if (expenseType == "شخصي")
             {
@@ -217,6 +238,9 @@ namespace SimpleAccountingAppNew
                 var previousQuery = _dbContext.OfficeExpenses.AsNoTracking();
                 if (!CanSeePersonal)
                     previousQuery = previousQuery.Where(e => e.ExpenseType != "شخصي");
+                if (!CanSeeSalaries)
+                    previousQuery = previousQuery.Where(
+                        e => e.Category != MonthlyDraftService.SalaryCategory);
                 var previous = previousQuery
                     .OrderByDescending(e => e.Date).ThenByDescending(e => e.ID)
                     .Take(2000)
@@ -280,21 +304,6 @@ namespace SimpleAccountingAppNew
             foreach (var emp in Employees) _custodyEmployees.Add(emp);
             if (currentOwner != null && _custodyEmployees.All(e => e.Id != currentOwner.Id))
                 _custodyEmployees.Add(currentOwner);
-        }
-
-        private void LoadOfficeExpenses()
-        {
-            _officeExpenses.Clear();
-            var expensesQuery = _dbContext.OfficeExpenses.AsQueryable();
-            if (!CanSeePersonal)
-                expensesQuery = expensesQuery.Where(e => e.ExpenseType != "شخصي");
-            var expenses = expensesQuery
-                .OrderByDescending(e => e.Date)
-                .ToList();
-            foreach (var exp in expenses)
-                _officeExpenses.Add(exp);
-            // بلا تحديث إحصائيات: ApplyFilter التالية في المنشئ تعيد
-            // ملء الشبكة بالصفوف المفلترة وتحسب الإجمالي منها وحدها.
         }
 
         // خانة «إجمالي المصروفات حسب الفلتر» والإحصائيات المرافقة:
@@ -443,6 +452,11 @@ namespace SimpleAccountingAppNew
             var expense = _dbContext.OfficeExpenses.AsNoTracking()
                 .FirstOrDefault(e => e.ID == expenseId);
             if (expense == null) return;
+            // فتح بعينه لا يتجاوز الحجب: شخصي لغير المالك وراتب
+            // لغير المدير/المحاسب لا يُعرضان ولا يُعبَّآن في النموذج
+            if (!CanSeePersonal && expense.ExpenseType == "شخصي") return;
+            if (!CanSeeSalaries
+                && MonthlyDraftService.IsSalaryCategory(expense.Category)) return;
 
             string year = expense.Date.Year.ToString();
             if (YearComboBox.ItemsSource is List<string> years && !years.Contains(year))
@@ -588,10 +602,8 @@ namespace SimpleAccountingAppNew
 
             if (balance < amount)
             {
-                var proceed = MessageBox.Show(
-                    $"رصيد حساب «{fromAccount}» غير كافٍ.\nالرصيد الحالي: {balance:N2} ج.م\nالمبلغ المطلوب: {amount:N2} ج.م\n\nهل تريد تسجيل المصروف رغم ذلك؟",
-                    "رصيد غير كافٍ", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-                if (proceed != MessageBoxResult.Yes) return false;
+                var proceed = SimpleAccountingAppNew.Services.SafeConfirm.Ask($"رصيد حساب «{fromAccount}» غير كافٍ.\nالرصيد الحالي: {balance:N2} ج.م\nالمبلغ المطلوب: {amount:N2} ج.م\n\nهل تريد تسجيل المصروف رغم ذلك؟", "رصيد غير كافٍ");
+                if (!proceed) return false;
             }
 
             var expense = _currentEditingExpense ?? new OfficeExpense();
@@ -877,7 +889,7 @@ namespace SimpleAccountingAppNew
                 return;
             if (sender is Button btn && btn.CommandParameter is OfficeExpense exp)
             {
-                if (MessageBox.Show($"متأكد من حذف\n{exp.Description} ؟\nسيتم حذف حركة الخزينة المرتبطة به أيضًا.", "تأكيد", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                if (!SimpleAccountingAppNew.Services.SafeConfirm.Ask($"متأكد من حذف\n{exp.Description} ؟\nسيتم حذف حركة الخزينة المرتبطة به أيضًا.", "تأكيد", yesText: "نعم، احذف"))
                     return;
 
                 using var dbTransaction = _dbContext.Database.BeginTransaction();
@@ -914,10 +926,19 @@ namespace SimpleAccountingAppNew
         private ReportDocument BuildExportDocumentSnapshot()
         {
             var snapshot = CaptureFilterSnapshot();
-            var expenses = _dbContext.OfficeExpenses
+            // نفس دفع الفلاتر إلى SQL كالشاشة: الفترة والنوع
+            // والفئة واستبعاد الرواتب، والباني يعيد تطبيق الكل
+            var query = _dbContext.OfficeExpenses
                 .AsNoTracking()
-                .Where(o => o.Date >= snapshot.PeriodStart && o.Date < snapshot.PeriodEnd)
-                .ToList();
+                .Where(o => o.Date >= snapshot.PeriodStart && o.Date < snapshot.PeriodEnd);
+            if (snapshot.ExpenseTypeFilter != OfficeExpensesReportBuilder.AllFilter)
+                query = query.Where(o => o.ExpenseType == snapshot.ExpenseTypeFilter);
+            if (snapshot.CategoryFilter != OfficeExpensesReportBuilder.AllFilter)
+                query = query.Where(o => o.Category == snapshot.CategoryFilter);
+            if (snapshot.ExcludeSalaryRows)
+                query = query.Where(
+                    o => o.Category != MonthlyDraftService.SalaryCategory);
+            var expenses = query.ToList();
             var custodyOwners = LoadCustodyOwners(expenses);
             return OfficeExpensesReportBuilder.BuildDocument(expenses, custodyOwners, snapshot);
         }
@@ -1055,6 +1076,7 @@ namespace SimpleAccountingAppNew
                     ExpenseTypeFilterComboBox?.SelectedItem?.ToString()),
                 CategoryFilter = CategoryFilterComboBox?.SelectedItem?.ToString() ?? "الكل",
                 Search = SearchTextBox?.Text?.Trim() ?? string.Empty,
+                ExcludeSalaryRows = !CanSeeSalaries,
                 IssuedAt = DateTime.Now,
                 OfficeName = CompanyInfoService.CompanyName,
                 UserName = CurrentUser.LoggedInUser?.Username
@@ -1080,12 +1102,22 @@ namespace SimpleAccountingAppNew
         {
             if (_dbContext == null)
                 return new List<OfficeExpense>();
-            // استعلام الفترة مجموعة فوقية فقط؛ الباني يعيد تطبيق كل الفلاتر
-            // (النوع/الفئة/البحث) بنفس منطق التصدير حتى لا تتباعد الشاشة عنه.
-            var inPeriod = _dbContext.OfficeExpenses
-                .Where(o => o.Date >= snapshot.PeriodStart && o.Date < snapshot.PeriodEnd)
-                .ToList();
-            return OfficeExpensesReportBuilder.ApplyFilters(inPeriod, snapshot);
+            // الفترة والنوع والفئة واستبعاد الرواتب تُدفع إلى SQL
+            // فلا تصل للذاكرة إلا صفوف مرشحة؛ الباني يعيد تطبيق
+            // كل الفلاتر (ومعها البحث) بنفس منطق التصدير حتى لا
+            // تتباعد الشاشة عنه.
+            // بلا AsNoTracking: صفوف الشبكة تُعدَّل وتُحذف من
+            // السياق نفسه، وهوية الكيان المتتبَّع تحمي الحفظ
+            var query = _dbContext.OfficeExpenses
+                .Where(o => o.Date >= snapshot.PeriodStart && o.Date < snapshot.PeriodEnd);
+            if (snapshot.ExpenseTypeFilter != OfficeExpensesReportBuilder.AllFilter)
+                query = query.Where(o => o.ExpenseType == snapshot.ExpenseTypeFilter);
+            if (snapshot.CategoryFilter != OfficeExpensesReportBuilder.AllFilter)
+                query = query.Where(o => o.Category == snapshot.CategoryFilter);
+            if (snapshot.ExcludeSalaryRows)
+                query = query.Where(
+                    o => o.Category != MonthlyDraftService.SalaryCategory);
+            return OfficeExpensesReportBuilder.ApplyFilters(query.ToList(), snapshot);
         }
 
         private void Refresh_Click(object sender, RoutedEventArgs e)
@@ -1256,7 +1288,7 @@ namespace SimpleAccountingAppNew
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
         {
-            if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من التطبيق؟", "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من التطبيق؟", "تأكيد الخروج", yesText: "نعم، الخروج"))
             {
                 App.ShutdownApplication();
             }
@@ -1283,6 +1315,11 @@ namespace SimpleAccountingAppNew
         public string ExpenseTypeFilter { get; set; } = "الكل";
         public string CategoryFilter { get; set; } = "الكل";
         public string Search { get; set; } = string.Empty;
+        /// <summary>
+        /// استبعاد صفوف الرواتب من الشاشة والتصدير معًا (دور
+        /// الموظف/العارض) — تُفرض في لقطة الفلاتر لا في الواجهة.
+        /// </summary>
+        public bool ExcludeSalaryRows { get; set; }
         public DateTime IssuedAt { get; set; } = DateTime.Now;
         public string? OfficeName { get; set; }
         public string? UserName { get; set; }
@@ -1338,6 +1375,8 @@ namespace SimpleAccountingAppNew
             IEnumerable<OfficeExpense> source, OfficeExpensesFilterSnapshot snapshot)
         {
             var query = source.Where(o => o.Date >= snapshot.PeriodStart && o.Date < snapshot.PeriodEnd);
+            if (snapshot.ExcludeSalaryRows)
+                query = query.Where(o => !MonthlyDraftService.IsSalaryCategory(o.Category));
             if (snapshot.ExpenseTypeFilter != AllFilter)
                 query = query.Where(o => o.ExpenseType == snapshot.ExpenseTypeFilter);
             if (snapshot.CategoryFilter != AllFilter)

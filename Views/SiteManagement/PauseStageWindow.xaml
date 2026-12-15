@@ -1,4 +1,4 @@
-<Window x:Class="SimpleAccountingAppNew.Views.SiteManagement.PauseStageWindow"
+﻿<Window x:Class="SimpleAccountingAppNew.Views.SiteManagement.PauseStageWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="توقف المرحلة" Height="330" Width="520"
@@ -18,13 +18,12 @@
             <CheckBox x:Name="ShowReasonCheckBox"
                       Content="إظهار سبب التوقف للعميل في تقرير المتابعة"
                       Margin="0,15,0,0" FontSize="14" Foreground="#2C3E50"
-                      IsChecked="True"
-                      ToolTip="ألغِ العلامة إن كان السبب حساسًا؛ مدة التوقف وحالته تظهران في التقرير على أي حال."/>
+                      ToolTip="بلا علامة لا يظهر السبب للعميل؛ مدة التوقف وحالته تظهران في التقرير على أي حال. علّم فقط إن كان السبب صالحًا للإعلان بوصفه الكامل."/>
         </StackPanel>
         <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right"
                     Margin="0,20,0,0">
             <Button Content="إلغاء" Width="100" Height="40" Margin="10,0,10,0"
-                    Background="#95A5A6" Foreground="White" FontSize="14"
+                    Background="#5D6D7E" Foreground="White" FontSize="14"
                     FontWeight="Bold" Click="CancelButton_Click"/>
             <Button Content="تسجيل التوقف" Width="140" Height="40" Margin="10,0,0,0"
                     Background="#E74C3C" Foreground="White" FontSize="14"

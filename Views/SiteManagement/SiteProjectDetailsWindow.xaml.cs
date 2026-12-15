@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services.SiteManagement;
 using System;
@@ -166,10 +166,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     var stage = _project.Stages.FirstOrDefault(st => st.Id == stageId);
                     if (stage != null && stage.ProgressPercentage < 100m)
                     {
-                        var confirm = MessageBox.Show(
-                            $"نسبة إنجاز المرحلة الحالية {stage.ProgressPercentage:F1}% فقط.\nإنهاء المرحلة سيرفعها إلى 100% ويستحق أتعابها كاملة. متابعة؟",
-                            "تأكيد إنهاء المرحلة", MessageBoxButton.YesNo, MessageBoxImage.Question);
-                        if (confirm != MessageBoxResult.Yes) return;
+                        var confirm = SimpleAccountingAppNew.Services.SafeConfirm.Ask($"نسبة إنجاز المرحلة الحالية {stage.ProgressPercentage:F1}% فقط.\nإنهاء المرحلة سيرفعها إلى 100% ويستحق أتعابها كاملة. متابعة؟", "تأكيد إنهاء المرحلة");
+                        if (!confirm) return;
                         await _stageService.UpdateStageProgressAsync(stageId, 100m);
                     }
                     await _stageService.CompleteStageAsync(stageId);
@@ -262,10 +260,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         private async void ReopenStageButton_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not Button button || button.Tag is not int stageId) return;
-            var confirm = MessageBox.Show(
-                "إعادة فتح مرحلة مكتملة ستعيدها «قيد التنفيذ» دون تغيير نسبتها. متابعة؟",
-                "تأكيد", MessageBoxButton.YesNo, MessageBoxImage.Question);
-            if (confirm != MessageBoxResult.Yes) return;
+            var confirm = SimpleAccountingAppNew.Services.SafeConfirm.Ask("إعادة فتح مرحلة مكتملة ستعيدها «قيد التنفيذ» دون تغيير نسبتها. متابعة؟", "تأكيد");
+            if (!confirm) return;
             try
             {
                 await _stageService.ReopenStageAsync(stageId);
@@ -440,7 +436,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 var attachment = await _context.SiteAttachments
                     .FirstOrDefaultAsync(a => a.Id == attachmentId);
                 if (attachment == null) return;
-                attachment.ShowInClientReport = checkBox.IsChecked ?? false;
+                attachment.ShowInClientReport = checkBox.IsChecked;
                 await _context.SaveChangesAsync();
             }
             catch (Exception ex)
@@ -463,11 +459,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         private async void ArchiveButton_Click(object sender, RoutedEventArgs e)
         {
             bool unarchive = _project.IsArchived;
-            var result = MessageBox.Show(
-                unarchive ? "إلغاء أرشفة هذا المشروع وإعادته لقائمة المواقع؟"
-                          : "هل أنت متأكد من أرشفة هذا المشروع؟ سيختفي من قائمة المواقع (يمكن إظهاره بخيار «إظهار المؤرشفة»).",
-                "تأكيد", MessageBoxButton.YesNo, MessageBoxImage.Question);
-            if (result == MessageBoxResult.Yes)
+            var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask(unarchive ? "إلغاء أرشفة هذا المشروع وإعادته لقائمة المواقع؟" : "هل أنت متأكد من أرشفة هذا المشروع؟ سيختفي من قائمة المواقع (يمكن إظهاره بخيار «إظهار المؤرشفة»).", "تأكيد");
+            if (result)
             {
                 try
                 {
@@ -550,14 +543,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 if (!SiteAttachmentService.IsSafeToOpen(filePath))
                 {
                     string displayName = System.IO.Path.GetFileName(filePath);
-                    if (MessageBox.Show(
-                            $"المرفق «{displayName}» ليس صورة أو PDF أو مستندًا آمنًا، " +
-                            "لذلك لن يفتحه البرنامج أو يشغّله حمايةً للجهاز.\n\n" +
-                            "هل تريد تنزيله فقط إلى ملف تختاره؟ لا تشغّله إلا إن كنت " +
-                            "متأكدًا تمامًا من مصدره.",
-                            "تحذير: مرفق غير آمن للفتح",
-                            MessageBoxButton.YesNo, MessageBoxImage.Warning)
-                        != MessageBoxResult.Yes)
+                    if (!SimpleAccountingAppNew.Services.SafeConfirm.Ask($"المرفق «{displayName}» ليس صورة أو PDF أو مستندًا آمنًا، " + "لذلك لن يفتحه البرنامج أو يشغّله حمايةً للجهاز.\n\n" + "هل تريد تنزيله فقط إلى ملف تختاره؟ لا تشغّله إلا إن كنت " + "متأكدًا تمامًا من مصدره.", "تحذير: مرفق غير آمن للفتح"))
                         return;
 
                     var saveDialog = new Microsoft.Win32.SaveFileDialog
@@ -598,8 +584,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             var button = sender as Button;
             if (button != null && button.Tag is int attachmentId)
             {
-                var result = MessageBox.Show("هل أنت متأكد من حذف هذا المرفق؟", "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Question);
-                if (result == MessageBoxResult.Yes)
+                var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد من حذف هذا المرفق؟", "تأكيد الحذف", yesText: "نعم، احذف");
+                if (result)
                 {
                     try
                     {
@@ -728,10 +714,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 return;
             }
 
-            var result = MessageBox.Show(
-                $"هل أنت متأكد من حذف المصروف «{selected.Description}» بمبلغ {selected.Amount:N2}؟\nسيتم عكس أي استحقاق أتعاب مترتب عليه تلقائيًا.",
-                "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Question);
-            if (result != MessageBoxResult.Yes) return;
+            var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask($"هل أنت متأكد من حذف المصروف «{selected.Description}» بمبلغ {selected.Amount:N2}؟\nسيتم عكس أي استحقاق أتعاب مترتب عليه تلقائيًا.", "تأكيد الحذف", yesText: "نعم، احذف");
+            if (!result) return;
 
             try
             {

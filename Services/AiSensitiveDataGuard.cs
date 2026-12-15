@@ -229,6 +229,38 @@ namespace SimpleAccountingAppNew.Services
                 @"\b(Employees|Employee)\b", RegexOptions.IgnoreCase);
         }
 
+        // كلمات سؤال/إجابة قد تحمل رواتب نثرًا ولو لم يذكر SQL
+        // جدول الموظفين (راتب من مصروفات المكتب مثلًا).
+        private static readonly string[] PayrollTextKeywords =
+        {
+            "راتب", "رواتب", "مرتب", "مرتبات", "اجور", "ايبان",
+            "حساب بنكي", "الحساب البنكي",
+        };
+
+        /// <summary>
+        /// هل قد يحمل سؤال رواتب موظفين؟ يُستخدم لمنع خدمة/حفظ
+        /// كاش الإجابات النثرية: إجابة مدير مخزنة عن «راتب فلان»
+        /// لا تُخدم لغير المدير ولو كان SQLها من مصروفات المكتب
+        /// لا من جدول الموظفين.
+        /// </summary>
+        internal static bool QuestionMayExposePayroll(string? question)
+        {
+            string normalized = ArabicTextNormalizer.NormalizeForSearch(question);
+            return PayrollTextKeywords.Any(k => normalized.Contains(k));
+        }
+
+        /// <summary>
+        /// هل قد تحمل إجابة نثرية مبلغ راتب؟ كلمة رواتب مع رقم
+        /// في النص نفسه — عندها لا تُخزَّن في الكاش أصلًا لأي دور.
+        /// </summary>
+        internal static bool TextMayExposePayroll(string? text)
+        {
+            if (string.IsNullOrEmpty(text)) return false;
+            string normalized = ArabicTextNormalizer.NormalizeForSearch(text);
+            return normalized.Any(char.IsDigit)
+                && PayrollTextKeywords.Any(k => normalized.Contains(k));
+        }
+
         /// <summary>حذف الأعمدة الحساسة من نتيجة تنفيذ قبل أي إرسال أو عرض (بلا دور = محجوب الرواتب أيضًا).</summary>
         internal static DataTable? SanitizeTable(DataTable? table)
             => SanitizeTable(table, null);

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using SimpleAccountingAppNew.Models;
@@ -184,7 +184,11 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("إجمالي المستحقات (أرصدة العملاء السالبة بتعريف لوحة الصباح، بلا إضافة باقي عقود الإشراف فوقها): 12,500.00 ج.م", summary);
             Assert.Contains("عقود قربت تخلص (1):", summary);
             Assert.Contains("تراخيص واقفة (1):", summary);
-            Assert.Contains("[عاجل] مستحق على العميل عميل مدين تجريبي — 12,500.00 ج.م — آخر حركة: 2026-12-01", summary);
+            // ملخص مجمّع لطرف ثالث: لا أسماء ولا أكواد ولا مبالغ فردية
+            Assert.DoesNotContain("عميل مدين تجريبي", summary);
+            Assert.DoesNotContain("SUP-T-3", summary);
+            Assert.Contains("العدد: 2", summary);
+            Assert.Contains("التفصيل بالأسماء في صفحة الإشعارات بالبرنامج.", summary);
             // لا أرقام هواتف: المدخلات لا تحملها، ولا نمط هاتف مصري في النص
             Assert.DoesNotContain("01", summary.Replace("2026-12-14", "").Replace("2026-12-01", "")
                 .Replace("2026-12-19", "").Replace("2026-11-24", ""));

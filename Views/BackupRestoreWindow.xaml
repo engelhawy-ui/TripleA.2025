@@ -184,7 +184,7 @@
                 </StackPanel>
 
                 <!-- Title in Center -->
-                <TextBlock Grid.Column="1" Text="النسخ الاحتياطي والمزامنة" FontSize="20" FontWeight="Bold" 
+                <TextBlock Grid.Column="1" Text="النسخ الاحتياطي والمزامنة" FontSize="20" FontWeight="Bold"
                            Foreground="#2C3E50" HorizontalAlignment="Center"/>
             </Grid>
 
@@ -199,7 +199,7 @@
                 <Border Grid.Column="0" Grid.ColumnSpan="2" Style="{StaticResource CardStyle}" Margin="5">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel>
-                            <TextBlock Text="النسخ الاحتياطي" FontSize="16" FontWeight="Bold" 
+                            <TextBlock Text="النسخ الاحتياطي" FontSize="16" FontWeight="Bold"
                                        Foreground="#2C3E50" Margin="0,0,0,15" HorizontalAlignment="Center"/>
 
                             <!-- Backup Location Selection -->
@@ -209,9 +209,9 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBox x:Name="BackupPathTextBox" Grid.Column="0" Height="30" Margin="0,0,5,0" 
+                                <TextBox x:Name="BackupPathTextBox" Grid.Column="0" Height="30" Margin="0,0,5,0"
                                          Text="{Binding BackupPath}" IsReadOnly="True" VerticalContentAlignment="Center"/>
-                                <Button x:Name="BrowseBackupPathButton" Grid.Column="1" Content="اختيار" 
+                                <Button x:Name="BrowseBackupPathButton" Grid.Column="1" Content="اختيار"
                                         Click="BrowseBackupPathButton_Click" Width="60" Height="30" Style="{StaticResource SecondaryButtonStyle}"/>
                             </Grid>
 
@@ -224,20 +224,20 @@
                                          Content="قاعدة بيانات فقط (.db) — بلا مرفقات"
                                          Margin="0,3"/>
                             <TextBlock Text="النسخ التلقائي واليومي أدناه قاعدة بيانات فقط دائمًا. النسخة الشاملة المجدولة تُضبط وجهتها المحلية وفترتها من الإعدادات، ولا يدخل الأرشيف الشامل في مزامنة Drive ولا يُرفع سحابيًا."
-                                       Foreground="#7F8C8D" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,4"/>
+                                       Foreground="#566573" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,4"/>
                             <TextBlock x:Name="FullBackupStatusTextBlock"
-                                       Foreground="#7F8C8D" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,4"/>
+                                       Foreground="#566573" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,4"/>
 
                             <!-- Create Backup with Location -->
-                            <Button x:Name="CreateBackupButton" Content="إنشاء نسخة احتياطية الآن" 
-                                    Click="CreateBackupButton_Click" Style="{StaticResource PrimaryButtonStyle}" 
+                            <Button x:Name="CreateBackupButton" Content="إنشاء نسخة احتياطية الآن"
+                                    Click="CreateBackupButton_Click" Style="{StaticResource PrimaryButtonStyle}"
                                     Height="38" Margin="0,8"/>
 
                             <!-- Auto Backup Settings -->
                             <Border Background="#F8F9FA" CornerRadius="5" Padding="10" Margin="0,8">
                                 <StackPanel>
                                     <TextBlock Text="النسخ الاحتياطي التلقائي" FontWeight="Bold" Margin="0,0,0,8"/>
-                                    <CheckBox x:Name="AutoBackupCheckBox" Content="تفعيل النسخ التلقائي" 
+                                    <CheckBox x:Name="AutoBackupCheckBox" Content="تفعيل النسخ التلقائي"
                                               IsChecked="True" Margin="0,4" Checked="AutoBackupCheckBox_CheckedChanged" Unchecked="AutoBackupCheckBox_CheckedChanged"/>
                                     <TextBlock Text="الفترة الزمنية:" Margin="0,4,0,4"/>
                                     <ComboBox x:Name="BackupIntervalComboBox" Height="30" Margin="0,4" SelectionChanged="BackupIntervalComboBox_SelectionChanged" VerticalContentAlignment="Center" Style="{StaticResource ComboBoxStyle}">
@@ -246,41 +246,41 @@
                                         <ComboBoxItem Content="كل شهر"/>
                                         <ComboBoxItem Content="عند الخروج من البرنامج"/>
                                     </ComboBox>
-                                    <CheckBox x:Name="KeepLast10BackupsCheckBox" Content="الاحتفاظ بآخر 10 نسخ فقط" 
+                                    <CheckBox x:Name="KeepLast10BackupsCheckBox" Content="الاحتفاظ بآخر 10 نسخ فقط"
                                               IsChecked="True" Margin="0,4"/>
                                 </StackPanel>
                             </Border>
 
                             <!-- Backup Actions -->
-                            <Button x:Name="RestoreBackupButton" Content="استعادة من القائمة" 
-                                    Click="RestoreBackupButton_Click" Style="{StaticResource SecondaryButtonStyle}" 
+                            <Button x:Name="RestoreBackupButton" Content="استعادة من القائمة"
+                                    Click="RestoreBackupButton_Click" Style="{StaticResource SecondaryButtonStyle}"
                                     Height="38" Margin="0,8"/>
 
-                            <Button x:Name="RestoreFromFileButton" Content="استعادة من ملف" 
-                                    Click="RestoreFromFileButton_Click" Style="{StaticResource PrimaryButtonStyle}" 
+                            <Button x:Name="RestoreFromFileButton" Content="استعادة من ملف"
+                                    Click="RestoreFromFileButton_Click" Style="{StaticResource PrimaryButtonStyle}"
                                     Height="38" Margin="0,8"/>
 
-                            <Button x:Name="OpenBackupFolderButton" Content="فتح مجلد النسخ الاحتياطي" 
-                                    Click="OpenBackupFolderButton_Click" Style="{StaticResource InfoButtonStyle}" 
+                            <Button x:Name="OpenBackupFolderButton" Content="فتح مجلد النسخ الاحتياطي"
+                                    Click="OpenBackupFolderButton_Click" Style="{StaticResource InfoButtonStyle}"
                                     Height="38" Margin="0,8"/>
 
-                            <Button x:Name="ShowBackupPathButton" Content="عرض مسار النسخ الاحتياطي" 
-                                    Click="ShowBackupPathButton_Click" Style="{StaticResource InfoButtonStyle}" 
+                            <Button x:Name="ShowBackupPathButton" Content="عرض مسار النسخ الاحتياطي"
+                                    Click="ShowBackupPathButton_Click" Style="{StaticResource InfoButtonStyle}"
                                     Height="38" Margin="0,8"/>
 
-                            <Button x:Name="CopyBackupPathButton" Content="نسخ المسار" 
-                                    Click="CopyBackupPathButton_Click" Style="{StaticResource InfoButtonStyle}" 
+                            <Button x:Name="CopyBackupPathButton" Content="نسخ المسار"
+                                    Click="CopyBackupPathButton_Click" Style="{StaticResource InfoButtonStyle}"
                                     Height="38" Margin="0,8"/>
 
                             <!-- Backup Files List -->
-                            <TextBlock Text="النسخ الاحتياطية المتاحة:" FontWeight="Bold" 
+                            <TextBlock Text="النسخ الاحتياطية المتاحة:" FontWeight="Bold"
                                        Margin="0,15,0,8"/>
 
                             <ListBox x:Name="BackupFilesListBox" Height="130" Margin="0,5"
                                      SelectionChanged="BackupFilesListBox_SelectionChanged"/>
 
-                            <TextBlock x:Name="BackupInfoTextBlock" Text="اختر نسخة احتياطية لعرض التفاصيل" 
-                                       Foreground="#7F8C8D" Margin="0,8" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="BackupInfoTextBlock" Text="اختر نسخة احتياطية لعرض التفاصيل"
+                                       Foreground="#566573" Margin="0,8" TextWrapping="Wrap"/>
                         </StackPanel>
                     </ScrollViewer>
                 </Border>
@@ -289,48 +289,47 @@
                 <Border Grid.Column="1" Visibility="Collapsed" Style="{StaticResource CardStyle}" Margin="5">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel>
-                            <TextBlock Text="المزامنة السحابية" FontSize="16" FontWeight="Bold" 
+                            <TextBlock Text="المزامنة السحابية" FontSize="16" FontWeight="Bold"
                                        Foreground="#2C3E50" Margin="0,0,0,15" HorizontalAlignment="Center"/>
 
-                            <Button x:Name="SyncToCloudButton" Content="مزامنة مع السحابة" 
-                                    Click="SyncToCloudButton_Click" Style="{StaticResource PrimaryButtonStyle}" 
+                            <Button x:Name="SyncToCloudButton" Content="مزامنة مع السحابة"
+                                    Click="SyncToCloudButton_Click" Style="{StaticResource PrimaryButtonStyle}"
                                     Height="38" Margin="0,8"/>
 
-                            <Button x:Name="SyncFromCloudButton" Content="مزامنة من السحابة" 
-                                    Click="SyncFromCloudButton_Click" Style="{StaticResource SecondaryButtonStyle}" 
+                            <Button x:Name="SyncFromCloudButton" Content="مزامنة من السحابة"
+                                    Click="SyncFromCloudButton_Click" Style="{StaticResource SecondaryButtonStyle}"
                                     Height="38" Margin="0,8"/>
 
-                            <TextBlock Text="إعدادات المزامنة:" FontWeight="Bold" 
+                            <TextBlock Text="إعدادات المزامنة:" FontWeight="Bold"
                                        Margin="0,15,0,8"/>
 
-                            <CheckBox x:Name="AutoSyncCheckBox" Content="مزامنة تلقائية" 
+                            <CheckBox x:Name="AutoSyncCheckBox" Content="مزامنة تلقائية"
                                       IsChecked="True" Margin="0,8"/>
 
                             <ComboBox x:Name="CloudProviderComboBox" Margin="0,8" Height="32" VerticalContentAlignment="Center" Style="{StaticResource ComboBoxStyle}">
                                 <ComboBoxItem Content="Google Drive"/>
                                 <ComboBoxItem Content="Dropbox"/>
-                                <ComboBoxItem Content="OneDrive"/>
                                 <ComboBoxItem Content="مجلد محلي"/>
                             </ComboBox>
 
-                            <Button x:Name="SetupCloudSyncButton" Content="إعداد المزامنة" 
-                                    Click="SetupCloudSyncButton_Click" Style="{StaticResource InfoButtonStyle}" 
+                            <Button x:Name="SetupCloudSyncButton" Content="إعداد المزامنة"
+                                    Click="SetupCloudSyncButton_Click" Style="{StaticResource InfoButtonStyle}"
                                     Height="38" Margin="0,8"/>
 
-                            <Button x:Name="OpenCloudSyncFolderButton" Content="فتح مجلد المزامنة السحابية" 
-                                    Click="OpenCloudSyncFolderButton_Click" Style="{StaticResource InfoButtonStyle}" 
+                            <Button x:Name="OpenCloudSyncFolderButton" Content="فتح مجلد المزامنة السحابية"
+                                    Click="OpenCloudSyncFolderButton_Click" Style="{StaticResource InfoButtonStyle}"
                                     Height="38" Margin="0,8"/>
 
-                            <Button x:Name="ShowCloudSyncPathButton" Content="عرض مسار المزامنة السحابية" 
-                                    Click="ShowCloudSyncPathButton_Click" Style="{StaticResource InfoButtonStyle}" 
+                            <Button x:Name="ShowCloudSyncPathButton" Content="عرض مسار المزامنة السحابية"
+                                    Click="ShowCloudSyncPathButton_Click" Style="{StaticResource InfoButtonStyle}"
                                     Height="38" Margin="0,8"/>
 
-                            <Button x:Name="CopyCloudSyncPathButton" Content="نسخ المسار السحابي" 
-                                    Click="CopyCloudSyncPathButton_Click" Style="{StaticResource InfoButtonStyle}" 
+                            <Button x:Name="CopyCloudSyncPathButton" Content="نسخ المسار السحابي"
+                                    Click="CopyCloudSyncPathButton_Click" Style="{StaticResource InfoButtonStyle}"
                                     Height="38" Margin="0,8"/>
 
-                            <TextBlock x:Name="CloudSyncInfoTextBlock" Text="اختر مزود الخدمة السحابية" 
-                                       Foreground="#7F8C8D" Margin="0,15" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="CloudSyncInfoTextBlock" Text="اختر مزود الخدمة السحابية"
+                                       Foreground="#566573" Margin="0,15" TextWrapping="Wrap"/>
                         </StackPanel>
                     </ScrollViewer>
                 </Border>
@@ -339,9 +338,9 @@
             <!-- Status Bar -->
             <Border Grid.Row="3" Background="#34495E" Padding="8" Margin="0,12,0,0" CornerRadius="5">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock x:Name="StatusTextBlock" Text="جاهز" Foreground="White" 
+                    <TextBlock x:Name="StatusTextBlock" Text="جاهز" Foreground="White"
                                VerticalAlignment="Center" Margin="5,0"/>
-                    <ProgressBar x:Name="ProgressBar" Height="8" Width="180" 
+                    <ProgressBar x:Name="ProgressBar" Height="8" Width="180"
                                  Visibility="Collapsed" Margin="10,0"/>
                 </StackPanel>
             </Border>

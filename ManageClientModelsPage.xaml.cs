@@ -135,7 +135,7 @@ namespace SimpleAccountingAppNew
         {
             if (SelectedClientModelConfiguration != null && SelectedClientModelConfiguration.Id != 0)
             {
-                if (MessageBox.Show($"هل أنت متأكد من حذف النموذج '{SelectedClientModelConfiguration.ModelName}'؟", "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                if (SimpleAccountingAppNew.Services.SafeConfirm.Ask($"هل أنت متأكد من حذف النموذج '{SelectedClientModelConfiguration.ModelName}'؟", "تأكيد الحذف", yesText: "نعم، احذف"))
                 {
                     try
                     {
@@ -316,7 +316,7 @@ namespace SimpleAccountingAppNew
                     "هل تريد حفظ التغييرات قبل العودة إلى الصفحة الرئيسية؟",
                     "تغييرات غير محفوظة",
                     MessageBoxButton.YesNoCancel,
-                    MessageBoxImage.Question);
+                    MessageBoxImage.Question, MessageBoxResult.Cancel);
 
                 if (result == MessageBoxResult.Yes)
                 {
@@ -374,7 +374,7 @@ namespace SimpleAccountingAppNew
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
         {
-            if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من التطبيق؟", "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من التطبيق؟", "تأكيد الخروج", yesText: "نعم، الخروج"))
             {
                 App.ShutdownApplication();
             }

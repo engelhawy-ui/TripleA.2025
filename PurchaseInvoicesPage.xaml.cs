@@ -417,7 +417,7 @@ namespace SimpleAccountingAppNew
             if (sender is TextBox tb)
             {
                 string raw = tb.Text.Trim();
-                
+
                 // حساب المعادلات إذا بدأت بـ =
                 if (raw.StartsWith("=") && raw.Length > 1)
                 {
@@ -633,6 +633,7 @@ namespace SimpleAccountingAppNew
                 invoice.SupplierOrContractor?.Name,
                 invoice.Client?.OwnerName,
                 invoice.InvoiceDate.ToString("dd/MM/yyyy"),
+                invoice.InvoiceDate.ToString("yyyy-MM-dd"),
                 invoice.InvoiceDate.ToString("yyyy/MM/dd"),
                 invoice.TotalAmount.ToString("N2"),
                 invoice.PayerDisplay,
@@ -1154,8 +1155,7 @@ namespace SimpleAccountingAppNew
                 deleteWarning += $"\n\nتنبيه: توجد {linkedPayments.Count} دفعة مرتبطة بهذه الفاتورة بإجمالي {linkedPayments.Sum(sp => sp.Amount):N2} ج.م." +
                                  "\nلن تُحذف الدفعات (حركات خزينة حقيقية)، لكن سيُلغى ربطها بالفاتورة وستبقى محسوبة على المورد.";
             }
-            if (MessageBox.Show(deleteWarning,
-                                "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            if (!SimpleAccountingAppNew.Services.SafeConfirm.Ask(deleteWarning, "تأكيد الحذف", yesText: "نعم، احذف"))
                 return;
 
             try
@@ -1367,13 +1367,7 @@ namespace SimpleAccountingAppNew
                     .Where(exp => exp.Amount == SelectedPurchaseInvoice.TotalAmount)
                     .ToList();
                 if (duplicateExpenses.Count > 0 &&
-                    MessageBox.Show(
-                        $"يوجد {duplicateExpenses.Count} مصروف مشروع مسجل كدفع عميل مباشر بنفس التاريخ والمبلغ" +
-                        (siteProjectId.HasValue ? " والمشروع" : " ولعميل الفاتورة نفسه") +
-                        $":\n{duplicateExpenses[0].Description} — {duplicateExpenses[0].Amount:N2} ج.م بتاريخ {duplicateExpenses[0].Date:dd/MM/yyyy}.\n\n" +
-                        "إن كان هو نفس الشراء، فحفظ الفاتورة أيضًا قد يضاعف تكلفة المشروع وأتعاب النسبة. هل تؤكد أنه شراء مختلف وتريد الحفظ؟",
-                        "احتمال ازدواج تسجيل", MessageBoxButton.YesNo, MessageBoxImage.Warning)
-                    != MessageBoxResult.Yes)
+                    !SimpleAccountingAppNew.Services.SafeConfirm.Ask($"يوجد {duplicateExpenses.Count} مصروف مشروع مسجل كدفع عميل مباشر بنفس التاريخ والمبلغ" + (siteProjectId.HasValue ? " والمشروع" : " ولعميل الفاتورة نفسه") + $":\n{duplicateExpenses[0].Description} — {duplicateExpenses[0].Amount:N2} ج.م بتاريخ {duplicateExpenses[0].Date:yyyy-MM-dd}.\n\n" + "إن كان هو نفس الشراء، فحفظ الفاتورة أيضًا قد يضاعف تكلفة المشروع وأتعاب النسبة. هل تؤكد أنه شراء مختلف وتريد الحفظ؟", "احتمال ازدواج تسجيل"))
                 {
                     return false;
                 }
@@ -1773,11 +1767,11 @@ namespace SimpleAccountingAppNew
                         var generalItem = worksheet.Cell(row, 1).GetString();
                         var description = worksheet.Cell(row, 2).GetString();
                         var unit = worksheet.Cell(row, 3).GetString();
-                        
+
                         decimal quantity = 0;
                         if (worksheet.Cell(row, 4).TryGetValue(out decimal qtyValue))
                             quantity = qtyValue;
-                        
+
                         decimal unitPrice = 0;
                         if (worksheet.Cell(row, 5).TryGetValue(out decimal priceValue))
                             unitPrice = priceValue;
@@ -1882,7 +1876,7 @@ namespace SimpleAccountingAppNew
             string unit = string.IsNullOrWhiteSpace(match.UnitAr) ? "وحدة" : match.UnitAr;
             string freshness = match.IsSeed
                 ? "سعر إرشادي أولي لم يؤكد بفاتورة بعد"
-                : $"آخر سعر مؤكد بتاريخ {match.UpdatedAt:dd/MM/yyyy}";
+                : $"آخر سعر مؤكد بتاريخ {match.UpdatedAt:yyyy-MM-dd}";
             PriceSuggestionText.Text =
                 $"سعر دفتر الأسعار لبند «{match.NameAr}»: {match.LastPrice:N2} ج/{unit} ({freshness}). " +
                 "استخدامه سعرًا لهذا البند؟ لن يتغير شيء إلا بنقرة التأكيد.";
@@ -1941,7 +1935,7 @@ namespace SimpleAccountingAppNew
                     ? $"الإرشادي {u.CurrentBookPrice:N2} ج/{unit}"
                     : $"{u.CurrentBookPrice:N2} ج/{unit}";
                 return $"«{u.NameAr}»: {current} ← {u.InvoicePrice:N2} ج/{unit} " +
-                       $"من فاتورة {u.InvoiceNumber} بتاريخ {u.InvoiceDate:dd/MM/yyyy}" +
+                       $"من فاتورة {u.InvoiceNumber} بتاريخ {u.InvoiceDate:yyyy-MM-dd}" +
                        (string.IsNullOrWhiteSpace(u.SupplierName) ? "" : $" ({u.SupplierName})");
             });
             string text = "تحديث دفتر الأسعار من آخر فاتورة مطابقة؟\n"
@@ -2063,11 +2057,7 @@ namespace SimpleAccountingAppNew
             if (!IsEditable)
                 LoadSelectedInvoiceItems(SelectedPurchaseInvoice);
             bool unsaved = IsEditable || SelectedPurchaseInvoice.ID == 0;
-            if (unsaved && MessageBox.Show(
-                    "هذه الفاتورة في وضع التحرير أو لم تُحفظ بعد.\n" +
-                    "الملف سيعكس البيانات الظاهرة على الشاشة الآن، وقد يختلف عن المحفوظ في قاعدة البيانات.\n\nمتابعة؟",
-                    "تعديلات غير محفوظة", MessageBoxButton.YesNo, MessageBoxImage.Warning)
-                != MessageBoxResult.Yes)
+            if (unsaved && !SimpleAccountingAppNew.Services.SafeConfirm.Ask("هذه الفاتورة في وضع التحرير أو لم تُحفظ بعد.\n" + "الملف سيعكس البيانات الظاهرة على الشاشة الآن، وقد يختلف عن المحفوظ في قاعدة البيانات.\n\nمتابعة؟", "تعديلات غير محفوظة"))
                 return null;
 
             string? supplierName = SelectedPurchaseInvoice.SupplierOrContractor?.Name
@@ -2152,8 +2142,7 @@ namespace SimpleAccountingAppNew
         {
             if (!await UnsavedChangesGuard.ConfirmLeaveAsync(this))
                 return;
-            if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من البرنامج؟",
-                "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج", yesText: "نعم، الخروج"))
             {
                 App.ShutdownApplication();
             }

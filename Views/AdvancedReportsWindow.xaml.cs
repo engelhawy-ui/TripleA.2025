@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -135,16 +135,31 @@ namespace SimpleAccountingAppNew.Views
         {
             var (fromDate, toDateEnd) = GetValidDateRange();
 
+            // تصنيف الصادر غير التشغيلي (شخصي/مسحوبات شركاء)
+            // حتى لا يظهر مصروف تشغيل في بطاقات الخزينة هنا.
+            var personalExpenseIds = _context.OfficeExpenses
+                .AsNoTracking()
+                .Where(e => e.ExpenseType == "شخصي")
+                .Select(e => e.ID).ToHashSet();
+            var partnerTreasuryIds = _context.PartnerCurrentEntries
+                .AsNoTracking()
+                .Where(e => e.Kind == PartnerCurrentEntryKind.Withdrawal
+                            && e.TreasuryTransactionId.HasValue)
+                .Select(e => e.TreasuryTransactionId!.Value).ToHashSet();
             var treasury = _context.TreasuryTransactions
                 .AsNoTracking()
                 .Where(t => t.Date >= fromDate && t.Date <= toDateEnd)
                 .OrderBy(t => t.Date)
+                .ToList()
                 .Select(t => new AdvancedTreasuryRow
                 {
                     Date = t.Date,
                     Type = t.Type,
                     Amount = t.Amount,
-                    Description = t.Description
+                    Description = t.Description,
+                    IsNonOperatingOutflow =
+                        FinancialSummaryService.IsNonOperatingTreasuryOutflow(
+                            t, personalExpenseIds, partnerTreasuryIds)
                 })
                 .ToList();
 
@@ -376,6 +391,9 @@ namespace SimpleAccountingAppNew.Views
         public TransactionType Type { get; set; }
         public decimal Amount { get; set; }
         public string? Description { get; set; }
+
+        /// <summary>شخصي/مسحوبات شركاء: صادر نقدي لا مصروف تشغيل.</summary>
+        public bool IsNonOperatingOutflow { get; set; }
     }
 
     /// <summary>معاملة واحدة من اللقطة (مصدر التحليلات والرسوم والعملاء).</summary>
@@ -428,6 +446,9 @@ namespace SimpleAccountingAppNew.Views
         public decimal SummaryIncome { get; set; }
         public decimal SummaryExpense { get; set; }
         public decimal SummaryNet => SummaryIncome - SummaryExpense;
+
+        /// <summary>صادر خزينة غير تشغيلي بالفترة (شخصي + مسحوبات شركاء) — خارج SummaryExpense.</summary>
+        public decimal SummaryNonOperatingOutflow { get; set; }
         public int SummaryTransactionCount { get; set; }
 
         // للعلم فقط — لا يُضاف للمصروفات. فواتير المكتب وحدها؛
@@ -464,6 +485,23 @@ namespace SimpleAccountingAppNew.Views
     {
         public const string ReportTitle = "التقارير والإحصائيات المتقدمة";
         public const int TopLimit = 10;
+
+        /// <summary>
+        /// تعريف «أعلى العملاء» المعلن في الواجهة والمستند:
+        /// الترتيب بإيراد العميل المحصّل في الفترة (وارد + دفع
+        /// عميل فقط — الإيداع ليس إيراد عميل ومرآة أتعاب
+        /// الإشراف مستحقة لا محصّلة فخارجة)، وأعلى 10 من
+        /// العملاء ذوي إيراد موجب. عمود المصروفات مصروفات
+        /// تشغيلية مرتبطة بالعميل (مصروف/دفع مورد/مصروف
+        /// مكتب/تكلفة مشتريات/صندوق عهدة — السحب خارج)،
+        /// والصافي إيراد العميل ناقصها. عدد المعاملات كل
+        /// معاملات العميل بالفترة.
+        /// </summary>
+        public const string TopClientsDefinition =
+            "أعلى العملاء مرتبون بإيراد العميل المحصّل بالفترة " +
+            "(وارد + دفع عميل فقط؛ الإيداع ومرآة أتعاب الإشراف خارجان)، " +
+            "أعلى 10 من ذوي إيراد موجب. المصروفات تشغيلية مرتبطة " +
+            "بالعميل بلا سحب، والصافي الإيراد ناقصها.";
 
         private static readonly string[] MonthNames =
         {
@@ -525,11 +563,15 @@ namespace SimpleAccountingAppNew.Views
                 .ToList();
 
             var summary = FinancialSummaryService.Summarize(
-                treasury, FinancialBasis.Operating, t => t.Type, t => t.Amount);
+                treasury.Where(t => !t.IsNonOperatingOutflow),
+                FinancialBasis.Operating, t => t.Type, t => t.Amount);
             var analytics = new AdvancedReportsAnalytics
             {
                 SummaryIncome = summary.Income,
                 SummaryExpense = summary.Expense,
+                SummaryNonOperatingOutflow = treasury
+                    .Where(t => t.IsNonOperatingOutflow)
+                    .Sum(t => t.Amount),
                 SummaryTransactionCount = treasury.Count,
                 PurchaseInvoicesTotal = invoices
                     .Where(pi => pi.Payer == PurchaseInvoicePayer.Office)
@@ -620,6 +662,7 @@ namespace SimpleAccountingAppNew.Views
             return (categories, total);
         }
 
+        /// <summary>أعلى العملاء بتعريف <see cref="TopClientsDefinition"/>.</summary>
         private static (List<TopClientData> Top, int TotalCount) ComputeTopClients(
             List<AdvancedTransactionRow> transactions)
         {
@@ -628,10 +671,19 @@ namespace SimpleAccountingAppNew.Views
                 .GroupBy(t => t.ClientId!.Value)
                 .Select(g =>
                 {
-                    var totals = FinancialSummaryService.Summarize(
-                        g, FinancialBasis.Operating, t => t.Type, t => t.Amount);
-                    var income = totals.Income;
-                    var expense = totals.Expense;
+                    // إيراد عميل محصّل: وارد + دفع عميل فقط
+                    // (IsClientRevenueType) — لا إيداع ولا مرآة.
+                    var income = g
+                        .Where(t => FinancialSummaryService
+                            .IsClientRevenueType(t.Type))
+                        .Sum(t => t.Amount);
+                    // مصروفات تشغيلية مرتبطة بالعميل بلا سحب
+                    // (السحب توزيع/شخصي لا تكلفة عميل).
+                    var expense = g
+                        .Where(t => FinancialSummaryService.IsExpenseType(
+                                        t.Type, FinancialBasis.Operating)
+                                    && t.Type != TransactionType.Withdrawal)
+                        .Sum(t => t.Amount);
                     return new TopClientData
                     {
                         ClientName = g.Select(t => t.ClientName)
@@ -642,6 +694,7 @@ namespace SimpleAccountingAppNew.Views
                         TotalAmount = income - expense
                     };
                 })
+                .Where(c => c.TotalIncome > 0)
                 .OrderByDescending(c => c.TotalIncome)
                 .ThenByDescending(c => c.TotalAmount)
                 .ThenBy(c => c.ClientName, StringComparer.CurrentCulture)
@@ -766,7 +819,7 @@ namespace SimpleAccountingAppNew.Views
                         $"{analytics.TransactionCount} معاملة، {analytics.InvoiceCount} فاتورة مشتريات، " +
                         $"{analytics.Monthly.Count} شهر، {analytics.Categories.Count} فئة مصروف",
                         $"أهم العملاء: أعلى {analytics.TopClients.Count} من {analytics.TopClientsTotalCount} عميل " +
-                        $"حسب إيرادات المعاملات — أهم الموردين: أعلى {analytics.TopSuppliers.Count} " +
+                        $"ذوي إيراد موجب — {TopClientsDefinition} أهم الموردين: أعلى {analytics.TopSuppliers.Count} " +
                         $"من {analytics.TopSuppliersTotalCount} مورد حسب إجمالي فواتير المكتب فقط " +
                         $"(فواتير العميل المباشرة التوثيقية: {analytics.ClientDirectInvoiceCount} " +
                         $"بإجمالي {analytics.ClientDirectInvoicesTotal:N2} ج.م خارج المديونية)",
@@ -821,8 +874,10 @@ namespace SimpleAccountingAppNew.Views
             {
                 new("إجمالي الإيرادات — حركات الخزينة",
                     ReportValue.FromMoney(analytics.SummaryIncome), SummaryEmphasis.Income),
-                new("إجمالي المصروفات — حركات الخزينة",
+                new("إجمالي المصروفات التشغيلية — حركات الخزينة (بلا شخصي/مسحوبات شركاء)",
                     ReportValue.FromMoney(analytics.SummaryExpense), SummaryEmphasis.Expense),
+                new("صادر غير تشغيلي — حركات الخزينة (شخصي + مسحوبات شركاء، نقدي لا مصروف تشغيل)",
+                    ReportValue.FromMoney(analytics.SummaryNonOperatingOutflow)),
                 new("صافي الربح — حركات الخزينة (الإيرادات − المصروفات)",
                     ReportValue.FromMoney(analytics.SummaryNet), SummaryEmphasis.Total),
                 new("عدد حركات الخزينة في الفترة",
@@ -846,13 +901,17 @@ namespace SimpleAccountingAppNew.Views
             SheetName = "نظرة عامة",
             Paragraphs = new List<string>
             {
-                "بطاقات النظرة العامة من حركات الخزينة (TreasuryTransactions) في الفترة: " +
+                "بطاقات النظرة العامة من حركات الخزينة في الفترة: " +
                 "الإيرادات أنواع وارد/إيداع/دفع عميل، والمصروفات أنواع مصروف/سحب/دفع مورد/" +
                 "مصروف مكتب/تكلفة مشتريات/صندوق عهدة، والصافي الفرق بينهما.",
-                "التحليل الشهري وملخص الفئات وأهم العملاء والرسوم من المعاملات " +
-                "(Transactions) بنفس مجموعتي الأنواع؛ لذلك قد تختلف إجمالياتها عن " +
-                "بطاقات حركات الخزينة — اختلاف مصدر مُصرَّح به، لا خطأ جمع.",
-                "أهم الموردين وتفاصيل الفواتير من فواتير المشتريات (PurchaseInvoices) " +
+                "التحليل الشهري وملخص الفئات والرسوم من المعاملات " +
+                "بنفس مجموعتي الأنواع؛ لذلك قد تختلف إجمالياتها عن " +
+                "بطاقات حركات الخزينة — اختلاف مصدر مُصرَّح به، لا خطأ جمع. " +
+                TopClientsDefinition,
+                "بطاقات الخزينة مصروفاتها تشغيلية: الشخصي ومسحوبات الشركاء " +
+                "خارجها ويظهران سطر صادر غير تشغيلي، ويبقيان صادرًا نقديًا " +
+                "في دفتر الحركات ورصيد الخزينة الرسمي.",
+                "أهم الموردين وتفاصيل الفواتير من فواتير المشتريات " +
                 "بتاريخ الفاتورة؛ إجمالي فواتير المكتب للعلم ولا يُضاف لأي مصروفات لأن " +
                 "فواتير المكتب مرتبطة بمعاملات تكلفة مشتريات ومدفوعات موردين محسوبة أصلًا. " +
                 "فواتير دفعها العميل مباشرة ليست تكلفة مكتب ولا مديونية مورد: خارج " +
@@ -945,16 +1004,16 @@ namespace SimpleAccountingAppNew.Views
         {
             var table = new TableSection
             {
-                Title = $"أهم العملاء حسب إيرادات المعاملات (أعلى {TopLimit})",
+                Title = $"أهم العملاء حسب إيراد العميل المحصّل — وارد + دفع عميل (أعلى {TopLimit})",
                 SheetName = "أهم العملاء",
                 EmptyText = "لا توجد معاملات مرتبطة بعملاء في الفترة المختارة.",
                 Columns = new List<ReportColumn>
                 {
                     new("client", "اسم العميل", ReportValueKind.Text, 34),
                     new("count", "عدد المعاملات", ReportValueKind.Number, 16, ReportAlignment.Center, isSummable: true),
-                    new("income", "الإيرادات", ReportValueKind.Money, 18, ReportAlignment.Center, isSummable: true),
-                    new("expense", "المصروفات", ReportValueKind.Money, 18, ReportAlignment.Center, isSummable: true),
-                    new("net", "صافي الإيرادات", ReportValueKind.Money, 18, ReportAlignment.Center, isSummable: true)
+                    new("income", "إيراد العميل المحصّل", ReportValueKind.Money, 18, ReportAlignment.Center, isSummable: true),
+                    new("expense", "مصروفات تشغيلية مرتبطة", ReportValueKind.Money, 18, ReportAlignment.Center, isSummable: true),
+                    new("net", "الصافي", ReportValueKind.Money, 18, ReportAlignment.Center, isSummable: true)
                 }
             };
             foreach (var client in analytics.TopClients)

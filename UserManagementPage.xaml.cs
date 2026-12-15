@@ -290,7 +290,7 @@ namespace SimpleAccountingAppNew
 
             if (SelectedUser != null && SelectedUser.Id != 0)
             {
-                if (MessageBox.Show($"هل أنت متأكد من حذف المستخدم {SelectedUser.Username}؟", "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                if (SimpleAccountingAppNew.Services.SafeConfirm.Ask($"هل أنت متأكد من حذف المستخدم {SelectedUser.Username}؟", "تأكيد الحذف", yesText: "نعم، احذف"))
                 {
                     try
                     {
@@ -418,7 +418,7 @@ namespace SimpleAccountingAppNew
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
         {
-            if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من التطبيق؟", "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من التطبيق؟", "تأكيد الخروج", yesText: "نعم، الخروج"))
             {
                 App.ShutdownApplication();
             }

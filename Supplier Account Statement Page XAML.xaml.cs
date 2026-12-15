@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -960,11 +960,11 @@ namespace SimpleAccountingAppNew
         private static string PeriodText(DateTime? from, DateTime? to)
         {
             if (from.HasValue && to.HasValue)
-                return $"من {from.Value:dd/MM/yyyy} إلى {to.Value:dd/MM/yyyy}";
+                return $"من {from.Value:yyyy-MM-dd} إلى {to.Value:yyyy-MM-dd}";
             if (from.HasValue)
-                return $"من {from.Value:dd/MM/yyyy} فصاعدًا";
+                return $"من {from.Value:yyyy-MM-dd} فصاعدًا";
             if (to.HasValue)
-                return $"حتى {to.Value:dd/MM/yyyy}";
+                return $"حتى {to.Value:yyyy-MM-dd}";
             return "كل الفترات (بدون فلتر تاريخ)";
         }
 
@@ -1076,7 +1076,7 @@ namespace SimpleAccountingAppNew
 
             var subtitleParts = new List<string>
             {
-                $"تاريخ الفاتورة: {invoice.InvoiceDate:dd/MM/yyyy}",
+                $"تاريخ الفاتورة: {invoice.InvoiceDate:yyyy-MM-dd}",
                 $"العميل/المشروع: {invoice.Client?.OwnerName ?? "غير محدد"}",
                 $"إجمالي الفاتورة المعتمد: {invoice.TotalAmount:N2} ج.م"
             };

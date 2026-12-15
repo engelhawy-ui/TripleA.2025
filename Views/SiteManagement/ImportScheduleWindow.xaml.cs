@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Win32;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services;
@@ -213,10 +213,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             // التضمين قد تغيّر من خانات الجدول بعد آخر تصنيف
             Reclassify();
             if (!ApplyButton.IsEnabled) return;
-            var confirm = MessageBox.Show(this,
-                SummaryText.Text + "\n\nسيُحفظ الاستيراد كله في معاملة واحدة. متابعة؟",
-                "تأكيد الاستيراد", MessageBoxButton.YesNo, MessageBoxImage.Question);
-            if (confirm != MessageBoxResult.Yes) return;
+            var confirm = SimpleAccountingAppNew.Services.SafeConfirm.Ask(SummaryText.Text + "\n\nسيُحفظ الاستيراد كله في معاملة واحدة. متابعة؟", "تأكيد الاستيراد");
+            if (!confirm) return;
             try
             {
                 ApplyButton.IsEnabled = false;

@@ -1,4 +1,4 @@
-using ClosedXML.Excel;
+﻿using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using System;
@@ -99,6 +99,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
     /// </summary>
     public sealed class SiteScheduleImportService
     {
+        /// <summary>حدود قراءة آمنة: ملف جدول مراحل لا يحتاج أكثر من ذلك.</summary>
+        internal const long MaxFileBytes = 20L * 1024 * 1024;
+        internal const int MaxRows = 5000;
+        internal const int MaxColumns = 100;
+        private const long MaxUncompressedBytes = 100L * 1024 * 1024;
+
         private readonly AppDbContext _context;
 
         public SiteScheduleImportService(AppDbContext context) => _context = context;
@@ -122,6 +128,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
         public ScheduleRawTable ReadFile(string path)
         {
+            var fileSize = new FileInfo(path).Length;
+            if (fileSize > MaxFileBytes)
+                throw new InvalidOperationException(
+                    $"حجم الملف {fileSize / (1024 * 1024)} ميجا يتجاوز حد الاستيراد " +
+                    $"({MaxFileBytes / (1024 * 1024)} ميجا) — قسّم الجدول أو احذف الأوراق الزائدة ثم أعد المحاولة.");
             var ext = Path.GetExtension(path).ToLowerInvariant();
             return ext switch
             {
@@ -135,6 +146,20 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
         private static ScheduleRawTable ReadExcel(string path)
         {
+            // حارس أرشيف مضغوط منتفخ قبل أن يفتحه ClosedXML
+            try
+            {
+                using var zip = ZipFile.OpenRead(path);
+                if (zip.Entries.Count > 1000
+                    || zip.Entries.Sum(e => e.Length) > MaxUncompressedBytes)
+                    throw new InvalidOperationException(
+                        "ملف Excel أكبر من حد الاستيراد الآمن بعد فك ضغطه — قسّم الجدول ثم أعد المحاولة.");
+            }
+            catch (InvalidDataException ex)
+            {
+                throw new InvalidOperationException(
+                    "ملف Excel تالف أو ليس ملف xlsx حقيقيًا.", ex);
+            }
             try
             {
                 return ReadExcelWorkbook(path);
@@ -181,11 +206,17 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             using var workbook = new XLWorkbook(path);
             var sheet = workbook.Worksheets.FirstOrDefault(ws => ws.RowsUsed().Any())
                 ?? throw new InvalidOperationException("ملف Excel فارغ — لا توجد ورقة بها بيانات.");
-            var used = sheet.RowsUsed().ToList();
+            var used = sheet.RowsUsed().Take(MaxRows + 2).ToList();
+            if (used.Count > MaxRows + 1)
+                throw new InvalidOperationException(
+                    $"عدد صفوف الجدول يتجاوز حد الاستيراد ({MaxRows} صف مرحلة) — قسّم الجدول ثم أعد المحاولة.");
             var headerRow = used[0];
             int lastCol = headerRow.LastCellUsed()?.Address.ColumnNumber ?? 0;
             if (lastCol == 0)
                 throw new InvalidOperationException("لم يُعثر على صف عناوين في ملف Excel.");
+            if (lastCol > MaxColumns)
+                throw new InvalidOperationException(
+                    $"عدد أعمدة الجدول يتجاوز حد الاستيراد ({MaxColumns} عمود) — احذف الأعمدة الزائدة ثم أعد المحاولة.");
 
             var table = new ScheduleRawTable
             {
@@ -210,10 +241,22 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             return cell.DataType switch
             {
                 XLDataType.DateTime => cell.GetDateTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                XLDataType.Number => cell.GetDouble().ToString("0.####", CultureInfo.InvariantCulture),
+                // خلية منسقة كنسبة في Excel قيمتها كسر (1 = 100٪):
+                // تُكتب بعلامة ٪ صريحة حتى لا تلتبس برقم 1 مكتوب يدويًا
+                XLDataType.Number => IsPercentFormatted(cell)
+                    ? (cell.GetDouble() * 100).ToString("0.####", CultureInfo.InvariantCulture) + "%"
+                    : cell.GetDouble().ToString("0.####", CultureInfo.InvariantCulture),
                 XLDataType.Boolean => cell.GetBoolean() ? "نعم" : "لا",
                 _ => cell.GetString().Trim()
             };
+        }
+
+        private static bool IsPercentFormatted(IXLCell cell)
+        {
+            var format = cell.Style.NumberFormat;
+            // 9 = 0% و10 = 0.00% في تنسيقات Excel المدمجة
+            return format.NumberFormatId is 9 or 10
+                   || (format.Format?.Contains('%') ?? false);
         }
 
         private static ScheduleRawTable ReadCsv(string path)
@@ -222,8 +265,14 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             var lines = SplitCsvRecords(text);
             if (lines.Count == 0)
                 throw new InvalidOperationException("ملف CSV فارغ.");
+            if (lines.Count > MaxRows + 1)
+                throw new InvalidOperationException(
+                    $"عدد صفوف الجدول يتجاوز حد الاستيراد ({MaxRows} صف مرحلة) — قسّم الجدول ثم أعد المحاولة.");
             char delimiter = DetectDelimiter(lines[0]);
             var parsed = lines.Select(l => ParseCsvLine(l, delimiter)).ToList();
+            if (parsed[0].Count > MaxColumns)
+                throw new InvalidOperationException(
+                    $"عدد أعمدة الجدول يتجاوز حد الاستيراد ({MaxColumns} عمود) — احذف الأعمدة الزائدة ثم أعد المحاولة.");
             var table = new ScheduleRawTable
             {
                 Kind = ScheduleSourceKind.Csv,
@@ -242,6 +291,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         private static string ReadTextWithFallback(string path)
         {
             var bytes = File.ReadAllBytes(path);
+            // UTF-16 بعلامة ترتيب (حفظ Excel «Unicode Text»)
+            if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
+                return Encoding.Unicode.GetString(bytes).TrimStart('﻿');
+            if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
+                return Encoding.BigEndianUnicode.GetString(bytes).TrimStart('﻿');
             try
             {
                 return new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true)
@@ -249,12 +303,40 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             }
             catch (DecoderFallbackException)
             {
-                // ملفات Excel العربية القديمة قد تكون Windows-1256؛
-                // بدون حزمة ترميز إضافية نقرأها Latin-1 حتى لا يفشل
-                // الفتح، وستظهر العناوين مشوّهة في المعاينة فيصحح
-                // المستخدم المطابقة يدويًا أو يعيد الحفظ UTF-8.
-                return Encoding.Latin1.GetString(bytes);
+                // ملفات Excel العربية القديمة Windows-1256: تُفك
+                // بجدول مدمج فتُقرأ العناوين والأسماء عربيًا كما هي،
+                // بلا حزمة ترميز إضافية.
+                return DecodeWindows1256(bytes);
             }
+        }
+
+        // جدول Windows-1256 للنطاق 0x80–0xFF (ما دونه ASCII كما هو)
+        private static readonly char[] Windows1256High =
+        {
+            '\u20AC', '\u067E', '\u201A', '\u0192', '\u201E', '\u2026', '\u2020', '\u2021',
+            '\u02C6', '\u2030', '\u0679', '\u2039', '\u0152', '\u0686', '\u0698', '\u0688',
+            '\u06AF', '\u2018', '\u2019', '\u201C', '\u201D', '\u2022', '\u2013', '\u2014',
+            '\u06A9', '\u2122', '\u0691', '\u203A', '\u0153', '\u200C', '\u200D', '\u06BA',
+            '\u00A0', '\u060C', '\u00A2', '\u00A3', '\u00A4', '\u00A5', '\u00A6', '\u00A7',
+            '\u00A8', '\u00A9', '\u06BE', '\u00AB', '\u00AC', '\u00AD', '\u00AE', '\u00AF',
+            '\u00B0', '\u00B1', '\u00B2', '\u00B3', '\u00B4', '\u00B5', '\u00B6', '\u00B7',
+            '\u00B8', '\u00B9', '\u061B', '\u00BB', '\u00BC', '\u00BD', '\u00BE', '\u061F',
+            '\u06C1', '\u0621', '\u0622', '\u0623', '\u0624', '\u0625', '\u0626', '\u0627',
+            '\u0628', '\u0629', '\u062A', '\u062B', '\u062C', '\u062D', '\u062E', '\u062F',
+            '\u0630', '\u0631', '\u0632', '\u0633', '\u0634', '\u0635', '\u0636', '\u00D7',
+            '\u0637', '\u0638', '\u0639', '\u063A', '\u0640', '\u0641', '\u0642', '\u0643',
+            '\u00E0', '\u0644', '\u00E2', '\u0645', '\u0646', '\u0647', '\u0648', '\u00E7',
+            '\u00E8', '\u00E9', '\u00EA', '\u00EB', '\u0649', '\u064A', '\u00EE', '\u00EF',
+            '\u064B', '\u064C', '\u064D', '\u064E', '\u00F4', '\u064F', '\u0650', '\u00F7',
+            '\u0651', '\u00F9', '\u0652', '\u00FB', '\u00FC', '\u200E', '\u200F', '\u06D2',
+        };
+
+        internal static string DecodeWindows1256(byte[] bytes)
+        {
+            var builder = new StringBuilder(bytes.Length);
+            foreach (var b in bytes)
+                builder.Append(b < 0x80 ? (char)b : Windows1256High[b - 0x80]);
+            return builder.ToString();
         }
 
         private static char DetectDelimiter(string headerLine)
@@ -385,6 +467,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             }
             if (table.Rows.Count == 0)
                 throw new InvalidOperationException("ملف MS Project XML لا يحتوي مهامًا قابلة للاستيراد.");
+            if (table.Rows.Count > MaxRows)
+                throw new InvalidOperationException(
+                    $"عدد مهام الملف يتجاوز حد الاستيراد ({MaxRows} مرحلة) — قسّم الجدول ثم أعد المحاولة.");
             return table;
         }
 
@@ -570,9 +655,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     "البدء الفعلي", row.Errors);
                 row.ActualEnd = ParseDate(Cell(raw, ScheduleField.ActualEnd),
                     "الانتهاء الفعلي", row.Errors);
-                row.DurationDays = ParseDuration(Cell(raw, ScheduleField.DurationDays), row.Errors);
-                row.Weight = ParsePercent(Cell(raw, ScheduleField.Weight), "الوزن", row.Errors);
-                row.Progress = ParsePercent(Cell(raw, ScheduleField.Progress), "نسبة الإنجاز", row.Errors);
+                row.DurationDays = ParseDuration(Cell(raw, ScheduleField.DurationDays), row.Errors, row.Warnings);
+                row.Weight = ParsePercent(Cell(raw, ScheduleField.Weight), "الوزن", row.Errors, row.Warnings);
+                row.Progress = ParsePercent(Cell(raw, ScheduleField.Progress), "نسبة الإنجاز", row.Errors, row.Warnings);
 
                 // استكمال الناقص من المدة بنفس دلالة التقرير: الانتهاء = البدء + المدة
                 if (row.PlannedStart.HasValue && !row.PlannedEnd.HasValue && row.DurationDays is > 0)
@@ -581,6 +666,23 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     row.PlannedStart = row.PlannedEnd.Value.AddDays(-row.DurationDays.Value);
                 if (row.PlannedStart.HasValue && row.PlannedEnd.HasValue && !row.DurationDays.HasValue)
                     row.DurationDays = (row.PlannedEnd.Value.Date - row.PlannedStart.Value.Date).Days;
+
+                // توحيد اكتمال متناقض: انتهاء فعلي مسجل مع نسبة
+                // ناقصة (مكتملة بتقدم 40٪) يُرفع إلى 100٪ بتنبيه،
+                // ونسبة 100٪ بلا انتهاء فعلي تُنبَّه لأنها ستُعلّم
+                // المرحلة مكتملة عند تطبيق النسبة.
+                if (row.ActualEnd.HasValue && row.Progress is > 0 and < 100)
+                {
+                    row.Warnings.Add(
+                        $"انتهاء فعلي مسجل مع نسبة إنجاز {row.Progress:0.##}٪ — " +
+                        "وُحّدت النسبة إلى 100٪ لأن المرحلة منتهية فعليًا");
+                    row.Progress = 100m;
+                }
+                else if (!row.ActualEnd.HasValue && row.Progress is >= 100)
+                {
+                    row.Warnings.Add(
+                        "نسبة إنجاز 100٪ بلا تاريخ انتهاء فعلي — ستُعلّم المرحلة مكتملة إن طبّقت النسبة والحالة");
+                }
 
                 ValidateRow(row);
                 rows.Add(row);
@@ -667,7 +769,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             var value = LatinDigits(text.Trim());
             string[] formats =
             {
-                "yyyy-MM-dd", "yyyy/MM/dd", "dd/MM/yyyy", "d/M/yyyy",
+                "yyyy-MM-dd", "yyyy/MM/dd", "yyyy-MM-dd", "d/M/yyyy",
                 "dd-MM-yyyy", "d-M-yyyy", "yyyy-MM-ddTHH:mm:ss", "yyyy-MM-dd HH:mm:ss"
             };
             if (DateTime.TryParseExact(value, formats, CultureInfo.InvariantCulture,
@@ -693,7 +795,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 ? n : null;
         }
 
-        private static decimal? ParsePercent(string? text, string fieldName, List<string> errors)
+        private static decimal? ParsePercent(
+            string? text, string fieldName, List<string> errors, List<string> warnings)
         {
             if (string.IsNullOrWhiteSpace(text)) return null;
             var n = ParseNumber(text);
@@ -703,27 +806,96 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 return null;
             }
             bool explicitPercent = text.Contains('%') || text.Contains('٪');
-            // خلية Excel منسقة كنسبة تُقرأ كسرًا (0.2 تعني 20٪) — تُعرض
-            // النتيجة في المعاينة قبل الحفظ فلا تمر بصمت.
-            if (!explicitPercent && n is > 0 and <= 1) n *= 100m;
+            // قيمة صغيرة بلا علامة ٪ لا تتحول صامتًا إلى نسبة كاملة:
+            // وزن «1» يبقى 1٪ كما كُتب، مع تنبيه في المعاينة.
+            // خلية Excel المنسقة كنسبة تصل بعلامة ٪ صريحة من القراءة.
+            if (!explicitPercent && n is > 0 and <= 1)
+            {
+                warnings.Add(
+                    $"قيمة {fieldName} «{text.Trim()}» بلا علامة ٪ فُسّرت كما هي " +
+                    $"({n:0.##}٪)؛ إن قصدت كسرًا من مئة اكتبها بعلامة ٪ مثل 100٪");
+            }
             return n;
         }
 
-        private static int? ParseDuration(string? text, List<string> errors)
+        private static int? ParseDuration(
+            string? text, List<string> errors, List<string> warnings)
         {
             if (string.IsNullOrWhiteSpace(text)) return null;
             var value = LatinDigits(text.Trim().ToLowerInvariant());
-            var match = Regex.Match(value, @"\d+(?:\.\d+)?");
-            if (!match.Success)
+            // مدة سالبة تُرفض صراحة، لا تُقرأ موجبة بتجاهل الإشارة
+            if (Regex.IsMatch(value, @"[-−]\s*\d"))
+            {
+                errors.Add($"المدة سالبة: «{text.Trim()}» — المدة لا يمكن أن تكون سالبة");
+                return null;
+            }
+            var matches = Regex.Matches(value, @"\d+(?:\.\d+)?");
+            if (matches.Count == 0)
             {
                 errors.Add($"المدة غير مفهومة: «{text.Trim()}» — اكتب عدد الأيام رقمًا");
                 return null;
             }
-            double amount = double.Parse(match.Value, CultureInfo.InvariantCulture);
-            bool weeks = value.Contains("أسبوع") || value.Contains("اسبوع")
-                         || value.Contains("week") || Regex.IsMatch(value, @"\bw\b");
-            double days = weeks ? amount * 7 : amount;
-            return (int)Math.Round(days);
+            if (matches.Count > 1)
+            {
+                errors.Add($"المدة مركبة غير مدعومة: «{text.Trim()}» — اكتبها بوحدة واحدة (أيام/أسابيع/شهور/ساعات)");
+                return null;
+            }
+            double amount = double.Parse(matches[0].Value, CultureInfo.InvariantCulture);
+
+            // وحدتان مختلفتان في النص (أسبوع و3 أيام) مدة مركبة
+            // لا تُختصر صامتًا في وحدة واحدة
+            var unitKinds = 0;
+            if (value.Contains("شهر") || value.Contains("شهور")) unitKinds++;
+            if (value.Contains("أسبوع") || value.Contains("اسبوع")) unitKinds++;
+            if (value.Contains("ساع")) unitKinds++;
+            if (value.Contains("دقيق")) unitKinds++;
+            if (value.Contains("يوم") || value.Contains("أيام") || value.Contains("ايام")) unitKinds++;
+            if (unitKinds > 1)
+            {
+                errors.Add($"المدة مركبة غير مدعومة: «{text.Trim()}» — اكتبها بوحدة واحدة (أيام/أسابيع/شهور/ساعات)");
+                return null;
+            }
+
+            // الوحدة تُحوَّل صح مع تنبيه ظاهر في المعاينة، لا تُقرأ أيامًا صامتة
+            double factor = 1d;
+            string? unit = null;
+            if (value.Contains("شهر") || value.Contains("شهور")
+                || Regex.IsMatch(value, @"\b(month|months|mon)\b"))
+            {
+                factor = 30d;
+                unit = "شهرًا × 30 يومًا";
+            }
+            else if (value.Contains("أسبوع") || value.Contains("اسبوع")
+                     || value.Contains("week") || Regex.IsMatch(value, @"\bw\b"))
+            {
+                factor = 7d;
+                unit = "أسبوعًا × 7 أيام";
+            }
+            else if (value.Contains("ساع")
+                     || Regex.IsMatch(value, @"\b(hour|hours|hr|hrs|h)\b"))
+            {
+                factor = 1d / 8;
+                unit = "ساعة عمل ÷ 8 (يوم عمل 8 ساعات)";
+            }
+            else if (value.Contains("دقيق")
+                     || Regex.IsMatch(value, @"\b(min|mins|minute|minutes)\b"))
+            {
+                factor = 1d / 480;
+                unit = "دقيقة عمل ÷ 480 (يوم عمل 8 ساعات)";
+            }
+            double days = amount * factor;
+            if (days > 3650)
+            {
+                errors.Add($"المدة أكبر من عشر سنوات: «{text.Trim()}» — راجع القيمة ووحدتها");
+                return null;
+            }
+            var rounded = (int)Math.Round(days);
+            if (unit != null)
+            {
+                warnings.Add(
+                    $"حُوّلت المدة «{text.Trim()}» إلى {rounded} يومًا ({unit})");
+            }
+            return rounded;
         }
 
         // ---------- التصنيف للمعاينة والتطبيق ----------
@@ -786,6 +958,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 throw new PermissionDeniedException(AppPermission.Edit,
                     PermissionService.DeniedMessage(PermissionService.CurrentRole, AppPermission.Edit));
 
+            if (rows.Count > MaxRows)
+                throw new InvalidOperationException(
+                    $"عدد صفوف الاستيراد يتجاوز حد الاستيراد ({MaxRows} مرحلة) — قسّم الجدول ثم أعد المحاولة.");
             var included = rows.Where(r => r.Include
                 && !(r.IsSummary && !options.IncludeSummaryTasks)).ToList();
             var errorRows = included.Where(r => r.HasErrors).ToList();
@@ -854,9 +1029,14 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     if (options.ApplyProgressAndStatus && row.Progress.HasValue)
                     {
                         stage.ProgressPercentage = row.Progress.Value;
+                        // توحيد الحالة مع النسبة: مكتملة بتقدم 40٪
+                        // تعود قيد التنفيذ، والمتوقفة لا تُستأنف صامتًا
                         if (row.Progress.Value >= 100m) stage.Status = "مكتملة";
-                        else if (row.Progress.Value > 0 && stage.Status == "لم تبدأ")
+                        else if (row.Progress.Value > 0 && stage.Status != "متوقفة")
                             stage.Status = "قيد التنفيذ";
+                        else if (row.Progress.Value <= 0
+                                 && stage.Status == "مكتملة")
+                            stage.Status = "لم تبدأ";
                     }
                     if (options.ApplyActualDates)
                     {
@@ -969,8 +1149,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 "• المرحلة: اسم المرحلة (مطلوب، ولا يتكرر داخل الملف).",
                 "• الكود: اختياري، لكنه مفتاح المطابقة عند إعادة الاستيراد — لو غيّرت اسم مرحلة وبقي كودها، تُحدَّث ولا تتكرر.",
                 "• البدء/الانتهاء المخططان: تاريخان بصيغة yyyy-MM-dd. يكفي أحدهما مع المدة ويُستنتج الآخر (الانتهاء = البدء + المدة).",
-                "• المدة (أيام): عدد أيام؛ لو كتبت التاريخين فقط تُحسب المدة منهما.",
-                "• الوزن ٪: وزن المرحلة في نسبة إنجاز المشروع (مثال: 25 تعني 25٪). لو تركته فارغًا في كل الصفوف تُوزع الأوزان بالتساوي على المراحل الجديدة.",
+                "• المدة: عدد أيام، أو بوحدة صريحة (أسبوع/شهر/ساعة عمل) فتُحوَّل بتنبيه في المعاينة؛ المدة السالبة مرفوضة. لو كتبت التاريخين فقط تُحسب المدة منهما.",
+                "• الوزن ٪: وزن المرحلة في نسبة إنجاز المشروع (مثال: 25 تعني 25٪، و1 تعني 1٪ لا 100٪). لو تركته فارغًا في كل الصفوف تُوزع الأوزان بالتساوي على المراحل الجديدة.",
                 "• المرحلة السابقة: كود أو اسم المرحلة السابقة، وأكثر من واحدة تُفصل بفاصلة.",
                 "• صفوف الأمثلة الثلاثة للتوضيح — احذفها أو عدّلها قبل الاستيراد.",
                 "• إعادة استيراد نفس الملف تحدّث المراحل المطابقة بالكود ثم الاسم ولا تكررها، ولا تمس التواريخ الفعلية أو نسبة الإنجاز أو الحالة إلا إن اخترت ذلك صراحة في نافذة المعاينة."

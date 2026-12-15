@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services.SiteManagement;
 using System.Linq;
@@ -64,8 +64,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         {
             if (sender is Button button && button.Tag is int templateId)
             {
-                var result = MessageBox.Show("هل أنت متأكد من حذف هذا القالب؟", "تأكيد", MessageBoxButton.YesNo, MessageBoxImage.Question);
-                if (result == MessageBoxResult.Yes)
+                var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد من حذف هذا القالب؟", "تأكيد", yesText: "نعم، احذف");
+                if (result)
                 {
                     try
                     {

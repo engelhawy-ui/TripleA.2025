@@ -166,6 +166,16 @@ namespace SimpleAccountingAppNew.Services
         /// كلمة السر ولا تبقى نسخة درايف بالقديمة إلى أجل غير معلوم.
         /// </summary>
         public bool RemoteEncryptedWithPreviousPassword { get; set; }
+        /// <summary>
+        /// تحذير مجلدات TripleA مكررة على درايف (اختيار حتمي موثق في
+        /// EnsureRemoteFolderAsync). يبقى ظاهرًا في الشارة حتى يؤكد
+        /// بحث لاحق زوال التكرار — مزامنة نظيفة وحدها لا تمسحه، لأن
+        /// التكرار خطر قائم لا حدث عابر.
+        /// </summary>
+        public string? DuplicateFolderWarning { get; set; }
+        /// <summary>تحذير ملفات database.db مكررة داخل مجلد المزامنة — كسابقه.</summary>
+        public string? DuplicateFileWarning { get; set; }
+        public DateTime? DuplicateWarningUtc { get; set; }
     }
 
     /// <summary>خطورة شارة حالة المزامنة في الصفحة الرئيسية.</summary>
@@ -191,6 +201,82 @@ namespace SimpleAccountingAppNew.Services
     /// <summary>نتيجة مصالحة «اعتبار المستعادة هي الأساس».</summary>
     public sealed record RestoreReconciliationResult(
         bool Success, string Message, long? StampedGeneration);
+
+    /// <summary>
+    /// كتابة/نسخ ذري لملفات المزامنة: يُكتب المحتوى كاملًا في ملف
+    /// مؤقت بجانب الوجهة (نفس القرص) ويُفرَّغ على القرص، ثم يُنقل
+    /// فوق الوجهة بـrename واحد. انقطاع الكهرباء/انهيار العملية في
+    /// أي لحظة يترك إما القديم كاملًا أو الجديد كاملًا — لا ملف
+    /// حالة/أصل/مرحّل/حي مقطوع في المنتصف كما كان File.WriteAllText
+    /// وFile.Copy فوق الوجهة مباشرة يفعلان.
+    /// </summary>
+    internal static class SyncAtomicFile
+    {
+        public static void WriteAllBytes(string path, byte[] bytes)
+        {
+            string full = Path.GetFullPath(path);
+            string? dir = Path.GetDirectoryName(full);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
+            string temp = full + ".tmp-" + Guid.NewGuid().ToString("N");
+            try
+            {
+                using (var stream = new FileStream(temp, FileMode.CreateNew,
+                           FileAccess.Write, FileShare.None))
+                {
+                    stream.Write(bytes, 0, bytes.Length);
+                    stream.Flush(flushToDisk: true);
+                }
+                File.Move(temp, full, overwrite: true);
+            }
+            finally
+            {
+                try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+            }
+        }
+
+        public static void WriteAllText(string path, string text) =>
+            WriteAllBytes(path, Encoding.UTF8.GetBytes(text));
+
+        /// <summary>
+        /// نسخ ذري فوق الوجهة. deleteDestinationSidecars لقواعد
+        /// SQLite: ملفا -wal/-shm الباليان للوجهة القديمة يُحذفان
+        /// قبل النقل مباشرة حتى لا يُطبَّقا على المحتوى الجديد.
+        /// </summary>
+        public static void Copy(string sourcePath, string destinationPath,
+            bool deleteDestinationSidecars = false)
+        {
+            string fullDest = Path.GetFullPath(destinationPath);
+            string? dir = Path.GetDirectoryName(fullDest);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
+            string temp = fullDest + ".tmp-" + Guid.NewGuid().ToString("N");
+            try
+            {
+                using (var input = new FileStream(sourcePath, FileMode.Open,
+                           FileAccess.Read, FileShare.ReadWrite))
+                using (var output = new FileStream(temp, FileMode.CreateNew,
+                           FileAccess.Write, FileShare.None))
+                {
+                    input.CopyTo(output);
+                    output.Flush(flushToDisk: true);
+                }
+                if (deleteDestinationSidecars)
+                {
+                    foreach (string suffix in new[] { "-wal", "-shm" })
+                    {
+                        try { if (File.Exists(fullDest + suffix)) File.Delete(fullDest + suffix); }
+                        catch { }
+                    }
+                }
+                File.Move(temp, fullDest, overwrite: true);
+            }
+            finally
+            {
+                try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+            }
+        }
+    }
 
     /// <summary>
     /// مخزن رموز OAuth يحفظ الرمز مشفراً بـ DPAPI (نطاق CurrentUser) —
@@ -231,7 +317,7 @@ namespace SimpleAccountingAppNew.Services
             string json = JsonConvert.SerializeObject(value);
             byte[] plainBytes = Encoding.UTF8.GetBytes(json);
             byte[] encrypted = ProtectedData.Protect(plainBytes, null, DataProtectionScope.CurrentUser);
-            File.WriteAllBytes(GetFilePath<T>(key), encrypted);
+            SyncAtomicFile.WriteAllBytes(GetFilePath<T>(key), encrypted);
             return Task.CompletedTask;
         }
 
@@ -599,6 +685,8 @@ namespace SimpleAccountingAppNew.Services
             //    اعتماداً جديداً من الصفر، وهو المخرج المقصود من رفض «قاعدة غير معروفة»)
             try { await _dataStore.ClearAsync(); } catch (Exception ex) { App.LogException(ex, "ClearDataStore"); }
             try { if (File.Exists(SyncStatePath)) File.Delete(SyncStatePath); } catch (Exception ex) { App.LogException(ex, "DeleteSyncState"); }
+            // نسخة الحالة الاحتياطية أيضًا، وإلا بعثت الحالة بعد قطع الاتصال
+            try { if (File.Exists(SyncStatePath + ".bak")) File.Delete(SyncStatePath + ".bak"); } catch (Exception ex) { App.LogException(ex, "DeleteSyncStateBackup"); }
             try { if (File.Exists(PendingDownloadPath)) File.Delete(PendingDownloadPath); } catch (Exception ex) { App.LogException(ex, "DeletePendingDownload"); }
             try { if (File.Exists(AncestorPath)) File.Delete(AncestorPath); } catch (Exception ex) { App.LogException(ex, "DeleteAncestor"); }
             // قطع الاتصال اعتماد جديد من الصفر: علامة مصالحة الاستعادة لا معنى لها بعده
@@ -782,6 +870,7 @@ namespace SimpleAccountingAppNew.Services
         internal const string WarningKindBlockedRemoteNewer = "BlockedRemoteNewer";
         internal const string WarningKindUnrecognized = "Unrecognized";
         internal const string WarningKindMergeConflicts = "MergeConflicts";
+        internal const string WarningKindMergeWarnings = "MergeWarnings";
         internal const string WarningKindRestore = "Restore";
         internal const string WarningKindOther = "Other";
 
@@ -800,6 +889,37 @@ namespace SimpleAccountingAppNew.Services
             state.LastWarningUtc = null;
             state.LastWarningMessage = null;
             state.LastWarningKind = null;
+        }
+
+        /// <summary>
+        /// نص تحذير الدمج الظاهر في بطاقة المزامنة وشارتها ورسالة
+        /// النتيجة — تحذيرات محرك الدمج لا تبقى في السجل وحده.
+        /// يُعرض أول خمسة تحذيرات مقصوصة ويُصرَّح بالباقي،
+        /// والنص الكامل يبقى في السجل. null = دمج نظيف.
+        /// </summary>
+        internal static string? BuildMergeWarningMessage(
+            int conflictCount, IReadOnlyList<string> warnings)
+        {
+            if (conflictCount == 0 && warnings.Count == 0)
+                return null;
+            var parts = new List<string>();
+            if (conflictCount > 0)
+            {
+                parts.Add(
+                    $"تم الدمج التلقائي لكن توجد {conflictCount} تعارضات حقيقية لم تُحسم تلقائياً — " +
+                    "أعد تشغيل البرنامج ثم احسمها من الصفحة الرئيسية.");
+            }
+            if (warnings.Count > 0)
+            {
+                var shown = warnings.Take(5).Select(w =>
+                    w.Length > 200 ? w[..200] + "…" : w);
+                string text = $"تحذيرات دمج ({warnings.Count}): "
+                    + string.Join("؛ ", shown);
+                if (warnings.Count > 5)
+                    text += $"؛ و{warnings.Count - 5} تحذيرات أخرى — التفاصيل الكاملة في ملف السجل.";
+                parts.Add(text);
+            }
+            return string.Join(" ", parts);
         }
 
         // ---------------------------------------------------------------
@@ -1572,9 +1692,8 @@ namespace SimpleAccountingAppNew.Services
         {
             try
             {
-                File.Copy(agreedDbPath, AncestorPath, true);
-                TryDeleteFile(AncestorPath + "-wal");
-                TryDeleteFile(AncestorPath + "-shm");
+                SyncAtomicFile.Copy(agreedDbPath, AncestorPath,
+                    deleteDestinationSidecars: true);
                 state.AncestorFingerprint = agreedFingerprint;
             }
             catch (Exception ex)
@@ -1667,7 +1786,8 @@ namespace SimpleAccountingAppNew.Services
 
             // الترحيل فقط — الاستبدال الفعلي عند بدء التشغيل التالي (قبل فتح أي DbContext)،
             // وجيل السحابة وهويتها ينتقلان مع الملف المرحّل نفسه
-            File.Copy(DownloadTempPath, PendingDownloadPath, true);
+            SyncAtomicFile.Copy(DownloadTempPath, PendingDownloadPath,
+                deleteDestinationSidecars: true);
             TryDeleteFile(DownloadTempPath);
 
             state.RemoteFileId = remoteFile.Id;
@@ -1849,7 +1969,8 @@ namespace SimpleAccountingAppNew.Services
                 var uploaded = await UploadFileToDriveAsync(service, folderId, remoteFile, MergeOutputPath, cancellationToken);
 
                 // ترحيل الناتج محلياً بنفس آلية التنزيل المُرحّل — يُطبق عند إعادة التشغيل
-                File.Copy(MergeOutputPath, PendingDownloadPath, true);
+                SyncAtomicFile.Copy(MergeOutputPath, PendingDownloadPath,
+                    deleteDestinationSidecars: true);
                 state.PendingDownload = RecordStagedDownload(
                     state, uploaded.Id, uploaded.Md5Checksum, uploaded.ModifiedTime?.ToString("o"));
                 state.RemoteFileId = uploaded.Id;
@@ -1861,14 +1982,17 @@ namespace SimpleAccountingAppNew.Services
                 state.LastSyncedGeneration = mergedGeneration;
                 state.RemoteEncrypted = EncryptionDesired;
                 state.RemoteEncryptedWithPreviousPassword = false;
-                // دمج نظيف يمسح التحذير؛ تعارضات حقيقية بانتظار الحسم تُحفظ
-                // تحذيراً ظاهراً في بطاقة المزامنة حتى لا تُنسى
-                if (mergeResult.Conflicts.Count > 0)
+                // دمج نظيف بلا تحذيرات يمسح التحذير؛ التعارضات
+                // وتحذيرات الدمج تُحفظ تحذيراً ظاهراً في بطاقة
+                // المزامنة وشارتها حتى لا تبقى في السجل وحده
+                string? mergeWarningMessage = BuildMergeWarningMessage(
+                    mergeResult.Conflicts.Count, mergeResult.Warnings);
+                if (mergeWarningMessage != null)
                 {
-                    SetSyncWarning(state,
-                        $"تم الدمج التلقائي لكن توجد {mergeResult.Conflicts.Count} تعارضات حقيقية لم تُحسم تلقائياً — " +
-                        "أعد تشغيل البرنامج ثم احسمها من الصفحة الرئيسية.",
-                        WarningKindMergeConflicts);
+                    SetSyncWarning(state, mergeWarningMessage,
+                        mergeResult.Conflicts.Count > 0
+                            ? WarningKindMergeConflicts
+                            : WarningKindMergeWarnings);
                 }
                 else
                 {
@@ -1888,6 +2012,11 @@ namespace SimpleAccountingAppNew.Services
                 {
                     message += $" توجد {mergeResult.Conflicts.Count} تعارضات حقيقية لم تُحسم تلقائياً — " +
                                "ستظهر في الصفحة الرئيسية بعد إعادة التشغيل لتختار القيم الصحيحة بنفسك.";
+                }
+                if (mergeResult.Warnings.Count > 0)
+                {
+                    message += " " + BuildMergeWarningMessage(
+                        0, mergeResult.Warnings);
                 }
 
                 return new CloudSyncResult
@@ -2071,6 +2200,18 @@ namespace SimpleAccountingAppNew.Services
                     "تحذير مزامنة محفوظ: " + warning);
             }
 
+            // تكرار ملفات/مجلدات درايف: تحذير قائم حتى يزول التكرار فعلًا
+            foreach (string? duplicateWarning in new[]
+                     { state?.DuplicateFolderWarning, state?.DuplicateFileWarning })
+            {
+                if (!string.IsNullOrEmpty(duplicateWarning))
+                {
+                    Consider(SyncBadgeSeverity.Warning,
+                        "⚠ ملفات مكررة على جوجل درايف",
+                        duplicateWarning);
+                }
+            }
+
             if (restoreReconciliationPending)
             {
                 Consider(SyncBadgeSeverity.Warning,
@@ -2143,7 +2284,7 @@ namespace SimpleAccountingAppNew.Services
                     RestoredUtc = DateTime.UtcNow,
                     Source = sourceDescription ?? string.Empty
                 }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
-                File.WriteAllText(RestoreMarkerPath, json);
+                SyncAtomicFile.WriteAllText(RestoreMarkerPath, json);
             }
             catch (Exception ex)
             {
@@ -2571,42 +2712,150 @@ namespace SimpleAccountingAppNew.Services
         // المجلد والملف على درايف
         // ---------------------------------------------------------------
 
+        // ---------------------------------------------------------------
+        // ملفات/مجلدات مكررة على درايف: Drive يسمح بنفس الاسم مرات،
+        // وأخذ «أول نتيجة» بـPageSize=1 كان اختيارًا صامتًا غير
+        // حتمي (ترتيب API غير مضمون) قد يزامن نسخة ويترك أخرى
+        // تتقادم ثم تُستعاد يومًا كأنها الحالية. القاعدة الموثقة:
+        // تُجلب كل المطابقات (بصفحاتها)، ويُختار واحد حتميًا:
+        //   مجلد TripleA: الذي يحتوي database.db أولًا (حتى لا
+        //     يُنشأ ملف ثانٍ في مجلد فارغ مكرر)، ثم المحفوظ
+        //     معرفه، ثم الأقدم إنشاءً، ثم أصغر Id أبجديًا.
+        //   ملف database.db: المحفوظ معرفه أولًا (استقرار وحارس
+        //     الرفع يقارن محتواه فعليًا)، ثم الأحدث تعديلًا، ثم
+        //     أصغر Id أبجديًا.
+        // المختار يُحفظ معرفه في الحالة فتستقر المزامنات التالية
+        // عليه، ويُحفظ تحذير عربي ظاهر في الشارة حتى يؤكد بحث
+        // لاحق زوال التكرار. لا حذف تلقائي لأي مكرر أبدًا — حذف
+        // نسخة قاعدة قرار المستخدم بعد مراجعتها على درايف.
+        // ---------------------------------------------------------------
+
+        /// <summary>اختيار حتمي لمجلد المزامنة من مكررات (نقي، قابل للاختبار).</summary>
+        internal static DriveFile? SelectRemoteFolder(
+            IReadOnlyList<DriveFile> candidates, string? preferredId,
+            IReadOnlySet<string> folderIdsContainingDatabase) =>
+            candidates
+                .OrderByDescending(f => folderIdsContainingDatabase.Contains(f.Id))
+                .ThenByDescending(f => string.Equals(f.Id, preferredId, StringComparison.Ordinal))
+                .ThenBy(f => f.CreatedTime ?? DateTime.MaxValue)
+                .ThenBy(f => f.Id, StringComparer.Ordinal)
+                .FirstOrDefault();
+
+        /// <summary>اختيار حتمي لملف القاعدة من مكررات (نقي، قابل للاختبار).</summary>
+        internal static DriveFile? SelectRemoteDatabase(
+            IReadOnlyList<DriveFile> candidates, string? preferredId) =>
+            candidates
+                .OrderByDescending(f => string.Equals(f.Id, preferredId, StringComparison.Ordinal))
+                .ThenByDescending(f => f.ModifiedTime ?? DateTime.MinValue)
+                .ThenBy(f => f.Id, StringComparer.Ordinal)
+                .FirstOrDefault();
+
+        /// <summary>كل نتائج بحث درايف بصفحاتها (سقف 20 صفحة × 100) لا أول نتيجة فقط.</summary>
+        private static async Task<List<DriveFile>> ListAllDriveFilesAsync(
+            DriveService service, string query, string fields,
+            CancellationToken cancellationToken)
+        {
+            var all = new List<DriveFile>();
+            string? pageToken = null;
+            for (int page = 0; page < 20; page++)
+            {
+                var listRequest = service.Files.List();
+                listRequest.Q = query;
+                listRequest.Fields = "nextPageToken,files(" + fields + ")";
+                listRequest.Spaces = "drive";
+                listRequest.PageSize = 100;
+                listRequest.PageToken = pageToken;
+                var listResult = await listRequest.ExecuteAsync(cancellationToken);
+                if (listResult.Files != null)
+                    all.AddRange(listResult.Files);
+                pageToken = listResult.NextPageToken;
+                if (string.IsNullOrEmpty(pageToken))
+                    break;
+            }
+            return all;
+        }
+
         private async Task<string> EnsureRemoteFolderAsync(DriveService service, CloudSyncState state, CancellationToken cancellationToken)
         {
-            // 1) المعرف المحفوظ من مزامنة سابقة
-            if (!string.IsNullOrEmpty(state.RemoteFolderId))
+            string? previousFolderId = state.RemoteFolderId;
+            string? previousWarning = state.DuplicateFolderWarning;
+
+            // كل مجلدات TripleA المطابقة (بصلاحية DriveFile لا تظهر
+            // إلا التي أنشأها التطبيق) لا أول واحد فقط
+            var candidates = await ListAllDriveFilesAsync(service,
+                $"name = '{RemoteFolderName}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false",
+                "id,name,mimeType,createdTime,modifiedTime,trashed",
+                cancellationToken);
+
+            // المعرف المحفوظ إن كان ما زال مجلد TripleA فعلًا ولم
+            // يظهر في البحث (ترقيم/تأخر فهرسة) يُضم للمرشحين؛
+            // مجلد أُعيدت تسميته أو لم يعد مجلدًا لا يُستخدم صامتًا
+            if (!string.IsNullOrEmpty(state.RemoteFolderId)
+                && candidates.All(f => f.Id != state.RemoteFolderId))
             {
                 try
                 {
                     var getRequest = service.Files.Get(state.RemoteFolderId);
-                    getRequest.Fields = "id,name,trashed";
+                    getRequest.Fields = "id,name,mimeType,createdTime,modifiedTime,trashed";
                     var existing = await getRequest.ExecuteAsync(cancellationToken);
-                    if (existing != null && existing.Trashed != true)
+                    if (existing != null && existing.Trashed != true
+                        && string.Equals(existing.Name, RemoteFolderName, StringComparison.Ordinal)
+                        && string.Equals(existing.MimeType,
+                            "application/vnd.google-apps.folder", StringComparison.Ordinal))
                     {
-                        return existing.Id;
+                        candidates.Add(existing);
+                    }
+                    else if (existing != null)
+                    {
+                        LogError($"EnsureRemoteFolder: saved folder id {state.RemoteFolderId} " +
+                                 $"is no longer a '{RemoteFolderName}' folder; ignoring it");
                     }
                 }
                 catch (Exception ex) when (ex.Message.Contains("404") || ex.Message.Contains("Not Found"))
                 {
-                    // المجلد حُذف من درايف — سنبحث/ننشئ من جديد
+                    // المجلد حُذف من درايف — البحث/الإنشاء أدناه هو الحكم
                 }
             }
 
-            // 2) البحث بالاسم (بصلاحية DriveFile لا تظهر إلا الملفات التي أنشأها التطبيق)
-            var listRequest = service.Files.List();
-            listRequest.Q = $"name = '{RemoteFolderName}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false";
-            listRequest.Fields = "files(id,name)";
-            listRequest.Spaces = "drive";
-            listRequest.PageSize = 1;
-            var listResult = await listRequest.ExecuteAsync(cancellationToken);
-            var found = listResult.Files?.FirstOrDefault();
-            if (found != null)
+            if (candidates.Count > 0)
             {
-                state.RemoteFolderId = found.Id;
-                return found.Id;
+                var containing = new HashSet<string>(StringComparer.Ordinal);
+                if (candidates.Count > 1)
+                {
+                    foreach (DriveFile folder in candidates)
+                    {
+                        var inside = await ListAllDriveFilesAsync(service,
+                            $"name = '{RemoteDatabaseName}' and '{folder.Id}' in parents and trashed = false",
+                            "id", cancellationToken);
+                        if (inside.Count > 0)
+                            containing.Add(folder.Id);
+                    }
+                }
+
+                DriveFile chosen = SelectRemoteFolder(
+                    candidates, state.RemoteFolderId, containing)!;
+                state.RemoteFolderId = chosen.Id;
+                state.DuplicateFolderWarning = candidates.Count > 1
+                    ? $"يوجد {candidates.Count} مجلدات باسم «{RemoteFolderName}» على جوجل درايف. " +
+                      "البرنامج يستخدم واحدًا محددًا حتميًا (الذي يحتوي قاعدة البيانات، " +
+                      "ثم المحفوظ معرفه، ثم الأقدم) ويحفظ معرفه، ولن يحذف الباقي تلقائيًا. " +
+                      "راجع المجلدات على درايف واحذف المكرر الفارغ/القديم بنفسك بعد التأكد."
+                    : null;
+                if (candidates.Count > 1)
+                {
+                    state.DuplicateWarningUtc = DateTime.UtcNow;
+                    LogError($"EnsureRemoteFolder: {candidates.Count} duplicate " +
+                             $"'{RemoteFolderName}' folders; chose {chosen.Id} deterministically");
+                }
+                if (previousFolderId != state.RemoteFolderId
+                    || previousWarning != state.DuplicateFolderWarning)
+                {
+                    SaveState(state);
+                }
+                return chosen.Id;
             }
 
-            // 3) الإنشاء
+            // لا مجلد: الإنشاء، ومسح أي تحذير تكرار قديم زال سببه
             var folderMetadata = new DriveFile
             {
                 Name = RemoteFolderName,
@@ -2616,48 +2865,105 @@ namespace SimpleAccountingAppNew.Services
             createRequest.Fields = "id";
             var created = await createRequest.ExecuteAsync(cancellationToken);
             state.RemoteFolderId = created.Id;
+            state.DuplicateFolderWarning = null;
+            SaveState(state);
             return created.Id;
         }
 
         private async Task<DriveFile?> FindRemoteDatabaseAsync(DriveService service, CloudSyncState state, string folderId, CancellationToken cancellationToken)
         {
-            // 1) المعرف المحفوظ
-            if (!string.IsNullOrEmpty(state.RemoteFileId))
+            string? previousFileId = state.RemoteFileId;
+            string? previousWarning = state.DuplicateFileWarning;
+
+            // كل ملفات database.db داخل مجلد المزامنة لا أول واحد فقط
+            var candidates = await ListAllDriveFilesAsync(service,
+                $"name = '{RemoteDatabaseName}' and '{folderId}' in parents and trashed = false",
+                "id,name,md5Checksum,modifiedTime,createdTime,headRevisionId,parents,trashed",
+                cancellationToken);
+
+            // المعرف المحفوظ إن كان ما زال database.db داخل هذا
+            // المجلد ولم يظهر في البحث يُضم للمرشحين؛ ملف أُعيدت
+            // تسميته أو نُقل خارج المجلد لا يُكتب فوقه صامتًا
+            if (!string.IsNullOrEmpty(state.RemoteFileId)
+                && candidates.All(f => f.Id != state.RemoteFileId))
             {
                 try
                 {
                     var getRequest = service.Files.Get(state.RemoteFileId);
-                    getRequest.Fields = "id,name,md5Checksum,modifiedTime,headRevisionId,trashed";
+                    getRequest.Fields = "id,name,md5Checksum,modifiedTime,createdTime,headRevisionId,parents,trashed";
                     var existing = await getRequest.ExecuteAsync(cancellationToken);
-                    if (existing != null && existing.Trashed != true)
+                    if (existing != null && existing.Trashed != true
+                        && string.Equals(existing.Name, RemoteDatabaseName, StringComparison.Ordinal)
+                        && existing.Parents != null && existing.Parents.Contains(folderId))
                     {
-                        return existing;
+                        candidates.Add(existing);
+                    }
+                    else if (existing != null)
+                    {
+                        LogError($"FindRemoteDatabase: saved file id {state.RemoteFileId} " +
+                                 "is no longer database.db inside the sync folder; ignoring it");
+                        state.RemoteFileId = null;
                     }
                 }
                 catch (Exception ex) when (ex.Message.Contains("404") || ex.Message.Contains("Not Found"))
                 {
-                    // الملف حُذف من درايف — سنبحث بالاسم
+                    // الملف حُذف من درايف — البحث بالاسم أعلاه هو الحكم
+                    state.RemoteFileId = null;
                 }
             }
 
-            // 2) البحث بالاسم داخل مجلد المزامنة
-            var listRequest = service.Files.List();
-            listRequest.Q = $"name = '{RemoteDatabaseName}' and '{folderId}' in parents and trashed = false";
-            listRequest.Fields = "files(id,name,md5Checksum,modifiedTime,headRevisionId)";
-            listRequest.Spaces = "drive";
-            listRequest.PageSize = 1;
-            var listResult = await listRequest.ExecuteAsync(cancellationToken);
-            return listResult.Files?.FirstOrDefault();
+            DriveFile? chosen = SelectRemoteDatabase(candidates, state.RemoteFileId);
+            state.DuplicateFileWarning = candidates.Count > 1
+                ? $"يوجد {candidates.Count} ملفات باسم «{RemoteDatabaseName}» داخل مجلد " +
+                  $"«{RemoteFolderName}» على جوجل درايف. البرنامج يزامن واحدًا محددًا حتميًا " +
+                  "(المحفوظ معرفه، ثم الأحدث تعديلًا) ويحفظ معرفه، ولن يحذف الباقي تلقائيًا " +
+                  "ولا يكتب فوقه. راجع الملفات على درايف واحذف المكرر القديم بنفسك بعد التأكد " +
+                  "أنه ليس النسخة التي تحتاجها."
+                : null;
+            if (candidates.Count > 1)
+            {
+                state.DuplicateWarningUtc = DateTime.UtcNow;
+                LogError($"FindRemoteDatabase: {candidates.Count} duplicate " +
+                         $"'{RemoteDatabaseName}' files in folder {folderId}; " +
+                         $"chose {chosen?.Id} deterministically");
+            }
+            if (chosen != null)
+                state.RemoteFileId = chosen.Id;
+            if (previousFileId != state.RemoteFileId
+                || previousWarning != state.DuplicateFileWarning)
+            {
+                SaveState(state);
+            }
+            return chosen;
         }
 
         private static async Task DownloadFileAsync(DriveService service, string fileId, string destinationPath, CancellationToken cancellationToken)
         {
-            var request = service.Files.Get(fileId);
-            await using var stream = new FileStream(destinationPath, FileMode.Create, FileAccess.Write, FileShare.None);
-            var downloadProgress = await request.DownloadAsync(stream, cancellationToken);
-            if (downloadProgress.Status != DownloadStatus.Completed)
+            // تنزيل لمؤقت بجانب الوجهة ثم نقل ذري: تنزيل مقطوع لا
+            // يترك ملفًا ناقصًا باسم الوجهة (نسخة تعارض/مؤقت مرحّل)
+            string fullDest = Path.GetFullPath(destinationPath);
+            string? destDir = Path.GetDirectoryName(fullDest);
+            if (!string.IsNullOrEmpty(destDir))
+                Directory.CreateDirectory(destDir);
+            string tempPath = fullDest + ".tmp-" + Guid.NewGuid().ToString("N");
+            try
             {
-                throw new InvalidOperationException($"فشل التنزيل: {downloadProgress.Exception?.Message ?? downloadProgress.Status.ToString()}");
+                var request = service.Files.Get(fileId);
+                await using (var stream = new FileStream(tempPath, FileMode.CreateNew,
+                                 FileAccess.Write, FileShare.None))
+                {
+                    var downloadProgress = await request.DownloadAsync(stream, cancellationToken);
+                    if (downloadProgress.Status != DownloadStatus.Completed)
+                    {
+                        throw new InvalidOperationException($"فشل التنزيل: {downloadProgress.Exception?.Message ?? downloadProgress.Status.ToString()}");
+                    }
+                    stream.Flush(flushToDisk: true);
+                }
+                File.Move(tempPath, fullDest, overwrite: true);
+            }
+            finally
+            {
+                TryDeleteFile(tempPath);
             }
         }
 
@@ -2926,10 +3232,11 @@ namespace SimpleAccountingAppNew.Services
             {
                 Directory.CreateDirectory(liveDir);
             }
-            // حذف بقايا WAL/SHM الخاصة بالقاعدة القديمة حتى لا تُطبق على الجديدة
-            TryDeleteFile(liveDbPath + "-wal");
-            TryDeleteFile(liveDbPath + "-shm");
-            File.Copy(pendingPath, liveDbPath, true);
+            // استبدال ذري: نسخ فوق الحي مباشرة كان يترك قاعدة مقطوعة
+            // لو انقطعت الكهرباء في المنتصف؛ وبقايا WAL/SHM القديمة
+            // تُحذف قبل النقل مباشرة حتى لا تُطبق على الجديدة
+            SyncAtomicFile.Copy(pendingPath, liveDbPath,
+                deleteDestinationSidecars: true);
 
             // تحقق فعلي أن الاستبدال تم: بصمة الحية الآن يجب أن تطابق المرحّلة
             string verifyPath = pendingPath + ".verify.db";
@@ -3056,28 +3363,49 @@ namespace SimpleAccountingAppNew.Services
 
         internal static void CreateSnapshot(string sourceDbPath, string snapshotPath)
         {
-            string? snapshotDir = Path.GetDirectoryName(snapshotPath);
+            string fullSnapshot = Path.GetFullPath(snapshotPath);
+            string? snapshotDir = Path.GetDirectoryName(fullSnapshot);
             if (!string.IsNullOrEmpty(snapshotDir))
             {
                 Directory.CreateDirectory(snapshotDir);
             }
 
-            if (File.Exists(snapshotPath))
+            // تُبنى اللقطة في ملف مؤقت بجانب الوجهة وتُفحص سلامتها،
+            // ثم تُنقل ذريًا فوقها: حذف الوجهة أولًا ثم الكتابة فيها
+            // مباشرة كان يدمّر نسخة الأصل/الأمان القائمة لو فشل أو
+            // انقطع النسخ في المنتصف، فيبقى ملف مقطوع باسمها.
+            string tempSnapshot = fullSnapshot + ".tmp-" +
+                                  Guid.NewGuid().ToString("N") + ".db";
+            try
             {
-                File.Delete(snapshotPath);
-            }
-            // حذف أي ملفات جانبية قديمة (WAL/SHM) لنفس اللقطة حتى لا تتداخل مع النسخة الجديدة
-            if (File.Exists(snapshotPath + "-wal")) File.Delete(snapshotPath + "-wal");
-            if (File.Exists(snapshotPath + "-shm")) File.Delete(snapshotPath + "-shm");
+                // Pooling=False ضروري: بدونه يبقى اتصال النسخة مجمّعاً ويمسك مقبض الملف
+                // حتى بعد إغلاقه، فيفشل أي فتح لاحق للملف (حساب البصمة أو الرفع) داخل نفس العملية
+                using (var sourceConnection = new SqliteConnection($"Data Source={sourceDbPath};Pooling=False"))
+                using (var backupConnection = new SqliteConnection($"Data Source={tempSnapshot};Pooling=False"))
+                {
+                    sourceConnection.Open();
+                    backupConnection.Open();
+                    sourceConnection.BackupDatabase(backupConnection);
+                }
 
-            // Pooling=False ضروري: بدونه يبقى اتصال النسخة مجمّعاً ويمسك مقبض الملف
-            // حتى بعد إغلاقه، فيفشل أي فتح لاحق للملف (حساب البصمة أو الرفع) داخل نفس العملية
-            using (var sourceConnection = new SqliteConnection($"Data Source={sourceDbPath};Pooling=False"))
-            using (var backupConnection = new SqliteConnection($"Data Source={snapshotPath};Pooling=False"))
+                if (!ValidateDatabaseFile(tempSnapshot, out string snapshotError))
+                {
+                    throw new InvalidDataException(
+                        "لقطة قاعدة البيانات المنشأة لم تجتز فحص السلامة، " +
+                        "ولم تُمس النسخة القائمة في الوجهة: " + snapshotError);
+                }
+
+                foreach (string suffix in new[] { "-wal", "-shm" })
+                {
+                    TryDeleteFile(fullSnapshot + suffix);
+                }
+                File.Move(tempSnapshot, fullSnapshot, overwrite: true);
+            }
+            finally
             {
-                sourceConnection.Open();
-                backupConnection.Open();
-                sourceConnection.BackupDatabase(backupConnection);
+                TryDeleteFile(tempSnapshot);
+                TryDeleteFile(tempSnapshot + "-wal");
+                TryDeleteFile(tempSnapshot + "-shm");
             }
         }
 
@@ -3236,36 +3564,100 @@ namespace SimpleAccountingAppNew.Services
             }
         }
 
-        private static CloudSyncState? LoadState()
+        private static CloudSyncState? LoadState() => LoadStateFrom(SyncStatePath);
+
+        /// <summary>
+        /// قراءة حالة المزامنة من مسار صريح (قابل للاختبار). ملف
+        /// رئيسي تالف/مقطوع لا يعني «لا حالة» صامتًا — ذلك كان
+        /// يمحو هوية السلالة وبصمات الاتفاق فيبدو كل شيء جديدًا —
+        /// بل تُقرأ النسخة الاحتياطية sync-state.json.bak (آخر حالة
+        /// سليمة قبل الحفظ الأخير) ويُسجَّل التلف. غياب الاثنين
+        /// وحده يعني لا حالة محفوظة.
+        /// </summary>
+        internal static CloudSyncState? LoadStateFrom(string statePath)
         {
-            try
+            CloudSyncState? TryParse(string path, out string? error)
             {
-                if (!File.Exists(SyncStatePath))
+                error = null;
+                try
                 {
+                    if (!File.Exists(path))
+                        return null;
+                    string json = File.ReadAllText(path);
+                    return System.Text.Json.JsonSerializer.Deserialize<CloudSyncState>(json)
+                           ?? throw new InvalidDataException("حالة مزامنة فارغة");
+                }
+                catch (Exception ex)
+                {
+                    error = ex.Message;
                     return null;
                 }
+            }
 
-                string json = File.ReadAllText(SyncStatePath);
-                return System.Text.Json.JsonSerializer.Deserialize<CloudSyncState>(json);
-            }
-            catch
-            {
+            CloudSyncState? state = TryParse(statePath, out string? mainError);
+            if (state != null)
+                return state;
+            if (mainError == null && !File.Exists(statePath + ".bak"))
                 return null;
+
+            CloudSyncState? backup = TryParse(statePath + ".bak", out string? backupError);
+            if (backup != null)
+            {
+                LogError($"LoadState: sync-state unreadable ({mainError ?? "missing"}); " +
+                         "recovered last good state from sync-state.json.bak");
+                return backup;
             }
+            LogError($"LoadState: sync-state and its backup unreadable " +
+                     $"(main: {mainError ?? "missing"}, bak: {backupError ?? "missing"}); " +
+                     "treating as no saved state");
+            return null;
         }
 
         private static void SaveState(CloudSyncState state)
         {
             try
             {
-                Directory.CreateDirectory(TripleAFolder);
-                string json = System.Text.Json.JsonSerializer.Serialize(state, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
-                File.WriteAllText(SyncStatePath, json);
+                SaveStateTo(state, SyncStatePath);
             }
             catch (Exception ex)
             {
                 LogError($"SaveState: {ex.Message}");
             }
+        }
+
+        /// <summary>
+        /// حفظ حالة المزامنة ذريًا إلى مسار صريح (قابل للاختبار):
+        /// الحالة السليمة القائمة تُنسخ أولًا إلى .bak ذريًا، ثم
+        /// تُكتب الجديدة في مؤقت وتُنقل فوق الرئيسية بـrename واحد.
+        /// انقطاع في أي لحظة يترك حالة كاملة قابلة للقراءة (جديدة
+        /// أو سابقة) لا JSON مقطوعًا يبتلعه LoadState كـ«لا حالة».
+        /// </summary>
+        internal static void SaveStateTo(CloudSyncState state, string statePath)
+        {
+            string full = Path.GetFullPath(statePath);
+            string? dir = Path.GetDirectoryName(full);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
+
+            if (File.Exists(full))
+            {
+                // لا ننسخ تالفًا فوق .bak سليم: الرئيسية تُنسخ فقط
+                // إن كانت قابلة للتحليل أصلًا
+                try
+                {
+                    System.Text.Json.JsonSerializer.Deserialize<CloudSyncState>(
+                        File.ReadAllText(full));
+                    SyncAtomicFile.Copy(full, full + ".bak");
+                }
+                catch
+                {
+                    // رئيسية تالفة: .bak القائم أثمن منها، يُترك كما هو
+                }
+            }
+
+            string json = System.Text.Json.JsonSerializer.Serialize(state,
+                new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+            SyncAtomicFile.WriteAllText(full, json);
         }
 
         private static void TryDeleteFile(string path)

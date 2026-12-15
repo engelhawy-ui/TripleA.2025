@@ -35,8 +35,8 @@ namespace SimpleAccountingAppNew.Models.SiteManagement
 
         public bool IsExcludedFromDuration { get; set; } = false;
 
-        /// <summary>إظهار سبب التوقف للعميل — افتراضيه الإظهار، ويُخفى السبب الحساس صراحة.</summary>
-        public bool ShowReasonToClient { get; set; } = true;
+        /// <summary>إظهار سبب التوقف بوصفه الكامل للعميل — لا يظهر افتراضيًا، بل بعلم رؤية صريح فقط.</summary>
+        public bool ShowReasonToClient { get; set; }
 
         [MaxLength(500)]
         public string? ExclusionReason { get; set; }

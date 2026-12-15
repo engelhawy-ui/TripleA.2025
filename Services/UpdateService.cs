@@ -592,14 +592,8 @@ namespace SimpleAccountingAppNew.Services
             {
                 try
                 {
-                    var result = MessageBox.Show(
-                        $"يوجد إصدار جديد من البرنامج: {release.TagName}\n\n" +
-                        "هل تريد تنزيله وتثبيته الآن؟ سيتحقق البرنامج من بصمة SHA-256 المنشورة قبل التثبيت، " +
-                        "ثم يُغلق رشيقًا ويبدأ المثبّت بعد لحظات.",
-                        "تحديث متاح",
-                        MessageBoxButton.YesNo,
-                        MessageBoxImage.Information);
-                    if (result != MessageBoxResult.Yes)
+                    var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask($"يوجد إصدار جديد من البرنامج: {release.TagName}\n\n" + "هل تريد تنزيله وتثبيته الآن؟ سيتحقق البرنامج من بصمة SHA-256 المنشورة قبل التثبيت، " + "ثم يُغلق رشيقًا ويبدأ المثبّت بعد لحظات.", "تحديث متاح");
+                    if (!result)
                         return;
 
                     var service = new UpdateService();

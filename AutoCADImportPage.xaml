@@ -43,13 +43,13 @@
 
                 <!-- Title in Center -->
                 <StackPanel Grid.Column="1" HorizontalAlignment="Center">
-                    <TextBlock Text="استيراد الكميات من AutoCAD" 
-                               FontSize="24" 
-                               FontWeight="Bold" 
+                    <TextBlock Text="استيراد الكميات من AutoCAD"
+                               FontSize="24"
+                               FontWeight="Bold"
                                Foreground="White"/>
-                    <TextBlock Text="استيراد الكميات من ملف DWG وحساب التكاليف" 
-                               FontSize="14" 
-                               Foreground="#BDC3C7" 
+                    <TextBlock Text="استيراد الكميات من ملف DWG وحساب التكاليف"
+                               FontSize="14"
+                               Foreground="#BDC3C7"
                                Margin="0,5,0,0"/>
                 </StackPanel>
             </Grid>
@@ -154,28 +154,28 @@
                                 <RadioButton x:Name="rbDWG" Content="DWG (AutoCAD)" IsChecked="True" Margin="0,0,15,0" VerticalAlignment="Center"/>
                                 <RadioButton x:Name="rbDXF" Content="DXF (أسرع)" IsChecked="False" VerticalAlignment="Center"/>
                             </StackPanel>
-                            <TextBlock Grid.Column="1" Text="ملاحظة: DXF أسرع بكثير ولا يحتاج AutoCAD مثبت" 
-                                       FontSize="12" Foreground="#7F8C8D" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Text="ملاحظة: DXF أسرع بكثير ولا يحتاج AutoCAD مثبت"
+                                       FontSize="12" Foreground="#566573" VerticalAlignment="Center"/>
                         </Grid>
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <TextBox x:Name="txtFilePath" 
-                                     Grid.Column="0" 
-                                     IsReadOnly="True" 
-                                     Height="35" 
+                            <TextBox x:Name="txtFilePath"
+                                     Grid.Column="0"
+                                     IsReadOnly="True"
+                                     Height="35"
                                      Padding="10,0"
                                      VerticalContentAlignment="Center"
                                      Text="لم يتم اختيار ملف"/>
-                            <Button x:Name="btnBrowse" 
-                                    Grid.Column="1" 
-                                    Content="استعراض" 
-                                    Width="100" 
-                                    Height="35" 
+                            <Button x:Name="btnBrowse"
+                                    Grid.Column="1"
+                                    Content="استعراض"
+                                    Width="100"
+                                    Height="35"
                                     Margin="10,0,0,0"
-                                    Background="#3498DB" 
+                                    Background="#3498DB"
                                     Foreground="White"
                                     FontSize="14"
                                     Click="btnBrowse_Click"/>
@@ -195,12 +195,12 @@
                 </Border>
 
                 <!-- Import Button -->
-                <Button x:Name="btnImport" 
-                        Content="استيراد الكميات" 
-                        Height="45" 
-                        FontSize="16" 
+                <Button x:Name="btnImport"
+                        Content="استيراد الكميات"
+                        Height="45"
+                        FontSize="16"
                         FontWeight="Bold"
-                        Background="#27AE60" 
+                        Background="#27AE60"
                         Foreground="White"
                         Margin="0,0,0,20"
                         Click="btnImport_Click"/>
@@ -214,11 +214,11 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="جدول الحوائط" FontSize="16" FontWeight="Bold"/>
-                            <Button Grid.Column="1" Content="إضافة حائط" Width="100" Height="30" 
+                            <Button Grid.Column="1" Content="إضافة حائط" Width="100" Height="30"
                                     Background="#3498DB" Foreground="White" Click="btnAddWall_Click"/>
                         </Grid>
-                        <DataGrid x:Name="dgWalls" 
-                                  AutoGenerateColumns="False" 
+                        <DataGrid x:Name="dgWalls"
+                                  AutoGenerateColumns="False"
                                   Height="200"
                                   CanUserAddRows="False">
                             <DataGrid.Columns>
@@ -245,7 +245,7 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="جدول الخصومات" FontSize="16" FontWeight="Bold"/>
-                            <Button Grid.Column="1" Content="إضافة خصم" Width="100" Height="30" 
+                            <Button Grid.Column="1" Content="إضافة خصم" Width="100" Height="30"
                                     Background="#E67E22" Foreground="White" Click="btnAddDeduction_Click"/>
                         </Grid>
                         <DataGrid x:Name="dgDeductions"
@@ -266,12 +266,12 @@
                 </Border>
 
                 <!-- Calculation Button -->
-                <Button x:Name="btnCalculateAdvanced" 
-                        Content="حساب متقدم (الطوب والمونة)" 
-                        Height="45" 
-                        FontSize="16" 
+                <Button x:Name="btnCalculateAdvanced"
+                        Content="حساب متقدم (الطوب والمونة)"
+                        Height="45"
+                        FontSize="16"
                         FontWeight="Bold"
-                        Background="#8E44AD" 
+                        Background="#8E44AD"
                         Foreground="White"
                         Margin="0,0,0,20"
                         Click="btnCalculateAdvanced_Click"/>
@@ -376,21 +376,21 @@
                 </Border>
 
                 <!-- Save Button -->
-                <Button x:Name="btnSaveTakeoff" 
-                        Content="حفظ الحصر" 
-                        Height="45" 
-                        FontSize="16" 
+                <Button x:Name="btnSaveTakeoff"
+                        Content="حفظ الحصر"
+                        Height="45"
+                        FontSize="16"
                         FontWeight="Bold"
-                        Background="#27AE60" 
+                        Background="#27AE60"
                         Foreground="White"
                         Margin="0,0,0,20"
                         Click="btnSaveTakeoff_Click"/>
 
                 <!-- Progress -->
-                <Border x:Name="borderProgress" 
-                        Background="White" 
-                        Padding="20" 
-                        CornerRadius="5" 
+                <Border x:Name="borderProgress"
+                        Background="White"
+                        Padding="20"
+                        CornerRadius="5"
                         Margin="0,0,0,20"
                         Visibility="Collapsed">
                     <StackPanel>
@@ -481,7 +481,7 @@
 <StackPanel Margin="0,0,10,10"><TextBlock Text="نسبة الهالك (%)" Margin="0,0,0,5"/><TextBox x:Name="txtCalcPlasterWaste" Text="5" Height="30"/></StackPanel>
 </UniformGrid></StackPanel></Border><StackPanel Orientation="Horizontal" Margin="0,0,0,15">
 <Button Content="من جدول فتحات الطوب" Width="200" Height="32" Background="#3498DB" Foreground="White" Click="btnCopyOpeningsPlaster_Click"/>
-<TextBlock Text="ينسخ مجموع مساحة الفتحات من تبويب مباني طوب إلى خانة الخصومات" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="#7F8C8D"/>
+<TextBlock Text="ينسخ مجموع مساحة الفتحات من تبويب مباني طوب إلى خانة الخصومات" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="#566573"/>
 </StackPanel><Border Background="#F9F9F9" Padding="15" CornerRadius="5" Margin="0,0,0,15">
 <StackPanel><TextBlock Text="الأسعار (أسعار قابلة للتعديل — جنيه)" FontWeight="Bold" Margin="0,0,0,10"/>
 <UniformGrid Columns="3">
@@ -520,7 +520,7 @@
 <StackPanel Margin="0,0,10,10"><TextBlock Text="الفواصل/الجروت (كجم/م²)" Margin="0,0,0,5"/><TextBox x:Name="txtCalcCeramicGroutKgPerM2" Text="0.5" Height="30"/></StackPanel>
 </UniformGrid></StackPanel></Border><StackPanel Orientation="Horizontal" Margin="0,0,0,15">
 <Button Content="من جدول فتحات الطوب" Width="200" Height="32" Background="#3498DB" Foreground="White" Click="btnCopyOpeningsCeramic_Click"/>
-<TextBlock Text="ينسخ مجموع مساحة الفتحات من تبويب مباني طوب إلى خانة الخصومات" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="#7F8C8D"/>
+<TextBlock Text="ينسخ مجموع مساحة الفتحات من تبويب مباني طوب إلى خانة الخصومات" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="#566573"/>
 </StackPanel><Border Background="#F9F9F9" Padding="15" CornerRadius="5" Margin="0,0,0,15">
 <StackPanel><TextBlock Text="الأسعار (أسعار قابلة للتعديل — جنيه)" FontWeight="Bold" Margin="0,0,0,10"/>
 <UniformGrid Columns="3">
@@ -560,7 +560,7 @@
 <StackPanel Margin="0,0,10,10"><TextBlock Text="نسبة الهالك (%)" Margin="0,0,0,5"/><TextBox x:Name="txtCalcPaintWaste" Text="5" Height="30"/></StackPanel>
 </UniformGrid></StackPanel></Border><StackPanel Orientation="Horizontal" Margin="0,0,0,15">
 <Button Content="من جدول فتحات الطوب" Width="200" Height="32" Background="#3498DB" Foreground="White" Click="btnCopyOpeningsPaint_Click"/>
-<TextBlock Text="ينسخ مجموع مساحة الفتحات من تبويب مباني طوب إلى خانة الخصومات" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="#7F8C8D"/>
+<TextBlock Text="ينسخ مجموع مساحة الفتحات من تبويب مباني طوب إلى خانة الخصومات" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="#566573"/>
 </StackPanel><Border Background="#F9F9F9" Padding="15" CornerRadius="5" Margin="0,0,0,15">
 <StackPanel><TextBlock Text="الأسعار (أسعار قابلة للتعديل — جنيه)" FontWeight="Bold" Margin="0,0,0,10"/>
 <UniformGrid Columns="3">
@@ -766,7 +766,7 @@
 <Button Content="احسب الكميات" Width="160" Height="42" FontSize="14" FontWeight="Bold" Background="#27AE60" Foreground="White" Margin="0,0,10,0" Click="btnRecCalc_Click"/>
 <Button Content="➕ أضف للمقايسة" Width="180" Height="42" FontSize="14" FontWeight="Bold" Background="#E67E22" Foreground="White" Margin="0,0,10,0" Click="btnRecAddBasket_Click"/>
 <Button Content="تصدير التعرف" Width="140" Height="42" FontSize="14" Background="#3498DB" Foreground="White" Margin="0,0,10,0" Click="btnRecExportExcel_Click"/>
-<Button Content="حفظ الجلسة" Width="130" Height="42" FontSize="14" Background="#7F8C8D" Foreground="White" Click="btnRecSaveSession_Click"/>
+<Button Content="حفظ الجلسة" Width="130" Height="42" FontSize="14" Background="#566573" Foreground="White" Click="btnRecSaveSession_Click"/>
 </StackPanel>
 <Border Background="#E8F5E9" Padding="15" CornerRadius="5" Margin="0,0,0,15"><StackPanel>
 <TextBlock Text="شرح الحساب" FontWeight="Bold" Margin="0,0,0,10"/>
@@ -813,24 +813,24 @@
 <Button Content="تصدير المقايسة" Width="150" Height="42" FontSize="14" FontWeight="Bold" Background="#27AE60" Foreground="White" Margin="0,0,10,0" Click="btnExportBasketExcel_Click"/>
 <Button Content="إنشاء فاتورة مشتريات" Width="210" Height="42" FontSize="14" FontWeight="Bold" Background="#8E44AD" Foreground="White" Margin="0,0,10,0" Click="btnCreatePurchaseInvoice_Click"/>
 <Button Content="حفظ الإعدادات" Width="150" Height="42" FontSize="14" Background="#3498DB" Foreground="White" Margin="0,0,10,0" Click="btnSaveQuantitySettings_Click"/>
-<Button Content="مسح المقايسة" Width="150" Height="42" FontSize="14" Background="#7F8C8D" Foreground="White" Click="btnClearBasket_Click"/>
+<Button Content="مسح المقايسة" Width="150" Height="42" FontSize="14" Background="#566573" Foreground="White" Click="btnClearBasket_Click"/>
 </StackPanel>
-<TextBlock Text="ملاحظة: «إنشاء فاتورة مشتريات» ينشئ فاتورة شراء ومعاملة تكلفة مشتريات تُحمَّل على العميل المختار — سيظهر تأكيد قبل التنفيذ." Margin="0,12,0,0" Foreground="#7F8C8D" TextWrapping="Wrap"/>
+<TextBlock Text="ملاحظة: «إنشاء فاتورة مشتريات» ينشئ فاتورة شراء ومعاملة تكلفة مشتريات تُحمَّل على العميل المختار — سيظهر تأكيد قبل التنفيذ." Margin="0,12,0,0" Foreground="#566573" TextWrapping="Wrap"/>
 
 </StackPanel></ScrollViewer></TabItem>
                 </TabControl>
 
                 <!-- Original Results -->
-                <Border x:Name="borderResults" 
-                        Background="White" 
-                        Padding="20" 
-                        CornerRadius="5" 
+                <Border x:Name="borderResults"
+                        Background="White"
+                        Padding="20"
+                        CornerRadius="5"
                         Visibility="Collapsed">
                     <StackPanel>
                         <TextBlock Text="نتائج الاستيراد من AutoCAD" FontSize="16" FontWeight="Bold" Margin="0,0,0,10"/>
-                        <DataGrid x:Name="dgQuantities" 
-                                  AutoGenerateColumns="False" 
-                                  IsReadOnly="True" 
+                        <DataGrid x:Name="dgQuantities"
+                                  AutoGenerateColumns="False"
+                                  IsReadOnly="True"
                                   Height="300"
                                   CanUserAddRows="False">
                             <DataGrid.Columns>
@@ -845,11 +845,11 @@
                         </DataGrid>
 
                         <!-- Export to Invoice Button -->
-                        <Button x:Name="btnExportToInvoice" 
+                        <Button x:Name="btnExportToInvoice"
                                 Content="تصدير الكميات"
-                                Height="40" 
+                                Height="40"
                                 FontSize="14"
-                                Background="#E67E22" 
+                                Background="#E67E22"
                                 Foreground="White"
                                 Margin="0,20,0,0"
                                 Click="btnExportToInvoice_Click"/>
@@ -865,15 +865,15 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock x:Name="txtStatus" 
-                           Grid.Column="0" 
-                           Text="جاهز" 
-                           Foreground="White" 
+                <TextBlock x:Name="txtStatus"
+                           Grid.Column="0"
+                           Text="جاهز"
+                           Foreground="White"
                            VerticalAlignment="Center"/>
-                <TextBlock x:Name="txtAutoCADStatus" 
-                           Grid.Column="1" 
-                           Text="AutoCAD: غير متصل" 
-                           Foreground="#E74C3C" 
+                <TextBlock x:Name="txtAutoCADStatus"
+                           Grid.Column="1"
+                           Text="AutoCAD: غير متصل"
+                           Foreground="#E74C3C"
                            VerticalAlignment="Center"
                            FontWeight="Bold"/>
             </Grid>

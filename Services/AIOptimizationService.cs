@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using SimpleAccountingAppNew.Models;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -24,16 +25,29 @@ namespace SimpleAccountingAppNew.Services
         private readonly Dictionary<string, DateTime> _questionTimestamps;
 
         public AIOptimizationService()
-        {
-            var appFolder = Path.Combine(
+            : this(Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "TripleA");
-            _cacheFilePath = Path.Combine(appFolder, "ai_cache.json");
+                "TripleA", "ai_cache.json"))
+        {
+        }
+
+        internal AIOptimizationService(string cacheFilePath)
+        {
+            _cacheFilePath = cacheFilePath;
             _memoryCache = new Dictionary<string, CacheEntry>();
             _questionTimestamps = new Dictionary<string, DateTime>();
 
             LoadCacheFromFile();
         }
+
+        // مفتاح الكاش مربوط بالدور: إجابة خُزّنت في جلسة مدير
+        // لا تُخدم أبدًا لدور آخر على الجهاز نفسه، ولو تشابه
+        // السؤال حرفيًا. غياب الجلسة مفتاحه مستقل أيضًا.
+        private static string CacheKey(string question, UserRole? role) =>
+            $"{role?.ToString() ?? "NoSession"}|{NormalizeQuestion(question)}";
+
+        private static UserRole? EffectiveRole(UserRole? role) =>
+            role ?? PermissionService.CurrentRole;
 
         /// <summary>
         /// تصنيف نوع السؤال
@@ -140,9 +154,20 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>
         /// التحقق من الـ Cache المحلي
         /// </summary>
-        public bool TryGetFromCache(string question, out CacheEntry entry)
+        public bool TryGetFromCache(string question, out CacheEntry entry,
+            UserRole? role = null)
         {
-            var key = NormalizeQuestion(question);
+            var effectiveRole = EffectiveRole(role);
+            // سؤال رواتب لا يُخدم من الكاش لغير المدير أبدًا، حتى
+            // لو خُزّنت إجابته قبل هذا الحارس أو بـSQL لا يذكر
+            // جدول الموظفين (راتب من مصروفات المكتب مثلًا)
+            if (!AiSensitiveDataGuard.CanSeeEmployeePayroll(effectiveRole)
+                && AiSensitiveDataGuard.QuestionMayExposePayroll(question))
+            {
+                entry = null;
+                return false;
+            }
+            var key = CacheKey(question, effectiveRole);
 
             // التحقق من الذاكرة أولاً
             if (_memoryCache.TryGetValue(key, out var memoryEntry))
@@ -162,9 +187,23 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>
         /// إضافة إلى الـ Cache
         /// </summary>
-        public void AddToCache(string question, string answer, DataTable? table = null, string? sql = null)
+        public void AddToCache(string question, string answer, DataTable? table = null,
+            string? sql = null, UserRole? role = null)
         {
-            var key = NormalizeQuestion(question);
+            // كاش الحساس معطَّل لأي دور: سؤال/إجابة/‏SQL/جدول قد
+            // يحمل رواتب لا يُخزَّن أصلًا، فلا يبقى على القرص
+            // ليُخدم لاحقًا لدور آخر. فحص SQL بدور موظف يجعله
+            // يلتقط ذكر جدول الموظفين وأعمدة الرواتب معًا.
+            if (AiSensitiveDataGuard.QuestionMayExposePayroll(question)
+                || AiSensitiveDataGuard.TextMayExposePayroll(answer)
+                || AiSensitiveDataGuard.SqlMayExposePayroll(sql, UserRole.Employee)
+                || (table != null && table.Columns.Cast<DataColumn>()
+                    .Any(c => AiSensitiveDataGuard.IsPayrollColumn(c.ColumnName))))
+            {
+                return;
+            }
+            var effectiveRole = EffectiveRole(role);
+            var key = CacheKey(question, effectiveRole);
             var entry = new CacheEntry
             {
                 Question = question,
@@ -172,7 +211,8 @@ namespace SimpleAccountingAppNew.Services
                 TableData = table != null ? SerializeTable(table) : null,
                 Sql = sql,
                 CreatedAt = DateTime.Now,
-                QuestionClass = ClassifyQuestion(question)
+                QuestionClass = ClassifyQuestion(question),
+                RoleBucket = effectiveRole?.ToString() ?? "NoSession"
             };
 
             _memoryCache[key] = entry;
@@ -192,15 +232,11 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>
         /// تطبيع السؤال (للمقارنة في الـ Cache)
         /// </summary>
-        private string NormalizeQuestion(string question)
-        {
-            return question
-                .ToLower()
-                .Trim()
-                .Replace(" ", "")
-                .Replace("؟", "")
-                .Replace("?", "");
-        }
+        private static string NormalizeQuestion(string question) =>
+            ArabicTextNormalizer.Normalize(question,
+                ArabicNormalizeOptions.Trim
+                | ArabicNormalizeOptions.LowerCurrentCulture
+                | ArabicNormalizeOptions.RemoveSpacesAndQuestionMarks);
 
         /// <summary>
         /// التحقق من انتهاء صلاحية الـ Cache
@@ -219,7 +255,7 @@ namespace SimpleAccountingAppNew.Services
             {
                 // استخدام System.Drawing.Windows.Media.Imaging لضغط الصور
                 await Task.CompletedTask;
-                
+
                 // تحويل bytes إلى BitmapImage
                 var bitmap = new System.Windows.Media.Imaging.BitmapImage();
                 using (var stream = new System.IO.MemoryStream(imageBytes))
@@ -235,11 +271,11 @@ namespace SimpleAccountingAppNew.Services
                 {
                     var scale = (double)maxWidth / bitmap.PixelWidth;
                     var newHeight = (int)(bitmap.PixelHeight * scale);
-                    
+
                     var resized = new System.Windows.Media.Imaging.TransformedBitmap(
                         bitmap,
                         new System.Windows.Media.ScaleTransform(scale, scale));
-                    
+
                     using (var outStream = new System.IO.MemoryStream())
                     {
                         var encoder = new System.Windows.Media.Imaging.JpegBitmapEncoder();
@@ -365,6 +401,9 @@ namespace SimpleAccountingAppNew.Services
             try
             {
                 var json = JsonSerializer.Serialize(_memoryCache);
+                string? folder = Path.GetDirectoryName(_cacheFilePath);
+                if (!string.IsNullOrEmpty(folder))
+                    Directory.CreateDirectory(folder);
                 File.WriteAllText(_cacheFilePath, json);
             }
             catch { }
@@ -383,14 +422,30 @@ namespace SimpleAccountingAppNew.Services
                     var cache = JsonSerializer.Deserialize<Dictionary<string, CacheEntry>>(json);
                     if (cache != null)
                     {
-                        // إزالة الإدخالات المنتهية الصلاحية
+                        bool purged = false;
                         foreach (var kvp in cache.ToList())
                         {
-                            if (!IsCacheExpired(kvp.Value))
+                            // تنقية عند التحميل: إدخالات ما قبل مفتاح
+                            // الدور، وأي إدخال قد يحمل رواتب سؤالًا أو
+                            // إجابة أو SQL، تُحذف ولا تُخدم لأحد
+                            bool legacyKey = !kvp.Key.Contains('|')
+                                || string.IsNullOrEmpty(kvp.Value.RoleBucket);
+                            bool sensitive =
+                                AiSensitiveDataGuard.QuestionMayExposePayroll(kvp.Value.Question)
+                                || AiSensitiveDataGuard.TextMayExposePayroll(kvp.Value.Answer)
+                                || AiSensitiveDataGuard.SqlMayExposePayroll(
+                                    kvp.Value.Sql, UserRole.Employee);
+                            if (legacyKey || sensitive || IsCacheExpired(kvp.Value))
                             {
-                                _memoryCache[kvp.Key] = kvp.Value;
+                                purged = true;
+                                continue;
                             }
+                            _memoryCache[kvp.Key] = kvp.Value;
                         }
+                        // إعادة كتابة الملف منقّى حتى لا تبقى
+                        // الإجابات الحساسة على القرص
+                        if (purged)
+                            SaveCacheToFile();
                     }
                 }
             }
@@ -493,5 +548,7 @@ namespace SimpleAccountingAppNew.Services
         public string? Sql { get; set; }
         public DateTime CreatedAt { get; set; }
         public QuestionClass QuestionClass { get; set; }
+        /// <summary>الدور الذي خُزّنت الإجابة في جلسته — لا تُخدم لغيره.</summary>
+        public string RoleBucket { get; set; } = string.Empty;
     }
 }

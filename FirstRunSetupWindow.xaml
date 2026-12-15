@@ -18,10 +18,10 @@
         </Grid.RowDefinitions>
 
         <!-- العنوان -->
-        <TextBlock Grid.Row="0" 
-                   Text="إعداد أول تشغيل" 
-                   FontSize="24" 
-                   FontWeight="Bold" 
+        <TextBlock Grid.Row="0"
+                   Text="إعداد أول تشغيل"
+                   FontSize="24"
+                   FontWeight="Bold"
                    Foreground="#2C3E50"
                    HorizontalAlignment="Center"
                    Margin="0,0,0,20"/>
@@ -36,30 +36,30 @@
                     Padding="20"
                     Margin="0,10,0,5">
                 <StackPanel>
-                    <RadioButton x:Name="rbNewDatabase" 
-                                 Content="إنشاء قاعدة بيانات جديدة" 
-                                 FontSize="16" 
+                    <RadioButton x:Name="rbNewDatabase"
+                                 Content="إنشاء قاعدة بيانات جديدة"
+                                 FontSize="16"
                                  FontWeight="SemiBold"
                                  IsChecked="True"
                                  Margin="0,0,0,10"
                                  Checked="rbNewDatabase_Checked"/>
-                    
+
                     <StackPanel x:Name="panelNewDatabase" Visibility="Visible">
                         <TextBlock Text="اسم المستخدم:" Margin="0,5,0,5"/>
-                        <TextBox x:Name="txtUsername" 
+                        <TextBox x:Name="txtUsername"
                                  Margin="0,0,0,10"/>
-                        
+
                         <TextBlock Text="كلمة المرور:" Margin="0,5,0,5"/>
-                        <PasswordBox x:Name="txtPassword" 
+                        <PasswordBox x:Name="txtPassword"
                                      Margin="0,0,0,10"/>
-                        
+
                         <TextBlock Text="تأكيد كلمة المرور:" Margin="0,5,0,5"/>
-                        <PasswordBox x:Name="txtConfirmPassword" 
+                        <PasswordBox x:Name="txtConfirmPassword"
                                      Margin="0,0,0,10"/>
-                        
-                        <TextBlock x:Name="txtPasswordError" 
-                                   Text="كلمة المرور يجب أن تكون 8 أحرف على الأقل" 
-                                   Foreground="Red" 
+
+                        <TextBlock x:Name="txtPasswordError"
+                                   Text="كلمة المرور يجب أن تكون 8 أحرف على الأقل"
+                                   Foreground="Red"
                                    FontSize="12"
                                    Visibility="Collapsed"
                                    Margin="0,5,0,0"/>
@@ -75,16 +75,16 @@
                     Padding="20"
                     Margin="0,10,0,0">
                 <StackPanel>
-                    <RadioButton x:Name="rbCloudDatabase" 
-                                 Content="الاتصال بالسحابة وتنزيل قاعدة البيانات الموجودة" 
-                                 FontSize="16" 
+                    <RadioButton x:Name="rbCloudDatabase"
+                                 Content="الاتصال بالسحابة وتنزيل قاعدة البيانات الموجودة"
+                                 FontSize="16"
                                  FontWeight="SemiBold"
                                  Checked="rbCloudDatabase_Checked"/>
-                    
-                    <TextBlock x:Name="txtCloudStatus" 
-                               Text="سيتصل البرنامج بـ Google Drive وينز قاعدة البيانات من السحابة" 
-                               FontSize="12" 
-                               Foreground="#7F8C8D"
+
+                    <TextBlock x:Name="txtCloudStatus"
+                               Text="سيتصل البرنامج بـ Google Drive وينز قاعدة البيانات من السحابة"
+                               FontSize="12"
+                               Foreground="#566573"
                                Margin="0,10,0,0"
                                TextWrapping="Wrap"/>
                 </StackPanel>
@@ -92,26 +92,26 @@
         </StackPanel>
 
         <!-- الأزرار -->
-        <StackPanel Grid.Row="2" 
-                    Orientation="Horizontal" 
-                    HorizontalAlignment="Center" 
+        <StackPanel Grid.Row="2"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Center"
                     Margin="0,20,0,0">
-            <Button x:Name="btnOK" 
-                    Content="متابعة" 
-                    Width="120" 
-                    Height="35" 
+            <Button x:Name="btnOK"
+                    Content="متابعة"
+                    Width="120"
+                    Height="35"
                     Margin="0,0,10,0"
-                    Background="#3498DB" 
-                    Foreground="White" 
+                    Background="#3498DB"
+                    Foreground="White"
                     FontSize="14"
                     Click="btnOK_Click"/>
-            
-            <Button x:Name="btnCancel" 
-                    Content="إلغاء" 
-                    Width="120" 
-                    Height="35" 
-                    Background="#E74C3C" 
-                    Foreground="White" 
+
+            <Button x:Name="btnCancel"
+                    Content="إلغاء"
+                    Width="120"
+                    Height="35"
+                    Background="#E74C3C"
+                    Foreground="White"
                     FontSize="14"
                     Click="btnCancel_Click"/>
         </StackPanel>

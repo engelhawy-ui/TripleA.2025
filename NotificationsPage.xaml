@@ -1,4 +1,4 @@
-<Page x:Class="SimpleAccountingAppNew.NotificationsPage"
+﻿<Page x:Class="SimpleAccountingAppNew.NotificationsPage"
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -23,7 +23,7 @@
         <SolidColorBrush x:Key="BackgroundColor" Color="#ECF0F1"/>
         <SolidColorBrush x:Key="CardBackground" Color="#FFFFFF"/>
         <SolidColorBrush x:Key="TextPrimary" Color="#2C3E50"/>
-        <SolidColorBrush x:Key="TextSecondary" Color="#7F8C8D"/>
+        <SolidColorBrush x:Key="TextSecondary" Color="#566573"/>
 
         <!-- Button Style -->
         <Style x:Key="ModernButton" TargetType="Button">
@@ -106,11 +106,13 @@
 
         <!-- Header -->
         <Border Grid.Row="0" Background="{StaticResource SecondaryColor}" Padding="20,15">
+            <!-- صفان: ملاحة+عنوان، ثم أزرار إجراءات تلتف (WrapPanel)
+                 حتى لا يضيق الرأس ولا تُقصّ الأزرار في نافذة عادية -->
+            <StackPanel>
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
                 <!-- Navigation Buttons on Left -->
@@ -133,12 +135,14 @@
                                VerticalAlignment="Center"/>
                 </StackPanel>
 
-                <!-- Action Buttons on Right -->
-                <StackPanel Grid.Column="2" Orientation="Horizontal">
+            </Grid>
+
+                <!-- Action Buttons: تلتف لصف ثانٍ إن ضاق العرض -->
+                <WrapPanel Orientation="Horizontal" Margin="0,10,0,0">
                     <Button Content="فحص الآن"
                             Style="{StaticResource ModernButton}"
                             Background="#8E44AD"
-                            Margin="0,0,10,0"
+                            Margin="0,0,10,6"
                             Click="CheckNow_Click"/>
                     <Button Content="تحديث الآن"
                             Style="{StaticResource ModernButton}"
@@ -168,8 +172,8 @@
                             Background="#16A085"
                             Margin="0,0,0,0"
                             Click="PrintNotifications_Click"/>
-                </StackPanel>
-            </Grid>
+                </WrapPanel>
+            </StackPanel>
         </Border>
 
         <!-- Content -->

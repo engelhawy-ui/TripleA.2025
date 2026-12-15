@@ -329,10 +329,17 @@ namespace SimpleAccountingAppNew.Services
             {
                 string dailyPath = Path.Combine(_backupPath,
                     BackupFileStore.DailyPrefix + DateTime.Now.ToString("yyyyMMdd") + ".db");
-                // نسخة اليوم موجودة صريحة أو مشفرة: لا ثانية في اليوم
-                // نفسه حتى لو فُعّل التشفير في منتصفه.
-                if (File.Exists(dailyPath) ||
-                    File.Exists(BackupFileEncryption.EncryptedPathFor(dailyPath)))
+                // نسخة اليوم موجودة وسليمة صريحة أو مشفرة: لا ثانية
+                // في اليوم نفسه حتى لو فُعّل التشفير في منتصفه. أما
+                // موجودة تالفة/فارغة (انقطاع قديم) فوجودها وحده ليس
+                // نسخة: تُعاد كتابتها بدل إعلان نجاح يومي كاذب.
+                string encryptedDailyPath =
+                    BackupFileEncryption.EncryptedPathFor(dailyPath);
+                if (File.Exists(encryptedDailyPath)
+                    && BackupFileEncryption.IsEncryptedFile(encryptedDailyPath))
+                    return true;
+                if (File.Exists(dailyPath)
+                    && BackupFileStore.ValidateSqliteFile(dailyPath, out _))
                     return true;
 
                 (string actual, string? password) = ResolveNewDestination(dailyPath);
@@ -434,10 +441,25 @@ namespace SimpleAccountingAppNew.Services
                         plainPath, targetPath, _backupPath, safetyPassword));
 
                 // AllowCustomDatabasePath شرط لاحترام المسار في DataMigration؛
-                // كان يُكتب المسار وحده فيُتجاهل عند أول تشغيل تالٍ
+                // كان يُكتب المسار وحده فيُتجاهل عند أول تشغيل تالٍ.
+                // والحفظ متحقَّق منه: فشله كان يعلن نجاحًا والمسار
+                // الحي الفعلي باقيًا على القديم عند التشغيل التالي.
+                string? previousPath = SettingsManager.CurrentSettings.DatabasePath;
+                bool previousAllowCustom =
+                    SettingsManager.CurrentSettings.AllowCustomDatabasePath;
                 SettingsManager.CurrentSettings.DatabasePath = targetPath;
-                SettingsManager.CurrentSettings.AllowCustomDatabasePath = true;
-                SettingsManager.SaveSettings();
+                SettingsManager.CurrentSettings.AllowCustomDatabasePath =
+                    DataMigration.IsCustomDatabasePath(
+                        true, targetPath, DataMigration.DefaultDatabasePath);
+                if (!SettingsManager.TrySaveSettings(out string? saveError))
+                {
+                    SettingsManager.CurrentSettings.DatabasePath = previousPath;
+                    SettingsManager.CurrentSettings.AllowCustomDatabasePath =
+                        previousAllowCustom;
+                    throw new IOException(
+                        "استُعيدت القاعدة إلى المسار المخصص لكن تعذر اعتماد المسار " +
+                        "في الإعدادات، فلم يتغير المسار الحي: " + saveError);
+                }
                 return true;
             }
             finally
@@ -563,7 +585,11 @@ namespace SimpleAccountingAppNew.Services
             BackupFileStore.FullBackupInfo info = await Task.Run(() =>
                 CreateFullMaybeEncrypted(
                     liveDb, roots, actual, new[] { backupDir }, password));
-            RecordLastFullBackup(info.CreatedUtc);
+            // ناقصة (رابط رمزي/مرجع مفقود تُخطي) لا تُسجَّل آخر
+            // نسخة شاملة: تنبيه القدم والجدولة يبقيان صادقين،
+            // والأرشيف نفسه يبقى للمستخدم مع قائمة المتخطى
+            if (info.IsComplete)
+                RecordLastFullBackup(info.CreatedUtc);
             return info;
         }
 
@@ -719,12 +745,39 @@ namespace SimpleAccountingAppNew.Services
                         liveDb, roots, actual,
                         new[] { backupDir, destinationDir }, password));
 
+                // أرشيف ناقص ليس نجاحًا مجدولًا: لا يُسجَّل آخر
+                // نسخة شاملة (فلا يتأجل الاستحقاق أسبوعًا على
+                // نسخة ناقصة)، ولا يدور فوق نسخ أقدم كاملة.
+                // الأرشيف يبقى في الوجهة للمراجعة، والفحص التالي
+                // يعيد المحاولة ويُظهر التحذير من جديد.
+                if (!info.IsComplete)
+                {
+                    return new ScheduledFullBackupResult(
+                        ScheduledFullBackupOutcome.Failed, decision,
+                        info.ArchivePath,
+                        $"أُنشئ أرشيف شامل لكنه ناقص: تُخطي {info.IncompleteSkipped.Count} عنصر " +
+                        "(رابط رمزي أو ملف مرجعي مفقود/غير صالح)، فلم يُعتمد نسخة شاملة ناجحة " +
+                        "ولم يُحدَّث تاريخ آخر نسخة. أول المتخطى: " +
+                        string.Join("؛ ", info.IncompleteSkipped.Take(3)));
+                }
+
+                DateTime? previousLastFullBackupUtc = settings.LastFullBackupUtc;
                 settings.LastFullBackupUtc = info.CreatedUtc;
                 try { saveSettings?.Invoke(); }
                 catch (Exception ex)
                 {
-                    Console.WriteLine(
-                        $"Recording scheduled full backup failed: {ex.Message}");
+                    // الذاكرة ترجع أيضًا، وإلا بدت الجدولة غير
+                    // مستحقة بقية الجلسة رغم أن الحفظ لم يثبت
+                    settings.LastFullBackupUtc = previousLastFullBackupUtc;
+                    // الأرشيف كامل وموجود، لكن تسجيله لم يثبت:
+                    // إعلان نجاح كان سيعيد الإنشاء كل فحص بصمت
+                    // أو يخفي أن الجدولة لا تتقدم. فشل صريح
+                    // بمسار الأرشيف، والاستحقاق يبقى قائمًا.
+                    return new ScheduledFullBackupResult(
+                        ScheduledFullBackupOutcome.Failed, decision,
+                        info.ArchivePath,
+                        "أُنشئت النسخة الشاملة المجدولة لكن تعذر حفظ تاريخها في الإعدادات: " +
+                        ex.Message);
                 }
 
                 int keep = Math.Clamp(settings.FullBackupKeepCount, 1, 100);

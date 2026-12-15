@@ -201,9 +201,7 @@ namespace SimpleAccountingAppNew
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
         {
-            if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من البرنامج؟",
-                    "تأكيد الخروج", MessageBoxButton.YesNo,
-                    MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج", yesText: "نعم، الخروج"))
             {
                 Application.Current.Shutdown();
             }

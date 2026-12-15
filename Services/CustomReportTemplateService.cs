@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -24,7 +24,7 @@ namespace SimpleAccountingAppNew.Services
         public DateTime SavedAt { get; set; }
 
         public string DisplayText =>
-            $"{Name} — {ReportType}، {FromDate:dd/MM/yyyy} إلى {ToDate:dd/MM/yyyy}";
+            $"{Name} — {ReportType}، {FromDate:yyyy-MM-dd} إلى {ToDate:yyyy-MM-dd}";
 
         public CustomReportTemplate Clone() => new()
         {

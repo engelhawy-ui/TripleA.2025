@@ -110,11 +110,7 @@ namespace SimpleAccountingAppNew
                 var overwrites = applicable
                     .Where(f => _autoFill.WouldOverwrite(f, _autoFillFields[f.Key].Text))
                     .Select(f => f.Label).ToList();
-                if (overwrites.Count > 0 && MessageBox.Show(
-                        $"سيُستبدل ما عدّلته يدويًا أو ما في العقد القائم في: {string.Join("، ", overwrites)}\n" +
-                        $"ببيانات {sourceLabel} الحالية. متابعة؟",
-                        "تحديث من " + sourceLabel,
-                        MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                if (overwrites.Count > 0 && !SimpleAccountingAppNew.Services.SafeConfirm.Ask($"سيُستبدل ما عدّلته يدويًا أو ما في العقد القائم في: {string.Join("، ", overwrites)}\n" + $"ببيانات {sourceLabel} الحالية. متابعة؟", "تحديث من " + sourceLabel, yesText: "نعم، استبدل"))
                     return;
             }
 
@@ -227,7 +223,7 @@ namespace SimpleAccountingAppNew
         private void UpdateSelectedServices(object sender, RoutedEventArgs e)
         {
             var selectedServices = new System.Collections.Generic.List<string>();
-            
+
             if (ServiceBuildingLicenseCheckBox.IsChecked == true) selectedServices.Add("استخراج ترخيص بناء");
             if (ServiceDrawingsCheckBox.IsChecked == true) selectedServices.Add("رسومات هندسية");
             if (ServiceModifyDrawingsCheckBox.IsChecked == true) selectedServices.Add("تعديل رسومات");
@@ -241,7 +237,7 @@ namespace SimpleAccountingAppNew
             if (ServiceOperationLicenseCheckBox.IsChecked == true) selectedServices.Add("رخصة تشغيل");
             if (ServiceInsuranceCoverageCheckBox.IsChecked == true) selectedServices.Add("رفع التغطية التأمينية");
             if (ServiceCivilProtectionCheckBox.IsChecked == true) selectedServices.Add("إجراءات الحماية المدنية");
-            
+
             if (!string.IsNullOrWhiteSpace(OtherServiceTextBox.Text))
             {
                 selectedServices.Add($"أخرى: {OtherServiceTextBox.Text}");
@@ -698,7 +694,7 @@ namespace SimpleAccountingAppNew
                     _editingContract.EndDate = contract.EndDate;
                     _editingContract.Notes = contract.Notes;
                     _editingContract.UpdatedAt = DateTime.Now;
-                    
+
                     _context.ProfessionalLicenseContracts.Update(_editingContract);
                 }
 
@@ -897,11 +893,8 @@ namespace SimpleAccountingAppNew
                         "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                     return;
                 }
-                var confirm = MessageBox.Show(
-                    $"سيُسجَّل مبلغ {amount:N2} جنيه كوارد للعميل في حساباته والخزينة ({method}).\n" +
-                    "تأكد أنك لم تسجل هذه الدفعة يدويًا من قبل حتى لا تتكرر. متابعة؟",
-                    "تسجيل الدفعة الأولى في الخزينة", MessageBoxButton.YesNo, MessageBoxImage.Question);
-                if (confirm != MessageBoxResult.Yes)
+                var confirm = SimpleAccountingAppNew.Services.SafeConfirm.Ask($"سيُسجَّل مبلغ {amount:N2} جنيه كوارد للعميل في حساباته والخزينة ({method}).\n" + "تأكد أنك لم تسجل هذه الدفعة يدويًا من قبل حتى لا تتكرر. متابعة؟", "تسجيل الدفعة الأولى في الخزينة");
+                if (!confirm)
                     return;
 
                 using var dbTransaction = await _context.Database.BeginTransactionAsync();
@@ -946,7 +939,7 @@ namespace SimpleAccountingAppNew
         {
             if (!await UnsavedChangesGuard.ConfirmLeaveAsync(this))
                 return;
-            if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج", yesText: "نعم، الخروج"))
             {
                 Application.Current.Shutdown();
             }

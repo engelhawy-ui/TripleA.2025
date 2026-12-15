@@ -10,12 +10,22 @@ using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew
 {
-    public partial class SuppliersPage : Window, INotifyPropertyChanged
+    public partial class SuppliersPage : Window, INotifyPropertyChanged, IUnsavedChangesSource
     {
         private readonly AppDbContext _context;
         private ObservableCollection<SupplierOrContractor> _suppliers = new();
         private SupplierOrContractor _selectedSupplier = new();
         private bool _isEditingOrAdding = false; // متغير واحد يجمع الإضافة والتعديل
+
+        // حارس التغييرات غير المحفوظة: مسلَّح في وضع الإضافة/التعديل
+        // فقط، ويُصفَّر بعد الحفظ/الإلغاء/تغيير التحديد المسترجع
+        private readonly DirtyTracker _dirty = new();
+        public bool HasUnsavedChanges => _dirty.IsDirty;
+        public string UnsavedChangesTitle => "بيانات المورد";
+        public System.Threading.Tasks.Task<bool> SaveUnsavedChangesAsync() =>
+            System.Threading.Tasks.Task.FromResult(SaveSupplier());
+        public void DiscardUnsavedChanges() =>
+            CancelEdit_Click(this, new RoutedEventArgs());
         private SupplierOrContractor? _editingSupplier; // الكيان الجاري تعديله لاسترجاعه عند الإلغاء
 
         public ObservableCollection<SupplierOrContractor> Suppliers
@@ -84,6 +94,8 @@ namespace SimpleAccountingAppNew
                 }
             }
             SetInputFieldsReadOnly(true);
+            DirtyTracking.Attach(this, _dirty);
+            UnsavedChangesGuard.Register(this, this);
 
             // Subscribe to window closing event
             this.Closing += SuppliersPage_Closing;
@@ -104,18 +116,18 @@ namespace SimpleAccountingAppNew
         {
             Suppliers.Clear();
             var query = _context.SuppliersOrContractors.AsQueryable();
-            
+
             if (!string.IsNullOrWhiteSpace(searchText))
             {
                 var searchLower = searchText.Trim().ToLower();
-                query = query.Where(s => 
+                query = query.Where(s =>
                     (s.Name != null && s.Name.ToLower().Contains(searchLower)) ||
                     (s.PhoneNumber != null && s.PhoneNumber.ToLower().Contains(searchLower)) ||
                     (s.Address != null && s.Address.ToLower().Contains(searchLower)) ||
                     (s.Email != null && s.Email.ToLower().Contains(searchLower)) ||
                     s.ID.ToString().Contains(searchLower));
             }
-            
+
             foreach (var supplier in query.OrderBy(s => s.Name).ToList())
             {
                 Suppliers.Add(supplier);
@@ -144,6 +156,7 @@ namespace SimpleAccountingAppNew
         private void SuppliersDataGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             // لما نختار مورد جديد، نوقف وضع التعديل/الإضافة ونسترجع أي تعديل غير محفوظ
+            _dirty.Disarm();
             if (_isEditingOrAdding && !ReferenceEquals(_editingSupplier, SelectedSupplier))
                 RevertPendingEdits();
             _isEditingOrAdding = false;
@@ -157,6 +170,7 @@ namespace SimpleAccountingAppNew
             SelectedSupplier = new SupplierOrContractor { Type = SupplierType.Supplier.ToString() };
             _editingSupplier = SelectedSupplier;
             SetInputFieldsReadOnly(false);
+            _dirty.Arm(); // بعد تعبئة الافتراضيات حتى لا تُحسب تغييرًا
         }
 
         private void EditSupplier_Click(object sender, RoutedEventArgs e)
@@ -166,6 +180,7 @@ namespace SimpleAccountingAppNew
                 _isEditingOrAdding = true;
                 _editingSupplier = SelectedSupplier;
                 SetInputFieldsReadOnly(false);
+                _dirty.Arm();
             }
             else
             {
@@ -190,13 +205,13 @@ namespace SimpleAccountingAppNew
                     return;
                 }
 
-                if (MessageBox.Show($"هل أنت متأكد أنك تريد حذف المورد {SelectedSupplier.Name}؟",
-                    "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                if (SimpleAccountingAppNew.Services.SafeConfirm.Ask($"هل أنت متأكد أنك تريد حذف المورد {SelectedSupplier.Name}؟", "تأكيد الحذف", yesText: "نعم، احذف"))
                 {
                     try
                     {
                         _context.SuppliersOrContractors.Remove(SelectedSupplier);
                         _context.SaveChanges();
+                        _dirty.Disarm();
                         LoadSuppliers();
                         SelectedSupplier = new SupplierOrContractor(); // إعادة تهيئة
                         _isEditingOrAdding = false;
@@ -215,29 +230,32 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private void SaveSupplier_Click(object sender, RoutedEventArgs e)
+        private void SaveSupplier_Click(object sender, RoutedEventArgs e) =>
+            SaveSupplier();
+
+        /// <summary>حفظ بمسار الزر نفسه؛ true فقط إن حُفظ فعلًا وصُفّر علم التغييرات.</summary>
+        private bool SaveSupplier()
         {
             if (SelectedSupplier == null || string.IsNullOrWhiteSpace(SelectedSupplier.Name) || string.IsNullOrWhiteSpace(SelectedSupplier.Type))
             {
                 MessageBox.Show("اسم المورد ونوعه مطلوبان.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                return false;
             }
 
             if (!string.IsNullOrWhiteSpace(SelectedSupplier.Email) &&
                 !System.Text.RegularExpressions.Regex.IsMatch(SelectedSupplier.Email.Trim(), @"^[^@\s]+@[^@\s]+\.[^@\s]+$"))
             {
                 MessageBox.Show("البريد الإلكتروني غير صحيح.", "بيانات غير صحيحة", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                return false;
             }
 
             string trimmedName = SelectedSupplier.Name.Trim();
             bool duplicateName = _context.SuppliersOrContractors.Any(s =>
                 s.ID != SelectedSupplier.ID && s.Name.Trim() == trimmedName);
             if (duplicateName &&
-                MessageBox.Show($"يوجد مورد/مقاول آخر بنفس الاسم «{trimmedName}». هل تريد الحفظ رغم ذلك؟",
-                    "اسم مكرر", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                !SimpleAccountingAppNew.Services.SafeConfirm.Ask($"يوجد مورد/مقاول آخر بنفس الاسم «{trimmedName}». هل تريد الحفظ رغم ذلك؟", "اسم مكرر"))
             {
-                return;
+                return false;
             }
             SelectedSupplier.Name = trimmedName;
 
@@ -257,19 +275,23 @@ namespace SimpleAccountingAppNew
 
                 _context.SaveChanges();
                 _editingSupplier = null;
+                _dirty.Disarm();
                 LoadSuppliers();
                 _isEditingOrAdding = false;
                 SetInputFieldsReadOnly(true);
                 MessageBox.Show("تم حفظ بيانات المورد بنجاح.", "حفظ", MessageBoxButton.OK, MessageBoxImage.Information);
+                return true;
             }
             catch (Exception ex)
             {
                 MessageBox.Show($"حدث خطأ أثناء حفظ بيانات المورد: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                return false;
             }
         }
 
         private void CancelEdit_Click(object sender, RoutedEventArgs e)
         {
+            _dirty.Disarm();
             RevertPendingEdits();
             _isEditingOrAdding = false;
             LoadSuppliers(); // إعادة تحميل البيانات الأصلية
@@ -313,8 +335,7 @@ namespace SimpleAccountingAppNew
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
         {
-            if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من التطبيق؟",
-                "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من التطبيق؟", "تأكيد الخروج", yesText: "نعم، الخروج"))
             {
                 App.ShutdownApplication();
             }

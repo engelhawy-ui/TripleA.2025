@@ -7,6 +7,13 @@
 // مرة واحدة بـ UnsavedChangesGuard.Register(this, this)، ويُسلّح
 // DirtyTracker بعد انتهاء التحميل فقط حتى لا تُحسب تعبئة الحقول
 // البرمجية تغييرًا، ويصفّر العلم بعد الحفظ الناجح.
+//
+// النماذج المحمية: العملاء، عقد الترخيص، عقد الإشراف، فواتير
+// المشتريات، الشركاء (نموذج الشريك)، الموردون. حوارات الإضافة
+// المشروطة (مرحلة/ملاحظة/يومية/مشروع موقع) غير محمية بعد عمدًا:
+// حفظها يضبط DialogResult الذي يغلق الحوار بنفسه، فتوسيعها
+// يحتاج مسار حفظ لا يغلق وتصميمًا لعودة النتيجة للمستدعي —
+// يُعمل بطلب مستقل لا ارتجالًا هنا.
 using System;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
@@ -15,6 +22,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using SimpleAccountingAppNew.Controls;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -122,16 +130,26 @@ namespace SimpleAccountingAppNew.Services
             window.AddHandler(TextBox.TextChangedEvent,
                 new TextChangedEventHandler((_, e) =>
                 {
+                    // خانة بحث/فلتر ليست بيانات، ونص خانة قائمة قابلة
+                    // للبحث بحثٌ أو اسم الاختيار المعروض — التغيير
+                    // الحقيقي يصل بحدث اختيار القائمة نفسه، فلا
+                    // يعلّم مجرد البحث في قائمة النموذجَ متسخًا زورًا.
                     if (e.OriginalSource is TextBox box &&
-                        !box.IsReadOnly && !IsSearchBox(box.Name))
+                        !box.IsReadOnly && !IsSearchBox(box.Name) &&
+                        FindAncestorComboBox(box) == null)
                         tracker.MarkDirty();
                 }), handledEventsToo: true);
 
             window.AddHandler(System.Windows.Controls.Primitives.Selector.SelectionChangedEvent,
                 new SelectionChangedEventHandler((_, e) =>
                 {
-                    // ComboBox فقط: تحديد صف في جدول/قائمة ليس تعديلًا
-                    if (e.OriginalSource is ComboBox)
+                    // ComboBox فقط: تحديد صف في جدول/قائمة ليس تعديلًا.
+                    // أثناء جلسة بحث قائمة أو استعادة اختيارها المطبق
+                    // لا تغيير بيانات، واختيار العنصر نفسه ليس تغييرًا.
+                    if (e.OriginalSource is ComboBox combo &&
+                        !IsSearchBox(combo.Name) &&
+                        !SearchableComboBox.ShouldSuppressDirtyTracking(combo) &&
+                        !SameSelection(e))
                         tracker.MarkDirty();
                 }), handledEventsToo: true);
 
@@ -139,19 +157,29 @@ namespace SimpleAccountingAppNew.Services
                 new RoutedEventHandler((_, e) =>
                 {
                     // CheckBox/RadioButton فقط: زر فتح قائمة ComboBox
-                    // الداخلي ToggleButton أيضًا ولا يعني تغيير بيانات
-                    if (e.OriginalSource is CheckBox or RadioButton)
+                    // الداخلي ToggleButton أيضًا ولا يعني تغيير بيانات،
+                    // وخانة فلتر/بحث ليست بيانات نموذج
+                    if (e.OriginalSource is CheckBox or RadioButton &&
+                        e.OriginalSource is FrameworkElement element &&
+                        !IsSearchBox(element.Name))
                         tracker.MarkDirty();
                 }), handledEventsToo: true);
             window.AddHandler(System.Windows.Controls.Primitives.ToggleButton.UncheckedEvent,
                 new RoutedEventHandler((_, e) =>
                 {
-                    if (e.OriginalSource is CheckBox or RadioButton)
+                    if (e.OriginalSource is CheckBox or RadioButton &&
+                        e.OriginalSource is FrameworkElement element &&
+                        !IsSearchBox(element.Name))
                         tracker.MarkDirty();
                 }), handledEventsToo: true);
 
             window.AddHandler(DatePicker.SelectedDateChangedEvent,
-                new EventHandler<SelectionChangedEventArgs>((_, _) => tracker.MarkDirty()),
+                new EventHandler<SelectionChangedEventArgs>((_, e) =>
+                {
+                    if (e.OriginalSource is not DatePicker picker ||
+                        !IsSearchBox(picker.Name))
+                        tracker.MarkDirty();
+                }),
                 handledEventsToo: true);
 
             window.AddHandler(PasswordBox.PasswordChangedEvent,
@@ -159,9 +187,29 @@ namespace SimpleAccountingAppNew.Services
                 handledEventsToo: true);
         }
 
+        /// <summary>عنصر بحث/فلتر قائمة لا بيانات نموذج — بالاسم عربيًا أو إنجليزيًا.</summary>
         internal static bool IsSearchBox(string? name) =>
             !string.IsNullOrEmpty(name) &&
-            name.Contains("Search", StringComparison.OrdinalIgnoreCase);
+            (name.Contains("Search", StringComparison.OrdinalIgnoreCase)
+             || name.Contains("Filter", StringComparison.OrdinalIgnoreCase)
+             || name.Contains("بحث")
+             || name.Contains("فلتر"));
+
+        private static ComboBox? FindAncestorComboBox(DependencyObject node)
+        {
+            for (var current = VisualTreeHelper.GetParent(node);
+                 current != null;
+                 current = VisualTreeHelper.GetParent(current))
+            {
+                if (current is ComboBox combo)
+                    return combo;
+            }
+            return null;
+        }
+
+        private static bool SameSelection(SelectionChangedEventArgs e) =>
+            e.AddedItems.Count == 1 && e.RemovedItems.Count == 1 &&
+            Equals(e.AddedItems[0], e.RemovedItems[0]);
     }
 
     /// <summary>
@@ -194,8 +242,16 @@ namespace SimpleAccountingAppNew.Services
 
             window.Closing += (_, e) =>
             {
+                // اعتماد مغادرة أحادي الاستعمال: يُستهلك ويُصفَّر
+                // هنا حتى لو ألغى معالج آخر هذا الإغلاق، فلا يبقى
+                // مسلَّحًا فيبتلع سؤال تغييرات لاحقة بصمت.
+                if (registration.LeaveApproved)
+                {
+                    registration.LeaveApproved = false;
+                    return;
+                }
                 if (!UnsavedChangesLogic.ShouldPrompt(
-                        source.HasUnsavedChanges, registration.LeaveApproved))
+                        source.HasUnsavedChanges, leaveAlreadyApproved: false))
                     return;
 
                 // لا نستطيع الانتظار داخل Closing: نلغي الإغلاق الآن،
@@ -224,7 +280,7 @@ namespace SimpleAccountingAppNew.Services
             if (window == null ||
                 !Registrations.TryGetValue(window, out Registration? registration) ||
                 !UnsavedChangesLogic.ShouldPrompt(
-                    registration.Source.HasUnsavedChanges, registration.LeaveApproved))
+                    registration.Source.HasUnsavedChanges, leaveAlreadyApproved: false))
                 return true;
 
             if (registration.Prompting)
@@ -251,7 +307,16 @@ namespace SimpleAccountingAppNew.Services
                     !registration.Closed)
                 {
                     registration.LeaveApproved = true;
-                    window.Close();
+                    try
+                    {
+                        window.Close();
+                    }
+                    finally
+                    {
+                        // يُصفَّر دائمًا: إن أُلغي الإغلاق من معالج
+                        // آخر عاد السؤال عند المحاولة التالية
+                        registration.LeaveApproved = false;
+                    }
                 }
             }
             finally
@@ -276,11 +341,11 @@ namespace SimpleAccountingAppNew.Services
 
                 case UnsavedChangesChoice.Save:
                     bool saved = await source.SaveUnsavedChangesAsync();
-                    bool allow = UnsavedChangesLogic.AllowLeave(
+                    // لا اعتماد مغادرة دائم هنا: الحفظ الناجح يصفّر
+                    // العلم بنفسه، وأي تعديل لاحق يجب أن يُسأل عنه
+                    // من جديد إن لم تتم المغادرة فعلًا.
+                    return UnsavedChangesLogic.AllowLeave(
                         choice, saved, source.HasUnsavedChanges);
-                    if (allow)
-                        registration.LeaveApproved = true;
-                    return allow;
 
                 default:
                     return false;

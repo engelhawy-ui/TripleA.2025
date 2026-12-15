@@ -944,7 +944,7 @@ namespace SimpleAccountingAppNew
                             // ويتجاهل إجابة الأول): بلا نسخة ما قبل ترحيل
                             // لن توجد استعادة تلقائية عند الفشل
                             // تأكيد خطر: الافتراضي «لا» وEnter لا يعني نعم (بند 15)
-                            bool proceed = SafeConfirm.Ask(null,
+                            bool proceed = SafeConfirm.Ask((Window?)null,
                                 $"فشل إنشاء النسخة الاحتياطية قبل تحديث قاعدة البيانات:\n\n{backupEx.Message}\n\n" +
                                 "إن تابعت وفشل التحديث فلن توجد نسخة ما قبل ترحيل للاستعادة منها.\n\n" +
                                 "هل تريد متابعة التحديث دون نسخة احتياطية؟",
@@ -1043,7 +1043,7 @@ namespace SimpleAccountingAppNew
                             return;
                         }
 
-                        bool restoreChoice = SafeConfirm.Ask(null,
+                        bool restoreChoice = SafeConfirm.Ask((Window?)null,
                             $"فشل تحديث قاعدة البيانات:\n\n{migrationEx.Message}\n\n" +
                             $"توجد نسخة ما قبل الترحيل من هذا التشغيل:\n{Path.GetFileName(restoreCandidate)}\n\n" +
                             "هل تريد استعادتها فوق قاعدة البيانات الحالية؟\n" +
@@ -1529,10 +1529,18 @@ namespace SimpleAccountingAppNew
                         using (var ctx = new AppDbContext())
                         {
                             var backupService = new BackupService(ctx);
-                            string backupFile = Path.Combine(settings.BackupPath, $"backup_{DateTime.Now:yyyyMMdd_HHmmss}.db");
-                            if (!backupService.CreateDirectBackupAsync(backupFile)
-                                    .GetAwaiter().GetResult() &&
-                                !string.IsNullOrEmpty(backupService.LastError))
+                            // صيغة ExitBackup_ المدوّرة: الاسم القديم
+                            // backup_* كان خارج كل تدوير فيتراكم بلا حد
+                            string backupFile = Path.Combine(settings.BackupPath,
+                                BackupFileStore.ExitPrefix +
+                                $"{DateTime.Now:yyyyMMdd_HHmmss}.db");
+                            if (backupService.CreateDirectBackupAsync(backupFile)
+                                    .GetAwaiter().GetResult())
+                            {
+                                BackupFileStore.CleanupExitBackups(
+                                    settings.BackupPath, keep: 7);
+                            }
+                            else if (!string.IsNullOrEmpty(backupService.LastError))
                                 LogException(new Exception(
                                     "Exit backup failed: " + backupService.LastError),
                                     "OnExit");

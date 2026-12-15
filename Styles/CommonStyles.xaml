@@ -1,4 +1,4 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!-- Material Design Colors -->
@@ -15,14 +15,14 @@
     <Color x:Key="WarningColor">#FF9800</Color>
     <Color x:Key="ErrorColor">#F44336</Color>
     <Color x:Key="InfoColor">#2196F3</Color>
-    
+
     <!-- Legacy Colors for compatibility -->
     <Color x:Key="BorderColor">#E0E0E0</Color>
     <Color x:Key="ButtonHoverColor">#1565C0</Color>
     <Color x:Key="ButtonPressColor">#0D47A1</Color>
     <Color x:Key="SuccessButtonColor">#4CAF50</Color>
     <Color x:Key="SuccessButtonHoverColor">#388E3C</Color>
-    <Color x:Key="SecondaryButtonColor">#9E9E9E</Color>
+    <Color x:Key="SecondaryButtonColor">#616161</Color>
     <Color x:Key="SecondaryButtonHoverColor">#757575</Color>
     <Color x:Key="DangerButtonColor">#F44336</Color>
     <Color x:Key="DangerButtonHoverColor">#D32F2F</Color>
@@ -41,7 +41,7 @@
     <SolidColorBrush x:Key="WarningBrush" Color="{StaticResource WarningColor}"/>
     <SolidColorBrush x:Key="ErrorBrush" Color="{StaticResource ErrorColor}"/>
     <SolidColorBrush x:Key="InfoBrush" Color="{StaticResource InfoColor}"/>
-    
+
     <!-- Legacy Brushes for compatibility -->
     <SolidColorBrush x:Key="BorderColorBrush" Color="{StaticResource BorderColor}"/>
     <SolidColorBrush x:Key="ButtonHoverColorBrush" Color="{StaticResource ButtonHoverColor}"/>
@@ -89,7 +89,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="border" 
+                    <Border x:Name="border"
                             Background="{TemplateBinding Background}"
                             CornerRadius="8"
                             Padding="{TemplateBinding Padding}">
@@ -119,6 +119,12 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.45"/>
+                <Setter Property="Cursor" Value="Arrow"/>
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
     <!-- Action Button Styles -->
@@ -235,6 +241,12 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.45"/>
+                <Setter Property="Cursor" Value="Arrow"/>
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
     <!-- Navigation Button Styles -->
@@ -282,6 +294,12 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.45"/>
+                <Setter Property="Cursor" Value="Arrow"/>
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
     <Style x:Key="UnifiedExitButtonStyle" TargetType="Button">
@@ -315,6 +333,12 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.45"/>
+                <Setter Property="Cursor" Value="Arrow"/>
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
 
@@ -349,6 +373,12 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.45"/>
+                <Setter Property="Cursor" Value="Arrow"/>
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
     <!-- Card Style -->
@@ -417,10 +447,10 @@
                             Padding="{TemplateBinding Padding}">
                         <Grid>
                             <ScrollViewer x:Name="PART_ContentHost" HorizontalAlignment="Stretch"/>
-                            <TextBlock x:Name="searchIcon" 
-                                      Text="🔍" 
-                                      HorizontalAlignment="Right" 
-                                      VerticalAlignment="Center" 
+                            <TextBlock x:Name="searchIcon"
+                                      Text="🔍"
+                                      HorizontalAlignment="Right"
+                                      VerticalAlignment="Center"
                                       Margin="0,0,16,0"
                                       FontSize="20"
                                       Foreground="{StaticResource TextSecondaryBrush}"/>

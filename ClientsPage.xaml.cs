@@ -314,26 +314,26 @@ namespace SimpleAccountingAppNew
                 using (var dbContext = new AppDbContext())
                 {
                     var clientsQuery = dbContext.Clients.Include(c => c.Engineer).AsQueryable();
-                    
+
                     // البحث الشامل: اسم العميل، رقم العميل، رقم القطعة
                     var searchTextBox = sender as System.Windows.Controls.TextBox;
                     if (searchTextBox != null && !string.IsNullOrWhiteSpace(searchTextBox.Text))
                     {
                         var searchLower = searchTextBox.Text.Trim().ToLower();
                         var filteredClients = clientsQuery
-                            .Where(c => 
+                            .Where(c =>
                                 (c.OwnerName != null && c.OwnerName.ToLower().Contains(searchLower)) ||
                                 (c.ClientCode != null && c.ClientCode.ToLower().Contains(searchLower)) ||
                                 (c.PieceNumber != null && c.PieceNumber.ToLower().Contains(searchLower)) ||
                                 (c.PhoneNumber != null && c.PhoneNumber.Contains(searchLower)))
                             .ToList();
-                        
+
                         ClientsListBox.ItemsSource = filteredClients;
-                        
+
                         // عرض عدد النتائج
                         var resultCount = filteredClients.Count;
                         var totalCount = _allClients.Count;
-                        
+
                         System.Diagnostics.Debug.WriteLine($"تم العثور على {resultCount} من {totalCount} عميل");
                     }
                     else
@@ -345,9 +345,9 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء البحث: {ex.Message}", "خطأ في البحث", 
+                MessageBox.Show($"حدث خطأ أثناء البحث: {ex.Message}", "خطأ في البحث",
                     MessageBoxButton.OK, MessageBoxImage.Error);
-            } 
+            }
         }
 
         private void AdvancedSearch_SearchChanged(object sender, EventArgs e)
@@ -426,7 +426,7 @@ namespace SimpleAccountingAppNew
                 {
                     // محاولة استخراج الرقم من صيغ مختلفة
                     var numberStr = code;
-                    
+
                     // إزالة "C-" من البداية
                     if (code.StartsWith("C-"))
                     {
@@ -472,7 +472,7 @@ namespace SimpleAccountingAppNew
                     maxNumber++;
                     newCode = $"C-{maxNumber:D2}";
                     attempts++;
-                    
+
                     // حماية من حلقة لا نهائية
                     if (attempts > 1000)
                     {
@@ -539,7 +539,7 @@ namespace SimpleAccountingAppNew
                     }
                 }
 
-                if (MessageBox.Show($"هل أنت متأكد أنك تريد حذف العميل {CurrentClient.OwnerName}؟", "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                if (SimpleAccountingAppNew.Services.SafeConfirm.Ask($"هل أنت متأكد أنك تريد حذف العميل {CurrentClient.OwnerName}؟", "تأكيد الحذف", yesText: "نعم، احذف"))
                 {
                     try
                     {
@@ -981,7 +981,7 @@ namespace SimpleAccountingAppNew
         {
             if (!await UnsavedChangesGuard.ConfirmLeaveAsync(this))
                 return;
-            if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من التطبيق؟", "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من التطبيق؟", "تأكيد الخروج", yesText: "نعم، الخروج"))
             {
                 App.ShutdownApplication();
             }
@@ -1044,7 +1044,7 @@ namespace SimpleAccountingAppNew
                 {
                     var client = new Client
                     {
-                        ClientCode = $"C-{nextCodeNumber:D2}", 
+                        ClientCode = $"C-{nextCodeNumber:D2}",
                         OwnerName = row.Cell(2).GetString(),
                         PieceNumber = row.Cell(3).GetString(),
                         NeighborhoodNumber = row.Cell(4).GetString(),

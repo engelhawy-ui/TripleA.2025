@@ -99,6 +99,7 @@ namespace SimpleAccountingAppNew
         private void UpdateDateTime(object? sender, EventArgs e)
         {
             DateTimeTextBlock.Text = DateTime.Now.ToString("dddd, dd MMMM yyyy HH:mm:ss");
+            CopyrightTextBlock.Text = $"© {DateTime.Now.Year} مكتب تريبل إيه للاستشارات الهندسية";
 
             // شارة المزامنة كل 10 ثوانٍ: المزامنة التلقائية عند بدء التشغيل
             // قد تنتهي (بتحذير أو تنزيل معلّق) بعد فتح الرئيسية، فلا تبقى
@@ -559,7 +560,7 @@ namespace SimpleAccountingAppNew
 
         private void LogoutButton_Click(object sender, RoutedEventArgs e)
         {
-            if (MessageBox.Show("هل أنت متأكد أنك تريد تسجيل الخروج؟", "تأكيد تسجيل الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد أنك تريد تسجيل الخروج؟", "تأكيد تسجيل الخروج", yesText: "نعم، الخروج"))
             {
                 // تسجيل خروج فعلي: مسح المستخدم الحالي والعودة لشاشة الدخول
                 // (كان الزر يغلق البرنامج كله رغم اسمه)
@@ -592,7 +593,7 @@ namespace SimpleAccountingAppNew
                 return;
             }
             var updateService = new Services.UpdateService();
-            
+
             // إظهار رسالة جاري التحقق
             var checkingWindow = new System.Windows.Window
             {
@@ -604,7 +605,7 @@ namespace SimpleAccountingAppNew
                 ResizeMode = System.Windows.ResizeMode.NoResize,
                 Background = System.Windows.Media.Brushes.White
             };
-            
+
             var grid = new System.Windows.Controls.Grid();
             var textBlock = new System.Windows.Controls.TextBlock
             {
@@ -615,24 +616,20 @@ namespace SimpleAccountingAppNew
             };
             grid.Children.Add(textBlock);
             checkingWindow.Content = grid;
-            
+
             checkingWindow.Show();
-            
+
             try
             {
                 var release = await updateService.CheckForUpdatesAsync();
-                
+
                 checkingWindow.Close();
-                
+
                 if (release != null)
                 {
-                    var result = MessageBox.Show(
-                        $"يوجد إصدار جديد متاح: {release.TagName}\n\nهل تريد تحديث البرنامج الآن؟",
-                        "تحديث متاح",
-                        MessageBoxButton.YesNo,
-                        MessageBoxImage.Information);
-                    
-                    if (result == MessageBoxResult.Yes)
+                    var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask($"يوجد إصدار جديد متاح: {release.TagName}\n\nهل تريد تحديث البرنامج الآن؟", "تحديث متاح");
+
+                    if (result)
                     {
                         // تنزيل وتثبيت التحديث
                         var progressWindow = new UpdateProgressWindow
@@ -641,15 +638,15 @@ namespace SimpleAccountingAppNew
                         };
                         progressWindow.SetVersion(release.TagName);
                         progressWindow.Show();
-                        
-                        bool success = await updateService.DownloadAndInstallUpdateAsync(release, 
+
+                        bool success = await updateService.DownloadAndInstallUpdateAsync(release,
                             (progress, downloaded, total, status) =>
                             {
                                 progressWindow.UpdateProgress(progress, downloaded, total, status);
                             });
-                        
+
                         progressWindow.Close();
-                        
+
                         if (success)
                         {
                             System.Windows.Application.Current.Shutdown();
@@ -840,7 +837,7 @@ namespace SimpleAccountingAppNew
                 {
                     string jsonContent = File.ReadAllText(versionJsonPath);
                     var versionInfo = System.Text.Json.JsonSerializer.Deserialize<VersionInfo>(jsonContent);
-                    
+
                     if (versionInfo != null)
                     {
                         string versionText = $"الإصدار الحالي: {versionInfo.Version} - آخر تحديث: {versionInfo.ReleaseDate}";

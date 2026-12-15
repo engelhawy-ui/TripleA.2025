@@ -51,6 +51,8 @@ namespace SimpleAccountingAppNew.Services
         public Dictionary<string, Dictionary<long, long>> RemapsByTable { get; } = new Dictionary<string, Dictionary<long, long>>();
         public bool IntegrityOk { get; set; }
         public int ForeignKeyViolations { get; set; }
+        /// <summary>إشعارات مكررة أُزيلت بمفتاح طبيعي (نفس الإشعار وُلّد على الجهازين).</summary>
+        public int NotificationsDeduplicated { get; set; }
     }
 
     /// <summary>
@@ -358,6 +360,12 @@ namespace SimpleAccountingAppNew.Services
 
                 // تمريرة 2: إصلاح الروابط بعد إعادة الترقيم (FK معلنة + روابط بلا FK)
                 FixLinksAfterRemap(tables, mergedAll, remaps, conflicts, result.Warnings);
+
+                // تمريرة 3: إشعار وُلّد على الجهازين بمعرفين مختلفين
+                // لا يتكرر في الناتج — إزالة بمفتاح طبيعي بعد إصلاح
+                // روابطه حتى تتساوى مفاتيح النسختين
+                result.NotificationsDeduplicated =
+                    DeduplicateNotifications(tables, mergedAll, result.Warnings);
 
                 // التطبيق: الناتج = نسخة من الأصل تُستبدل فيها الجداول بالمحتوى المدموج
                 if (File.Exists(outputPath)) File.Delete(outputPath);
@@ -1178,6 +1186,102 @@ namespace SimpleAccountingAppNew.Services
         /// فيتحول لتعارض مسجل بقيمة الأصل. ورابط مجهول الهدف قيمته أُعيد ترقيمها
         /// في جدول ما يرفض الدمج صراحة بدل توجيهه لصف آخر بصمت.
         /// </summary>
+        /// <summary>
+        /// إزالة تكرار الإشعارات بمفتاح طبيعي: النوع والعنوان والنص
+        /// والكيان المرتبط (بعد إصلاح روابطه) ورابط الإجراء
+        /// والمستخدم المستهدف ووقت التذكير والتعليق والبيانات
+        /// الإضافية. إشعار مجدول وُلّد على الجهازين قبل المزامنة
+        /// يصل بمعرفين مختلفين فيبدو إشعارين؛ يُبقى واحد: المقروء
+        /// أولًا (حالة القراءة لا تضيع)، ثم الأقدم إنشاءً، ثم
+        /// الأصغر معرفًا، وتُدمج أعلام الإرسال لسطح المكتب.
+        /// تاريخ الإنشاء وحده ليس جزءًا من المفتاح لأن لحظة
+        /// التوليد تختلف بين الجهازين حتمًا.
+        /// </summary>
+        private static int DeduplicateNotifications(
+            List<UnionTable> tables,
+            Dictionary<string, List<MergedRow>> mergedAll,
+            List<string> warnings)
+        {
+            var table = tables.FirstOrDefault(t =>
+                string.Equals(t.Name, "Notifications", StringComparison.OrdinalIgnoreCase));
+            if (table == null || !mergedAll.TryGetValue(table.Name, out var rows)
+                || rows.Count < 2)
+                return 0;
+
+            string[] keyColumns =
+            {
+                "Type", "Title", "Message", "RelatedEntityType",
+                "RelatedEntityId", "ActionUrl", "TargetUser",
+                "ReminderDate", "Comment", "AdditionalData"
+            };
+            // مخطط أقدم بلا أعمدة المفتاح الأساسية: لا تخمين
+            if (table.FindColumn("Title") == null
+                || table.FindColumn("Message") == null
+                || table.FindColumn("Type") == null)
+                return 0;
+            var presentKeyColumns = keyColumns
+                .Where(c => table.FindColumn(c) != null).ToList();
+
+            string NaturalKey(MergedRow row) => string.Join("\u001f",
+                presentKeyColumns.Select(c =>
+                    ValueToText(row.Cells.TryGetValue(c, out var cell)
+                        ? cell.Value : null) ?? "\u0000"));
+            bool IsRead(MergedRow row) =>
+                row.Cells.TryGetValue("IsRead", out var cell)
+                && cell.Value is long read && read != 0;
+            string CreatedAt(MergedRow row) =>
+                ValueToText(row.Cells.TryGetValue("CreatedAt", out var cell)
+                    ? cell.Value : null) ?? string.Empty;
+            long Id(MergedRow row) =>
+                row.Cells.TryGetValue("Id", out var cell)
+                && cell.Value is long id ? id : long.MaxValue;
+
+            var kept = new List<MergedRow>();
+            int removed = 0;
+            foreach (var group in rows.GroupBy(NaturalKey))
+            {
+                var ordered = group
+                    .OrderByDescending(IsRead)
+                    .ThenBy(CreatedAt, StringComparer.Ordinal)
+                    .ThenBy(Id)
+                    .ToList();
+                var keeper = ordered[0];
+                foreach (var duplicate in ordered.Skip(1))
+                {
+                    removed++;
+                    // أعلام الإرسال: أُرسل من أي نسخة = أُرسل
+                    foreach (string flag in new[]
+                             { "IsDesktopNotificationSent", "IsReminderSent" })
+                    {
+                        if (keeper.Cells.TryGetValue(flag, out var keeperCell)
+                            && duplicate.Cells.TryGetValue(flag, out var dupCell)
+                            && dupCell.Value is long sent && sent != 0)
+                        {
+                            keeperCell.Value = 1L;
+                        }
+                    }
+                    if (keeper.Cells.TryGetValue(
+                            "DesktopNotificationSentAt", out var keeperAt)
+                        && keeperAt.Value == null
+                        && duplicate.Cells.TryGetValue(
+                            "DesktopNotificationSentAt", out var dupAt))
+                    {
+                        keeperAt.Value = dupAt.Value;
+                    }
+                }
+                kept.Add(keeper);
+            }
+
+            if (removed == 0)
+                return 0;
+            mergedAll[table.Name] = kept
+                .OrderBy(r => r.KeyText, StringComparer.Ordinal).ToList();
+            warnings.Add(
+                $"أُزيل {removed} إشعار مكرر عند الدمج (نفس الإشعار وُلّد على الجهازين) " +
+                "وأُبقيت نسخة واحدة بحالة قراءتها.");
+            return removed;
+        }
+
         private static void FixLinksAfterRemap(
             List<UnionTable> tables,
             Dictionary<string, List<MergedRow>> mergedAll,

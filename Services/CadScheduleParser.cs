@@ -344,19 +344,8 @@ namespace SimpleAccountingAppNew.Services
         // ---------- أرقام وأبعاد وتسليح ----------
 
         /// <summary>توحيد الأرقام العربية المشرقية والمغربية والفواصل العشرية.</summary>
-        public static string NormalizeDigits(string s)
-        {
-            if (string.IsNullOrEmpty(s)) return "";
-            var chars = s.Select(ch =>
-            {
-                if (ch >= '٠' && ch <= '٩') return (char)('0' + (ch - '٠'));
-                if (ch >= '۰' && ch <= '۹') return (char)('0' + (ch - '۰'));
-                if (ch == '٫') return '.';
-                if (ch == '٬') return ',';
-                return ch;
-            }).ToArray();
-            return new string(chars);
-        }
+        public static string NormalizeDigits(string s) =>
+            ArabicTextNormalizer.NormalizeDigits(s, arabicDecimalSeparators: true);
 
         public static List<double> ExtractNumbers(string s)
         {
@@ -444,8 +433,14 @@ namespace SimpleAccountingAppNew.Services
             double.TryParse(v.Replace(',', '.'), NumberStyles.Any, CultureInfo.InvariantCulture, out double d) ? d : 0;
 
         private static string NormalizeText(string s) =>
-            NormalizeDigits(s ?? "").Trim().ToLowerInvariant()
-                .Replace("إ", "ا").Replace("أ", "ا").Replace("آ", "ا").Replace("ة", "ه").Replace("ى", "ي");
+            ArabicTextNormalizer.Normalize(s,
+                ArabicNormalizeOptions.Trim
+                | ArabicNormalizeOptions.HamzaAlef
+                | ArabicNormalizeOptions.TehMarbouta
+                | ArabicNormalizeOptions.AlefMaksura
+                | ArabicNormalizeOptions.ArabicDigits
+                | ArabicNormalizeOptions.ArabicDecimalSeparators
+                | ArabicNormalizeOptions.LowerInvariant);
 
         private static string HeaderKeyOf(string cell)
         {

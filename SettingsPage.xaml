@@ -231,7 +231,7 @@
                                 <ComboBoxItem Content="كل شهر"/>
                             </ComboBox>
 
-                            <TextBlock x:Name="FullBackupStatusTextBlock" Grid.Row="24" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,5,0,0" TextWrapping="Wrap" Foreground="#7F8C8D"/>
+                            <TextBlock x:Name="FullBackupStatusTextBlock" Grid.Row="24" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,5,0,0" TextWrapping="Wrap" Foreground="#566573"/>
 
                             <!-- [بند 18] مدة صلاحية الرخصة الافتراضية -->
                             <Label Content="مدة صلاحية الرخصة الصادرة (شهر):" Grid.Row="25" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
@@ -245,7 +245,7 @@
                                      FlowDirection="LeftToRight" TextAlignment="Center"
                                      ToolTip="الافتراضي 30 يومًا: تنبيه ذكي إن تجاوز أقدم مبلغ عهدة لم يُصفَّ بعد هذه المدة."/>
 
-                            <TextBlock Grid.Row="27" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,5,0,0" TextWrapping="Wrap" Foreground="#7F8C8D"
+                            <TextBlock Grid.Row="27" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,5,0,0" TextWrapping="Wrap" Foreground="#566573"
                                        Text="مدة الرخصة افتراضي مكتب فقط: كل رخصة تتجاوزها بمدتها الخاصة أو بتاريخ انتهاء مكتوب صراحة في طلب الترخيص."/>
                         </Grid>
                     </StackPanel>
@@ -284,7 +284,7 @@
                             <PasswordBox x:Name="BackupEncryptionConfirmBox" Grid.Row="1" Grid.Column="1" Margin="5" Height="32" VerticalContentAlignment="Center"/>
 
                             <TextBlock x:Name="BackupEncryptionStatusTextBlock" Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2"
-                                       Margin="5,5,5,0" TextWrapping="Wrap" Foreground="#7F8C8D"/>
+                                       Margin="5,5,5,0" TextWrapping="Wrap" Foreground="#566573"/>
                             <Button x:Name="DeleteBackupPasswordButton" Content="حذف كلمة السر المحفوظة"
                                     Grid.Row="2" Grid.Column="2" Margin="5,0,0,0" Padding="10,5"
                                     Style="{StaticResource SecondaryButtonStyle}"
@@ -294,15 +294,15 @@
                             <TextBox x:Name="MaxLoginAttemptsTextBox" Grid.Row="3" Grid.Column="1" Margin="5" Height="32" VerticalContentAlignment="Center"
                                      ToolTip="بعد هذا العدد يُقفل الحساب مؤقتًا بمدة متدرجة (دقيقة ثم تتضاعف حتى 60) — 0 يعني تعطيل الحد"/>
                             <TextBlock Grid.Row="3" Grid.Column="2" Margin="5,0,0,0" VerticalAlignment="Center"
-                                       Text="0 = معطَّل" Foreground="#7F8C8D"/>
+                                       Text="0 = معطَّل" Foreground="#566573"/>
 
                             <Label Content="قفل الجلسة بعد خمول (دقائق):" Grid.Row="4" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
                             <TextBox x:Name="IdleLockMinutesTextBox" Grid.Row="4" Grid.Column="1" Margin="5" Height="32" VerticalContentAlignment="Center"
                                      ToolTip="عند القفل تُخفى النوافذ ويُطلب تسجيل الدخول من جديد دون إغلاق عملك — 0 يعني معطَّلًا"/>
                             <TextBlock Grid.Row="4" Grid.Column="2" Margin="5,0,0,0" VerticalAlignment="Center"
-                                       Text="0 = معطَّل" Foreground="#7F8C8D"/>
+                                       Text="0 = معطَّل" Foreground="#566573"/>
                         </Grid>
-                        <TextBlock TextWrapping="Wrap" Foreground="#7F8C8D" Margin="0,8,0,0"
+                        <TextBlock TextWrapping="Wrap" Foreground="#566573" Margin="0,8,0,0"
                                    Text="تغيير كلمة السر يسري على النسخ الجديدة ورفع Drive التالي فقط؛ النسخ القديمة تبقى بكلمة سرها القديمة. تعطيل التشفير يجعل النسخ الجديدة ونسخة Drive صريحة من المزامنة التالية، والمشفر القديم يبقى يحتاج كلمة سره."/>
                     </StackPanel>
                 </Border>
@@ -355,8 +355,8 @@
 
                             <Label Content="قناة التحديث:" Grid.Row="2" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
                             <ComboBox x:Name="UpdateChannelComboBox" Grid.Row="2" Grid.Column="1" Margin="5" Height="32" Style="{StaticResource ComboBoxStyle}">
-                                <ComboBoxItem Content="Stable" Tag="stable"/>
-                                <ComboBoxItem Content="Beta" Tag="beta"/>
+                                <ComboBoxItem Content="مستقرة (Stable)" Tag="stable"/>
+                                <ComboBoxItem Content="تجريبية (Beta)" Tag="beta"/>
                             </ComboBox>
 
                             <Button x:Name="CheckForUpdatesButton" Content="🔄 التحقق من التحديثات الآن" Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,15,0,0" Height="40" Click="CheckForUpdatesButton_Click" Style="{StaticResource PrimaryButtonStyle}" Padding="15,8"/>
@@ -370,7 +370,7 @@
                         <TextBlock x:Name="CloudSyncStatusText"
                                   Text="غير متصل بحساب جوجل"
                                   FontSize="13"
-                                  Foreground="#7F8C8D"
+                                  Foreground="#566573"
                                   Margin="0,0,0,15"
                                   TextWrapping="Wrap"/>
                         <!-- WrapPanel لا StackPanel: أزرار البطاقة قد تزيد (إعادة

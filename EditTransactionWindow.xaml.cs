@@ -104,8 +104,7 @@ namespace SimpleAccountingAppNew
             }
 
             if (DatePicker.SelectedDate.Value.Date > DateTime.Today &&
-                MessageBox.Show("تاريخ المعاملة في المستقبل. هل تريد الحفظ بهذا التاريخ؟", "تأكيد التاريخ",
-                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                !SimpleAccountingAppNew.Services.SafeConfirm.Ask("تاريخ المعاملة في المستقبل. هل تريد الحفظ بهذا التاريخ؟", "تأكيد التاريخ"))
             {
                 return;
             }

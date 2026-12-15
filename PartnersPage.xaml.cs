@@ -631,6 +631,20 @@ namespace SimpleAccountingAppNew
                     out var capital))
                 return false;
 
+            // مقابل العمل/رأس المال بلا تاريخ سريان: تأكيد صريح
+            // قبل تغييرهما حتى لا يتغير رقم فترة ماضية لم تُقفل
+            // بلا انتباه (الأسهم وحدها مؤرخة).
+            if ((workCompensation != _selectedPartner.WorkCompensation
+                 || capital != _selectedPartner.Capital)
+                && !SafeConfirm.Ask(this,
+                    "مقابل العمل ورأس المال قيمتان حاليتان بلا تاريخ سريان: " +
+                    "تغييرهما الآن يسري على أي معاينة توزيع لاحقة ولو عن فترة " +
+                    "ماضية لم تُقفل بعد، ولا يغيّر توزيعات مقفلة سابقة. " +
+                    "تاريخ السريان المدخل يخص الأسهم فقط. هل تريد الحفظ؟",
+                    "تغيير مقابل عمل/رأس مال بلا تاريخ سريان",
+                    yesText: "نعم، احفظ كما هو", noText: "لا، أراجع الإدخال"))
+                return false;
+
             var partnerId = _selectedPartner.Id;
             return await RunBusyAsync("حفظ تعديل الأسهم", async () =>
             {
@@ -1004,6 +1018,18 @@ namespace SimpleAccountingAppNew
                 ? null : WithdrawalNotesBox.Text.Trim();
             var partnerName =
                 (CurrentPartnerCombo.SelectedItem as Option)?.Name ?? "الشريك";
+            if (!TryParseOptionalDecimal(
+                    WithdrawalMonthlyLimitBox.Text, out var monthlyLimitValue)
+                || monthlyLimitValue < 0)
+            {
+                Warn("حد المسحوبات الشهري يجب أن يكون رقمًا لا يقل عن صفر، " +
+                     "أو اتركه فارغًا بلا حد شهري.",
+                    WithdrawalMonthlyLimitBox);
+                return;
+            }
+            decimal? monthlyLimit =
+                string.IsNullOrWhiteSpace(WithdrawalMonthlyLimitBox.Text)
+                    ? null : monthlyLimitValue;
 
             // تنبيه تجاوز الرصيد: الخدمة ترفض المسحوب المتجاوز
             // أصلًا، فيُمنع هنا برسالة واضحة قبل أي محاولة تسجيل.
@@ -1024,7 +1050,8 @@ namespace SimpleAccountingAppNew
             {
                 using var context = new AppDbContext();
                 await CreateService(context).RecordWithdrawalAsync(
-                    partnerId.Value, amount, date, account, notes);
+                    partnerId.Value, amount, date, account, notes,
+                    monthlyLimit: monthlyLimit);
                 WithdrawalAmountBox.Text = string.Empty;
                 WithdrawalNotesBox.Text = string.Empty;
                 await LoadCurrentAccountAsync(context);
@@ -1081,27 +1108,43 @@ namespace SimpleAccountingAppNew
                 var partnerNames = _partners.ToDictionary(p => p.Id, p => p.Name);
                 var byId = distributions.ToDictionary(d => d.Id);
 
-                // نصيب لكل مشروع (والفترة العامة سطرها) لكل شريك
+                // نصيب لكل مشروع (والفترة العامة سطرها) لكل شريك.
+                // النسبة موزونة لا متوسط حسابي لنسب التوزيعات:
+                // مجموع نصيب الشريك ÷ مجموع صافي ربح توزيعات
+                // الموضوع نفسه بالفترة × 100، فتوزيع صغير بنسبة
+                // كبيرة لا يرفع النسبة كتوزيع ضخم.
+                string SubjectOf(PartnerDistribution d) =>
+                    d.SiteProjectId.HasValue
+                        ? (projectNames.TryGetValue(
+                               d.SiteProjectId.Value, out var project)
+                            ? project
+                            : $"مشروع #{d.SiteProjectId.Value}")
+                        : "فترة عامة";
+                var subjectNetProfit = distributions
+                    .GroupBy(SubjectOf)
+                    .ToDictionary(g => g.Key, g => g.Sum(d => d.NetProfit));
                 var rows = lines
                     .GroupBy(l => new
                     {
-                        Subject = byId[l.DistributionId].SiteProjectId.HasValue
-                            ? (projectNames.TryGetValue(
-                                   byId[l.DistributionId].SiteProjectId!.Value,
-                                   out var project)
-                                ? project
-                                : $"مشروع #{byId[l.DistributionId].SiteProjectId}")
-                            : "فترة عامة",
+                        Subject = SubjectOf(byId[l.DistributionId]),
                         l.PartnerId
                     })
-                    .Select(g => new PartnerReportRow
+                    .Select(g =>
                     {
-                        ProjectName = g.Key.Subject,
-                        PartnerName = partnerNames.TryGetValue(
-                            g.Key.PartnerId, out var partner)
-                            ? partner : $"شريك #{g.Key.PartnerId}",
-                        SharePercent = g.Average(l => l.SharePercent),
-                        Amount = g.Sum(l => l.Amount)
+                        var amount = g.Sum(l => l.Amount);
+                        var subjectNet =
+                            subjectNetProfit.GetValueOrDefault(g.Key.Subject);
+                        return new PartnerReportRow
+                        {
+                            ProjectName = g.Key.Subject,
+                            PartnerName = partnerNames.TryGetValue(
+                                g.Key.PartnerId, out var partner)
+                                ? partner : $"شريك #{g.Key.PartnerId}",
+                            SharePercent =
+                                PartnerReportExportService.WeightedSharePercent(
+                                    amount, subjectNet),
+                            Amount = amount
+                        };
                     })
                     .OrderBy(r => r.ProjectName).ThenBy(r => r.PartnerName)
                     .ToList();
@@ -1117,6 +1160,10 @@ namespace SimpleAccountingAppNew
                     })
                     .OrderByDescending(t => t.Total)
                     .ToList();
+                var netTotal = distributions.Sum(d => d.NetProfit);
+                var sharesTotal = lines.Sum(l => l.Amount);
+                var overlapWarnings =
+                    PartnerReportExportService.OverlapWarnings(distributions);
                 ReportSummaryText.Text = distributions.Count == 0
                     ? $"لا توزيعات ثابتة بين {ArabicDate.Format(from)} و" +
                       $"{ArabicDate.Format(to)} — ثبّت توزيعًا من تبويب " +
@@ -1124,10 +1171,19 @@ namespace SimpleAccountingAppNew
                     : $"إجمالي الفترة من {ArabicDate.Format(from)} إلى " +
                       $"{ArabicDate.Format(to)}: " +
                       $"{distributions.Count} توزيعًا، صافي ربح موزع " +
-                      $"{distributions.Sum(d => d.NetProfit):N2} ج.م. " +
+                      $"{netTotal:N2} ج.م، مجموع أنصبة الشركاء " +
+                      $"{sharesTotal:N2} ج.م" +
+                      (netTotal == sharesTotal
+                          ? " (متساويان). "
+                          : $"، والفرق {netTotal - sharesTotal:N2} ج.م جزء غير " +
+                            "موزع (نسب عضوية أقل من 100% أو بلا أعضاء/أوزان). ") +
+                      "النسبة في الجدول موزونة بمبالغ التوزيعات لا متوسط حسابي. " +
                       "إجمالي نصيب كل شريك: " +
                       string.Join("، ", totals.Select(
-                          t => $"{t.Name} {t.Total:N2} ج.م")) + ".";
+                          t => $"{t.Name} {t.Total:N2} ج.م")) + "." +
+                      (overlapWarnings.Count == 0
+                          ? string.Empty
+                          : "\n" + string.Join("\n", overlapWarnings));
                 return true;
             });
         }

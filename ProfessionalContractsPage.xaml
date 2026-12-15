@@ -62,33 +62,33 @@
                 <Border Background="#F8F9FA" CornerRadius="8" Padding="20" Margin="0,0,0,20"
                         BorderBrush="#E5E7EB" BorderThickness="1">
                     <StackPanel>
-                        <TextBlock Text="اختر نوع العقد" FontSize="18" FontWeight="SemiBold" 
+                        <TextBlock Text="اختر نوع العقد" FontSize="18" FontWeight="SemiBold"
                                    Foreground="#374151" Margin="0,0,0,15"/>
-                        
+
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            
+
                             <Border Grid.Column="0" Background="#E8F4FD" CornerRadius="8" Margin="0,0,10,0"
                                     Cursor="Hand" Padding="20" MouseDown="SupervisionContract_Click">
                                 <StackPanel HorizontalAlignment="Center">
                                     <TextBlock Text="🏗️" FontSize="40" HorizontalAlignment="Center" Margin="0,0,0,10"/>
-                                    <TextBlock Text="عقد إشراف هندسي" FontSize="16" FontWeight="SemiBold" 
+                                    <TextBlock Text="عقد إشراف هندسي" FontSize="16" FontWeight="SemiBold"
                                                Foreground="#1976D2" HorizontalAlignment="Center"/>
-                                    <TextBlock Text="إشراف على التنفيذ، مقاولين، خامات، تصميم" FontSize="12" 
+                                    <TextBlock Text="إشراف على التنفيذ، مقاولين، خامات، تصميم" FontSize="12"
                                                Foreground="#1976D2" HorizontalAlignment="Center" Margin="0,5,0,0"/>
                                 </StackPanel>
                             </Border>
-                            
+
                             <Border Grid.Column="1" Background="#FFF3E0" CornerRadius="8" Margin="10,0,0,0"
                                     Cursor="Hand" Padding="20" MouseDown="LicenseContract_Click">
                                 <StackPanel HorizontalAlignment="Center">
                                     <TextBlock Text="📋" FontSize="40" HorizontalAlignment="Center" Margin="0,0,0,10"/>
-                                    <TextBlock Text="عقد تراخيص ورسومات" FontSize="16" FontWeight="SemiBold" 
+                                    <TextBlock Text="عقد تراخيص ورسومات" FontSize="16" FontWeight="SemiBold"
                                                Foreground="#F57C00" HorizontalAlignment="Center"/>
-                                    <TextBlock Text="استخراج تراخيص، رسومات هندسية" FontSize="12" 
+                                    <TextBlock Text="استخراج تراخيص، رسومات هندسية" FontSize="12"
                                                Foreground="#F57C00" HorizontalAlignment="Center" Margin="0,5,0,0"/>
                                 </StackPanel>
                             </Border>
@@ -97,7 +97,7 @@
                 </Border>
 
                 <!-- Contracts List -->
-                <Border Background="White" CornerRadius="12" Padding="20" 
+                <Border Background="White" CornerRadius="12" Padding="20"
                         BorderBrush="#E5E7EB" BorderThickness="1">
                     <StackPanel>
                         <Grid>
@@ -180,7 +180,7 @@
                                 </Button.ToolTip>
                             </Button>
                         </StackPanel>
-                        
+
                         <!-- خانة بحث موحدة بعدّاد نتائج وزر مسح (بند 11) -->
                         <Grid Margin="0,14,0,0">
                             <Grid.ColumnDefinitions>
@@ -219,7 +219,7 @@
                                   AlternatingRowBackground="#F9FAFB">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="رقم العقد" Binding="{Binding ContractNumber}" Width="120"/>
-                                <DataGridTextColumn Header="التاريخ" Binding="{Binding ContractDate, StringFormat=dd/MM/yyyy}" Width="100"/>
+                                <DataGridTextColumn Header="التاريخ" Binding="{Binding ContractDate, StringFormat=yyyy-MM-dd}" Width="115" MinWidth="110"/>
                                 <DataGridTextColumn Header="العميل" Binding="{Binding ClientName}" Width="150"/>
                                 <DataGridTextColumn Header="نوع العقد" Binding="{Binding ContractType}" Width="150"/>
                                 <DataGridTextColumn Header="الأتعاب" Binding="{Binding FeesDisplay}" Width="150"/>

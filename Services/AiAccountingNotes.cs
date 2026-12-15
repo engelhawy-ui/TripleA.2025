@@ -111,7 +111,11 @@ namespace SimpleAccountingAppNew.Services
                     $"- قيم Type (نفس التعداد في Transactions وTreasuryTransactions): {Catalogue<TransactionType>(t => DisplayName(t))}. " +
                     $"- الدخل الموحّد في التقارير = Type IN ({SqlList(income)}) أي {NamedList(income)}. " +
                     $"- مصروفات الأساس التشغيلي (تقارير/معاملات) = Type IN ({SqlList(operatingExpense)}) أي {NamedList(operatingExpense)}؛ " +
-                    $"ومصروفات تحليل حركات الخزينة حسب النوع = Type IN ({SqlList(treasuryExpense)}) أي {NamedList(treasuryExpense)}. " +
+                    $"ومصروفات تحليل حركات الخزينة حسب النوع = Type IN ({SqlList(treasuryExpense)}) أي {NamedList(treasuryExpense)} " +
+                    "باستثناء صادر غير تشغيلي لا يُعرض مصروف تشغيل: مرآة مصروف «شخصي» " +
+                    "(Type مصروف مكتب وRelatedAccountId رقم مصروف في OfficeExpenses حيث ExpenseType='شخصي') " +
+                    "ومسحوبات الشركاء (Type سحب وToAccount يبدأ بـ'شريك:') — يُعرضان سطرًا منفصلًا " +
+                    "ويبقيان صادرًا نقديًا في رصيد الخزينة الرسمي. " +
                     $"مرآة أتعاب الإشراف Type IN ({SqlList(mirror)}) أي {NamedList(mirror)} ليست دخلًا ولا مصروف مكتب ولا حركة خزينة على أي أساس. " +
                     $"- رصيد العميل (تعريف كشف العميل الضيق، ليس دخل التقارير) = مجموع معاملاته في Transactions حيث Type IN ({SqlList(clientCredit)}) أي {NamedList(clientCredit)} " +
                     $"ناقص مجموع Type IN ({SqlList(clientDebit)}) أي {NamedList(clientDebit)} — مرآة أتعاب الإشراف تُخصم من رصيد العميل خصمًا (المستحق عليه الأتعاب فقط، لا قيمة خامات دفعها مباشرة)، " +

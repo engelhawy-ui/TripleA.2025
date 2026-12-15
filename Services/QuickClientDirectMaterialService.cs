@@ -134,13 +134,8 @@ namespace SimpleAccountingAppNew.Services
         }
 
         /// <summary>أرقام عربية مشرقية/فارسية إلى غربية (٠-٩، ۰-۹).</summary>
-        public static string NormalizeDigits(string text)
-            => new(text.Select(c => c switch
-            {
-                >= '٠' and <= '٩' => (char)('0' + (c - '٠')),
-                >= '۰' and <= '۹' => (char)('0' + (c - '۰')),
-                _ => c
-            }).ToArray());
+        public static string NormalizeDigits(string text) =>
+            ArabicTextNormalizer.NormalizeDigits(text);
     }
 
     /// <summary>

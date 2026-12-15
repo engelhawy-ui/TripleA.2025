@@ -161,13 +161,9 @@ namespace SimpleAccountingAppNew.Views.Workflow
         {
             if (sender is Button button && button.DataContext is WorkflowEntity workflow)
             {
-                var result = MessageBox.Show(
-                    _showArchived ? $"هل تريد استعادة المعاملة من الأرشيف: {workflow.Title}؟" : $"هل تريد أرشفة المعاملة: {workflow.Title}؟",
-                    _showArchived ? "تأكيد الاستعادة" : "تأكيد الأرشفة",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Question);
+                var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask(_showArchived ? $"هل تريد استعادة المعاملة من الأرشيف: {workflow.Title}؟" : $"هل تريد أرشفة المعاملة: {workflow.Title}؟", _showArchived ? "تأكيد الاستعادة" : "تأكيد الأرشفة", yesText: "نعم، استعد");
 
-                if (result == MessageBoxResult.Yes)
+                if (result)
                 {
                     try
                     {
@@ -196,13 +192,9 @@ namespace SimpleAccountingAppNew.Views.Workflow
         {
             if (sender is Button button && button.DataContext is WorkflowEntity workflow)
             {
-                var result = MessageBox.Show(
-                    $"هل أنت متأكد من حذف المعاملة: {workflow.Title}؟",
-                    "تأكيد الحذف",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning);
+                var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask($"هل أنت متأكد من حذف المعاملة: {workflow.Title}؟", "تأكيد الحذف", yesText: "نعم، احذف");
 
-                if (result == MessageBoxResult.Yes)
+                if (result)
                 {
                     // طلب كلمة المرور
                     var passwordWindow = new Window
@@ -330,7 +322,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
         {
-            if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج", yesText: "نعم، الخروج"))
             {
                 // Logout logic - clear the logged in user
                 Application.Current.Shutdown();

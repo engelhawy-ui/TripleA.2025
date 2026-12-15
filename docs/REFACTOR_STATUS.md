@@ -1,6 +1,6 @@
 # حالة إعادة الهيكلة - TRIPLE.A
 
-**تاريخ البدء:** 2026-12-07  
+**تاريخ البدء:** 2026-12-07
 **الإصدار الحالي:** 1.2.1
 
 ---
@@ -274,7 +274,7 @@
 - **الإصدار الحالي:** 1.2.1
 - **تاريخ الإصدار:** 2026-12-07
 - **الريبو:** https://github.com/ahmedalhawy3/TripleA.2025
-- **الملف المنشور:** `E:\014\edit\SimpleAccountingAppNew\publish_v1.2.1\TRIPLE.A.exe`
+- **الملف المنشور وقتها:** `publish_v1.2.1\TRIPLE.A.exe` داخل مجلد المشروع (كان مسار جهاز ثابتًا؛ كل المسارات الآن نسبية لمجلد المشروع)
 - **الـ Commits الحديثة:**
   - `c9c421d` - Add REFACTOR_STATUS.md
   - `2c09c84` - Replace 55 empty catch blocks with error logging

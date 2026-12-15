@@ -18,7 +18,7 @@ namespace SimpleAccountingAppNew.Tests
         private static GlobalSearchResult Search(GlobalSearchData data, string query,
             int perKindLimit = GlobalSearchService.DefaultPerKindLimit,
             UserRole? role = UserRole.Admin) =>
-            Search(data, query, perKindLimit, role);
+            GlobalSearchService.Search(data, query, perKindLimit, role);
 
         private static GlobalSearchData Sample() => new()
         {

@@ -135,7 +135,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         }
 
         // تسجيل توقف مرحلة
-        public async Task<SiteStagePause> PauseStageAsync(int stageId, string reason, string? additionalDescription = null, bool isExcludedFromDuration = false, bool showReasonToClient = true)
+        public async Task<SiteStagePause> PauseStageAsync(int stageId, string reason, string? additionalDescription = null, bool isExcludedFromDuration = false, bool showReasonToClient = false)
         {
             var stage = await _context.SiteProjectStages
                 .Include(s => s.Project)

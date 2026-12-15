@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:SimpleAccountingAppNew.Views"
         mc:Ignorable="d"
-        Title="إدارة عهد الموظفين" 
+        Title="إدارة عهد الموظفين"
         Height="500" Width="800"
         WindowStartupLocation="CenterScreen"
         FlowDirection="RightToLeft">
@@ -25,9 +25,9 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" 
-                                BorderBrush="{TemplateBinding BorderBrush}" 
-                                BorderThickness="{TemplateBinding BorderThickness}" 
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="5">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
@@ -53,28 +53,35 @@
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <TextBlock Text="إدارة عهد الموظفين" 
-                   FontSize="24" FontWeight="Bold" 
-                   Margin="20,15"
-                   HorizontalAlignment="Center"/>
+        <StackPanel Margin="20,15">
+            <TextBlock Text="إدارة عهد الموظفين"
+                       FontSize="24" FontWeight="Bold"
+                       HorizontalAlignment="Center"/>
+            <TextBlock Text="تعريف العهدة: مال المكتب لدى فرد (أي حساب يحمل «عهدة») — رصيدها (إلى − من) من حركات الخزينة، وهي داخلة في رصيد الخزينة الرسمي (كاش + بنك + محفظة + عهد) لا فوقه. صرف العهدة للخارج يخصم من الخزينة، وإرجاعها/تصفيتها تحويل داخلي."
+                       FontSize="13" Foreground="#34495E" TextWrapping="Wrap"
+                       HorizontalAlignment="Center" Margin="0,8,0,0"/>
+            <TextBlock Text="{Binding TotalCustody, StringFormat='إجمالي العهد لدى الأفراد: {0:N2} ج.م'}"
+                       FontSize="16" FontWeight="Bold" Foreground="#2C3E50"
+                       HorizontalAlignment="Center" Margin="0,8,0,0"/>
+        </StackPanel>
 
         <!-- Content -->
         <Border Grid.Row="1" Background="White" Margin="20,0,20,20" CornerRadius="10" BorderBrush="#E0E0E0" BorderThickness="1">
             <DataGrid Margin="20"
                       ItemsSource="{Binding EmployeeCommitmentList}"
-                      AutoGenerateColumns="False" 
+                      AutoGenerateColumns="False"
                       IsReadOnly="True"
                       CanUserSortColumns="True">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="اسم الموظف" Binding="{Binding EmployeeName}" Width="*"/>
-                    <DataGridTextColumn Header="العهدة الحالية" Binding="{Binding TotalCommitment, StringFormat={}{0:N2}}" Width="*"/>
+                    <DataGridTextColumn Header="الموظف / حساب العهدة" Binding="{Binding EmployeeName}" Width="*"/>
+                    <DataGridTextColumn Header="العهدة الحالية (ج.م)" Binding="{Binding TotalCommitment, StringFormat={}{0:N2}}" Width="*"/>
                 </DataGrid.Columns>
             </DataGrid>
         </Border>
 
         <!-- Footer -->
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="20">
-            <Button Content="إغلاق" 
+            <Button Content="إغلاق"
                     Click="CloseButton_Click"/>
         </StackPanel>
     </Grid>

@@ -12,6 +12,8 @@ namespace SimpleAccountingAppNew
             InitializeComponent();
             DataContext = this;
             Version = GetVersionFromFile();
+            CopyrightTextBlock.Text =
+                $"جميع الحقوق محفوظة © {DateTime.Now.Year} — مكتب تريبل إيه للاستشارات الهندسية";
         }
 
         public string Version { get; set; }

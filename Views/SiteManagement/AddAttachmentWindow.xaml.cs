@@ -27,6 +27,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             _attachmentService = new SiteAttachmentService(_context);
             _projectId = projectId;
 
+            // الحالة الوسطى = تلقائي بحذر، لا إظهار ولا إخفاء صريح
+            ShowInClientReportCheckBox.IsChecked = null;
             Loaded += AddAttachmentWindow_Loaded;
         }
 
@@ -115,8 +117,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                             Description = DescriptionTextBox.Text,
                             // امتداد بحروف صغيرة حتى تطابق الصور محفّزات العرض (.jpg/.png)
                             FileType = System.IO.Path.GetExtension(_fileNames[i]).ToLowerInvariant(),
-                            ShowInClientReport = ShowInClientReportCheckBox.IsChecked == true
-                                ? true : (bool?)null,
+                            ShowInClientReport = ShowInClientReportCheckBox.IsChecked,
                             UploadedByUser = "المستخدم"
                         };
 

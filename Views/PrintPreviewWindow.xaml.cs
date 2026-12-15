@@ -612,18 +612,8 @@ namespace SimpleAccountingAppNew.Views
         }
 
         /// <summary>قبول الأرقام العربية (٠-٩) والفارسية في عدد النسخ.</summary>
-        private static string NormalizeDigits(string? text)
-        {
-            if (string.IsNullOrWhiteSpace(text))
-                return string.Empty;
-            var chars = text.Trim().Select(c => c switch
-            {
-                >= '٠' and <= '٩' => (char)('0' + (c - '٠')),
-                >= '۰' and <= '۹' => (char)('0' + (c - '۰')),
-                _ => c
-            });
-            return new string(chars.ToArray());
-        }
+        private static string NormalizeDigits(string? text) =>
+            ArabicTextNormalizer.NormalizeDigits(text?.Trim());
 
         private void ZoomInButton_Click(object sender, RoutedEventArgs e)
             => PreviewViewer.Zoom = Math.Min(300, PreviewViewer.Zoom * 1.25);

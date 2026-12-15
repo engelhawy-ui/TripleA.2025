@@ -17,8 +17,13 @@
 //     من المعاملات، واختلاف مصدر الجدول مصرّح به في المخرجات.
 //     فواتير المشتريات لا تُضاف أبدًا (ازدواج مع CostOfPurchase).
 //  2) TreasuryByType (حركات خزينة حسب النوع — تحليل نقدي للفترة):
-//     سحب + مصروف + مصروف مكتب + دفع مورد + إصدار التزام. يستخدمه:
-//     بطاقات/مستندات تقارير الخزينة. لا تكلفة مشتريات ولا صندوق
+//     سحب + مصروف + مصروف مكتب + دفع مورد + إصدار التزام،
+//     باستثناء صادر غير تشغيلي لا يظهر مصروف تشغيل: مرآة مصروف
+//     «شخصي» (OfficeExpense مرتبطة بمصروف شخصي) ومسحوبات
+//     الشركاء (سحب إلى «شريك: ...» أو مرتبط بقيد جارٍ) —
+//     يُعرضان سطرًا منفصلًا «صادر غير تشغيلي» ويبقيان صادرًا
+//     نقديًا في دفتر الحركات ورصيد الخزينة الرسمي كما هما.
+//     يستخدمه: بطاقات/مستندات تقارير الخزينة. لا تكلفة مشتريات ولا صندوق
 //     عهدة (قيود استحقاق لا حركة نقدية خزينة)، وإصدار الالتزام
 //     صادر نقدي من الخزينة. هذا تحليل فترة فقط — رصيد الخزينة
 //     الرسمي (كاش+بنك+محفظة+عهد) تعريفه حسابي في
@@ -114,8 +119,10 @@ namespace SimpleAccountingAppNew.Services
     {
         /// <summary>إيرادات كل الفترات حسب النوع — تحليل فترة، ليست الرصيد.</summary>
         public decimal TotalIncome { get; set; }
-        /// <summary>مصروفات كل الفترات حسب النوع — تحليل فترة، ليست الرصيد.</summary>
+        /// <summary>مصروفات تشغيلية كل الفترات حسب النوع (بلا شخصي/مسحوبات شركاء) — تحليل فترة، ليست الرصيد.</summary>
         public decimal TotalExpenses { get; set; }
+        /// <summary>صادر غير تشغيلي كل الفترات: شخصي + مسحوبات شركاء (نقدي، ليس مصروف تشغيل).</summary>
+        public decimal TotalNonOperatingOutflow { get; set; }
         /// <summary>رصيد الخزينة الرسمي (كاش+بنك+محفظة+عهد) بتفصيله.</summary>
         public TreasuryBalanceBreakdown BalanceBreakdown { get; set; } = new TreasuryBalanceBreakdown();
         public decimal CurrentBalance => BalanceBreakdown.Total;
@@ -124,7 +131,10 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>حركة الرصيد الرسمي اليوم (لنسبة التغير).</summary>
         public decimal TodayOfficialDelta { get; set; }
         public decimal TodayIncome { get; set; }
+        /// <summary>مصروفات اليوم التشغيلية (بلا شخصي/مسحوبات شركاء).</summary>
         public decimal TodayExpense { get; set; }
+        /// <summary>صادر غير تشغيلي اليوم: شخصي + مسحوبات شركاء.</summary>
+        public decimal TodayNonOperatingOutflow { get; set; }
         public decimal NetToday => TodayIncome - TodayExpense;
         public int TodayIncomeCount { get; set; }
         public int TodayExpenseCount { get; set; }
@@ -270,6 +280,20 @@ namespace SimpleAccountingAppNew.Services
             return invoicesTotal - paidTotal;
         }
 
+        /// <summary>
+        /// إجمالي مستحق فواتير موردين مفلترة بتعريف كشف المورد:
+        /// مجموع (إجمالي الفاتورة − مدفوعها المرتبط) موقّعًا لكل
+        /// فواتير المجموعة — فاتورة مدفوعة زيادة بواقيها سالب
+        /// يخصم من الإجمالي كما في الكشف، لا يُستبعد فيضخّم
+        /// المستحق بجمع البواقي الموجبة فقط. قائمة الاختيار قد
+        /// تعرض المفتوحة فقط، والإجمالي للمجموعة المفلترة كلها.
+        /// </summary>
+        public static decimal SupplierInvoicesOutstandingTotal(
+            IEnumerable<PurchaseInvoice> invoices,
+            IReadOnlyDictionary<int, decimal> paidByInvoiceId) =>
+            invoices.Sum(pi => pi.TotalAmount
+                - paidByInvoiceId.GetValueOrDefault(pi.ID));
+
         /// <summary>مجموعة أنواع المصروفات لأساس معيّن.</summary>
         public static TransactionType[] ExpenseTypes(FinancialBasis basis) => basis switch
         {
@@ -317,6 +341,94 @@ namespace SimpleAccountingAppNew.Services
         public static bool IsClientRevenueType(TransactionType type) =>
             type == TransactionType.Income ||
             type == TransactionType.CustomerPayment;
+
+        // ---------- صادر غير تشغيلي في تقارير الخزينة ----------
+
+        /// <summary>بادئة حساب مسحوبات الشريك في حركات الخزينة («شريك: الاسم»).</summary>
+        public const string PartnerWithdrawalAccountPrefix = "شريك:";
+
+        /// <summary>
+        /// مسحوبات شريك: سحب إلى حساب «شريك: ...» أو حركة مرتبطة
+        /// بقيد جارٍ للشريك (partnerTreasuryTransactionIds من
+        /// PartnerCurrentEntries). توزيع ربح لا مصروف تشغيل.
+        /// </summary>
+        public static bool IsPartnerWithdrawal(
+            TreasuryTransaction transaction,
+            IReadOnlySet<int>? partnerTreasuryTransactionIds = null) =>
+            transaction.Type == TransactionType.Withdrawal
+            && ((transaction.ToAccount != null
+                 && transaction.ToAccount.StartsWith(
+                     PartnerWithdrawalAccountPrefix, StringComparison.Ordinal))
+                || (partnerTreasuryTransactionIds?.Contains(transaction.Id)
+                    ?? false));
+
+        /// <summary>
+        /// مرآة مصروف «شخصي» في الخزينة: نوع OfficeExpense
+        /// وRelatedAccountId رقم مصروف شخصي (personalExpenseIds
+        /// من OfficeExpenses حيث ExpenseType = «شخصي»). مرايا
+        /// قديمة بلا ربط لا تُعرَّف فتبقى كما هي — لا تخمين.
+        /// </summary>
+        public static bool IsPersonalExpenseMirror(
+            TreasuryTransaction transaction,
+            IReadOnlySet<int>? personalExpenseIds) =>
+            transaction.Type == TransactionType.OfficeExpense
+            && transaction.RelatedAccountId.HasValue
+            && (personalExpenseIds?.Contains(
+                    transaction.RelatedAccountId.Value) ?? false);
+
+        /// <summary>صادر نقدي غير تشغيلي: شخصي أو مسحوبات شركاء.</summary>
+        public static bool IsNonOperatingTreasuryOutflow(
+            TreasuryTransaction transaction,
+            IReadOnlySet<int>? personalExpenseIds = null,
+            IReadOnlySet<int>? partnerTreasuryTransactionIds = null) =>
+            IsPersonalExpenseMirror(transaction, personalExpenseIds)
+            || IsPartnerWithdrawal(
+                transaction, partnerTreasuryTransactionIds);
+
+        /// <summary>نتيجة تحليل خزينة حسب النوع مع فصل غير التشغيلي.</summary>
+        public readonly record struct TreasuryTypeTotals(
+            IncomeExpenseTotals Operating,
+            decimal NonOperatingOutflow,
+            int NonOperatingCount);
+
+        /// <summary>
+        /// إيرادات/مصروفات تشغيلية حركات خزينة على أساس
+        /// TreasuryByType مع فصل الشخصي ومسحوبات الشركاء في
+        /// NonOperatingOutflow — لا يدخلان مصروفات التشغيل،
+        /// ويبقيان صادرًا نقديًا في الدفتر والرصيد الرسمي.
+        /// </summary>
+        public static TreasuryTypeTotals SummarizeTreasury(
+            IEnumerable<TreasuryTransaction> rows,
+            IReadOnlySet<int>? personalExpenseIds = null,
+            IReadOnlySet<int>? partnerTreasuryTransactionIds = null)
+        {
+            decimal income = 0, expense = 0, nonOperating = 0;
+            int incomeCount = 0, expenseCount = 0, nonOperatingCount = 0;
+            foreach (var row in rows)
+            {
+                if (IsNonOperatingTreasuryOutflow(
+                        row, personalExpenseIds,
+                        partnerTreasuryTransactionIds))
+                {
+                    nonOperating += row.Amount;
+                    nonOperatingCount++;
+                }
+                else if (IsIncomeType(row.Type))
+                {
+                    income += row.Amount;
+                    incomeCount++;
+                }
+                else if (IsExpenseType(row.Type, FinancialBasis.TreasuryByType))
+                {
+                    expense += row.Amount;
+                    expenseCount++;
+                }
+            }
+            return new TreasuryTypeTotals(
+                new IncomeExpenseTotals(
+                    income, expense, incomeCount, expenseCount),
+                nonOperating, nonOperatingCount);
+        }
 
         /// <summary>وارد تحليل الأداء: نوع «وارد» فقط — تعريف ضيق مسمّى.</summary>
         public static bool IsPerformanceIncomeType(TransactionType type) =>
@@ -384,27 +496,38 @@ namespace SimpleAccountingAppNew.Services
             var allTreasuryTransactions = context.TreasuryTransactions
                 .Where(t => !NonCashMirrorTypes.Contains(t.Type))
                 .ToList();
-            var allTime = Summarize(
-                allTreasuryTransactions, FinancialBasis.TreasuryByType,
-                t => t.Type, t => t.Amount);
+            // فصل غير التشغيلي (شخصي/مسحوبات شركاء) عن مصروفات
+            // التشغيل — الرصيد الرسمي أدناه نقدي كما هو بلا فصل.
+            var personalExpenseIds = context.OfficeExpenses
+                .Where(e => e.ExpenseType == "شخصي")
+                .Select(e => e.ID).ToHashSet();
+            var partnerTreasuryIds = context.PartnerCurrentEntries
+                .Where(e => e.Kind == PartnerCurrentEntryKind.Withdrawal
+                            && e.TreasuryTransactionId.HasValue)
+                .Select(e => e.TreasuryTransactionId!.Value).ToHashSet();
+            var allTime = SummarizeTreasury(
+                allTreasuryTransactions,
+                personalExpenseIds, partnerTreasuryIds);
 
             var todayTreasuryTransactions = allTreasuryTransactions
                 .Where(t => t.Date.Date == today)
                 .ToList();
-            var todayTotals = Summarize(
-                todayTreasuryTransactions, FinancialBasis.TreasuryByType,
-                t => t.Type, t => t.Amount);
+            var todayTotals = SummarizeTreasury(
+                todayTreasuryTransactions,
+                personalExpenseIds, partnerTreasuryIds);
 
             return new TreasurySummary
             {
-                TotalIncome = allTime.Income,
-                TotalExpenses = allTime.Expense,
+                TotalIncome = allTime.Operating.Income,
+                TotalExpenses = allTime.Operating.Expense,
+                TotalNonOperatingOutflow = allTime.NonOperatingOutflow,
                 BalanceBreakdown = TreasuryBalanceService.GetBreakdown(allTreasuryTransactions),
                 TodayOfficialDelta = todayTreasuryTransactions.Sum(TreasuryBalanceService.OfficialDelta),
-                TodayIncome = todayTotals.Income,
-                TodayExpense = todayTotals.Expense,
-                TodayIncomeCount = todayTotals.IncomeCount,
-                TodayExpenseCount = todayTotals.ExpenseCount
+                TodayIncome = todayTotals.Operating.Income,
+                TodayExpense = todayTotals.Operating.Expense,
+                TodayNonOperatingOutflow = todayTotals.NonOperatingOutflow,
+                TodayIncomeCount = todayTotals.Operating.IncomeCount,
+                TodayExpenseCount = todayTotals.Operating.ExpenseCount
             };
         }
     }

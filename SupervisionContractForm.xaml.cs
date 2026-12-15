@@ -106,11 +106,7 @@ namespace SimpleAccountingAppNew
                 var overwrites = applicable
                     .Where(f => _autoFill.WouldOverwrite(f, _autoFillFields[f.Key].Text))
                     .Select(f => f.Label).ToList();
-                if (overwrites.Count > 0 && MessageBox.Show(
-                        $"سيُستبدل ما عدّلته يدويًا أو ما في العقد القائم في: {string.Join("، ", overwrites)}\n" +
-                        $"ببيانات {sourceLabel} الحالية. متابعة؟",
-                        "تحديث من " + sourceLabel,
-                        MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                if (overwrites.Count > 0 && !SimpleAccountingAppNew.Services.SafeConfirm.Ask($"سيُستبدل ما عدّلته يدويًا أو ما في العقد القائم في: {string.Join("، ", overwrites)}\n" + $"ببيانات {sourceLabel} الحالية. متابعة؟", "تحديث من " + sourceLabel, yesText: "نعم، استبدل"))
                     return;
             }
 
@@ -202,7 +198,7 @@ namespace SimpleAccountingAppNew
                         _autoFill.NoteAutoFilled(fill.Key, fill.Value);
                     }
                 }
-            
+
             // Load default obligations for new contracts
             EngineerObligationsTextBox.Text = @"يلتزم المهندس بما يلي:
 - متابعة الأعمال محل الإشراف ومراجعة تنفيذها طبقًا للرسومات والمواصفات المتفق عليها.
@@ -279,7 +275,7 @@ namespace SimpleAccountingAppNew
             PaymentMethodComboBox.Text = _editingContract.PaymentMethod;
             PaymentScheduleTextBox.Text = _editingContract.PaymentSchedule;
             ContractDurationTextBox.Text = _editingContract.ContractDuration;
-            
+
             // [W3] ContractEndDate نص حر قديم قد لا يكون تاريخًا صالحًا — TryParse بدل Parse حتى لا تنهار شاشة التعديل
             ContractEndDateDatePicker.SelectedDate = _editingContract.EndDate
                 ?? (DateTime.TryParse(_editingContract.ContractEndDate, out var parsedEndDate) ? parsedEndDate : (DateTime?)null);
@@ -386,7 +382,7 @@ namespace SimpleAccountingAppNew
             if (FeesTypeComboBox.SelectedItem == null) return;
 
             var selectedType = ((ComboBoxItem)FeesTypeComboBox.SelectedItem).Content.ToString();
-            
+
             if (selectedType == "نسبة مئوية")
             {
                 FeesPercentageTextBox.IsEnabled = true;
@@ -542,7 +538,7 @@ namespace SimpleAccountingAppNew
                     PaymentMethod = PaymentMethodComboBox.Text,
                     PaymentSchedule = PaymentScheduleTextBox.Text,
                     ContractDuration = ContractDurationTextBox.Text,
-                    ContractEndDate = ContractEndDateDatePicker.SelectedDate?.ToString("dd/MM/yyyy") ?? string.Empty,
+                    ContractEndDate = ContractEndDateDatePicker.SelectedDate?.ToString("yyyy-MM-dd") ?? string.Empty,
                     VisitSchedule = VisitScheduleTextBox.Text,
                     Notes = NotesTextBox.Text,
                     CreatedAt = _editingContract?.CreatedAt ?? DateTime.Now
@@ -612,7 +608,7 @@ namespace SimpleAccountingAppNew
         {
             if (!await UnsavedChangesGuard.ConfirmLeaveAsync(this))
                 return;
-            if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج", yesText: "نعم، الخروج"))
             {
                 Application.Current.Shutdown();
             }

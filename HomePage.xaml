@@ -16,7 +16,7 @@
         ResizeMode="CanResize"
         Background="#F8F9FA"
         PreviewKeyDown="Window_PreviewKeyDown">
-    
+
     <Window.Effect>
         <DropShadowEffect Color="Black" Direction="270" ShadowDepth="3" BlurRadius="8" Opacity="0.2"/>
     </Window.Effect>
@@ -136,15 +136,15 @@
                 <!-- Company Info -->
                 <StackPanel Grid.Column="0" Orientation="Horizontal">
                     <Border x:Name="CompanyLogoBorder" Width="40" Height="40" CornerRadius="20" Background="#3498DB" Margin="0,0,15,0">
-                        <Image x:Name="CompanyLogoImage" 
-                                  Width="24" 
-                                  Height="24" 
+                        <Image x:Name="CompanyLogoImage"
+                                  Width="24"
+                                  Height="24"
                                   Source="{x:Null}"
                                   Stretch="Uniform"
                                   HorizontalAlignment="Center"
                                   VerticalAlignment="Center"/>
                     </Border>
-                    
+
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock x:Name="CompanyTitleTextBlock"
                                    Text="تريبل إيه للاستشارات الهندسية"
@@ -168,7 +168,7 @@
                                    VerticalAlignment="Center"/>
                     </Button>
                 </StackPanel>
-                
+
                 <!-- User Info + Header Tools -->
                 <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
                     <Border Background="#34495E" BorderBrush="#4A6572" BorderThickness="1"
@@ -281,45 +281,45 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    
+
                     <StackPanel Grid.Column="0">
-                        <TextBlock x:Name="WelcomeTextBlock" 
-                                  Text="مرحباً بك في النظام" 
-                                  FontSize="28" 
+                        <TextBlock x:Name="WelcomeTextBlock"
+                                  Text="مرحباً بك في النظام"
+                                  FontSize="28"
                                   FontWeight="Bold"
                                   Foreground="#2C3E50"/>
                         <TextBlock Text="اختر الوظيفة التي تريد القيام بها من القائمة أدناه"
                                   FontSize="14"
-                                  Foreground="#7F8C8D"
+                                  Foreground="#566573"
                                   Margin="0,8,0,0"/>
                     </StackPanel>
-                    
+
                     <!-- Quick Stats -->
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="20,0,0,0">
                         <Border Background="#EBF5FF" CornerRadius="8" Padding="15" Margin="0,0,10,0">
                             <StackPanel>
-                                <TextBlock Text="العملاء" FontSize="12" Foreground="#7F8C8D" HorizontalAlignment="Center"/>
+                                <TextBlock Text="العملاء" FontSize="12" Foreground="#566573" HorizontalAlignment="Center"/>
                                 <TextBlock x:Name="ClientsCountText" Text="0" FontSize="20" FontWeight="Bold" Foreground="#3498DB" HorizontalAlignment="Center"/>
                             </StackPanel>
                         </Border>
-                        
+
                         <Border Background="#F0F9FF" CornerRadius="8" Padding="15" Margin="0,0,10,0">
                             <StackPanel>
-                                <TextBlock Text="المعاملات" FontSize="12" Foreground="#7F8C8D" HorizontalAlignment="Center"/>
+                                <TextBlock Text="المعاملات" FontSize="12" Foreground="#566573" HorizontalAlignment="Center"/>
                                 <TextBlock x:Name="TransactionsCountText" Text="0" FontSize="20" FontWeight="Bold" Foreground="#0EA5E9" HorizontalAlignment="Center"/>
                             </StackPanel>
                         </Border>
-                        
+
                         <Border Background="#F0FDF4" CornerRadius="8" Padding="15" Margin="0,0,10,0">
                             <StackPanel>
-                                <TextBlock Text="الفواتير" FontSize="12" Foreground="#7F8C8D" HorizontalAlignment="Center"/>
+                                <TextBlock Text="الفواتير" FontSize="12" Foreground="#566573" HorizontalAlignment="Center"/>
                                 <TextBlock x:Name="InvoicesCountText" Text="0" FontSize="20" FontWeight="Bold" Foreground="#10B981" HorizontalAlignment="Center"/>
                             </StackPanel>
                         </Border>
 
                         <Border Background="#FEF3C7" CornerRadius="8" Padding="15" Margin="0,0,10,0">
                             <StackPanel>
-                                <TextBlock Text="الإشعارات" FontSize="12" Foreground="#7F8C8D" HorizontalAlignment="Center"/>
+                                <TextBlock Text="الإشعارات" FontSize="12" Foreground="#566573" HorizontalAlignment="Center"/>
                                 <TextBlock x:Name="NotificationsCountText" Text="0" FontSize="20" FontWeight="Bold" Foreground="#F59E0B" HorizontalAlignment="Center"/>
                             </StackPanel>
                         </Border>
@@ -342,7 +342,7 @@
                         <StackPanel Grid.Column="0" Orientation="Horizontal">
                             <TextBlock Text="☀️ لوحة صباح المكتب" FontSize="18" FontWeight="Bold"
                                        Foreground="#2C3E50" VerticalAlignment="Center"/>
-                            <TextBlock x:Name="MorningBoardDateText" FontSize="12" Foreground="#7F8C8D"
+                            <TextBlock x:Name="MorningBoardDateText" FontSize="12" Foreground="#566573"
                                        Margin="12,0,0,0" VerticalAlignment="Center"/>
                         </StackPanel>
                         <Button Grid.Column="1" Content="📑 التقارير المتقدمة والتحليل ← مركز التقارير"
@@ -418,15 +418,15 @@
                             <UniformGrid Columns="6" Rows="6" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
-                    
+
                     <ItemsControl.Items>
                         <!-- Financial Section -->
-                        <Border x:Name="TransactionsButton" 
-                                Background="White" 
-                                BorderBrush="#E5E7EB" 
-                                BorderThickness="1" 
-                                CornerRadius="12" 
-                                Margin="10" 
+                        <Border x:Name="TransactionsButton"
+                                Background="White"
+                                BorderBrush="#E5E7EB"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Margin="10"
                                 Cursor="Hand"
                                 MouseDown="TransactionsButton_Click">
                             <Border.Effect>
@@ -439,12 +439,12 @@
                             </StackPanel>
                         </Border>
 
-                        <Border x:Name="ClientsSummaryButton" 
-                                Background="White" 
-                                BorderBrush="#E5E7EB" 
-                                BorderThickness="1" 
-                                CornerRadius="12" 
-                                Margin="10" 
+                        <Border x:Name="ClientsSummaryButton"
+                                Background="White"
+                                BorderBrush="#E5E7EB"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Margin="10"
                                 Cursor="Hand"
                                 MouseDown="ClientsSummaryButton_Click">
                             <Border.Effect>
@@ -457,12 +457,12 @@
                             </StackPanel>
                         </Border>
 
-                        <Border x:Name="DashboardButton" 
-                                Background="White" 
-                                BorderBrush="#E5E7EB" 
-                                BorderThickness="1" 
-                                CornerRadius="12" 
-                                Margin="10" 
+                        <Border x:Name="DashboardButton"
+                                Background="White"
+                                BorderBrush="#E5E7EB"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Margin="10"
                                 Cursor="Hand"
                                 MouseDown="DashboardButton_Click">
                             <Border.Effect>
@@ -476,12 +476,12 @@
                         </Border>
 
                         <!-- Clients Section -->
-                        <Border x:Name="ClientsButton" 
-                                Background="White" 
-                                BorderBrush="#E5E7EB" 
-                                BorderThickness="1" 
-                                CornerRadius="12" 
-                                Margin="10" 
+                        <Border x:Name="ClientsButton"
+                                Background="White"
+                                BorderBrush="#E5E7EB"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Margin="10"
                                 Cursor="Hand"
                                 MouseDown="ClientsButton_Click">
                             <Border.Effect>
@@ -494,12 +494,12 @@
                             </StackPanel>
                         </Border>
 
-                        <Border x:Name="SuppliersButton" 
-                                Background="White" 
-                                BorderBrush="#E5E7EB" 
-                                BorderThickness="1" 
-                                CornerRadius="12" 
-                                Margin="10" 
+                        <Border x:Name="SuppliersButton"
+                                Background="White"
+                                BorderBrush="#E5E7EB"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Margin="10"
                                 Cursor="Hand"
                                 MouseDown="SuppliersButton_Click">
                             <Border.Effect>
@@ -513,12 +513,12 @@
                         </Border>
 
                         <!-- Purchases Section -->
-                        <Border x:Name="PurchaseInvoicesButton" 
-                                Background="White" 
-                                BorderBrush="#E5E7EB" 
-                                BorderThickness="1" 
-                                CornerRadius="12" 
-                                Margin="10" 
+                        <Border x:Name="PurchaseInvoicesButton"
+                                Background="White"
+                                BorderBrush="#E5E7EB"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Margin="10"
                                 Cursor="Hand"
                                 MouseDown="PurchaseInvoicesButton_Click">
                             <Border.Effect>
@@ -531,12 +531,12 @@
                             </StackPanel>
                         </Border>
 
-                        <Border x:Name="SupplierPaymentsButton" 
-                                Background="White" 
-                                BorderBrush="#E5E7EB" 
-                                BorderThickness="1" 
-                                CornerRadius="12" 
-                                Margin="10" 
+                        <Border x:Name="SupplierPaymentsButton"
+                                Background="White"
+                                BorderBrush="#E5E7EB"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Margin="10"
                                 Cursor="Hand"
                                 MouseDown="SupplierPaymentsButton_Click">
                             <Border.Effect>
@@ -549,12 +549,12 @@
                             </StackPanel>
                         </Border>
 
-                        <Border x:Name="SupplierAccountStatementButton" 
-                                Background="White" 
-                                BorderBrush="#E5E7EB" 
-                                BorderThickness="1" 
-                                CornerRadius="12" 
-                                Margin="10" 
+                        <Border x:Name="SupplierAccountStatementButton"
+                                Background="White"
+                                BorderBrush="#E5E7EB"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Margin="10"
                                 Cursor="Hand"
                                 MouseDown="SupplierAccountStatementButton_Click">
                             <Border.Effect>
@@ -568,12 +568,12 @@
                         </Border>
 
                         <!-- Office Section -->
-                        <Border x:Name="OfficeExpensesButton" 
-                                Background="White" 
-                                BorderBrush="#E5E7EB" 
-                                BorderThickness="1" 
-                                CornerRadius="12" 
-                                Margin="10" 
+                        <Border x:Name="OfficeExpensesButton"
+                                Background="White"
+                                BorderBrush="#E5E7EB"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Margin="10"
                                 Cursor="Hand"
                                 MouseDown="OfficeExpensesButton_Click">
                             <Border.Effect>
@@ -587,12 +587,12 @@
                         </Border>
 
                         <!-- Treasury Section -->
-                        <Border x:Name="TreasuryButton" 
-                                Background="White" 
-                                BorderBrush="#E5E7EB" 
-                                BorderThickness="1" 
-                                CornerRadius="12" 
-                                Margin="10" 
+                        <Border x:Name="TreasuryButton"
+                                Background="White"
+                                BorderBrush="#E5E7EB"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Margin="10"
                                 Cursor="Hand"
                                 MouseDown="TreasuryButton_Click">
                             <Border.Effect>
@@ -626,12 +626,12 @@
                         </Border>
 
                         <!-- Contracts Section -->
-                        <Border x:Name="ContractsButton" 
-                                Background="White" 
-                                BorderBrush="#E5E7EB" 
-                                BorderThickness="1" 
-                                CornerRadius="12" 
-                                Margin="10" 
+                        <Border x:Name="ContractsButton"
+                                Background="White"
+                                BorderBrush="#E5E7EB"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Margin="10"
                                 Cursor="Hand"
                                 MouseDown="ContractsButton_Click">
                             <Border.Effect>
@@ -644,12 +644,12 @@
                             </StackPanel>
                         </Border>
 
-                        <Border x:Name="WorkflowButton" 
-                                Background="White" 
-                                BorderBrush="#E5E7EB" 
-                                BorderThickness="1" 
-                                CornerRadius="12" 
-                                Margin="10" 
+                        <Border x:Name="WorkflowButton"
+                                Background="White"
+                                BorderBrush="#E5E7EB"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Margin="10"
                                 Cursor="Hand"
                                 MouseDown="WorkflowButton_Click">
                             <Border.Effect>
@@ -699,12 +699,12 @@
                         </Border>
 
                         <!-- Reports Section -->
-                        <Border x:Name="ReportsButton" 
-                                Background="White" 
-                                BorderBrush="#E5E7EB" 
-                                BorderThickness="1" 
-                                CornerRadius="12" 
-                                Margin="10" 
+                        <Border x:Name="ReportsButton"
+                                Background="White"
+                                BorderBrush="#E5E7EB"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Margin="10"
                                 Cursor="Hand"
                                 MouseDown="ReportsButton_Click">
                             <Border.Effect>
@@ -717,14 +717,14 @@
                             </StackPanel>
                         </Border>
 
-                        
+
                         <!-- Settings Section -->
-                        <Border x:Name="SettingsButton" 
-                                Background="White" 
-                                BorderBrush="#E5E7EB" 
-                                BorderThickness="1" 
-                                CornerRadius="12" 
-                                Margin="10" 
+                        <Border x:Name="SettingsButton"
+                                Background="White"
+                                BorderBrush="#E5E7EB"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Margin="10"
                                 Cursor="Hand"
                                 MouseDown="SettingsButton_Click">
                             <Border.Effect>
@@ -744,12 +744,12 @@
                         </Border>
 
                         <!-- Settings Section -->
-                        <Border x:Name="BackupButton" 
-                                Background="White" 
-                                BorderBrush="#E5E7EB" 
-                                BorderThickness="1" 
-                                CornerRadius="12" 
-                                Margin="10" 
+                        <Border x:Name="BackupButton"
+                                Background="White"
+                                BorderBrush="#E5E7EB"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Margin="10"
                                 Cursor="Hand"
                                 MouseDown="BackupButton_Click">
                             <Border.Effect>
@@ -763,12 +763,12 @@
                         </Border>
 
                         <!-- Employees Section -->
-                        <Border x:Name="ManageEmployeesButton" 
-                                Background="White" 
-                                BorderBrush="#E5E7EB" 
-                                BorderThickness="1" 
-                                CornerRadius="12" 
-                                Margin="10" 
+                        <Border x:Name="ManageEmployeesButton"
+                                Background="White"
+                                BorderBrush="#E5E7EB"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Margin="10"
                                 Cursor="Hand"
                                 MouseDown="ManageEmployeesButton_Click">
                             <Border.Effect>
@@ -806,7 +806,7 @@
                                 BorderBrush="#E5E7EB"
                                 BorderThickness="1"
                                 CornerRadius="12"
-                                Margin="10" 
+                                Margin="10"
                                 Cursor="Hand"
                                 MouseDown="UserManagementButton_Click">
                             <Border.Effect>
@@ -820,12 +820,12 @@
                         </Border>
 
                         <!-- AI Chat Section -->
-                        <Border x:Name="AIChatButton" 
-                                Background="White" 
-                                BorderBrush="#9333EA" 
-                                BorderThickness="2" 
-                                CornerRadius="12" 
-                                Margin="10" 
+                        <Border x:Name="AIChatButton"
+                                Background="White"
+                                BorderBrush="#9333EA"
+                                BorderThickness="2"
+                                CornerRadius="12"
+                                Margin="10"
                                 Cursor="Hand"
                                 MouseDown="AIChatButton_Click">
                             <Border.Effect>
@@ -839,12 +839,12 @@
                         </Border>
 
                         <!-- AutoCAD Import Section -->
-                        <Border x:Name="AutoCADImportButton" 
-                                Background="White" 
-                                BorderBrush="#E67E22" 
-                                BorderThickness="2" 
-                                CornerRadius="12" 
-                                Margin="10" 
+                        <Border x:Name="AutoCADImportButton"
+                                Background="White"
+                                BorderBrush="#E67E22"
+                                BorderThickness="2"
+                                CornerRadius="12"
+                                Margin="10"
                                 Cursor="Hand"
                                 MouseDown="AutoCADImportButton_Click">
                             <Border.Effect>
@@ -873,28 +873,28 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                
+
                 <StackPanel Grid.Column="0" Orientation="Horizontal">
-                    <TextBlock Text="© 2024 HCO Engineering Consultancy" 
-                              FontSize="12" 
-                              Foreground="#64748B"
+                    <TextBlock x:Name="CopyrightTextBlock" Text="© مكتب تريبل إيه للاستشارات الهندسية"
+                              FontSize="12"
+                              Foreground="#5D6D7E"
                               VerticalAlignment="Center"/>
                 </StackPanel>
-                
+
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="20,0,0,0">
-                    <TextBlock x:Name="VersionTextBlock" 
-                              Text="" 
-                              FontSize="12" 
+                    <TextBlock x:Name="VersionTextBlock"
+                              Text=""
+                              FontSize="12"
                               Foreground="#5D6D7E"
                               FontWeight="SemiBold"
                               VerticalAlignment="Center"/>
                 </StackPanel>
-                
+
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="20,0,0,0">
-                    <TextBlock x:Name="DateTimeTextBlock" 
-                              Text="" 
-                              FontSize="12" 
-                              Foreground="#64748B"
+                    <TextBlock x:Name="DateTimeTextBlock"
+                              Text=""
+                              FontSize="12"
+                              Foreground="#5D6D7E"
                               VerticalAlignment="Center"/>
                 </StackPanel>
             </Grid>

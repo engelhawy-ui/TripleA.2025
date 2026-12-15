@@ -113,7 +113,7 @@
                               ScrollViewer.VerticalScrollBarVisibility="Auto">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="رقم الفاتورة" Binding="{Binding InvoiceNumber}" Width="*"/>
-                            <DataGridTextColumn Header="التاريخ" Binding="{Binding InvoiceDate, StringFormat='dd/MM/yyyy'}" Width="*"/>
+                            <DataGridTextColumn Header="التاريخ" Binding="{Binding InvoiceDate, StringFormat='yyyy-MM-dd'}" Width="*" MinWidth="115"/>
                             <DataGridTextColumn Header="المورد" Binding="{Binding SupplierOrContractor.Name}" Width="*"/>
                             <DataGridTextColumn Header="العميل" Binding="{Binding Client.OwnerName}" Width="*"/>
                             <DataGridTextColumn Header="الإجمالي" Binding="{Binding TotalAmount, StringFormat='N2'}" Width="*"/>
@@ -151,13 +151,13 @@
                             </Grid.RowDefinitions>
 
                             <TextBlock Grid.Row="0" Grid.Column="0" Text="رقم الفاتورة:" Margin="0,8,10,8" VerticalAlignment="Center"/>
-                            <TextBox x:Name="InvoiceNumberTextBox" Grid.Row="0" Grid.Column="1" Height="32" Margin="0,5,0,5" 
-                                     Text="{Binding SelectedPurchaseInvoice.InvoiceNumber, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" 
+                            <TextBox x:Name="InvoiceNumberTextBox" Grid.Row="0" Grid.Column="1" Height="32" Margin="0,5,0,5"
+                                     Text="{Binding SelectedPurchaseInvoice.InvoiceNumber, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                      Style="{StaticResource TextBoxStyle}" IsEnabled="{Binding IsEditable}"/>
 
                             <TextBlock Grid.Row="0" Grid.Column="2" Text="التاريخ:" Margin="0,8,10,8" VerticalAlignment="Center"/>
-                            <DatePicker x:Name="InvoiceDatePicker" Grid.Row="0" Grid.Column="3" Height="32" Margin="0,5,0,5" 
-                                        SelectedDate="{Binding SelectedPurchaseInvoice.InvoiceDate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" 
+                            <DatePicker x:Name="InvoiceDatePicker" Grid.Row="0" Grid.Column="3" Height="32" Margin="0,5,0,5"
+                                        SelectedDate="{Binding SelectedPurchaseInvoice.InvoiceDate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                         Style="{StaticResource DatePickerStyle}" IsEnabled="{Binding IsEditable}"/>
 
                             <TextBlock Grid.Row="1" Grid.Column="0" Text="المورد:" Margin="0,8,10,8" VerticalAlignment="Center"/>
@@ -315,7 +315,7 @@
                                 <DataGridTemplateColumn Width="Auto">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
-                                            <Button Content="حذف" Click="DeleteInvoiceItem_Click"
+                                            <Button x:Name="DeleteInvoiceItemButton" Content="حذف" Click="DeleteInvoiceItem_Click"
                                                     Style="{StaticResource DangerButtonStyle}" Height="28" MinWidth="64" Padding="10,2" FontSize="13"
                                                     IsEnabled="{Binding DataContext.IsEditable, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
                                         </DataTemplate>

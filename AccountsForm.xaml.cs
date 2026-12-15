@@ -855,10 +855,8 @@ namespace SimpleAccountingAppNew
                 return;
             }
 
-            var confirm = MessageBox.Show(
-                $"هل أنت متأكد من حذف المعاملة «{transaction.Item}» بمبلغ {transaction.Amount:N2} ج.م بتاريخ {transaction.Date:dd/MM/yyyy}؟\nسيتم حذف حركة الخزينة المرتبطة بها أيضًا.",
-                "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Question);
-            if (confirm != MessageBoxResult.Yes) return;
+            var confirm = SimpleAccountingAppNew.Services.SafeConfirm.Ask($"هل أنت متأكد من حذف المعاملة «{transaction.Item}» بمبلغ {transaction.Amount:N2} ج.م بتاريخ {transaction.Date:yyyy-MM-dd}؟\nسيتم حذف حركة الخزينة المرتبطة بها أيضًا.", "تأكيد الحذف", yesText: "نعم، احذف");
+            if (!confirm) return;
 
             IDbContextTransaction? transactionScope = null;
             try
@@ -938,6 +936,7 @@ namespace SimpleAccountingAppNew
                 t.PaymentCode,
                 t.Amount.ToString("N2"),
                 t.Date.ToString("dd/MM/yyyy"),
+                t.Date.ToString("yyyy-MM-dd"),
                 t.Date.ToString("yyyy/MM/dd"),
                 TransactionTypeDisplay.Convert(t.Type, typeof(string), null,
                     CultureInfo.CurrentCulture) as string
@@ -1030,8 +1029,8 @@ namespace SimpleAccountingAppNew
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
         {
-            MessageBoxResult result = MessageBox.Show("هل أنت متأكد من أنك تريد الخروج؟", "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question);
-            if (result == MessageBoxResult.Yes)
+            bool result = SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد من أنك تريد الخروج؟", "تأكيد الخروج", yesText: "نعم، الخروج");
+            if (result)
             {
                 App.ShutdownApplication();
             }
@@ -1500,7 +1499,7 @@ namespace SimpleAccountingAppNew
                 .ToList();
             return dates.Count == 0
                 ? "كل الحركات (لا حركات مسجلة)"
-                : $"كل الحركات من {dates.Min():dd/MM/yyyy} إلى {dates.Max():dd/MM/yyyy}";
+                : $"كل الحركات من {dates.Min():yyyy-MM-dd} إلى {dates.Max():yyyy-MM-dd}";
         }
 
         // فواتير مشتريات المكتب المرتبطة بحركات العميل، بترتيب أول حركة
@@ -1908,7 +1907,7 @@ namespace SimpleAccountingAppNew
                 : null;
             string? approvedText = invoice.IsApproved
                 ? invoice.ApprovedAt is DateTime approvedAt
-                    ? $"اعتمدت بتاريخ {approvedAt:dd/MM/yyyy}" : "معتمدة"
+                    ? $"اعتمدت بتاريخ {approvedAt:yyyy-MM-dd}" : "معتمدة"
                 : null;
 
             var group = new GroupSection
@@ -1918,7 +1917,7 @@ namespace SimpleAccountingAppNew
                 SheetName = "تكاليف دفعها العميل",
                 Subtitle = JoinNotes(
                     $"الحالة: {view.Status}",
-                    $"تاريخ الفاتورة: {invoice.InvoiceDate:dd/MM/yyyy}",
+                    $"تاريخ الفاتورة: {invoice.InvoiceDate:yyyy-MM-dd}",
                     $"قيمة الفاتورة: {Money(invoice.TotalAmount)} ج.م (خارج وارد/منصرف النقدي)",
                     $"نسبة أتعاب الإشراف: {PercentageText(percentage)}",
                     invoice.IsApproved
@@ -2014,7 +2013,7 @@ namespace SimpleAccountingAppNew
                     (string.IsNullOrWhiteSpace(supplier) ? string.Empty : $" — {supplier}"),
                 SheetName = "بنود الفواتير",
                 Subtitle = JoinNotes(
-                    $"تاريخ الفاتورة: {invoiceDate:dd/MM/yyyy}",
+                    $"تاريخ الفاتورة: {invoiceDate:yyyy-MM-dd}",
                     $"إجمالي الفاتورة المسجل: {Money(invoice.TotalAmount)} ج.م",
                     hasApproved
                         ? $"المبلغ المعتمد بالحساب: {Money(approved)} ج.م" +
@@ -2101,7 +2100,7 @@ namespace SimpleAccountingAppNew
             string plot = PlotText(client);
             if (plot.Length > 0) sb.AppendLine(plot);
             sb.AppendLine($"الفترة: {PeriodText(transactions, clientDirect)}");
-            sb.AppendLine($"التاريخ: {snapshot.IssuedAt:dd/MM/yyyy}");
+            sb.AppendLine($"التاريخ: {snapshot.IssuedAt:yyyy-MM-dd}");
             sb.AppendLine("———————————");
             sb.AppendLine($"إجمالي الواردات: *{Money(income)} ج.م*");
             sb.AppendLine($"مصروفات/تكاليف المكتب: *{Money(expense)} ج.م*");
@@ -2118,7 +2117,7 @@ namespace SimpleAccountingAppNew
                 string invoiceRef = t.PurchaseInvoice == null
                     ? string.Empty : $" | فاتورة {t.PurchaseInvoice.InvoiceNumber}";
                 sb.AppendLine(
-                    $"• {t.Date:dd/MM/yyyy} | {TypeLabel(t.Type)} | {t.Item}{invoiceRef} | " +
+                    $"• {t.Date:yyyy-MM-dd} | {TypeLabel(t.Type)} | {t.Item}{invoiceRef} | " +
                     $"{sign}{Money(t.Amount)} ج.م");
             }
             if (clientDirect.Count > 0)

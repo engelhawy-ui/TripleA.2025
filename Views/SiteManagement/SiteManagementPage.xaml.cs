@@ -199,7 +199,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             if (sender is Border border && border.Tag != null)
             {
                 var filterType = border.Tag.ToString();
-                
+
                 switch (filterType)
                 {
                     case "Total":
@@ -235,7 +235,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 // فتح صفحة تفاصيل المشروع
                 var detailsWindow = new SiteProjectDetailsWindow(projectId);
                 detailsWindow.ShowDialog();
-                
+
                 // إعادة تحميل البيانات بعد الإغلاق
                 await LoadDataAsync();
             }
@@ -275,13 +275,9 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
         {
-            var result = MessageBox.Show(
-                "هل أنت متأكد من تسجيل الخروج؟",
-                "تأكيد الخروج",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Question);
+            var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد من تسجيل الخروج؟", "تأكيد الخروج", yesText: "نعم، الخروج");
 
-            if (result == MessageBoxResult.Yes)
+            if (result)
             {
                 WindowStateService.Navigate(this, new LoginPage(), applyToDestination: false);
             }

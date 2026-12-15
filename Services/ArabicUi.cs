@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Globalization;
 using System.IO;
 using System.Runtime.CompilerServices;
@@ -98,10 +98,18 @@ namespace SimpleAccountingAppNew.Services
             buttons.Children.Add(noButton);
             buttons.Children.Add(yesButton);
 
+            // رسالة طويلة (استعلام AI/نطاق كشف) تُمرَّر ولا تُقصّ
+            var messageScroll = new ScrollViewer
+            {
+                Content = messageText,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                MaxHeight = 420
+            };
+
             var layout = new DockPanel();
             DockPanel.SetDock(buttons, Dock.Bottom);
             layout.Children.Add(buttons);
-            layout.Children.Add(messageText);
+            layout.Children.Add(messageScroll);
 
             var dialog = new Window
             {
@@ -129,6 +137,33 @@ namespace SimpleAccountingAppNew.Services
 
             bool? result = dialog.ShowDialog();
             return SafeConfirmLogic.IsAffirmative(result, yesClicked);
+        }
+
+        /// <summary>
+        /// كـ<see cref="Ask(Window, string, string, string, string)"/>
+        /// بمالك هو النافذة النشطة الحالية — للمسارات التي لا تملك
+        /// نافذة صريحة (خدمات/دوال ساكنة) حتى لا يضيع الحوار خلف
+        /// النوافذ ولا يُفتح بلا مالك.
+        /// </summary>
+        public static bool Ask(
+            string message,
+            string title = "تأكيد",
+            string yesText = "نعم، تنفيذ",
+            string noText = "لا، إلغاء")
+        {
+            Window? owner = null;
+            if (Application.Current != null)
+            {
+                foreach (Window window in Application.Current.Windows)
+                {
+                    if (window.IsActive)
+                    {
+                        owner = window;
+                        break;
+                    }
+                }
+            }
+            return Ask(owner, message, title, yesText, noText);
         }
     }
 
@@ -204,7 +239,15 @@ namespace SimpleAccountingAppNew.Services
             "هذا الزر غير متاح الآن: أكمل البيانات المطلوبة أو اختر عنصرًا أولًا، " +
             "وتحقق أن دورك يسمح بهذا الإجراء.";
 
-        private static readonly ConditionalWeakTable<Button, object> Attached = new();
+        /// <summary>شفافية الزر المعطّل: يبدو معطّلًا مهما كان قالبه.</summary>
+        public const double DisabledOpacity = 0.45;
+
+        private sealed class AttachState
+        {
+            public double? OriginalOpacity;
+        }
+
+        private static readonly ConditionalWeakTable<Button, AttachState> Attached = new();
 
         /// <summary>سبب تعطيل دقيق لزر بعينه يظهر حتى وهو معطّل.</summary>
         public static void SetReason(Button button, string reason)
@@ -218,29 +261,50 @@ namespace SimpleAccountingAppNew.Services
         public static void Attach(Button button)
         {
             ToolTipService.SetShowOnDisabled(button, true);
+            // زر حذف بلا صلاحية يُعطَّل قبل أي تأكيد (سبب عربي)
+            PermissionService.GateDeleteButtonIfNeeded(button);
             if (Attached.TryGetValue(button, out _))
             {
                 Refresh(button);
                 return;
             }
-            Attached.Add(button, new object());
+            var state = new AttachState
+            {
+                // الشفافية الأصلية تُلتقط وهو مفعَّل فقط؛ إن بدأ
+                // معطّلًا فأصله الافتراضي 1 حتى لا يبقى باهتًا
+                // بعد تفعيله بفعل محفّز قالب.
+                OriginalOpacity = button.IsEnabled ? button.Opacity : null
+            };
+            Attached.Add(button, state);
             button.IsEnabledChanged += (_, _) => Refresh(button);
             Refresh(button);
         }
 
         private static void Refresh(Button button)
         {
+            Attached.TryGetValue(button, out var state);
             if (!button.IsEnabled)
             {
+                // يبدو معطّلًا بصريًا حتى لو قالبه المحلي بلا
+                // محفّز IsEnabled (القوالب المركزية لها محفّزها
+                // أيضًا، وهذه شبكة أمان لباقي القوالب).
+                if (state != null && state.OriginalOpacity == null
+                    && button.Opacity != DisabledOpacity)
+                    state.OriginalOpacity = button.Opacity;
+                button.Opacity = DisabledOpacity;
                 if (button.ToolTip == null)
                     button.ToolTip = GenericReason;
             }
-            else if (button.ToolTip as string == GenericReason)
+            else
             {
-                // التلميح العام منا نحن: يُرفع عند التفعيل حتى لا
-                // يبقى «غير متاح» على زر صار متاحًا. التلميح الخاص
-                // لا يُمس أبدًا.
-                button.ToolTip = null;
+                button.Opacity = state?.OriginalOpacity ?? 1.0;
+                if (button.ToolTip as string == GenericReason)
+                {
+                    // التلميح العام منا نحن: يُرفع عند التفعيل حتى لا
+                    // يبقى «غير متاح» على زر صار متاحًا. التلميح الخاص
+                    // لا يُمس أبدًا.
+                    button.ToolTip = null;
+                }
             }
         }
     }

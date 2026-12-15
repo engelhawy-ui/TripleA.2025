@@ -49,34 +49,23 @@ namespace SimpleAccountingAppNew.Services
     {
         private const double PriceEpsilon = 0.005;
 
-        /// <summary>تطبيع نص عربي للمطابقة فقط — لا يُعرض ولا يُحفظ.</summary>
-        public static string Normalize(string? text)
-        {
-            if (string.IsNullOrWhiteSpace(text))
-                return string.Empty;
-            var builder = new StringBuilder(text.Length);
-            foreach (char ch in text.Trim())
-            {
-                // تشكيل وتطويل وعلامات اتجاه: تُحذف
-                if (ch is >= '\u064B' and <= '\u0652' || ch == '\u0640'
-                    || ch is '\u200E' or '\u200F' or '\u202A' or '\u202B' or '\u202C')
-                    continue;
-                char normalized = ch switch
-                {
-                    'إ' or 'أ' or 'آ' or 'ٱ' => 'ا',
-                    'ة' => 'ه',
-                    'ى' => 'ي',
-                    'ؤ' => 'و',
-                    'ئ' => 'ي',
-                    '³' => '3',
-                    '²' => '2',
-                    _ => char.ToLowerInvariant(ch)
-                };
-                builder.Append(char.IsLetterOrDigit(normalized) ? normalized : ' ');
-            }
-            return string.Join(' ',
-                builder.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries));
-        }
+        /// <summary>تطبيع نص عربي للمطابقة فقط — لا يُعرض ولا يُحفظ (تنفيذ موحد).</summary>
+        public static string Normalize(string? text) =>
+            ArabicTextNormalizer.Normalize(text,
+                ArabicNormalizeOptions.Trim
+                | ArabicNormalizeOptions.HamzaAlef
+                | ArabicNormalizeOptions.WaslaAlef
+                | ArabicNormalizeOptions.TehMarbouta
+                | ArabicNormalizeOptions.AlefMaksura
+                | ArabicNormalizeOptions.WawHamza
+                | ArabicNormalizeOptions.YehHamza
+                | ArabicNormalizeOptions.DropTatweel
+                | ArabicNormalizeOptions.DropDiacriticsNarrow
+                | ArabicNormalizeOptions.DropBidiMarks
+                | ArabicNormalizeOptions.SuperscriptDigits
+                | ArabicNormalizeOptions.LowerInvariant
+                | ArabicNormalizeOptions.PunctuationToSpace
+                | ArabicNormalizeOptions.CollapseWhitespace);
 
         private static string NormalizeUnit(string? unit)
         {

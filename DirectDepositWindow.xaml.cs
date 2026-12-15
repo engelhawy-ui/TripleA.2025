@@ -139,8 +139,7 @@ namespace SimpleAccountingAppNew.Views
         {
             if (_isSaving) return; // منع الحفظ المزدوج بالضغط المتكرر
             if (DepositDate.Date > DateTime.Today &&
-                MessageBox.Show("التاريخ المختار في المستقبل. هل تريد المتابعة؟", "تأكيد التاريخ",
-                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                !SimpleAccountingAppNew.Services.SafeConfirm.Ask("التاريخ المختار في المستقبل. هل تريد المتابعة؟", "تأكيد التاريخ"))
                 return;
             // التحقق من صحة المدخلات
             if (DepositAmount <= 0)

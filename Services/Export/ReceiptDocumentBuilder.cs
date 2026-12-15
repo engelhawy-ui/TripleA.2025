@@ -251,7 +251,7 @@ namespace SimpleAccountingAppNew.Services.Export
                 "لا: حفظ نسخة PDF أو HTML.\n" +
                 "إلغاء: لا شيء.",
                 document.Header.Title,
-                MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+                MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Cancel);
             if (choice == MessageBoxResult.Cancel)
                 return;
 

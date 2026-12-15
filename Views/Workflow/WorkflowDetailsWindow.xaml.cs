@@ -89,7 +89,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
                 var currentStep = _workflow.Stages.OrderBy(st => st.SortOrder)
                     .SelectMany(st => st.Steps.OrderBy(s => s.SortOrder))
                     .FirstOrDefault(s => s.Status == "قيد التنفيذ" || s.Status == "تم التقديم" || s.Status == "قيد المراجعة" || s.Status == "مطلوب استيفاء");
-                
+
                 if (currentStep != null)
                 {
                     CurrentStepText.Text = currentStep.Name;
@@ -618,9 +618,9 @@ namespace SimpleAccountingAppNew.Views.Workflow
 
         private async void CloseWorkflowButton_Click(object sender, RoutedEventArgs e)
         {
-            var result = MessageBox.Show("هل أنت متأكد من إغلاق هذه المعاملة؟", "تأكيد", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد من إغلاق هذه المعاملة؟", "تأكيد");
 
-            if (result == MessageBoxResult.Yes)
+            if (result)
             {
                 var reason = Microsoft.VisualBasic.Interaction.InputBox("سبب الإغلاق:", "سبب الإغلاق", "");
 
@@ -648,9 +648,9 @@ namespace SimpleAccountingAppNew.Views.Workflow
 
         private async void ReopenWorkflowButton_Click(object sender, RoutedEventArgs e)
         {
-            var result = MessageBox.Show("هل أنت متأكد من إعادة فتح هذه المعاملة؟", "تأكيد", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد من إعادة فتح هذه المعاملة؟", "تأكيد");
 
-            if (result == MessageBoxResult.Yes)
+            if (result)
             {
                 var reason = Microsoft.VisualBasic.Interaction.InputBox("سبب إعادة الفتح:", "سبب إعادة الفتح", "");
 
@@ -702,10 +702,9 @@ namespace SimpleAccountingAppNew.Views.Workflow
             {
                 if (sender is Button button && button.Tag is WorkflowStage stage)
                 {
-                    var result = MessageBox.Show($"هل أنت متأكد من حذف المرحلة '{stage.Name}'؟\nسيتم حذف جميع الخطوات المرتبطة بالمرحلة.",
-                        "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                    var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask($"هل أنت متأكد من حذف المرحلة '{stage.Name}'؟\nسيتم حذف جميع الخطوات المرتبطة بالمرحلة.", "تأكيد الحذف", yesText: "نعم، احذف");
 
-                    if (result == MessageBoxResult.Yes)
+                    if (result)
                     {
                         await _workflowService.DeleteStageAsync(stage.Id);
                         await LoadWorkflowAsync();
@@ -725,10 +724,9 @@ namespace SimpleAccountingAppNew.Views.Workflow
             {
                 if (sender is Button button && button.Tag is WorkflowStep step)
                 {
-                    var result = MessageBox.Show($"هل أنت متأكد من حذف الخطوة '{step.Name}'؟\nملحوظة: إذا كان للخطوة حركات أو مرفقات أو تاريخ، ستُلغى بدل حذفها نهائيًا حفاظًا على السجل.",
-                        "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                    var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask($"هل أنت متأكد من حذف الخطوة '{step.Name}'؟\nملحوظة: إذا كان للخطوة حركات أو مرفقات أو تاريخ، ستُلغى بدل حذفها نهائيًا حفاظًا على السجل.", "تأكيد الحذف", yesText: "نعم، احذف");
 
-                    if (result == MessageBoxResult.Yes)
+                    if (result)
                     {
                         var reason = Microsoft.VisualBasic.Interaction.InputBox("سبب الحذف:", "سبب الحذف", "");
                         await _workflowService.CancelStepAsync(step.Id, reason);
@@ -748,7 +746,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
             try
             {
                 GanttStackPanel.Children.Clear();
-                
+
                 if (steps == null || steps.Count == 0)
                     return;
 
@@ -800,7 +798,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
                         };
 
                         var stepStack = new StackPanel();
-                        
+
                         // Grid للعرض بالأعمدة
                         var stepGrid = new Grid();
                         stepGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -898,15 +896,15 @@ namespace SimpleAccountingAppNew.Views.Workflow
         private string GetStepDatesText(WorkflowStep step)
         {
             var dates = new List<string>();
-            
+
             if (step.StartDate.HasValue)
-                dates.Add($"بداية: {step.StartDate.Value:dd/MM/yyyy}");
-            
+                dates.Add($"بداية: {step.StartDate.Value:yyyy-MM-dd}");
+
             if (step.EndDate.HasValue)
-                dates.Add($"نهاية: {step.EndDate.Value:dd/MM/yyyy}");
+                dates.Add($"نهاية: {step.EndDate.Value:yyyy-MM-dd}");
             else if (step.DueDate.HasValue)
-                dates.Add($"متوقع: {step.DueDate.Value:dd/MM/yyyy}");
-            
+                dates.Add($"متوقع: {step.DueDate.Value:yyyy-MM-dd}");
+
             return dates.Count > 0 ? string.Join(" | ", dates) : "لا توجد تواريخ";
         }
 
@@ -926,7 +924,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
 
                     _context.WorkflowStages.Add(newStage);
                     await _context.SaveChangesAsync();
-                    
+
                     await LoadWorkflowAsync();
                     MessageBox.Show("تمت إضافة المرحلة بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                 }

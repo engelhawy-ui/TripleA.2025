@@ -56,6 +56,35 @@
 // واحدة بأساسها المعلن: الأسهم/النسب مرجحة بالزمن، أو رأس
 // المال (وإن كان صفرًا للجميع رجع للأسهم مع تحذير).
 //
+// عقد إشراف مشترك بين أكثر من مشروع: تحصيلاته لا تُنسب كاملة
+// لكل مشروع. تُخصَّص بنسبة استحقاقات كل مشروع الموسومة به
+// (SupervisionFeeAccrual.SiteProjectId) حتى نهاية الفترة مع
+// تحذير صريح بالنسبة؛ وإن وُجدت استحقاقات غير موسومة بمشروع
+// أو لا استحقاقات موسومة أصلًا تعذّر التخصيص الآمن فتُمنع
+// المعاينة المضللة برسالة صريحة (وزّع فترة عامة أو وسّم
+// الاستحقاقات بمشروعاتها أولًا).
+//
+// فواتير شراء المكتب المرتبطة بالمشروع (PurchaseInvoices:
+// SiteProjectId = المشروع، أو عقد إشراف المشروع غير المشترك،
+// وPayer=Office) تكلفة مشروع بتاريخ الفاتورة. بلا ازدواج:
+// فاتورة يطابقها مصروف موقع (نفس المشروع والتاريخ والمبلغ،
+// دفعها المكتب تكلفةَ مشروع) تُحسب مرة واحدة عبر المصروف
+// وتُستبعد الفاتورة مع تحذير بالمبلغ المستبعد. فواتير دفع
+// العميل مباشرة خارجة (ليست تكلفة مكتب). في توزيع الفترة لا
+// تُضاف الفواتير: تكلفتها داخلة أصلًا بمعاملة CostOfPurchase.
+//
+// مقابل العمل ورأس المال قيمتان حاليتان على صف الشريك بلا
+// تاريخ سريان (لا جدول تاريخ لهما؛ إضافته ترحيل قاعدة ومزامنة
+// مؤجل بقرار صريح — انظر PartnerModels): تعديلهما يسري على
+// أي معاينة لاحقة ولو عن فترة ماضية لم تُقفل، ولا يمس توزيعًا
+// مقفلًا. المعاينة تحذّر بذلك صراحة عند استخدام مقابل العمل،
+// والواجهة تؤكد قبل تغييرهما.
+//
+// التثبيت يعيد حساب المعاينة لحظة التثبيت من البيانات الحالية
+// ويقارنها بالمعاينة المعروضة: أي اختلاف مادي يرفض التثبيت
+// ويطلب معاينة جديدة — لا يُثبَّت رقم تغيّر بعد العرض ولا
+// يُستبدل صامتًا برقم لم يره المستخدم.
+//
 // التثبيت يقفل التوزيع ويقيّد الأنصبة ومقابل العمل في الحساب
 // الجاري مرة واحدة، ويمنع توزيعًا مقفلًا متداخلًا لنفس المشروع
 // أو لنفس نطاق الفترة. تداخل توزيع مشروع مع توزيع فترة يُحذَّر
@@ -80,8 +109,10 @@ namespace SimpleAccountingAppNew.Services
         int PartnerId, string PartnerName, decimal Amount);
 
     /// <summary>
-    /// معاينة توزيع أرباح: أرقامها هي التي تُثبَّت كما هي عند
-    /// CommitDistributionAsync (لا إعادة حساب صامتة)، وتعريف
+    /// معاينة توزيع أرباح: عند CommitDistributionAsync تُعاد
+    /// حسابها لحظة التثبيت وتُقارن بهذه الأرقام؛ اختلاف مادي
+    /// يرفض التثبيت ويطلب معاينة جديدة (لا تثبيت لرقم تغيّر
+    /// بعد العرض ولا استبدال صامت). تعريف
     /// الربح المطبق في DefinitionNote، وكل ملاحظة تستحق انتباه
     /// المستخدم في Warnings قبل التثبيت.
     /// </summary>
@@ -238,6 +269,7 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public async Task<decimal> SharesAtAsync(int partnerId, DateTime date)
         {
+            Require(AppPermission.ManagePartners);
             var day = date.Date;
             var period = await _context.PartnerSharePeriods
                 .Where(s => s.PartnerId == partnerId
@@ -346,6 +378,7 @@ namespace SimpleAccountingAppNew.Services
             int projectId, DateTime from, DateTime to, decimal overheadPercent,
             PartnerLossBasis lossBasis = PartnerLossBasis.Shares)
         {
+            Require(AppPermission.ManagePartners);
             ValidatePeriod(from, to, overheadPercent);
             from = from.Date; to = to.Date;
             var endExclusive = to.AddDays(1);
@@ -358,9 +391,17 @@ namespace SimpleAccountingAppNew.Services
             decimal receivable;
             string revenueDefinition;
 
+            bool sharedContract = false;
             if (project.SupervisionContractId.HasValue)
             {
                 int contractId = project.SupervisionContractId.Value;
+                // عقد مشترك بين مشروعين فأكثر: تحصيلاته للعقد كله
+                // لا لهذا المشروع وحده — تخصيص آمن أو منع (رأس الملف).
+                var contractProjectIds = await _context.SiteProjects
+                    .Where(p => p.SupervisionContractId == contractId)
+                    .Select(p => p.Id).ToListAsync();
+                sharedContract = contractProjectIds.Count > 1;
+
                 var collections = await _context.SupervisionFeeCollections
                     .Where(c => c.SupervisionContractId == contractId
                                 && c.AllocatedTo == SupervisionCollectionAllocation.Fees)
@@ -368,17 +409,56 @@ namespace SimpleAccountingAppNew.Services
                         c => c.TransactionId, t => t.ID,
                         (c, t) => new { c.Amount, t.Date })
                     .ToListAsync();
-                movements.AddRange(collections
-                    .Where(c => c.Date >= from && c.Date < endExclusive)
-                    .Select(c => new Movement(c.Date.Date, c.Amount, 0m)));
-
-                decimal accrued = await _context.SupervisionFeeAccruals
+                var accrualRows = await _context.SupervisionFeeAccruals
                     .Where(a => a.SupervisionContractId == contractId
                                 && a.CreatedAt < endExclusive)
-                    .SumAsync(a => (decimal?)a.Amount) ?? 0m;
+                    .Select(a => new { a.SiteProjectId, a.Amount })
+                    .ToListAsync();
+                decimal accrued = accrualRows.Sum(a => a.Amount);
+
+                // حصة هذا المشروع من تحصيلات العقد: 1 إن لم يكن
+                // مشتركًا؛ وإن كان مشتركًا فنسبة استحقاقاته
+                // الموسومة به من مجموع الموسومة، بشرط ألا توجد
+                // استحقاقات غير موسومة تخفي مشروعها.
+                decimal allocationShare = 1m;
+                decimal projectAccrued = accrued;
+                if (sharedContract)
+                {
+                    decimal untagged = accrualRows
+                        .Where(a => !a.SiteProjectId.HasValue)
+                        .Sum(a => a.Amount);
+                    decimal taggedTotal = accrualRows
+                        .Where(a => a.SiteProjectId.HasValue)
+                        .Sum(a => a.Amount);
+                    projectAccrued = accrualRows
+                        .Where(a => a.SiteProjectId == projectId)
+                        .Sum(a => a.Amount);
+                    if (untagged != 0 || taggedTotal <= 0)
+                        throw new InvalidOperationException(
+                            "عقد الإشراف مشترك بين أكثر من مشروع، وتحصيلاته لا تُنسب " +
+                            "كاملة لهذا المشروع. تعذّر التخصيص الآمن: " +
+                            (untagged != 0
+                                ? $"استحقاقات بمبلغ {untagged:0.00} غير موسومة بمشروع. "
+                                : "لا استحقاقات موسومة بمشروعات العقد حتى نهاية الفترة. ") +
+                            "وسّم استحقاقات العقد بمشروعاتها أولًا، أو وزّع فترة عامة " +
+                            "للمكتب كله بدل توزيع مشروع مضلّل.");
+                    allocationShare = projectAccrued / taggedTotal;
+                    warnings.Add(
+                        $"⚠️ عقد الإشراف مشترك بين {contractProjectIds.Count} مشروعات: " +
+                        $"خُصّص لهذا المشروع {allocationShare * 100m:0.##}% من تحصيلات " +
+                        "العقد بنسبة استحقاقاته الموسومة به حتى نهاية الفترة — " +
+                        "لا التحصيلات كاملة. راجع النسبة قبل التثبيت.");
+                }
+
+                movements.AddRange(collections
+                    .Where(c => c.Date >= from && c.Date < endExclusive)
+                    .Select(c => new Movement(
+                        c.Date.Date, c.Amount * allocationShare, 0m)));
+
                 decimal collectedToDate = collections
-                    .Where(c => c.Date < endExclusive).Sum(c => c.Amount);
-                receivable = accrued - collectedToDate;
+                    .Where(c => c.Date < endExclusive)
+                    .Sum(c => c.Amount) * allocationShare;
+                receivable = projectAccrued - collectedToDate;
                 if (receivable < 0)
                 {
                     warnings.Add(
@@ -386,10 +466,15 @@ namespace SimpleAccountingAppNew.Services
                         $"بمبلغ {-receivable:0.00} — المستحق غير المحصّل معروض صفرًا، راجع الاستحقاقات.");
                     receivable = 0m;
                 }
-                revenueDefinition =
-                    "الإيراد المحصّل: تحصيلات أتعاب عقد إشراف المشروع المخصصة للأتعاب " +
-                    "بتاريخ حركة العميل. المستحق غير المحصّل: استحقاقات العقد حتى نهاية " +
-                    "الفترة ناقص المحصّل منها، معروض منفصلًا خارج الربح.";
+                revenueDefinition = sharedContract
+                    ? "الإيراد المحصّل: حصة المشروع المخصصة من تحصيلات أتعاب عقد " +
+                      "إشراف مشترك بين أكثر من مشروع، بنسبة استحقاقات المشروع " +
+                      "الموسومة به حتى نهاية الفترة (النسبة في التحذيرات). " +
+                      "المستحق غير المحصّل: استحقاقات المشروع ناقص حصته من " +
+                      "المحصّل، معروض منفصلًا خارج الربح."
+                    : "الإيراد المحصّل: تحصيلات أتعاب عقد إشراف المشروع المخصصة للأتعاب " +
+                      "بتاريخ حركة العميل. المستحق غير المحصّل: استحقاقات العقد حتى نهاية " +
+                      "الفترة ناقص المحصّل منها، معروض منفصلًا خارج الربح.";
             }
             else
             {
@@ -436,6 +521,63 @@ namespace SimpleAccountingAppNew.Services
                 warnings.Add(
                     $"تكاليف دفعها العميل مباشرة بمبلغ {clientDirect:0.00} خارج تكلفة المكتب.");
 
+            // فواتير شراء المكتب للمشروع تكلفة مشروع (رأس الملف):
+            // مرتبطة بالمشروع نفسه، أو بعقد إشرافه إن لم يكن
+            // مشتركًا (المشتركة بلا ربط مشروع لا تُنسب تخمينًا).
+            var officeInvoices = await _context.PurchaseInvoices
+                .Where(pi => pi.Payer == PurchaseInvoicePayer.Office
+                             && pi.InvoiceDate >= from
+                             && pi.InvoiceDate < endExclusive
+                             && (pi.SiteProjectId == projectId
+                                 || (pi.SiteProjectId == null
+                                     && project.SupervisionContractId.HasValue
+                                     && pi.SupervisionContractId
+                                         == project.SupervisionContractId)))
+                .Select(pi => new
+                {
+                    pi.ID, pi.InvoiceNumber, pi.InvoiceDate,
+                    pi.TotalAmount, pi.SiteProjectId
+                })
+                .ToListAsync();
+            decimal invoiceCostAdded = 0m, invoiceCostDeduped = 0m;
+            foreach (var invoice in officeInvoices)
+            {
+                if (invoice.SiteProjectId == null && sharedContract)
+                {
+                    warnings.Add(
+                        $"فاتورة شراء مكتب رقم {invoice.InvoiceNumber} بمبلغ " +
+                        $"{invoice.TotalAmount:0.00} مرتبطة بعقد الإشراف المشترك " +
+                        "بلا مشروع محدد — لم تدخل تكلفة هذا المشروع حتى لا تُنسب " +
+                        "تخمينًا؛ اربطها بمشروعها من صفحة المشتريات.");
+                    continue;
+                }
+                // بلا ازدواج: نفس الشراء مسجل مصروف موقع أيضًا
+                // (نفس التاريخ والمبلغ، دفعها المكتب تكلفة مشروع)
+                // يُحسب مرة واحدة عبر المصروف.
+                bool duplicatedAsSiteExpense = expenses.Any(e =>
+                    e.PaidBy == SiteExpensePaidBy.Office
+                    && e.ExpenseKind == SiteExpenseKind.ProjectCost
+                    && e.Date.Date == invoice.InvoiceDate.Date
+                    && e.Amount == invoice.TotalAmount);
+                if (duplicatedAsSiteExpense)
+                {
+                    invoiceCostDeduped += invoice.TotalAmount;
+                    continue;
+                }
+                movements.Add(new Movement(
+                    invoice.InvoiceDate.Date, 0m, invoice.TotalAmount));
+                invoiceCostAdded += invoice.TotalAmount;
+            }
+            if (invoiceCostAdded != 0)
+                warnings.Add(
+                    $"فواتير شراء مكتب مرتبطة بالمشروع بمبلغ {invoiceCostAdded:0.00} " +
+                    "داخلة في التكلفة المباشرة بتاريخ الفاتورة.");
+            if (invoiceCostDeduped != 0)
+                warnings.Add(
+                    $"فواتير شراء مكتب بمبلغ {invoiceCostDeduped:0.00} يطابقها مصروف " +
+                    "موقع بنفس التاريخ والمبلغ — حُسبت مرة واحدة عبر مصروف الموقع " +
+                    "منعًا للازدواج. إن كانت مشتريات مختلفة فعلًا فراجع التسجيل.");
+
             var memberships = await _context.PartnerProjectMemberships
                 .Where(m => m.SiteProjectId == projectId
                             && m.JoinedAt < endExclusive
@@ -472,7 +614,9 @@ namespace SimpleAccountingAppNew.Services
             var definition =
                 revenueDefinition +
                 " التكاليف المباشرة: مصروفات موقع المشروع التي دفعها المكتب تكلفةَ " +
-                "مشروع. المصروفات العامة نسبة من الإيراد المحصّل. مقابل عمل الشغّال " +
+                "مشروع + فواتير شراء المكتب المرتبطة بالمشروع (بلا ازدواج مع " +
+                "مصروف موقع مطابق). المصروفات العامة نسبة من الإيراد المحصّل. " +
+                "مقابل عمل الشغّال " +
                 "لا يُخصم هنا (يُخصم في توزيع الفترة). التخصيص بتواريخ الحركات: ربح " +
                 "زمن العضوية فقط يخص العضو.";
 
@@ -489,6 +633,7 @@ namespace SimpleAccountingAppNew.Services
             DateTime from, DateTime to, decimal overheadPercent,
             PartnerLossBasis lossBasis = PartnerLossBasis.Shares)
         {
+            Require(AppPermission.ManagePartners);
             ValidatePeriod(from, to, overheadPercent);
             from = from.Date; to = to.Date;
             var endExclusive = to.AddDays(1);
@@ -546,7 +691,10 @@ namespace SimpleAccountingAppNew.Services
                 warnings.Add(
                     "مقابل عمل الشركاء الشغّالين محسوب مصروفًا قبل الربح وسيُقيَّد " +
                     "دائنًا في جاريهم عند التثبيت بلا حركة خزينة. إن كان مسجلًا أصلًا " +
-                    "كمصروف مكتب (راتب) فهو محسوب مرتين — راجع قبل التثبيت.");
+                    "كمصروف مكتب (راتب) فهو محسوب مرتين — راجع قبل التثبيت. " +
+                    "تنبيه: مقابل العمل قيمة حالية على صف الشريك بلا تاريخ سريان، " +
+                    "فتُطبق كما هي على هذه الفترة ولو كانت ماضية — تأكد أنه كان " +
+                    "المعدل الساري زمنها، فتعديله اليوم يغيّر معاينة فترة لم تُقفل.");
             if (overheadPercent > 0 && officeExpenses.Count > 0)
                 warnings.Add(
                     "نسبة مصروفات عامة فوق مصروفات مكتب محسوبة أصلًا في التكاليف — " +
@@ -681,7 +829,8 @@ namespace SimpleAccountingAppNew.Services
                     warnings.Add("لا أوزان لتوزيع الخسارة — الخسارة غير موزّعة.");
                 distributable = totalWeight > 0 ? netProfit : 0m;
                 definition += lossBasis == PartnerLossBasis.Capital
-                    ? " الخسارة موزعة بنسبة رأس المال."
+                    ? " الخسارة موزعة بنسبة رأس المال (قيمة حالية على صف الشريك " +
+                      "بلا تاريخ سريان — تُطبق كما هي على الفترة)."
                     : " الخسارة موزعة بالأسهم/النسب مرجحة بزمن السريان/العضوية.";
             }
             else
@@ -782,7 +931,11 @@ namespace SimpleAccountingAppNew.Services
         // ---------- التثبيت ----------
 
         /// <summary>
-        /// تثبيت معاينة توزيع: يُحفظ التوزيع مقفلًا بخطوطه،
+        /// تثبيت معاينة توزيع: تُعاد حساب المعاينة لحظة التثبيت
+        /// من البيانات الحالية وتُقارن بالمعروضة — اختلاف مادي
+        /// (إيراد/تكاليف/صافي/أنصبة/مقابل عمل/مستحق) يرفض
+        /// التثبيت ويطلب معاينة جديدة، فلا يُثبَّت رقم تغيّر بعد
+        /// العرض. عند التطابق يُحفظ التوزيع مقفلًا بخطوطه،
         /// وتُقيَّد الأنصبة ومقابل العمل في الحساب الجاري مرة
         /// واحدة. يُرفض إن وُجد توزيع مقفل متداخل لنفس المشروع
         /// (نطاق مشروع) أو لنطاق الفترة (نطاق فترة).
@@ -811,6 +964,21 @@ namespace SimpleAccountingAppNew.Services
                     (preview.Scope == PartnerDistributionScope.Project
                         ? "المشروع" : "نطاق الفترة") +
                     " — التثبيت مرفوض منعًا لتوزيع الربح مرتين.");
+
+            // إعادة حساب لحظة التثبيت ومقارنة مادية بالمعروض.
+            var fresh = preview.Scope == PartnerDistributionScope.Project
+                ? await PreviewProjectAsync(
+                    preview.ProjectId!.Value, preview.From, preview.To,
+                    preview.OverheadPercent, preview.LossBasis)
+                : await PreviewPeriodAsync(
+                    preview.From, preview.To,
+                    preview.OverheadPercent, preview.LossBasis);
+            var differences = PreviewDifferences(preview, fresh);
+            if (differences.Count > 0)
+                throw new InvalidOperationException(
+                    "تغيّرت البيانات بعد المعاينة المعروضة، فلم يُثبَّت شيء: " +
+                    string.Join("؛ ", differences) +
+                    ". أعد المعاينة وراجع الأرقام الجديدة ثم ثبّت.");
 
             var partnerIds = preview.Lines.Select(l => l.PartnerId)
                 .Union(preview.WorkCompensationLines.Select(l => l.PartnerId))
@@ -892,13 +1060,61 @@ namespace SimpleAccountingAppNew.Services
             return distribution;
         }
 
+        /// <summary>
+        /// فروق مادية بين معاينة معروضة وإعادة حسابها لحظة
+        /// التثبيت — فارغة يعني تطابقًا يصح تثبيته.
+        /// </summary>
+        private static List<string> PreviewDifferences(
+            PartnerDistributionPreview shown, PartnerDistributionPreview fresh)
+        {
+            var differences = new List<string>();
+            void Compare(string label, decimal shownValue, decimal freshValue)
+            {
+                if (shownValue != freshValue)
+                    differences.Add(
+                        $"{label} كان {shownValue:0.00} وأصبح {freshValue:0.00}");
+            }
+            Compare("الإيراد المحصّل", shown.CollectedRevenue, fresh.CollectedRevenue);
+            Compare("التكاليف المباشرة", shown.DirectCosts, fresh.DirectCosts);
+            Compare("المصروفات العامة", shown.OverheadAmount, fresh.OverheadAmount);
+            Compare("صافي الربح", shown.NetProfit, fresh.NetProfit);
+            Compare("المستحق غير المحصّل",
+                shown.UndistributedReceivable, fresh.UndistributedReceivable);
+
+            var shownLines = shown.Lines.ToDictionary(l => l.PartnerId);
+            var freshLines = fresh.Lines.ToDictionary(l => l.PartnerId);
+            foreach (var partnerId in shownLines.Keys.Union(freshLines.Keys))
+            {
+                decimal shownAmount = shownLines.TryGetValue(partnerId, out var sl)
+                    ? sl.Amount : 0m;
+                decimal freshAmount = freshLines.TryGetValue(partnerId, out var fl)
+                    ? fl.Amount : 0m;
+                string name = (fl ?? sl)!.PartnerName;
+                Compare($"نصيب «{name}»", shownAmount, freshAmount);
+            }
+            var shownComp = shown.WorkCompensationLines
+                .GroupBy(l => l.PartnerId)
+                .ToDictionary(g => g.Key, g => g.Sum(l => l.Amount));
+            var freshComp = fresh.WorkCompensationLines
+                .GroupBy(l => l.PartnerId)
+                .ToDictionary(g => g.Key, g => g.Sum(l => l.Amount));
+            foreach (var partnerId in shownComp.Keys.Union(freshComp.Keys))
+                Compare("مقابل عمل شريك",
+                    shownComp.GetValueOrDefault(partnerId),
+                    freshComp.GetValueOrDefault(partnerId));
+            return differences;
+        }
+
         // ---------- الحساب الجاري والمسحوبات ----------
 
         /// <summary>رصيد جاري الشريك = مجموع قيوده الموقّعة.</summary>
         public async Task<decimal> CurrentBalanceAsync(int partnerId)
-            => await _context.PartnerCurrentEntries
+        {
+            Require(AppPermission.ManagePartners);
+            return await _context.PartnerCurrentEntries
                 .Where(e => e.PartnerId == partnerId)
                 .SumAsync(e => (decimal?)e.Amount) ?? 0m;
+        }
 
         /// <summary>
         /// تسجيل مسحوبات شريك: حركة خزينة حقيقية (سحب من حساب

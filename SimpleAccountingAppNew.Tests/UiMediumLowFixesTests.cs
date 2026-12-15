@@ -1,0 +1,180 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using SimpleAccountingAppNew.Models;
+using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views;
+using Xunit;
+
+namespace SimpleAccountingAppNew.Tests
+{
+    /// <summary>
+    /// اختبارات إصلاحات الواجهات المتوسطة والمنخفضة: بوابة أزرار
+    /// الحذف قبل التأكيد، تمييز الصفحة الحالية في الجانبية،
+    /// تدوير نسخ الإغلاق، تباين الرمادي، وملخص واتساب المجمّع.
+    /// بيانات اصطناعية فقط، بلا قاعدة حقيقية.
+    /// </summary>
+    public class UiMediumLowFixesTests
+    {
+        // ===== بوابة أزرار الحذف =====
+
+        [Theory]
+        [InlineData(UserRole.Accountant)]
+        [InlineData(UserRole.Employee)]
+        [InlineData(UserRole.Viewer)]
+        public void DeleteButton_GatedForRolesWithoutDelete(UserRole role)
+        {
+            Assert.True(PermissionService.ShouldGateDeleteButton(
+                role, "حذف عميل", "DeleteClientButton"));
+            Assert.True(PermissionService.ShouldGateDeleteButton(
+                role, "🗑️", null));
+        }
+
+        [Theory]
+        [InlineData(UserRole.Admin)]
+        [InlineData(UserRole.Manager)]
+        public void DeleteButton_NotGatedForAdminOrManager(UserRole role)
+        {
+            Assert.False(PermissionService.ShouldGateDeleteButton(
+                role, "حذف عميل", "DeleteClientButton"));
+        }
+
+        [Fact]
+        public void DeleteButton_LocalDraftExemptionsAndNonDelete()
+        {
+            // حذف بند مسودة محلية جزء من التعديل: لا يُبوَّب
+            Assert.False(PermissionService.ShouldGateDeleteButton(
+                UserRole.Accountant, "حذف", "DeleteInvoiceItemButton"));
+            Assert.False(PermissionService.ShouldGateDeleteButton(
+                UserRole.Employee, "حذف المحددة", "btnDeleteBrickOpening"));
+            Assert.False(PermissionService.ShouldGateDeleteButton(
+                UserRole.Accountant, "حذف", "DeleteTemplateStageButton"));
+            // زر غير حذف لا يُمس، وغياب الجلسة لا يُبوَّب في الواجهة
+            Assert.False(PermissionService.ShouldGateDeleteButton(
+                UserRole.Viewer, "حفظ", "SaveButton"));
+            Assert.False(PermissionService.ShouldGateDeleteButton(
+                null, "حذف", "DeleteButton"));
+            Assert.False(PermissionService.IsDeleteButtonContent(null));
+            Assert.False(PermissionService.IsDeleteButtonContent("  "));
+        }
+
+        // ===== الجانبية: الصفحة الحالية =====
+
+        [Theory]
+        [InlineData("HomePage", "HomeSidebarButton")]
+        [InlineData("TreasuryWindow", "TreasurySidebarButton")]
+        [InlineData("TreasuryPage", "TreasurySidebarButton")]
+        [InlineData("AccountsForm", "ClientsSidebarButton")]
+        [InlineData("NotificationsPage", "NotificationsSidebarButton")]
+        [InlineData("SettingsPage", "SettingsSidebarButton")]
+        public void Sidebar_CurrentPageDestination(string host, string expected)
+            => Assert.Equal(expected, SidebarControl.DestinationForHostType(host));
+
+        [Fact]
+        public void Sidebar_UnknownHostNoHighlight()
+        {
+            Assert.Null(SidebarControl.DestinationForHostType("AboutWindow"));
+            Assert.Null(SidebarControl.DestinationForHostType(null));
+        }
+
+        // ===== نسخ الإغلاق: التدوير =====
+
+        [Theory]
+        [InlineData("ExitBackup_20261215_120000.db", true)]
+        [InlineData("ExitBackup_20261215_120000.db.enc", true)]
+        [InlineData("backup_20261215_120000.db", true)]
+        [InlineData("backup_20261215_120000.db.enc", true)]
+        // يدوية/يومية/أمان لا تُمس أبدًا
+        [InlineData("Backup_20261215_120000.db", false)]
+        [InlineData("backup_يدوية.db", false)]
+        [InlineData("DailyBackup_20261215.db", false)]
+        [InlineData("AutoBackup_20261215_120000.db", false)]
+        [InlineData("PreRestore_20261215_120000.db", false)]
+        public void ExitBackupFileName_ExactPatternsOnly(string name, bool expected)
+            => Assert.Equal(expected, BackupFileStore.IsExitBackupFileName(name));
+
+        [Fact]
+        public void CleanupExitBackups_KeepsNewestAndManual()
+        {
+            string dir = Path.Combine(
+                Path.GetTempPath(), "triplea-exit-test-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                for (int i = 0; i < 5; i++)
+                {
+                    string path = Path.Combine(
+                        dir, $"ExitBackup_2026121{i}_120000.db");
+                    File.WriteAllText(path, "x");
+                    File.SetLastWriteTime(path, new DateTime(2026, 12, 10 + i));
+                }
+                string legacy = Path.Combine(dir, "backup_20261201_120000.db");
+                File.WriteAllText(legacy, "x");
+                File.SetLastWriteTime(legacy, new DateTime(2026, 12, 1));
+                string manual = Path.Combine(dir, "Backup_20261201_120000.db");
+                File.WriteAllText(manual, "x");
+                File.SetLastWriteTime(manual, new DateTime(2026, 12, 1));
+
+                int deleted = BackupFileStore.CleanupExitBackups(dir, keep: 2);
+
+                Assert.Equal(4, deleted);
+                Assert.True(File.Exists(manual));
+                Assert.False(File.Exists(legacy));
+                Assert.Equal(3, Directory.GetFiles(dir).Length);
+            }
+            finally
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+
+        // ===== تباين الرمادي =====
+
+        private static double ContrastOnWhite(string hex)
+        {
+            double Channel(int i)
+            {
+                double c = Convert.ToInt32(hex.Substring(i, 2), 16) / 255.0;
+                return c <= 0.03928 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+            }
+            double lum = 0.2126 * Channel(1) + 0.7152 * Channel(3) + 0.0722 * Channel(5);
+            return 1.05 / (lum + 0.05);
+        }
+
+        [Theory]
+        [InlineData("#566573")] // بديل #7F8C8D (كان 3.48:1)
+        [InlineData("#5D6D7E")] // بديل #95A5A6 و#64748B
+        [InlineData("#616161")] // بديل زر ثانوي #9E9E9E
+        [InlineData("#595959")] // بديل Gray/#999999
+        public void GrayText_ContrastAtLeast45(string hex)
+            => Assert.True(ContrastOnWhite(hex) >= 4.5,
+                $"{hex} contrast {ContrastOnWhite(hex):F2} < 4.5");
+
+        // ===== ملخص واتساب المجمّع =====
+
+        [Fact]
+        public void WhatsAppSummary_AggregateWithoutNamesOrCodes()
+        {
+            var alerts = new List<SmartAlert>
+            {
+                new(SmartAlertKind.SupplierDebtAged, NotificationPriority.High,
+                    "مديونية مورد تجريبي سري", "تفصيل", 5000m,
+                    new DateTime(2026, 12, 20), "أقدم فاتورة"),
+                new(SmartAlertKind.SupplierDebtAged, NotificationPriority.Medium,
+                    "مديونية مورد آخر", "تفصيل", 3000m,
+                    new DateTime(2026, 12, 18), "أقدم فاتورة")
+            };
+
+            string summary = SmartAlertsBuilder.BuildWhatsAppSummary(
+                alerts, new DateTime(2026, 12, 15));
+
+            Assert.Contains("مديونية موردين قديمة (2):", summary);
+            Assert.Contains("العدد: 2", summary);
+            Assert.Contains("الإجمالي: 8,000.00 ج.م", summary);
+            Assert.Contains("أقرب تاريخ (أقدم فاتورة): 2026-12-18", summary);
+            Assert.Contains("منها عاجل: 1", summary);
+            Assert.DoesNotContain("مورد تجريبي سري", summary);
+            Assert.DoesNotContain("5,000.00", summary);
+        }
+    }
+}

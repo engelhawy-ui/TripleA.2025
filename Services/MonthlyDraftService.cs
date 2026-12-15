@@ -161,6 +161,30 @@ namespace SimpleAccountingAppNew.Services
     {
         public const string SalaryCategory = "رواتب الموظفين";
 
+        /// <summary>
+        /// هل فئة المصروف فئة رواتب؟ الفئة الرسمية «رواتب
+        /// الموظفين» وأي صيغة قديمة/يدوية تحمل «راتب/رواتب/مرتب»
+        /// بعد التطبيع العربي — صف راتب واحد مكشوف للموظف يكفي
+        /// لكشف راتب زميله، فالمطابقة واسعة عمدًا.
+        /// </summary>
+        public static bool IsSalaryCategory(string? category)
+        {
+            string normalized = ArabicTextNormalizer.NormalizeForSearch(category);
+            return normalized.Contains("راتب")
+                || normalized.Contains("رواتب")
+                || normalized.Contains("مرتب");
+        }
+
+        /// <summary>
+        /// من يرى صفوف الرواتب في مصروفات المكتب والبحث الشامل؟
+        /// المدير والمحاسب (يدخلها ويصرفها) فقط؛ الموظف والعارض
+        /// وغياب الجلسة لا يرونها أصلًا — لا في الشبكة ولا
+        /// الإجمالي ولا الاقتراحات ولا التصدير ولا البحث.
+        /// </summary>
+        public static bool CanSeeSalaryExpenses(Models.UserRole? role) =>
+            role is Models.UserRole.Admin or Models.UserRole.Manager
+                or Models.UserRole.Accountant;
+
         public static readonly string[] PaymentMethods =
             { "كاش", "حساب بنكي", "محفظة", "فيزا", OfficeExpenseCustodyEdit.CustodyPaymentMethod };
 

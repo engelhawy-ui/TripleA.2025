@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Diagnostics;
@@ -193,8 +193,7 @@ namespace SimpleAccountingAppNew
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
         {
-            if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج",
-                    MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج", yesText: "نعم، الخروج"))
             {
                 Application.Current.Shutdown();
             }
@@ -830,14 +829,8 @@ namespace SimpleAccountingAppNew
         {
             return await Dispatcher.InvokeAsync(() =>
             {
-                var result = MessageBox.Show(
-                    $"المساعد الذكي يريد تنفيذ العملية التالية:\n\n{description}\n\nالاستعلام:\n{sql}\n\n" +
-                    "قبل التنفيذ ستُنشأ نسخة أمان تلقائية من قاعدة البيانات، وسيُسجَّل الإجراء في سجل تدقيق كتابة الذكاء الاصطناعي، " +
-                    $"وأي عملية تؤثر في أكثر من {GeminiAIService.MaxAiWriteRows} صفًا ستُلغى كاملة.\n\nهل توافق على تنفيذ هذه العملية؟",
-                    "تأكيد تعديل قاعدة البيانات",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning);
-                return result == MessageBoxResult.Yes;
+                var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask($"المساعد الذكي يريد تنفيذ العملية التالية:\n\n{description}\n\nالاستعلام:\n{sql}\n\n" + "قبل التنفيذ ستُنشأ نسخة أمان تلقائية من قاعدة البيانات، وسيُسجَّل الإجراء في سجل تدقيق كتابة الذكاء الاصطناعي، " + $"وأي عملية تؤثر في أكثر من {GeminiAIService.MaxAiWriteRows} صفًا ستُلغى كاملة.\n\nهل توافق على تنفيذ هذه العملية؟", "تأكيد تعديل قاعدة البيانات");
+                return result;
             });
         }
 
@@ -1937,7 +1930,7 @@ namespace SimpleAccountingAppNew
             "yyyy-MM-dd", "yyyy/MM/dd",
             "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm",
             "yyyy-MM-ddTHH:mm:ss", "yyyy-MM-ddTHH:mm:ss.fff",
-            "dd/MM/yyyy", "dd-MM-yyyy", "dd/MM/yyyy HH:mm:ss"
+            "yyyy-MM-dd", "dd-MM-yyyy", "yyyy-MM-dd HH:mm:ss"
         };
 
         private static bool TryParseDate(string s, out DateTime date)

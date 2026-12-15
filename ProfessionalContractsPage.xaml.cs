@@ -198,6 +198,7 @@ namespace SimpleAccountingAppNew
                 row.ClientName,
                 row.ContractType,
                 row.ContractDate.ToString("dd/MM/yyyy"),
+                row.ContractDate.ToString("yyyy-MM-dd"),
                 row.ContractDate.ToString("yyyy/MM/dd"),
                 row.FeesDisplay,
                 row.Notes
@@ -422,14 +423,9 @@ namespace SimpleAccountingAppNew
                 return;
             }
 
-            var result = MessageBox.Show(
-                $"هل أنت متأكد من حذف {selectedContract.ContractType} رقم {selectedContract.ContractNumber} " +
-                $"للعميل «{selectedContract.ClientName}» بتاريخ {selectedContract.ContractDate:dd/MM/yyyy}؟",
-                "تأكيد الحذف",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Question);
+            var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask($"هل أنت متأكد من حذف {selectedContract.ContractType} رقم {selectedContract.ContractNumber} " + $"للعميل «{selectedContract.ClientName}» بتاريخ {selectedContract.ContractDate:yyyy-MM-dd}؟", "تأكيد الحذف", yesText: "نعم، احذف");
 
-            if (result == MessageBoxResult.Yes)
+            if (result)
             {
                 try
                 {
@@ -774,7 +770,7 @@ namespace SimpleAccountingAppNew
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
         {
-            if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج", yesText: "نعم، الخروج"))
             {
                 Application.Current.Shutdown();
             }
@@ -1136,7 +1132,7 @@ namespace SimpleAccountingAppNew
         private static readonly System.Globalization.CultureInfo Invariant =
             System.Globalization.CultureInfo.InvariantCulture;
 
-        public static string FormatDate(DateTime date) => date.ToString("dd/MM/yyyy", Invariant);
+        public static string FormatDate(DateTime date) => date.ToString("yyyy-MM-dd", Invariant);
 
         public static string WeekdayArabic(DayOfWeek day) => day switch
         {

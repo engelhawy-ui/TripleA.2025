@@ -13,7 +13,7 @@
 ## 📁 مسارات مهمة
 
 ```
-المشروع: E:\014\edit\SimpleAccountingAppNew\
+المشروع: مجلد هذا الملف نفسه (كل المسارات نسبية له، لا مسار جهاز ثابت)
 قاعدة البيانات: %LocalAppData%\TripleA_UserData\database.db
 ملف الإصدار: version.json
 سكربت الإصدار: release.ps1
@@ -24,7 +24,7 @@
 ## 🛠️ البناء والنشر (الطريقة السريعة)
 
 ```powershell
-cd E:\014\edit\SimpleAccountingAppNew
+cd <مجلد المشروع>
 .\release.ps1
 ```
 
@@ -41,9 +41,10 @@ cd E:\014\edit\SimpleAccountingAppNew
 ## 🔧 البناء اليدوي (للاختبار)
 
 ```powershell
-cd E:\014\edit\SimpleAccountingAppNew
+cd <مجلد المشروع>
 dotnet build
 dotnet publish -c Release -r win-x64 --self-contained -o publish_v{version}
+# {version} مبطّنة ست خانات مثل 02.16.01 مطابقة MyAppVersion في Setup.iss
 Copy-Item version.json publish_v{version}
 & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "Setup.iss"
 ```

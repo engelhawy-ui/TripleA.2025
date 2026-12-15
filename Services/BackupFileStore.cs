@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -35,6 +35,8 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>نسخ شاملة مجدولة تلقائيًا — وحدها ما يدور تلقائيًا من .zip.</summary>
         public const string FullAutoPrefix = "FullAutoBackup_";
         public const string FullPreRestorePrefix = "PreRestoreFull_";
+        /// <summary>نسخة إغلاق البرنامج التلقائية — تدور كالتلقائية.</summary>
+        public const string ExitPrefix = "ExitBackup_";
 
         /// <summary>إنشاء نسخة SQLite سليمة من المصدر إلى الوجهة (.db فقط).</summary>
         public static void CreateSqliteBackup(string sourceDbPath, string destinationDbPath)
@@ -63,6 +65,10 @@ namespace SimpleAccountingAppNew.Services
                 if (!ValidateSqliteFile(tempPath, out string error))
                     throw new InvalidDataException("النسخة المنشأة لم تجتز فحص السلامة: " + error);
 
+                // وجهة قائمة بملفي WAL/SHM باليين: حذفهما قبل النقل
+                // حتى لا يُطبَّقا على النسخة الجديدة عند أول فتح
+                DeleteQuietly(destinationDbPath + "-wal");
+                DeleteQuietly(destinationDbPath + "-shm");
                 File.Move(tempPath, destinationDbPath, overwrite: true);
             }
             finally
@@ -211,7 +217,11 @@ namespace SimpleAccountingAppNew.Services
                             f.EndsWith(extension + BackupFileEncryption.EncryptedExtension,
                                 StringComparison.OrdinalIgnoreCase))
                 .Select(f => new FileInfo(f))
+                // الأحدث أولًا، وعند تساوي الوقت الاسم الأحدث
+                // (أسماء النسخ تحمل طابعها الزمني) — لا ترتيب
+                // نظام ملفات غير حتمي يقرر أي نسخة تُحذف
                 .OrderByDescending(f => f.LastWriteTime)
+                .ThenByDescending(f => f.Name, StringComparer.OrdinalIgnoreCase)
                 .Skip(keep)
                 .ToList();
 
@@ -229,6 +239,58 @@ namespace SimpleAccountingAppNew.Services
                 }
             }
 
+            return deleted;
+        }
+
+        /// <summary>
+        /// هل الملف نسخة إغلاق؟ الصيغة الجديدة ExitBackup_* أو
+        /// القديمة backup_yyyyMMdd_HHmmss.db(.enc) بحروف صغيرة
+        /// وتاريخ/وقت كاملين فقط — حتى لا يمس التدوير نسخة يدوية
+        /// Backup_*.db (نظام ملفات ويندوز لا يفرّق حالة الحروف
+        /// في أنماط البحث، فالمطابقة هنا بالاسم الكامل صراحة).
+        /// </summary>
+        public static bool IsExitBackupFileName(string fileName)
+        {
+            string name = Path.GetFileName(fileName);
+            if (name.StartsWith(ExitPrefix, StringComparison.Ordinal)
+                && (name.EndsWith(".db", StringComparison.OrdinalIgnoreCase)
+                    || name.EndsWith(".db" + BackupFileEncryption.EncryptedExtension,
+                        StringComparison.OrdinalIgnoreCase)))
+                return true;
+            return Regex.IsMatch(name,
+                @"^backup_\d{8}_\d{6}\.db(\.enc)?$",
+                RegexOptions.CultureInvariant);
+        }
+
+        /// <summary>
+        /// تدوير نسخ الإغلاق وحدها (جديدة وقديمة الصيغة): يُحتفظ
+        /// بأحدث <paramref name="keep"/> منها، ولا تُمس اليدوية
+        /// ولا اليومية ولا نسخ الأمان أبدًا. كانت نسخة الإغلاق
+        /// تُكتب باسم backup_* مباشرة بلا أي تدوير فتتراكم بلا حد.
+        /// </summary>
+        public static int CleanupExitBackups(string backupDirectory, int keep)
+        {
+            if (!Directory.Exists(backupDirectory) || keep < 0)
+                return 0;
+            var files = Directory.GetFiles(backupDirectory)
+                .Where(f => IsExitBackupFileName(f))
+                .Select(f => new FileInfo(f))
+                .OrderByDescending(f => f.LastWriteTime)
+                .Skip(keep)
+                .ToList();
+            int deleted = 0;
+            foreach (FileInfo file in files)
+            {
+                try
+                {
+                    file.Delete();
+                    deleted++;
+                }
+                catch
+                {
+                    // ملف مقفل يُترك للدورة التالية
+                }
+            }
             return deleted;
         }
 
@@ -314,6 +376,21 @@ namespace SimpleAccountingAppNew.Services
             public long ArchiveBytes { get; init; }
             public IReadOnlyList<string> Skipped { get; init; } = Array.Empty<string>();
             public DateTime CreatedUtc { get; init; }
+
+            /// <summary>
+            /// عناصر تُخطيت فجعلت الأرشيف ناقصًا فعلًا: رابط رمزي،
+            /// ملف مرجعي مفقود/مسار غير صالح. الاستثناء المقصود
+            /// «(مستثنى)» (مجلد النسخ/الوجهة/القاعدة نفسها) ليس
+            /// نقصًا. نسخة ناقصة لا تُعامل نجاحًا: لا تُسجَّل آخر
+            /// نسخة شاملة ولا تدور فوق نسخ أقدم كاملة.
+            /// </summary>
+            public IReadOnlyList<string> IncompleteSkipped =>
+                Skipped.Where(e => !IsIntentionalExclusion(e)).ToList();
+
+            public bool IsComplete => IncompleteSkipped.Count == 0;
+
+            internal static bool IsIntentionalExclusion(string skippedEntry) =>
+                skippedEntry.EndsWith(" (مستثنى)", StringComparison.Ordinal);
         }
 
         public sealed class FullRestoreInfo

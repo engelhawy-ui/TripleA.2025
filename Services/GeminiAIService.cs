@@ -157,7 +157,7 @@ namespace SimpleAccountingAppNew.Services
                 {
                     var encrypted = key.GetValue("TripleA_GeminiAPI_Key") as byte[];
                     key.Close();
-                    
+
                     if (encrypted != null)
                     {
                         var decrypted = ProtectedData.Unprotect(encrypted, null, DataProtectionScope.CurrentUser);
@@ -292,42 +292,82 @@ namespace SimpleAccountingAppNew.Services
             return words.Any(w => q.Contains(w, StringComparison.OrdinalIgnoreCase));
         }
 
-        // دوال مساعدة للاستعلامات الجاهزة
+        // دوال مساعدة للاستعلامات الجاهزة — كلها بتعريف الخزينة
+        // الرسمي (TreasuryBalanceService): كاش + حساب بنكي +
+        // محفظة + عهد (أي حساب يحمل «عهدة»)، ومرآة أتعاب
+        // الإشراف مستبعدة دائمًا. لا مجموع كل حسابات
+        // TreasuryAccounts (قد تحمل حسابات غير رسمية) ولا
+        // أسماء بديلة للبنك («بنك»/«رصيد البنك» ليست حسابات
+        // رسمية فلا تُجمع في رصيده).
+        private static string SqlQuote(string value) =>
+            "'" + value.Replace("'", "''") + "'";
+
+        private static string MirrorExclusionSql =>
+            "Type NOT IN (" + string.Join(",",
+                FinancialSummaryService.NonCashMirrorTypes
+                    .Select(t => ((int)t).ToString(
+                        System.Globalization.CultureInfo.InvariantCulture)))
+            + ")";
+
+        private static string OfficialAccountCondSql(string column) =>
+            $"({column} IN ({SqlQuote(TreasuryBalanceService.CashAccount)}," +
+            $"{SqlQuote(TreasuryBalanceService.BankAccount)}," +
+            $"{SqlQuote(TreasuryBalanceService.WalletAccount)}) " +
+            $"OR {column} LIKE '%{TreasuryBalanceService.CustodyMarker}%')";
+
         private static string AccountBalanceSql(string label, string toCond, string fromCond) =>
             $"SELECT ROUND(COALESCE(SUM(CASE WHEN {toCond} THEN CAST(Amount AS REAL) ELSE 0 END),0) " +
             $"- COALESCE(SUM(CASE WHEN {fromCond} THEN CAST(Amount AS REAL) ELSE 0 END),0),2) AS \"{label}\" " +
-            "FROM TreasuryTransactions";
+            $"FROM TreasuryTransactions WHERE {MirrorExclusionSql}";
 
-        private static string AccountBalanceSqlWithAlternatives(string label, string[] toAlternatives, string[] fromAlternatives)
-        {
-            var toCond = string.Join(" OR ", toAlternatives.Select(a => $"ToAccount = '{a}'"));
-            var fromCond = string.Join(" OR ", fromAlternatives.Select(a => $"FromAccount = '{a}'"));
-            return AccountBalanceSql(label, toCond, fromCond);
-        }
 
-        // رصيد كل حساب في TreasuryAccounts
-        private const string AllAccountsSql =
-            "SELECT a.AccountName AS \"الحساب\", ROUND(" +
-            "COALESCE((SELECT SUM(CAST(Amount AS REAL)) FROM TreasuryTransactions WHERE ToAccount = a.AccountName),0) - " +
-            "COALESCE((SELECT SUM(CAST(Amount AS REAL)) FROM TreasuryTransactions WHERE FromAccount = a.AccountName),0),2) AS \"الرصيد\" " +
-            "FROM TreasuryAccounts a ORDER BY 2 DESC";
+        // أرصدة الخزينة الرسمية بتفصيلها: كاش/بنك/محفظة/عهد
+        internal static string AllAccountsSql =>
+            "SELECT \"الحساب\", \"الرصيد\" FROM (" +
+            string.Join(" UNION ALL ", new[]
+            {
+                (TreasuryBalanceService.CashAccount,
+                    $"ToAccount = {SqlQuote(TreasuryBalanceService.CashAccount)}",
+                    $"FromAccount = {SqlQuote(TreasuryBalanceService.CashAccount)}"),
+                (TreasuryBalanceService.BankAccount,
+                    $"ToAccount = {SqlQuote(TreasuryBalanceService.BankAccount)}",
+                    $"FromAccount = {SqlQuote(TreasuryBalanceService.BankAccount)}"),
+                (TreasuryBalanceService.WalletAccount,
+                    $"ToAccount = {SqlQuote(TreasuryBalanceService.WalletAccount)}",
+                    $"FromAccount = {SqlQuote(TreasuryBalanceService.WalletAccount)}"),
+                ("عهد لدى الأفراد",
+                    $"ToAccount LIKE '%{TreasuryBalanceService.CustodyMarker}%'",
+                    $"FromAccount LIKE '%{TreasuryBalanceService.CustodyMarker}%'")
+            }.Select(x =>
+                $"SELECT {SqlQuote(x.Item1)} AS \"الحساب\", ROUND(" +
+                $"COALESCE(SUM(CASE WHEN {x.Item2} THEN CAST(Amount AS REAL) ELSE 0 END),0) - " +
+                $"COALESCE(SUM(CASE WHEN {x.Item3} THEN CAST(Amount AS REAL) ELSE 0 END),0),2) AS \"الرصيد\" " +
+                $"FROM TreasuryTransactions WHERE {MirrorExclusionSql}"))
+            + ")";
 
-        // إجمالي الخزينة = مجموع أرصدة كل الحسابات
-        private const string TotalTreasurySql =
-            "SELECT ROUND(SUM(b),2) AS \"إجمالي الخزينة\" FROM (SELECT " +
-            "COALESCE((SELECT SUM(CAST(Amount AS REAL)) FROM TreasuryTransactions WHERE ToAccount = a.AccountName),0) - " +
-            "COALESCE((SELECT SUM(CAST(Amount AS REAL)) FROM TreasuryTransactions WHERE FromAccount = a.AccountName),0) AS b " +
-            "FROM TreasuryAccounts a)";
+        // إجمالي الخزينة الرسمي = كاش+بنك+محفظة+عهد (داخل − خارج
+        // الحسابات الرسمية) — لا مجموع كل حسابات TreasuryAccounts.
+        internal static string TotalTreasurySql =>
+            "SELECT ROUND(COALESCE(SUM(CASE WHEN " +
+            OfficialAccountCondSql("ToAccount") +
+            " THEN CAST(Amount AS REAL) ELSE 0 END),0) - " +
+            "COALESCE(SUM(CASE WHEN " +
+            OfficialAccountCondSql("FromAccount") +
+            " THEN CAST(Amount AS REAL) ELSE 0 END),0),2) " +
+            $"AS \"رصيد الخزينة الرسمي (كاش+بنك+محفظة+عهد)\" " +
+            $"FROM TreasuryTransactions WHERE {MirrorExclusionSql}";
 
-        // وارد/منصرف يوم معين من خارج الخزينة (التحويلات الداخلية بين الحسابات مستبعدة)
+        // وارد/منصرف يوم معين من خارج الخزينة الرسمية (التحويلات
+        // الداخلية بين الحسابات الرسمية — ومنها صرف العهدة
+        // وتصفيتها — مستبعدة، والمرآة مستبعدة)
         private static string FlowSql(string label, bool inflow, string dateExpr)
         {
-            var inside = "(SELECT AccountName FROM TreasuryAccounts)";
             var cond = inflow
-                ? $"ToAccount IN {inside} AND COALESCE(FromAccount,'') NOT IN {inside}"
-                : $"FromAccount IN {inside} AND COALESCE(ToAccount,'') NOT IN {inside}";
+                ? $"{OfficialAccountCondSql("ToAccount")} AND NOT {OfficialAccountCondSql("COALESCE(FromAccount,'')")}"
+                : $"{OfficialAccountCondSql("FromAccount")} AND NOT {OfficialAccountCondSql("COALESCE(ToAccount,'')")}";
             return $"SELECT ROUND(COALESCE(SUM(CAST(Amount AS REAL)),0),2) AS \"{label}\" " +
-                   $"FROM TreasuryTransactions WHERE date(Date) = {dateExpr} AND {cond}";
+                   $"FROM TreasuryTransactions WHERE date(Date) = {dateExpr} " +
+                   $"AND {MirrorExclusionSql} AND {cond}";
         }
 
         // توحيد صيغة السؤال: يشيل ؟ والمسافات، ويوحّد ة/ه وأ/إ/آ/ا وى/ي
@@ -348,15 +388,23 @@ namespace SimpleAccountingAppNew.Services
             var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             void Add(string sql, params string[] qs) { foreach (var q in qs) d[NormalizeQ(q)] = sql; }
 
-            Add(AccountBalanceSql("رصيد الكاش", "ToAccount = 'كاش'", "FromAccount = 'كاش'"),
+            Add(AccountBalanceSql("رصيد الكاش",
+                    $"ToAccount = {SqlQuote(TreasuryBalanceService.CashAccount)}",
+                    $"FromAccount = {SqlQuote(TreasuryBalanceService.CashAccount)}"),
                 "كم رصيد الكاش", "رصيد الكاش", "كم رصيد كاش", "ما رصيد كاش", "رصيد كاش");
-            Add(AccountBalanceSqlWithAlternatives("رصيد البنك",
-                new[] { "حساب بنكي", "رصيد البنك", "بنك" },
-                new[] { "حساب بنكي", "رصيد البنك", "بنك" }),
+            // البنك حسابه الرسمي «حساب بنكي» وحده — «بنك» و«رصيد
+            // البنك» أسماء غير رسمية لا تُجمع في رصيده.
+            Add(AccountBalanceSql("رصيد الحساب البنكي",
+                    $"ToAccount = {SqlQuote(TreasuryBalanceService.BankAccount)}",
+                    $"FromAccount = {SqlQuote(TreasuryBalanceService.BankAccount)}"),
                 "كم رصيد البنك", "رصيد البنك", "ما رصيد البنك", "رصيد البنك");
-            Add(AccountBalanceSql("رصيد المحفظة", "ToAccount = 'محفظة'", "FromAccount = 'محفظة'"),
+            Add(AccountBalanceSql("رصيد المحفظة",
+                    $"ToAccount = {SqlQuote(TreasuryBalanceService.WalletAccount)}",
+                    $"FromAccount = {SqlQuote(TreasuryBalanceService.WalletAccount)}"),
                 "كم رصيد المحفظة", "رصيد المحفظة", "ما رصيد المحفظة");
-            Add(AccountBalanceSql("رصيد العهد", "ToAccount LIKE '%عهدة%'", "FromAccount LIKE '%عهدة%'"),
+            Add(AccountBalanceSql("رصيد العهد لدى الأفراد",
+                    $"ToAccount LIKE '%{TreasuryBalanceService.CustodyMarker}%'",
+                    $"FromAccount LIKE '%{TreasuryBalanceService.CustodyMarker}%'"),
                 "كم رصيد العهدة", "رصيد العهدة", "ما رصيد العهدة");
 
             Add(TotalTreasurySql, "كم في الخزينة الآن", "كم في الخزينة", "رصيد الخزينة", "كم رصيد الخزينة");
@@ -477,7 +525,7 @@ namespace SimpleAccountingAppNew.Services
                     var chatPrompt = BuildChatPrompt(question);
                     var response = await CallGeminiAsync(chatPrompt, 0.5, _cancellationTokenSource.Token, null, 3, null, false, onPartialAnswer);
                     if (response.error != null) return (response.error, null, null, null);
-                    
+
                     // إضافة إلى الـ Cache المحسن
                     _optimizationService.AddToCache(question, response.text ?? "");
                     _history.Add((question, response.text ?? ""));
@@ -868,7 +916,7 @@ IMPORTANT RULES:
                 command.CommandTimeout = 15;
 
                 using var reader = await command.ExecuteReaderAsync();
-                
+
                 // حارس النتائج: أعمدة حساسة (مثلاً من SELECT *) تُحذف قبل
                 // بناء الجدول أو النص المرسل للنموذج.
                 var keptIndexes = Enumerable.Range(0, reader.FieldCount)
@@ -1078,8 +1126,8 @@ IMPORTANT RULES:
             // قائمة احتياطية من النماذج الحالية (أحدث نسخة)
             if (models.Count == 0)
             {
-                models = new List<string> 
-                { 
+                models = new List<string>
+                {
                     "models/gemini-flash-latest",      // alias دايمًا بيشاور على أحدث Flash
                     "models/gemini-flash-lite-latest" // نموذج احتياطي أخف
                 };
@@ -1260,7 +1308,7 @@ IMPORTANT RULES:
                     var cacheJson = await File.ReadAllTextAsync(ModelsCacheFile);
                     var cacheDoc = JsonDocument.Parse(cacheJson);
                     var cacheTime = cacheDoc.RootElement.GetProperty("timestamp").GetDateTime();
-                    
+
                     if ((DateTime.Now - cacheTime).TotalDays < 1)
                     {
                         var cachedModels = cacheDoc.RootElement.GetProperty("models");

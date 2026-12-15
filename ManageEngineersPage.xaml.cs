@@ -124,7 +124,7 @@ namespace SimpleAccountingAppNew
                     return;
                 }
 
-                if (MessageBox.Show($"هل أنت متأكد أنك تريد حذف المهندس {SelectedEngineer.Name}؟", "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                if (SimpleAccountingAppNew.Services.SafeConfirm.Ask($"هل أنت متأكد أنك تريد حذف المهندس {SelectedEngineer.Name}؟", "تأكيد الحذف", yesText: "نعم، احذف"))
                 {
                     try
                     {
@@ -166,8 +166,7 @@ namespace SimpleAccountingAppNew
             }
 
             if (_context.Engineers.Any(en => en.Name == SelectedEngineer.Name && en.Id != SelectedEngineer.Id) &&
-                MessageBox.Show("يوجد مهندس آخر بنفس الاسم. هل تريد الحفظ على أي حال؟", "اسم مكرر",
-                    MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                !SimpleAccountingAppNew.Services.SafeConfirm.Ask("يوجد مهندس آخر بنفس الاسم. هل تريد الحفظ على أي حال؟", "اسم مكرر"))
             {
                 return;
             }
@@ -325,7 +324,7 @@ namespace SimpleAccountingAppNew
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
         {
-            if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من التطبيق؟", "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من التطبيق؟", "تأكيد الخروج", yesText: "نعم، الخروج"))
             {
                 App.ShutdownApplication();
             }

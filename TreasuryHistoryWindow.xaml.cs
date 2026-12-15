@@ -46,6 +46,9 @@ namespace SimpleAccountingAppNew.Views
         // خصائص لعرض الإجماليات
         private decimal _totalDeposits;
         private decimal _totalWithdrawals;
+        private decimal _totalNonOperatingOutflow;
+        private HashSet<int>? _personalExpenseIds;
+        private HashSet<int>? _partnerTreasuryIds;
         private decimal _netMovement;
         private decimal _finalBalance;
         private decimal _custodyBalance;
@@ -98,6 +101,13 @@ namespace SimpleAccountingAppNew.Views
             set { _totalWithdrawals = value; OnPropertyChanged(); }
         }
 
+        /// <summary>صادر غير تشغيلي بالمعروض (شخصي + مسحوبات شركاء).</summary>
+        public decimal TotalNonOperatingOutflow
+        {
+            get => _totalNonOperatingOutflow;
+            set { _totalNonOperatingOutflow = value; OnPropertyChanged(); }
+        }
+
         public decimal NetMovement
         {
             get => _netMovement;
@@ -128,12 +138,6 @@ namespace SimpleAccountingAppNew.Views
         // حتى لا تختلف الشاشة عن المخرجات
         public static string TypeDisplayName(TransactionType type) =>
             TreasuryExportBuilder.TypeDisplayName(type);
-
-        private static bool IsTreasuryIncome(TransactionType type) =>
-            TreasuryExportBuilder.IsIncomeType(type);
-
-        private static bool IsTreasuryExpense(TransactionType type) =>
-            TreasuryExportBuilder.IsExpenseType(type);
 
         // وصف الفلاتر المطبقة فعلًا على المعروض الآن: يُلتقط عند
         // تطبيق الفلاتر، فلا يدّعي التصدير فلاتر عُدّلت في الشاشة
@@ -329,18 +333,25 @@ namespace SimpleAccountingAppNew.Views
             CustodyBalance = TreasuryBalanceService.GetCustodyBalance(AllTransactions);
 
             FilteredTransactions.Clear();
-            TotalDeposits = 0;
-            TotalWithdrawals = 0;
+            // تصنيف غير التشغيلي مرة واحدة: الشخصي ومسحوبات
+            // الشركاء خارج مصروفات التشغيل هنا وفي التصدير.
+            _personalExpenseIds ??= _dbContext.OfficeExpenses
+                .AsNoTracking()
+                .Where(e => e.ExpenseType == "شخصي")
+                .Select(e => e.ID).ToHashSet();
+            _partnerTreasuryIds ??= _dbContext.PartnerCurrentEntries
+                .AsNoTracking()
+                .Where(e => e.Kind == PartnerCurrentEntryKind.Withdrawal
+                            && e.TreasuryTransactionId.HasValue)
+                .Select(e => e.TreasuryTransactionId!.Value).ToHashSet();
+            var totals = FinancialSummaryService.SummarizeTreasury(
+                transactions, _personalExpenseIds, _partnerTreasuryIds);
+            TotalDeposits = totals.Operating.Income;
+            TotalWithdrawals = totals.Operating.Expense;
+            TotalNonOperatingOutflow = totals.NonOperatingOutflow;
 
             foreach (var transaction in transactions)
-            {
-                if (IsTreasuryIncome(transaction.Type))
-                    TotalDeposits += transaction.Amount;
-                else if (IsTreasuryExpense(transaction.Type))
-                    TotalWithdrawals += transaction.Amount;
-
                 FilteredTransactions.Add(transaction);
-            }
 
             NetMovement = TotalDeposits - TotalWithdrawals;
         }
@@ -370,7 +381,9 @@ namespace SimpleAccountingAppNew.Views
                     FinalBalance,
                     CustodyBalance,
                     DateTime.Now,
-                    CompanyInfoService.CompanyName);
+                    CompanyInfoService.CompanyName,
+                    _personalExpenseIds,
+                    _partnerTreasuryIds);
 
                 await new ExportService().ShowSaveDialogAndExportAsync(
                     document, ExportService.TabularFormats, owner: this);

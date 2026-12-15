@@ -705,11 +705,7 @@ namespace SimpleAccountingAppNew
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
         {
-            if (MessageBox.Show(
-                    "هل أنت متأكد أنك تريد الخروج من البرنامج؟",
-                    "تأكيد الخروج",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج", yesText: "نعم، الخروج"))
             {
                 Application.Current.Shutdown();
             }
@@ -745,8 +741,10 @@ namespace SimpleAccountingAppNew
                 {
                     if (SettingsManager.ChangeDatabasePath(newPath))
                     {
+                        // رسالة النجاح وإعادة التشغيل من ChangeDatabasePath نفسه
                         DatabasePathTextBox.Text = newPath;
-                        MessageBox.Show("تم تغيير مسار قاعدة البيانات بنجاح. يرجى إعادة تشغيل التطبيق لتطبيق التغييرات بشكل كامل.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                        AllowCustomDatabasePathCheckBox.IsChecked =
+                            SettingsManager.CurrentSettings.AllowCustomDatabasePath;
                     }
                 }
                 else
@@ -774,10 +772,10 @@ namespace SimpleAccountingAppNew
                     Window.GetWindow(this)))
                 return;
             var updateService = new Services.UpdateService();
-            
+
             // حفظ الإعدادات أولاً (بصمت — دون رسالة نجاح قبل بدء التحقق)
             SaveUpdateSettings(showMessage: false);
-            
+
             // إظهار رسالة جاري التحقق
             var checkingWindow = new System.Windows.Window
             {
@@ -789,7 +787,7 @@ namespace SimpleAccountingAppNew
                 ResizeMode = System.Windows.ResizeMode.NoResize,
                 Background = System.Windows.Media.Brushes.White
             };
-            
+
             var grid = new System.Windows.Controls.Grid();
             var textBlock = new System.Windows.Controls.TextBlock
             {
@@ -800,24 +798,20 @@ namespace SimpleAccountingAppNew
             };
             grid.Children.Add(textBlock);
             checkingWindow.Content = grid;
-            
+
             checkingWindow.Show();
-            
+
             try
             {
                 var release = await updateService.CheckForUpdatesAsync();
-                
+
                 checkingWindow.Close();
-                
+
                 if (release != null)
                 {
-                    var result = MessageBox.Show(
-                        $"يوجد إصدار جديد متاح: {release.TagName}\n\nهل تريد تحديث البرنامج الآن؟",
-                        "تحديث متاح",
-                        MessageBoxButton.YesNo,
-                        MessageBoxImage.Information);
-                    
-                    if (result == MessageBoxResult.Yes)
+                    var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask($"يوجد إصدار جديد متاح: {release.TagName}\n\nهل تريد تحديث البرنامج الآن؟", "تحديث متاح");
+
+                    if (result)
                     {
                         // تنزيل وتثبيت التحديث
                         var progressWindow = new UpdateProgressWindow
@@ -826,15 +820,15 @@ namespace SimpleAccountingAppNew
                         };
                         progressWindow.SetVersion(release.TagName);
                         progressWindow.Show();
-                        
-                        bool success = await updateService.DownloadAndInstallUpdateAsync(release, 
+
+                        bool success = await updateService.DownloadAndInstallUpdateAsync(release,
                             (progress, downloaded, total, status) =>
                             {
                                 progressWindow.UpdateProgress(progress, downloaded, total, status);
                             });
-                        
+
                         progressWindow.Close();
-                        
+
                         if (success)
                         {
                             System.Windows.Application.Current.Shutdown();
@@ -891,19 +885,19 @@ namespace SimpleAccountingAppNew
             {
                 // تحميل ثم تعديل حتى لا تضيع الحقول الأخرى (GitHubOwner/Repo/MinimumVersion)
                 var settings = UpdateSettings.Load();
-                
+
                 if (UpdateSourceComboBox.SelectedItem is ComboBoxItem selectedItem)
                 {
                     settings.UpdateSource = selectedItem.Tag?.ToString() ?? "github";
                 }
-                
+
                 settings.UpdateUrl = UpdateUrlTextBox.Text;
-                
+
                 if (UpdateChannelComboBox.SelectedItem is ComboBoxItem channelItem)
                 {
                     settings.Channel = channelItem.Tag?.ToString() ?? "stable";
                 }
-                
+
                 UpdateSettings.Save(settings);
 
                 if (showMessage)
@@ -950,6 +944,14 @@ namespace SimpleAccountingAppNew
                 string warningNote = !string.IsNullOrEmpty(state?.LastWarningMessage)
                     ? $" — ⚠ تحذير مزامنة{(state!.LastWarningUtc != null ? $" ({state.LastWarningUtc.Value.ToLocalTime():yyyy/MM/dd HH:mm})" : string.Empty)}: {state.LastWarningMessage}"
                     : string.Empty;
+                // تكرار مجلد/ملف درايف: تحذير قائم لا تمسحه مزامنة نظيفة،
+                // يزول وحده بعد حذف المكرر وتأكيد بحث لاحق
+                foreach (string? duplicateWarning in new[]
+                         { state?.DuplicateFolderWarning, state?.DuplicateFileWarning })
+                {
+                    if (!string.IsNullOrEmpty(duplicateWarning))
+                        warningNote += " — ⚠ " + duplicateWarning;
+                }
 
                 if (!connected)
                 {
@@ -1141,14 +1143,9 @@ namespace SimpleAccountingAppNew
             if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings,
                     Window.GetWindow(this)))
                 return;
-            var confirm = MessageBox.Show(
-                "سيتم قطع اتصال البرنامج بحساب جوجل وحذف بيانات الدخول المحفوظة على هذا الجهاز.\n" +
-                "النسخة الموجودة على جوجل درايف لن تُحذف.\n\nهل تريد المتابعة؟",
-                "قطع الاتصال بحساب جوجل",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Question);
+            var confirm = SimpleAccountingAppNew.Services.SafeConfirm.Ask("سيتم قطع اتصال البرنامج بحساب جوجل وحذف بيانات الدخول المحفوظة على هذا الجهاز.\n" + "النسخة الموجودة على جوجل درايف لن تُحذف.\n\nهل تريد المتابعة؟", "قطع الاتصال بحساب جوجل", yesText: "نعم، احذف");
 
-            if (confirm != MessageBoxResult.Yes)
+            if (!confirm)
             {
                 return;
             }
@@ -1182,19 +1179,9 @@ namespace SimpleAccountingAppNew
                     Window.GetWindow(this)))
                 return;
 
-            var confirm = MessageBox.Show(
-                "اعتبار النسخة المستعادة هي الأساس؟\n\n" +
-                "• تصبح النسخة المستعادة هي المعتمدة، وتُرفع إلى جوجل درايف في المزامنة التالية " +
-                "بدل نسختها الحالية ما دامت نسخة درايف على آخر اتفاق معروف.\n" +
-                "• إن كانت نسخة درايف قد تقدّمت من جهاز آخر بعد آخر اتفاق، فلن تُكتب فوقها: " +
-                "سيمنع حارس الرفع ذلك ويعرض التعارض كالمعتاد.\n" +
-                "• يُلغى أي تنزيل سحابي مرحّل حتى لا يمحو المستعادة عند إعادة التشغيل.\n\n" +
-                "هل تريد المتابعة؟",
-                "مصالحة حالة المزامنة بعد الاستعادة",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Question);
+            var confirm = SimpleAccountingAppNew.Services.SafeConfirm.Ask("اعتبار النسخة المستعادة هي الأساس؟\n\n" + "• تصبح النسخة المستعادة هي المعتمدة، وتُرفع إلى جوجل درايف في المزامنة التالية " + "بدل نسختها الحالية ما دامت نسخة درايف على آخر اتفاق معروف.\n" + "• إن كانت نسخة درايف قد تقدّمت من جهاز آخر بعد آخر اتفاق، فلن تُكتب فوقها: " + "سيمنع حارس الرفع ذلك ويعرض التعارض كالمعتاد.\n" + "• يُلغى أي تنزيل سحابي مرحّل حتى لا يمحو المستعادة عند إعادة التشغيل.\n\n" + "هل تريد المتابعة؟", "مصالحة حالة المزامنة بعد الاستعادة", yesText: "نعم، استعد");
 
-            if (confirm != MessageBoxResult.Yes)
+            if (!confirm)
                 return;
 
             try
@@ -1223,13 +1210,9 @@ namespace SimpleAccountingAppNew
 
         private void RestartButton_Click(object sender, RoutedEventArgs e)
         {
-            var confirm = MessageBox.Show(
-                "توجد تحديثات سحابية معلقة تحتاج إعادة تشغيل لتطبيقها.\n\nهل تريد إعادة تشغيل البرنامج الآن؟",
-                "إعادة تشغيل البرنامج",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Question);
+            var confirm = SimpleAccountingAppNew.Services.SafeConfirm.Ask("توجد تحديثات سحابية معلقة تحتاج إعادة تشغيل لتطبيقها.\n\nهل تريد إعادة تشغيل البرنامج الآن؟", "إعادة تشغيل البرنامج");
 
-            if (confirm == MessageBoxResult.Yes)
+            if (confirm)
             {
                 // إعادة تشغيل آمنة مع قفل النسخة الواحدة ومزامنة الإغلاق:
                 // النسخة الجديدة تنتظر خروج هذه قبل أن تبدأ (App.RestartApplication)

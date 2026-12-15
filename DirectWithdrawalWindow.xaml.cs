@@ -141,8 +141,7 @@ namespace SimpleAccountingAppNew.Views
         {
             if (_isSaving) return; // منع الحفظ المزدوج بالضغط المتكرر
             if (WithdrawalDate.Date > DateTime.Today &&
-                MessageBox.Show("التاريخ المختار في المستقبل. هل تريد المتابعة؟", "تأكيد التاريخ",
-                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                !SimpleAccountingAppNew.Services.SafeConfirm.Ask("التاريخ المختار في المستقبل. هل تريد المتابعة؟", "تأكيد التاريخ"))
                 return;
             // التحقق من صحة المدخلات
             if (WithdrawalAmount <= 0)
@@ -164,8 +163,7 @@ namespace SimpleAccountingAppNew.Views
             // تحذير عند عدم كفاية الرصيد مع إمكانية المتابعة (الأرصدة قد تكون سالبة تاريخيًا)
             decimal currentBalance = await GetAccountBalance(SelectedTreasuryAccount);
             if (currentBalance < WithdrawalAmount &&
-                MessageBox.Show($"رصيد حساب {SelectedTreasuryAccount} الحالي {currentBalance:N2} ج.م وهو أقل من مبلغ السحب، وسيصبح الرصيد {currentBalance - WithdrawalAmount:N2} ج.م. هل تريد المتابعة؟",
-                    "رصيد غير كافٍ", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                !SimpleAccountingAppNew.Services.SafeConfirm.Ask($"رصيد حساب {SelectedTreasuryAccount} الحالي {currentBalance:N2} ج.م وهو أقل من مبلغ السحب، وسيصبح الرصيد {currentBalance - WithdrawalAmount:N2} ج.م. هل تريد المتابعة؟", "رصيد غير كافٍ"))
             {
                 return;
             }

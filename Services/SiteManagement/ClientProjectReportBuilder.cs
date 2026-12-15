@@ -1,4 +1,4 @@
-// ClientProjectReportBuilder.cs
+﻿// ClientProjectReportBuilder.cs
 // v02.15.00 — تقرير متابعة مشروع كامل للعميل بمراحله الثلاث:
 // غلاف وملخص تنفيذي بمؤشر حالة مكتوب وإنجاز فعلي مقابل مخطط،
 // جدول زمني بشريط بصري وانحرافات وتسليم متوقع، ما تم إنجازه من
@@ -63,8 +63,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             if (openPause != null && openPause.ShowReasonToClient)
                 result.PauseReasonVisible = openPause.PauseReason;
 
-            result.PauseDays = data.Pauses.Sum(p =>
-                Math.Max(0, ((p.ResumeTime ?? today) - p.PauseStartTime.Date).Days));
+            result.PauseDays = PauseUnionDays(data.Pauses, today);
             var stageEnds = stages.Where(s => PlannedEnd(s).HasValue)
                 .Select(s => PlannedEnd(s)!.Value).ToList();
             result.PlannedDelivery = data.PlannedEndDate
@@ -90,8 +89,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             }
             result.DelayDays = delay;
 
+            // التسليم المتوقع: التوقف سببٌ داخل التأخير الحالي أصلًا،
+            // فجمعهما يحسب التوقف مرتين. الانزلاق هو الأكبر منهما:
+            // تأخيرٌ قائم يشمل أثر التوقفات، أو توقفات لم تتحول بعد
+            // إلى تجاوز موعد مرحلة فتُرحّل التسليم بمقدارها.
             result.ExpectedDelivery = result.PlannedDelivery?.Date
-                .AddDays(result.PauseDays + delay);
+                .AddDays(Math.Max(result.PauseDays, delay));
             if (result.ExpectedDelivery == null && stages.Any(s => s.Status != "مكتملة"))
             {
                 var remaining = stages.Where(s => s.Status != "مكتملة")
@@ -121,7 +124,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 ? "المشروع مكتمل المراحل المسجلة."
                 : delay > 0
                     ? $"متأخرون {delay} يومًا عن الجدول المخطط" +
-                      (result.PauseDays > 0 ? $"، منها {result.PauseDays} يوم توقفات مسجلة" : string.Empty) +
+                      (result.PauseDays > 0 ? $"، والتوقفات المسجلة {result.PauseDays} يومًا" : string.Empty) +
                       (result.ExpectedDelivery.HasValue
                           ? $"، والتسليم المتوقع تقديريًا {Fmt(result.ExpectedDelivery.Value)}."
                           : ".")
@@ -131,6 +134,46 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                             ? "الإنجاز الفعلي متقدم على المخطط حتى اليوم."
                             : "المشروع على الجدول المخطط حتى اليوم.";
             return result;
+        }
+
+        /// <summary>
+        /// أيام التوقف باتحاد فتراتها لا بجمعها: توقفا مرحلتين في
+        /// الفترة نفسها لا يُحسبان مرتين، والتوقف المستثنى من المدة
+        /// (IsExcludedFromDuration) لا يُرحّل التسليم المتوقع.
+        /// </summary>
+        internal static int PauseUnionDays(List<SiteReportPause> pauses, DateTime today)
+        {
+            var intervals = pauses
+                .Where(p => !p.IsExcludedFromDuration)
+                .Select(p => (Start: p.PauseStartTime.Date,
+                              End: (p.ResumeTime ?? today).Date))
+                .Where(i => i.End > i.Start)
+                .OrderBy(i => i.Start)
+                .ToList();
+            var days = 0;
+            DateTime? mergedStart = null, mergedEnd = null;
+            foreach (var interval in intervals)
+            {
+                if (mergedStart == null)
+                {
+                    mergedStart = interval.Start;
+                    mergedEnd = interval.End;
+                }
+                else if (interval.Start <= mergedEnd!.Value)
+                {
+                    if (interval.End > mergedEnd.Value)
+                        mergedEnd = interval.End;
+                }
+                else
+                {
+                    days += (mergedEnd!.Value - mergedStart.Value).Days;
+                    mergedStart = interval.Start;
+                    mergedEnd = interval.End;
+                }
+            }
+            if (mergedStart != null)
+                days += (mergedEnd!.Value - mergedStart.Value).Days;
+            return days;
         }
 
         public static DateTime? PlannedStart(SiteReportStage stage) => stage.PlannedStartDate;
@@ -192,7 +235,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             => Math.Max(0m, Math.Min(100m, value));
 
         internal static string Fmt(DateTime date)
-            => date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+            => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
 
     /// <summary>
@@ -480,7 +523,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 $"التأخير الحالي: {a.DelayDays} يومًا. " +
                 (a.ExpectedDelivery.HasValue
                     ? $"التسليم المتوقع تقديريًا: {SiteTimelineAnalyzer.Fmt(a.ExpectedDelivery.Value)} " +
-                      "(المخطط + التوقفات + التأخير الحالي)."
+                      "(المخطط + الأكبر من أيام التوقف أو التأخير الحالي، دون جمعهما حتى لا يُحسب التوقف مرتين)."
                     : "التسليم المتوقع غير محدد لعدم كفاية التواريخ المخططة.")));
             return table;
         }
@@ -528,9 +571,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 {
                     var parts = new List<string>();
                     if (!string.IsNullOrWhiteSpace(log.WorksCompleted))
-                        parts.Add($"أُنجز: {log.WorksCompleted.Trim()}");
+                        parts.Add($"أُنجز: {ClientSafeWorkText(log.WorksCompleted, completed: true)}");
                     if (!string.IsNullOrWhiteSpace(log.WorksInProgress))
-                        parts.Add($"جارٍ: {log.WorksInProgress.Trim()}");
+                        parts.Add($"جارٍ: {ClientSafeWorkText(log.WorksInProgress, completed: false)}");
                     if (parts.Count == 0) continue;
                     works.Add($"{SiteTimelineAnalyzer.Fmt(log.LogDate)}" +
                               (string.IsNullOrWhiteSpace(log.StageName)
@@ -552,6 +595,84 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     }
             });
             return group;
+        }
+
+        // جذور كلمات تجعل جملة اليومية غير صالحة للنقل الحرفي للعميل:
+        // مشاكل وعيوب وخلافات ومبالغ داخلية. الفلترة على الجملة لا
+        // اليومية كلها، فتبقى الأعمال السليمة مذكورة كما هي.
+        private static readonly string[] SensitiveWorkMarkers =
+        {
+            "مشكل", "عطل", "تسريب", "تسرب", "شرخ", "شروخ", "كسر", "مكسور",
+            "رفض", "مرفوض", "عيب", "تقصير", "اهمال", "متغيب", "غياب العمال",
+            "خلاف", "نزاع", "شكوي", "سرقه", "حادث", "اصابه", "انهيار",
+            "سقوط", "مخالفه", "غرامه", "ايقاف", "توقف العمل", "متوقف",
+            "تاخير", "تأخير", "تكلفه", "جنيه", "ج.م", "مستحقات", "رواتب",
+            "اجور", "داخلي"
+        };
+
+        /// <summary>
+        /// نص أعمال يومية معتمدة بصيغة آمنة للعميل: لا يُطبع حرفيًا
+        /// إن حمل مشاكل — تُحذف الجمل الحساسة (مشكلة/عيب/مبلغ/هاتف)
+        /// ويبقى السليم، وإن لم يبقَ شيء يُستبدل النص بتلخيص عام
+        /// لا يكشف تفاصيل داخلية.
+        /// </summary>
+        internal static string ClientSafeWorkText(string? text, bool completed)
+        {
+            var fallback = completed
+                ? "أعمال مسجلة في اليومية المعتمدة لهذا اليوم"
+                : "أعمال جارية مسجلة في اليومية المعتمدة لهذا اليوم";
+            if (string.IsNullOrWhiteSpace(text))
+                return fallback;
+
+            var kept = new List<string>();
+            var dropped = false;
+            foreach (var rawSentence in text.Split(
+                         new[] { '.', '؟', '!', '؛', '\n', '\r' },
+                         StringSplitOptions.RemoveEmptyEntries))
+            {
+                var sentence = rawSentence.Trim(' ', '،', ',', '-');
+                if (sentence.Length == 0)
+                    continue;
+                var normalized = NormalizeForFilter(sentence);
+                if (SensitiveWorkMarkers.Any(m => normalized.Contains(m)))
+                {
+                    dropped = true;
+                    continue;
+                }
+                // رقم هاتف أو مبلغ طويل داخل الجملة: لا يخرج للعميل
+                if (System.Text.RegularExpressions.Regex.IsMatch(
+                        sentence, @"\d[\d\s\-]{8,}\d"))
+                {
+                    dropped = true;
+                    continue;
+                }
+                kept.Add(sentence);
+            }
+            if (kept.Count == 0)
+                return fallback;
+            // نص سليم كليًا يبقى كما كُتب حرفيًا
+            var result = dropped ? string.Join("؛ ", kept) : text.Trim();
+            return result.Length > 400 ? result[..400].TrimEnd() + "…" : result;
+        }
+
+        private static string NormalizeForFilter(string text)
+        {
+            var builder = new System.Text.StringBuilder(text.Length);
+            foreach (var ch in text)
+            {
+                builder.Append(ch switch
+                {
+                    'إ' or 'أ' or 'آ' => 'ا',
+                    'ة' => 'ه',
+                    'ى' => 'ي',
+                    'ؤ' => 'و',
+                    'ئ' => 'ي',
+                    'ـ' => '\0',
+                    >= 'ً' and <= 'ٟ' => '\0',
+                    _ => ch
+                });
+            }
+            return builder.ToString().Replace("\0", string.Empty);
         }
 
         private static GroupSection CurrentAndLookAhead(
@@ -907,13 +1028,18 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             return table;
         }
 
-        /// <summary>صور مختارة: صريح الإظهار، أو تلقائي لمراحل منتهية/جارية.</summary>
+        /// <summary>
+        /// صور مختارة بحذر رؤية: صريح الإظهار دائمًا، أو تلقائي
+        /// لمراحل منتهية/جارية فقط — صورة مرحلة متوقفة قد تُظهر
+        /// سبب التوقف فلا تدخل إلا باختيار صريح، ووصف الصورة
+        /// التلقائية لا يُطبع (قد يحمل ملاحظة داخلية).
+        /// </summary>
         public static List<SiteReportPhoto> SelectPhotos(SiteReportData data)
         {
             var selected = data.Photos.Where(p =>
                 p.ShowInClientReport == true
                 || (p.ShowInClientReport == null
-                    && p.StageStatus is "مكتملة" or "قيد التنفيذ" or "متوقفة"))
+                    && p.StageStatus is "مكتملة" or "قيد التنفيذ"))
                 .OrderBy(p => p.UploadedAt)
                 .ToList();
             if (selected.Count <= MaxPhotos)
@@ -975,10 +1101,13 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     var label = photos.Count > 1 && i == 0 ? "قبل — "
                         : photos.Count > 1 && i == photos.Count - 1 ? "بعد — "
                         : string.Empty;
+                    // الوصف نص حر قد يحمل ملاحظة داخلية: لا يظهر إلا
+                    // لصورة اختيرت صراحة لتقرير العميل، لا للتلقائية.
                     var caption = $"{label}{stageGroup.Key} — " +
                                   $"{SiteTimelineAnalyzer.Fmt(photo.UploadedAt)}" +
-                                  (string.IsNullOrWhiteSpace(photo.Description)
-                                      ? string.Empty : $" — {photo.Description.Trim()}");
+                                  (photo.ShowInClientReport == true
+                                   && !string.IsNullOrWhiteSpace(photo.Description)
+                                      ? $" — {photo.Description.Trim()}" : string.Empty);
                     stageSection.Children.Add(new ImageSection
                     {
                         Title = caption,
@@ -986,7 +1115,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         PngBytes = photo.ImageBytes is { Length: > 0 }
                             ? photo.ImageBytes : null,
                         Caption = caption,
-                        EmptyText = $"الصورة «{photo.FileName}» غير متوفرة على هذا الجهاز (ملفها غير موجود).",
+                        EmptyText = "صورة مختارة غير متوفرة على هذا الجهاز (ملفها غير موجود).",
                         DataTableNote = "صورة مرحلة — تظهر مضمّنة في PDF وHTML وWord فقط."
                     });
                 }

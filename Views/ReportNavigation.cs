@@ -1,4 +1,4 @@
-// ReportNavigation.cs
+﻿// ReportNavigation.cs
 // تنقل صفحات التقارير: أزرار «رجوع لمركز التقارير» و«الرئيسية» و«الخروج من
 // البرنامج» موجودة داخل هيدر كل صفحة تقرير بجانب بعضها (قرار المالك)،
 // وهذا المساعد يوحد منطق الانتقال بين النوافذ.
@@ -17,9 +17,7 @@ namespace SimpleAccountingAppNew.Views
 
         public static void ExitApp()
         {
-            if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من البرنامج؟",
-                    "تأكيد الخروج", MessageBoxButton.YesNo,
-                    MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج", yesText: "نعم، الخروج"))
             {
                 App.ShutdownApplication();
             }

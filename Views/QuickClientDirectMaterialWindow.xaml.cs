@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -269,13 +269,7 @@ namespace SimpleAccountingAppNew.Views
                 if (await _service.HasPossibleDuplicateSiteExpenseAsync(
                         input.ClientId, input.SiteProjectId,
                         input.Date!.Value, total)
-                    && MessageBox.Show(this,
-                        "يوجد مصروف مشروع مسجل كدفع عميل مباشر بنفس التاريخ والمبلغ. " +
-                        "إن كان هو نفس الشراء، فحفظ هذه الفاتورة أيضًا قد يضاعف تكلفة المشروع وأتعاب النسبة. " +
-                        "هل تؤكد أنه شراء مختلف وتريد الحفظ؟",
-                        "احتمال ازدواج تسجيل",
-                        MessageBoxButton.YesNo, MessageBoxImage.Warning)
-                        != MessageBoxResult.Yes)
+                    && !SimpleAccountingAppNew.Services.SafeConfirm.Ask("يوجد مصروف مشروع مسجل كدفع عميل مباشر بنفس التاريخ والمبلغ. " + "إن كان هو نفس الشراء، فحفظ هذه الفاتورة أيضًا قد يضاعف تكلفة المشروع وأتعاب النسبة. " + "هل تؤكد أنه شراء مختلف وتريد الحفظ؟", "احتمال ازدواج تسجيل"))
                 {
                     return;
                 }

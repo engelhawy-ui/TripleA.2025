@@ -202,25 +202,25 @@ namespace SimpleAccountingAppNew
             try
             {
                 PurchaseInvoicesList.Clear();
-                
+
                 var supplierId = SelectedSupplierPayment?.SupplierOrContractorId;
                 var clientId = SelectedSupplierPayment?.CustomerId;
                 var fromDate = FromDateFilter.SelectedDate;
                 var toDate = ToDateFilter.SelectedDate;
                 var minAmount = decimal.TryParse(MinAmountFilter.Text, out var parsedMinAmount) ? parsedMinAmount : (decimal?)null;
-                
+
                 decimal totalOutstanding = 0;
                 int invoiceCount = 0;
-                
+
                 // جلب جميع المدفوعات المربوطة بالفواتير
                 var invoicePayments = await _dbContext.SupplierPayments
                     .Where(sp => sp.PurchaseInvoiceId.HasValue)
                     .GroupBy(sp => sp.PurchaseInvoiceId!.Value)
                     .Select(g => new { InvoiceId = g.Key, TotalPaid = g.Sum(sp => sp.Amount) })
                     .ToListAsync();
-                
+
                 var paidAmounts = invoicePayments.ToDictionary(x => x.InvoiceId, x => x.TotalPaid);
-                
+
                 // فواتير دفع العميل المباشر لا تظهر هنا أصلًا: ليست مديونية
                 // مورد على المكتب، وسداد العميل يُسجل بتغيير حالة الفاتورة
                 // من صفحة المشتريات لا بدفعة خزينة مكتبية.
@@ -228,62 +228,64 @@ namespace SimpleAccountingAppNew
                     .Include(pi => pi.SupplierOrContractor)
                     .Include(pi => pi.Client)
                     .Where(pi => pi.Payer == PurchaseInvoicePayer.Office);
-                
-                // تطبيق فلاتر المورد والعميل
-                if (supplierId.HasValue && clientId.HasValue)
-                {
-                    query = query.Where(pi => pi.SupplierOrContractorId == supplierId.Value &&
-                                            pi.ClientId == clientId.Value);
-                }
-                else if (supplierId.HasValue)
-                {
-                    query = query.Where(pi => pi.SupplierOrContractorId == supplierId.Value);
-                }
-                
+
+                // فلاتر المورد والعميل مستقلة: كل فلتر يعمل وحده
+                // أو مع الآخر (كان فلتر العميل لا يعمل إلا مع مورد).
+                if (supplierId.HasValue)
+                    query = query.Where(pi =>
+                        pi.SupplierOrContractorId == supplierId.Value);
+                if (clientId.HasValue)
+                    query = query.Where(pi => pi.ClientId == clientId.Value);
+
                 // تطبيق فلاتر التاريخ
                 if (fromDate.HasValue)
                 {
                     query = query.Where(pi => pi.InvoiceDate >= fromDate.Value);
                 }
-                
+
                 if (toDate.HasValue)
                 {
                     query = query.Where(pi => pi.InvoiceDate <= toDate.Value);
                 }
-                
+
                 // تطبيق فلتر المبلغ الأدنى
                 if (minAmount.HasValue)
                 {
                     query = query.Where(pi => pi.TotalAmount >= minAmount.Value);
                 }
-                
+
                 var filteredInvoices = await query.OrderBy(pi => pi.InvoiceDate).ToListAsync();
-                
+
                 foreach (var invoice in filteredInvoices)
                 {
                     // حساب المبلغ المتبقي
                     var totalPaid = paidAmounts.ContainsKey(invoice.ID) ? paidAmounts[invoice.ID] : 0;
                     var remainingBalance = invoice.TotalAmount - totalPaid;
-                    
+
                     // تعيين المبلغ المتبقي
                     invoice.RemainingAmount = remainingBalance;
-                    
+
                     // تحديد ما إذا كانت الفاتورة متأخرة (أكثر من 30 يوم)
                     var daysSinceInvoice = (DateTime.Now - invoice.InvoiceDate).Days;
                     invoice.IsDelayed = daysSinceInvoice > 30;
-                    
-                    // إضافة الفاتورة فقط إذا كان المتبقي أكبر من صفر
+
+                    // قائمة الاختيار للمفتوحة فقط (متبقٍ موجب)
                     if (remainingBalance > 0)
                     {
                         PurchaseInvoicesList.Add(invoice);
-                        totalOutstanding += remainingBalance;
                         invoiceCount++;
                     }
                 }
-                
-                // تحديث ملخص المستحقات
+
+                // الإجمالي بتعريف كشف المورد موقّعًا لكل الفواتير
+                // المفلترة: بواقي سالبة (مدفوع زيادة) تخصم منه،
+                // لا جمع للبواقي الموجبة فقط فيضخّم المستحق.
+                totalOutstanding =
+                    FinancialSummaryService.SupplierInvoicesOutstandingTotal(
+                        filteredInvoices, paidAmounts);
                 TotalOutstandingText.Text = $"{totalOutstanding:N2} ج.م";
-                InvoiceCountText.Text = $"({invoiceCount} فواتير)";
+                InvoiceCountText.Text =
+                    $"({invoiceCount} فاتورة مفتوحة من {filteredInvoices.Count} بالفلتر)";
             }
             catch (Exception ex)
             {
@@ -449,10 +451,7 @@ namespace SimpleAccountingAppNew
                         .SumAsync(sp => (decimal?)sp.Amount) ?? 0m;
                     decimal remaining = linkedInvoice.TotalAmount - paidByOthers;
                     if (SelectedSupplierPayment.Amount > remaining &&
-                        MessageBox.Show(
-                            $"المبلغ المدخل ({SelectedSupplierPayment.Amount:N2}) أكبر من المتبقي على الفاتورة {linkedInvoice.InvoiceNumber} ({remaining:N2} ج.م).\n" +
-                            "هل تريد الحفظ رغم ذلك (كدفعة مقدمة للمورد مثلاً)؟",
-                            "تجاوز متبقي الفاتورة", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                        !SimpleAccountingAppNew.Services.SafeConfirm.Ask($"المبلغ المدخل ({SelectedSupplierPayment.Amount:N2}) أكبر من المتبقي على الفاتورة {linkedInvoice.InvoiceNumber} ({remaining:N2} ج.م).\n" + "هل تريد الحفظ رغم ذلك (كدفعة مقدمة للمورد مثلاً)؟", "تجاوز متبقي الفاتورة"))
                     {
                         return;
                     }
@@ -685,7 +684,7 @@ namespace SimpleAccountingAppNew
                 return;
             }
 
-            if (MessageBox.Show("هل أنت متأكد من أنك تريد حذف هذه الدفعة؟", "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد من أنك تريد حذف هذه الدفعة؟", "تأكيد الحذف", yesText: "نعم، احذف"))
             {
                 IDbContextTransaction? transactionScope = null;
                 try
@@ -764,7 +763,7 @@ namespace SimpleAccountingAppNew
                 SupplierPayments.Add(item);
             }
             CalculateTotalPayments();
-            
+
             // إعادة تحميل الفواتير المفلترة بعد الحفظ
             LoadFilteredPurchaseInvoices();
         }
@@ -813,12 +812,12 @@ namespace SimpleAccountingAppNew
                 var totalPaid = await _dbContext.SupplierPayments
                     .Where(sp => sp.PurchaseInvoiceId == SelectedPurchaseInvoice.ID)
                     .SumAsync(sp => sp.Amount);
-                
+
                 var remainingBalance = SelectedPurchaseInvoice.TotalAmount - totalPaid;
-                
+
                 // تعبئة المبلغ بالمبلغ المتبقي
                 SelectedSupplierPayment.Amount = remainingBalance;
-                
+
                 // إضافة رقم الفاتورة للملاحظات
                 if (!string.IsNullOrEmpty(SelectedPurchaseInvoice.InvoiceNumber))
                 {
@@ -839,12 +838,12 @@ namespace SimpleAccountingAppNew
                 {
                     SelectedSupplierPayment.CustomerId = selectedClient.ID;
                     SelectedSupplierPayment.Client = selectedClient;
-                    
+
                     // مسح اختيار الفاتورة القديم
                     SelectedSupplierPayment.PurchaseInvoiceId = null;
                     SelectedSupplierPayment.PurchaseInvoice = null;
                     SelectedPurchaseInvoice = null;
-                    
+
                     // تحديث قائمة الفواتير المفلترة
                     LoadFilteredPurchaseInvoices();
                 }
@@ -863,12 +862,12 @@ namespace SimpleAccountingAppNew
                 {
                     SelectedSupplierPayment.SupplierOrContractorId = selectedSupplier.ID;
                     SelectedSupplierPayment.SupplierOrContractor = selectedSupplier;
-                    
+
                     // مسح اختيار الفاتورة القديم
                     SelectedSupplierPayment.PurchaseInvoiceId = null;
                     SelectedSupplierPayment.PurchaseInvoice = null;
                     SelectedPurchaseInvoice = null;
-                    
+
                     // تحديث قائمة الفواتير المفلترة
                     LoadFilteredPurchaseInvoices();
                 }
@@ -931,11 +930,11 @@ namespace SimpleAccountingAppNew
             bool hasFilters = fromDate.HasValue || toDate.HasValue || minAmount.HasValue;
             var filterParts = new List<string>();
             if (fromDate.HasValue && toDate.HasValue)
-                filterParts.Add($"من {fromDate.Value:dd/MM/yyyy} إلى {toDate.Value:dd/MM/yyyy}");
+                filterParts.Add($"من {fromDate.Value:yyyy-MM-dd} إلى {toDate.Value:yyyy-MM-dd}");
             else if (fromDate.HasValue)
-                filterParts.Add($"من {fromDate.Value:dd/MM/yyyy} فصاعدًا");
+                filterParts.Add($"من {fromDate.Value:yyyy-MM-dd} فصاعدًا");
             else if (toDate.HasValue)
-                filterParts.Add($"حتى {toDate.Value:dd/MM/yyyy}");
+                filterParts.Add($"حتى {toDate.Value:yyyy-MM-dd}");
             if (minAmount.HasValue)
                 filterParts.Add($"مبلغ لا يقل عن {minAmount.Value:N2} ج.م");
             string filteredScope = hasFilters
@@ -968,17 +967,17 @@ namespace SimpleAccountingAppNew
                 // بين الدفعة المحددة وحدها والنطاق المفلتر (أو الكل بلا فلاتر)
                 var choice = MessageBox.Show(
                     $"اختر نطاق {action} كشف مدفوعات الموردين:\n\n" +
-                    $"• نعم: الدفعة المحددة فقط ({selectedPayment.TransactionNumber} — {selectedPayment.SupplierOrContractor?.Name ?? "غير محدد"} — {selectedPayment.Amount:N2} ج.م — {selectedPayment.PaymentDate:dd/MM/yyyy}).\n" +
+                    $"• نعم: الدفعة المحددة فقط ({selectedPayment.TransactionNumber} — {selectedPayment.SupplierOrContractor?.Name ?? "غير محدد"} — {selectedPayment.Amount:N2} ج.م — {selectedPayment.PaymentDate:yyyy-MM-dd}).\n" +
                     $"• لا: {filteredScope} — {filteredPayments.Count} صفًا من {allPayments.Count}، مجموعها {filteredPayments.Sum(p => p.Amount):N2} ج.م.\n" +
                     $"• إلغاء: عدم ال{action}." + extraWarning,
-                    $"نطاق ال{action}", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+                    $"نطاق ال{action}", MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Cancel);
                 if (choice == MessageBoxResult.Cancel)
                     return null;
                 if (choice == MessageBoxResult.Yes)
                 {
                     chosenPayments = new List<SupplierPayment> { selectedPayment };
                     scopeDescription = $"الدفعة المحددة فقط ({selectedPayment.TransactionNumber})";
-                    periodText = selectedPayment.PaymentDate.ToString("dd/MM/yyyy");
+                    periodText = selectedPayment.PaymentDate.ToString("yyyy-MM-dd");
                 }
                 else
                 {
@@ -994,7 +993,7 @@ namespace SimpleAccountingAppNew
                     $"• نعم: {filteredScope} — {filteredPayments.Count} صفًا من {allPayments.Count}، مجموعها {filteredPayments.Sum(p => p.Amount):N2} ج.م.\n" +
                     $"• لا: كل المدفوعات بدون فلاتر — {allPayments.Count} صفًا، مجموعها {allPayments.Sum(p => p.Amount):N2} ج.م.\n" +
                     $"• إلغاء: عدم ال{action}." + extraWarning,
-                    $"نطاق ال{action}", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+                    $"نطاق ال{action}", MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Cancel);
                 if (choice == MessageBoxResult.Cancel)
                     return null;
                 if (choice == MessageBoxResult.Yes)
@@ -1015,12 +1014,8 @@ namespace SimpleAccountingAppNew
             else
             {
                 // لا فلاتر ولا دفعة محددة: تأكيد صريح قبل النطاق الكامل
-                var choice = MessageBox.Show(
-                    $"لا توجد فلاتر مطبقة ولا دفعة محددة، وسيُ{(action == "طباعة" ? "طبع" : "صدَّر")} كشف بكل مدفوعات الموردين:\n" +
-                    $"{allPayments.Count} صفًا، مجموعها {allPayments.Sum(p => p.Amount):N2} ج.م.\n\n" +
-                    $"هل تتابع ال{action} بالنطاق الكامل؟" + extraWarning,
-                    $"تأكيد {action} كل المدفوعات", MessageBoxButton.YesNo, MessageBoxImage.Question);
-                if (choice != MessageBoxResult.Yes)
+                var choice = SimpleAccountingAppNew.Services.SafeConfirm.Ask($"لا توجد فلاتر مطبقة ولا دفعة محددة، وسيُ{(action == "طباعة" ? "طبع" : "صدَّر")} كشف بكل مدفوعات الموردين:\n" + $"{allPayments.Count} صفًا، مجموعها {allPayments.Sum(p => p.Amount):N2} ج.م.\n\n" + $"هل تتابع ال{action} بالنطاق الكامل؟" + extraWarning, $"تأكيد {action} كل المدفوعات");
+                if (!choice)
                     return null;
                 chosenPayments = filteredPayments; // تساوي الكل لعدم وجود فلاتر
                 scopeDescription = "كل المدفوعات (بدون فلاتر)";
@@ -1244,7 +1239,7 @@ namespace SimpleAccountingAppNew
         }
         private void ExitButton_Click(object sender, RoutedEventArgs e)
         {
-            if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من التطبيق؟", "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من التطبيق؟", "تأكيد الخروج", yesText: "نعم، الخروج"))
             {
                 App.ShutdownApplication();
             }

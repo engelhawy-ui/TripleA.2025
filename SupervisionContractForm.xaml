@@ -5,8 +5,8 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="عقد إشراف هندسي" 
-        Height="800" 
+        Title="عقد إشراف هندسي"
+        Height="800"
         Width="1100"
         FlowDirection="RightToLeft"
         WindowStartupLocation="CenterScreen"
@@ -30,7 +30,7 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    
+
                     <StackPanel Grid.Column="0" Orientation="Horizontal">
                         <TextBlock Text="🏗️" FontSize="32" Margin="0,0,15,0"/>
                         <StackPanel VerticalAlignment="Center">
@@ -42,28 +42,28 @@
             </Border>
 
             <!-- Contract Information -->
-            <Border Background="White" CornerRadius="12" Padding="20" Margin="0,0,0,20" 
+            <Border Background="White" CornerRadius="12" Padding="20" Margin="0,0,0,20"
                     BorderBrush="#E5E7EB" BorderThickness="1">
                 <StackPanel>
-                    <TextBlock Text="معلومات العقد" FontSize="16" FontWeight="SemiBold" 
+                    <TextBlock Text="معلومات العقد" FontSize="16" FontWeight="SemiBold"
                                Foreground="#374151" Margin="0,0,0,15"/>
-                    
+
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        
+
                         <StackPanel Grid.Column="0">
                             <Label Content="رقم العقد:" Margin="0,5"/>
                             <TextBox x:Name="ContractNumberTextBox" Height="32" Margin="0,0,0,10"
                                      Style="{StaticResource TextBoxStyle}"/>
-                            
+
                             <Label Content="تاريخ العقد:" Margin="0,5"/>
                             <DatePicker x:Name="ContractDatePicker" Height="32" Margin="0,0,0,10"
                                         SelectedDateFormat="Short" Style="{StaticResource DatePickerStyle}"/>
                         </StackPanel>
-                        
+
                         <StackPanel Grid.Column="1" Margin="20,0,0,0">
                             <Label Content="نوع الأتعاب:" Margin="0,5"/>
                             <ComboBox x:Name="FeesTypeComboBox" Height="32" Margin="0,0,0,10"
@@ -72,7 +72,7 @@
                                 <ComboBoxItem Content="مبلغ ثابت"/>
                                 <ComboBoxItem Content="خدمة"/>
                             </ComboBox>
-                            
+
                             <Label Content="نسبة الأتعاب (%):" Margin="0,5"/>
                             <TextBox x:Name="FeesPercentageTextBox" Height="32" Margin="0,0,0,10"
                                      Style="{StaticResource TextBoxStyle}" IsEnabled="False"/>
@@ -83,19 +83,19 @@
                                      Style="{StaticResource TextBoxStyle}" IsEnabled="False"/>
                         </StackPanel>
                     </Grid>
-                    
+
                     <Grid Margin="0,10,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        
+
                         <StackPanel Grid.Column="0">
                             <Label Content="الأتعاب الإجمالية:" Margin="0,5"/>
                             <TextBox x:Name="TotalFeesTextBox" Height="32" Margin="0,0,0,10"
                                      Style="{StaticResource TextBoxStyle}"/>
                         </StackPanel>
-                        
+
                         <StackPanel Grid.Column="1" Margin="20,0,0,0">
                             <Label Content="طريقة الدفع:" Margin="0,5"/>
                             <ComboBox x:Name="PaymentMethodComboBox" Height="32" Margin="0,0,0,10"
@@ -224,66 +224,66 @@
             </Border>
 
             <!-- Plot Information -->
-            <Border Background="White" CornerRadius="12" Padding="20" Margin="0,0,0,20" 
+            <Border Background="White" CornerRadius="12" Padding="20" Margin="0,0,0,20"
                     BorderBrush="#E5E7EB" BorderThickness="1">
                 <StackPanel>
-                    <TextBlock Text="معلومات قطعة الأرض" FontSize="16" FontWeight="SemiBold" 
+                    <TextBlock Text="معلومات قطعة الأرض" FontSize="16" FontWeight="SemiBold"
                                Foreground="#374151" Margin="0,0,0,15"/>
 
                     <Label Content="اسم المشروع:" Margin="0,5"/>
                     <TextBox x:Name="ProjectNameTextBox" Height="32" Margin="0,0,0,10"
                              Style="{StaticResource TextBoxStyle}"/>
-                    
+
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        
+
                         <StackPanel Grid.Column="0">
                             <Label Content="رقم القطعة:" Margin="0,5"/>
                             <TextBox x:Name="PlotNumberTextBox" Height="32" Margin="0,0,0,10"
                                      Style="{StaticResource TextBoxStyle}"/>
                         </StackPanel>
-                        
+
                         <StackPanel Grid.Column="1" Margin="10,0,0,0">
                             <Label Content="المساحة (م²):" Margin="0,5"/>
                             <TextBox x:Name="PlotAreaTextBox" Height="32" Margin="0,0,0,10"
                                      Style="{StaticResource TextBoxStyle}"/>
                         </StackPanel>
-                        
+
                         <StackPanel Grid.Column="2" Margin="10,0,0,0">
                             <Label Content="رقم رخصة البناء:" Margin="0,5"/>
                             <TextBox x:Name="BuildingLicenseNumberTextBox" Height="32" Margin="0,0,0,10"
                                      Style="{StaticResource TextBoxStyle}"/>
                         </StackPanel>
                     </Grid>
-                    
+
                     <Label Content="نموذج البناء:" Margin="0,10,0,5"/>
                     <TextBox x:Name="BuildingModelTextBox" Height="32" Margin="0,0,0,10"
                              Style="{StaticResource TextBoxStyle}"
                              ToolTip="مثال: البدروم السفلي والدور الأرضي و 3 أدوار متكررة وغرف السطح"/>
-                    
+
                     <Grid Margin="0,10,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        
+
                         <StackPanel Grid.Column="0">
                             <Label Content="الموقع:" Margin="0,5"/>
                             <TextBox x:Name="PlotLocationTextBox" Height="32" Margin="0,0,0,10"
                                      Style="{StaticResource TextBoxStyle}"/>
                         </StackPanel>
-                        
+
                         <StackPanel Grid.Column="1" Margin="10,0,0,0">
                             <Label Content="الحي:" Margin="0,5"/>
                             <TextBox x:Name="PlotDistrictTextBox" Height="32" Margin="0,0,0,10"
                                      Style="{StaticResource TextBoxStyle}"/>
                         </StackPanel>
-                        
+
                         <StackPanel Grid.Column="2" Margin="10,0,0,0">
                             <Label Content="المجاورة:" Margin="0,5"/>
                             <TextBox x:Name="PlotNeighborhoodTextBox" Height="32" Margin="0,0,0,10"
@@ -294,18 +294,18 @@
             </Border>
 
             <!-- Supervision Services -->
-            <Border Background="White" CornerRadius="12" Padding="20" Margin="0,0,0,20" 
+            <Border Background="White" CornerRadius="12" Padding="20" Margin="0,0,0,20"
                     BorderBrush="#E5E7EB" BorderThickness="1">
                 <StackPanel>
-                    <TextBlock Text="نطاق خدمات الإشراف" FontSize="16" FontWeight="SemiBold" 
+                    <TextBlock Text="نطاق خدمات الإشراف" FontSize="16" FontWeight="SemiBold"
                                Foreground="#374151" Margin="0,0,0,15"/>
-                    
+
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        
+
                         <StackPanel Grid.Column="0">
                             <CheckBox x:Name="ScopeConcreteWorksCheckBox" Content="أعمال الخرسانة المسلحة" Margin="0,5"/>
                             <CheckBox x:Name="ScopeMasonryWorksCheckBox" Content="أعمال المباني" Margin="0,5"/>
@@ -325,7 +325,7 @@
                     <Label Content="أعمال أخرى:" Margin="0,10,0,5"/>
                     <TextBox x:Name="ScopeOtherWorkTextBox" Height="55" Margin="0,0,0,10"
                              TextWrapping="Wrap" AcceptsReturn="True" Style="{StaticResource TextBoxStyle}"/>
-                    
+
                     <Label Content="التزامات المهندس:" Margin="0,15,0,5"/>
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -335,8 +335,8 @@
                         <TextBox x:Name="EngineerObligationsTextBox" Grid.Column="0" Height="80" Margin="0,0,10,10"
                                  TextWrapping="Wrap" AcceptsReturn="True"
                                  Style="{StaticResource TextBoxStyle}"/>
-                        <Button Grid.Column="1" Content="نص افتراضي" Width="100" Height="32" 
-                                Margin="0,0,0,10" Background="#95A5A6" Foreground="White"
+                        <Button Grid.Column="1" Content="نص افتراضي" Width="100" Height="32"
+                                Margin="0,0,0,10" Background="#5D6D7E" Foreground="White"
                                 Click="LoadDefaultObligations_Click"/>
                     </Grid>
                 </StackPanel>
@@ -360,12 +360,12 @@
             </Border>
 
             <!-- Owner Obligations -->
-            <Border Background="White" CornerRadius="12" Padding="20" Margin="0,0,0,20" 
+            <Border Background="White" CornerRadius="12" Padding="20" Margin="0,0,0,20"
                     BorderBrush="#E5E7EB" BorderThickness="1">
                 <StackPanel>
-                    <TextBlock Text="اشتراطات المالك" FontSize="16" FontWeight="SemiBold" 
+                    <TextBlock Text="اشتراطات المالك" FontSize="16" FontWeight="SemiBold"
                                Foreground="#374151" Margin="0,0,0,15"/>
-                    
+
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
@@ -374,20 +374,20 @@
                         <TextBox x:Name="OwnerObligationsTextBox" Grid.Column="0" Height="100" Margin="0,0,10,10"
                                  TextWrapping="Wrap" AcceptsReturn="True"
                                  Style="{StaticResource TextBoxStyle}"/>
-                        <Button Grid.Column="1" Content="نص افتراضي" Width="100" Height="32" 
-                                Margin="0,0,0,10" Background="#95A5A6" Foreground="White"
+                        <Button Grid.Column="1" Content="نص افتراضي" Width="100" Height="32"
+                                Margin="0,0,0,10" Background="#5D6D7E" Foreground="White"
                                 Click="LoadDefaultObligations_Click"/>
                     </Grid>
                 </StackPanel>
             </Border>
 
             <!-- Notes -->
-            <Border Background="White" CornerRadius="12" Padding="20" Margin="0,0,0,20" 
+            <Border Background="White" CornerRadius="12" Padding="20" Margin="0,0,0,20"
                     BorderBrush="#E5E7EB" BorderThickness="1">
                 <StackPanel>
-                    <TextBlock Text="ملاحظات" FontSize="16" FontWeight="SemiBold" 
+                    <TextBlock Text="ملاحظات" FontSize="16" FontWeight="SemiBold"
                                Foreground="#374151" Margin="0,0,0,15"/>
-                    
+
                     <TextBox x:Name="NotesTextBox" Height="80" Margin="0,0,0,10"
                              TextWrapping="Wrap" AcceptsReturn="True"
                              Style="{StaticResource TextBoxStyle}"/>
@@ -412,7 +412,7 @@
                         Click="ExitButton_Click"/>
 
                 <Button Grid.Column="2" Content="رجوع" Width="100" Height="40" Margin="0,0,10,0"
-                        Background="#95A5A6" Foreground="White" FontWeight="SemiBold"
+                        Background="#5D6D7E" Foreground="White" FontWeight="SemiBold"
                         Click="BackButton_Click"/>
 
                 <Button Grid.Column="3" Content="حفظ العقد" Width="120" Height="40" Margin="0,0,10,0"

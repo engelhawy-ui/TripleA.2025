@@ -206,8 +206,7 @@ namespace SimpleAccountingAppNew.Views
             string confirmText = deletesRow
                 ? $"اختيار الجانب {sideText} سيحذف الصف {conflict.RowKey} من جدول {conflict.TableName} نهائياً.\n\nهل أنت متأكد؟"
                 : $"سيتم تطبيق قيمة الجانب {sideText} على الصف {conflict.RowKey} في جدول {conflict.TableName}.\n\nهل تريد المتابعة؟";
-            if (MessageBox.Show(confirmText, "تأكيد حسم التعارض",
-                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            if (!SimpleAccountingAppNew.Services.SafeConfirm.Ask(confirmText, "تأكيد حسم التعارض"))
                 return;
             try
             {

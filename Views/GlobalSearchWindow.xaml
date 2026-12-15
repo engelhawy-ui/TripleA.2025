@@ -1,4 +1,4 @@
-<Window x:Class="SimpleAccountingAppNew.Views.GlobalSearchWindow"
+﻿<Window x:Class="SimpleAccountingAppNew.Views.GlobalSearchWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="بحث شامل" Width="720" Height="560"
@@ -42,7 +42,7 @@
                                        Foreground="#333333" TextTrimming="CharacterEllipsis"/>
                             <TextBlock Text="{Binding Summary}" FontSize="12" Foreground="#666666"
                                        TextTrimming="CharacterEllipsis"/>
-                            <TextBlock Text="{Binding OpenHint}" FontSize="11" Foreground="#999999"/>
+                            <TextBlock Text="{Binding OpenHint}" FontSize="11" Foreground="#595959"/>
                         </StackPanel>
                     </Grid>
                 </DataTemplate>

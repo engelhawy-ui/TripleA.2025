@@ -1,4 +1,4 @@
-// SiteReportService.cs
+﻿// SiteReportService.cs
 // مرحلة 4 — توحيد تصدير تقارير الموقع (صفوف التدقيق 18-21):
 // مصدر واحد لبناء مستند التقرير لكل الأنواع الأربعة (عميل/مشروع/مراحل/يوميات).
 //   SiteReportData            لقطة بيانات نقية (بلا EF/WPF) قابلة للاختبار.
@@ -111,7 +111,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         public DateTime? ResumeTime { get; set; }
         public string PauseReason { get; set; } = string.Empty;
         public string? AdditionalDescription { get; set; }
-        public bool ShowReasonToClient { get; set; } = true;
+
+        /// <summary>لا يظهر السبب بوصفه الكامل للعميل إلا بعلم رؤية صريح — الافتراضي الإخفاء.</summary>
+        public bool ShowReasonToClient { get; set; }
+
+        /// <summary>مستثنى من حساب المدة: لا يُرحّل التسليم المتوقع.</summary>
+        public bool IsExcludedFromDuration { get; set; }
     }
 
     public sealed class SiteReportDailyLog
@@ -561,8 +566,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     SheetName = "صور المشروع",
                     PngBytes = photo.ImageBytes is { Length: > 0 } ? photo.ImageBytes : null,
                     Caption = string.IsNullOrWhiteSpace(photo.Description)
-                        ? $"{photo.FileName} — {photo.UploadedAt:dd/MM/yyyy}"
-                        : $"{photo.FileName} — {photo.UploadedAt:dd/MM/yyyy} — {photo.Description}",
+                        ? $"{photo.FileName} — {photo.UploadedAt:yyyy-MM-dd}"
+                        : $"{photo.FileName} — {photo.UploadedAt:yyyy-MM-dd} — {photo.Description}",
                     EmptyText = $"الصورة «{photo.FileName}» غير متوفرة على هذا الجهاز (ملفها غير موجود).",
                     DataTableNote = "صورة موقع — تظهر مضمّنة في PDF وHTML وWord؛ قائمتها الكاملة في جدول «قائمة الصور» بهذا التقرير."
                 });
@@ -910,15 +915,22 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 CoverImageBytes = TryReadPhotoBytes(project.CoverImagePath)
             };
 
-            // حالة الترخيص سطرًا واحدًا إن ارتبط عقد ترخيص/خدمة بالعميل.
-            var license = _context.ProfessionalLicenseContracts
+            // حالة الترخيص لقطعة هذا المشروع تحديدًا: أحدث عقد
+            // للعميل قد يخص قطعة أخرى فلا يُنسب لهذا المشروع.
+            // بلا رقم قطعة معروف أو بلا عقد مطابق للقطعة يُحذف
+            // السطر بدل عرض ترخيص قطعة غيرها.
+            var licenseCandidates = _context.ProfessionalLicenseContracts
                 .Where(c => c.ClientId == project.ClientId)
-                .OrderByDescending(c => c.ContractDate)
-                .FirstOrDefault();
+                .ToList();
+            var license = SelectLicenseForPlot(
+                licenseCandidates,
+                project.PieceNumber ?? clientData?.PieceNumber,
+                clientData?.NeighborhoodNumber,
+                clientData?.DistrictNumber);
             if (license != null)
             {
                 data.LicenseStatusText =
-                    $"عقد ترخيص/خدمة رقم {license.ContractNumber}" +
+                    $"عقد ترخيص/خدمة للقطعة رقم {license.ContractNumber}" +
                     (string.IsNullOrWhiteSpace(license.ServiceType)
                         ? string.Empty
                         : $" — {license.ServiceType}");
@@ -941,7 +953,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         ResumeTime = pause.ResumeTime,
                         PauseReason = pause.PauseReason,
                         AdditionalDescription = pause.AdditionalDescription,
-                        ShowReasonToClient = pause.ShowReasonToClient
+                        ShowReasonToClient = pause.ShowReasonToClient,
+                        IsExcludedFromDuration = pause.IsExcludedFromDuration
                     })
                     .ToList();
             }
@@ -1016,30 +1029,51 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 var visibleNoteIds = _context.SiteNotes
                     .Where(n => n.ProjectId == projectId && n.IsClientVisible)
                     .Select(n => n.Id).ToList();
+                // صورة مرفقة بيومية غير معتمدة لا تصل للعميل تلقائيًا؛
+                // اختيار صريح بالإظهار وحده يتجاوز ذلك.
+                var approvedLogIds = _context.SiteDailyLogs
+                    .Where(dl => dl.ProjectId == projectId && dl.LogStatus == "معتمدة")
+                    .Select(dl => dl.Id).ToList();
                 var attachments = _context.SiteAttachments
                     .Where(a => a.ProjectId == projectId &&
-                        (a.NoteId == null || visibleNoteIds.Contains(a.NoteId.Value)))
+                        (a.NoteId == null || visibleNoteIds.Contains(a.NoteId.Value)) &&
+                        (a.DailyLogId == null
+                         || approvedLogIds.Contains(a.DailyLogId.Value)
+                         || a.ShowInClientReport == true))
                     .OrderByDescending(a => a.UploadedAt)
                     .ToList()
                     .Where(IsImageAttachment)
                     .ToList();
 
+                // بيانات وصفية لكل الصور (العدد يظهر في التقرير)،
+                // لكن بايتات الملفات لا تُقرأ إلا للصور المختارة
+                // فعلًا (12 كحد أقصى) — أرشيف بمئات الصور لا يُحمَّل
+                // كله في الذاكرة لاختيار اثنتي عشرة منه
+                var photoPaths = new Dictionary<SiteReportPhoto, string?>();
                 data.Photos = attachments.Select(a =>
                 {
                     var stage = a.StageId.HasValue
                         ? stages.FirstOrDefault(s => s.Id == a.StageId.Value)
                         : null;
-                    return new SiteReportPhoto
+                    var photo = new SiteReportPhoto
                     {
                         FileName = a.FileName,
                         UploadedAt = a.UploadedAt,
                         Description = a.Description,
-                        ImageBytes = TryReadPhotoBytes(a.FilePath),
                         StageName = stage?.StageName,
                         StageStatus = stage?.Status,
                         ShowInClientReport = a.ShowInClientReport
                     };
+                    photoPaths[photo] = a.FilePath;
+                    return photo;
                 }).ToList();
+                foreach (var selected in
+                         ClientProjectReportBuilder.SelectPhotos(data))
+                {
+                    selected.ImageBytes = TryReadPhotoBytes(
+                        photoPaths.TryGetValue(selected, out var path)
+                            ? path : null);
+                }
             }
 
             // المالية لتقرير العميل عند طلبها، ولتقرير المشروع دائمًا:
@@ -1056,6 +1090,57 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             }
 
             return data;
+        }
+
+        /// <summary>
+        /// عقد الترخيص/الخدمة الخاص بقطعة المشروع: تطابق رقم القطعة
+        /// شرط، والحي/المجاورة إن وُجدا في الطرفين لا يتعارضان.
+        /// الأحدث بين المطابقين فقط — عقد قطعة أخرى للعميل نفسه
+        /// لا يُعرض في تقرير هذا المشروع أبدًا.
+        /// </summary>
+        internal static ProfessionalLicenseContract? SelectLicenseForPlot(
+            IEnumerable<ProfessionalLicenseContract> candidates,
+            string? pieceNumber, string? neighborhood, string? district)
+        {
+            var pieceKey = NormalizePlotKey(pieceNumber);
+            if (pieceKey.Length == 0)
+                return null;
+            var neighborhoodKey = NormalizePlotKey(neighborhood);
+            var districtKey = NormalizePlotKey(district);
+            return candidates
+                .Where(c => NormalizePlotKey(c.PlotNumber) == pieceKey)
+                .Where(c => neighborhoodKey.Length == 0
+                            || NormalizePlotKey(c.PlotDistrict).Length == 0
+                            || NormalizePlotKey(c.PlotDistrict) == neighborhoodKey)
+                .Where(c => districtKey.Length == 0
+                            || NormalizePlotKey(c.PlotNeighborhood).Length == 0
+                            || NormalizePlotKey(c.PlotNeighborhood) == districtKey)
+                .OrderByDescending(c => c.ContractDate)
+                .FirstOrDefault();
+        }
+
+        /// <summary>تطبيع رقم قطعة/حي للمقارنة: أرقام عربية ومسافات وأصفار بادئة.</summary>
+        internal static string NormalizePlotKey(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return string.Empty;
+            var builder = new System.Text.StringBuilder();
+            foreach (var ch in value.Trim())
+            {
+                var c = ch is >= '٠' and <= '٩' ? (char)('0' + ch - '٠')
+                    : ch is >= '۰' and <= '۹' ? (char)('0' + ch - '۰')
+                    : ch;
+                if (char.IsLetterOrDigit(c))
+                    builder.Append(char.ToLowerInvariant(c));
+            }
+            var key = builder.ToString();
+            // «٠١٠» و«10» قطعة واحدة
+            if (key.Length > 0 && key.All(char.IsDigit))
+            {
+                var trimmed = key.TrimStart('0');
+                return trimmed.Length > 0 ? trimmed : "0";
+            }
+            return key;
         }
 
         private static string? BuildFloorsText(Client client)
@@ -1083,7 +1168,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             try
             {
                 return !string.IsNullOrWhiteSpace(filePath) && File.Exists(filePath)
-                    ? StripJpegMetadata(File.ReadAllBytes(filePath))
+                    ? StripImageMetadata(File.ReadAllBytes(filePath))
                     : null;
             }
             catch
@@ -1103,24 +1188,196 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         /// ويُوثَّق منع الازدواج تحذيرًا في التقرير. مبالغ النيابة
         /// PassThrough خارج تكاليف المشروع (قسمها المسترد قائم).
         /// </summary>
-        /// <summary>ينزع مقاطع APP1 (EXIF/GPS/XMP) من JPEG قبل خروج الصورة للعميل.</summary>
-        internal static byte[] StripJpegMetadata(byte[] bytes)
+        /// <summary>
+        /// ينزع بيانات EXIF/GPS والنصوص الوصفية من الصورة قبل
+        /// خروجها للعميل، أيًا كانت صيغتها: مقاطع APPn/COM في
+        /// JPEG (عدا JFIF وAdobe اللازمين للعرض)، وقطع
+        /// eXIf/tEXt/iTXt/zTXt/tIME في PNG، وتعليقات GIF،
+        /// وقطع EXIF/XMP في WebP. بنية تالفة أو صيغة مجهولة
+        /// تعيد null فتُعلن الصورة غير متوفرة بدل تسريب بياناتها.
+        /// </summary>
+        internal static byte[]? StripImageMetadata(byte[] bytes)
         {
-            if (bytes.Length < 4 || bytes[0] != 0xFF || bytes[1] != 0xD8) return bytes;
+            if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xD8)
+                return StripJpegMetadata(bytes);
+            if (bytes.Length >= 8 && bytes[0] == 0x89 && bytes[1] == 0x50
+                && bytes[2] == 0x4E && bytes[3] == 0x47)
+                return StripPngMetadata(bytes);
+            if (bytes.Length >= 6 && bytes[0] == (byte)'G' && bytes[1] == (byte)'I'
+                && bytes[2] == (byte)'F')
+                return StripGifMetadata(bytes);
+            if (bytes.Length >= 12
+                && System.Text.Encoding.ASCII.GetString(bytes, 0, 4) == "RIFF"
+                && System.Text.Encoding.ASCII.GetString(bytes, 8, 4) == "WEBP")
+                return StripWebpMetadata(bytes);
+            // BMP بلا بيانات وصفية قياسية؛ غيره مجهول فلا يخرج.
+            if (bytes.Length >= 2 && bytes[0] == (byte)'B' && bytes[1] == (byte)'M')
+                return bytes;
+            return null;
+        }
+
+        private static byte[]? StripJpegMetadata(byte[] bytes)
+        {
             using var output = new MemoryStream();
             output.Write(bytes, 0, 2);
             var i = 2;
             while (i + 4 <= bytes.Length && bytes[i] == 0xFF)
             {
                 var marker = bytes[i + 1];
-                if (marker == 0xDA) break;
+                if (marker == 0xDA) // SOS: بيانات الصورة نفسها بعدها
+                {
+                    output.Write(bytes, i, bytes.Length - i);
+                    return output.ToArray();
+                }
                 var length = (bytes[i + 2] << 8) | bytes[i + 3];
-                if (length < 2 || i + 2 + length > bytes.Length) return bytes;
-                if (marker != 0xE1) output.Write(bytes, i, 2 + length);
+                if (length < 2 || i + 2 + length > bytes.Length)
+                    return null;
+                // APP0 ‏(JFIF) وAPP14 ‏(Adobe) للعرض؛ بقية APPn
+                // ‏(EXIF/GPS/XMP/ICC/تعليقات) وCOM تُنزع.
+                bool keep = marker is not (>= 0xE1 and <= 0xEF) and not 0xFE
+                            || marker == 0xEE;
+                if (keep)
+                    output.Write(bytes, i, 2 + length);
                 i += 2 + length;
             }
-            output.Write(bytes, i, bytes.Length - i);
-            return output.ToArray();
+            return null; // لا SOS: ملف ناقص
+        }
+
+        private static byte[]? StripPngMetadata(byte[] bytes)
+        {
+            using var output = new MemoryStream();
+            output.Write(bytes, 0, 8);
+            var i = 8;
+            var sawIhdr = false;
+            var sawIend = false;
+            while (i + 12 <= bytes.Length)
+            {
+                var length = (bytes[i] << 24) | (bytes[i + 1] << 16)
+                             | (bytes[i + 2] << 8) | bytes[i + 3];
+                if (length < 0 || i + 12 + length > bytes.Length)
+                    return null;
+                var type = System.Text.Encoding.ASCII.GetString(bytes, i + 4, 4);
+                if (!sawIhdr && type != "IHDR")
+                    return null;
+                sawIhdr = true;
+                if (type is not ("eXIf" or "tEXt" or "iTXt" or "zTXt" or "tIME"))
+                    output.Write(bytes, i, 12 + length);
+                i += 12 + length;
+                if (type == "IEND")
+                {
+                    sawIend = true;
+                    break;
+                }
+            }
+            return sawIhdr && sawIend ? output.ToArray() : null;
+        }
+
+        private static byte[]? StripGifMetadata(byte[] bytes)
+        {
+            // ترويسة 6 + واصف شاشة 7 + جدول ألوان عام اختياري
+            if (bytes.Length < 13)
+                return null;
+            var i = 13;
+            if ((bytes[10] & 0x80) != 0)
+                i += 3 * (1 << ((bytes[10] & 0x07) + 1));
+            if (i > bytes.Length)
+                return null;
+            using var output = new MemoryStream();
+            output.Write(bytes, 0, i);
+
+            bool CopySubBlocks(ref int pos, bool copy)
+            {
+                while (pos < bytes.Length)
+                {
+                    var size = bytes[pos];
+                    if (pos + 1 + size > bytes.Length)
+                        return false;
+                    if (copy)
+                        output.Write(bytes, pos, 1 + size);
+                    pos += 1 + size;
+                    if (size == 0)
+                        return true;
+                }
+                return false;
+            }
+
+            while (i < bytes.Length)
+            {
+                var introducer = bytes[i];
+                if (introducer == 0x3B) // نهاية الملف
+                {
+                    output.WriteByte(0x3B);
+                    return output.ToArray();
+                }
+                if (introducer == 0x21) // امتداد: التعليق FE يُنزع
+                {
+                    if (i + 2 > bytes.Length)
+                        return null;
+                    var label = bytes[i + 1];
+                    var start = i;
+                    i += 2;
+                    // امتداد التطبيق FF: كتلة ثابتة 11 قبل الفرعيات
+                    if (label == 0xFF)
+                    {
+                        if (i + 12 > bytes.Length)
+                            return null;
+                        i += 12;
+                    }
+                    if (!CopySubBlocks(ref i, copy: false))
+                        return null;
+                    if (label != 0xFE)
+                        output.Write(bytes, start, i - start);
+                    continue;
+                }
+                if (introducer == 0x2C) // واصف صورة
+                {
+                    if (i + 10 > bytes.Length)
+                        return null;
+                    var start = i;
+                    var packed = bytes[i + 9];
+                    i += 10;
+                    if ((packed & 0x80) != 0)
+                        i += 3 * (1 << ((packed & 0x07) + 1));
+                    if (i >= bytes.Length)
+                        return null;
+                    i++; // حد أدنى لحجم رمز LZW
+                    if (!CopySubBlocks(ref i, copy: false))
+                        return null;
+                    output.Write(bytes, start, i - start);
+                    continue;
+                }
+                return null;
+            }
+            return null;
+        }
+
+        private static byte[]? StripWebpMetadata(byte[] bytes)
+        {
+            using var output = new MemoryStream();
+            output.Write(bytes, 0, 12);
+            var i = 12;
+            while (i + 8 <= bytes.Length)
+            {
+                var type = System.Text.Encoding.ASCII.GetString(bytes, i, 4);
+                var length = bytes[i + 4] | (bytes[i + 5] << 8)
+                             | (bytes[i + 6] << 16) | (bytes[i + 7] << 24);
+                if (length < 0 || i + 8 + length > bytes.Length)
+                    return null;
+                var padded = length + (length % 2);
+                if (type is not ("EXIF" or "XMP "))
+                    output.Write(bytes, i, Math.Min(8 + padded, bytes.Length - i));
+                i += 8 + padded;
+            }
+            if (i < bytes.Length)
+                return null;
+            var result = output.ToArray();
+            // حجم RIFF = طول الملف − 8
+            var riffSize = result.Length - 8;
+            result[4] = (byte)riffSize;
+            result[5] = (byte)(riffSize >> 8);
+            result[6] = (byte)(riffSize >> 16);
+            result[7] = (byte)(riffSize >> 24);
+            return result;
         }
 
         private SiteReportProjectCosts LoadProjectCosts(
@@ -1205,7 +1462,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             foreach (var invoice in candidateInvoices)
             {
                 string label = $"فاتورة {invoice.InvoiceNumber} " +
-                               $"بتاريخ {invoice.InvoiceDate:dd/MM/yyyy} " +
+                               $"بتاريخ {invoice.InvoiceDate:yyyy-MM-dd} " +
                                $"بمبلغ {invoice.TotalAmount:N2} ج.م";
 
                 if (invoice.SiteProjectId == null && !contractIsExclusive)

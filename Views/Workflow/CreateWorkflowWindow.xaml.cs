@@ -101,8 +101,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
                     w.ClientId == client.ID && w.WorkflowTypeId == workflowType.Id &&
                     w.Status == "نشطة" && !w.IsArchived);
                 if (duplicateActive &&
-                    MessageBox.Show("يوجد بالفعل معاملة نشطة من نفس النوع لهذا العميل. هل تريد إنشاء معاملة أخرى؟",
-                        "معاملة مكررة؟", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                    !SimpleAccountingAppNew.Services.SafeConfirm.Ask("يوجد بالفعل معاملة نشطة من نفس النوع لهذا العميل. هل تريد إنشاء معاملة أخرى؟", "معاملة مكررة؟"))
                 {
                     return;
                 }

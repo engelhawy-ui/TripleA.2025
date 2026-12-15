@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -21,11 +21,11 @@ namespace SimpleAccountingAppNew
         private QuantityTakeoffService _quantityTakeoffService;
         private BrickCalculationEngine _brickCalculationEngine;
         private DeductionEngine _deductionEngine;
-        
+
         private List<AutoCADImportService.QuantityItem>? _importedQuantities;
         private List<OpeningItem> _brickOpenings = new List<OpeningItem>();
         private AutoCADImportService.GeometryData? _importedGeometry;
-        
+
         private List<Wall> _walls = new List<Wall>();
         private List<WallDeduction> _deductions = new List<WallDeduction>();
         private BrickMaterial? _selectedBrickMaterial;
@@ -36,15 +36,15 @@ namespace SimpleAccountingAppNew
             InitializeComponent();
             _importService = new AutoCADImportService();
             _dxfImportService = new DXFImportService();
-            
+
             var context = new AppDbContext();
             _quantityTakeoffService = new QuantityTakeoffService(context);
             _brickCalculationEngine = new BrickCalculationEngine();
             _deductionEngine = new DeductionEngine();
-            
+
             CheckAutoCADStatus();
             LoadBrickMaterials();
-            
+
             // Initialize openings DataGrid
             InitializeBrickOpenings();
 
@@ -93,7 +93,7 @@ namespace SimpleAccountingAppNew
                 Thickness = 0.12,
                 Source = "Manual"
             };
-            
+
             _walls.Add(wall);
             dgWalls.ItemsSource = null;
             dgWalls.ItemsSource = _walls;
@@ -117,7 +117,7 @@ namespace SimpleAccountingAppNew
                 Count = 1,
                 Source = "Manual"
             };
-            
+
             _deductions.Add(deduction);
             dgDeductions.ItemsSource = null;
             dgDeductions.ItemsSource = _deductions;
@@ -245,9 +245,9 @@ namespace SimpleAccountingAppNew
             {
                 txtAutoCADStatus.Text = "AutoCAD: غير مثبت ✗";
                 txtAutoCADStatus.Foreground = System.Windows.Media.Brushes.Red;
-                MessageBox.Show("AutoCAD غير مثبت على الجهاز. يجب تثبيت AutoCAD لاستخدام هذه الميزة.", 
-                               "تنبيه", 
-                               MessageBoxButton.OK, 
+                MessageBox.Show("AutoCAD غير مثبت على الجهاز. يجب تثبيت AutoCAD لاستخدام هذه الميزة.",
+                               "تنبيه",
+                               MessageBoxButton.OK,
                                MessageBoxImage.Warning);
             }
         }
@@ -341,10 +341,10 @@ namespace SimpleAccountingAppNew
                 {
                     // DXF import can run on normal thread
                     _importedQuantities = _dxfImportService.ImportQuantitiesFromDXF(txtFilePath.Text);
-                    
+
                     if (txtStatus != null)
                         txtStatus.Text = "جاري الاستيراد من DXF... 50%";
-                    
+
                     if (_importedQuantities == null)
                     {
                         MessageBox.Show("فشل استيراد البيانات من DXF.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
@@ -353,10 +353,10 @@ namespace SimpleAccountingAppNew
 
                     // Parse opening schedule using DXF service (DXF افتراضياً متر)
                     (openingSchedule, tableX) = _dxfImportService.ParseScheduleRtl(_importedQuantities, 1.0);
-                    
+
                     if (txtStatus != null)
                         txtStatus.Text = "جاري الاستيراد من DXF... 70%";
-                    
+
                     if (openingSchedule == null || openingSchedule.Count == 0)
                     {
                         openingSchedule = new List<AutoCADImportService.OpeningSchedule>();
@@ -389,10 +389,10 @@ namespace SimpleAccountingAppNew
 
                     // Parse opening schedule using the new RTL-aware parser
                     (openingSchedule, tableX) = _importService.ParseScheduleRtl(_importedQuantities, unitConversionFactor);
-                    
+
                     if (txtStatus != null)
                         txtStatus.Text = "جاري الاستيراد من AutoCAD... 70%";
-                    
+
                     if (openingSchedule == null || openingSchedule.Count == 0)
                     {
                         // Fallback to old methods if RTL parser fails
@@ -407,7 +407,7 @@ namespace SimpleAccountingAppNew
                         }
                     }
                 }
-                
+
                 if (openingSchedule == null)
                     openingSchedule = new List<AutoCADImportService.OpeningSchedule>();
 
@@ -491,10 +491,10 @@ namespace SimpleAccountingAppNew
                     foreach (var door in doors)
                     {
                         // Find nearest tag for model identification
-                        string doorModel = useDXF 
+                        string doorModel = useDXF
                             ? _dxfImportService.FindNearestTag(door, _importedQuantities, tableX) ?? door.BlockName ?? ""
                             : _importService.FindNearestTag(door, _importedQuantities, tableX) ?? door.BlockName ?? "";
-                        
+
                         // Try to get dimensions from schedule using the model
                         double? doorWidth = null;
                         double? doorHeight = null;
@@ -551,10 +551,10 @@ namespace SimpleAccountingAppNew
                     foreach (var window in windows)
                     {
                         // Find nearest tag for model identification
-                        string windowModel = useDXF 
+                        string windowModel = useDXF
                             ? _dxfImportService.FindNearestTag(window, _importedQuantities, tableX) ?? window.BlockName ?? ""
                             : _importService.FindNearestTag(window, _importedQuantities, tableX) ?? window.BlockName ?? "";
-                        
+
                         // Try to get dimensions from schedule using the model
                         double? windowWidth = null;
                         double? windowHeight = null;
@@ -1111,7 +1111,7 @@ namespace SimpleAccountingAppNew
         private void btnClearBasket_Click(object sender, RoutedEventArgs e)
         {
             if (_basket.Count == 0) return;
-            if (MessageBox.Show("مسح كل بنود المقايسة؟", "تأكيد", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            if (!SimpleAccountingAppNew.Services.SafeConfirm.Ask("مسح كل بنود المقايسة؟", "تأكيد", yesText: "نعم، احذف"))
                 return;
             foreach (var item in _basket) item.PropertyChanged -= BasketLine_PropertyChanged;
             _basket.Clear();
@@ -1209,8 +1209,7 @@ namespace SimpleAccountingAppNew
                 $"الإجمالي: {total:N2} ج\n\n" +
                 $"⚠ تنبيه: هذا ينشئ فاتورة مشتريات ومعاملة «تكلفة مشتريات» مرتبطة بها تُحمَّل على حساب العميل (غير مسددة)، وستظهر في حساباته فوراً.\n\n" +
                 $"هل تريد المتابعة؟";
-            if (MessageBox.Show(summary, "تأكيد إنشاء فاتورة مشتريات",
-                    MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            if (!SimpleAccountingAppNew.Services.SafeConfirm.Ask(summary, "تأكيد إنشاء فاتورة مشتريات"))
                 return;
 
             try
@@ -1474,7 +1473,7 @@ namespace SimpleAccountingAppNew
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
         {
-            if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج", yesText: "نعم، الخروج"))
             {
                 Application.Current.Shutdown();
             }

@@ -94,6 +94,7 @@ namespace SimpleAccountingAppNew.Controls
         {
             public bool Guard;
             public bool SessionActive;
+            public bool SuppressDirtyEvents;
             public bool Picked;
             public object? Committed;
             public object? Pending;
@@ -105,6 +106,17 @@ namespace SimpleAccountingAppNew.Controls
             public BindingBase? SelectedItemBinding;
             public BindingBase? SelectedValueBinding;
         }
+
+        /// <summary>
+        /// هل أحداث هذه القائمة الآن بحثٌ أو استعادة اختيار مطبق،
+        /// لا تغيير بيانات؟ حارس التغييرات يتجاهلها حتى لا يعلّم
+        /// مجرد البحث في قائمة النموذجَ متسخًا زورًا؛ اختيار عنصر
+        /// جديد فعلًا يصل بحدث اختيار غير مكتم فيُحسب تغييرًا.
+        /// </summary>
+        public static bool ShouldSuppressDirtyTracking(ComboBox combo) =>
+            GetIsSearchable(combo)
+            && combo.GetValue(StateProperty) is State state
+            && (state.SessionActive || state.SuppressDirtyEvents);
 
         private static State GetState(ComboBox combo)
         {
@@ -351,6 +363,11 @@ namespace SimpleAccountingAppNew.Controls
         {
             if (!state.SessionActive) return;
             state.SessionActive = false;
+            // استعادة المطبق (أو إعادة اختيار العنصر نفسه) ليست
+            // تغيير بيانات: تُكتم أحداثها عن حارس التغييرات،
+            // واختيار عنصر جديد يبقى تغييرًا محسوبًا.
+            state.SuppressDirtyEvents =
+                !state.Picked || ReferenceEquals(state.Pending, state.Committed);
             state.Guard = true;
             try
             {
@@ -385,6 +402,7 @@ namespace SimpleAccountingAppNew.Controls
             finally
             {
                 state.Guard = false;
+                state.SuppressDirtyEvents = false;
                 state.Picked = false;
                 state.Pending = null;
                 state.Committed = null;

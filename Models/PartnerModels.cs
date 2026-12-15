@@ -62,10 +62,22 @@ namespace SimpleAccountingAppNew.Models
         [Required]
         public PartnerKind Kind { get; set; } = PartnerKind.Silent;
 
-        /// <summary>مقابل العمل الشهري للشريك الشغّال (صفر للصامت عادةً).</summary>
+        /// <summary>
+        /// مقابل العمل الشهري للشريك الشغّال (صفر للصامت عادةً).
+        /// قيمة حالية واحدة بلا تاريخ سريان — لا جدول تاريخ لها
+        /// (إضافته ترحيل قاعدة بيانات ومزامنة مؤجل بقرار صريح،
+        /// خلافًا للأسهم المؤرخة في PartnerSharePeriod): تعديلها
+        /// يسري على أي معاينة لاحقة ولو عن فترة ماضية لم تُقفل،
+        /// ولا يمس توزيعًا مقفلًا. المعاينة والواجهة تحذّران بذلك.
+        /// </summary>
         public decimal WorkCompensationMonthly { get; set; }
 
-        /// <summary>رأس المال المساهم به — أساس توزيع الخسارة عند اختيار Capital.</summary>
+        /// <summary>
+        /// رأس المال المساهم به — أساس توزيع الخسارة عند اختيار
+        /// Capital. قيمة حالية واحدة بلا تاريخ سريان كذلك (انظر
+        /// WorkCompensationMonthly): تعديلها يغيّر معاينة خسارة
+        /// فترة لم تُقفل ولو ماضية، ولا يمس توزيعًا مقفلًا.
+        /// </summary>
         public decimal CapitalAmount { get; set; }
 
         public bool IsActive { get; set; } = true;

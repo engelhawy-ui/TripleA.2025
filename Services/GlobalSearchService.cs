@@ -1,10 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Data.Common;
+using System.Globalization;
 using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
+using SimpleAccountingAppNew.Models.SiteManagement;
+using SimpleAccountingAppNew.Models.Workflow;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -140,35 +144,13 @@ namespace SimpleAccountingAppNew.Services
             _ => false
         };
 
-        /// <summary>تطبيع عربي للمقارنة: همزات، تاء مربوطة، ألف مقصورة، تشكيل، أرقام عربية.</summary>
-        public static string Normalize(string? text)
-        {
-            if (string.IsNullOrWhiteSpace(text)) return string.Empty;
-            var sb = new StringBuilder(text.Length);
-            foreach (var ch in text.Trim())
-            {
-                char c = ch;
-                switch (c)
-                {
-                    case 'أ': case 'إ': case 'آ': case 'ٱ': c = 'ا'; break;
-                    case 'ة': c = 'ه'; break;
-                    case 'ى': c = 'ي'; break;
-                    case 'ؤ': c = 'و'; break;
-                    case 'ئ': c = 'ي'; break;
-                    case 'ـ': continue; // تطويل
-                    default:
-                        if (c >= 'ً' && c <= 'ٟ') continue; // تشكيل
-                        if (c == 'ٰ') continue;               // ألف خنجرية
-                        if (c >= '٠' && c <= '٩') c = (char)('0' + (c - '٠'));
-                        else if (c >= '۰' && c <= '۹') c = (char)('0' + (c - '۰'));
-                        break;
-                }
-                sb.Append(char.ToLowerInvariant(c));
-            }
-            // توحيد المسافات
-            return string.Join(" ", sb.ToString()
-                .Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries));
-        }
+        /// <summary>
+        /// تطبيع عربي للمقارنة: همزات، تاء مربوطة، ألف مقصورة،
+        /// تشكيل، أرقام عربية — التنفيذ الموحد في
+        /// <see cref="ArabicTextNormalizer"/> وهذه واجهة متوافقة.
+        /// </summary>
+        public static string Normalize(string? text) =>
+            ArabicTextNormalizer.NormalizeForSearch(text);
 
         private static string DigitsOnly(string normalized) =>
             new string(normalized.Where(char.IsDigit).ToArray());
@@ -365,12 +347,17 @@ namespace SimpleAccountingAppNew.Services
                     Summary = JoinSummary(e.JobTitle, e.StatusDisplay)
                 });
 
-            // المصروف الشخصي محجوب عمّن لا يملك عرض السجلات المالية
-            // حتى لو وصلت بياناته إلى هنا (دفاع مزدوج مع استعلام التحميل)
+            // المصروف الشخصي محجوب عمّن لا يملك عرض السجلات المالية،
+            // وصفوف الرواتب محجوبة عن الموظف/العارض، حتى لو وصلت
+            // بياناتهما إلى هنا (دفاع مزدوج مع استعلام التحميل)
             bool canSeePersonal = PermissionService.Can(
                 role, AppPermission.ViewFinancialRecords);
+            bool canSeeSalaries = MonthlyDraftService.CanSeeSalaryExpenses(role);
             AddKind(GlobalSearchKind.OfficeExpense,
-                data.Expenses.Where(x => canSeePersonal || !x.IsPersonal),
+                data.Expenses.Where(x =>
+                    (canSeePersonal || !x.IsPersonal)
+                    && (canSeeSalaries
+                        || !MonthlyDraftService.IsSalaryCategory(x.Category))),
                 x => new[] { x.Description, x.Category, x.Receiver },
                 x => new GlobalSearchHit
                 {
@@ -391,112 +378,489 @@ namespace SimpleAccountingAppNew.Services
             };
         }
 
+        /// <summary>سقف مرشحين لكل جدول يصل للذاكرة قبل الترتيب بالدرجة.</summary>
+        internal const int CandidateCapPerTable = 500;
+
         /// <summary>
-        /// تحميل خفيف قراءة فقط (AsNoTracking وإسقاط حقول البحث فقط — بلا مرفقات فواتير)
-        /// ثم بحث في الذاكرة؛ مناسب لحجم بيانات مكتب، والتطبيع العربي لا يترجم إلى SQL.
-        /// لا تُحمَّل أصلًا أنواع لا يحق للدور رؤيتها.
-        /// <paramref name="role"/> غائب = دور المستخدم الحالي، وغياب
-        /// الجلسة = لا نتائج.
+        /// بحث مفلتر في قاعدة البيانات نفسها: لا تُحمَّل كل صفوف
+        /// الجداول الثمانية إلى الذاكرة. التطبيع العربي يُسجَّل دالة
+        /// SQLite (triplea_ar_norm بنفس تنفيذ
+        /// <see cref="ArabicTextNormalizer"/>) فيُفلتر كل جدول
+        /// بشرط «كل كلمة في حقل ما» نفسه الذي يطبقه
+        /// <see cref="Search"/>، مع عدّ دقيق للإجمالي وحدّ مرشحين
+        /// لكل جدول قبل الترتيب بالدرجة في الذاكرة. أنواع لا يحق
+        /// للدور رؤيتها لا تُستعلم أصلًا، والشخصي/الرواتب يُستبعدان
+        /// من الاستعلام نفسه لغير المخوَّل.
+        /// مزوّد غير SQLite (اختبارات InMemory): فلترة LINQ باحتواء
+        /// خام كمرشح أولي ثم نفس المطابقة الدقيقة في الذاكرة.
+        /// <paramref name="role"/> غائب = دور المستخدم الحالي،
+        /// وغياب الجلسة = لا نتائج.
         /// </summary>
         public static async Task<GlobalSearchResult> SearchAsync(AppDbContext db, string? query,
             int perKindLimit = DefaultPerKindLimit, UserRole? role = null)
         {
             var effectiveRole = role ?? PermissionService.CurrentRole;
-            if (Normalize(query).Length < MinQueryLength || effectiveRole == null)
+            string normalized = Normalize(query);
+            if (normalized.Length < MinQueryLength || effectiveRole == null)
                 return Search(new GlobalSearchData(), query, perKindLimit, effectiveRole);
 
             bool Can(GlobalSearchKind kind) => CanSeeKind(effectiveRole, kind);
             bool canSeePersonal = PermissionService.Can(
                 effectiveRole, AppPermission.ViewFinancialRecords);
-            var data = new GlobalSearchData
-            {
-                Clients = Can(GlobalSearchKind.Client)
-                    ? await db.Clients.AsNoTracking()
-                        .Select(c => new ClientSearchEntry(c.ID, c.ClientCode, c.OwnerName,
-                            c.PhoneNumber, c.PieceNumber, c.NeighborhoodNumber, c.DistrictNumber))
-                        .ToListAsync()
-                    : Array.Empty<ClientSearchEntry>(),
-                Suppliers = Can(GlobalSearchKind.Supplier)
-                    ? await db.SuppliersOrContractors.AsNoTracking()
-                        .Select(s => new SupplierSearchEntry(s.ID, s.Name, s.Type, s.PhoneNumber))
-                        .ToListAsync()
-                    : Array.Empty<SupplierSearchEntry>(),
-                Invoices = Can(GlobalSearchKind.PurchaseInvoice)
-                    ? await db.PurchaseInvoices.AsNoTracking()
-                        .Select(v => new InvoiceSearchEntry(v.ID, v.InvoiceNumber,
-                            v.SupplierOrContractor != null ? v.SupplierOrContractor.Name : null,
-                            v.Client != null ? v.Client.OwnerName : null,
-                            v.InvoiceDate, v.TotalAmount))
-                        .ToListAsync()
-                    : Array.Empty<InvoiceSearchEntry>(),
-                LicenseRequests = Can(GlobalSearchKind.LicenseRequest)
-                    ? await db.Workflows.AsNoTracking()
-                        .Select(w => new LicenseSearchEntry(w.Id, w.Title,
-                            w.Client != null ? w.Client.OwnerName : null,
-                            w.Status,
-                            w.LicenseDetail != null ? w.LicenseDetail.LicenseNumber : null,
-                            w.WorkflowType != null ? w.WorkflowType.Name : null))
-                        .ToListAsync()
-                    : Array.Empty<LicenseSearchEntry>(),
-                SiteProjects = Can(GlobalSearchKind.SiteProject)
-                    ? await db.SiteProjects.AsNoTracking()
-                        .Select(p => new SiteProjectSearchEntry(p.Id, p.ProjectCode,
-                            p.ProjectName,
-                            p.Client != null ? p.Client.OwnerName : null,
-                            p.Status, p.PieceNumber, p.City))
-                        .ToListAsync()
-                    : Array.Empty<SiteProjectSearchEntry>(),
-                Employees = Can(GlobalSearchKind.Employee)
-                    ? await db.Employees.AsNoTracking()
-                        .Select(e => new EmployeeSearchEntry(e.Id, e.Name, e.JobTitle,
-                            e.Status == EmployeeStatus.Active ? "نشط"
-                            : e.Status == EmployeeStatus.OnLeave ? "إجازة"
-                            : e.Status == EmployeeStatus.Resigned ? "مستقيل"
-                            : e.Status == EmployeeStatus.Terminated ? "منتهي خدمته"
-                            : "متقاعد"))
-                        .ToListAsync()
-                    : Array.Empty<EmployeeSearchEntry>(),
-                Expenses = Can(GlobalSearchKind.OfficeExpense)
-                    ? await db.OfficeExpenses.AsNoTracking()
-                        // الشخصي لا يُحمَّل أصلًا لغير مالك عرض السجلات المالية
-                        .Where(x => canSeePersonal || x.ExpenseType != "شخصي")
-                        .Select(x => new ExpenseSearchEntry(x.ID, x.Description,
-                            x.Category, x.Receiver, x.Date, x.Amount, x.ExpenseType))
-                        .ToListAsync()
-                    : Array.Empty<ExpenseSearchEntry>()
-            };
+            bool canSeeSalaries = MonthlyDraftService.CanSeeSalaryExpenses(effectiveRole);
+            int cap = Math.Max(CandidateCapPerTable, perKindLimit);
 
-            if (Can(GlobalSearchKind.Contract))
+            if (db.Database.GetDbConnection() is not SqliteConnection sqlite)
             {
-                var contracts = new List<ContractSearchEntry>();
-                contracts.AddRange(await db.ProfessionalLicenseContracts.AsNoTracking()
-                    .Select(c => new ContractSearchEntry(c.ID, c.ContractNumber,
-                        c.Client != null ? c.Client.OwnerName : null, "عقد ترخيص",
-                        c.ContractDate, GlobalSearchContractSource.License))
-                    .ToListAsync());
-                contracts.AddRange(await db.ProfessionalSupervisionContracts.AsNoTracking()
-                    .Select(c => new ContractSearchEntry(c.ID, c.ContractNumber,
-                        c.Client != null ? c.Client.OwnerName : null, "عقد إشراف",
-                        c.ContractDate, GlobalSearchContractSource.Supervision))
-                    .ToListAsync());
-                contracts.AddRange(await db.NewContracts.AsNoTracking()
-                    .Select(c => new ContractSearchEntry(c.ID, c.ContractNumber ?? string.Empty,
-                        c.Client != null ? c.Client.OwnerName : null, "عقد قديم",
-                        c.ContractDate, GlobalSearchContractSource.Legacy))
-                    .ToListAsync());
-                data = new GlobalSearchData
-                {
-                    Clients = data.Clients,
-                    Suppliers = data.Suppliers,
-                    Invoices = data.Invoices,
-                    Contracts = contracts,
-                    LicenseRequests = data.LicenseRequests,
-                    SiteProjects = data.SiteProjects,
-                    Employees = data.Employees,
-                    Expenses = data.Expenses
-                };
+                return await SearchViaLinqPrefilterAsync(db, query, normalized,
+                    perKindLimit, effectiveRole!.Value, Can, canSeePersonal,
+                    canSeeSalaries, cap);
             }
 
+            // دالتا التطبيع والأرقام على اتصال EF نفسه؛ التسجيل
+            // المتكرر بالاسم نفسه يستبدل السابق بلا أثر جانبي.
+            if (sqlite.State != System.Data.ConnectionState.Open)
+                await sqlite.OpenAsync();
+            sqlite.CreateFunction<string?, string>(
+                "triplea_ar_norm", text => Normalize(text));
+            sqlite.CreateFunction<string?, string>(
+                "triplea_digits", text => DigitsOnly(Normalize(text)));
+
+            string[] tokens = normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            int sqlTotal = 0;
+
+            // أسماء الجداول/الأعمدة من نموذج EF نفسه لا نصوص يدوية،
+            // حتى لا ينكسر البحث عند إعادة تسمية عمود بمigration.
+            string Table(Type entity) =>
+                Quote(db.Model.FindEntityType(entity)!.GetTableName()!);
+            string Col(Type entity, string property) =>
+                Quote(db.Model.FindEntityType(entity)!
+                    .FindProperty(property)!.GetColumnName()!);
+            static string Quote(string identifier) =>
+                "\"" + identifier.Replace("\"", "\"\"") + "\"";
+
+            // شرط المطابقة نفسه في Search: كل كلمة محتواة بعد
+            // التطبيع في حقل ما، أو أرقامها (لاستعلام رقمي) محتواة
+            // في أرقام حقل ما بلا فواصل.
+            (string Where, List<(string Name, object Value)> Params) MatchWhere(
+                IReadOnlyList<string> fieldExprs, string? extraWhere = null,
+                List<(string, object)>? extraParams = null)
+            {
+                var clauses = new List<string>();
+                var parameters = new List<(string, object)>();
+                int p = 0;
+                foreach (string token in tokens)
+                {
+                    string name = $"@t{p++}";
+                    parameters.Add((name, "%" + EscapeLike(token) + "%"));
+                    var ors = fieldExprs
+                        .Select(f => $"triplea_ar_norm({f}) LIKE {name} ESCAPE '\\'")
+                        .ToList();
+                    string digits = QueryDigits(token);
+                    if (digits.Length >= 3)
+                    {
+                        string dName = $"@t{p++}";
+                        parameters.Add((dName, "%" + digits + "%"));
+                        ors.AddRange(fieldExprs.Select(
+                            f => $"triplea_digits({f}) LIKE {dName} ESCAPE '\\'"));
+                    }
+                    clauses.Add("(" + string.Join(" OR ", ors) + ")");
+                }
+                if (extraWhere != null)
+                {
+                    clauses.Add("(" + extraWhere + ")");
+                    if (extraParams != null) parameters.AddRange(extraParams);
+                }
+                return (string.Join(" AND ", clauses), parameters);
+            }
+
+            async Task<List<T>> QueryAsync<T>(
+                string selectColumns, string fromAndJoins, string orderBy,
+                IReadOnlyList<string> fieldExprs, Func<DbDataReader, T> map,
+                string? extraWhere = null,
+                List<(string, object)>? extraParams = null)
+            {
+                var (where, parameters) = MatchWhere(fieldExprs, extraWhere, extraParams);
+
+                await using (var countCmd = sqlite.CreateCommand())
+                {
+                    countCmd.CommandText =
+                        $"SELECT COUNT(*) FROM {fromAndJoins} WHERE {where}";
+                    foreach (var (name, value) in parameters)
+                        countCmd.Parameters.AddWithValue(name, value);
+                    sqlTotal += Convert.ToInt32(
+                        await countCmd.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
+                }
+
+                var rows = new List<T>();
+                await using var cmd = sqlite.CreateCommand();
+                cmd.CommandText =
+                    $"SELECT {selectColumns} FROM {fromAndJoins} WHERE {where} " +
+                    $"ORDER BY {orderBy} LIMIT @cap";
+                foreach (var (name, value) in parameters)
+                    cmd.Parameters.AddWithValue(name, value);
+                cmd.Parameters.AddWithValue("@cap", cap);
+                await using var reader = await cmd.ExecuteReaderAsync();
+                while (await reader.ReadAsync())
+                    rows.Add(map(reader));
+                return rows;
+            }
+
+            static string? Text(DbDataReader r, int i) =>
+                r.IsDBNull(i) ? null : Convert.ToString(r.GetValue(i), CultureInfo.InvariantCulture);
+            static int Int(DbDataReader r, int i) =>
+                Convert.ToInt32(r.GetValue(i), CultureInfo.InvariantCulture);
+            static decimal Money(DbDataReader r, int i) =>
+                r.IsDBNull(i) ? 0m : Convert.ToDecimal(r.GetValue(i), CultureInfo.InvariantCulture);
+            static DateTime Date(DbDataReader r, int i) =>
+                r.IsDBNull(i) ? default
+                    : Convert.ToDateTime(r.GetValue(i), CultureInfo.InvariantCulture);
+
+            var clients = new List<ClientSearchEntry>();
+            if (Can(GlobalSearchKind.Client))
+            {
+                string t = Table(typeof(Client));
+                string[] cols = { "ID", "ClientCode", "OwnerName", "PhoneNumber",
+                    "PieceNumber", "NeighborhoodNumber", "DistrictNumber" };
+                clients = await QueryAsync(
+                    string.Join(", ", cols.Select(c => Col(typeof(Client), c))),
+                    t, Col(typeof(Client), "ID"),
+                    cols.Skip(1).Select(c => Col(typeof(Client), c)).ToList(),
+                    r => new ClientSearchEntry(Int(r, 0), Text(r, 1) ?? "",
+                        Text(r, 2) ?? "", Text(r, 3), Text(r, 4), Text(r, 5), Text(r, 6)));
+            }
+
+            var suppliers = new List<SupplierSearchEntry>();
+            if (Can(GlobalSearchKind.Supplier))
+            {
+                string[] cols = { "ID", "Name", "Type", "PhoneNumber" };
+                suppliers = await QueryAsync(
+                    string.Join(", ", cols.Select(c => Col(typeof(SupplierOrContractor), c))),
+                    Table(typeof(SupplierOrContractor)), Col(typeof(SupplierOrContractor), "ID"),
+                    cols.Skip(1).Select(c => Col(typeof(SupplierOrContractor), c)).ToList(),
+                    r => new SupplierSearchEntry(Int(r, 0), Text(r, 1) ?? "",
+                        Text(r, 2), Text(r, 3)));
+            }
+
+            var invoices = new List<InvoiceSearchEntry>();
+            if (Can(GlobalSearchKind.PurchaseInvoice))
+            {
+                string v = Table(typeof(PurchaseInvoice));
+                string s = Table(typeof(SupplierOrContractor));
+                string c = Table(typeof(Client));
+                string from = $"{v} LEFT JOIN {s} ON {s}.{Col(typeof(SupplierOrContractor), "ID")} = {v}.{Col(typeof(PurchaseInvoice), "SupplierOrContractorId")}"
+                    + $" LEFT JOIN {c} ON {c}.{Col(typeof(Client), "ID")} = {v}.{Col(typeof(PurchaseInvoice), "ClientId")}";
+                invoices = await QueryAsync(
+                    $"{v}.{Col(typeof(PurchaseInvoice), "ID")}, {v}.{Col(typeof(PurchaseInvoice), "InvoiceNumber")}, " +
+                    $"{s}.{Col(typeof(SupplierOrContractor), "Name")}, {c}.{Col(typeof(Client), "OwnerName")}, " +
+                    $"{v}.{Col(typeof(PurchaseInvoice), "InvoiceDate")}, {v}.{Col(typeof(PurchaseInvoice), "TotalAmount")}",
+                    from, $"{v}.{Col(typeof(PurchaseInvoice), "ID")}",
+                    new[]
+                    {
+                        $"{v}.{Col(typeof(PurchaseInvoice), "InvoiceNumber")}",
+                        $"{s}.{Col(typeof(SupplierOrContractor), "Name")}",
+                        $"{c}.{Col(typeof(Client), "OwnerName")}"
+                    },
+                    r => new InvoiceSearchEntry(Int(r, 0), Text(r, 1) ?? "",
+                        Text(r, 2), Text(r, 3), Date(r, 4), Money(r, 5)));
+            }
+
+            var contracts = new List<ContractSearchEntry>();
+            if (Can(GlobalSearchKind.Contract))
+            {
+                async Task AddContractsAsync(Type entity, string kindLabel,
+                    GlobalSearchContractSource source)
+                {
+                    string t = Table(entity);
+                    string c = Table(typeof(Client));
+                    string from = $"{t} LEFT JOIN {c} ON {c}.{Col(typeof(Client), "ID")} = {t}.{Col(entity, "ClientId")}";
+                    contracts.AddRange(await QueryAsync(
+                        $"{t}.{Col(entity, "ID")}, {t}.{Col(entity, "ContractNumber")}, " +
+                        $"{c}.{Col(typeof(Client), "OwnerName")}, {t}.{Col(entity, "ContractDate")}",
+                        from, $"{t}.{Col(entity, "ID")}",
+                        new[]
+                        {
+                            $"{t}.{Col(entity, "ContractNumber")}",
+                            $"{c}.{Col(typeof(Client), "OwnerName")}"
+                        },
+                        r => new ContractSearchEntry(Int(r, 0), Text(r, 1) ?? "",
+                            Text(r, 2), kindLabel, Date(r, 3), source)));
+                }
+                await AddContractsAsync(typeof(ProfessionalLicenseContract),
+                    "عقد ترخيص", GlobalSearchContractSource.License);
+                await AddContractsAsync(typeof(ProfessionalSupervisionContract),
+                    "عقد إشراف", GlobalSearchContractSource.Supervision);
+                await AddContractsAsync(typeof(NewContract),
+                    "عقد قديم", GlobalSearchContractSource.Legacy);
+            }
+
+            var licenseRequests = new List<LicenseSearchEntry>();
+            if (Can(GlobalSearchKind.LicenseRequest))
+            {
+                string w = Table(typeof(Workflow));
+                string c = Table(typeof(Client));
+                string l = Table(typeof(LicenseDetail));
+                string wt = Table(typeof(WorkflowType));
+                string from = $"{w} LEFT JOIN {c} ON {c}.{Col(typeof(Client), "ID")} = {w}.{Col(typeof(Workflow), "ClientId")}"
+                    + $" LEFT JOIN {l} ON {l}.{Col(typeof(LicenseDetail), "WorkflowId")} = {w}.{Col(typeof(Workflow), "Id")}"
+                    + $" LEFT JOIN {wt} ON {wt}.{Col(typeof(WorkflowType), "Id")} = {w}.{Col(typeof(Workflow), "WorkflowTypeId")}";
+                licenseRequests = await QueryAsync(
+                    $"{w}.{Col(typeof(Workflow), "Id")}, {w}.{Col(typeof(Workflow), "Title")}, " +
+                    $"{c}.{Col(typeof(Client), "OwnerName")}, {w}.{Col(typeof(Workflow), "Status")}, " +
+                    $"{l}.{Col(typeof(LicenseDetail), "LicenseNumber")}, {wt}.{Col(typeof(WorkflowType), "Name")}",
+                    from, $"{w}.{Col(typeof(Workflow), "Id")}",
+                    new[]
+                    {
+                        $"{w}.{Col(typeof(Workflow), "Title")}",
+                        $"{c}.{Col(typeof(Client), "OwnerName")}",
+                        $"{l}.{Col(typeof(LicenseDetail), "LicenseNumber")}",
+                        $"{wt}.{Col(typeof(WorkflowType), "Name")}",
+                        $"{w}.{Col(typeof(Workflow), "Status")}"
+                    },
+                    r => new LicenseSearchEntry(Int(r, 0), Text(r, 1) ?? "",
+                        Text(r, 2), Text(r, 3), Text(r, 4), Text(r, 5)));
+            }
+
+            var siteProjects = new List<SiteProjectSearchEntry>();
+            if (Can(GlobalSearchKind.SiteProject))
+            {
+                string p = Table(typeof(SiteProject));
+                string c = Table(typeof(Client));
+                string from = $"{p} LEFT JOIN {c} ON {c}.{Col(typeof(Client), "ID")} = {p}.{Col(typeof(SiteProject), "ClientId")}";
+                siteProjects = await QueryAsync(
+                    $"{p}.{Col(typeof(SiteProject), "Id")}, {p}.{Col(typeof(SiteProject), "ProjectCode")}, " +
+                    $"{p}.{Col(typeof(SiteProject), "ProjectName")}, {c}.{Col(typeof(Client), "OwnerName")}, " +
+                    $"{p}.{Col(typeof(SiteProject), "Status")}, {p}.{Col(typeof(SiteProject), "PieceNumber")}, " +
+                    $"{p}.{Col(typeof(SiteProject), "City")}",
+                    from, $"{p}.{Col(typeof(SiteProject), "Id")}",
+                    new[]
+                    {
+                        $"{p}.{Col(typeof(SiteProject), "ProjectName")}",
+                        $"{p}.{Col(typeof(SiteProject), "ProjectCode")}",
+                        $"{c}.{Col(typeof(Client), "OwnerName")}",
+                        $"{p}.{Col(typeof(SiteProject), "PieceNumber")}",
+                        $"{p}.{Col(typeof(SiteProject), "City")}",
+                        $"{p}.{Col(typeof(SiteProject), "Status")}"
+                    },
+                    r => new SiteProjectSearchEntry(Int(r, 0), Text(r, 1) ?? "",
+                        Text(r, 2) ?? "", Text(r, 3), Text(r, 4), Text(r, 5), Text(r, 6)));
+            }
+
+            var employees = new List<EmployeeSearchEntry>();
+            if (Can(GlobalSearchKind.Employee))
+            {
+                // الاسم والمسمى والحالة فقط — لا هاتف ولا راتب ولا بطاقة/بنك
+                employees = await QueryAsync(
+                    $"{Col(typeof(Employee), "Id")}, {Col(typeof(Employee), "Name")}, " +
+                    $"{Col(typeof(Employee), "JobTitle")}, {Col(typeof(Employee), "Status")}",
+                    Table(typeof(Employee)), Col(typeof(Employee), "Id"),
+                    new[] { Col(typeof(Employee), "Name"), Col(typeof(Employee), "JobTitle") },
+                    r => new EmployeeSearchEntry(Int(r, 0), Text(r, 1) ?? "",
+                        Text(r, 2), EmployeeStatusText(Int(r, 3))));
+            }
+
+            var expenses = new List<ExpenseSearchEntry>();
+            if (Can(GlobalSearchKind.OfficeExpense))
+            {
+                // الشخصي والرواتب لا يُحمَّلان أصلًا لغير المخوَّل:
+                // الاستبعاد في SQL نفسه لا بعد التحميل
+                var extra = new List<string>();
+                var extraParams = new List<(string, object)>();
+                if (!canSeePersonal)
+                {
+                    extra.Add($"{Col(typeof(OfficeExpense), "ExpenseType")} <> @personal");
+                    extraParams.Add(("@personal", "شخصي"));
+                }
+                if (!canSeeSalaries)
+                {
+                    // نفس قاعدة IsSalaryCategory لكن داخل SQL:
+                    // فئة مطبَّعة تحمل راتب/رواتب/مرتب
+                    string category = Col(typeof(OfficeExpense), "Category");
+                    extra.Add($"triplea_ar_norm({category}) NOT LIKE '%راتب%' ESCAPE '\\' " +
+                              $"AND triplea_ar_norm({category}) NOT LIKE '%رواتب%' ESCAPE '\\' " +
+                              $"AND triplea_ar_norm({category}) NOT LIKE '%مرتب%' ESCAPE '\\'");
+                }
+                expenses = await QueryAsync(
+                    $"{Col(typeof(OfficeExpense), "ID")}, {Col(typeof(OfficeExpense), "Description")}, " +
+                    $"{Col(typeof(OfficeExpense), "Category")}, {Col(typeof(OfficeExpense), "Receiver")}, " +
+                    $"{Col(typeof(OfficeExpense), "Date")}, {Col(typeof(OfficeExpense), "Amount")}, " +
+                    $"{Col(typeof(OfficeExpense), "ExpenseType")}",
+                    Table(typeof(OfficeExpense)), Col(typeof(OfficeExpense), "ID"),
+                    new[]
+                    {
+                        Col(typeof(OfficeExpense), "Description"),
+                        Col(typeof(OfficeExpense), "Category"),
+                        Col(typeof(OfficeExpense), "Receiver")
+                    },
+                    r => new ExpenseSearchEntry(Int(r, 0), Text(r, 1) ?? "",
+                        Text(r, 2), Text(r, 3), Date(r, 4), Money(r, 5),
+                        Text(r, 6) ?? ""),
+                    extra.Count > 0 ? string.Join(" AND ", extra) : null,
+                    extraParams);
+            }
+
+            var data = new GlobalSearchData
+            {
+                Clients = clients,
+                Suppliers = suppliers,
+                Invoices = invoices,
+                Contracts = contracts,
+                LicenseRequests = licenseRequests,
+                SiteProjects = siteProjects,
+                Employees = employees,
+                Expenses = expenses
+            };
+            var result = Search(data, query, perKindLimit, effectiveRole);
+            // الإجمالي من عدّ SQL الدقيق لا من المرشحين المحدودين،
+            // فيبقى «حُجبت نتائج» صادقًا حتى فوق سقف المرشحين
+            return new GlobalSearchResult
+            {
+                Query = result.Query,
+                Hits = result.Hits,
+                TotalMatches = Math.Max(sqlTotal, result.TotalMatches),
+                PerKindLimit = result.PerKindLimit
+            };
+        }
+
+        private static string EscapeLike(string token) =>
+            token.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
+
+        private static string EmployeeStatusText(int status) =>
+            status == (int)EmployeeStatus.Active ? "نشط"
+            : status == (int)EmployeeStatus.OnLeave ? "إجازة"
+            : status == (int)EmployeeStatus.Resigned ? "مستقيل"
+            : status == (int)EmployeeStatus.Terminated ? "منتهي خدمته"
+            : "متقاعد";
+
+        /// <summary>
+        /// مسار مزوّد غير SQLite (InMemory في الاختبارات): بثّ
+        /// متدفق بإسقاط حقول البحث فقط مع إيقاف عند حدّ المرشحين
+        /// لكل جدول — لا تُجمع كل الصفوف في قائمة أبدًا — ثم
+        /// المطابقة الدقيقة نفسها في الذاكرة. الإنتاج SQLite
+        /// دائمًا فيمر بالمسار المفلتر في SQL أعلاه.
+        /// </summary>
+        private static async Task<GlobalSearchResult> SearchViaLinqPrefilterAsync(
+            AppDbContext db, string? query, string normalized, int perKindLimit,
+            UserRole effectiveRole, Func<GlobalSearchKind, bool> can,
+            bool canSeePersonal, bool canSeeSalaries, int cap)
+        {
+            // مرشح أولي واسع: أطول كلمة بعد التطبيع؛ المطابقة
+            // النهائية في Search دقيقة كالمعتاد
+            string anchor = normalized.Split(' ')
+                .OrderByDescending(t => t.Length).First();
+            string anchorDigits = QueryDigits(anchor);
+            bool AnchorHit(params string?[] fields) => fields.Any(f =>
+                f != null && (Normalize(f).Contains(anchor, StringComparison.Ordinal)
+                    || (anchorDigits.Length >= 3
+                        && DigitsOnly(Normalize(f)).Contains(
+                            anchorDigits, StringComparison.Ordinal))));
+
+            async Task<List<T>> CollectAsync<T>(
+                IQueryable<T> source, Func<T, bool> keep)
+            {
+                var rows = new List<T>();
+                await foreach (var row in source.AsAsyncEnumerable())
+                {
+                    if (!keep(row)) continue;
+                    rows.Add(row);
+                    if (rows.Count >= cap) break;
+                }
+                return rows;
+            }
+
+            var clients = can(GlobalSearchKind.Client)
+                ? await CollectAsync(db.Clients.AsNoTracking()
+                    .Select(c => new ClientSearchEntry(c.ID, c.ClientCode, c.OwnerName,
+                        c.PhoneNumber, c.PieceNumber, c.NeighborhoodNumber, c.DistrictNumber)),
+                    c => AnchorHit(c.Name, c.Code, c.Phone, c.Piece,
+                        c.Neighborhood, c.District))
+                : new List<ClientSearchEntry>();
+            var suppliers = can(GlobalSearchKind.Supplier)
+                ? await CollectAsync(db.SuppliersOrContractors.AsNoTracking()
+                    .Select(s => new SupplierSearchEntry(s.ID, s.Name, s.Type, s.PhoneNumber)),
+                    s => AnchorHit(s.Name, s.Type, s.Phone))
+                : new List<SupplierSearchEntry>();
+            var invoices = can(GlobalSearchKind.PurchaseInvoice)
+                ? await CollectAsync(db.PurchaseInvoices.AsNoTracking()
+                    .Select(v => new InvoiceSearchEntry(v.ID, v.InvoiceNumber,
+                        v.SupplierOrContractor != null ? v.SupplierOrContractor.Name : null,
+                        v.Client != null ? v.Client.OwnerName : null,
+                        v.InvoiceDate, v.TotalAmount)),
+                    v => AnchorHit(v.Number, v.SupplierName, v.ClientName))
+                : new List<InvoiceSearchEntry>();
+            var licenseRequests = can(GlobalSearchKind.LicenseRequest)
+                ? await CollectAsync(db.Workflows.AsNoTracking()
+                    .Select(w => new LicenseSearchEntry(w.Id, w.Title,
+                        w.Client != null ? w.Client.OwnerName : null,
+                        w.Status,
+                        w.LicenseDetail != null ? w.LicenseDetail.LicenseNumber : null,
+                        w.WorkflowType != null ? w.WorkflowType.Name : null)),
+                    w => AnchorHit(w.Title, w.ClientName, w.LicenseNumber,
+                        w.TypeName, w.Status))
+                : new List<LicenseSearchEntry>();
+            var siteProjects = can(GlobalSearchKind.SiteProject)
+                ? await CollectAsync(db.SiteProjects.AsNoTracking()
+                    .Select(p => new SiteProjectSearchEntry(p.Id, p.ProjectCode,
+                        p.ProjectName,
+                        p.Client != null ? p.Client.OwnerName : null,
+                        p.Status, p.PieceNumber, p.City)),
+                    p => AnchorHit(p.Name, p.Code, p.ClientName, p.Piece,
+                        p.City, p.Status))
+                : new List<SiteProjectSearchEntry>();
+            var employees = can(GlobalSearchKind.Employee)
+                ? await CollectAsync(db.Employees.AsNoTracking()
+                    .Select(e => new EmployeeSearchEntry(e.Id, e.Name, e.JobTitle,
+                        e.Status == EmployeeStatus.Active ? "نشط"
+                        : e.Status == EmployeeStatus.OnLeave ? "إجازة"
+                        : e.Status == EmployeeStatus.Resigned ? "مستقيل"
+                        : e.Status == EmployeeStatus.Terminated ? "منتهي خدمته"
+                        : "متقاعد")),
+                    e => AnchorHit(e.Name, e.JobTitle))
+                : new List<EmployeeSearchEntry>();
+            var expenses = can(GlobalSearchKind.OfficeExpense)
+                ? await CollectAsync(db.OfficeExpenses.AsNoTracking()
+                    .Where(x => canSeePersonal || x.ExpenseType != "شخصي")
+                    .Select(x => new ExpenseSearchEntry(x.ID, x.Description,
+                        x.Category, x.Receiver, x.Date, x.Amount, x.ExpenseType)),
+                    x => (canSeeSalaries
+                            || !MonthlyDraftService.IsSalaryCategory(x.Category))
+                        && AnchorHit(x.Description, x.Category, x.Receiver))
+                : new List<ExpenseSearchEntry>();
+
+            var contracts = new List<ContractSearchEntry>();
+            if (can(GlobalSearchKind.Contract))
+            {
+                contracts.AddRange(await CollectAsync(
+                    db.ProfessionalLicenseContracts.AsNoTracking()
+                        .Select(c => new ContractSearchEntry(c.ID, c.ContractNumber,
+                            c.Client != null ? c.Client.OwnerName : null, "عقد ترخيص",
+                            c.ContractDate, GlobalSearchContractSource.License)),
+                    c => AnchorHit(c.Number, c.ClientName)));
+                contracts.AddRange(await CollectAsync(
+                    db.ProfessionalSupervisionContracts.AsNoTracking()
+                        .Select(c => new ContractSearchEntry(c.ID, c.ContractNumber,
+                            c.Client != null ? c.Client.OwnerName : null, "عقد إشراف",
+                            c.ContractDate, GlobalSearchContractSource.Supervision)),
+                    c => AnchorHit(c.Number, c.ClientName)));
+                contracts.AddRange(await CollectAsync(
+                    db.NewContracts.AsNoTracking()
+                        .Select(c => new ContractSearchEntry(c.ID, c.ContractNumber ?? string.Empty,
+                            c.Client != null ? c.Client.OwnerName : null, "عقد قديم",
+                            c.ContractDate, GlobalSearchContractSource.Legacy)),
+                    c => AnchorHit(c.Number, c.ClientName)));
+            }
+
+            var data = new GlobalSearchData
+            {
+                Clients = clients,
+                Suppliers = suppliers,
+                Invoices = invoices,
+                Contracts = contracts,
+                LicenseRequests = licenseRequests,
+                SiteProjects = siteProjects,
+                Employees = employees,
+                Expenses = expenses
+            };
             return Search(data, query, perKindLimit, effectiveRole);
         }
     }

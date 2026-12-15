@@ -1,4 +1,4 @@
-namespace SimpleAccountingAppNew.Services.Export
+﻿namespace SimpleAccountingAppNew.Services.Export
 {
     /// <summary>
     /// الهوية البصرية وتنسيقات الأرقام الموحدة لكل مخرجات التصدير
@@ -17,7 +17,7 @@ namespace SimpleAccountingAppNew.Services.Export
         public const string ReconFillHex = "#FCE4D6";   // سطر تسوية
         public const string TotalFillHex = "#BDD7EE";   // إجمالي كلي
         public const string BorderHex = "#B4C2D1";
-        public const string MutedTextHex = "#7F8C8D";
+        public const string MutedTextHex = "#566573";
         public const string IncomeHex = "#1E8449";      // وارد (دلالي فقط)
         public const string ExpenseHex = "#C0392B";     // منصرف (دلالي فقط)
 
@@ -31,8 +31,8 @@ namespace SimpleAccountingAppNew.Services.Export
         public const string NumberFormat = "#,##0.##";
         public const string QuantityFormat = "#,##0.###";
         public const string PercentFormat = "0.00%";
-        public const string DateFormat = "dd/MM/yyyy";
-        public const string DateTimeFormat = "dd/MM/yyyy HH:mm";
+        public const string DateFormat = "yyyy-MM-dd";
+        public const string DateTimeFormat = "yyyy-MM-dd HH:mm";
         public const string CurrencyLabel = "ج.م";
 
         public const string FooterText = "أُنشئ بواسطة TRIPLE.A";

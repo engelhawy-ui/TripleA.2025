@@ -93,8 +93,8 @@
                     <DataTemplate>
                         <StackPanel Orientation="Vertical" Margin="5">
                             <TextBlock Text="{Binding OwnerName}" FontWeight="Bold" FontSize="14"/>
-                            <TextBlock Text="{Binding PieceNumber, StringFormat='رقم القطعة: {0}'}" FontSize="12" Foreground="Gray"/>
-                            <TextBlock Text="{Binding ClientCode, StringFormat='الكود: {0}'}" FontSize="12" Foreground="Gray"/>
+                            <TextBlock Text="{Binding PieceNumber, StringFormat='رقم القطعة: {0}'}" FontSize="12" Foreground="#595959"/>
+                            <TextBlock Text="{Binding ClientCode, StringFormat='الكود: {0}'}" FontSize="12" Foreground="#595959"/>
                         </StackPanel>
                     </DataTemplate>
                 </ListBox.ItemTemplate>

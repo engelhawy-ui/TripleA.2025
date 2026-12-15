@@ -106,10 +106,8 @@ namespace SimpleAccountingAppNew
                 return;
             }
 
-            var result = MessageBox.Show(
-                $"هل أنت متأكد من حذف المصروف «{selected.Description}» بمبلغ {selected.Amount:N2}؟",
-                "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Question);
-            if (result != MessageBoxResult.Yes) return;
+            var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask($"هل أنت متأكد من حذف المصروف «{selected.Description}» بمبلغ {selected.Amount:N2}؟", "تأكيد الحذف", yesText: "نعم، احذف");
+            if (!result) return;
 
             try
             {

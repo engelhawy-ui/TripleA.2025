@@ -148,34 +148,24 @@ namespace SimpleAccountingAppNew
         /// كلمة حتى يتساوى «السطح» و«سطح». لا يدمج كلمات مختلفة: «مسطح»
         /// تبقى «مسطح» ولا تصبح «سطح».
         /// </summary>
-        internal static string NormalizeCostItemName(string? name)
-        {
-            if (string.IsNullOrWhiteSpace(name)) return string.Empty;
-            var chars = new List<char>(name.Length);
-            foreach (char ch in name)
-            {
-                if (ch >= '\u064B' && ch <= '\u065F') continue; // تشكيل
-                if (ch == '\u0670' || ch == '\u0640') continue; // ألف خنجرية/تطويل
-                char c = ch switch
-                {
-                    'أ' or 'إ' or 'آ' or 'ٱ' => 'ا',
-                    'ؤ' => 'و',
-                    'ئ' or 'ى' => 'ي',
-                    'ة' => 'ه',
-                    'ء' => '\0',
-                    >= '٠' and <= '٩' => (char)('0' + (ch - '٠')),
-                    >= '۰' and <= '۹' => (char)('0' + (ch - '۰')),
-                    _ => char.ToLowerInvariant(ch),
-                };
-                if (c == '\0') continue;
-                chars.Add(char.IsLetterOrDigit(c) ? c : ' ');
-            }
-            var tokens = new string(chars.ToArray())
-                .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                .Select(t => t.Length > 3 && t.StartsWith("ال", StringComparison.Ordinal)
-                    ? t[2..] : t);
-            return string.Join(" ", tokens);
-        }
+        internal static string NormalizeCostItemName(string? name) =>
+            ArabicTextNormalizer.Normalize(name,
+                ArabicNormalizeOptions.Trim
+                | ArabicNormalizeOptions.HamzaAlef
+                | ArabicNormalizeOptions.WaslaAlef
+                | ArabicNormalizeOptions.TehMarbouta
+                | ArabicNormalizeOptions.AlefMaksura
+                | ArabicNormalizeOptions.WawHamza
+                | ArabicNormalizeOptions.YehHamza
+                | ArabicNormalizeOptions.DropStandaloneHamza
+                | ArabicNormalizeOptions.DropTatweel
+                | ArabicNormalizeOptions.DropDiacritics
+                | ArabicNormalizeOptions.DropDaggerAlef
+                | ArabicNormalizeOptions.ArabicDigits
+                | ArabicNormalizeOptions.LowerInvariant
+                | ArabicNormalizeOptions.PunctuationToSpace
+                | ArabicNormalizeOptions.CollapseWhitespace
+                | ArabicNormalizeOptions.StripDefiniteArticle);
 
         private static bool ContainsTokenSequence(string normalizedName, string normalizedAlias)
         {
@@ -742,7 +732,8 @@ namespace SimpleAccountingAppNew
         /// </summary>
         private void LoadExcelFileNames()
         {
-            if (SettingsManager.CurrentSettings is null) return;
+            // غياب الإعدادات = كل القوالب غير مضبوطة (أزرار معطلة
+            // بتلميح يشرح الضبط)، لا أزرار مفعّلة بلا معنى.
 
             var buttons = new (Button Button, string SettingName, string DefaultLabel)[]
             {
@@ -764,8 +755,28 @@ namespace SimpleAccountingAppNew
             };
 
             foreach (var (button, settingName, defaultLabel) in buttons)
-                button.Content = GetFileNameFromPath(
-                    GetTemplatePathFromSettings(settingName), defaultLabel);
+            {
+                string? path = GetTemplatePathFromSettings(settingName);
+                bool configured = !string.IsNullOrEmpty(path) && File.Exists(path);
+                button.Content = GetFileNameFromPath(path, defaultLabel);
+                // قالب غير مضبوط: زر معطّل يشرح تلميحه الضبط، بدل
+                // زر مفعّل بلا معنى يفشل عند الضغط. الضبط من
+                // الإعدادات (مسارات ملفات إكسل/وورد) باختيار ملف
+                // .xlsx للقوالب الإكسل و.docx لقوالب الوورد.
+                button.IsEnabled = configured;
+                if (!configured)
+                {
+                    button.Content = defaultLabel + " (غير مضبوط)";
+                    SimpleAccountingAppNew.Services.DisabledButtonTooltips.SetReason(
+                        button,
+                        $"«{defaultLabel}» غير مضبوط بعد: افتح الإعدادات واختر ملف القالب " +
+                        $"في حقل «مسار {defaultLabel}» ثم احفظ، وسيُفعَّل هذا الزر باسم الملف.");
+                }
+                else
+                {
+                    button.ToolTip = path;
+                }
+            }
         }
 
         /// <summary>اسم العميل ظاهر في عنوان النافذة وترويستها حتى لا تختلط ملفات العملاء.</summary>
@@ -1024,7 +1035,7 @@ namespace SimpleAccountingAppNew
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
         {
-            if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من التطبيق؟", "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من التطبيق؟", "تأكيد الخروج", yesText: "نعم، الخروج"))
                 App.ShutdownApplication();
         }
     }

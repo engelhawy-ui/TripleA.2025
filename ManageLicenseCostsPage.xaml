@@ -109,7 +109,7 @@
                             <DataGridTextColumn Header="سعر الوحدة" Binding="{Binding UnitPrice, StringFormat=N2}" Width="1*"
                                                 HeaderStyle="{StaticResource DataGridColumnHeaderStyle}"
                                                 CellStyle="{StaticResource DataGridCellStyle}"/>
-                            <DataGridTextColumn Header="آخر تحديث" Binding="{Binding LastUpdated, StringFormat='dd/MM/yyyy HH:mm'}" Width="1.5*"
+                            <DataGridTextColumn Header="آخر تحديث" Binding="{Binding LastUpdated, StringFormat='yyyy-MM-dd HH:mm'}" Width="1.5*"
                                                 HeaderStyle="{StaticResource DataGridColumnHeaderStyle}"
                                                 CellStyle="{StaticResource DataGridCellStyle}"/>
                         </DataGrid.Columns>

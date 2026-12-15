@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
@@ -140,8 +140,7 @@ namespace SimpleAccountingAppNew
                            "\nسيُسجَّل رغم ذلك إن وافقت (كما في الحفظ الفردي).";
             message += "\n\nهل تؤكد الإدخال؟";
 
-            if (MessageBox.Show(message, "تأكيد صريح قبل الإدخال",
-                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            if (!SimpleAccountingAppNew.Services.SafeConfirm.Ask(message, "تأكيد صريح قبل الإدخال"))
                 return;
 
             _confirmed = true;
@@ -159,11 +158,8 @@ namespace SimpleAccountingAppNew
         {
             if (_dirty && !_confirmed && DialogResult != false)
             {
-                var answer = MessageBox.Show(
-                    "عدّلت في المسودة ولم تُدخلها. إلغاء المسودة وإغلاق المعاينة؟",
-                    "مسودة غير مُدخلة", MessageBoxButton.YesNo,
-                    MessageBoxImage.Question);
-                if (answer != MessageBoxResult.Yes)
+                var answer = SimpleAccountingAppNew.Services.SafeConfirm.Ask("عدّلت في المسودة ولم تُدخلها. إلغاء المسودة وإغلاق المعاينة؟", "مسودة غير مُدخلة");
+                if (!answer)
                     e.Cancel = true;
             }
             base.OnClosing(e);

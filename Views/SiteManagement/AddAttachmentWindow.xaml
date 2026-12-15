@@ -1,11 +1,11 @@
-<Window x:Class="SimpleAccountingAppNew.Views.SiteManagement.AddAttachmentWindow"
+﻿<Window x:Class="SimpleAccountingAppNew.Views.SiteManagement.AddAttachmentWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="إضافة مرفق جديد" Height="450" Width="600"
         WindowStartupLocation="CenterScreen"
         FlowDirection="RightToLeft"
         Background="#F5F6FA">
-    
+
     <Grid Margin="20">
         <Grid.RowDefinitions>
             <RowDefinition Height="*"/>
@@ -24,29 +24,30 @@
                             Background="#3498DB" Foreground="White" FontSize="14" Click="SelectFile_Click"/>
 
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock x:Name="SelectedFileNameText" Text="لم يتم اختيار ملف" FontSize="14" Foreground="#7F8C8D" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="FileSizeText" Text="" FontSize="12" Foreground="#95A5A6" Margin="0,5,0,0"/>
+                        <TextBlock x:Name="SelectedFileNameText" Text="لم يتم اختيار ملف" FontSize="14" Foreground="#566573" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="FileSizeText" Text="" FontSize="12" Foreground="#5D6D7E" Margin="0,5,0,0"/>
                         <TextBlock x:Name="FilesCountText" Text="" FontSize="12" Foreground="#3498DB" Margin="0,5,0,0"/>
                     </StackPanel>
                 </Grid>
             </Border>
 
             <TextBlock Text="الوصف" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,5"/>
-            <TextBox x:Name="DescriptionTextBox" Height="60" Padding="10" FontSize="14" 
+            <TextBox x:Name="DescriptionTextBox" Height="60" Padding="10" FontSize="14"
                      TextWrapping="Wrap" AcceptsReturn="True" BorderBrush="#BDC3C7"/>
 
             <TextBlock Text="المرحلة المرتبطة" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
             <ComboBox x:Name="StageComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7" Style="{StaticResource ComboBoxStyle}"/>
 
             <CheckBox x:Name="ShowInClientReportCheckBox"
-                      Content="إظهار الصور المختارة في تقرير العميل"
+                      Content="الصور المختارة في تقرير العميل: علامة = إظهار صريح، بلا علامة = إخفاء صريح، حالة وسطى = تلقائي"
                       Margin="0,15,0,0" FontSize="14" Foreground="#2C3E50"
-                      ToolTip="بلا علامة تظهر صور المراحل المنتهية والجارية تلقائيًا؛ العلامة هنا اختيار صريح لكل الصور المختارة الآن."/>
+                      IsThreeState="True"
+                      ToolTip="الحالة الوسطى (الافتراضية) تلقائية بحذر: تظهر صور المراحل المنتهية والجارية فقط وبلا وصفها. العلامة إظهار صريح مع الوصف، وبلا علامة إخفاء صريح."/>
         </StackPanel>
 
         <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
             <Button Content="إلغاء" Width="100" Height="40" Margin="10,0,10,0"
-                    Background="#95A5A6" Foreground="White" FontSize="14" FontWeight="Bold"
+                    Background="#5D6D7E" Foreground="White" FontSize="14" FontWeight="Bold"
                     Click="CancelButton_Click"/>
             <Button Content="حفظ" Width="120" Height="40" Margin="10,0,0,0"
                     Background="#27AE60" Foreground="White" FontSize="14" FontWeight="Bold"

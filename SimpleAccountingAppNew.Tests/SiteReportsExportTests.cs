@@ -259,8 +259,11 @@ namespace SimpleAccountingAppNew.Tests
             var document = Build(SiteReportKind.Client, AllOptions());
             var text = Flatten(document);
 
-            for (var i = 1; i <= 7; i++)
-                Assert.Contains($"photo-{i}.png", text);
+            // الصور السبع مختارة ومجموعة بمرحلتها، واسم الملف
+            // الداخلي لا يظهر في تقرير العميل
+            Assert.Contains("صور مختارة: 7", text);
+            Assert.Contains("صور مرحلة: الخرسانات", text);
+            Assert.DoesNotContain("photo-7.png", text);
             // صورة ملفها غائب تُصرَّح ولا تختفي صامتًا.
             Assert.Contains("غير متوفرة على هذا الجهاز", text);
         }
@@ -275,13 +278,13 @@ namespace SimpleAccountingAppNew.Tests
                 IncludeDailyLogs = false,
                 IncludeFinancial = false
             }));
-            Assert.DoesNotContain("photo-1.png", none);
+            Assert.DoesNotContain("صور مرحلة: الخرسانات", none);
             Assert.DoesNotContain("ملاحظة عميل رقم 1", none);
             Assert.DoesNotContain(LongLogText, none);
             Assert.DoesNotContain("رصيد العميل", none);
 
             var all = Flatten(Build(SiteReportKind.Client, AllOptions()));
-            Assert.Contains("photo-1.png", all);
+            Assert.Contains("صور مرحلة: الخرسانات", all);
             Assert.Contains("ملاحظة عميل رقم 1", all);
             Assert.Contains(LongLogText, all); // أعمال منجزة ملخصة من يوميات معتمدة
             Assert.DoesNotContain("مشكلة داخلية سرية", all);
@@ -329,7 +332,8 @@ namespace SimpleAccountingAppNew.Tests
                 Assert.True(html.Success, html.ErrorMessage);
                 var htmlText = await File.ReadAllTextAsync(html.FilePath!);
                 Assert.Contains("ملاحظة عميل رقم 8", htmlText);
-                Assert.Contains("photo-7.png", htmlText);
+                Assert.Contains("صور مرحلة: الخرسانات", htmlText);
+                Assert.DoesNotContain("photo-7.png", htmlText);
                 Assert.Contains(LongLogText, htmlText);
                 Assert.DoesNotContain("مشكلة داخلية سرية", htmlText);
                 Assert.DoesNotContain(InternalNoteTitle, htmlText);
@@ -359,7 +363,8 @@ namespace SimpleAccountingAppNew.Tests
                 var wordXml = ReadDocxDocumentXml(word.FilePath!);
                 Assert.Contains("<w:tbl>", wordXml);
                 Assert.Contains("ملاحظة عميل رقم 8", wordXml);
-                Assert.Contains("photo-7.png", wordXml);
+                Assert.Contains("صور مرحلة: الخرسانات", wordXml);
+                Assert.DoesNotContain("photo-7.png", wordXml);
                 Assert.Contains("الخرسانات", wordXml);
                 Assert.DoesNotContain(InternalNoteTitle, wordXml);
 

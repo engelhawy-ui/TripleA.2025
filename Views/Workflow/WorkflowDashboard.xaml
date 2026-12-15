@@ -131,7 +131,7 @@
                                 <DataTemplate>
                                     <StackPanel>
                                         <TextBlock Text="{Binding CurrentStep.Stage.Name, TargetNullValue='-'}" FontWeight="Bold" FontSize="12"/>
-                                        <TextBlock Text="{Binding CurrentStep.Name, TargetNullValue='-'}" FontSize="11" Foreground="#7F8C8D"/>
+                                        <TextBlock Text="{Binding CurrentStep.Name, TargetNullValue='-'}" FontSize="11" Foreground="#566573"/>
                                     </StackPanel>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>

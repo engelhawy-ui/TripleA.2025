@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
@@ -20,8 +20,8 @@ namespace SimpleAccountingAppNew.Converters
                     "قيد المراجعة" => new SolidColorBrush(Color.FromRgb(155, 89, 182)), // #9B59B6
                     "مطلوب استيفاء" => new SolidColorBrush(Color.FromRgb(230, 126, 34)), // #E67E22
                     "متوقفة" => new SolidColorBrush(Color.FromRgb(231, 76, 60)),      // #E74C3C
-                    "ملغاة" => new SolidColorBrush(Color.FromRgb(149, 165, 166)),    // #95A5A6
-                    "متخطاة" => new SolidColorBrush(Color.FromRgb(149, 165, 166)),    // #95A5A6
+                    "ملغاة" => new SolidColorBrush(Color.FromRgb(149, 165, 166)),    // #5D6D7E
+                    "متخطاة" => new SolidColorBrush(Color.FromRgb(149, 165, 166)),    // #5D6D7E
                     "لم تبدأ" => new SolidColorBrush(Color.FromRgb(189, 195, 200)),   // #BDC3C7
                     _ => new SolidColorBrush(Color.FromRgb(189, 195, 200))             // #BDC3C7
                 };

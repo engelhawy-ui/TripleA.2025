@@ -194,7 +194,7 @@ namespace SimpleAccountingAppNew.Views
         {
             if (DateTimeTextBlock != null)
             {
-                DateTimeTextBlock.Text = DateTime.Now.ToString("dd-MM-yyyy | HH:mm");
+                DateTimeTextBlock.Text = DateTime.Now.ToString("yyyy-MM-dd | HH:mm");
             }
         }
 
@@ -241,11 +241,7 @@ namespace SimpleAccountingAppNew.Views
 
         private void Exit_Click(object sender, RoutedEventArgs e)
         {
-            if (MessageBox.Show(
-                    "هل أنت متأكد من رغبتك في إغلاق التطبيق؟",
-                    "تأكيد الخروج",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Question) is MessageBoxResult.Yes)
+            if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد من رغبتك في إغلاق التطبيق؟", "تأكيد الخروج", yesText: "نعم، الخروج"))
             {
                 App.ShutdownApplication();
             }

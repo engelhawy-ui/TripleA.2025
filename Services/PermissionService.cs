@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Windows;
@@ -243,6 +243,60 @@ namespace SimpleAccountingAppNew.Services
                 _disposed = true;
                 SystemSaveDepth.Value = Math.Max(0, SystemSaveDepth.Value - 1);
             }
+        }
+
+        // ---------- بوابة أزرار الحذف في الواجهة ----------
+
+        /// <summary>
+        /// أزرار حذف بنود مسودة محلية لم تُحفظ بعد (سلة AutoCAD
+        /// وبند فاتورة في وضع التحرير ومرحلة قالب قيد التحرير):
+        /// حذفها جزء من التعديل نفسه لا حذف سجل محفوظ، فلا تُبوَّب
+        /// بصلاحية Delete وإلا تعذّر على المحاسب/الموظف تحرير
+        /// مسودته. الحفظ نفسه ما زال محروسًا مركزيًا في
+        /// AppDbContext إن مسّ الحذف سجلًا محفوظًا.
+        /// </summary>
+        private static readonly HashSet<string> LocalDraftDeleteButtonNames =
+            new(StringComparer.Ordinal)
+            {
+                "btnDeleteBrickOpening",
+                "btnDeleteBasketRow",
+                "DeleteInvoiceItemButton",
+                "DeleteTemplateStageButton"
+            };
+
+        /// <summary>هل يدل محتوى الزر الظاهر على حذف؟</summary>
+        public static bool IsDeleteButtonContent(string? content)
+            => !string.IsNullOrWhiteSpace(content)
+               && (content.Contains("حذف") || content.Contains("🗑"));
+
+        /// <summary>
+        /// هل يُعطَّل زر الحذف هذا قبل أي تأكيد لأن الدور لا يملك
+        /// Delete؟ منطق نقي للاختبار: غياب الدور (قبل الدخول) لا
+        /// يُبوَّب هنا لأن الشاشات لا تُفتح قبل الدخول أصلًا،
+        /// وحارس الضغط/الحفظ يرفض غياب الجلسة.
+        /// </summary>
+        public static bool ShouldGateDeleteButton(
+            UserRole? role, string? content, string? buttonName)
+            => role.HasValue
+               && !Can(role, AppPermission.Delete)
+               && IsDeleteButtonContent(content)
+               && !(buttonName != null
+                    && LocalDraftDeleteButtonNames.Contains(buttonName));
+
+        /// <summary>
+        /// يُستدعى مركزيًا عند تحميل كل زر (من
+        /// DisabledButtonTooltips.Attach): زر حذف لا يملك الدور
+        /// صلاحيته يُعطَّل فورًا وسببه العربي في تلميحه، فلا يصل
+        /// المستخدم إلى تأكيد حذف ثم يفشل بعد «نعم».
+        /// </summary>
+        public static void GateDeleteButtonIfNeeded(Button button)
+        {
+            if (!ShouldGateDeleteButton(
+                    CurrentRole, button.Content as string, button.Name))
+                return;
+            button.IsEnabled = false;
+            DisabledButtonTooltips.SetReason(button,
+                "غير متاح: " + DeniedMessage(CurrentRole, AppPermission.Delete));
         }
 
         // ---------- حراس الواجهة ----------

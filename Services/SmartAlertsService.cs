@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -380,12 +380,12 @@ namespace SimpleAccountingAppNew.Services
         private static string Money(decimal amount)
             => amount.ToString("N2", CultureInfo.InvariantCulture) + " ج.م";
 
-        /// <summary>أقصى أسطر لكل مجموعة في ملخص واتساب حتى لا يطول النص.</summary>
-        public const int WhatsAppMaxLinesPerGroup = 15;
-
         /// <summary>
         /// نص عربي جاهز للنسخ واللصق في واتساب — توليد فقط، بلا إرسال
-        /// تلقائي وبلا أرقام هواتف (المدخلات لا تحملها أصلًا).
+        /// تلقائي. ملخص مجمّع لا تفصيل كامل: عدد وإجمالي وأقرب
+        /// تاريخ لكل مجموعة، بلا أسماء عملاء/موردين ولا أكواد
+        /// عقود ولا مبالغ فردية، لأن النص قد يصل لطرف ثالث؛
+        /// التفصيل الكامل يبقى في صفحة الإشعارات داخل البرنامج.
         /// </summary>
         public static string BuildWhatsAppSummary(IReadOnlyList<SmartAlert> alerts, DateTime today)
         {
@@ -397,10 +397,14 @@ namespace SimpleAccountingAppNew.Services
                 return sb.ToString().TrimEnd();
             }
 
-            AppendGroup(sb, alerts, SmartAlertKind.Receivable, "مستحقات على العملاء");
+            // بلا إجمالي مجموعة هنا: إجمالي المستحقات بتعريفه
+            // الخاص يلي مباشرة، وإجمالي المجموعة الخام كان سيجمع
+            // باقي عقود الإشراف فوق أرصدة العملاء ازدواجًا.
+            AppendGroup(sb, alerts, SmartAlertKind.Receivable,
+                "مستحقات على العملاء", includeTotal: false);
             // تعريف واحد بلا ازدواج كما لوحة الصباح: الإجمالي أرصدة
-            // العملاء السالبة فقط؛ باقي عقود الإشراف المعروض أعلاه
-            // تفصيل لا يُجمع فوقه (أتعاب خامات العميل في رصيده).
+            // العملاء السالبة فقط؛ باقي عقود الإشراف لا يُجمع فوقه
+            // (أتعاب خامات العميل في رصيده).
             var receivableAlerts = alerts
                 .Where(a => a.Kind == SmartAlertKind.Receivable).ToList();
             if (receivableAlerts.Count > 0)
@@ -424,23 +428,33 @@ namespace SimpleAccountingAppNew.Services
         }
 
         private static void AppendGroup(
-            StringBuilder sb, IReadOnlyList<SmartAlert> alerts, SmartAlertKind kind, string heading)
+            StringBuilder sb, IReadOnlyList<SmartAlert> alerts,
+            SmartAlertKind kind, string heading, bool includeTotal = true)
         {
             var group = alerts.Where(a => a.Kind == kind).ToList();
             if (group.Count == 0)
                 return;
             sb.AppendLine();
             sb.AppendLine($"{heading} ({group.Count}):");
-            foreach (var alert in group.Take(WhatsAppMaxLinesPerGroup))
-            {
-                var amount = alert.Amount.HasValue ? $" — {Money(alert.Amount.Value)}" : "";
-                var due = alert.DueDate.HasValue
-                    ? $" — {alert.DueLabel}: {alert.DueDate.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}"
-                    : "";
-                sb.AppendLine($"• [{alert.PriorityLabel}] {alert.Title}{amount}{due}");
-            }
-            if (group.Count > WhatsAppMaxLinesPerGroup)
-                sb.AppendLine($"• … و{group.Count - WhatsAppMaxLinesPerGroup} تنبيه آخر في صفحة الإشعارات.");
+            var parts = new List<string> { $"العدد: {group.Count}" };
+            if (includeTotal && group.Any(a => a.Amount.HasValue))
+                parts.Add($"الإجمالي: {Money(group.Sum(a => a.Amount ?? 0m))}");
+            var nearest = group
+                .Where(a => a.DueDate.HasValue)
+                .OrderBy(a => a.DueDate)
+                .FirstOrDefault();
+            if (nearest != null)
+                parts.Add(
+                    $"أقرب تاريخ ({nearest.DueLabel}): " +
+                    nearest.DueDate!.Value.ToString(
+                        "yyyy-MM-dd", CultureInfo.InvariantCulture));
+            int urgent = group.Count(a =>
+                a.Priority is NotificationPriority.High
+                    or NotificationPriority.Critical);
+            if (urgent > 0)
+                parts.Add($"منها عاجل: {urgent}");
+            sb.AppendLine("• " + string.Join(" — ", parts));
+            sb.AppendLine("• التفصيل بالأسماء في صفحة الإشعارات بالبرنامج.");
         }
     }
 

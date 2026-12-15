@@ -274,7 +274,7 @@ namespace SimpleAccountingAppNew
                 // ورقم البطاقة لا تظهر — ليست جزءًا من صلاحيته
                 BaseSalaryTextBox.Text = _canManageEmployees
                     ? selectedEmployee.BaseSalary.ToString() : "—";
-                HireDateTextBox.Text = selectedEmployee.HireDate.ToShortDateString();
+                HireDateTextBox.Text = selectedEmployee.HireDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
                 NetSalaryTextBox.Text = _canManageEmployees
                     ? selectedEmployee.NetSalary.ToString() : "—";
                 PhoneNumberTextBox.Text = selectedEmployee.PhoneNumber;
@@ -290,7 +290,7 @@ namespace SimpleAccountingAppNew
                 OrganizationalStructureTextBox.Text = selectedEmployee.OrganizationalStructure;
                 PermissionsTextBox.Text = selectedEmployee.Permissions;
                 StatusTextBox.Text = selectedEmployee.StatusDisplay;
-                EndDateTextBox.Text = selectedEmployee.EndDate?.ToShortDateString() ?? string.Empty;
+                EndDateTextBox.Text = selectedEmployee.EndDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
                 EndReasonTextBox.Text = selectedEmployee.EndReason;
                 StatusBadgeText.Text = selectedEmployee.StatusDisplay;
                 StatusBadgeBorder.Background = new System.Windows.Media.SolidColorBrush(
@@ -390,8 +390,7 @@ namespace SimpleAccountingAppNew
                 }
 
                 if (netSalary > baseSalary &&
-                    MessageBox.Show("الراتب الصافي أكبر من الراتب الأساسي. هل تريد المتابعة؟", "تأكيد",
-                        MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                    !SimpleAccountingAppNew.Services.SafeConfirm.Ask("الراتب الصافي أكبر من الراتب الأساسي. هل تريد المتابعة؟", "تأكيد"))
                 {
                     return;
                 }
@@ -470,7 +469,7 @@ namespace SimpleAccountingAppNew
                 return;
             if (EmployeesListBox.SelectedItem is Employee selectedEmployee)
             {
-                if (MessageBox.Show($"هل أنت متأكد من حذف الموظف {selectedEmployee.Name}؟", "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                if (SimpleAccountingAppNew.Services.SafeConfirm.Ask($"هل أنت متأكد من حذف الموظف {selectedEmployee.Name}؟", "تأكيد الحذف", yesText: "نعم، احذف"))
                 {
                     try
                     {
@@ -612,8 +611,7 @@ namespace SimpleAccountingAppNew
                 MessageBox.Show("هذا الموظف نشط بالفعل.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
-            if (MessageBox.Show($"إعادة تفعيل {selected.Name} كموظف نشط؟\nسيبقى تاريخ انتهاء خدمته السابق وسببه محفوظين في ملفه.",
-                    "تأكيد إعادة التفعيل", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            if (!SimpleAccountingAppNew.Services.SafeConfirm.Ask($"إعادة تفعيل {selected.Name} كموظف نشط؟\nسيبقى تاريخ انتهاء خدمته السابق وسببه محفوظين في ملفه.", "تأكيد إعادة التفعيل"))
                 return;
             try
             {
@@ -652,7 +650,7 @@ namespace SimpleAccountingAppNew
 
         private void Exit_Click(object sender, RoutedEventArgs e)
         {
-            if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج", yesText: "نعم، الخروج"))
             {
                 App.ShutdownApplication();
             }
@@ -716,9 +714,7 @@ namespace SimpleAccountingAppNew
                 return;
             if (_currentEmployee is null)
                 return;
-            if (MessageBox.Show("حذف الصورة الشخصية نهائيًا من قاعدة البيانات؟",
-                    "تأكيد الحذف", MessageBoxButton.YesNo,
-                    MessageBoxImage.Question) != MessageBoxResult.Yes)
+            if (!SimpleAccountingAppNew.Services.SafeConfirm.Ask("حذف الصورة الشخصية نهائيًا من قاعدة البيانات؟", "تأكيد الحذف", yesText: "نعم، احذف"))
                 return;
             try
             {
@@ -881,14 +877,7 @@ namespace SimpleAccountingAppNew
             // فقط بعد تحذير صريح إن أراد المستخدم.
             if (!EmployeeAttachmentService.IsSafeToOpen(info.FileName))
             {
-                if (MessageBox.Show(
-                        $"المرفق «{info.FileName}» ليس صورة أو PDF أو مستندًا آمنًا، " +
-                        "لذلك لن يفتحه البرنامج أو يشغّله حمايةً للجهاز.\n\n" +
-                        "هل تريد تنزيله فقط إلى ملف تختاره؟ لا تشغّله إلا إن كنت " +
-                        "متأكدًا تمامًا من مصدره.",
-                        "تحذير: مرفق غير آمن للفتح",
-                        MessageBoxButton.YesNo, MessageBoxImage.Warning)
-                    == MessageBoxResult.Yes)
+                if (SimpleAccountingAppNew.Services.SafeConfirm.Ask($"المرفق «{info.FileName}» ليس صورة أو PDF أو مستندًا آمنًا، " + "لذلك لن يفتحه البرنامج أو يشغّله حمايةً للجهاز.\n\n" + "هل تريد تنزيله فقط إلى ملف تختاره؟ لا تشغّله إلا إن كنت " + "متأكدًا تمامًا من مصدره.", "تحذير: مرفق غير آمن للفتح"))
                     DownloadFile_Click(sender, e);
                 return;
             }
@@ -927,14 +916,7 @@ namespace SimpleAccountingAppNew
             if (info is null) return;
             // تنزيل مرفق قديم خارج القائمة البيضاء بتحذير صريح فقط
             if (!EmployeeAttachmentService.IsSafeToOpen(info.FileName) &&
-                MessageBox.Show(
-                    $"المرفق «{info.FileName}» ليس صورة أو PDF أو مستندًا آمنًا، " +
-                    "وقد يكون ملفًا تنفيذيًا أو سكربتًا. سيُنزَّل فقط ولن يشغّله " +
-                    "البرنامج.\n\nهل أنت متأكد أنك تريد تنزيله؟ لا تشغّله إلا " +
-                    "إن كنت متأكدًا تمامًا من مصدره.",
-                    "تحذير: تنزيل مرفق غير آمن",
-                    MessageBoxButton.YesNo, MessageBoxImage.Warning)
-                != MessageBoxResult.Yes)
+                !SimpleAccountingAppNew.Services.SafeConfirm.Ask($"المرفق «{info.FileName}» ليس صورة أو PDF أو مستندًا آمنًا، " + "وقد يكون ملفًا تنفيذيًا أو سكربتًا. سيُنزَّل فقط ولن يشغّله " + "البرنامج.\n\nهل أنت متأكد أنك تريد تنزيله؟ لا تشغّله إلا " + "إن كنت متأكدًا تمامًا من مصدره.", "تحذير: تنزيل مرفق غير آمن"))
                 return;
             try
             {
@@ -965,11 +947,7 @@ namespace SimpleAccountingAppNew
                 return;
             var info = AttachmentFromTag(sender);
             if (info is null) return;
-            if (MessageBox.Show(
-                    $"حذف المرفق «{info.FileName}» ({info.TypeDisplay}) " +
-                    "نهائيًا من قاعدة البيانات؟",
-                    "تأكيد الحذف", MessageBoxButton.YesNo,
-                    MessageBoxImage.Question) != MessageBoxResult.Yes)
+            if (!SimpleAccountingAppNew.Services.SafeConfirm.Ask($"حذف المرفق «{info.FileName}» ({info.TypeDisplay}) " + "نهائيًا من قاعدة البيانات؟", "تأكيد الحذف", yesText: "نعم، احذف"))
                 return;
             try
             {
@@ -1005,7 +983,7 @@ namespace SimpleAccountingAppNew
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
         {
-            if (MessageBox.Show("هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج", yesText: "نعم، الخروج"))
             {
                 App.ShutdownApplication();
             }
