@@ -265,7 +265,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             var today = issuedAt.Date;
             var analytics = SiteTimelineAnalyzer.Analyze(data, today);
             var (periodStart, periodEnd) = Period(data, issuedAt);
-            var visibleNotes = data.Notes.Where(n => n.IsClientVisible).ToList();
+            // خيار الملاحظات يحكم الباني نفسه لا المحمّل فقط:
+            // بلا تضمين لا تصل ملاحظة لأي قسم (معوقات/قرارات/
+            // مخاطر/جودة/أوامر تغيير) حتى لو حملتها اللقطة.
+            var visibleNotes = options.IncludeNotes
+                ? data.Notes.Where(n => n.IsClientVisible).ToList()
+                : new List<SiteReportNote>();
             var decisions = visibleNotes
                 .Where(n => n.Category == SiteNoteCategories.ClientDecision
                             && n.Status != "مغلقة")

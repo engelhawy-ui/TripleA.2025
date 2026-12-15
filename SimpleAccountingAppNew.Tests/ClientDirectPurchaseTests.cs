@@ -22,6 +22,11 @@ namespace SimpleAccountingAppNew.Tests
     /// المعتمد وارد − منصرف = −10,000)، وقبض الأتعاب Income يصفّره.
     /// الاستحقاق Append-only بفروق Delta ومرآة Transaction واحدة.
     /// </summary>
+    // مجموعة الصلاحيات (بلا توازٍ): حارس الحفظ المركزي في
+    // AppDbContext يقرأ CurrentUser.LoggedInUser الثابت،
+    // واختبارات أخرى تبدّل جلسته أثناء التوازي فتتسرب لدور
+    // بلا حذف/تعديل إلى حفظ هذه الاختبارات متقطعًا.
+    [Collection("PermissionService")]
     public class ClientDirectPurchaseTests
     {
         private sealed class Fixture : IDisposable

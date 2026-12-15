@@ -18,6 +18,7 @@ namespace SimpleAccountingAppNew.Tests
     /// النماذج الفعلية: Scope/Kind enums، مبلغ الجاري موقّع
     /// (مسحوبات سالبة)، والنسب نقاط مئوية.
     /// </summary>
+    [Collection("PermissionService")]
     public class PartnerReportExportTests
     {
         private static AppDbContext NewInMemoryContext()

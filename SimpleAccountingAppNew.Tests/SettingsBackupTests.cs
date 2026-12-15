@@ -79,9 +79,16 @@ namespace SimpleAccountingAppNew.Tests
             File.WriteAllText(Canonical, "{x");
             File.WriteAllText(Legacy, "{y");
 
-            Assert.Throws<InvalidDataException>(
+            // النوع المعتمد لتلف الإعدادات هو CorruptSettingsException
+            // (يسمي مسار الملف التالف) كما في باقي حالات التلف؛ توقّع
+            // InvalidDataException القديم لم يعد يطابق المنتج.
+            var ex = Assert.Throws<CorruptSettingsException>(
                 () => UnifiedSettingsStore.LoadFrom(Canonical, Legacy));
+            Assert.Equal(Canonical, ex.SettingsFilePath);
+            Assert.Contains(Canonical, ex.Message);
+            // لا كتابة فوق أيٍّ من الملفين التالفين
             Assert.Equal("{x", File.ReadAllText(Canonical));
+            Assert.Equal("{y", File.ReadAllText(Legacy));
         }
 
         private string CreateDb(string name, string marker)

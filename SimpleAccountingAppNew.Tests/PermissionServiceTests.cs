@@ -196,6 +196,9 @@ namespace SimpleAccountingAppNew.Tests
             public void Record(ExportAuditEntry entry) => Entries.Add(entry);
         }
 
+        // مستند صالح بنيويًا (قسم واحد على الأقل): بلا أقسام يرفضه
+        // ReportDocument.Validate فيفشل تصدير المحاسب لسبب لا علاقة
+        // له بالصلاحية، وهو ما كان يخفي نتيجة فحص الصلاحية نفسه.
         private static ReportDocument SampleDocument() => new()
         {
             Header = new ReportHeader
@@ -204,6 +207,14 @@ namespace SimpleAccountingAppNew.Tests
                 Title = "تقرير تجريبي",
                 IssuedAt = new DateTime(2026, 12, 14),
                 UserName = "test"
+            },
+            Sections = new List<ReportSection>
+            {
+                new TextSection
+                {
+                    Title = "قسم تجريبي",
+                    Paragraphs = new List<string> { "محتوى تجريبي" }
+                }
             }
         };
 

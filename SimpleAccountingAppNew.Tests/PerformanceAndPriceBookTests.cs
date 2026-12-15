@@ -20,6 +20,10 @@ namespace SimpleAccountingAppNew.Tests
     /// قوالب تقارير محفوظة، وانتقال دفتر الأسعار مع النسخة الشاملة.
     /// كل البيانات اصطناعية مؤقتة — لا قاعدة ولا Drive حقيقيان.
     /// </summary>
+    // نفس مجموعة PermissionService (DisableParallelization): اختبارات
+    // هنا تبدّل جلسة CurrentUser الثابتة، وتوازيها مع أصناف تبدّلها
+    // أيضًا كان يقلب دور العارض أثناء التأكيد أو يورّثه للحفظ التالي.
+    [Collection("PermissionService")]
     public class PerformanceAndPriceBookTests : IDisposable
     {
         private readonly string _dir = Path.Combine(

@@ -139,8 +139,9 @@ namespace SimpleAccountingAppNew.Tests
             var notifications = Query(outDb,
                 "SELECT Title,RelatedEntityId,ActionUrl FROM Notifications ORDER BY Id");
             Assert.Equal(2, notifications.Count);
-            Assert.Contains(notifications.Single(n => n.Contains("سحابي")),
-                "|" + cloudClientId + "|ClientDetails?id=" + cloudClientId);
+            Assert.Contains(
+                "|" + cloudClientId + "|ClientDetails?id=" + cloudClientId,
+                notifications.Single(n => n.Contains("سحابي")));
         }
 
         [Fact]

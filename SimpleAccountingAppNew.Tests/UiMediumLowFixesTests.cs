@@ -111,7 +111,10 @@ namespace SimpleAccountingAppNew.Tests
                 string legacy = Path.Combine(dir, "backup_20261201_120000.db");
                 File.WriteAllText(legacy, "x");
                 File.SetLastWriteTime(legacy, new DateTime(2026, 12, 1));
-                string manual = Path.Combine(dir, "Backup_20261201_120000.db");
+                // تاريخ مختلف عن القديمة عمدًا: اسمان يختلفان بحالة
+                // الحروف فقط هما ملف واحد على نظام ملفات ويندوز
+                // (غير حسّاس للحالة) فينهار التجهيز قبل التنظيف.
+                string manual = Path.Combine(dir, "Backup_20261202_120000.db");
                 File.WriteAllText(manual, "x");
                 File.SetLastWriteTime(manual, new DateTime(2026, 12, 1));
 

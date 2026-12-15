@@ -124,8 +124,10 @@ namespace SimpleAccountingAppNew.Services
                     PermissionService.DeniedMessage(
                         PermissionService.CurrentRole, AppPermission.Edit));
             var now = DateTime.Now;
+            // يشمل المقروء قديمًا بلا ReadAt (صفوف قبل توحيد الختم):
+            // بعد «تعليم الكل كمقروء» لا يبقى مقروء بلا وقت قراءة.
             _context.Notifications
-                .Where(n => !n.IsRead)
+                .Where(n => !n.IsRead || n.ReadAt == null)
                 .ExecuteUpdate(setters => setters
                     .SetProperty(n => n.IsRead, true)
                     .SetProperty(n => n.ReadAt, now));

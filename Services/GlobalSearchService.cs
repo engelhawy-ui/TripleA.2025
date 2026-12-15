@@ -410,7 +410,10 @@ namespace SimpleAccountingAppNew.Services
             bool canSeeSalaries = MonthlyDraftService.CanSeeSalaryExpenses(effectiveRole);
             int cap = Math.Max(CandidateCapPerTable, perKindLimit);
 
-            if (db.Database.GetDbConnection() is not SqliteConnection sqlite)
+            // GetDbConnection علائقي فقط ويرمي على InMemory،
+            // ففحص IsRelational أولًا بقصر الدائرة.
+            if (!db.Database.IsRelational()
+                || db.Database.GetDbConnection() is not SqliteConnection sqlite)
             {
                 return await SearchViaLinqPrefilterAsync(db, query, normalized,
                     perKindLimit, effectiveRole!.Value, Can, canSeePersonal,

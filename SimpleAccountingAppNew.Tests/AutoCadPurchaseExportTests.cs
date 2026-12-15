@@ -445,7 +445,8 @@ namespace SimpleAccountingAppNew.Tests
                 var html = await File.ReadAllTextAsync(
                     await Generate(doc, ExportFormat.Html, dir));
                 Assert.Equal(1, Regex.Matches(html, "مورد تجريبي").Count);
-                Assert.Equal(1, Regex.Matches(html, "01/12/2026").Count);
+                // صيغة التاريخ الموحدة في كل المخرجات yyyy-MM-dd
+                Assert.Equal(1, Regex.Matches(html, "2026-12-01").Count);
                 Assert.DoesNotContain("الجهة:", html);
                 Assert.DoesNotContain("الفترة:", html);
                 Assert.Contains("تاريخ الإصدار:", html);

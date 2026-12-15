@@ -377,8 +377,6 @@ namespace SimpleAccountingAppNew.Tests
             Assert.True(root != null, "لم يُعثر على جذر المشروع من مجلد الاختبارات");
             string xaml = File.ReadAllText(Path.Combine(root!,
                 "Supplier Account Statement Page XAML.xaml"));
-            string code = File.ReadAllText(Path.Combine(root!,
-                "Supplier Account Statement Page XAML.xaml.cs"));
 
             // قالب ComboBoxStyle العام في App.xaml يتضمن
             // PART_EditableTextBox بلون داكن (كان إصلاحًا محليًا في
@@ -395,10 +393,22 @@ namespace SimpleAccountingAppNew.Tests
                 "Style=\"{StaticResource ComboBoxStyle}\"").Length - 1);
             Assert.Contains("TextSearch.TextPath=\"Name\"", xaml);
             Assert.Contains("TextSearch.TextPath=\"OwnerName\"", xaml);
-            // استعادة اسم المطبق عند مغادرة الخانة/إغلاق القائمة
-            Assert.Contains("SupplierComboBox_DropDownClosed", code);
-            Assert.Contains("ClientFilterComboBox_DropDownClosed", code);
-            Assert.Contains("RestoreAppliedComboText", code);
+            // استعادة اسم المطبق عند مغادرة الخانة/إغلاق القائمة:
+            // لم تعد منطقًا محليًا في الصفحة، بل سلوك
+            // SearchableComboBox الموحد (بند 12) المفعَّل على
+            // الخانتين — تثبيت المختار أو استعادة المطبق وكتابة
+            // اسمه ظاهرًا في الخانة عند الإغلاق/المغادرة.
+            Assert.Equal(2, xaml.Split(
+                "controls:SearchableComboBox.IsSearchable=\"True\"").Length - 1);
+            string control = File.ReadAllText(Path.Combine(root!,
+                "Controls", "SearchableComboBox.cs"));
+            Assert.Contains("combo.DropDownClosed += OnDropDownClosed", control);
+            Assert.Contains("combo.LostKeyboardFocus += OnLostKeyboardFocus", control);
+            Assert.Contains(
+                "Commit(combo, state, state.Picked ? state.Pending : state.Committed)",
+                control);
+            Assert.Contains(
+                "combo.Text = DisplayText(combo, resolved)", control);
         }
 
         [Fact]

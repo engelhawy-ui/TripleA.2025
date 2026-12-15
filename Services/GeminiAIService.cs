@@ -1643,7 +1643,7 @@ IMPORTANT RULES:
             if (string.IsNullOrWhiteSpace(backupPath) || !File.Exists(backupPath)
                 || new FileInfo(backupPath).Length == 0)
             {
-                const string message = "تعذّر إنشاء نسخة أمان سليمة قبل الكتابة، فلم يُنفَّذ شيء.";
+                const string message = "تعذّر إنشاء نسخة الأمان السليمة قبل الكتابة، فلم يُنفَّذ شيء.";
                 AuditBestEffort(Entry("BackupFailed", backup: backupPath, detail: message));
                 return Fail(message);
             }

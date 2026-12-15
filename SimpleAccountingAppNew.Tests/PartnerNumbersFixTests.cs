@@ -25,6 +25,7 @@ namespace SimpleAccountingAppNew.Tests
     /// العملاء، أسئلة AI بتعريف الخزينة الرسمي، عهد كاملة،
     /// وتقريب عرض قرشين. بيانات اصطناعية فقط.
     /// </summary>
+    [Collection("PermissionService")]
     public class PartnerNumbersFixTests
     {
         private static AppDbContext NewContext() => new(
