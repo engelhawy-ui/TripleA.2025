@@ -776,7 +776,21 @@ namespace SimpleAccountingAppNew.Services
                         plainPath, liveDb, roots, backupDir, new[] { backupDir },
                         safetyPassword));
 
-                FixLogoPathAfterRestore(roots);
+                // النسخة الشاملة كتبت appsettings.json المستعاد على
+                // القرص؛ إعادة تحميله إلى الذاكرة واجبة قبل أي حفظ
+                // لاحق، وإلا كتب أول SaveSettings (إصلاح الشعار
+                // أدناه أو أي حفظ في الجلسة) إعدادات الذاكرة البائتة
+                // فوق المستعادة فمحاها. تلف المستعاد يرمي صراحة
+                // باسم الملف ولا يُكتب فوقه شيء.
+                // فقط إن كان جذر الإعدادات المستعاد هو الملف المعتمد
+                // نفسه (إنتاج) لا جذر اختبار مؤقتًا
+                bool settingsRestoredToCanonical = SettingsRestoredToCanonical(
+                    roots, UnifiedSettingsStore.CanonicalPath);
+                if (settingsRestoredToCanonical)
+                {
+                    SettingsManager.ReloadSettingsFromDisk();
+                    FixLogoPathAfterRestore(roots);
+                }
                 return info;
             }
             finally
@@ -784,6 +798,19 @@ namespace SimpleAccountingAppNew.Services
                 DeleteTempQuietly(plainPath, isTemp);
             }
         }
+
+        /// <summary>
+        /// هل استُعيد جذر الإعدادات إلى الملف المعتمد نفسه (إنتاج)
+        /// لا إلى جذر مؤقت (اختبار)؟ عندها فقط تُعاد قراءة
+        /// الإعدادات إلى الذاكرة حتى لا تكتب ذاكرة بائتة فوقها.
+        /// </summary>
+        internal static bool SettingsRestoredToCanonical(
+            IReadOnlyList<BackupFileStore.AttachmentRoot> roots, string canonicalPath) =>
+            roots.Any(r =>
+                string.Equals(r.Name, "AppSettings", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(Path.GetFullPath(r.Path),
+                    Path.GetFullPath(canonicalPath),
+                    StringComparison.OrdinalIgnoreCase));
 
         /// <summary>
         /// إن كان مسار الشعار في الإعدادات ميتًا بعد النقل لجهاز آخر

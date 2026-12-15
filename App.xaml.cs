@@ -605,6 +605,24 @@ namespace SimpleAccountingAppNew
 
         protected override async void OnStartup(StartupEventArgs e)
         {
+            // عملية إطلاق مثبّت تحديث متحقق منه: قبل قفل النسخة
+            // الواحدة والإعدادات والقاعدة كلها — النسخة الحالية ما
+            // زالت تُغلق وتمسك القفل، وهذه العملية لا تفتح أي بيانات،
+            // فقط تنتظر ثم تعيد التحقق من بصمة المثبّت لحظة تشغيله
+            // وتمسك ملفه حتى ينتهي (UpdateService).
+            string[] startupArgs = Environment.GetCommandLineArgs();
+            if (startupArgs.Length > 1
+                && startupArgs[1] == UpdateService.VerifiedInstallerArgument)
+            {
+                InitializeLogging();
+                _ = Task.Run(() =>
+                {
+                    UpdateService.RunVerifiedInstallerLauncher(startupArgs);
+                    Dispatcher.Invoke(() => Shutdown());
+                });
+                return;
+            }
+
             // إعادة تشغيل مقصودة (RestartApplication): النسخة السابقة ما
             // زالت تُغلق وتمسك قفل النسخة الواحدة وربما تنهي نسخة الإغلاق
             // الاحتياطية — ننتظر خروجها فعلياً قبل فحص القفل حتى لا نصطدم
@@ -640,18 +658,36 @@ namespace SimpleAccountingAppNew
             this.SetupExceptionHandlers();
             ShowStartupStatus("قراءة الإعدادات…");
 
-            // Initialize settings and directories
+            // بوابة الإعدادات: تلف الملف يوقف بدء التشغيل صراحة
+            // برسالة تسمي مساره، ولا تُستخدم قيم افتراضية تفتح
+            // قاعدة افتراضية فارغة تبدو كأن البيانات ضاعت.
+            AppSettings startupSettings;
             try
             {
-                AppSettings settings = AppSettings.LoadSettings();
-                Directory.CreateDirectory(settings.DatabasePath.Replace("database.db", ""));
-                Directory.CreateDirectory(settings.ContractsPath);
-                Directory.CreateDirectory(settings.BackupPath);
+                startupSettings = AppSettings.LoadSettings();
             }
             catch (Exception ex)
             {
                 LogException(ex, "InitializeSettings");
-                System.Diagnostics.Debug.WriteLine($"Error initializing settings: {ex.Message}");
+                CloseStartupStatus();
+                MessageBox.Show(
+                    ex is CorruptSettingsException
+                        ? ex.Message
+                        : "تعذر تحميل إعدادات البرنامج، وتوقف بدء التشغيل حتى لا يعمل بقيم افتراضية:\n" + ex.Message,
+                    "إعدادات البرنامج", MessageBoxButton.OK, MessageBoxImage.Error);
+                Shutdown();
+                return;
+            }
+            try
+            {
+                Directory.CreateDirectory(startupSettings.DatabasePath.Replace("database.db", ""));
+                Directory.CreateDirectory(startupSettings.ContractsPath);
+                Directory.CreateDirectory(startupSettings.BackupPath);
+            }
+            catch (Exception ex)
+            {
+                LogException(ex, "InitializeSettingsDirectories");
+                System.Diagnostics.Debug.WriteLine($"Error initializing settings directories: {ex.Message}");
             }
 
             base.OnStartup(e);
@@ -695,56 +731,34 @@ namespace SimpleAccountingAppNew
 
             // Initialize settings
             await SetStartupStatusAsync("تهيئة الإعدادات والنوافذ…");
-            SettingsManager.LoadSettings();
+            try
+            {
+                SettingsManager.LoadSettings();
+            }
+            catch (Exception ex)
+            {
+                LogException(ex, "LoadSettingsManager");
+                CloseStartupStatus();
+                MessageBox.Show(ex.Message, "إعدادات البرنامج",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+                Shutdown();
+                return;
+            }
 
             // آخر حالة نافذة رئيسية محفوظة، لتطبَّق على أول صفحة بعد الدخول
             WindowStateService.RestorePersisted();
 
-            // Check for updates in background (non-blocking) - won't block app if offline
-            try
-            {
-                _ = CheckForUpdatesAsync();
-            }
-            catch
-            {
-                // Silently ignore update check errors - app should work offline
-            }
-
-            // Check for import command line argument
+            // --import-backup معطَّل صراحة: كان استيرادًا جزئيًا
+            // يخلط البيانات فوق الحية ويتجاهل جداول بصمت. لا فك
+            // تشفير ولا استيراد ولا تعليم مصالحة مزامنة — رسالة
+            // عربية توجه للاستعادة الرسمية ثم إغلاق.
             string[] args = Environment.GetCommandLineArgs();
             if (args.Length > 1 && args[1] == "--import-backup")
             {
-                string backupPath = args.Length > 2 ? args[2] : 
-                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), 
-                    "simpleaccounting_backup.db");
-                await SetStartupStatusAsync("استيراد النسخة الاحتياطية…");
-                if (!TryDecryptBackupForStartup(backupPath,
-                        out string importPlainPath, out bool importIsTemp,
-                        out string importError))
-                {
-                    MessageBox.Show(
-                        "تعذر فك النسخة الاحتياطية المشفرة، ولم يُستورد شيء:\n" + importError,
-                        "استيراد نسخة مشفرة", MessageBoxButton.OK, MessageBoxImage.Error);
-                    CloseStartupStatus();
-                    Shutdown();
-                    return;
-                }
-                try
-                {
-                    DatabaseImporter.ImportFromBackup(importPlainPath);
-                }
-                finally
-                {
-                    if (importIsTemp)
-                    {
-                        try { File.Delete(importPlainPath); } catch { }
-                    }
-                }
-                // استيراد نسخة فوق الحية استعادة بكل معنى المزامنة:
-                // تُعلَّم المصالحة معلّقة حتى لا تصطدم أول مزامنة تالية
-                // بحارس الرفع قبل قرار المستخدم
-                GoogleDriveSyncService.MarkRestoreCompleted("استيراد نسخة احتياطية (--import-backup)");
                 CloseStartupStatus();
+                MessageBox.Show(
+                    DatabaseImporter.DisabledMessage,
+                    "استيراد نسخة احتياطية", MessageBoxButton.OK, MessageBoxImage.Warning);
                 Shutdown();
                 return;
             }
@@ -812,8 +826,23 @@ namespace SimpleAccountingAppNew
             }
 
             await SetStartupStatusAsync("فحص قاعدة البيانات…");
-            // كشف التثبيت الجديد: ملف القاعدة الحية غير موجود قبل Migrate
-            bool isNewInstall = !File.Exists(GoogleDriveSyncService.GetLiveDatabasePath());
+            // كشف التثبيت الجديد: ملف القاعدة الحية غير موجود قبل Migrate.
+            // ترحيل مسار قديم فاشل أو إعدادات تالفة يرمي هنا برسالة
+            // عربية: توقف صريح، لا متابعة لقاعدة فارغة.
+            bool isNewInstall;
+            try
+            {
+                isNewInstall = !File.Exists(GoogleDriveSyncService.GetLiveDatabasePath());
+            }
+            catch (Exception ex)
+            {
+                LogException(ex, "ResolveDatabasePath");
+                CloseStartupStatus();
+                MessageBox.Show(ex.Message, "قاعدة البيانات",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+                Shutdown();
+                return;
+            }
 
             // شاشة أول تشغيل للتثبيت الجديد فقط
             if (isNewInstall)
@@ -1292,22 +1321,41 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
+                // فشل تهيئة القاعدة يوقف بدء التشغيل صراحة في كل
+                // صوره: كان يعرض رسالة ثم يكمل لمؤقتات النسخ وشاشة
+                // الدخول على قاعدة غير مهيأة/جزئية الترحيل.
                 LogException(ex, "InitializeDatabase");
-                string? missingNow = ex is MissingCustomDatabaseException missingEx
-                    ? missingEx.CustomPath
-                    : DataMigration.GetMissingCustomDatabasePath();
-                if (missingNow != null)
+                CloseStartupStatus();
+                if (ex is MissingCustomDatabaseException missingEx)
                 {
-                    // لا متابعة لشاشة دخول على قاعدة مفقودة/فارغة
-                    CloseStartupStatus();
                     MessageBox.Show(
-                        DataMigration.BuildMissingCustomDatabaseMessage(missingNow),
+                        DataMigration.BuildMissingCustomDatabaseMessage(missingEx.CustomPath),
                         "قاعدة البيانات غير موجودة",
                         MessageBoxButton.OK, MessageBoxImage.Error);
-                    Shutdown();
-                    return;
                 }
-                MessageBox.Show($"حدث خطأ أثناء تهيئة قاعدة البيانات: {ex.Message}\n\nتم تسجيل الخطأ في سجل الأحداث.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                else if (ex is CorruptSettingsException)
+                {
+                    MessageBox.Show(ex.Message, "إعدادات البرنامج",
+                        MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+                else
+                {
+                    string? missingNow = null;
+                    try { missingNow = DataMigration.GetMissingCustomDatabasePath(); }
+                    catch { /* الرسالة العامة أدناه تكفي */ }
+                    MessageBox.Show(
+                        missingNow != null
+                            ? DataMigration.BuildMissingCustomDatabaseMessage(missingNow)
+                            : "فشلت تهيئة قاعدة البيانات وتوقف بدء التشغيل، " +
+                              "حتى لا يعمل البرنامج على قاعدة غير مكتملة:\n\n" +
+                              ex.Message +
+                              "\n\nلم تُحذف أي بيانات. أعد تشغيل البرنامج، " +
+                              "وإن تكرر الخطأ فاستعد أحدث نسخة احتياطية من داخل البرنامج أو تواصل مع الدعم الفني. " +
+                              "سُجّل الخطأ في سجل الأحداث.",
+                        "فشل تهيئة قاعدة البيانات", MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+                Shutdown();
+                return;
             }
 
             await SetStartupStatusAsync("تهيئة النسخ الاحتياطي…");
@@ -1349,6 +1397,18 @@ namespace SimpleAccountingAppNew
                 LogException(ex, "OpenLoginPage");
                 MessageBox.Show($"خطأ في فتح نافذة تسجيل الدخول: {ex.Message}\n\nتم تسجيل الخطأ في سجل الأحداث.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                 Shutdown(1);
+            }
+
+            // فحص التحديثات بعد اكتمال بدء التشغيل فقط: لا إشعار
+            // تحديث يسبق بوابات الإعدادات/القاعدة أو يصارع إغلاقًا
+            // بسبب فشل تهيئة. غير حاجب ولا يعطّل العمل دون اتصال.
+            try
+            {
+                _ = CheckForUpdatesAsync();
+            }
+            catch
+            {
+                // Silently ignore update check errors - app should work offline
             }
 
             // مزامنة سحابية تلقائية في الخلفية بعد اكتمال بدء التشغيل (لا تعطّل الواجهة أبداً)

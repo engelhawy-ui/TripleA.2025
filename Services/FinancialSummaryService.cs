@@ -234,6 +234,42 @@ namespace SimpleAccountingAppNew.Services
                 sp => sp.PurchaseInvoice == null
                       || sp.PurchaseInvoice.Payer == SupplierDebtPayer;
 
+        // الصيغة نفسها مترجمة للذاكرة (لا نسخة ثانية من الشرط).
+        private static readonly Func<SupplierPayment, bool>
+            SupplierBalancePaymentPredicate =
+                SupplierBalancePaymentFilter.Compile();
+
+        /// <summary>
+        /// «المتبقي للمورد بعد الدفعة» في إيصال دفع المورد، بتعريف
+        /// كشف المورد ولوحة الصباح حرفيًا: فواتير المورد بدافع
+        /// <see cref="SupplierDebtPayer"/> فقط حتى تاريخ الدفعة،
+        /// ناقص دفعاته الداخلة في رصيده
+        /// (<see cref="SupplierBalancePaymentFilter"/>) حتى هذه
+        /// الدفعة (تاريخ ثم رقم). فواتير دفعها العميل مباشرة
+        /// ودفعاتها المرتبطة بها خارجة تمامًا: المتبقي مديونية
+        /// مكتب فقط. الدفعات المرتبطة يجب أن تحمل فاتورتها
+        /// (PurchaseInvoice) محمّلة حتى يعمل الفلتر.
+        /// </summary>
+        public static decimal SupplierRemainingAfterPayment(
+            IEnumerable<PurchaseInvoice> invoices,
+            IEnumerable<SupplierPayment> payments,
+            int supplierId, DateTime paymentDate, int paymentId)
+        {
+            decimal invoicesTotal = invoices
+                .Where(pi => pi.SupplierOrContractorId == supplierId
+                             && pi.Payer == SupplierDebtPayer
+                             && pi.InvoiceDate <= paymentDate)
+                .Sum(pi => pi.TotalAmount);
+            decimal paidTotal = payments
+                .Where(sp => sp.SupplierOrContractorId == supplierId
+                             && SupplierBalancePaymentPredicate(sp)
+                             && (sp.PaymentDate < paymentDate
+                                 || (sp.PaymentDate == paymentDate
+                                     && sp.ID <= paymentId)))
+                .Sum(sp => sp.Amount);
+            return invoicesTotal - paidTotal;
+        }
+
         /// <summary>مجموعة أنواع المصروفات لأساس معيّن.</summary>
         public static TransactionType[] ExpenseTypes(FinancialBasis basis) => basis switch
         {

@@ -72,6 +72,14 @@ namespace SimpleAccountingAppNew
                 case TransactionType.PaySupplier:
                     typeString = "دفع مورد";
                     break;
+                case TransactionType.Other:
+                    typeString = "أخرى";
+                    break;
+                case TransactionType.SupervisionFeeAccrual:
+                    // لا تُعرض «أخرى» فتتحول صامتًا عند الحفظ؛
+                    // AccountsForm يمنع فتحها أصلًا، وهذا دفاع ثانٍ.
+                    typeString = "أتعاب إشراف مستحقة";
+                    break;
                 default:
                     typeString = "أخرى";
                     break;
@@ -148,6 +156,9 @@ namespace SimpleAccountingAppNew
                     break;
                 case "دفع مورد":
                     EditedTransaction.Type = TransactionType.PaySupplier;
+                    break;
+                case "أتعاب إشراف مستحقة":
+                    EditedTransaction.Type = TransactionType.SupervisionFeeAccrual;
                     break;
                 default:
                     // قيمة افتراضية في حالة عدم التطابق

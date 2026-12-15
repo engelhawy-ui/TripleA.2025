@@ -7,6 +7,24 @@ using System.Text.Json;
 namespace SimpleAccountingAppNew
 {
     /// <summary>
+    /// ملف إعدادات موجود لكنه تالف (JSON غير صالح/فارغ/null).
+    /// رسالته عربية وتسمي مسار الملف صراحة؛ بدء التشغيل يوقف
+    /// البرنامج بها بدل فتح قاعدة افتراضية فارغة بإعدادات افتراضية.
+    /// </summary>
+    public sealed class CorruptSettingsException : InvalidOperationException
+    {
+        public string SettingsFilePath { get; }
+
+        public CorruptSettingsException(string settingsFilePath, string detail)
+            : base("ملف الإعدادات تالف، وتوقف البرنامج حتى لا يفتح قاعدة افتراضية فارغة:\n" +
+                   settingsFilePath + "\n\n" + detail +
+                   "\nلم يُستبدل الملف ولم تُستخدم إعدادات افتراضية. " +
+                   "استعد الملف من نسخة احتياطية أو أصلحه، أو أعد تسميته يدويًا " +
+                   "إن أردت إعادة البناء من الإعدادات القديمة، ثم شغّل البرنامج من جديد.")
+            => SettingsFilePath = settingsFilePath;
+    }
+
+    /// <summary>
     /// مصدر الإعدادات الوحيد في البرنامج.
     ///
     /// الملف المعتمد (canonical) هو الذي تكتبه الواجهة منذ زمن:
@@ -25,8 +43,14 @@ namespace SimpleAccountingAppNew
     /// 3) إن غاب المعتمد كليًا ووُجد القديم، يُبنى المعتمد من القديم.
     /// 4) الملف القديم لا يُكتب أبدًا بعد اليوم (قراءة ترحيل فقط)، ويُترك
     ///    مكانه كنسخة أمان؛ الكتابة الوحيدة على المعتمد وبشكل ذري.
-    /// 5) ملف معتمد تالف مع قديم سليم: يُستخدم القديم ويُعاد بناء المعتمد.
-    ///    تلف الاثنين يرمي استثناءً ولا يُستبدل شيء بصمت.
+    /// 5) ملف معتمد تالف: توقف صريح يسمي مسار الملف، ولو وُجد قديم
+    ///    سليم — القديم قد يكون بائتًا (مسار قاعدة قديم/افتراضي)،
+    ///    فإعادة البناء منه صامتًا قد تفتح قاعدة فارغة تبدو كأن
+    ///    البيانات ضاعت وتكتب فوق الملف التالف القابل للإصلاح.
+    ///    لا يُستبدل شيء؛ إصلاح الملف أو إعادة تسميته يدويًا قرار
+    ///    صريح من المستخدم، وبعده يُرحَّل القديم عند التشغيل التالي.
+    /// 6) قديم تالف مع معتمد سليم: المعتمد وحده الحكم ويُتجاهل
+    ///    القديم (لا يُكتب أبدًا). قديم تالف بلا معتمد: توقف صريح.
     /// </summary>
     public static class UnifiedSettingsStore
     {
@@ -52,7 +76,8 @@ namespace SimpleAccountingAppNew
             string? canonicalJson = ReadIfExists(canonicalPath);
             string? legacyJson = ReadIfExists(legacyPath);
 
-            AppSettings settings = Merge(canonicalJson, legacyJson, out bool migrated);
+            AppSettings settings = Merge(canonicalJson, legacyJson, out bool migrated,
+                canonicalPath, legacyPath);
 
             if (migrated || canonicalJson == null)
             {
@@ -66,19 +91,31 @@ namespace SimpleAccountingAppNew
         /// دمج نصَّي JSON بحسب قاعدة الترحيل أعلاه دون لمس القرص.
         /// migrated=true إن أُخذت أي قيمة من القديم أو غاب المعتمد.
         /// </summary>
-        public static AppSettings Merge(string? canonicalJson, string? legacyJson, out bool migrated)
+        public static AppSettings Merge(string? canonicalJson, string? legacyJson, out bool migrated,
+            string? canonicalPath = null, string? legacyPath = null)
         {
             migrated = false;
 
             AppSettings? canonical = TryDeserialize(canonicalJson, out bool canonicalCorrupt);
             AppSettings? legacy = TryDeserialize(legacyJson, out bool legacyCorrupt);
 
+            if (canonicalCorrupt)
+            {
+                // توقف صريح ولو كان القديم سليمًا (قاعدة 5 أعلاه)
+                throw new CorruptSettingsException(
+                    canonicalPath ?? "appsettings.json",
+                    legacy != null
+                        ? "توجد إعدادات قديمة سليمة لكنها لم تُستخدم تلقائيًا لأنها قد تكون بائتة."
+                        : "ولا توجد إعدادات قديمة سليمة للترحيل منها.");
+            }
+
             if (canonical == null && legacy == null)
             {
-                if (canonicalCorrupt || legacyCorrupt)
+                if (legacyCorrupt)
                 {
-                    throw new InvalidDataException(
-                        "ملف الإعدادات تالف ولا توجد نسخة قديمة سليمة للترحيل منها؛ لم يُستبدل أي شيء.");
+                    throw new CorruptSettingsException(
+                        legacyPath ?? "settings.json",
+                        "هذا هو ملف الإعدادات القديم، ولا يوجد ملف معتمد سليم.");
                 }
 
                 migrated = true; // لا ملف أصلًا: سيُنشأ المعتمد بالقيم الافتراضية
@@ -87,7 +124,7 @@ namespace SimpleAccountingAppNew
 
             if (canonical == null)
             {
-                // المعتمد غائب أو تالف والقديم سليم: القديم يفوز كليًا
+                // المعتمد غائب (لا تالف) والقديم سليم: القديم يفوز كليًا
                 migrated = true;
                 AppSettings fromLegacy = legacy!;
                 ApplyAliases(fromLegacy, legacyJson, canonicalJson: null);
@@ -128,6 +165,17 @@ namespace SimpleAccountingAppNew
 
         public static void SaveTo(AppSettings settings, string canonicalPath)
         {
+            // لا كتابة فوق ملف معتمد تالف بإعدادات ذاكرة (قد تكون
+            // افتراضية/بائتة): التلف يُصلَح صراحة أولًا، وإلا ضاع
+            // الملف القابل للإصلاح وحلّت محله قيم لا تعكس اختيار أحد.
+            if (File.Exists(canonicalPath))
+            {
+                TryDeserialize(File.ReadAllText(canonicalPath), out bool existingCorrupt);
+                if (existingCorrupt)
+                    throw new CorruptSettingsException(canonicalPath,
+                        "رُفض حفظ إعدادات فوقه حتى لا يُمحى قبل إصلاحه أو استعادته.");
+            }
+
             string? dir = Path.GetDirectoryName(canonicalPath);
             if (!string.IsNullOrEmpty(dir))
                 Directory.CreateDirectory(dir);
@@ -176,12 +224,21 @@ namespace SimpleAccountingAppNew
         private static AppSettings? TryDeserialize(string? json, out bool corrupt)
         {
             corrupt = false;
+            if (json == null)
+                return null; // الملف غائب أصلًا
             if (string.IsNullOrWhiteSpace(json))
+            {
+                corrupt = true; // ملف موجود فارغ: كتابة مقطوعة، لا غياب
                 return null;
+            }
 
             try
             {
-                return JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
+                AppSettings? parsed =
+                    JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
+                if (parsed == null)
+                    corrupt = true; // «null» ليست إعدادات
+                return parsed;
             }
             catch (JsonException)
             {

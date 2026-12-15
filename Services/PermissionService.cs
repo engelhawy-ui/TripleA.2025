@@ -171,6 +171,7 @@ namespace SimpleAccountingAppNew.Services
             AppPermission.Backup => "النسخ الاحتياطي",
             AppPermission.Restore => "استعادة النسخ الاحتياطية",
             AppPermission.ViewExportAudit => "عرض سجل تدقيق التصدير والطباعة",
+            AppPermission.ManagePartners => "الشركاء وتوزيع الأرباح",
             _ => "هذا الإجراء"
         };
 

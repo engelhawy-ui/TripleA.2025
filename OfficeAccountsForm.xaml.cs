@@ -32,6 +32,25 @@ namespace SimpleAccountingAppNew
         private IReadOnlyList<string> _descriptionSuggestions = Array.Empty<string>();
         private IReadOnlyList<string> _receiverSuggestions = Array.Empty<string>();
 
+        /// <summary>
+        /// المصروفات الشخصية سجلات مالية خاصة: يراها ويدخلها فقط من
+        /// يملك ViewFinancialRecords (مدير/محاسب)، كحجبها نفسه في
+        /// البحث الشامل. الموظف يدخل مصروفات المكتب التشغيلية
+        /// (Create) دون أن يرى الشخصية في الشبكة أو الإجمالي أو
+        /// الاقتراحات أو التصدير/الطباعة — كلها تمر بلقطة الفلاتر
+        /// التي تُفرض فيها «مكتب» لغير المالك.
+        /// </summary>
+        internal static bool CanSeePersonalExpenses(UserRole? role) =>
+            PermissionService.Can(role, AppPermission.ViewFinancialRecords);
+
+        /// <summary>فلتر النوع الفعلي: «مكتب» قسرًا لغير مالك السجلات المالية.</summary>
+        internal static string EffectiveExpenseTypeFilter(
+            UserRole? role, string? selected) =>
+            CanSeePersonalExpenses(role) ? selected ?? "الكل" : "مكتب";
+
+        private bool CanSeePersonal =>
+            CanSeePersonalExpenses(PermissionService.CurrentRole);
+
         /// <param name="preselectedExpenseId">
         /// مصروف يُفتح عند بدء الصفحة (من البحث الشامل — بند 11):
         /// تُضبط الفلاتر على سنته وبلا تضييق آخر، ويُحدَّد صفه
@@ -45,11 +64,18 @@ namespace SimpleAccountingAppNew
                 _dbContext = new AppDbContext();
                 OfficeExpensesDataGrid.ItemsSource = _officeExpenses;
 
-                ExpenseTypeComboBox.ItemsSource = new List<string> { "مكتب", "شخصي" };
+                // غير مالك السجلات المالية (الموظف) لا يرى خيار
+                // «شخصي» أصلًا إدخالًا ولا فلترة
+                ExpenseTypeComboBox.ItemsSource = CanSeePersonal
+                    ? new List<string> { "مكتب", "شخصي" }
+                    : new List<string> { "مكتب" };
                 ExpenseTypeComboBox.SelectedValue = "مكتب";
 
-                ExpenseTypeFilterComboBox.ItemsSource = new List<string> { "الكل", "مكتب", "شخصي" };
-                ExpenseTypeFilterComboBox.SelectedValue = "الكل";
+                ExpenseTypeFilterComboBox.ItemsSource = CanSeePersonal
+                    ? new List<string> { "الكل", "مكتب", "شخصي" }
+                    : new List<string> { "مكتب" };
+                ExpenseTypeFilterComboBox.SelectedValue =
+                    CanSeePersonal ? "الكل" : "مكتب";
 
                 UpdateCategoriesBasedOnExpenseType();
 
@@ -188,7 +214,10 @@ namespace SimpleAccountingAppNew
         {
             try
             {
-                var previous = _dbContext.OfficeExpenses.AsNoTracking()
+                var previousQuery = _dbContext.OfficeExpenses.AsNoTracking();
+                if (!CanSeePersonal)
+                    previousQuery = previousQuery.Where(e => e.ExpenseType != "شخصي");
+                var previous = previousQuery
                     .OrderByDescending(e => e.Date).ThenByDescending(e => e.ID)
                     .Take(2000)
                     .Select(e => new { e.Description, e.Receiver, e.Date })
@@ -256,7 +285,10 @@ namespace SimpleAccountingAppNew
         private void LoadOfficeExpenses()
         {
             _officeExpenses.Clear();
-            var expenses = _dbContext.OfficeExpenses
+            var expensesQuery = _dbContext.OfficeExpenses.AsQueryable();
+            if (!CanSeePersonal)
+                expensesQuery = expensesQuery.Where(e => e.ExpenseType != "شخصي");
+            var expenses = expensesQuery
                 .OrderByDescending(e => e.Date)
                 .ToList();
             foreach (var exp in expenses)
@@ -493,6 +525,13 @@ namespace SimpleAccountingAppNew
             decimal amount = decimal.Parse(AmountTextBox.Text);
             DateTime date = DatePicker.SelectedDate ?? DateTime.Today;
             string expenseType = ExpenseTypeComboBox.SelectedItem?.ToString() ?? "مكتب";
+            if (expenseType == "شخصي" && !CanSeePersonal)
+            {
+                MessageBox.Show(
+                    "المصروفات الشخصية للمدير والمحاسب فقط، ودورك الحالي لا يملك عرض السجلات المالية.",
+                    "صلاحية غير كافية", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
+            }
             string category = CategoryComboBox.SelectedItem?.ToString() ?? "أخرى";
             string? receiver = category == "رواتب الموظفين"
                 ? (ReceiverEmployeeComboBox.SelectedItem as Employee)?.Name
@@ -1009,7 +1048,11 @@ namespace SimpleAccountingAppNew
                     ? year : DateTime.Now.Year,
                 MonthIndex = monthIndex,
                 MonthName = MonthComboBox?.SelectedItem?.ToString() ?? "الكل",
-                ExpenseTypeFilter = ExpenseTypeFilterComboBox?.SelectedItem?.ToString() ?? "الكل",
+                // لقطة واحدة للشاشة والتصدير والطباعة: فرض «مكتب»
+                // هنا يحجب الشخصي عن غير المالك في الثلاثة معًا
+                ExpenseTypeFilter = EffectiveExpenseTypeFilter(
+                    PermissionService.CurrentRole,
+                    ExpenseTypeFilterComboBox?.SelectedItem?.ToString()),
                 CategoryFilter = CategoryFilterComboBox?.SelectedItem?.ToString() ?? "الكل",
                 Search = SearchTextBox?.Text?.Trim() ?? string.Empty,
                 IssuedAt = DateTime.Now,

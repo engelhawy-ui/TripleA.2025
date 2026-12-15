@@ -118,14 +118,11 @@ namespace SimpleAccountingAppNew
         // ونسخة الخروج تعملان بقيم افتراضية لا بقيم المستخدم.
         public static AppSettings LoadSettings()
         {
-            try
-            {
-                return UnifiedSettingsStore.Load();
-            }
-            catch
-            {
-                return new AppSettings();
-            }
+            // لا ابتلاع لتلف الإعدادات: الرجوع لقيم افتراضية هنا كان
+            // يفتح قاعدة افتراضية فارغة تبدو كأن البيانات ضاعت.
+            // CorruptSettingsException يسمي مسار الملف ويوقف بدء
+            // التشغيل صراحة (App.OnStartup).
+            return UnifiedSettingsStore.Load();
         }
 
         // حفظ في الملف المعتمد الوحيد فقط (لا كتابة مزدوجة للملف القديم)

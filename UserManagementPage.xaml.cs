@@ -196,8 +196,12 @@ namespace SimpleAccountingAppNew
                     if (userToUpdate != null)
                     {
                         var newRole = (UserRole)RoleComboBox.SelectedValue;
-                        if (userToUpdate.Role == UserRole.Admin && newRole != UserRole.Admin &&
-                            _context.Users.Count(u => u.Role == UserRole.Admin) <= 1)
+                        // آخر مدير صالح مفعَّل (Admin/Manager، والمعطَّلون
+                        // والافتراضيون لا يُحسبون) لا يُخفَّض لغير مدير
+                        if (DefaultAccountGuard.IsManagerRole(userToUpdate.Role)
+                            && !DefaultAccountGuard.IsManagerRole(newRole)
+                            && DefaultAccountGuard.IsLastUsableManager(
+                                _context.Users.ToList(), userToUpdate))
                         {
                             MessageBox.Show("لا يمكن تخفيض صلاحية آخر مدير نظام — أنشئ مديراً آخر أولاً حتى لا تُقفل الإدارة.", "حماية الإدارة", MessageBoxButton.OK, MessageBoxImage.Warning);
                             return;
@@ -276,8 +280,8 @@ namespace SimpleAccountingAppNew
                     return;
                 }
 
-                if (SelectedUser.Role == UserRole.Admin &&
-                    _context.Users.Count(u => u.Role == UserRole.Admin) <= 1)
+                if (DefaultAccountGuard.IsLastUsableManager(
+                        _context.Users.ToList(), SelectedUser))
                 {
                     MessageBox.Show("لا يمكن حذف آخر مدير نظام — أنشئ مديراً آخر أولاً حتى لا تُقفل الإدارة.", "حماية الإدارة", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
@@ -335,9 +339,8 @@ namespace SimpleAccountingAppNew
                     MessageBox.Show("لا يمكنك تعطيل حسابك الذي سجلت الدخول به.", "حماية الحساب", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
-                if (user.Role == UserRole.Admin
-                    && !_context.Users.Any(u => u.Id != user.Id && u.Role == UserRole.Admin
-                        && u.IsActive && !DefaultAccountGuard.IsKnownDefaultHash(u.PasswordHash)))
+                if (DefaultAccountGuard.IsLastUsableManager(
+                        _context.Users.ToList(), user))
                 {
                     MessageBox.Show("لا يمكن تعطيل آخر مدير مفعَّل حتى لا تُقفل خارج البرنامج. أنشئ مديراً آخر أولاً.",
                         "حماية الإدارة", MessageBoxButton.OK, MessageBoxImage.Warning);

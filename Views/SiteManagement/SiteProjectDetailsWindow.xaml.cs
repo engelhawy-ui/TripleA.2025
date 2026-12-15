@@ -530,32 +530,71 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 filePath = imagePath;
             }
 
-            if (!string.IsNullOrEmpty(filePath))
+            if (string.IsNullOrEmpty(filePath))
+                return;
+
+            try
             {
-                try
+                if (!System.IO.File.Exists(filePath))
                 {
-                    if (System.IO.File.Exists(filePath))
-                    {
-                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                        {
-                            FileName = filePath,
-                            UseShellExecute = true
-                        });
-                    }
-                    else
-                    {
-                        MessageBox.Show($"الملف غير موجود على القرص:\n{filePath}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    }
+                    MessageBox.Show($"الملف غير موجود على القرص:\n{filePath}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
                 }
-                catch (Exception ex)
+
+                // مرفق قديم خارج القائمة البيضاء (تنفيذي/سكربت/
+                // ماكرو/رابط/أرشيف/HTML/SVG): لا يُفتح ولا
+                // يُشغَّل بـUseShellExecute أبدًا — تنزيل فقط
+                // (نسخ لملف يختاره المستخدم) بعد تحذير صريح.
+                // الفحص على مسار القرص نفسه الذي كان سيُنفَّذ،
+                // لا على اسم العرض في القاعدة.
+                if (!SiteAttachmentService.IsSafeToOpen(filePath))
                 {
-                    MessageBox.Show($"خطأ في فتح الملف: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    string displayName = System.IO.Path.GetFileName(filePath);
+                    if (MessageBox.Show(
+                            $"المرفق «{displayName}» ليس صورة أو PDF أو مستندًا آمنًا، " +
+                            "لذلك لن يفتحه البرنامج أو يشغّله حمايةً للجهاز.\n\n" +
+                            "هل تريد تنزيله فقط إلى ملف تختاره؟ لا تشغّله إلا إن كنت " +
+                            "متأكدًا تمامًا من مصدره.",
+                            "تحذير: مرفق غير آمن للفتح",
+                            MessageBoxButton.YesNo, MessageBoxImage.Warning)
+                        != MessageBoxResult.Yes)
+                        return;
+
+                    var saveDialog = new Microsoft.Win32.SaveFileDialog
+                    {
+                        // اسم مقترح بلا بادئة Guid التخزين إن وُجدت
+                        FileName = displayName.Length > 37 &&
+                                   displayName[36] == '_' &&
+                                   Guid.TryParse(displayName[..36], out _)
+                            ? displayName[37..]
+                            : displayName,
+                        Title = "تنزيل المرفق"
+                    };
+                    if (saveDialog.ShowDialog() != true)
+                        return;
+                    System.IO.File.Copy(filePath, saveDialog.FileName, overwrite: true);
+                    MessageBox.Show("نُزّل المرفق بنجاح. لم يشغّله البرنامج.",
+                        "تم", MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
                 }
+
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = filePath,
+                    UseShellExecute = true
+                });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في فتح الملف: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
         private async void DeleteAttachmentButton_Click(object sender, RoutedEventArgs e)
         {
+            // حارس قبل التأكيد وأي أثر: حذف المرفقات للمدير فقط
+            if (!Services.PermissionService.RequireOrWarn(
+                    Services.AppPermission.Delete, this)) return;
             var button = sender as Button;
             if (button != null && button.Tag is int attachmentId)
             {
@@ -680,6 +719,9 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private async void DeleteExpenseButton_Click(object sender, RoutedEventArgs e)
         {
+            // حارس قبل التأكيد وعكس الاستحقاق: حذف المصروفات للمدير فقط
+            if (!Services.PermissionService.RequireOrWarn(
+                    Services.AppPermission.Delete, this)) return;
             if (ExpensesDataGrid.SelectedItem is not ProjectExpenseRow selected)
             {
                 MessageBox.Show("الرجاء اختيار مصروف للحذف", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);

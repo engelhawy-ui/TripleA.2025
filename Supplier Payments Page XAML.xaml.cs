@@ -1050,8 +1050,11 @@ namespace SimpleAccountingAppNew
 
         /// <summary>
         /// إيصال دفع لدفعة مورد محددة، بإعادة استعلام لحظة الضغط.
-        /// المتبقي بعد الدفعة بنفس منطق كشف المورد: إجمالي فواتيره
-        /// حتى تاريخ الدفعة ناقص مدفوعاته حتى هذه الدفعة (تاريخ ثم رقم).
+        /// المتبقي بعد الدفعة بتعريف كشف المورد ولوحة الصباح حرفيًا
+        /// (FinancialSummaryService.SupplierRemainingAfterPayment):
+        /// فواتير دافعها المكتب فقط حتى تاريخ الدفعة ناقص دفعات
+        /// رصيد المورد حتى هذه الدفعة (تاريخ ثم رقم) — فواتير دفعها
+        /// العميل مباشرة ودفعاتها خارجة، فالمتبقي مديونية مكتب فقط.
         /// قراءة وطباعة فقط، بلا أي تغيير في الحسابات.
         /// </summary>
         private async Task PrintReceiptForPaymentAsync(int paymentId)
@@ -1072,15 +1075,20 @@ namespace SimpleAccountingAppNew
                     return;
                 }
 
-                decimal invoicesTotal = await context.PurchaseInvoices.AsNoTracking()
-                    .Where(pi => pi.SupplierOrContractorId == payment.SupplierOrContractorId
-                                 && pi.InvoiceDate <= payment.PaymentDate)
-                    .SumAsync(pi => (decimal?)pi.TotalAmount) ?? 0m;
-                decimal paidTotal = await context.SupplierPayments.AsNoTracking()
-                    .Where(sp => sp.SupplierOrContractorId == payment.SupplierOrContractorId
-                                 && (sp.PaymentDate < payment.PaymentDate
-                                     || (sp.PaymentDate == payment.PaymentDate && sp.ID <= payment.ID)))
-                    .SumAsync(sp => (decimal?)sp.Amount) ?? 0m;
+                // فواتير/دفعات هذا المورد فقط، والدفعات بفاتورتها
+                // محمّلة حتى يطبَّق فلتر الدافع المركزي كما هو.
+                var supplierInvoices = await context.PurchaseInvoices.AsNoTracking()
+                    .Where(pi => pi.SupplierOrContractorId == payment.SupplierOrContractorId)
+                    .ToListAsync();
+                var supplierPayments = await context.SupplierPayments.AsNoTracking()
+                    .Include(sp => sp.PurchaseInvoice)
+                    .Where(sp => sp.SupplierOrContractorId == payment.SupplierOrContractorId)
+                    .ToListAsync();
+                decimal remainingAfterPayment =
+                    FinancialSummaryService.SupplierRemainingAfterPayment(
+                        supplierInvoices, supplierPayments,
+                        payment.SupplierOrContractorId,
+                        payment.PaymentDate, payment.ID);
 
                 string account = payment.PaymentMethod == "عهدة"
                     ? $"عهدة {payment.Employee?.Name ?? "غير محدد"}"
@@ -1107,7 +1115,7 @@ namespace SimpleAccountingAppNew
                     account,
                     payment.Notes,
                     reference,
-                    invoicesTotal - paidTotal,
+                    remainingAfterPayment,
                     "المتبقي للمورد بعد الدفعة",
                     DateTime.Now,
                     OfficeActivity: "مكتب استشارات هندسية",

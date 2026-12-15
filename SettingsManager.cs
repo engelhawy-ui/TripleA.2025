@@ -13,6 +13,15 @@ namespace SimpleAccountingAppNew
 
         public static AppSettings CurrentSettings { get; private set; } = new(); // تهيئة مبدئية بقيم افتراضية
 
+        // فشل تحميل الإعدادات (تلف الملف مثلًا) محفوظ من المهيئ
+        // الساكن: لا يُبتلع بقيم افتراضية، وأي LoadSettings صريح
+        // بعده يعيد المحاولة ويرمي، وأي SaveSettings قبله مرفوض
+        // حتى لا تُكتب قيم افتراضية فوق ملف قابل للإصلاح/مستعاد.
+        private static Exception? _loadFailure;
+
+        /// <summary>هل فشل آخر تحميل للإعدادات (تلف ملف مثلًا)؟</summary>
+        public static bool HasLoadFailure => _loadFailure != null;
+
         // حدث للإشعار بتغيير الإعدادات
         public static event EventHandler? SettingsChanged;
 
@@ -24,46 +33,70 @@ namespace SimpleAccountingAppNew
                 Directory.CreateDirectory(SettingsFolderPath);
             }
 
-            LoadSettings(); // محاولة تحميل الإعدادات من الملف
-            EnsureDefaultPathsExist(); // التأكد من وجود المسارات الافتراضية بعد التحميل أو التهيئة
+            try
+            {
+                LoadSettings();
+                EnsureDefaultPathsExist();
+            }
+            catch
+            {
+                // لا رمي من المهيئ الساكن (يسمّم النوع كله) ولا قيم
+                // افتراضية صامتة: الفشل محفوظ في _loadFailure وبدء
+                // التشغيل يستدعي LoadSettings صراحة فيوقف بالرسالة.
+            }
         }
 
+        /// <summary>
+        /// تحميل الإعدادات من المصدر الموحد. تلف الملف يرمي
+        /// CorruptSettingsException يسمي مساره — لا قيم افتراضية
+        /// صامتة تفتح قاعدة افتراضية فارغة. بدء التشغيل يوقف
+        /// البرنامج بالرسالة؛ والمحاولة تُعاد كل استدعاء حتى ينجح
+        /// التحميل بعد إصلاح الملف دون إعادة تشغيل قسرية للاختبار.
+        /// </summary>
         public static void LoadSettings()
         {
+            try
             {
-                try
-                {
-                    // مصدر واحد: الملف المعتمد، مع ترحيل أي قيم من الملف
-                    // القديم الذي كانت تقرأه النسخ والمزامنة (انظر UnifiedSettingsStore)
-                    CurrentSettings = UnifiedSettingsStore.Load();
+                // مصدر واحد: الملف المعتمد، مع ترحيل أي قيم من الملف
+                // القديم الذي كانت تقرأه النسخ والمزامنة (انظر UnifiedSettingsStore)
+                CurrentSettings = UnifiedSettingsStore.Load();
+                _loadFailure = null;
 
-                    // تأكيد القيم الافتراضية إذا كانت فارغة بعد التحميل
-                    if (string.IsNullOrEmpty(CurrentSettings.CompanyName))
-                        CurrentSettings.CompanyName = "اسم المكتب الافتراضي";
-                    if (string.IsNullOrEmpty(CurrentSettings.ClientFilesSavePath))
-                        CurrentSettings.ClientFilesSavePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "SimpleAccountingAppClientFiles");
+                // تأكيد القيم الافتراضية إذا كانت فارغة بعد التحميل
+                if (string.IsNullOrEmpty(CurrentSettings.CompanyName))
+                    CurrentSettings.CompanyName = "اسم المكتب الافتراضي";
+                if (string.IsNullOrEmpty(CurrentSettings.ClientFilesSavePath))
+                    CurrentSettings.ClientFilesSavePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "SimpleAccountingAppClientFiles");
 
-                    // fix6 (🔴-2): لا يُنسخ أي ملف قاعدة ولا يُعاد كتابة المسار تلقائياً.
-                    // المسار المخزن يُستخدم كما هو حتى لو كان خارج LocalAppData؛
-                    // أي نقل يجب أن يتم بقرار صريح من المستخدم.
-                    if (!string.IsNullOrEmpty(CurrentSettings.DatabasePath) && !IsDatabasePathValid(CurrentSettings.DatabasePath))
-                    {
-                        MessageBox.Show("مسار قاعدة البيانات المخزن غير معتاد وسيُستخدم كما هو دون نقله:\n" + CurrentSettings.DatabasePath,
-                            "مسار قاعدة بيانات مخصص", MessageBoxButton.OK, MessageBoxImage.Information);
-                    }
-                }
-                catch (JsonException ex)
+                // fix6 (🔴-2): لا يُنسخ أي ملف قاعدة ولا يُعاد كتابة المسار تلقائياً.
+                // المسار المخزن يُستخدم كما هو حتى لو كان خارج LocalAppData؛
+                // أي نقل يجب أن يتم بقرار صريح من المستخدم.
+                if (!string.IsNullOrEmpty(CurrentSettings.DatabasePath) && !IsDatabasePathValid(CurrentSettings.DatabasePath))
                 {
-                    MessageBox.Show($"خطأ في تحليل ملف الإعدادات. سيتم استخدام الإعدادات الافتراضية.\nالخطأ: {ex.Message}", "خطأ في تحميل الإعدادات", MessageBoxButton.OK, MessageBoxImage.Error);
-                    CurrentSettings = new AppSettings(); // إعادة تعيين للإعدادات الافتراضية عند الخطأ
-                }
-                catch (Exception ex) // التقاط أي استثناءات أخرى أثناء قراءة الملف
-                {
-                    MessageBox.Show($"حدث خطأ غير متوقع أثناء تحميل الإعدادات: {ex.Message}\nسيتم استخدام الإعدادات الافتراضية.", "خطأ في تحميل الإعدادات", MessageBoxButton.OK, MessageBoxImage.Error);
-                    CurrentSettings = new AppSettings(); // إعادة تعيين للإعدادات الافتراضية عند الخطأ
+                    MessageBox.Show("مسار قاعدة البيانات المخزن غير معتاد وسيُستخدم كما هو دون نقله:\n" + CurrentSettings.DatabasePath,
+                        "مسار قاعدة بيانات مخصص", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
             }
+            catch (Exception ex)
+            {
+                _loadFailure = ex;
+                throw;
+            }
             PushOfficeContact();
+        }
+
+        /// <summary>
+        /// إعادة تحميل الإعدادات من القرص فوق ذاكرة الجلسة — واجبة
+        /// بعد استعادة نسخة شاملة كتبت appsettings.json المستعاد:
+        /// بلا إعادة تحميل كان أول SaveSettings لاحق (إصلاح مسار
+        /// الشعار مثلًا) يكتب إعدادات الذاكرة البائتة فوق المستعادة
+        /// فيمحوها. تلف المستعاد يرمي صراحة ولا يُكتب فوقه شيء.
+        /// </summary>
+        public static void ReloadSettingsFromDisk()
+        {
+            LoadSettings();
+            EnsureDefaultPathsExist();
+            SettingsChanged?.Invoke(null, EventArgs.Empty);
         }
 
         /// <summary>
@@ -73,6 +106,7 @@ namespace SimpleAccountingAppNew
         public static void ApplyExternalSettings(AppSettings settings)
         {
             CurrentSettings = settings;
+            _loadFailure = null;
             EnsureDefaultPathsExist();
             PushOfficeContact();
             SettingsChanged?.Invoke(null, EventArgs.Empty);
@@ -147,6 +181,16 @@ namespace SimpleAccountingAppNew
 
         public static void SaveSettings()
         {
+            if (_loadFailure != null)
+            {
+                // إعدادات الذاكرة لم تُحمَّل من القرص أصلًا (افتراضية):
+                // كتابتها تمحو الملف التالف/المستعاد القابل للإصلاح
+                MessageBox.Show(
+                    "لم تُحفظ الإعدادات لأن تحميلها من الملف فشل سابقًا:\n" +
+                    _loadFailure.Message,
+                    "خطأ في حفظ الإعدادات", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
             try
             {
                 // حفظ جميع الخصائص في CurrentSettings، بما في ذلك مسارات ملفات الإكسل
@@ -164,7 +208,11 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        // دالة لتغيير مسار قاعدة البيانات مع نسخ البيانات
+        // تغيير مسار قاعدة البيانات: لقطة SQLite متسقة تشمل WAL
+        // (DataMigration.CopyDatabaseConsistent) لا File.Copy
+        // للملف وحده كان يفقد معاملات WAL غير المدمجة. رفض النسخ
+        // يلغي تغيير المسار كله بدل بدء قاعدة فارغة في الجديد،
+        // واستبدال قاعدة موجودة في الهدف يحتاج تأكيدًا صريحًا.
         public static bool ChangeDatabasePath(string newPath)
         {
             try
@@ -175,41 +223,49 @@ namespace SimpleAccountingAppNew
                     return false;
                 }
 
-                // التأكد من وجود المجلد الجديد
-                string? newDirectory = Path.GetDirectoryName(newPath);
-                if (!string.IsNullOrEmpty(newDirectory) && !Directory.Exists(newDirectory))
-                {
-                    Directory.CreateDirectory(newDirectory);
-                }
-
                 string oldPath = CurrentSettings.DatabasePath;
-                bool shouldCopyData = false;
+                bool samePath = !string.IsNullOrEmpty(oldPath) && string.Equals(
+                    Path.GetFullPath(oldPath), Path.GetFullPath(newPath),
+                    StringComparison.OrdinalIgnoreCase);
+                if (samePath)
+                    return true;
 
-                // إذا كان هناك مسار قديم وملف قاعدة بيانات موجود، اسأل المستخدم عن نسخ البيانات
-                if (!string.IsNullOrEmpty(oldPath) && File.Exists(oldPath) && !File.Exists(newPath))
+                if (string.IsNullOrEmpty(oldPath) || !File.Exists(oldPath))
                 {
-                    var result = MessageBox.Show(
-                        "هل تريد نسخ البيانات من قاعدة البيانات الحالية إلى الموقع الجديد؟",
-                        "نسخ البيانات",
-                        MessageBoxButton.YesNo,
-                        MessageBoxImage.Question);
-
-                    shouldCopyData = (result == MessageBoxResult.Yes);
+                    MessageBox.Show(
+                        "قاعدة البيانات الحالية غير موجودة في مسارها المضبوط:\n" + oldPath +
+                        "\nلن يُغيَّر المسار ولن تُنشأ قاعدة فارغة في الموقع الجديد.",
+                        "تغيير مسار قاعدة البيانات", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return false;
                 }
 
-                // نسخ قاعدة البيانات إذا طلب المستخدم ذلك
-                if (shouldCopyData && !string.IsNullOrEmpty(oldPath) && File.Exists(oldPath))
+                if (File.Exists(newPath))
                 {
-                    File.Copy(oldPath, newPath, true);
+                    var overwrite = MessageBox.Show(
+                        "توجد قاعدة بيانات أصلًا في الموقع الجديد:\n" + newPath +
+                        "\n\nهل تريد استبدالها بنسخة من القاعدة الحالية؟ ستُفقد بيانات قاعدة الهدف نهائيًا.",
+                        "استبدال قاعدة موجودة", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                    if (overwrite != MessageBoxResult.Yes)
+                        return false;
                 }
-                else if (!File.Exists(newPath) && !string.IsNullOrEmpty(oldPath) && File.Exists(oldPath))
+                else
                 {
-                    // ضمان وجود ملف قاعدة بيانات صالح في المسار الجديد حتى لو لم يتم اختيار النسخ
-                    File.Copy(oldPath, newPath, true);
+                    var copy = MessageBox.Show(
+                        "هل تريد نسخ البيانات من قاعدة البيانات الحالية إلى الموقع الجديد؟\n" +
+                        "اختيار «لا» يلغي تغيير المسار حتى لا يبدأ البرنامج بقاعدة فارغة هناك.",
+                        "نسخ البيانات", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                    if (copy != MessageBoxResult.Yes)
+                        return false;
                 }
 
-                // تحديث مسار قاعدة البيانات في الإعدادات وحفظها
+                DataMigration.CopyDatabaseConsistent(oldPath, newPath);
+
+                // تحديث المسار واعتماده مخصصًا إن اختلف عن الافتراضي،
+                // وإلا تجاهله DataMigration عند التشغيل التالي
                 CurrentSettings.DatabasePath = newPath;
+                CurrentSettings.AllowCustomDatabasePath =
+                    DataMigration.IsCustomDatabasePath(
+                        true, newPath, DataMigration.DefaultDatabasePath);
                 SaveSettings();
 
                 MessageBox.Show("تم تغيير مسار قاعدة البيانات بنجاح والتعامل معه فوراً.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);

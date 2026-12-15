@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Data;
 using System.Linq;
 using System.Text.RegularExpressions;
+using SimpleAccountingAppNew.Models;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -12,6 +13,13 @@ namespace SimpleAccountingAppNew.Services
     /// المولّد قراءةً أو كتابةً حتى لو طُلبت صراحة أو بأسماء مستعارة،
     /// وتُحذف من أي نتيجة تنفيذ قبل إرسالها للنموذج أو عرضها (يشمل
     /// SELECT * والنتائج المخزنة مؤقتاً من قبل هذا الحارس).
+    ///
+    /// ورواتب الموظفين وبياناتهم البنكية (BaseSalary/NetSalary/
+    /// BankAccountNumber) محجوبة عن الذكاء الاصطناعي لغير المدير:
+    /// صفحة الموظفين نفسها تحجبها عمّن لا يملك ManageEmployees
+    /// (المحاسب يدخلها لمرفقاتهم فقط)، فلا يجوز أن يكشفها المساعد
+    /// للمحاسب ويرسلها لخدمة خارجية. المدير (Admin/Manager) تبقى
+    /// قراءته المشروعة كما هي. غياب الدور = محجوب (فشل مغلق).
     /// </summary>
     internal static class AiSensitiveDataGuard
     {
@@ -54,6 +62,55 @@ namespace SimpleAccountingAppNew.Services
             "رقم بطاقة", "كلمة سر", "كلمه سر",
         };
 
+        // أعمدة رواتب وبنكية للموظفين: محجوبة لغير المدير وحده.
+        private static readonly string[] PayrollColumnExact =
+        {
+            "basesalary", "netsalary", "salary",
+            "bankaccountnumber", "bankaccount", "iban",
+        };
+
+        private static readonly string[] PayrollColumnSubstrings =
+        {
+            "salary", "bankaccount", "iban",
+        };
+
+        // أسماء عربية للرواتب/البنكية قد تظهر مستعارة في SQL أو النتائج.
+        private static readonly string[] PayrollArabicNames =
+        {
+            "الراتب الأساسي", "الراتب الاساسي", "الراتب الصافي",
+            "راتب الموظف", "رواتب الموظفين", "الحساب البنكي للموظف",
+            "رقم الحساب البنكي", "الآيبان", "الايبان",
+        };
+
+        /// <summary>
+        /// هل للدور قراءة رواتب الموظفين وبياناتهم البنكية عبر
+        /// الذكاء الاصطناعي؟ المدير فقط (ManageEmployees)، بنفس
+        /// حجب صفحة الموظفين؛ المحاسب والموظف والعارض وغياب
+        /// الجلسة محجوبون.
+        /// </summary>
+        internal static bool CanSeeEmployeePayroll(UserRole? role) =>
+            PermissionService.Can(role, AppPermission.ManageEmployees);
+
+        /// <summary>عمود راتب/بنكي للموظفين بصرف النظر عن الدور.</summary>
+        internal static bool IsPayrollColumn(string? columnName)
+        {
+            if (string.IsNullOrWhiteSpace(columnName)) return false;
+            var normalized = NormalizeIdentifier(columnName);
+            if (PayrollColumnExact.Contains(normalized)) return true;
+            if (PayrollColumnSubstrings.Any(s => normalized.Contains(s)))
+                return true;
+            return PayrollArabicNames.Any(a => columnName.Contains(a));
+        }
+
+        /// <summary>
+        /// حساسية العمود لهذا الدور: الحساس دائمًا (مرور/قومي)
+        /// للجميع، والرواتب/البنكية لغير المدير فقط.
+        /// </summary>
+        internal static bool IsSensitiveColumnForRole(
+            string? columnName, UserRole? role) =>
+            IsSensitiveColumn(columnName)
+            || (!CanSeeEmployeePayroll(role) && IsPayrollColumn(columnName));
+
         internal static string NormalizeIdentifier(string? name)
         {
             if (string.IsNullOrWhiteSpace(name)) return string.Empty;
@@ -84,6 +141,17 @@ namespace SimpleAccountingAppNew.Services
         /// اقتباس أو اسم مستعار أو دالة حوله.
         /// </summary>
         internal static bool SqlReferencesSensitive(string? sql, out string reason)
+            => SqlReferencesSensitiveForRole(sql, null, out reason);
+
+        /// <summary>
+        /// كفحص SQL الحساس، وبإضافة حجب أعمدة الرواتب/البنكية
+        /// لغير المدير (طلب صريح أو مستعار أو داخل دالة أو تجميع).
+        /// SELECT * من Employees يمر هنا لأن أعمدته لا تُسمى، لكن
+        /// تنقية النتائج حسب الدور تحذف الرواتب/البنكية قبل أي
+        /// إرسال للنموذج أو عرض، فلا تخرج القيم.
+        /// </summary>
+        internal static bool SqlReferencesSensitiveForRole(
+            string? sql, UserRole? role, out string reason)
         {
             reason = string.Empty;
             if (string.IsNullOrWhiteSpace(sql)) return false;
@@ -112,6 +180,12 @@ namespace SimpleAccountingAppNew.Services
                     reason = "الوصول لأعمدة كلمات المرور أو الرقم القومي غير مسموح.";
                     return true;
                 }
+                if (!CanSeeEmployeePayroll(role) && IsPayrollColumn(token))
+                {
+                    reason = "رواتب الموظفين وبياناتهم البنكية للمدير فقط، " +
+                             "ولا تُقرأ عبر المساعد الذكي بدورك الحالي.";
+                    return true;
+                }
             }
 
             foreach (var arabic in SensitiveArabicNames)
@@ -122,23 +196,61 @@ namespace SimpleAccountingAppNew.Services
                     return true;
                 }
             }
+
+            if (!CanSeeEmployeePayroll(role))
+            {
+                foreach (var arabic in PayrollArabicNames)
+                {
+                    if (withoutLiterals.Contains(arabic))
+                    {
+                        reason = "رواتب الموظفين وبياناتهم البنكية للمدير فقط، " +
+                                 "ولا تُقرأ عبر المساعد الذكي بدورك الحالي.";
+                        return true;
+                    }
+                }
+            }
             return false;
         }
 
-        /// <summary>حذف الأعمدة الحساسة من نتيجة تنفيذ قبل أي إرسال أو عرض.</summary>
+        /// <summary>
+        /// هل قد يكشف SQL مخزن (كاش إجابات/أمثلة) رواتب لغير
+        /// المدير؟ يشمل ذكر جدول الموظفين نفسه لأن إجابة مخزنة
+        /// من SELECT * قد تحمل الرواتب نثرًا لا أعمدة قابلة
+        /// للحذف. يُستخدم لرفض خدمة الكاش/الأمثلة لغير المدير.
+        /// </summary>
+        internal static bool SqlMayExposePayroll(string? sql, UserRole? role)
+        {
+            if (CanSeeEmployeePayroll(role) || string.IsNullOrWhiteSpace(sql))
+                return false;
+            if (SqlReferencesSensitiveForRole(sql, role, out _))
+                return true;
+            var withoutLiterals = Regex.Replace(sql, @"'(?:[^']|'')*'", "''");
+            return Regex.IsMatch(withoutLiterals,
+                @"\b(Employees|Employee)\b", RegexOptions.IgnoreCase);
+        }
+
+        /// <summary>حذف الأعمدة الحساسة من نتيجة تنفيذ قبل أي إرسال أو عرض (بلا دور = محجوب الرواتب أيضًا).</summary>
         internal static DataTable? SanitizeTable(DataTable? table)
+            => SanitizeTable(table, null);
+
+        /// <summary>حذف الأعمدة الحساسة لهذا الدور من نتيجة تنفيذ قبل أي إرسال أو عرض.</summary>
+        internal static DataTable? SanitizeTable(DataTable? table, UserRole? role)
         {
             if (table == null) return null;
             var toRemove = table.Columns.Cast<DataColumn>()
-                .Where(c => IsSensitiveColumn(c.ColumnName))
+                .Where(c => IsSensitiveColumnForRole(c.ColumnName, role))
                 .ToList();
             foreach (var column in toRemove)
                 table.Columns.Remove(column);
             return table;
         }
 
-        /// <summary>تنقية نص نتيجة (عناوين مفصولة بـ |) من أعمدة حساسة إن وُجدت.</summary>
+        /// <summary>تنقية نص نتيجة (عناوين مفصولة بـ |) من أعمدة حساسة إن وُجدت (بلا دور = محجوب الرواتب أيضًا).</summary>
         internal static string SanitizeResultText(string? text)
+            => SanitizeResultText(text, null);
+
+        /// <summary>تنقية نص نتيجة من الأعمدة الحساسة لهذا الدور إن وُجدت.</summary>
+        internal static string SanitizeResultText(string? text, UserRole? role)
         {
             if (string.IsNullOrEmpty(text)) return text ?? string.Empty;
             var lines = text.Split('\n');
@@ -146,7 +258,7 @@ namespace SimpleAccountingAppNew.Services
             var headers = lines[0].Split('|').Select(h => h.Trim()).ToList();
             var keep = headers
                 .Select((h, i) => (h, i))
-                .Where(x => !IsSensitiveColumn(x.h))
+                .Where(x => !IsSensitiveColumnForRole(x.h, role))
                 .Select(x => x.i)
                 .ToList();
             if (keep.Count == headers.Count) return text;

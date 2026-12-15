@@ -44,45 +44,45 @@
 
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="5">
-                    <Button Content="🏠 الرئيسية" Style="{StaticResource SidebarButtonStyle}" Click="Home_Click"/>
+                    <Button x:Name="HomeSidebarButton" Content="🏠 الرئيسية" Style="{StaticResource SidebarButtonStyle}" Click="Home_Click"/>
                     <Button x:Name="DashboardSidebarButton" Content="📊 لوحة المعلومات" Style="{StaticResource SidebarButtonStyle}" Click="Dashboard_Click"
                             ToolTip="ملخصات ورسوم بيانية لحالة المكتب"/>
-                    <Button Content="🔔 الإشعارات" Style="{StaticResource SidebarButtonStyle}" Click="Notifications_Click"
+                    <Button x:Name="NotificationsSidebarButton" Content="🔔 الإشعارات" Style="{StaticResource SidebarButtonStyle}" Click="Notifications_Click"
                             ToolTip="تنبيهات ذكية حية وإشعارات مخزّنة، وكل تنبيه يفتح العنصر المرتبط"/>
-                    <Button Content="✅ قائمة المهام" Style="{StaticResource SidebarButtonStyle}" Click="Todo_Click"
+                    <Button x:Name="TodoSidebarButton" Content="✅ قائمة المهام" Style="{StaticResource SidebarButtonStyle}" Click="Todo_Click"
                             ToolTip="مهام اليوم، ويمكن ربط المهمة بعميل أو مشروع وتكرارها"/>
-                    <Button Content="🔍 بحث شامل (Ctrl+K)" Style="{StaticResource SidebarButtonStyle}" Click="GlobalSearch_Click"
+                    <Button x:Name="GlobalSearchSidebarButton" Content="🔍 بحث شامل (Ctrl+K)" Style="{StaticResource SidebarButtonStyle}" Click="GlobalSearch_Click"
                             ToolTip="بحث واحد في العملاء والموردين وفواتير الشراء والعقود وطلبات الترخيص"/>
 
                     <Separator Background="#334155" Margin="5,5"/>
-                    <TextBlock Text="إدارة العملاء والعقود" Foreground="#94A3B8" FontSize="11" Margin="15,5,15,2" FontWeight="Bold"/>
-                    <Button Content="👥 حسابات العملاء" Style="{StaticResource SidebarButtonStyle}" Click="Clients_Click"/>
+                    <TextBlock x:Name="ClientsSectionHeader" Text="إدارة العملاء والعقود" Foreground="#94A3B8" FontSize="11" Margin="15,5,15,2" FontWeight="Bold"/>
+                    <Button x:Name="ClientsSidebarButton" Content="👥 حسابات العملاء" Style="{StaticResource SidebarButtonStyle}" Click="Clients_Click"/>
                     <Button x:Name="ManageClientsSidebarButton" Content="🗂️ إدارة العملاء" Style="{StaticResource SidebarButtonStyle}" Click="ManageClients_Click"
                             ToolTip="بيانات العملاء وقطعهم وملفاتهم"/>
-                    <Button Content="📊 ملخص أرصدة العملاء" Style="{StaticResource SidebarButtonStyle}" Click="ClientBalances_Click"/>
-                    <Button Content="📜 العقود المهنية" Style="{StaticResource SidebarButtonStyle}" Click="Contracts_Click"/>
-                    <Button Content="🔄 متابعة المعاملات" Style="{StaticResource SidebarButtonStyle}" Click="Workflow_Click"/>
+                    <Button x:Name="ClientBalancesSidebarButton" Content="📊 ملخص أرصدة العملاء" Style="{StaticResource SidebarButtonStyle}" Click="ClientBalances_Click"/>
+                    <Button x:Name="ContractsSidebarButton" Content="📜 العقود المهنية" Style="{StaticResource SidebarButtonStyle}" Click="Contracts_Click"/>
+                    <Button x:Name="WorkflowSidebarButton" Content="🔄 متابعة المعاملات" Style="{StaticResource SidebarButtonStyle}" Click="Workflow_Click"/>
                     <Button x:Name="SiteManagementSidebarButton" Content="🏗️ متابعة المواقع" Style="{StaticResource SidebarButtonStyle}" Click="SiteManagement_Click"
                             ToolTip="مشاريع المواقع ومراحلها ومصروفاتها"/>
 
                     <Separator Background="#334155" Margin="5,5"/>
-                    <TextBlock Text="الموردين والمشتريات" Foreground="#94A3B8" FontSize="11" Margin="15,5,15,2" FontWeight="Bold"/>
-                    <Button Content="🏢 إدارة الموردين" Style="{StaticResource SidebarButtonStyle}" Click="Suppliers_Click"/>
-                    <Button Content="🧾 فواتير المشتريات" Style="{StaticResource SidebarButtonStyle}" Click="PurchaseInvoices_Click"/>
-                    <Button Content="💳 مدفوعات الموردين" Style="{StaticResource SidebarButtonStyle}" Click="SupplierPayments_Click"/>
-                    <Button Content="📋 كشف حساب المورد" Style="{StaticResource SidebarButtonStyle}" Click="SupplierStatement_Click"/>
+                    <TextBlock x:Name="SuppliersSectionHeader" Text="الموردين والمشتريات" Foreground="#94A3B8" FontSize="11" Margin="15,5,15,2" FontWeight="Bold"/>
+                    <Button x:Name="SuppliersSidebarButton" Content="🏢 إدارة الموردين" Style="{StaticResource SidebarButtonStyle}" Click="Suppliers_Click"/>
+                    <Button x:Name="PurchaseInvoicesSidebarButton" Content="🧾 فواتير المشتريات" Style="{StaticResource SidebarButtonStyle}" Click="PurchaseInvoices_Click"/>
+                    <Button x:Name="SupplierPaymentsSidebarButton" Content="💳 مدفوعات الموردين" Style="{StaticResource SidebarButtonStyle}" Click="SupplierPayments_Click"/>
+                    <Button x:Name="SupplierStatementSidebarButton" Content="📋 كشف حساب المورد" Style="{StaticResource SidebarButtonStyle}" Click="SupplierStatement_Click"/>
 
                     <Separator Background="#334155" Margin="5,5"/>
-                    <TextBlock Text="المالية والإدارة" Foreground="#94A3B8" FontSize="11" Margin="15,5,15,2" FontWeight="Bold"/>
-                    <Button Content="💰 الخزينة" Style="{StaticResource SidebarButtonStyle}" Click="Treasury_Click"/>
-                    <Button Content="🏠 مصروفات المكتب" Style="{StaticResource SidebarButtonStyle}" Click="OfficeExpenses_Click"/>
+                    <TextBlock x:Name="FinanceSectionHeader" Text="المالية والإدارة" Foreground="#94A3B8" FontSize="11" Margin="15,5,15,2" FontWeight="Bold"/>
+                    <Button x:Name="TreasurySidebarButton" Content="💰 الخزينة" Style="{StaticResource SidebarButtonStyle}" Click="Treasury_Click"/>
+                    <Button x:Name="OfficeExpensesSidebarButton" Content="🏠 مصروفات المكتب" Style="{StaticResource SidebarButtonStyle}" Click="OfficeExpenses_Click"/>
                     <Button x:Name="EmployeesSidebarButton" Content="👔 إدارة الموظفين" Style="{StaticResource SidebarButtonStyle}" Click="Employees_Click"/>
                     <Button x:Name="PartnersSidebarButton" Content="🤝 الشركاء وتوزيع الأرباح" Style="{StaticResource SidebarButtonStyle}" Click="Partners_Click"
                             ToolTip="نسب الشركاء وعضوية المشروعات وتوزيع الأرباح والمسحوبات (للمدير فقط)"/>
 
                     <Separator Background="#334155" Margin="5,5"/>
-                    <TextBlock Text="النظام والإعدادات" Foreground="#94A3B8" FontSize="11" Margin="15,5,15,2" FontWeight="Bold"/>
-                    <Button Content="📈 مركز التقارير" Style="{StaticResource SidebarButtonStyle}" Click="Reports_Click"/>
+                    <TextBlock x:Name="SystemSectionHeader" Text="النظام والإعدادات" Foreground="#94A3B8" FontSize="11" Margin="15,5,15,2" FontWeight="Bold"/>
+                    <Button x:Name="ReportsSidebarButton" Content="📈 مركز التقارير" Style="{StaticResource SidebarButtonStyle}" Click="Reports_Click"/>
                     <Button x:Name="BackupSidebarButton" Content="💾 النسخ الاحتياطي" Style="{StaticResource SidebarButtonStyle}" Click="Backup_Click"/>
                     <Button x:Name="UsersSidebarButton" Content="👤 إدارة المستخدمين" Style="{StaticResource SidebarButtonStyle}" Click="Users_Click"/>
                     <Button x:Name="SettingsSidebarButton" Content="⚙️ الإعدادات" Style="{StaticResource SidebarButtonStyle}" Click="Settings_Click"
@@ -93,7 +93,7 @@
                             ToolTip="استيراد وحساب كميات من ملفات AutoCAD"/>
 
                     <Separator Background="#334155" Margin="5,5"/>
-                    <Button Content="🚪 تسجيل الخروج" Style="{StaticResource SidebarButtonStyle}" Click="Logout_Click" Foreground="#F87171"/>
+                    <Button x:Name="LogoutSidebarButton" Content="🚪 تسجيل الخروج" Style="{StaticResource SidebarButtonStyle}" Click="Logout_Click" Foreground="#F87171"/>
                 </StackPanel>
             </ScrollViewer>
         </Grid>

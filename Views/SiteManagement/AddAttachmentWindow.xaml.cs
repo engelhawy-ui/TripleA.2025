@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Win32;
 using SimpleAccountingAppNew.Models.SiteManagement;
+using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.SiteManagement;
 using System;
 using System.Collections.Generic;
@@ -46,7 +47,9 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         {
             var openFileDialog = new OpenFileDialog
             {
-                Filter = "All Files|*.*|Images|*.jpg;*.jpeg;*.png;*.bmp|Documents|*.pdf;*.doc;*.docx",
+                // قائمة بيضاء: صور/PDF/مستندات آمنة فقط، والخدمة
+                // ترفض خارجها أيضًا لو تغير الفلتر أو كُتب *.*
+                Filter = EmployeeAttachmentService.OpenFileDialogFilter,
                 Title = "اختر ملف/ملفات",
                 Multiselect = true
             };
@@ -57,8 +60,14 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 _fileNames.Clear();
                 _filesData.Clear();
                 var skipped = new List<string>();
+                var rejected = new List<string>();
                 foreach (var fileName in openFileDialog.FileNames)
                 {
+                    if (!SiteAttachmentService.IsAllowedAttachment(fileName))
+                    {
+                        rejected.Add(Path.GetFileName(fileName));
+                        continue;
+                    }
                     if (new FileInfo(fileName).Length > 100L * 1024 * 1024)
                     {
                         skipped.Add(Path.GetFileName(fileName));
@@ -67,6 +76,12 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     _fileNames.Add(fileName);
                     _filesData.Add(File.ReadAllBytes(fileName));
                 }
+                if (rejected.Count > 0)
+                    MessageBox.Show(
+                        "رُفضت ملفات خارج القائمة البيضاء (تنفيذي/سكربت/ماكرو/رابط/أرشيف/HTML/SVG):\n" +
+                        string.Join("\n", rejected) +
+                        "\n\nالمسموح: صور (JPG/PNG) وPDF ومستندات مكتبية آمنة (Word/Excel/PowerPoint/نصي) فقط.",
+                        "ملفات غير مسموحة", MessageBoxButton.OK, MessageBoxImage.Warning);
                 if (skipped.Count > 0)
                     MessageBox.Show($"تم تخطي ملفات أكبر من 100 ميجا:\n{string.Join("\n", skipped)}", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
 
@@ -108,9 +123,11 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                         await _attachmentService.AddAttachmentAsync(attachment, _filesData[i]);
                         successCount++;
                     }
-                    catch
+                    catch (Exception ex)
                     {
-                        failed.Add(System.IO.Path.GetFileName(_fileNames[i]));
+                        // سبب الفشل يصل للمستخدم (منه رفض القائمة
+                        // البيضاء برسالتها العربية) لا اسم الملف فقط
+                        failed.Add($"{System.IO.Path.GetFileName(_fileNames[i])}: {ex.Message}");
                     }
                 }
 

@@ -41,6 +41,12 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>عدد صفوف الأصل التي سقطت (حذف نظيف من جانب واحد أو من الجانبين).</summary>
         public int RowsDeleted { get; set; }
         public List<MergeConflictRecord> Conflicts { get; } = new List<MergeConflictRecord>();
+        /// <summary>
+        /// تحذيرات عربية صريحة عن قرارات مخطط/روابط اتخذها الدمج حفاظاً على البيانات
+        /// (جدول غائب في نسخة عومل كغير معدَّل، قيد NOT NULL خُفّف لاستيعاب نسخة أقدم…)
+        /// — لا قرار صامت أبداً؛ على المستدعي تسجيلها أو عرضها.
+        /// </summary>
+        public List<string> Warnings { get; } = new List<string>();
         /// <summary>إعادة الترقيم لكل جدول: معرف سحابي قديم ← معرف جديد.</summary>
         public Dictionary<string, Dictionary<long, long>> RemapsByTable { get; } = new Dictionary<string, Dictionary<long, long>>();
         public bool IntegrityOk { get; set; }
@@ -48,66 +54,249 @@ namespace SimpleAccountingAppNew.Services
     }
 
     /// <summary>
-    /// محرك الدمج الثلاثي على مستوى الحقل (إصدار 1.2) — نقل حرفي لمنطق النموذج الأولي
-    /// المُتحقق منه (triple-a-merge-proto/merge_proto.py، انظر TEST-PACK.md):
+    /// رفض الدمج لأن إتمامه كان سيضيّع بيانات أو يوجّه رابطاً لصف آخر بصمت.
+    /// الرسالة عربية صريحة جاهزة للعرض/الحفظ كتحذير؛ لم تُكتب أي نسخة عند رميه
+    /// (ملف الناتج يُحذف إن كان قد بدأ)، والنسخ الثلاث المدخلة لا تُمس أبداً.
+    /// </summary>
+    public sealed class MergeRefusedException : Exception
+    {
+        public MergeRefusedException(string message) : base(message) { }
+    }
+
+    /// <summary>
+    /// محرك الدمج الثلاثي على مستوى الحقل:
     ///
     ///   merged = three_way_merge(base, local, cloud)
     ///
-    /// لكل جدول له مفتاح أساسي INTEGER من عمود واحد، تُطابَق الصفوف بالمفتاح عبر النسخ
-    /// الثلاث وتُدمج خلية خلية:
+    /// المخطط موحَّد من النسخ الثلاث معاً وبالاسم لا الموضع: جدول أو عمود جديد في أي
+    /// نسخة (ترقية برنامج على جهاز دون الآخر) يدخل الناتج ولا يضيع، والصفوف تُقرأ
+    /// بأسماء الأعمدة صراحة — لا SELECT * موضعي يزيح القيم عند اختلاف ترتيب الأعمدة
+    /// أو عددها. جدول غائب في نسخة لا يُعد حذفاً لبياناته (قد تكون نسخة أقدم/مستعادة):
+    /// يُعامل ذلك الجانب كغير معدِّل للجدول ويُسجَّل تحذير، فلا يسقط جدول ببياناته صمتاً.
+    ///
+    /// لكل جدول تُطابَق الصفوف بالمفتاح الأساسي عبر النسخ الثلاث وتُدمج خلية خلية:
     ///   * حقل تغيّر في جانب واحد فقط            ← قيمة ذلك الجانب
-    ///   * حقل تغيّر في الجانبين للقيمة نفسها     ← تلك القيمة
+    ///   * حقل تغيّر في الجانبين للقيمة نفسها     ← تلك القيمة (إلا رابطاً أُعيد ترقيم
+    ///     هدفه: القيمة نفسها تعني صفين مختلفين عند الجانبين ← تعارض مسجل)
     ///   * حقل تغيّر في الجانبين لقيمتين مختلفتين ← تعارض حقيقي: لا تخمين؛ تبقى قيمة
     ///     الأصل في الناتج ويُسجَّل التعارض في جدول _MergeConflicts
     ///   * صف أُضيف في جانب واحد                 ← يدخل كما هو
-    ///   * صف أُضيف في الجانبين بنفس المعرف الجديد (تصادم) ← المحلي يحتفظ بالمعرف،
-    ///     والسحابي يُعاد ترقيمه لمعرف جديد وتُصلَّح المفاتيح الخارجية التي تشير إليه
+    ///   * صف أُضيف في الجانبين بنفس المعرف الجديد (تصادم، مفتاح INTEGER) ← المحلي
+    ///     يحتفظ بالمعرف، والسحابي يُعاد ترقيمه وتُصلَّح كل الروابط التي تشير إليه:
+    ///     المفاتيح الخارجية المعلنة، والروابط بلا مفتاح أجنبي المسجلة في
+    ///     <see cref="SoftLinks"/>/<see cref="ConditionalSoftLinks"/> (مهام مرتبطة
+    ///     بعميل/مشروع، معاملة عميل مرتبطة بعقد ترخيص، مرايا الخزينة، مصدر
+    ///     الاستحقاق، إشعارات مرتبطة بكيان…)، وأي عمود ‎*Id يطابق اسمه جدولاً
+    ///     قائماً بالاصطلاح. رابط لا يمكن تحديد هدفه بأمان وقيمته أُعيد ترقيمها في
+    ///     جدول ما ← يُرفض الدمج كله برسالة عربية صريحة بدل توجيهه لصف آخر بصمت.
     ///   * صف حُذف في جانب ولم يُمس في الآخر     ← يُحذف
     ///   * صف حُذف في جانب وعُدّل في الآخر       ← تعارض (حذف-مقابل-تعديل): يبقى الصف
     ///     بقيم الأصل ويُسجَّل بلقطات كاملة للصف
+    /// جداول بلا مفتاح أساسي تُدمج بعدّ الصفوف المتماثلة (multiset)، وجداول بمفتاح
+    /// نصي/مركب تُدمج بالمفتاح دون إعادة ترقيم (إضافة-إضافة مختلفة = تعارض مسجل).
     ///
-    /// جداول الصيانة تُتجاهل (لا تُدمج، تُنسخ كما هي من الأصل لأن الناتج يبدأ كنسخة منه):
-    /// __EFMigrationsHistory، __EFMigrationsLock، Notifications، SiteAuditLogs،
-    /// _MergeConflicts، _SyncMeta، وأي جدول sqlite_*.
+    /// جداول داخلية خاصة: _SyncMeta (هوية السلالة والجيل) و__EFMigrationsHistory
+    /// تُدمج باتحاد الصفوف حتى لا تضيع هوية أو سجل ترقية من أي نسخة، و_MergeConflicts
+    /// يُكتب من جديد بتعارضات هذه الجولة، و__EFMigrationsLock يُنسخ كما هو.
     /// أعمدة الطوابع الكتابية تُستبعد من المقارنة لأن البرنامج يحدّثها مع كل كتابة
-    /// فتصنع تعارضات وهمية: LastModifiedDate، UpdatedAt، LastUpdated، LastUpdatedAt.
-    /// (طوابع الإنشاء CreatedDate / CreatedAt تُقارن عادياً.)
+    /// فتصنع تعارضات وهمية: LastModifiedDate، UpdatedAt، LastUpdated، LastUpdatedAt،
+    /// UpdatedAtUtc. (طوابع الإنشاء CreatedDate / CreatedAt تُقارن عادياً.)
     ///
     /// كل الاتصالات Pooling=False حتى لا تبقى مقابض ملفات مفتوحة بعد الإغلاق.
     /// </summary>
     public sealed class ThreeWayMergeService
     {
-        private static readonly HashSet<string> IgnoredTables = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            "__EFMigrationsHistory", "__EFMigrationsLock", "Notifications", "SiteAuditLogs",
-            "_MergeConflicts", "_SyncMeta"
-        };
-
         private static readonly HashSet<string> StampColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "LastModifiedDate", "UpdatedAt", "LastUpdated", "LastUpdatedAt"
+            "LastModifiedDate", "UpdatedAt", "LastUpdated", "LastUpdatedAt", "UpdatedAtUtc"
         };
 
         public const string ConflictsTableName = "_MergeConflicts";
         public const string RowConflictFieldName = "__ROW__";
         public const string DeletedMarker = "DELETED";
 
+        private const string SyncMetaTable = "_SyncMeta";
+        private const string MigrationsHistoryTable = "__EFMigrationsHistory";
+        private const string MigrationsLockTable = "__EFMigrationsLock";
+
+        /// <summary>
+        /// روابط بلا مفتاح أجنبي معلن في المخطط، اكتُشفت من النماذج: العمود يحمل رقم
+        /// صف في الجدول الهدف دون قيد FK، فإعادة ترقيم الهدف دون إصلاحه توجّهه لصف
+        /// آخر بصمت. المفتاح "الجدول.العمود" والقيمة جدول الهدف.
+        /// </summary>
+        private static readonly Dictionary<string, string> SoftLinks =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                // مهام مرتبطة بعميل/مشروع موقع/مهمة مصدر التكرار (TodoItem)
+                ["TodoItems.ClientId"] = "Clients",
+                ["TodoItems.SiteProjectId"] = "SiteProjects",
+                ["TodoItems.RecurrenceSourceId"] = "TodoItems",
+                // معاملة عميل مرتبطة بعقد ترخيص (Transaction.ProfessionalLicenseContractId)
+                ["Transactions.ProfessionalLicenseContractId"] = "ProfessionalLicenseContracts",
+                // عقد ترخيص مرتبط بمعاملة الدفعة الأولى
+                ["ProfessionalLicenseContracts.DownPaymentTransactionId"] = "Transactions",
+                // سجل تدقيق الموقع: مرحلة مرتبطة
+                ["SiteAuditLogs.RelatedStageId"] = "SiteProjectStages",
+                // خطوة سير عمل منسوخة من خطوة قالب
+                ["WorkflowSteps.SourceTemplateStepId"] = "WorkflowTemplateSteps",
+                // مسؤول معيّن (مهندس) بلا FK معلن
+                ["Workflows.AssignedTo"] = "Engineers",
+                ["WorkflowSteps.AssignedTo"] = "Engineers",
+            };
+
+        /// <summary>
+        /// روابط متعددة الأشكال: هدف العمود يتحدد بقيمة عمود مميِّز في الصف نفسه.
+        /// المفتاح "الجدول.العمود"، والقيمة: عمود التمييز + خريطة قيمته (كنص ثابت
+        /// الثقافة) إلى جدول الهدف. قيمة مميِّز غير معروفة مع قيمة رابط أُعيد
+        /// ترقيمها في أي جدول ← رفض الدمج صراحة بدل التخمين.
+        /// </summary>
+        private static readonly Dictionary<string, (string Discriminator, Dictionary<string, string> Targets)>
+            ConditionalSoftLinks =
+            new Dictionary<string, (string, Dictionary<string, string>)>(StringComparer.OrdinalIgnoreCase)
+            {
+                // مرآة الخزينة: الهدف بحسب نوع الحركة (TransactionType)
+                ["TreasuryTransactions.RelatedAccountId"] = ("Type", new Dictionary<string, string>
+                {
+                    ["0"] = "Transactions",        // Income: مرآة معاملة عميل
+                    ["1"] = "Transactions",        // Expense: مرآة معاملة عميل
+                    ["9"] = "Transactions",        // CustomerPayment: مرآة معاملة عميل قديمة
+                    ["8"] = "SupplierPayments",    // PaySupplier: مرآة دفعة مورد
+                    ["11"] = "OfficeExpenses",     // OfficeExpense: مرآة مصروف مكتب
+                }),
+                // مصدر استحقاق أتعاب الإشراف بحسب نوع المصدر (SupervisionAccrualSource)
+                ["SupervisionFeeAccruals.SourceId"] = ("SourceType", new Dictionary<string, string>
+                {
+                    ["1"] = "SiteProjectExpenses", // ExpensePercentage
+                    ["2"] = "SiteProjectStages",   // StageProgress
+                    ["5"] = "PurchaseInvoices",    // PurchaseInvoicePercentage
+                    // 3 ManualAdjustment و4 Reversal: لا هدف مؤكد من الكود ← رفض آمن عند إعادة الترقيم
+                }),
+                // إشعار مرتبط بكيان بحسب نوعه (NotificationNavigation)
+                ["Notifications.RelatedEntityId"] = ("RelatedEntityType", new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["Client"] = "Clients",
+                    ["LicenseContract"] = "ProfessionalLicenseContracts",
+                    ["SupervisionContract"] = "ProfessionalSupervisionContracts",
+                    ["Contract"] = "NewContracts",
+                    ["Employee"] = "Employees",
+                    ["SiteProject"] = "SiteProjects",
+                    ["SiteProjectStage"] = "SiteProjectStages",
+                    ["Supplier"] = "SuppliersOrContractors",
+                    ["SupplierBalance"] = "SuppliersOrContractors",
+                    ["Workflow"] = "Workflows",
+                    ["WorkflowStep"] = "WorkflowSteps",
+                    ["Transaction"] = "Transactions",
+                }),
+            };
+
+        /// <summary>صفحات ActionUrl في الإشعارات وجدول هدف معرّفها (?id=).</summary>
+        private static readonly Dictionary<string, string> NotificationActionUrlTargets =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["ClientDetails"] = "Clients",
+                ["LicenseContractDetails"] = "ProfessionalLicenseContracts",
+                ["SupervisionContractDetails"] = "ProfessionalSupervisionContracts",
+                ["ContractDetails"] = "NewContracts",
+                ["EmployeeDetails"] = "Employees",
+                ["ProjectDetails"] = "SiteProjects",
+                ["WorkflowDetails"] = "Workflows",
+                ["WorkflowStepDetails"] = "WorkflowSteps",
+                ["TransactionDetails"] = "Transactions",
+            };
+
+        /// <summary>أعمدة ‎*Id ليست روابط صفوف فلا تُفحص كروابط مجهولة.</summary>
+        private static readonly HashSet<string> NonLinkIdColumns =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "SyncId", "EngineerTaxId" };
+
+        private sealed class ColumnMeta
+        {
+            public string Name = string.Empty;
+            public string Type = string.Empty;
+            public bool NotNull;
+            public string? DefaultSql;
+            public int PkOrdinal;
+            /// <summary>عمود مولّد (table_xinfo hidden 2/3): قيمته محسوبة لا تُكتب.</summary>
+            public bool Generated;
+        }
+
+        private sealed class ForeignKeyMeta
+        {
+            public string FromColumn = string.Empty;
+            public string RefTable = string.Empty;
+            public string? RefColumn;
+            public bool Composite;
+            /// <summary>تجميع أعمدة FK المركبة كما وردت في نسختها (لإعادة إنشائها).</summary>
+            public string GroupKey = string.Empty;
+            public int Seq;
+        }
+
+        private sealed class SchemaSnapshot
+        {
+            public Dictionary<string, TableMeta> Tables =
+                new Dictionary<string, TableMeta>(StringComparer.OrdinalIgnoreCase);
+            public Dictionary<string, string> Views =
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            /// <summary>اسم المشغل ← (جدوله، نص إنشائه).</summary>
+            public Dictionary<string, (string Table, string Sql)> Triggers =
+                new Dictionary<string, (string, string)>(StringComparer.OrdinalIgnoreCase);
+        }
+
         private sealed class TableMeta
         {
             public string Name = string.Empty;
-            public List<string> Cols = new List<string>();
-            public string? Pk;
-            public string? PkType;
-            // اسم عمود المفتاح الخارجي ← (الجدول المرجعي، عمود الهدف أو null إن كان ضمنياً)
-            public Dictionary<string, (string RefTable, string? RefCol)> Fks =
-                new Dictionary<string, (string RefTable, string? RefCol)>(StringComparer.OrdinalIgnoreCase);
+            public List<ColumnMeta> Cols = new List<ColumnMeta>();
+            public List<ForeignKeyMeta> Fks = new List<ForeignKeyMeta>();
+            /// <summary>اسم الفهرس ← نص إنشائه (الفهارس التلقائية لقيود UNIQUE بلا نص).</summary>
+            public Dictionary<string, string> Indexes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            /// <summary>قيود UNIQUE (قائمة أعمدة لكل قيد) من فهارس origin='u'.</summary>
+            public List<List<string>> UniqueConstraints = new List<List<string>>();
+            public string Sql = string.Empty;
+            public bool WithoutRowId;
+
+            public List<string> PkColumns =>
+                Cols.Where(c => c.PkOrdinal > 0).OrderBy(c => c.PkOrdinal).Select(c => c.Name).ToList();
+
+            public ColumnMeta? FindColumn(string name) =>
+                Cols.FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>جدول بمخطط موحّد من النسخ الثلاث.</summary>
+        private sealed class UnionTable
+        {
+            public string Name = string.Empty;
+            /// <summary>أعمدة الاتحاد بترتيب: الأصل ثم المحلي فقط ثم السحابي فقط.</summary>
+            public List<ColumnMeta> Cols = new List<ColumnMeta>();
+            public List<string> PkColumns = new List<string>();
+            public bool IsIntPk;
+            public List<ForeignKeyMeta> Fks = new List<ForeignKeyMeta>();
+            public Dictionary<string, string> Indexes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            public List<List<string>> UniqueConstraints = new List<List<string>>();
+            public bool WithoutRowId;
+            public bool Autoincrement;
+            public TableMeta? Base;
+            public TableMeta? Local;
+            public TableMeta? Cloud;
+            /// <summary>الناتج يحتاج إعادة إنشاء الجدول بمخطط الاتحاد لا نسخة الأصل.</summary>
+            public bool NeedsRecreate;
+
+            public ColumnMeta? FindColumn(string name) =>
+                Cols.FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));
         }
 
         private sealed class Cell
         {
             public object? Value;
-            // "base" أو "local" أو "cloud" — مصدر القيمة الفائزة؛ يقرر إصلاح المفاتيح الخارجية
+            // "base" أو "local" أو "cloud" — مصدر القيمة الفائزة؛ يقرر إصلاح الروابط
             public string Source = "base";
+            /// <summary>غيّرها الجانبان للقيمة نفسها (قد تعني صفين مختلفين إن كانت رابطاً أُعيد ترقيمه).</summary>
+            public bool BothChangedSame;
+            public object? BaseValue;
+        }
+
+        private sealed class MergedRow
+        {
+            public string KeyText = string.Empty;
+            public Dictionary<string, Cell> Cells = new Dictionary<string, Cell>(StringComparer.OrdinalIgnoreCase);
         }
 
         private struct TableStats
@@ -120,241 +309,529 @@ namespace SimpleAccountingAppNew.Services
 
         /// <summary>
         /// تنفيذ الدمج: يبني outputPath من الصفر (نسخة من basePath تُستبدل جداولها
-        /// المعالجة بالمحتوى المدموج)، ويكتب التعارضات في جدول _MergeConflicts داخل الناتج.
-        /// الملفات الثلاثة المدخلة لا تُعدَّل أبداً (تُفتح للقراءة فقط).
+        /// بالمحتوى المدموج بمخطط موحّد من النسخ الثلاث)، ويكتب التعارضات في جدول
+        /// _MergeConflicts داخل الناتج. الملفات الثلاثة المدخلة لا تُعدَّل أبداً
+        /// (تُفتح للقراءة فقط). عند تعذر الدمج بأمان يُرمى
+        /// <see cref="MergeRefusedException"/> برسالة عربية ولا يبقى ملف ناتج.
         /// </summary>
         public MergeResult Merge(string basePath, string localPath, string cloudPath, string outputPath)
         {
             var result = new MergeResult();
             var conflicts = new List<MergeConflictRecord>();
 
-            using var baseCon = OpenReadOnly(basePath);
-            using var localCon = OpenReadOnly(localPath);
-            using var cloudCon = OpenReadOnly(cloudPath);
-
-            var schema = LoadSchema(baseCon);
-            var processable = new List<TableMeta>();
-            foreach (var meta in schema)
+            try
             {
-                if (IsIgnored(meta.Name))
+                using var baseCon = OpenReadOnly(basePath);
+                using var localCon = OpenReadOnly(localPath);
+                using var cloudCon = OpenReadOnly(cloudPath);
+
+                var baseSchema = LoadSchema(baseCon);
+                var localSchema = LoadSchema(localCon);
+                var cloudSchema = LoadSchema(cloudCon);
+
+                var tables = BuildUnionTables(baseSchema.Tables, localSchema.Tables, cloudSchema.Tables, result.Warnings);
+
+                // تمريرة 1: دمج كل جدول وجمع إعادة الترقيمات
+                var mergedAll = new Dictionary<string, List<MergedRow>>(StringComparer.OrdinalIgnoreCase);
+                var remaps = new Dictionary<string, Dictionary<long, long>>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (var table in tables)
                 {
-                    continue;
+                    var stats = new TableStats();
+                    mergedAll[table.Name] = MergeTable(
+                        table,
+                        LoadRows(baseCon, table, table.Base, "الأصل"),
+                        LoadRows(localCon, table, table.Local, "المحلية"),
+                        LoadRows(cloudCon, table, table.Cloud, "السحابية"),
+                        conflicts, result.Warnings, out var remap, ref stats);
+                    remaps[table.Name] = remap;
+
+                    result.LocalAdds += stats.LocalAdds;
+                    result.CloudAdds += stats.CloudAdds;
+                    result.AddsRemapped += stats.Remapped;
+                    result.RowsDeleted += stats.Deleted;
+                    if (remap.Count > 0)
+                    {
+                        result.RemapsByTable[table.Name] = new Dictionary<long, long>(remap);
+                    }
                 }
-                if (meta.Pk == null || !string.Equals(meta.PkType, "INTEGER", StringComparison.OrdinalIgnoreCase))
+
+                // تمريرة 2: إصلاح الروابط بعد إعادة الترقيم (FK معلنة + روابط بلا FK)
+                FixLinksAfterRemap(tables, mergedAll, remaps, conflicts, result.Warnings);
+
+                // التطبيق: الناتج = نسخة من الأصل تُستبدل فيها الجداول بالمحتوى المدموج
+                if (File.Exists(outputPath)) File.Delete(outputPath);
+                TryDeleteQuiet(outputPath + "-wal");
+                TryDeleteQuiet(outputPath + "-shm");
+                File.Copy(basePath, outputPath);
+
+                using (var outCon = OpenReadWrite(outputPath))
                 {
-                    continue;
+                    using (var pragma = outCon.CreateCommand())
+                    {
+                        pragma.CommandText = "PRAGMA foreign_keys=OFF";
+                        pragma.ExecuteNonQuery();
+                    }
+
+                    using var tx = outCon.BeginTransaction();
+
+                    foreach (var table in tables)
+                    {
+                        WriteMergedTable(outCon, tx, table, mergedAll[table.Name], result);
+                    }
+
+                    // عروض ومشغلات جديدة في أي نسخة لا تضيع مع نسخة الأصل
+                    SyncViewsAndTriggers(outCon, tx, baseSchema, localSchema, cloudSchema, result.Warnings);
+
+                    // جداول داخلية باتحاد الصفوف: هوية السلالة وسجل الترقية لا يضيعان
+                    MergeInternalKeyValueTable(outCon, tx, SyncMetaTable,
+                        baseCon, localCon, cloudCon, result.Warnings);
+                    MergeMigrationsHistory(outCon, tx, baseCon, localCon, cloudCon, result.Warnings);
+                    CopyMigrationsLockIfMissing(outCon, tx, baseCon, localCon, cloudCon);
+
+                    EnsureConflictsTable(outCon, tx);
+                    // جدول التعارضات في الناتج يبدأ فارغاً كل مرة: تعارضات هذه الجولة فقط.
+                    using (var clear = outCon.CreateCommand())
+                    {
+                        clear.Transaction = tx;
+                        clear.CommandText = $"DELETE FROM \"{ConflictsTableName}\"";
+                        clear.ExecuteNonQuery();
+                    }
+                    WriteConflicts(outCon, tx, conflicts);
+
+                    tx.Commit();
+
+                    using var integrityCmd = outCon.CreateCommand();
+                    integrityCmd.CommandText = "PRAGMA integrity_check";
+                    string? integrity = integrityCmd.ExecuteScalar() as string;
+                    result.IntegrityOk = string.Equals(integrity, "ok", StringComparison.OrdinalIgnoreCase);
+
+                    using var fkCmd = outCon.CreateCommand();
+                    fkCmd.CommandText = "PRAGMA foreign_key_check";
+                    using var fkReader = fkCmd.ExecuteReader();
+                    int violations = 0;
+                    while (fkReader.Read())
+                    {
+                        violations++;
+                    }
+                    result.ForeignKeyViolations = violations;
                 }
-                processable.Add(meta);
+
+                result.TablesProcessed = tables.Count;
+                result.Conflicts.AddRange(conflicts);
+                return result;
             }
-
-            // تمريرة 1: دمج كل جدول وجمع إعادة الترقيمات
-            var mergedAll = new Dictionary<string, Dictionary<long, Dictionary<string, Cell>>>(StringComparer.OrdinalIgnoreCase);
-            var remaps = new Dictionary<string, Dictionary<long, long>>(StringComparer.OrdinalIgnoreCase);
-
-            foreach (var meta in processable)
+            catch (MergeRefusedException)
             {
-                var sides = new Dictionary<string, Dictionary<long, Dictionary<string, object?>>>
-                {
-                    ["base"] = LoadRows(baseCon, meta),
-                    ["local"] = LoadRows(localCon, meta),
-                    ["cloud"] = LoadRows(cloudCon, meta)
-                };
-
-                var stats = new TableStats();
-                mergedAll[meta.Name] = MergeTable(meta, sides["base"], sides["local"], sides["cloud"], conflicts, out var remap, ref stats);
-                remaps[meta.Name] = remap;
-
-                result.LocalAdds += stats.LocalAdds;
-                result.CloudAdds += stats.CloudAdds;
-                result.AddsRemapped += stats.Remapped;
-                result.RowsDeleted += stats.Deleted;
-                if (remap.Count > 0)
-                {
-                    result.RemapsByTable[meta.Name] = new Dictionary<long, long>(remap);
-                }
+                // لا ناتج نصف مدموج يبدو صالحاً: احذف ملف الناتج إن كان قد بدأ
+                TryDeleteQuiet(outputPath);
+                TryDeleteQuiet(outputPath + "-wal");
+                TryDeleteQuiet(outputPath + "-shm");
+                throw;
             }
-
-            // حل أهداف المفاتيح الخارجية الضمنية (to = null ← مفتاح الجدول المرجعي)
-            var metaByName = schema.ToDictionary(m => m.Name, StringComparer.OrdinalIgnoreCase);
-            foreach (var meta in processable)
+            catch (SqliteException ex)
             {
-                foreach (var col in meta.Fks.Keys.ToList())
-                {
-                    var (refTable, refCol) = meta.Fks[col];
-                    if (refCol == null && metaByName.TryGetValue(refTable, out var refMeta) && refMeta.Pk != null)
-                    {
-                        meta.Fks[col] = (refTable, refMeta.Pk);
-                    }
-                }
+                TryDeleteQuiet(outputPath);
+                TryDeleteQuiet(outputPath + "-wal");
+                TryDeleteQuiet(outputPath + "-shm");
+                throw new MergeRefusedException(
+                    "تعذّر إتمام الدمج الثلاثي بأمان ولم تُستبدل أي نسخة، لأن كتابة الناتج اصطدمت بقيد في قاعدة البيانات " +
+                    $"({ex.Message}). راجع النسختين يدوياً أو حدّث البرنامج على الجهازين ثم أعد المزامنة.");
             }
-
-            // تمريرة 2: إصلاح المفاتيح الخارجية — خلية فازت من جانب السحابة وتشير إلى صف
-            // سحابي أُعيد ترقيمه يجب أن تتبع إعادة الترقيم. خلايا المحلي/الأصل تحتفظ بقيمتها
-            // (تشير إلى صفوف احتفظت بمعرفاتها).
-            foreach (var meta in processable)
-            {
-                foreach (var (col, fk) in meta.Fks)
-                {
-                    if (!remaps.TryGetValue(fk.RefTable, out var rmap) || rmap.Count == 0)
-                    {
-                        continue;
-                    }
-                    foreach (var row in mergedAll[meta.Name].Values)
-                    {
-                        var cell = row[col];
-                        if (cell.Source == "cloud" && cell.Value is long fkValue && rmap.TryGetValue(fkValue, out long newValue))
-                        {
-                            cell.Value = newValue;
-                        }
-                    }
-                }
-            }
-
-            // التطبيق: الناتج = نسخة من الأصل تُستبدل فيها الجداول المعالجة
-            if (File.Exists(outputPath)) File.Delete(outputPath);
-            TryDeleteQuiet(outputPath + "-wal");
-            TryDeleteQuiet(outputPath + "-shm");
-            File.Copy(basePath, outputPath);
-
-            using (var outCon = OpenReadWrite(outputPath))
-            {
-                using (var pragma = outCon.CreateCommand())
-                {
-                    pragma.CommandText = "PRAGMA foreign_keys=OFF";
-                    pragma.ExecuteNonQuery();
-                }
-
-                using var tx = outCon.BeginTransaction();
-
-                EnsureConflictsTable(outCon, tx);
-                // جدول التعارضات في الناتج يبدأ فارغاً كل مرة: تعارضات هذه الجولة فقط.
-                // (الحلول التي يختارها المستخدم تُكتب في القاعدة الحية بعد التطبيق،
-                //  والأصل يتقدم إلى الناتج المدموج فقط بعد رفعه وتطبيقه.)
-                using (var clear = outCon.CreateCommand())
-                {
-                    clear.Transaction = tx;
-                    clear.CommandText = $"DELETE FROM \"{ConflictsTableName}\"";
-                    clear.ExecuteNonQuery();
-                }
-
-                foreach (var meta in processable)
-                {
-                    var cols = meta.Cols;
-                    using (var del = outCon.CreateCommand())
-                    {
-                        del.Transaction = tx;
-                        del.CommandText = $"DELETE FROM {Quote(meta.Name)}";
-                        del.ExecuteNonQuery();
-                    }
-
-                    string colList = string.Join(", ", cols.Select(Quote));
-                    string placeholders = string.Join(", ", cols.Select((_, i) => "@p" + i));
-                    using var insert = outCon.CreateCommand();
-                    insert.Transaction = tx;
-                    insert.CommandText = $"INSERT INTO {Quote(meta.Name)} ({colList}) VALUES ({placeholders})";
-                    for (int i = 0; i < cols.Count; i++)
-                    {
-                        insert.Parameters.Add(new SqliteParameter("@p" + i, DBNull.Value));
-                    }
-
-                    var merged = mergedAll[meta.Name];
-                    foreach (long rid in merged.Keys.OrderBy(k => k))
-                    {
-                        var row = merged[rid];
-                        for (int i = 0; i < cols.Count; i++)
-                        {
-                            insert.Parameters[i].Value = row[cols[i]].Value ?? DBNull.Value;
-                        }
-                        insert.ExecuteNonQuery();
-                        result.RowsWritten++;
-                    }
-
-                    // إبقاء عدّادات AUTOINCREMENT متقدمة عن المحتوى المدموج
-                    if (TableExists(outCon, tx, "sqlite_sequence"))
-                    {
-                        using var seq = outCon.CreateCommand();
-                        seq.Transaction = tx;
-                        seq.CommandText =
-                            $"UPDATE sqlite_sequence SET seq = (SELECT COALESCE(MAX({Quote(meta.Pk!)}), 0) FROM {Quote(meta.Name)}) WHERE name = @name";
-                        seq.Parameters.AddWithValue("@name", meta.Name);
-                        seq.ExecuteNonQuery();
-                    }
-                }
-
-                string detectedUtc = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture);
-                using (var insertConflict = outCon.CreateCommand())
-                {
-                    insertConflict.Transaction = tx;
-                    insertConflict.CommandText =
-                        $"INSERT INTO \"{ConflictsTableName}\" (TableName, RowKey, FieldName, BaseValue, LocalValue, CloudValue, DetectedUtc, Resolved) " +
-                        "VALUES (@table, @key, @field, @base, @local, @cloud, @utc, 0)";
-                    var pTable = insertConflict.Parameters.Add(new SqliteParameter("@table", DBNull.Value));
-                    var pKey = insertConflict.Parameters.Add(new SqliteParameter("@key", DBNull.Value));
-                    var pField = insertConflict.Parameters.Add(new SqliteParameter("@field", DBNull.Value));
-                    var pBase = insertConflict.Parameters.Add(new SqliteParameter("@base", DBNull.Value));
-                    var pLocal = insertConflict.Parameters.Add(new SqliteParameter("@local", DBNull.Value));
-                    var pCloud = insertConflict.Parameters.Add(new SqliteParameter("@cloud", DBNull.Value));
-                    var pUtc = insertConflict.Parameters.Add(new SqliteParameter("@utc", detectedUtc));
-
-                    foreach (var conflict in conflicts)
-                    {
-                        pTable.Value = conflict.TableName;
-                        pKey.Value = conflict.RowKey;
-                        pField.Value = conflict.FieldName;
-                        pBase.Value = (object?)conflict.BaseValue ?? DBNull.Value;
-                        pLocal.Value = (object?)conflict.LocalValue ?? DBNull.Value;
-                        pCloud.Value = (object?)conflict.CloudValue ?? DBNull.Value;
-                        insertConflict.ExecuteNonQuery();
-                    }
-                }
-
-                tx.Commit();
-
-                using var integrityCmd = outCon.CreateCommand();
-                integrityCmd.CommandText = "PRAGMA integrity_check";
-                string? integrity = integrityCmd.ExecuteScalar() as string;
-                result.IntegrityOk = string.Equals(integrity, "ok", StringComparison.OrdinalIgnoreCase);
-
-                using var fkCmd = outCon.CreateCommand();
-                fkCmd.CommandText = "PRAGMA foreign_key_check";
-                using var fkReader = fkCmd.ExecuteReader();
-                int violations = 0;
-                while (fkReader.Read())
-                {
-                    violations++;
-                }
-                result.ForeignKeyViolations = violations;
-            }
-
-            result.TablesProcessed = processable.Count;
-            result.Conflicts.AddRange(conflicts);
-            return result;
         }
 
         // ---------------------------------------------------------------
-        // دمج جدول واحد (نقل حرفي لخوارزمية النموذج الأولي)
+        // بناء المخطط الموحّد
         // ---------------------------------------------------------------
 
-        private Dictionary<long, Dictionary<string, Cell>> MergeTable(
-            TableMeta meta,
-            Dictionary<long, Dictionary<string, object?>> baseRows,
-            Dictionary<long, Dictionary<string, object?>> localRows,
-            Dictionary<long, Dictionary<string, object?>> cloudRows,
+        private static bool IsInternalTable(string table) =>
+            table.StartsWith("sqlite_", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(table, ConflictsTableName, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(table, SyncMetaTable, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(table, MigrationsHistoryTable, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(table, MigrationsLockTable, StringComparison.OrdinalIgnoreCase);
+
+        private static List<UnionTable> BuildUnionTables(
+            Dictionary<string, TableMeta> baseSchema,
+            Dictionary<string, TableMeta> localSchema,
+            Dictionary<string, TableMeta> cloudSchema,
+            List<string> warnings)
+        {
+            var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string name in baseSchema.Keys.Concat(localSchema.Keys).Concat(cloudSchema.Keys))
+            {
+                if (!IsInternalTable(name))
+                {
+                    names.Add(name);
+                }
+            }
+
+            var tables = new List<UnionTable>();
+            foreach (string name in names)
+            {
+                baseSchema.TryGetValue(name, out var baseMeta);
+                localSchema.TryGetValue(name, out var localMeta);
+                cloudSchema.TryGetValue(name, out var cloudMeta);
+
+                var table = new UnionTable
+                {
+                    Name = (baseMeta ?? localMeta ?? cloudMeta)!.Name,
+                    Base = baseMeta,
+                    Local = localMeta,
+                    Cloud = cloudMeta
+                };
+
+                // المفتاح الأساسي يجب أن يتفق عليه كل جانب يملك الجدول، وإلا لا مطابقة آمنة
+                var pkSets = new[] { baseMeta, localMeta, cloudMeta }
+                    .Where(m => m != null)
+                    .Select(m => m!.PkColumns)
+                    .ToList();
+                var firstPk = pkSets[0];
+                foreach (var pk in pkSets.Skip(1))
+                {
+                    if (!pk.SequenceEqual(firstPk, StringComparer.OrdinalIgnoreCase))
+                    {
+                        throw new MergeRefusedException(
+                            $"تعذّر الدمج الثلاثي بأمان ولم تُستبدل أي نسخة: المفتاح الأساسي لجدول «{table.Name}» " +
+                            "مختلف بين النسخ، فلا يمكن مطابقة صفوفه بيقين. حدّث البرنامج على الجهازين إلى نفس الإصدار ثم أعد المزامنة.");
+                    }
+                }
+                table.PkColumns = firstPk;
+
+                // أعمدة الاتحاد بالاسم: الأصل ثم إضافات المحلي ثم إضافات السحابي
+                foreach (var side in new[] { baseMeta, localMeta, cloudMeta })
+                {
+                    if (side == null) continue;
+                    foreach (var col in side.Cols)
+                    {
+                        var existing = table.FindColumn(col.Name);
+                        if (existing == null)
+                        {
+                            table.Cols.Add(new ColumnMeta
+                            {
+                                Name = col.Name,
+                                Type = col.Type,
+                                NotNull = col.NotNull,
+                                DefaultSql = col.DefaultSql,
+                                PkOrdinal = col.PkOrdinal,
+                                Generated = col.Generated
+                            });
+                        }
+                        else
+                        {
+                            // اختلاف نوع العمود نفسه بين النسخ: بلا نوع (BLOB affinity)
+                            // حتى لا تُحوَّل قيم أي نسخة قسراً عند الكتابة
+                            if (!string.Equals(existing.Type, col.Type, StringComparison.OrdinalIgnoreCase)
+                                && existing.Type.Length > 0 && col.Type.Length > 0)
+                            {
+                                warnings.Add(
+                                    $"العمود «{col.Name}» في جدول «{table.Name}» معرّف بأنواع مختلفة بين النسخ " +
+                                    $"({existing.Type} و{col.Type})؛ أُبقي بلا نوع في الناتج حتى لا تُحوَّل قيم أي نسخة قسراً.");
+                                existing.Type = string.Empty;
+                            }
+                            // NOT NULL في نسخة وغياب العمود/قيم فارغة في أخرى:
+                            // التخفيف يحفظ الصفوف، والتشديد قد يرفضها أو يخترع قيماً
+                            if (existing.NotNull && !col.NotNull)
+                            {
+                                existing.NotNull = false;
+                            }
+                            if (existing.DefaultSql == null)
+                            {
+                                existing.DefaultSql = col.DefaultSql;
+                            }
+                            else if (col.DefaultSql != null
+                                     && !string.Equals(existing.DefaultSql, col.DefaultSql, StringComparison.Ordinal))
+                            {
+                                warnings.Add(
+                                    $"القيمة الافتراضية للعمود «{col.Name}» في جدول «{table.Name}» مختلفة بين النسخ؛ " +
+                                    "أُبقيت أول قيمة معلنة في الناتج، والصفوف الحالية محفوظة بقيمها الفعلية.");
+                            }
+                            existing.Generated = existing.Generated || col.Generated;
+                        }
+                    }
+                }
+                // عمود غائب في جانب يملك الجدول: صفوف ذلك الجانب قد تحمل NULL مكانه،
+                // فلا يصح NOT NULL في الناتج مهما قال الجانب الذي أضاف العمود
+                foreach (var col in table.Cols)
+                {
+                    bool missingSomewhere = new[] { baseMeta, localMeta, cloudMeta }
+                        .Any(m => m != null && m.FindColumn(col.Name) == null);
+                    if (missingSomewhere && col.NotNull && col.PkOrdinal == 0)
+                    {
+                        col.NotNull = false;
+                        warnings.Add(
+                            $"العمود «{col.Name}» في جدول «{table.Name}» غير موجود في كل النسخ، " +
+                            "فخُفّف قيد عدم الفراغ عنه في الناتج حتى لا تضيع صفوف النسخة الأقدم.");
+                    }
+                }
+
+                if (table.PkColumns.Count == 1)
+                {
+                    var pkCol = table.FindColumn(table.PkColumns[0])!;
+                    table.IsIntPk = string.Equals(pkCol.Type, "INTEGER", StringComparison.OrdinalIgnoreCase);
+                }
+
+                // مفاتيح خارجية وفهارس الاتحاد (بالاسم/التعريف، دون تكرار)
+                int sideIndex = 0;
+                foreach (var side in new[] { baseMeta, localMeta, cloudMeta })
+                {
+                    sideIndex++;
+                    if (side == null) continue;
+                    foreach (var fk in side.Fks)
+                    {
+                        if (!table.Fks.Any(f =>
+                                string.Equals(f.FromColumn, fk.FromColumn, StringComparison.OrdinalIgnoreCase)
+                                && string.Equals(f.RefTable, fk.RefTable, StringComparison.OrdinalIgnoreCase)
+                                && string.Equals(f.RefColumn, fk.RefColumn, StringComparison.OrdinalIgnoreCase)
+                                && f.Composite == fk.Composite))
+                        {
+                            // مفتاح التجميع يحمل نسخته حتى لا تختلط قيود مركبة
+                            // من نسختين تحمل الرقم نفسه في مخططها
+                            table.Fks.Add(new ForeignKeyMeta
+                            {
+                                FromColumn = fk.FromColumn,
+                                RefTable = fk.RefTable,
+                                RefColumn = fk.RefColumn,
+                                Composite = fk.Composite,
+                                GroupKey = sideIndex + "#" + fk.GroupKey,
+                                Seq = fk.Seq
+                            });
+                        }
+                    }
+                    foreach (var (indexName, indexSql) in side.Indexes)
+                    {
+                        if (!table.Indexes.TryGetValue(indexName, out string? existingSql))
+                        {
+                            table.Indexes[indexName] = indexSql;
+                        }
+                        else if (!string.Equals(existingSql, indexSql, StringComparison.Ordinal))
+                        {
+                            warnings.Add(
+                                $"الفهرس «{indexName}» على جدول «{table.Name}» معرّف بصيغ مختلفة بين النسخ؛ " +
+                                "أُبقيت أول صيغة في الناتج والبيانات نفسها محفوظة كاملة.");
+                        }
+                    }
+                    foreach (var unique in side.UniqueConstraints)
+                    {
+                        if (!table.UniqueConstraints.Any(u =>
+                                u.SequenceEqual(unique, StringComparer.OrdinalIgnoreCase)))
+                        {
+                            table.UniqueConstraints.Add(unique);
+                        }
+                    }
+                    table.WithoutRowId = table.WithoutRowId || side.WithoutRowId;
+                    table.Autoincrement = table.Autoincrement
+                        || side.Sql.Contains("AUTOINCREMENT", StringComparison.OrdinalIgnoreCase);
+                }
+
+                // إعادة إنشاء إن غاب الجدول عن الأصل أو اختلف مخطط الاتحاد عن مخطط الأصل
+                table.NeedsRecreate = baseMeta == null
+                    || baseMeta.Cols.Count != table.Cols.Count
+                    || baseMeta.Cols.Any(c => table.FindColumn(c.Name) == null)
+                    || table.Cols.Any(c => baseMeta.FindColumn(c.Name) == null);
+
+                if (baseMeta != null && (localMeta == null || cloudMeta == null))
+                {
+                    string missingSide = localMeta == null ? "المحلية" : "السحابية";
+                    warnings.Add(
+                        $"جدول «{table.Name}» موجود في الأصل وغائب في النسخة {missingSide}؛ " +
+                        "عومل غيابه كعدم تعديل لا كحذف، حتى لا تضيع بياناته إن كانت تلك النسخة أقدم أو مستعادة.");
+                }
+                if (baseMeta == null && (localMeta == null) != (cloudMeta == null))
+                {
+                    string presentSide = localMeta != null ? "المحلية" : "السحابية";
+                    warnings.Add(
+                        $"جدول «{table.Name}» جديد في النسخة {presentSide} فقط؛ نُقل إلى الناتج بصفوفه كما هو.");
+                }
+
+                tables.Add(table);
+            }
+
+            return tables;
+        }
+
+        // ---------------------------------------------------------------
+        // قراءة الصفوف بالأسماء (لا موضعياً أبداً)
+        // ---------------------------------------------------------------
+
+        /// <summary>
+        /// صفوف جدول من نسخة واحدة مفهرسة بمفتاحها المسلسل، أو null إن غاب الجدول
+        /// عن تلك النسخة. الأعمدة تُختار بالاسم من مخطط الاتحاد؛ عمود غائب في هذه
+        /// النسخة يُملأ بقيمته الافتراضية المعلنة (كما فعلت الترقية بصفوفها) أو NULL.
+        /// </summary>
+        private static Dictionary<string, List<Dictionary<string, object?>>>? LoadRows(
+            SqliteConnection con, UnionTable table, TableMeta? sideMeta, string sideName)
+        {
+            if (sideMeta == null)
+            {
+                return null;
+            }
+
+            var presentCols = table.Cols
+                .Where(c => sideMeta.FindColumn(c.Name) != null)
+                .Select(c => c.Name)
+                .ToList();
+            string colList = string.Join(", ", presentCols.Select(Quote));
+
+            var rows = new Dictionary<string, List<Dictionary<string, object?>>>(StringComparer.Ordinal);
+            using var cmd = con.CreateCommand();
+            cmd.CommandText = $"SELECT {colList} FROM {Quote(sideMeta.Name)}";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                var row = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+                foreach (var col in table.Cols)
+                {
+                    row[col.Name] = ParseDefaultLiteral(col.DefaultSql);
+                }
+                for (int i = 0; i < presentCols.Count; i++)
+                {
+                    row[presentCols[i]] = reader.IsDBNull(i) ? null : reader.GetValue(i);
+                }
+
+                string key = RowKey(table, row);
+                if (!rows.TryGetValue(key, out var bucket))
+                {
+                    bucket = new List<Dictionary<string, object?>>();
+                    rows[key] = bucket;
+                }
+                bucket.Add(row);
+            }
+
+            if (table.PkColumns.Count > 0)
+            {
+                var duplicate = rows.FirstOrDefault(kv => kv.Value.Count > 1);
+                if (duplicate.Value != null)
+                {
+                    throw new MergeRefusedException(
+                        $"تعذّر الدمج الثلاثي بأمان ولم تُستبدل أي نسخة: جدول «{table.Name}» في النسخة {sideName} " +
+                        "يحمل أكثر من صف بنفس المفتاح الأساسي، فلا يمكن مطابقة صفوفه بيقين. راجع تلك النسخة يدوياً.");
+                }
+            }
+
+            return rows;
+        }
+
+        /// <summary>مفتاح صف مسلسل بوسم نوع وطول حتى لا تتصادم قيم مختلفة الشكل.</summary>
+        private static string RowKey(UnionTable table, Dictionary<string, object?> row)
+        {
+            var sb = new StringBuilder();
+            var keyCols = table.PkColumns.Count > 0
+                ? table.PkColumns
+                : table.Cols.Select(c => c.Name).ToList();
+            foreach (string col in keyCols)
+            {
+                AppendKeyPart(sb, row[col]);
+            }
+            return sb.ToString();
+        }
+
+        private static void AppendKeyPart(StringBuilder sb, object? value)
+        {
+            switch (value)
+            {
+                case null:
+                    sb.Append("N;");
+                    break;
+                case long l:
+                    sb.Append('I').Append(l.ToString(CultureInfo.InvariantCulture)).Append(';');
+                    break;
+                case double d:
+                    sb.Append('R')
+                      .Append(BitConverter.DoubleToInt64Bits(d).ToString(CultureInfo.InvariantCulture))
+                      .Append(';');
+                    break;
+                case string s:
+                    sb.Append('T').Append(s.Length.ToString(CultureInfo.InvariantCulture))
+                      .Append(':').Append(s).Append(';');
+                    break;
+                case byte[] blob:
+                    sb.Append('B').Append(Convert.ToHexString(blob)).Append(';');
+                    break;
+                default:
+                    string text = Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty;
+                    sb.Append('T').Append(text.Length.ToString(CultureInfo.InvariantCulture))
+                      .Append(':').Append(text).Append(';');
+                    break;
+            }
+        }
+
+        /// <summary>قيمة افتراضية معلنة بسيطة (عدد/نص مقتبس/NULL) كقيمة فعلية، وغيرها NULL.</summary>
+        private static object? ParseDefaultLiteral(string? defaultSql)
+        {
+            if (string.IsNullOrWhiteSpace(defaultSql))
+            {
+                return null;
+            }
+            string sql = defaultSql.Trim();
+            if (string.Equals(sql, "NULL", StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+            if (sql.Length >= 2 && sql[0] == '\'' && sql[^1] == '\'')
+            {
+                return sql[1..^1].Replace("''", "'");
+            }
+            if (long.TryParse(sql, NumberStyles.Integer, CultureInfo.InvariantCulture, out long l))
+            {
+                return l;
+            }
+            if (double.TryParse(sql, NumberStyles.Float, CultureInfo.InvariantCulture, out double d))
+            {
+                return d;
+            }
+            return null;
+        }
+
+        // ---------------------------------------------------------------
+        // دمج جدول واحد
+        // ---------------------------------------------------------------
+
+        private static List<MergedRow> MergeTable(
+            UnionTable table,
+            Dictionary<string, List<Dictionary<string, object?>>>? baseRowsOrNull,
+            Dictionary<string, List<Dictionary<string, object?>>>? localRowsOrNull,
+            Dictionary<string, List<Dictionary<string, object?>>>? cloudRowsOrNull,
             List<MergeConflictRecord> conflicts,
+            List<string> warnings,
             out Dictionary<long, long> remap,
             ref TableStats stats)
         {
-            string pk = meta.Pk!;
-            var cmpCols = meta.Cols.Where(c => c != pk && !StampColumns.Contains(c)).ToList();
+            remap = new Dictionary<long, long>();
+            var empty = new Dictionary<string, List<Dictionary<string, object?>>>();
+            var baseRows = baseRowsOrNull ?? empty;
+            // جدول غائب في جانب: ذلك الجانب لم يعدّله (لا حذف جماعي صامت)
+            var localRows = localRowsOrNull ?? baseRows;
+            var cloudRows = cloudRowsOrNull ?? baseRows;
 
-            Dictionary<string, Cell> Wrap(Dictionary<string, object?> row, string source)
+            // عمود غائب في جانب يملك الجدول (نسخة أقدم/مستعادة): ذلك الجانب لا رأي
+            // له في العمود، فقيم صفوف الأصل عنده هي قيم الأصل نفسها — لا قيمة
+            // افتراضية تبدو تعديلاً يمسح العمود من الناتج بصمت. الصفوف المضافة
+            // في ذلك الجانب تبقى بقيمتها الافتراضية فلا أصل لها.
+            NormalizeAbsentColumns(table, baseRows, localRows, table.Local);
+            NormalizeAbsentColumns(table, baseRows, cloudRows, table.Cloud);
+
+            if (table.PkColumns.Count == 0)
             {
-                var wrapped = new Dictionary<string, Cell>(StringComparer.OrdinalIgnoreCase);
-                foreach (string c in meta.Cols)
+                return MergeTableWithoutPk(table, baseRows, localRows, cloudRows, warnings, ref stats);
+            }
+
+            string pk = table.PkColumns.Count == 1 ? table.PkColumns[0] : string.Empty;
+            var cmpCols = table.Cols
+                .Where(c => !table.PkColumns.Contains(c.Name, StringComparer.OrdinalIgnoreCase)
+                            && !StampColumns.Contains(c.Name)
+                            && !c.Generated)
+                .Select(c => c.Name)
+                .ToList();
+
+            MergedRow Wrap(Dictionary<string, object?> row, string source)
+            {
+                var merged = new MergedRow { KeyText = KeyText(table, row) };
+                foreach (var col in table.Cols)
                 {
-                    wrapped[c] = new Cell { Value = row[c], Source = source };
+                    merged.Cells[col.Name] = new Cell { Value = row[col.Name], Source = source };
                 }
-                return wrapped;
+                return merged;
             }
 
             bool Changed(Dictionary<string, object?> a, Dictionary<string, object?> b)
@@ -369,61 +846,73 @@ namespace SimpleAccountingAppNew.Services
                 return false;
             }
 
-            var merged = new Dictionary<long, Dictionary<string, Cell>>();
-            remap = new Dictionary<long, long>();
+            var mergedByKey = new Dictionary<string, MergedRow>(StringComparer.Ordinal);
 
             // --- صفوف موجودة في الأصل ---
-            foreach (long rid in baseRows.Keys.OrderBy(k => k))
+            foreach (string key in baseRows.Keys.OrderBy(k => k, StringComparer.Ordinal))
             {
-                var brow = baseRows[rid];
-                bool inLocal = localRows.TryGetValue(rid, out var lrow);
-                bool inCloud = cloudRows.TryGetValue(rid, out var crow);
+                var brow = baseRows[key][0];
+                bool inLocal = localRows.TryGetValue(key, out var localBucket);
+                bool inCloud = cloudRows.TryGetValue(key, out var cloudBucket);
+                var lrow = inLocal ? localBucket![0] : null;
+                var crow = inCloud ? cloudBucket![0] : null;
 
                 if (inLocal && inCloud)
                 {
-                    var outRow = new Dictionary<string, Cell>(StringComparer.OrdinalIgnoreCase)
+                    var outRow = new MergedRow { KeyText = KeyText(table, brow) };
+                    foreach (var col in table.Cols)
                     {
-                        [pk] = new Cell { Value = rid, Source = "base" }
-                    };
-                    foreach (string c in meta.Cols)
-                    {
-                        if (c == pk)
+                        string c = col.Name;
+                        if (table.PkColumns.Contains(c, StringComparer.OrdinalIgnoreCase) || col.Generated)
                         {
+                            outRow.Cells[c] = new Cell { Value = brow[c], Source = "base" };
                             continue;
                         }
                         if (StampColumns.Contains(c))
                         {
-                            outRow[c] = new Cell { Value = brow[c], Source = "base" };
+                            // أحدث طابع من الجانبين، لا طابع الأصل القديم
+                            outRow.Cells[c] = new Cell
+                            {
+                                Value = LaterStamp(lrow![c], crow![c]) ?? brow[c],
+                                Source = "base"
+                            };
                             continue;
                         }
                         object? b = brow[c], l = lrow![c], v = crow![c];
                         if (ValuesEqual(l, v))
                         {
-                            outRow[c] = new Cell { Value = l, Source = ValuesEqual(l, b) ? "base" : "local" };
+                            bool bothChanged = !ValuesEqual(l, b);
+                            outRow.Cells[c] = new Cell
+                            {
+                                Value = l,
+                                Source = bothChanged ? "local" : "base",
+                                BothChangedSame = bothChanged,
+                                BaseValue = b
+                            };
                         }
                         else if (ValuesEqual(l, b))
                         {
-                            outRow[c] = new Cell { Value = v, Source = "cloud" };
+                            outRow.Cells[c] = new Cell { Value = v, Source = "cloud", BaseValue = b };
                         }
                         else if (ValuesEqual(v, b))
                         {
-                            outRow[c] = new Cell { Value = l, Source = "local" };
+                            outRow.Cells[c] = new Cell { Value = l, Source = "local", BaseValue = b };
                         }
                         else
                         {
                             conflicts.Add(new MergeConflictRecord
                             {
-                                TableName = meta.Name,
-                                RowKey = rid.ToString(CultureInfo.InvariantCulture),
+                                TableName = table.Name,
+                                RowKey = KeyText(table, brow),
                                 FieldName = c,
                                 BaseValue = ValueToText(b),
                                 LocalValue = ValueToText(l),
                                 CloudValue = ValueToText(v)
                             });
-                            outRow[c] = new Cell { Value = b, Source = "base" };
+                            outRow.Cells[c] = new Cell { Value = b, Source = "base", BaseValue = b };
                         }
                     }
-                    merged[rid] = outRow;
+                    mergedByKey[key] = outRow;
                 }
                 else if (inLocal) // حُذف في السحابة
                 {
@@ -431,14 +920,14 @@ namespace SimpleAccountingAppNew.Services
                     {
                         conflicts.Add(new MergeConflictRecord
                         {
-                            TableName = meta.Name,
-                            RowKey = rid.ToString(CultureInfo.InvariantCulture),
+                            TableName = table.Name,
+                            RowKey = KeyText(table, brow),
                             FieldName = RowConflictFieldName,
-                            BaseValue = RowToJson(brow, meta.Cols),
-                            LocalValue = RowToJson(lrow!, meta.Cols),
+                            BaseValue = RowToJson(brow, table.Cols),
+                            LocalValue = RowToJson(lrow!, table.Cols),
                             CloudValue = DeletedMarker
                         });
-                        merged[rid] = Wrap(brow, "base");
+                        mergedByKey[key] = Wrap(brow, "base");
                     }
                     else
                     {
@@ -451,14 +940,14 @@ namespace SimpleAccountingAppNew.Services
                     {
                         conflicts.Add(new MergeConflictRecord
                         {
-                            TableName = meta.Name,
-                            RowKey = rid.ToString(CultureInfo.InvariantCulture),
+                            TableName = table.Name,
+                            RowKey = KeyText(table, brow),
                             FieldName = RowConflictFieldName,
-                            BaseValue = RowToJson(brow, meta.Cols),
+                            BaseValue = RowToJson(brow, table.Cols),
                             LocalValue = DeletedMarker,
-                            CloudValue = RowToJson(crow!, meta.Cols)
+                            CloudValue = RowToJson(crow!, table.Cols)
                         });
-                        merged[rid] = Wrap(brow, "base");
+                        mergedByKey[key] = Wrap(brow, "base");
                     }
                     else
                     {
@@ -467,95 +956,972 @@ namespace SimpleAccountingAppNew.Services
                 }
                 else
                 {
-                    stats.Deleted++; // حُذف في الجانبين ← يسقط بصمت
+                    stats.Deleted++; // حُذف في الجانبين
                 }
             }
 
             // --- صفوف أُضيفت بعد الأصل ---
-            var localAdds = localRows.Keys.Where(id => !baseRows.ContainsKey(id)).OrderBy(k => k).ToList();
-            var cloudAdds = cloudRows.Keys.Where(id => !baseRows.ContainsKey(id)).OrderBy(k => k).ToList();
+            var localAdds = localRows.Keys.Where(k => !baseRows.ContainsKey(k))
+                .OrderBy(k => k, StringComparer.Ordinal).ToList();
+            var cloudAdds = cloudRows.Keys.Where(k => !baseRows.ContainsKey(k))
+                .OrderBy(k => k, StringComparer.Ordinal).ToList();
 
-            foreach (long rid in localAdds)
+            foreach (string key in localAdds)
             {
-                merged[rid] = Wrap(localRows[rid], "local");
+                mergedByKey[key] = Wrap(localRows[key][0], "local");
                 stats.LocalAdds++;
             }
 
-            var used = new HashSet<long>(merged.Keys);
-            long nextFresh = used.Count > 0 ? used.Max() + 1 : 1;
-            foreach (long rid in cloudAdds)
+            var usedIds = new HashSet<long>();
+            if (table.IsIntPk)
+            {
+                foreach (var row in mergedByKey.Values)
+                {
+                    if (row.Cells[pk].Value is long id)
+                    {
+                        usedIds.Add(id);
+                    }
+                }
+            }
+            long nextFresh = usedIds.Count > 0 ? usedIds.Max() + 1 : 1;
+
+            foreach (string key in cloudAdds)
             {
                 stats.CloudAdds++;
-                if (!used.Contains(rid))
+                var cloudRow = cloudRows[key][0];
+                if (!mergedByKey.TryGetValue(key, out var existing))
                 {
-                    merged[rid] = Wrap(cloudRows[rid], "cloud");
-                    used.Add(rid);
+                    mergedByKey[key] = Wrap(cloudRow, "cloud");
+                    if (table.IsIntPk && cloudRow[pk] is long addedId)
+                    {
+                        usedIds.Add(addedId);
+                    }
+                    continue;
                 }
-                else
+
+                // إضافة-إضافة بنفس المفتاح
+                if (!Changed(cloudRow, RowValues(existing)) && !Changed(RowValues(existing), cloudRow))
                 {
-                    // تصادم معرفات: المحلي (أو الأصل) يحتفظ بالمعرف والصف السحابي يُعاد ترقيمه
-                    while (used.Contains(nextFresh))
+                    continue; // الصف نفسه أُضيف في الجانبين: نسخة واحدة تكفي
+                }
+
+                if (table.IsIntPk && cloudRow[pk] is long collidedId)
+                {
+                    // تصادم معرفات: المحلي يحتفظ بالمعرف والسحابي يُعاد ترقيمه
+                    while (usedIds.Contains(nextFresh))
                     {
                         nextFresh++;
                     }
-                    remap[rid] = nextFresh;
-                    var row = Wrap(cloudRows[rid], "cloud");
-                    row[pk] = new Cell { Value = nextFresh, Source = "cloud" };
-                    merged[nextFresh] = row;
-                    used.Add(nextFresh);
+                    remap[collidedId] = nextFresh;
+                    var row = Wrap(cloudRow, "cloud");
+                    row.Cells[pk] = new Cell { Value = nextFresh, Source = "cloud" };
+                    row.KeyText = nextFresh.ToString(CultureInfo.InvariantCulture);
+                    mergedByKey[RowKey(table, RowValues(row))] = row;
+                    usedIds.Add(nextFresh);
                     nextFresh++;
                     stats.Remapped++;
+                }
+                else
+                {
+                    // مفتاح نصي/مركب لا يُعاد ترقيمه: يبقى المحلي ويُسجَّل السحابي
+                    // كاملاً في تعارض ليحسمه المستخدم — لا فقد صامت
+                    conflicts.Add(new MergeConflictRecord
+                    {
+                        TableName = table.Name,
+                        RowKey = KeyText(table, cloudRow),
+                        FieldName = RowConflictFieldName,
+                        BaseValue = null,
+                        LocalValue = RowToJson(RowValues(existing), table.Cols),
+                        CloudValue = RowToJson(cloudRow, table.Cols)
+                    });
+                }
+            }
+
+            return mergedByKey.Values
+                .OrderBy(r => r.KeyText, StringComparer.Ordinal)
+                .ToList();
+        }
+
+        /// <summary>
+        /// جدول بلا مفتاح أساسي: هوية الصف هي محتواه كاملاً، والدمج بعدّ النسخ
+        /// المتماثلة: merged = local + cloud − base لكل محتوى مميز.
+        /// </summary>
+        private static List<MergedRow> MergeTableWithoutPk(
+            UnionTable table,
+            Dictionary<string, List<Dictionary<string, object?>>> baseRows,
+            Dictionary<string, List<Dictionary<string, object?>>> localRows,
+            Dictionary<string, List<Dictionary<string, object?>>> cloudRows,
+            List<string> warnings,
+            ref TableStats stats)
+        {
+            var merged = new List<MergedRow>();
+            var keys = new SortedSet<string>(StringComparer.Ordinal);
+            foreach (string key in baseRows.Keys.Concat(localRows.Keys).Concat(cloudRows.Keys))
+            {
+                keys.Add(key);
+            }
+
+            foreach (string key in keys)
+            {
+                int baseCount = baseRows.TryGetValue(key, out var b) ? b.Count : 0;
+                int localCount = localRows.TryGetValue(key, out var l) ? l.Count : 0;
+                int cloudCount = cloudRows.TryGetValue(key, out var c) ? c.Count : 0;
+
+                int mergedCount;
+                if (localCount == cloudCount)
+                {
+                    mergedCount = localCount;
+                }
+                else if (localCount == baseCount)
+                {
+                    mergedCount = cloudCount;
+                }
+                else if (cloudCount == baseCount)
+                {
+                    mergedCount = localCount;
+                }
+                else
+                {
+                    // الجانبان غيّرا العدد باتجاهين مختلفين: الأكبر يحفظ البيانات
+                    mergedCount = Math.Max(localCount, cloudCount);
+                    warnings.Add(
+                        $"جدول «{table.Name}» بلا مفتاح أساسي وتغيّر عدد صفوف متماثلة فيه من الجانبين " +
+                        $"({baseCount} في الأصل، {localCount} محلياً، {cloudCount} سحابياً)؛ أُبقي العدد الأكبر حتى لا تضيع صفوف.");
+                }
+
+                if (mergedCount > baseCount)
+                {
+                    stats.LocalAdds += Math.Max(0, Math.Min(localCount, mergedCount) - baseCount);
+                    stats.CloudAdds += Math.Max(0, mergedCount - Math.Max(baseCount, localCount));
+                }
+                else if (mergedCount < baseCount)
+                {
+                    stats.Deleted += baseCount - mergedCount;
+                }
+
+                var sample = (l?.FirstOrDefault() ?? c?.FirstOrDefault() ?? b?.FirstOrDefault())!;
+                string source = localCount > baseCount ? "local" : cloudCount > baseCount ? "cloud" : "base";
+                for (int i = 0; i < mergedCount; i++)
+                {
+                    var row = new MergedRow { KeyText = KeyText(table, sample) };
+                    foreach (var col in table.Cols)
+                    {
+                        row.Cells[col.Name] = new Cell { Value = sample[col.Name], Source = source };
+                    }
+                    merged.Add(row);
                 }
             }
 
             return merged;
         }
 
-        // ---------------------------------------------------------------
-        // قراءة المخطط والصفوف
-        // ---------------------------------------------------------------
-
-        private static bool IsIgnored(string table) =>
-            IgnoredTables.Contains(table) || table.StartsWith("sqlite_", StringComparison.OrdinalIgnoreCase);
-
-        private static List<TableMeta> LoadSchema(SqliteConnection con)
+        private static void NormalizeAbsentColumns(
+            UnionTable table,
+            Dictionary<string, List<Dictionary<string, object?>>> baseRows,
+            Dictionary<string, List<Dictionary<string, object?>>> sideRows,
+            TableMeta? sideMeta)
         {
-            var schema = new List<TableMeta>();
-            var tableNames = new List<string>();
-            using (var cmd = con.CreateCommand())
+            if (sideMeta == null || ReferenceEquals(sideRows, baseRows))
             {
-                cmd.CommandText = "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name";
-                using var reader = cmd.ExecuteReader();
-                while (reader.Read())
+                return;
+            }
+            var absentCols = table.Cols
+                .Where(c => sideMeta.FindColumn(c.Name) == null)
+                .Select(c => c.Name)
+                .ToList();
+            if (absentCols.Count == 0)
+            {
+                return;
+            }
+            foreach (var (key, bucket) in sideRows)
+            {
+                if (!baseRows.TryGetValue(key, out var baseBucket))
                 {
-                    tableNames.Add(reader.GetString(0));
+                    continue;
+                }
+                foreach (string col in absentCols)
+                {
+                    bucket[0][col] = baseBucket[0][col];
+                }
+            }
+        }
+
+        private static Dictionary<string, object?> RowValues(MergedRow row) =>
+            row.Cells.ToDictionary(kv => kv.Key, kv => kv.Value.Value, StringComparer.OrdinalIgnoreCase);
+
+        private static string KeyText(UnionTable table, Dictionary<string, object?> row)
+        {
+            if (table.PkColumns.Count == 0)
+            {
+                return RowToJson(row, table.Cols);
+            }
+            return string.Join("|", table.PkColumns.Select(c => ValueToText(row[c]) ?? "NULL"));
+        }
+
+        private static object? LaterStamp(object? a, object? b)
+        {
+            if (a == null) return b;
+            if (b == null) return a;
+            return string.CompareOrdinal(ValueToText(a), ValueToText(b)) >= 0 ? a : b;
+        }
+
+        // ---------------------------------------------------------------
+        // إصلاح الروابط بعد إعادة الترقيم
+        // ---------------------------------------------------------------
+
+        /// <summary>
+        /// خلية فازت من جانب السحابة وتشير إلى صف سحابي أُعيد ترقيمه يجب أن تتبع
+        /// إعادة الترقيم، أياً كان نوع الرابط: مفتاح خارجي معلن، رابط بلا FK مسجل،
+        /// رابط متعدد الأشكال، أو عمود ‎*Id يطابق جدولاً بالاصطلاح. خلايا المحلي/
+        /// الأصل تحتفظ بقيمتها (تشير إلى صفوف احتفظت بمعرفاتها). ورابط غيّره
+        /// الجانبان للقيمة نفسها لكنها أُعيد ترقيمها سحابياً يعني صفين مختلفين،
+        /// فيتحول لتعارض مسجل بقيمة الأصل. ورابط مجهول الهدف قيمته أُعيد ترقيمها
+        /// في جدول ما يرفض الدمج صراحة بدل توجيهه لصف آخر بصمت.
+        /// </summary>
+        private static void FixLinksAfterRemap(
+            List<UnionTable> tables,
+            Dictionary<string, List<MergedRow>> mergedAll,
+            Dictionary<string, Dictionary<long, long>> remaps,
+            List<MergeConflictRecord> conflicts,
+            List<string> warnings)
+        {
+            if (remaps.Values.All(r => r.Count == 0))
+            {
+                return;
+            }
+
+            var tableByName = tables.ToDictionary(t => t.Name, StringComparer.OrdinalIgnoreCase);
+            bool IdWasRemappedSomewhere(long id) => remaps.Values.Any(r => r.ContainsKey(id));
+
+            foreach (var table in tables)
+            {
+                foreach (var row in mergedAll[table.Name])
+                {
+                    foreach (var col in table.Cols)
+                    {
+                        if (table.PkColumns.Contains(col.Name, StringComparer.OrdinalIgnoreCase) || col.Generated)
+                        {
+                            continue;
+                        }
+                        var cell = row.Cells[col.Name];
+                        if (cell.Source != "cloud" && !cell.BothChangedSame)
+                        {
+                            continue;
+                        }
+
+                        // رابط مضمّن في نص: ActionUrl إشعار بصيغة Page?id=N
+                        if (string.Equals(table.Name, "Notifications", StringComparison.OrdinalIgnoreCase)
+                            && string.Equals(col.Name, "ActionUrl", StringComparison.OrdinalIgnoreCase)
+                            && cell.Value is string url)
+                        {
+                            FixNotificationActionUrl(table, row, cell, url, remaps, conflicts, warnings);
+                            continue;
+                        }
+
+                        if (!TryGetIdValue(cell.Value, out long id))
+                        {
+                            continue;
+                        }
+
+                        var (targetTable, knownSafe) = ResolveLinkTarget(table, col.Name, row, tableByName);
+
+                        if (targetTable != null
+                            && remaps.TryGetValue(targetTable, out var rmap)
+                            && rmap.TryGetValue(id, out long newId))
+                        {
+                            if (cell.BothChangedSame)
+                            {
+                                conflicts.Add(new MergeConflictRecord
+                                {
+                                    TableName = table.Name,
+                                    RowKey = row.KeyText,
+                                    FieldName = col.Name,
+                                    BaseValue = ValueToText(cell.BaseValue),
+                                    LocalValue = ValueToText(cell.Value),
+                                    CloudValue = ValueToText(cell.Value)
+                                });
+                                cell.Value = cell.BaseValue;
+                                cell.Source = "base";
+                                cell.BothChangedSame = false;
+                            }
+                            else
+                            {
+                                cell.Value = newId;
+                            }
+                            continue;
+                        }
+
+                        if (targetTable == null && !knownSafe && IdWasRemappedSomewhere(id)
+                            && IsIdLikeColumn(col.Name))
+                        {
+                            if (cell.BothChangedSame)
+                            {
+                                conflicts.Add(new MergeConflictRecord
+                                {
+                                    TableName = table.Name,
+                                    RowKey = row.KeyText,
+                                    FieldName = col.Name,
+                                    BaseValue = ValueToText(cell.BaseValue),
+                                    LocalValue = ValueToText(cell.Value),
+                                    CloudValue = ValueToText(cell.Value)
+                                });
+                                cell.Value = cell.BaseValue;
+                                cell.Source = "base";
+                                cell.BothChangedSame = false;
+                                continue;
+                            }
+                            throw new MergeRefusedException(
+                                $"تعذّر الدمج الثلاثي بأمان ولم تُستبدل أي نسخة: العمود «{col.Name}» في جدول «{table.Name}» " +
+                                $"يحمل قيمة ({id}) أُعيد ترقيمها في جدول آخر أثناء الدمج، ولا يمكن تحديد الجدول الذي يشير إليه هذا العمود بيقين، " +
+                                "فإبقاؤه كما هو قد يوجّهه إلى صف آخر بصمت. راجع النسختين يدوياً أو حدّث البرنامج على الجهازين ثم أعد المزامنة.");
+                        }
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// هدف رابط عمود: (جدول الهدف، هل الهدف معروف وآمن بلا إعادة ترقيم).
+        /// الهدف null مع knownSafe=false يعني رابطاً محتملاً مجهول الهدف.
+        /// </summary>
+        private static (string? TargetTable, bool KnownSafe) ResolveLinkTarget(
+            UnionTable table,
+            string column,
+            MergedRow row,
+            Dictionary<string, UnionTable> tableByName)
+        {
+            // مفتاح خارجي معلن أحادي العمود يشير لمفتاح الجدول المرجعي
+            foreach (var fk in table.Fks)
+            {
+                if (fk.Composite
+                    || !string.Equals(fk.FromColumn, column, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                if (!tableByName.TryGetValue(fk.RefTable, out var refTable))
+                {
+                    return (null, true); // هدف خارج جداول الدمج: لا إعادة ترقيم تمسه
+                }
+                if (fk.RefColumn == null
+                    || (refTable.PkColumns.Count == 1
+                        && string.Equals(fk.RefColumn, refTable.PkColumns[0], StringComparison.OrdinalIgnoreCase)))
+                {
+                    return (refTable.Name, false);
+                }
+                return (null, true); // يشير لعمود فريد غير المفتاح: قيمته لا تُعاد ترقيمها
+            }
+
+            string registryKey = table.Name + "." + column;
+            if (SoftLinks.TryGetValue(registryKey, out string? softTarget))
+            {
+                return (softTarget, false);
+            }
+
+            if (ConditionalSoftLinks.TryGetValue(registryKey, out var conditional))
+            {
+                string? discriminator = row.Cells.TryGetValue(conditional.Discriminator, out var discCell)
+                    ? ValueToText(discCell.Value)
+                    : null;
+                if (discriminator != null
+                    && conditional.Targets.TryGetValue(discriminator, out string? conditionalTarget))
+                {
+                    return (conditionalTarget, false);
+                }
+                return (null, false); // مميِّز غير معروف: لا تخمين
+            }
+
+            // اصطلاح التسمية: ClientId ← Clients، CategoryId ← Categories
+            if (IsIdLikeColumn(column))
+            {
+                string stem = column[..^2];
+                foreach (string candidate in new[]
+                         {
+                             stem,
+                             stem + "s",
+                             stem.EndsWith("y", StringComparison.OrdinalIgnoreCase)
+                                 ? stem[..^1] + "ies"
+                                 : stem + "es"
+                         })
+                {
+                    if (tableByName.TryGetValue(candidate, out var conventionTarget))
+                    {
+                        return (conventionTarget.Name, false);
+                    }
                 }
             }
 
-            foreach (string table in tableNames)
+            return (null, false);
+        }
+
+        private static bool IsIdLikeColumn(string column) =>
+            !NonLinkIdColumns.Contains(column)
+            && column.Length > 2
+            && (column.EndsWith("Id", StringComparison.Ordinal)
+                || column.EndsWith("ID", StringComparison.Ordinal));
+
+        private static bool TryGetIdValue(object? value, out long id)
+        {
+            switch (value)
             {
-                var meta = new TableMeta { Name = table };
+                case long l:
+                    id = l;
+                    return true;
+                case string s when long.TryParse(s.Trim(), NumberStyles.Integer,
+                    CultureInfo.InvariantCulture, out long parsed):
+                    id = parsed;
+                    return true;
+                default:
+                    id = 0;
+                    return false;
+            }
+        }
+
+        private static void FixNotificationActionUrl(
+            UnionTable table,
+            MergedRow row,
+            Cell cell,
+            string url,
+            Dictionary<string, Dictionary<long, long>> remaps,
+            List<MergeConflictRecord> conflicts,
+            List<string> warnings)
+        {
+            int queryIndex = url.IndexOf('?');
+            if (queryIndex < 0)
+            {
+                return;
+            }
+            string page = url[..queryIndex];
+            if (!NotificationActionUrlTargets.TryGetValue(page, out string? targetTable))
+            {
+                return; // صفحة غير معروفة: لا تُمس ولا تُخمَّن
+            }
+
+            string[] pairs = url[(queryIndex + 1)..].Split('&');
+            for (int i = 0; i < pairs.Length; i++)
+            {
+                string[] parts = pairs[i].Split('=', 2);
+                if (parts.Length != 2
+                    || !parts[0].Equals("id", StringComparison.OrdinalIgnoreCase)
+                    || !long.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out long id)
+                    || !remaps.TryGetValue(targetTable, out var rmap)
+                    || !rmap.TryGetValue(id, out long newId))
+                {
+                    continue;
+                }
+
+                if (cell.BothChangedSame)
+                {
+                    conflicts.Add(new MergeConflictRecord
+                    {
+                        TableName = table.Name,
+                        RowKey = row.KeyText,
+                        FieldName = "ActionUrl",
+                        BaseValue = ValueToText(cell.BaseValue),
+                        LocalValue = url,
+                        CloudValue = url
+                    });
+                    cell.Value = cell.BaseValue;
+                    cell.Source = "base";
+                    cell.BothChangedSame = false;
+                    return;
+                }
+
+                pairs[i] = parts[0] + "=" + newId.ToString(CultureInfo.InvariantCulture);
+                cell.Value = page + "?" + string.Join("&", pairs);
+                return;
+            }
+        }
+
+        // ---------------------------------------------------------------
+        // كتابة الناتج
+        // ---------------------------------------------------------------
+
+        private static void WriteMergedTable(
+            SqliteConnection outCon, SqliteTransaction tx, UnionTable table,
+            List<MergedRow> mergedRows, MergeResult result)
+        {
+            if (table.NeedsRecreate)
+            {
+                RecreateTableWithUnionSchema(outCon, tx, table, result.Warnings);
+            }
+            else
+            {
+                using var del = outCon.CreateCommand();
+                del.Transaction = tx;
+                del.CommandText = $"DELETE FROM {Quote(table.Name)}";
+                del.ExecuteNonQuery();
+            }
+
+            var insertCols = table.Cols.Where(c => !c.Generated).Select(c => c.Name).ToList();
+            string colList = string.Join(", ", insertCols.Select(Quote));
+            string placeholders = string.Join(", ", insertCols.Select((_, i) => "@p" + i));
+            using var insert = outCon.CreateCommand();
+            insert.Transaction = tx;
+            insert.CommandText = $"INSERT INTO {Quote(table.Name)} ({colList}) VALUES ({placeholders})";
+            for (int i = 0; i < insertCols.Count; i++)
+            {
+                insert.Parameters.Add(new SqliteParameter("@p" + i, DBNull.Value));
+            }
+
+            foreach (var row in mergedRows)
+            {
+                for (int i = 0; i < insertCols.Count; i++)
+                {
+                    insert.Parameters[i].Value = row.Cells[insertCols[i]].Value ?? DBNull.Value;
+                }
+                insert.ExecuteNonQuery();
+                result.RowsWritten++;
+            }
+
+            if (table.NeedsRecreate)
+            {
+                // فهارس الاتحاد بعد إدخال الصفوف: فشل فهرس فريد بسبب صفوف مدموجة
+                // مكررة يرفض الدمج صراحة (يلتقطه Merge) بدل إسقاط الفهرس بصمت
+                foreach (string indexSql in table.Indexes.Values)
+                {
+                    using var indexCmd = outCon.CreateCommand();
+                    indexCmd.Transaction = tx;
+                    indexCmd.CommandText = indexSql;
+                    indexCmd.ExecuteNonQuery();
+                }
+            }
+
+            // إبقاء عدّادات AUTOINCREMENT متقدمة عن المحتوى المدموج
+            if (table.IsIntPk && TableExists(outCon, tx, "sqlite_sequence"))
+            {
+                using var seq = outCon.CreateCommand();
+                seq.Transaction = tx;
+                seq.CommandText =
+                    $"DELETE FROM sqlite_sequence WHERE name = @name; " +
+                    $"INSERT INTO sqlite_sequence (name, seq) " +
+                    $"SELECT @name, COALESCE(MAX({Quote(table.PkColumns[0])}), 0) FROM {Quote(table.Name)}";
+                seq.Parameters.AddWithValue("@name", table.Name);
+                seq.ExecuteNonQuery();
+            }
+        }
+
+        private static void RecreateTableWithUnionSchema(
+            SqliteConnection outCon, SqliteTransaction tx, UnionTable table, List<string> warnings)
+        {
+            if (table.Cols.Any(c => c.Generated))
+            {
+                throw new MergeRefusedException(
+                    $"تعذّر الدمج الثلاثي بأمان ولم تُستبدل أي نسخة: جدول «{table.Name}» يحمل عموداً مولّداً " +
+                    "واختلف مخططه بين النسخ، فلا يمكن إعادة إنشائه بمخطط موحّد دون مخاطرة بفقد تعريف العمود. " +
+                    "حدّث البرنامج على الجهازين إلى نفس الإصدار ثم أعد المزامنة.");
+            }
+            foreach (var side in new[] { table.Base, table.Local, table.Cloud })
+            {
+                if (side != null && side.Sql.Contains("CHECK", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new MergeRefusedException(
+                        $"تعذّر الدمج الثلاثي بأمان ولم تُستبدل أي نسخة: جدول «{table.Name}» يحمل قيد CHECK " +
+                        "واختلف مخططه بين النسخ، فإعادة إنشائه قد تسقط القيد بصمت. " +
+                        "حدّث البرنامج على الجهازين إلى نفس الإصدار ثم أعد المزامنة.");
+                }
+                if (side != null && side.Sql.Contains("COLLATE", StringComparison.OrdinalIgnoreCase))
+                {
+                    warnings.Add(
+                        $"جدول «{table.Name}» أُعيد إنشاؤه بمخطط موحّد وقد لا تنتقل إليه ترتيبات COLLATE " +
+                        "المعلنة في إحدى النسخ؛ البيانات نفسها محفوظة كاملة.");
+                    break;
+                }
+            }
+
+            using (var drop = outCon.CreateCommand())
+            {
+                drop.Transaction = tx;
+                drop.CommandText = $"DROP TABLE IF EXISTS {Quote(table.Name)}";
+                drop.ExecuteNonQuery();
+            }
+
+            var definitions = new List<string>();
+            foreach (var col in table.Cols)
+            {
+                var sb = new StringBuilder(Quote(col.Name));
+                if (col.Type.Length > 0)
+                {
+                    sb.Append(' ').Append(col.Type);
+                }
+                if (table.PkColumns.Count == 1
+                    && string.Equals(col.Name, table.PkColumns[0], StringComparison.OrdinalIgnoreCase))
+                {
+                    sb.Append(" PRIMARY KEY");
+                    if (table.Autoincrement && table.IsIntPk)
+                    {
+                        sb.Append(" AUTOINCREMENT");
+                    }
+                }
+                else if (col.NotNull)
+                {
+                    sb.Append(" NOT NULL");
+                }
+                if (!string.IsNullOrWhiteSpace(col.DefaultSql))
+                {
+                    sb.Append(" DEFAULT ").Append(col.DefaultSql);
+                }
+                definitions.Add(sb.ToString());
+            }
+            if (table.PkColumns.Count > 1)
+            {
+                definitions.Add($"PRIMARY KEY ({string.Join(", ", table.PkColumns.Select(Quote))})");
+            }
+            foreach (var unique in table.UniqueConstraints)
+            {
+                definitions.Add($"UNIQUE ({string.Join(", ", unique.Select(Quote))})");
+            }
+            foreach (var fkGroup in table.Fks.GroupBy(f => f.GroupKey))
+            {
+                var parts = fkGroup.OrderBy(f => f.Seq).ToList();
+                string fromCols = string.Join(", ", parts.Select(f => Quote(f.FromColumn)));
+                string refTable = parts[0].RefTable;
+                if (parts.All(f => f.RefColumn != null))
+                {
+                    string refCols = string.Join(", ", parts.Select(f => Quote(f.RefColumn!)));
+                    definitions.Add($"FOREIGN KEY ({fromCols}) REFERENCES {Quote(refTable)} ({refCols})");
+                }
+                else
+                {
+                    definitions.Add($"FOREIGN KEY ({fromCols}) REFERENCES {Quote(refTable)}");
+                }
+            }
+
+            string ddl = $"CREATE TABLE {Quote(table.Name)} ({string.Join(", ", definitions)})"
+                         + (table.WithoutRowId && table.PkColumns.Count > 0 ? " WITHOUT ROWID" : string.Empty);
+            using var create = outCon.CreateCommand();
+            create.Transaction = tx;
+            create.CommandText = ddl;
+            create.ExecuteNonQuery();
+        }
+
+        /// <summary>عروض ومشغلات أي نسخة تنتقل للناتج؛ تعريف مختلف لنفس الاسم يُحذَّر منه.</summary>
+        private static void SyncViewsAndTriggers(
+            SqliteConnection outCon, SqliteTransaction tx,
+            SchemaSnapshot baseSchema, SchemaSnapshot localSchema, SchemaSnapshot cloudSchema,
+            List<string> warnings)
+        {
+            var viewSql = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var snapshot in new[] { baseSchema, cloudSchema, localSchema })
+            {
+                foreach (var (name, sql) in snapshot.Views)
+                {
+                    if (viewSql.TryGetValue(name, out string? existing)
+                        && !string.Equals(existing, sql, StringComparison.Ordinal))
+                    {
+                        warnings.Add(
+                            $"العرض «{name}» معرّف بصيغ مختلفة بين النسخ؛ أُبقيت صيغة النسخة المحلية في الناتج.");
+                    }
+                    viewSql[name] = sql;
+                }
+            }
+            foreach (var (name, sql) in viewSql)
+            {
+                using var drop = outCon.CreateCommand();
+                drop.Transaction = tx;
+                drop.CommandText = $"DROP VIEW IF EXISTS {Quote(name)}";
+                drop.ExecuteNonQuery();
+                using var create = outCon.CreateCommand();
+                create.Transaction = tx;
+                create.CommandText = sql;
+                create.ExecuteNonQuery();
+            }
+
+            var triggerSql = new Dictionary<string, (string Table, string Sql)>(StringComparer.OrdinalIgnoreCase);
+            foreach (var snapshot in new[] { baseSchema, cloudSchema, localSchema })
+            {
+                foreach (var (name, trigger) in snapshot.Triggers)
+                {
+                    if (triggerSql.TryGetValue(name, out var existing)
+                        && !string.Equals(existing.Sql, trigger.Sql, StringComparison.Ordinal))
+                    {
+                        warnings.Add(
+                            $"المشغل «{name}» معرّف بصيغ مختلفة بين النسخ؛ أُبقيت صيغة النسخة المحلية في الناتج.");
+                    }
+                    triggerSql[name] = trigger;
+                }
+            }
+            foreach (var (name, trigger) in triggerSql)
+            {
+                using var drop = outCon.CreateCommand();
+                drop.Transaction = tx;
+                drop.CommandText = $"DROP TRIGGER IF EXISTS {Quote(name)}";
+                drop.ExecuteNonQuery();
+                using var create = outCon.CreateCommand();
+                create.Transaction = tx;
+                create.CommandText = trigger.Sql;
+                create.ExecuteNonQuery();
+            }
+        }
+
+        // ---------------------------------------------------------------
+        // جداول داخلية باتحاد الصفوف
+        // ---------------------------------------------------------------
+
+        /// <summary>_SyncMeta: اتحاد المفاتيح، المحلي أولوية، وهوية متباينة تُحذَّر.</summary>
+        private static void MergeInternalKeyValueTable(
+            SqliteConnection outCon, SqliteTransaction tx, string tableName,
+            SqliteConnection baseCon, SqliteConnection localCon, SqliteConnection cloudCon,
+            List<string> warnings)
+        {
+            var merged = new Dictionary<string, string?>(StringComparer.Ordinal);
+            var identities = new HashSet<string>(StringComparer.Ordinal);
+            bool anySide = false;
+            foreach (var con in new[] { baseCon, cloudCon, localCon })
+            {
+                if (!TableExists(con, null, tableName))
+                {
+                    continue;
+                }
+                anySide = true;
+                using var cmd = con.CreateCommand();
+                cmd.CommandText = $"SELECT \"Key\", \"Value\" FROM {Quote(tableName)}";
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    string key = reader.GetString(0);
+                    string? value = reader.IsDBNull(1) ? null : reader.GetString(1);
+                    merged[key] = value;
+                    if (string.Equals(key, "DatabaseId", StringComparison.OrdinalIgnoreCase)
+                        && !string.IsNullOrEmpty(value))
+                    {
+                        identities.Add(value);
+                    }
+                }
+            }
+            if (!anySide)
+            {
+                return;
+            }
+            if (identities.Count > 1)
+            {
+                warnings.Add(
+                    "هوية سلالة قاعدة البيانات مختلفة بين النسخ المدموجة؛ أُبقيت هوية النسخة المحلية في الناتج. " +
+                    "راجع أن النسخ من نفس قاعدة البيانات قبل اعتماد الناتج.");
+            }
+
+            EnsureSimpleTable(outCon, tx, tableName,
+                $"CREATE TABLE {Quote(tableName)} (\"Key\" TEXT PRIMARY KEY, \"Value\" TEXT)");
+            using (var clear = outCon.CreateCommand())
+            {
+                clear.Transaction = tx;
+                clear.CommandText = $"DELETE FROM {Quote(tableName)}";
+                clear.ExecuteNonQuery();
+            }
+            using var insert = outCon.CreateCommand();
+            insert.Transaction = tx;
+            insert.CommandText = $"INSERT INTO {Quote(tableName)} (\"Key\", \"Value\") VALUES (@k, @v)";
+            var pKey = insert.Parameters.Add(new SqliteParameter("@k", DBNull.Value));
+            var pValue = insert.Parameters.Add(new SqliteParameter("@v", DBNull.Value));
+            foreach (var (key, value) in merged)
+            {
+                pKey.Value = key;
+                pValue.Value = (object?)value ?? DBNull.Value;
+                insert.ExecuteNonQuery();
+            }
+        }
+
+        /// <summary>__EFMigrationsHistory: اتحاد الترحيلات حتى لا تُعاد ترقية مطبقة أصلاً.</summary>
+        private static void MergeMigrationsHistory(
+            SqliteConnection outCon, SqliteTransaction tx,
+            SqliteConnection baseCon, SqliteConnection localCon, SqliteConnection cloudCon,
+            List<string> warnings)
+        {
+            var merged = new Dictionary<string, string?>(StringComparer.Ordinal);
+            bool anySide = false;
+            foreach (var con in new[] { baseCon, cloudCon, localCon })
+            {
+                if (!TableExists(con, null, MigrationsHistoryTable))
+                {
+                    continue;
+                }
+                anySide = true;
+                using var cmd = con.CreateCommand();
+                cmd.CommandText =
+                    $"SELECT \"MigrationId\", \"ProductVersion\" FROM {Quote(MigrationsHistoryTable)}";
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    string migrationId = reader.GetString(0);
+                    string? productVersion = reader.IsDBNull(1) ? null : reader.GetString(1);
+                    if (!merged.TryGetValue(migrationId, out string? existing)
+                        || CompareVersions(productVersion, existing) > 0)
+                    {
+                        merged[migrationId] = productVersion;
+                    }
+                }
+            }
+            if (!anySide)
+            {
+                return;
+            }
+
+            EnsureSimpleTable(outCon, tx, MigrationsHistoryTable,
+                $"CREATE TABLE {Quote(MigrationsHistoryTable)} " +
+                "(\"MigrationId\" TEXT NOT NULL PRIMARY KEY, \"ProductVersion\" TEXT NOT NULL)");
+            using (var clear = outCon.CreateCommand())
+            {
+                clear.Transaction = tx;
+                clear.CommandText = $"DELETE FROM {Quote(MigrationsHistoryTable)}";
+                clear.ExecuteNonQuery();
+            }
+            using var insert = outCon.CreateCommand();
+            insert.Transaction = tx;
+            insert.CommandText =
+                $"INSERT INTO {Quote(MigrationsHistoryTable)} (\"MigrationId\", \"ProductVersion\") VALUES (@id, @v)";
+            var pId = insert.Parameters.Add(new SqliteParameter("@id", DBNull.Value));
+            var pVersion = insert.Parameters.Add(new SqliteParameter("@v", DBNull.Value));
+            foreach (var (migrationId, productVersion) in merged.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+            {
+                pId.Value = migrationId;
+                pVersion.Value = (object?)productVersion ?? string.Empty;
+                insert.ExecuteNonQuery();
+            }
+        }
+
+        private static int CompareVersions(string? a, string? b)
+        {
+            bool aOk = Version.TryParse(a, out var versionA);
+            bool bOk = Version.TryParse(b, out var versionB);
+            if (aOk && bOk) return versionA!.CompareTo(versionB);
+            if (aOk) return 1;
+            if (bOk) return -1;
+            return string.CompareOrdinal(a, b);
+        }
+
+        private static void CopyMigrationsLockIfMissing(
+            SqliteConnection outCon, SqliteTransaction tx,
+            SqliteConnection baseCon, SqliteConnection localCon, SqliteConnection cloudCon)
+        {
+            if (TableExists(outCon, tx, MigrationsLockTable))
+            {
+                return;
+            }
+            foreach (var con in new[] { localCon, cloudCon, baseCon })
+            {
+                if (!TableExists(con, null, MigrationsLockTable))
+                {
+                    continue;
+                }
+                EnsureSimpleTable(outCon, tx, MigrationsLockTable,
+                    $"CREATE TABLE {Quote(MigrationsLockTable)} (\"Id\" INTEGER NOT NULL PRIMARY KEY)");
+                using var cmd = con.CreateCommand();
+                cmd.CommandText = $"SELECT \"Id\" FROM {Quote(MigrationsLockTable)}";
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    using var insert = outCon.CreateCommand();
+                    insert.Transaction = tx;
+                    insert.CommandText =
+                        $"INSERT OR IGNORE INTO {Quote(MigrationsLockTable)} (\"Id\") VALUES (@id)";
+                    insert.Parameters.AddWithValue("@id", reader.GetValue(0));
+                    insert.ExecuteNonQuery();
+                }
+                return;
+            }
+        }
+
+        private static void EnsureSimpleTable(
+            SqliteConnection con, SqliteTransaction tx, string tableName, string createSql)
+        {
+            if (TableExists(con, tx, tableName))
+            {
+                return;
+            }
+            using var cmd = con.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = createSql;
+            cmd.ExecuteNonQuery();
+        }
+
+        private static void WriteConflicts(
+            SqliteConnection outCon, SqliteTransaction tx, List<MergeConflictRecord> conflicts)
+        {
+            string detectedUtc = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture);
+            using var insertConflict = outCon.CreateCommand();
+            insertConflict.Transaction = tx;
+            insertConflict.CommandText =
+                $"INSERT INTO \"{ConflictsTableName}\" (TableName, RowKey, FieldName, BaseValue, LocalValue, CloudValue, DetectedUtc, Resolved) " +
+                "VALUES (@table, @key, @field, @base, @local, @cloud, @utc, 0)";
+            var pTable = insertConflict.Parameters.Add(new SqliteParameter("@table", DBNull.Value));
+            var pKey = insertConflict.Parameters.Add(new SqliteParameter("@key", DBNull.Value));
+            var pField = insertConflict.Parameters.Add(new SqliteParameter("@field", DBNull.Value));
+            var pBase = insertConflict.Parameters.Add(new SqliteParameter("@base", DBNull.Value));
+            var pLocal = insertConflict.Parameters.Add(new SqliteParameter("@local", DBNull.Value));
+            var pCloud = insertConflict.Parameters.Add(new SqliteParameter("@cloud", DBNull.Value));
+            insertConflict.Parameters.Add(new SqliteParameter("@utc", detectedUtc));
+
+            foreach (var conflict in conflicts)
+            {
+                pTable.Value = conflict.TableName;
+                pKey.Value = conflict.RowKey;
+                pField.Value = conflict.FieldName;
+                pBase.Value = (object?)conflict.BaseValue ?? DBNull.Value;
+                pLocal.Value = (object?)conflict.LocalValue ?? DBNull.Value;
+                pCloud.Value = (object?)conflict.CloudValue ?? DBNull.Value;
+                insertConflict.ExecuteNonQuery();
+            }
+        }
+
+        // ---------------------------------------------------------------
+        // قراءة المخطط
+        // ---------------------------------------------------------------
+
+        private static SchemaSnapshot LoadSchema(SqliteConnection con)
+        {
+            var snapshot = new SchemaSnapshot();
+            var tableSql = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            using (var cmd = con.CreateCommand())
+            {
+                cmd.CommandText =
+                    "SELECT type, name, tbl_name, sql FROM sqlite_master " +
+                    "WHERE sql IS NOT NULL ORDER BY name";
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    string type = reader.GetString(0);
+                    string name = reader.GetString(1);
+                    string tblName = reader.GetString(2);
+                    string sql = reader.GetString(3);
+                    switch (type)
+                    {
+                        case "table":
+                            tableSql[name] = sql;
+                            break;
+                        case "view":
+                            snapshot.Views[name] = sql;
+                            break;
+                        case "trigger":
+                            snapshot.Triggers[name] = (tblName, sql);
+                            break;
+                    }
+                }
+            }
+
+            foreach (var (table, sql) in tableSql)
+            {
+                var meta = new TableMeta
+                {
+                    Name = table,
+                    Sql = sql,
+                    WithoutRowId = sql.Contains("WITHOUT ROWID", StringComparison.OrdinalIgnoreCase)
+                };
 
                 using (var cmd = con.CreateCommand())
                 {
-                    cmd.CommandText = $"PRAGMA table_info({Quote(table)})";
+                    cmd.CommandText = $"PRAGMA table_xinfo({Quote(table)})";
                     using var reader = cmd.ExecuteReader();
-                    var pkCols = new List<(string Name, string Type)>();
                     while (reader.Read())
                     {
-                        string colName = reader.GetString(1);
-                        string colType = reader.IsDBNull(2) ? string.Empty : reader.GetString(2);
-                        long pkIndex = reader.GetInt64(5);
-                        meta.Cols.Add(colName);
-                        if (pkIndex > 0)
+                        meta.Cols.Add(new ColumnMeta
                         {
-                            pkCols.Add((colName, colType));
-                        }
-                    }
-                    if (pkCols.Count == 1)
-                    {
-                        meta.Pk = pkCols[0].Name;
-                        meta.PkType = pkCols[0].Type.ToUpperInvariant();
+                            Name = reader.GetString(1),
+                            Type = reader.IsDBNull(2) ? string.Empty : reader.GetString(2),
+                            NotNull = reader.GetInt64(3) != 0,
+                            DefaultSql = reader.IsDBNull(4) ? null : reader.GetString(4),
+                            PkOrdinal = (int)reader.GetInt64(5),
+                            Generated = reader.GetInt64(6) is 2 or 3
+                        });
                     }
                 }
 
@@ -563,55 +1929,84 @@ namespace SimpleAccountingAppNew.Services
                 {
                     cmd.CommandText = $"PRAGMA foreign_key_list({Quote(table)})";
                     using var reader = cmd.ExecuteReader();
-                    var groups = new Dictionary<long, List<(string From, string RefTable, string? To)>>();
+                    var groupSizes = new Dictionary<long, int>();
+                    var rawFks = new List<(long Id, int Seq, string RefTable, string From, string? To)>();
                     while (reader.Read())
                     {
                         long id = reader.GetInt64(0);
-                        string refTable = reader.GetString(2);
-                        string from = reader.GetString(3);
-                        string? to = reader.IsDBNull(4) ? null : reader.GetString(4);
-                        if (!groups.TryGetValue(id, out var group))
-                        {
-                            group = new List<(string From, string RefTable, string? To)>();
-                            groups[id] = group;
-                        }
-                        group.Add((from, refTable, to));
+                        rawFks.Add((
+                            id,
+                            (int)reader.GetInt64(1),
+                            reader.GetString(2),
+                            reader.GetString(3),
+                            reader.IsDBNull(4) ? null : reader.GetString(4)));
+                        groupSizes[id] = groupSizes.TryGetValue(id, out int count) ? count + 1 : 1;
                     }
-                    foreach (var group in groups.Values)
+                    foreach (var fk in rawFks)
                     {
-                        if (group.Count == 1) // مفاتيح خارجية أحادية العمود فقط
+                        meta.Fks.Add(new ForeignKeyMeta
                         {
-                            meta.Fks[group[0].From] = (group[0].RefTable, group[0].To);
+                            FromColumn = fk.From,
+                            RefTable = fk.RefTable,
+                            RefColumn = fk.To,
+                            Composite = groupSizes[fk.Id] > 1,
+                            GroupKey = table + "#" + fk.Id.ToString(CultureInfo.InvariantCulture),
+                            Seq = fk.Seq
+                        });
+                    }
+                }
+
+                // فهارس معلنة وقيود UNIQUE
+                var indexRows = new List<(string Name, string Origin)>();
+                using (var cmd = con.CreateCommand())
+                {
+                    cmd.CommandText = $"PRAGMA index_list({Quote(table)})";
+                    using var reader = cmd.ExecuteReader();
+                    while (reader.Read())
+                    {
+                        indexRows.Add((reader.GetString(1), reader.GetString(3)));
+                    }
+                }
+                foreach (var (indexName, origin) in indexRows)
+                {
+                    if (origin == "u")
+                    {
+                        var uniqueCols = new List<string>();
+                        using var cmd = con.CreateCommand();
+                        cmd.CommandText = $"PRAGMA index_info({Quote(indexName)})";
+                        using var reader = cmd.ExecuteReader();
+                        while (reader.Read())
+                        {
+                            if (!reader.IsDBNull(2))
+                            {
+                                uniqueCols.Add(reader.GetString(2));
+                            }
+                        }
+                        if (uniqueCols.Count > 0)
+                        {
+                            meta.UniqueConstraints.Add(uniqueCols);
+                        }
+                    }
+                    else if (origin == "c")
+                    {
+                        using var cmd = con.CreateCommand();
+                        cmd.CommandText =
+                            "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = @name";
+                        cmd.Parameters.AddWithValue("@name", indexName);
+                        if (cmd.ExecuteScalar() is string indexSql)
+                        {
+                            meta.Indexes[indexName] = indexSql;
                         }
                     }
                 }
 
-                schema.Add(meta);
+                snapshot.Tables[table] = meta;
             }
 
-            return schema;
+            return snapshot;
         }
 
-        private static Dictionary<long, Dictionary<string, object?>> LoadRows(SqliteConnection con, TableMeta meta)
-        {
-            var rows = new Dictionary<long, Dictionary<string, object?>>();
-            using var cmd = con.CreateCommand();
-            cmd.CommandText = $"SELECT * FROM {Quote(meta.Name)}";
-            using var reader = cmd.ExecuteReader();
-            while (reader.Read())
-            {
-                var row = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-                for (int i = 0; i < meta.Cols.Count; i++)
-                {
-                    row[meta.Cols[i]] = reader.IsDBNull(i) ? null : reader.GetValue(i);
-                }
-                long key = Convert.ToInt64(row[meta.Pk!], CultureInfo.InvariantCulture);
-                rows[key] = row;
-            }
-            return rows;
-        }
-
-        private static bool TableExists(SqliteConnection con, SqliteTransaction tx, string name)
+        private static bool TableExists(SqliteConnection con, SqliteTransaction? tx, string name)
         {
             using var cmd = con.CreateCommand();
             cmd.Transaction = tx;
@@ -634,7 +2029,7 @@ namespace SimpleAccountingAppNew.Services
         }
 
         // ---------------------------------------------------------------
-        // مقارنة القيم وتحويلها (نفس دلالات النموذج الأولي)
+        // مقارنة القيم وتحويلها
         // ---------------------------------------------------------------
 
         internal static bool ValuesEqual(object? a, object? b)
@@ -681,8 +2076,8 @@ namespace SimpleAccountingAppNew.Services
             };
         }
 
-        /// <summary>لقطة JSON لصف كامل (تُستخدم في تعارضات __ROW__) — بنفس شكل النموذج الأولي.</summary>
-        private static string RowToJson(Dictionary<string, object?> row, List<string> cols)
+        /// <summary>لقطة JSON لصف كامل (تُستخدم في تعارضات __ROW__).</summary>
+        private static string RowToJson(Dictionary<string, object?> row, List<ColumnMeta> cols)
         {
             using var stream = new MemoryStream();
             using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions
@@ -691,10 +2086,10 @@ namespace SimpleAccountingAppNew.Services
             }))
             {
                 writer.WriteStartObject();
-                foreach (string c in cols)
+                foreach (var col in cols)
                 {
-                    writer.WritePropertyName(c);
-                    WriteJsonValue(writer, row[c]);
+                    writer.WritePropertyName(col.Name);
+                    WriteJsonValue(writer, row[col.Name]);
                 }
                 writer.WriteEndObject();
             }

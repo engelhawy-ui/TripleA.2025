@@ -42,7 +42,8 @@ namespace SimpleAccountingAppNew.Services
     /// هنا، لا محوها من التاريخ. انظر docs/SECURITY-DEFAULT-ACCOUNTS.md.
     ///
     /// مسار عدم القفل:
-    /// 1) إن وُجد مدير مفعَّل بكلمة مرور غير افتراضية: تُعطَّل كل الحسابات
+    /// 1) إن وُجد مدير صالح مفعَّل بكلمة مرور غير افتراضية — Admin
+    ///    أو Manager، فكلاهما يملك إدارة المستخدمين — تُعطَّل كل الحسابات
     ///    الافتراضية فوراً، ويعيد المدير تفعيل أي منها بتعيين كلمة مرور
     ///    جديدة من صفحة إدارة المستخدمين.
     /// 2) إن لم يوجد: يُترك حساب مدير افتراضي واحد فقط مفعَّلاً مع
@@ -94,11 +95,33 @@ namespace SimpleAccountingAppNew.Services
             || (IsSeededUsername(user.Username)
                 && PasswordHasher.IsLegacyFormat(user.PasswordHash));
 
-        private static bool IsUsableAdmin(User user) =>
+        /// <summary>دور يملك إدارة المستخدمين (Admin أو Manager).</summary>
+        public static bool IsManagerRole(UserRole role) =>
+            role is UserRole.Admin or UserRole.Manager;
+
+        /// <summary>
+        /// مدير صالح للاعتماد عليه في إدارة الحسابات: دور مدير،
+        /// مفعَّل، وبكلمة مرور خاصة غير افتراضية. المعطَّل لا يُحسب
+        /// أبدًا — عدّه كان يسمح بتعطيل/حذف آخر مدير فعلي.
+        /// </summary>
+        public static bool IsUsableManager(User user) =>
             user.IsActive
-            && user.Role == UserRole.Admin
+            && IsManagerRole(user.Role)
             && !string.IsNullOrEmpty(user.PasswordHash)
             && !IsKnownDefaultHash(user.PasswordHash);
+
+        /// <summary>عدد المديرين الصالحين المفعَّلين (المعطَّلون مستبعدون).</summary>
+        public static int CountUsableManagers(IEnumerable<User> users) =>
+            users.Count(IsUsableManager);
+
+        /// <summary>
+        /// هل هذا المستخدم آخر مدير صالح مفعَّل؟ تخفيض دوره أو حذفه
+        /// أو تعطيله يقفل الإدارة. مستخدم غير صالح أصلًا (معطَّل/
+        /// افتراضي) ليس «آخر مدير» ولو كان وحده في الجدول.
+        /// </summary>
+        public static bool IsLastUsableManager(IEnumerable<User> users, User candidate) =>
+            IsUsableManager(candidate)
+            && !users.Any(u => u.Id != candidate.Id && IsUsableManager(u));
 
         /// <summary>
         /// تدقيق كل الحسابات وتأمينها. آمن للتكرار (idempotent) ويُستدعى
@@ -109,15 +132,19 @@ namespace SimpleAccountingAppNew.Services
             var users = context.Users.ToList();
             var defaults = users.Where(u => IsKnownDefaultHash(u.PasswordHash)).ToList();
 
-            bool hasUsableAdmin = users.Any(IsUsableAdmin);
+            // أي مدير صالح (Admin أو Manager) يكفي لتعطيل كل
+            // الافتراضيين؛ الاقتصار على Admin كان يبقي مديرًا
+            // افتراضيًا مفعَّلًا رغم وجود Manager بكلمة مرور خاصة.
+            bool hasUsableManager = users.Any(IsUsableManager);
 
             // الحساب الوحيد الذي قد يبقى مفعَّلاً من الافتراضيين: أول مدير
-            // افتراضي، وفقط عند غياب أي مدير آخر بكلمة مرور خاصة.
-            User? recoveryAdmin = hasUsableAdmin
+            // افتراضي (Admin ثم Manager)، وفقط عند غياب أي مدير صالح.
+            User? recoveryAdmin = hasUsableManager
                 ? null
                 : defaults
-                    .Where(u => u.Role == UserRole.Admin)
-                    .OrderBy(u => u.Id)
+                    .Where(u => IsManagerRole(u.Role))
+                    .OrderBy(u => u.Role == UserRole.Admin ? 0 : 1)
+                    .ThenBy(u => u.Id)
                     .FirstOrDefault();
 
             int disabledNow = 0;

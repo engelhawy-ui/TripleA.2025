@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.SiteManagement;
+using SimpleAccountingAppNew.Services;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -8,8 +9,56 @@ using System.Threading.Tasks;
 
 namespace SimpleAccountingAppNew.Services.SiteManagement
 {
+    /// <summary>خطأ مرفق موقع برسالة عربية جاهزة للعرض على المستخدم.</summary>
+    public sealed class SiteAttachmentException : InvalidOperationException
+    {
+        public SiteAttachmentException(string message) : base(message) { }
+    }
+
     public class SiteAttachmentService
     {
+        // قائمة بيضاء واحدة للمرفقات كلها: نفس قائمة مرفقات
+        // الموظفين (صور/PDF/مستندات مكتبية آمنة) يعاد استخدامها
+        // هنا رفعًا وفتحًا لا تُنسخ، فلا تتباعد القائمتان مع الوقت.
+        // التنفيذيات والسكربتات والماكرو والروابط والأرشيفات
+        // وHTML/SVG مرفوضة رفعًا، ومرفق قديم خارج القائمة لا
+        // يُفتح بـUseShellExecute أبدًا — تنزيل فقط بعد تحذير صريح
+        // (انظر SiteProjectDetailsWindow.OpenAttachmentButton_Click).
+        // الامتداد الأخير الفعلي هو الحاكم بعد تجريد النقاط
+        // والمسافات الأخيرة («عقد.pdf.exe» و«عقد.exe.» تنفيذيان).
+        public static bool IsAllowedAttachment(string? fileName) =>
+            EmployeeAttachmentService.IsAllowedAttachment(fileName);
+
+        public static bool IsSafeToOpen(string? fileName) =>
+            EmployeeAttachmentService.IsSafeToOpen(fileName);
+
+        /// <summary>رسالة رفض عربية لملف موقع خارج القائمة البيضاء.</summary>
+        public static string DisallowedAttachmentMessage(string? fileName) =>
+            $"الملف «{Path.GetFileName(fileName ?? string.Empty)}» غير مسموح كمرفق موقع. " +
+            "المسموح: صور (JPG/PNG) وPDF ومستندات مكتبية آمنة " +
+            "(Word/Excel/PowerPoint/نصي) فقط — الملفات التنفيذية " +
+            "والسكربتات وملفات الماكرو والروابط والأرشيفات " +
+            "وصفحات HTML وSVG مرفوضة حمايةً للجهاز.";
+
+        // اسم آمن للتخزين والعرض: اسم الملف وحده بلا أي مسار،
+        // بلا أحرف غير صالحة في أسماء ويندوز (منها «:» حتى لا
+        // يتحول الاسم لتدفق NTFS بديل) وبلا أحرف تحكم باتجاه
+        // النص تخدع العين في الامتداد، وبلا نقاط/مسافات أخيرة
+        // يجردها ويندوز عند الفتح فيختلف الامتداد المفحوص عن
+        // الامتداد المنفَّذ فعليًا.
+        private static string NormalizeFileName(string? fileName)
+        {
+            string name = Path.GetFileName((fileName ?? string.Empty).Trim());
+            var chars = name.Where(c =>
+                c >= ' ' &&
+                c is not ('<' or '>' or ':' or '"' or '/' or '\\' or '|' or '?' or '*') &&
+                c is not ('\u200E' or '\u200F' or '\u202A' or '\u202B' or
+                          '\u202C' or '\u202D' or '\u202E' or
+                          '\u2066' or '\u2067' or '\u2068' or '\u2069' or '\uFEFF'))
+                .ToArray();
+            return new string(chars).Trim().TrimEnd('.', ' ');
+        }
+
         private readonly AppDbContext _context;
         private readonly string _baseAttachmentsPath;
 
@@ -28,6 +77,15 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         // إضافة مرفق
         public async Task<SiteAttachment> AddAttachmentAsync(SiteAttachment attachment, byte[] fileData)
         {
+            // القائمة البيضاء أولًا قبل أي أثر جانبي (قرص/قاعدة):
+            // الاسم يُطبَّع ثم يُفحص امتداده الفعلي، فلا يُكتب ملف
+            // تنفيذي/سكربت/أرشيف على القرص أصلًا مهما كان مصدر
+            // الاستدعاء (نافذة الإضافة أو غيرها).
+            attachment.FileName = NormalizeFileName(attachment.FileName);
+            if (!IsAllowedAttachment(attachment.FileName))
+                throw new SiteAttachmentException(
+                    DisallowedAttachmentMessage(attachment.FileName));
+
             // إنشاء مسار المشروع
             var project = await _context.SiteProjects.FindAsync(attachment.ProjectId);
             if (project == null)
@@ -90,25 +148,38 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 .ToListAsync();
         }
 
-        // حذف مرفق
+        // حذف مرفق: فحص صلاحية الحذف قبل أي أثر جانبي إطلاقًا —
+        // كان الملف ومصغرته يُحذفان من القرص أولًا ثم يرفض حارس
+        // الحفظ المركزي حذف الصف لغير المدير، فيبقى صف يشير لملف
+        // مفقود. الفحص الخدمي يرفض مستخدمًا مسجلًا بلا Delete
+        // (محاسب/موظف/عارض) برسالة عربية قبل لمس القرص أو القاعدة.
         public async Task DeleteAttachmentAsync(int attachmentId)
         {
+            if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Delete))
+                throw new PermissionDeniedException(
+                    AppPermission.Delete,
+                    PermissionService.DeniedMessage(
+                        PermissionService.CurrentRole, AppPermission.Delete));
+
             var attachment = await _context.SiteAttachments.FindAsync(attachmentId);
             if (attachment == null)
                 throw new Exception("المرفق غير موجود");
 
             var projectId = attachment.ProjectId;
+            string? filePath = attachment.FilePath;
+            string? thumbnailPath = attachment.ThumbnailPath;
 
-            // حذف الملف من القرص
-            if (File.Exists(attachment.FilePath))
-                File.Delete(attachment.FilePath);
-
-            // حذف الصورة المصغرة
-            if (!string.IsNullOrEmpty(attachment.ThumbnailPath) && File.Exists(attachment.ThumbnailPath))
-                File.Delete(attachment.ThumbnailPath);
-
+            // حذف الصف وحفظه أولًا: إن فشل الحفظ بقي الملف ومصغرته
+            // سليمين مع صفهما، وإن نجح فبقاء ملف يتيم عند تعذر
+            // حذفه أهون من صف يشير لملف محذوف.
             _context.SiteAttachments.Remove(attachment);
             await _context.SaveChangesAsync();
+
+            if (!string.IsNullOrEmpty(filePath) && File.Exists(filePath))
+                File.Delete(filePath);
+
+            if (!string.IsNullOrEmpty(thumbnailPath) && File.Exists(thumbnailPath))
+                File.Delete(thumbnailPath);
 
             // تسجيل سجل التدقيق
             await AddAuditLogAsync(projectId, "AttachmentDeleted", $"حذف مرفق: {attachment.FileName}", null, null);
@@ -121,7 +192,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             return extension == ".jpg" || extension == ".jpeg" || extension == ".png" || extension == ".gif" || extension == ".bmp";
         }
 
-        // تحديد نوع الملف
+        // تحديد نوع الملف (أنواع الأرشيف/الفيديو/الصوت تصنيف
+        // لمرفقات قديمة فقط عبر UpdateExistingFileTypesAsync —
+        // الرفع الجديد يرفضها بالقائمة البيضاء أعلاه)
         private string GetFileType(string fileName)
         {
             var extension = Path.GetExtension(fileName).ToLower();

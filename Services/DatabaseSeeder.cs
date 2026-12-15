@@ -19,10 +19,13 @@ namespace SimpleAccountingAppNew.Services
             }
             catch (Exception ex)
             {
-                // فشل التدقيق لا يجب أن يمنع بدء التشغيل، لكنه يُسجَّل
-                // ويُعاد في التشغيل التالي.
-                Console.WriteLine($"Default account audit failed: {ex.Message}");
-                return new DefaultAccountAuditResult();
+                // فشل تدقيق الحسابات الافتراضية يوقف بدء التشغيل
+                // صراحة (App يلتقطه في بوابة تهيئة القاعدة): المتابعة
+                // الصامتة كانت تترك حسابات بكلمات مرور معروفة مفعَّلة
+                // جلسة كاملة بلا أي تنبيه.
+                throw new InvalidOperationException(
+                    "فشل تدقيق الحسابات الافتراضية وتوقف بدء التشغيل حتى لا تبقى " +
+                    "حسابات بكلمات مرور معروفة مفعَّلة دون فحص:\n" + ex.Message, ex);
             }
         }
     }

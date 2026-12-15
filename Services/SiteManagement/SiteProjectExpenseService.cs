@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.SiteManagement;
+using SimpleAccountingAppNew.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -177,6 +178,16 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
         public async Task DeleteExpenseAsync(int expenseId)
         {
+            // فحص صلاحية الحذف قبل أي أثر جانبي: كان عكس استحقاق
+            // الأتعاب (صف معاكس محفوظ في الدفتر) يسبق حذف المصروف،
+            // فيعكس غيرُ المدير الاستحقاق ثم يرفض حارس الحفظ حذف
+            // المصروف نفسه فيختل الدفتر. الرفض هنا أولًا برسالة عربية.
+            if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Delete))
+                throw new PermissionDeniedException(
+                    AppPermission.Delete,
+                    PermissionService.DeniedMessage(
+                        PermissionService.CurrentRole, AppPermission.Delete));
+
             var existing = await _context.SiteProjectExpenses
                 .FirstOrDefaultAsync(e => e.Id == expenseId)
                 ?? throw new Exception("المصروف غير موجود");

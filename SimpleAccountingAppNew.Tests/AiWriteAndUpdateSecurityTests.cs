@@ -351,19 +351,23 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
-        public void DelayedInstaller_GracefulDelayThenSilentInstall()
+        public void VerifiedInstallerLauncher_OwnExeReverifiesAtLaunchNotCmd()
         {
-            var startInfo = UpdateService.BuildDelayedInstallerStartInfo(
-                @"C:\Users\Test User\AppData\Local\Temp\triplea.v02.15.03.exe");
+            // تغيّر مقصود: cmd المؤجل كان يشغّل ملف Temp تُحقق منه
+            // قبل ثوانٍ وقابلًا للاستبدال؛ الآن عملية البرنامج نفسه
+            // تعيد التحقق لحظة التشغيل وتمسك الملف حتى انتهاء المثبّت
+            const string hash =
+                "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+            var startInfo = UpdateService.BuildVerifiedInstallerLauncherStartInfo(
+                @"C:\Users\Test User\AppData\Local\TripleA_UserData\Updates\abc\triplea.v02.15.03.exe",
+                hash, launcherExePath: @"C:\Program Files\TRIPLE.A\TRIPLE.A.exe");
 
-            Assert.Equal("cmd.exe", startInfo.FileName);
+            Assert.Equal(@"C:\Program Files\TRIPLE.A\TRIPLE.A.exe", startInfo.FileName);
+            Assert.Contains(UpdateService.VerifiedInstallerArgument, startInfo.Arguments);
+            Assert.Contains(hash, startInfo.Arguments);
             Assert.Contains(
-                $"timeout /t {UpdateService.InstallerStartDelaySeconds}",
+                UpdateService.InstallerStartDelaySeconds.ToString(),
                 startInfo.Arguments);
-            Assert.Contains(
-                "\"C:\\Users\\Test User\\AppData\\Local\\Temp\\triplea.v02.15.03.exe\"",
-                startInfo.Arguments);
-            Assert.Contains("/VERYSILENT", startInfo.Arguments);
             Assert.False(startInfo.UseShellExecute);
         }
     }

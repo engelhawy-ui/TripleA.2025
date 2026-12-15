@@ -106,13 +106,34 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
-        public void Generations_LocalNewerThanRemote_AllowsUploadAsDescendant()
+        public void Generations_LocalNewerThanRemote_RemoteEqualsAncestor_AllowsUploadAsDescendant()
         {
+            // الإثبات ليس الجيل الأكبر وحده بل بصمة السحابة المطابقة للأصل:
+            // السحابة لم تتغير منذ الاتفاق والمحلي تعديل لاحق لها.
             AssertDecision(SyncGuardDecision.AllowUpload,
-                Input(localGen: 7, remoteGen: 6, ancestorGen: 6));
+                Input(remote: "ANCESTOR", localGen: 7, remoteGen: 6, ancestorGen: 6));
             // حذف صفوف في سليل مؤكد حذف مشروع، لا يمنعه فحص الاحتواء.
             AssertDecision(SyncGuardDecision.AllowUpload,
-                Input(localGen: 7, remoteGen: 6, ancestorGen: 6, missingRows: true));
+                Input(remote: "ANCESTOR", localGen: 7, remoteGen: 6, ancestorGen: 6, missingRows: true));
+        }
+
+        [Fact]
+        public void Generations_LocalNewerThanRemote_AloneNeverAllowsUpload()
+        {
+            // جيل محلي أكبر والسحابة مختلفة عن الأصل: قد يكون المحلي فرعًا
+            // متباعدًا أو نسخة مستعادة بأجيال محجوزة، ورفعه يمحو درايف الحالية.
+            AssertDecision(SyncGuardDecision.MergeOrConflict,
+                Input(localGen: 7, remoteGen: 6, ancestorGen: 6));
+            AssertDecision(SyncGuardDecision.MergeOrConflict,
+                Input(localGen: 99, remoteGen: 6, ancestorGen: 6, missingRows: false));
+            // بلا أصل معروف لا إثبات أصلًا مهما كبر الجيل.
+            AssertDecision(SyncGuardDecision.MergeOrConflict,
+                Input(ancestor: null, localGen: 99, remoteGen: 6));
+            // المحلي هو الأصل نفسه والسحابة تحركت: تنزيل، لا رفع بالجيل المحجوز.
+            AssertDecision(SyncGuardDecision.DownloadRemote,
+                Input(local: "ANCESTOR", localGen: 7, remoteGen: 6, ancestorGen: 6));
+            AssertDecision(SyncGuardDecision.MergeOrConflict,
+                Input(local: "ANCESTOR", localGen: 7, remoteGen: 6, ancestorGen: 6, remoteKnown: false));
         }
 
         [Fact]

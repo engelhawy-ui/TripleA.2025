@@ -125,6 +125,10 @@ namespace SimpleAccountingAppNew.Services
         private readonly bool _hasKey;
         private string? _workingModel = null;
         private string? _schemaCache = null;
+        // مخطط المدير يحمل أعمدة الرواتب/البنكية ومخطط غيره لا:
+        // الكاش مقيد بفئة الدور حتى لا يتسرب مخطط مدير لمحاسب
+        // في نفس نسخة الخدمة بعد تبدل الجلسة.
+        private bool? _schemaCacheCanSeePayroll = null;
         private readonly List<(string question, string answer)> _history = new List<(string, string)>();
         private CancellationTokenSource _cancellationTokenSource = new CancellationTokenSource();
         private readonly Dictionary<string, (string answer, DataTable? table, string? sql, string? extractedJson)> _responseCache = new();
@@ -447,12 +451,22 @@ namespace SimpleAccountingAppNew.Services
                         {
                             // Cache قديم للأسئلة المالية - تجاهله
                         }
+                        else if (AiSensitiveDataGuard.SqlMayExposePayroll(
+                                     cacheEntry.Sql, PermissionService.CurrentRole))
+                        {
+                            // إجابة مخزنة من جلسة مدير قد تحمل رواتب
+                            // الموظفين: لا تُخدم لغير المدير أبدًا،
+                            // ويُعاد تنفيذ السؤال بحراس دوره
+                        }
                         else
                         {
                             var cachedTable = cacheEntry.TableData != null ? _optimizationService.DeserializeTable(cacheEntry.TableData) : null;
                             // نتائج مخزنة قبل حارس البيانات الحساسة تُنقّى قبل العرض
-                            cachedTable = AiSensitiveDataGuard.SanitizeTable(cachedTable);
-                            return (AiSensitiveDataGuard.SanitizeResultText(cacheEntry.Answer), cachedTable, cacheEntry.Sql, null);
+                            cachedTable = AiSensitiveDataGuard.SanitizeTable(
+                                cachedTable, PermissionService.CurrentRole);
+                            return (AiSensitiveDataGuard.SanitizeResultText(
+                                cacheEntry.Answer, PermissionService.CurrentRole),
+                                cachedTable, cacheEntry.Sql, null);
                         }
                     }
                 }
@@ -809,7 +823,10 @@ IMPORTANT RULES:
 
         private async Task<string> GetSchemaAsync()
         {
-            if (_schemaCache != null) return _schemaCache;
+            bool canSeePayroll = AiSensitiveDataGuard.CanSeeEmployeePayroll(
+                PermissionService.CurrentRole);
+            if (_schemaCache != null && _schemaCacheCanSeePayroll == canSeePayroll)
+                return _schemaCache;
 
             using var ctx = new AppDbContext();
             var conn = ctx.Database.GetDbConnection();
@@ -825,13 +842,16 @@ IMPORTANT RULES:
                 {
                     var t = r.GetString(0);
                     if (ExcludedTables.Contains(t, StringComparer.OrdinalIgnoreCase)) continue;
-                    // أعمدة كلمات المرور/الرقم القومي لا تظهر في المخطط أصلاً
-                    if (AiSensitiveDataGuard.IsSensitiveColumn(r.GetString(1))) continue;
+                    // أعمدة كلمات المرور/الرقم القومي لا تظهر في المخطط أصلاً،
+                    // وأعمدة الرواتب/البنكية لا تظهر لغير المدير
+                    if (AiSensitiveDataGuard.IsSensitiveColumnForRole(
+                            r.GetString(1), PermissionService.CurrentRole)) continue;
                     if (!tables.TryGetValue(t, out var cols)) tables[t] = cols = new List<string>();
                     cols.Add($"{r.GetString(1)} {r.GetString(2)}");
                 }
 
             _schemaCache = string.Join("\n", tables.Select(kv => $"{kv.Key}({string.Join(", ", kv.Value)})"));
+            _schemaCacheCanSeePayroll = canSeePayroll;
             return _schemaCache;
         }
 
@@ -852,7 +872,8 @@ IMPORTANT RULES:
                 // حارس النتائج: أعمدة حساسة (مثلاً من SELECT *) تُحذف قبل
                 // بناء الجدول أو النص المرسل للنموذج.
                 var keptIndexes = Enumerable.Range(0, reader.FieldCount)
-                    .Where(i => !AiSensitiveDataGuard.IsSensitiveColumn(reader.GetName(i)))
+                    .Where(i => !AiSensitiveDataGuard.IsSensitiveColumnForRole(
+                        reader.GetName(i), PermissionService.CurrentRole))
                     .ToList();
 
                 var table = new DataTable();
@@ -949,8 +970,10 @@ IMPORTANT RULES:
             }
 
             // أعمدة كلمات المرور/الرقم القومي وبنية القاعدة الداخلية محظورة
-            // حتى لو طُلبت صراحة أو باسم مستعار أو داخل دالة.
-            if (AiSensitiveDataGuard.SqlReferencesSensitive(sql, out var sensitiveReason))
+            // حتى لو طُلبت صراحة أو باسم مستعار أو داخل دالة،
+            // ورواتب الموظفين وبنكيتهم محظورة لغير المدير.
+            if (AiSensitiveDataGuard.SqlReferencesSensitiveForRole(
+                    sql, PermissionService.CurrentRole, out var sensitiveReason))
             {
                 reason = sensitiveReason;
                 return false;
@@ -1717,8 +1740,10 @@ IMPORTANT RULES:
                 }
             }
 
-            // لا كتابة ولا قراءة ضمنية لأعمدة كلمات المرور/الرقم القومي عبر AI
-            if (AiSensitiveDataGuard.SqlReferencesSensitive(stripped, out var sensitiveReason))
+            // لا كتابة ولا قراءة ضمنية لأعمدة كلمات المرور/الرقم القومي عبر AI،
+            // ولا رواتب/بنكية لغير المدير
+            if (AiSensitiveDataGuard.SqlReferencesSensitiveForRole(
+                    stripped, PermissionService.CurrentRole, out var sensitiveReason))
             {
                 reason = sensitiveReason;
                 return false;
@@ -2042,7 +2067,8 @@ IMPORTANT RULES:
 
         private static void SaveExample(string question, string sql)
         {
-            if (AiSensitiveDataGuard.SqlReferencesSensitive(sql, out _)) return;
+            if (AiSensitiveDataGuard.SqlReferencesSensitiveForRole(
+                    sql, PermissionService.CurrentRole, out _)) return;
             var examples = LoadExamples();
             examples.Add(new ExampleEntry { Question = question, Sql = sql });
             try
@@ -2062,7 +2088,9 @@ IMPORTANT RULES:
             var questionWords = NormalizeQ(question).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
             var scored = examples
-                .Where(ex => !AiSensitiveDataGuard.SqlReferencesSensitive(ex.Sql, out _))
+                // مثال مدير عن الرواتب لا يُعرض في موجه محاسب
+                .Where(ex => !AiSensitiveDataGuard.SqlMayExposePayroll(
+                    ex.Sql, PermissionService.CurrentRole))
                 .Select(ex =>
             {
                 var exWords = NormalizeQ(ex.Question).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);

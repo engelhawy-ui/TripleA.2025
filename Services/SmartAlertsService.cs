@@ -46,6 +46,15 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>وجهة فتح العنصر المرتبط (بند 17) — null إن لا وجهة صادقة.</summary>
         public NotificationTarget? Target { get; init; }
 
+        /// <summary>
+        /// هل مبلغ هذا التنبيه داخل «إجمالي المستحقات» في ملخص
+        /// واتساب؟ التعريف الواحد هو تعريف لوحة الصباح: أرصدة
+        /// العملاء السالبة فقط (رصيد العميل يشمل مرآة أتعاب خامات
+        /// دفعها العميل مباشرة)، فتنبيه باقي عقد الإشراف تفصيل
+        /// عقدي لا يُضاف فوقه وإلا تضاعفت الأتعاب نفسها.
+        /// </summary>
+        public bool CountsTowardReceivablesTotal { get; init; }
+
         public bool HasTarget => Target != null;
         public string OpenLabel => Target?.OpenLabel ?? "فتح المرتبط";
 
@@ -158,6 +167,9 @@ namespace SimpleAccountingAppNew.Services
                     c.LastActivity,
                     "آخر حركة")
                 {
+                    // رصيد العميل السالب هو وحده داخل إجمالي
+                    // المستحقات بتعريف لوحة الصباح (المرآة داخله).
+                    CountsTowardReceivablesTotal = true,
                     Target = new NotificationTarget(
                         NotificationTargetKind.Client, c.ClientId, "فتح العميل")
                 });
@@ -179,7 +191,10 @@ namespace SimpleAccountingAppNew.Services
                     SmartAlertKind.Receivable,
                     total >= ReceivableUrgentAmount ? NotificationPriority.High : NotificationPriority.Medium,
                     $"مستحق عقد إشراف {number} — {s.ClientName}",
-                    string.Join(" + ", parts) + ".",
+                    string.Join(" + ", parts) +
+                    ". (تفصيل عقدي لا يُضاف فوق إجمالي المستحقات: أتعاب " +
+                    "خامات دفعها العميل مباشرة داخلة أصلًا في رصيد العميل " +
+                    "بمرآتها، وإضافتها هنا تكررها.)",
                     total,
                     null, // لا تاريخ استحقاق مسجل للأتعاب — لا يُخترع
                     "تاريخ الاستحقاق")
@@ -383,11 +398,21 @@ namespace SimpleAccountingAppNew.Services
             }
 
             AppendGroup(sb, alerts, SmartAlertKind.Receivable, "مستحقات على العملاء");
-            var receivableTotal = alerts
-                .Where(a => a.Kind == SmartAlertKind.Receivable)
-                .Sum(a => a.Amount ?? 0m);
-            if (receivableTotal > 0)
-                sb.AppendLine($"إجمالي المستحقات: {Money(receivableTotal)}");
+            // تعريف واحد بلا ازدواج كما لوحة الصباح: الإجمالي أرصدة
+            // العملاء السالبة فقط؛ باقي عقود الإشراف المعروض أعلاه
+            // تفصيل لا يُجمع فوقه (أتعاب خامات العميل في رصيده).
+            var receivableAlerts = alerts
+                .Where(a => a.Kind == SmartAlertKind.Receivable).ToList();
+            if (receivableAlerts.Count > 0)
+            {
+                var receivableTotal = receivableAlerts
+                    .Where(a => a.CountsTowardReceivablesTotal)
+                    .Sum(a => a.Amount ?? 0m);
+                sb.AppendLine(
+                    $"إجمالي المستحقات (أرصدة العملاء السالبة بتعريف لوحة " +
+                    $"الصباح، بلا إضافة باقي عقود الإشراف فوقها): " +
+                    $"{Money(receivableTotal)}");
+            }
 
             AppendGroup(sb, alerts, SmartAlertKind.LicenseFeesDue, "باقي أتعاب عقود الترخيص");
             AppendGroup(sb, alerts, SmartAlertKind.ContractExpiring, "عقود قربت تخلص");
@@ -554,21 +579,22 @@ namespace SimpleAccountingAppNew.Services
             return DebtAgingLogic.Compute(invoices, payments, today);
         }
 
-        // أرصدة العملاء بنفس تعريف CheckClientBalances/ملخص الأرصدة:
-        // وارد (Income) − (مصروفات Expense + تكلفة مشتريات CostOfPurchase
-        // + أتعاب إشراف مستحقة SupervisionFeeAccrual؛ قيمة خامات العميل
-        // المباشرة نفسها خارج الرصيد).
+        // أرصدة العملاء بتعريف رصيد العميل المركزي نفسه الذي
+        // تستخدمه لوحة الصباح وملخص الأرصدة
+        // (FinancialSummaryService.ClientBalanceCreditTypes/
+        // DebitTypes: وارد − (مصروف + تكلفة مشتريات + مرآة أتعاب
+        // إشراف)؛ قيمة خامات العميل المباشرة نفسها خارج الرصيد).
         private static List<ClientBalanceInput> LoadClientBalances(AppDbContext context)
         {
+            var creditTypes = FinancialSummaryService.ClientBalanceCreditTypes;
+            var debitTypes = FinancialSummaryService.ClientBalanceDebitTypes;
             var income = context.Transactions
-                .Where(t => t.ClientId != null && t.Type == TransactionType.Income)
+                .Where(t => t.ClientId != null && creditTypes.Contains(t.Type))
                 .GroupBy(t => t.ClientId)
                 .Select(g => new { ClientId = g.Key, Total = g.Sum(t => t.Amount) })
                 .ToList().ToDictionary(x => x.ClientId, x => x.Total);
             var expense = context.Transactions
-                .Where(t => t.ClientId != null &&
-                            (t.Type == TransactionType.Expense || t.Type == TransactionType.CostOfPurchase
-                             || t.Type == TransactionType.SupervisionFeeAccrual))
+                .Where(t => t.ClientId != null && debitTypes.Contains(t.Type))
                 .GroupBy(t => t.ClientId)
                 .Select(g => new { ClientId = g.Key, Total = g.Sum(t => t.Amount) })
                 .ToList().ToDictionary(x => x.ClientId, x => x.Total);

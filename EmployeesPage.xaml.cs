@@ -836,7 +836,9 @@ namespace SimpleAccountingAppNew
 
             var openFileDialog = new OpenFileDialog
             {
-                Filter = "جميع الملفات|*.*",
+                // قائمة بيضاء: صور/PDF/مستندات آمنة فقط، والخدمة
+                // ترفض خارجها أيضًا لو تغير الفلتر
+                Filter = EmployeeAttachmentService.OpenFileDialogFilter,
                 Title = $"اختر ملف {EmployeeFile.DisplayName(type)}"
             };
             if (openFileDialog.ShowDialog() != true)
@@ -874,6 +876,22 @@ namespace SimpleAccountingAppNew
                 return;
             var info = AttachmentFromTag(sender);
             if (info is null) return;
+            // مرفق قديم خارج القائمة البيضاء (تنفيذي/سكربت/أرشيف):
+            // لا يُفتح ولا يُشغَّل بـUseShellExecute أبدًا — تنزيل
+            // فقط بعد تحذير صريح إن أراد المستخدم.
+            if (!EmployeeAttachmentService.IsSafeToOpen(info.FileName))
+            {
+                if (MessageBox.Show(
+                        $"المرفق «{info.FileName}» ليس صورة أو PDF أو مستندًا آمنًا، " +
+                        "لذلك لن يفتحه البرنامج أو يشغّله حمايةً للجهاز.\n\n" +
+                        "هل تريد تنزيله فقط إلى ملف تختاره؟ لا تشغّله إلا إن كنت " +
+                        "متأكدًا تمامًا من مصدره.",
+                        "تحذير: مرفق غير آمن للفتح",
+                        MessageBoxButton.YesNo, MessageBoxImage.Warning)
+                    == MessageBoxResult.Yes)
+                    DownloadFile_Click(sender, e);
+                return;
+            }
             try
             {
                 using var context = new AppDbContext();
@@ -907,6 +925,17 @@ namespace SimpleAccountingAppNew
                 return;
             var info = AttachmentFromTag(sender);
             if (info is null) return;
+            // تنزيل مرفق قديم خارج القائمة البيضاء بتحذير صريح فقط
+            if (!EmployeeAttachmentService.IsSafeToOpen(info.FileName) &&
+                MessageBox.Show(
+                    $"المرفق «{info.FileName}» ليس صورة أو PDF أو مستندًا آمنًا، " +
+                    "وقد يكون ملفًا تنفيذيًا أو سكربتًا. سيُنزَّل فقط ولن يشغّله " +
+                    "البرنامج.\n\nهل أنت متأكد أنك تريد تنزيله؟ لا تشغّله إلا " +
+                    "إن كنت متأكدًا تمامًا من مصدره.",
+                    "تحذير: تنزيل مرفق غير آمن",
+                    MessageBoxButton.YesNo, MessageBoxImage.Warning)
+                != MessageBoxResult.Yes)
+                return;
             try
             {
                 using var context = new AppDbContext();

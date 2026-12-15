@@ -101,6 +101,60 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public const string TempFolderName = "TripleA_EmployeeAttachments";
 
+        /// <summary>
+        /// قائمة بيضاء لامتدادات مرفقات الموظفين رفعًا وفتحًا: صور
+        /// وPDF ومستندات مكتبية آمنة فقط. التنفيذيات والسكربتات
+        /// وملفات الماكرو والروابط والأرشيفات (exe/bat/ps1/js/vbs/
+        /// hta/lnk/url/docm/xlsm/zip/html/svg...) ليست مرفق موظف
+        /// مشروعًا، وفتحها بـUseShellExecute كان يشغّلها فعليًا.
+        /// مرفق قديم خارج القائمة يبقى قابلًا للتنزيل فقط بتحذير
+        /// صريح، ولا يُفتح/يُشغَّل من البرنامج أبدًا.
+        /// </summary>
+        public static readonly IReadOnlyCollection<string> AllowedExtensions =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ".jpg", ".jpeg", ".png", ".bmp", ".gif", ".webp",
+                ".pdf", ".doc", ".docx", ".xls", ".xlsx",
+                ".ppt", ".pptx", ".odt", ".ods", ".odp",
+                ".txt", ".csv", ".rtf"
+            };
+
+        /// <summary>فلتر نافذة اختيار الملف من القائمة البيضاء نفسها.</summary>
+        public const string OpenFileDialogFilter =
+            "مرفقات آمنة (صور/PDF/مستندات)|" +
+            "*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.webp;*.pdf;" +
+            "*.doc;*.docx;*.xls;*.xlsx;*.ppt;*.pptx;" +
+            "*.odt;*.ods;*.odp;*.txt;*.csv;*.rtf";
+
+        // امتداد فعلي بعد تجريد النقاط والمسافات الأخيرة التي
+        // يجردها ويندوز عند الفتح (حيلة «عقد.exe.» أو «عقد.exe »)،
+        // والامتداد الأخير وحده هو الحاكم («عقد.pdf.exe» تنفيذي).
+        private static string EffectiveExtension(string? fileName)
+        {
+            if (string.IsNullOrWhiteSpace(fileName)) return string.Empty;
+            string name = Path.GetFileName(fileName.Trim())
+                .TrimEnd('.', ' ');
+            return Path.GetExtension(name).ToLowerInvariant();
+        }
+
+        /// <summary>هل الامتداد في القائمة البيضاء للرفع والفتح؟</summary>
+        public static bool IsAllowedAttachment(string? fileName) =>
+            AllowedExtensions.Contains(EffectiveExtension(fileName));
+
+        /// <summary>
+        /// هل يجوز فتح المرفق بالبرنامج الافتراضي؟ نفس القائمة
+        /// البيضاء: خارجها لا UseShellExecute أبدًا، تنزيل فقط.
+        /// </summary>
+        public static bool IsSafeToOpen(string? fileName) =>
+            IsAllowedAttachment(fileName);
+
+        /// <summary>رسالة رفض عربية لملف خارج القائمة البيضاء.</summary>
+        public static string DisallowedAttachmentMessage(string? fileName) =>
+            $"الملف «{Path.GetFileName(fileName ?? string.Empty)}» غير مسموح كمرفق موظف. " +
+            "المسموح: صور (JPG/PNG) وPDF ومستندات مكتبية آمنة " +
+            "(Word/Excel/PowerPoint/نصي) فقط — الملفات التنفيذية " +
+            "والسكربتات والأرشيفات مرفوضة حمايةً للجهاز.";
+
         // ---------- تجهيز المحتوى (ضغط + بصمة + حد حجم) ----------
 
         public sealed record PreparedAttachment(
@@ -127,6 +181,9 @@ namespace SimpleAccountingAppNew.Services
                     "صغّر الملف أو امسحه ضوئيًا بجودة أقل ثم حاول مرة أخرى.");
 
             string safeName = Path.GetFileName(fileName.Trim());
+            if (!IsAllowedAttachment(safeName))
+                throw new EmployeeAttachmentException(
+                    DisallowedAttachmentMessage(safeName));
             if (safeName.Length > 255)
                 safeName = safeName[..255];
 
@@ -331,6 +388,13 @@ namespace SimpleAccountingAppNew.Services
                 ".docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                 ".xls" => "application/vnd.ms-excel",
                 ".xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                ".ppt" => "application/vnd.ms-powerpoint",
+                ".pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                ".odt" => "application/vnd.oasis.opendocument.text",
+                ".ods" => "application/vnd.oasis.opendocument.spreadsheet",
+                ".odp" => "application/vnd.oasis.opendocument.presentation",
+                ".csv" => "text/csv",
+                ".rtf" => "application/rtf",
                 ".txt" => "text/plain",
                 _ => "application/octet-stream"
             };

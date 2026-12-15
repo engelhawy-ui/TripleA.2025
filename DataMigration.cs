@@ -52,47 +52,36 @@ namespace SimpleAccountingAppNew
             bool old1Exists = File.Exists(oldPath1);
             bool old2Exists = File.Exists(oldPath2);
 
-            if (newExists && (old1Exists || old2Exists))
+            // ملف جديد بحجم صفر بلا WAL ممتلئ مجرد عنصر نائب فارغ
+            // (إنشاء سابق لم يكتب شيئًا)، لا قاعدة حقيقية تمنع ترحيل
+            // القديمة الممتلئة — وإلا بدأ البرنامج فارغًا وبيانات
+            // القديمة موجودة بجانبه.
+            bool newIsEmptyPlaceholder = newExists
+                && new FileInfo(newPath).Length == 0
+                && !(File.Exists(newPath + "-wal")
+                     && new FileInfo(newPath + "-wal").Length > 0);
+
+            if (newExists && !newIsEmptyPlaceholder && (old1Exists || old2Exists))
             {
                 // حالة: الاتنين - تحذير واستخدم الجديد
                 LogWarning("Both old and new databases exist. Using new database path. Old data at: " + (old1Exists ? oldPath1 : oldPath2));
             }
-            else if (newExists)
+            else if (newExists && !newIsEmptyPlaceholder)
             {
                 // حالة: جديد فقط - استخدم الجديد ولا تلمس القديمة
                 return newPath;
             }
             else if (old1Exists || old2Exists)
             {
-                // حالة: قديم فقط - ترحيل مع hash
-                string? sourcePath = old1Exists ? oldPath1 : (old2Exists ? oldPath2 : null);
-                if (sourcePath != null)
-                {
-                    try
-                    {
-                        Directory.CreateDirectory(UserDataPath);
-                        // نسخ لملف مؤقت ثم Move بعد التحقق من hash
-                        string tempPath = newPath + ".tmp";
-                        File.Copy(sourcePath, tempPath);
-                        string sourceHash = ComputeFileHash(sourcePath);
-                        string tempHash = ComputeFileHash(tempPath);
-                        if (sourceHash != tempHash)
-                        {
-                            LogWarning("Hash mismatch during migration. Retrying.");
-                            File.Delete(tempPath);
-                            File.Copy(sourcePath, tempPath);
-                        }
-                        // نسخ ملفات WAL و SHM إذا وجدت
-                        if (File.Exists(sourcePath + "-wal")) File.Copy(sourcePath + "-wal", tempPath + "-wal");
-                        if (File.Exists(sourcePath + "-shm")) File.Copy(sourcePath + "-shm", tempPath + "-shm");
-                        // Move إلى المسار النهائي
-                        File.Move(tempPath, newPath);
-                        // النسخة القديمة تُبقى للسلامة
-                    }
-                    catch { }
-                }
+                // حالة: قديم فقط (أو جديد فارغ نائب) - ترحيل كامل
+                // بالقاعدة وWAL/SHM مع تحقق بصمة. أي فشل يوقف صراحة
+                // برسالة عربية: الرجوع للمسار الجديد غير الموجود كان
+                // يجعل Migrate ينشئ قاعدة فارغة تبدو كأن البيانات ضاعت.
+                string sourcePath = old1Exists ? oldPath1 : oldPath2;
+                MigrateLegacyDatabaseFile(sourcePath, newPath);
+                // النسخة القديمة تُبقى للسلامة
             }
-            // حالة: لا شيء - لا إنشاء قاعدة فاضية
+            // حالة: لا شيء - لا إنشاء قاعدة فاضية هنا؛ أول تشغيل يحسم
 
             return newPath;
         }
@@ -197,6 +186,163 @@ namespace SimpleAccountingAppNew
             }
         }
 
+
+        /// <summary>
+        /// ترحيل قاعدة قديمة إلى المسار الجديد مع ملفي WAL/SHM.
+        /// تُنسخ الملفات الثلاثة لملفات مؤقتة في مجلد الهدف وتُتحقق
+        /// بصمة كل منها، ثم تُنقل WAL/SHM أولًا وملف القاعدة أخيرًا
+        /// (نقطة الالتزام: انقطاع قبلها يترك الهدف غائبًا فيُعاد
+        /// الترحيل في التشغيل التالي، ولا يبدأ البرنامج بقاعدة بلا
+        /// WALها). كان الكود السابق ينسخ WAL/SHM باسم المؤقت
+        /// (database.db.tmp-wal) فلا يصلان أبدًا لاسم القاعدة النهائي.
+        /// المصدر لا يُمس. أي فشل يرمي رسالة عربية تسمي المسارين.
+        /// </summary>
+        public static void MigrateLegacyDatabaseFile(string sourcePath, string targetPath)
+        {
+            try
+            {
+                if (!File.Exists(sourcePath))
+                    throw new FileNotFoundException(
+                        "ملف قاعدة البيانات القديم غير موجود: " + sourcePath, sourcePath);
+                if (File.Exists(targetPath) && new FileInfo(targetPath).Length > 0)
+                    throw new IOException(
+                        "ملف قاعدة البيانات الجديد موجود أصلًا ولن يُستبدل: " + targetPath);
+
+                StageVerifyAndCommit(sourcePath, targetPath, replaceTargetDatabase: true);
+            }
+            catch (Exception ex) when (ex is not InvalidOperationException)
+            {
+                throw new InvalidOperationException(
+                    "فشل ترحيل قاعدة البيانات من المسار القديم إلى المسار الجديد، " +
+                    "وتوقف البرنامج حتى لا يبدأ بقاعدة فارغة.\n" +
+                    "المصدر (لم يُمس): " + sourcePath + "\n" +
+                    "الهدف: " + targetPath + "\n" +
+                    "السبب: " + ex.Message + "\n" +
+                    "أغلق أي نسخة أخرى من البرنامج وتأكد من صلاحيات المجلد ثم أعد التشغيل.",
+                    ex);
+            }
+        }
+
+        /// <summary>
+        /// نسخ قاعدة مع WAL/SHM فوق هدف (تغيير مسار صريح من
+        /// الإعدادات بعد تأكيد المستخدم): نفس تجهيز/تحقق/التزام
+        /// الترحيل، وWAL/SHM بائتان بجانب الهدف يُستبدلان أو
+        /// يُحذفان إن لم يكن للمصدر مثلهما حتى لا يقترنا بقاعدة
+        /// أخرى. لا يُستخدم والقاعدة مفتوحة للكتابة.
+        /// </summary>
+        public static void CopyDatabaseWithSidecars(string sourcePath, string targetPath)
+        {
+            if (!File.Exists(sourcePath))
+                throw new FileNotFoundException(
+                    "ملف قاعدة البيانات الحالي غير موجود: " + sourcePath, sourcePath);
+            StageVerifyAndCommit(sourcePath, targetPath, replaceTargetDatabase: true);
+        }
+
+        /// <summary>
+        /// نسخ متسق لقاعدة قد تكون مفتوحة في الجلسة الحالية (تغيير
+        /// مسار من الإعدادات): لقطة SQLite Backup API تشمل معاملات
+        /// WAL في ملف واحد متسق، بدل نسخ ملفات حية قد تتغير أثناء
+        /// النسخ. تُجهَّز اللقطة مؤقتًا في مجلد الهدف وتُفحص سلامتها،
+        /// ثم تُحذف WAL/SHM بائتة بجانب الهدف ويُنقل الملف أخيرًا.
+        /// </summary>
+        public static void CopyDatabaseConsistent(string sourcePath, string targetPath)
+        {
+            if (!File.Exists(sourcePath))
+                throw new FileNotFoundException(
+                    "ملف قاعدة البيانات الحالي غير موجود: " + sourcePath, sourcePath);
+
+            string fullTarget = Path.GetFullPath(targetPath);
+            string? targetDir = Path.GetDirectoryName(fullTarget);
+            if (!string.IsNullOrEmpty(targetDir))
+                Directory.CreateDirectory(targetDir);
+            string staged = fullTarget + ".tmp-" + Guid.NewGuid().ToString("N");
+            try
+            {
+                using (var source = new Microsoft.Data.Sqlite.SqliteConnection(
+                           $"Data Source={sourcePath};Pooling=False"))
+                using (var backup = new Microsoft.Data.Sqlite.SqliteConnection(
+                           $"Data Source={staged};Pooling=False"))
+                {
+                    source.Open();
+                    backup.Open();
+                    source.BackupDatabase(backup);
+                }
+
+                using (var check = new Microsoft.Data.Sqlite.SqliteConnection(
+                           $"Data Source={staged};Mode=ReadOnly;Pooling=False"))
+                {
+                    check.Open();
+                    using var cmd = check.CreateCommand();
+                    cmd.CommandText = "PRAGMA integrity_check;";
+                    string? verdict = cmd.ExecuteScalar()?.ToString();
+                    if (!string.Equals(verdict, "ok", StringComparison.OrdinalIgnoreCase))
+                        throw new IOException(
+                            "فحص سلامة النسخة المنسوخة فشل: " + (verdict ?? "بلا نتيجة"));
+                }
+
+                foreach (string suffix in new[] { "-wal", "-shm" })
+                {
+                    if (File.Exists(fullTarget + suffix))
+                        File.Delete(fullTarget + suffix);
+                }
+                File.Move(staged, fullTarget, overwrite: true);
+            }
+            finally
+            {
+                try { if (File.Exists(staged)) File.Delete(staged); } catch { }
+                try { if (File.Exists(staged + "-wal")) File.Delete(staged + "-wal"); } catch { }
+                try { if (File.Exists(staged + "-shm")) File.Delete(staged + "-shm"); } catch { }
+            }
+        }
+
+        private static void StageVerifyAndCommit(
+            string sourcePath, string targetPath, bool replaceTargetDatabase)
+        {
+            string? targetDir = Path.GetDirectoryName(Path.GetFullPath(targetPath));
+            if (!string.IsNullOrEmpty(targetDir))
+                Directory.CreateDirectory(targetDir);
+
+            string stamp = ".tmp-" + Guid.NewGuid().ToString("N");
+            string[] suffixes = { "", "-wal", "-shm" };
+            var staged = new System.Collections.Generic.Dictionary<string, string>();
+            try
+            {
+                foreach (string suffix in suffixes)
+                {
+                    string source = sourcePath + suffix;
+                    if (!File.Exists(source))
+                        continue;
+                    string temp = targetPath + stamp + suffix;
+                    File.Copy(source, temp);
+                    if (!string.Equals(ComputeFileHash(source), ComputeFileHash(temp),
+                            StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new IOException(
+                            "بصمة الملف المنسوخ لا تطابق المصدر: " + source);
+                    }
+                    staged[suffix] = temp;
+                }
+
+                // WAL/SHM أولًا، والقاعدة أخيرًا (نقطة الالتزام)
+                foreach (string suffix in new[] { "-wal", "-shm" })
+                {
+                    string target = targetPath + suffix;
+                    if (staged.TryGetValue(suffix, out string? temp))
+                        File.Move(temp, target, overwrite: true);
+                    else if (File.Exists(target))
+                        File.Delete(target); // بائت من قاعدة سابقة في الهدف
+                }
+                File.Move(staged[""], targetPath, overwrite: replaceTargetDatabase);
+            }
+            finally
+            {
+                foreach (string temp in staged.Values)
+                {
+                    try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+                }
+            }
+        }
+
         /// <summary>المسار الافتراضي للقاعدة (LocalAppData\TripleA_UserData\database.db).</summary>
         public static string DefaultDatabasePath => NewPath;
 
@@ -252,9 +398,13 @@ namespace SimpleAccountingAppNew
                     ? settings.DatabasePath.Trim()
                     : null;
             }
+            catch (CorruptSettingsException)
+            {
+                throw; // تلف الإعدادات يوقف صراحة ولا يُقرأ كغياب مسار مخصص
+            }
             catch
             {
-                return null; // تلف الإعدادات له مساره الصريح القائم
+                return null;
             }
         }
 
@@ -266,6 +416,12 @@ namespace SimpleAccountingAppNew
                 AppSettings settings = UnifiedSettingsStore.Load();
                 if (settings.AllowCustomDatabasePath && !string.IsNullOrEmpty(settings.DatabasePath))
                     return settings.DatabasePath;
+            }
+            catch (CorruptSettingsException)
+            {
+                // لا سقوط للمسار الافتراضي عند تلف الإعدادات: قد يكون
+                // المضبوط مسارًا مخصصًا، والافتراضي قاعدة فارغة أخرى
+                throw;
             }
             catch { }
             return null;

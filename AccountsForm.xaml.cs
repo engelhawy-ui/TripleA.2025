@@ -686,12 +686,29 @@ namespace SimpleAccountingAppNew
                 var editWindow = new EditTransactionWindow(transaction);
                 if (editWindow.ShowDialog() == true)
                 {
+                    decimal newAmount = editWindow.EditedTransaction.Amount;
+                    TransactionType newType = editWindow.EditedTransaction.Type;
+                    // اتجاه مرآة الخزينة ومنع التحويلات الممنوعة من
+                    // منطق واحد مختبر: وارد للأنواع الواردة (إيداع/
+                    // دفع عميل أيضًا) ومصروف للصادرة، لا «غير الوارد
+                    // مصروف» التي كانت تعكس الإيداع وتنشئ مرآة
+                    // لتكلفة مشتريات.
+                    var decision = ClientTransactionEditLogic.Decide(
+                        snapshot.Type, newType,
+                        transaction.PurchaseInvoiceId,
+                        transaction.PaymentCode);
+                    if (decision.IsForbidden)
+                    {
+                        (transaction.Item, transaction.Amount, transaction.Date, transaction.Notes, transaction.Type) = snapshot;
+                        _context.Entry(transaction).State = EntityState.Unchanged;
+                        MessageBox.Show(decision.ErrorMessage ?? "هذا التعديل غير مسموح.",
+                            "تعديل غير مسموح", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
                     IDbContextTransaction? transactionScope = null;
                     try
                     {
                         transactionScope = await _context.Database.BeginTransactionAsync();
-                        decimal newAmount = editWindow.EditedTransaction.Amount;
-                        TransactionType newType = editWindow.EditedTransaction.Type;
                         transaction.Item = editWindow.EditedTransaction.Item;
                         transaction.Amount = newAmount;
                         transaction.Date = editWindow.EditedTransaction.Date;
@@ -704,62 +721,90 @@ namespace SimpleAccountingAppNew
                             // الرصيد يُحسب تلقائياً من المعاملات، لا داعي لتعيينه يدوياً
                             _context.Clients.Update(client);
                         }
-                        if (!string.IsNullOrEmpty(transaction.PaymentCode))
+                        string clientName = client?.OwnerName ?? string.Empty;
+                        // RelatedAccountId مشترك بين مرايا العملاء والموردين ومصروفات
+                        // المكتب؛ مرآة العميل وارد/مصروف فقط، فبدون فلترة
+                        // النوع قد نعدّل مرآة مورد/مكتب بالخطأ.
+                        var mirrors = await _context.TreasuryTransactions
+                            .Where(t => t.RelatedAccountId == transaction.ID &&
+                                (t.Type == TransactionType.Income || t.Type == TransactionType.Expense))
+                            .OrderBy(t => t.Id)
+                            .ToListAsync();
+                        if (decision.Action == ClientMirrorAction.RemoveMirror)
                         {
-                            string treasuryAccountName = transaction.PaymentCode;
-                            if (transaction.PaymentCode == "عهدة" && transaction.EmployeeId.HasValue)
+                            // تكلفة مشتريات قائمة: لا مرآة خزينة لها،
+                            // وأي مرآة شاذة مرتبطة بها تُحذف.
+                            _context.TreasuryTransactions.RemoveRange(mirrors);
+                        }
+                        else if (decision.Action == ClientMirrorAction.KeepMirrorAsIs)
+                        {
+                            // تحويل قائم بلا تغيير نوعه: المرآة تبقى
+                            // باتجاهها، ويُحدَّث مبلغها/تاريخها فقط.
+                            foreach (var mirror in mirrors)
                             {
-                                var employee = await _context.Employees.FindAsync(transaction.EmployeeId);
-                                if (employee != null)
-                                    treasuryAccountName = $"عهدة {employee.Name.Trim()}";
+                                mirror.Date = transaction.Date;
+                                mirror.Amount = newAmount;
+                                mirror.Description = $"معاملة للعميل {clientName} - {transaction.Item}";
+                                _context.TreasuryTransactions.Update(mirror);
                             }
-                            else if (transaction.PaymentCode == "بنك")
+                        }
+                        else
+                        {
+                            bool inbound =
+                                decision.Action == ClientMirrorAction.UpsertInbound;
+                            bool hasRealPaymentCode =
+                                ClientTransactionEditLogic.HasRealPaymentCode(
+                                    transaction.PaymentCode);
+                            // بلا طريقة دفع حقيقية وبلا مرآة قائمة لا
+                            // تُخترع مرآة؛ القائمة تُحدَّث باتجاهها الصحيح.
+                            if (hasRealPaymentCode || mirrors.Count > 0)
                             {
-                                treasuryAccountName = "حساب بنكي";
-                            }
-                            Console.WriteLine($"paymentMethod: {transaction.PaymentCode}, treasuryAccountName: {treasuryAccountName}");
-                            var treasuryAccount = await _context.TreasuryAccounts
-                                .FirstOrDefaultAsync(t => t.AccountName == treasuryAccountName);
-                            if (treasuryAccount == null)
-                            {
-                                treasuryAccount = new TreasuryAccount
+                                string treasuryAccountName = transaction.PaymentCode;
+                                if (transaction.PaymentCode == "عهدة" && transaction.EmployeeId.HasValue)
                                 {
-                                    AccountName = treasuryAccountName,
-                                    LastUpdated = DateTime.Now
-                                };
-                                _context.TreasuryAccounts.Add(treasuryAccount);
-                                Console.WriteLine($"Created new TreasuryAccount: {treasuryAccountName}");
-                            }
-                            // RelatedAccountId مشترك بين مرايا العملاء والموردين ومصروفات
-                            // المكتب؛ بدون فلترة النوع قد نعدّل مرآة مورد/مكتب بالخطأ.
-                            var treasuryTransaction = await _context.TreasuryTransactions
-                                .FirstOrDefaultAsync(t => t.RelatedAccountId == transaction.ID &&
-                                    (t.Type == TransactionType.Income || t.Type == TransactionType.Expense));
-                            if (treasuryTransaction != null)
-                            {
-                                treasuryTransaction.Type = newType == TransactionType.Income ? TransactionType.Income : TransactionType.Expense;
+                                    var employee = await _context.Employees.FindAsync(transaction.EmployeeId);
+                                    if (employee != null)
+                                        treasuryAccountName = $"عهدة {employee.Name.Trim()}";
+                                }
+                                else if (transaction.PaymentCode == "بنك")
+                                {
+                                    treasuryAccountName = "حساب بنكي";
+                                }
+                                if (hasRealPaymentCode)
+                                {
+                                    var treasuryAccount = await _context.TreasuryAccounts
+                                        .FirstOrDefaultAsync(t => t.AccountName == treasuryAccountName);
+                                    if (treasuryAccount == null)
+                                    {
+                                        treasuryAccount = new TreasuryAccount
+                                        {
+                                            AccountName = treasuryAccountName,
+                                            LastUpdated = DateTime.Now
+                                        };
+                                        _context.TreasuryAccounts.Add(treasuryAccount);
+                                    }
+                                }
+                                var treasuryTransaction = mirrors.FirstOrDefault();
+                                if (treasuryTransaction == null)
+                                {
+                                    treasuryTransaction = new TreasuryTransaction
+                                    {
+                                        RelatedAccountId = transaction.ID
+                                    };
+                                    _context.TreasuryTransactions.Add(treasuryTransaction);
+                                }
+                                treasuryTransaction.Type = decision.MirrorType!.Value;
                                 treasuryTransaction.Date = transaction.Date;
                                 treasuryTransaction.Amount = newAmount;
-                                treasuryTransaction.Description = $"معاملة للعميل {client.OwnerName} - {transaction.Item}";
-                                treasuryTransaction.FromAccount = newType == TransactionType.Income ? client.OwnerName : treasuryAccountName;
-                                treasuryTransaction.ToAccount = newType == TransactionType.Income ? treasuryAccountName : client.OwnerName;
+                                treasuryTransaction.Description = $"معاملة للعميل {clientName} - {transaction.Item}";
+                                treasuryTransaction.FromAccount = inbound ? clientName : treasuryAccountName;
+                                treasuryTransaction.ToAccount = inbound ? treasuryAccountName : clientName;
                                 treasuryTransaction.EmployeeId = transaction.EmployeeId;
-                                _context.TreasuryTransactions.Update(treasuryTransaction);
-                            }
-                            else
-                            {
-                                treasuryTransaction = new TreasuryTransaction
-                                {
-                                    Type = newType == TransactionType.Income ? TransactionType.Income : TransactionType.Expense,
-                                    Date = transaction.Date,
-                                    Amount = newAmount,
-                                    Description = $"معاملة للعميل {client.OwnerName} - {transaction.Item}",
-                                    FromAccount = newType == TransactionType.Income ? client.OwnerName : treasuryAccountName,
-                                    ToAccount = newType == TransactionType.Income ? treasuryAccountName : client.OwnerName,
-                                    RelatedAccountId = transaction.ID,
-                                    EmployeeId = transaction.EmployeeId
-                                };
-                                _context.TreasuryTransactions.Add(treasuryTransaction);
+                                if (treasuryTransaction.Id > 0)
+                                    _context.TreasuryTransactions.Update(treasuryTransaction);
+                                // مرايا مكررة زائدة تُحذف حتى لا يتضاعف القيد
+                                if (mirrors.Count > 1)
+                                    _context.TreasuryTransactions.RemoveRange(mirrors.Skip(1));
                             }
                         }
                         await _context.SaveChangesAsync();

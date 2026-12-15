@@ -59,16 +59,18 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
-        public void CorruptCanonical_ValidLegacy_Recovers()
+        public void CorruptCanonical_ValidLegacy_StopsExplicitlyNamingPath()
         {
+            // تغيّر مقصود: إعادة البناء الصامتة من قديم بائت قد تفتح
+            // قاعدة افتراضية فارغة وتكتب فوق التالف القابل للإصلاح؛
+            // الآن توقف صريح يسمي المسار ولا يُستبدل أي ملف
             File.WriteAllText(Canonical, "{ليس json");
             File.WriteAllText(Legacy, "{\"AutoBackup\":false}");
 
-            AppSettings loaded = UnifiedSettingsStore.LoadFrom(Canonical, Legacy);
-
-            Assert.False(loaded.AutoBackup);
-            // المعتمد أُعيد بناؤه سليمًا
-            Assert.False(UnifiedSettingsStore.LoadFrom(Canonical, Legacy).AutoBackup);
+            var ex = Assert.Throws<CorruptSettingsException>(
+                () => UnifiedSettingsStore.LoadFrom(Canonical, Legacy));
+            Assert.Contains(Canonical, ex.Message);
+            Assert.Equal("{ليس json", File.ReadAllText(Canonical));
         }
 
         [Fact]

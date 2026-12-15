@@ -23,6 +23,15 @@ namespace SimpleAccountingAppNew.Services
     ///
     /// ملاحظة انتقال: إصدار يُنشر يدويًا دون أصل .sha256 لن يقبل
     /// هذا العميل تثبيته (فشل مغلق مقصود) حتى يُرفع الأصل المرافق.
+    ///
+    /// ضد الاستبدال بعد التحقق (TOCTOU): لا يُنزَّل المثبّت في
+    /// %TEMP% باسم متوقع، بل في مجلد مرحلي فريد داخل ملف تعريف
+    /// المستخدم (LocalAppData\TripleA_UserData\Updates\&lt;guid&gt;)،
+    /// ولا يشغّله cmd مؤجلًا مباشرة؛ عملية البرنامج نفسها بوضع
+    /// --launch-verified-update تنتظر إغلاق النسخة الحالية ثم
+    /// تعيد حساب البصمة لحظة التشغيل وتمسك الملف بمشاركة قراءة
+    /// فقط (لا كتابة/حذف/استبدال) حتى ينتهي المثبّت المرتفع
+    /// الصلاحية. أي تبديل بين التحققين = رفض صريح ولا تنفيذ.
     /// </summary>
     public class UpdateService
     {
@@ -35,6 +44,14 @@ namespace SimpleAccountingAppNew.Services
         /// أن يمسّ المثبّت ملفات البرنامج — بدل قتله قسريًا وهو يعمل.
         /// </summary>
         public const int InstallerStartDelaySeconds = 8;
+
+        /// <summary>وضع عملية إطلاق المثبّت المتحقق منه (انظر أعلاه).</summary>
+        public const string VerifiedInstallerArgument = "--launch-verified-update";
+
+        /// <summary>جذر مجلدات التحديث المرحلية داخل ملف تعريف المستخدم.</summary>
+        public static string UpdateStagingRoot => Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "TripleA_UserData", "Updates");
 
         private readonly HttpClient _httpClient;
         private readonly string _currentVersion;
@@ -137,7 +154,10 @@ namespace SimpleAccountingAppNew.Services
         internal static GitHubAsset? FindSetupAsset(GitHubRelease? release)
             => release?.Assets?.FirstOrDefault(a =>
                 a.Name.StartsWith("triplea.v", StringComparison.OrdinalIgnoreCase)
-                && a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
+                && a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                // اسم أصل بفواصل مسار لا يخرج بالمثبّت من مجلده المرحلي
+                && string.Equals(a.Name, Path.GetFileName(a.Name),
+                    StringComparison.Ordinal));
 
         /// <summary>أصل البصمة المرافق لمثبّت بعينه (نفس الاسم + .sha256) أو null.</summary>
         internal static GitHubAsset? FindChecksumAsset(GitHubRelease? release, string setupAssetName)
@@ -214,30 +234,193 @@ namespace SimpleAccountingAppNew.Services
         }
 
         /// <summary>
-        /// أمر إطلاق المثبّت مؤجلًا: وسيط cmd ينتظر المهلة ثم يشغّل
-        /// المثبّت، فيغلق البرنامج نفسه رشيقًا أولًا (OnExit ونسخة
-        /// الخروج) ولا يُقتل قسريًا وهو يعمل. المثبّت نفسه يطلب
-        /// صلاحية المسؤول ببيانه (PrivilegesRequired=admin) فتظهر
-        /// نافذة UAC عند بدئه بعد الإغلاق.
+        /// إنشاء مجلد مرحلي فريد لمثبّت تحديث واحد تحت جذر التحديثات
+        /// في ملف تعريف المستخدم — لا اسم متوقع في %TEMP% المشترك
+        /// يمكن زرعه أو استبداله قبل/بعد التحقق.
         /// </summary>
-        internal static ProcessStartInfo BuildDelayedInstallerStartInfo(
-            string installerPath, int delaySeconds = InstallerStartDelaySeconds)
+        internal static string CreateUpdateStagingDirectory(string? rootOverride = null)
+        {
+            string root = rootOverride ?? UpdateStagingRoot;
+            Directory.CreateDirectory(root);
+            string staging = Path.Combine(root, Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(staging);
+            return staging;
+        }
+
+        internal static bool IsPathUnderDirectory(string path, string directory)
+        {
+            string fullPath = Path.GetFullPath(path);
+            string fullDir = Path.GetFullPath(directory)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            return fullPath.StartsWith(fullDir, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// صلاحية طلب إطلاق مثبّت متحقق: داخل جذر التحديثات المرحلي،
+        /// اسم مثبّت إصدار، وبصمة سداسية كاملة. منطق نقي للاختبار.
+        /// </summary>
+        internal static bool TryValidateVerifiedInstallerLaunch(
+            string? installerPath, string? expectedSha256, string stagingRoot,
+            out string error)
+        {
+            error = string.Empty;
+            if (string.IsNullOrWhiteSpace(installerPath)
+                || !IsPathUnderDirectory(installerPath, stagingRoot))
+            {
+                error = "مسار مثبّت التحديث خارج مجلد التحديثات المرحلي المحمي، فلن يُشغَّل.";
+                return false;
+            }
+            string name = Path.GetFileName(installerPath);
+            if (!name.StartsWith("triplea.v", StringComparison.OrdinalIgnoreCase)
+                || !name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            {
+                error = "اسم ملف مثبّت التحديث غير متوقع، فلن يُشغَّل: " + name;
+                return false;
+            }
+            if (string.IsNullOrWhiteSpace(expectedSha256)
+                || !Regex.IsMatch(expectedSha256.Trim(), "^[0-9a-fA-F]{64}$"))
+            {
+                error = "بصمة مثبّت التحديث الممررة للتشغيل غير صالحة، فلن يُشغَّل.";
+                return false;
+            }
+            if (!File.Exists(installerPath))
+            {
+                error = "ملف مثبّت التحديث غير موجود، فلن يُشغَّل:\n" + installerPath;
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// إعادة التحقق لحظة التشغيل ثم الإطلاق والمثبّت ممسوك
+        /// بمشاركة قراءة فقط: بين حساب البصمة هنا وبدء المثبّت
+        /// (بما فيه انتظار موافقة UAC) وانتهائه لا يستطيع أي
+        /// عملية أخرى كتابة الملف أو حذفه أو استبداله. تبديل حدث
+        /// قبل هذه اللحظة يظهر عدم تطابق فيُرفض ولا يُطلَق شيء.
+        /// </summary>
+        internal static bool TryLaunchVerifiedInstaller(
+            string installerPath, string expectedSha256, string stagingRoot,
+            Action<string> launch, out string error)
+        {
+            if (!TryValidateVerifiedInstallerLaunch(
+                    installerPath, expectedSha256, stagingRoot, out error))
+                return false;
+
+            using var held = new FileStream(
+                installerPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            byte[] actual = SHA256.HashData(held);
+            byte[] expected = Convert.FromHexString(expectedSha256.Trim());
+            if (!CryptographicOperations.FixedTimeEquals(actual, expected))
+            {
+                error = "بصمة SHA-256 لمثبّت التحديث عند لحظة التشغيل لا تطابق " +
+                        "البصمة المنشورة التي تُحقق منها عند التنزيل، فلم يُشغَّل المثبّت. " +
+                        "قد يكون الملف استُبدل أو تلف؛ أعد تنزيل التحديث من داخل البرنامج.";
+                return false;
+            }
+
+            launch(installerPath); // والمقبض ممسوك حتى يعود الإطلاق/الانتهاء
+            error = string.Empty;
+            return true;
+        }
+
+        /// <summary>
+        /// أمر عملية الإطلاق المتحقق: البرنامج نفسه بوضع خاص ينتظر
+        /// المهلة (إغلاق النسخة الحالية رشيقًا ونسخة خروجها) ثم
+        /// يعيد التحقق ويشغّل المثبّت. لا cmd ولا start مباشر لملف
+        /// تُحقق منه قبل ثوانٍ في مسار قابل للاستبدال.
+        /// </summary>
+        internal static ProcessStartInfo BuildVerifiedInstallerLauncherStartInfo(
+            string installerPath, string expectedSha256,
+            int delaySeconds = InstallerStartDelaySeconds,
+            string? launcherExePath = null)
         {
             if (delaySeconds < 0) delaySeconds = 0;
-            // علامات اقتباس داخل المسار لا تحدث في مسارات ويندوز؛
-            // تُزال دفاعيًا حتى لا تكسر صيغة الأمر.
-            string safePath = (installerPath ?? string.Empty).Replace("\"", string.Empty);
-            string command =
-                $"/c timeout /t {delaySeconds} /nobreak >nul & " +
-                $"start \"\" \"{safePath}\" /VERYSILENT /SP- /NOCANCEL /SUPPRESSMSGBOXES";
+            string exe = launcherExePath
+                ?? Environment.ProcessPath
+                ?? Process.GetCurrentProcess().MainModule?.FileName
+                ?? throw new InvalidOperationException(
+                    "تعذر تحديد مسار البرنامج الحالي لإطلاق مثبّت التحديث المتحقق منه.");
             return new ProcessStartInfo
             {
-                FileName = "cmd.exe",
-                Arguments = command,
+                FileName = exe,
+                Arguments =
+                    $"{VerifiedInstallerArgument} \"{installerPath}\" " +
+                    $"{expectedSha256.Trim().ToLowerInvariant()} {delaySeconds}",
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 WindowStyle = ProcessWindowStyle.Hidden
             };
+        }
+
+        /// <summary>
+        /// تنفيذ وضع --launch-verified-update في عملية مستقلة:
+        /// انتظار، إعادة تحقق وإمساك، تشغيل المثبّت (يطلب صلاحية
+        /// المسؤول ببيانه فتظهر UAC) وانتظار انتهائه والمقبض
+        /// ممسوك، ثم تنظيف المجلد المرحلي. الرفض رسالة عربية
+        /// صريحة وحذف الملف المبدَّل حتى لا يُشغَّل يدويًا بالخطأ.
+        /// </summary>
+        public static void RunVerifiedInstallerLauncher(string[] args)
+        {
+            // args[0] اسم البرنامج؛ [1] الوضع؛ [2] المسار؛ [3] البصمة؛ [4] المهلة
+            string installerPath = args.Length > 2 ? args[2] : string.Empty;
+            string expectedSha256 = args.Length > 3 ? args[3] : string.Empty;
+            int delaySeconds = args.Length > 4
+                && int.TryParse(args[4], out int parsed)
+                ? Math.Clamp(parsed, 0, 120)
+                : InstallerStartDelaySeconds;
+            try
+            {
+                if (delaySeconds > 0)
+                    Thread.Sleep(TimeSpan.FromSeconds(delaySeconds));
+
+                bool launched = TryLaunchVerifiedInstaller(
+                    installerPath, expectedSha256, UpdateStagingRoot,
+                    path =>
+                    {
+                        using Process? installer = Process.Start(new ProcessStartInfo
+                        {
+                            FileName = path,
+                            Arguments = "/VERYSILENT /SP- /NOCANCEL /SUPPRESSMSGBOXES",
+                            UseShellExecute = true
+                        });
+                        installer?.WaitForExit();
+                    },
+                    out string error);
+                if (!launched)
+                {
+                    Log("Verified installer launch refused: " + error);
+                    ShowMessage(error, "رفض تشغيل مثبّت التحديث", MessageBoxImage.Warning);
+                }
+            }
+            catch (Exception ex)
+            {
+                // منها إلغاء المستخدم لموافقة UAC: لا تثبيت، ورسالة واضحة
+                Log($"Verified installer launch failed: {ex.Message}");
+                ShowMessage(
+                    "لم يبدأ مثبّت التحديث:\n" + ex.Message +
+                    "\nيمكنك إعادة المحاولة من داخل البرنامج.",
+                    "تثبيت التحديث", MessageBoxImage.Warning);
+            }
+            finally
+            {
+                TryDeleteStagingDirectory(installerPath);
+            }
+        }
+
+        private static void TryDeleteStagingDirectory(string installerPath)
+        {
+            try
+            {
+                string? dir = Path.GetDirectoryName(Path.GetFullPath(installerPath));
+                if (!string.IsNullOrEmpty(dir)
+                    && IsPathUnderDirectory(dir, UpdateStagingRoot)
+                    && Directory.Exists(dir))
+                {
+                    Directory.Delete(dir, recursive: true);
+                }
+            }
+            catch { /* مجلد مرحلي يتيم داخل ملف المستخدم لا يضر */ }
         }
 
         // ---------- التنزيل والتحقق والتثبيت ----------
@@ -245,6 +428,8 @@ namespace SimpleAccountingAppNew.Services
         public async Task<bool> DownloadAndInstallUpdateAsync(GitHubRelease release, Action<double, long, long, string> progressCallback)
         {
             LastError = null;
+            string? stagedInstallerPath = null;
+            bool launcherStarted = false;
             try
             {
                 Log("Starting update download...");
@@ -275,7 +460,11 @@ namespace SimpleAccountingAppNew.Services
                 Log($"Published SHA-256 for {setupAsset.Name}: {expectedSha256}");
 
                 Log($"Downloading: {setupAsset.Name} ({setupAsset.Size} bytes)");
-                var tempPath = Path.Combine(Path.GetTempPath(), setupAsset.Name);
+                // مجلد مرحلي فريد في ملف تعريف المستخدم، لا %TEMP%
+                // باسم متوقع قابل للزرع/الاستبدال بعد التحقق
+                string stagingDir = CreateUpdateStagingDirectory();
+                var tempPath = Path.Combine(stagingDir, setupAsset.Name);
+                stagedInstallerPath = tempPath;
                 progressCallback?.Invoke(0, 0, setupAsset.Size, "جاري الاتصال بالخادم...");
                 await DownloadFileAsync(setupAsset.BrowserDownloadUrl, tempPath, setupAsset.Size, progressCallback);
 
@@ -304,10 +493,13 @@ namespace SimpleAccountingAppNew.Services
                 progressCallback?.Invoke(100, setupAsset.Size, setupAsset.Size,
                     "تم التحقق من البصمة. سيُغلق البرنامج الآن رشيقًا وسيبدأ المثبّت بعد لحظات...");
 
-                // إطلاق مؤجل: المستدعي يغلق البرنامج رشيقًا فور عودة
-                // النجاح، والمثبّت يبدأ بعد المهلة فلا يقتل البرنامج
-                // أثناء نسخة الخروج ولا يصارع ملفات مقفولة.
-                Process.Start(BuildDelayedInstallerStartInfo(tempPath));
+                // إطلاق عبر عملية تحقق مستقلة: المستدعي يغلق البرنامج
+                // رشيقًا فور عودة النجاح، والعملية تنتظر المهلة ثم
+                // تعيد حساب البصمة لحظة التشغيل وتمسك الملف حتى
+                // ينتهي المثبّت — لا نافذة استبدال بعد هذا التحقق.
+                Process.Start(BuildVerifiedInstallerLauncherStartInfo(
+                    tempPath, expectedSha256));
+                launcherStarted = true; // التنظيف مسؤولية عملية الإطلاق
 
                 Log($"Installer scheduled in {InstallerStartDelaySeconds}s: {tempPath}");
                 return true;
@@ -315,6 +507,8 @@ namespace SimpleAccountingAppNew.Services
             catch (Exception ex)
             {
                 Log($"Update download/install failed: {ex.Message}");
+                if (!launcherStarted && stagedInstallerPath != null)
+                    TryDelete(stagedInstallerPath);
                 LastError = $"فشل تنزيل التحديث أو التحقق منه: {ex.Message}";
                 return false;
             }
@@ -336,6 +530,7 @@ namespace SimpleAccountingAppNew.Services
         private static void TryDelete(string path)
         {
             try { if (File.Exists(path)) File.Delete(path); } catch { }
+            TryDeleteStagingDirectory(path);
         }
 
         private async Task<string> DownloadTextAsync(string url)

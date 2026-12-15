@@ -90,6 +90,17 @@ namespace SimpleAccountingAppNew.Services
         public string? RemoteModifiedTime { get; set; }
         /// <summary>بصمة SHA-256 لملف التنزيل المُرحّل نفسه (للتحقق بعد الاستبدال).</summary>
         public string? StagedFileHash { get; set; }
+        /// <summary>
+        /// هوية سلالة الملف المرحّل كما قُرئت منه لحظة الترحيل. عند التطبيق يجب أن
+        /// تطابق هوية الملف الفعلية وهوية السلالة المتفق عليها، وإلا حُجر الملف.
+        /// null في سجلات مرحّلة قبل هذا الحقل — عندها يُعتمد على DatabaseId في
+        /// الحالة، وغيابهما معاً يعني سلالة غير قابلة للتحقق فيُحجر الملف.
+        /// </summary>
+        public string? DatabaseId { get; set; }
+        /// <summary>بصمة محتوى الملف المرحّل لحظة الترحيل (تُقارن قبل التطبيق).</summary>
+        public string? ContentFingerprint { get; set; }
+        /// <summary>جيل مزامنة الملف المرحّل لحظة الترحيل (للتسجيل والتحقق).</summary>
+        public long? Generation { get; set; }
         public DateTime StagedUtc { get; set; }
     }
 
@@ -1572,6 +1583,39 @@ namespace SimpleAccountingAppNew.Services
             }
         }
 
+        /// <summary>
+        /// تسجيل تنزيل مرحّل ببصمته وسلالته وجيله كما هي في الملف نفسه لحظة
+        /// الترحيل، حتى يتحقق منها التطبيق عند بدء التشغيل قبل أي استبدال.
+        /// </summary>
+        private static PendingDownloadInfo RecordStagedDownload(
+            CloudSyncState state, string? remoteFileId, string? remoteMd5,
+            string? remoteModifiedTime)
+        {
+            // نسخة سحابية قديمة بلا هوية سلالة: تُختم بهوية الاتفاق المعروفة، أو
+            // بهوية جديدة عند أول تنزيل على جهاز بلا قاعدة، قبل حساب البصمة —
+            // وإلا حُجرت عند التطبيق لسلالة غير قابلة للتحقق ودخلت المزامنة حلقة
+            string? identity = TryReadDatabaseIdentity(PendingDownloadPath);
+            if (string.IsNullOrWhiteSpace(identity))
+            {
+                identity = !string.IsNullOrWhiteSpace(state.DatabaseId)
+                    ? state.DatabaseId
+                    : Guid.NewGuid().ToString("D");
+                WriteSyncMetaValue(PendingDownloadPath, IdentityKey, identity);
+            }
+
+            return new PendingDownloadInfo
+            {
+                RemoteFileId = remoteFileId,
+                RemoteMd5 = remoteMd5,
+                RemoteModifiedTime = remoteModifiedTime,
+                StagedFileHash = ComputeSha256(PendingDownloadPath),
+                DatabaseId = identity,
+                ContentFingerprint = ComputeContentFingerprint(PendingDownloadPath),
+                Generation = TryReadSyncGeneration(PendingDownloadPath),
+                StagedUtc = DateTime.UtcNow
+            };
+        }
+
         private async Task<CloudSyncResult> DownloadAndStageAsync(
             DriveService service, CloudSyncState state, DriveFile remoteFile,
             IProgress<string>? progress, CancellationToken cancellationToken,
@@ -1627,14 +1671,8 @@ namespace SimpleAccountingAppNew.Services
             TryDeleteFile(DownloadTempPath);
 
             state.RemoteFileId = remoteFile.Id;
-            state.PendingDownload = new PendingDownloadInfo
-            {
-                RemoteFileId = remoteFile.Id,
-                RemoteMd5 = remoteFile.Md5Checksum,
-                RemoteModifiedTime = remoteFile.ModifiedTime?.ToString("o"),
-                StagedFileHash = ComputeSha256(PendingDownloadPath),
-                StagedUtc = DateTime.UtcNow
-            };
+            state.PendingDownload = RecordStagedDownload(
+                state, remoteFile.Id, remoteFile.Md5Checksum, remoteFile.ModifiedTime?.ToString("o"));
             // تنزيل نظيف يمسح التحذير؛ تنزيل بعد منع رفع (سحابة أحدث) يُبقي
             // التحذير محفوظاً ظاهراً حتى تطبق النسخة وتتم مزامنة نظيفة
             if (!string.IsNullOrEmpty(warningMessage))
@@ -1751,9 +1789,30 @@ namespace SimpleAccountingAppNew.Services
                 }
 
                 var mergeService = new ThreeWayMergeService();
-                MergeResult mergeResult = await Task.Run(
-                    () => mergeService.Merge(AncestorPath, SnapshotPath, DownloadTempPath, MergeOutputPath),
-                    cancellationToken);
+                MergeResult mergeResult;
+                try
+                {
+                    mergeResult = await Task.Run(
+                        () => mergeService.Merge(AncestorPath, SnapshotPath, DownloadTempPath, MergeOutputPath),
+                        cancellationToken);
+                }
+                catch (MergeRefusedException refused)
+                {
+                    // رفض صريح من محرك الدمج: لا رفع ولا ترحيل، والسبب العربي
+                    // يُحفظ تحذيراً ظاهراً بدل خطأ عام تبتلعه المزامنة التلقائية
+                    LogError($"MergeAndSync: merge refused: {refused.Message}");
+                    SetSyncWarning(state, refused.Message);
+                    SaveState(state);
+                    return new CloudSyncResult
+                    {
+                        Status = CloudSyncStatus.Error,
+                        Message = refused.Message
+                    };
+                }
+                foreach (string mergeWarning in mergeResult.Warnings)
+                {
+                    LogApply($"merge warning: {mergeWarning}");
+                }
 
                 // ناتج غير سليم لا يُرفع ولا يُرحَّل أبداً — لا تُمس أي نسخة حية
                 string mergedError = string.Empty;
@@ -1791,14 +1850,8 @@ namespace SimpleAccountingAppNew.Services
 
                 // ترحيل الناتج محلياً بنفس آلية التنزيل المُرحّل — يُطبق عند إعادة التشغيل
                 File.Copy(MergeOutputPath, PendingDownloadPath, true);
-                state.PendingDownload = new PendingDownloadInfo
-                {
-                    RemoteFileId = uploaded.Id,
-                    RemoteMd5 = uploaded.Md5Checksum,
-                    RemoteModifiedTime = uploaded.ModifiedTime?.ToString("o"),
-                    StagedFileHash = ComputeSha256(PendingDownloadPath),
-                    StagedUtc = DateTime.UtcNow
-                };
+                state.PendingDownload = RecordStagedDownload(
+                    state, uploaded.Id, uploaded.Md5Checksum, uploaded.ModifiedTime?.ToString("o"));
                 state.RemoteFileId = uploaded.Id;
                 state.RemoteFolderId = folderId;
                 state.LastSyncedRemoteMd5 = uploaded.Md5Checksum;
@@ -2612,12 +2665,15 @@ namespace SimpleAccountingAppNew.Services
         // تطبيق التنزيل المُرحّل عند بدء التشغيل (يُستدعى من App.xaml.cs)
         // ---------------------------------------------------------------
 
+        /// <summary>نتيجة تطبيق/حجر تنزيل مرحّل — للاختبار والتسجيل.</summary>
+        internal sealed record PendingApplyResult(
+            bool Applied, string? Warning, string? QuarantinePath, string? BackupPath);
+
         /// <summary>
         /// يُستدعى في بداية OnStartup — قبل Database.Migrate() وقبل إنشاء أي DbContext.
-        /// إذا وُجد تنزيل مُرحّل (pending-download.db): يتحقق منه مرة أخرى، يأخذ نسخة احتياطية
-        /// من القاعدة الحالية إلى مجلد النسخ الاحتياطية المعتاد، ثم يستبدل ملف القاعدة الحي
-        /// (مع حذف ملفي -wal و -shm القدماء حتى لا تُطبق بيانات قديمة على القاعدة الجديدة)،
-        /// ويحدّث حالة المزامنة ويمسح علم الترحيل.
+        /// إذا وُجد تنزيل مُرحّل (pending-download.db) يُتحقق من سلالته وبصمته قبل
+        /// أي استبدال (انظر ApplyPendingDownloadCore): ملف لا يثبت أنه ما رُحّل
+        /// فعلاً ومن نفس السلالة يُحجر مع نسخة أمان وتحذير محفوظ، ولا يُطبق أعمى.
         /// يعيد true إذا تم تطبيق استبدال فعلياً.
         /// </summary>
         public static bool ApplyPendingDownloadAtStartup()
@@ -2627,172 +2683,24 @@ namespace SimpleAccountingAppNew.Services
                 return false;
             }
 
-            // من هنا فصاعداً كل خطوة تُسجَّل في السجل التشخيصي الموحد (SyncApply) — الصمت في هذه الدالة
-            // كلّفنا ليلة كاملة من التخمين (2026-11-30)
             LogApply($"staged file found: {PendingDownloadPath} ({new FileInfo(PendingDownloadPath).Length} bytes)");
 
             try
             {
-                var state = LoadState();
-                bool recoveredOrphan = false;
-
-                if (state?.PendingDownload == null)
-                {
-                    // ملف مُرحّل بلا سجل حالة مطابق (ضاعت الحالة أو كتبت فوقها نسخة أخرى من
-                    // البرنامج): بدلاً من حذفه أعمى كما كان يحدث، نتحقق من سلامته — إن كان
-                    // سليماً نطبّقه ونعيد بناء الحالة من بصمته، وإن كان تالفاً نحذفه مع التسجيل.
-                    if (!ValidateDatabaseFile(PendingDownloadPath, out string orphanError))
-                    {
-                        LogApply($"orphan staged file failed validation and was deleted: {orphanError}");
-                        DeleteStagedFiles();
-                        return false;
-                    }
-
-                    LogApply("orphan staged file is valid — recovering and applying it");
-                    state ??= new CloudSyncState();
-                    recoveredOrphan = true;
-                }
-
-                // تحقق أخير قبل الاستبدال
-                if (!recoveredOrphan && !ValidateDatabaseFile(PendingDownloadPath, out string validationError))
-                {
-                    LogApply($"staged file failed validation and was deleted: {validationError}");
-                    LogError($"ApplyPendingDownloadAtStartup: staged file failed validation: {validationError}");
-                    DeleteStagedFiles();
-                    state!.PendingDownload = null;
-                    SaveState(state);
-                    return false;
-                }
-
-                // بصمة المحتوى و MD5 للملف المُرحّل قبل الاستبدال — للمقارنة والتحقق بعد النسخ
-                string stagedFingerprint = ComputeContentFingerprint(PendingDownloadPath);
-                string stagedMd5 = ComputeFileMd5(PendingDownloadPath);
-
-                // نفس المسار الذي يقرأ منه AppDbContext فعلياً (إعدادات SettingsManager)
-                string liveDbPath = ResolveLiveDbPath();
-                LogApply($"live database path: {liveDbPath}");
-
-                // تحقق من أن القاعدة الحية لم تتغير بعد اللقطة (حماية شغل الجلسة)
-                if (File.Exists(liveDbPath) && state!.LastSyncedLocalHash != null)
-                {
-                    string currentLiveHash = ComputeContentFingerprint(liveDbPath);
-                    if (!string.Equals(currentLiveHash, state.LastSyncedLocalHash, StringComparison.Ordinal))
-                    {
-                        LogApply($"WARNING: live database has changed since last sync (current: {currentLiveHash}, last: {state.LastSyncedLocalHash})");
-                        LogApply("User made changes after the snapshot - applying download would lose work");
-                        
-                        // حماية: لا نستبدل القاعدة الحية إذا تغيرت بعد اللقطة
-                        // نحذف الملف المُرحّل ونحفظ النسخة الاحتياطية كمرجع
-                        DeleteStagedFiles();
-                        state.PendingDownload = null;
-                        // نجبر المزامنة الجاية تعتبر السحابة "اتغيرت" فتدمج بدل ما ترفع فوقها
-                        state.LastSyncedRemoteMd5 = null;
-                        SaveState(state);
-                        
-                        // نسخة احتياطية من القاعدة الحالية (للأمان)
-                        string backupDir = Path.Combine(
-                            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                            "TripleA_UserData", "Backup");
-                        Directory.CreateDirectory(backupDir);
-                        string backupPath = Path.Combine(backupDir, $"backup_changed_since_snapshot_{DateTime.Now:yyyyMMdd_HHmmss}.db");
-                        CreateSnapshot(liveDbPath, backupPath);
-                        backupPath = BackupEncryptionPolicy.EncryptInPlaceIfEnabled(backupPath);
-                        LogApply($"backup saved due to post-snapshot changes: {backupPath}");
-                        
-                        LogApply("download rejected: local database changed since snapshot - user work protected");
-                        return false;
-                    }
-                }
-
-                // نسخة احتياطية من القاعدة الحالية قبل الاستبدال (نفس مجلد/أسلوب نسخ البرنامج)
-                if (File.Exists(liveDbPath))
-                {
-                    string backupDir = Path.Combine(
-                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                        "TripleA_UserData", "Backup");
-                    Directory.CreateDirectory(backupDir);
-                    string backupPath = Path.Combine(backupDir, $"backup_before_cloud_download_{DateTime.Now:yyyyMMdd_HHmmss}.db");
-                    CreateSnapshot(liveDbPath, backupPath);
-                    // نسخة أمان قبل الاستبدال: مشفرة إن كان التشفير
-                    // مفعَّلًا، وفشلها (كلمة مفقودة) يوقف التطبيق
-                    // قبل الاستبدال ويبقي المرحّل لتشغيل تالٍ.
-                    backupPath = BackupEncryptionPolicy.EncryptInPlaceIfEnabled(backupPath);
-                    LogApply($"pre-swap backup written: {backupPath}");
-                }
-
-                // حذف بقايا WAL/SHM الخاصة بالقاعدة القديمة حتى لا تُطبق على الجديدة
-                TryDeleteFile(liveDbPath + "-wal");
-                TryDeleteFile(liveDbPath + "-shm");
-
-                File.Copy(PendingDownloadPath, liveDbPath, true);
-
-                // تحقق فعلي أن الاستبدال تم: بصمة القاعدة الحية الآن يجب أن تطابق المُرحّلة
-                CreateSnapshot(liveDbPath, SnapshotPath);
-                string liveFingerprint = ComputeContentFingerprint(SnapshotPath);
-                TryDeleteFile(SnapshotPath);
-                if (!string.Equals(liveFingerprint, stagedFingerprint, StringComparison.Ordinal))
-                {
-                    LogApply("ERROR: post-swap fingerprint mismatch — the swap did not take effect");
-                    LogError("ApplyPendingDownloadAtStartup: post-swap fingerprint mismatch");
-                    return false;
-                }
-
-                DeleteStagedFiles();
-
-                // التطبيق الناجح لحظة اتفاق (ويشمل تطبيق نتائج الدمج الثلاثي):
-                // تقدّم بنسخة الأصل المشترك إلى القاعدة المطبقة حديثاً — عبر لقطة
-                // Backup API لأن الملف الحي قد يكون في وضع WAL (إصدار 1.2)
-                try
-                {
-                    CreateSnapshot(liveDbPath, AncestorPath);
-                    state!.AncestorFingerprint = liveFingerprint;
-                    LogApply("ancestor advanced to the applied database");
-                }
-                catch (Exception ancestorEx)
-                {
-                    LogApply($"ancestor refresh after apply failed: {ancestorEx.Message}");
-                }
-
-                // تحديث الحالة: المحلي الآن يطابق السحابي
-                if (recoveredOrphan)
-                {
-                    state!.LastSyncedRemoteMd5 = stagedMd5;
-                }
-                else
-                {
-                    state!.RemoteFileId = state.PendingDownload!.RemoteFileId;
-                    state.LastSyncedRemoteMd5 = state.PendingDownload.RemoteMd5;
-                    state.LastSyncedRemoteModifiedTime = state.PendingDownload.RemoteModifiedTime;
-                }
-                state.LastSyncUtc = DateTime.UtcNow;
-                state.LastDirection = "Download";
-                state.PendingDownload = null;
-                state.LastSyncedLocalHash = liveFingerprint;
-
-                // هوية السلالة وجيل المزامنة انتقلا مع الملف المطبق نفسه:
-                // اعتمادهما في الحالة، ثم حجز الجيل التالي في الحي حتى تكون
-                // تعديلاته القادمة سليلة مؤكدة بجيل أكبر من جيل السحابة.
-                // نسخة الأصل أُخذت أعلاه قبل الحجز فتحمل جيل الاتفاق نفسه.
-                string? appliedIdentity = TryReadDatabaseIdentity(liveDbPath);
-                if (!string.IsNullOrEmpty(appliedIdentity))
-                {
-                    state.DatabaseId = appliedIdentity;
-                }
-                long? appliedGeneration = TryReadSyncGeneration(liveDbPath);
-                if (appliedGeneration.HasValue)
-                {
-                    state.LastSyncedGeneration = appliedGeneration;
-                }
-
+                var state = LoadState() ?? new CloudSyncState();
+                string backupDir = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "TripleA_UserData", "Backup");
+                var result = ApplyPendingDownloadCore(
+                    PendingDownloadPath, ResolveLiveDbPath(), AncestorPath,
+                    backupDir, ConflictsFolder, state, encryptBackup: true);
                 SaveState(state);
-
-                if (appliedGeneration.HasValue)
+                if (result.Warning != null)
                 {
-                    EnsureLiveReservedGeneration(appliedGeneration.Value);
-                    LogApply($"live reserved generation ensured after apply (agreed={appliedGeneration.Value})");
+                    LogApply($"staged download not applied: {result.Warning}");
+                    LogError($"ApplyPendingDownloadAtStartup: {result.Warning}");
                 }
-                LogApply("staged download applied successfully");
-                return true;
+                return result.Applied;
             }
             catch (Exception ex)
             {
@@ -2802,6 +2710,308 @@ namespace SimpleAccountingAppNew.Services
             }
         }
 
+        /// <summary>
+        /// نواة تطبيق التنزيل المرحّل بمسارات صريحة (قابلة للاختبار دون Drive أو
+        /// AppData). التحقق قبل الاستبدال، وكل فشل يعني حجر الملف المرحّل في
+        /// مجلد التعارضات مع نسخة أمان من القاعدة الحية وتحذير عربي محفوظ في
+        /// الحالة — لا حذف صامت ولا تطبيق أعمى:
+        ///   * لا سجل ترحيل في الحالة (ملف يتيم) ← حجر؛ إعادة المزامنة تنزّله من جديد
+        ///   * ملف غير سليم أو ملف WAL جانبي غير فارغ (محتوى خارج البصمة) ← حجر
+        ///   * بصمة ملف مرحّل مفقودة (سجل قديم) أو مختلفة عما سُجّل عند الترحيل ← حجر
+        ///   * بصمة محتوى مسجلة مختلفة عن الفعلية ← حجر
+        ///   * سلالة الملف مختلفة عن المسجلة عند الترحيل أو عن سلالة الاتفاق أو
+        ///     عن سلالة القاعدة الحية، أو غير قابلة للتحقق أصلاً ← حجر
+        ///   * القاعدة الحية تغيّرت بعد اللقطة/الترحيل ← حجر حمايةً لشغل الجلسة
+        /// عند نجاح التحقق: نسخة أمان من الحية، استبدال، تحقق بصمة بعد الاستبدال،
+        /// تقدّم بالأصل المشترك، اعتماد هوية/جيل المطبق وحجز الجيل التالي في الحي.
+        /// الحالة تُعدَّل في مكانها وعلى المستدعي حفظها.
+        /// </summary>
+        internal static PendingApplyResult ApplyPendingDownloadCore(
+            string pendingPath, string liveDbPath, string ancestorPath,
+            string backupDir, string quarantineDir, CloudSyncState state,
+            bool encryptBackup)
+        {
+            if (!File.Exists(pendingPath))
+            {
+                return new PendingApplyResult(false, null, null, null);
+            }
+
+            PendingApplyResult Quarantine(string reason, string kind = WarningKindOther,
+                bool clearRemoteMd5 = false)
+            {
+                string? backupPath = null;
+                if (File.Exists(liveDbPath))
+                {
+                    try
+                    {
+                        Directory.CreateDirectory(backupDir);
+                        backupPath = Path.Combine(backupDir,
+                            $"backup_before_quarantine_{DateTime.Now:yyyyMMdd_HHmmss}.db");
+                        CreateSnapshot(liveDbPath, backupPath);
+                        if (encryptBackup)
+                        {
+                            backupPath = BackupEncryptionPolicy.EncryptInPlaceIfEnabled(backupPath);
+                        }
+                    }
+                    catch (Exception backupEx)
+                    {
+                        LogError($"ApplyPendingDownloadCore: safety backup failed: {backupEx.Message}");
+                        backupPath = null;
+                    }
+                }
+
+                Directory.CreateDirectory(quarantineDir);
+                string quarantinePath = Path.Combine(quarantineDir,
+                    $"pending_quarantine_{DateTime.Now:yyyyMMdd_HHmmss}.db");
+                int suffix = 1;
+                while (File.Exists(quarantinePath))
+                {
+                    quarantinePath = Path.Combine(quarantineDir,
+                        $"pending_quarantine_{DateTime.Now:yyyyMMdd_HHmmss}_{suffix++}.db");
+                }
+                File.Move(pendingPath, quarantinePath);
+                foreach (string sidecar in new[] { "-wal", "-shm" })
+                {
+                    if (File.Exists(pendingPath + sidecar))
+                    {
+                        File.Move(pendingPath + sidecar, quarantinePath + sidecar);
+                    }
+                }
+
+                state.PendingDownload = null;
+                if (clearRemoteMd5)
+                {
+                    // إجبار المزامنة التالية على إعادة تقييم السحابة فتدمج بدل الرفع فوقها
+                    state.LastSyncedRemoteMd5 = null;
+                }
+                string warning =
+                    "تحذير: لم يُطبق التنزيل المرحّل على قاعدة البيانات. " + reason +
+                    $" حُفظ الملف المرحّل محجوراً في «{quarantinePath}» دون حذفه" +
+                    (backupPath != null
+                        ? $"، وأُخذت نسخة أمان من قاعدة البيانات الحالية في «{backupPath}»."
+                        : ".") +
+                    " لم تُستبدل قاعدة البيانات الحالية؛ أعد المزامنة لتنزيل نسخة موثقة من جديد.";
+                SetSyncWarning(state, warning, kind);
+                LogApply($"staged download quarantined: {reason} quarantine={quarantinePath} backup={backupPath}");
+                return new PendingApplyResult(false, warning, quarantinePath, backupPath);
+            }
+
+            var pending = state.PendingDownload;
+            if (pending == null)
+            {
+                return Quarantine(
+                    "وُجد ملف مرحّل بلا سجل ترحيل مطابق في حالة المزامنة، فلا يمكن إثبات مصدره أو سلالته أو بصمته.",
+                    WarningKindUnrecognized);
+            }
+
+            if (!ValidateDatabaseFile(pendingPath, out string validationError))
+            {
+                return Quarantine(
+                    $"الملف المرحّل غير سليم ({validationError}).");
+            }
+
+            if (File.Exists(pendingPath + "-wal")
+                && new FileInfo(pendingPath + "-wal").Length > 0)
+            {
+                return Quarantine(
+                    "يوجد ملف WAL جانبي غير فارغ بجانب الملف المرحّل، فمحتواه الفعلي خارج البصمة المسجلة عند الترحيل.");
+            }
+
+            if (string.IsNullOrWhiteSpace(pending.StagedFileHash))
+            {
+                return Quarantine(
+                    "سجل الترحيل لا يحمل بصمة للملف المرحّل (سجل من إصدار أقدم)، فلا يمكن إثبات أن الملف الحالي هو ما رُحّل فعلاً.");
+            }
+            string actualFileHash = ComputeSha256(pendingPath);
+            if (!string.Equals(actualFileHash, pending.StagedFileHash, StringComparison.OrdinalIgnoreCase))
+            {
+                return Quarantine(
+                    "بصمة الملف المرحّل الحالية مختلفة عن البصمة المسجلة لحظة الترحيل، فقد تغيّر الملف بعد ترحيله.");
+            }
+
+            string stagedFingerprint = ComputeContentFingerprint(pendingPath);
+            if (!string.IsNullOrWhiteSpace(pending.ContentFingerprint)
+                && !string.Equals(stagedFingerprint, pending.ContentFingerprint, StringComparison.OrdinalIgnoreCase))
+            {
+                return Quarantine(
+                    "بصمة محتوى الملف المرحّل مختلفة عن بصمة المحتوى المسجلة لحظة الترحيل.");
+            }
+
+            // السلالة: الملف نفسه، وسجل الترحيل، وحالة الاتفاق، والقاعدة الحية
+            // يجب أن يتفقوا كلما وُجدت هوية؛ وغياب أي مرجع يجعلها غير قابلة للتحقق
+            string? stagedIdentity = TryReadDatabaseIdentity(pendingPath);
+            string? expectedIdentity = !string.IsNullOrWhiteSpace(pending.DatabaseId)
+                ? pending.DatabaseId
+                : state.DatabaseId;
+            if (string.IsNullOrWhiteSpace(expectedIdentity))
+            {
+                // اعتماد أول فقط: لا قاعدة حية ولا اتفاق سابق، فبصمة الملف
+                // الموثقة تكفي وتُعتمد هوية الملف نفسه سلالةً للمزامنة
+                bool firstAdoption = !File.Exists(liveDbPath)
+                    && state.LastSyncedLocalHash == null;
+                if (!firstAdoption)
+                {
+                    return Quarantine(
+                        "لا توجد هوية سلالة مسجلة يمكن التحقق منها لهذا التنزيل المرحّل.",
+                        WarningKindUnrecognized);
+                }
+                expectedIdentity = stagedIdentity;
+            }
+            if (!string.IsNullOrWhiteSpace(expectedIdentity)
+                && (string.IsNullOrWhiteSpace(stagedIdentity)
+                    || !string.Equals(stagedIdentity, expectedIdentity, StringComparison.Ordinal)))
+            {
+                return Quarantine(
+                    "هوية سلالة الملف المرحّل لا تطابق السلالة المسجلة عند الترحيل، فهو ليس من قاعدة البيانات المتفق عليها.",
+                    WarningKindUnrecognized);
+            }
+            if (!string.IsNullOrWhiteSpace(state.DatabaseId)
+                && !string.Equals(stagedIdentity, state.DatabaseId, StringComparison.Ordinal))
+            {
+                return Quarantine(
+                    "هوية سلالة الملف المرحّل لا تطابق سلالة آخر اتفاق مع جوجل درايف.",
+                    WarningKindUnrecognized);
+            }
+            if (File.Exists(liveDbPath))
+            {
+                string? liveIdentity = TryReadDatabaseIdentity(liveDbPath);
+                if (!string.IsNullOrWhiteSpace(liveIdentity)
+                    && !string.Equals(stagedIdentity, liveIdentity, StringComparison.Ordinal))
+                {
+                    return Quarantine(
+                        "هوية سلالة الملف المرحّل لا تطابق سلالة قاعدة البيانات الحالية على هذا الجهاز.",
+                        WarningKindUnrecognized);
+                }
+            }
+
+            // حماية شغل الجلسة: الحية تغيّرت بعد ما بُني عليه الترحيل
+            if (File.Exists(liveDbPath))
+            {
+                string liveFingerprint = ComputeContentFingerprint(liveDbPath);
+                if (state.LastSyncedLocalHash != null
+                    && !string.Equals(liveFingerprint, state.LastSyncedLocalHash, StringComparison.OrdinalIgnoreCase))
+                {
+                    return Quarantine(
+                        "قاعدة البيانات الحالية تغيّرت بعد آخر مزامنة، وتطبيق التنزيل المرحّل الآن قد يفقد شغلاً حديثاً.",
+                        WarningKindConflict, clearRemoteMd5: true);
+                }
+                if (state.LastSyncedLocalHash == null
+                    && !string.Equals(liveFingerprint, stagedFingerprint, StringComparison.OrdinalIgnoreCase))
+                {
+                    return Quarantine(
+                        "توجد قاعدة بيانات حالية مختلفة عن التنزيل المرحّل ولا يوجد مرجع مزامنة يثبت أن استبدالها آمن.",
+                        WarningKindConflict, clearRemoteMd5: true);
+                }
+            }
+
+            // نسخة أمان من القاعدة الحالية قبل الاستبدال
+            string? preSwapBackup = null;
+            if (File.Exists(liveDbPath))
+            {
+                Directory.CreateDirectory(backupDir);
+                preSwapBackup = Path.Combine(backupDir,
+                    $"backup_before_cloud_download_{DateTime.Now:yyyyMMdd_HHmmss}.db");
+                CreateSnapshot(liveDbPath, preSwapBackup);
+                // نسخة أمان قبل الاستبدال: مشفرة إن كان التشفير مفعَّلًا، وفشلها
+                // (كلمة مفقودة) يوقف التطبيق قبل الاستبدال ويبقي المرحّل لتشغيل تالٍ
+                if (encryptBackup)
+                {
+                    preSwapBackup = BackupEncryptionPolicy.EncryptInPlaceIfEnabled(preSwapBackup);
+                }
+                LogApply($"pre-swap backup written: {preSwapBackup}");
+            }
+
+            string? liveDir = Path.GetDirectoryName(liveDbPath);
+            if (!string.IsNullOrEmpty(liveDir))
+            {
+                Directory.CreateDirectory(liveDir);
+            }
+            // حذف بقايا WAL/SHM الخاصة بالقاعدة القديمة حتى لا تُطبق على الجديدة
+            TryDeleteFile(liveDbPath + "-wal");
+            TryDeleteFile(liveDbPath + "-shm");
+            File.Copy(pendingPath, liveDbPath, true);
+
+            // تحقق فعلي أن الاستبدال تم: بصمة الحية الآن يجب أن تطابق المرحّلة
+            string verifyPath = pendingPath + ".verify.db";
+            try
+            {
+                CreateSnapshot(liveDbPath, verifyPath);
+                string appliedFingerprint = ComputeContentFingerprint(verifyPath);
+                if (!string.Equals(appliedFingerprint, stagedFingerprint, StringComparison.OrdinalIgnoreCase))
+                {
+                    string warning =
+                        "تحذير: بصمة قاعدة البيانات بعد تطبيق التنزيل المرحّل لا تطابق بصمة الملف المرحّل. " +
+                        (preSwapBackup != null
+                            ? $"نسخة الأمان قبل الاستبدال محفوظة في «{preSwapBackup}». "
+                            : string.Empty) +
+                        "راجع قاعدة البيانات قبل أي مزامنة قادمة.";
+                    SetSyncWarning(state, warning);
+                    LogApply("ERROR: post-swap fingerprint mismatch");
+                    return new PendingApplyResult(false, warning, null, preSwapBackup);
+                }
+            }
+            finally
+            {
+                TryDeleteFile(verifyPath);
+                TryDeleteFile(verifyPath + "-wal");
+                TryDeleteFile(verifyPath + "-shm");
+            }
+
+            TryDeleteFile(pendingPath);
+            TryDeleteFile(pendingPath + "-wal");
+            TryDeleteFile(pendingPath + "-shm");
+
+            // التطبيق الناجح لحظة اتفاق (ويشمل تطبيق نتائج الدمج الثلاثي):
+            // تقدّم بنسخة الأصل المشترك إلى القاعدة المطبقة حديثاً
+            try
+            {
+                CreateSnapshot(liveDbPath, ancestorPath);
+                state.AncestorFingerprint = stagedFingerprint;
+                LogApply("ancestor advanced to the applied database");
+            }
+            catch (Exception ancestorEx)
+            {
+                LogApply($"ancestor refresh after apply failed: {ancestorEx.Message}");
+            }
+
+            state.RemoteFileId = pending.RemoteFileId ?? state.RemoteFileId;
+            state.LastSyncedRemoteMd5 = pending.RemoteMd5;
+            state.LastSyncedRemoteModifiedTime = pending.RemoteModifiedTime;
+            state.LastSyncUtc = DateTime.UtcNow;
+            state.LastDirection = "Download";
+            state.PendingDownload = null;
+            state.LastSyncedLocalHash = stagedFingerprint;
+
+            // هوية السلالة وجيل المزامنة انتقلا مع الملف المطبق نفسه: اعتمادهما
+            // في الحالة، ثم حجز الجيل التالي في الحي حتى تكون تعديلاته القادمة
+            // سليلة مؤكدة بجيل أكبر من جيل السحابة. نسخة الأصل أُخذت قبل الحجز
+            // فتحمل جيل الاتفاق نفسه.
+            string? appliedIdentity = TryReadDatabaseIdentity(liveDbPath);
+            if (!string.IsNullOrEmpty(appliedIdentity))
+            {
+                state.DatabaseId = appliedIdentity;
+            }
+            long? appliedGeneration = TryReadSyncGeneration(liveDbPath);
+            if (appliedGeneration.HasValue)
+            {
+                state.LastSyncedGeneration = appliedGeneration;
+                try
+                {
+                    long? liveGeneration = TryReadSyncGeneration(liveDbPath);
+                    if (liveGeneration == null || liveGeneration.Value <= appliedGeneration.Value)
+                    {
+                        StampSyncGeneration(liveDbPath, appliedGeneration.Value + 1);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    LogError($"ApplyPendingDownloadCore: reserve generation failed: {ex.Message}");
+                }
+            }
+
+            LogApply("staged download applied successfully");
+            return new PendingApplyResult(true, null, null, preSwapBackup);
+        }
         /// <summary>حذف الملف المُرحّل وملفيه الجانبيين (-wal/-shm) معاً — ترك الجانبيين وحدهما كان يحدث قبل fix5.</summary>
         private static void DeleteStagedFiles()
         {
