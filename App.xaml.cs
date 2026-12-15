@@ -314,9 +314,32 @@ namespace SimpleAccountingAppNew
             this.DispatcherUnhandledException += (sender, e) =>
             {
                 LogException(e.Exception, "DispatcherUnhandledException");
+                // سياق الشاشة النشطة في الرسالة نفسها (اسم النافذة
+                // فقط، لا بيانات) حتى يسمّي بلاغ المستخدم مكانه.
+                string? activeWindow = null;
+                try
+                {
+                    activeWindow = Current?.Windows.Cast<Window>()
+                        .FirstOrDefault(w => w.IsActive)?.GetType().Name;
+                }
+                catch { /* السياق تحسين بلاغ لا شرط */ }
+                string action = _startupComplete
+                    ? "إتمام الإجراء الأخير"
+                    : "بدء تشغيل البرنامج";
+                if (!string.IsNullOrEmpty(activeWindow))
+                    action += $" (الشاشة: {activeWindow})";
                 // رسالة عربية «ما حدث + ما تفعل» مركزيًا (بند 15)
-                ArabicError.Show(null, "إتمام الإجراء الأخير", e.Exception, "خطأ في البرنامج");
+                ArabicError.Show(null, action, e.Exception, "خطأ في البرنامج");
                 e.Handled = true;
+
+                // خطأ قبل اكتمال بدء التشغيل: لا نافذة عمل يعود
+                // إليها المستخدم، وOnExplicitShutdown يبقي العملية
+                // حية في الخلفية بلا واجهة (شوهد فعليًا: OK ثم
+                // إغلاق، والعملية باقية حتى قُتلت من Task Manager،
+                // وكل فتح يعيد الخطأ). الخروج النظيف هنا يحرر قفل
+                // النسخة الواحدة ويمنع الزومبي.
+                if (!_startupComplete && !_shuttingDown)
+                    ShutdownApplication();
             };
 
             // AppDomain.UnhandledException - non-UI thread exceptions
@@ -702,8 +725,18 @@ namespace SimpleAccountingAppNew
                 FrameworkElement.LoadedEvent,
                 new RoutedEventHandler((sender, _) =>
                 {
-                    if (sender is System.Windows.Controls.Button button)
-                        DisabledButtonTooltips.Attach(button);
+                    // معالج مركزي لكل زر: أي فشل فيه لا يجب أن
+                    // يصل إلى DispatcherUnhandledException فيكسر
+                    // فتح الشاشة كلها من أجل تلميح.
+                    try
+                    {
+                        if (sender is System.Windows.Controls.Button button)
+                            DisabledButtonTooltips.Attach(button);
+                    }
+                    catch (Exception ex)
+                    {
+                        LogException(ex, "DisabledButtonTooltipsAttach");
+                    }
                 }));
 
             EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent,
@@ -716,12 +749,25 @@ namespace SimpleAccountingAppNew
                         // WindowStateService.Navigate، وهذه شبكة أمان لأي
                         // صفحة رئيسية فُتحت دون المساعد. الحوارات المملوكة
                         // وثابتة الحجم لا يمسّها شيء (انظر الخدمة).
-                        WindowStateService.OnWindowLoaded(w);
+                        // شبكة أمان تحسينية (توريث حالة/اختصارات/
+                        // سقف حجم): فشلها يُسجَّل ولا يكسر فتح
+                        // النافذة عبر DispatcherUnhandledException.
+                        try { WindowStateService.OnWindowLoaded(w); }
+                        catch (Exception ex)
+                        {
+                            LogException(ex, "WindowStateOnLoaded");
+                        }
 
                         w.Closed += (_, _) => Dispatcher.BeginInvoke(new Action(() =>
                         {
                             // لا تغلق البرنامج أثناء الانتقال بين النوافذ
-                            if (!_shuttingDown && !_transitioningWindows && Current.Windows.Count == 0 && _startupComplete)
+                            // بلا شرط اكتمال البدء: إغلاق آخر نافذة
+                            // أثناء البدء (شاشة حالة/أول تشغيل) يجب
+                            // أن ينهي العملية لا أن يتركها حية بلا
+                            // واجهة. أثناء البدء الطبيعي توجد دائمًا
+                            // نافذة أخرى (حالة مخفية/حوار) فلا يبلغ
+                            // العدد صفرًا إلا بقصد الإغلاق فعلًا.
+                            if (!_shuttingDown && !_transitioningWindows && Current.Windows.Count == 0)
                             {
                                 ShutdownApplication();
                             }

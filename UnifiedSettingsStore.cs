@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
@@ -119,7 +119,7 @@ namespace SimpleAccountingAppNew
                 }
 
                 migrated = true; // لا ملف أصلًا: سيُنشأ المعتمد بالقيم الافتراضية
-                return new AppSettings();
+                return NormalizeNullStrings(new AppSettings());
             }
 
             if (canonical == null)
@@ -128,12 +128,12 @@ namespace SimpleAccountingAppNew
                 migrated = true;
                 AppSettings fromLegacy = legacy!;
                 ApplyAliases(fromLegacy, legacyJson, canonicalJson: null);
-                return fromLegacy;
+                return NormalizeNullStrings(fromLegacy);
             }
 
             if (legacy == null)
             {
-                return canonical;
+                return NormalizeNullStrings(canonical);
             }
 
             // الاثنان موجودان: الحاضر في المعتمد يفوز، والغائب يُرحَّل من القديم
@@ -157,7 +157,29 @@ namespace SimpleAccountingAppNew
             if (ApplyAliases(canonical, legacyJson, canonicalJson))
                 migrated = true;
 
-            return canonical;
+            return NormalizeNullStrings(canonical);
+        }
+
+        /// <summary>
+        /// حقل نصي قيمته null صراحة في JSON يتجاوز مهيئ الخاصية
+        /// فيصل null إلى مسار بدء التشغيل (DatabasePath.Replace
+        /// مثلًا) فيرمي NullReference على بيئة تبدو سليمة.
+        /// التطبيع يعيد كل نص null إلى قيمته الافتراضية من
+        /// AppSettings جديد، دون لمس أي قيمة حاضرة فعلًا.
+        /// </summary>
+        internal static AppSettings NormalizeNullStrings(AppSettings settings)
+        {
+            var defaults = new AppSettings();
+            foreach (PropertyInfo prop in typeof(AppSettings).GetProperties(
+                         BindingFlags.Public | BindingFlags.Instance))
+            {
+                if (prop.PropertyType != typeof(string)
+                    || !prop.CanRead || !prop.CanWrite)
+                    continue;
+                if (prop.GetValue(settings) == null)
+                    prop.SetValue(settings, prop.GetValue(defaults) ?? string.Empty);
+            }
+            return settings;
         }
 
         /// <summary>حفظ ذري في الملف المعتمد فقط (مؤقت ثم نقل فوقه).</summary>

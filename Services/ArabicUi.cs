@@ -182,9 +182,23 @@ namespace SimpleAccountingAppNew.Services
         {
             string what = $"ما حدث: تعذّر {action}.";
             string advice = AdviceFor(ex);
-            string detail = ex == null || string.IsNullOrWhiteSpace(ex.Message)
-                ? string.Empty
-                : $"\n\nالتفاصيل التقنية: {ex.Message}";
+            // نوع الاستثناء وأول إطار من تتبعه (اسم دالة فقط،
+            // لا بيانات مستخدم) حتى يحدد بلاغ «Object reference»
+            // العام مكانه من الرسالة نفسها دون فتح السجل.
+            string detail = string.Empty;
+            if (ex != null)
+            {
+                string frame = string.Empty;
+                try
+                {
+                    var method = new System.Diagnostics.StackTrace(ex, false)
+                        .GetFrame(0)?.GetMethod();
+                    if (method?.DeclaringType != null)
+                        frame = $" في {method.DeclaringType.Name}.{method.Name}";
+                }
+                catch { /* التتبع تحسين بلاغ لا شرط */ }
+                detail = $"\n\nالتفاصيل التقنية: {ex.GetType().Name}{frame}: {ex.Message}";
+            }
             return $"{what}\nما تفعل: {advice}{detail}";
         }
 

@@ -21,14 +21,21 @@ namespace SimpleAccountingAppNew
             _cancellationTokenSource = new CancellationTokenSource();
         }
 
+        // تنبيه ترتيب XAML: حدث Checked قد ينطلق أثناء
+        // InitializeComponent قبل إنشاء panelNewDatabase التالي
+        // للراديو في الشجرة، ففحص null هنا شرط لا تجميل — غيابه
+        // كان يرمي NullReference عند فتح شاشة أول تشغيل على
+        // تثبيت نظيف ويترك العملية حية بلا نافذة.
         private void rbNewDatabase_Checked(object sender, RoutedEventArgs e)
         {
-            panelNewDatabase.Visibility = Visibility.Visible;
+            if (panelNewDatabase != null)
+                panelNewDatabase.Visibility = Visibility.Visible;
         }
 
         private void rbCloudDatabase_Checked(object sender, RoutedEventArgs e)
         {
-            panelNewDatabase.Visibility = Visibility.Collapsed;
+            if (panelNewDatabase != null)
+                panelNewDatabase.Visibility = Visibility.Collapsed;
         }
 
         private async void btnOK_Click(object sender, RoutedEventArgs e)
