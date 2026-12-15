@@ -22,15 +22,15 @@
         <Border Grid.Row="0" Background="#2C3E50">
             <Grid Margin="20,15">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
 
                 <!-- Title -->
-                <TextBlock Grid.Column="0" Text="قائمة المهام" FontSize="24" FontWeight="Bold" Foreground="White" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="قائمة المهام" FontSize="24" FontWeight="Bold" Foreground="White" VerticalAlignment="Center"/>
 
                 <!-- Navigation Buttons -->
-                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <StackPanel Grid.Column="0" Orientation="Horizontal">
                     <Button Content="الرئيسية"
                             Background="#3498DB"
                             Foreground="White"

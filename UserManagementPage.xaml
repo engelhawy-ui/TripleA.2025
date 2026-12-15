@@ -28,6 +28,7 @@
         <Grid Grid.Column="0" Margin="20">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
@@ -39,7 +40,7 @@
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
-            <!-- Navigation Buttons on Left -->
+            <!-- Navigation Buttons on Right (RTL column 0) -->
             <StackPanel Grid.Column="0" Orientation="Horizontal">
                 <Button Content="الرئيسية"
                         Style="{StaticResource UnifiedHomeButtonStyle}"
@@ -54,7 +55,16 @@
         </Grid>
 
         <!-- جدول عرض المستخدمين -->
-        <DataGrid Grid.Row="1" x:Name="UsersDataGrid" AutoGenerateColumns="False" IsReadOnly="True"
+        <!-- تنبيه الحسابات الافتراضية: يبقى هنا فقط بعد عرضه مرة واحدة
+             عند أول اكتشاف، حتى تُغيَّر كلمات المرور أو تُحذف الحسابات -->
+        <Border x:Name="DefaultAccountNoticeBanner" Grid.Row="1" Background="#FEF9E7"
+                BorderBrush="#F9E79F" BorderThickness="1" CornerRadius="8"
+                Padding="14,10" Margin="0,0,0,14" Visibility="Collapsed">
+            <TextBlock x:Name="DefaultAccountNoticeText" Foreground="#7D6608"
+                       FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        </Border>
+
+        <DataGrid Grid.Row="2" x:Name="UsersDataGrid" AutoGenerateColumns="False" IsReadOnly="True"
                   SelectionMode="Single" CanUserAddRows="False" CanUserDeleteRows="False"
                   ItemsSource="{Binding Users}" SelectedItem="{Binding SelectedUser}"
                   Style="{StaticResource DataGridStyle}"
@@ -78,7 +88,7 @@
         </DataGrid>
 
         <!-- قسم إضافة / تعديل مستخدم -->
-        <Border Grid.Row="2" Style="{StaticResource BorderStyle}" Margin="0,20,0,0">
+        <Border Grid.Row="3" Style="{StaticResource BorderStyle}" Margin="0,20,0,0">
             <StackPanel>
                 <TextBlock Text="إضافة / تعديل مستخدم" Style="{StaticResource SubHeadingStyle}" Margin="0,0,0,15"/>
 

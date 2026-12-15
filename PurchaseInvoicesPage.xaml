@@ -49,7 +49,7 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
-                <StackPanel Grid.Column="0" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Button Content="الرئيسية" Style="{StaticResource UnifiedHomeButtonStyle}" Click="HomeButton_Click"/>
                     <Button Content="الخروج من البرنامج" Style="{StaticResource UnifiedExitButtonStyle}" Click="ExitButton_Click"/>
                 </StackPanel>

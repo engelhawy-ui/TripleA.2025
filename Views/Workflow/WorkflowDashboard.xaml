@@ -30,11 +30,11 @@
             <Border Grid.Row="0" Background="#2C3E50" Padding="20" CornerRadius="5" Margin="0,0,0,15">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="متابعة المعاملات" FontSize="28" FontWeight="Bold" Foreground="White"/>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <TextBlock Grid.Column="1" Text="متابعة المعاملات" FontSize="28" FontWeight="Bold" Foreground="White"/>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal">
                         <Button x:Name="HomeButton" Content="الرئيسية" Background="#3498DB" Foreground="White"
                                 Width="120" Height="35" Margin="10,0" FontWeight="Bold" Click="HomeButton_Click"/>
                         <Button x:Name="ExitButton" Content="الخروج من البرنامج" Background="#E74C3C" Foreground="White"

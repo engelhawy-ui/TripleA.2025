@@ -84,19 +84,25 @@
 
         <!-- Header -->
         <Border Grid.Row="0" Background="#2C3E50" Height="60">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="20,0">
+            <Grid Margin="20,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                 <TextBlock Text="🏦" FontSize="24" Margin="0,0,15,0" VerticalAlignment="Center"/>
                 <TextBlock Text="تقارير الخزينة" FontSize="24" FontWeight="Bold"
                           Foreground="White" VerticalAlignment="Center"/>
                 <TextBlock Text="{Binding Source={x:Static local:TreasuryReportsPage.CurrentDate}, StringFormat='{}{0:yyyy-MM-dd}'}"
                           FontSize="14" Foreground="#BDC3C7"
                           VerticalAlignment="Center" Margin="20,0,0,0"/>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="40,0,0,0">
+                </StackPanel>
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,40,0">
                     <Button Content="رجوع لمركز التقارير" Style="{StaticResource UnifiedBackButtonStyle}" Click="BackToReportsCenter_Click"/>
                     <Button Content="الرئيسية" Style="{StaticResource UnifiedHomeButtonStyle}" Click="HomeButton_Click"/>
                     <Button Content="الخروج من البرنامج" Style="{StaticResource UnifiedExitButtonStyle}" Click="ExitButton_Click"/>
                 </StackPanel>
-            </StackPanel>
+            </Grid>
         </Border>
 
         <!-- Filter Section -->

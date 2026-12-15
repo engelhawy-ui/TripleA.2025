@@ -47,7 +47,7 @@
                         Content="الرئيسية"
                         Style="{StaticResource UnifiedHomeButtonStyle}"
                         Click="HomeButton_Click"
-                        HorizontalAlignment="Left"
+                        HorizontalAlignment="Right"
                         Margin="0,20,0,20"/>
 
                 <Border Style="{StaticResource BorderStyle}" Margin="0,0,0,20">

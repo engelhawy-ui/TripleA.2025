@@ -65,6 +65,7 @@ namespace SimpleAccountingAppNew
             RoleComboBox.ItemsSource = Enum.GetValues(typeof(UserRole)).Cast<UserRole>().ToList();
 
             LoadUsers();
+            RefreshDefaultAccountNotice();
 
             if (!Users.Any())
             {
@@ -401,6 +402,36 @@ namespace SimpleAccountingAppNew
             RoleComboBox.SelectedItem = UserRole.Viewer;
             UsersDataGrid.SelectedItem = null;
         }
+        /// <summary>
+        /// تنبيه الحسابات الافتراضية داخل إدارة المستخدمين فقط (بعد
+        /// عرضه منبثقًا مرة واحدة عند أول اكتشاف): يظهر ما دامت
+        /// حسابات بهاش افتراضي معروف موجودة، ويختفي بتغيير كلمات
+        /// مرورها أو حذفها.
+        /// </summary>
+        private void RefreshDefaultAccountNotice()
+        {
+            try
+            {
+                int defaults = _context.Users.AsEnumerable()
+                    .Count(u => DefaultAccountGuard.IsKnownDefaultHash(u.PasswordHash));
+                if (defaults > 0)
+                {
+                    DefaultAccountNoticeText.Text =
+                        $"⚠️ يوجد {defaults} حساب ما زال بكلمة مرور افتراضية معروفة تاريخياً وهو معطَّل. " +
+                        "عيّن له كلمة مرور جديدة من هنا لتفعيله، أو احذفه إن لم تكن تحتاجه.";
+                    DefaultAccountNoticeBanner.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    DefaultAccountNoticeBanner.Visibility = Visibility.Collapsed;
+                }
+            }
+            catch
+            {
+                DefaultAccountNoticeBanner.Visibility = Visibility.Collapsed;
+            }
+        }
+
 
         private void LoadUsers()
         {
@@ -409,6 +440,7 @@ namespace SimpleAccountingAppNew
             {
                 Users.Add(user);
             }
+            RefreshDefaultAccountNotice();
         }
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)

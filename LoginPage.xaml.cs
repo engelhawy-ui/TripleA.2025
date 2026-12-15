@@ -300,13 +300,9 @@ namespace SimpleAccountingAppNew
                                 // Show success message briefly
                                 MessageBox.Show($"مرحباً بك، {user.Username}!", "تسجيل دخول ناجح", MessageBoxButton.OK, MessageBoxImage.Information);
 
-                                // تنبيه المدير بعدد الحسابات الافتراضية المتأثرة
-                                if ((user.Role == UserRole.Admin || user.Role == UserRole.Manager)
-                                    && DefaultAccountGuard.LastAudit is { NeedsAdminNotice: true } audit)
-                                {
-                                    MessageBox.Show(DefaultAccountGuard.BuildAdminNotice(audit),
-                                        "تنبيه أمان الحسابات", MessageBoxButton.OK, MessageBoxImage.Warning);
-                                }
+                                // لا تنبيه منبثق هنا: عُرض مرة واحدة عند
+                                // أول اكتشاف في بدء التشغيل، وبعدها يظهر
+                                // فقط داخل صفحة إدارة المستخدمين.
 
                                 // Check for unread notifications
                                 int unreadCount = dbContext.Notifications.Count(n => !n.IsRead);

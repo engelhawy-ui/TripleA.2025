@@ -1229,11 +1229,39 @@ namespace SimpleAccountingAppNew
                     // مع تنبيه فوري بعددها حتى لا يفاجأ صاحبها عند الدخول،
                     // ويُعاد التنبيه للمدير بعد دخوله من LoginPage.
                     var accountAudit = DatabaseSeeder.SeedDefaultUsers(dbContext);
-                    if (accountAudit.NeedsAdminNotice)
+                    // التنبيه المنبثق مرة واحدة فقط عند أول اكتشاف؛
+                    // بعدها يظهر فقط داخل صفحة إدارة المستخدمين حتى
+                    // تُغيَّر كلمات المرور أو تُحذف الحسابات، فلا يتكرر
+                    // كل تشغيل أو دخول. زوال الحسابات الافتراضية
+                    // يُصفّر العلم حتى يظهر تنبيه اكتشاف جديد لاحقًا.
+                    try
                     {
-                        MessageBox.Show(
-                            DefaultAccountGuard.BuildAdminNotice(accountAudit),
-                            "تنبيه أمان الحسابات", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        var noticeSettings = UnifiedSettingsStore.Load();
+                        if (accountAudit.DefaultAccountsFound == 0
+                            && accountAudit.LegacySeededForcedChange == 0)
+                        {
+                            if (noticeSettings.DefaultAccountNoticeShown)
+                            {
+                                noticeSettings.DefaultAccountNoticeShown = false;
+                                UnifiedSettingsStore.Save(noticeSettings);
+                            }
+                        }
+                        else if (accountAudit.NeedsAdminNotice
+                            && !noticeSettings.DefaultAccountNoticeShown)
+                        {
+                            MessageBox.Show(
+                                DefaultAccountGuard.BuildAdminNotice(accountAudit),
+                                "تنبيه أمان الحسابات", MessageBoxButton.OK, MessageBoxImage.Warning);
+                            noticeSettings.DefaultAccountNoticeShown = true;
+                            UnifiedSettingsStore.Save(noticeSettings);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        // فشل قراءة/حفظ علم التنبيه لا يمنع التشغيل ولا
+                        // يعيد التنبيه المنبثق؛ يبقى ظاهرًا في إدارة
+                        // المستخدمين.
+                        LogException(ex, "DefaultAccountNoticeOnce");
                     }
 
                     // تشفير كلمات مرور بوابة العملاء القديمة الصريحة مرة واحدة

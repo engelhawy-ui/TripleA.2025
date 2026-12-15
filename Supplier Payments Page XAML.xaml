@@ -44,7 +44,7 @@
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
-            <!-- Navigation Buttons on Left -->
+            <!-- Navigation Buttons on Right (RTL column 0) -->
             <StackPanel Grid.Column="0" Orientation="Horizontal">
                 <Button Content="الرئيسية"
                         Style="{StaticResource UnifiedHomeButtonStyle}"
@@ -236,7 +236,7 @@
                                   SelectedValue="{Binding PurchaseInvoiceId, Mode=TwoWay}"
                                   SelectionChanged="PurchaseInvoiceComboBox_SelectionChanged"
                                   Style="{StaticResource ComboBoxStyle}"
-                                  IsEnabled="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=IsEditing}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="SupplierOrContractor.Name,Client.OwnerName" DisplayMemberPath="InvoiceNumber" ToolTip="اكتب للبحث أو اختر من القائمة">
+                                  IsEnabled="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=IsEditing}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="SupplierOrContractor.Name,Client.OwnerName" ToolTip="اكتب للبحث أو اختر من القائمة">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal">

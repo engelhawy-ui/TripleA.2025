@@ -105,15 +105,15 @@
             <Border Grid.Row="0" Background="#2C3E50" Padding="20,14">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock Text="🤝 الشركاء وتوزيع الأرباح" FontSize="24" FontWeight="Bold" Foreground="White"/>
                         <TextBlock Text="نسب الشركاء وعضوية المشروعات وأحداث التوزيع والحساب الجاري والمسحوبات — للمدير فقط"
                                    FontSize="13" Foreground="#BDC3C7" Margin="0,4,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
-                    <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button x:Name="RefreshButton" Content="🔄 تحديث" Style="{StaticResource ActionButtonStyle}"
                                 Background="#3498DB" Click="RefreshButton_Click"
                                 ToolTip="إعادة تحميل الشركاء والعضويات والتوزيعات والأرصدة من قاعدة البيانات"/>

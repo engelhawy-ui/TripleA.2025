@@ -110,6 +110,16 @@ namespace SimpleAccountingAppNew
         public double MainWindowWidth { get; set; } = 0;
         public double MainWindowHeight { get; set; } = 0;
 
+        // لوحة صباح المكتب في الرئيسية مطوية (اختيار المستخدم،
+        // يُحفظ في الإعدادات الموحدة؛ غيابه من ملف قديم = مفتوحة).
+        public bool MorningBoardCollapsed { get; set; } = false;
+
+        // تنبيه أمان الحسابات الافتراضية عُرض مرة واحدة عند أول
+        // اكتشاف؛ بعدها يظهر فقط داخل إدارة المستخدمين حتى تُغيَّر
+        // كلمات المرور أو تُحذف الحسابات. يُصفَّر عند زوال الحسابات
+        // الافتراضية حتى يظهر تنبيه اكتشاف جديد مستقبلًا.
+        public bool DefaultAccountNoticeShown { get; set; } = false;
+
         // evento que se dispara cuando cambian las configuraciones
         public static event EventHandler? SettingsChanged;
 

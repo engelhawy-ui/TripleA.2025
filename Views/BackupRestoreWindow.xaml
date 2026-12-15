@@ -173,7 +173,7 @@
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
 
-                <!-- Navigation Buttons on Left -->
+                <!-- Navigation Buttons on Right (RTL column 0) -->
                 <StackPanel Grid.Column="0" Orientation="Horizontal">
                     <Button Content="الرئيسية"
                             Style="{StaticResource UnifiedHomeButtonStyle}"

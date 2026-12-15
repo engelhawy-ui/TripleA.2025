@@ -353,6 +353,7 @@ namespace SimpleAccountingAppNew
                     return;
                 }
                 MorningBoardSection.Visibility = Visibility.Visible;
+                ApplyMorningBoardCollapsedState();
 
                 using var context = new AppDbContext();
                 var board = MorningBoardService.Load(context, DateTime.Today);
@@ -390,6 +391,41 @@ namespace SimpleAccountingAppNew
                 // فشل اللوحة لا يكسر الرئيسية؛ تختفي حتى فتح تالٍ
                 System.Diagnostics.Debug.WriteLine($"Morning board: {ex.Message}");
                 MorningBoardSection.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        /// <summary>حالة طي لوحة صباح المكتب من الإعدادات الموحدة.</summary>
+        private void ApplyMorningBoardCollapsedState()
+        {
+            bool collapsed = false;
+            try { collapsed = UnifiedSettingsStore.Load().MorningBoardCollapsed; }
+            catch { /* إعدادات غير مقروءة: اللوحة مفتوحة افتراضيًا */ }
+            MorningBoardCards.Visibility = collapsed
+                ? Visibility.Collapsed : Visibility.Visible;
+            MorningBoardToggleButton.Content = collapsed ? "▸" : "▾";
+            MorningBoardToggleButton.ToolTip = collapsed
+                ? "فتح لوحة صباح المكتب (تُحفظ الحالة)"
+                : "طي لوحة صباح المكتب (تُحفظ الحالة)";
+        }
+
+        private void MorningBoardToggleButton_Click(object sender, RoutedEventArgs e)
+        {
+            bool collapsed = MorningBoardCards.Visibility == Visibility.Visible;
+            MorningBoardCards.Visibility = collapsed
+                ? Visibility.Collapsed : Visibility.Visible;
+            MorningBoardToggleButton.Content = collapsed ? "▸" : "▾";
+            MorningBoardToggleButton.ToolTip = collapsed
+                ? "فتح لوحة صباح المكتب (تُحفظ الحالة)"
+                : "طي لوحة صباح المكتب (تُحفظ الحالة)";
+            try
+            {
+                var settings = UnifiedSettingsStore.Load();
+                settings.MorningBoardCollapsed = collapsed;
+                UnifiedSettingsStore.Save(settings);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Morning board collapse save: {ex.Message}");
             }
         }
 

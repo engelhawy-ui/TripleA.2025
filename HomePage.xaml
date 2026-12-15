@@ -340,6 +340,12 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Orientation="Horizontal">
+                            <Button x:Name="MorningBoardToggleButton" Content="▾" FontSize="14"
+                                    Width="30" Height="30" Margin="0,0,8,0" Cursor="Hand"
+                                    Background="#EBF5FF" Foreground="#1A5276" BorderBrush="#AED6F1"
+                                    BorderThickness="1" VerticalAlignment="Center"
+                                    Click="MorningBoardToggleButton_Click"
+                                    ToolTip="طي/فتح لوحة صباح المكتب (تُحفظ الحالة)"/>
                             <TextBlock Text="☀️ لوحة صباح المكتب" FontSize="18" FontWeight="Bold"
                                        Foreground="#2C3E50" VerticalAlignment="Center"/>
                             <TextBlock x:Name="MorningBoardDateText" FontSize="12" Foreground="#566573"
@@ -351,7 +357,7 @@
                                 Cursor="Hand" Click="ReportsButton_Click"
                                 ToolTip="الدخل والمصروفات والتحليل الشهري والفئات في مركز التقارير"/>
                     </Grid>
-                    <UniformGrid Columns="3" Rows="2">
+                    <UniformGrid x:Name="MorningBoardCards" Columns="3" Rows="2">
                         <Button Margin="5" Padding="14,10" Background="#EBF5FF" BorderBrush="#AED6F1"
                                 BorderThickness="1" Cursor="Hand" Click="MorningTreasuryCard_Click"
                                 ToolTip="رصيد الخزينة الرسمي (كاش + بنك + محفظة + عهد) — انقر لفتح الخزينة">
