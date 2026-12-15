@@ -412,6 +412,17 @@ namespace SimpleAccountingAppNew
             modelBuilder.Entity<TodoItem>()
                 .HasIndex(t => t.IsCompleted);
 
+            // فهارس ربط المهمة بعميل/مشروع ومصدر تكرارها: أُنشئت في
+            // ترحيل 20261215090000 ولقطة النموذج، لكنها لم تكن معلنة
+            // في النموذج فظهرت تغييرات معلقة (PendingModelChanges).
+            // إعلانها هنا يطابق اللقطة ويُبقي الفهارس بدل حذفها.
+            modelBuilder.Entity<TodoItem>()
+                .HasIndex(t => t.ClientId);
+            modelBuilder.Entity<TodoItem>()
+                .HasIndex(t => t.SiteProjectId);
+            modelBuilder.Entity<TodoItem>()
+                .HasIndex(t => t.RecurrenceSourceId);
+
             modelBuilder.Entity<PurchaseInvoice>()
                 .HasOne(pi => pi.SupplierOrContractor)
                 .WithMany()

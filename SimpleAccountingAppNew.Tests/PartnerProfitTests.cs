@@ -92,8 +92,10 @@ namespace SimpleAccountingAppNew.Tests
             return (client.ID, contractId ?? 0, project.Id);
         }
 
+        // clientId اختياري: إيراد الفترة العام بلا عميل يُمرَّر null
+        // لا 0 — فالمفتاح الخارجي مفعَّل و0 صف أب غير موجود.
         private static Transaction AddTransaction(
-            AppDbContext ctx, int clientId, TransactionType type,
+            AppDbContext ctx, int? clientId, TransactionType type,
             decimal amount, DateTime date)
         {
             var tx = new Transaction
@@ -127,7 +129,7 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Equal(60m, await service.SharesAtAsync(a.Id, D(1, 15)));
             Assert.Equal(0m, await service.SharesAtAsync(a.Id, D(1, 1).AddDays(-1)));
 
-            AddTransaction(ctx, 0, TransactionType.Income, 10000m, D(1, 15));
+            AddTransaction(ctx, null, TransactionType.Income, 10000m, D(1, 15));
             var preview = await service.PreviewPeriodAsync(D(1, 1), D(1, 31), 0m);
             Assert.Equal(10000m, preview.NetProfit);
             Assert.Equal(6000m, preview.Lines.Single(l => l.PartnerId == a.Id).Amount);
@@ -313,7 +315,7 @@ namespace SimpleAccountingAppNew.Tests
 
             var a = await service.AddPartnerAsync(
                 "شريك مسحوبات", PartnerKind.Silent, 100m, D(1, 1), 0m, 0m);
-            AddTransaction(ctx, 0, TransactionType.Income, 5000m, D(1, 15));
+            AddTransaction(ctx, null, TransactionType.Income, 5000m, D(1, 15));
             var preview = await service.PreviewPeriodAsync(D(1, 1), D(1, 31), 0m);
             await service.CommitDistributionAsync(preview, "اختبار");
             Assert.Equal(5000m, await service.CurrentBalanceAsync(a.Id));
@@ -363,7 +365,7 @@ namespace SimpleAccountingAppNew.Tests
             var b = await service.AddPartnerAsync(
                 "أكبر رأس مال", PartnerKind.Silent, 25m, D(1, 1), 0m, 30000m);
 
-            AddTransaction(ctx, 0, TransactionType.Income, 1000m, D(1, 15));
+            AddTransaction(ctx, null, TransactionType.Income, 1000m, D(1, 15));
             ctx.OfficeExpenses.Add(new OfficeExpense
             {
                 Description = "مصروف", Amount = 5000m, Date = D(1, 10),

@@ -72,7 +72,8 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Equal("بنود الفواتير", group.SheetName);
             Assert.Contains("PI-TEST-7", group.Title);
             Assert.Contains("عميل تجريبي", group.Subtitle);
-            Assert.Contains("10/01/2026", group.Subtitle);
+            // تواريخ yyyy-MM-dd منذ v02.16.02 (قصدًا، CHANGELOG)
+            Assert.Contains("2026-01-10", group.Subtitle);
 
             var table = Assert.IsType<TableSection>(group.Children.Single());
             var dataRows = table.Rows.Where(r => r.Kind == ReportRowKind.Data).ToList();

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Data;
 using System.IO;
 using System.Linq;
@@ -140,31 +140,24 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
-        public void Audit_KeepsSoleDefaultAdminForRecoveryButDisablesOthers()
+        public void Audit_AllSeededDefaults_RemovedForFirstRunSetup()
         {
+            // قاعدة طازجة حساباتها كلها مزروعة من ترحيلات قديمة: تُحذف
+            // كلها وتظهر شاشة أول تشغيل لإنشاء مدير بكلمة يختارها
+            // صاحب البرنامج — لا دخول بكلمة معروفة أبدًا، ولا قفل
+            // خارجًا لأن إعداد أول تشغيل هو طريق الدخول.
             var seededHash = ReadHistoricalSeededHash();
             if (seededHash == null) return;
 
-            var seededAdmin = AddUser("seeded.admin", UserRole.Admin, seededHash);
-            var seededViewer = AddUser("seeded.viewer", UserRole.Viewer, seededHash);
+            AddUser("seeded.admin", UserRole.Admin, seededHash);
+            AddUser("seeded.viewer", UserRole.Viewer, seededHash);
 
             var result = DefaultAccountGuard.AuditAndSecure(_context);
 
-            Assert.True(result.SoleDefaultAdminKeptForRecovery);
-            var admin = _context.Users.Find(seededAdmin.Id)!;
-            Assert.True(admin.IsActive);               // لا قفل لصاحب البرنامج
-            Assert.True(admin.MustChangePassword);     // لكن التغيير مفروض
-            Assert.True(DefaultAccountGuard.MustForcePasswordChange(admin));
-            Assert.False(_context.Users.Find(seededViewer.Id)!.IsActive);
-
-            // بعد تغيير كلمة مرور المدير يُعاد التدقيق فيبقى الوضع آمناً
-            admin.PasswordHash = PasswordHasher.HashPassword("Owner-Chosen-42");
-            admin.MustChangePassword = false;
-            _context.SaveChanges();
-            var second = DefaultAccountGuard.AuditAndSecure(_context);
-            Assert.Equal(1, second.DefaultAccountsFound);
-            Assert.False(_context.Users.Find(seededViewer.Id)!.IsActive);
-            Assert.True(_context.Users.Find(seededAdmin.Id)!.IsActive);
+            Assert.True(result.SeededDefaultsRemovedForFirstRun);
+            Assert.False(result.SoleDefaultAdminKeptForRecovery);
+            Assert.Equal(2, result.DefaultAccountsFound);
+            Assert.Empty(_context.Users.ToList());
         }
 
         [Fact]

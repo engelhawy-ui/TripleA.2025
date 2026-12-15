@@ -128,10 +128,21 @@ namespace SimpleAccountingAppNew.Tests
             try
             {
                 using var ctx = db.Create();
+                // صفا الأب أولًا: المفتاح الخارجي مفعَّل، فلا عميل/نوع
+                // مشروع برقم مفترض (1) دون صف فعلي.
+                var client = new Client
+                {
+                    ClientCode = "C-T1", OwnerName = "عميل تجريبي"
+                };
+                ctx.Clients.Add(client);
+                var type = new SiteProjectType { TypeName = "سكني" };
+                ctx.SiteProjectTypes.Add(type);
+                await ctx.SaveChangesAsync();
                 var project = new SiteProject
                 {
                     ProjectCode = projectCode, ProjectName = "مشروع تجريبي",
-                    ClientId = 1, SiteAddress = "عنوان", ProjectTypeId = 1
+                    ClientId = client.ID, SiteAddress = "عنوان",
+                    ProjectTypeId = type.Id
                 };
                 ctx.SiteProjects.Add(project);
                 await ctx.SaveChangesAsync();

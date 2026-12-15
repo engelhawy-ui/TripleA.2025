@@ -38,10 +38,24 @@ namespace SimpleAccountingAppNew.Services
             _keepArchives = Math.Max(0, keepArchives);
         }
 
-        /// <summary>المسار الافتراضي الوحيد لسجل البرنامج التشخيصي.</summary>
-        public static string DefaultFilePath => Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "TripleA_UserData", "Logs", "app.log");
+        /// <summary>
+        /// المسار الافتراضي الوحيد لسجل البرنامج التشخيصي. متغير
+        /// البيئة TRIPLEA_LOG_PATH يعزله (الاختبارات توجّهه لمجلد
+        /// مؤقت حتى لا تكتب في سجل البرنامج الحقيقي).
+        /// </summary>
+        public static string DefaultFilePath
+        {
+            get
+            {
+                string? overridePath =
+                    Environment.GetEnvironmentVariable("TRIPLEA_LOG_PATH");
+                if (!string.IsNullOrWhiteSpace(overridePath))
+                    return overridePath;
+                return Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "TripleA_UserData", "Logs", "app.log");
+            }
+        }
 
         private static readonly Lazy<RotatingLogService> DefaultInstance =
             new(() => new RotatingLogService(DefaultFilePath));

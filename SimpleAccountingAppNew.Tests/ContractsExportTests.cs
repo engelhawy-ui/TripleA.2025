@@ -240,7 +240,8 @@ namespace SimpleAccountingAppNew.Tests
             var text = ProfessionalContractDocumentBuilder.PlainText(
                 ProfessionalContractDocumentBuilder.BuildSupervision(ValidSupervision()));
 
-            Assert.Contains($"إنه في يوم الأحد الموافق {Lrm}13/12/2026{Lrm} تم الاتفاق بين:", text);
+            // تاريخ العقد yyyy-MM-dd منذ v02.16.02 (قصدًا)، محاط بـLRM
+            Assert.Contains($"إنه في يوم الأحد الموافق {Lrm}2026-12-13{Lrm} تم الاتفاق بين:", text);
             Assert.DoesNotContain("................ الموافق", text);
             Assert.DoesNotContain("../../", text);
         }
@@ -252,7 +253,7 @@ namespace SimpleAccountingAppNew.Tests
                 ProfessionalContractDocumentBuilder.BuildLicense(ValidLicense()));
 
             Assert.Contains($"{Lrm}LIC-2026-004{Lrm}", text);       // كود العقد
-            Assert.Contains($"{Lrm}13/12/2026{Lrm}", text);          // التاريخ
+            Assert.Contains($"{Lrm}2026-12-13{Lrm}", text);          // التاريخ
             Assert.Contains($"{Lrm}12,500.50{Lrm}", text);           // المبلغ
             Assert.Contains($"{Lrm}29001017654321{Lrm}", text);      // الرقم القومي
             Assert.Contains($"{Lrm}297{Lrm}", text);                 // رقم القطعة

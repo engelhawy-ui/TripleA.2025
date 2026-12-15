@@ -155,10 +155,33 @@ namespace SimpleAccountingAppNew.Tests
         {
             var (_, a) = Sample();
 
-            Assert.Equal(2, a.TopClientsTotalCount);
+            // تعريف v02.16.02: إيراد العميل المحصّل (وارد + دفع عميل
+            // فقط) وذوو الإيراد الموجب وحدهم — العميل الثاني حركته
+            // إيداع 4,000 فقط فلا يظهر، رغم بقاء إيداعه في دخل
+            // التحليل الشهري العام.
+            Assert.Equal(1, a.TopClientsTotalCount);
+            Assert.Single(a.TopClients);
             Assert.Equal("عميل تجريبي أول", a.TopClients[0].ClientName);
+            Assert.Equal(8000m, a.TopClients[0].TotalIncome);
             Assert.Equal(8000m, a.TopClients[0].TotalAmount);
-            Assert.Equal("عميل تجريبي ثانٍ", a.TopClients[1].ClientName);
+            Assert.DoesNotContain(a.TopClients,
+                c => c.ClientName == "عميل تجريبي ثانٍ");
+
+            // دفع عميل محصّل يدخله الترتيب ويقدّمه على الأول
+            var withPayment = SampleSnapshot();
+            withPayment.TransactionRows.Add(new AdvancedTransactionRow
+            {
+                Date = new DateTime(2026, 3, 23),
+                Type = TransactionType.CustomerPayment,
+                Amount = 9000m,
+                ClientId = 2,
+                ClientName = "عميل تجريبي ثانٍ"
+            });
+            var ranked = AdvancedReportsReportBuilder.Compute(withPayment);
+            Assert.Equal(2, ranked.TopClientsTotalCount);
+            Assert.Equal("عميل تجريبي ثانٍ", ranked.TopClients[0].ClientName);
+            Assert.Equal(9000m, ranked.TopClients[0].TotalIncome);
+            Assert.Equal("عميل تجريبي أول", ranked.TopClients[1].ClientName);
 
             Assert.Equal(2, a.TopSuppliersTotalCount);
             Assert.Equal("مورد تجريبي ثانٍ", a.TopSuppliers[0].SupplierName);
@@ -261,7 +284,7 @@ namespace SimpleAccountingAppNew.Tests
 
                 var html = await File.ReadAllTextAsync(htmlPath!);
                 Assert.Contains("لا توجد مصروفات معاملات", html);
-                Assert.Contains("لا توجد معاملات مرتبطة بعملاء", html);
+                Assert.Contains("لا يوجد عملاء بإيراد محصّل", html);
                 // بعد فصل فواتير العميل المباشرة (حزمة العميل المباشر)
                 // قسم التفاصيل لفواتير المكتب وحدها ونص فراغه باسمه.
                 Assert.Contains("لا توجد فواتير مكتب في الفترة المختارة", html);

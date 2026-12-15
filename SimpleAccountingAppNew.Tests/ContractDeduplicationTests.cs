@@ -37,7 +37,7 @@ namespace SimpleAccountingAppNew.Tests
                     "triplea-contract-dedup-" + Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(_dir);
                 var options = new DbContextOptionsBuilder<AppDbContext>()
-                    .UseSqlite($"Data Source={Path.Combine(_dir, "synthetic.db")}")
+                    .UseSqlite($"Data Source={Path.Combine(_dir, "synthetic.db")};Pooling=False")
                     .Options;
                 Context = new AppDbContext(options);
                 Context.Database.EnsureCreated();

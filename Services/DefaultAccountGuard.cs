@@ -22,6 +22,12 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public bool SoleDefaultAdminKeptForRecovery { get; init; }
 
+        /// <summary>
+        /// كل الحسابات كانت افتراضية معروفة فحُذفت كلها، وستظهر شاشة
+        /// أول تشغيل لإنشاء مدير بكلمة مرور يختارها صاحب البرنامج.
+        /// </summary>
+        public bool SeededDefaultsRemovedForFirstRun { get; init; }
+
         /// <summary>حسابات مزروعة الاسم بهاش قديم التنسيق فُرض عليها التغيير.</summary>
         public int LegacySeededForcedChange { get; init; }
 
@@ -131,6 +137,28 @@ namespace SimpleAccountingAppNew.Services
         {
             var users = context.Users.ToList();
             var defaults = users.Where(u => IsKnownDefaultHash(u.PasswordHash)).ToList();
+
+            // قاعدة طازجة تُزرع حساباتها من ترحيلات قديمة (InsertData)،
+            // فلا تظهر شاشة أول تشغيل أبدًا ويبقى الدخول بكلمة معروفة.
+            // إن كانت كل الحسابات افتراضية معروفة فلا صاحب حقيقي لها:
+            // تُحذف كلها وتظهر شاشة أول تشغيل لإنشاء مدير بكلمة يختارها
+            // صاحب البرنامج — لا قفل خارجًا لأن الإعداد الأول هو طريق
+            // الدخول، وبيانات العمل لا تُمس.
+            if (users.Count > 0 && defaults.Count == users.Count)
+            {
+                context.Users.RemoveRange(users);
+                context.SaveChanges();
+                var removedResult = new DefaultAccountAuditResult
+                {
+                    DefaultAccountsFound = defaults.Count,
+                    DisabledNow = 0,
+                    SoleDefaultAdminKeptForRecovery = false,
+                    SeededDefaultsRemovedForFirstRun = true,
+                    LegacySeededForcedChange = 0,
+                };
+                LastAudit = removedResult;
+                return removedResult;
+            }
 
             // أي مدير صالح (Admin أو Manager) يكفي لتعطيل كل
             // الافتراضيين؛ الاقتصار على Admin كان يبقي مديرًا

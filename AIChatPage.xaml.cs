@@ -1930,7 +1930,10 @@ namespace SimpleAccountingAppNew
             "yyyy-MM-dd", "yyyy/MM/dd",
             "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm",
             "yyyy-MM-ddTHH:mm:ss", "yyyy-MM-ddTHH:mm:ss.fff",
-            "yyyy-MM-dd", "dd-MM-yyyy", "yyyy-MM-dd HH:mm:ss"
+            // صيغ إدخال المساعد لا صيغ عرض: dd/MM/yyyy تبقى مقبولة
+            // رغم أن العرض الموحد yyyy-MM-dd (حذفها في مسح v02.16.02
+            // الآلي كان يحوّل تاريخ المساعد بهذه الصيغة إلى نص).
+            "dd/MM/yyyy", "dd-MM-yyyy", "dd/MM/yyyy HH:mm:ss"
         };
 
         private static bool TryParseDate(string s, out DateTime date)

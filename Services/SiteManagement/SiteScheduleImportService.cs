@@ -769,7 +769,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             var value = LatinDigits(text.Trim());
             string[] formats =
             {
-                "yyyy-MM-dd", "yyyy/MM/dd", "yyyy-MM-dd", "d/M/yyyy",
+                // صيغ إدخال لا عرض: dd/MM/yyyy مقبولة من ملفات المستخدم
+                // رغم أن العرض الموحد yyyy-MM-dd (مسح آلي حذفها سابقًا).
+                "yyyy-MM-dd", "yyyy/MM/dd", "dd/MM/yyyy", "d/M/yyyy",
                 "dd-MM-yyyy", "d-M-yyyy", "yyyy-MM-ddTHH:mm:ss", "yyyy-MM-dd HH:mm:ss"
             };
             if (DateTime.TryParseExact(value, formats, CultureInfo.InvariantCulture,

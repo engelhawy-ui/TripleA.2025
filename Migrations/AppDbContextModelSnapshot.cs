@@ -890,6 +890,8 @@ namespace SimpleAccountingAppNew.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("SiteProjectId");
+
                     b.HasIndex("Scope", "SiteProjectId", "PeriodFrom", "PeriodTo");
 
                     b.ToTable("PartnerDistributions");
@@ -925,6 +927,8 @@ namespace SimpleAccountingAppNew.Migrations
                     b.HasIndex("DistributionId", "PartnerId")
                         .IsUnique();
 
+                    b.HasIndex("PartnerId");
+
                     b.ToTable("PartnerDistributionLines");
                 });
 
@@ -957,6 +961,8 @@ namespace SimpleAccountingAppNew.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("PartnerId");
 
                     b.HasIndex("SiteProjectId", "PartnerId");
 

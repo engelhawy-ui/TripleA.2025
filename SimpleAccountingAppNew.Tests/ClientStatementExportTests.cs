@@ -101,8 +101,9 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Equal(18250m, Metric(doc, "الرصيد المتبقي (وارد − مصروفات مكتب − أتعاب مستحقة)"));
 
             // ترويسة: فترة وفلاتر وعدد صفوف
-            Assert.Contains("05/01/2026", doc.Header.PeriodText);
-            Assert.Contains("10/01/2026", doc.Header.PeriodText);
+            // تواريخ yyyy-MM-dd منذ v02.16.02 (قصدًا، CHANGELOG)
+            Assert.Contains("2026-01-05", doc.Header.PeriodText);
+            Assert.Contains("2026-01-10", doc.Header.PeriodText);
             Assert.Contains(doc.Header.AppliedFilters, f => f.Contains("عدد صفوف دفتر الحركات: 3"));
             Assert.Contains(doc.Header.AppliedFilters, f => f.Contains("لا فلاتر"));
 

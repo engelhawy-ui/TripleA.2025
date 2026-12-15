@@ -186,7 +186,7 @@ namespace SimpleAccountingAppNew.Tests
             try
             {
                 var options = new DbContextOptionsBuilder<AppDbContext>()
-                    .UseSqlite($"Data Source={dbPath}").Options;
+                    .UseSqlite($"Data Source={dbPath};Pooling=False").Options;
                 using (var ctx = new AppDbContext(options))
                 {
                     ctx.Database.EnsureCreated();

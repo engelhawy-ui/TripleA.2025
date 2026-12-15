@@ -276,7 +276,7 @@ namespace SimpleAccountingAppNew.Tests
             using var _ = AsUser(role);
             var ex = Assert.Throws<PermissionDeniedException>(() =>
                 ShellPrintService.PrintFile(
-                    Path.Combine(Path.GetTempPath(), "nope.pdf"), 1));
+                    Path.Combine(Path.GetTempPath(), $"nope-{Guid.NewGuid():N}.pdf"), 1));
             Assert.Equal(AppPermission.Print, ex.Permission);
         }
 
@@ -312,7 +312,9 @@ namespace SimpleAccountingAppNew.Tests
             }
             finally
             {
-                Directory.Delete(dir, recursive: true);
+                // تنظيف آمن: قفل ملف مؤقت لا يُفشل الاختبار
+                try { Directory.Delete(dir, recursive: true); }
+                catch { /* ملفات مؤقتة */ }
             }
         }
         // ---------- حارس الحفظ المركزي في AppDbContext ----------
@@ -320,7 +322,7 @@ namespace SimpleAccountingAppNew.Tests
         private static AppDbContext SyntheticContext(string dir)
         {
             var options = new DbContextOptionsBuilder<AppDbContext>()
-                .UseSqlite($"Data Source={Path.Combine(dir, "synthetic.db")}")
+                .UseSqlite($"Data Source={Path.Combine(dir, "synthetic.db")};Pooling=False")
                 .Options;
             var ctx = new AppDbContext(options);
             ctx.Database.EnsureCreated();
@@ -383,7 +385,9 @@ namespace SimpleAccountingAppNew.Tests
             }
             finally
             {
-                Directory.Delete(dir, recursive: true);
+                // تنظيف آمن: قفل ملف مؤقت لا يُفشل الاختبار
+                try { Directory.Delete(dir, recursive: true); }
+                catch { /* ملفات مؤقتة */ }
             }
         }
 
@@ -409,7 +413,9 @@ namespace SimpleAccountingAppNew.Tests
             }
             finally
             {
-                Directory.Delete(dir, recursive: true);
+                // تنظيف آمن: قفل ملف مؤقت لا يُفشل الاختبار
+                try { Directory.Delete(dir, recursive: true); }
+                catch { /* ملفات مؤقتة */ }
             }
         }
 

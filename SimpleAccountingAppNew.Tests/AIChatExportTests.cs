@@ -109,6 +109,26 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
+        public void Capture_AssistantDateFormats_DdMmYyyyAndIso_BothTypedDates()
+        {
+            // العرض الموحد yyyy-MM-dd لا يلغي قبول صيغة dd/MM/yyyy من
+            // المساعد: حذفها من صيغ التحليل كان يحوّل التاريخ إلى نص
+            // فيفقد نوعه في Excel والفرز.
+            var table = new DataTable();
+            table.Columns.Add("التاريخ");
+            table.Rows.Add("05/01/2026");
+            table.Rows.Add("2026-02-01");
+            table.Rows.Add("05/01/2026 10:30:00");
+
+            var data = AIChatExportBuilder.CaptureTable(table)!;
+            Assert.All(data.Rows, row =>
+                Assert.Equal(nameof(ReportValueKind.Date), row[0].Kind));
+            Assert.Equal(new DateTime(2026, 1, 5), data.Rows[0][0].Date);
+            Assert.Equal(new DateTime(2026, 2, 1), data.Rows[1][0].Date);
+            Assert.Equal(new DateTime(2026, 1, 5, 10, 30, 0), data.Rows[2][0].Date);
+        }
+
+        [Fact]
         public void ChatHtml_IncludesFullResultTable_Escaped_NoLiteralNull()
         {
             var doc = AIChatExportBuilder.BuildChatDocument(
@@ -119,7 +139,8 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("جدول النتائج (3 صف)", html);
             Assert.Contains("العميل", html);
             Assert.Contains("1,234.50", html);
-            Assert.Contains("05/01/2026", html);
+            // العرض الموحد yyyy-MM-dd منذ v02.16.02 (قصدًا، CHANGELOG)
+            Assert.Contains("2026-01-05", html);
             Assert.Contains("عميل ثانٍ", html);
             Assert.Contains("01001234567", html);
 
