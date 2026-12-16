@@ -4417,6 +4417,46 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
                     b.ToTable("SuppliersOrContractors");
                 });
 
+            modelBuilder.Entity("SimpleAccountingAppNew.TemplatePlaceholderMapping", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ConstantValue")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("FieldKey")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("LastUpdated")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PlaceholderText")
+                        .IsRequired()
+                        .HasMaxLength(62)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlaceholderText")
+                        .IsUnique();
+
+                    b.ToTable("TemplatePlaceholderMappings");
+                });
+
             modelBuilder.Entity("SimpleAccountingAppNew.Transaction", b =>
                 {
                     b.Property<int>("ID")

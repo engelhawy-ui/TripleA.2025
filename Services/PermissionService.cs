@@ -32,7 +32,7 @@ namespace SimpleAccountingAppNew.Services
         Print,
         /// <summary>إدارة حسابات المستخدمين وأدوارهم وكلمات مرورهم.</summary>
         ManageUsers,
-        /// <summary>إعدادات البرنامج وصفحاتها الفرعية (مهندسون/نماذج/تكاليف تراخيص/مفتاح AI).</summary>
+        /// <summary>إعدادات البرنامج وصفحاتها الفرعية (مهندسون/نماذج/تكاليف تراخيص/عناصر قوالب/مفتاح AI).</summary>
         ManageSettings,
         /// <summary>إدارة بيانات الموظفين.</summary>
         ManageEmployees,

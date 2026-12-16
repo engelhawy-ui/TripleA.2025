@@ -326,20 +326,27 @@
                 <Border Style="{StaticResource BorderStyle}" Margin="0,0,0,20">
                     <StackPanel>
                         <TextBlock Text="إدارة البيانات الأساسية" FontWeight="Bold" FontSize="18" Margin="0,0,0,15" Foreground="{StaticResource DarkTextColor}"/>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                        <!-- WrapPanel: الأزرار الأربعة تلتف لسطر ثانٍ في
+                             نافذة ضيقة بدل أن تُقص -->
+                        <WrapPanel HorizontalAlignment="Center">
                             <Button x:Name="ManageEngineersButton" Content="إدارة المهندسين"
-                                    Width="180" Height="40" Margin="0,0,10,0"
+                                    Width="180" Height="40" Margin="5"
                                     Click="ManageEngineersButton_Click"
                                     Style="{StaticResource PrimaryButtonStyle}" Padding="15,8"/>
                             <Button x:Name="ManageLicenseCostsButton" Content="تكاليف التراخيص"
-                                    Width="180" Height="40" Margin="10,0,10,0"
+                                    Width="180" Height="40" Margin="5"
                                     Click="ManageLicenseCostsButton_Click"
                                     Style="{StaticResource PrimaryButtonStyle}" Padding="15,8"/>
                             <Button x:Name="ManageClientModelsButton" Content="نماذج العملاء"
-                                    Width="180" Height="40" Margin="10,0,0,8"
+                                    Width="180" Height="40" Margin="5"
                                     Click="ManageClientModelsButton_Click"
                                     Style="{StaticResource PrimaryButtonStyle}" Padding="15,8"/>
-                        </StackPanel>
+                            <Button x:Name="ManageTemplatePlaceholdersButton" Content="عناصر القوالب"
+                                    Width="180" Height="40" Margin="5"
+                                    Click="ManageTemplatePlaceholdersButton_Click"
+                                    ToolTip="ربط عناصر قوالب Excel وWord مثل [اسم المالك] بحقول البرنامج أو بنص ثابت، ومسح قالب لاكتشاف عناصره المجهولة"
+                                    Style="{StaticResource PrimaryButtonStyle}" Padding="15,8"/>
+                        </WrapPanel>
                     </StackPanel>
                 </Border>
 

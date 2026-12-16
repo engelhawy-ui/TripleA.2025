@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <!--
     TRIPLE.A custom installer (rebuilt 2026-12-16, replicating
@@ -17,10 +17,10 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
-    <ApplicationIcon>RIPLE A.ico</ApplicationIcon>
-    <AssemblyName>TRIPLE.A-Setup-v02.16.10</AssemblyName>
-    <ProductName>TRIPLE.A v02.16.10 Setup</ProductName>
-    <Version>2.16.10</Version>
+    <ApplicationIcon>..\RIPLE A.ico</ApplicationIcon>
+    <AssemblyName>TRIPLE.A-Setup-v02.17.00</AssemblyName>
+    <ProductName>TRIPLE.A v02.17.00 Setup</ProductName>
+    <Version>2.17.0</Version>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>

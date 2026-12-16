@@ -1226,6 +1226,19 @@ namespace SimpleAccountingAppNew
                     // معروفة. التنبيه نفسه يظهر لاحقًا بعد الإعداد.
                     var accountAudit = DatabaseSeeder.SeedDefaultUsers(dbContext);
 
+                    // زرع خريطة «عناصر القوالب» الافتراضية (43 عنصرًا)
+                    // عند أول تشغيل بعد ترحيل v02.17.00؛ فشله لا يمنع
+                    // التشغيل لأن قراءة الخريطة نفسها تعيد الزرع عند
+                    // أول تعبئة قالب أو فتح للصفحة.
+                    try
+                    {
+                        TemplatePlaceholderCatalog.EnsureSeeded(dbContext);
+                    }
+                    catch (Exception ex)
+                    {
+                        LogException(ex, "SeedTemplatePlaceholders");
+                    }
+
                     // قاعدة بلا أي مستخدمين (جديدة أو مسترجعة فارغة): شاشة أول
                     // تشغيل بدل قفل صاحب البرنامج خارجاً بلا أي حساب دخول.
                     if (!dbContext.Users.Any())

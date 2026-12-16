@@ -105,13 +105,51 @@ namespace SimpleAccountingAppNew
                 $"بقيت عناصر نائبة غير مستبدلة في القالب:\n{listed}\n\n{guidance}");
         }
 
+        /// <summary>
+        /// استبدال بمرور واحد من أول النص لآخره: عند كل موضع يفوز
+        /// العنصر الأطول، والقيمة المُدخلة لا تُعاد معالجتها فلا
+        /// يتحول نص ثابت أو قيمة حقل تحمل [عنصرًا] إلى استبدال
+        /// متسلسل غير مقصود. نفس قاعدة تعبئة الوورد
+        /// (OpenXmlWordService.FindMatches) حتى يتطابق المساران.
+        /// </summary>
         internal static string ApplyReplacements(
             string text, IReadOnlyDictionary<string, string> replacements)
         {
-            string result = text;
-            foreach (var replacement in replacements)
-                result = result.Replace(replacement.Key, replacement.Value);
-            return result;
+            if (string.IsNullOrEmpty(text) || replacements.Count == 0)
+                return text;
+
+            var keys = replacements.Keys
+                .Where(k => !string.IsNullOrEmpty(k))
+                .ToList();
+            if (keys.Count == 0) return text;
+
+            var builder = new System.Text.StringBuilder(text.Length);
+            int position = 0;
+            while (position < text.Length)
+            {
+                string? bestKey = null;
+                int bestIndex = -1;
+                foreach (string key in keys)
+                {
+                    int index = text.IndexOf(key, position, StringComparison.Ordinal);
+                    if (index < 0) continue;
+                    if (bestIndex < 0 || index < bestIndex
+                        || (index == bestIndex && key.Length > bestKey!.Length))
+                    {
+                        bestIndex = index;
+                        bestKey = key;
+                    }
+                }
+                if (bestKey == null)
+                {
+                    builder.Append(text, position, text.Length - position);
+                    break;
+                }
+                builder.Append(text, position, bestIndex - position);
+                builder.Append(replacements[bestKey] ?? string.Empty);
+                position = bestIndex + bestKey.Length;
+            }
+            return builder.ToString();
         }
 
 
@@ -225,14 +263,19 @@ namespace SimpleAccountingAppNew
         }
 
         /// <summary>
-        /// بناء خريطة الاستبدالات الموحّدة لقوالب Excel وWord معًا (كانت مكررة
-        /// في مسارين منفصلين). التحذيرات (بند تكلفة مفقود/نموذج غير موجود)
-        /// تصل عبر <paramref name="warning"/> مرة واحدة لكل سبب، لا مع كل استخدام.
+        /// حساب قيم كل حقول كتالوج «عناصر القوالب» بمفاتيحها الثابتة
+        /// (TemplatePlaceholderCatalog) لقوالب Excel وWord معًا.
+        /// الربط بين نص القالب والحقل لم يعد ثابتًا هنا: يأتي من
+        /// خريطة قاعدة البيانات عبر BuildReplacements. التحذيرات
+        /// (بند تكلفة مفقود/نموذج غير موجود) تصل عبر
+        /// <paramref name="warning"/> مرة واحدة لكل سبب، لا مع كل استخدام.
         /// </summary>
-        internal static Dictionary<string, string> BuildReplacements(
+        internal static Dictionary<string, string> BuildFieldValues(
             Client selectedClient,
             ClientModelConfiguration? modelConfiguration,
             List<LicenseCostItem> licenseCostItems,
+            AppSettings? settings = null,
+            DateTime? today = null,
             Action<string>? warning = null)
         {
             var unitPriceCache = new Dictionary<string, decimal>();
@@ -410,53 +453,153 @@ namespace SimpleAccountingAppNew
             // تحويل تكلفة الترخيص إلى نص عربي لفظي
             string totalCostInWords = ConvertToArabicWords(totalCost);
 
+            var ar = new CultureInfo("ar-EG");
+            settings ??= SettingsManager.CurrentSettings;
+            DateTime todayValue = (today ?? DateTime.Today).Date;
+            string Count(int? value) => value?.ToString(ar) ?? string.Empty;
+
+            // قيم الكتالوج كلها بمفاتيحها الثابتة — الربط بالنصوص
+            // يأتي من خريطة قاعدة البيانات في BuildReplacements.
+            // لا سر هنا أبدًا: كلمة سر بوابة العميل خارج الكتالوج قصدًا.
             return new Dictionary<string, string>
             {
-                { "[اسم المالك]", selectedClient.OwnerName ?? "" },
-                { "[رقم بطاقة المالك]", selectedClient.IDCardNumber ?? "" },
-                { "[عنوان المالك]", selectedClient.Address ?? "" },
-                { "[المدينة و المحافظة للمالك]", selectedClient.CityAndGovernorate ?? "" },
-                { "[رقم الهاتف للمالك]", selectedClient.PhoneNumber ?? "" },
-                { "[اسم المهندس]", selectedClient.Engineer?.Name ?? "" },
-                { "[رقم بطاقة المهندس]", selectedClient.Engineer?.IDCardNumber ?? "" },
-                { "[عنوان المهندس]", selectedClient.Engineer?.Address ?? "" },
-                { "[المدينة والمحافظة للمهندس]", selectedClient.Engineer?.CityAndGovernorate ?? "" },
-                { "[رقم القيد للمهندس]", selectedClient.Engineer?.SyndicateRegistration ?? "" },
-                { "[رقم السجل الهندسي للمهندس]", selectedClient.Engineer?.EngineeringRegistry ?? "" },
-                { "[رقم الهاتف للمهندس]", selectedClient.Engineer?.PhoneNumber ?? "" },
-                { "[منطوق الترخيص]", licenseDescription },
-                { "[عنوان قطعة الأرض]", landAddress },
-                { "[تكلفة الترخيص]", totalCost.ToString("N2", new CultureInfo("ar-EG")) },
-                { "[تكلفة الترخيص بالعربي]", totalCostInWords },
-                { "[نوع المشروع]", projectType },
-                { "[النموزج]", modelDetails },
-                { "[رقم القطعه]", selectedClient.PieceNumber ?? "" },
-                { "[المجاوة]", selectedClient.NeighborhoodNumber ?? "" },
-                { "[الحي]", selectedClient.DistrictNumber ?? "" },
-                { "[المدينة]", selectedClient.PieceCity ?? "" },
-                { "[المحافظة]", selectedClient.PieceGovernorate ?? "" },
-                { "[مساحة الأرض]", landAreaTotal.HasValue ? landAreaTotal.Value.ToString("G", new CultureInfo("ar-EG")) + " م2" : "" },
-                { "[مساحة البناء]", modelConfiguration != null ? modelConfiguration.DefaultGroundFloorArea.ToString("G", new CultureInfo("ar-EG")) + " م2" : "" },
-                { "[عمق البدروم]", basementDepth },
-                { "[منسوب ألتأسيس]", foundationLevel },
-                { "[ارتفاع ألمنشأ]", constructionHeight },
-                { "[طول السور]", modelConfiguration != null ? modelConfiguration.DefaultFenceLength.ToString("G", new CultureInfo("ar-EG")) + " م" : "" },
-                { "[مسلحة البدروم]", modelConfiguration != null ? (selectedClient.HasMezzanineFloor ? (modelConfiguration.DefaultBasementArea + modelConfiguration.DefaultMezzanineArea).ToString("G", new CultureInfo("ar-EG")) + " م2" : modelConfiguration.DefaultBasementArea.ToString("G", new CultureInfo("ar-EG")) + " م2") : "" },
-                { "[مساحة الدور أرضي]", modelConfiguration != null ? modelConfiguration.DefaultGroundFloorArea.ToString("G", new CultureInfo("ar-EG")) + " م2" : "" },
-                { "[مساحة الدور المتكرر]", modelConfiguration != null ? modelConfiguration.DefaultRepeatedFloorArea.ToString("G", new CultureInfo("ar-EG")) + " م2" : "" },
-                { "[مساحة غرف السطح]", modelConfiguration != null ? modelConfiguration.DefaultRoofRoomsArea.ToString("G", new CultureInfo("ar-EG")) + " م2" : "" },
-                { "[تكلفة ألسور]", fenceCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
-                { "[تكلفة البدروم]", basementCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
-                { "[تكلفة أرضي]", groundFloorCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
-                { "[تكلفة الدور المتكرر]", repeatedFloorCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
-                { "[تكلفة غرف السطح]", roofRoomsCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
-                { "[اجمالي السور]", totalFenceCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
-                { "[اجمالي البدروم]", totalBasementCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
-                { "[اجمالي الأرضي]", totalGroundFloorCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
-                { "[اجمالي المتكرر]", totalRepeatedFloorCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" },
-                { "[اجمالي السطح]", totalRoofRoomsCost.ToString("G", new CultureInfo("ar-EG")) + " ج.م" }
+                { "client.ownerName", selectedClient.OwnerName ?? "" },
+                { "client.code", selectedClient.ClientCode ?? "" },
+                { "client.agentName", selectedClient.AgentName ?? "" },
+                { "client.profession", selectedClient.Profession ?? "" },
+                { "client.idCardNumber", selectedClient.IDCardNumber ?? "" },
+                { "client.address", selectedClient.Address ?? "" },
+                { "client.cityAndGovernorate", selectedClient.CityAndGovernorate ?? "" },
+                { "client.phoneNumber", selectedClient.PhoneNumber ?? "" },
+                { "engineer.name", selectedClient.Engineer?.Name ?? "" },
+                { "engineer.idCardNumber", selectedClient.Engineer?.IDCardNumber ?? "" },
+                { "engineer.address", selectedClient.Engineer?.Address ?? "" },
+                { "engineer.cityAndGovernorate", selectedClient.Engineer?.CityAndGovernorate ?? "" },
+                { "engineer.syndicateRegistration", selectedClient.Engineer?.SyndicateRegistration ?? "" },
+                { "engineer.engineeringRegistry", selectedClient.Engineer?.EngineeringRegistry ?? "" },
+                { "engineer.phoneNumber", selectedClient.Engineer?.PhoneNumber ?? "" },
+                { "engineer.email", selectedClient.Engineer?.Email ?? "" },
+                { "engineer.taxCardNumber", selectedClient.Engineer?.TaxCardNumber ?? "" },
+                { "engineer.officeAddress", selectedClient.Engineer?.OfficeAddress ?? "" },
+                { "license.description", licenseDescription },
+                { "land.address", landAddress },
+                { "license.totalCost", totalCost.ToString("N2", ar) },
+                { "license.totalCostInWords", totalCostInWords },
+                { "project.type", projectType },
+                { "project.modelDetails", modelDetails },
+                { "client.modelRaw", selectedClient.Model ?? "" },
+                { "land.pieceNumber", selectedClient.PieceNumber ?? "" },
+                { "land.neighborhoodNumber", selectedClient.NeighborhoodNumber ?? "" },
+                { "land.districtNumber", selectedClient.DistrictNumber ?? "" },
+                { "land.city", selectedClient.PieceCity ?? "" },
+                { "land.governorate", selectedClient.PieceGovernorate ?? "" },
+                { "land.areaComputed", landAreaTotal.HasValue ? landAreaTotal.Value.ToString("G", ar) + " م2" : "" },
+                { "land.storedArea", selectedClient.LandArea.HasValue ? selectedClient.LandArea.Value.ToString("G", ar) + " م2" : "" },
+                { "land.length", selectedClient.LandLength.HasValue ? selectedClient.LandLength.Value.ToString("G", ar) + " م" : "" },
+                { "land.width", selectedClient.LandWidth.HasValue ? selectedClient.LandWidth.Value.ToString("G", ar) + " م" : "" },
+                { "model.groundFloorArea", modelConfiguration != null ? modelConfiguration.DefaultGroundFloorArea.ToString("G", ar) + " م2" : "" },
+                { "building.basementDepth", basementDepth },
+                { "building.foundationLevel", foundationLevel },
+                { "building.constructionHeight", constructionHeight },
+                { "model.fenceLength", modelConfiguration != null ? modelConfiguration.DefaultFenceLength.ToString("G", ar) + " م" : "" },
+                { "model.basementAreaWithMezzanine", modelConfiguration != null ? (selectedClient.HasMezzanineFloor ? (modelConfiguration.DefaultBasementArea + modelConfiguration.DefaultMezzanineArea).ToString("G", ar) + " م2" : modelConfiguration.DefaultBasementArea.ToString("G", ar) + " م2") : "" },
+                { "model.repeatedFloorArea", modelConfiguration != null ? modelConfiguration.DefaultRepeatedFloorArea.ToString("G", ar) + " م2" : "" },
+                { "model.roofRoomsArea", modelConfiguration != null ? modelConfiguration.DefaultRoofRoomsArea.ToString("G", ar) + " م2" : "" },
+                { "building.basementCount", Count(selectedClient.BasementCount) },
+                { "building.groundFloorCount", selectedClient.GroundFloor.ToString(ar) },
+                { "building.repeatedFloorsCount", Count(selectedClient.RepeatedFloors) },
+                { "building.roofRoomsCount", Count(selectedClient.RoofRooms) },
+                { "cost.fenceUnitPrice", fenceCost.ToString("G", ar) + " ج.م" },
+                { "cost.basementUnitPrice", basementCost.ToString("G", ar) + " ج.م" },
+                { "cost.groundFloorUnitPrice", groundFloorCost.ToString("G", ar) + " ج.م" },
+                { "cost.repeatedFloorUnitPrice", repeatedFloorCost.ToString("G", ar) + " ج.م" },
+                { "cost.roofRoomsUnitPrice", roofRoomsCost.ToString("G", ar) + " ج.م" },
+                { "cost.fenceTotal", totalFenceCost.ToString("G", ar) + " ج.م" },
+                { "cost.basementTotal", totalBasementCost.ToString("G", ar) + " ج.م" },
+                { "cost.groundFloorTotal", totalGroundFloorCost.ToString("G", ar) + " ج.م" },
+                { "cost.repeatedFloorTotal", totalRepeatedFloorCost.ToString("G", ar) + " ج.م" },
+                { "cost.roofRoomsTotal", totalRoofRoomsCost.ToString("G", ar) + " ج.م" },
+                // بيانات المكتب من الإعدادات: القيم المؤقتة المزروعة
+                // (اسم/عنوان افتراضي) تخرج فارغة لا كما هي في المستند
+                { "office.name", ContractAutoFillLogic.CleanOfficeValue(settings?.CompanyName) },
+                { "office.address", ContractAutoFillLogic.CleanOfficeValue(settings?.CompanyAddress) },
+                { "office.phone", ContractAutoFillLogic.CleanOfficeValue(settings?.CompanyPhone) },
+                { "office.whatsApp", ContractAutoFillLogic.CleanOfficeValue(settings?.OfficeWhatsApp) },
+                { "office.website", ContractAutoFillLogic.CleanOfficeValue(settings?.OfficeWebsite) },
+                { "office.email", ContractAutoFillLogic.CleanOfficeValue(settings?.CompanyEmail) },
+                { "date.today", todayValue.ToString("yyyy/MM/dd", ar) },
             };
         }
+
+        /// <summary>
+        /// بناء استبدالات القالب من خريطة «عناصر القوالب» في قاعدة
+        /// البيانات: الصف المفعَّل فقط يُستبدل، و«نص ثابت» يخرج
+        /// حرفيًا، وحقل مجهول المفتاح أو نص مكرر أو صيغة فاسدة في
+        /// الخريطة توقف الإخراج برسالة عربية تسمي الصف — لا قيمة
+        /// فارغة صامتة في مستند رسمي.
+        /// </summary>
+        internal static Dictionary<string, string> BuildReplacements(
+            Client selectedClient,
+            ClientModelConfiguration? modelConfiguration,
+            List<LicenseCostItem> licenseCostItems,
+            IEnumerable<TemplatePlaceholderMapping> mappings,
+            AppSettings? settings = null,
+            DateTime? today = null,
+            Action<string>? warning = null)
+        {
+            var fieldValues = BuildFieldValues(
+                selectedClient, modelConfiguration, licenseCostItems,
+                settings, today, warning);
+
+            var replacements = new Dictionary<string, string>();
+            foreach (var mapping in mappings)
+            {
+                if (!mapping.IsEnabled) continue;
+
+                string? formatError = TemplatePlaceholderCatalog
+                    .ValidatePlaceholderText(mapping.PlaceholderText, out string placeholder);
+                if (formatError != null)
+                    throw new InvalidOperationException(
+                        $"عنصر بصيغة غير صحيحة في خريطة «عناصر القوالب»: " +
+                        $"«{mapping.PlaceholderText}»\n{formatError}\n" +
+                        "صحّحه من الإعدادات ← عناصر القوالب ثم أعد المحاولة.");
+
+                if (replacements.ContainsKey(placeholder))
+                    throw new InvalidOperationException(
+                        $"العنصر «{placeholder}» مكرر في خريطة «عناصر القوالب»؛ " +
+                        "كل نص في القالب يقابله صف واحد فقط. " +
+                        "احذف المكرر من الإعدادات ← عناصر القوالب ثم أعد المحاولة.");
+
+                if (mapping.FieldKey == TemplatePlaceholderCatalog.ConstantFieldKey)
+                {
+                    replacements[placeholder] = mapping.ConstantValue ?? string.Empty;
+                }
+                else if (fieldValues.TryGetValue(mapping.FieldKey ?? string.Empty, out string? value))
+                {
+                    replacements[placeholder] = value;
+                }
+                else
+                {
+                    throw new InvalidOperationException(
+                        $"العنصر «{placeholder}» مربوط بحقل غير معروف في هذا الإصدار " +
+                        $"({mapping.FieldKey}). أعد ربطه بحقل من الكتالوج أو عطّله " +
+                        "من الإعدادات ← عناصر القوالب ثم أعد المحاولة.");
+                }
+            }
+            return replacements;
+        }
+
+        /// <summary>
+        /// التوافق التاريخي: الخريطة الافتراضية الـ43 كما كانت قبل
+        /// v02.17.00. مسار الإخراج الفعلي يقرأ خريطة قاعدة البيانات.
+        /// </summary>
+        internal static Dictionary<string, string> BuildReplacements(
+            Client selectedClient,
+            ClientModelConfiguration? modelConfiguration,
+            List<LicenseCostItem> licenseCostItems,
+            Action<string>? warning = null) =>
+            BuildReplacements(selectedClient, modelConfiguration, licenseCostItems,
+                TemplatePlaceholderCatalog.DefaultMappings(), null, null, warning);
 
         private static void AddCostItem(List<(string, decimal, decimal, decimal)> list, string name, decimal quantity, decimal unitPrice)
         {
@@ -574,7 +717,8 @@ namespace SimpleAccountingAppNew
                 }
 
                 ThrowIfPlaceholdersRemain(originalPlaceholders, ExtractExcelTexts(workbook),
-                    "صحّح كتابة العنصر النائب في القالب كما هو معرّف في البرنامج أو احذفه. " +
+                    "أضف العنصر إلى الخريطة أو فعّله من الإعدادات ← عناصر القوالب، " +
+                    "أو صحّح كتابته في القالب أو احذفه منه. " +
                     "التعبئة تشمل خلايا كل الأوراق والرأس والتذييل، ولا تشمل أسماء الأوراق أو الصيغ.");
 
                 workbook.Save();
@@ -633,7 +777,8 @@ namespace SimpleAccountingAppNew
 
                 ThrowIfPlaceholdersRemain(originalPlaceholders,
                     ExtractWordPartTexts(File.ReadAllBytes(filePath)),
-                    "صحّح كتابة العنصر النائب في القالب كما هو معرّف في البرنامج أو احذفه. " +
+                    "أضف العنصر إلى الخريطة أو فعّله من الإعدادات ← عناصر القوالب، " +
+                    "أو صحّح كتابته في القالب أو احذفه منه. " +
                     "التعبئة تشمل متن المستند وجداوله والرأس والتذييل والحواشي والتعليقات.");
             }
             catch (InvalidOperationException)
@@ -652,15 +797,9 @@ namespace SimpleAccountingAppNew
         /// لا يخرج ملف عاد إليه عنصر نائب غير مستبدل. يرمي استثناءً عند تعذّر
         /// قراءة الملف — والمستدعي يمنع الإخراج عندها بدل التجاوز الصامت.
         /// </summary>
-        internal static List<string> FindKnownPlaceholders(
-            string filePath, IEnumerable<string> knownPlaceholders)
+        /// <summary>نصوص قالب xlsx/docx القابلة للطباعة من ملف على القرص (قراءة مشتركة).</summary>
+        private static List<string> ExtractTemplateTexts(string filePath)
         {
-            var known = knownPlaceholders
-                .Where(p => !string.IsNullOrEmpty(p))
-                .Distinct(StringComparer.Ordinal)
-                .ToList();
-            if (known.Count == 0) return new List<string>();
-
             byte[] bytes;
             using (var stream = new FileStream(
                        filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
@@ -670,19 +809,71 @@ namespace SimpleAccountingAppNew
                 bytes = memory.ToArray();
             }
 
-            List<string> texts;
             if (Path.GetExtension(filePath).Equals(".docx", StringComparison.OrdinalIgnoreCase))
-            {
-                texts = ExtractWordPartTexts(bytes);
-            }
-            else
+                return ExtractWordPartTexts(bytes);
+            if (Path.GetExtension(filePath).Equals(".xlsx", StringComparison.OrdinalIgnoreCase))
             {
                 using var workbook = new XLWorkbook(
                     new MemoryStream(bytes), new LoadOptions { RecalculateAllFormulas = false });
-                texts = ExtractExcelTexts(workbook);
+                return ExtractExcelTexts(workbook);
+            }
+            throw new InvalidOperationException(
+                $"صيغة الملف غير مدعومة للمسح أو التعبئة: «{Path.GetFileName(filePath)}». " +
+                "المدعوم قوالب Excel بصيغة .xlsx وWord بصيغة .docx فقط؛ " +
+                "ملفات PDF لا تُمسح ولا تُعبَّأ.");
+        }
+
+        /// <summary>نتيجة مسح قالب: عناصره مصنفة معروفًا مفعَّلًا/معروفًا معطَّلًا/مجهولًا.</summary>
+        internal sealed record TemplateScanResult(
+            string FilePath,
+            IReadOnlyList<string> KnownPlaceholders,
+            IReadOnlyList<string> DisabledPlaceholders,
+            IReadOnlyList<string> UnknownPlaceholders);
+
+        /// <summary>
+        /// مسح قالب xlsx/docx وتصنيف عناصره النائبة مقابل خريطة
+        /// «عناصر القوالب»: معروف مفعَّل سيُستبدل، معروف معطَّل
+        /// سيوقف الإخراج حتى يُفعَّل، ومجهول يحتاج إضافة للخريطة.
+        /// القراءة من نفس مواضع التعبئة والفحص فلا يفوت المسح
+        /// عنصرًا يراه الحارس ولا يخترع عنصرًا لا يراه.
+        /// </summary>
+        internal static TemplateScanResult ScanTemplateFile(
+            string filePath, IEnumerable<TemplatePlaceholderMapping> mappings)
+        {
+            var byText = new Dictionary<string, TemplatePlaceholderMapping>(StringComparer.Ordinal);
+            foreach (var mapping in mappings)
+            {
+                string text = (mapping.PlaceholderText ?? string.Empty).Trim();
+                if (text.Length > 0 && !byText.ContainsKey(text))
+                    byText[text] = mapping;
             }
 
-            string corpus = string.Join("\n", texts);
+            var found = CollectPlaceholders(ExtractTemplateTexts(filePath));
+            var known = new List<string>();
+            var disabled = new List<string>();
+            var unknown = new List<string>();
+            foreach (string placeholder in found.OrderBy(p => p, StringComparer.Ordinal))
+            {
+                if (!byText.TryGetValue(placeholder, out var mapping))
+                    unknown.Add(placeholder);
+                else if (mapping.IsEnabled)
+                    known.Add(placeholder);
+                else
+                    disabled.Add(placeholder);
+            }
+            return new TemplateScanResult(filePath, known, disabled, unknown);
+        }
+
+        internal static List<string> FindKnownPlaceholders(
+            string filePath, IEnumerable<string> knownPlaceholders)
+        {
+            var known = knownPlaceholders
+                .Where(p => !string.IsNullOrEmpty(p))
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            if (known.Count == 0) return new List<string>();
+
+            string corpus = string.Join("\n", ExtractTemplateTexts(filePath));
             return known.Where(p => corpus.Contains(p))
                 .OrderBy(p => p, StringComparer.Ordinal)
                 .ToList();
@@ -894,22 +1085,34 @@ namespace SimpleAccountingAppNew
 
             var licenseCostItems = dbContext.LicenseCostItems.ToList();
 
+            // خريطة «عناصر القوالب» من قاعدة البيانات (تُزرع
+            // الافتراضية عند أول قراءة إن كان الجدول فارغًا)
+            List<TemplatePlaceholderMapping> placeholderMappings;
             Dictionary<string, string> replacements;
             try
             {
+                placeholderMappings = TemplatePlaceholderCatalog.LoadMappings(dbContext);
                 replacements = ClientTemplateFiles.BuildReplacements(
                     selectedClient, modelConfiguration, licenseCostItems,
+                    placeholderMappings,
+                    SettingsManager.CurrentSettings, DateTime.Today,
                     warning => MessageBox.Show(warning, "تحذير", MessageBoxButton.OK, MessageBoxImage.Warning));
             }
             catch (InvalidOperationException ex)
             {
-                // مطابقة تكلفة غامضة: توقف صريح قبل أي معاينة/طباعة
+                // مطابقة تكلفة غامضة أو خريطة عناصر فاسدة: توقف
+                // صريح قبل أي معاينة/طباعة
                 MessageBox.Show(
                     $"توقفت تعبئة قالب {kindArabic}، لذلك {failureConsequence}:\n\n{ex.Message}",
-                    "مطابقة بنود تكلفة غامضة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    "توقفت تعبئة القالب", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
-            knownPlaceholders = replacements.Keys.ToList();
+            // كل نصوص الخريطة معروفة للحارس، مفعَّلة ومعطَّلة:
+            // عنصر معطَّل عاد للملف المعدَّل يوقف الطباعة/الحفظ أيضًا
+            knownPlaceholders = placeholderMappings
+                .Select(m => m.PlaceholderText)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
             displayName = ClientTemplateFiles.BuildDisplayName(filePath, selectedClient.OwnerName);
             tempFilePath = Path.Combine(
                 Path.GetTempPath(),

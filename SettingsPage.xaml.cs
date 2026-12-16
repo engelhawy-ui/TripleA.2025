@@ -705,6 +705,17 @@ namespace SimpleAccountingAppNew
             BackToSettingsButton.Visibility = Visibility.Visible;
         }
 
+        private void ManageTemplatePlaceholdersButton_Click(object sender, RoutedEventArgs e)
+        {
+            // إخفاء المحتوى الأصلي وإظهار Frame
+            SettingsTitleTextBlock.Visibility = Visibility.Collapsed;
+            SettingsScrollViewer.Visibility = Visibility.Collapsed;
+            SettingsActionButtonsPanel.Visibility = Visibility.Collapsed;
+            SettingsFrame.Visibility = Visibility.Visible;
+            SettingsFrame.Navigate(new ManageTemplatePlaceholdersPage());
+            BackToSettingsButton.Visibility = Visibility.Visible;
+        }
+
         private void BackToSettingsButton_Click(object sender, RoutedEventArgs e)
         {
             // إظهار المحتوى الأصلي وإخفاء Frame

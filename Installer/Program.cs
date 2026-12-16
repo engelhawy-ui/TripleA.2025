@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -15,7 +15,7 @@ namespace TripleASetup;
 // %LocalAppData%\Programs\TRIPLE.A, DB/settings in TripleA_UserData untouched).
 internal static class Program
 {
-    private const string VersionDisplay = "v02.16.10";
+    private const string VersionDisplay = "v02.17.00";
 
     [STAThread]
     private static void Main()

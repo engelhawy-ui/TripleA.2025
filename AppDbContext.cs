@@ -101,6 +101,8 @@ namespace SimpleAccountingAppNew
         public DbSet<Engineer> Engineers { get; set; }
         public DbSet<LicenseCostItem> LicenseCostItems { get; set; }
         public DbSet<ClientModelConfiguration> ClientModelConfigurations { get; set; }
+        // خريطة «عناصر القوالب» (v02.17.00): ربط نص القالب بحقل البرنامج
+        public DbSet<TemplatePlaceholderMapping> TemplatePlaceholderMappings { get; set; }
         public DbSet<SupplierOrContractor> SuppliersOrContractors { get; set; }
         public DbSet<PurchaseInvoice> PurchaseInvoices { get; set; }
         public DbSet<PurchaseInvoiceItem> PurchaseInvoiceItems { get; set; }
@@ -218,6 +220,12 @@ namespace SimpleAccountingAppNew
         {
             modelBuilder.Entity<User>()
                 .HasIndex(u => u.Username)
+                .IsUnique();
+
+            // عناصر القوالب: كل نص في القالب يقابله صف واحد فقط —
+            // القيد الفريد آخر خط دفاع بعد تحقق الصفحة والكتالوج.
+            modelBuilder.Entity<TemplatePlaceholderMapping>()
+                .HasIndex(m => m.PlaceholderText)
                 .IsUnique();
 
             // ===== أتمتة أتعاب الإشراف (v1.3.00) =====
