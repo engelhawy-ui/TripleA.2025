@@ -14,7 +14,6 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Styles/CommonStyles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
-        </ResourceDictionary>
         <!-- تعريف أنماط DataGrid محليًا لضمان الوصول إليها داخل هذه النافذة -->
         <Style TargetType="{x:Type DataGridColumnHeader}" x:Key="DataGridColumnHeaderStyle">
             <Setter Property="Background" Value="{StaticResource AccentColor}"/>
@@ -47,6 +46,7 @@
             <Setter Property="BorderBrush" Value="{StaticResource BorderColor}"/>
             <Setter Property="BorderThickness" Value="0,0,1,1"/>
         </Style>
+        </ResourceDictionary>
     </Page.Resources>
 
     <!-- Grid رئيسية تقسم الشاشة إلى محتوى إدارة تكاليف التراخيص والقائمة الجانبية -->
