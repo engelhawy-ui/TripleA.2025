@@ -5,7 +5,7 @@
     <Color x:Key="PrimaryColor">#1976D2</Color>
     <Color x:Key="PrimaryDarkColor">#0D47A1</Color>
     <Color x:Key="PrimaryLightColor">#BBDEFB</Color>
-    <Color x:Key="AccentColor">#FF4081</Color>
+    <SolidColorBrush x:Key="AccentColor" Color="#FF4081"/>
     <Color x:Key="BackgroundColor">#FAFAFA</Color>
     <Color x:Key="SurfaceColor">#FFFFFF</Color>
     <Color x:Key="OnPrimaryColor">#FFFFFF</Color>
@@ -17,21 +17,21 @@
     <Color x:Key="InfoColor">#2196F3</Color>
 
     <!-- Legacy Colors for compatibility -->
-    <Color x:Key="BorderColor">#E0E0E0</Color>
-    <Color x:Key="ButtonHoverColor">#1565C0</Color>
-    <Color x:Key="ButtonPressColor">#0D47A1</Color>
-    <Color x:Key="SuccessButtonColor">#4CAF50</Color>
-    <Color x:Key="SuccessButtonHoverColor">#388E3C</Color>
-    <Color x:Key="SecondaryButtonColor">#616161</Color>
-    <Color x:Key="SecondaryButtonHoverColor">#757575</Color>
-    <Color x:Key="DangerButtonColor">#F44336</Color>
-    <Color x:Key="DangerButtonHoverColor">#D32F2F</Color>
+    <SolidColorBrush x:Key="BorderColor" Color="#E0E0E0"/>
+    <SolidColorBrush x:Key="ButtonHoverColor" Color="#1565C0"/>
+    <SolidColorBrush x:Key="ButtonPressColor" Color="#0D47A1"/>
+    <SolidColorBrush x:Key="SuccessButtonColor" Color="#4CAF50"/>
+    <SolidColorBrush x:Key="SuccessButtonHoverColor" Color="#388E3C"/>
+    <SolidColorBrush x:Key="SecondaryButtonColor" Color="#616161"/>
+    <SolidColorBrush x:Key="SecondaryButtonHoverColor" Color="#757575"/>
+    <SolidColorBrush x:Key="DangerButtonColor" Color="#F44336"/>
+    <SolidColorBrush x:Key="DangerButtonHoverColor" Color="#D32F2F"/>
 
     <!-- Material Design Brushes -->
     <SolidColorBrush x:Key="PrimaryBrush" Color="{StaticResource PrimaryColor}"/>
     <SolidColorBrush x:Key="PrimaryDarkBrush" Color="{StaticResource PrimaryDarkColor}"/>
     <SolidColorBrush x:Key="PrimaryLightBrush" Color="{StaticResource PrimaryLightColor}"/>
-    <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#FF4081"/>
     <SolidColorBrush x:Key="BackgroundBrush" Color="{StaticResource BackgroundColor}"/>
     <SolidColorBrush x:Key="SurfaceBrush" Color="{StaticResource SurfaceColor}"/>
     <SolidColorBrush x:Key="OnPrimaryBrush" Color="{StaticResource OnPrimaryColor}"/>
@@ -43,15 +43,15 @@
     <SolidColorBrush x:Key="InfoBrush" Color="{StaticResource InfoColor}"/>
 
     <!-- Legacy Brushes for compatibility -->
-    <SolidColorBrush x:Key="BorderColorBrush" Color="{StaticResource BorderColor}"/>
-    <SolidColorBrush x:Key="ButtonHoverColorBrush" Color="{StaticResource ButtonHoverColor}"/>
-    <SolidColorBrush x:Key="ButtonPressColorBrush" Color="{StaticResource ButtonPressColor}"/>
-    <SolidColorBrush x:Key="SuccessButtonColorBrush" Color="{StaticResource SuccessButtonColor}"/>
-    <SolidColorBrush x:Key="SuccessButtonHoverColorBrush" Color="{StaticResource SuccessButtonHoverColor}"/>
-    <SolidColorBrush x:Key="SecondaryButtonColorBrush" Color="{StaticResource SecondaryButtonColor}"/>
-    <SolidColorBrush x:Key="SecondaryButtonHoverColorBrush" Color="{StaticResource SecondaryButtonHoverColor}"/>
-    <SolidColorBrush x:Key="DangerButtonColorBrush" Color="{StaticResource DangerButtonColor}"/>
-    <SolidColorBrush x:Key="DangerButtonHoverColorBrush" Color="{StaticResource DangerButtonHoverColor}"/>
+    <SolidColorBrush x:Key="BorderColorBrush" Color="#E0E0E0"/>
+    <SolidColorBrush x:Key="ButtonHoverColorBrush" Color="#1565C0"/>
+    <SolidColorBrush x:Key="ButtonPressColorBrush" Color="#0D47A1"/>
+    <SolidColorBrush x:Key="SuccessButtonColorBrush" Color="#4CAF50"/>
+    <SolidColorBrush x:Key="SuccessButtonHoverColorBrush" Color="#388E3C"/>
+    <SolidColorBrush x:Key="SecondaryButtonColorBrush" Color="#616161"/>
+    <SolidColorBrush x:Key="SecondaryButtonHoverColorBrush" Color="#757575"/>
+    <SolidColorBrush x:Key="DangerButtonColorBrush" Color="#F44336"/>
+    <SolidColorBrush x:Key="DangerButtonHoverColorBrush" Color="#D32F2F"/>
 
     <!-- Window Style -->
     <Style x:Key="StandardWindowStyle" TargetType="Window">

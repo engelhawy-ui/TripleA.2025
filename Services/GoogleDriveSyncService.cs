@@ -101,6 +101,8 @@ namespace SimpleAccountingAppNew.Services
         public string? ContentFingerprint { get; set; }
         /// <summary>جيل مزامنة الملف المرحّل لحظة الترحيل (للتسجيل والتحقق).</summary>
         public long? Generation { get; set; }
+        /// <summary>اعتماد صريح بقرار المستخدم من بطاقة المزامنة: عند التطبيق لا تُقرأ القاعدة الحية (قد تكون تالفة) ولا تُقارن، ونسخة أمانها نسخ خام كما هي.</summary>
+        public bool ExplicitAdopt { get; set; }
         public DateTime StagedUtc { get; set; }
     }
 
@@ -794,10 +796,11 @@ namespace SimpleAccountingAppNew.Services
                     Directory.CreateDirectory(backupDir);
                     safetyBackup = Path.Combine(backupDir,
                         $"backup_before_adopt_remote_{DateTime.Now:yyyyMMdd_HHmmss}.db");
-                    CreateSnapshot(localDbPath, safetyBackup);
+                    CreateRawSafetyCopy(localDbPath, safetyBackup);
                 }
 
                 var result = await DownloadAndStageAsync(service, state, remoteFile, progress, cancellationToken,
+                    explicitAdopt: true,
                     successMessage: "تم اعتماد نسخة جوجل درايف — أعد تشغيل البرنامج لتطبيقها." +
                         (safetyBackup != null ? $" نسخة أمان من قاعدة هذا الجهاز محفوظة في «{safetyBackup}»." : string.Empty));
                 if (result.Status == CloudSyncStatus.Downloaded)
@@ -908,7 +911,7 @@ namespace SimpleAccountingAppNew.Services
             {
                 LogError($"Adopt sync resolution: {ex}");
                 return new CloudSyncResult { Status = CloudSyncStatus.Error,
-                    Message = "حدث خطأ أثناء حسم المزامنة ولم تُستبدل أي نسخة — التفاصيل في ملف السجل." };
+                    Message = "حدث خطأ أثناء حسم المزامنة ولم تُستبدل أي نسخة. السبب: " + ex.Message };
             }
             finally
             {
@@ -1885,7 +1888,7 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         private static PendingDownloadInfo RecordStagedDownload(
             CloudSyncState state, string? remoteFileId, string? remoteMd5,
-            string? remoteModifiedTime)
+            string? remoteModifiedTime, bool explicitAdopt = false)
         {
             // نسخة سحابية قديمة بلا هوية سلالة: تُختم بهوية الاتفاق المعروفة، أو
             // بهوية جديدة عند أول تنزيل على جهاز بلا قاعدة، قبل حساب البصمة —
@@ -1908,6 +1911,7 @@ namespace SimpleAccountingAppNew.Services
                 DatabaseId = identity,
                 ContentFingerprint = ComputeContentFingerprint(PendingDownloadPath),
                 Generation = TryReadSyncGeneration(PendingDownloadPath),
+                ExplicitAdopt = explicitAdopt,
                 StagedUtc = DateTime.UtcNow
             };
         }
@@ -1915,7 +1919,8 @@ namespace SimpleAccountingAppNew.Services
         private async Task<CloudSyncResult> DownloadAndStageAsync(
             DriveService service, CloudSyncState state, DriveFile remoteFile,
             IProgress<string>? progress, CancellationToken cancellationToken,
-            string? warningMessage = null, string? successMessage = null)
+            string? warningMessage = null, string? successMessage = null,
+            bool explicitAdopt = false)
         {
             progress?.Report("جارٍ تنزيل النسخة الأحدث من جوجل درايف…");
 
@@ -1969,7 +1974,8 @@ namespace SimpleAccountingAppNew.Services
 
             state.RemoteFileId = remoteFile.Id;
             state.PendingDownload = RecordStagedDownload(
-                state, remoteFile.Id, remoteFile.Md5Checksum, remoteFile.ModifiedTime?.ToString("o"));
+                state, remoteFile.Id, remoteFile.Md5Checksum, remoteFile.ModifiedTime?.ToString("o"),
+                explicitAdopt);
             // تنزيل نظيف يمسح التحذير؛ تنزيل بعد منع رفع (سحابة أحدث) يُبقي
             // التحذير محفوظاً ظاهراً حتى تطبق النسخة وتتم مزامنة نظيفة
             if (!string.IsNullOrEmpty(warningMessage))
@@ -3227,7 +3233,8 @@ namespace SimpleAccountingAppNew.Services
                         Directory.CreateDirectory(backupDir);
                         backupPath = Path.Combine(backupDir,
                             $"backup_before_quarantine_{DateTime.Now:yyyyMMdd_HHmmss}.db");
-                        CreateSnapshot(liveDbPath, backupPath);
+                        try { CreateSnapshot(liveDbPath, backupPath); }
+                        catch { CreateRawSafetyCopy(liveDbPath, backupPath); }
                         if (encryptBackup)
                         {
                             backupPath = BackupEncryptionPolicy.EncryptInPlaceIfEnabled(backupPath);
@@ -3352,7 +3359,7 @@ namespace SimpleAccountingAppNew.Services
                     "هوية سلالة الملف المرحّل لا تطابق سلالة آخر اتفاق مع جوجل درايف.",
                     WarningKindUnrecognized);
             }
-            if (File.Exists(liveDbPath))
+            if (!pending.ExplicitAdopt && File.Exists(liveDbPath))
             {
                 string? liveIdentity = TryReadDatabaseIdentity(liveDbPath);
                 if (!string.IsNullOrWhiteSpace(liveIdentity)
@@ -3365,7 +3372,9 @@ namespace SimpleAccountingAppNew.Services
             }
 
             // حماية شغل الجلسة: الحية تغيّرت بعد ما بُني عليه الترحيل
-            if (File.Exists(liveDbPath))
+            // الاعتماد الصريح قرار مستخدم باستبدال الحية كما هي، فلا تُقرأ أصلًا
+            // (قد تكون تالفة Error 11 فترمي البصمة ويُحجر التنزيل السليم)
+            if (!pending.ExplicitAdopt && File.Exists(liveDbPath))
             {
                 string liveFingerprint = ComputeContentFingerprint(liveDbPath);
                 if (state.LastSyncedLocalHash != null
@@ -3391,7 +3400,10 @@ namespace SimpleAccountingAppNew.Services
                 Directory.CreateDirectory(backupDir);
                 preSwapBackup = Path.Combine(backupDir,
                     $"backup_before_cloud_download_{DateTime.Now:yyyyMMdd_HHmmss}.db");
-                CreateSnapshot(liveDbPath, preSwapBackup);
+                if (pending.ExplicitAdopt)
+                    CreateRawSafetyCopy(liveDbPath, preSwapBackup);
+                else
+                    CreateSnapshot(liveDbPath, preSwapBackup);
                 // نسخة أمان قبل الاستبدال: مشفرة إن كان التشفير مفعَّلًا، وفشلها
                 // (كلمة مفقودة) يوقف التطبيق قبل الاستبدال ويبقي المرحّل لتشغيل تالٍ
                 if (encryptBackup)
@@ -3533,6 +3545,31 @@ namespace SimpleAccountingAppNew.Services
             {
                 // تجاهل أي فشل: التنظيف ليس شرطاً لنجاح المزامنة
             }
+        }
+
+        /// <summary>
+        /// نسخة أمان خام كما هي دون فتح SQLite: اعتماد السحابة يجب أن يعمل
+        /// حتى لو المحلية تالفة (Error 11) فترمي Backup API قبل الاستبدال.
+        /// تُنسخ الجانبيات -wal/-shm معها حتى تبقى النسخة قابلة للفحص لاحقًا.
+        /// </summary>
+        internal static void CreateRawSafetyCopy(string sourceDbPath, string destinationPath)
+        {
+            string fullDestination = Path.GetFullPath(destinationPath);
+            string? dir = Path.GetDirectoryName(fullDestination);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            string temp = fullDestination + ".tmp-" + Guid.NewGuid().ToString("N");
+            try
+            {
+                File.Copy(sourceDbPath, temp, overwrite: false);
+                foreach (string suffix in new[] { "-wal", "-shm" })
+                {
+                    TryDeleteFile(fullDestination + suffix);
+                    if (File.Exists(sourceDbPath + suffix))
+                        File.Copy(sourceDbPath + suffix, fullDestination + suffix, overwrite: true);
+                }
+                File.Move(temp, fullDestination, overwrite: true);
+            }
+            finally { TryDeleteFile(temp); }
         }
 
         internal static void CreateSnapshot(string sourceDbPath, string snapshotPath)

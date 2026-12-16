@@ -1,14 +1,14 @@
 ; TRIPLE.A - نظام المحاسبة الهندسية المتكامل
 ; معالج تثبيت احترافي باستخدام Inno Setup
 ; كل المسارات نسبية لمجلد هذا الملف (لا مسار جهاز ثابت):
-; publish_v{MyAppVersion} حيث MyAppVersion مبطّنة 02.16.08،
+; publish_v{MyAppVersion} حيث MyAppVersion مبطّنة 02.16.09،
 ; وrelease.ps1 يطابق هذه الصيغة حرفيًا في النشر واسم المثبّت.
 
 #define MyAppName "TRIPLE.A"
 #define MyAppPublisher "HCO Engineering Consultancy"
 #define MyAppURL "https://github.com/ahmedalhawy3/TripleA.2025"
 #define MyAppExeName "TRIPLE.A.exe"
-#define MyAppVersion "02.16.08"
+#define MyAppVersion "02.16.09"
 #define MyAppAssocName "TRIPLE.A Accounting System"
 #define MyAppAssocExt ".triplea"
 
@@ -73,6 +73,18 @@ Root: HKLM; Subkey: "Software\{#MyAppName}"; ValueType: string; ValueName: "Inst
 [UninstallDelete]
 ; Don't delete user data
 Type: files; Name: "{app}\*.log"
+
+[InstallDelete]
+; تثبيت واحد واختصار واحد: حذف اختصارات النسخ السابقة (مستخدم/عام)
+; قبل إنشاء الجديدة، دون لمس قاعدة البيانات والإعدادات خارج مجلد التثبيت
+Type: files; Name: "{autodesktop}\TRIPLE.A.lnk"
+Type: files; Name: "{userdesktop}\TRIPLE.A.lnk"
+Type: files; Name: "{commondesktop}\TRIPLE.A.lnk"
+Type: files; Name: "{group}\TRIPLE.A.lnk"
+Type: files; Name: "{userprograms}\TRIPLE.A.lnk"
+Type: files; Name: "{commonprograms}\TRIPLE.A.lnk"
+Type: files; Name: "{userprograms}\TRIPLE.A\TRIPLE.A.lnk"
+Type: files; Name: "{commonprograms}\TRIPLE.A\TRIPLE.A.lnk"
 
 [Code]
 function InitializeSetup(): Boolean;

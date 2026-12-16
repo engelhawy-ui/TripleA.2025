@@ -226,16 +226,34 @@ namespace SimpleAccountingAppNew.Services
             _ => "حاول مرة أخرى، وإن تكرر الخطأ أعد تشغيل البرنامج وسجّل نص التفاصيل للدعم."
         };
 
+        private static bool _showing;
+        private static string? _lastMessage;
+        private static DateTime _lastShownUtc;
+
         public static void Show(Window? owner, string action, Exception? ex,
             string title = "تعذّر إتمام الإجراء")
         {
             string message = Format(action, ex);
-            if (owner != null)
-                MessageBox.Show(owner, message, title,
-                    MessageBoxButton.OK, MessageBoxImage.Error);
-            else
-                MessageBox.Show(message, title,
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+            // منع تراكم النوافذ: خطأ XAML واحد كان يرمي لكل عنصر فيظهر
+            // 9+ نوافذ متراكبة. نافذة واحدة، ونفس الرسالة لا تتكرر
+            // خلال 10 ثوانٍ.
+            if (_showing) return;
+            if (message == _lastMessage
+                && DateTime.UtcNow - _lastShownUtc < TimeSpan.FromSeconds(10))
+                return;
+            _showing = true;
+            _lastMessage = message;
+            _lastShownUtc = DateTime.UtcNow;
+            try
+            {
+                if (owner != null)
+                    MessageBox.Show(owner, message, title,
+                        MessageBoxButton.OK, MessageBoxImage.Error);
+                else
+                    MessageBox.Show(message, title,
+                        MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally { _showing = false; }
         }
     }
 
