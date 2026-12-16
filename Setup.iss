@@ -1,14 +1,14 @@
 ; TRIPLE.A - نظام المحاسبة الهندسية المتكامل
 ; معالج تثبيت احترافي باستخدام Inno Setup
 ; كل المسارات نسبية لمجلد هذا الملف (لا مسار جهاز ثابت):
-; publish_v{MyAppVersion} حيث MyAppVersion مبطّنة 02.16.09،
+; publish_v{MyAppVersion} حيث MyAppVersion مبطّنة 02.16.10،
 ; وrelease.ps1 يطابق هذه الصيغة حرفيًا في النشر واسم المثبّت.
 
 #define MyAppName "TRIPLE.A"
 #define MyAppPublisher "HCO Engineering Consultancy"
 #define MyAppURL "https://github.com/ahmedalhawy3/TripleA.2025"
 #define MyAppExeName "TRIPLE.A.exe"
-#define MyAppVersion "02.16.09"
+#define MyAppVersion "02.16.10"
 #define MyAppAssocName "TRIPLE.A Accounting System"
 #define MyAppAssocExt ".triplea"
 

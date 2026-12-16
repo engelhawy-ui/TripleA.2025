@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    TRIPLE.A custom installer (rebuilt 2026-12-16, replicating
+    the v02.16.06 installer whose source was lost in /tmp):
+    WPF, Arabic RTL, self-contained single-file win-x64, payload.zip embedded.
+    Installs per-user to %LocalAppData%\Programs\TRIPLE.A (asInvoker, no admin),
+    never touches %LocalAppData%\TripleA_UserData (DB/settings).
+    Per release: update Version/AssemblyName here and VersionDisplay in
+    Program.cs, regenerate payload.zip from the publish folder, then:
+      dotnet publish (Release, win-x64, self-contained, PublishSingleFile,
+      EnableWindowsTargeting) into the setup output folder.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <ApplicationIcon>RIPLE A.ico</ApplicationIcon>
+    <AssemblyName>TRIPLE.A-Setup-v02.16.10</AssemblyName>
+    <ProductName>TRIPLE.A v02.16.10 Setup</ProductName>
+    <Version>2.16.10</Version>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <!-- CRITICAL (v02.16.09 crash): native WPF libraries must be embedded
+         in the single file, otherwise PresentationNative/wpfgfx/etc. stay
+         as sidecar DLLs that are not shipped and the installer dies
+         silently (0xC000041D) before its window appears. -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>true</SelfContained>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="payload.zip" LogicalName="payload.zip" />
+  </ItemGroup>
+
+</Project>

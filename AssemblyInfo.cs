@@ -2,11 +2,11 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Windows;
 
-// رقم النسخة الرقمي 2.16.6، ويُعرض للمستخدم بصيغة v02.16.06
+// رقم النسخة الرقمي 2.16.10، ويُعرض للمستخدم بصيغة v02.16.10
 // (version.json يحمل صيغة العرض، والمقارنة في التحديث رقمية).
-[assembly: AssemblyVersion("2.16.6.0")]
-[assembly: AssemblyFileVersion("2.16.6.0")]
-[assembly: AssemblyInformationalVersion("v02.16.06")]
+[assembly: AssemblyVersion("2.16.10.0")]
+[assembly: AssemblyFileVersion("2.16.10.0")]
+[assembly: AssemblyInformationalVersion("v02.16.10")]
 
 [assembly: ThemeInfo(
     ResourceDictionaryLocation.None,            //where theme specific resource dictionaries are located
