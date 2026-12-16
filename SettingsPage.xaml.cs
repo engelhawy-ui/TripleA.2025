@@ -936,6 +936,8 @@ namespace SimpleAccountingAppNew
                 var syncService = new GoogleDriveSyncService();
                 bool connected = syncService.IsConnected;
                 CloudDisconnectButton.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
+                AdoptRemoteButton.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
+                AdoptLocalButton.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
 
                 // تحذير المزامنة المحفوظ (منع رفع فوق سحابة أحدث/تعارض) يظهر
                 // دائماً في البطاقة حتى لو حدث أثناء المزامنة التلقائية الصامتة،
@@ -1134,6 +1136,51 @@ namespace SimpleAccountingAppNew
             {
                 CloudSyncButton.IsEnabled = true;
                 CloudDisconnectButton.IsEnabled = true;
+                RefreshCloudSyncStatus();
+            }
+        }
+
+
+        private async void AdoptRemoteButton_Click(object sender, RoutedEventArgs e) =>
+            await AdoptSyncResolutionAsync(adoptRemote: true);
+
+        private async void AdoptLocalButton_Click(object sender, RoutedEventArgs e) =>
+            await AdoptSyncResolutionAsync(adoptRemote: false);
+
+        /// <summary>حسم تعارض المزامنة من داخل البرنامج بزر واحد، بتأكيد واضح ونسخة أمان قبل الاستبدال.</summary>
+        private async System.Threading.Tasks.Task AdoptSyncResolutionAsync(bool adoptRemote)
+        {
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings,
+                    Window.GetWindow(this)))
+                return;
+            string confirmMessage = adoptRemote
+                ? "اعتماد نسخة جوجل درايف؟\n\nستُؤخذ نسخة أمان من قاعدة هذا الجهاز أولاً، ثم تُنزَّل نسخة السحابة وتُطبَّق عند إعادة تشغيل البرنامج، وتحل محل قاعدة هذا الجهاز.\n\nهل تريد المتابعة؟"
+                : "اعتماد نسخة هذا الجهاز؟\n\nستُؤخذ نسخة أمان من نسخة جوجل درايف الحالية أولاً، ثم تُرفع قاعدة هذا الجهاز فوقها وتحل محلها.\n\nهل تريد المتابعة؟";
+            if (!SimpleAccountingAppNew.Services.SafeConfirm.Ask(confirmMessage,
+                    adoptRemote ? "اعتماد نسخة السحابة" : "اعتماد النسخة المحلية",
+                    yesText: adoptRemote ? "نعم، اعتمد السحابة" : "نعم، اعتمد المحلية"))
+                return;
+
+            CloudSyncButton.IsEnabled = false;
+            AdoptRemoteButton.IsEnabled = false;
+            AdoptLocalButton.IsEnabled = false;
+            try
+            {
+                var syncService = new GoogleDriveSyncService();
+                var progress = new Progress<string>(text => CloudSyncStatusText.Text = text);
+                var result = adoptRemote
+                    ? await syncService.AdoptRemoteAsync(progress, CancellationToken.None)
+                    : await syncService.AdoptLocalAsync(progress, CancellationToken.None);
+                CloudSyncStatusText.Text = result.Message;
+                MessageBox.Show(result.Message, "المزامنة السحابية", MessageBoxButton.OK,
+                    result.Status is CloudSyncStatus.Downloaded or CloudSyncStatus.Uploaded
+                        ? MessageBoxImage.Information : MessageBoxImage.Warning);
+            }
+            finally
+            {
+                CloudSyncButton.IsEnabled = true;
+                AdoptRemoteButton.IsEnabled = true;
+                AdoptLocalButton.IsEnabled = true;
                 RefreshCloudSyncStatus();
             }
         }

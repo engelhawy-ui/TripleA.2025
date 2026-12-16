@@ -81,6 +81,14 @@ namespace SimpleAccountingAppNew.Services
         /// قديمة/ناقصة ورفعها فوق سحابة مطابقة للأصل سيمحو تلك الصفوف.
         /// </summary>
         public bool LocalMissingAncestorRows { get; init; }
+
+        /// <summary>
+        /// هل بيانات المستخدم المحلية مطابقة للأصل رغم اختلاف بصمة المحتوى
+        /// بسبب ترحيل مخطط/ختم جيل فقط؟ (نتيجة SyncDataComparison).
+        /// true مع سحابة أحدث جيلًا تعني: تنزيل تلقائي آمن لا تعارض يدوي،
+        /// لأن لا شغل محليًا يُفقد. لا تبرّر رفعًا أبدًا.
+        /// </summary>
+        public bool LocalDataUnchangedSinceAncestor { get; init; }
     }
 
     /// <summary>نتيجة تقييم الحارس: القرار وسببه بالعربية جاهز للعرض/التسجيل.</summary>
@@ -154,10 +162,21 @@ namespace SimpleAccountingAppNew.Services
                 long localGen = input.LocalGeneration!.Value;
                 long remoteGen = input.RemoteGeneration!.Value;
 
-                // محلي أقدم جيلًا من السحابة: منع مطلق — هذه هي الحادثة بعينها لو تكررت بأجيال.
+                // محلي أقدم جيلًا من السحابة: منع مطلق للرفع — هذه هي الحادثة
+                // بعينها لو تكررت بأجيال. لكن المنع لا يعني تعارضًا يدويًا:
+                // إن لم تتغير بيانات المستخدم محليًا عن الأصل (اختلاف البصمة
+                // من ترحيل مخطط/ختم فقط) فالتنزيل التلقائي آمن ولا يفقد شغلًا.
                 if (localGen < remoteGen)
+                {
+                    bool localUnchanged = input.LocalDataUnchangedSinceAncestor
+                        || (ancestor is not null && HashEquals(local, ancestor));
+                    if (localUnchanged && input.RemoteKnown)
+                        return new(SyncGuardDecision.DownloadRemote,
+                            $"جيل السحابة ({remoteGen}) أحدث من المحلي ({localGen}) وبيانات هذا الجهاز لم تتغير عن آخر اتفاق؛ " +
+                            "تُنزَّل نسخة السحابة وتُطبَّق تلقائيًا دون تعارض يدوي.");
                     return new(SyncGuardDecision.BlockRemoteNewer,
                         $"جيل النسخة المحلية ({localGen}) أقدم من جيل السحابة ({remoteGen})؛ الرفع ممنوع لأنه سيمحو بيانات أحدث على السحابة.");
+                }
 
                 // محلي أقدم من الأصل نفسه: نسخة مسترجعة قديمة، لا تُرفع فوق أي شيء.
                 if (input.AncestorGeneration.HasValue && localGen < input.AncestorGeneration.Value)
