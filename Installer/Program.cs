@@ -15,11 +15,26 @@ namespace TripleASetup;
 // %LocalAppData%\Programs\TRIPLE.A, DB/settings in TripleA_UserData untouched).
 internal static class Program
 {
-    private const string VersionDisplay = "v02.17.00";
+    private const string VersionDisplay = "v02.18.00";
+
+    // PID of the app's verified-installer launcher process, passed
+    // as --update-launcher-pid=N. That process runs from the
+    // installed TRIPLE.A.exe and waits holding the installer file;
+    // counting it as "the app is running" made full auto-update
+    // refuse itself. It is excluded from the running check, and
+    // its locked files are renamed aside during extraction.
+    private static int _updateLauncherPid;
 
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
+        foreach (string arg in args)
+        {
+            const string prefix = "--update-launcher-pid=";
+            if (arg.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                && int.TryParse(arg.Substring(prefix.Length), out int pid))
+                _updateLauncherPid = pid;
+        }
         try
         {
             var app = new Application();
@@ -165,7 +180,11 @@ internal static class Program
             {
                 // Never overwrite a running copy: locked files would leave a
                 // half-updated mix. Ask the user to close it first.
-                if (Process.GetProcessesByName("TRIPLE.A").Length > 0)
+                // The update launcher process is not the app: it only
+                // waits for this installer, and its locked files are
+                // renamed aside below instead of overwritten.
+                if (Process.GetProcessesByName("TRIPLE.A")
+                        .Any(p => p.Id != _updateLauncherPid))
                 {
                     _status.Text = "البرنامج يعمل الآن. أغلقه أولًا ثم اضغط «تثبيت» مرة أخرى.";
                     _installButton.IsEnabled = true;
@@ -225,13 +244,51 @@ internal static class Program
                 else
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                    entry.ExtractToFile(destination, overwrite: true);
+                    ExtractEntry(entry, destination);
                 }
                 done++;
                 progress.Report((int)(done * 100L / Math.Max(1, archive.Entries.Count)));
             }
         }
 
+
+        // Extract one file, renaming a locked existing file aside
+        // (renaming a loaded exe/dll is allowed on Windows, writing
+        // over it is not). The renamed ".old-<8 hex>" leftover is
+        // deleted at once when possible, otherwise by the app's
+        // stale-artifact cleanup on a later update check.
+        private static void ExtractEntry(ZipArchiveEntry entry, string destination)
+        {
+            try
+            {
+                entry.ExtractToFile(destination, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (ex is IOException
+                or UnauthorizedAccessException)
+            {
+                if (!File.Exists(destination)) throw;
+            }
+            string aside = destination + ".old-"
+                + Guid.NewGuid().ToString("N").Substring(0, 8);
+            File.Move(destination, aside);
+            try
+            {
+                entry.ExtractToFile(destination, overwrite: false);
+            }
+            catch
+            {
+                // Restore the original rather than leave a hole.
+                try
+                {
+                    if (File.Exists(destination)) File.Delete(destination);
+                    File.Move(aside, destination);
+                }
+                catch { }
+                throw;
+            }
+            try { File.Delete(aside); } catch { /* still loaded; cleaned later */ }
+        }
 
         // One install, one shortcut: older builds (Inno per-machine in
         // Program Files + this per-user installer) left two desktop icons

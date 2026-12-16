@@ -2,11 +2,11 @@
 using System.Runtime.CompilerServices;
 using System.Windows;
 
-// رقم النسخة الرقمي 2.17.0، ويُعرض للمستخدم بصيغة v02.17.00
+// رقم النسخة الرقمي 2.18.0، ويُعرض للمستخدم بصيغة v02.18.00
 // (version.json يحمل صيغة العرض، والمقارنة في التحديث رقمية).
-[assembly: AssemblyVersion("2.17.0.0")]
-[assembly: AssemblyFileVersion("2.17.0.0")]
-[assembly: AssemblyInformationalVersion("v02.17.00")]
+[assembly: AssemblyVersion("2.18.0.0")]
+[assembly: AssemblyFileVersion("2.18.0.0")]
+[assembly: AssemblyInformationalVersion("v02.18.00")]
 
 [assembly: ThemeInfo(
     ResourceDictionaryLocation.None,            //where theme specific resource dictionaries are located

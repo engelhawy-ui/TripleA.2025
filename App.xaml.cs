@@ -634,6 +634,21 @@ namespace SimpleAccountingAppNew
             // فقط تنتظر ثم تعيد التحقق من بصمة المثبّت لحظة تشغيله
             // وتمسك ملفه حتى ينتهي (UpdateService).
             string[] startupArgs = Environment.GetCommandLineArgs();
+            // عملية تطبيق تحديث جزئي (v02.18.00): كعملية المثبّت
+            // أدناه، قبل قفل النسخة الواحدة والقاعدة — تنتظر إغلاق
+            // النسخة الحالية، تستبدل الملفات المعدّلة المتحقق منها
+            // مع نسخة أمان ورجوع عند الفشل، ثم تعيد تشغيل البرنامج.
+            if (startupArgs.Length > 1
+                && startupArgs[1] == DeltaUpdate.ApplyArgument)
+            {
+                InitializeLogging();
+                _ = Task.Run(() =>
+                {
+                    DeltaUpdate.RunDeltaApplier(startupArgs);
+                    Dispatcher.Invoke(() => Shutdown());
+                });
+                return;
+            }
             if (startupArgs.Length > 1
                 && startupArgs[1] == UpdateService.VerifiedInstallerArgument)
             {

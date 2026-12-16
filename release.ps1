@@ -1,33 +1,72 @@
-# TRIPLE.A Release Script
-# يقوم بكل خطوات بناء الإصدار ونشره ورفعه تلقائياً
+﻿# TRIPLE.A Release Script — طريقة الإصدار الحالية (من v02.18.00)
+#
+# خطوات الإصدار كاملة كما ينفذها هذا السكربت:
+#   1. فحوص مسبقة: أدوات (git/dotnet/gh)، فرع main، تسجيل دخول gh،
+#      وحارس ملفات حساسة قد يبتلعها git add.
+#   2. رفع النسخة في مواضعها كلها: csproj وAssemblyInfo.cs
+#      وversion.json وInstaller (csproj + Program.cs).
+#      ملحوظة: ReleaseNotes في version.json تُكتب بصيغة عامة؛
+#      عدّلها يدويًا قبل التشغيل إن أردت نصًا خاصًا بالإصدار،
+#      واكتب CHANGELOG-<النسخة>.md بنفسك (السكربت لا يخترع نصًا).
+#   3. بناء التطبيق ونشره مجلد ملفات self-contained
+#      (publish_vXX.YY.ZZ، بلا PublishSingleFile للتطبيق).
+#   4. بيان التحديث الجزئي manifest.json: كل ملفات مجلد النشر
+#      بمسارات نسبية وبصمة SHA-256 وحجم لكل ملف + نسخة الإصدار،
+#      وحزمة triplea.vXX.YY.ZZ.delta.zip بالملفات المتغيرة عن
+#      الإصدار السابق فقط. أساس المقارنة: بيان الإصدار السابق
+#      يُجلب من GitHub (TripleA-Releases) تلقائيًا، أو يُمرَّر
+#      -PreviousManifestPath لملف بيان محلي، أو
+#      -PreviousPublishDir لمجلد نشر الإصدار السابق (لازم عند
+#      الانتقال من إصدار قبل v02.18.00 لم ينشر بيانًا). إن تعذر
+#      الأساس كله خرجت الحزمة الجزئية فارغة بتحذير صريح، وعندها
+#      يرجع العملاء تلقائيًا للحزمة الكاملة — لا تحديث ناقص.
+#   5. payload.zip من مجلد النشر إلى Installer/ وبناء المثبّت
+#      المخصص WPF ملفًا واحدًا self-contained بمكتباته الأصلية
+#      مضمّنة (IncludeNativeLibrariesForSelfExtract في csproj —
+#      غيابها أسقط v02.16.09 صامتًا)، والتحقق أنه ملف واحد بلا
+#      ملفات جانبية، وتسميته Releases/triplea.vXX.YY.ZZ.exe.
+#   6. بصمة .sha256 مرافقة لكل أصل: المثبّت والبيان والحزمة
+#      الجزئية (البرنامج يرفض أي أصل بلا بصمة أو ببصمة مخالفة).
+#   7. git commit وpush إلى origin/main (مع فحص staged حساس).
+#   8. نشر GitHub Release على ahmedalhawy3/TripleA-Releases
+#      بالأصول الستة، ثم التحقق أن latest هو هذا الإصدار.
+#
+# انتقال التحديث الجزئي: من هم على نسخة قبل v02.18.00 يصلهم
+# الإصدار بالحزمة الكاملة كالمعتاد؛ الجزئي يعمل من التحديث
+# التالي لمن صار على v02.18.00 أو أحدث وحدّث إصدارًا بإصدار.
+#
+# كل أمر خارجي (git/gh/dotnet) يُفحص كود خروجه فورًا عبر
+# Assert-StepSucceeded ويتوقف السكربت عند أول فشل برسالة عربية
+# تسمي الخطوة — لا نجاح كاذب ولا إصدار نصف منشور بصمت.
+# مكتبات مجانية فقط: لا أداة هنا سوى .NET وgit وgh.
+#
+# تنبيه حجم الجزئي: ابنِ بنفس نسخة SDK/حزمة تشغيل الإصدار
+# السابق؛ اختلافها يغيّر بصمات ملفات التشغيل كلها (~443 ملفًا)
+# فينتفخ delta.zip من بضعة ميجابايت إلى عشراتها (يبقى صحيحًا
+# وأصغر من الكاملة، لكنه يهزم الغرض). لا global.json يثبّت
+# النسخة حتى لا ينكسر البناء على جهاز بلا تلك النسخة بعينها.
 
 param(
-    [Parameter(Mandatory=$false)]
-    [string]$Version = ""
+    [Parameter(Mandatory = $false)]
+    [string]$Version = "",
+    [Parameter(Mandatory = $false)]
+    [string]$PreviousManifestPath = "",
+    [Parameter(Mandatory = $false)]
+    [string]$PreviousPublishDir = "",
+    # بناء الأصول فقط بلا commit/push/نشر (للتجربة والفحص)
+    [switch]$SkipPublish
 )
 
-# الألوان للإخراج
 function Write-ColorOutput($ForegroundColor) {
     $fc = $host.UI.RawUI.ForegroundColor
     $host.UI.RawUI.ForegroundColor = $ForegroundColor
-    if ($args) {
-        Write-Output $args
-    }
+    if ($args) { Write-Output $args }
     $host.UI.RawUI.ForegroundColor = $fc
 }
 
-# أي خطأ في أوامر PowerShell الداخلية (Set-Location/Get-Content/Copy-Item...)
-# يوقف السكربت فوراً بدل الاستمرار وطباعة نجاح كاذب. أما الأوامر الخارجية
-# (git/gh/dotnet/ISCC) فلا يوقفها هذا الإعداد في Windows PowerShell، لذا
-# تُفحص أكواد خروجها صراحةً بعد كل أمر عبر Assert-StepSucceeded.
 $ErrorActionPreference = 'Stop'
-# في PowerShell 7 قد يجعل هذا الإعداد فشل الأمر الخارجي خطأً مُنهياً قبل أن
-# تصل إليه دالة الفحص؛ نعطّله حتى تتولى الدالة الرسالة العربية وكود الخروج.
 $PSNativeCommandUseErrorActionPreference = $false
 
-# فحص كود خروج آخر أمر خارجي: عند الفشل يوقف السكربت فوراً برسالة عربية
-# تسمي الخطوة وكود خروجها، ويخرج بنفس الكود. لا تُستدعى إلا مباشرةً بعد
-# الأمر الخارجي المقصود، قبل أي أمر خارجي آخر يغيّر $LASTEXITCODE.
 function Assert-StepSucceeded {
     param(
         [Parameter(Mandatory = $true)][string]$StepName,
@@ -45,36 +84,21 @@ function Assert-StepSucceeded {
     }
 }
 
-# الانتقال إلى مجلد المشروع: مجلد هذا السكربت نفسه، لا مسار جهاز
-# ثابت — يعمل من أي نسخة مستنسخة في أي مكان. ($PSScriptRoot فارغ
-# عند لصق السكربت تفاعليًا؛ عندها المجلد الحالي هو المقصود.)
-$projectPath = if ([string]::IsNullOrEmpty($PSScriptRoot)) { (Get-Location).Path } else { $PSScriptRoot }
+$projectPath = if ([string]::IsNullOrEmpty($PSScriptRoot)) {
+    (Get-Location).Path
+} else { $PSScriptRoot }
 if (-not (Test-Path (Join-Path $projectPath "SimpleAccountingAppNew.csproj"))) {
     Write-ColorOutput Red "✗ توقف: لا يوجد SimpleAccountingAppNew.csproj في مجلد السكربت: $projectPath"
     exit 1
 }
 Set-Location $projectPath
 
-# 0أ. فحص مسبق للأدوات قبل تعديل أي ملف إصدار: اكتشاف غياب
-# dotnet/gh/ISCC أو عدم تسجيل دخول gh بعد زيادة رقم الإصدار كان
-# يترك الشجرة نصف مُصدَرة. ISCC يُبحث عنه في موضعيه المعتادين
-# أو في متغير البيئة INNO_SETUP_COMPILER.
+# ---------- 1. فحوص مسبقة قبل تعديل أي ملف ----------
 foreach ($tool in @("git", "dotnet", "gh")) {
     if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
         Write-ColorOutput Red "✗ توقف: الأداة $tool غير موجودة في PATH."
         exit 1
     }
-}
-$isccPath = $env:INNO_SETUP_COMPILER
-if ([string]::IsNullOrEmpty($isccPath) -or -not (Test-Path $isccPath)) {
-    $isccPath = @(
-        "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
-        "C:\Program Files\Inno Setup 6\ISCC.exe"
-    ) | Where-Object { Test-Path $_ } | Select-Object -First 1
-}
-if ([string]::IsNullOrEmpty($isccPath)) {
-    Write-ColorOutput Red "✗ توقف: لم يُعثر على ISCC.exe (Inno Setup 6). ثبّته أو عيّن INNO_SETUP_COMPILER لمساره."
-    exit 1
 }
 $currentBranch = @(git rev-parse --abbrev-ref HEAD)
 Assert-StepSucceeded "قراءة فرع Git الحالي (git rev-parse)"
@@ -82,23 +106,19 @@ if ($currentBranch.Count -ne 1 -or $currentBranch[0] -ne "main") {
     Write-ColorOutput Red "✗ توقف: الإصدار يُدفع إلى origin/main لكن الفرع الحالي هو: $($currentBranch -join ', ')"
     exit 1
 }
-$null = gh auth status 2>&1
-Assert-StepSucceeded "التحقق من تسجيل دخول GitHub CLI (gh auth status)" `
-    -Hint "نفّذ gh auth login أولًا ثم أعد السكربت؛ لم يُعدَّل أي ملف إصدار بعد."
+if (-not $SkipPublish) {
+    $null = gh auth status 2>&1
+    Assert-StepSucceeded "التحقق من تسجيل دخول GitHub CLI (gh auth status)" `
+        -Hint "نفّذ gh auth login أولًا ثم أعد السكربت؛ لم يُعدَّل أي ملف إصدار بعد."
+}
 
-# 0. حارس أمان: توقف قبل أي بناء/نشر/رفع إذا وُجد ملف حساس قد يبتلعه
-# git add . (نسخة قاعدة بيانات *.abk، شهادة *.pfx، أسرار .env*، مفاتيح،
-# ملفات Google OAuth/حالة المزامنة). الملفات المتجاهلة في .gitignore لا
-# تظهر هنا ولا تُرفع؛ هذا الحارس يمسك ما لو غاب التجاهل أو تتبّع ملف حساس.
 $sensitivePattern = '(?i)(\.(abk|pfx|p12|pem|key|snk|db|sqlite|sqlite3|bak)$|(^|/)\.env|client_secret[^/]*\.json$|credentials[^/]*\.json$|(^|/)token\.json$|(^|/)sync-state\.json(\.bak)?$|(^|/)restore-reconciliation\.json$|(^|/)google-token/)'
-# كل أمر git يُفحص وحده فوراً: لو فشل أحدهما داخل تعبير واحد لاختفى كود
-# خروجه خلف نجاح الآخر، ولفرغت القائمة فمرّ الحارس وكأنه لا ملفات حساسة.
 $trackedFiles = @(git ls-files)
 Assert-StepSucceeded "فحص الملفات الحساسة المتتبعة (git ls-files)"
 $untrackedFiles = @(git ls-files --others --exclude-standard)
 Assert-StepSucceeded "فحص الملفات الحساسة غير المتتبعة (git ls-files --others)"
-$allCandidateFiles = @($trackedFiles) + @($untrackedFiles)
-$sensitiveFiles = @($allCandidateFiles | Where-Object { $_ -match $sensitivePattern })
+$sensitiveFiles = @(@($trackedFiles) + @($untrackedFiles) |
+    Where-Object { $_ -match $sensitivePattern })
 if ($sensitiveFiles.Count -gt 0) {
     Write-ColorOutput Red "✗ توقف: ملفات حساسة قد تُرفع مع الإصدار:"
     $sensitiveFiles | ForEach-Object { Write-ColorOutput Red "   $_" }
@@ -106,200 +126,307 @@ if ($sensitiveFiles.Count -gt 0) {
     exit 1
 }
 
-# 1. قراءة الإصدار الحالي من csproj إذا لم يُحدد (زيادة الرقم الأخير)
-if ([string]::IsNullOrEmpty($Version)) {
-    $csprojContent = [System.IO.File]::ReadAllText(
-        (Join-Path $projectPath "SimpleAccountingAppNew.csproj"),
-        [System.Text.Encoding]::UTF8)
-    if ($csprojContent -match '<Version>(\d+)\.(\d+)\.(\d+)</Version>') {
-        $Version = "$($matches[1]).$($matches[2]).$([int]$matches[3] + 1)"
-    } else {
-        Write-ColorOutput Red "خطأ: لم يتم العثور على إصدار رقمي ثلاثي في csproj"
-        exit 1
-    }
+# النسخة الحالية (قبل الرفع) هي أساس الحزمة الجزئية
+$csprojPath = Join-Path $projectPath "SimpleAccountingAppNew.csproj"
+$csprojContent = [System.IO.File]::ReadAllText(
+    $csprojPath, [System.Text.Encoding]::UTF8)
+if ($csprojContent -notmatch '<Version>(\d+)\.(\d+)\.(\d+)</Version>') {
+    Write-ColorOutput Red "✗ توقف: لم يتم العثور على إصدار رقمي ثلاثي في csproj."
+    exit 1
 }
+$previousNumbers = @([int]$matches[1], [int]$matches[2], [int]$matches[3])
+$PreviousDisplayVersion = 'v{0:00}.{1:00}.{2:00}' -f `
+    $previousNumbers[0], $previousNumbers[1], $previousNumbers[2]
 
-# تطبيع صيغة الإصدار مرة واحدة هنا، وكل ما بعده يستخدمها حرفيًا:
-#   رقمي      2.16.2    -> csproj فقط
-#   مبطّن     02.16.02  -> Setup.iss MyAppVersion ومجلد publish_v02.16.02
-#   عرض       v02.16.02 -> version.json ووسم GitHub واسم المثبّت triplea.v02.16.02.exe
-# قبل هذا كان $Version الخام (2.16.2 من csproj) يبني publish_v2.16.2
-# وtriplea.v2.16.2.exe بينما Setup.iss يقرأ publish_v02.16.02
-# ويخرج triplea.v02.16.02.exe، فيفشل ISCC أو لا يُعثر على المثبّت.
+if ([string]::IsNullOrEmpty($Version)) {
+    $Version = "$($previousNumbers[0]).$($previousNumbers[1]).$($previousNumbers[2] + 1)"
+}
 if ($Version -notmatch '^[vV]?(\d+)\.(\d+)\.(\d+)$') {
-    Write-ColorOutput Red "✗ توقف: صيغة الإصدار يجب أن تكون ثلاثة أرقام مثل 2.16.2 أو v02.16.02، لا: $Version"
+    Write-ColorOutput Red "✗ توقف: صيغة الإصدار يجب أن تكون ثلاثة أرقام مثل 2.18.0 أو v02.18.00، لا: $Version"
     exit 1
 }
 $versionNumbers = @([int]$matches[1], [int]$matches[2], [int]$matches[3])
 $NumericVersion = "$($versionNumbers[0]).$($versionNumbers[1]).$($versionNumbers[2])"
-$PaddedVersion = '{0:00}.{1:00}.{2:00}' -f $versionNumbers[0], $versionNumbers[1], $versionNumbers[2]
+$PaddedVersion = '{0:00}.{1:00}.{2:00}' -f `
+    $versionNumbers[0], $versionNumbers[1], $versionNumbers[2]
 $DisplayVersion = "v$PaddedVersion"
-$Version = $PaddedVersion
 
 Write-ColorOutput Green "=========================================="
-Write-ColorOutput Green "TRIPLE.A Release Script - Version $DisplayVersion"
+Write-ColorOutput Green "TRIPLE.A Release - $DisplayVersion (السابق $PreviousDisplayVersion)"
 Write-ColorOutput Green "=========================================="
 
-# 2. إغلاق البرنامج رشيقًا إذا كان يعمل (نافذة الإغلاق أولًا حتى
-# يكمل نسخة الخروج وتحرير الأقفال؛ القتل القسري آخر حل فقط إن
-# لم يستجب، مع تحذير صريح)
-Write-ColorOutput Yellow "1. إغلاق البرنامج إذا كان يعمل..."
+# إغلاق البرنامج رشيقًا إن كان يعمل حتى لا تُقفل ملفاته أثناء البناء
 try {
     $runningApp = Get-Process -Name "TRIPLE.A" -ErrorAction SilentlyContinue
     if ($runningApp) {
-        foreach ($proc in $runningApp) {
-            $null = $proc.CloseMainWindow()
-        }
+        foreach ($proc in $runningApp) { $null = $proc.CloseMainWindow() }
         $deadline = (Get-Date).AddSeconds(15)
-        while ((Get-Process -Name "TRIPLE.A" -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) {
+        while ((Get-Process -Name "TRIPLE.A" -ErrorAction SilentlyContinue) `
+                -and (Get-Date) -lt $deadline) {
             Start-Sleep -Milliseconds 500
         }
         $stillRunning = Get-Process -Name "TRIPLE.A" -ErrorAction SilentlyContinue
         if ($stillRunning) {
-            Write-ColorOutput Yellow "- لم يستجب البرنامج للإغلاق الرشيق خلال 15 ثانية؛ سيُقتل قسريًا حتى لا تُقفل ملفاته أثناء البناء"
+            Write-ColorOutput Yellow "- لم يستجب البرنامج للإغلاق الرشيق؛ سيُقتل قسريًا حتى لا تُقفل ملفاته أثناء البناء"
             $stillRunning | Stop-Process -Force
             Start-Sleep -Seconds 2
         }
-        Write-ColorOutput Green "✓ تم إغلاق البرنامج"
-    } else {
-        Write-ColorOutput Green "✓ البرنامج لا يعمل"
     }
 } catch {
-    Write-ColorOutput Yellow "- تعذّر إغلاق البرنامج (أو أنه لا يعمل أصلاً)؛ إن كان يعمل فأغلقه يدوياً حتى لا تُقفل ملفاته أثناء البناء"
+    Write-ColorOutput Yellow "- تعذّر إغلاق البرنامج تلقائيًا؛ أغلقه يدويًا إن كان يعمل."
 }
 
-# 3. تحديث الإصدار في الملفات الثلاثة
-Write-ColorOutput Yellow "2. تحديث الإصدار في الملفات..."
-
-# القراءة/الكتابة UTF-8 صراحةً عبر .NET: الافتراضي في Windows
-# PowerShell 5.1 ترميز ANSI/ASCII يفسد عربية Setup.iss وversion.json
-# عند إعادة كتابتهما. Setup.iss وcsproj يُكتبان بـBOM (يتعرف عليه
-# ISCC/MSBuild)، وversion.json بلا BOM (JSON صارم).
+# ---------- 2. رفع النسخة في مواضعها كلها ----------
 $utf8Bom = New-Object System.Text.UTF8Encoding($true)
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
-# csproj (رقمي)
-$csprojPath = Join-Path $projectPath "SimpleAccountingAppNew.csproj"
-$csprojContent = [System.IO.File]::ReadAllText($csprojPath, [System.Text.Encoding]::UTF8)
-if ($csprojContent -notmatch '<Version>.*?</Version>') {
-    Write-ColorOutput Red "✗ توقف: لا يوجد <Version> في csproj لتحديثه."
-    exit 1
+function Update-FileText {
+    param([string]$Path, [string]$Pattern, [string]$Replacement,
+          [string]$What, [bool]$Bom = $true)
+    $content = [System.IO.File]::ReadAllText($Path, [System.Text.Encoding]::UTF8)
+    if ($content -notmatch $Pattern) {
+        Write-ColorOutput Red "✗ توقف: لم يُعثر على $What في $Path لتحديثه."
+        exit 1
+    }
+    $content = $content -replace $Pattern, $Replacement
+    $encoding = if ($Bom) { $utf8Bom } else { $utf8NoBom }
+    [System.IO.File]::WriteAllText($Path, $content, $encoding)
 }
-$csprojContent = $csprojContent -replace '<Version>.*?</Version>', "<Version>$NumericVersion</Version>"
-[System.IO.File]::WriteAllText($csprojPath, $csprojContent, $utf8Bom)
 
-# version.json (صيغة العرض؛ UpdateService ينزع v ويقارن رقميًا)
-$jsonContent = @{
+Write-ColorOutput Yellow "1. تحديث النسخة إلى $DisplayVersion في كل مواضعها..."
+Update-FileText $csprojPath '<Version>.*?</Version>' `
+    "<Version>$NumericVersion</Version>" "<Version>"
+$assemblyInfoPath = Join-Path $projectPath "AssemblyInfo.cs"
+Update-FileText $assemblyInfoPath 'AssemblyVersion\(".*?"\)' `
+    "AssemblyVersion(""$NumericVersion.0"")" "AssemblyVersion"
+Update-FileText $assemblyInfoPath 'AssemblyFileVersion\(".*?"\)' `
+    "AssemblyFileVersion(""$NumericVersion.0"")" "AssemblyFileVersion"
+Update-FileText $assemblyInfoPath 'AssemblyInformationalVersion\(".*?"\)' `
+    "AssemblyInformationalVersion(""$DisplayVersion"")" "AssemblyInformationalVersion"
+$installerCsproj = Join-Path $projectPath "Installer\TRIPLE.A-Setup.csproj"
+Update-FileText $installerCsproj '<AssemblyName>.*?</AssemblyName>' `
+    "<AssemblyName>TRIPLE.A-Setup-$DisplayVersion</AssemblyName>" "AssemblyName المثبّت"
+Update-FileText $installerCsproj '<ProductName>.*?</ProductName>' `
+    "<ProductName>TRIPLE.A $DisplayVersion Setup</ProductName>" "ProductName المثبّت"
+Update-FileText $installerCsproj '<Version>.*?</Version>' `
+    "<Version>$NumericVersion</Version>" "نسخة المثبّت"
+Update-FileText (Join-Path $projectPath "Installer\Program.cs") `
+    'VersionDisplay = ".*?"' "VersionDisplay = ""$DisplayVersion""" `
+    "VersionDisplay في المثبّت"
+$versionJson = [ordered]@{
     Version = $DisplayVersion
     ReleaseDate = (Get-Date).ToString("yyyy-MM-dd")
     ReleaseNotes = "الإصدار $DisplayVersion"
 } | ConvertTo-Json
 [System.IO.File]::WriteAllText(
-    (Join-Path $projectPath "version.json"), $jsonContent, $utf8NoBom)
+    (Join-Path $projectPath "version.json"), $versionJson, $utf8NoBom)
+Write-ColorOutput Green "✓ حُدّثت النسخة في csproj وAssemblyInfo وversion.json والمثبّت"
 
-# Setup.iss (مبطّنة بلا v؛ اسم ملف المثبت يضيف v فيصبح triplea.v02.16.02)
-$setupPath = Join-Path $projectPath "Setup.iss"
-$setupContent = [System.IO.File]::ReadAllText($setupPath, [System.Text.Encoding]::UTF8)
-if ($setupContent -notmatch 'MyAppVersion ".*?"') {
-    Write-ColorOutput Red "✗ توقف: لا يوجد MyAppVersion في Setup.iss لتحديثه."
-    exit 1
-}
-$setupContent = $setupContent -replace 'MyAppVersion ".*?"', "MyAppVersion ""$PaddedVersion"""
-[System.IO.File]::WriteAllText($setupPath, $setupContent, $utf8Bom)
-
-Write-ColorOutput Green "✓ تم تحديث الإصدار إلى $DisplayVersion"
-
-# 4. بناء المشروع
-Write-ColorOutput Yellow "3. بناء المشروع..."
-dotnet build
-Assert-StepSucceeded "بناء المشروع (dotnet build)"
-Write-ColorOutput Green "✓ تم البناء بنجاح"
-
-# 5. نشر الإصدار
-Write-ColorOutput Yellow "4. نشر الإصدار..."
+# ---------- 3. بناء التطبيق ونشره ----------
+Write-ColorOutput Yellow "2. بناء التطبيق..."
+dotnet build -c Release --nologo
+Assert-StepSucceeded "بناء التطبيق (dotnet build)"
+Write-ColorOutput Yellow "3. نشر التطبيق مجلد ملفات self-contained..."
 $publishPath = "publish_v$PaddedVersion"
-if (Test-Path $publishPath) {
-    Remove-Item $publishPath -Recurse -Force
+if (Test-Path $publishPath) { Remove-Item $publishPath -Recurse -Force }
+dotnet publish -c Release -r win-x64 --self-contained -o $publishPath --nologo
+Assert-StepSucceeded "نشر التطبيق (dotnet publish)"
+Copy-Item "version.json" $publishPath -Force
+$publishFullPath = (Resolve-Path $publishPath).Path
+Write-ColorOutput Green "✓ نُشر في $publishPath"
+
+# ---------- 4. البيان والحزمة الجزئية ----------
+# بصمات كل ملفات النشر بمسارات نسبية بفواصل /
+function Get-PublishFileMap {
+    param([string]$Root)
+    $map = [ordered]@{}
+    Get-ChildItem -Path $Root -Recurse -File | Sort-Object FullName |
+        ForEach-Object {
+            $relative = $_.FullName.Substring($Root.Length).
+                TrimStart('\', '/').Replace('\', '/')
+            $map[$relative] = [ordered]@{
+                path = $relative
+                sha256 = (Get-FileHash -Path $_.FullName -Algorithm SHA256).
+                    Hash.ToLowerInvariant()
+                size = $_.Length
+            }
+        }
+    return $map
 }
-dotnet publish -c Release -r win-x64 --self-contained -o $publishPath
-Assert-StepSucceeded "نشر الإصدار (dotnet publish)"
-Write-ColorOutput Green "✓ تم النشر بنجاح"
 
-# 6. نسخ version.json
-Write-ColorOutput Yellow "5. نسخ version.json..."
-Copy-Item "version.json" $publishPath
-Write-ColorOutput Green "✓ تم نسخ version.json"
+Write-ColorOutput Yellow "4. إنتاج بيان التحديث الجزئي والحزمة الجزئية..."
+$fileMap = Get-PublishFileMap $publishFullPath
 
-# 7. إنشاء ملف التثبيت
-Write-ColorOutput Yellow "6. إنشاء ملف التثبيت..."
-& $isccPath "Setup.iss"
-Assert-StepSucceeded "إنشاء ملف التثبيت (ISCC.exe Setup.iss)"
-Write-ColorOutput Green "✓ تم إنشاء ملف التثبيت"
+# أساس المقارنة: بيان سابق ممرر، أو مجلد نشر سابق، أو بيان
+# الإصدار السابق من GitHub. الغياب الكلي = حزمة فارغة بتحذير.
+$previousHashes = @{}
+$baseVersion = $null
+if (-not [string]::IsNullOrEmpty($PreviousManifestPath)) {
+    $previousManifest = Get-Content $PreviousManifestPath -Raw `
+        -Encoding UTF8 | ConvertFrom-Json
+    foreach ($file in $previousManifest.files) {
+        $previousHashes[$file.path] = $file.sha256
+    }
+    $baseVersion = $previousManifest.version
+} elseif (-not [string]::IsNullOrEmpty($PreviousPublishDir)) {
+    $previousMap = Get-PublishFileMap (Resolve-Path $PreviousPublishDir).Path
+    foreach ($key in $previousMap.Keys) {
+        $previousHashes[$key] = $previousMap[$key].sha256
+    }
+    $baseVersion = $PreviousDisplayVersion
+} else {
+    $tempManifestDir = Join-Path ([System.IO.Path]::GetTempPath()) `
+        ("triplea-prev-manifest-" + [Guid]::NewGuid().ToString("N"))
+    New-Item -ItemType Directory -Path $tempManifestDir | Out-Null
+    gh release download $PreviousDisplayVersion `
+        --repo ahmedalhawy3/TripleA-Releases `
+        --pattern "manifest.json" --dir $tempManifestDir 2>$null
+    if ($LASTEXITCODE -eq 0 -and
+            (Test-Path (Join-Path $tempManifestDir "manifest.json"))) {
+        $previousManifest = Get-Content `
+            (Join-Path $tempManifestDir "manifest.json") -Raw `
+            -Encoding UTF8 | ConvertFrom-Json
+        foreach ($file in $previousManifest.files) {
+            $previousHashes[$file.path] = $file.sha256
+        }
+        $baseVersion = $previousManifest.version
+    } else {
+        Write-ColorOutput Yellow "⚠ تعذر جلب بيان $PreviousDisplayVersion من GitHub (إصدار قبل التحديث الجزئي؟). ستخرج الحزمة الجزئية فارغة وسيرجع العملاء للحزمة الكاملة. مرّر -PreviousPublishDir لمجلد نشر الإصدار السابق إن وُجد."
+    }
+    Remove-Item $tempManifestDir -Recurse -Force -ErrorAction SilentlyContinue
+}
 
-# 7ب. بصمة SHA-256 منشورة مع الإصدار: UpdateService يرفض تثبيت
-# أي إصدار بلا أصل بصمة مرافق (triplea.v$PaddedVersion.exe.sha256)
-# أو ببصمة لا تطابق المثبّت المنزَّل. الصيغة قياسية sha256sum:
-# "<البصمة>  <اسم الملف>" بترميز ASCII حتى تُقرأ بأي أداة.
-$installerPath = "./Releases/triplea.v$PaddedVersion.exe"
-$checksumPath = "$installerPath.sha256"
-if (-not (Test-Path $installerPath)) {
-    Write-ColorOutput Red "✗ توقف: ملف المثبّت غير موجود بعد إنشائه: $installerPath"
-    Write-ColorOutput Red "لن يُرفع إصدار بلا مثبّت ولا بصمة؛ تحقق من مخرجات Inno Setup واسم الملف في Setup.iss."
+$deltaFiles = @($fileMap.Keys | Where-Object {
+    -not $previousHashes.ContainsKey($_) -or
+    $previousHashes[$_] -ne $fileMap[$_].sha256
+})
+$deltaAssetName = "triplea.$DisplayVersion.delta.zip"
+$manifest = [ordered]@{
+    version = $DisplayVersion
+    baseVersion = $baseVersion
+    deltaAsset = $deltaAssetName
+    deltaFiles = @($deltaFiles)
+    files = @($fileMap.Values)
+}
+
+$releasesDir = Join-Path $projectPath "Releases"
+New-Item -ItemType Directory -Path $releasesDir -Force | Out-Null
+$manifestPath = Join-Path $releasesDir "manifest.json"
+[System.IO.File]::WriteAllText($manifestPath,
+    ($manifest | ConvertTo-Json -Depth 5), $utf8NoBom)
+
+# حزمة جزئية zip بمسارات نسبية بفواصل / عبر .NET مباشرة
+# (Compress-Archive يسطّح المسارات فلا يصلح هنا)
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+function New-ZipFromFiles {
+    param([string]$ZipPath, [string]$Root, [string[]]$RelativePaths)
+    if (Test-Path $ZipPath) { Remove-Item $ZipPath -Force }
+    $archive = [System.IO.Compression.ZipFile]::Open(
+        $ZipPath, [System.IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($relative in $RelativePaths) {
+            $source = Join-Path $Root ($relative.Replace('/', '\'))
+            [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                $archive, $source, $relative,
+                [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
+        }
+    } finally { $archive.Dispose() }
+}
+
+$deltaZipPath = Join-Path $releasesDir $deltaAssetName
+New-ZipFromFiles $deltaZipPath $publishFullPath @($deltaFiles)
+$deltaSize = (Get-Item $deltaZipPath).Length
+Write-ColorOutput Green "✓ البيان: $($fileMap.Count) ملفًا؛ الحزمة الجزئية: $($deltaFiles.Count) ملفًا متغيرًا عن $baseVersion، حجمها $deltaSize بايت"
+
+# ---------- 5. المثبّت الكامل ملفًا واحدًا ----------
+Write-ColorOutput Yellow "5. بناء المثبّت الكامل..."
+New-ZipFromFiles (Join-Path $projectPath "Installer\payload.zip") `
+    $publishFullPath @($fileMap.Keys)
+$setupOutDir = Join-Path $releasesDir "setup-out"
+if (Test-Path $setupOutDir) { Remove-Item $setupOutDir -Recurse -Force }
+dotnet publish "Installer\TRIPLE.A-Setup.csproj" -c Release -r win-x64 `
+    --self-contained -o $setupOutDir --nologo
+Assert-StepSucceeded "بناء المثبّت (dotnet publish Installer)"
+$setupFiles = @(Get-ChildItem $setupOutDir -File)
+if ($setupFiles.Count -ne 1 -or $setupFiles[0].Extension -ne ".exe") {
+    Write-ColorOutput Red "✗ توقف: مخرجات المثبّت ليست ملفًا واحدًا بلا ملفات جانبية:"
+    $setupFiles | ForEach-Object { Write-ColorOutput Red "   $($_.Name)" }
+    Write-ColorOutput Red "تحقق من PublishSingleFile وIncludeNativeLibrariesForSelfExtract في Installer csproj."
     exit 1
 }
-$installerHash = (Get-FileHash -Path $installerPath -Algorithm SHA256).Hash.ToLowerInvariant()
-Set-Content -Path $checksumPath -Value "$installerHash  triplea.v$PaddedVersion.exe" -Encoding Ascii
-Write-ColorOutput Green "✓ بصمة SHA-256 للمثبّت: $installerHash"
-Write-ColorOutput Green "✓ ملف البصمة المرافق: $checksumPath"
+$installerPath = Join-Path $releasesDir "triplea.$DisplayVersion.exe"
+Copy-Item $setupFiles[0].FullName $installerPath -Force
+$installerSize = (Get-Item $installerPath).Length
+Write-ColorOutput Green "✓ المثبّت ملف واحد: $installerPath ($installerSize بايت)"
 
-# 8. رفع إلى GitHub (المثبّت وبصمته معًا في الريبوين)
-Write-ColorOutput Yellow "7. رفع إلى GitHub..."
+# ---------- 6. بصمات الأصول ----------
+function Write-ChecksumFile {
+    param([string]$AssetPath)
+    $hash = (Get-FileHash -Path $AssetPath -Algorithm SHA256).
+        Hash.ToLowerInvariant()
+    $name = Split-Path $AssetPath -Leaf
+    Set-Content -Path "$AssetPath.sha256" -Value "$hash  $name" `
+        -Encoding Ascii
+    return $hash
+}
+$installerHash = Write-ChecksumFile $installerPath
+$manifestHash = Write-ChecksumFile $manifestPath
+$deltaHash = Write-ChecksumFile $deltaZipPath
+Write-ColorOutput Green "✓ بصمات SHA-256: المثبّت $installerHash"
+Write-ColorOutput Green "✓                 البيان $manifestHash"
+Write-ColorOutput Green "✓                 الجزئية $deltaHash"
 
-# الريبو الرئيسي
-Write-ColorOutput Cyan "   - رفع إلى TripleA.2025..."
-gh release create $DisplayVersion $installerPath $checksumPath --notes "الإصدار $DisplayVersion`nSHA-256: $installerHash"
-Assert-StepSucceeded "رفع الإصدار إلى TripleA.2025 (gh release create)" `
-    -Hint "تنبيه: لم يُرفع شيء إلى TripleA-Releases بعد، ولم تُحفظ تغييرات Git."
+if ($SkipPublish) {
+    Write-ColorOutput Yellow "وضع -SkipPublish: بُنيت الأصول في Releases\ ولم يُحفظ أو يُنشر شيء."
+    exit 0
+}
 
-# ريبو التحديثات
-Write-ColorOutput Cyan "   - رفع إلى TripleA-Releases..."
-gh release create $DisplayVersion $installerPath $checksumPath --repo ahmedalhawy3/TripleA-Releases --notes "الإصدار $DisplayVersion`nSHA-256: $installerHash"
-Assert-StepSucceeded "رفع الإصدار إلى TripleA-Releases (gh release create)" `
-    -Hint "تنبيه: الرفع إلى TripleA.2025 تمّ قبل هذه الخطوة؛ لا تعيد السكربت كاملاً قبل معالجة ذلك، لأن إنشاء نفس الإصدار هناك سيفشل لوجوده، وإعادة التشغيل تزيد رقم الإصدار."
-
-Write-ColorOutput Green "✓ تم الرفع بنجاح"
-
-# 9. Git commit
-Write-ColorOutput Yellow "8. حفظ التغييرات في Git..."
+# ---------- 7. حفظ ودفع ----------
+Write-ColorOutput Yellow "6. حفظ التغييرات ودفعها..."
 git add .
-Assert-StepSucceeded "تجهيز التغييرات للحفظ (git add .)" `
-    -Hint "تنبيه: الإصدار رُفع إلى GitHub بالفعل، لكن تغييرات Git لم تُحفظ."
-# تحقق أخير قبل الـcommit: لا ملف حساس ضمن الـstaged، وإلا فكّ الـstaging وتوقف
-# (يُقرأ الـstaged أولاً ويُفحص كود خروج git وحده، حتى لا يفرّغ فشلُه القائمةَ
-# فيمرّ التحقق وكأنه لا ملفات حساسة)
+Assert-StepSucceeded "تجهيز التغييرات للحفظ (git add .)"
 $stagedFiles = @(git diff --cached --name-only)
 Assert-StepSucceeded "قراءة الملفات المجهزة للحفظ (git diff --cached --name-only)"
-$stagedSensitive = @($stagedFiles | Where-Object { $_ -match $sensitivePattern })
+$stagedSensitive = @($stagedFiles |
+    Where-Object { $_ -match $sensitivePattern })
 if ($stagedSensitive.Count -gt 0) {
     Write-ColorOutput Red "✗ توقف: ملفات حساسة دخلت الـstaging ولن تُحفظ:"
     $stagedSensitive | ForEach-Object { Write-ColorOutput Red "   $_" }
     $null = git reset
     if ($LASTEXITCODE -ne 0) {
-        Write-ColorOutput Red "✗ تحذير: فشل فكّ الـstaging أيضاً (كود الخروج: $LASTEXITCODE)؛ نفّذ git reset يدوياً قبل أي commit."
+        Write-ColorOutput Red "✗ تحذير: فشل فكّ الـstaging أيضاً (كود الخروج: $LASTEXITCODE)؛ نفّذ git reset يدوياً."
     }
     exit 1
 }
 git commit -m "Release $DisplayVersion"
 Assert-StepSucceeded "حفظ التغييرات محلياً (git commit)" `
-    -Hint "تنبيه: الإصدار رُفع إلى GitHub بالفعل، لكن الـcommit لم يتم؛ عالج السبب واحفظ يدوياً بدل إعادة السكربت كاملاً."
+    -Hint "تنبيه: الأصول بُنيت في Releases\ لكن الـcommit لم يتم؛ عالج السبب واحفظ يدوياً بدل إعادة السكربت كاملاً (إعادته ترفع النسخة مرة أخرى)."
 git push origin main
 Assert-StepSucceeded "دفع التغييرات إلى GitHub (git push origin main)" `
-    -Hint "تنبيه: الـcommit تمّ محلياً والإصدار رُفع بالفعل؛ عالج سبب فشل الدفع ثم نفّذ git push origin main يدوياً بدل إعادة السكربت كاملاً."
+    -Hint "تنبيه: الـcommit تمّ محلياً؛ عالج سبب فشل الدفع ثم ادفع يدوياً بدل إعادة السكربت كاملاً."
+Write-ColorOutput Green "✓ حُفظ ودُفع"
 
-Write-ColorOutput Green "✓ تم حفظ التغييرات"
+# ---------- 8. نشر الإصدار والتحقق ----------
+Write-ColorOutput Yellow "7. نشر الإصدار على TripleA-Releases..."
+$releaseNotes = "الإصدار $DisplayVersion`n" +
+    "SHA-256 (المثبّت): $installerHash`n" +
+    "SHA-256 (manifest.json): $manifestHash`n" +
+    "SHA-256 (الحزمة الجزئية): $deltaHash"
+gh release create $DisplayVersion $installerPath "$installerPath.sha256" `
+    $manifestPath "$manifestPath.sha256" $deltaZipPath "$deltaZipPath.sha256" `
+    --repo ahmedalhawy3/TripleA-Releases `
+    --title "TRIPLE.A $DisplayVersion" --notes $releaseNotes
+Assert-StepSucceeded "نشر الإصدار على TripleA-Releases (gh release create)" `
+    -Hint "تنبيه: الكود حُفظ ودُفع والأصول في Releases\؛ انشر الإصدار يدويًا بنفس الأصول الستة بدل إعادة السكربت كاملاً."
+$latestTag = @(gh release view --repo ahmedalhawy3/TripleA-Releases `
+    --json tagName --jq .tagName)
+Assert-StepSucceeded "التحقق من أحدث إصدار (gh release view)"
+if ($latestTag.Count -ne 1 -or $latestTag[0] -ne $DisplayVersion) {
+    Write-ColorOutput Red "✗ توقف: أحدث إصدار على TripleA-Releases هو $($latestTag -join ', ') لا $DisplayVersion."
+    exit 1
+}
 
 Write-ColorOutput Green "=========================================="
-Write-ColorOutput Green "تم إنشاء الإصدار $DisplayVersion بنجاح!"
+Write-ColorOutput Green "تم إنشاء الإصدار $DisplayVersion ونشره بنجاح!"
+Write-ColorOutput Green "المثبّت الكامل: $installerSize بايت؛ الجزئي: $deltaSize بايت ($($deltaFiles.Count) ملفًا)"
 Write-ColorOutput Green "=========================================="
-Write-ColorOutput Yellow "مسار ملف التثبيت: Releases\triplea.v$PaddedVersion.exe"
-Write-ColorOutput Yellow "مسار ملف البصمة: Releases\triplea.v$PaddedVersion.exe.sha256 (SHA-256: $installerHash)"

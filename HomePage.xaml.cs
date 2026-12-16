@@ -687,8 +687,9 @@ namespace SimpleAccountingAppNew
                         {
                             System.Windows.Application.Current.Shutdown();
                         }
-                        else
+                        else if (string.IsNullOrEmpty(updateService.LastError))
                         {
+                            // عند الرفض/الإعلان الصريح عُرض سببه أصلًا
                             MessageBox.Show(
                                 "فشل تنزيل التحديث. يرجى المحاولة مرة أخرى.",
                                 "خطأ",

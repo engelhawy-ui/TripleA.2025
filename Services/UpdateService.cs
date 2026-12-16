@@ -24,6 +24,13 @@ namespace SimpleAccountingAppNew.Services
     /// ملاحظة انتقال: إصدار يُنشر يدويًا دون أصل .sha256 لن يقبل
     /// هذا العميل تثبيته (فشل مغلق مقصود) حتى يُرفع الأصل المرافق.
     ///
+    /// التحديث الجزئي أولًا (v02.18.00، انظر DeltaUpdate): إن نشر
+    /// الإصدار بيانًا وحزمة ملفات متغيرة وكانت الملفات اللازمة
+    /// محليًا كلها داخلها، نُزّلت وحدها بدل ~253MB. أي غياب أو
+    /// فشل تحقق في المسار الجزئي = رجوع تلقائي لهذا المسار
+    /// الكامل برسالة عربية واضحة، لا صمت. من هم على نسخة قبل
+    /// v02.18.00 يصلهم هذا الإصدار بالكاملة كالمعتاد.
+    ///
     /// ضد الاستبدال بعد التحقق (TOCTOU): لا يُنزَّل المثبّت في
     /// %TEMP% باسم متوقع، بل في مجلد مرحلي فريد داخل ملف تعريف
     /// المستخدم (LocalAppData\TripleA_UserData\Updates\&lt;guid&gt;)،
@@ -87,6 +94,7 @@ namespace SimpleAccountingAppNew.Services
         {
             try
             {
+                CleanupStaleUpdateArtifacts();
                 Log("Checking for updates...");
                 var response = await _httpClient.GetAsync(
                     "https://api.github.com/repos/ahmedalhawy3/TripleA-Releases/releases/latest");
@@ -381,7 +389,13 @@ namespace SimpleAccountingAppNew.Services
                         using Process? installer = Process.Start(new ProcessStartInfo
                         {
                             FileName = path,
-                            Arguments = "/VERYSILENT /SP- /NOCANCEL /SUPPRESSMSGBOXES",
+                            // رقم عملية الإطلاق نفسها: المثبّت يستثنيها
+                            // من فحص «البرنامج يعمل» (هي تنتظر انتهاءه
+                            // ممسكةً ملفه) ويعيد تسمية ملفاتها المقفولة
+                            // بدل الكتابة فوقها. بلا هذا كان التحديث
+                            // الكامل يرفض نفسه بنفسه.
+                            Arguments = "/VERYSILENT /SP- /NOCANCEL /SUPPRESSMSGBOXES"
+                                + $" --update-launcher-pid={Environment.ProcessId}",
                             UseShellExecute = true
                         });
                         installer?.WaitForExit();
@@ -425,9 +439,206 @@ namespace SimpleAccountingAppNew.Services
 
         // ---------- التنزيل والتحقق والتثبيت ----------
 
+        private enum DeltaOutcome { AppliedPendingRestart, AlreadyCurrent, FallbackToFull }
+
+        /// <summary>
+        /// نقطة دخول التحديث: جزئي إن أمكن بتحقق كامل، وإلا كامل
+        /// تلقائيًا مع إعلان السبب بالعربية قبل بدء التنزيل الكبير.
+        /// النجاح يعني أن عملية تطبيق/مثبّت انطلقت والمستدعي يغلق
+        /// البرنامج رشيقًا؛ الجزئي يعيد تشغيل البرنامج بنفسه بعد
+        /// التطبيق، والكامل يفتح نافذة المثبّت كالمعتاد.
+        /// </summary>
         public async Task<bool> DownloadAndInstallUpdateAsync(GitHubRelease release, Action<double, long, long, string> progressCallback)
         {
             LastError = null;
+            (DeltaOutcome outcome, string fallbackReason) =
+                await TryDeltaUpdateAsync(release, progressCallback);
+            if (outcome == DeltaOutcome.AppliedPendingRestart)
+                return true;
+            if (outcome == DeltaOutcome.AlreadyCurrent)
+            {
+                LastError = "ملفات البرنامج مطابقة أصلًا لبيان الإصدار "
+                    + release.TagName + "، فلا شيء يُنزَّل أو يُثبَّت.";
+                ShowMessage(LastError, "التحديث", MessageBoxImage.Information);
+                return false;
+            }
+
+            string message = "لن يُستخدم التحديث الجزئي: " + fallbackReason
+                + "\nسيُنزَّل التحديث الكامل الآن بدلًا منه.";
+            Log("Delta update not used, falling back to full: " + fallbackReason);
+            progressCallback?.Invoke(0, 0, 0, message);
+            ShowMessage(message, "التحديث الكامل", MessageBoxImage.Information);
+            return await DownloadAndInstallFullAsync(release, progressCallback);
+        }
+
+        /// <summary>
+        /// محاولة المسار الجزئي كاملة التحقق؛ لا ترمي أبدًا — كل
+        /// فشل يعود سببًا عربيًا للرجوع للكاملة. لا يُمس مجلد
+        /// التثبيت هنا: الاستخراج والتحقق في مجلد مرحلي، والتطبيق
+        /// لعملية منفصلة بعد إغلاق البرنامج (DeltaUpdate).
+        /// </summary>
+        private async Task<(DeltaOutcome, string)> TryDeltaUpdateAsync(
+            GitHubRelease release, Action<double, long, long, string> progressCallback)
+        {
+            string? stagingDir = null;
+            try
+            {
+                if (DeltaUpdate.HasDeltaFailureMarker(UpdateStagingRoot, release.TagName))
+                    return (DeltaOutcome.FallbackToFull,
+                        "محاولة تحديث جزئي سابقة لهذا الإصدار لم تكتمل على هذا الجهاز.");
+
+                if (!DeltaUpdate.TryFindDeltaAssets(release,
+                        out GitHubAsset? manifestAsset, out GitHubAsset? manifestShaAsset,
+                        out GitHubAsset? deltaAsset, out GitHubAsset? deltaShaAsset,
+                        out string assetReason)
+                    || manifestAsset == null || manifestShaAsset == null
+                    || deltaAsset == null || deltaShaAsset == null)
+                    return (DeltaOutcome.FallbackToFull, assetReason);
+
+                progressCallback?.Invoke(0, 0, manifestAsset.Size,
+                    "جاري جلب بيان التحديث الجزئي وبصمته...");
+                string manifestShaContent =
+                    await DownloadTextAsync(manifestShaAsset.BrowserDownloadUrl);
+                if (!TryParseSha256File(manifestShaContent,
+                        DeltaUpdate.ManifestAssetName,
+                        out string manifestSha, out string shaError))
+                    return (DeltaOutcome.FallbackToFull, shaError);
+
+                stagingDir = CreateUpdateStagingDirectory();
+                string manifestPath = Path.Combine(
+                    stagingDir, DeltaUpdate.ManifestAssetName);
+                await DownloadFileAsync(manifestAsset.BrowserDownloadUrl,
+                    manifestPath, manifestAsset.Size, progressCallback);
+                if (new FileInfo(manifestPath).Length != manifestAsset.Size
+                    || !VerifySha256(manifestPath, manifestSha))
+                    return (DeltaOutcome.FallbackToFull,
+                        "بصمة بيان التحديث الجزئي المنزَّل لا تطابق البصمة المنشورة.");
+
+                if (!DeltaUpdate.TryParseManifest(
+                        File.ReadAllText(manifestPath), release.TagName,
+                        out DeltaUpdate.UpdateManifest? manifest, out string parseError)
+                    || manifest == null)
+                    return (DeltaOutcome.FallbackToFull, parseError);
+
+                progressCallback?.Invoke(0, 0, deltaAsset.Size,
+                    "جاري مقارنة ملفات البرنامج الحالية ببيان الإصدار الجديد...");
+                string installDir = AppDomain.CurrentDomain.BaseDirectory;
+                var needed = DeltaUpdate.SelectNeededFiles(manifest,
+                    DeltaUpdate.CreateInstallDirProbe(installDir));
+                DeltaUpdate.DeltaDecision decision =
+                    DeltaUpdate.Decide(manifest, needed, out string decideReason);
+                if (decision == DeltaUpdate.DeltaDecision.AlreadyCurrent)
+                    return (DeltaOutcome.AlreadyCurrent, string.Empty);
+                if (decision == DeltaUpdate.DeltaDecision.FallbackToFull)
+                    return (DeltaOutcome.FallbackToFull, decideReason);
+
+                string deltaShaContent =
+                    await DownloadTextAsync(deltaShaAsset.BrowserDownloadUrl);
+                if (!TryParseSha256File(deltaShaContent, deltaAsset.Name,
+                        out string deltaSha, out string deltaShaError))
+                    return (DeltaOutcome.FallbackToFull, deltaShaError);
+
+                long neededBytes = needed.Sum(f => f.Size);
+                progressCallback?.Invoke(0, 0, deltaAsset.Size,
+                    $"تحديث جزئي: {needed.Count} ملفًا ({FormatSize(neededBytes)})، "
+                    + $"يُنزَّل {FormatSize(deltaAsset.Size)} فقط بدل الحزمة الكاملة...");
+                Log($"Delta update: {needed.Count} files, download {deltaAsset.Size} bytes.");
+                string deltaZipPath = Path.Combine(stagingDir, deltaAsset.Name);
+                await DownloadFileAsync(deltaAsset.BrowserDownloadUrl,
+                    deltaZipPath, deltaAsset.Size, progressCallback,
+                    "جاري تنزيل التحديث الجزئي (الملفات المعدّلة فقط)...");
+                if (new FileInfo(deltaZipPath).Length != deltaAsset.Size
+                    || !VerifySha256(deltaZipPath, deltaSha))
+                    return (DeltaOutcome.FallbackToFull,
+                        "بصمة حزمة التحديث الجزئي المنزَّلة لا تطابق البصمة المنشورة، فحُذفت.");
+
+                progressCallback?.Invoke(100, deltaAsset.Size, deltaAsset.Size,
+                    "جاري استخراج الملفات المعدّلة والتحقق من بصمة كل ملف...");
+                string extractedDir = Path.Combine(stagingDir, "extracted");
+                if (!DeltaUpdate.TryExtractNeededFiles(
+                        deltaZipPath, extractedDir, needed, out string extractError))
+                    return (DeltaOutcome.FallbackToFull, extractError);
+
+                progressCallback?.Invoke(100, deltaAsset.Size, deltaAsset.Size,
+                    "تم التحقق من كل الملفات. سيُغلق البرنامج الآن رشيقًا، "
+                    + "وتُستبدل الملفات المعدّلة مع نسخة أمان، ثم يُعاد تشغيله محدّثًا...");
+                Process.Start(DeltaUpdate.BuildDeltaApplierStartInfo(
+                    stagingDir, manifestSha, Environment.ProcessId));
+                stagingDir = null; // التنظيف مسؤولية عملية التطبيق
+                Log("Delta applier launched.");
+                return (DeltaOutcome.AppliedPendingRestart, string.Empty);
+            }
+            catch (Exception ex)
+            {
+                Log("Delta update attempt failed: " + ex.Message);
+                return (DeltaOutcome.FallbackToFull,
+                    "تعذر إتمام التحديث الجزئي: " + ex.Message);
+            }
+            finally
+            {
+                if (stagingDir != null)
+                {
+                    try { Directory.Delete(stagingDir, recursive: true); }
+                    catch { /* مجلد مرحلي يتيم لا يضر */ }
+                }
+            }
+        }
+
+        internal static string FormatSize(long bytes)
+        {
+            if (bytes < 1024) return bytes + " بايت";
+            if (bytes < 1024 * 1024)
+                return (bytes / 1024.0).ToString("F0") + " كيلوبايت";
+            return (bytes / (1024.0 * 1024.0)).ToString("F1") + " ميجابايت";
+        }
+
+        /// <summary>
+        /// تنظيف بقايا تحديثات سابقة: مجلدات مرحلية أقدم من أسبوع
+        /// (منها نسخ أمان لم تُحذف لأن ملفاتها كانت مقفولة بعملية
+        /// التطبيق نفسها) وملفات «.old-» أعيدت تسميتها أثناء
+        /// تثبيت كامل فوق نسخة تعمل. أفضل جهد فقط، لا يوقف شيئًا.
+        /// </summary>
+        internal static void CleanupStaleUpdateArtifacts(
+            string? stagingRootOverride = null, string? installDirOverride = null)
+        {
+            try
+            {
+                string root = stagingRootOverride ?? UpdateStagingRoot;
+                if (Directory.Exists(root))
+                {
+                    DateTime cutoff = DateTime.UtcNow.AddDays(-7);
+                    foreach (string dir in Directory.EnumerateDirectories(root))
+                    {
+                        try
+                        {
+                            if (Directory.GetLastWriteTimeUtc(dir) < cutoff)
+                                Directory.Delete(dir, recursive: true);
+                        }
+                        catch { }
+                    }
+                }
+            }
+            catch { }
+            try
+            {
+                string installDir = installDirOverride
+                    ?? AppDomain.CurrentDomain.BaseDirectory;
+                foreach (string file in Directory.EnumerateFiles(
+                             installDir, "*.old-*", SearchOption.AllDirectories))
+                {
+                    if (!IsStaleOldFileName(Path.GetFileName(file))) continue;
+                    try { File.Delete(file); } catch { }
+                }
+            }
+            catch { }
+        }
+
+        /// <summary>اسم بقايا إعادة تسمية المثبّت: «الملف.old-» + 8 خانات سداسية.</summary>
+        internal static bool IsStaleOldFileName(string fileName)
+            => Regex.IsMatch(fileName, @"\.old-[0-9a-fA-F]{8}$");
+
+        private async Task<bool> DownloadAndInstallFullAsync(GitHubRelease release, Action<double, long, long, string> progressCallback)
+        {
             string? stagedInstallerPath = null;
             bool launcherStarted = false;
             try
@@ -540,7 +751,7 @@ namespace SimpleAccountingAppNew.Services
             return await response.Content.ReadAsStringAsync();
         }
 
-        private async Task DownloadFileAsync(string url, string destination, long totalBytes, Action<double, long, long, string> progressCallback)
+        private async Task DownloadFileAsync(string url, string destination, long totalBytes, Action<double, long, long, string> progressCallback, string statusText = "جاري تنزيل التحديث...")
         {
             using var downloadClient = new HttpClient();
             downloadClient.DefaultRequestHeaders.UserAgent.ParseAdd("TRIPLE.A-Updater/1.0");
@@ -564,7 +775,7 @@ namespace SimpleAccountingAppNew.Services
                 if (totalBytes > 0)
                 {
                     var progress = (bytesRead * 100.0) / totalBytes;
-                    progressCallback?.Invoke(progress, bytesRead, totalBytes, "جاري تنزيل التحديث...");
+                    progressCallback?.Invoke(progress, bytesRead, totalBytes, statusText);
                 }
             }
         }
@@ -592,7 +803,7 @@ namespace SimpleAccountingAppNew.Services
             {
                 try
                 {
-                    var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask($"يوجد إصدار جديد من البرنامج: {release.TagName}\n\n" + "هل تريد تنزيله وتثبيته الآن؟ سيتحقق البرنامج من بصمة SHA-256 المنشورة قبل التثبيت، " + "ثم يُغلق رشيقًا ويبدأ المثبّت بعد لحظات.", "تحديث متاح");
+                    var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask($"يوجد إصدار جديد من البرنامج: {release.TagName}\n\n" + "هل تريد تحديث البرنامج الآن؟ سيُنزَّل الجزء المعدّل فقط إن أمكن (وإلا التحديث الكامل مع إعلان السبب)، " + "وسيتحقق البرنامج من بصمات SHA-256 المنشورة قبل أي استبدال، ثم يُغلق رشيقًا ويُعاد تشغيله محدّثًا.", "تحديث متاح");
                     if (!result)
                         return;
 
@@ -626,7 +837,7 @@ namespace SimpleAccountingAppNew.Services
             }));
         }
 
-        private static void ShowMessage(string message, string title, MessageBoxImage icon)
+        internal static void ShowMessage(string message, string title, MessageBoxImage icon)
         {
             try
             {
