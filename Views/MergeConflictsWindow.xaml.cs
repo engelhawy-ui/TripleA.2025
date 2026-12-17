@@ -158,9 +158,9 @@ namespace SimpleAccountingAppNew.Views
             }
             else
             {
-                panel.Children.Add(ValueLine("القيمة قبل التعديل: ", conflict.BaseValue ?? "(فارغ)"));
-                panel.Children.Add(ValueLine("على هذا الجهاز: ", conflict.LocalValue ?? "(فارغ)"));
-                panel.Children.Add(ValueLine("على السحابة: ", conflict.CloudValue ?? "(فارغ)"));
+                panel.Children.Add(ValueLine("القيمة قبل التعديل: ", FormatDisplayValue(conflict.BaseValue, conflict.FieldName)));
+                panel.Children.Add(ValueLine("على هذا الجهاز: ", FormatDisplayValue(conflict.LocalValue, conflict.FieldName)));
+                panel.Children.Add(ValueLine("على السحابة: ", FormatDisplayValue(conflict.CloudValue, conflict.FieldName)));
             }
 
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
@@ -189,6 +189,30 @@ namespace SimpleAccountingAppNew.Views
             block.Inlines.Add(new System.Windows.Documents.Run(label) { FontWeight = FontWeights.SemiBold });
             block.Inlines.Add(new System.Windows.Documents.Run(value));
             return block;
+        }
+
+        /// <summary>
+        /// عرض القيمة للمستخدم: الأرقام العشرية الطويلة (ناتج قسمة
+        /// مثل نسبة إنجاز 77.77777777777778) تُقرَّب لرقمين عشريين
+        /// حتى لا تبدو كعطل، والنسب تُعرض بعلامة %. القيمة المخزنة
+        /// نفسها لا تتغير — هذا تنسيق عرض فقط، والحسم يطبق الأصلية.
+        /// </summary>
+        internal static string FormatDisplayValue(string? value, string? fieldName = null)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return "(فارغ)";
+            string trimmed = value.Trim();
+            if (decimal.TryParse(trimmed, NumberStyles.Number,
+                    CultureInfo.InvariantCulture, out decimal number)
+                && trimmed.Contains('.'))
+            {
+                string formatted = number.ToString("0.00", CultureInfo.InvariantCulture);
+                return fieldName != null
+                    && fieldName.Contains("Percentage", StringComparison.OrdinalIgnoreCase)
+                    ? formatted + "%"
+                    : formatted;
+            }
+            return value;
         }
 
         private static string FriendlyTableName(string table) => table switch
@@ -238,6 +262,7 @@ namespace SimpleAccountingAppNew.Views
             "District" => "الحي",
             "Neighborhood" => "المجاورة",
             "Area" or "LandArea" => "المساحة",
+            "ProgressPercentage" or "CompletionPercentage" => "نسبة الإنجاز",
             _ => "قيمة معدّلة"
         };
 

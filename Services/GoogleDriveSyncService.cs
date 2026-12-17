@@ -769,6 +769,17 @@ namespace SimpleAccountingAppNew.Services
 
 
         /// <summary>
+        /// رسالة اعتماد نسخة السحابة للمستخدم: بلا مسارات ملفات
+        /// خام (المسار في السجل الداخلي فقط) — المسار الطويل في
+        /// وش المستخدم يبدو كعطل ويسأل عنه بلا فائدة.
+        /// </summary>
+        internal static string AdoptRemoteSuccessMessage(bool hasSafetyBackup) =>
+            "تم اعتماد نسخة السحابة — أعد تشغيل البرنامج لتطبيقها."
+            + (hasSafetyBackup
+                ? " واتحفظت نسخة أمان من بيانات هذا الجهاز قبل التبديل."
+                : string.Empty);
+
+        /// <summary>
         /// حسم يدوي صريح من بطاقة المزامنة: اعتماد نسخة السحابة كما هي.
         /// نسخة أمان من المحلية أولًا، ثم تنزيل مرحّل يُطبق عند إعادة
         /// التشغيل (وتُؤخذ نسخة أمان ثانية عند التطبيق نفسه). لا أوامر خارجية.
@@ -799,10 +810,12 @@ namespace SimpleAccountingAppNew.Services
                     CreateRawSafetyCopy(localDbPath, safetyBackup);
                 }
 
+                if (safetyBackup != null)
+                    RotatingLogService.WriteInfo("Sync",
+                        "Adopt-remote safety backup: " + safetyBackup);
                 var result = await DownloadAndStageAsync(service, state, remoteFile, progress, cancellationToken,
                     explicitAdopt: true,
-                    successMessage: "تم اعتماد نسخة جوجل درايف — أعد تشغيل البرنامج لتطبيقها." +
-                        (safetyBackup != null ? $" نسخة أمان من قاعدة هذا الجهاز محفوظة في «{safetyBackup}»." : string.Empty));
+                    successMessage: AdoptRemoteSuccessMessage(safetyBackup != null));
                 if (result.Status == CloudSyncStatus.Downloaded)
                     ClearRestoreMarker();
                 return result;
@@ -873,10 +886,15 @@ namespace SimpleAccountingAppNew.Services
                 long newGeneration = Math.Max(
                     Math.Max(localGeneration ?? 0, remoteGeneration ?? 0),
                     state.LastSyncedGeneration ?? 0) + 1;
+                if (cloudBackup != null)
+                    RotatingLogService.WriteInfo("Sync",
+                        "Adopt-local cloud safety backup: " + cloudBackup);
                 var result = await UploadAsync(service, state, folderId, remoteFile, localHash,
                     newGeneration, progress, cancellationToken,
-                    successMessage: "تم اعتماد نسخة هذا الجهاز ورفعها إلى جوجل درايف." +
-                        (cloudBackup != null ? $" نسخة أمان من نسخة السحابة السابقة محفوظة في «{cloudBackup}»." : string.Empty));
+                    successMessage: "تم اعتماد نسخة هذا الجهاز ورفعها إلى السحابة."
+                        + (cloudBackup != null
+                            ? " واتحفظت نسخة أمان من نسخة السحابة السابقة قبل التبديل."
+                            : string.Empty));
                 if (result.Status == CloudSyncStatus.Uploaded)
                     ClearRestoreMarker();
                 return result;

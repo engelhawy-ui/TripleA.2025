@@ -442,6 +442,24 @@ namespace SimpleAccountingAppNew.Services
         private enum DeltaOutcome { AppliedPendingRestart, AlreadyCurrent, FallbackToFull }
 
         /// <summary>
+        /// رسالة ما قبل إغلاق البرنامج للتحديث: صياغة بسيطة
+        /// للمستخدم العادي، بلا مصطلحات تقنية (لا بصمات ولا
+        /// «إغلاق رشيق»)، وتظهر قبل إطلاق عملية التطبيق/المثبّت
+        /// حتى لا يُغلق البرنامج فجأة في وجهه فيظنه تعطّل.
+        /// </summary>
+        internal static string PreCloseUpdateMessage(string versionTag) =>
+            "التحديث جاهز: " + versionTag + "\n\n"
+            + "سيُغلق البرنامج الآن حتى يكتمل التحديث، ثم سيفتح وحده "
+            + "بالنسخة الجديدة بعد لحظات.\n\n"
+            + "بياناتك المحفوظة كما هي، ولن تحتاج تعمل أي حاجة "
+            + "أثناء التحديث.\n\n"
+            + "اضغط «موافق» للإغلاق ومتابعة التحديث.";
+
+        private static void ShowPreCloseUpdateMessage(string versionTag) =>
+            ShowMessage(PreCloseUpdateMessage(versionTag),
+                "سيُغلق البرنامج للتحديث", MessageBoxImage.Information);
+
+        /// <summary>
         /// نقطة دخول التحديث: جزئي إن أمكن بتحقق كامل، وإلا كامل
         /// تلقائيًا مع إعلان السبب بالعربية قبل بدء التنزيل الكبير.
         /// النجاح يعني أن عملية تطبيق/مثبّت انطلقت والمستدعي يغلق
@@ -463,8 +481,8 @@ namespace SimpleAccountingAppNew.Services
                 return false;
             }
 
-            string message = "لن يُستخدم التحديث الجزئي: " + fallbackReason
-                + "\nسيُنزَّل التحديث الكامل الآن بدلًا منه.";
+            string message = "سيُنزَّل التحديث الكامل الآن بدل الجزئي.\nالسبب: "
+                + fallbackReason;
             Log("Delta update not used, falling back to full: " + fallbackReason);
             progressCallback?.Invoke(0, 0, 0, message);
             ShowMessage(message, "التحديث الكامل", MessageBoxImage.Information);
@@ -560,8 +578,8 @@ namespace SimpleAccountingAppNew.Services
                     return (DeltaOutcome.FallbackToFull, extractError);
 
                 progressCallback?.Invoke(100, deltaAsset.Size, deltaAsset.Size,
-                    "تم التحقق من كل الملفات. سيُغلق البرنامج الآن رشيقًا، "
-                    + "وتُستبدل الملفات المعدّلة مع نسخة أمان، ثم يُعاد تشغيله محدّثًا...");
+                    "التحديث جاهز. سيُغلق البرنامج الآن ويفتح وحده بالنسخة الجديدة...");
+                ShowPreCloseUpdateMessage(release.TagName);
                 Process.Start(DeltaUpdate.BuildDeltaApplierStartInfo(
                     stagingDir, manifestSha, Environment.ProcessId));
                 stagingDir = null; // التنظيف مسؤولية عملية التطبيق
@@ -702,7 +720,8 @@ namespace SimpleAccountingAppNew.Services
                 Log("SHA-256 verified. Scheduling installer after graceful shutdown...");
 
                 progressCallback?.Invoke(100, setupAsset.Size, setupAsset.Size,
-                    "تم التحقق من البصمة. سيُغلق البرنامج الآن رشيقًا وسيبدأ المثبّت بعد لحظات...");
+                    "التحديث جاهز. سيُغلق البرنامج الآن ويبدأ التثبيت بعد لحظات...");
+                ShowPreCloseUpdateMessage(release.TagName);
 
                 // إطلاق عبر عملية تحقق مستقلة: المستدعي يغلق البرنامج
                 // رشيقًا فور عودة النجاح، والعملية تنتظر المهلة ثم
@@ -803,7 +822,7 @@ namespace SimpleAccountingAppNew.Services
             {
                 try
                 {
-                    var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask($"يوجد إصدار جديد من البرنامج: {release.TagName}\n\n" + "هل تريد تحديث البرنامج الآن؟ سيُنزَّل الجزء المعدّل فقط إن أمكن (وإلا التحديث الكامل مع إعلان السبب)، " + "وسيتحقق البرنامج من بصمات SHA-256 المنشورة قبل أي استبدال، ثم يُغلق رشيقًا ويُعاد تشغيله محدّثًا.", "تحديث متاح");
+                    var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask($"يوجد إصدار جديد من البرنامج: {release.TagName}\n\n" + "هل تريد تحديث البرنامج الآن؟ سيُنزَّل التحديث ويتحقق البرنامج منه، " + "ثم سيُغلق ويفتح وحده بالنسخة الجديدة. بياناتك محفوظة كما هي.", "تحديث متاح");
                     if (!result)
                         return;
 

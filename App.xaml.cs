@@ -634,6 +634,15 @@ namespace SimpleAccountingAppNew
             // فقط تنتظر ثم تعيد التحقق من بصمة المثبّت لحظة تشغيله
             // وتمسك ملفه حتى ينتهي (UpdateService).
             string[] startupArgs = Environment.GetCommandLineArgs();
+            // فحص دخان معزول (بوابة جودة): قبل قفل النسخة الواحدة
+            // والإعدادات والقاعدة الحقيقية والمزامنة — قاعدة جديدة
+            // في مجلد معطى فقط، وكود خروج واضح لسكربت الفحص.
+            if (SmokeTest.IsSmokeTest(startupArgs))
+            {
+                int smokeExit = SmokeTest.Run(startupArgs);
+                Shutdown(smokeExit);
+                return;
+            }
             // عملية تطبيق تحديث جزئي (v02.18.00): كعملية المثبّت
             // أدناه، قبل قفل النسخة الواحدة والقاعدة — تنتظر إغلاق
             // النسخة الحالية، تستبدل الملفات المعدّلة المتحقق منها
