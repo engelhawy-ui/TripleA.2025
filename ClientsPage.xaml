@@ -146,6 +146,9 @@
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
                             <!-- بيانات العميل -->
@@ -234,14 +237,41 @@
                             <TextBlock Grid.Row="10" Grid.Column="4" Text="عرض الأرض (م):" Margin="0,8,10,8" VerticalAlignment="Center"/>
                             <TextBox x:Name="LandWidthTextBox" Grid.Row="10" Grid.Column="5" Height="32" Margin="0,5,0,5" IsReadOnly="True" Background="#EFEFEF"/>
 
+                            <!-- حدود القطعة ومحضر الاستلام واستشاري التربة (اختيارية) -->
+                            <TextBlock Grid.Row="11" Grid.Column="0" Text="الحد الشمالي:" Margin="0,8,10,8" VerticalAlignment="Center"/>
+                            <TextBox x:Name="NorthBoundaryTextBox" Grid.Row="11" Grid.Column="1" Height="32" Margin="0,5,0,5" ToolTip="كما في محضر الاستلام: شارع أو جار"/>
+
+                            <TextBlock Grid.Row="11" Grid.Column="2" Text="الحد القبلي:" Margin="0,8,10,8" VerticalAlignment="Center"/>
+                            <TextBox x:Name="SouthBoundaryTextBox" Grid.Row="11" Grid.Column="3" Height="32" Margin="0,5,0,5" ToolTip="الجهة القبلية (الجنوبية) كما في محضر الاستلام"/>
+
+                            <TextBlock Grid.Row="11" Grid.Column="4" Text="الحد الشرقي:" Margin="0,8,10,8" VerticalAlignment="Center"/>
+                            <TextBox x:Name="EastBoundaryTextBox" Grid.Row="11" Grid.Column="5" Height="32" Margin="0,5,0,5" ToolTip="كما في محضر الاستلام: شارع أو جار"/>
+
+                            <TextBlock Grid.Row="12" Grid.Column="0" Text="الحد الغربي:" Margin="0,8,10,8" VerticalAlignment="Center"/>
+                            <TextBox x:Name="WestBoundaryTextBox" Grid.Row="12" Grid.Column="1" Height="32" Margin="0,5,0,5" ToolTip="كما في محضر الاستلام: شارع أو جار"/>
+
+                            <TextBlock Grid.Row="12" Grid.Column="2" Text="رقم محضر الاستلام:" Margin="0,8,10,8" VerticalAlignment="Center"/>
+                            <TextBox x:Name="HandoverReportNumberTextBox" Grid.Row="12" Grid.Column="3" Height="32" Margin="0,5,0,5"/>
+
+                            <TextBlock Grid.Row="12" Grid.Column="4" Text="تاريخ محضر الاستلام:" Margin="0,8,10,8" VerticalAlignment="Center"/>
+                            <DatePicker x:Name="HandoverReportDatePicker" Grid.Row="12" Grid.Column="5" Height="32" Margin="0,5,0,5" VerticalContentAlignment="Center"/>
+
+                            <TextBlock Grid.Row="13" Grid.Column="0" Text="استشاري التربة:" Margin="0,8,10,8" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="SoilConsultantComboBox" Grid.Row="13" Grid.Column="1" Height="32" Margin="0,5,0,5"
+                                      ItemsSource="{Binding Engineers}"
+                                      DisplayMemberPath="Name"
+                                      SelectedValuePath="Id"
+                                      SelectedValue="{Binding CurrentClient.SoilConsultantEngineerId, Mode=TwoWay}"
+                                      Style="{StaticResource ComboBoxStyle}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="PhoneNumber" ToolTip="اختر مهندس ميكانيكا التربة والأساسات من قائمة المهندسين"/>
+
                             <!-- بيانات موقع هيئة المجتمعات العمرانية - قسم جديد -->
-                            <TextBlock Grid.Row="11" Grid.ColumnSpan="6" Text="بيانات موقع هيئة المجتمعات العمرانية" FontWeight="Bold" FontSize="16" Margin="0,15,0,10" Foreground="#212121"/>
+                            <TextBlock Grid.Row="14" Grid.ColumnSpan="6" Text="بيانات موقع هيئة المجتمعات العمرانية" FontWeight="Bold" FontSize="16" Margin="0,15,0,10" Foreground="#212121"/>
 
-                            <TextBlock Grid.Row="12" Grid.Column="0" Text="اسم المستخدم:" Margin="0,8,10,8" VerticalAlignment="Center"/>
-                            <TextBox x:Name="UrbanUsernameTextBox" Grid.Row="12" Grid.Column="1" Height="32" Margin="0,5,0,5"/>
+                            <TextBlock Grid.Row="15" Grid.Column="0" Text="اسم المستخدم:" Margin="0,8,10,8" VerticalAlignment="Center"/>
+                            <TextBox x:Name="UrbanUsernameTextBox" Grid.Row="15" Grid.Column="1" Height="32" Margin="0,5,0,5"/>
 
-                            <TextBlock Grid.Row="12" Grid.Column="2" Text="كلمة المرور:" Margin="0,8,10,8" VerticalAlignment="Center"/>
-                            <Grid Grid.Row="12" Grid.Column="3" Margin="0,5,0,5">
+                            <TextBlock Grid.Row="15" Grid.Column="2" Text="كلمة المرور:" Margin="0,8,10,8" VerticalAlignment="Center"/>
+                            <Grid Grid.Row="15" Grid.Column="3" Margin="0,5,0,5">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
@@ -252,14 +282,14 @@
                                         Click="ToggleUrbanPasswordButton_Click" ToolTip="إظهار/إخفاء كلمة المرور مؤقتاً"/>
                             </Grid>
 
-                            <TextBlock Grid.Row="13" Grid.Column="0" Text="اسم الأم:" Margin="0,8,10,8" VerticalAlignment="Center"/>
-                            <TextBox x:Name="UrbanMotherNameTextBox" Grid.Row="13" Grid.Column="1" Height="32" Margin="0,5,0,5"/>
+                            <TextBlock Grid.Row="16" Grid.Column="0" Text="اسم الأم:" Margin="0,8,10,8" VerticalAlignment="Center"/>
+                            <TextBox x:Name="UrbanMotherNameTextBox" Grid.Row="16" Grid.Column="1" Height="32" Margin="0,5,0,5"/>
 
-                            <TextBlock Grid.Row="13" Grid.Column="2" Text="البريد الإلكتروني:" Margin="0,8,10,8" VerticalAlignment="Center"/>
-                            <TextBox x:Name="UrbanEmailTextBox" Grid.Row="13" Grid.Column="3" Height="32" Margin="0,5,0,5"/>
+                            <TextBlock Grid.Row="16" Grid.Column="2" Text="البريد الإلكتروني:" Margin="0,8,10,8" VerticalAlignment="Center"/>
+                            <TextBox x:Name="UrbanEmailTextBox" Grid.Row="16" Grid.Column="3" Height="32" Margin="0,5,0,5"/>
 
-                            <TextBlock Grid.Row="14" Grid.Column="0" Text="كود الأرض:" Margin="0,8,10,8" VerticalAlignment="Center"/>
-                            <TextBox x:Name="UrbanLandCodeTextBox" Grid.Row="14" Grid.Column="1" Height="32" Margin="0,5,0,5"/>
+                            <TextBlock Grid.Row="17" Grid.Column="0" Text="كود الأرض:" Margin="0,8,10,8" VerticalAlignment="Center"/>
+                            <TextBox x:Name="UrbanLandCodeTextBox" Grid.Row="17" Grid.Column="1" Height="32" Margin="0,5,0,5"/>
 
                         </Grid>
                     </StackPanel>

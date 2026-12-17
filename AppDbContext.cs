@@ -228,6 +228,15 @@ namespace SimpleAccountingAppNew
                 .HasIndex(m => m.PlaceholderText)
                 .IsUnique();
 
+            // استشاري التربة علاقة ثانية للعميل بالمهندسين: حذف
+            // المهندس لا يحذف العميل، بل يُفك الارتباط فقط (وحارس
+            // الحذف في صفحة المهندسين يمنعه أصلًا ما دام مرتبطًا).
+            modelBuilder.Entity<Client>()
+                .HasOne(c => c.SoilConsultantEngineer)
+                .WithMany()
+                .HasForeignKey(c => c.SoilConsultantEngineerId)
+                .OnDelete(DeleteBehavior.SetNull);
+
             // ===== أتمتة أتعاب الإشراف (v1.3.00) =====
             modelBuilder.Entity<SiteProjectExpense>()
                 .HasIndex(e => e.SiteProjectId);

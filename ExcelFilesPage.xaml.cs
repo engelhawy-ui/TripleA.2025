@@ -497,6 +497,15 @@ namespace SimpleAccountingAppNew
                 { "land.storedArea", selectedClient.LandArea.HasValue ? selectedClient.LandArea.Value.ToString("G", ar) + " م2" : "" },
                 { "land.length", selectedClient.LandLength.HasValue ? selectedClient.LandLength.Value.ToString("G", ar) + " م" : "" },
                 { "land.width", selectedClient.LandWidth.HasValue ? selectedClient.LandWidth.Value.ToString("G", ar) + " م" : "" },
+                { "land.northBoundary", selectedClient.NorthBoundary ?? "" },
+                { "land.southBoundary", selectedClient.SouthBoundary ?? "" },
+                { "land.eastBoundary", selectedClient.EastBoundary ?? "" },
+                { "land.westBoundary", selectedClient.WestBoundary ?? "" },
+                { "land.handoverReportNumber", selectedClient.HandoverReportNumber ?? "" },
+                { "land.handoverReportDate", selectedClient.HandoverReportDate.HasValue ? selectedClient.HandoverReportDate.Value.ToString("d/M/yyyy", ar) : "" },
+                { "soilConsultant.name", selectedClient.SoilConsultantEngineer?.Name ?? "" },
+                { "soilConsultant.syndicateRegistration", selectedClient.SoilConsultantEngineer?.SyndicateRegistration ?? "" },
+                { "soilConsultant.consultantNumber", selectedClient.SoilConsultantEngineer?.ConsultantNumber ?? "" },
                 { "model.groundFloorArea", modelConfiguration != null ? modelConfiguration.DefaultGroundFloorArea.ToString("G", ar) + " م2" : "" },
                 { "building.basementDepth", basementDepth },
                 { "building.foundationLevel", foundationLevel },
@@ -1071,6 +1080,7 @@ namespace SimpleAccountingAppNew
 
             var selectedClient = dbContext.Clients
                 .Include(c => c.Engineer)
+                .Include(c => c.SoilConsultantEngineer)
                 .FirstOrDefault(c => c.ID == _selectedClientId);
 
             if (selectedClient == null)

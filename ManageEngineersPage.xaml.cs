@@ -116,7 +116,9 @@ namespace SimpleAccountingAppNew
             {
                 int inUse = _context.Workflows.Count(w => w.AssignedTo == SelectedEngineer.Id)
                           + _context.WorkflowSteps.Count(s => s.AssignedTo == SelectedEngineer.Id)
-                          + _context.LandLicenseContracts.Count(c => c.EngineerId == SelectedEngineer.Id);
+                          + _context.LandLicenseContracts.Count(c => c.EngineerId == SelectedEngineer.Id)
+                          + _context.Clients.Count(c => c.EngineerId == SelectedEngineer.Id
+                              || c.SoilConsultantEngineerId == SelectedEngineer.Id);
                 if (inUse > 0)
                 {
                     MessageBox.Show($"لا يمكن حذف المهندس {SelectedEngineer.Name}: مرتبط بـ {inUse} معاملة/خطوة/عقد. أعد إسنادها لمهندس آخر أولًا.",
@@ -211,6 +213,7 @@ namespace SimpleAccountingAppNew
             NameTextBox.IsReadOnly = isReadOnly;
             EngineeringRegistryTextBox.IsReadOnly = isReadOnly;
             SyndicateRegistrationTextBox.IsReadOnly = isReadOnly;
+            ConsultantNumberTextBox.IsReadOnly = isReadOnly;
             IDCardNumberTextBox.IsReadOnly = isReadOnly;
             AddressTextBox.IsReadOnly = isReadOnly;
             CityAndGovernorateTextBox.IsReadOnly = isReadOnly;

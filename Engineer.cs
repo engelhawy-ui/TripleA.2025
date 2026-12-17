@@ -19,6 +19,9 @@ namespace SimpleAccountingAppNew
         [MaxLength(255)]
         public string SyndicateRegistration { get; set; } = string.Empty; // القيد النقابي
 
+        [MaxLength(100)]
+        public string? ConsultantNumber { get; set; } // رقم الاستشاري (لاستشاري التربة وغيره)
+
         [MaxLength(500)]
         public string? StampImagePath { get; set; } // مسار صورة الختم (يمكن أن يكون فارغاً)
 

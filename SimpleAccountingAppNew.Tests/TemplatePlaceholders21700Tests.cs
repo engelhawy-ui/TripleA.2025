@@ -110,11 +110,11 @@ namespace SimpleAccountingAppNew.Tests
         // ---------- الافتراضية والكتالوج ----------
 
         [Fact]
-        public void DefaultMappings_AreTheHistorical43_UniqueAndValid()
+        public void DefaultMappings_AreTheHistorical43PlusLicense9_UniqueAndValid()
         {
             var defaults = TemplatePlaceholderCatalog.DefaultMappings();
-            Assert.Equal(43, defaults.Count);
-            Assert.Equal(43, defaults.Select(m => m.PlaceholderText)
+            Assert.Equal(52, defaults.Count);
+            Assert.Equal(52, defaults.Select(m => m.PlaceholderText)
                 .Distinct(StringComparer.Ordinal).Count());
             Assert.All(defaults, m =>
             {
@@ -218,11 +218,11 @@ namespace SimpleAccountingAppNew.Tests
         // ---------- بناء الاستبدالات من الخريطة ----------
 
         [Fact]
-        public void BuildReplacements_DefaultMap_MatchesHistorical43()
+        public void BuildReplacements_DefaultMap_MatchesHistorical43PlusLicense9()
         {
             var replacements = ClientTemplateFiles.BuildReplacements(
                 SyntheticClient(), SyntheticModel(), SyntheticItems());
-            Assert.Equal(43, replacements.Count);
+            Assert.Equal(52, replacements.Count);
             Assert.Equal("عميل تجريبي", replacements["[اسم المالك]"]);
             Assert.Equal("نموذج ب", replacements["[النموزج]"]);
         }
@@ -341,11 +341,11 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
-        public void EnsureSeeded_FirstRunSeeds43_ThenNeverReseeds()
+        public void EnsureSeeded_FirstRunSeeds52_ThenNeverReseeds()
         {
             using var db = InMemoryDb();
-            Assert.Equal(43, TemplatePlaceholderCatalog.EnsureSeeded(db));
-            Assert.Equal(43, db.TemplatePlaceholderMappings.Count());
+            Assert.Equal(52, TemplatePlaceholderCatalog.EnsureSeeded(db));
+            Assert.Equal(52, db.TemplatePlaceholderMappings.Count());
             Assert.Equal(0, TemplatePlaceholderCatalog.EnsureSeeded(db));
 
             // حذف المستخدم لافتراضي قصدًا لا يُفرض عليه من جديد
@@ -354,7 +354,7 @@ namespace SimpleAccountingAppNew.Tests
             db.TemplatePlaceholderMappings.Remove(row);
             db.SaveChanges();
             Assert.Equal(0, TemplatePlaceholderCatalog.EnsureSeeded(db));
-            Assert.Equal(42, db.TemplatePlaceholderMappings.Count());
+            Assert.Equal(51, db.TemplatePlaceholderMappings.Count());
         }
 
         [Fact]

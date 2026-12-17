@@ -289,7 +289,7 @@ namespace SimpleAccountingAppNew
             {
                 _allClients.Clear();
                 // تضمين بيانات المهندس عند تحميل العملاء
-                foreach (var client in dbContext.Clients.Include(c => c.Engineer).OrderBy(c => c.OwnerName).ToList())
+                foreach (var client in dbContext.Clients.Include(c => c.Engineer).Include(c => c.SoilConsultantEngineer).OrderBy(c => c.OwnerName).ToList())
                 {
                     _allClients.Add(client);
                 }
@@ -315,7 +315,7 @@ namespace SimpleAccountingAppNew
             {
                 using (var dbContext = new AppDbContext())
                 {
-                    var clientsQuery = dbContext.Clients.Include(c => c.Engineer).AsQueryable();
+                    var clientsQuery = dbContext.Clients.Include(c => c.Engineer).Include(c => c.SoilConsultantEngineer).AsQueryable();
 
                     // البحث الشامل: اسم العميل، رقم العميل، رقم القطعة
                     var searchTextBox = sender as System.Windows.Controls.TextBox;
@@ -617,6 +617,15 @@ namespace SimpleAccountingAppNew
             CurrentClient.LandArea = decimal.TryParse(LandAreaTextBox.Text, out decimal la) ? la : (decimal?)null;
             CurrentClient.LandLength = decimal.TryParse(LandLengthTextBox.Text, out decimal ll) ? ll : (decimal?)null;
 
+            // حدود القطعة ومحضر الاستلام واستشاري التربة (اختيارية)
+            CurrentClient.NorthBoundary = NullIfBlank(NorthBoundaryTextBox.Text);
+            CurrentClient.SouthBoundary = NullIfBlank(SouthBoundaryTextBox.Text);
+            CurrentClient.EastBoundary = NullIfBlank(EastBoundaryTextBox.Text);
+            CurrentClient.WestBoundary = NullIfBlank(WestBoundaryTextBox.Text);
+            CurrentClient.HandoverReportNumber = NullIfBlank(HandoverReportNumberTextBox.Text);
+            CurrentClient.HandoverReportDate = HandoverReportDatePicker.SelectedDate?.Date;
+            CurrentClient.SoilConsultantEngineerId = SoilConsultantComboBox.SelectedValue != null ? (int?)SoilConsultantComboBox.SelectedValue : null;
+
             // حفظ بيانات موقع هيئة المجتمعات العمرانية
             CurrentClient.UrbanUsername = UrbanUsernameTextBox.Text;
             // لا تُكتب كلمة المرور صريحة في الكائن؛ تُشفَّر داخل سياق الحفظ
@@ -675,6 +684,7 @@ namespace SimpleAccountingAppNew
                         }
                         dbContext.Entry(existingClient).CurrentValues.SetValues(CurrentClient);
                         existingClient.EngineerId = CurrentClient.EngineerId;
+                        existingClient.SoilConsultantEngineerId = CurrentClient.SoilConsultantEngineerId;
                     }
                     dbContext.SaveChanges();
                     savedClientId = CurrentClient.ID;
@@ -715,6 +725,9 @@ namespace SimpleAccountingAppNew
             LandWidthTextBox.Text = calculatedWidth?.ToString("N2") ?? string.Empty;
         }
 
+        private static string? NullIfBlank(string? text) =>
+            string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
         private void DisplayClientData(Client client)
         {
             if (client == null)
@@ -754,6 +767,13 @@ namespace SimpleAccountingAppNew
             LandAreaTextBox.Text = client.LandArea?.ToString("N2");
             LandLengthTextBox.Text = client.LandLength?.ToString("N2");
             LandWidthTextBox.Text = client.LandWidth?.ToString("N2");
+            NorthBoundaryTextBox.Text = client.NorthBoundary;
+            SouthBoundaryTextBox.Text = client.SouthBoundary;
+            EastBoundaryTextBox.Text = client.EastBoundary;
+            WestBoundaryTextBox.Text = client.WestBoundary;
+            HandoverReportNumberTextBox.Text = client.HandoverReportNumber;
+            HandoverReportDatePicker.SelectedDate = client.HandoverReportDate;
+            SoilConsultantComboBox.SelectedValue = client.SoilConsultantEngineerId;
 
             // عرض بيانات موقع هيئة المجتمعات العمرانية
             UrbanUsernameTextBox.Text = client.UrbanUsername;
@@ -819,6 +839,13 @@ namespace SimpleAccountingAppNew
             LandAreaTextBox.Clear();
             LandLengthTextBox.Clear();
             LandWidthTextBox.Clear();
+            NorthBoundaryTextBox.Clear();
+            SouthBoundaryTextBox.Clear();
+            EastBoundaryTextBox.Clear();
+            WestBoundaryTextBox.Clear();
+            HandoverReportNumberTextBox.Clear();
+            HandoverReportDatePicker.SelectedDate = null;
+            SoilConsultantComboBox.SelectedItem = null;
 
             // مسح بيانات موقع هيئة المجتمعات العمرانية
             UrbanUsernameTextBox.Clear();
@@ -859,6 +886,13 @@ namespace SimpleAccountingAppNew
             HasMezzanineFloorCheckBox.IsEnabled = !isReadOnly;
             LandAreaTextBox.IsReadOnly = isReadOnly;
             LandLengthTextBox.IsReadOnly = isReadOnly;
+            NorthBoundaryTextBox.IsReadOnly = isReadOnly;
+            SouthBoundaryTextBox.IsReadOnly = isReadOnly;
+            EastBoundaryTextBox.IsReadOnly = isReadOnly;
+            WestBoundaryTextBox.IsReadOnly = isReadOnly;
+            HandoverReportNumberTextBox.IsReadOnly = isReadOnly;
+            HandoverReportDatePicker.IsEnabled = !isReadOnly;
+            SoilConsultantComboBox.IsEnabled = !isReadOnly;
 
             // تمكين/تعطيل حقول بيانات موقع هيئة المجتمعات العمرانية
             UrbanUsernameTextBox.IsReadOnly = isReadOnly;

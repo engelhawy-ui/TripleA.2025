@@ -64,6 +64,15 @@ namespace SimpleAccountingAppNew.Services
             new TemplateFieldDefinition("land.storedArea", "مساحة الأرض المخزنة", "قطعة الأرض", "المساحة كما هي مخزنة في بيانات العميل، مع وحدة م2."),
             new TemplateFieldDefinition("land.length", "طول الأرض", "قطعة الأرض", "طول قطعة الأرض المخزن، مع وحدة م."),
             new TemplateFieldDefinition("land.width", "عرض الأرض", "قطعة الأرض", "عرض قطعة الأرض المخزن، مع وحدة م."),
+            new TemplateFieldDefinition("land.northBoundary", "الحد الشمالي للقطعة", "قطعة الأرض", "وصف الجهة الشمالية كما في محضر الاستلام (شارع/جار...)."),
+            new TemplateFieldDefinition("land.southBoundary", "الحد القبلي للقطعة", "قطعة الأرض", "وصف الجهة القبلية (الجنوبية) كما في محضر الاستلام."),
+            new TemplateFieldDefinition("land.eastBoundary", "الحد الشرقي للقطعة", "قطعة الأرض", "وصف الجهة الشرقية كما في محضر الاستلام."),
+            new TemplateFieldDefinition("land.westBoundary", "الحد الغربي للقطعة", "قطعة الأرض", "وصف الجهة الغربية كما في محضر الاستلام."),
+            new TemplateFieldDefinition("land.handoverReportNumber", "رقم محضر الاستلام", "قطعة الأرض", "رقم محضر استلام القطعة (سند الملكية)."),
+            new TemplateFieldDefinition("land.handoverReportDate", "تاريخ محضر الاستلام", "قطعة الأرض", "تاريخ محضر استلام القطعة بصيغة يوم/شهر/سنة."),
+            new TemplateFieldDefinition("soilConsultant.name", "اسم استشاري التربة", "استشاري التربة", "اسم مهندس ميكانيكا التربة والأساسات المختار للعميل من قائمة المهندسين."),
+            new TemplateFieldDefinition("soilConsultant.syndicateRegistration", "رقم قيد استشاري التربة بالنقابة", "استشاري التربة", "رقم القيد النقابي لاستشاري التربة."),
+            new TemplateFieldDefinition("soilConsultant.consultantNumber", "رقم استشاري التربة", "استشاري التربة", "رقم الاستشاري المسجل لمهندس التربة في بيانات المهندسين."),
 
             // المبنى والنموذج
             new TemplateFieldDefinition("project.type", "نوع المشروع", "المبنى والنموذج", "مشروع الإسكان الاجتماعي/المتميز/صناعي حسب نموذج العميل."),
@@ -121,7 +130,7 @@ namespace SimpleAccountingAppNew.Services
         public static string DisplayNameFor(string? fieldKey) =>
             Find(fieldKey)?.DisplayName ?? $"حقل غير معروف ({fieldKey})";
 
-        // ---------- الخريطة الافتراضية: الـ43 عنصرًا التاريخية كما هي ----------
+        // ---------- الخريطة الافتراضية: العناصر التاريخية كما هي + عناصر طلب الترخيص ----------
 
         // النصوص بأخطائها الإملائية التاريخية ([النموزج] و[المجاوة]
         // و[مسلحة البدروم]...) لأن قوالب المستخدم القائمة تحملها
@@ -172,9 +181,20 @@ namespace SimpleAccountingAppNew.Services
             ("[اجمالي الأرضي]", "cost.groundFloorTotal"),
             ("[اجمالي المتكرر]", "cost.repeatedFloorTotal"),
             ("[اجمالي السطح]", "cost.roofRoomsTotal"),
+            // عناصر طلب الترخيص (v02.18.06): حدود القطعة ومحضر
+            // الاستلام واستشاري التربة
+            ("[الحد الشمالي]", "land.northBoundary"),
+            ("[الحد القبلي]", "land.southBoundary"),
+            ("[الحد الشرقي]", "land.eastBoundary"),
+            ("[الحد الغربي]", "land.westBoundary"),
+            ("[رقم محضر الاستلام]", "land.handoverReportNumber"),
+            ("[تاريخ محضر الاستلام]", "land.handoverReportDate"),
+            ("[اسم استشاري التربة]", "soilConsultant.name"),
+            ("[رقم قيد استشاري التربة]", "soilConsultant.syndicateRegistration"),
+            ("[رقم استشاري التربة]", "soilConsultant.consultantNumber"),
         };
 
-        /// <summary>نسخ جديدة من الصفوف الافتراضية الـ43 (بلا Id) للزرع أو الاستعادة أو الاختبار.</summary>
+        /// <summary>نسخ جديدة من الصفوف الافتراضية (بلا Id) للزرع أو الاستعادة أو الاختبار.</summary>
         public static List<TemplatePlaceholderMapping> DefaultMappings() =>
             DefaultPairs.Select((pair, index) => new TemplatePlaceholderMapping
             {
@@ -254,7 +274,7 @@ namespace SimpleAccountingAppNew.Services
         // ---------- الزرع والقراءة والاستعادة ----------
 
         /// <summary>
-        /// زرع الـ43 الافتراضية عند أول تشغيل (جدول فارغ). لا يمس
+        /// زرع الافتراضية عند أول تشغيل (جدول فارغ). لا يمس
         /// جدولًا فيه صفوف ولو حذف المستخدم بعض الافتراضية قصدًا —
         /// استعادتها قراره من الصفحة لا فرض عند كل تشغيل.
         /// </summary>
@@ -290,7 +310,7 @@ namespace SimpleAccountingAppNew.Services
         }
 
         /// <summary>
-        /// استعادة الافتراضية: إعادة إضافة المحذوف من الـ43 وإرجاع
+        /// استعادة الافتراضية: إعادة إضافة المحذوف من الافتراضية وإرجاع
         /// المعدَّل منها لحقله الأصلي مفعَّلًا، دون مساس بأي صف
         /// أضافه المستخدم بنفسه.
         /// </summary>

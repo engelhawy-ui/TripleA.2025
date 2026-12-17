@@ -122,6 +122,7 @@
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
                                 </Grid.RowDefinitions>
 
                                 <TextBlock Grid.Row="0" Grid.Column="0" Text="الاسم:" Margin="0,6,10,6" VerticalAlignment="Center"/>
@@ -133,33 +134,36 @@
                                 <TextBlock Grid.Row="2" Grid.Column="0" Text="القيد النقابي:" Margin="0,6,10,6" VerticalAlignment="Center"/>
                                 <TextBox x:Name="SyndicateRegistrationTextBox" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Height="32" Margin="0,4,0,4" Text="{Binding SelectedEngineer.SyndicateRegistration, Mode=TwoWay}" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
 
-                                <TextBlock Grid.Row="3" Grid.Column="0" Text="رقم البطاقة:" Margin="0,6,10,6" VerticalAlignment="Center"/>
-                                <TextBox x:Name="IDCardNumberTextBox" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" Height="32" Margin="0,4,0,4" Text="{Binding SelectedEngineer.IDCardNumber, Mode=TwoWay}" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="رقم الاستشاري:" Margin="0,6,10,6" VerticalAlignment="Center"/>
+                                <TextBox x:Name="ConsultantNumberTextBox" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" Height="32" Margin="0,4,0,4" Text="{Binding SelectedEngineer.ConsultantNumber, Mode=TwoWay}" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center" ToolTip="رقم الاستشاري كما يظهر في نموذج تقرير التربة"/>
 
-                                <TextBlock Grid.Row="4" Grid.Column="0" Text="العنوان:" Margin="0,6,10,6" VerticalAlignment="Center"/>
-                                <TextBox x:Name="AddressTextBox" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" Height="32" Margin="0,4,0,4" Text="{Binding SelectedEngineer.Address, Mode=TwoWay}" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="رقم البطاقة:" Margin="0,6,10,6" VerticalAlignment="Center"/>
+                                <TextBox x:Name="IDCardNumberTextBox" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" Height="32" Margin="0,4,0,4" Text="{Binding SelectedEngineer.IDCardNumber, Mode=TwoWay}" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
 
-                                <TextBlock Grid.Row="5" Grid.Column="0" Text="المدينة والمحافظة:" Margin="0,6,10,6" VerticalAlignment="Center"/>
-                                <TextBox x:Name="CityAndGovernorateTextBox" Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="3" Height="32" Margin="0,4,0,4" Text="{Binding SelectedEngineer.CityAndGovernorate, Mode=TwoWay}" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
+                                <TextBlock Grid.Row="5" Grid.Column="0" Text="العنوان:" Margin="0,6,10,6" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AddressTextBox" Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="3" Height="32" Margin="0,4,0,4" Text="{Binding SelectedEngineer.Address, Mode=TwoWay}" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
 
-                                <TextBlock Grid.Row="6" Grid.Column="0" Text="رقم الهاتف:" Margin="0,6,10,6" VerticalAlignment="Center"/>
-                                <TextBox x:Name="PhoneNumberTextBox" Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="3" Height="32" Margin="0,4,0,4" Text="{Binding SelectedEngineer.PhoneNumber, Mode=TwoWay}" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
+                                <TextBlock Grid.Row="6" Grid.Column="0" Text="المدينة والمحافظة:" Margin="0,6,10,6" VerticalAlignment="Center"/>
+                                <TextBox x:Name="CityAndGovernorateTextBox" Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="3" Height="32" Margin="0,4,0,4" Text="{Binding SelectedEngineer.CityAndGovernorate, Mode=TwoWay}" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
 
-                                <TextBlock Grid.Row="7" Grid.Column="0" Text="البريد الإلكتروني:" Margin="0,6,10,6" VerticalAlignment="Center"/>
-                                <TextBox x:Name="EmailTextBox" Grid.Row="7" Grid.Column="1" Grid.ColumnSpan="3" Height="32" Margin="0,4,0,4" Text="{Binding SelectedEngineer.Email, Mode=TwoWay}" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center" FlowDirection="LeftToRight"/>
+                                <TextBlock Grid.Row="7" Grid.Column="0" Text="رقم الهاتف:" Margin="0,6,10,6" VerticalAlignment="Center"/>
+                                <TextBox x:Name="PhoneNumberTextBox" Grid.Row="7" Grid.Column="1" Grid.ColumnSpan="3" Height="32" Margin="0,4,0,4" Text="{Binding SelectedEngineer.PhoneNumber, Mode=TwoWay}" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
 
-                                <TextBlock Grid.Row="8" Grid.Column="0" Text="الرقم الضريبي:" Margin="0,6,10,6" VerticalAlignment="Center"/>
-                                <TextBox x:Name="TaxCardNumberTextBox" Grid.Row="8" Grid.Column="1" Grid.ColumnSpan="3" Height="32" Margin="0,4,0,4" Text="{Binding SelectedEngineer.TaxCardNumber, Mode=TwoWay}" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
+                                <TextBlock Grid.Row="8" Grid.Column="0" Text="البريد الإلكتروني:" Margin="0,6,10,6" VerticalAlignment="Center"/>
+                                <TextBox x:Name="EmailTextBox" Grid.Row="8" Grid.Column="1" Grid.ColumnSpan="3" Height="32" Margin="0,4,0,4" Text="{Binding SelectedEngineer.Email, Mode=TwoWay}" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center" FlowDirection="LeftToRight"/>
 
-                                <TextBlock Grid.Row="9" Grid.Column="0" Text="صورة الختم:" Margin="0,6,10,6" VerticalAlignment="Center"/>
-                                <TextBox x:Name="StampImagePathTextBox" Grid.Row="9" Grid.Column="1" Height="32" Margin="0,4,4,4" Text="{Binding SelectedEngineer.StampImagePath, Mode=TwoWay}" IsReadOnly="True" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
-                                <Button x:Name="BrowseStampButton" Grid.Row="9" Grid.Column="2" Content="استعراض" Margin="4,4,4,4" Click="BrowseStampButton_Click" Style="{StaticResource SecondaryButtonStyle}" Width="75" Height="32"/>
-                                <Image x:Name="StampImagePreview" Grid.Row="9" Grid.Column="3" Width="36" Height="36" HorizontalAlignment="Center" Margin="4,0,0,0" Source="{Binding SelectedEngineer.StampImagePath, Converter={StaticResource FilePathToImageSourceConverter}}"/>
+                                <TextBlock Grid.Row="9" Grid.Column="0" Text="الرقم الضريبي:" Margin="0,6,10,6" VerticalAlignment="Center"/>
+                                <TextBox x:Name="TaxCardNumberTextBox" Grid.Row="9" Grid.Column="1" Grid.ColumnSpan="3" Height="32" Margin="0,4,0,4" Text="{Binding SelectedEngineer.TaxCardNumber, Mode=TwoWay}" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
 
-                                <TextBlock Grid.Row="10" Grid.Column="0" Text="صورة التوقيع:" Margin="0,6,10,6" VerticalAlignment="Center"/>
-                                <TextBox x:Name="SignatureImagePathTextBox" Grid.Row="10" Grid.Column="1" Height="32" Margin="0,4,4,4" Text="{Binding SelectedEngineer.SignatureImagePath, Mode=TwoWay}" IsReadOnly="True" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
-                                <Button x:Name="BrowseSignatureButton" Grid.Row="10" Grid.Column="2" Content="استعراض" Margin="4,4,4,4" Click="BrowseSignatureButton_Click" Style="{StaticResource SecondaryButtonStyle}" Width="75" Height="32"/>
-                                <Image x:Name="SignatureImagePreview" Grid.Row="10" Grid.Column="3" Width="36" Height="36" HorizontalAlignment="Center" Margin="4,0,0,0" Source="{Binding SelectedEngineer.SignatureImagePath, Converter={StaticResource FilePathToImageSourceConverter}}"/>
+                                <TextBlock Grid.Row="10" Grid.Column="0" Text="صورة الختم:" Margin="0,6,10,6" VerticalAlignment="Center"/>
+                                <TextBox x:Name="StampImagePathTextBox" Grid.Row="10" Grid.Column="1" Height="32" Margin="0,4,4,4" Text="{Binding SelectedEngineer.StampImagePath, Mode=TwoWay}" IsReadOnly="True" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
+                                <Button x:Name="BrowseStampButton" Grid.Row="10" Grid.Column="2" Content="استعراض" Margin="4,4,4,4" Click="BrowseStampButton_Click" Style="{StaticResource SecondaryButtonStyle}" Width="75" Height="32"/>
+                                <Image x:Name="StampImagePreview" Grid.Row="10" Grid.Column="3" Width="36" Height="36" HorizontalAlignment="Center" Margin="4,0,0,0" Source="{Binding SelectedEngineer.StampImagePath, Converter={StaticResource FilePathToImageSourceConverter}}"/>
+
+                                <TextBlock Grid.Row="11" Grid.Column="0" Text="صورة التوقيع:" Margin="0,6,10,6" VerticalAlignment="Center"/>
+                                <TextBox x:Name="SignatureImagePathTextBox" Grid.Row="11" Grid.Column="1" Height="32" Margin="0,4,4,4" Text="{Binding SelectedEngineer.SignatureImagePath, Mode=TwoWay}" IsReadOnly="True" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
+                                <Button x:Name="BrowseSignatureButton" Grid.Row="11" Grid.Column="2" Content="استعراض" Margin="4,4,4,4" Click="BrowseSignatureButton_Click" Style="{StaticResource SecondaryButtonStyle}" Width="75" Height="32"/>
+                                <Image x:Name="SignatureImagePreview" Grid.Row="11" Grid.Column="3" Width="36" Height="36" HorizontalAlignment="Center" Margin="4,0,0,0" Source="{Binding SelectedEngineer.SignatureImagePath, Converter={StaticResource FilePathToImageSourceConverter}}"/>
                             </Grid>
 
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,15,0,0">

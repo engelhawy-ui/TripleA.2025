@@ -86,10 +86,29 @@ namespace SimpleAccountingAppNew
         public string? PieceCity { get; set; }
         public string? PieceGovernorate { get; set; }
 
+        // حدود القطعة كما في محضر الاستلام (اختيارية، نص حر: شارع/جار...)
+        [StringLength(200, ErrorMessage = "الحد الشمالي يجب أن لا يتجاوز 200 حرف")]
+        public string? NorthBoundary { get; set; }
+        [StringLength(200, ErrorMessage = "الحد القبلي يجب أن لا يتجاوز 200 حرف")]
+        public string? SouthBoundary { get; set; }
+        [StringLength(200, ErrorMessage = "الحد الشرقي يجب أن لا يتجاوز 200 حرف")]
+        public string? EastBoundary { get; set; }
+        [StringLength(200, ErrorMessage = "الحد الغربي يجب أن لا يتجاوز 200 حرف")]
+        public string? WestBoundary { get; set; }
+
+        // سند الملكية: محضر استلام القطعة
+        [StringLength(50, ErrorMessage = "رقم محضر الاستلام يجب أن لا يتجاوز 50 حرف")]
+        public string? HandoverReportNumber { get; set; }
+        public DateTime? HandoverReportDate { get; set; }
+
         public ICollection<Transaction> Transactions { get; set; } = new List<Transaction>();
 
         public int? EngineerId { get; set; }
         public Engineer? Engineer { get; set; }
+
+        // استشاري التربة المختار من قائمة المهندسين (اختياري)
+        public int? SoilConsultantEngineerId { get; set; }
+        public Engineer? SoilConsultantEngineer { get; set; }
 
         public string? UrbanUsername { get; set; }
         // تُخزَّن مشفرة (ClientSecretProtector) ولا تُعرض صريحة إلا للمصرّح

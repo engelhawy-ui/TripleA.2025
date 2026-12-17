@@ -79,11 +79,22 @@ namespace SimpleAccountingAppNew.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("EastBoundary")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("EngineerId")
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("GroundFloor")
                         .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("HandoverReportDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("HandoverReportNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
 
                     b.Property<bool>("HasMezzanineFloor")
                         .HasColumnType("INTEGER");
@@ -110,6 +121,10 @@ namespace SimpleAccountingAppNew.Migrations
 
                     b.Property<string>("NeighborhoodNumber")
                         .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NorthBoundary")
+                        .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("OwnerName")
@@ -141,6 +156,13 @@ namespace SimpleAccountingAppNew.Migrations
                     b.Property<int?>("RoofRooms")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("SoilConsultantEngineerId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SouthBoundary")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("SyncId")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -163,9 +185,15 @@ namespace SimpleAccountingAppNew.Migrations
                     b.Property<string>("UrbanUsername")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("WestBoundary")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
                     b.HasKey("ID");
 
                     b.HasIndex("ClientCode");
+
+                    b.HasIndex("SoilConsultantEngineerId");
 
                     b.HasIndex("EngineerId");
 
@@ -271,6 +299,10 @@ namespace SimpleAccountingAppNew.Migrations
 
                     b.Property<string>("CityAndGovernorate")
                         .HasMaxLength(255)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ConsultantNumber")
+                        .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Email")
@@ -4543,6 +4575,13 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
                         .HasForeignKey("EngineerId");
 
                     b.Navigation("Engineer");
+
+                    b.HasOne("SimpleAccountingAppNew.Engineer", "SoilConsultantEngineer")
+                        .WithMany()
+                        .HasForeignKey("SoilConsultantEngineerId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("SoilConsultantEngineer");
                 });
 
             modelBuilder.Entity("SimpleAccountingAppNew.Models.ContractPayment", b =>
