@@ -115,6 +115,12 @@ namespace SimpleAccountingAppNew.Migrations
                     b.Property<decimal?>("LandWidth")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("LicenseActivityId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("LicenseCityId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Model")
                         .HasMaxLength(20)
                         .HasColumnType("TEXT");
@@ -194,6 +200,10 @@ namespace SimpleAccountingAppNew.Migrations
                     b.HasIndex("ClientCode");
 
                     b.HasIndex("SoilConsultantEngineerId");
+
+                    b.HasIndex("LicenseActivityId");
+
+                    b.HasIndex("LicenseCityId");
 
                     b.HasIndex("EngineerId");
 
@@ -358,6 +368,12 @@ namespace SimpleAccountingAppNew.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime>("EffectiveFrom")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("ItemName")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -366,12 +382,128 @@ namespace SimpleAccountingAppNew.Migrations
                     b.Property<DateTime>("LastUpdated")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("LicenseActivityId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("LicenseCityId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<decimal>("UnitPrice")
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
+                    b.HasIndex("LicenseActivityId");
+
+                    b.HasIndex("LicenseCityId", "LicenseActivityId", "ItemName", "EffectiveFrom")
+                        .IsUnique();
+
                     b.ToTable("LicenseCostItems");
+                });
+
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.LicenseActivity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("LastUpdated")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("LicenseActivities");
+                });
+
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.LicenseCity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("LastUpdated")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("LicenseCities");
+                });
+
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.LicenseCostCalculationSnapshot", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ActivityName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CityName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ClientCode")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("ClientId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LinesJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ModelName")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OwnerName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SyncId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("TotalCost")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClientId", "CreatedAtUtc");
+
+                    b.ToTable("LicenseCostCalculationSnapshots");
                 });
 
             modelBuilder.Entity("SimpleAccountingAppNew.Models.ContractPayment", b =>
@@ -4582,6 +4714,37 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("SoilConsultantEngineer");
+
+                    b.HasOne("SimpleAccountingAppNew.Models.LicenseActivity", "LicenseActivity")
+                        .WithMany()
+                        .HasForeignKey("LicenseActivityId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("LicenseActivity");
+
+                    b.HasOne("SimpleAccountingAppNew.Models.LicenseCity", "LicenseCity")
+                        .WithMany()
+                        .HasForeignKey("LicenseCityId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("LicenseCity");
+                });
+
+            modelBuilder.Entity("SimpleAccountingAppNew.LicenseCostItem", b =>
+                {
+                    b.HasOne("SimpleAccountingAppNew.Models.LicenseActivity", "LicenseActivity")
+                        .WithMany()
+                        .HasForeignKey("LicenseActivityId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SimpleAccountingAppNew.Models.LicenseCity", "LicenseCity")
+                        .WithMany()
+                        .HasForeignKey("LicenseCityId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("LicenseActivity");
+
+                    b.Navigation("LicenseCity");
                 });
 
             modelBuilder.Entity("SimpleAccountingAppNew.Models.ContractPayment", b =>

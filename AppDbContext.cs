@@ -100,6 +100,9 @@ namespace SimpleAccountingAppNew
         public DbSet<AccountingNoteTemplate> AccountingNoteTemplates { get; set; }
         public DbSet<Engineer> Engineers { get; set; }
         public DbSet<LicenseCostItem> LicenseCostItems { get; set; }
+        public DbSet<LicenseCity> LicenseCities { get; set; }
+        public DbSet<LicenseActivity> LicenseActivities { get; set; }
+        public DbSet<LicenseCostCalculationSnapshot> LicenseCostCalculationSnapshots { get; set; }
         public DbSet<ClientModelConfiguration> ClientModelConfigurations { get; set; }
         // خريطة «عناصر القوالب» (v02.17.00): ربط نص القالب بحقل البرنامج
         public DbSet<TemplatePlaceholderMapping> TemplatePlaceholderMappings { get; set; }
@@ -231,6 +234,33 @@ namespace SimpleAccountingAppNew
             // استشاري التربة علاقة ثانية للعميل بالمهندسين: حذف
             // المهندس لا يحذف العميل، بل يُفك الارتباط فقط (وحارس
             // الحذف في صفحة المهندسين يمنعه أصلًا ما دام مرتبطًا).
+            // تسعير التراخيص المرن: أسماء المدن والأنشطة فريدة،
+            // وتركيبة مدينة+نشاط+بند+تاريخ سريان لا تتكرر، وحذف
+            // مدينة/نشاط مرتبط لا يمسح أسعارًا أو عملاء (تعطيل فقط).
+            modelBuilder.Entity<LicenseCity>().HasIndex(c => c.Name).IsUnique();
+            modelBuilder.Entity<LicenseActivity>().HasIndex(a => a.Name).IsUnique();
+            modelBuilder.Entity<LicenseCostItem>()
+                .HasIndex(i => new { i.LicenseCityId, i.LicenseActivityId, i.ItemName, i.EffectiveFrom })
+                .IsUnique();
+            modelBuilder.Entity<LicenseCostItem>()
+                .HasOne(i => i.LicenseCity).WithMany()
+                .HasForeignKey(i => i.LicenseCityId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<LicenseCostItem>()
+                .HasOne(i => i.LicenseActivity).WithMany()
+                .HasForeignKey(i => i.LicenseActivityId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<Client>()
+                .HasOne(c => c.LicenseCity).WithMany()
+                .HasForeignKey(c => c.LicenseCityId)
+                .OnDelete(DeleteBehavior.SetNull);
+            modelBuilder.Entity<Client>()
+                .HasOne(c => c.LicenseActivity).WithMany()
+                .HasForeignKey(c => c.LicenseActivityId)
+                .OnDelete(DeleteBehavior.SetNull);
+            modelBuilder.Entity<LicenseCostCalculationSnapshot>()
+                .HasIndex(s => new { s.ClientId, s.CreatedAtUtc });
+
             modelBuilder.Entity<Client>()
                 .HasOne(c => c.SoilConsultantEngineer)
                 .WithMany()

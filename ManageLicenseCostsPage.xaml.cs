@@ -1,250 +1,340 @@
-﻿// ManageLicenseCostsPage.xaml.cs
-using Microsoft.EntityFrameworkCore;
 using System;
-using System.Collections.ObjectModel;
-using System.ComponentModel;
+using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions; // لاستخدام Regex
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input; // لـ TextCompositionEventArgs
-using System.Collections.Generic; // لـ List
+using System.Windows.Input;
+using Microsoft.EntityFrameworkCore;
+using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew
 {
-    public partial class ManageLicenseCostsPage : Page, INotifyPropertyChanged
+    /// <summary>
+    /// إدارة تكاليف التراخيص المرنة: مدن وأنشطة حرة، وجدول أسعار
+    /// يربط مدينة+نشاط+بند بسعر وتاريخ سريان، ونسخ أسعار مدينة
+    /// لأخرى. لا حذف: التعطيل فقط حتى لا تنكسر بيانات قديمة.
+    /// </summary>
+    public partial class ManageLicenseCostsPage : Page
     {
         private readonly AppDbContext _context;
-        // تم تهيئة _licenseCostItems مباشرة لتجنب تحذير Non-nullable field
-        private ObservableCollection<LicenseCostItem> _licenseCostItems = new();
-        // تم تهيئة _selectedLicenseCostItem مباشرة لتجنب تحذير Non-nullable field
-        private LicenseCostItem _selectedLicenseCostItem = new();
-        private bool _isAddingNewItem = false;
+        private int _editingPriceId;
+        private int _editingCityId;
+        private int _editingActivityId;
+        private bool _addingPrice, _addingCity, _addingActivity;
 
-        public ObservableCollection<LicenseCostItem> LicenseCostItems
+        private sealed class PriceRow
         {
-            get => _licenseCostItems;
-            set
-            {
-                _licenseCostItems = value;
-                OnPropertyChanged(nameof(LicenseCostItems));
-            }
-        }
-
-        public LicenseCostItem SelectedLicenseCostItem
-        {
-            get => _selectedLicenseCostItem;
-            set
-            {
-                _selectedLicenseCostItem = value;
-                OnPropertyChanged(nameof(SelectedLicenseCostItem));
-                UpdateCostItemDetailsUI();
-            }
-        }
-
-        public event PropertyChangedEventHandler? PropertyChanged;
-
-        protected void OnPropertyChanged(string propertyName)
-        {
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+            public LicenseCostItem Item { get; set; } = new();
+            public string CityName { get; set; } = string.Empty;
+            public string ActivityName { get; set; } = string.Empty;
+            public string StatusText => Item.IsActive ? "فعّال" : "معطّل";
         }
 
         public ManageLicenseCostsPage()
         {
             InitializeComponent();
-            // صفحة إعدادات فرعية: Admin/Manager فقط ولو فُتحت مباشرة
             PermissionService.GuardPageOnLoad(this, AppPermission.ManageSettings);
             _context = DbContextManager.GetSharedContext();
-            LoadLicenseCostItems();
-            // تأكد من أن SelectedLicenseCostItem ليس null بعد التحميل
-            if (!LicenseCostItems.Any())
-            {
-                SelectedLicenseCostItem = new LicenseCostItem();
-            }
-            else
-            {
-                if (SelectedLicenseCostItem == null) // هذا الشرط قد لا يكون ضروريًا إذا تم تهيئة _selectedLicenseCostItem دائمًا
+            LoadAll();
+            SetPriceFormEnabled(false);
+            CityNameTextBox.IsReadOnly = true;
+            ActivityNameTextBox.IsReadOnly = true;
+            Unloaded += (_, _) => DbContextManager.DisposeSharedContext();
+        }
+
+        private List<LicenseCity> Cities() =>
+            _context.LicenseCities.AsNoTracking().OrderBy(c => c.Name).ToList();
+        private List<LicenseActivity> Activities() =>
+            _context.LicenseActivities.AsNoTracking().OrderBy(a => a.Name).ToList();
+
+        private void LoadAll()
+        {
+            var cities = Cities();
+            var activities = Activities();
+            var cityNames = cities.ToDictionary(c => c.Id, c => c.Name);
+            var activityNames = activities.ToDictionary(a => a.Id, a => a.Name);
+            PricesDataGrid.ItemsSource = _context.LicenseCostItems.AsNoTracking()
+                .OrderBy(i => i.LicenseCityId).ThenBy(i => i.LicenseActivityId)
+                .ThenBy(i => i.ItemName).ThenByDescending(i => i.EffectiveFrom)
+                .ToList()
+                .Select(i => new PriceRow
                 {
-                    SelectedLicenseCostItem = LicenseCostItems.First();
-                }
-            }
-            DataContext = this;
-            SetInputFieldsReadOnly(true); // في البداية, الحقول للقراءة فقط
-
-            this.Unloaded += (sender, e) => DbContextManager.DisposeSharedContext();
+                    Item = i,
+                    CityName = i.LicenseCityId.HasValue && cityNames.TryGetValue(i.LicenseCityId.Value, out var cn) ? cn : "—",
+                    ActivityName = i.LicenseActivityId.HasValue && activityNames.TryGetValue(i.LicenseActivityId.Value, out var an) ? an : "—"
+                }).ToList();
+            CitiesDataGrid.ItemsSource = cities;
+            ActivitiesDataGrid.ItemsSource = activities;
+            foreach (var combo in new[] { PriceCityComboBox, CopySourceCityComboBox, CopyTargetCityComboBox })
+                combo.ItemsSource = cities.Where(c => c.IsActive).ToList();
+            PriceActivityComboBox.ItemsSource = activities.Where(a => a.IsActive).ToList();
+            ItemNameComboBox.ItemsSource = _context.LicenseCostItems.AsNoTracking()
+                .Select(i => i.ItemName).Distinct().OrderBy(n => n).ToList();
         }
 
-        private void LoadLicenseCostItems()
+        private PriceRow? SelectedPrice => PricesDataGrid.SelectedItem as PriceRow;
+
+        private void SetPriceFormEnabled(bool enabled)
         {
-            LicenseCostItems.Clear();
-            foreach (var item in _context.LicenseCostItems.ToList())
-            {
-                LicenseCostItems.Add(item);
-            }
-            if (LicenseCostItems.Any())
-            {
-                SelectedLicenseCostItem = LicenseCostItems.First();
-            }
-            else
-            {
-                SelectedLicenseCostItem = new LicenseCostItem();
-            }
+            PriceCityComboBox.IsEnabled = enabled;
+            PriceActivityComboBox.IsEnabled = enabled;
+            ItemNameComboBox.IsEnabled = enabled;
+            UnitPriceTextBox.IsReadOnly = !enabled;
+            EffectiveFromDatePicker.IsEnabled = enabled;
+            PriceActiveCheckBox.IsEnabled = enabled;
+            SavePriceButton.IsEnabled = enabled;
         }
 
-        private void UpdateCostItemDetailsUI()
+        private void AddPrice_Click(object sender, RoutedEventArgs e)
         {
-            ItemNameTextBox.Text = SelectedLicenseCostItem?.ItemName ?? string.Empty;
-            UnitPriceTextBox.Text = SelectedLicenseCostItem?.UnitPrice.ToString("N2") ?? string.Empty;
-            SetInputFieldsReadOnly(!_isAddingNewItem && SelectedLicenseCostItem?.Id != 0);
-        }
-
-        private void AddCostItem_Click(object sender, RoutedEventArgs e)
-        {
-            SelectedLicenseCostItem = new LicenseCostItem(); // تهيئة عنصر جديد فارغ
-            _isAddingNewItem = true;
-            SetInputFieldsReadOnly(false); // تمكين الحقول للإدخال
-            ItemNameTextBox.Text = string.Empty;
+            _addingPrice = true;
+            _editingPriceId = 0;
+            PriceCityComboBox.SelectedItem = (PriceCityComboBox.ItemsSource as IEnumerable<LicenseCity>)?
+                .FirstOrDefault(c => LicensePricingService.SameName(c.Name, LicensePricingService.DefaultCityName));
+            PriceActivityComboBox.SelectedItem = (PriceActivityComboBox.ItemsSource as IEnumerable<LicenseActivity>)?
+                .FirstOrDefault(a => LicensePricingService.SameName(a.Name, LicensePricingService.DefaultActivityName));
+            ItemNameComboBox.Text = string.Empty;
             UnitPriceTextBox.Text = string.Empty;
+            EffectiveFromDatePicker.SelectedDate = DateTime.Today;
+            PriceActiveCheckBox.IsChecked = true;
+            SetPriceFormEnabled(true);
         }
 
-        private void EditCostItem_Click(object sender, RoutedEventArgs e)
+        private void EditPrice_Click(object sender, RoutedEventArgs e)
         {
-            if (SelectedLicenseCostItem != null && SelectedLicenseCostItem.Id != 0)
+            if (SelectedPrice == null)
             {
-                _isAddingNewItem = false;
-                SetInputFieldsReadOnly(false); // تمكين الحقول للتعديل
-            }
-            else
-            {
-                MessageBox.Show("الرجاء تحديد بند تكلفة لتعديله.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
-        }
-
-        private void DeleteCostItem_Click(object sender, RoutedEventArgs e)
-        {
-            if (SelectedLicenseCostItem != null && SelectedLicenseCostItem.Id != 0)
-            {
-                if (SimpleAccountingAppNew.Services.SafeConfirm.Ask($"هل أنت متأكد من حذف البند '{SelectedLicenseCostItem.ItemName}'؟", "تأكيد الحذف", yesText: "نعم، احذف"))
-                {
-                    try
-                    {
-                        var itemToDelete = _context.LicenseCostItems.Find(SelectedLicenseCostItem.Id);
-                        if (itemToDelete != null)
-                        {
-                            _context.LicenseCostItems.Remove(itemToDelete);
-                            _context.SaveChanges();
-                            MessageBox.Show("تم حذف البند بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
-                            LoadLicenseCostItems();
-                            ResetForm();
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        MessageBox.Show($"حدث خطأ أثناء حذف البند: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                    }
-                }
-            }
-            else
-            {
-                MessageBox.Show("الرجاء تحديد بند تكلفة لحذفه.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
-        }
-
-        private void SaveCostItem_Click(object sender, RoutedEventArgs e)
-        {
-            if (string.IsNullOrWhiteSpace(ItemNameTextBox.Text) || string.IsNullOrWhiteSpace(UnitPriceTextBox.Text))
-            {
-                MessageBox.Show("الرجاء إدخال اسم البند وسعر الوحدة.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show("اختر صف سعر لتعديله.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
+            var item = SelectedPrice.Item;
+            _addingPrice = false;
+            _editingPriceId = item.Id;
+            PriceCityComboBox.SelectedItem = (PriceCityComboBox.ItemsSource as IEnumerable<LicenseCity>)?
+                .FirstOrDefault(c => c.Id == item.LicenseCityId);
+            PriceActivityComboBox.SelectedItem = (PriceActivityComboBox.ItemsSource as IEnumerable<LicenseActivity>)?
+                .FirstOrDefault(a => a.Id == item.LicenseActivityId);
+            ItemNameComboBox.Text = item.ItemName;
+            UnitPriceTextBox.Text = item.UnitPrice.ToString("N2");
+            EffectiveFromDatePicker.SelectedDate = item.EffectiveFrom;
+            PriceActiveCheckBox.IsChecked = item.IsActive;
+            SetPriceFormEnabled(true);
+        }
 
-            if (!decimal.TryParse(UnitPriceTextBox.Text, out decimal unitPrice) || unitPrice < 0)
+        private void SavePrice_Click(object sender, RoutedEventArgs e)
+        {
+            if (PriceCityComboBox.SelectedItem is not LicenseCity city
+                || PriceActivityComboBox.SelectedItem is not LicenseActivity activity
+                || string.IsNullOrWhiteSpace(ItemNameComboBox.Text)
+                || !decimal.TryParse(UnitPriceTextBox.Text, out decimal price) || price < 0
+                || EffectiveFromDatePicker.SelectedDate == null)
             {
-                MessageBox.Show("الرجاء إدخال سعر وحدة صحيح غير سالب.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show("اختر المدينة والنشاط، واكتب البند وسعرًا صحيحًا غير سالب وتاريخ السريان.",
+                    "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
-            ItemNameTextBox.Text = ItemNameTextBox.Text.Trim();
-
+            var candidate = new LicenseCostItem
+            {
+                ItemName = ItemNameComboBox.Text.Trim(),
+                UnitPrice = price,
+                LicenseCityId = city.Id,
+                LicenseActivityId = activity.Id,
+                EffectiveFrom = EffectiveFromDatePicker.SelectedDate.Value.Date,
+                IsActive = PriceActiveCheckBox.IsChecked == true,
+                LastUpdated = DateTime.Now
+            };
+            var all = _context.LicenseCostItems.AsNoTracking().ToList();
+            if (LicensePricingService.IsDuplicateCombination(all, candidate, _editingPriceId))
+            {
+                MessageBox.Show("نفس التركيبة موجودة بالفعل: مدينة + نشاط + بند + تاريخ سريان. " +
+                    "غيّر تاريخ السريان لسعر جديد، أو عدّل الصف الموجود.",
+                    "تركيبة مكررة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
             try
             {
-                if (_isAddingNewItem)
+                if (_addingPrice)
                 {
-                    if (_context.LicenseCostItems.Any(item => item.ItemName == ItemNameTextBox.Text))
-                    {
-                        MessageBox.Show("اسم البند هذا موجود بالفعل.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                        return;
-                    }
-
-                    var newItem = new LicenseCostItem // استخدام new()
-                    {
-                        ItemName = ItemNameTextBox.Text,
-                        UnitPrice = unitPrice,
-                        LastUpdated = DateTime.Now
-                    };
-                    _context.LicenseCostItems.Add(newItem);
-                    LicenseCostItems.Add(newItem); // إضافة إلى ObservableCollection
+                    _context.LicenseCostItems.Add(candidate);
                 }
-                else // تعديل بند موجود
+                else
                 {
-                    var itemToUpdate = _context.LicenseCostItems.Find(SelectedLicenseCostItem.Id);
-                    if (itemToUpdate != null)
-                    {
-                        if (itemToUpdate.ItemName != ItemNameTextBox.Text && _context.LicenseCostItems.Any(item => item.ItemName == ItemNameTextBox.Text && item.Id != itemToUpdate.Id))
-                        {
-                            MessageBox.Show("اسم البند هذا موجود بالفعل لبند آخر.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                            return;
-                        }
-
-                        itemToUpdate.ItemName = ItemNameTextBox.Text;
-                        itemToUpdate.UnitPrice = unitPrice;
-                        itemToUpdate.LastUpdated = DateTime.Now;
-                        _context.LicenseCostItems.Update(itemToUpdate);
-                    }
+                    var row = _context.LicenseCostItems.Find(_editingPriceId);
+                    if (row == null) return;
+                    row.ItemName = candidate.ItemName;
+                    row.UnitPrice = candidate.UnitPrice;
+                    row.LicenseCityId = candidate.LicenseCityId;
+                    row.LicenseActivityId = candidate.LicenseActivityId;
+                    row.EffectiveFrom = candidate.EffectiveFrom;
+                    row.IsActive = candidate.IsActive;
+                    row.LastUpdated = DateTime.Now;
                 }
-
                 _context.SaveChanges();
-                MessageBox.Show("تم حفظ بيانات البند بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
-                LoadLicenseCostItems();
-                ResetForm();
-            }
-            catch (DbUpdateException ex)
-            {
-                MessageBox.Show($"حدث خطأ أثناء حفظ البند: {ex.InnerException?.Message ?? ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                LoadAll();
+                SetPriceFormEnabled(false);
+                MessageBox.Show("تم حفظ السعر.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ غير متوقع: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show($"حدث خطأ أثناء الحفظ: {ex.InnerException?.Message ?? ex.Message}",
+                    "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
-        private void SetInputFieldsReadOnly(bool isReadOnly)
+        private void TogglePrice_Click(object sender, RoutedEventArgs e)
         {
-            ItemNameTextBox.IsReadOnly = isReadOnly;
-            UnitPriceTextBox.IsReadOnly = isReadOnly;
-            SaveCostItemButton.IsEnabled = !isReadOnly;
-            CancelEditButton.IsEnabled = !isReadOnly;
+            if (SelectedPrice == null)
+            {
+                MessageBox.Show("اختر صف سعر أولًا.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            var row = _context.LicenseCostItems.Find(SelectedPrice.Item.Id);
+            if (row == null) return;
+            row.IsActive = !row.IsActive;
+            row.LastUpdated = DateTime.Now;
+            _context.SaveChanges();
+            LoadAll();
         }
 
-        private void CancelEdit_Click(object sender, RoutedEventArgs e)
+        private void CancelPrice_Click(object sender, RoutedEventArgs e) => SetPriceFormEnabled(false);
+
+        private void CopyCityPrices_Click(object sender, RoutedEventArgs e)
         {
-            ResetForm();
+            if (CopySourceCityComboBox.SelectedItem is not LicenseCity source
+                || CopyTargetCityComboBox.SelectedItem is not LicenseCity target)
+            {
+                MessageBox.Show("اختر مدينة المصدر ومدينة الهدف.", "بيانات ناقصة",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            if (source.Id == target.Id)
+            {
+                MessageBox.Show("مدينة المصدر والهدف واحدة؛ اختر مدينة هدف مختلفة.",
+                    "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            var all = _context.LicenseCostItems.AsNoTracking().ToList();
+            var planned = LicensePricingService.PlanCopyCityPrices(all, source.Id, target.Id, DateTime.Today);
+            if (planned.Count == 0)
+            {
+                MessageBox.Show("لا توجد أسعار جديدة للنسخ: إما المصدر بلا أسعار سارية، أو الهدف عنده نفس التركيبات.",
+                    "نسخ الأسعار", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            _context.LicenseCostItems.AddRange(planned);
+            _context.SaveChanges();
+            LoadAll();
+            MessageBox.Show($"تم نسخ {planned.Count} سعرًا من «{source.Name}» إلى «{target.Name}».",
+                "نسخ الأسعار", MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
-        private void ResetForm()
+        private void AddCity_Click(object sender, RoutedEventArgs e)
         {
-            SelectedLicenseCostItem = new LicenseCostItem(); // إعادة تعيين لبند فارغ
-            ItemNameTextBox.Text = string.Empty;
-            UnitPriceTextBox.Text = string.Empty;
-            LicenseCostsDataGrid.SelectedItem = null; // إلغاء تحديد أي صف في DataGrid
-            _isAddingNewItem = false;
-            SetInputFieldsReadOnly(true); // إعادة الحقول لوضع القراءة فقط
+            _addingCity = true; _editingCityId = 0;
+            CityNameTextBox.Text = string.Empty; CityNameTextBox.IsReadOnly = false;
+            CityNameTextBox.Focus();
+        }
+        private void EditCity_Click(object sender, RoutedEventArgs e)
+        {
+            if (CitiesDataGrid.SelectedItem is not LicenseCity city)
+            {
+                MessageBox.Show("اختر مدينة لتعديلها.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            _addingCity = false; _editingCityId = city.Id;
+            CityNameTextBox.Text = city.Name; CityNameTextBox.IsReadOnly = false;
+        }
+        private void SaveCity_Click(object sender, RoutedEventArgs e)
+        {
+            string name = CityNameTextBox.Text.Trim();
+            if (name.Length == 0) return;
+            if (_context.LicenseCities.AsNoTracking().Any(c => c.Id != _editingCityId
+                    && LicensePricingService.SameName(c.Name, name)))
+            {
+                MessageBox.Show("مدينة بهذا الاسم موجودة بالفعل.", "مكرر", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            if (_addingCity)
+                _context.LicenseCities.Add(new LicenseCity { Name = name, IsActive = true, LastUpdated = DateTime.Now });
+            else
+            {
+                var city = _context.LicenseCities.Find(_editingCityId);
+                if (city == null) return;
+                city.Name = name; city.LastUpdated = DateTime.Now;
+            }
+            _context.SaveChanges();
+            CityNameTextBox.IsReadOnly = true;
+            LoadAll();
+        }
+        private void ToggleCity_Click(object sender, RoutedEventArgs e)
+        {
+            if (CitiesDataGrid.SelectedItem is not LicenseCity selected) return;
+            var city = _context.LicenseCities.Find(selected.Id);
+            if (city == null) return;
+            city.IsActive = !city.IsActive; city.LastUpdated = DateTime.Now;
+            _context.SaveChanges(); LoadAll();
+        }
+        private void CancelCity_Click(object sender, RoutedEventArgs e)
+        {
+            CityNameTextBox.Text = string.Empty; CityNameTextBox.IsReadOnly = true;
+        }
+
+        private void AddActivity_Click(object sender, RoutedEventArgs e)
+        {
+            _addingActivity = true; _editingActivityId = 0;
+            ActivityNameTextBox.Text = string.Empty; ActivityNameTextBox.IsReadOnly = false;
+            ActivityNameTextBox.Focus();
+        }
+        private void EditActivity_Click(object sender, RoutedEventArgs e)
+        {
+            if (ActivitiesDataGrid.SelectedItem is not LicenseActivity activity)
+            {
+                MessageBox.Show("اختر نشاطًا لتعديله.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            _addingActivity = false; _editingActivityId = activity.Id;
+            ActivityNameTextBox.Text = activity.Name; ActivityNameTextBox.IsReadOnly = false;
+        }
+        private void SaveActivity_Click(object sender, RoutedEventArgs e)
+        {
+            string name = ActivityNameTextBox.Text.Trim();
+            if (name.Length == 0) return;
+            if (_context.LicenseActivities.AsNoTracking().Any(a => a.Id != _editingActivityId
+                    && LicensePricingService.SameName(a.Name, name)))
+            {
+                MessageBox.Show("نشاط بهذا الاسم موجود بالفعل.", "مكرر", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            if (_addingActivity)
+                _context.LicenseActivities.Add(new LicenseActivity { Name = name, IsActive = true, LastUpdated = DateTime.Now });
+            else
+            {
+                var activity = _context.LicenseActivities.Find(_editingActivityId);
+                if (activity == null) return;
+                activity.Name = name; activity.LastUpdated = DateTime.Now;
+            }
+            _context.SaveChanges();
+            ActivityNameTextBox.IsReadOnly = true;
+            LoadAll();
+        }
+        private void ToggleActivity_Click(object sender, RoutedEventArgs e)
+        {
+            if (ActivitiesDataGrid.SelectedItem is not LicenseActivity selected) return;
+            var activity = _context.LicenseActivities.Find(selected.Id);
+            if (activity == null) return;
+            activity.IsActive = !activity.IsActive; activity.LastUpdated = DateTime.Now;
+            _context.SaveChanges(); LoadAll();
+        }
+        private void CancelActivity_Click(object sender, RoutedEventArgs e)
+        {
+            ActivityNameTextBox.Text = string.Empty; ActivityNameTextBox.IsReadOnly = true;
         }
 
         private void UnitPriceTextBox_PreviewTextInput(object sender, TextCompositionEventArgs e)
         {
-            // السماح بالأرقام والنقطة العشرية فقط
-            e.Handled = !e.Text.All(c => char.IsDigit(c) || (c == '.' && !((TextBox)sender).Text.Contains('.', StringComparison.Ordinal)));
+            e.Handled = !e.Text.All(c => char.IsDigit(c)
+                || (c == '.' && !((TextBox)sender).Text.Contains('.', StringComparison.Ordinal)));
         }
 
         private void BackToSettingsButton_Click(object sender, RoutedEventArgs e)
@@ -268,27 +358,21 @@ namespace SimpleAccountingAppNew
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
             var homePage = Application.Current.Windows.OfType<HomePage>().FirstOrDefault();
-            if (homePage != null)
-            {
-                homePage.ShowDashboard();
-            }
+            homePage?.ShowDashboard();
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
         {
-            if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من التطبيق؟", "تأكيد الخروج", yesText: "نعم، الخروج"))
-            {
-                App.ShutdownApplication();
-            }
+            if (SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من التطبيق؟", "تأكيد الخروج", yesText: "نعم، الخروج"))
+                Application.Current.Shutdown();
         }
 
-        // دالة مساعدة للبحث عن العنصر الأب في شجرة الواجهة (Visual Tree)
         private static T? FindVisualParent<T>(DependencyObject child) where T : DependencyObject
         {
-            DependencyObject parentObject = System.Windows.Media.VisualTreeHelper.GetParent(child);
-            if (parentObject == null) return null;
-            if (parentObject is T parent) return parent;
-            return FindVisualParent<T>(parentObject);
+            DependencyObject? parent = System.Windows.Media.VisualTreeHelper.GetParent(child);
+            while (parent != null && parent is not T)
+                parent = System.Windows.Media.VisualTreeHelper.GetParent(parent);
+            return parent as T;
         }
     }
 }

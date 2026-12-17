@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Globalization;
 using System.Collections.Generic;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Models;
 using System.IO.Compression;
 using System.Text.RegularExpressions;
 
@@ -276,15 +277,30 @@ namespace SimpleAccountingAppNew
             List<LicenseCostItem> licenseCostItems,
             AppSettings? settings = null,
             DateTime? today = null,
-            Action<string>? warning = null)
+            Action<string>? warning = null,
+            Action<LicenseCostCalculationSnapshot>? snapshot = null)
         {
+            DateTime calculationDate = (today ?? DateTime.Today).Date;
+            // تسعير مرن: مدينة العميل ونشاطه يختاران صفوف الأسعار
+            // السارية؛ صفوف قديمة بلا مدينة/نشاط (قبل الترحيل أو
+            // في اختبارات) تبقى كما كانت. تركيبة بلا سعر لبند
+            // مطلوب توقف الإخراج بدل رقم صفر صامت.
+            bool flexiblePricing = selectedClient.LicenseCityId.HasValue
+                || selectedClient.LicenseActivityId.HasValue
+                || licenseCostItems.Any(i => i.LicenseCityId.HasValue || i.LicenseActivityId.HasValue);
+            List<LicenseCostItem> effectiveCostItems = flexiblePricing
+                ? LicensePricingService.SelectEffectivePriceRows(
+                    licenseCostItems, selectedClient.LicenseCityId,
+                    selectedClient.LicenseActivityId, calculationDate)
+                : licenseCostItems;
+            var missingCosts = new List<string>();
             var unitPriceCache = new Dictionary<string, decimal>();
             var ambiguousCosts = new List<string>();
             decimal GetUnitPrice(string slotLabel, string[] aliases)
             {
                 if (unitPriceCache.TryGetValue(slotLabel, out decimal cached))
                     return cached;
-                var match = ResolveCostItem(licenseCostItems, aliases);
+                var match = ResolveCostItem(effectiveCostItems, aliases);
                 decimal price = 0;
                 switch (match.Kind)
                 {
@@ -307,9 +323,12 @@ namespace SimpleAccountingAppNew
                                 $"'{c.ItemName}' ({c.UnitPrice.ToString("G", new CultureInfo("ar-EG"))} ج.م)")));
                         break;
                     default:
-                        warning?.Invoke(
-                            $"تحذير: لم يتم العثور على البند '{slotLabel}' في قاعدة البيانات. " +
-                            $"أضفه باسم '{aliases[0]}' في إدارة تكاليف الترخيص.");
+                        if (flexiblePricing)
+                            missingCosts.Add(slotLabel);
+                        else
+                            warning?.Invoke(
+                                $"تحذير: لم يتم العثور على البند '{slotLabel}' في قاعدة البيانات. " +
+                                $"أضفه باسم '{aliases[0]}' في إدارة تكاليف الترخيص.");
                         break;
                 }
                 unitPriceCache[slotLabel] = price;
@@ -450,6 +469,36 @@ namespace SimpleAccountingAppNew
                     "(مثل «غرف السطح» أو «مسطح الدور الارضي») وأعد تسمية بقية " +
                     "المرشحين أو احذف المكرر منها، ثم أعد المحاولة.");
 
+            if (missingCosts.Count > 0)
+                throw new InvalidOperationException(
+                    "لا يوجد سعر في جدول تكاليف التراخيص لتركيبة مدينة العميل ونشاطه " +
+                    $"({selectedClient.LicenseCity?.Name ?? selectedClient.PieceCity ?? "مدينة غير مختارة"} / " +
+                    $"{selectedClient.LicenseActivity?.Name ?? "نشاط غير مختار"}) " +
+                    "للبنود التالية: " + string.Join("، ", missingCosts.Distinct()) +
+                    ".\nأضف أسعارها من الإعدادات ← تكاليف التراخيص، أو اختر مدينة/نشاطًا لهما أسعار " +
+                    "من إدارة العملاء، ثم أعد المحاولة. لم يُحسب أي رقم بسعر ناقص.");
+
+            // لقطة الحساب كما استُخدم فعلًا (تُحفظ عند نجاح الإخراج)
+            snapshot?.Invoke(new LicenseCostCalculationSnapshot
+            {
+                ClientId = selectedClient.ID == 0 ? null : selectedClient.ID,
+                ClientCode = selectedClient.ClientCode ?? string.Empty,
+                OwnerName = selectedClient.OwnerName ?? string.Empty,
+                CityName = selectedClient.LicenseCity?.Name ?? selectedClient.PieceCity ?? string.Empty,
+                ActivityName = selectedClient.LicenseActivity?.Name ?? string.Empty,
+                ModelName = selectedClient.Model ?? string.Empty,
+                TotalCost = totalCost,
+                LinesJson = System.Text.Json.JsonSerializer.Serialize(
+                    costItems.Select(i => new
+                    {
+                        item = i.ItemName,
+                        quantity = i.Quantity,
+                        unitPrice = i.UnitPrice,
+                        total = i.Total
+                    })),
+                CreatedAtUtc = DateTime.UtcNow
+            });
+
             // تحويل تكلفة الترخيص إلى نص عربي لفظي
             string totalCostInWords = ConvertToArabicWords(totalCost);
 
@@ -554,11 +603,12 @@ namespace SimpleAccountingAppNew
             IEnumerable<TemplatePlaceholderMapping> mappings,
             AppSettings? settings = null,
             DateTime? today = null,
-            Action<string>? warning = null)
+            Action<string>? warning = null,
+            Action<LicenseCostCalculationSnapshot>? snapshot = null)
         {
             var fieldValues = BuildFieldValues(
                 selectedClient, modelConfiguration, licenseCostItems,
-                settings, today, warning);
+                settings, today, warning, snapshot);
 
             var replacements = new Dictionary<string, string>();
             foreach (var mapping in mappings)
@@ -612,10 +662,7 @@ namespace SimpleAccountingAppNew
 
         private static void AddCostItem(List<(string, decimal, decimal, decimal)> list, string name, decimal quantity, decimal unitPrice)
         {
-            if (unitPrice > 0)
-            {
-                list.Add((name, quantity, unitPrice, quantity * unitPrice));
-            }
+            list.Add((name, quantity, unitPrice, quantity * unitPrice));
         }
 
         private static string GetLicenseDescription(Client client, ClientModelConfiguration? modelConfiguration)
@@ -1081,6 +1128,8 @@ namespace SimpleAccountingAppNew
             var selectedClient = dbContext.Clients
                 .Include(c => c.Engineer)
                 .Include(c => c.SoilConsultantEngineer)
+                .Include(c => c.LicenseCity)
+                .Include(c => c.LicenseActivity)
                 .FirstOrDefault(c => c.ID == _selectedClientId);
 
             if (selectedClient == null)
@@ -1099,6 +1148,7 @@ namespace SimpleAccountingAppNew
             // الافتراضية عند أول قراءة إن كان الجدول فارغًا)
             List<TemplatePlaceholderMapping> placeholderMappings;
             Dictionary<string, string> replacements;
+            LicenseCostCalculationSnapshot? costSnapshot = null;
             try
             {
                 placeholderMappings = TemplatePlaceholderCatalog.LoadMappings(dbContext);
@@ -1106,7 +1156,8 @@ namespace SimpleAccountingAppNew
                     selectedClient, modelConfiguration, licenseCostItems,
                     placeholderMappings,
                     SettingsManager.CurrentSettings, DateTime.Today,
-                    warning => MessageBox.Show(warning, "تحذير", MessageBoxButton.OK, MessageBoxImage.Warning));
+                    warning => MessageBox.Show(warning, "تحذير", MessageBoxButton.OK, MessageBoxImage.Warning),
+                    snap => costSnapshot = snap);
             }
             catch (InvalidOperationException ex)
             {
@@ -1145,6 +1196,17 @@ namespace SimpleAccountingAppNew
                     "خطأ في تعبئة القالب", MessageBoxButton.OK, MessageBoxImage.Error);
                 tempFilePath = string.Empty;
                 return false;
+            }
+
+            // تثبيت لقطة حساب التكلفة كما خرجت في المستند؛ حفظ
+            // نظامي داخلي حتى لا يمنع دور العارض من المعاينة.
+            if (costSnapshot != null && costSnapshot.TotalCost > 0)
+            {
+                using (PermissionService.BeginSystemSaveScope())
+                {
+                    dbContext.LicenseCostCalculationSnapshots.Add(costSnapshot);
+                    dbContext.SaveChanges();
+                }
             }
 
             return true;

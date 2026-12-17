@@ -146,6 +146,11 @@ namespace SimpleAccountingAppNew
                 _dirty.MarkClean();
         }
 
+        private List<LicenseCity> _licenseCities = new();
+        private List<LicenseActivity> _licenseActivities = new();
+        private List<LicenseCostItem> _licensePriceRows = new();
+        private bool _loadingLicensePricing;
+
         private ObservableCollection<Engineer> _engineers = new(); // قائمة المهندسين
         public ObservableCollection<Engineer> Engineers
         {
@@ -187,6 +192,7 @@ namespace SimpleAccountingAppNew
 
             LoadAllClients();
             LoadEngineers(); // تحميل المهندسين عند تهيئة الصفحة
+            LoadLicensePricing();
             UpdateActionButtonsState();
             SetInputFieldsReadOnly(true);
 
@@ -283,13 +289,59 @@ namespace SimpleAccountingAppNew
             }
         }
 
+        private void LoadLicensePricing()
+        {
+            using var dbContext = new AppDbContext();
+            _licenseCities = dbContext.LicenseCities.AsNoTracking()
+                .Where(c => c.IsActive).OrderBy(c => c.Name).ToList();
+            _licenseActivities = dbContext.LicenseActivities.AsNoTracking()
+                .Where(a => a.IsActive).OrderBy(a => a.Name).ToList();
+            _licensePriceRows = dbContext.LicenseCostItems.AsNoTracking().ToList();
+            _loadingLicensePricing = true;
+            LicenseCityComboBox.ItemsSource = _licenseCities;
+            _loadingLicensePricing = false;
+        }
+
+        private void RefreshLicenseActivities(int? cityId, int? preferredActivityId)
+        {
+            var available = LicensePricingService.AvailableActivities(
+                _licenseActivities, _licensePriceRows, cityId, DateTime.Today);
+            _loadingLicensePricing = true;
+            LicenseActivityComboBox.ItemsSource = available;
+            var chosen = available.FirstOrDefault(a => a.Id == preferredActivityId)
+                ?? LicensePricingService.DefaultActivity(available);
+            LicenseActivityComboBox.SelectedItem = chosen;
+            _loadingLicensePricing = false;
+        }
+
+        private void LicenseCityComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_loadingLicensePricing) return;
+            var city = LicenseCityComboBox.SelectedItem as LicenseCity;
+            PieceCityTextBox.Text = city?.Name ?? string.Empty;
+            RefreshLicenseActivities(city?.Id, null);
+        }
+
+        private void SelectLicensePricing(Client client)
+        {
+            // عميل قديم بلا ربط: طابق اسم مدينة القطعة، وإلا الافتراضي
+            var city = _licenseCities.FirstOrDefault(c => c.Id == client.LicenseCityId)
+                ?? _licenseCities.FirstOrDefault(c => LicensePricingService.SameName(c.Name, client.PieceCity))
+                ?? _licenseCities.FirstOrDefault(c =>
+                    LicensePricingService.SameName(c.Name, LicensePricingService.DefaultCityName));
+            _loadingLicensePricing = true;
+            LicenseCityComboBox.SelectedItem = city;
+            _loadingLicensePricing = false;
+            RefreshLicenseActivities(city?.Id, client.LicenseActivityId);
+        }
+
         private void LoadAllClients()
         {
             using (var dbContext = new AppDbContext())
             {
                 _allClients.Clear();
                 // تضمين بيانات المهندس عند تحميل العملاء
-                foreach (var client in dbContext.Clients.Include(c => c.Engineer).Include(c => c.SoilConsultantEngineer).OrderBy(c => c.OwnerName).ToList())
+                foreach (var client in dbContext.Clients.Include(c => c.Engineer).Include(c => c.SoilConsultantEngineer).Include(c => c.LicenseCity).Include(c => c.LicenseActivity).OrderBy(c => c.OwnerName).ToList())
                 {
                     _allClients.Add(client);
                 }
@@ -315,7 +367,7 @@ namespace SimpleAccountingAppNew
             {
                 using (var dbContext = new AppDbContext())
                 {
-                    var clientsQuery = dbContext.Clients.Include(c => c.Engineer).Include(c => c.SoilConsultantEngineer).AsQueryable();
+                    var clientsQuery = dbContext.Clients.Include(c => c.Engineer).Include(c => c.SoilConsultantEngineer).Include(c => c.LicenseCity).Include(c => c.LicenseActivity).AsQueryable();
 
                     // البحث الشامل: اسم العميل، رقم العميل، رقم القطعة
                     var searchTextBox = sender as System.Windows.Controls.TextBox;
@@ -389,8 +441,10 @@ namespace SimpleAccountingAppNew
             ClientCodeTextBox.Text = GenerateNewClientCode();
 
             // تعيين القيم الافتراضية للمدينة والمحافظة للقطعة
-            PieceCityTextBox.Text = "العاشر من رمضان";
             PieceGovernorateTextBox.Text = "الشرقية";
+            SelectLicensePricing(new Client());
+            PieceCityTextBox.Text =
+                (LicenseCityComboBox.SelectedItem as LicenseCity)?.Name ?? "العاشر من رمضان";
 
             // التسليح بعد تعبئة الافتراضيات حتى لا تُحسب تغييرًا
             _dirty.Arm();
@@ -604,8 +658,13 @@ namespace SimpleAccountingAppNew
             CurrentClient.DistrictNumber = DistrictNumberTextBox.Text;
             CurrentClient.Model = ModelTextBox.Text;
 
-            // حفظ المدينة والمحافظة للقطعة
-            CurrentClient.PieceCity = PieceCityTextBox.Text;
+            // مدينة ونشاط تسعير الترخيص، واسم المدينة مرآة للقطعة
+            CurrentClient.LicenseCityId =
+                (LicenseCityComboBox.SelectedItem as LicenseCity)?.Id;
+            CurrentClient.LicenseActivityId =
+                (LicenseActivityComboBox.SelectedItem as LicenseActivity)?.Id;
+            CurrentClient.PieceCity =
+                (LicenseCityComboBox.SelectedItem as LicenseCity)?.Name ?? PieceCityTextBox.Text;
             CurrentClient.PieceGovernorate = PieceGovernorateTextBox.Text;
 
             CurrentClient.BasementCount = int.TryParse(BasementCountTextBox.Text, out int bc) ? bc : (int?)null;
@@ -685,6 +744,8 @@ namespace SimpleAccountingAppNew
                         dbContext.Entry(existingClient).CurrentValues.SetValues(CurrentClient);
                         existingClient.EngineerId = CurrentClient.EngineerId;
                         existingClient.SoilConsultantEngineerId = CurrentClient.SoilConsultantEngineerId;
+                        existingClient.LicenseCityId = CurrentClient.LicenseCityId;
+                        existingClient.LicenseActivityId = CurrentClient.LicenseActivityId;
                     }
                     dbContext.SaveChanges();
                     savedClientId = CurrentClient.ID;
@@ -774,6 +835,7 @@ namespace SimpleAccountingAppNew
             HandoverReportNumberTextBox.Text = client.HandoverReportNumber;
             HandoverReportDatePicker.SelectedDate = client.HandoverReportDate;
             SoilConsultantComboBox.SelectedValue = client.SoilConsultantEngineerId;
+            SelectLicensePricing(client);
 
             // عرض بيانات موقع هيئة المجتمعات العمرانية
             UrbanUsernameTextBox.Text = client.UrbanUsername;
@@ -846,6 +908,10 @@ namespace SimpleAccountingAppNew
             HandoverReportNumberTextBox.Clear();
             HandoverReportDatePicker.SelectedDate = null;
             SoilConsultantComboBox.SelectedItem = null;
+            _loadingLicensePricing = true;
+            LicenseCityComboBox.SelectedItem = null;
+            LicenseActivityComboBox.ItemsSource = null;
+            _loadingLicensePricing = false;
 
             // مسح بيانات موقع هيئة المجتمعات العمرانية
             UrbanUsernameTextBox.Clear();
@@ -893,6 +959,8 @@ namespace SimpleAccountingAppNew
             HandoverReportNumberTextBox.IsReadOnly = isReadOnly;
             HandoverReportDatePicker.IsEnabled = !isReadOnly;
             SoilConsultantComboBox.IsEnabled = !isReadOnly;
+            LicenseCityComboBox.IsEnabled = !isReadOnly;
+            LicenseActivityComboBox.IsEnabled = !isReadOnly;
 
             // تمكين/تعطيل حقول بيانات موقع هيئة المجتمعات العمرانية
             UrbanUsernameTextBox.IsReadOnly = isReadOnly;
@@ -1152,6 +1220,14 @@ namespace SimpleAccountingAppNew
                     {
                         client.PieceGovernorate = "الشرقية";
                     }
+                    // مدينة/نشاط تسعير افتراضيان للمستوردين
+                    client.LicenseCityId = _licenseCities.FirstOrDefault(c =>
+                        LicensePricingService.SameName(c.Name, client.PieceCity))?.Id
+                        ?? _licenseCities.FirstOrDefault(c =>
+                            LicensePricingService.SameName(c.Name, LicensePricingService.DefaultCityName))?.Id;
+                    client.LicenseActivityId = LicensePricingService.DefaultActivity(
+                        LicensePricingService.AvailableActivities(
+                            _licenseActivities, _licensePriceRows, client.LicenseCityId, DateTime.Today))?.Id;
 
                     // تعيين مساحة الأرض وطول الأرض حسب النموذج
                     if (!string.IsNullOrWhiteSpace(client.Model))

@@ -86,6 +86,13 @@ namespace SimpleAccountingAppNew
         public string? PieceCity { get; set; }
         public string? PieceGovernorate { get; set; }
 
+        // مدينة ونشاط تسعير الترخيص: يحددان سعر المتر من جدول
+        // تكاليف التراخيص، والافتراضي العاشر من رمضان/سكني.
+        public int? LicenseCityId { get; set; }
+        public Models.LicenseCity? LicenseCity { get; set; }
+        public int? LicenseActivityId { get; set; }
+        public Models.LicenseActivity? LicenseActivity { get; set; }
+
         // حدود القطعة كما في محضر الاستلام (اختيارية، نص حر: شارع/جار...)
         [StringLength(200, ErrorMessage = "الحد الشمالي يجب أن لا يتجاوز 200 حرف")]
         public string? NorthBoundary { get; set; }
