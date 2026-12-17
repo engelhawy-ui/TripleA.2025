@@ -311,7 +311,13 @@
                                         MaxHeight="320">
                                     <ScrollViewer x:Name="ScrollViewer"
                                                   SnapsToDevicePixels="True">
-                                        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/>
+                                        <!-- ItemsPresenter لا StackPanel IsItemsHost:
+                                             الثاني يجعل قائمة أي ComboBox مجمّع
+                                             (GroupStyle) فارغة تمامًا، كما حدث
+                                             في قائمة حقول «عناصر القوالب»
+                                             v02.18.03 فتعذّر اختيار حقل. -->
+                                        <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"
+                                                        SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
                                     </ScrollViewer>
                                 </Border>
                             </Popup>

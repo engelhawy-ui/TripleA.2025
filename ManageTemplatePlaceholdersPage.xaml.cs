@@ -157,10 +157,12 @@ namespace SimpleAccountingAppNew
             PlaceholderTextBox.IsReadOnly = !editing;
             FieldComboBox.IsEnabled = editing;
             EnabledCheckBox.IsEnabled = editing;
-            bool constant = (FieldComboBox.SelectedItem as TemplateFieldDefinition)?.Key
-                            == TemplatePlaceholderCatalog.ConstantFieldKey;
-            ConstantTextBox.IsReadOnly = !editing || !constant;
-            ConstantLabel.IsEnabled = editing && constant;
+            // خانة النص الثابت قابلة للكتابة في أي وضع تحرير:
+            // الكتابة فيها تعني اختيار «نص ثابت» تلقائيًا
+            // (ConstantTextBox_GotFocus)، فلا تُحبس خلف اختيار
+            // من القائمة كما بدت معطلة في تجربة v02.18.03.
+            ConstantTextBox.IsReadOnly = !editing;
+            ConstantLabel.IsEnabled = editing;
             SaveButton.IsEnabled = editing;
             CancelButton.IsEnabled = editing;
             if (!editing)
@@ -182,12 +184,28 @@ namespace SimpleAccountingAppNew
             var field = FieldComboBox.SelectedItem as TemplateFieldDefinition;
             FieldDescriptionTextBlock.Text = field?.Description
                 ?? "اختر حقل البرنامج الذي ستحل قيمته محل النص في القالب، " +
-                   "أو «نص ثابت» في آخر القائمة لقيمة تكتبها بنفسك.";
+                   "أو اكتب في خانة «النص الثابت» مباشرة لقيمة ثابتة.";
             UpdateEditorEnabled();
         }
 
         private void FieldComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
             UpdateFieldDescription();
+
+        /// <summary>
+        /// التركيز على خانة النص الثابت أثناء الإضافة/التعديل
+        /// يعني أن المستخدم يريد قيمة ثابتة: يُختار «نص ثابت»
+        /// في القائمة تلقائيًا حتى يُحفظ ما يكتبه فعلًا.
+        /// </summary>
+        private void ConstantTextBox_GotFocus(object sender, RoutedEventArgs e)
+        {
+            if (_editorMode == EditorMode.None) return;
+            if ((FieldComboBox.SelectedItem as TemplateFieldDefinition)?.Key
+                != TemplatePlaceholderCatalog.ConstantFieldKey)
+            {
+                FieldComboBox.SelectedItem = TemplatePlaceholderCatalog.Find(
+                    TemplatePlaceholderCatalog.ConstantFieldKey);
+            }
+        }
 
         private (string, string?, string, bool) EditorValues() => (
             PlaceholderTextBox.Text,

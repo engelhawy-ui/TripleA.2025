@@ -229,7 +229,8 @@
                                     <TextBox Grid.Row="3" Grid.Column="1" x:Name="ConstantTextBox"
                                              Height="32" Margin="5" Style="{StaticResource TextBoxStyle}"
                                              VerticalContentAlignment="Center" MaxLength="1000"
-                                             ToolTip="يظهر حرفيًا في كل قالب يستخدم هذا العنصر؛ اتركه فارغًا لحذف العنصر من المخرج"/>
+                                             GotFocus="ConstantTextBox_GotFocus"
+                                             ToolTip="اكتب هنا مباشرة أثناء الإضافة أو التعديل وسيُختار «نص ثابت» تلقائيًا؛ يظهر حرفيًا في كل قالب يستخدم هذا العنصر، واتركه فارغًا لحذف العنصر من المخرج"/>
 
                                     <CheckBox Grid.Row="4" Grid.Column="1" x:Name="EnabledCheckBox"
                                               Content="مفعَّل (يُستبدل عند تعبئة القالب)"
