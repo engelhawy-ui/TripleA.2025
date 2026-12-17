@@ -162,7 +162,19 @@ namespace SimpleAccountingAppNew
 
         private void SyncStatusBadgeButton_Click(object sender, RoutedEventArgs e)
         {
-            // نفس مسار زر الإعدادات بحارس صلاحيته، لبطاقة المزامنة فيها
+            // بيانات معدّلة في مكانين: نافذة الاختيار مباشرة من الرئيسية،
+            // من غير المرور بالإعدادات. غير ذلك: بطاقة المزامنة كالمعتاد
+            if (GoogleDriveSyncService.CountUnresolvedMergeConflicts() > 0)
+            {
+                var window = new MergeConflictsWindow(
+                    GoogleDriveSyncService.GetLiveDatabasePath())
+                {
+                    Owner = Window.GetWindow(this)
+                };
+                window.ShowDialog();
+                RefreshSyncBadge();
+                return;
+            }
             SettingsButton_Click(sender, e);
         }
 

@@ -958,7 +958,7 @@ namespace SimpleAccountingAppNew
             // مؤشر تعارضات الدمج يُحدَّث دائماً (حتى دون اتصال — التعارضات محلية)
             int mergeConflicts = RefreshMergeConflictsIndicator();
             string conflictsNote = mergeConflicts > 0
-                ? $" — توجد {mergeConflicts} تعارضات دمج بانتظار قرارك (زر «حل تعارضات الدمج»)."
+                ? $" — فيه {mergeConflicts} بيانات محتاجة اختيارك (زر «اختيار القيم الصحيحة»)."
                 : string.Empty;
 
             // زر مصالحة الاستعادة يظهر ما دامت العلامة قائمة، متصلاً كان
@@ -983,7 +983,12 @@ namespace SimpleAccountingAppNew
                 // دائماً في البطاقة حتى لو حدث أثناء المزامنة التلقائية الصامتة،
                 // ويختفي وحده بعد أول مزامنة نظيفة ناجحة
                 var state = GoogleDriveSyncService.GetSavedState();
-                string warningNote = !string.IsNullOrEmpty(state?.LastWarningMessage)
+                // تحذيرات الدمج التقنية وبيانات الاختيار المعلّقة لا تُعرض
+                // كنص خام هنا؛ الثانية لها زرها وملاحظتها البسيطة أعلاه
+                bool showWarning = !string.IsNullOrEmpty(state?.LastWarningMessage)
+                    && state!.LastWarningKind != GoogleDriveSyncService.WarningKindMergeWarnings
+                    && state.LastWarningKind != GoogleDriveSyncService.WarningKindMergeConflicts;
+                string warningNote = showWarning
                     ? $" — ⚠ تحذير مزامنة{(state!.LastWarningUtc != null ? $" ({state.LastWarningUtc.Value.ToLocalTime():yyyy/MM/dd HH:mm})" : string.Empty)}: {state.LastWarningMessage}"
                     : string.Empty;
                 // تكرار مجلد/ملف درايف: تحذير قائم لا تمسحه مزامنة نظيفة،
@@ -1073,7 +1078,7 @@ namespace SimpleAccountingAppNew
 
             if (_mergeConflictsButton != null)
             {
-                _mergeConflictsButton.Content = $"حل تعارضات الدمج ({count})";
+                _mergeConflictsButton.Content = $"اختيار القيم الصحيحة ({count})";
                 _mergeConflictsButton.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
             }
 
@@ -1138,28 +1143,28 @@ namespace SimpleAccountingAppNew
                         break;
 
                     case CloudSyncStatus.Downloaded:
+                        // نجاح المزامنة لا يقاطع المستخدم بنافذة؛ نص الحالة
+                        // وزر إعادة التشغيل في البطاقة يكفيان
                         CloudSyncStatusText.Text = result.Message;
-                        MessageBox.Show(result.Message, "المزامنة السحابية", MessageBoxButton.OK, MessageBoxImage.Information);
                         break;
 
                     case CloudSyncStatus.Conflict:
-                        CloudSyncStatusText.Text = "يوجد تعارض بين النسخة المحلية والنسخة السحابية — راجع الرسالة.";
-                        MessageBox.Show(result.Message + $"\n\nملف التعارض:\n{result.ConflictFilePath}", "تعارض في المزامنة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        CloudSyncStatusText.Text = "بيانات هذا الجهاز والسحابة مختلفة ومحتاجة قرارك — راجع الرسالة.";
+                        MessageBox.Show(result.Message, "المزامنة محتاجة قرارك", MessageBoxButton.OK, MessageBoxImage.Warning);
                         break;
 
                     case CloudSyncStatus.Merged:
                         CloudSyncStatusText.Text = result.Message;
-                        MessageBox.Show(result.Message, "المزامنة السحابية — تم الدمج", MessageBoxButton.OK, MessageBoxImage.Information);
                         break;
 
                     case CloudSyncStatus.UnrecognizedLocalDatabase:
                         CloudSyncStatusText.Text = result.Message;
-                        MessageBox.Show(result.Message, "المزامنة السحابية — قاعدة غير معروفة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        MessageBox.Show(result.Message, "المزامنة السحابية", MessageBoxButton.OK, MessageBoxImage.Warning);
                         break;
 
                     case CloudSyncStatus.BlockedRemoteNewer:
                         CloudSyncStatusText.Text = result.Message;
-                        MessageBox.Show(result.Message + $"\n\nملف التعارض:\n{result.ConflictFilePath}", "المزامنة السحابية — نسخة درايف أحدث", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        MessageBox.Show(result.Message, "المزامنة محتاجة قرارك", MessageBoxButton.OK, MessageBoxImage.Warning);
                         break;
 
                     case CloudSyncStatus.NotConnected:

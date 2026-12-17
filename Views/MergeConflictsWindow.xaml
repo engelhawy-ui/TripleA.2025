@@ -4,7 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="تعارضات الدمج" Height="600" Width="780"
+        Title="بيانات محتاجة اختيارك" Height="600" Width="780"
         FlowDirection="RightToLeft"
         WindowStartupLocation="CenterOwner"
         Background="#F5F5F5">
@@ -18,9 +18,9 @@
         </Grid.RowDefinitions>
 
         <StackPanel Grid.Row="0" Margin="0,0,0,12">
-            <TextBlock Text="تعارضات الدمج التي تحتاج قرارك"
+            <TextBlock Text="بيانات اتعدلت في مكانين ومحتاجة اختيارك"
                        FontSize="18" FontWeight="Bold" Foreground="#2C3E50"/>
-            <TextBlock Text="هذه الحقول تغيّرت على هذا الجهاز وعلى السحابة بقيم مختلفة، فلم يحسمها الدمج التلقائي. اختر القيمة الصحيحة لكل تعارض — يُطبق اختيارك على قاعدة البيانات فوراً."
+            <TextBlock Text="البيانات دي اتعدلت على هذا الجهاز وعلى السحابة بقيم مختلفة، فالبرنامج ساب الاختيار لك. اختر القيمة الصحيحة لكل واحدة وهيتطبق اختيارك فوراً."
                        FontSize="12.5" Foreground="#566573" TextWrapping="Wrap" Margin="0,6,0,0"/>
         </StackPanel>
 
@@ -33,7 +33,7 @@
 
         <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,12,0,0">
             <Button Content="إغلاق" Padding="22,8" Click="CloseButton_Click"/>
-            <TextBlock Text="بعد الانتهاء من كل التعارضات، اضغط «مزامنة الآن» في الصفحة الرئيسية لرفع الحلول إلى السحابة."
+            <TextBlock Text="بعد ما تخلص كل الاختيارات، اضغط «مزامنة الآن» عشان توصل اختياراتك للسحابة."
                        FontSize="12" Foreground="#566573" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap" MaxWidth="520"/>
         </StackPanel>
     </Grid>

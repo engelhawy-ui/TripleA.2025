@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -288,22 +288,22 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
-        public void MergeWarnings_SurfacedInUiMessage()
+        public void MergeWarnings_TechnicalWarningsNeverReachUser()
         {
             Assert.Null(GoogleDriveSyncService.BuildMergeWarningMessage(
                 0, Array.Empty<string>()));
-            string? warningsOnly = GoogleDriveSyncService
-                .BuildMergeWarningMessage(0,
-                    new[] { "أُزيل 1 إشعار مكرر", "جدول غائب عومل كغير معدَّل" });
-            Assert.Contains("تحذيرات دمج (2)", warningsOnly);
-            Assert.Contains("إشعار مكرر", warningsOnly);
+            // تحذيرات تقنية وحدها (أسماء جداول ونحوها): سجل داخلي فقط
+            Assert.Null(GoogleDriveSyncService.BuildMergeWarningMessage(
+                0, new[] { "جدول «TemplatePlaceholderMappings» جديد في النسخة المحلية فقط" }));
 
             var many = Enumerable.Range(1, 8)
-                .Select(i => $"تحذير رقم {i}").ToList();
-            string? capped = GoogleDriveSyncService
+                .Select(i => $"تحذير تقني رقم {i}").ToList();
+            string? message = GoogleDriveSyncService
                 .BuildMergeWarningMessage(3, many);
-            Assert.Contains("3 تعارضات", capped);
-            Assert.Contains("و3 تحذيرات أخرى", capped);
+            Assert.Contains("3 بيانات", message);
+            Assert.Contains("محتاجة اختيارك", message);
+            Assert.DoesNotContain("تحذير تقني", message);
+            Assert.DoesNotContain("تعارضات", message);
         }
 
         // ---------- صور تقرير العميل: بايتات المختارة فقط ----------

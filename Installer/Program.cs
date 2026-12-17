@@ -15,7 +15,7 @@ namespace TripleASetup;
 // %LocalAppData%\Programs\TRIPLE.A, DB/settings in TripleA_UserData untouched).
 internal static class Program
 {
-    private const string VersionDisplay = "v02.18.00";
+    private const string VersionDisplay = "v02.18.01";
 
     // PID of the app's verified-installer launcher process, passed
     // as --update-launcher-pid=N. That process runs from the

@@ -69,16 +69,16 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                StatusText.Text = $"تعذرت قراءة التعارضات: {ex.Message}";
+                StatusText.Text = "تعذّرت قراءة البيانات المعلّقة حالياً. أغلق النافذة وحاول مرة أخرى.";
                 return;
             }
 
             if (conflicts.Count == 0)
             {
-                StatusText.Text = "لا توجد تعارضات بانتظار الحسم.";
+                StatusText.Text = "لا توجد بيانات بانتظار اختيارك.";
                 ConflictsPanel.Children.Add(new TextBlock
                 {
-                    Text = "كل التعارضات محسومة — لا شيء يحتاج قرارك.",
+                    Text = "كل البيانات محسومة — لا شيء يحتاج قرارك.",
                     FontSize = 14,
                     Foreground = new SolidColorBrush(Color.FromRgb(0x27, 0xAE, 0x60)),
                     Margin = new Thickness(4, 10, 4, 10)
@@ -86,7 +86,7 @@ namespace SimpleAccountingAppNew.Views
                 return;
             }
 
-            StatusText.Text = $"توجد {conflicts.Count} تعارضات بانتظار قرارك.";
+            StatusText.Text = $"فيه {conflicts.Count} بيانات بانتظار اختيارك.";
             foreach (var conflict in conflicts)
             {
                 ConflictsPanel.Children.Add(BuildConflictCard(conflict));
@@ -137,9 +137,11 @@ namespace SimpleAccountingAppNew.Views
         {
             var panel = new StackPanel();
 
+            // أسماء الجداول والحقول التقنية لا تظهر للمستخدم؛ وصف عربي
+            // بسيط لنوع البيانات ورقمها يكفي للتعرف عليها
             string header = conflict.IsRowConflict
-                ? $"{conflict.TableName} — الصف {conflict.RowKey} — الصف بالكامل (حذف مقابل تعديل)"
-                : $"{conflict.TableName} — الصف {conflict.RowKey} — الحقل: {conflict.FieldName}";
+                ? $"{FriendlyTableName(conflict.TableName)} رقم {conflict.RowKey} — اتحذف في مكان واتعدل في مكان تاني"
+                : $"{FriendlyTableName(conflict.TableName)} رقم {conflict.RowKey} — {FriendlyFieldName(conflict.FieldName)}";
             panel.Children.Add(new TextBlock
             {
                 Text = header,
@@ -151,19 +153,19 @@ namespace SimpleAccountingAppNew.Views
 
             if (conflict.IsRowConflict)
             {
-                panel.Children.Add(ValueLine("على هذا الجهاز (المحلي): ", DescribeRowSide(conflict.LocalValue)));
+                panel.Children.Add(ValueLine("على هذا الجهاز: ", DescribeRowSide(conflict.LocalValue)));
                 panel.Children.Add(ValueLine("على السحابة: ", DescribeRowSide(conflict.CloudValue)));
             }
             else
             {
-                panel.Children.Add(ValueLine("القيمة الأصلية: ", conflict.BaseValue ?? "(فارغ)"));
-                panel.Children.Add(ValueLine("على هذا الجهاز (المحلي): ", conflict.LocalValue ?? "(فارغ)"));
+                panel.Children.Add(ValueLine("القيمة قبل التعديل: ", conflict.BaseValue ?? "(فارغ)"));
+                panel.Children.Add(ValueLine("على هذا الجهاز: ", conflict.LocalValue ?? "(فارغ)"));
                 panel.Children.Add(ValueLine("على السحابة: ", conflict.CloudValue ?? "(فارغ)"));
             }
 
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
-            var localButton = new Button { Content = "اختيار المحلي", Padding = new Thickness(16, 6, 16, 6) };
-            var cloudButton = new Button { Content = "اختيار السحابة", Padding = new Thickness(16, 6, 16, 6), Margin = new Thickness(10, 0, 0, 0) };
+            var localButton = new Button { Content = "اختيار قيمة هذا الجهاز", Padding = new Thickness(16, 6, 16, 6) };
+            var cloudButton = new Button { Content = "اختيار قيمة السحابة", Padding = new Thickness(16, 6, 16, 6), Margin = new Thickness(10, 0, 0, 0) };
             var captured = conflict;
             localButton.Click += (_, _) => Resolve(captured, chooseLocal: true);
             cloudButton.Click += (_, _) => Resolve(captured, chooseLocal: false);
@@ -189,8 +191,58 @@ namespace SimpleAccountingAppNew.Views
             return block;
         }
 
+        private static string FriendlyTableName(string table) => table switch
+        {
+            "Clients" => "عميل",
+            "Transactions" => "معاملة عميل",
+            "OfficeExpenses" => "مصروف مكتب",
+            "SuppliersOrContractors" => "مورد أو مقاول",
+            "PurchaseInvoices" => "فاتورة شراء",
+            "PurchaseInvoiceItems" => "بند فاتورة شراء",
+            "SupplierPayments" => "دفعة مورد",
+            "Employees" => "موظف",
+            "TreasuryTransactions" => "حركة خزينة",
+            "TreasuryAccounts" => "حساب خزينة",
+            "NewContracts" => "عقد",
+            "LandLicenseContracts" => "عقد ترخيص",
+            "ProfessionalLicenseContracts" => "عقد ترخيص",
+            "SupervisionContracts" => "عقد إشراف",
+            "ProfessionalSupervisionContracts" => "عقد إشراف",
+            "ContractPayments" => "دفعة عقد",
+            "Workflows" => "طلب معاملة",
+            "WorkflowStages" => "مرحلة معاملة",
+            "WorkflowSteps" => "خطوة معاملة",
+            "LicenseDetails" => "بيانات ترخيص",
+            "SiteProjects" => "مشروع موقعي",
+            "TemplatePlaceholderMappings" => "عنصر قالب",
+            "LicenseCostItems" => "بند تكاليف ترخيص",
+            "ClientModelConfigurations" => "نموذج عميل",
+            "Notifications" => "إشعار",
+            "Users" => "مستخدم",
+            "Engineers" => "مهندس",
+            _ => "بيانات"
+        };
+
+        private static string FriendlyFieldName(string field) => field switch
+        {
+            "Name" or "OwnerName" or "FullName" => "الاسم",
+            "Phone" or "PhoneNumber" or "Mobile" => "رقم التليفون",
+            "Address" => "العنوان",
+            "Notes" or "Note" or "Description" => "البيان",
+            "Amount" or "TotalAmount" or "Value" => "المبلغ",
+            "Date" or "TransactionDate" or "PaymentDate" => "التاريخ",
+            "Status" or "State" => "الحالة",
+            "Balance" => "الرصيد",
+            "TotalFees" or "Fees" => "الأتعاب",
+            "PlotNumber" => "رقم القطعة",
+            "District" => "الحي",
+            "Neighborhood" => "المجاورة",
+            "Area" or "LandArea" => "المساحة",
+            _ => "قيمة معدّلة"
+        };
+
         private static string DescribeRowSide(string? snapshot) =>
-            snapshot == ThreeWayMergeService.DeletedMarker ? "محذوف" : "موجود (معدّل — البيانات الكاملة محفوظة)";
+            snapshot == ThreeWayMergeService.DeletedMarker ? "اتحذف" : "موجود ومعدّل";
 
         // ---------------------------------------------------------------
         // الحسم: تطبيق الاختيار على القاعدة الحية
@@ -237,7 +289,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"تعذّر تطبيق الاختيار:\n{ex.Message}", "تعارضات الدمج",
+                MessageBox.Show("تعذّر تطبيق الاختيار حالياً. حاول مرة أخرى، ولو استمرت المشكلة أعد تشغيل البرنامج.", "بيانات محتاجة اختيارك",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }

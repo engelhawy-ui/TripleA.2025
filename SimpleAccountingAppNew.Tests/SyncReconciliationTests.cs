@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
@@ -175,7 +175,7 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Equal(SyncBadgeSeverity.Warning, badge.Severity);
             Assert.Contains("استعادة بانتظار مصالحة", badge.Text);
             // التفصيل يجمع كل الحالات القائمة لا الأخطر فقط
-            Assert.Contains("تعارضات دمج", badge.Detail);
+            Assert.Contains("بيانات اتعدلت", badge.Detail);
             Assert.Contains("إعادة تشغيل البرنامج لتطبيقها", badge.Detail);
         }
 
@@ -191,6 +191,31 @@ namespace SimpleAccountingAppNew.Tests
             var badge = GoogleDriveSyncService.EvaluateSyncBadge(state, true, 0, false);
             Assert.Equal(SyncBadgeSeverity.Conflict, badge.Severity);
             Assert.Contains("تعارض", badge.Text);
+        }
+
+        [Fact]
+        public void Badge_TechnicalMergeWarnings_HiddenFromUser()
+        {
+            var state = new CloudSyncState
+            {
+                LastWarningMessage = "تحذيرات دمج (1): جدول «TemplatePlaceholderMappings» جديد",
+                LastWarningKind = GoogleDriveSyncService.WarningKindMergeWarnings,
+                LastWarningUtc = DateTime.UtcNow
+            };
+            var badge = GoogleDriveSyncService.EvaluateSyncBadge(state, false, 0, false);
+            Assert.False(badge.Visible);
+        }
+
+        [Fact]
+        public void Badge_UnresolvedChoices_SimpleWordingNoTechnicalTerms()
+        {
+            var badge = GoogleDriveSyncService.EvaluateSyncBadge(
+                AgreedState(), hasPendingDownload: false,
+                unresolvedMergeConflicts: 1, restoreReconciliationPending: false);
+            Assert.True(badge.Visible);
+            Assert.Contains("بيانات محتاجة اختيارك (1)", badge.Text);
+            Assert.DoesNotContain("تعارضات", badge.Text + badge.Detail);
+            Assert.DoesNotContain("دمج", badge.Text);
         }
 
         // ===== مصالحة «اعتبار المستعادة هي الأساس» =====

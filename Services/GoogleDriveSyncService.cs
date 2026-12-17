@@ -1055,26 +1055,15 @@ namespace SimpleAccountingAppNew.Services
         internal static string? BuildMergeWarningMessage(
             int conflictCount, IReadOnlyList<string> warnings)
         {
-            if (conflictCount == 0 && warnings.Count == 0)
+            // تحذيرات محرك الدمج تقنية (أسماء جداول ونحوها): تُسجَّل في
+            // السجل الداخلي فقط ولا تصل للمستخدم إطلاقاً. ما يظهر هو
+            // فقط ما يحتاج قراره، بصياغة بسيطة.
+            _ = warnings;
+            if (conflictCount == 0)
                 return null;
-            var parts = new List<string>();
-            if (conflictCount > 0)
-            {
-                parts.Add(
-                    $"تم الدمج التلقائي لكن توجد {conflictCount} تعارضات حقيقية لم تُحسم تلقائياً — " +
-                    "أعد تشغيل البرنامج ثم احسمها من الصفحة الرئيسية.");
-            }
-            if (warnings.Count > 0)
-            {
-                var shown = warnings.Take(5).Select(w =>
-                    w.Length > 200 ? w[..200] + "…" : w);
-                string text = $"تحذيرات دمج ({warnings.Count}): "
-                    + string.Join("؛ ", shown);
-                if (warnings.Count > 5)
-                    text += $"؛ و{warnings.Count - 5} تحذيرات أخرى — التفاصيل الكاملة في ملف السجل.";
-                parts.Add(text);
-            }
-            return string.Join(" ", parts);
+            return $"فيه {conflictCount} بيانات اتعدلت على هذا الجهاز وعلى السحابة " +
+                   "في نفس الوقت ومحتاجة اختيارك. بعد إعادة تشغيل البرنامج " +
+                   "هتلاقي تنبيهاً في الصفحة الرئيسية يوصلك لاختيار القيمة الصحيحة.";
         }
 
         // ---------------------------------------------------------------
@@ -2062,7 +2051,7 @@ namespace SimpleAccountingAppNew.Services
             long? localGeneration, long? remoteGeneration, long? ancestorGeneration,
             IProgress<string>? progress, CancellationToken cancellationToken)
         {
-            progress?.Report("تغيّرت النسختان معاً — جارٍ الدمج الثلاثي بين نسخة الجهاز ونسخة السحابة…");
+            progress?.Report("جارٍ مزامنة بيانات هذا الجهاز مع السحابة…");
 
             try
             {
@@ -2145,7 +2134,7 @@ namespace SimpleAccountingAppNew.Services
                 // عليه الدمج لا يُرفع الناتج فوقه، ويُعاد تقييم الحارس كاملاً
                 await VerifyRemoteUnchangedAsync(service, RemoteFileBasis.From(remoteFile), cancellationToken);
 
-                progress?.Report("اكتمل الدمج — جارٍ رفع النتيجة إلى جوجل درايف…");
+                progress?.Report("جارٍ حفظ البيانات بعد المزامنة على جوجل درايف…");
                 var uploaded = await UploadFileToDriveAsync(service, folderId, remoteFile, MergeOutputPath, cancellationToken);
 
                 // ترحيل الناتج محلياً بنفس آلية التنزيل المُرحّل — يُطبق عند إعادة التشغيل
@@ -2186,17 +2175,12 @@ namespace SimpleAccountingAppNew.Services
                          $"remapped={mergeResult.AddsRemapped}, deleted={mergeResult.RowsDeleted}, " +
                          $"conflicts={mergeResult.Conflicts.Count}, remoteMd5={uploaded.Md5Checksum}");
 
-                string message = "تم دمج تغييرات هذا الجهاز وتغييرات السحابة تلقائياً بنجاح. " +
-                                 "أعد تشغيل البرنامج لتطبيق النتيجة على قاعدة البيانات.";
+                string message = "تمت مزامنة بيانات هذا الجهاز والسحابة بنجاح. " +
+                                 "أعد تشغيل البرنامج عشان تظهر أحدث البيانات.";
                 if (mergeResult.Conflicts.Count > 0)
                 {
-                    message += $" توجد {mergeResult.Conflicts.Count} تعارضات حقيقية لم تُحسم تلقائياً — " +
-                               "ستظهر في الصفحة الرئيسية بعد إعادة التشغيل لتختار القيم الصحيحة بنفسك.";
-                }
-                if (mergeResult.Warnings.Count > 0)
-                {
                     message += " " + BuildMergeWarningMessage(
-                        0, mergeResult.Warnings);
+                        mergeResult.Conflicts.Count, mergeResult.Warnings);
                 }
 
                 return new CloudSyncResult
@@ -2373,7 +2357,8 @@ namespace SimpleAccountingAppNew.Services
                     "تعارض مزامنة: " + warning);
             }
             else if (hasWarning && warningKind != WarningKindRestore
-                && warningKind != WarningKindMergeConflicts)
+                && warningKind != WarningKindMergeConflicts
+                && warningKind != WarningKindMergeWarnings)
             {
                 Consider(SyncBadgeSeverity.Warning,
                     "⚠ تحذير مزامنة",
@@ -2412,15 +2397,12 @@ namespace SimpleAccountingAppNew.Services
             if (unresolvedMergeConflicts > 0)
             {
                 Consider(SyncBadgeSeverity.Warning,
-                    $"⚠ تعارضات دمج ({unresolvedMergeConflicts}) بانتظار الحسم",
-                    $"توجد {unresolvedMergeConflicts} تعارضات دمج حقيقية غير محسومة — احسمها من بطاقة المزامنة في الإعدادات.");
+                    $"⚠ بيانات محتاجة اختيارك ({unresolvedMergeConflicts})",
+                    $"فيه {unresolvedMergeConflicts} بيانات اتعدلت على هذا الجهاز وعلى السحابة " +
+                    "في نفس الوقت. اضغط هنا واختار القيمة الصحيحة لكل واحدة.");
             }
-            else if (hasWarning && warningKind == WarningKindMergeConflicts)
-            {
-                Consider(SyncBadgeSeverity.Warning,
-                    "⚠ تحذير مزامنة",
-                    "تحذير مزامنة محفوظ: " + warning);
-            }
+            // تحذير دمج محفوظ بلا بيانات معلّقة فعلياً: إما حُسمت أو
+            // تقني بحت — لا يظهر للمستخدم.
 
             if (hasPendingDownload)
             {
