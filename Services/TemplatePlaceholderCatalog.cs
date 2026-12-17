@@ -105,6 +105,10 @@ namespace SimpleAccountingAppNew.Services
             new TemplateFieldDefinition("cost.groundFloorTotal", "إجمالي الدور الأرضي", "الترخيص والتكاليف", "مساحة الدور الأرضي × العدد × سعر الوحدة."),
             new TemplateFieldDefinition("cost.repeatedFloorTotal", "إجمالي الدور المتكرر", "الترخيص والتكاليف", "مساحة الدور المتكرر × العدد × سعر الوحدة."),
             new TemplateFieldDefinition("cost.roofRoomsTotal", "إجمالي غرف السطح", "الترخيص والتكاليف", "مساحة غرف السطح × العدد × سعر الوحدة."),
+            new TemplateFieldDefinition("cost.mezzanineUnitPrice", "سعر وحدة الميزانين", "الترخيص والتكاليف", "سعر وحدة بند الميزانين من تكاليف التراخيص."),
+            new TemplateFieldDefinition("cost.mezzanineTotal", "إجمالي الميزانين", "الترخيص والتكاليف", "مساحة الميزانين × سعر الوحدة؛ داخل أصلًا في إجمالي البدروم فلا يُجمع معه مرة أخرى."),
+            new TemplateFieldDefinition("cost.waterTankUnitPrice", "سعر وحدة الخزان السفلي", "الترخيص والتكاليف", "سعر وحدة بند الخزان السفلي من تكاليف التراخيص."),
+            new TemplateFieldDefinition("cost.waterTankTotal", "إجمالي الخزان السفلي", "الترخيص والتكاليف", "مساحة الخزان من النموذج × سعر الوحدة."),
 
             // المكتب (من الإعدادات)
             new TemplateFieldDefinition("office.name", "اسم المكتب (الإعدادات)", "المكتب", "اسم المكتب من إعدادات البرنامج؛ فارغ إن لم يُعبَّأ."),

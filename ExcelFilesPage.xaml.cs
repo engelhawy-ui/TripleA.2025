@@ -171,13 +171,13 @@ namespace SimpleAccountingAppNew
 
         // الأسماء الرسمية المزروعة أولًا ثم المرادفات القصيرة الشائعة،
         // من الأخص إلى الأعم — الترتيب جزء من القاعدة.
-        internal static readonly string[] BasementCostAliases = { "مسطح البدروم", "بدروم" };
-        internal static readonly string[] GroundFloorCostAliases = { "مسطح الدور الارضي", "الدور الارضي", "دور ارضي", "ارضي" };
-        internal static readonly string[] MezzanineCostAliases = { "مسطح الميزانين", "ميزانين" };
-        internal static readonly string[] RepeatedFloorCostAliases = { "مسطح الدور المتكرر", "الدور المتكرر", "دور متكرر", "متكرر" };
-        internal static readonly string[] RoofRoomsCostAliases = { "غرف السطح", "سطح" };
-        internal static readonly string[] WaterTankCostAliases = { "الخزان الارضي", "خزان ارضي", "خزان مياه", "خزان" };
-        internal static readonly string[] FenceCostAliases = { "طول السور", "سور" };
+        internal static readonly string[] BasementCostAliases = { "تكاليف البدروم", "مسطح البدروم", "بدروم" };
+        internal static readonly string[] GroundFloorCostAliases = { "تكاليف الدور الأرضي", "مسطح الدور الارضي", "الدور الارضي", "دور ارضي", "ارضي" };
+        internal static readonly string[] MezzanineCostAliases = { "تكاليف الميزانين", "مسطح الميزانين", "ميزانين" };
+        internal static readonly string[] RepeatedFloorCostAliases = { "تكاليف الدور المتكرر", "مسطح الدور المتكرر", "الدور المتكرر", "دور متكرر", "متكرر" };
+        internal static readonly string[] RoofRoomsCostAliases = { "تكاليف غرف السطح", "غرف السطح", "سطح" };
+        internal static readonly string[] WaterTankCostAliases = { "تكاليف الخزان السفلي", "الخزان السفلي", "خزان سفلي", "الخزان الارضي", "خزان ارضي", "خزان مياه", "خزان" };
+        internal static readonly string[] FenceCostAliases = { "تكاليف السور", "طول السور", "سور" };
 
         /// <summary>
         /// تطبيع اسم بند للمقارنة فقط (لا يُغيّر الاسم المخزن): إزالة التشكيل
@@ -442,6 +442,8 @@ namespace SimpleAccountingAppNew
             decimal groundFloorCost = modelConfiguration != null && selectedClient.GroundFloor > 0 ? GetUnitPrice("الدور الأرضي", GroundFloorCostAliases) : 0;
             decimal repeatedFloorCost = modelConfiguration != null && selectedClient.RepeatedFloors > 0 ? GetUnitPrice("الدور المتكرر", RepeatedFloorCostAliases) : 0;
             decimal roofRoomsCost = modelConfiguration != null && selectedClient.RoofRooms > 0 ? GetUnitPrice("غرف السطح", RoofRoomsCostAliases) : 0;
+            decimal mezzanineCost = modelConfiguration != null && modelConfiguration.DefaultMezzanineArea > 0 && selectedClient.HasMezzanineFloor ? GetUnitPrice("الميزانين", MezzanineCostAliases) : 0;
+            decimal waterTankCost = modelConfiguration != null && modelConfiguration.DefaultWaterTankArea > 0 && selectedClient.HasWaterTank ? GetUnitPrice("خزان المياه", WaterTankCostAliases) : 0;
 
             // حساب إجمالي التكاليف
             decimal totalFenceCost = modelConfiguration != null && modelConfiguration.DefaultFenceLength > 0 ? modelConfiguration.DefaultFenceLength * GetUnitPrice("السور", FenceCostAliases) : 0;
@@ -457,6 +459,12 @@ namespace SimpleAccountingAppNew
                 : 0;
             decimal totalRoofRoomsCost = modelConfiguration != null && selectedClient.RoofRooms > 0
                 ? modelConfiguration.DefaultRoofRoomsArea * GetUnitPrice("غرف السطح", RoofRoomsCostAliases) * selectedClient.RoofRooms.Value
+                : 0;
+            decimal totalMezzanineCost = mezzanineCost > 0
+                ? modelConfiguration!.DefaultMezzanineArea * mezzanineCost
+                : 0;
+            decimal totalWaterTankCost = waterTankCost > 0
+                ? modelConfiguration!.DefaultWaterTankArea * waterTankCost
                 : 0;
 
             // غموض مطابقة أي بند يوقف إخراج القالب كله: مستند رسمي بسعر
@@ -577,6 +585,10 @@ namespace SimpleAccountingAppNew
                 { "cost.groundFloorTotal", totalGroundFloorCost.ToString("G", ar) + " ج.م" },
                 { "cost.repeatedFloorTotal", totalRepeatedFloorCost.ToString("G", ar) + " ج.م" },
                 { "cost.roofRoomsTotal", totalRoofRoomsCost.ToString("G", ar) + " ج.م" },
+                { "cost.mezzanineUnitPrice", mezzanineCost.ToString("G", ar) + " ج.م" },
+                { "cost.mezzanineTotal", totalMezzanineCost.ToString("G", ar) + " ج.م" },
+                { "cost.waterTankUnitPrice", waterTankCost.ToString("G", ar) + " ج.م" },
+                { "cost.waterTankTotal", totalWaterTankCost.ToString("G", ar) + " ج.م" },
                 // بيانات المكتب من الإعدادات: القيم المؤقتة المزروعة
                 // (اسم/عنوان افتراضي) تخرج فارغة لا كما هي في المستند
                 { "office.name", ContractAutoFillLogic.CleanOfficeValue(settings?.CompanyName) },

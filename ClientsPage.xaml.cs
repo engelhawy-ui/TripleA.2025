@@ -703,6 +703,11 @@ namespace SimpleAccountingAppNew
             CurrentClient.UrbanEmail = UrbanEmailTextBox.Text;
             CurrentClient.UrbanLandCode = UrbanLandCodeTextBox.Text;
 
+            // نموذج «متميز» + مساحة أرض: ربط بـ«متميز N» القائم،
+            // أو إنشاؤه نسخًا من أقرب متميز بعد تأكيد وتعديل أرقامه.
+            if (!EnsureDistinctModelForClient())
+                return false;
+
             // Validate client data using Data Annotations
             var validationErrors = ValidationHelper.ValidateEntity(CurrentClient);
             if (validationErrors.Any())
@@ -784,6 +789,157 @@ namespace SimpleAccountingAppNew
             _isAddingNewClient = false;
             UpdateActionButtonsState();
             return true;
+        }
+
+        private bool EnsureDistinctModelForClient()
+        {
+            if (!ClientModelService.IsDistinctModelName(CurrentClient.Model)
+                || !CurrentClient.LandArea.HasValue
+                || CurrentClient.LandArea.Value <= 0)
+                return true;
+            decimal landArea = CurrentClient.LandArea.Value;
+            string targetName = ClientModelService.DistinctModelName(landArea);
+            using var dbContext = new AppDbContext();
+            var models = dbContext.ClientModelConfigurations.ToList();
+            var existing = ClientModelService.FindByName(models, targetName);
+            if (existing != null)
+            {
+                CurrentClient.Model = existing.ModelName;
+                ModelTextBox.Text = existing.ModelName;
+                return true;
+            }
+            var nearest = ClientModelService.NearestDistinctModel(models, landArea);
+            if (nearest == null)
+            {
+                MessageBox.Show(
+                    $"لا يوجد نموذج «{targetName}» ولا أي نموذج متميز قائم " +
+                    "يُنسخ منه. أنشئ أول نموذج متميز من الإعدادات ← " +
+                    "نماذج العملاء ← نسخ النموذج، عدّل مساحاته وسمّه " +
+                    $"«{targetName}»، ثم احفظ العميل.",
+                    "نموذج متميز غير موجود",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
+            }
+            var copy = ClientModelService.CopyModel(nearest, targetName);
+            if (!ShowDistinctModelEditDialog(copy, nearest.ModelName))
+                return false;
+            // إعادة فحص قبل الإضافة حتى لا يتكرر لو أُنشئ أثناء الحوار
+            if (!dbContext.ClientModelConfigurations.Any(m =>
+                    m.ModelName == targetName))
+            {
+                dbContext.ClientModelConfigurations.Add(copy);
+                dbContext.SaveChanges();
+            }
+            CurrentClient.Model = targetName;
+            ModelTextBox.Text = targetName;
+            return true;
+        }
+
+        // تعديل أرقام النموذج المنسوخ مرة واحدة قبل حفظ العميل.
+        private bool ShowDistinctModelEditDialog(
+            ClientModelConfiguration copy, string sourceName)
+        {
+            var fields = new (string Label, Func<decimal> Get,
+                Action<decimal> Set)[]
+            {
+                ("مساحة الأرضي (م²)", () => copy.DefaultGroundFloorArea,
+                    v => copy.DefaultGroundFloorArea = v),
+                ("مساحة المتكرر (م²)", () => copy.DefaultRepeatedFloorArea,
+                    v => copy.DefaultRepeatedFloorArea = v),
+                ("مساحة البدروم (م²)", () => copy.DefaultBasementArea,
+                    v => copy.DefaultBasementArea = v),
+                ("مساحة الميزانين (م²)", () => copy.DefaultMezzanineArea,
+                    v => copy.DefaultMezzanineArea = v),
+                ("مساحة غرف السطح (م²)", () => copy.DefaultRoofRoomsArea,
+                    v => copy.DefaultRoofRoomsArea = v),
+                ("مساحة الخزان (م²)", () => copy.DefaultWaterTankArea,
+                    v => copy.DefaultWaterTankArea = v),
+                ("طول السور (م)", () => copy.DefaultFenceLength,
+                    v => copy.DefaultFenceLength = v),
+            };
+            var grid = new Grid { Margin = new Thickness(16) };
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(140) });
+            var boxes = new List<TextBox>();
+            var intro = new TextBlock
+            {
+                Text = $"سيُنشأ نموذج «{copy.ModelName}» نسخًا من " +
+                       $"«{sourceName}». عدّل الأرقام المتغيرة إن لزم ثم أكّد:",
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 10)
+            };
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Grid.SetColumnSpan(intro, 2);
+            grid.Children.Add(intro);
+            for (int i = 0; i < fields.Length; i++)
+            {
+                grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                var label = new TextBlock
+                {
+                    Text = fields[i].Label,
+                    Margin = new Thickness(0, 4, 10, 4),
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                Grid.SetRow(label, i + 1);
+                var box = new TextBox
+                {
+                    Text = fields[i].Get().ToString("0.##",
+                        System.Globalization.CultureInfo.InvariantCulture),
+                    Margin = new Thickness(0, 4, 0, 4), Height = 30
+                };
+                Grid.SetRow(box, i + 1);
+                Grid.SetColumn(box, 1);
+                boxes.Add(box);
+                grid.Children.Add(label);
+                grid.Children.Add(box);
+            }
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var buttons = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 12, 0, 0)
+            };
+            var ok = new Button { Content = "إنشاء النموذج وربطه بالعميل",
+                Width = 220, Height = 36, Margin = new Thickness(0, 0, 10, 0) };
+            var cancel = new Button { Content = "إلغاء", Width = 100, Height = 36 };
+            buttons.Children.Add(ok);
+            buttons.Children.Add(cancel);
+            Grid.SetRow(buttons, fields.Length + 1);
+            Grid.SetColumnSpan(buttons, 2);
+            grid.Children.Add(buttons);
+            var window = new Window
+            {
+                Title = "إنشاء نموذج متميز",
+                Content = grid,
+                FlowDirection = FlowDirection.RightToLeft,
+                SizeToContent = SizeToContent.WidthAndHeight,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Owner = Window.GetWindow(this),
+                ResizeMode = ResizeMode.NoResize
+            };
+            ok.Click += (_, _) =>
+            {
+                for (int i = 0; i < fields.Length; i++)
+                {
+                    if (!decimal.TryParse(boxes[i].Text,
+                            System.Globalization.NumberStyles.Number,
+                            System.Globalization.CultureInfo.InvariantCulture,
+                            out decimal value) || value < 0)
+                    {
+                        MessageBox.Show($"قيمة «{fields[i].Label}» غير صحيحة.",
+                            "خطأ في الإدخال", MessageBoxButton.OK,
+                            MessageBoxImage.Warning);
+                        return;
+                    }
+                    fields[i].Set(value);
+                }
+                copy.HasMezzanineFloor = copy.HasMezzanineFloor
+                    || copy.DefaultMezzanineArea > 0;
+                window.DialogResult = true;
+            };
+            cancel.Click += (_, _) => window.DialogResult = false;
+            return window.ShowDialog() == true;
         }
 
         private void CalculateLandWidth_LostFocus(object sender, RoutedEventArgs e)

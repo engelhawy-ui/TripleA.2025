@@ -1254,6 +1254,18 @@ namespace SimpleAccountingAppNew
                     // عند أول تشغيل بعد ترحيل v02.17.00؛ فشله لا يمنع
                     // التشغيل لأن قراءة الخريطة نفسها تعيد الزرع عند
                     // أول تعبئة قالب أو فتح للصفحة.
+                    // أول تشغيل على قاعدة جديدة: نماذج العملاء
+                    // وتكاليف التراخيص جاهزة تلقائيًا؛ القائمة لا تُمس.
+                    try
+                    {
+                        DefaultDataSeeder.EnsureFirstRunDefaults(
+                            dbContext, isNewInstall);
+                    }
+                    catch (Exception ex)
+                    {
+                        LogException(ex, "SeedFirstRunDefaults");
+                    }
+
                     try
                     {
                         TemplatePlaceholderCatalog.EnsureSeeded(dbContext);

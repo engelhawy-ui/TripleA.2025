@@ -19,6 +19,7 @@ namespace SimpleAccountingAppNew
         private ObservableCollection<ClientModelConfiguration> _clientModelConfigurations = new();
         private ClientModelConfiguration _selectedClientModelConfiguration = new();
         private bool _isAddingNewItem = false;
+        private bool _copyHasMezzanineFloor = false;
 
         public ObservableCollection<ClientModelConfiguration> ClientModelConfigurations
         {
@@ -116,6 +117,36 @@ namespace SimpleAccountingAppNew
             RoofRoomsAreaTextBox.Text = string.Empty;
             WaterTankAreaTextBox.Text = string.Empty;
             FenceLengthTextBox.Text = string.Empty;
+        }
+
+        private void CopyClientModel_Click(object sender, RoutedEventArgs e)
+        {
+            var source = SelectedClientModelConfiguration;
+            if (source == null || source.Id == 0)
+            {
+                MessageBox.Show("الرجاء تحديد نموذج قائم لنسخه.", "لا يوجد تحديد",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            // نسخ بكل المساحات والسور إلى نموذج جديد قابل للتعديل
+            // قبل الحفظ، باسم مقترح لا يصادم موجودًا.
+            string suggested = ClientModelService.SuggestCopyName(
+                source, ClientModelConfigurations.ToList());
+            var copy = ClientModelService.CopyModel(source, suggested);
+            _copyHasMezzanineFloor = copy.HasMezzanineFloor;
+            SelectedClientModelConfiguration = copy;
+            _isAddingNewItem = true;
+            SetInputFieldsReadOnly(false);
+            ModelNameTextBox.Text = copy.ModelName;
+            GroundFloorAreaTextBox.Text = copy.DefaultGroundFloorArea.ToString("N2");
+            RepeatedFloorAreaTextBox.Text = copy.DefaultRepeatedFloorArea.ToString("N2");
+            MezzanineAreaTextBox.Text = copy.DefaultMezzanineArea.ToString("N2");
+            BasementAreaTextBox.Text = copy.DefaultBasementArea.ToString("N2");
+            RoofRoomsAreaTextBox.Text = copy.DefaultRoofRoomsArea.ToString("N2");
+            WaterTankAreaTextBox.Text = copy.DefaultWaterTankArea.ToString("N2");
+            FenceLengthTextBox.Text = copy.DefaultFenceLength.ToString("N2");
+            ModelNameTextBox.Focus();
+            ModelNameTextBox.SelectAll();
         }
 
         private void EditClientModel_Click(object sender, RoutedEventArgs e)
@@ -223,6 +254,8 @@ namespace SimpleAccountingAppNew
                         DefaultRoofRoomsArea = roofRoomsArea,
                         DefaultWaterTankArea = waterTankArea,
                         DefaultFenceLength = fenceLength,
+                        HasMezzanineFloor = _copyHasMezzanineFloor
+                            || mezzanineArea > 0,
                         LastUpdated = DateTime.Now
                     };
                     _context.ClientModelConfigurations.Add(newItem);
