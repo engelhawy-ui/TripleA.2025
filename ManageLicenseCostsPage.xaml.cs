@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
@@ -88,6 +88,7 @@ namespace SimpleAccountingAppNew
 
         private void AddPrice_Click(object sender, RoutedEventArgs e)
         {
+            LoadAll();
             _addingPrice = true;
             _editingPriceId = 0;
             PriceCityComboBox.SelectedItem = (PriceCityComboBox.ItemsSource as IEnumerable<LicenseCity>)?
@@ -111,6 +112,11 @@ namespace SimpleAccountingAppNew
             var item = SelectedPrice.Item;
             _addingPrice = false;
             _editingPriceId = item.Id;
+            // مدينة/نشاط معطّلان يبقيان ظاهرين عند تعديل سعرهما
+            PriceCityComboBox.ItemsSource = Cities()
+                .Where(c => c.IsActive || c.Id == item.LicenseCityId).ToList();
+            PriceActivityComboBox.ItemsSource = Activities()
+                .Where(a => a.IsActive || a.Id == item.LicenseActivityId).ToList();
             PriceCityComboBox.SelectedItem = (PriceCityComboBox.ItemsSource as IEnumerable<LicenseCity>)?
                 .FirstOrDefault(c => c.Id == item.LicenseCityId);
             PriceActivityComboBox.SelectedItem = (PriceActivityComboBox.ItemsSource as IEnumerable<LicenseActivity>)?

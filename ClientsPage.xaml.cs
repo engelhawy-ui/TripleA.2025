@@ -292,20 +292,27 @@ namespace SimpleAccountingAppNew
         private void LoadLicensePricing()
         {
             using var dbContext = new AppDbContext();
+            // الكل محمّل حتى لا يختفي اختيار عميل قديم عُطّلت
+            // مدينته/نشاطه؛ القوائم تعرض المفعّل + الحالي فقط.
             _licenseCities = dbContext.LicenseCities.AsNoTracking()
-                .Where(c => c.IsActive).OrderBy(c => c.Name).ToList();
+                .OrderBy(c => c.Name).ToList();
             _licenseActivities = dbContext.LicenseActivities.AsNoTracking()
-                .Where(a => a.IsActive).OrderBy(a => a.Name).ToList();
+                .OrderBy(a => a.Name).ToList();
             _licensePriceRows = dbContext.LicenseCostItems.AsNoTracking().ToList();
             _loadingLicensePricing = true;
-            LicenseCityComboBox.ItemsSource = _licenseCities;
+            LicenseCityComboBox.ItemsSource = _licenseCities.Where(c => c.IsActive).ToList();
             _loadingLicensePricing = false;
         }
 
         private void RefreshLicenseActivities(int? cityId, int? preferredActivityId)
         {
             var available = LicensePricingService.AvailableActivities(
-                _licenseActivities, _licensePriceRows, cityId, DateTime.Today);
+                _licenseActivities.Where(a => a.IsActive).ToList(),
+                _licensePriceRows, cityId, DateTime.Today);
+            // نشاط العميل الحالي يبقى ظاهرًا ولو عُطّل أو فقد أسعاره
+            var current = _licenseActivities.FirstOrDefault(a => a.Id == preferredActivityId);
+            if (current != null && available.All(a => a.Id != current.Id))
+                available.Insert(0, current);
             _loadingLicensePricing = true;
             LicenseActivityComboBox.ItemsSource = available;
             var chosen = available.FirstOrDefault(a => a.Id == preferredActivityId)
@@ -330,6 +337,8 @@ namespace SimpleAccountingAppNew
                 ?? _licenseCities.FirstOrDefault(c =>
                     LicensePricingService.SameName(c.Name, LicensePricingService.DefaultCityName));
             _loadingLicensePricing = true;
+            LicenseCityComboBox.ItemsSource = _licenseCities
+                .Where(c => c.IsActive || c.Id == city?.Id).ToList();
             LicenseCityComboBox.SelectedItem = city;
             _loadingLicensePricing = false;
             RefreshLicenseActivities(city?.Id, client.LicenseActivityId);
@@ -1221,13 +1230,13 @@ namespace SimpleAccountingAppNew
                         client.PieceGovernorate = "الشرقية";
                     }
                     // مدينة/نشاط تسعير افتراضيان للمستوردين
-                    client.LicenseCityId = _licenseCities.FirstOrDefault(c =>
+                    client.LicenseCityId = _licenseCities.Where(c => c.IsActive).FirstOrDefault(c =>
                         LicensePricingService.SameName(c.Name, client.PieceCity))?.Id
-                        ?? _licenseCities.FirstOrDefault(c =>
+                        ?? _licenseCities.Where(c => c.IsActive).FirstOrDefault(c =>
                             LicensePricingService.SameName(c.Name, LicensePricingService.DefaultCityName))?.Id;
                     client.LicenseActivityId = LicensePricingService.DefaultActivity(
                         LicensePricingService.AvailableActivities(
-                            _licenseActivities, _licensePriceRows, client.LicenseCityId, DateTime.Today))?.Id;
+                            _licenseActivities.Where(a => a.IsActive).ToList(), _licensePriceRows, client.LicenseCityId, DateTime.Today))?.Id;
 
                     // تعيين مساحة الأرض وطول الأرض حسب النموذج
                     if (!string.IsNullOrWhiteSpace(client.Model))
