@@ -164,7 +164,9 @@ namespace SimpleAccountingAppNew
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
 
-        private static string BaseClientFilesPath => SettingsManager.CurrentSettings?.ClientFilesSavePath ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "SimpleAccountingAppClientFiles");
+        // نفس مصدر خدمة حفظ العقود حتى يطابق مجلد العميل هنا
+        // مجلد حفظ عقوده تلقائيًا (v02.18.05)
+        private static string BaseClientFilesPath => Services.ClientContractFileService.BaseClientFilesPath;
 
         [GeneratedRegex("[^0-9]+")]
         private static partial Regex NumericRegex();
@@ -930,8 +932,8 @@ namespace SimpleAccountingAppNew
                 return;
             }
 
-            string folderName = SanitizeFolderName(CurrentClient.OwnerName);
-            string clientFolderPath = Path.Combine(BaseClientFilesPath, folderName);
+            string clientFolderPath = Services.ClientContractFileService.ClientFolderPath(
+                BaseClientFilesPath, CurrentClient.OwnerName);
 
             try
             {

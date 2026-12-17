@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
@@ -35,6 +35,8 @@ namespace SimpleAccountingAppNew.Views
         private readonly ExportAuditContext _saveAuditContext;
         private readonly Func<PrintColorMode, FlowDocument> _previewBuilder;
         private readonly Func<PrintColorMode, string, Task>? _customPdfSave;
+        private readonly string? _initialSaveDirectory;
+        private readonly string? _suggestedSaveBaseName;
         private bool _ready;
         private bool _busy;
         private bool _previewFailed;
@@ -45,13 +47,19 @@ namespace SimpleAccountingAppNew.Views
         /// <param name="previewBuilder">باني مستند المعاينة/الطباعة حسب وضع الألوان.</param>
         /// <param name="customPdfSave">حفظ PDF مخصص اختياري (وضع الألوان، المسار الكامل).</param>
         /// <param name="title">عنوان النافذة؛ الافتراضي عنوان المستند.</param>
+        /// <param name="initialSaveDirectory">مجلد يفتح فيه حوار الحفظ
+        /// (مجلد ملف العميل للعقود) بدل المستندات.</param>
+        /// <param name="suggestedSaveBaseName">اسم ملف مقترح بلا امتداد
+        /// لحفظ PDF/HTML/Excel بدل اسم النواة.</param>
         public PrintPreviewWindow(
             ReportDocument document,
             ExportAuditContext printAuditContext,
             ExportAuditContext saveAuditContext,
             Func<PrintColorMode, FlowDocument> previewBuilder,
             Func<PrintColorMode, string, Task>? customPdfSave = null,
-            string? title = null)
+            string? title = null,
+            string? initialSaveDirectory = null,
+            string? suggestedSaveBaseName = null)
         {
             _document = document ?? throw new ArgumentNullException(nameof(document));
             _printAuditContext = printAuditContext
@@ -61,6 +69,8 @@ namespace SimpleAccountingAppNew.Views
             _previewBuilder = previewBuilder
                 ?? throw new ArgumentNullException(nameof(previewBuilder));
             _customPdfSave = customPdfSave;
+            _initialSaveDirectory = initialSaveDirectory;
+            _suggestedSaveBaseName = suggestedSaveBaseName;
 
             InitializeComponent();
 
@@ -506,7 +516,7 @@ namespace SimpleAccountingAppNew.Views
             var service = new ExportService(grayscale: IsGrayscale);
             var path = ChooseSavePath("حفظ نسخة PDF",
                 "ملف PDF (*.pdf)|*.pdf", "pdf",
-                service.BuildFileName(_document, ExportFormat.Pdf));
+                SuggestedName(service, ExportFormat.Pdf, "pdf"));
             if (path == null)
                 return; // إلغاء حوار الحفظ بلا أثر ولا تسجيل.
             path = Path.ChangeExtension(path, "pdf");
@@ -562,7 +572,7 @@ namespace SimpleAccountingAppNew.Views
                 ? ("ملف Excel (*.xlsx)|*.xlsx", "xlsx")
                 : ("صفحة HTML (*.html)|*.html", "html");
             var path = ChooseSavePath("حفظ بتنسيق آخر", filter, extension,
-                service.BuildFileName(_document, format));
+                SuggestedName(service, format, extension));
             if (path == null)
                 return;
             await SaveViaExportServiceAsync(service, format, path);
@@ -594,6 +604,12 @@ namespace SimpleAccountingAppNew.Views
             }
         }
 
+        private string SuggestedName(ExportService service,
+            ExportFormat format, string extension) =>
+            string.IsNullOrWhiteSpace(_suggestedSaveBaseName)
+                ? service.BuildFileName(_document, format)
+                : $"{_suggestedSaveBaseName}.{extension}";
+
         private string? ChooseSavePath(string title, string filter,
             string extension, string suggestedName)
         {
@@ -606,7 +622,10 @@ namespace SimpleAccountingAppNew.Views
                 OverwritePrompt = true,
                 FileName = suggestedName,
                 InitialDirectory =
-                    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+                    !string.IsNullOrWhiteSpace(_initialSaveDirectory) &&
+                    Directory.Exists(_initialSaveDirectory)
+                        ? _initialSaveDirectory
+                        : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
             };
             return dialog.ShowDialog(this) == true ? dialog.FileName : null;
         }

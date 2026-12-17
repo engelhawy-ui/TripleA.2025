@@ -587,7 +587,13 @@ namespace SimpleAccountingAppNew
                         throw;
                     }
                 },
-                title: built.Value.Title);
+                title: built.Value.Title,
+                initialSaveDirectory: ClientContractFileService.EnsureClientFolder(
+                    built.Value.ClientName),
+                suggestedSaveBaseName: Path.GetFileNameWithoutExtension(
+                    ClientContractFileService.ContractFileName(
+                        built.Value.ContractNumber, built.Value.ContractType,
+                        built.Value.ContractDate, "pdf")));
             var owner = Window.GetWindow(this);
             if (owner != null)
                 window.Owner = owner;
@@ -603,32 +609,39 @@ namespace SimpleAccountingAppNew
             var built = await BuildSelectedContractAsync("للتصدير");
             if (built == null) return;
 
-            var saveFileDialog = new Microsoft.Win32.SaveFileDialog
+            // حفظ تلقائي في مجلد ملف العميل بلا حوار (v02.18.05)
+            string savePath;
+            try
             {
-                Filter = "Word Documents|*.docx",
-                Title = "حفظ العقد بصيغة Word",
-                FileName = $"{SanitizeFileName(built.Value.ContractNumber)}.docx"
-            };
-
-            if (saveFileDialog.ShowDialog() != true) return;
+                savePath = ClientContractFileService.ResolveContractSavePath(
+                    built.Value.ClientName, built.Value.ContractNumber,
+                    built.Value.ContractType, built.Value.ContractDate, "docx");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"تعذّر تجهيز مجلد ملف العميل لحفظ العقد: {ex.Message}\n" +
+                    "راجع «مسار حفظ ملفات العملاء» في الإعدادات.",
+                    "خطأ في الحفظ", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
 
             try
             {
                 OpenXmlWordService.CreateRtlA4Document(
-                    saveFileDialog.FileName,
+                    savePath,
                     ProfessionalContractDocumentBuilder.ToWordSpecs(built.Value.Paragraphs));
                 ExportAuditRecorder.TryRecord(
                     new ExportAuditContext(ExportAuditAction.Export, "عقد", built.Value.Title,
                         reference: built.Value.ContractNumber),
-                    ExportAuditOutcome.Success, "Word", saveFileDialog.FileName);
-                MessageBox.Show("تم تصدير العقد بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                    ExportAuditOutcome.Success, "Word", savePath);
+                MessageBox.Show($"حُفظ العقد في ملف العميل:\n{savePath}", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
                 ExportAuditRecorder.TryRecord(
                     new ExportAuditContext(ExportAuditAction.Export, "عقد", built.Value.Title,
                         reference: built.Value.ContractNumber),
-                    ExportAuditOutcome.Failure, "Word", saveFileDialog.FileName, error: ex.Message);
+                    ExportAuditOutcome.Failure, "Word", savePath, error: ex.Message);
                 MessageBox.Show($"خطأ في التصدير: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -642,33 +655,40 @@ namespace SimpleAccountingAppNew
             var built = await BuildSelectedContractAsync("للتصدير");
             if (built == null) return;
 
-            var saveFileDialog = new Microsoft.Win32.SaveFileDialog
+            // حفظ تلقائي في مجلد ملف العميل بلا حوار (v02.18.05)
+            string savePath;
+            try
             {
-                Filter = "PDF Documents|*.pdf",
-                Title = "حفظ العقد بصيغة PDF",
-                FileName = $"{SanitizeFileName(built.Value.ContractNumber)}.pdf"
-            };
-
-            if (saveFileDialog.ShowDialog() != true) return;
+                savePath = ClientContractFileService.ResolveContractSavePath(
+                    built.Value.ClientName, built.Value.ContractNumber,
+                    built.Value.ContractType, built.Value.ContractDate, "pdf");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"تعذّر تجهيز مجلد ملف العميل لحفظ العقد: {ex.Message}\n" +
+                    "راجع «مسار حفظ ملفات العملاء» في الإعدادات.",
+                    "خطأ في الحفظ", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
 
             try
             {
-                using (var stream = new FileStream(saveFileDialog.FileName, FileMode.Create, FileAccess.Write))
+                using (var stream = new FileStream(savePath, FileMode.CreateNew, FileAccess.Write))
                 {
                     ProfessionalContractDocumentBuilder.WritePdf(built.Value.Paragraphs, stream);
                 }
                 ExportAuditRecorder.TryRecord(
                     new ExportAuditContext(ExportAuditAction.Export, "عقد", built.Value.Title,
                         reference: built.Value.ContractNumber),
-                    ExportAuditOutcome.Success, "Pdf", saveFileDialog.FileName);
-                MessageBox.Show("تم تصدير العقد بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                    ExportAuditOutcome.Success, "Pdf", savePath);
+                MessageBox.Show($"حُفظ العقد في ملف العميل:\n{savePath}", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
                 ExportAuditRecorder.TryRecord(
                     new ExportAuditContext(ExportAuditAction.Export, "عقد", built.Value.Title,
                         reference: built.Value.ContractNumber),
-                    ExportAuditOutcome.Failure, "Pdf", saveFileDialog.FileName, error: ex.Message);
+                    ExportAuditOutcome.Failure, "Pdf", savePath, error: ex.Message);
                 MessageBox.Show($"خطأ في التصدير: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -679,7 +699,7 @@ namespace SimpleAccountingAppNew
         /// غياب التحديد/العقد أو نقص حقول جوهرية — فلا يصل أي مخرَج
         /// (طباعة أو Word أو PDF) بنص ناقص صامتًا.
         /// </summary>
-        private async Task<(IReadOnlyList<ContractParagraph> Paragraphs, string ContractNumber, string Title)?>
+        private async Task<(IReadOnlyList<ContractParagraph> Paragraphs, string ContractNumber, string Title, string ClientName, string ContractType, DateTime ContractDate)?>
             BuildSelectedContractAsync(string action)
         {
             if (ContractsDataGrid.SelectedItem is not ProfessionalContractRow selectedContract)
@@ -709,7 +729,10 @@ namespace SimpleAccountingAppNew
 
                     return (ProfessionalContractDocumentBuilder.BuildSupervision(contract),
                             contract.ContractNumber,
-                            $"معاينة عقد إشراف {contract.ContractNumber}");
+                            $"معاينة عقد إشراف {contract.ContractNumber}",
+                            contract.Client?.OwnerName ?? string.Empty,
+                            "عقد إشراف هندسي",
+                            contract.ContractDate);
                 }
 
                 if (selectedContract.ContractType == "عقد تراخيص ورسومات")
@@ -731,7 +754,10 @@ namespace SimpleAccountingAppNew
 
                     return (ProfessionalContractDocumentBuilder.BuildLicense(contract),
                             contract.ContractNumber,
-                            $"معاينة عقد تراخيص {contract.ContractNumber}");
+                            $"معاينة عقد تراخيص {contract.ContractNumber}",
+                            contract.Client?.OwnerName ?? string.Empty,
+                            "عقد تراخيص ورسومات",
+                            contract.ContractDate);
                 }
 
                 MessageBox.Show("نوع العقد غير معروف.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
