@@ -11,8 +11,17 @@
 
     <!-- عناصر القوالب (v02.17.00): خريطة «النص في القالب ← حقل
          البرنامج» لقوالب Excel/Word، وأداة مسح قالب لاكتشاف
-         العناصر المجهولة. الأنماط كلها من App.xaml فلا Resources
-         محلية هنا (درس v02.16.08). -->
+         العناصر المجهولة. أنماط أزرار التنقل الموحدة معرّفة في
+         Styles/CommonStyles.xaml فقط، فتُدمج هنا كما في صفحتي
+         التكاليف ونماذج العملاء (غياب الدمج كان يكسر فتح الصفحة
+         بـXamlParseException). -->
+    <Page.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Styles/CommonStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Page.Resources>
     <Grid Margin="16">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
