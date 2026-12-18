@@ -1142,6 +1142,104 @@ namespace SimpleAccountingAppNew
             UrbanLandCodeTextBox.IsReadOnly = isReadOnly;
         }
 
+        // تكاليف استرشادية للعميل المحدد: عرض على الشاشة فقط
+        // (الجهاز + المجمعة التقديرية + التنمية الصناعية إن
+        // انطبقت) من البيانات المحفوظة، مع حفظ لقطة عند نجاح
+        // الحساب. نقص نموذج/سعر/مساحة أرض يظهر سببه في النافذة.
+        private void IndicativeCostsButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (CurrentClient == null || CurrentClient.ID == 0)
+            {
+                MessageBox.Show("اختر عميلًا محفوظًا أولًا.", "تكاليف استرشادية",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            try
+            {
+                using var dbContext = new AppDbContext();
+                var client = dbContext.Clients
+                    .Include(c => c.LicenseCity)
+                    .Include(c => c.LicenseActivity)
+                    .FirstOrDefault(c => c.ID == CurrentClient.ID);
+                if (client == null)
+                {
+                    MessageBox.Show("لم يتم العثور على العميل المحدد في قاعدة البيانات.",
+                        "تكاليف استرشادية", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                var model = !string.IsNullOrWhiteSpace(client.Model)
+                    ? dbContext.ClientModelConfigurations
+                        .FirstOrDefault(m => m.ModelName == client.Model)
+                    : null;
+                var priceRows = dbContext.LicenseCostItems.AsNoTracking().ToList();
+                var works = IndicativeLicenseCostsService.ComputeCurrentWorksValue(
+                    client, model, priceRows, DateTime.Today);
+                var input = IndicativeLicenseCostsService.BuildInput(client, model, works);
+                var result = IndicativeLicenseCostsService.Calculate(
+                    input,
+                    IndicativeLicenseCostsService.IndicativeSettings
+                        .FromAppSettings(SettingsManager.CurrentSettings));
+
+                bool snapshotSaved = false;
+                if (result.IsComplete)
+                {
+                    var snapshot = new LicenseCostCalculationSnapshot
+                    {
+                        ClientId = client.ID,
+                        ClientCode = client.ClientCode ?? string.Empty,
+                        OwnerName = client.OwnerName ?? string.Empty,
+                        CityName = client.LicenseCity?.Name ?? client.PieceCity ?? string.Empty,
+                        ActivityName = client.LicenseActivity?.Name ?? string.Empty,
+                        ModelName = client.Model ?? string.Empty,
+                        TotalCost = result.GrandTotal,
+                        LinesJson = System.Text.Json.JsonSerializer.Serialize(new
+                        {
+                            kind = "indicative",
+                            currentWorksValue = result.CurrentWorksValue,
+                            worksLines = works.Lines.Select(l => new
+                            {
+                                item = l.ItemName, quantity = l.Quantity,
+                                unitPrice = l.UnitPrice, total = l.Total
+                            }),
+                            groups = new[]
+                            {
+                                result.City!, result.Insurance!, result.Industrial!
+                            }.Select(g => new
+                            {
+                                title = g.Title, note = g.Note, applies = g.Applies,
+                                total = g.Total,
+                                lines = g.Lines.Select(l => new
+                                {
+                                    name = l.Name, basis = l.Basis,
+                                    amount = l.Amount, reference = l.IsReference
+                                })
+                            }),
+                            grandTotal = result.GrandTotal,
+                            grandTotalIncludesIndustrial = result.GrandTotalIncludesIndustrial,
+                            alternativeGrandTotal = result.AlternativeGrandTotal
+                        }),
+                        CreatedAtUtc = DateTime.UtcNow
+                    };
+                    using (PermissionService.BeginSystemSaveScope())
+                    {
+                        dbContext.LicenseCostCalculationSnapshots.Add(snapshot);
+                        dbContext.SaveChanges();
+                    }
+                    snapshotSaved = true;
+                }
+
+                var window = new IndicativeLicenseCostsWindow(
+                    client, works, result, snapshotSaved) { Owner = this };
+                window.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    $"تعذّر حساب التكاليف الاسترشادية: {ex.InnerException?.Message ?? ex.Message}",
+                    "تكاليف استرشادية", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
         private void UpdateActionButtonsState()
         {
             bool hasSelection = CurrentClient != null;
@@ -1155,6 +1253,8 @@ namespace SimpleAccountingAppNew
             OpenClientFileButton.IsEnabled = hasSelection && !isAddingOrEditing;
             // الزر الجديد لطباعة ملفات يعتمد أيضًا على وجود عميل محدد
             PrintFilesButton.IsEnabled = hasSelection && !isAddingOrEditing;
+            // التكاليف الاسترشادية تُحسب من بيانات العميل المحفوظة
+            IndicativeCostsButton.IsEnabled = hasSelection && !isAddingOrEditing;
 
             SaveClientButton.IsEnabled = isAddingOrEditing;
             CancelButton.IsEnabled = isAddingOrEditing;

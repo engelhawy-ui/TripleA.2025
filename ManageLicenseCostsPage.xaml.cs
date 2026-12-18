@@ -37,6 +37,7 @@ namespace SimpleAccountingAppNew
             PermissionService.GuardPageOnLoad(this, AppPermission.ManageSettings);
             _context = DbContextManager.GetSharedContext();
             LoadAll();
+            LoadIndicativeSettings();
             SetPriceFormEnabled(false);
             CityNameTextBox.IsReadOnly = true;
             ActivityNameTextBox.IsReadOnly = true;
@@ -335,6 +336,139 @@ namespace SimpleAccountingAppNew
         private void CancelActivity_Click(object sender, RoutedEventArgs e)
         {
             ActivityNameTextBox.Text = string.Empty; ActivityNameTextBox.IsReadOnly = true;
+        }
+
+        // ---------- تبويب التكاليف الاسترشادية ----------
+        // النسب والقيم الثابتة لحساب «تكاليف استرشادية» محفوظة
+        // في AppSettings؛ غيابها من ملف قديم = الافتراضي الموثق.
+        private (TextBox Box, string Label, Func<AppSettings, decimal> Get,
+            Action<AppSettings, decimal> Set, decimal Max)[] IndicativeFields() => new[]
+        {
+            (IndicativeCityWorksRateTextBox, "سعر متر أعمال الجهاز",
+                (Func<AppSettings, decimal>)(s => s.IndicativeCityWorksRatePerSqm),
+                (Action<AppSettings, decimal>)((s, v) => s.IndicativeCityWorksRatePerSqm = v), 1000000m),
+            (IndicativeCityFenceRateTextBox, "سعر متر طول السور",
+                (Func<AppSettings, decimal>)(s => s.IndicativeCityFenceRatePerMeter),
+                (Action<AppSettings, decimal>)((s, v) => s.IndicativeCityFenceRatePerMeter = v), 1000000m),
+            (IndicativeCityStampPercentTextBox, "دمغات الجهاز %",
+                (Func<AppSettings, decimal>)(s => s.IndicativeCityStampPercent),
+                (Action<AppSettings, decimal>)((s, v) => s.IndicativeCityStampPercent = v), 100m),
+            (IndicativeCityOccupancyPercentTextBox, "إشغال الجهاز %",
+                (Func<AppSettings, decimal>)(s => s.IndicativeCityOccupancyPercent),
+                (Action<AppSettings, decimal>)((s, v) => s.IndicativeCityOccupancyPercent = v), 100m),
+            (IndicativeCityIssuanceFeeTextBox, "رسم إصدار الجهاز",
+                (Func<AppSettings, decimal>)(s => s.IndicativeCityIssuanceFee),
+                (Action<AppSettings, decimal>)((s, v) => s.IndicativeCityIssuanceFee = v), 1000000m),
+            (IndicativeCitySpecificTaxTextBox, "ضريبة نوعية الجهاز",
+                (Func<AppSettings, decimal>)(s => s.IndicativeCitySpecificTax),
+                (Action<AppSettings, decimal>)((s, v) => s.IndicativeCitySpecificTax = v), 1000000m),
+            (IndicativeCityRoadOccupancyTextBox, "إشغال الطريق لكل م²",
+                (Func<AppSettings, decimal>)(s => s.IndicativeCityRoadOccupancyPerSqm),
+                (Action<AppSettings, decimal>)((s, v) => s.IndicativeCityRoadOccupancyPerSqm = v), 1000000m),
+            (IndicativeCityVatPercentTextBox, "ضريبة القيمة المضافة على الجهاز %",
+                (Func<AppSettings, decimal>)(s => s.IndicativeCityVatPercent),
+                (Action<AppSettings, decimal>)((s, v) => s.IndicativeCityVatPercent = v), 100m),
+            (IndicativeInsuranceFactorTextBox, "معامل المجمعة التقديري",
+                (Func<AppSettings, decimal>)(s => s.IndicativeInsuranceFactor),
+                (Action<AppSettings, decimal>)((s, v) => s.IndicativeInsuranceFactor = v), 1m),
+            (IndicativeInsuranceConstantTextBox, "ثابت المجمعة التقديري",
+                (Func<AppSettings, decimal>)(s => s.IndicativeInsuranceConstant),
+                (Action<AppSettings, decimal>)((s, v) => s.IndicativeInsuranceConstant = v), 1000000m),
+            (IndicativeIndustrialIssuanceFeeTextBox, "رسم إصدار التنمية الصناعية",
+                (Func<AppSettings, decimal>)(s => s.IndicativeIndustrialIssuanceFee),
+                (Action<AppSettings, decimal>)((s, v) => s.IndicativeIndustrialIssuanceFee = v), 1000000m),
+            (IndicativeIndustrialInspectionFeeTextBox, "رسم فحص التنمية الصناعية",
+                (Func<AppSettings, decimal>)(s => s.IndicativeIndustrialInspectionFee),
+                (Action<AppSettings, decimal>)((s, v) => s.IndicativeIndustrialInspectionFee = v), 1000000m),
+            (IndicativeIndustrialInsurancePercentTextBox, "تأمين التنمية الصناعية %",
+                (Func<AppSettings, decimal>)(s => s.IndicativeIndustrialInsurancePercent),
+                (Action<AppSettings, decimal>)((s, v) => s.IndicativeIndustrialInsurancePercent = v), 100m),
+            (IndicativeIndustrialStampPercentTextBox, "دمغات التنمية الصناعية %",
+                (Func<AppSettings, decimal>)(s => s.IndicativeIndustrialStampPercent),
+                (Action<AppSettings, decimal>)((s, v) => s.IndicativeIndustrialStampPercent = v), 100m),
+            (IndicativeIndustrialVatPercentTextBox, "ضريبة القيمة المضافة على التنمية الصناعية %",
+                (Func<AppSettings, decimal>)(s => s.IndicativeIndustrialVatPercent),
+                (Action<AppSettings, decimal>)((s, v) => s.IndicativeIndustrialVatPercent = v), 100m),
+        };
+
+        private void FillIndicativeFields(AppSettings settings)
+        {
+            foreach (var field in IndicativeFields())
+                field.Box.Text = field.Get(settings)
+                    .ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+            IndicativeIncludeIndustrialCheckBox.IsChecked =
+                settings.IndicativeIncludeIndustrialInGrandTotal;
+        }
+
+        private void LoadIndicativeSettings() =>
+            FillIndicativeFields(SettingsManager.CurrentSettings);
+
+        private void ResetIndicative_Click(object sender, RoutedEventArgs e) =>
+            FillIndicativeFields(new AppSettings());
+
+        private static bool TryParseIndicativeNumber(string? text, out decimal value)
+        {
+            value = 0;
+            string normalized = new((text ?? string.Empty).Trim()
+                .Select(c => c is >= '٠' and <= '٩' ? (char)('0' + (c - '٠'))
+                    : c is >= '۰' and <= '۹' ? (char)('0' + (c - '۰'))
+                    : c == '٫' ? '.' : c)
+                .Where(c => !char.IsWhiteSpace(c)).ToArray());
+            if (normalized.Contains(',') && !normalized.Contains('.'))
+                normalized = normalized.Replace(',', '.');
+            return decimal.TryParse(normalized,
+                System.Globalization.NumberStyles.Number,
+                System.Globalization.CultureInfo.InvariantCulture, out value);
+        }
+
+        private void SaveIndicative_Click(object sender, RoutedEventArgs e)
+        {
+            var fields = IndicativeFields();
+            var values = new decimal[fields.Length];
+            for (int i = 0; i < fields.Length; i++)
+            {
+                if (!TryParseIndicativeNumber(fields[i].Box.Text, out values[i])
+                    || values[i] < 0 || values[i] > fields[i].Max)
+                {
+                    MessageBox.Show(
+                        $"قيمة «{fields[i].Label}» غير صحيحة: اكتب رقمًا بين 0 و{fields[i].Max} " +
+                        "(النقطة للكسور، مثل 0.45). لم يُحفظ شيء.",
+                        "تكاليف استرشادية", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    fields[i].Box.Focus();
+                    fields[i].Box.SelectAll();
+                    return;
+                }
+            }
+            var settings = SettingsManager.CurrentSettings;
+            var previous = fields.Select(f => f.Get(settings)).ToArray();
+            bool previousIncludeIndustrial =
+                settings.IndicativeIncludeIndustrialInGrandTotal;
+            for (int i = 0; i < fields.Length; i++)
+                fields[i].Set(settings, values[i]);
+            settings.IndicativeIncludeIndustrialInGrandTotal =
+                IndicativeIncludeIndustrialCheckBox.IsChecked == true;
+            if (!SettingsManager.TrySaveSettings(out string? error))
+            {
+                for (int i = 0; i < fields.Length; i++)
+                    fields[i].Set(settings, previous[i]);
+                settings.IndicativeIncludeIndustrialInGrandTotal =
+                    previousIncludeIndustrial;
+                MessageBox.Show("لم تُحفظ التكاليف الاسترشادية:\n" + error,
+                    "تكاليف استرشادية", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+            FillIndicativeFields(settings);
+            MessageBox.Show("تم حفظ نسب وقيم التكاليف الاسترشادية.",
+                "تكاليف استرشادية", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+
+        private void IndicativeNumberTextBox_PreviewTextInput(object sender, TextCompositionEventArgs e)
+        {
+            e.Handled = !e.Text.All(c => char.IsDigit(c)
+                || (c is >= '٠' and <= '٩')
+                || ((c == '.' || c == ',' || c == '٫')
+                    && !((TextBox)sender).Text.Contains('.', StringComparison.Ordinal)
+                    && !((TextBox)sender).Text.Contains(',', StringComparison.Ordinal)));
         }
 
         private void UnitPriceTextBox_PreviewTextInput(object sender, TextCompositionEventArgs e)

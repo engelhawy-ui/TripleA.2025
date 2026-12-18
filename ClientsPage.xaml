@@ -76,14 +76,16 @@
         </Border>
 
         <!-- الأزرار الرئيسية -->
-        <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Margin="10,0,10,0">
+        <WrapPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Margin="10,0,10,0">
             <Button x:Name="AddClientButton" Content="إضافة عميل" Click="AddClientButton_Click" Margin="0,0,10,0" Style="{StaticResource PrimaryButtonStyle}" Height="40" Width="120"/>
             <Button x:Name="EditClientButton" Content="تعديل عميل" Click="EditClientButton_Click" Margin="0,0,10,0" Style="{StaticResource SecondaryButtonStyle}" Height="40" Width="120"/>
             <Button x:Name="DeleteClientButton" Content="حذف عميل" Click="DeleteClientButton_Click" Margin="0,0,10,0" Style="{StaticResource DangerButtonStyle}" Height="40" Width="120"/>
             <Button x:Name="OpenClientFileButton" Content="فتح ملف العميل" Click="OpenClientFileButton_Click" Margin="0,0,10,0" Style="{StaticResource SecondaryButtonStyle}" Height="40" Width="140"/>
             <Button x:Name="PrintFilesButton" Content="طباعة ملفات" Click="PrintFilesButton_Click" Margin="0,0,10,0" Style="{StaticResource SecondaryButtonStyle}" Height="40" Width="120"/>
+            <Button x:Name="IndicativeCostsButton" Content="تكاليف استرشادية" Click="IndicativeCostsButton_Click" Margin="0,0,10,0" Style="{StaticResource SecondaryButtonStyle}" Height="40" Width="150"
+                    ToolTip="عرض استرشادي على الشاشة فقط: الجهاز والمجمعة التقديرية والتنمية الصناعية للعميل المحدد"/>
             <Button x:Name="ImportFromExcelButton" Content="استيراد من Excel" Click="ImportFromExcelButton_Click" Margin="0,0,10,0" Style="{StaticResource WarningButtonStyle}" Height="40" Width="140"/>
-        </StackPanel>
+        </WrapPanel>
 
         <!-- قائمة العملاء -->
         <Border Grid.Row="3" Grid.Column="0" Style="{StaticResource BorderStyle}" Margin="0,0,20,0">

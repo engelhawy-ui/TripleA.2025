@@ -1,4 +1,4 @@
-<Page x:Class="SimpleAccountingAppNew.ManageLicenseCostsPage"
+﻿<Page x:Class="SimpleAccountingAppNew.ManageLicenseCostsPage"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:views="clr-namespace:SimpleAccountingAppNew.Views"
@@ -151,6 +151,80 @@
                             <Button Content="إلغاء" Click="CancelActivity_Click" Style="{StaticResource DangerButtonStyle}" Height="36" Width="100" Margin="10,0,0,0"/>
                         </StackPanel>
                     </StackPanel>
+                </TabItem>
+                <TabItem Header="تكاليف استرشادية">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel Margin="10">
+                            <TextBlock Text="نسب وقيم حساب «تكاليف استرشادية» في إدارة العملاء (عرض على الشاشة فقط، ليست مطالبة رسمية). عدّل ثم احفظ؛ القيم الافتراضية تظهر تلقائيًا إن غابت من ملف إعدادات قديم." TextWrapping="Wrap" Margin="0,0,0,10"/>
+                            <Border Style="{StaticResource BorderStyle}" Margin="0,0,0,12">
+                                <StackPanel>
+                                    <TextBlock Text="الجهاز" Style="{StaticResource SubHeadingStyle}" Margin="0,0,0,6"/>
+                                    <TextBlock Text="صيغة موثقة من أوراق العاشر من رمضان: مساحات الأدوار × سعر المتر + طول السور × سعر متر السور، ثم دمغات وإشغال من قيمة أعمال الجهاز، وإصدار وضريبة نوعية، وإشغال طريق من مساحة الأرض، وضريبة قيمة مضافة على مجموع رسوم الجهاز." TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="220"/></Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                        <Label Content="سعر متر أعمال الجهاز (ج.م/م²):" Grid.Row="0" Grid.Column="0" Style="{StaticResource LabelStyle}"/>
+                                        <TextBox x:Name="IndicativeCityWorksRateTextBox" Grid.Row="0" Grid.Column="1" Height="34" Margin="5" PreviewTextInput="IndicativeNumberTextBox_PreviewTextInput" Style="{StaticResource TextBoxStyle}"/>
+                                        <Label Content="سعر متر طول السور (ج.م/م):" Grid.Row="1" Grid.Column="0" Style="{StaticResource LabelStyle}"/>
+                                        <TextBox x:Name="IndicativeCityFenceRateTextBox" Grid.Row="1" Grid.Column="1" Height="34" Margin="5" PreviewTextInput="IndicativeNumberTextBox_PreviewTextInput" Style="{StaticResource TextBoxStyle}"/>
+                                        <Label Content="دمغات الجهاز (% من قيمة أعمال الجهاز):" Grid.Row="2" Grid.Column="0" Style="{StaticResource LabelStyle}"/>
+                                        <TextBox x:Name="IndicativeCityStampPercentTextBox" Grid.Row="2" Grid.Column="1" Height="34" Margin="5" PreviewTextInput="IndicativeNumberTextBox_PreviewTextInput" Style="{StaticResource TextBoxStyle}"/>
+                                        <Label Content="إشغال الجهاز (% من قيمة أعمال الجهاز):" Grid.Row="3" Grid.Column="0" Style="{StaticResource LabelStyle}"/>
+                                        <TextBox x:Name="IndicativeCityOccupancyPercentTextBox" Grid.Row="3" Grid.Column="1" Height="34" Margin="5" PreviewTextInput="IndicativeNumberTextBox_PreviewTextInput" Style="{StaticResource TextBoxStyle}"/>
+                                        <Label Content="رسم إصدار الجهاز (ج.م):" Grid.Row="4" Grid.Column="0" Style="{StaticResource LabelStyle}"/>
+                                        <TextBox x:Name="IndicativeCityIssuanceFeeTextBox" Grid.Row="4" Grid.Column="1" Height="34" Margin="5" PreviewTextInput="IndicativeNumberTextBox_PreviewTextInput" Style="{StaticResource TextBoxStyle}"/>
+                                        <Label Content="ضريبة نوعية الجهاز (ج.م):" Grid.Row="5" Grid.Column="0" Style="{StaticResource LabelStyle}"/>
+                                        <TextBox x:Name="IndicativeCitySpecificTaxTextBox" Grid.Row="5" Grid.Column="1" Height="34" Margin="5" PreviewTextInput="IndicativeNumberTextBox_PreviewTextInput" Style="{StaticResource TextBoxStyle}"/>
+                                        <Label Content="إشغال الطريق (ج.م/م² من مساحة الأرض):" Grid.Row="6" Grid.Column="0" Style="{StaticResource LabelStyle}"/>
+                                        <TextBox x:Name="IndicativeCityRoadOccupancyTextBox" Grid.Row="6" Grid.Column="1" Height="34" Margin="5" PreviewTextInput="IndicativeNumberTextBox_PreviewTextInput" Style="{StaticResource TextBoxStyle}"/>
+                                        <Label Content="ضريبة القيمة المضافة على الجهاز (%):" Grid.Row="7" Grid.Column="0" Style="{StaticResource LabelStyle}"/>
+                                        <TextBox x:Name="IndicativeCityVatPercentTextBox" Grid.Row="7" Grid.Column="1" Height="34" Margin="5" PreviewTextInput="IndicativeNumberTextBox_PreviewTextInput" Style="{StaticResource TextBoxStyle}"/>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource BorderStyle}" Margin="0,0,0,12">
+                                <StackPanel>
+                                    <TextBlock Text="المجمعة (تقديرية)" Style="{StaticResource SubHeadingStyle}" Margin="0,0,0,6"/>
+                                    <TextBlock Text="قيمة الأعمال الحالية × المعامل + الثابت. رقم تقديري لأن أساس إعادة تقييم المجمعة غير مؤكد." TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="220"/></Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                        <Label Content="معامل المجمعة التقديري:" Grid.Row="0" Grid.Column="0" Style="{StaticResource LabelStyle}"/>
+                                        <TextBox x:Name="IndicativeInsuranceFactorTextBox" Grid.Row="0" Grid.Column="1" Height="34" Margin="5" PreviewTextInput="IndicativeNumberTextBox_PreviewTextInput" Style="{StaticResource TextBoxStyle}"/>
+                                        <Label Content="ثابت المجمعة التقديري (ج.م):" Grid.Row="1" Grid.Column="0" Style="{StaticResource LabelStyle}"/>
+                                        <TextBox x:Name="IndicativeInsuranceConstantTextBox" Grid.Row="1" Grid.Column="1" Height="34" Margin="5" PreviewTextInput="IndicativeNumberTextBox_PreviewTextInput" Style="{StaticResource TextBoxStyle}"/>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource BorderStyle}" Margin="0,0,0,12">
+                                <StackPanel>
+                                    <TextBlock Text="التنمية الصناعية (للنشاط الصناعي فقط)" Style="{StaticResource SubHeadingStyle}" Margin="0,0,0,6"/>
+                                    <TextBlock Text="رسما الإصدار والفحص الثابتان من خبر banker.news 2026 عن الرسوم المعيارية بقانون البناء 119/2008، ولم يُعثر على جدول رسمي منشور للهيئة — يحتاجان تأكيدك. التأمين والدمغات الهندسية نسبة من قيمة الأعمال الحالية، ثم ضريبة قيمة مضافة على المجموع." TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="220"/></Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                        <Label Content="رسم إصدار التنمية الصناعية (ج.م) — يحتاج تأكيدًا:" Grid.Row="0" Grid.Column="0" Style="{StaticResource LabelStyle}"/>
+                                        <TextBox x:Name="IndicativeIndustrialIssuanceFeeTextBox" Grid.Row="0" Grid.Column="1" Height="34" Margin="5" PreviewTextInput="IndicativeNumberTextBox_PreviewTextInput" Style="{StaticResource TextBoxStyle}"/>
+                                        <Label Content="رسم فحص / معاينة التنمية الصناعية (ج.م) — يحتاج تأكيدًا:" Grid.Row="1" Grid.Column="0" Style="{StaticResource LabelStyle}"/>
+                                        <TextBox x:Name="IndicativeIndustrialInspectionFeeTextBox" Grid.Row="1" Grid.Column="1" Height="34" Margin="5" PreviewTextInput="IndicativeNumberTextBox_PreviewTextInput" Style="{StaticResource TextBoxStyle}"/>
+                                        <Label Content="تأمين التنمية الصناعية (% من قيمة الأعمال):" Grid.Row="2" Grid.Column="0" Style="{StaticResource LabelStyle}"/>
+                                        <TextBox x:Name="IndicativeIndustrialInsurancePercentTextBox" Grid.Row="2" Grid.Column="1" Height="34" Margin="5" PreviewTextInput="IndicativeNumberTextBox_PreviewTextInput" Style="{StaticResource TextBoxStyle}"/>
+                                        <Label Content="دمغات هندسية التنمية الصناعية (% من قيمة الأعمال):" Grid.Row="3" Grid.Column="0" Style="{StaticResource LabelStyle}"/>
+                                        <TextBox x:Name="IndicativeIndustrialStampPercentTextBox" Grid.Row="3" Grid.Column="1" Height="34" Margin="5" PreviewTextInput="IndicativeNumberTextBox_PreviewTextInput" Style="{StaticResource TextBoxStyle}"/>
+                                        <Label Content="ضريبة القيمة المضافة على التنمية الصناعية (%):" Grid.Row="4" Grid.Column="0" Style="{StaticResource LabelStyle}"/>
+                                        <TextBox x:Name="IndicativeIndustrialVatPercentTextBox" Grid.Row="4" Grid.Column="1" Height="34" Margin="5" PreviewTextInput="IndicativeNumberTextBox_PreviewTextInput" Style="{StaticResource TextBoxStyle}"/>
+                                    </Grid>
+                                    <CheckBox x:Name="IndicativeIncludeIndustrialCheckBox" Margin="5,10,5,0"
+                                              Content="إدخال التنمية الصناعية في الإجمالي العام (افتراضيًا غير مُدخلة حتى لا تزدوج مع رسوم الجهاز، لأن الهيئة هي جهة إصدار رخصة المنشآت الصناعية نفسها؛ تُعرض منفصلة مع إجمالي بديل موصوف)"/>
+                                </StackPanel>
+                            </Border>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,0">
+                                <Button x:Name="SaveIndicativeButton" Content="حفظ التكاليف الاسترشادية" Click="SaveIndicative_Click" Style="{StaticResource PrimaryButtonStyle}" Height="38" Width="220" Margin="0,0,12,0"/>
+                                <Button x:Name="ResetIndicativeButton" Content="استعادة القيم الافتراضية" Click="ResetIndicative_Click" Style="{StaticResource SecondaryButtonStyle}" Height="38" Width="220"/>
+                            </StackPanel>
+                            <TextBlock Text="«استعادة القيم الافتراضية» تملأ الحقول فقط؛ لا يتغير المحفوظ حتى تضغط «حفظ»." TextWrapping="Wrap" HorizontalAlignment="Center" Margin="0,8,0,0"/>
+                        </StackPanel>
+                    </ScrollViewer>
                 </TabItem>
             </TabControl>
 

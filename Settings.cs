@@ -120,6 +120,46 @@ namespace SimpleAccountingAppNew
         // الافتراضية حتى يظهر تنبيه اكتشاف جديد مستقبلًا.
         public bool DefaultAccountNoticeShown { get; set; } = false;
 
+        // التكاليف الاسترشادية للترخيص (عرض على الشاشة فقط، ليست
+        // مطالبة رسمية): صيغ الجهاز والمجمعة والتنمية الصناعية
+        // بقيم افتراضية قابلة للتعديل من الإعدادات ← تكاليف
+        // التراخيص ← تبويب «تكاليف استرشادية». غيابها من ملف
+        // إعدادات قديم = القيم الافتراضية هنا دون كسر.
+        // الجهاز (موثق من أوراق العاشر من رمضان): سعر متر الأعمال
+        // وسعر متر طول السور، ودمغات وإشغال كنسبة مئوية من قيمة
+        // أعمال الجهاز، وإصدار وضريبة نوعية ثابتان، وإشغال طريق
+        // لكل متر مربع من مساحة الأرض، وضريبة قيمة مضافة على
+        // مجموع الجهاز.
+        public decimal IndicativeCityWorksRatePerSqm { get; set; } = 600m;
+        public decimal IndicativeCityFenceRatePerMeter { get; set; } = 150m;
+        public decimal IndicativeCityStampPercent { get; set; } = 0.45m;
+        public decimal IndicativeCityOccupancyPercent { get; set; } = 0.2m;
+        public decimal IndicativeCityIssuanceFee { get; set; } = 1469.15m;
+        public decimal IndicativeCitySpecificTax { get; set; } = 120.20m;
+        public decimal IndicativeCityRoadOccupancyPerSqm { get; set; } = 25m;
+        public decimal IndicativeCityVatPercent { get; set; } = 14m;
+        // المجمعة تقديرية: قيمة الأعمال الحالية × المعامل + الثابت،
+        // لأن أساس إعادة تقييم المجمعة غير مؤكد.
+        public decimal IndicativeInsuranceFactor { get; set; } = 0.003486m;
+        public decimal IndicativeInsuranceConstant { get; set; } = 502.90m;
+        // التنمية الصناعية (للنشاط الصناعي فقط): إصدار وفحص ثابتان
+        // وتأمين ودمغات هندسية كنسبة مئوية من قيمة الأعمال، ثم
+        // ضريبة قيمة مضافة على مجموعها. القيمتان الثابتتان من خبر
+        // banker.news 2026 عن الرسوم المعيارية بقانون البناء
+        // 119/2008 (لا جدول رسمي منشور للهيئة) وتحتاجان تأكيدًا.
+        public decimal IndicativeIndustrialIssuanceFee { get; set; } = 1343.90m;
+        public decimal IndicativeIndustrialInspectionFee { get; set; } = 23m;
+        public decimal IndicativeIndustrialInsurancePercent { get; set; } = 0.2m;
+        public decimal IndicativeIndustrialStampPercent { get; set; } = 0.45m;
+        public decimal IndicativeIndustrialVatPercent { get; set; } = 14m;
+        // هيئة التنمية الصناعية هي جهة إصدار رخصة البناء للمنشآت
+        // الصناعية نفسها، فقد تكون رسومها بديل رسوم الجهاز لا
+        // بندًا إضافيًا فوقها. الافتراضي: لا تدخل في الإجمالي
+        // العام حتى لا يحدث ازدواج صامت، وتُعرض مجموعتها منفصلة
+        // مع إجمالي بديل موصوف؛ يفعّلها المستخدم من الإعدادات
+        // إن ثبت أنها إضافية.
+        public bool IndicativeIncludeIndustrialInGrandTotal { get; set; } = false;
+
         // evento que se dispara cuando cambian las configuraciones
         public static event EventHandler? SettingsChanged;
 
