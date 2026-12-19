@@ -91,7 +91,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             if (stopped > 0) return "متوقفة";
             if (completed >= stageCount) return "مكتملة";
             if (completed > 0) return "قيد التنفيذ";
-            return "لم تبدأ";
+            return storedStatus == "متوقفة" ? "متوقفة" : "لم تبدأ";
         }
 
         // الحصول على موقع بالمعرف

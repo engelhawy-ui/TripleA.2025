@@ -79,8 +79,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             result.CurrentStage = stages.FirstOrDefault(s => s.Status == "قيد التنفيذ")
                                   ?? stages.FirstOrDefault(s => s.Status == "متوقفة");
             result.NextStage = stages.FirstOrDefault(s => s.Status == "لم تبدأ");
-            result.IsPaused = stages.Any(s => s.Status == "متوقفة")
-                              || data.Status == "متوقفة";
+            // مرحلة جارية وأخرى متوقفة = العمل جارٍ كالقائمة،
+            // لا «متوقف»؛ التوقف الكلي بلا مرحلة جارية.
+            result.IsPaused = !stages.Any(s => s.Status == "قيد التنفيذ")
+                              && (stages.Any(s => s.Status == "متوقفة")
+                                  || data.Status == "متوقفة");
             var openPause = data.Pauses.LastOrDefault(p => p.ResumeTime == null);
             if (openPause != null && openPause.ShowReasonToClient)
                 result.PauseReasonVisible = openPause.PauseReason;
@@ -966,8 +969,10 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     ReportValue.FromMoney(client.Balance),
                     SummaryEmphasis.Total));
 
-            if (costs != null && !costs.FeesLoadFailed
-                && (costs.ProjectCosts != 0m || costs.AccruedFees != 0m))
+            if (costs != null
+                && (costs.ProjectCosts != 0m || costs.AccruedFees != 0m
+                    || costs.PassThroughPaidByOffice != 0m
+                    || costs.FeesLoadFailed))
             {
                 if (costs.ClientDirectCosts != 0m)
                 {
@@ -982,32 +987,64 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         ReportValue.FromMoney(-costs.ProjectCosts),
                         SummaryEmphasis.Expense));
                 }
-                var unrecordedFees = costs.AccruedFees - costs.FeesOnClientAccount;
-                if (unrecordedFees != 0m)
+                if (costs.PassThroughPaidByOffice != 0m)
                 {
                     metrics.Add(new SummaryMetric(
-                        costs.FeesOnClientAccount != 0m
-                            ? "أتعاب إشراف مستحقة غير مسجلة على حساب العميل بعد (الباقي من إجمالي الأتعاب)"
-                            : "أتعاب إشراف مستحقة لهذا المشروع",
-                        ReportValue.FromMoney(-unrecordedFees),
+                        "دفعها المكتب نيابةً عن العميل في هذا المشروع (قابلة للاسترداد)",
+                        ReportValue.FromMoney(-costs.PassThroughPaidByOffice),
                         SummaryEmphasis.Expense));
                 }
-                var net = client.Balance + costs.ClientDirectCosts
-                          - costs.ProjectCosts - unrecordedFees;
-                metrics.Add(new SummaryMetric(
-                    net >= 0m
-                        ? "الصافي (لصالح العميل بعد تكاليف المشروع وأتعابه)"
-                        : "الصافي (مستحق على العميل بعد تكاليف المشروع وأتعابه)",
-                    ReportValue.FromMoney(net),
-                    SummaryEmphasis.Total));
-                metrics.Add(Text("تعريف الصافي",
-                    "رصيد حساب العميل + ما دفعه مباشرة ضمن تكاليف المشروع " +
-                    "− تكاليف المشروع − أتعاب الإشراف المستحقة غير المسجلة " +
-                    "على حسابه؛ الأتعاب المسجلة على حسابه أصلًا لا تُخصم مرتين." +
-                    (data.Fees?.SharedContract == true
-                        ? " وعقد الإشراف مشترك بين أكثر من مشروع، فالأتعاب " +
-                          "المخصومة هنا إجمالي العقد كله لا هذا المشروع وحده."
-                        : string.Empty)));
+                if (costs.FeesLoadFailed)
+                {
+                    metrics.Add(Text("الصافي",
+                        "لا يُحسب صافي نهائي في هذا التقرير لأن أتعاب " +
+                        "الإشراف تعذّر تحميلها؛ راجع عقد الإشراف وأعد إصدار التقرير."));
+                }
+                else
+                {
+                    var unrecordedFees = costs.AccruedFees - costs.FeesOnClientAccount;
+                    if (unrecordedFees > 0m)
+                    {
+                        metrics.Add(new SummaryMetric(
+                            costs.FeesOnClientAccount != 0m
+                                ? "أتعاب إشراف مستحقة غير مسجلة على حساب العميل بعد (الباقي من إجمالي الأتعاب)"
+                                : "أتعاب إشراف مستحقة لهذا المشروع",
+                            ReportValue.FromMoney(-unrecordedFees),
+                            SummaryEmphasis.Expense));
+                    }
+                    else if (unrecordedFees < 0m)
+                    {
+                        metrics.Add(new SummaryMetric(
+                            "أتعاب مسجلة على حساب العميل تزيد عن مستحق هذا المشروع (تُرد للصافي)",
+                            ReportValue.FromMoney(-unrecordedFees),
+                            SummaryEmphasis.Income));
+                    }
+                    var net = client.Balance + costs.ClientDirectCosts
+                              - costs.ProjectCosts
+                              - costs.PassThroughPaidByOffice
+                              - unrecordedFees;
+                    metrics.Add(new SummaryMetric(
+                        net >= 0m
+                            ? "الصافي (لصالح العميل بعد تكاليف المشروع وأتعابه)"
+                            : "الصافي (مستحق على العميل بعد تكاليف المشروع وأتعابه)",
+                        ReportValue.FromMoney(net),
+                        SummaryEmphasis.Total));
+                    metrics.Add(Text("تعريف الصافي",
+                        "رصيد حساب العميل العام + ما دفعه مباشرة ضمن تكاليف " +
+                        "المشروع − تكاليف المشروع − ما دفعه المكتب نيابةً عنه " +
+                        "فيه − أتعاب الإشراف المستحقة غير المسجلة على حسابه؛ " +
+                        "الأتعاب المسجلة على حسابه أصلًا لا تُخصم مرتين، " +
+                        "والمسترد من المدفوع نيابةً وارد في حسابه أصلًا." +
+                        (client.HasOtherSiteProjects
+                            ? " تنبيه: للعميل مشاريع أخرى، ورصيد حسابه العام " +
+                              "يشمل قيودها كلها لا هذا المشروع وحده، فالصافي " +
+                              "تسوية حساب عام مقابل تكاليف هذا المشروع."
+                            : string.Empty) +
+                        (data.Fees?.SharedContract == true
+                            ? " وعقد الإشراف مشترك بين أكثر من مشروع، فالأتعاب " +
+                              "المخصومة هنا إجمالي العقد كله لا هذا المشروع وحده."
+                            : string.Empty)));
+                }
             }
             return new SummarySection
             {
@@ -1715,15 +1752,16 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     {
                         "مكتملة" => ((byte)39, (byte)174, (byte)96),
                         "متوقفة" => ((byte)231, (byte)76, (byte)60),
-                        _ => ((byte)52, (byte)152, (byte)219)
+                        "قيد التنفيذ" => ((byte)52, (byte)152, (byte)219),
+                        _ => ((byte)149, (byte)165, (byte)166)
                     };
                     Fill(pixels, width, X(stage.ActualStartDate.Value), y + 16,
                         Math.Max(X(stage.ActualStartDate.Value) + 3, X(actualEnd)), y + 26,
                         r, g, b);
                 }
             }
-            // خط تاريخ التقرير
-            var todayX = X(today);
+            // خط تاريخ التقرير مقصوصًا داخل منطقة الرسم
+            var todayX = Math.Clamp(X(today), left, width - right - 2);
             Fill(pixels, width, todayX, top - 14, todayX + 2, height - 8, 44, 62, 80);
 
             return EncodePng(width, height, pixels);

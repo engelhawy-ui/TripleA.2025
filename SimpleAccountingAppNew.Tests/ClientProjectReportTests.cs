@@ -688,7 +688,7 @@ namespace SimpleAccountingAppNew.Tests
             var balance = document.Sections
                 .OfType<SummarySection>().Single(x => x.Title == "رصيد العميل");
             decimal Metric(string part) => balance.Metrics
-                .Single(m => m.Label.StartsWith(part)).Value.Number!.Value;
+                .Single(m => m.Label.Contains(part)).Value.Number!.Value;
             Assert.Equal(750016m, Metric("مقبوضات العميل"));
             Assert.Equal(750016m, Metric("رصيد حساب العميل"));
             Assert.Equal(-803000m, Metric("تكاليف هذا المشروع"));
@@ -728,12 +728,59 @@ namespace SimpleAccountingAppNew.Tests
             };
             var balance = ClientProjectReportBuilder.ClientBalanceSection(data);
             decimal Metric(string part) => balance.Metrics
-                .Single(m => m.Label.StartsWith(part)).Value.Number!.Value;
+                .Single(m => m.Label.Contains(part)).Value.Number!.Value;
             Assert.Equal(-5000m, Metric("مسجلة على حساب العميل (مخصومة أصلًا)"));
             // الباقي من الأتعاب فقط: 8,000 − 5,000
             Assert.Equal(-3000m, Metric("غير مسجلة على حساب العميل بعد"));
             // 95,000 + 10,000 مباشرة − 50,000 − 3,000
             Assert.Equal(52000m, Metric("الصافي"));
+        }
+
+        [Fact]
+        public void ClientBalance_PassThroughAndOtherProjects_NetExplainedOnce()
+        {
+            var data = Sample();
+            // وارد 100,000 منه 30,000 مسترد من نيابة 100,000:
+            // الصافي يخصم النيابة كاملة فيبقى أثرها -70,000 مرة واحدة.
+            data.Client!.IncomeTotal = 100000m;
+            data.Client.Balance = 100000m;
+            data.Client.HasOtherSiteProjects = true;
+            data.ProjectCosts = new SiteReportProjectCosts
+            {
+                ProjectCosts = 10000m,
+                PassThroughPaidByOffice = 100000m,
+                AccruedFees = 5000m,
+                HasSupervisionContract = true
+            };
+            var balance = ClientProjectReportBuilder.ClientBalanceSection(data);
+            decimal Metric(string part) => balance.Metrics
+                .Single(m => m.Label.Contains(part)).Value.Number!.Value;
+            Assert.Equal(-100000m, Metric("دفعها المكتب نيابةً"));
+            Assert.Equal(-15000m, Metric("الصافي"));
+            Assert.Contains(balance.Metrics, m =>
+                m.Label == "تعريف الصافي"
+                && m.Value.Text!.Contains("مشاريع أخرى")
+                && m.Value.Text.Contains("رصيد حسابه العام"));
+        }
+
+        [Fact]
+        public void ClientBalance_FeesLoadFailed_NoNetClaimed()
+        {
+            var data = Sample();
+            data.Client!.Balance = 100000m;
+            data.Client.IncomeTotal = 100000m;
+            data.ProjectCosts = new SiteReportProjectCosts
+            {
+                ProjectCosts = 10000m,
+                FeesLoadFailed = true,
+                HasSupervisionContract = true
+            };
+            var balance = ClientProjectReportBuilder.ClientBalanceSection(data);
+            Assert.Contains(balance.Metrics, m =>
+                m.Label == "الصافي"
+                && m.Value.Text!.Contains("لا يُحسب صافي نهائي"));
+            Assert.DoesNotContain(balance.Metrics, m =>
+                m.Label.StartsWith("الصافي ("));
         }
 
         [Fact]

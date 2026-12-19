@@ -60,6 +60,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         public decimal IncomeTotal { get; set; }
         public decimal ExpenseTotal { get; set; }
         public decimal FeeAccrualMirrorTotal { get; set; }
+
+        /// <summary>للعميل مشاريع موقع أخرى: رصيد حسابه عام لا يخص هذا المشروع وحده.</summary>
+        public bool HasOtherSiteProjects { get; set; }
         public string? Model { get; set; }
         public decimal? LandArea { get; set; }
         public string? FloorsText { get; set; }
@@ -204,6 +207,16 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         /// يخصم الباقي فقط حتى لا تُخصم الأتعاب مرتين.
         /// </summary>
         public decimal FeesOnClientAccount { get; set; }
+
+        /// <summary>
+        /// مصروفات PassThrough دفعها المكتب نيابةً عن العميل في
+        /// هذا المشروع: خارج تكاليف المشروع ولا قيد لها على حساب
+        /// العميل، فتُخصم كاملة في صافي التقرير (المسترد منها
+        /// وارد في حسابه أصلًا، فيبقى أثرها هو المتبقي).
+        /// فواتير شراء المكتب المسندة لبند ليست هنا: قيد
+        /// CostOfPurchase على حساب العميل خصمها أصلًا.
+        /// </summary>
+        public decimal PassThroughPaidByOffice { get; set; }
         public bool HasSupervisionContract { get; set; }
         public bool FeesLoadFailed { get; set; }
 
@@ -1077,6 +1090,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     IncomeTotal = clientIncome,
                     ExpenseTotal = clientExpenses,
                     FeeAccrualMirrorTotal = clientFeeMirrors,
+                    HasOtherSiteProjects = _context.SiteProjects.Any(p =>
+                        p.ClientId == clientData.ID && p.Id != project.Id),
                     Model = clientData.Model,
                     LandArea = clientData.LandArea,
                     PhoneNumber = clientData.PhoneNumber,
@@ -1378,13 +1393,31 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
                     return (null, null);
                 var raw = File.ReadAllBytes(filePath);
-                return (StripImageMetadata(raw), ExtractCaptureDate(raw));
+                return (PrepareReportPhotoBytes(raw), ExtractCaptureDate(raw));
             }
             catch
             {
                 // تُصرَّح «غير متوفرة» في المستند بدل إسقاط التقرير
                 return (null, null);
             }
+        }
+
+        /// <summary>
+        /// بايتات صورة التقرير: إعادة ترميز مصغّرة (أقصى بعد
+        /// 1280) تطبّق اتجاه EXIF قبل نزع بياناته وتحدّ حجم
+        /// المستند والذاكرة مهما كثرت الصور المختارة، بلا سقف
+        /// عدد يخفي أحدث المراحل. ما تعذّر فك ترميزه يخرج
+        /// منزوع البيانات الوصفية إن كان حجمه معقولًا، وإلا
+        /// يُعلن غير متوفر بدل تضخيم التقرير.
+        /// </summary>
+        internal static byte[]? PrepareReportPhotoBytes(byte[] raw)
+        {
+            var resized = EmployeeAttachmentService.CreateThumbnailBytes(
+                raw, maxDimension: 1280);
+            if (resized is { Length: > 0 })
+                return resized;
+            var stripped = StripImageMetadata(raw);
+            return stripped is { Length: <= 2_000_000 } ? stripped : null;
         }
 
         /// <summary>
@@ -1487,7 +1520,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                        System.Globalization.CultureInfo.InvariantCulture,
                        System.Globalization.DateTimeStyles.None,
                        out var captured)
-                && captured.Year is >= 1990 and <= 2100
+                && captured.Year >= 1990
+                && captured <= DateTime.Now.AddDays(1)
                 ? captured
                 : null;
         }
@@ -1728,6 +1762,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             costs.ClientDirectCosts = expenses
                 .Where(e => e.PaidBy == SiteExpensePaidBy.ClientDirect)
                 .Sum(e => e.Amount);
+            costs.PassThroughPaidByOffice = _context.SiteProjectExpenses
+                .Where(e => e.SiteProjectId == project.Id
+                            && e.ExpenseKind == SiteExpenseKind.PassThrough
+                            && e.PaidBy == SiteExpensePaidBy.Office)
+                .Sum(e => (decimal?)e.Amount) ?? 0m;
 
             // تفصيل بالفئة وبالمرحلة من مصروفات الموقع؛ فواتير العميل
             // المباشرة المضافة لاحقًا تُلحق بفئة «خامات دفعها العميل».
