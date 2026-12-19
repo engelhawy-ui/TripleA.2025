@@ -4,9 +4,9 @@ using System.Windows;
 
 // رقم النسخة الرقمي 2.18.0، ويُعرض للمستخدم بصيغة v02.18.00
 // (version.json يحمل صيغة العرض، والمقارنة في التحديث رقمية).
-[assembly: AssemblyVersion("2.18.26.0")]
-[assembly: AssemblyFileVersion("2.18.26.0")]
-[assembly: AssemblyInformationalVersion("v02.18.26")]
+[assembly: AssemblyVersion("2.18.27.0")]
+[assembly: AssemblyFileVersion("2.18.27.0")]
+[assembly: AssemblyInformationalVersion("v02.18.27")]
 
 [assembly: ThemeInfo(
     ResourceDictionaryLocation.None,            //where theme specific resource dictionaries are located
