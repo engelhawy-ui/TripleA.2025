@@ -98,7 +98,9 @@ namespace SimpleAccountingAppNew
 
         private void UpdateDateTime(object? sender, EventArgs e)
         {
-            DateTimeTextBlock.Text = DateTime.Now.ToString("dddd, dd MMMM yyyy HH:mm:ss");
+            // تاريخ عربي صريح مهما كانت لغة الجهاز، بأرقام لاتينية
+            // كسائر أرقام البرنامج (كان يخرج إنجليزيًا على جهاز إنجليزي)
+            DateTimeTextBlock.Text = ArabicDate.FormatLongWithTime(DateTime.Now);
             CopyrightTextBlock.Text = $"© {DateTime.Now.Year} مكتب تريبل إيه للاستشارات الهندسية";
 
             // شارة المزامنة كل 10 ثوانٍ: المزامنة التلقائية عند بدء التشغيل
@@ -583,7 +585,13 @@ namespace SimpleAccountingAppNew
         {
             if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings, this))
                 return;
-            // إخفاء المحتوى الأصلي وإظهار Frame
+            // إخفاء المحتوى الأصلي وإظهار Frame. الإعدادات داخل
+            // DashboardContent، فتُعاد رؤيته ويُخفى مضيف العقود
+            // أولًا: القدوم من شارة المزامنة أثناء عرض العقود كان
+            // يفتح الإعدادات داخل حاوية مخفية فلا تظهر أصلًا.
+            DashboardContent.Visibility = Visibility.Visible;
+            ContractsContentHost.Content = null;
+            ContractsContentHost.Visibility = Visibility.Collapsed;
             WelcomeSection.Visibility = Visibility.Collapsed;
             MorningBoardSection.Visibility = Visibility.Collapsed;
             MenuScrollViewer.Visibility = Visibility.Collapsed;
@@ -593,7 +601,14 @@ namespace SimpleAccountingAppNew
 
         public void ShowDashboard()
         {
-            // إظهار المحتوى الأصلي وإخفاء Frame
+            // إظهار المحتوى الأصلي وإخفاء Frame، مع استعادة حاوية
+            // اللوحة نفسها وإخفاء مضيف العقود: زر «الرئيسية» في
+            // الإعدادات يجب أن يردّ للوحة ظاهرة دائمًا مهما كان
+            // المسار الذي فُتحت منه الإعدادات، لا للوحة مخفية
+            // فيبدو الزر صامتًا لا يفعل شيئًا.
+            DashboardContent.Visibility = Visibility.Visible;
+            ContractsContentHost.Content = null;
+            ContractsContentHost.Visibility = Visibility.Collapsed;
             WelcomeSection.Visibility = Visibility.Visible;
             MorningBoardSection.Visibility =
                 PermissionService.CanCurrentUser(AppPermission.ViewReports)
@@ -835,8 +850,19 @@ namespace SimpleAccountingAppNew
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
-            if (e.Key == Key.Escape)
+            if (e.Key == Key.Escape && !e.Handled)
             {
+                // داخل الإعدادات (إطارها ظاهر فوق اللوحة) Escape
+                // رجوع للرئيسية، لا تأكيد تسجيل خروج: كان يفتح
+                // تأكيد الخروج فوق الإعدادات فيفاجئ المستخدم.
+                // Escape المعالج أصلًا (إغلاق قائمة/منتقي تاريخ)
+                // يبقى لصاحبه ولا يصل هنا بفضل فحص Handled.
+                if (MainFrame.Visibility == Visibility.Visible)
+                {
+                    ShowDashboard();
+                    e.Handled = true;
+                    return;
+                }
                 LogoutButton_Click(this, new RoutedEventArgs());
             }
             base.OnKeyDown(e);

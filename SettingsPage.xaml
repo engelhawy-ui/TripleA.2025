@@ -27,13 +27,28 @@
         <!-- Navigation Frame for sub-pages -->
         <Frame x:Name="SettingsFrame" Grid.Row="0" Grid.RowSpan="3" NavigationUIVisibility="Hidden" Background="Transparent" Visibility="Collapsed"/>
 
-        <!-- Header with Title Only -->
+        <!-- Header: زر الرئيسية ثابت في الترويسة خارج منطقة التمرير،
+             فلا يختفي عند تمرير الإعدادات لأسفل (بطاقة المزامنة مثلًا)
+             ولا يبدو صامتًا؛ ورؤيته مربوطة بمحتوى الإعدادات نفسه،
+             فيختفي عند فتح صفحة فرعية حتى لا يتجاوز حارس تغييراتها
+             غير المحفوظة، إذ لصفحتها الفرعية زرها المحروس الخاص. -->
         <Grid Grid.Row="0" Margin="0,0,0,20">
+            <Button x:Name="HomeButton"
+                    Content="الرئيسية"
+                    Style="{StaticResource UnifiedHomeButtonStyle}"
+                    Click="HomeButton_Click"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Center"
+                    Visibility="{Binding Visibility, ElementName=SettingsScrollViewer}"/>
             <TextBlock x:Name="SettingsTitleTextBlock" Text="إعدادات التطبيق"
                        FontSize="24" FontWeight="Bold"
                        HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
                        Foreground="{StaticResource AccentBrush}"/>
-            <!-- خارج الـ ScrollViewer عمداً: كان بداخله فيختفي معه عند فتح صفحة فرعية ويحبس المستخدم -->
+            <!-- خارج الـ ScrollViewer عمداً: كان بداخله فيختفي معه عند فتح صفحة فرعية ويحبس المستخدم؛
+                 يظهر وحده في الترويسة أثناء الصفحة الفرعية، ويقابله زر الرئيسية
+                 في محتوى الإعدادات الأصلي عند الرجوع إليها، فلا يجتمعان أبدًا
+                 ولا يتنازعان موضعًا واحدًا في الترويسة مهما ضاقت النافذة. -->
             <Button x:Name="BackToSettingsButton" Content="⬅ رجوع للإعدادات"
                     Width="180" Height="40" HorizontalAlignment="Left"
                     Click="BackToSettingsButton_Click"
@@ -42,14 +57,6 @@
 
         <ScrollViewer x:Name="SettingsScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="0,0,0,20">
-                <!-- Home Button -->
-                <Button x:Name="HomeButton"
-                        Content="الرئيسية"
-                        Style="{StaticResource UnifiedHomeButtonStyle}"
-                        Click="HomeButton_Click"
-                        HorizontalAlignment="Right"
-                        Margin="0,20,0,20"/>
-
                 <Border Style="{StaticResource BorderStyle}" Margin="0,0,0,20">
                     <StackPanel>
                         <TextBlock Text="بيانات الشركة/المكتب" FontWeight="Bold" FontSize="18" Margin="0,0,0,15" Foreground="{StaticResource DarkTextColor}"/>

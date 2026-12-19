@@ -137,7 +137,11 @@ namespace SimpleAccountingAppNew
             MigrateLegacyData();
             UpdateConnectionStatus();
             LoadChatsList();
-            LoadCurrentChat();
+            // البدء دائمًا بمحادثة جديدة فارغة: فتح أحدث محادثة
+            // محفوظة تلقائيًا كان يعيد عرض إجابات قديمة (قد تكون
+            // خاطئة/منتهية) كأنها حالية. السجل يبقى في القائمة
+            // الجانبية ويُفتح باختيار صريح من المستخدم فقط.
+            StartFreshChat();
             LoadThemePreference();
             QuestionTextBox.Focus();
         }
@@ -1446,15 +1450,18 @@ namespace SimpleAccountingAppNew
             });
         }
 
-        private void LoadCurrentChat()
+        /// <summary>
+        /// محادثة جديدة فارغة بهوية جديدة، دون تحميل أي سجل:
+        /// حتى المحادثة المُرحّلة من الإصدار السابق تبقى في
+        /// القائمة الجانبية ولا تُفتح من تلقاء نفسها.
+        /// </summary>
+        private void StartFreshChat()
         {
-            // أحدث محادثة محفوظة إن وجدت
-            var latest = _chatHistoryItems.OrderByDescending(c => c.CreatedAt).FirstOrDefault();
-            if (latest != null && File.Exists(Path.Combine(ChatsDir, latest.Id + ".json")))
-            {
-                _currentChatId = latest.Id;
-                LoadChatEntries(_currentChatId);
-            }
+            _currentChatId = Guid.NewGuid().ToString("N");
+            _entries.Clear();
+            _suppressSidebarSelection = true;
+            ChatHistoryList.SelectedItem = null;
+            _suppressSidebarSelection = false;
         }
 
         private void LoadChatEntries(string chatId)
@@ -1897,16 +1904,21 @@ namespace SimpleAccountingAppNew
             if (s.Length == 0 || s == "NULL")
                 return new ParsedCell { Kind = ReportValueKind.Empty, Display = string.Empty };
 
-            // مبلغ منسق من المساعد: «1,234.50 ج.م»
+            // مبلغ منسق من المساعد: «1,234.50 ج.م». لاحقة مكررة
+            // («ج.م ج.م» من إجابات محفوظة قديمة) تُنزع كلها قبل
+            // التحليل فلا تبقى نصًا مكرر العملة في العرض/التصدير.
             if (s.EndsWith("ج.م", StringComparison.Ordinal))
             {
-                var numericPart = s.Substring(0, s.Length - "ج.م".Length).Trim();
+                var numericPart = s;
+                while (numericPart.EndsWith("ج.م", StringComparison.Ordinal))
+                    numericPart = numericPart
+                        .Substring(0, numericPart.Length - "ج.م".Length).Trim();
                 if (TryParseNumber(numericPart, out var money))
                     return new ParsedCell
                     {
                         Kind = ReportValueKind.Money,
                         Number = money,
-                        Display = s
+                        Display = numericPart + " ج.م"
                     };
                 return TextCell(raw);
             }

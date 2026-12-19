@@ -41,7 +41,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private void UpdateDateTime(object sender, EventArgs e)
         {
-            DateTimeTextBlock.Text = DateTime.Now.ToString("dddd, dd MMMM yyyy HH:mm:ss");
+            DateTimeTextBlock.Text = ArabicDate.FormatLongWithTime(DateTime.Now);
         }
 
         private async void SiteManagementPage_Loaded(object sender, RoutedEventArgs e)

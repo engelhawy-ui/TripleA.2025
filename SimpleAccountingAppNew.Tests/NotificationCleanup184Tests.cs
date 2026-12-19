@@ -377,6 +377,48 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Equal(2, fx.Service.GetUnreadCount());
         }
 
+        [Fact]
+        public void Cleanup_LongExpiredContract_AndArchivedPausedProject_Read()
+        {
+            using var fx = new Fixture();
+            // عقد انتهى منذ 45 يومًا: خارج نافذة التنبيه الحي
+            // (±30) فلا يبقى إشعاره المخزّن «عاجل جدًا» للأبد
+            var staleContract = fx.AddLicenseContract(DateTime.Today.AddDays(-45));
+            var stale = fx.AddNotification(NotificationType.ContractExpiring,
+                staleContract.ID, "LicenseContract");
+            // عقد منتهٍ حديثًا داخل النافذة: التنبيه الحي المتوسط
+            // يغطيه والمخزّن مكرر مخفي يُعلَّم مقروءًا أيضًا
+            var recentContract = fx.AddLicenseContract(DateTime.Today.AddDays(-4));
+            var recent = fx.AddNotification(NotificationType.ContractExpiring,
+                recentContract.ID, "LicenseContract");
+
+            // مشروع متوقف لكنه مؤرشف: إغلاق متعمد لا تنبيه له
+            var client = fx.AddClient("عميل مشروع مؤرشف تجريبي");
+            var type = new SiteProjectType { TypeName = "سكني تجريبي" };
+            fx.Context.SiteProjectTypes.Add(type);
+            fx.Context.SaveChanges();
+            var archived = new SiteProject
+            {
+                ProjectCode = "PRJ-ARCH-T",
+                ProjectName = "مشروع مؤرشف تجريبي",
+                ClientId = client.ID,
+                ProjectTypeId = type.Id,
+                SiteAddress = "عنوان تجريبي",
+                Status = "متوقفة",
+                IsArchived = true
+            };
+            fx.Context.SiteProjects.Add(archived);
+            fx.Context.SaveChanges();
+            var paused = fx.AddNotification(NotificationType.ProjectPaused,
+                archived.Id, "SiteProject");
+
+            Assert.Equal(3, fx.Service.CleanupExpiredNotifications());
+            Assert.True(fx.IsRead(stale.Id));
+            Assert.True(fx.IsRead(recent.Id));
+            Assert.True(fx.IsRead(paused.Id));
+            Assert.Equal(0, fx.Service.GetUnreadCount());
+        }
+
         // ---------- سير عمل/معاملة/مشروع/موظف/مرحلة ----------
 
         [Fact]

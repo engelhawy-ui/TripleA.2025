@@ -46,6 +46,7 @@
             <Setter Property="BorderThickness" Value="1"/>
         </Style>
         <Style TargetType="DatePicker">
+            <Setter Property="Language" Value="ar-EG"/>
             <Setter Property="Padding" Value="5"/>
             <Setter Property="Margin" Value="0,2"/>
             <Setter Property="BorderBrush" Value="#BDC3C7"/>

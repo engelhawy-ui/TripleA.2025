@@ -4,6 +4,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:local="clr-namespace:SimpleAccountingAppNew"
+        xmlns:converters="clr-namespace:SimpleAccountingAppNew.Converters"
         xmlns:models="clr-namespace:SimpleAccountingAppNew.Models"
         xmlns:views="clr-namespace:SimpleAccountingAppNew.Views"
         mc:Ignorable="d"
@@ -16,6 +17,7 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Styles/CommonStyles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
+            <converters:EnumDisplayConverter x:Key="EnumDisplayConverter"/>
         </ResourceDictionary>
     </Window.Resources>
     <Grid>
@@ -71,7 +73,7 @@
                   SelectionChanged="UsersDataGrid_SelectionChanged">
             <DataGrid.Columns>
                 <DataGridTextColumn Header="اسم المستخدم" Binding="{Binding Username}" Width="*"/>
-                <DataGridTextColumn Header="الصلاحية" Binding="{Binding Role}" Width="*"/>
+                <DataGridTextColumn Header="الصلاحية" Binding="{Binding Role, Converter={StaticResource EnumDisplayConverter}}" Width="*"/>
                 <DataGridTextColumn Header="الحالة" Binding="{Binding StatusText}" Width="*"/>
                 <DataGridTemplateColumn Header="إجراءات" Width="Auto">
                     <DataGridTemplateColumn.CellTemplate>
@@ -114,10 +116,18 @@
                     <PasswordBox Grid.Row="2" Grid.Column="1" x:Name="ConfirmPasswordBox" Margin="5" Height="32" Style="{StaticResource PasswordBoxStyle}"/>
 
                     <Label Grid.Row="3" Grid.Column="0" Content="الصلاحية:" VerticalAlignment="Center" Margin="0,5,10,5" Style="{StaticResource LabelStyle}"/>
+                    <!-- العرض عربي بالقالب، والقيمة المختارة تبقى
+                         UserRole نفسه فلا يتغير الحفظ ولا الصلاحيات -->
                     <ComboBox Grid.Row="3" Grid.Column="1" x:Name="RoleComboBox" Margin="5" Height="32"
                               ItemsSource="{Binding Source={local:EnumValues {x:Type models:UserRole}}}"
                               SelectedItem="{Binding SelectedUser.Role, Mode=TwoWay}"
-                              Style="{StaticResource ComboBoxStyle}"/>
+                              Style="{StaticResource ComboBoxStyle}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Converter={StaticResource EnumDisplayConverter}}"/>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
                 </Grid>
 
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">

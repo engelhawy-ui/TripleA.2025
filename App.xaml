@@ -366,8 +366,20 @@
             </Setter>
         </Style>
 
+        <!-- تعريب كل منتقي تاريخ في البرنامج مركزيًا: Language
+             عربية مصرية تجعل النص الإرشادي «حدد تاريخًا» بدل
+             Select a date، وأسماء الشهور والأيام في التقويم
+             عربية، وصيغة العرض يوم/شهر/سنة. النمط الضمني يغطي
+             كل DatePicker بلا نمط خاص (ولو أُنشئ برمجيًا)،
+             والمفتاحي لمن يستعمله صراحة. الإدخال اليدوي يبقى
+             مقبولًا بالأرقام اللاتينية كما هو في WPF. -->
+        <Style TargetType="{x:Type DatePicker}">
+            <Setter Property="Language" Value="ar-EG"/>
+        </Style>
+
         <!-- نمط جديد للـ DatePicker -->
         <Style x:Key="DatePickerStyle" TargetType="{x:Type DatePicker}">
+            <Setter Property="Language" Value="ar-EG"/>
             <Setter Property="BorderBrush" Value="{StaticResource BorderColor}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Background" Value="{StaticResource SecondaryBackgroundColor}"/>

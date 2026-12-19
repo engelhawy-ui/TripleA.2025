@@ -113,8 +113,13 @@ namespace SimpleAccountingAppNew.Services
             if (table == null || table.Rows.Count == 0)
                 return "لا توجد نتائج مطابقة لسؤالك.";
 
+            // الخلية المالية تصل منسقة أصلًا بلاحقة «ج.م»
+            // (GeminiAIService.FormatValue)، فلا تُضاف ثانية:
+            // كانت الإجابة تخرج «1,250.50 ج.م ج.م».
             string Unit(string value) =>
-                isFinancial && LooksNumeric(value) ? " ج.م" : string.Empty;
+                isFinancial && LooksNumeric(value) &&
+                !value.TrimEnd().EndsWith("ج.م", StringComparison.Ordinal)
+                    ? " ج.م" : string.Empty;
 
             if (table.Rows.Count == 1)
             {

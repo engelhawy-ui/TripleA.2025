@@ -294,6 +294,44 @@ namespace SimpleAccountingAppNew.Services
             invoices.Sum(pi => pi.TotalAmount
                 - paidByInvoiceId.GetValueOrDefault(pi.ID));
 
+        /// <summary>
+        /// المستحق الفعلي حسب فلاتر صفحة مدفوعات الموردين: بواقي
+        /// الفواتير المفلترة موقّعة (أعلاه) ناقص دفعات «على
+        /// الحساب» — دفعات بلا فاتورة مرتبطة — المطابقة لنطاق
+        /// الفلتر نفسه: المورد المحدد إن وُجد، والعميل المحدد إن
+        /// وُجد (بـ CustomerId على الدفعة، فدفعة على الحساب بلا
+        /// عميل لا تُنسب لعميل بعينه)، وتاريخ الدفع داخل فترة
+        /// التاريخ إن حُددت (الفترة تطبق على تاريخ الفاتورة في
+        /// القائمة وعلى تاريخ دفعة على الحساب هنا). بلا فلاتر
+        /// الناتج هو مستحق الموردين الفعلي بتعريف الكشف: كل
+        /// فواتير المكتب ناقص كل دفعات رصيد المورد (مرتبطة وعلى
+        /// الحساب) — تجاهل على الحساب كان يضخّم الترويسة
+        /// بملايين مسددة فعلًا. الدفعات المرتبطة بفاتورة لا
+        /// تُخصم هنا ثانية: مدفوعها داخل بواقي فواتيرها أصلًا.
+        /// </summary>
+        public static decimal SupplierFilteredOutstandingTotal(
+            IEnumerable<PurchaseInvoice> filteredInvoices,
+            IReadOnlyDictionary<int, decimal> paidByInvoiceId,
+            IEnumerable<SupplierPayment> onAccountCandidates,
+            int? supplierId, int? clientId,
+            DateTime? fromDate, DateTime? toDate)
+        {
+            decimal onAccountTotal = onAccountCandidates
+                .Where(sp => !sp.PurchaseInvoiceId.HasValue
+                             && (!supplierId.HasValue
+                                 || sp.SupplierOrContractorId == supplierId.Value)
+                             && (!clientId.HasValue
+                                 || sp.CustomerId == clientId.Value)
+                             && (!fromDate.HasValue
+                                 || sp.PaymentDate >= fromDate.Value)
+                             && (!toDate.HasValue
+                                 || sp.PaymentDate <= toDate.Value))
+                .Sum(sp => sp.Amount);
+            return SupplierInvoicesOutstandingTotal(
+                       filteredInvoices, paidByInvoiceId)
+                   - onAccountTotal;
+        }
+
         /// <summary>مجموعة أنواع المصروفات لأساس معيّن.</summary>
         public static TransactionType[] ExpenseTypes(FinancialBasis basis) => basis switch
         {

@@ -58,6 +58,7 @@
 
         <!-- Basic DatePicker Style -->
         <Style x:Key="DatePickerStyle" TargetType="DatePicker">
+            <Setter Property="Language" Value="ar-EG"/>
             <Setter Property="Background" Value="White"/>
             <Setter Property="BorderBrush" Value="#BDC3C7"/>
             <Setter Property="BorderThickness" Value="1"/>

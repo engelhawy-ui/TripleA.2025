@@ -276,8 +276,10 @@ namespace SimpleAccountingAppNew.Services
                         string.IsNullOrWhiteSpace(c.Code) ? null : $"كود {c.Code}",
                         string.IsNullOrWhiteSpace(c.Phone) ? null : $"هاتف {c.Phone}",
                         string.IsNullOrWhiteSpace(c.Piece) ? null : $"قطعة {c.Piece}",
-                        string.IsNullOrWhiteSpace(c.Neighborhood) ? null : $"حي {c.Neighborhood}",
-                        string.IsNullOrWhiteSpace(c.District) ? null : $"مجاورة {c.District}")
+                        // كما في شاشة إدخال العميل: الحي DistrictNumber
+                        // والمجاورة NeighborhoodNumber.
+                        string.IsNullOrWhiteSpace(c.District) ? null : $"حي {c.District}",
+                        string.IsNullOrWhiteSpace(c.Neighborhood) ? null : $"مجاورة {c.Neighborhood}")
                 });
 
             AddKind(GlobalSearchKind.Supplier, data.Suppliers,

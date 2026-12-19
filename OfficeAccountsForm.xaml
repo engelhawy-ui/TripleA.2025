@@ -69,6 +69,7 @@
             </Style>
 
             <Style x:Key="InputDatePickerStyle" TargetType="DatePicker">
+                <Setter Property="Language" Value="ar-EG"/>
                 <Setter Property="Height" Value="35"/>
                 <Setter Property="Background" Value="#34495E"/>
                 <Setter Property="BorderBrush" Value="#566573"/>
@@ -379,7 +380,7 @@
                                     </Style>
                                 </DataGrid.Resources>
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="النوع" Binding="{Binding ExpenseType}" Width="80"/>
+                                    <DataGridTextColumn Header="النوع" Binding="{Binding DisplayExpenseType}" Width="120"/>
                                     <DataGridTextColumn Header="الوصف" Binding="{Binding Description}" Width="120"/>
                                     <DataGridTextColumn Header="الفئة" Binding="{Binding Category}" Width="100"/>
                                     <DataGridTextColumn Header="المستلم" Binding="{Binding Receiver}" Width="100"/>

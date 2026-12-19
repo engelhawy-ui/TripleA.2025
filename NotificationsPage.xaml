@@ -441,6 +441,7 @@
                                                            FontWeight="Bold"
                                                            Foreground="{StaticResource TextPrimary}"/>
                                                 <TextBlock Text="{Binding TypeName}"
+                                                           Visibility="{Binding TypeNameVisibility}"
                                                            FontSize="12"
                                                            FontWeight="SemiBold"
                                                            Foreground="{StaticResource PrimaryColor}"

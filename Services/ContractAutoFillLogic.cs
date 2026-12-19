@@ -199,8 +199,8 @@ namespace SimpleAccountingAppNew.Services
 
         /// <summary>
         /// تعبئات العميل: كتلة بياناته كما ستطبع، وبيانات قطعته.
-        /// «الحي» يأخذ NeighborhoodNumber و«المجاورة» DistrictNumber
-        /// كما كان الحفظ دائمًا في النموذجين — لا قلب للمعنى المحفوظ.
+        /// «الحي» يأخذ DistrictNumber و«المجاورة» NeighborhoodNumber
+        /// بنفس معنى خانتي شاشة إدخال العميل (حي 33 / مجاورة 1).
         /// نموذج البناء يستهلكه عقد الإشراف وحده؛ نموذج الترخيص يتجاهل
         /// المفاتيح التي لا حقل لها عنده.
         /// </summary>
@@ -218,9 +218,9 @@ namespace SimpleAccountingAppNew.Services
                 new ContractFieldFill(PlotLocationKey, "الموقع",
                     PlotLocation(client)),
                 new ContractFieldFill(PlotDistrictKey, "الحي",
-                    Clean(client.NeighborhoodNumber)),
-                new ContractFieldFill(PlotNeighborhoodKey, "المجاورة",
                     Clean(client.DistrictNumber)),
+                new ContractFieldFill(PlotNeighborhoodKey, "المجاورة",
+                    Clean(client.NeighborhoodNumber)),
                 new ContractFieldFill(BuildingModelKey, "نموذج البناء",
                     BuildingModelDescription(client)),
             };
@@ -311,8 +311,8 @@ namespace SimpleAccountingAppNew.Services
             Add("رقم الهاتف", client.PhoneNumber);
             Add("رقم البطاقة", client.IDCardNumber);
             Add("رقم القطعة", client.PieceNumber);
-            Add("الحي", client.NeighborhoodNumber);
-            Add("المنطقة", client.DistrictNumber);
+            Add("الحي", client.DistrictNumber);
+            Add("المجاورة", client.NeighborhoodNumber);
             return string.Join("\n", lines);
         }
 

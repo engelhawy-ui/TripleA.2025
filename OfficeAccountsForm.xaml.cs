@@ -43,10 +43,18 @@ namespace SimpleAccountingAppNew
         internal static bool CanSeePersonalExpenses(UserRole? role) =>
             PermissionService.Can(role, AppPermission.ViewFinancialRecords);
 
-        /// <summary>فلتر النوع الفعلي: «مكتب» قسرًا لغير مالك السجلات المالية.</summary>
+        /// <summary>
+        /// فلتر النوع الفعلي: الافتراضي «مكتب» فقط للجميع حتى
+        /// لا تختلط المصروفات الشخصية بمصروفات المكتب عند فتح
+        /// الصفحة أو مسح الفلاتر؛ «الكل» اختيار صريح من مالك
+        /// السجلات المالية وحده، وغير المالك «مكتب» قسرًا.
+        /// </summary>
         internal static string EffectiveExpenseTypeFilter(
             UserRole? role, string? selected) =>
-            CanSeePersonalExpenses(role) ? selected ?? "الكل" : "مكتب";
+            CanSeePersonalExpenses(role) ? selected ?? "مكتب" : "مكتب";
+
+        /// <summary>فلتر النوع الافتراضي عند الفتح ومسح الفلاتر.</summary>
+        internal const string DefaultExpenseTypeFilter = "مكتب";
 
         private bool CanSeePersonal =>
             CanSeePersonalExpenses(PermissionService.CurrentRole);
@@ -87,8 +95,10 @@ namespace SimpleAccountingAppNew
                 ExpenseTypeFilterComboBox.ItemsSource = CanSeePersonal
                     ? new List<string> { "الكل", "مكتب", "شخصي" }
                     : new List<string> { "مكتب" };
+                // الافتراضي مكتب فقط: الشخصي لا يظهر مختلطًا
+                // بالمكتب إلا باختيار «الكل»/«شخصي» صراحة
                 ExpenseTypeFilterComboBox.SelectedValue =
-                    CanSeePersonal ? "الكل" : "مكتب";
+                    DefaultExpenseTypeFilter;
 
                 UpdateCategoriesBasedOnExpenseType();
 
@@ -467,7 +477,12 @@ namespace SimpleAccountingAppNew
                 YearComboBox.ItemsSource = years;
             }
             MonthComboBox.SelectedIndex = 0;
-            ExpenseTypeFilterComboBox.SelectedValue = "الكل";
+            // فلتر على نوع المصروف نفسه لا «الكل»: فتحه لا يخلط
+            // الشخصي بالمكتب، وغير محدد النوع وحده يحتاج «الكل»
+            // ليظهر (مصنّفًا «غير محدد النوع» في الشبكة)
+            ExpenseTypeFilterComboBox.SelectedValue =
+                expense.ExpenseType is "مكتب" or "شخصي"
+                    ? expense.ExpenseType : "الكل";
             CategoryFilterComboBox.SelectedValue = "الكل";
             SearchTextBox.Clear();
             YearComboBox.SelectedValue = year;
@@ -1027,7 +1042,8 @@ namespace SimpleAccountingAppNew
         {
             MonthComboBox.SelectedIndex = 0;
             YearComboBox.SelectedValue = DateTime.Now.Year.ToString();
-            ExpenseTypeFilterComboBox.SelectedValue = "الكل";
+            ExpenseTypeFilterComboBox.SelectedValue =
+                DefaultExpenseTypeFilter;
             CategoryFilterComboBox.SelectedValue = "الكل";
             SearchTextBox.Clear();
             ApplyFilter();
@@ -1145,7 +1161,12 @@ namespace SimpleAccountingAppNew
             }
             if (ExpenseTypeComboBox.SelectedItem == null)
             {
-                MessageBox.Show("اختر نوع المصروف", "تنبيه");
+                MessageBox.Show(
+                    _currentEditingExpense != null
+                    && _currentEditingExpense.ExpenseType is not ("مكتب" or "شخصي")
+                        ? "نوع هذا المصروف غير محدد حاليًا — اختر «مكتب» أو «شخصي» صراحة قبل الحفظ حتى لا يُصنَّف نيابة عنك"
+                        : "اختر نوع المصروف",
+                    "تنبيه");
                 return false;
             }
             if (CategoryComboBox.SelectedItem == null)
@@ -1170,9 +1191,12 @@ namespace SimpleAccountingAppNew
             DatePicker.SelectedDate = exp.Date;
             // قيم قديمة خارج القوائم (نوع فارغ، فئة/طريقة دفع غير مدرجة) يجب ألا
             // تتحول صامتًا لقيمة أخرى عند الحفظ
+            // غير محدد النوع يبقى بلا اختيار ظاهرًا: تحويله
+            // صامتًا إلى «مكتب» كان يعيد تصنيفه عند أي حفظ،
+            // والتحقق يطلب اختيارًا صريحًا قبل الحفظ
             ExpenseTypeComboBox.SelectedItem =
                 (ExpenseTypeComboBox.ItemsSource as List<string>)?.Contains(exp.ExpenseType ?? "") == true
-                    ? exp.ExpenseType : "مكتب";
+                    ? exp.ExpenseType : null;
             UpdateCategoriesBasedOnExpenseType();
             if (CategoryComboBox.ItemsSource is List<string> categories &&
                 !string.IsNullOrEmpty(exp.Category) && !categories.Contains(exp.Category))
@@ -1312,7 +1336,7 @@ namespace SimpleAccountingAppNew
         public int Year { get; set; } = DateTime.Now.Year;
         public int MonthIndex { get; set; }
         public string MonthName { get; set; } = "الكل";
-        public string ExpenseTypeFilter { get; set; } = "الكل";
+        public string ExpenseTypeFilter { get; set; } = OfficeAccountsForm.DefaultExpenseTypeFilter;
         public string CategoryFilter { get; set; } = "الكل";
         public string Search { get; set; } = string.Empty;
         /// <summary>

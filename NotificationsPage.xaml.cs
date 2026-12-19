@@ -1139,6 +1139,18 @@ namespace SimpleAccountingAppNew
         public Visibility OpenVisibility =>
             Target != null ? Visibility.Visible : Visibility.Collapsed;
 
+        /// <summary>
+        /// سطر اسم النوع تحت العنوان يُخفى إن طابق العنوان حرفيًا
+        /// (إشعار المورد عنوانه ونوعه «رصيد مستحق للمورد» معًا
+        /// فكان يظهر مكررًا داخل البطاقة نفسها) — يشمل الصفوف
+        /// المخزّنة القائمة لا الجديدة فقط.
+        /// </summary>
+        public Visibility TypeNameVisibility =>
+            string.Equals((Title ?? string.Empty).Trim(),
+                          (TypeName ?? string.Empty).Trim(),
+                          StringComparison.Ordinal)
+                ? Visibility.Collapsed : Visibility.Visible;
+
         // نفس خريطة أسماء الأنواع في HomePage.GetNotificationTypeName — يجب أن تبقيا متطابقتين
         internal static string GetNotificationTypeName(NotificationType type)
         {

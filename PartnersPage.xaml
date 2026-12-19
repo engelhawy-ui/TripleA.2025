@@ -57,6 +57,7 @@
             <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
         <Style x:Key="InputDateStyle" TargetType="DatePicker">
+            <Setter Property="Language" Value="ar-EG"/>
             <Setter Property="Height" Value="36"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>

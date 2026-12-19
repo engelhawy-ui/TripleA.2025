@@ -54,6 +54,12 @@ namespace SimpleAccountingAppNew.Views
             AutoBackupCheckBox.IsChecked = SettingsManager.CurrentSettings?.AutoBackup ?? true;
             BackupIntervalComboBox.SelectedIndex =
                 Math.Clamp(SettingsManager.CurrentSettings?.BackupIntervalIndex ?? 0, 0, 3);
+            KeepLast10BackupsCheckBox.IsChecked =
+                SettingsManager.CurrentSettings?.KeepLast10AutomaticBackups ?? true;
+            // تنفيذ الحد عند الفتح نفسه: ما تراكم فوق 10 تلقائية
+            // قبل هذا الإصلاح يُدوَّر الآن، لا بعد النسخ التالي فقط
+            if (KeepLast10BackupsCheckBox.IsChecked == true)
+                CleanupOldBackups();
 
             // Setup auto backup timer
             SetupAutoBackupTimer();
@@ -929,9 +935,30 @@ namespace SimpleAccountingAppNew.Views
 
         private void CleanupOldBackups()
         {
-            // التلقائية فقط: اليدوية واليومية لا تُحذف أبدًا من هنا
-            BackupFileStore.CleanupPattern(
-                _backupService.GetBackupPath(), BackupFileStore.AutoPrefix, keep: 10);
+            // حذف ولو تدويري: لمستخدم مسجل بلا صلاحية نسخ لا يُنفَّذ
+            if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Backup))
+                return;
+            // مجموع التلقائية (تلقائية/يومية/إغلاق/شاملة مجدولة)
+            // آخر 10 فقط؛ اليدوية ونسخ الأمان وملفات المستخدم
+            // خارج التدوير بصيغة الاسم الصارمة في BackupFileStore
+            BackupFileStore.CleanupAutomaticBackups(
+                _backupService.GetBackupPath(), keep: 10);
+        }
+
+        private void KeepLast10BackupsCheckBox_Changed(object sender, RoutedEventArgs e)
+        {
+            if (SettingsManager.CurrentSettings != null)
+            {
+                SettingsManager.CurrentSettings.KeepLast10AutomaticBackups =
+                    KeepLast10BackupsCheckBox.IsChecked == true;
+                SettingsManager.SaveSettings();
+            }
+            // التفعيل ينفّذ الحد فورًا ويحدّث القائمة المعروضة
+            if (KeepLast10BackupsCheckBox.IsChecked == true)
+            {
+                CleanupOldBackups();
+                LoadBackupFiles();
+            }
         }
 
         private void BackupRestoreWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)

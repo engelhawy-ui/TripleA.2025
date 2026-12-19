@@ -248,7 +248,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             SiteReportOptions? options = null,
             string? officeName = null,
             string? logoPath = null,
-            DateTime? issuedAt = null)
+            DateTime? issuedAt = null,
+            string? officeAddress = null,
+            string? officePhone = null)
         {
             if (data == null) throw new ArgumentNullException(nameof(data));
             options ??= new SiteReportOptions();
@@ -266,7 +268,10 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             {
                 Header = new ReportHeader
                 {
-                    OfficeName = officeName ?? string.Empty,
+                    // قيم مكتب حقيقية فقط: الافتراضيات المزروعة في
+                    // الإعدادات («Default Address» واسم المكتب
+                    // الافتراضي) تُعامل كغياب وتُخفى لا تُطبع.
+                    OfficeName = ContractAutoFillLogic.CleanOfficeValue(officeName),
                     LogoPath = string.IsNullOrWhiteSpace(logoPath) ? null : logoPath,
                     ReportType = reportType,
                     Title = title,
@@ -295,8 +300,49 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     break;
             }
 
+            // عنوان/هاتف المكتب الحقيقيان سطر ترويسة واحد؛ الغائب
+            // أو الافتراضي يُخفى (MissingOfficeFields تسميه لمن
+            // يراجع الإعدادات، ولا يظهر للعميل).
+            var officeLine = OfficeContactLine(officeAddress, officePhone);
+            if (officeLine != null
+                && !document.Header.AppliedFilters.Contains(officeLine))
+            {
+                document.Header.AppliedFilters.Insert(0, officeLine);
+            }
+
             document.ThrowIfInvalid();
             return document;
+        }
+
+        /// <summary>سطر عنوان/هاتف المكتب بالحاضر الحقيقي فقط، أو null.</summary>
+        internal static string? OfficeContactLine(
+            string? officeAddress, string? officePhone)
+        {
+            var parts = new List<string>();
+            var address = ContractAutoFillLogic.CleanOfficeValue(officeAddress);
+            var phone = ContractAutoFillLogic.CleanOfficeValue(officePhone);
+            if (address.Length > 0)
+                parts.Add("عنوان المكتب: " + address);
+            if (phone.Length > 0)
+                parts.Add("هاتف المكتب: " + phone);
+            return parts.Count == 0 ? null : string.Join(" — ", parts);
+        }
+
+        /// <summary>
+        /// حقول إعدادات المكتب الناقصة أو الافتراضية بأسمائها،
+        /// لتقريرها لمن يعبّئ الإعدادات بدل طبعها في التقرير.
+        /// </summary>
+        public static IReadOnlyList<string> MissingOfficeFields(
+            string? officeName, string? officeAddress, string? officePhone)
+        {
+            var missing = new List<string>();
+            if (ContractAutoFillLogic.CleanOfficeValue(officeName).Length == 0)
+                missing.Add("اسم المكتب");
+            if (ContractAutoFillLogic.CleanOfficeValue(officeAddress).Length == 0)
+                missing.Add("عنوان المكتب");
+            if (ContractAutoFillLogic.CleanOfficeValue(officePhone).Length == 0)
+                missing.Add("هاتف المكتب");
+            return missing;
         }
 
         private static void BuildProject(ReportDocument document, SiteReportData data)
@@ -333,8 +379,10 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             {
                 metrics.Add(Text("اسم العميل", data.Client.OwnerName));
                 metrics.Add(Text("رقم القطعة", OrUnavailable(data.Client.PieceNumber)));
-                metrics.Add(Text("الحي", OrUnavailable(data.Client.NeighborhoodNumber)));
-                metrics.Add(Text("المجاورة", OrUnavailable(data.Client.DistrictNumber)));
+                // كما في شاشة الإدخال: الحي DistrictNumber
+                // والمجاورة NeighborhoodNumber.
+                metrics.Add(Text("الحي", OrUnavailable(data.Client.DistrictNumber)));
+                metrics.Add(Text("المجاورة", OrUnavailable(data.Client.NeighborhoodNumber)));
                 metrics.Add(Text("المدينة", OrUnavailable(data.Client.PieceCity)));
                 metrics.Add(Text("المحافظة", OrUnavailable(data.Client.PieceGovernorate)));
                 metrics.Add(Text("العنوان", OrUnavailable(data.Client.Address)));
@@ -362,27 +410,31 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
         private static SummarySection ProjectSummary(SiteReportData data, bool includeCounts)
         {
-            var metrics = new List<SummaryMetric>
-            {
-                Text("اسم المشروع", data.ProjectName),
-                Text("كود المشروع", OrUnspecified(data.ProjectCode)),
-                Text("العميل", OrUnspecified(data.Client?.OwnerName)),
-                Text("الحالة", DeriveStatus(data)),
-                new("نسبة الإنجاز", ReportValue.FromPercent(data.ProgressPercentage / 100m)),
-                Text("نوع المشروع", OrUnspecified(data.ProjectTypeName))
-            };
+            // القيم الحقيقية فقط: الفارغ يُحذف سطره بدل «غير محدد»
+            // المتكررة التي تطيل التقرير وتصنع فراغًا.
+            var metrics = new List<SummaryMetric>();
+            AddText(metrics, "اسم المشروع", data.ProjectName);
+            AddText(metrics, "كود المشروع", data.ProjectCode);
+            AddText(metrics, "العميل", data.Client?.OwnerName);
+            metrics.Add(Text("الحالة", DeriveStatus(data)));
+            metrics.Add(new SummaryMetric("نسبة الإنجاز",
+                ReportValue.FromPercent(data.ProgressPercentage / 100m)));
+            AddText(metrics, "نوع المشروع", data.ProjectTypeName);
 
             if (includeCounts)
             {
-                metrics.Add(Text("عنوان الموقع", OrUnspecified(data.SiteAddress)));
-                metrics.Add(Text("المدينة", OrUnspecified(data.City)));
-                metrics.Add(Text("رقم القطعة", OrUnspecified(data.PieceNumber)));
-                metrics.Add(Text("طبيعة العمل", OrUnspecified(data.WorkNature)));
-                metrics.Add(DateOrUnspecified("تاريخ العقد", data.ContractDate));
-                metrics.Add(DateOrUnspecified("البدء المخطط", data.PlannedStartDate));
-                metrics.Add(DateOrUnspecified("الانتهاء المخطط", data.PlannedEndDate));
-                metrics.Add(Text("المهندس المسؤول", OrUnspecified(data.ResponsibleEngineerName)));
-                metrics.Add(Text("المقاول", OrUnspecified(data.ContractorName ?? data.ContractorContact?.Name)));
+                AddText(metrics, "عنوان الموقع", data.SiteAddress);
+                AddText(metrics, "المدينة", data.City);
+                AddText(metrics, "رقم القطعة", data.PieceNumber);
+                AddText(metrics, "الحي", data.Client?.DistrictNumber);
+                AddText(metrics, "المجاورة", data.Client?.NeighborhoodNumber);
+                AddText(metrics, "طبيعة العمل", data.WorkNature);
+                AddDate(metrics, "تاريخ العقد", data.ContractDate);
+                AddDate(metrics, "البدء المخطط", data.PlannedStartDate);
+                AddDate(metrics, "الانتهاء المخطط", data.PlannedEndDate);
+                AddText(metrics, "المهندس المسؤول", data.ResponsibleEngineerName);
+                AddText(metrics, "المقاول",
+                    data.ContractorName ?? data.ContractorContact?.Name);
                 metrics.Add(new SummaryMetric("عدد المراحل", ReportValue.FromNumber(data.Stages.Count)));
                 metrics.Add(new SummaryMetric("عدد اليوميات", ReportValue.FromNumber(Math.Max(data.DailyLogsCount, data.DailyLogs.Count))));
             }
@@ -587,9 +639,13 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             {
                 // الرصيد شامل مرآة أتعاب الإشراف المستحقة على العميل
                 // (SupervisionFeeAccrual) — انظر حسابه في المحمّل.
-                metrics.Add(new SummaryMetric(
-                    "رصيد العميل (بنفس تعريف كشف الحساب: وارد − مصروفات ومشتريات وأتعاب خامات دفعها العميل مباشرة)",
-                    ReportValue.FromMoney(data.Client.Balance), SummaryEmphasis.Total));
+                metrics.Add(data.Client.Balance == 0m
+                    ? Text("رصيد العميل (وارد − مصروفات ومشتريات وأتعاب مستحقة)",
+                        "لا رصيد قائم للعميل أو عليه حتى تاريخ التقرير")
+                    : new SummaryMetric(
+                        "رصيد العميل (وارد − مصروفات ومشتريات وأتعاب مستحقة)",
+                        ReportValue.FromMoney(data.Client.Balance),
+                        SummaryEmphasis.Total));
             }
             if (metrics.Count > 0)
             {
@@ -603,13 +659,34 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             if (data.ProjectCosts != null)
             {
                 var costs = data.ProjectCosts;
-                var costMetrics = new List<SummaryMetric>
+                // أصفار «لا شيء مسجل بعد» تُشرح أو تُحذف، لا تُعرض
+                // متتالية بلا معنى (عرض فقط، بلا تغيير محاسبي).
+                var costMetrics = new List<SummaryMetric>();
+                if (!costs.FeesLoadFailed && costs.ProjectCosts == 0m
+                    && costs.ClientDirectCosts == 0m && costs.AccruedFees == 0m)
                 {
-                    new("تكاليف المشروع",
-                        ReportValue.FromMoney(costs.ProjectCosts), SummaryEmphasis.Expense),
-                    new("منها دفعها العميل مباشرة",
-                        ReportValue.FromMoney(costs.ClientDirectCosts))
-                };
+                    costMetrics.Add(Text("تكاليف المشروع وأتعاب الإشراف",
+                        "لا توجد تكاليف مشروع أو أتعاب إشراف مستحقة مسجلة " +
+                        "حتى تاريخ التقرير، فلا إجمالي لتحمل العميل بعد."));
+                }
+                else
+                {
+                if (costs.ProjectCosts != 0m)
+                {
+                    costMetrics.Add(new SummaryMetric("تكاليف المشروع",
+                        ReportValue.FromMoney(costs.ProjectCosts),
+                        SummaryEmphasis.Expense));
+                }
+                else
+                {
+                    costMetrics.Add(Text("تكاليف المشروع",
+                        "لا تكاليف مشروع مسجلة حتى تاريخ التقرير"));
+                }
+                if (costs.ClientDirectCosts != 0m)
+                {
+                    costMetrics.Add(new SummaryMetric("منها دفعها العميل مباشرة",
+                        ReportValue.FromMoney(costs.ClientDirectCosts)));
+                }
                 if (costs.FeesLoadFailed)
                 {
                     // لا إجمالي تحمل ناقص يُقرأ كاملًا: الأتعاب مجهولة هنا
@@ -618,7 +695,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         "أتعاب إشراف مستحقة",
                         ReportValue.FromText("تعذّر تحميلها — راجع عقد الإشراف")));
                 }
-                else
+                else if (costs.AccruedFees != 0m)
                 {
                     costMetrics.Add(new SummaryMetric(
                         costs.HasSupervisionContract
@@ -629,6 +706,18 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         "إجمالي تحمل العميل (تكاليف المشروع + الأتعاب المستحقة)",
                         ReportValue.FromMoney(costs.TotalClientBorne),
                         SummaryEmphasis.Total));
+                }
+                else
+                {
+                    costMetrics.Add(Text("أتعاب إشراف مستحقة",
+                        costs.HasSupervisionContract
+                            ? "لا أتعاب إشراف مستحقة مسجلة حتى تاريخ التقرير"
+                            : "لا عقد إشراف مرتبط، فلا أتعاب مستحقة مسجلة"));
+                    costMetrics.Add(new SummaryMetric(
+                        "إجمالي تحمل العميل (تكاليف المشروع المسجلة)",
+                        ReportValue.FromMoney(costs.TotalClientBorne),
+                        SummaryEmphasis.Total));
+                }
                 }
                 document.Sections.Add(new SummarySection
                 {
@@ -651,20 +740,42 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             if (data.Fees != null)
             {
                 var fees = data.Fees;
+                var feeMetrics = new List<SummaryMetric>();
+                AddText(feeMetrics, "عقد الإشراف", fees.ContractNumber);
+                AddText(feeMetrics, "نوع الأتعاب", fees.KindText);
+                if (fees.AccruedFees == 0m && fees.CollectedFees == 0m
+                    && fees.RemainingFees == 0m)
+                {
+                    feeMetrics.Add(Text("أتعاب الإشراف",
+                        "لا أتعاب إشراف مستحقة أو محصّلة مسجلة حتى تاريخ التقرير."));
+                }
+                else
+                {
+                    feeMetrics.Add(new SummaryMetric("إجمالي الأتعاب المستحقة",
+                        ReportValue.FromMoney(fees.AccruedFees), SummaryEmphasis.Total));
+                    if (fees.CollectedFees != 0m)
+                    {
+                        feeMetrics.Add(new SummaryMetric("المحصّل",
+                            ReportValue.FromMoney(fees.CollectedFees),
+                            SummaryEmphasis.Income));
+                    }
+                    else
+                    {
+                        feeMetrics.Add(Text("المحصّل",
+                            "لا أتعاب محصّلة مسجلة حتى تاريخ التقرير"));
+                    }
+                    feeMetrics.Add(new SummaryMetric("المتبقي",
+                        ReportValue.FromMoney(fees.RemainingFees),
+                        SummaryEmphasis.Total));
+                }
                 document.Sections.Add(new SummarySection
                 {
                     Title = "أتعاب الإشراف",
-                    Metrics = new List<SummaryMetric>
-                    {
-                        Text("عقد الإشراف", fees.ContractNumber),
-                        Text("نوع الأتعاب", fees.KindText),
-                        new("إجمالي الأتعاب المستحقة", ReportValue.FromMoney(fees.AccruedFees), SummaryEmphasis.Total),
-                        new("المحصّل", ReportValue.FromMoney(fees.CollectedFees), SummaryEmphasis.Income),
-                        new("المتبقي", ReportValue.FromMoney(fees.RemainingFees), SummaryEmphasis.Total)
-                    }
+                    Metrics = feeMetrics
                 });
 
-                if (fees.StageRows.Count > 0)
+                var stageRows = fees.StageRows.Where(r => r.Accrued != 0m).ToList();
+                if (stageRows.Count > 0)
                 {
                     var table = new TableSection
                     {
@@ -678,7 +789,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                                 ReportAlignment.Center, isSummable: true)
                         }
                     };
-                    foreach (var row in fees.StageRows)
+                    foreach (var row in stageRows)
                     {
                         table.Rows.Add(ReportRow.Data(
                             ReportValue.FromText(row.StageName),
@@ -690,7 +801,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     document.Sections.Add(table);
                 }
 
-                if (fees.ItemRows.Count > 0)
+                var itemRows = fees.ItemRows.Where(r =>
+                    r.Accrued != 0m || r.Collected != 0m || r.Remaining != 0m).ToList();
+                if (itemRows.Count > 0)
                 {
                     var itemTable = new TableSection
                     {
@@ -700,7 +813,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         Columns = new List<ReportColumn>
                         {
                             new("item", "بند الأتعاب", ReportValueKind.Text, 30),
-                            new("pct", "النسبة %", ReportValueKind.Number, 14,
+                            new("pct", "النسبة %", ReportValueKind.Number, 16,
                                 ReportAlignment.Center),
                             new("accrued", "مستحق", ReportValueKind.Money, 20,
                                 ReportAlignment.Center, isSummable: true),
@@ -710,7 +823,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                                 ReportAlignment.Center, isSummable: true)
                         }
                     };
-                    foreach (var row in fees.ItemRows)
+                    foreach (var row in itemRows)
                     {
                         itemTable.Rows.Add(ReportRow.Data(
                             ReportValue.FromText(row.Name),
@@ -726,7 +839,10 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     document.Sections.Add(itemTable);
                 }
 
-                if (fees.HasRecoverable)
+                if (fees.HasRecoverable
+                    && (fees.RecoverablePaid != 0m
+                        || fees.RecoverableCollected != 0m
+                        || fees.RecoverableRemaining != 0m))
                 {
                     document.Sections.Add(new SummarySection
                     {
@@ -784,6 +900,20 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         private static SummaryMetric Text(string label, string? value)
             => new(label, ReportValue.FromText(string.IsNullOrWhiteSpace(value) ? "غير محدد" : value));
 
+        private static void AddText(
+            List<SummaryMetric> metrics, string label, string? value)
+        {
+            if (!string.IsNullOrWhiteSpace(value))
+                metrics.Add(Text(label, value.Trim()));
+        }
+
+        private static void AddDate(
+            List<SummaryMetric> metrics, string label, DateTime? value)
+        {
+            if (value.HasValue)
+                metrics.Add(new SummaryMetric(label, ReportValue.FromDate(value.Value)));
+        }
+
         private static SummaryMetric DateOrUnspecified(string label, DateTime? value)
             => value.HasValue
                 ? new SummaryMetric(label, ReportValue.FromDate(value.Value))
@@ -820,7 +950,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             return SiteReportDocumentBuilder.Build(
                 kind, data, options,
                 officeName: CompanyInfoService.CompanyName,
-                logoPath: CompanyInfoService.HasLogo ? CompanyInfoService.LogoPath : null);
+                logoPath: CompanyInfoService.HasLogo ? CompanyInfoService.LogoPath : null,
+                officeAddress: SettingsManager.CurrentSettings?.CompanyAddress,
+                officePhone: SettingsManager.CurrentSettings?.CompanyPhone);
         }
 
         /// <summary>ملخص واتساب ورقم العميل من لقطة تقرير العميل نفسها.</summary>
@@ -963,8 +1095,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             var license = SelectLicenseForPlot(
                 licenseCandidates,
                 project.PieceNumber ?? clientData?.PieceNumber,
-                clientData?.NeighborhoodNumber,
-                clientData?.DistrictNumber);
+                clientData?.DistrictNumber,
+                clientData?.NeighborhoodNumber);
             if (license != null)
             {
                 data.LicenseStatusText =
@@ -1136,23 +1268,26 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         /// الأحدث بين المطابقين فقط — عقد قطعة أخرى للعميل نفسه
         /// لا يُعرض في تقرير هذا المشروع أبدًا.
         /// </summary>
+        // district هو الحي (DistrictNumber في شاشة إدخال العميل)
+        // وneighborhood هي المجاورة (NeighborhoodNumber) — بنفس
+        // اتجاه حقلي العقد PlotDistrict/PlotNeighborhood، لا معكوسين.
         internal static ProfessionalLicenseContract? SelectLicenseForPlot(
             IEnumerable<ProfessionalLicenseContract> candidates,
-            string? pieceNumber, string? neighborhood, string? district)
+            string? pieceNumber, string? district, string? neighborhood)
         {
             var pieceKey = NormalizePlotKey(pieceNumber);
             if (pieceKey.Length == 0)
                 return null;
-            var neighborhoodKey = NormalizePlotKey(neighborhood);
             var districtKey = NormalizePlotKey(district);
+            var neighborhoodKey = NormalizePlotKey(neighborhood);
             return candidates
                 .Where(c => NormalizePlotKey(c.PlotNumber) == pieceKey)
-                .Where(c => neighborhoodKey.Length == 0
-                            || NormalizePlotKey(c.PlotDistrict).Length == 0
-                            || NormalizePlotKey(c.PlotDistrict) == neighborhoodKey)
                 .Where(c => districtKey.Length == 0
+                            || NormalizePlotKey(c.PlotDistrict).Length == 0
+                            || NormalizePlotKey(c.PlotDistrict) == districtKey)
+                .Where(c => neighborhoodKey.Length == 0
                             || NormalizePlotKey(c.PlotNeighborhood).Length == 0
-                            || NormalizePlotKey(c.PlotNeighborhood) == districtKey)
+                            || NormalizePlotKey(c.PlotNeighborhood) == neighborhoodKey)
                 .OrderByDescending(c => c.ContractDate)
                 .FirstOrDefault();
         }

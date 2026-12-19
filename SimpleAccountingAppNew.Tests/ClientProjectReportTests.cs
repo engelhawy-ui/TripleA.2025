@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Models.SiteManagement;
+using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Export;
 using SimpleAccountingAppNew.Services.SiteManagement;
 using Xunit;
@@ -34,8 +35,10 @@ namespace SimpleAccountingAppNew.Tests
                 {
                     OwnerName = "عميل تجريبي",
                     PieceNumber = "10",
-                    NeighborhoodNumber = "33",
-                    DistrictNumber = "1",
+                    // كما في شاشة الإدخال: الحي DistrictNumber=33
+                    // والمجاورة NeighborhoodNumber=1
+                    DistrictNumber = "33",
+                    NeighborhoodNumber = "1",
                     Balance = 5000m,
                     PhoneNumber = "01000000000"
                 },
@@ -420,6 +423,10 @@ namespace SimpleAccountingAppNew.Tests
             // حي مختلف لنفس رقم القطعة لا يُنسب
             Assert.Null(SiteReportService.SelectLicenseForPlot(
                 candidates, "10", "24", "1"));
+            // الاتجاه نفسه: حي=1 ومجاورة=33 (معكوسان) لا يطابقان
+            // عقد حيّه 33 ومجاورته 1
+            Assert.Null(SiteReportService.SelectLicenseForPlot(
+                candidates, "10", "1", "33"));
         }
 
         [Fact]
@@ -477,6 +484,166 @@ namespace SimpleAccountingAppNew.Tests
                 new byte[] { 0xFF, 0xD8, 0xFF, 0xE1, 0, 100, 1 }));
             Assert.Null(SiteReportService.StripImageMetadata(
                 Encoding.ASCII.GetBytes("not an image")));
+        }
+
+        [Fact]
+        public void Cover_DistrictIsHay_NeighborhoodIsMogawara_HeaderNotDuplicated()
+        {
+            var document = Build();
+            var text = Flatten(document);
+            // قطعة 141 حي 33 مجاورة 1 كما في شاشة الإدخال، لا معكوسة
+            Assert.Contains("الحي: 33", text);
+            Assert.Contains("المجاورة: 1", text);
+            Assert.DoesNotContain("الحي: 1", text);
+            Assert.DoesNotContain("المجاورة: 33", text);
+            // الفترة في الترويسة مرة، ورقم التقرير في الغلاف مرة:
+            // لا أسطر ترويسة مكررة ولا خيارات تضمين داخلية
+            Assert.Empty(document.Header.AppliedFilters);
+            Assert.Contains("إلى", document.Header.PeriodText);
+            Assert.DoesNotContain("فترة التقرير", text);
+            Assert.Equal(1, text.Split("PRJ-1-20261214").Length - 1);
+
+            var project = Flatten(SiteReportDocumentBuilder.Build(
+                SiteReportKind.Project, Sample(), issuedAt: Today));
+            Assert.Contains("الحي: 33", project);
+            Assert.Contains("المجاورة: 1", project);
+        }
+
+        [Fact]
+        public void GlobalSearch_ClientSummary_DistrictIsHay_NeighborhoodIsMogawara()
+        {
+            var data = new GlobalSearchData
+            {
+                Clients = new[]
+                {
+                    // Neighborhood=المجاورة 1، District=الحي 33
+                    new ClientSearchEntry(9, "C-09", "خالد حسني",
+                        null, "141", Neighborhood: "1", District: "33")
+                }
+            };
+            var hit = Assert.Single(
+                GlobalSearchService.Search(data, "خالد", role: UserRole.Admin).Hits);
+            Assert.Contains("قطعة 141", hit.Summary);
+            Assert.Contains("حي 33", hit.Summary);
+            Assert.Contains("مجاورة 1", hit.Summary);
+            Assert.DoesNotContain("حي 1", hit.Summary);
+        }
+
+        [Fact]
+        public void NoPlannedSchedule_NoInventedPlannedPercent_NoOnPlan_ZeroFinanceExplained()
+        {
+            var data = new SiteReportData
+            {
+                ProjectName = "مشروع بلا خطة",
+                ProjectCode = "PRJ-141",
+                Status = "قيد التنفيذ",
+                Client = new SiteReportClientInfo
+                {
+                    OwnerName = "عميل", PieceNumber = "141",
+                    DistrictNumber = "33", NeighborhoodNumber = "1",
+                    Balance = 0m
+                },
+                Stages = new List<SiteReportStage>
+                {
+                    new()
+                    {
+                        Id = 1, StageName = "الهيكل", Status = "قيد التنفيذ",
+                        ProgressPercentage = 87.5m, Weight = 100m
+                        // لا تواريخ مخططة إطلاقًا
+                    }
+                },
+                ProjectCosts = new SiteReportProjectCosts(),
+                Fees = new SiteReportFees
+                {
+                    ContractNumber = "SUP-1", KindText = "نسبة مئوية"
+                }
+            };
+
+            var a = SiteTimelineAnalyzer.Analyze(data, Today);
+            Assert.False(a.HasPlannedSchedule);
+            Assert.Equal(87.5m, a.ActualProgress);
+            Assert.Contains("لا توجد خطة زمنية مسجلة", a.StatusIndicator);
+            Assert.DoesNotContain("وفق الخطة", a.StatusIndicator);
+            Assert.Contains("لا توجد خطة زمنية مسجلة", a.ScheduleSentence);
+            Assert.Null(a.ExpectedDelivery);
+            Assert.Null(a.PlannedDelivery);
+
+            var document = Build(data);
+            var text = Flatten(document);
+            Assert.Contains("لا توجد خطة زمنية مسجلة", text);
+            Assert.DoesNotContain("وفق الخطة", text);
+            Assert.DoesNotContain("الإنجاز المخطط", text);
+            Assert.DoesNotContain("التسليم المتوقع", text);
+            // أصفار مالية مشروحة، لا 0.00 متتالية متناقضة
+            Assert.Contains("لا رصيد قائم", text);
+            Assert.Contains("لا توجد تكاليف مشروع أو أتعاب إشراف مستحقة مسجلة", text);
+            Assert.Contains("لا أتعاب إشراف مستحقة أو محصّلة مسجلة", text);
+            Assert.DoesNotContain("0.00", text);
+            // لا صور مختارة: لا قسم صور ولا تعليمات داخلية
+            Assert.DoesNotContain("صور مراحل المشروع", text);
+            Assert.DoesNotContain("علّم الصور", text);
+            Assert.DoesNotContain("تظهر في تقرير العميل", text);
+            // أول تقرير وبلا معوقات/قرارات: لا أقسام فارغة
+            var titles = document.Sections.Select(s => s.Title).ToList();
+            Assert.DoesNotContain("المقارنة بالتقرير السابق", titles);
+            Assert.DoesNotContain("التوقفات والمعوقات", titles);
+            Assert.DoesNotContain("قرارات ومخاطر وجودة", titles);
+            Assert.DoesNotContain("ما تم إنجازه", titles);
+
+            var whatsApp = ClientProjectReportBuilder.BuildWhatsAppSummary(data, Today);
+            Assert.Contains("87.5%", whatsApp);
+            Assert.Contains("لا توجد خطة زمنية مسجلة", whatsApp);
+            Assert.DoesNotContain("مقابل مخطط", whatsApp);
+            Assert.DoesNotContain("وفق الخطة", whatsApp);
+        }
+
+        [Fact]
+        public void EmptyAndUnspecifiedSections_DoNotEnterDocument()
+        {
+            var data = new SiteReportData
+            {
+                ProjectName = "مشروع فارغ",
+                Status = "قيد التنفيذ",
+                ProgressPercentage = 10m
+            };
+            var document = Build(data);
+            var titles = document.Sections.Select(s => s.Title).ToList();
+            Assert.DoesNotContain("بيانات المشروع", titles);
+            Assert.DoesNotContain("الجدول الزمني للمراحل", titles);
+            Assert.DoesNotContain("ما تم إنجازه", titles);
+            Assert.DoesNotContain("الوضع الحالي والنظرة القادمة", titles);
+            Assert.DoesNotContain("صور مراحل المشروع", titles);
+            Assert.DoesNotContain("غير محدد", Flatten(document));
+            Assert.Empty(document.Validate());
+        }
+
+        [Fact]
+        public void OfficeSettings_PlaceholdersHidden_RealValuesShown_MissingNamed()
+        {
+            var missing = SiteReportDocumentBuilder.Build(
+                SiteReportKind.Client, Sample(),
+                new SiteReportOptions { IncludeFinancial = true },
+                officeName: "اسم المكتب الافتراضي", issuedAt: Today,
+                officeAddress: "Default Address", officePhone: "");
+            Assert.Equal(string.Empty, missing.Header.OfficeName);
+            Assert.DoesNotContain(missing.Header.AppliedFilters,
+                f => f.Contains("Default Address"));
+            Assert.Equal(
+                new[] { "اسم المكتب", "عنوان المكتب", "هاتف المكتب" },
+                SiteReportDocumentBuilder.MissingOfficeFields(
+                    "اسم المكتب الافتراضي", "Default Address", ""));
+
+            var real = SiteReportDocumentBuilder.Build(
+                SiteReportKind.Client, Sample(),
+                new SiteReportOptions { IncludeFinancial = true },
+                officeName: "مكتب تجريبي", issuedAt: Today,
+                officeAddress: "العاشر من رمضان", officePhone: "01000000000");
+            Assert.Equal("مكتب تجريبي", real.Header.OfficeName);
+            Assert.Contains(real.Header.AppliedFilters,
+                f => f.Contains("عنوان المكتب: العاشر من رمضان")
+                     && f.Contains("هاتف المكتب: 01000000000"));
+            Assert.Empty(SiteReportDocumentBuilder.MissingOfficeFields(
+                "مكتب تجريبي", "العاشر من رمضان", "01000000000"));
         }
 
         [Fact]

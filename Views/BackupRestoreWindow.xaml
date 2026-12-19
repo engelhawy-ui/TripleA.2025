@@ -246,8 +246,10 @@
                                         <ComboBoxItem Content="كل شهر"/>
                                         <ComboBoxItem Content="عند الخروج من البرنامج"/>
                                     </ComboBox>
-                                    <CheckBox x:Name="KeepLast10BackupsCheckBox" Content="الاحتفاظ بآخر 10 نسخ فقط"
-                                              IsChecked="True" Margin="0,4"/>
+                                    <CheckBox x:Name="KeepLast10BackupsCheckBox" Content="الاحتفاظ بآخر 10 نسخ تلقائية فقط"
+                                              IsChecked="True" Margin="0,4"
+                                              Checked="KeepLast10BackupsCheckBox_Changed" Unchecked="KeepLast10BackupsCheckBox_Changed"
+                                              ToolTip="يُحتفظ بأحدث 10 من النسخ التلقائية واليومية ونسخ الإغلاق مجتمعة؛ النسخ اليدوية ونسخ الأمان قبل الاستعادة لا تُحذف أبدًا"/>
                                 </StackPanel>
                             </Border>
 

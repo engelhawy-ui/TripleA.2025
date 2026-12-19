@@ -178,6 +178,49 @@ namespace SimpleAccountingAppNew.Services
         }
 
         /// <summary>
+        /// تواريخ انتهاء عقود بعينها (نوع الوجهة + المعرف) من
+        /// العائلات الثلاث نفسها — لتنظيف إشعار عقد منتهٍ منذ
+        /// أكثر من نافذة التنبيه الحي. غياب المفتاح = العقد
+        /// مفقود فلا يُحكم على إشعاره.
+        /// </summary>
+        private Dictionary<(NotificationTargetKind Kind, int Id), DateTime?>
+            LoadContractEndDates(
+                IEnumerable<(NotificationTargetKind Kind, int Id)> targets)
+        {
+            var wanted = targets.ToHashSet();
+            var result = new Dictionary<(NotificationTargetKind, int), DateTime?>();
+            void Add(NotificationTargetKind kind, List<int> ids,
+                Func<List<int>, List<(int Id, DateTime? EndDate)>> load)
+            {
+                if (ids.Count == 0) return;
+                foreach (var (id, endDate) in load(ids))
+                    result[(kind, id)] = endDate;
+            }
+            Add(NotificationTargetKind.LegacyContract,
+                wanted.Where(t => t.Kind == NotificationTargetKind.LegacyContract)
+                    .Select(t => t.Id).ToList(),
+                ids => _context.NewContracts.AsNoTracking()
+                    .Where(c => ids.Contains(c.ID))
+                    .Select(c => new { c.ID, c.EndDate }).ToList()
+                    .Select(c => (c.ID, c.EndDate)).ToList());
+            Add(NotificationTargetKind.LicenseContract,
+                wanted.Where(t => t.Kind == NotificationTargetKind.LicenseContract)
+                    .Select(t => t.Id).ToList(),
+                ids => _context.ProfessionalLicenseContracts.AsNoTracking()
+                    .Where(c => ids.Contains(c.ID))
+                    .Select(c => new { c.ID, c.EndDate }).ToList()
+                    .Select(c => (c.ID, c.EndDate)).ToList());
+            Add(NotificationTargetKind.SupervisionContract,
+                wanted.Where(t => t.Kind == NotificationTargetKind.SupervisionContract)
+                    .Select(t => t.Id).ToList(),
+                ids => _context.ProfessionalSupervisionContracts.AsNoTracking()
+                    .Where(c => ids.Contains(c.ID))
+                    .Select(c => new { c.ID, c.EndDate }).ToList()
+                    .Select(c => (c.ID, c.EndDate)).ToList());
+            return result;
+        }
+
+        /// <summary>
         /// تعليم إشعار كمقروء
         /// </summary>
         public void MarkAsRead(int notificationId)
@@ -652,7 +695,8 @@ namespace SimpleAccountingAppNew.Services
             // فحص المشاريع المتوقفة
             var pausedProjects = _context.SiteProjects
                 .AsNoTracking()
-                .Where(p => p.Status == "متوقفة")
+                // المؤرشف قرار إغلاق متعمد: لا تنبيه توقف له
+                .Where(p => p.Status == "متوقفة" && !p.IsArchived)
                 .Select(p => new { p.Id, p.ProjectName, p.UpdatedAt, p.CreatedAt })
                 .ToList();
 
@@ -762,15 +806,17 @@ namespace SimpleAccountingAppNew.Services
         /// • TreasuryShortage بلا كيان مرتبط (كما يُولَّد): الرصيد
         ///   الرسمي الحالي ≥ حد العجز (5000). تحته يبقى.
         /// • ContractExpiring: مكرر مع تنبيه حي لنفس العقد
-        ///   (HiddenLiveDuplicateNotificationIds) فقط؛ بلا حي
-        ///   يغطيه يبقى معروضًا ومعدودًا في الشارة.
+        ///   (HiddenLiveDuplicateNotificationIds)، أو عقد انتهى
+        ///   منذ أكثر من نافذة التنبيه الحي (30 يومًا) فلا حي
+        ///   يغطيه ولا يبقى «عاجل جدًا» مخزّنًا بلا نهاية؛ عقد
+        ///   جُدّد لما بعد النافذة يبقى معروضًا كما كان.
         /// • WorkflowStepDelayed/WorkflowStep: البند موجود ولم
         ///   يعد «قيد التنفيذ» متأخرًا (اكتمل/أُلغي/تغيّرت حالته،
         ///   أو بلا تاريخ بدء، أو بدؤه داخل آخر 7 أيام).
         /// • TransactionDelayed/Transaction: المعاملة موجودة ولم
         ///   تعد دخلًا غير مدفوع أقدم من 7 أيام.
         /// • ProjectPaused/SiteProject: المشروع موجود وحالته لم
-        ///   تعد «متوقفة».
+        ///   تعد «متوقفة» أو أُرشف.
         /// • EmployeeContractExpiring/Employee: الموظف موجود ولم
         ///   يعد نشطًا/في إجازة بعقد ينتهي خلال 30 يومًا قادمة
         ///   (جُدّد/بلا تاريخ نهاية/ترك الخدمة). المنتهي فعلًا
@@ -792,6 +838,7 @@ namespace SimpleAccountingAppNew.Services
                 .Select(n => new
                 {
                     n.Id, n.Type, n.RelatedEntityId, n.RelatedEntityType,
+                    n.ActionUrl, n.ActionButtonText,
                     n.ReminderDate, n.Comment, n.TargetUser
                 })
                 .ToList()
@@ -867,13 +914,48 @@ namespace SimpleAccountingAppNew.Services
                 expiredIds.AddRange(treasuryCandidates.Select(n => n.Id));
             }
 
-            // انتهاء عقد مكرر مع التنبيه الحي لنفس العقد
-            if (candidates.Any(n => n.Type == NotificationType.ContractExpiring))
+            // انتهاء عقد مكرر مع التنبيه الحي لنفس العقد، أو
+            // منتهٍ منذ أكثر من نافذة الحي فلا يغطيه تنبيه حي
+            // ولا يبقى إشعاره المخزّن «عاجل جدًا» للأبد. العقد
+            // المجدد لما بعد النافذة يبقى معروضًا كما كان،
+            // والمفقود/غير القابل للربط يُترك لعدم التحقق.
+            var contractCandidates = candidates.Where(n =>
+                n.Type == NotificationType.ContractExpiring).ToList();
+            if (contractCandidates.Count > 0)
             {
                 var hidden = HiddenLiveDuplicateNotificationIds().ToHashSet();
-                expiredIds.AddRange(candidates
+                expiredIds.AddRange(contractCandidates
                     .Where(n => hidden.Contains(n.Id))
                     .Select(n => n.Id));
+
+                var targets = contractCandidates
+                    .Where(n => !hidden.Contains(n.Id))
+                    .Select(n => (Candidate: n, Target: NotificationTarget.FromStored(
+                        new Notification
+                        {
+                            Type = n.Type,
+                            RelatedEntityId = n.RelatedEntityId,
+                            RelatedEntityType = n.RelatedEntityType,
+                            ActionUrl = n.ActionUrl,
+                            ActionButtonText = n.ActionButtonText
+                        })))
+                    .Where(x => x.Target?.Id.HasValue == true)
+                    .ToList();
+                if (targets.Count > 0)
+                {
+                    var staleBefore = now.Date.AddDays(
+                        -SmartAlertsBuilder.ContractExpiryWindowDays);
+                    var endDates = LoadContractEndDates(
+                        targets.Select(x => (x.Target!.Kind, x.Target.Id!.Value)));
+                    foreach (var (candidate, target) in targets)
+                    {
+                        if (endDates.TryGetValue(
+                                (target!.Kind, target.Id!.Value), out var endDate)
+                            && endDate.HasValue
+                            && endDate.Value.Date < staleBefore)
+                            expiredIds.Add(candidate.Id);
+                    }
+                }
             }
 
             // بند سير عمل لم يعد متأخرًا قيد التنفيذ (مكتمل مثلًا)
@@ -924,7 +1006,7 @@ namespace SimpleAccountingAppNew.Services
                 }
             }
 
-            // مشروع لم يعد متوقفًا
+            // مشروع لم يعد متوقفًا أو أُرشف (إغلاق متعمد)
             var projectCandidates = candidates.Where(n =>
                 n.Type == NotificationType.ProjectPaused &&
                 n.RelatedEntityType == "SiteProject" && n.RelatedEntityId.HasValue).ToList();
@@ -934,12 +1016,12 @@ namespace SimpleAccountingAppNew.Services
                     .Select(n => n.RelatedEntityId!.Value).Distinct().ToList();
                 var projects = _context.SiteProjects.AsNoTracking()
                     .Where(p => projectIds.Contains(p.Id))
-                    .Select(p => new { p.Id, p.Status })
+                    .Select(p => new { p.Id, p.Status, p.IsArchived })
                     .ToDictionary(p => p.Id);
                 foreach (var candidate in projectCandidates)
                 {
                     if (projects.TryGetValue(candidate.RelatedEntityId!.Value, out var project) &&
-                        project.Status != "متوقفة")
+                        (project.Status != "متوقفة" || project.IsArchived))
                         expiredIds.Add(candidate.Id);
                 }
             }

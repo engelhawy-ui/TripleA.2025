@@ -51,8 +51,10 @@ namespace SimpleAccountingAppNew.Tests
                 {
                     OwnerName = "عميل تجريبي",
                     PieceNumber = "297",
-                    NeighborhoodNumber = "33",
-                    DistrictNumber = "1",
+                    // كما في شاشة الإدخال: الحي DistrictNumber=33
+                    // والمجاورة NeighborhoodNumber=1
+                    DistrictNumber = "33",
+                    NeighborhoodNumber = "1",
                     PieceCity = "العاشر من رمضان",
                     PieceGovernorate = "الشرقية",
                     Address = "عنوان العميل التجريبي",

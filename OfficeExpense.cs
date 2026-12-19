@@ -1,5 +1,6 @@
 ﻿using System;
 using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace SimpleAccountingAppNew
 {
@@ -29,6 +30,28 @@ namespace SimpleAccountingAppNew
 
         [Required]
         public string ExpenseType { get; set; } = "مكتب"; // نوع المصروف (مكتب، شخصي) - قيمة افتراضية مكتب
+
+        /// <summary>
+        /// النوع كما يُعرض ويُصنَّف: «مكتب»/«شخصي» كما هما،
+        /// وأي قيمة أخرى (فارغة أو قديمة غير مدرجة) «غير محدد
+        /// النوع» مع إبقاء قيمتها الأصلية ظاهرة إن وُجدت — لا
+        /// تُبتلع في مكتب/شخصي ولا تُغيَّر في البيانات.
+        /// </summary>
+        [NotMapped]
+        public string DisplayExpenseType => ClassifyExpenseType(ExpenseType);
+
+        /// <summary>تصنيف نوع مصروف للعرض بلا مساس بالقيمة المخزّنة.</summary>
+        public static string ClassifyExpenseType(string? expenseType)
+        {
+            var trimmed = expenseType?.Trim();
+            return trimmed switch
+            {
+                "مكتب" => "مكتب",
+                "شخصي" => "شخصي",
+                null or "" => "غير محدد النوع",
+                _ => $"غير محدد النوع ({trimmed})"
+            };
+        }
 
         // حقول المزامنة (فنية فقط - لا تؤثر على التواريخ التجارية)
         public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;

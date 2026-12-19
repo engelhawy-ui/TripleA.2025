@@ -106,12 +106,17 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 DelayedStagesText.Text = delayedStages.ToString();
 
                 // المدة الفعلية وأيام التوقف والتأخير (كانت خانات ثابتة لا تُحسب أبدًا)
-                var actualStart = _project.Stages.Where(st => st.ActualStartDate.HasValue)
-                    .Select(st => st.ActualStartDate!.Value).DefaultIfEmpty().Min();
+                // غياب تاريخ بدء مرحلة مع تقدم فعلي (87.5% مثلًا)
+                // لا يعني «لم يبدأ بعد» — المنطق النقي يشتق النص
+                // من النسبة وحالة المشروع والمراحل.
                 var actualEnd = _project.CompletedAt ?? DateTime.UtcNow;
-                ActualDurationText.Text = actualStart == default
-                    ? "لم يبدأ بعد"
-                    : $"{Math.Max(0, (actualEnd.Date - actualStart.Date).Days)} يوم";
+                ActualDurationText.Text =
+                    SiteProjectDurationLogic.ActualDurationText(
+                        _project.ProgressPercentage,
+                        _project.Status,
+                        _project.Stages,
+                        _project.CompletedAt,
+                        DateTime.UtcNow);
                 var pauses = _project.Stages.SelectMany(st => st.Pauses).ToList();
                 PausedDaysText.Text = $"{pauses.Sum(p => Math.Max(0, ((p.ResumeTime ?? DateTime.UtcNow).Date - p.PauseStartTime.Date).Days))} يوم";
                 DelayedDaysText.Text = _project.PlannedEndDate.HasValue

@@ -22,6 +22,28 @@ namespace SimpleAccountingAppNew.Services
 
         public static string Format(DateTime? date)
             => date.HasValue ? Format(date.Value) : "—";
+
+        // أسماء اليوم والشهر بالعربية المصرية صراحة مهما كانت لغة
+        // الجهاز، مع إبقاء الأرقام لاتينية كسائر أرقام البرنامج:
+        // ثقافة ar-EG وحدها قد تقلب الأرقام مشرقية (٠١٢) بحسب
+        // إعدادات ويندوز، فتُنسخ ويُعطَّل استبدال الأرقام فيها.
+        private static readonly CultureInfo ArabicNamesLatinDigits = Create();
+
+        private static CultureInfo Create()
+        {
+            var culture = (CultureInfo)CultureInfo
+                .GetCultureInfo("ar-EG").Clone();
+            culture.NumberFormat.DigitSubstitution =
+                DigitShapes.None;
+            culture.NumberFormat.NativeDigits =
+                new[] { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" };
+            return culture;
+        }
+
+        /// <summary>«السبت، 19 ديسمبر 2026 20:58:46» بالعربية دائمًا.</summary>
+        public static string FormatLongWithTime(DateTime date)
+            => date.ToString("dddd، dd MMMM yyyy HH:mm:ss",
+                ArabicNamesLatinDigits);
     }
 
     /// <summary>

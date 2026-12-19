@@ -59,6 +59,12 @@ namespace SimpleAccountingAppNew
         public bool AutoBackup { get; set; } = true;
         // 0=يوميًا 1=أسبوعيًا 2=شهريًا 3=عند الخروج (نافذة النسخ الاحتياطي)
         public int BackupIntervalIndex { get; set; } = 0;
+        // «الاحتفاظ بآخر 10 نسخ تلقائية فقط» (نافذة النسخ): كان
+        // خيارًا في الواجهة بلا حفظ، فلا يصمد ولا يُنفَّذ إلا بعد
+        // نسخ من النافذة نفسها. غيابه من ملف قديم = مفعَّل كما
+        // كانت الواجهة تعرضه افتراضيًا. اليدوية ونسخ الأمان خارج
+        // التدوير دائمًا (BackupFileStore.CleanupAutomaticBackups).
+        public bool KeepLast10AutomaticBackups { get; set; } = true;
 
         // النسخة الشاملة المجدولة بالمرفقات: وجهة محلية يختارها
         // المستخدم مرة في الإعدادات (فارغة = لم تُختر بعد فلا نسخ

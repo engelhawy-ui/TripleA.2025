@@ -22,8 +22,8 @@ namespace SimpleAccountingAppNew.Tests
             PhoneNumber = "01000000000",
             IDCardNumber = "12345678901234",
             PieceNumber = "297",
-            NeighborhoodNumber = "33",
-            DistrictNumber = "1",
+            NeighborhoodNumber = "1",
+            DistrictNumber = "33",
             LandArea = 209.50m,
             PieceCity = "العاشر من رمضان",
             PieceGovernorate = "الشرقية",
@@ -51,7 +51,7 @@ namespace SimpleAccountingAppNew.Tests
             // مدينة القطعة ومحافظتها تسبقان مدينة العميل
             Assert.Equal("العاشر من رمضان، الشرقية",
                 FillValue(fills, ContractAutoFillLogic.PlotLocationKey));
-            // المعنى المحفوظ كما كان: الحي NeighborhoodNumber والمجاورة DistrictNumber
+            // معنى شاشة الإدخال: الحي DistrictNumber=33 والمجاورة NeighborhoodNumber=1
             Assert.Equal("33", FillValue(fills, ContractAutoFillLogic.PlotDistrictKey));
             Assert.Equal("1", FillValue(fills, ContractAutoFillLogic.PlotNeighborhoodKey));
             Assert.Contains("الاسم: عميل تجريبي",

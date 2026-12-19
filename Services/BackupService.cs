@@ -253,6 +253,19 @@ namespace SimpleAccountingAppNew.Services
 
         public string GetBackupPath() => _backupPath;
 
+        /// <summary>
+        /// تنفيذ «آخر 10 نسخ تلقائية فقط» إن كان مفعَّلًا في
+        /// الإعدادات الموحدة، على مجموع التلقائية في مجلد النسخ.
+        /// يُستدعى بعد كل إنشاء تلقائي/يومي وعند وجود اليومية
+        /// أصلًا، فلا يبقى المجموع فوق 10 بانتظار فتح النافذة.
+        /// </summary>
+        internal void EnforceAutomaticBackupRetention()
+        {
+            if (SettingsManager.CurrentSettings?
+                    .KeepLast10AutomaticBackups ?? true)
+                BackupFileStore.CleanupAutomaticBackups(_backupPath, keep: 10);
+        }
+
         public void SetBackupPath(string backupPath)
         {
             if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Backup))
@@ -278,6 +291,7 @@ namespace SimpleAccountingAppNew.Services
                 string live = LiveDbPath;
                 await Task.Run(() => CreateDbBackupMaybeEncrypted(live, actual, password));
                 BackupFileStore.CleanupPattern(_backupPath, BackupFileStore.AutoPrefix, keep: 7);
+                EnforceAutomaticBackupRetention();
                 LastError = null;
                 return true;
             }
@@ -335,17 +349,23 @@ namespace SimpleAccountingAppNew.Services
                 // نسخة: تُعاد كتابتها بدل إعلان نجاح يومي كاذب.
                 string encryptedDailyPath =
                     BackupFileEncryption.EncryptedPathFor(dailyPath);
-                if (File.Exists(encryptedDailyPath)
-                    && BackupFileEncryption.IsEncryptedFile(encryptedDailyPath))
+                if ((File.Exists(encryptedDailyPath)
+                        && BackupFileEncryption.IsEncryptedFile(encryptedDailyPath))
+                    || (File.Exists(dailyPath)
+                        && BackupFileStore.ValidateSqliteFile(dailyPath, out _)))
+                {
+                    // اليومية موجودة: لا إنشاء، لكن حدّ العشر
+                    // التلقائية يُنفَّذ عند بدء التشغيل أيضًا فلا
+                    // يتراكم فوقه بانتظار إنشاء جديد أو فتح النافذة
+                    EnforceAutomaticBackupRetention();
                     return true;
-                if (File.Exists(dailyPath)
-                    && BackupFileStore.ValidateSqliteFile(dailyPath, out _))
-                    return true;
+                }
 
                 (string actual, string? password) = ResolveNewDestination(dailyPath);
                 string live = LiveDbPath;
                 await Task.Run(() => CreateDbBackupMaybeEncrypted(live, actual, password));
                 BackupFileStore.CleanupPattern(_backupPath, BackupFileStore.DailyPrefix, keep: 14);
+                EnforceAutomaticBackupRetention();
                 LastError = null;
                 return true;
             }

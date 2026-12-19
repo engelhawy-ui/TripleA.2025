@@ -23,6 +23,15 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
     public sealed class SiteTimelineAnalytics
     {
         public decimal ActualProgress { get; set; }
+
+        /// <summary>
+        /// توجد خطة زمنية مسجلة فعلًا (تواريخ مخططة لمرحلة أو
+        /// للمشروع). غيابها يعني: لا نسبة مخططة مشتقة من الفعلي،
+        /// ولا «وفق الخطة»، ولا تسليم متوقع مخترع.
+        /// </summary>
+        public bool HasPlannedSchedule { get; set; }
+
+        /// <summary>ذات معنى فقط عند <see cref="HasPlannedSchedule"/>.</summary>
         public decimal PlannedProgress { get; set; }
         public string StatusText { get; set; } = string.Empty;
         public string StatusIndicator { get; set; } = string.Empty;
@@ -47,12 +56,25 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
             result.ActualProgress = Weighted(stages, s =>
                 s.Status == "مكتملة" ? 100m : Clamp(s.ProgressPercentage));
-            result.PlannedProgress = Weighted(stages, s => PlannedFraction(s, today) * 100m);
-            if (stages.Count == 0)
+            // الخطة تواريخ مسجلة لا استنتاج من الإنجاز: مرحلة مكتملة
+            // بلا تواريخ مخططة لا تصنع نسبة مخططة تساوي الفعلية.
+            var plannedStages = stages.Where(s =>
+                PlannedStart(s).HasValue && PlannedEnd(s).HasValue).ToList();
+            result.HasPlannedSchedule = plannedStages.Count > 0
+                || (data.PlannedStartDate.HasValue && data.PlannedEndDate.HasValue);
+            if (plannedStages.Count > 0)
             {
-                result.ActualProgress = Clamp(data.ProgressPercentage);
+                // النسبة المخططة على المراحل المخططة وحدها بأوزانها،
+                // حتى لا تُخفَّض بمراحل لا خطة لها ولا تُرفع بها.
+                result.PlannedProgress = Weighted(plannedStages,
+                    s => PlannedFraction(s, today) * 100m);
+            }
+            else if (result.HasPlannedSchedule)
+            {
                 result.PlannedProgress = ProjectPlannedFraction(data, today) * 100m;
             }
+            if (stages.Count == 0)
+                result.ActualProgress = Clamp(data.ProgressPercentage);
 
             result.CurrentStage = stages.FirstOrDefault(s => s.Status == "قيد التنفيذ")
                                   ?? stages.FirstOrDefault(s => s.Status == "متوقفة");
@@ -93,15 +115,10 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             // فجمعهما يحسب التوقف مرتين. الانزلاق هو الأكبر منهما:
             // تأخيرٌ قائم يشمل أثر التوقفات، أو توقفات لم تتحول بعد
             // إلى تجاوز موعد مرحلة فتُرحّل التسليم بمقدارها.
+            // بلا تسليم مخطط مسجل لا تسليم متوقع: مدد مراحل بلا
+            // تواريخ بدء لا تصنع موعدًا يُقدَّم للعميل كتقدير.
             result.ExpectedDelivery = result.PlannedDelivery?.Date
                 .AddDays(Math.Max(result.PauseDays, delay));
-            if (result.ExpectedDelivery == null && stages.Any(s => s.Status != "مكتملة"))
-            {
-                var remaining = stages.Where(s => s.Status != "مكتملة")
-                    .Sum(s => s.PlannedDurationDays ?? 0);
-                if (remaining > 0)
-                    result.ExpectedDelivery = today.AddDays(remaining);
-            }
 
             var completed = stages.Count > 0 && stages.All(s => s.Status == "مكتملة");
             var lag = result.PlannedProgress - result.ActualProgress;
@@ -115,13 +132,22 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 && (n.Priority == "عالية" || n.Priority == "عاجلة")
                 && n.Category != SiteNoteCategories.General);
             result.StatusIndicator = completed ? "● مكتمل"
+                : !result.HasPlannedSchedule
+                    ? result.IsPaused || openUrgent
+                        ? "● يحتاج انتباه"
+                        : "● لا توجد خطة زمنية مسجلة"
                 : delay > 7 || lag > 10m ? "● متأخر"
                 : result.IsPaused || delay > 0 || lag > 3m || openUrgent
                     ? "● يحتاج انتباه"
                     : "● وفق الخطة";
 
             result.ScheduleSentence = completed
-                ? "المشروع مكتمل المراحل المسجلة."
+                ? result.HasPlannedSchedule
+                    ? "المشروع مكتمل المراحل المسجلة."
+                    : "المشروع مكتمل المراحل المسجلة، ولا توجد خطة زمنية مسجلة للمقارنة بها."
+                : !result.HasPlannedSchedule
+                    ? "لا توجد خطة زمنية مسجلة، فلا تُحسب نسبة إنجاز مخططة " +
+                      "ولا يُقارن الإنجاز الفعلي بمخطط."
                 : delay > 0
                     ? $"متأخرون {delay} يومًا عن الجدول المخطط" +
                       (result.PauseDays > 0 ? $"، والتوقفات المسجلة {result.PauseDays} يومًا" : string.Empty) +
@@ -212,7 +238,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             var start = PlannedStart(stage);
             var end = PlannedEnd(stage);
             if (!start.HasValue || !end.HasValue || end.Value <= start.Value)
-                return stage.Status == "مكتملة" ? 1m : 0m;
+                return 0m;
             if (today <= start.Value.Date) return 0m;
             if (today >= end.Value.Date) return 1m;
             return (decimal)(today - start.Value.Date).Days
@@ -279,17 +305,14 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
             document.Header.Title = "تقرير متابعة مشروع";
             document.Header.ReportType = "تقرير_متابعة_مشروع";
+            // الفترة مرة واحدة في ترويسة المخرَج، ورقم التقرير مرة
+            // واحدة في الغلاف: لا تكرارهما في أسطر الترويسة ولا
+            // أسطر خيارات تضمين داخلية تصل للعميل.
             document.Header.PeriodText =
                 $"{SiteTimelineAnalyzer.Fmt(periodStart)} إلى {SiteTimelineAnalyzer.Fmt(periodEnd)}";
-            document.Header.AppliedFilters = new List<string>
-            {
-                $"رقم التقرير: {ReportNumber(data, issuedAt)}",
-                $"فترة التقرير: {document.Header.PeriodText}",
-                $"الصور المختارة: {(options.IncludeAttachments ? "مضمّنة" : "غير مضمّنة")}",
-                $"الحسابات: {(options.IncludeFinancial ? "مضمّنة" : "غير مضمّنة")}"
-            };
+            document.Header.AppliedFilters = new List<string>();
 
-            document.Sections.Add(Cover(data, issuedAt, periodStart, periodEnd));
+            document.Sections.Add(Cover(data, issuedAt));
             if (data.CoverImageBytes is { Length: > 0 })
             {
                 document.Sections.Add(new ImageSection
@@ -303,9 +326,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 });
             }
             document.Sections.Add(ExecutiveSummary(data, analytics, decisions, issuedAt));
-            document.Sections.Add(ProjectData(data));
-            document.Sections.Add(TimelineTable(data, today));
-            var timelinePng = TimelinePng.Render(data, today);
+            // قسم فارغ أو كله «غير محدد» لا يدخل المستند أصلًا،
+            // فلا يصنع صفحة أو فراغًا في أي صيغة.
+            AddIfPresent(document, ProjectData(data));
+            AddIfPresent(document, TimelineTable(data, today, analytics));
+            var timelinePng = analytics.HasPlannedSchedule
+                ? TimelinePng.Render(data, today) : null;
             if (timelinePng != null)
             {
                 document.Sections.Add(new ImageSection
@@ -320,9 +346,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     DataTableNote = "الشريط الزمني يظهر صورة في PDF وHTML وWord؛ بياناته جدول «الجدول الزمني للمراحل»."
                 });
             }
-            document.Sections.Add(Achieved(data, options, periodStart));
-            document.Sections.Add(CurrentAndLookAhead(data, analytics, today));
-            document.Sections.Add(PausesAndObstacles(data, visibleNotes, today));
+            AddIfPresent(document, Achieved(data, options, periodStart));
+            AddIfPresent(document, CurrentAndLookAhead(data, analytics, today));
+            AddIfPresent(document, PausesAndObstacles(data, visibleNotes, today));
 
             var changeOrders = visibleNotes.Where(n =>
                 (n.Title?.Contains("أمر تغيير") ?? false)
@@ -330,26 +356,17 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             if (changeOrders.Count > 0)
                 document.Sections.Add(ChangeOrders(changeOrders));
 
+            // خيار عدم التضمين يعني غياب القسم، لا قسمًا يشرح غيابه.
             if (options.IncludeFinancial)
                 AddAccounts(document, data);
-            else
-            {
-                document.Sections.Add(NoExcel(new TextSection
-                {
-                    Title = "الحسابات",
-                    Paragraphs = new List<string>
-                    {
-                        "قسم الحسابات غير مضمّن في هذا الإصدار بناءً على خيار التصدير."
-                    }
-                }));
-            }
 
             if (options.IncludeAttachments)
-                document.Sections.Add(Photos(data));
+                AddIfPresent(document, Photos(data));
 
-            document.Sections.Add(DecisionsRisksQuality(visibleNotes, data, decisions));
-            document.Sections.Add(Comparison(data, analytics, issuedAt, options.IncludeFinancial));
-            document.Sections.Add(Closing(data, issuedAt));
+            AddIfPresent(document, DecisionsRisksQuality(visibleNotes, data, decisions));
+            AddIfPresent(document,
+                Comparison(data, analytics, issuedAt, options.IncludeFinancial));
+            document.Sections.Add(Closing(data, analytics, options.IncludeFinancial));
         }
 
         /// <summary>ملخص واتساب قصير من اللقطة نفسها — بلا إرسال تلقائي.</summary>
@@ -366,7 +383,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             {
                 $"تقرير متابعة مشروع: {data.ProjectName}",
                 $"الحالة: {analytics.StatusIndicator} — {analytics.StatusText}",
-                $"نسبة الإنجاز: فعلي {analytics.ActualProgress:F1}% مقابل مخطط {analytics.PlannedProgress:F1}%",
+                analytics.HasPlannedSchedule
+                    ? $"نسبة الإنجاز: فعلي {analytics.ActualProgress:F1}% مقابل مخطط {analytics.PlannedProgress:F1}%"
+                    : $"نسبة الإنجاز الفعلية: {analytics.ActualProgress:F1}% — لا توجد خطة زمنية مسجلة",
                 analytics.CurrentStage != null
                     ? $"المرحلة الحالية: {analytics.CurrentStage.StageName} ({analytics.CurrentStage.ProgressPercentage:F0}%)"
                     : "المرحلة الحالية: لا مرحلة جارية مسجلة",
@@ -390,21 +409,21 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
         // ----- الأقسام -----
 
-        private static SummarySection Cover(
-            SiteReportData data, DateTime issuedAt, DateTime periodStart, DateTime periodEnd)
+        private static SummarySection Cover(SiteReportData data, DateTime issuedAt)
         {
-            var metrics = new List<SummaryMetric>
-            {
-                Text("المشروع", data.ProjectName),
-                Text("العميل", data.Client?.OwnerName),
-                Text("رقم القطعة", data.Client?.PieceNumber ?? data.PieceNumber),
-                Text("الحي", data.Client?.NeighborhoodNumber),
-                Text("المجاورة", data.Client?.DistrictNumber),
-                Text("رقم التقرير", ReportNumber(data, issuedAt)),
-                new("تاريخ الإصدار", ReportValue.FromDate(issuedAt.Date)),
-                Text("فترة التقرير",
-                    $"{SiteTimelineAnalyzer.Fmt(periodStart)} إلى {SiteTimelineAnalyzer.Fmt(periodEnd)}")
-            };
+            // معنى الحقول كما في شاشة إدخال العميل (ClientPieceLogic):
+            // خانة «رقم الحي» DistrictNumber وخانة «رقم المجاور»
+            // NeighborhoodNumber — لا يُقلب أيٌّ منهما هنا.
+            // الفترة وتاريخ الإصدار في ترويسة المخرَج مرة واحدة،
+            // فلا يُكرَّران في الغلاف، والفارغ يُحذف لا «غير محدد».
+            var metrics = new List<SummaryMetric>();
+            AddText(metrics, "المشروع", data.ProjectName);
+            AddText(metrics, "العميل", data.Client?.OwnerName);
+            AddText(metrics, "رقم القطعة",
+                data.Client?.PieceNumber ?? data.PieceNumber);
+            AddText(metrics, "الحي", data.Client?.DistrictNumber);
+            AddText(metrics, "المجاورة", data.Client?.NeighborhoodNumber);
+            AddText(metrics, "رقم التقرير", ReportNumber(data, issuedAt));
             return NoExcel(new SummarySection { Title = "غلاف التقرير", Metrics = metrics });
         }
 
@@ -418,25 +437,43 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 Text("الحالة", a.IsPaused && a.PauseReasonVisible != null
                     ? $"{a.StatusText} — السبب: {a.PauseReasonVisible}"
                     : a.StatusText),
-                new("نسبة الإنجاز الفعلية",
-                    ReportValue.FromPercent(a.ActualProgress / 100m), SummaryEmphasis.Total),
-                new("نسبة الإنجاز المخططة حتى اليوم",
-                    ReportValue.FromPercent(a.PlannedProgress / 100m)),
-                Text("أين نحن من الجدول الزمني", a.ScheduleSentence),
-                Text("المرحلة الحالية", a.CurrentStage == null
-                    ? "لا مرحلة جارية مسجلة"
-                    : $"{a.CurrentStage.StageName} — {a.CurrentStage.ProgressPercentage:F0}%"),
-                DateOrText("التسليم المخطط", a.PlannedDelivery),
-                Text("التسليم المتوقع (تقديري)", a.ExpectedDelivery.HasValue
-                    ? $"{SiteTimelineAnalyzer.Fmt(a.ExpectedDelivery.Value)} — تقدير مبني على المخطط والتوقفات والتأخير الحالي"
-                    : "غير محدد لعدم كفاية التواريخ المخططة"),
-                Text("أهم قرار مطلوب من العميل", decisions.Count == 0
-                    ? "لا قرار مطلوب حاليًا"
-                    : decisions[0].Title + (decisions[0].DueDate.HasValue
-                        ? $" — قبل {SiteTimelineAnalyzer.Fmt(decisions[0].DueDate.Value)}"
-                        : string.Empty)),
-                Text("موعد التقرير التالي", NextReportText(data, issuedAt))
+                new("الإنجاز الفعلي",
+                    ReportValue.FromPercent(a.ActualProgress / 100m), SummaryEmphasis.Total)
             };
+            if (a.HasPlannedSchedule)
+            {
+                metrics.Add(new SummaryMetric("الإنجاز المخطط حتى اليوم",
+                    ReportValue.FromPercent(a.PlannedProgress / 100m)));
+            }
+            else
+            {
+                // لا نسبة مخططة مخترعة من الفعلي عند غياب التواريخ.
+                metrics.Add(Text("الخطة الزمنية", "لا توجد خطة زمنية مسجلة"));
+            }
+            metrics.Add(Text("أين نحن من الجدول الزمني", a.ScheduleSentence));
+            if (a.CurrentStage != null)
+            {
+                metrics.Add(Text("المرحلة الحالية",
+                    $"{a.CurrentStage.StageName} — {PercentText(a.CurrentStage.ProgressPercentage)}"));
+            }
+            if (a.PlannedDelivery.HasValue)
+            {
+                metrics.Add(new SummaryMetric("التسليم المخطط",
+                    ReportValue.FromDate(a.PlannedDelivery.Value.Date)));
+            }
+            if (a.ExpectedDelivery.HasValue)
+            {
+                metrics.Add(Text("التسليم المتوقع (تقديري)",
+                    $"{SiteTimelineAnalyzer.Fmt(a.ExpectedDelivery.Value)} — تقدير مبني على المخطط والتوقفات والتأخير الحالي"));
+            }
+            if (decisions.Count > 0)
+            {
+                metrics.Add(Text("أهم قرار مطلوب من العميل",
+                    decisions[0].Title + (decisions[0].DueDate.HasValue
+                        ? $" — قبل {SiteTimelineAnalyzer.Fmt(decisions[0].DueDate.Value)}"
+                        : string.Empty)));
+            }
+            metrics.Add(Text("موعد التقرير التالي", NextReportText(data, issuedAt)));
             if (a.DelayDays > 0)
             {
                 metrics.Add(Text("خطة معالجة التأخير",
@@ -460,37 +497,45 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                    "(مقترح بعد أسبوعين ما لم يُتفق على غيره)";
         }
 
-        private static SummarySection ProjectData(SiteReportData data)
+        private static SummarySection? ProjectData(SiteReportData data)
         {
-            var metrics = new List<SummaryMetric>
+            // القيم الحقيقية فقط: حقل فارغ يُحذف سطره، وقسم كله
+            // فارغ يُحذف كله بدل صفوف «غير محدد» تصنع فراغًا.
+            var metrics = new List<SummaryMetric>();
+            AddText(metrics, "نوع المشروع", data.ProjectTypeName);
+            AddText(metrics, "طبيعة العمل", data.WorkNature);
+            AddText(metrics, "عنوان الموقع", data.SiteAddress);
+            AddText(metrics, "المدينة", data.City ?? data.Client?.PieceCity);
+            AddText(metrics, "النموذج", data.Client?.Model);
+            AddText(metrics, "الأدوار", data.Client?.FloorsText);
+            if (data.Client?.LandArea is { } area && area > 0)
             {
-                Text("نوع المشروع", data.ProjectTypeName),
-                Text("طبيعة العمل", data.WorkNature),
-                Text("عنوان الموقع", data.SiteAddress),
-                Text("المدينة", data.City ?? data.Client?.PieceCity),
-                Text("النموذج", data.Client?.Model),
-                Text("الأدوار", data.Client?.FloorsText),
-                data.Client?.LandArea is { } area
-                    ? new SummaryMetric("مساحة الأرض (م²)", ReportValue.FromQuantity(area))
-                    : Text("مساحة الأرض", null),
-                Text("عقد الإشراف", data.Contract?.ContractNumber
-                                     ?? data.Fees?.ContractNumber),
-                Text("نوع الأتعاب", data.Fees?.KindText),
-                Text("المهندس المسؤول",
-                    data.ResponsibleEngineerName ?? data.Contract?.EngineerName),
-                Text("المقاول الحالي",
-                    data.ContractorName ?? data.ContractorContact?.Name
-                    ?? data.Stages.LastOrDefault(s => !string.IsNullOrWhiteSpace(s.Contractor))?.Contractor)
-            };
-            if (!string.IsNullOrWhiteSpace(data.LicenseStatusText))
-                metrics.Add(Text("حالة الترخيص", data.LicenseStatusText));
-            return NoExcel(new SummarySection { Title = "بيانات المشروع", Metrics = metrics });
+                metrics.Add(new SummaryMetric("مساحة الأرض (م²)",
+                    ReportValue.FromQuantity(area)));
+            }
+            AddText(metrics, "عقد الإشراف",
+                data.Contract?.ContractNumber ?? data.Fees?.ContractNumber);
+            AddText(metrics, "نوع الأتعاب", data.Fees?.KindText);
+            AddText(metrics, "المهندس المسؤول",
+                data.ResponsibleEngineerName ?? data.Contract?.EngineerName);
+            AddText(metrics, "المقاول الحالي",
+                data.ContractorName ?? data.ContractorContact?.Name
+                ?? data.Stages.LastOrDefault(
+                    s => !string.IsNullOrWhiteSpace(s.Contractor))?.Contractor);
+            AddText(metrics, "حالة الترخيص", data.LicenseStatusText);
+            return metrics.Count == 0 ? null
+                : NoExcel(new SummarySection
+                    { Title = "بيانات المشروع", Metrics = metrics });
         }
 
-        private static TableSection TimelineTable(SiteReportData data, DateTime today)
+        private static TableSection? TimelineTable(
+            SiteReportData data, DateTime today, SiteTimelineAnalytics a)
         {
+            if (data.Stages.Count == 0)
+                return null;
             // ستة أعمدة حتى يبقى التقرير طوليًا؛ المخطط والفعلي مديان
-            // منفصلان لا مخلوطان في عمود واحد كما كان.
+            // منفصلان لا مخلوطان في عمود واحد كما كان. عمود الإنجاز
+            // أوسع حتى لا تلتف النسبة وعلامتها على سطرين.
             var table = new TableSection
             {
                 Title = "الجدول الزمني للمراحل",
@@ -500,9 +545,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 {
                     new("stage", "المرحلة", ReportValueKind.Text, 30),
                     new("status", "الحالة", ReportValueKind.Text, 15, ReportAlignment.Center),
-                    new("progress", "الإنجاز", ReportValueKind.Percent, 12, ReportAlignment.Center),
-                    new("planned", "المخطط (من – إلى)", ReportValueKind.Text, 30, ReportAlignment.Center),
-                    new("actual", "الفعلي (من – إلى)", ReportValueKind.Text, 30, ReportAlignment.Center),
+                    new("progress", "الإنجاز", ReportValueKind.Percent, 16, ReportAlignment.Center),
+                    new("planned", "المخطط (من – إلى)", ReportValueKind.Text, 27, ReportAlignment.Center),
+                    new("actual", "الفعلي (من – إلى)", ReportValueKind.Text, 27, ReportAlignment.Center),
                     new("deviation", "الانحراف (يوم)", ReportValueKind.Number, 14, ReportAlignment.Center)
                 }
             };
@@ -516,31 +561,32 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         (s.Status == "مكتملة" ? 100m : s.ProgressPercentage) / 100m),
                     ReportValue.FromText(RangeText(
                         SiteTimelineAnalyzer.PlannedStart(s),
-                        SiteTimelineAnalyzer.PlannedEnd(s))),
-                    ReportValue.FromText(RangeText(s.ActualStartDate, s.ActualEndDate)),
+                        SiteTimelineAnalyzer.PlannedEnd(s),
+                        emptyText: "لا خطة مسجلة")),
+                    ReportValue.FromText(RangeText(
+                        s.ActualStartDate, s.ActualEndDate, emptyText: "—")),
                     deviation.HasValue
                         ? ReportValue.FromNumber(deviation.Value)
                         : ReportValue.Empty));
             }
-            var a = SiteTimelineAnalyzer.Analyze(data, today);
-            table.Rows.Add(ReportRow.Note(
-                $"أيام التوقف الإجمالية المسجلة: {a.PauseDays} يومًا. " +
-                $"التأخير الحالي: {a.DelayDays} يومًا. " +
-                (a.ExpectedDelivery.HasValue
-                    ? $"التسليم المتوقع تقديريًا: {SiteTimelineAnalyzer.Fmt(a.ExpectedDelivery.Value)} " +
-                      "(المخطط + الأكبر من أيام التوقف أو التأخير الحالي، دون جمعهما حتى لا يُحسب التوقف مرتين)."
-                    : "التسليم المتوقع غير محدد لعدم كفاية التواريخ المخططة.")));
+            table.Rows.Add(ReportRow.Note(a.HasPlannedSchedule
+                ? $"أيام التوقف الإجمالية المسجلة: {a.PauseDays} يومًا. " +
+                  $"التأخير الحالي: {a.DelayDays} يومًا. " +
+                  (a.ExpectedDelivery.HasValue
+                      ? $"التسليم المتوقع تقديريًا: {SiteTimelineAnalyzer.Fmt(a.ExpectedDelivery.Value)} " +
+                        "(المخطط + الأكبر من أيام التوقف أو التأخير الحالي، دون جمعهما حتى لا يُحسب التوقف مرتين)."
+                      : "لا تسليم متوقع محسوب لعدم اكتمال التواريخ المخططة.")
+                : "لا توجد خطة زمنية مسجلة، فلا انحراف ولا تسليم متوقع محسوب." +
+                  (a.PauseDays > 0
+                      ? $" أيام التوقف الإجمالية المسجلة: {a.PauseDays} يومًا."
+                      : string.Empty)));
             return table;
         }
 
-        private static GroupSection Achieved(
+        private static GroupSection? Achieved(
             SiteReportData data, SiteReportOptions options, DateTime periodStart)
         {
-            var group = NoExcel(new GroupSection
-            {
-                Title = "ما تم إنجازه",
-                Subtitle = "مراحل منتهية بتواريخها، وأعمال الفترة ملخصة من اليوميات المعتمدة فقط"
-            });
+            var group = NoExcel(new GroupSection { Title = "ما تم إنجازه" });
             var done = data.Stages.Where(s => s.Status == "مكتملة").ToList();
             var table = new TableSection
             {
@@ -563,7 +609,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     DateValue(s.ActualEndDate),
                     DateValue(SiteTimelineAnalyzer.PlannedEnd(s))));
             }
-            group.Children.Add(table);
+            if (done.Count > 0)
+                group.Children.Add(table);
 
             // أعمال الفترة: منجزة وجارية فقط من يوميات معتمدة — المشاكل
             // والملاحظات الفنية والإجراءات لا تخرج هنا أبدًا.
@@ -586,20 +633,16 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                               ": " + string.Join("؛ ", parts));
                 }
             }
-            group.Children.Add(new TextSection
+            if (works.Count > 0)
             {
-                Title = "أعمال الفترة (ملخص اليوميات المعتمدة)",
-                IncludeInExcel = false,
-                Paragraphs = works.Count > 0
-                    ? works
-                    : new List<string>
-                    {
-                        options.IncludeDailyLogs
-                            ? "لا توجد أعمال مسجلة في يوميات معتمدة خلال فترة التقرير."
-                            : "ملخص الأعمال غير مضمّن في هذا الإصدار بناءً على خيار التصدير."
-                    }
-            });
-            return group;
+                group.Children.Add(new TextSection
+                {
+                    Title = "أعمال الفترة (ملخص اليوميات المعتمدة)",
+                    IncludeInExcel = false,
+                    Paragraphs = works
+                });
+            }
+            return group.Children.Count == 0 ? null : group;
         }
 
         // جذور كلمات تجعل جملة اليومية غير صالحة للنقل الحرفي للعميل:
@@ -680,7 +723,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             return builder.ToString().Replace("\0", string.Empty);
         }
 
-        private static GroupSection CurrentAndLookAhead(
+        private static GroupSection? CurrentAndLookAhead(
             SiteReportData data, SiteTimelineAnalytics a, DateTime today)
         {
             var group = NoExcel(new GroupSection { Title = "الوضع الحالي والنظرة القادمة" });
@@ -688,28 +731,29 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             if (a.CurrentStage != null)
             {
                 current.Add($"المرحلة الجارية: {a.CurrentStage.StageName} " +
-                            $"بنسبة {a.CurrentStage.ProgressPercentage:F0}%، " +
-                            $"والمتبقي فيها {100m - a.CurrentStage.ProgressPercentage:F0}%.");
+                            $"بنسبة {PercentText(a.CurrentStage.ProgressPercentage)}، " +
+                            $"والمتبقي فيها {PercentText(100m - a.CurrentStage.ProgressPercentage)}.");
                 var plannedEnd = SiteTimelineAnalyzer.PlannedEnd(a.CurrentStage);
                 if (plannedEnd.HasValue)
                     current.Add($"انتهاؤها المخطط: {SiteTimelineAnalyzer.Fmt(plannedEnd.Value)}.");
             }
-            else
-            {
-                current.Add("لا مرحلة جارية مسجلة حاليًا.");
-            }
+            // بلا مرحلة جارية ولا توقف لا سطر «لا مرحلة جارية»:
+            // الملخص التنفيذي قال الحالة أصلًا.
             if (a.IsPaused)
             {
                 current.Add(a.PauseReasonVisible != null
                     ? $"العمل متوقف حاليًا — السبب: {a.PauseReasonVisible}"
                     : "العمل متوقف حاليًا، وسبب التوقف غير مُعلن في هذا التقرير.");
             }
-            group.Children.Add(new TextSection
+            if (current.Count > 0)
             {
-                Title = "الوضع الحالي",
-                IncludeInExcel = false,
-                Paragraphs = current
-            });
+                group.Children.Add(new TextSection
+                {
+                    Title = "الوضع الحالي",
+                    IncludeInExcel = false,
+                    Paragraphs = current
+                });
+            }
 
             var upcoming = data.Stages
                 .Where(s => s.Status == "لم تبدأ" || s.Status == "قيد التنفيذ"
@@ -737,11 +781,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     DateValue(SiteTimelineAnalyzer.PlannedEnd(s)),
                     ReportValue.FromText(s.Status)));
             }
-            group.Children.Add(table);
-            return group;
+            if (upcoming.Count > 0)
+                group.Children.Add(table);
+            return group.Children.Count == 0 ? null : group;
         }
 
-        private static GroupSection PausesAndObstacles(
+        private static GroupSection? PausesAndObstacles(
             SiteReportData data, List<SiteReportNote> visibleNotes, DateTime today)
         {
             var group = NoExcel(new GroupSection { Title = "التوقفات والمعوقات" });
@@ -777,20 +822,22 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                               ? string.Empty : $" — {pause.AdditionalDescription}")
                         : "سبب غير مُعلن في التقرير")));
             }
-            group.Children.Add(pauses);
+            if (data.Pauses.Count > 0)
+                group.Children.Add(pauses);
 
+            // قرارات العميل والجودة لهما قسمهما لاحقًا؛ تكرارهما
+            // هنا كان يطيل التقرير بلا معلومة جديدة.
             var obstacles = visibleNotes
                 .Where(n => n.Category is SiteNoteCategories.Obstacle
                             or SiteNoteCategories.ContractorChange
-                            or SiteNoteCategories.Legal
-                            or SiteNoteCategories.ClientDecision
-                            or SiteNoteCategories.Quality)
+                            or SiteNoteCategories.Legal)
                 .OrderBy(n => n.Status == "مغلقة" ? 1 : 0)
                 .ThenBy(n => PriorityRank(n.Priority))
                 .ThenBy(n => n.DueDate ?? DateTime.MaxValue)
                 .ToList();
-            group.Children.Add(ObstaclesTable("أهم النقاط والمعوقات", obstacles));
-            return group;
+            if (obstacles.Count > 0)
+                group.Children.Add(ObstaclesTable("أهم النقاط والمعوقات", obstacles));
+            return group.Children.Count == 0 ? null : group;
         }
 
         private static TableSection ObstaclesTable(string title, List<SiteReportNote> notes)
@@ -850,6 +897,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         private static TableSection ChangeOrders(List<SiteReportNote> notes)
             => ObstaclesTable("تغييرات وأوامر تغيير", notes);
 
+        // القسم المالي عرضٌ فقط بلا أي تغيير محاسبي: الصفر الذي
+        // يعني «لا شيء مسجل بعد» يُشرح بجملة أو يُحذف سطره، ولا
+        // تُعرض أصفار متتالية تبدو متناقضة مع إنجاز قائم.
         private static void AddAccounts(ReportDocument document, SiteReportData data)
         {
             if (data.Client != null)
@@ -860,9 +910,13 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     SheetName = "الحسابات",
                     Metrics = new List<SummaryMetric>
                     {
-                        new("رصيد العميل (بنفس تعريف كشف الحساب: وارد − مصروفات ومشتريات وأتعاب خامات دفعها العميل مباشرة)",
-                            ReportValue.FromMoney(data.Client.Balance),
-                            SummaryEmphasis.Total)
+                        data.Client.Balance == 0m
+                            ? Text("رصيد العميل (وارد − مصروفات ومشتريات وأتعاب مستحقة)",
+                                "لا رصيد قائم للعميل أو عليه حتى تاريخ التقرير")
+                            : new SummaryMetric(
+                                "رصيد العميل (وارد − مصروفات ومشتريات وأتعاب مستحقة)",
+                                ReportValue.FromMoney(data.Client.Balance),
+                                SummaryEmphasis.Total)
                     }
                 });
             }
@@ -870,26 +924,56 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             if (data.ProjectCosts != null)
             {
                 var costs = data.ProjectCosts;
-                var metrics = new List<SummaryMetric>
+                var metrics = new List<SummaryMetric>();
+                if (!costs.FeesLoadFailed
+                    && costs.ProjectCosts == 0m && costs.ClientDirectCosts == 0m
+                    && costs.AccruedFees == 0m)
                 {
-                    new("تكاليف المشروع", ReportValue.FromMoney(costs.ProjectCosts),
-                        SummaryEmphasis.Expense),
-                    new("منها دفعها العميل مباشرة",
-                        ReportValue.FromMoney(costs.ClientDirectCosts))
-                };
-                if (costs.FeesLoadFailed)
-                {
-                    metrics.Add(new SummaryMetric("أتعاب إشراف مستحقة",
-                        ReportValue.FromText("تعذّر تحميلها — راجع عقد الإشراف")));
+                    metrics.Add(Text("تكاليف المشروع وأتعاب الإشراف",
+                        "لا توجد تكاليف مشروع أو أتعاب إشراف مستحقة مسجلة " +
+                        "حتى تاريخ التقرير، فلا إجمالي لتحمل العميل بعد."));
                 }
                 else
                 {
-                    metrics.Add(new SummaryMetric("أتعاب إشراف مستحقة",
-                        ReportValue.FromMoney(costs.AccruedFees)));
-                    metrics.Add(new SummaryMetric(
-                        "إجمالي تحمل العميل (تكاليف المشروع + الأتعاب المستحقة)",
-                        ReportValue.FromMoney(costs.TotalClientBorne),
-                        SummaryEmphasis.Total));
+                    if (costs.ProjectCosts != 0m)
+                    {
+                        metrics.Add(new SummaryMetric("تكاليف المشروع",
+                            ReportValue.FromMoney(costs.ProjectCosts),
+                            SummaryEmphasis.Expense));
+                    }
+                    else
+                    {
+                        metrics.Add(Text("تكاليف المشروع",
+                            "لا تكاليف مشروع مسجلة حتى تاريخ التقرير"));
+                    }
+                    if (costs.ClientDirectCosts != 0m)
+                    {
+                        metrics.Add(new SummaryMetric("منها دفعها العميل مباشرة",
+                            ReportValue.FromMoney(costs.ClientDirectCosts)));
+                    }
+                    if (costs.FeesLoadFailed)
+                    {
+                        metrics.Add(new SummaryMetric("أتعاب إشراف مستحقة",
+                            ReportValue.FromText("تعذّر تحميلها — راجع عقد الإشراف")));
+                    }
+                    else if (costs.AccruedFees != 0m)
+                    {
+                        metrics.Add(new SummaryMetric("أتعاب إشراف مستحقة",
+                            ReportValue.FromMoney(costs.AccruedFees)));
+                        metrics.Add(new SummaryMetric(
+                            "إجمالي تحمل العميل (تكاليف المشروع + الأتعاب المستحقة)",
+                            ReportValue.FromMoney(costs.TotalClientBorne),
+                            SummaryEmphasis.Total));
+                    }
+                    else
+                    {
+                        metrics.Add(Text("أتعاب إشراف مستحقة",
+                            "لا أتعاب إشراف مستحقة مسجلة حتى تاريخ التقرير"));
+                        metrics.Add(new SummaryMetric(
+                            "إجمالي تحمل العميل (تكاليف المشروع المسجلة)",
+                            ReportValue.FromMoney(costs.TotalClientBorne),
+                            SummaryEmphasis.Total));
+                    }
                 }
                 document.Sections.Add(new SummarySection
                 {
@@ -898,12 +982,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     Metrics = metrics
                 });
 
-                if (costs.ByCategory.Count > 0)
-                    document.Sections.Add(BreakdownTable(
-                        "تكاليف المشروع بالفئة", costs.ByCategory));
-                if (costs.ByStage.Count > 0)
-                    document.Sections.Add(BreakdownTable(
-                        "تكاليف المشروع بالمرحلة", costs.ByStage));
+                AddBreakdown(document, "تكاليف المشروع بالفئة", costs.ByCategory);
+                AddBreakdown(document, "تكاليف المشروع بالمرحلة", costs.ByStage);
                 if (costs.Warnings.Count > 0)
                 {
                     document.Sections.Add(new TextSection
@@ -918,25 +998,48 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             if (data.Fees != null)
             {
                 var fees = data.Fees;
+                var metrics = new List<SummaryMetric>();
+                AddText(metrics, "عقد الإشراف", fees.ContractNumber);
+                AddText(metrics, "نوع الأتعاب", fees.KindText);
+                if (fees.AccruedFees == 0m && fees.CollectedFees == 0m
+                    && fees.RemainingFees == 0m)
+                {
+                    metrics.Add(Text("أتعاب الإشراف",
+                        "لا أتعاب إشراف مستحقة أو محصّلة مسجلة حتى تاريخ التقرير."));
+                }
+                else
+                {
+                    metrics.Add(new SummaryMetric("إجمالي الأتعاب المستحقة",
+                        ReportValue.FromMoney(fees.AccruedFees), SummaryEmphasis.Total));
+                    if (fees.CollectedFees != 0m)
+                    {
+                        metrics.Add(new SummaryMetric("المحصّل",
+                            ReportValue.FromMoney(fees.CollectedFees),
+                            SummaryEmphasis.Income));
+                    }
+                    else
+                    {
+                        metrics.Add(Text("المحصّل",
+                            "لا أتعاب محصّلة مسجلة حتى تاريخ التقرير"));
+                    }
+                    metrics.Add(new SummaryMetric("المتبقي",
+                        ReportValue.FromMoney(fees.RemainingFees),
+                        SummaryEmphasis.Total));
+                }
+                if (fees.SharedContract)
+                {
+                    metrics.Add(Text("تنبيه",
+                        "عقد الإشراف مشترك بين أكثر من مشروع؛ أرقام الأتعاب أعلاه إجمالي العقد كله لا هذا المشروع وحده."));
+                }
                 document.Sections.Add(new SummarySection
                 {
                     Title = "أتعاب الإشراف",
                     SheetName = "الحسابات",
-                    Metrics = new List<SummaryMetric>
-                    {
-                        Text("عقد الإشراف", fees.ContractNumber),
-                        Text("نوع الأتعاب", fees.KindText),
-                        new("إجمالي الأتعاب المستحقة",
-                            ReportValue.FromMoney(fees.AccruedFees), SummaryEmphasis.Total),
-                        new("المحصّل", ReportValue.FromMoney(fees.CollectedFees),
-                            SummaryEmphasis.Income),
-                        new("المتبقي", ReportValue.FromMoney(fees.RemainingFees),
-                            SummaryEmphasis.Total)
-                    }.Concat(fees.SharedContract
-                        ? new[] { Text("تنبيه", "عقد الإشراف مشترك بين أكثر من مشروع؛ أرقام الأتعاب أعلاه إجمالي العقد كله لا هذا المشروع وحده.") }
-                        : Array.Empty<SummaryMetric>()).ToList()
+                    Metrics = metrics
                 });
-                if (fees.StageRows.Count > 0)
+
+                var stageRows = fees.StageRows.Where(r => r.Accrued != 0m).ToList();
+                if (stageRows.Count > 0)
                 {
                     var table = new TableSection
                     {
@@ -950,7 +1053,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                                 ReportAlignment.Center, isSummable: true)
                         }
                     };
-                    foreach (var row in fees.StageRows)
+                    foreach (var row in stageRows)
                     {
                         table.Rows.Add(ReportRow.Data(
                             ReportValue.FromText(row.StageName),
@@ -961,7 +1064,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         ReportValue.Empty));
                     document.Sections.Add(table);
                 }
-                if (fees.ItemRows.Count > 0)
+                var itemRows = fees.ItemRows.Where(r =>
+                    r.Accrued != 0m || r.Collected != 0m || r.Remaining != 0m).ToList();
+                if (itemRows.Count > 0)
                 {
                     var itemTable = new TableSection
                     {
@@ -971,7 +1076,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         Columns = new List<ReportColumn>
                         {
                             new("item", "بند الأتعاب", ReportValueKind.Text, 30),
-                            new("pct", "النسبة %", ReportValueKind.Number, 14,
+                            new("pct", "النسبة %", ReportValueKind.Number, 16,
                                 ReportAlignment.Center),
                             new("accrued", "مستحق", ReportValueKind.Money, 20,
                                 ReportAlignment.Center, isSummable: true),
@@ -981,7 +1086,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                                 ReportAlignment.Center, isSummable: true)
                         }
                     };
-                    foreach (var row in fees.ItemRows)
+                    foreach (var row in itemRows)
                     {
                         itemTable.Rows.Add(ReportRow.Data(
                             ReportValue.FromText(row.Name),
@@ -996,7 +1101,10 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         ReportValue.Empty, ReportValue.Empty));
                     document.Sections.Add(itemTable);
                 }
-                if (fees.HasRecoverable)
+                if (fees.HasRecoverable
+                    && (fees.RecoverablePaid != 0m
+                        || fees.RecoverableCollected != 0m
+                        || fees.RecoverableRemaining != 0m))
                 {
                     document.Sections.Add(new SummarySection
                     {
@@ -1026,6 +1134,15 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     }
                 });
             }
+        }
+
+        private static void AddBreakdown(
+            ReportDocument document, string title,
+            List<(string Label, decimal Amount)> rows)
+        {
+            var present = rows.Where(r => r.Amount != 0m).ToList();
+            if (present.Count > 0)
+                document.Sections.Add(BreakdownTable(title, present));
         }
 
         /// <summary>صياغة تنبيهات التكاليف بلغة عميل بلا تعليمات داخلية.</summary>
@@ -1101,31 +1218,20 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             return picked.Take(MaxPhotos).OrderBy(p => p.UploadedAt).ToList();
         }
 
-        private static GroupSection Photos(SiteReportData data)
+        private static GroupSection? Photos(SiteReportData data)
         {
             var selected = SelectPhotos(data);
+            // صفر صورة مختارة = لا قسم صور أصلًا، ولا تعليمات
+            // داخلية (كيف تُعلَّم الصور) تصل إلى العميل.
+            if (selected.Count == 0)
+                return null;
             var group = NoExcel(new GroupSection
             {
                 Title = "صور مراحل المشروع",
-                Subtitle = $"صور مختارة: {selected.Count} من {data.Photos.Count} صورة مرفقة" +
-                           (selected.Count < data.Photos.Count
-                               ? " (الأرشيف الكامل في ملف المشروع بالمكتب)"
-                               : string.Empty)
+                Subtitle = selected.Count < data.Photos.Count
+                    ? $"صور مختارة: {selected.Count} من {data.Photos.Count} صورة مرفقة"
+                    : $"صور مختارة: {selected.Count}"
             });
-            if (selected.Count == 0)
-            {
-                group.Children.Add(new TextSection
-                {
-                    Title = "الصور",
-                    IncludeInExcel = false,
-                    Paragraphs = new List<string>
-                    {
-                        "لا توجد صور مختارة لتقرير العميل بعد — علّم الصور المطلوبة " +
-                        "«تظهر في تقرير العميل» أو اربطها بمرحلة منتهية أو جارية."
-                    }
-                });
-                return group;
-            }
 
             foreach (var stageGroup in selected.GroupBy(p => p.StageName ?? "صور عامة"))
             {
@@ -1164,7 +1270,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             return group;
         }
 
-        private static GroupSection DecisionsRisksQuality(
+        private static GroupSection? DecisionsRisksQuality(
             List<SiteReportNote> visibleNotes, SiteReportData data,
             List<SiteReportNote> decisions)
         {
@@ -1172,62 +1278,65 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             {
                 Title = "قرارات ومخاطر وجودة"
             });
-            group.Children.Add(ObstaclesTable(
-                "قرارات ومطلوب من العميل", decisions));
+            if (decisions.Count > 0)
+            {
+                group.Children.Add(ObstaclesTable(
+                    "قرارات ومطلوب من العميل", decisions));
+            }
 
+            // مخاطر عاجلة لا قسم آخر لها (العامة): المعوقات
+            // والقانوني وتغيير المقاول ظهرت في قسمها، والقرارات
+            // والجودة هنا، فلا تكرار للبند نفسه مرتين.
             var risks = visibleNotes
                 .Where(n => n.Status != "مغلقة"
                             && (n.Priority == "عالية" || n.Priority == "عاجلة")
-                            && n.Category != SiteNoteCategories.ClientDecision)
+                            && n.Category == SiteNoteCategories.General)
                 .OrderBy(n => PriorityRank(n.Priority))
                 .ThenBy(n => n.DueDate ?? DateTime.MaxValue)
                 .ToList();
-            group.Children.Add(ObstaclesTable("مخاطر قادمة", risks));
+            if (risks.Count > 0)
+                group.Children.Add(ObstaclesTable("مخاطر قادمة", risks));
 
             var quality = visibleNotes
                 .Where(n => n.Category == SiteNoteCategories.Quality)
                 .ToList();
             var approvedLogs = data.DailyLogs.Count(l => l.LogStatus == "معتمدة");
             var completedStages = data.Stages.Count(s => s.Status == "مكتملة");
-            var paragraphs = new List<string>
+            var paragraphs = new List<string>();
+            if (data.Stages.Count > 0 && completedStages > 0)
             {
-                $"مراحل منتهية ومستلمة: {completedStages} من {data.Stages.Count} مرحلة مسجلة.",
-                $"يوميات معتمدة في ملف المشروع: {approvedLogs} يومية."
-            };
-            if (quality.Count == 0)
-            {
-                paragraphs.Add("لا توجد ملاحظات جودة أو سلامة مصنفة ظاهرة للعميل مفتوحة حاليًا.");
+                paragraphs.Add(
+                    $"مراحل منتهية ومستلمة: {completedStages} من {data.Stages.Count} مرحلة مسجلة.");
             }
-            else
+            if (approvedLogs > 0)
+                paragraphs.Add($"يوميات معتمدة في ملف المشروع: {approvedLogs} يومية.");
+            foreach (var note in quality)
             {
-                foreach (var note in quality)
+                paragraphs.Add($"{note.Title} — الحالة: {note.Status}" +
+                    (note.Status == "مغلقة" && note.ClosedAt.HasValue
+                        ? $" (أُغلقت في {SiteTimelineAnalyzer.Fmt(note.ClosedAt.Value)})"
+                        : string.Empty));
+            }
+            if (paragraphs.Count > 0)
+            {
+                group.Children.Add(new TextSection
                 {
-                    paragraphs.Add($"{note.Title} — الحالة: {note.Status}" +
-                        (note.Status == "مغلقة" && note.ClosedAt.HasValue
-                            ? $" (أُغلقت في {SiteTimelineAnalyzer.Fmt(note.ClosedAt.Value)})"
-                            : string.Empty));
-                }
+                    Title = "السلامة والجودة والاعتمادات",
+                    IncludeInExcel = false,
+                    Paragraphs = paragraphs
+                });
             }
-            group.Children.Add(new TextSection
-            {
-                Title = "السلامة والجودة والاعتمادات",
-                IncludeInExcel = false,
-                Paragraphs = paragraphs
-            });
-            return group;
+            return group.Children.Count == 0 ? null : group;
         }
 
-        private static SummarySection Comparison(
+        private static SummarySection? Comparison(
             SiteReportData data, SiteTimelineAnalytics a, DateTime issuedAt,
             bool includeFinancial)
         {
-            var metrics = new List<SummaryMetric>();
+            // أول تقرير: لا قسم مقارنة يشرح غياب المقارنة.
             if (!data.LastClientReportIssuedAt.HasValue)
-            {
-                metrics.Add(Text("المقارنة بالتقرير السابق",
-                    "هذا أول تقرير متابعة مُصدَّر من البرنامج لهذا المشروع، فلا مقارنة سابقة."));
-            }
-            else
+                return null;
+            var metrics = new List<SummaryMetric>();
             {
                 var since = data.LastClientReportIssuedAt.Value;
                 metrics.Add(new SummaryMetric("تاريخ التقرير السابق",
@@ -1235,17 +1344,22 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 var completedSince = data.Stages.Count(s =>
                     s.Status == "مكتملة" && s.ActualEndDate.HasValue
                     && s.ActualEndDate.Value > since);
-                metrics.Add(new SummaryMetric("مراحل اكتملت منذ التقرير السابق",
-                    ReportValue.FromNumber(completedSince)));
-                metrics.Add(new SummaryMetric("نسبة الإنجاز الفعلية الآن",
+                if (completedSince > 0)
+                {
+                    metrics.Add(new SummaryMetric("مراحل اكتملت منذ التقرير السابق",
+                        ReportValue.FromNumber(completedSince)));
+                }
+                metrics.Add(new SummaryMetric("الإنجاز الفعلي الآن",
                     ReportValue.FromPercent(a.ActualProgress / 100m),
                     SummaryEmphasis.Total));
-                if (includeFinancial && data.ProjectCosts?.CostsSinceLastReport is { } costsSince)
+                if (includeFinancial && data.ProjectCosts?.CostsSinceLastReport is { } costsSince
+                    && costsSince != 0m)
                 {
                     metrics.Add(new SummaryMetric("تكاليف المشروع منذ التقرير السابق",
                         ReportValue.FromMoney(costsSince), SummaryEmphasis.Expense));
                 }
-                if (includeFinancial && data.ProjectCosts?.FeesAccruedSinceLastReport is { } feesSince)
+                if (includeFinancial && data.ProjectCosts?.FeesAccruedSinceLastReport is { } feesSince
+                    && feesSince != 0m)
                 {
                     metrics.Add(new SummaryMetric("أتعاب مستحقة منذ التقرير السابق",
                         ReportValue.FromMoney(feesSince)));
@@ -1258,7 +1372,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             });
         }
 
-        private static TextSection Closing(SiteReportData data, DateTime issuedAt)
+        private static TextSection Closing(
+            SiteReportData data, SiteTimelineAnalytics a, bool includeFinancial)
         {
             var engineer = data.ResponsibleEngineerName ?? data.Contract?.EngineerName;
             return NoExcel(new TextSection
@@ -1266,9 +1381,13 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 Title = "ملاحظات ختامية وتوقيع",
                 Paragraphs = new List<string>
                 {
-                    "هذا التقرير ملخص متابعة حتى تاريخ إصداره، والأرقام المالية فيه " +
-                    "بنفس تعريفات كشف حساب العميل، وموعد التسليم المتوقع تقديري " +
-                    "قابل للتحديث بحسب سير العمل والقرارات المطلوبة.",
+                    "هذا التقرير ملخص متابعة حتى تاريخ إصداره" +
+                    (includeFinancial
+                        ? "، والأرقام المالية فيه بنفس تعريفات كشف حساب العميل"
+                        : string.Empty) +
+                    (a.ExpectedDelivery.HasValue
+                        ? "، وموعد التسليم المتوقع تقديري قابل للتحديث بحسب سير العمل والقرارات المطلوبة."
+                        : "."),
                     string.IsNullOrWhiteSpace(engineer)
                         ? "المهندس المسؤول: ........................    التوقيع: ........................"
                         : $"المهندس المسؤول: {engineer}    التوقيع: ........................",
@@ -1297,14 +1416,32 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             => new(label, ReportValue.FromText(
                 string.IsNullOrWhiteSpace(value) ? "غير محدد" : value));
 
-        private static SummaryMetric DateOrText(string label, DateTime? value)
-            => value.HasValue
-                ? new SummaryMetric(label, ReportValue.FromDate(value.Value.Date))
-                : Text(label, null);
-
-        private static string RangeText(DateTime? from, DateTime? to)
+        private static void AddIfPresent(
+            ReportDocument document, ReportSection? section)
         {
-            if (!from.HasValue && !to.HasValue) return "غير محدد";
+            if (section != null)
+                document.Sections.Add(section);
+        }
+
+        /// <summary>سطر ملخص بقيمة حقيقية فقط؛ الفارغ يُحذف لا «غير محدد».</summary>
+        private static void AddText(
+            List<SummaryMetric> metrics, string label, string? value)
+        {
+            if (!string.IsNullOrWhiteSpace(value))
+                metrics.Add(Text(label, value.Trim()));
+        }
+
+        /// <summary>
+        /// نسبة نصية لا تنكسر بين الرقم وعلامة ٪ عند التفاف السطر
+        /// (رابط كلمة U+2060 بينهما).
+        /// </summary>
+        private static string PercentText(decimal value)
+            => $"{value:F0}\u2060%";
+
+        private static string RangeText(
+            DateTime? from, DateTime? to, string emptyText = "غير محدد")
+        {
+            if (!from.HasValue && !to.HasValue) return emptyText;
             var fromText = from.HasValue ? SiteTimelineAnalyzer.Fmt(from.Value) : "—";
             var toText = to.HasValue ? SiteTimelineAnalyzer.Fmt(to.Value) : "جارٍ";
             return $"{fromText} – {toText}";

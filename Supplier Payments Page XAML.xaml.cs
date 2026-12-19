@@ -407,12 +407,38 @@ namespace SimpleAccountingAppNew
                     }
                 }
 
-                // الإجمالي بتعريف كشف المورد موقّعًا لكل الفواتير
-                // المفلترة: بواقي سالبة (مدفوع زيادة) تخصم منه،
-                // لا جمع للبواقي الموجبة فقط فيضخّم المستحق.
+                // دفعات «على الحساب» (بلا فاتورة مرتبطة) في نطاق
+                // الفلاتر نفسه: تخصم من المستحق الفعلي كما في
+                // كشف المورد، وتجاهلها كان يضخّم الترويسة بمبالغ
+                // مسددة فعلًا. الفلترة هنا دفعًا إلى SQL، والحساب
+                // نفسه في FinancialSummaryService يعيد التحقق.
+                var onAccountQuery = _dbContext.SupplierPayments
+                    .AsNoTracking()
+                    .Where(sp => !sp.PurchaseInvoiceId.HasValue);
+                if (supplierId.HasValue)
+                    onAccountQuery = onAccountQuery.Where(sp =>
+                        sp.SupplierOrContractorId == supplierId.Value);
+                if (clientId.HasValue)
+                    onAccountQuery = onAccountQuery.Where(sp =>
+                        sp.CustomerId == clientId.Value);
+                if (fromDate.HasValue)
+                    onAccountQuery = onAccountQuery.Where(sp =>
+                        sp.PaymentDate >= fromDate.Value);
+                if (toDate.HasValue)
+                    onAccountQuery = onAccountQuery.Where(sp =>
+                        sp.PaymentDate <= toDate.Value);
+                var onAccountPayments = await onAccountQuery.ToListAsync();
+                if (loadSequence != _filteredInvoicesLoadSequence)
+                    return;
+
+                // المستحق الفعلي بتعريف كشف المورد موقّعًا لكل
+                // الفواتير المفلترة ناقص دفعات على الحساب أعلاه:
+                // بواقي سالبة (مدفوع زيادة) تخصم منه، لا جمع
+                // للبواقي الموجبة فقط فيضخّم المستحق.
                 totalOutstanding =
-                    FinancialSummaryService.SupplierInvoicesOutstandingTotal(
-                        filteredInvoices, paidAmounts);
+                    FinancialSummaryService.SupplierFilteredOutstandingTotal(
+                        filteredInvoices, paidAmounts, onAccountPayments,
+                        supplierId, clientId, fromDate, toDate);
                 TotalOutstandingText.Text = $"{totalOutstanding:N2} ج.م";
                 InvoiceCountText.Text =
                     $"({invoiceCount} فاتورة مفتوحة من {filteredInvoices.Count} بالفلتر)";

@@ -129,7 +129,8 @@ namespace SimpleAccountingAppNew.Services
         // حدود مسمّاة (لا مفاتيح مناسبة في الإعدادات):
         /// <summary>نافذة «قرب ينتهي» للعقود، ومثلها للمنتهي حديثًا.</summary>
         public const int ContractExpiryWindowDays = 30;
-        /// <summary>داخل هذه الأيام (أو بعد الانتهاء) الأولوية عاجلة.</summary>
+        /// <summary>داخل هذه الأيام قبل الانتهاء الأولوية عاجلة؛
+        /// المنتهي فعلًا ليس «عاجل جدًا» (انظر بناء العقود).</summary>
         public const int ContractUrgentDays = 7;
         /// <summary>بلا أي حركة على طلب الترخيص هذه المدة = واقف.</summary>
         public const int LicenseStalledDays = 14;
@@ -211,10 +212,16 @@ namespace SimpleAccountingAppNew.Services
                 if (days < -ContractExpiryWindowDays || days > ContractExpiryWindowDays)
                     continue;
                 var number = string.IsNullOrWhiteSpace(c.ContractNumber) ? $"#{c.ContractId}" : c.ContractNumber;
+                // المنتهي فعلًا تذكير متوسط بتجديده/إغلاقه، لا
+                // «عاجل جدًا» يبقى في صدارة الإشعارات ولوحة
+                // الصباح بعد زوال موعد التصرف؛ العاجل جدًا ليوم
+                // الانتهاء نفسه فقط. لا حقل حالة/أرشفة على عقود
+                // العملاء الثلاثة، فالانتهاء بتاريخه هو الإغلاق
+                // الوحيد القابل للتحقق هنا.
                 var (title, detail, priority) = days < 0
                     ? ($"{c.FamilyLabel} {number} انتهى — {c.ClientName}",
                        $"انتهى العقد منذ {-days} يوم ولم يُجدَّد/يُغلق بعد.",
-                       NotificationPriority.Critical)
+                       NotificationPriority.Medium)
                     : days == 0
                         ? ($"{c.FamilyLabel} {number} ينتهي اليوم — {c.ClientName}",
                            "تاريخ نهاية العقد هو اليوم.",

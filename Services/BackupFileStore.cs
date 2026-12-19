@@ -243,6 +243,61 @@ namespace SimpleAccountingAppNew.Services
         }
 
         /// <summary>
+        /// هل الملف نسخة تلقائية من البرنامج نفسه بصيغته الحرفية
+        /// الكاملة (بادئة + طابع زمني + امتداد)؟ المطابقة صارمة
+        /// بالاسم كله وحالة حروفه: اليدوية Backup_/FullBackup_
+        /// ونسخ الأمان PreRestore* وأي ملف آخر للمستخدم في
+        /// المجلد ليست تلقائية ولا تُحذف بالتدوير أبدًا.
+        /// </summary>
+        public static bool IsAutomaticBackupFileName(string fileName)
+        {
+            string name = Path.GetFileName(fileName);
+            return Regex.IsMatch(name,
+                @"^((AutoBackup|ExitBackup)_\d{8}_\d{6}\.db" +
+                @"|DailyBackup_\d{8}\.db" +
+                @"|FullAutoBackup_\d{8}_\d{6}\.zip" +
+                @"|backup_\d{8}_\d{6}\.db)(\.enc)?$",
+                RegexOptions.CultureInvariant);
+        }
+
+        /// <summary>
+        /// «الاحتفاظ بآخر 10 نسخ تلقائية فقط» على مجموع النسخ
+        /// التلقائية كلها في المجلد (تلقائية/يومية/إغلاق/شاملة
+        /// مجدولة، صريحة ومشفرة) لا على نمط واحد: كان التدوير
+        /// يمس AutoBackup_ وحدها فتبقى اليومية والإغلاق فوقها
+        /// ويتجاوز المجموع 10 رغم تفعيل الخيار. الأحدث زمنًا
+        /// يبقى، واليدوية ونسخ الأمان وملفات المستخدم لا تُمس.
+        /// يعيد عدد المحذوف فعلًا.
+        /// </summary>
+        public static int CleanupAutomaticBackups(
+            string backupDirectory, int keep = 10)
+        {
+            if (!Directory.Exists(backupDirectory) || keep < 0)
+                return 0;
+            var files = Directory.GetFiles(backupDirectory)
+                .Where(f => IsAutomaticBackupFileName(f))
+                .Select(f => new FileInfo(f))
+                .OrderByDescending(f => f.LastWriteTime)
+                .ThenByDescending(f => f.Name, StringComparer.OrdinalIgnoreCase)
+                .Skip(keep)
+                .ToList();
+            int deleted = 0;
+            foreach (FileInfo file in files)
+            {
+                try
+                {
+                    file.Delete();
+                    deleted++;
+                }
+                catch
+                {
+                    // ملف مقفل يُترك للدورة التالية
+                }
+            }
+            return deleted;
+        }
+
+        /// <summary>
         /// هل الملف نسخة إغلاق؟ الصيغة الجديدة ExitBackup_* أو
         /// القديمة backup_yyyyMMdd_HHmmss.db(.enc) بحروف صغيرة
         /// وتاريخ/وقت كاملين فقط — حتى لا يمس التدوير نسخة يدوية

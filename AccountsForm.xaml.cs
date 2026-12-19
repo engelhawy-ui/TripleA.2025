@@ -28,9 +28,41 @@ namespace SimpleAccountingAppNew
         // اقتراحات حقل البند من بنود الحركات السابقة (بند 9)
         private IReadOnlyList<string> _itemSuggestions = Array.Empty<string>();
 
+        /// <summary>نص خانة العميل قبل الاختيار — عربي بدل أي
+        /// نص افتراضي إنجليزي لعنصر تحكم قابل للتحرير.</summary>
+        internal const string ChooseClientPrompt =
+            "اختر العميل أو اكتب للبحث…";
+
+        /// <summary>
+        /// اختيار العميل عند فتح الصفحة: الممرَّر صراحة فقط إن
+        /// وُجد، وإلا لا اختيار إطلاقًا (لا أول القائمة ولا آخر
+        /// مختار) حتى لا تُعرض بيانات عميل لم يقصده المستخدم.
+        /// </summary>
+        internal static Client? InitialClientSelection(
+            IReadOnlyList<Client> clients, int? preselectedClientId) =>
+            preselectedClientId.HasValue
+                ? clients.FirstOrDefault(c => c.ID == preselectedClientId.Value)
+                : null;
+
+        /// <summary>
+        /// مدينة العميل للعرض: قيمة «0» القديمة (أو فراغ) ليست
+        /// مدينة فتظهر «غير محددة» بدل «المدينة: 0» — عرض فقط،
+        /// بلا أي تغيير في البيانات المخزّنة.
+        /// </summary>
+        internal static string CityDisplay(string? city)
+        {
+            var trimmed = city?.Trim();
+            return string.IsNullOrEmpty(trimmed)
+                   || trimmed == "0" || trimmed == "٠"
+                ? "غير محددة"
+                : trimmed;
+        }
+
         /// <param name="preselectedClientId">
         /// عميل يُختار عند الفتح (الرجوع من صفحة المشتريات بعد فاتورة
-        /// خامات دفعها العميل)؛ غيابه أو عدم وجوده يختار أول عميل كالمعتاد.
+        /// خامات دفعها العميل)؛ غيابه أو عدم وجوده يترك الصفحة بلا
+        /// عميل مختار حتى يختار المستخدم بنفسه — لا أول عميل ولا
+        /// آخر مختار يفتح عشوائيًا ببياناته وأرصدته.
         /// </param>
         public AccountsForm(int? preselectedClientId = null)
         {
@@ -80,10 +112,11 @@ namespace SimpleAccountingAppNew
                 if (_allClients.Any())
                 {
                     ClientComboBox.ItemsSource = _allClients;
-                    var preselected = preselectedClientId.HasValue
-                        ? _allClients.FirstOrDefault(c => c.ID == preselectedClientId.Value)
-                        : null;
-                    ClientComboBox.SelectedItem = preselected ?? _allClients[0];
+                    var preselected = InitialClientSelection(
+                        _allClients, preselectedClientId);
+                    ClientComboBox.SelectedItem = preselected;
+                    if (preselected == null)
+                        ClientComboBox.Text = ChooseClientPrompt;
                 }
                 var employees = _context.Employees.Where(e => e.Status == EmployeeStatus.Active || e.Status == EmployeeStatus.OnLeave).OrderBy(e => e.Name).ToList(); // النشطون فقط لعهدة جديدة
                 if (employees.Any())
@@ -231,8 +264,13 @@ namespace SimpleAccountingAppNew
             if (!PermissionService.RequireOrWarn(AppPermission.Create, this))
                 return;
             decimal? parsedAmount = MoneyTextParser.TryParse(AmountTextBox.Text);
-            if (ClientComboBox.SelectedItem == null ||
-                TransactionTypeComboBox.SelectedItem == null ||
+            if (ClientComboBox.SelectedItem == null)
+            {
+                MessageBox.Show("اختر العميل أولًا قبل إضافة معاملة.",
+                    "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+            if (TransactionTypeComboBox.SelectedItem == null ||
                 string.IsNullOrWhiteSpace(ItemTextBox.Text) ||
                 !parsedAmount.HasValue || parsedAmount.Value <= 0 ||
                 DatePicker.SelectedDate == null)
@@ -936,11 +974,11 @@ namespace SimpleAccountingAppNew
             PlotNumberTextBlock.Text = client.PieceNumber ?? string.Empty;
             NeighborhoodTextBlock.Text = client.NeighborhoodNumber ?? string.Empty;
             AdjacentTextBlock.Text = client.DistrictNumber ?? string.Empty;
-            CityTextBlock.Text = client.CityAndGovernorate ?? string.Empty;
+            CityTextBlock.Text = CityDisplay(client.CityAndGovernorate);
             PlotNumberLabel.Text = $"رقم القطعة: {client.PieceNumber ?? string.Empty}";
             NeighborhoodLabel.Text = $"المجاورة: {client.NeighborhoodNumber ?? string.Empty}";
             AdjacentLabel.Text = $"الحي: {client.DistrictNumber ?? string.Empty}";
-            CityLabel.Text = $"المدينة: {client.CityAndGovernorate ?? string.Empty}";
+            CityLabel.Text = $"المدينة: {CityDisplay(client.CityAndGovernorate)}";
         }
 
         private void UpdateTransactionsDataGrid(int clientId)
@@ -1544,7 +1582,8 @@ namespace SimpleAccountingAppNew
                 string.IsNullOrWhiteSpace(client.PieceNumber) ? null : $"قطعة {client.PieceNumber}",
                 string.IsNullOrWhiteSpace(client.DistrictNumber) ? null : $"حي {client.DistrictNumber}",
                 string.IsNullOrWhiteSpace(client.NeighborhoodNumber) ? null : $"مجاورة {client.NeighborhoodNumber}",
-                string.IsNullOrWhiteSpace(client.CityAndGovernorate) ? null : client.CityAndGovernorate
+                AccountsForm.CityDisplay(client.CityAndGovernorate) == "غير محددة"
+                    ? null : AccountsForm.CityDisplay(client.CityAndGovernorate)
             }.Where(s => s != null));
 
         private static string PeriodText(List<Transaction> transactions)

@@ -100,7 +100,10 @@ namespace SimpleAccountingAppNew.Tests
 
             Assert.Equal(3, alerts.Count);
             var expired = alerts.Single(a => a.Title.Contains("انتهى"));
-            Assert.Equal(NotificationPriority.Critical, expired.Priority);
+            // المنتهي فعلًا تذكير متوسط بالتجديد/الإغلاق، لا
+            // «عاجل جدًا» يتصدر الإشعارات ولوحة الصباح
+            Assert.Equal(NotificationPriority.Medium, expired.Priority);
+            Assert.Equal("متوسط", expired.PriorityLabel);
             Assert.Equal(Today.AddDays(-4), expired.DueDate);
             Assert.Contains("منذ 4 يوم", expired.Detail);
             var soon = alerts.Single(a => a.Title.Contains("SUP-T-1"));
@@ -108,8 +111,10 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("يتبقى 5 يوم", soon.Detail);
             var later = alerts.Single(a => a.Title.Contains("LIC-T-2"));
             Assert.Equal(NotificationPriority.Medium, later.Priority);
-            // الترتيب: عاجل جدًا أولًا
-            Assert.Equal(expired, alerts[0]);
+            // الترتيب: العاجل (قرب ينتهي) قبل المتوسطين
+            Assert.Equal(soon, alerts[0]);
+            Assert.DoesNotContain(alerts,
+                a => a.Priority == NotificationPriority.Critical);
         }
 
         [Fact]
