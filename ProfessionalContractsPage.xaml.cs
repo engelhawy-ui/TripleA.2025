@@ -362,13 +362,31 @@ namespace SimpleAccountingAppNew
         private void UpdateActionButtons(ProfessionalContractRow? selected)
         {
             bool hasSelection = selected != null;
-            foreach (var button in new[] { EditButton, PrintButton, ExportWordButton, ExportPdfButton, DeleteButton })
+            // الطباعة والتصدير (والحذف بقواعده) تبقى للمؤرشف:
+            // تاريخه قابل للعرض والمخرجات وهو مغلق تشغيليًا
+            foreach (var button in new[] { PrintButton, ExportWordButton, ExportPdfButton, DeleteButton })
             {
                 if (button == null) continue;
                 button.IsEnabled = hasSelection;
                 button.ToolTip = hasSelection
                     ? null
                     : "اختر عقدًا من الجدول أولًا لتفعيل هذا الزر.";
+            }
+
+            // التعديل وحده يُعطَّل للمؤرشف كزرَّي مصروفات الخدمة
+            // وربط الدفعة: لا تعديل (مالي أو غيره) ولا مزامنة قيد
+            // دفعة أولى على عقد مغلق، وإلغاء الأرشفة الصريح هو
+            // الطريق الوحيد لإعادته للقائمة والتنبيهات والمستحقات
+            if (EditButton != null)
+            {
+                EditButton.IsEnabled = hasSelection && !selected!.IsArchived;
+                EditButton.ToolTip = selected == null
+                    ? "اختر عقدًا من الجدول أولًا لتفعيل هذا الزر."
+                    : selected.IsArchived
+                        ? $"الزر معطّل لأن العقد {selected.ContractNumber} مؤرشف — " +
+                          "ألغِ أرشفته أولًا من زر «إلغاء الأرشفة» لتعديله. " +
+                          "الطباعة والتصدير متاحان وهو مؤرشف."
+                        : null;
             }
 
             if (ArchiveButton != null)
@@ -482,6 +500,15 @@ namespace SimpleAccountingAppNew
             if (ContractsDataGrid.SelectedItem is not ProfessionalContractRow selectedContract)
             {
                 MessageBox.Show("الرجاء اختيار عقد للتعديل", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            // النقر المزدوج يصل هنا رغم تعطيل الزر للمؤرشف
+            if (selectedContract.IsArchived)
+            {
+                MessageBox.Show(
+                    ContractArchiveService.ArchivedEditBlockedMessage(
+                        selectedContract.ContractNumber),
+                    "عقد مؤرشف", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 

@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using SimpleAccountingAppNew.Models;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -24,6 +25,42 @@ namespace SimpleAccountingAppNew.Services
     /// </summary>
     public static class ContractArchiveService
     {
+        /// <summary>
+        /// رسالة منع تعديل عقد مؤرشف: الأرشفة إغلاق تشغيلي، فلا
+        /// تعديل (مالي أو غيره) ولا قيد جديد عليه قبل إلغاء أرشفة
+        /// صريح من صفحة العقود؛ العرض في القائمة (بإظهار المؤرشفة)
+        /// والطباعة والتصدير يبقون متاحين كما هم.
+        /// </summary>
+        public static string ArchivedEditBlockedMessage(string? contractNumber)
+            => $"العقد {contractNumber} مؤرشف — ألغِ أرشفته أولًا من زر «إلغاء الأرشفة» " +
+               "في صفحة العقود لتعديله أو تسجيل أي حركة جديدة عليه. " +
+               "الطباعة والتصدير متاحان وهو مؤرشف.";
+
+        /// <summary>
+        /// نسخ حالة الأرشفة من العقد القائم إلى كائن التعديل قبل
+        /// أي SetValues/نسخ حقول: نماذج التعديل تبني كائنًا جديدًا
+        /// لا يعرض IsArchived/ArchivedAt فيأخذان الافتراضي
+        /// (false/null)، وبدون هذا النسخ كان حفظ تعديل عقد مؤرشف
+        /// يلغي أرشفته صامتًا ويعيده للقائمة والتنبيهات والمستحقات.
+        /// تغيير الحالة نفسه لا يكون إلا من SetArchivedAsync.
+        /// </summary>
+        public static void PreserveArchiveState(
+            ProfessionalSupervisionContract existing,
+            ProfessionalSupervisionContract edited)
+        {
+            edited.IsArchived = existing.IsArchived;
+            edited.ArchivedAt = existing.ArchivedAt;
+        }
+
+        /// <inheritdoc cref="PreserveArchiveState(ProfessionalSupervisionContract, ProfessionalSupervisionContract)"/>
+        public static void PreserveArchiveState(
+            ProfessionalLicenseContract existing,
+            ProfessionalLicenseContract edited)
+        {
+            edited.IsArchived = existing.IsArchived;
+            edited.ArchivedAt = existing.ArchivedAt;
+        }
+
         /// <summary>
         /// يضبط حالة أرشفة عقد بعينه. يعيد false إن لم يوجد العقد،
         /// وtrue إن وُجد (حتى لو كانت الحالة مضبوطة أصلًا كما طُلبت —
@@ -61,7 +98,20 @@ namespace SimpleAccountingAppNew.Services
                 contract.UpdatedAt = DateTime.Now;
             }
 
-            await context.SaveChangesAsync();
+            // النطاق الصريح الوحيد المسموح له بقلب حالة الأرشفة:
+            // حارس AppDbContext يرفض أي تغيير لها في أي حفظ آخر
+            // (نموذج تعديل يبني كائنًا جديدًا، SetValues، Update…)
+            // حتى لا تُلغى أرشفة عقد صامتًا بأي مسار حفظ.
+            context.ExplicitContractArchiveChange =
+                (kind == ProfessionalContractKind.Supervision, contractId);
+            try
+            {
+                await context.SaveChangesAsync();
+            }
+            finally
+            {
+                context.ExplicitContractArchiveChange = null;
+            }
             return true;
         }
     }

@@ -322,6 +322,226 @@ PRAGMA foreign_keys=ON;");
         }
 
         [Fact]
+        public async Task SupervisionEdit_SetValuesFromFreshObject_KeepsArchivedAndOutOfAlerts()
+        {
+            using var context = NewContext();
+            var seed = SeedContracts(context);
+            var archivedAt = new DateTime(2026, 12, 19, 20, 0, 0, DateTimeKind.Utc);
+            await ContractArchiveService.SetArchivedAsync(
+                context, ProfessionalContractKind.Supervision,
+                seed.Supervision.ID, archived: true, archivedAt);
+            context.ChangeTracker.Clear();
+
+            // مسار نموذج الإشراف نفسه: عقد قائم متعقَّب + كائن
+            // تعديل جديد بافتراضي IsArchived=false/ArchivedAt=null
+            // ثم SetValues — كان يلغي الأرشفة صامتًا
+            var existing = await context.ProfessionalSupervisionContracts
+                .SingleAsync(c => c.ID == seed.Supervision.ID);
+            var edited = new ProfessionalSupervisionContract
+            {
+                ID = existing.ID,
+                ContractNumber = existing.ContractNumber,
+                ClientId = existing.ClientId,
+                EngineerId = existing.EngineerId,
+                ContractDate = existing.ContractDate,
+                EndDate = existing.EndDate,
+                FeesType = existing.FeesType,
+                ContractKind = existing.ContractKind,
+                TotalFees = 12000m,
+                Notes = "تعديل تجريبي بعد الأرشفة",
+                CreatedAt = existing.CreatedAt,
+                UpdatedAt = DateTime.Now
+            };
+            Assert.False(edited.IsArchived);
+            Assert.Null(edited.ArchivedAt);
+            ContractArchiveService.PreserveArchiveState(existing, edited);
+            context.Entry(existing).CurrentValues.SetValues(edited);
+            await context.SaveChangesAsync();
+
+            context.ChangeTracker.Clear();
+            var saved = await context.ProfessionalSupervisionContracts
+                .AsNoTracking().SingleAsync(c => c.ID == seed.Supervision.ID);
+            Assert.True(saved.IsArchived);
+            Assert.Equal(archivedAt, saved.ArchivedAt);
+            Assert.Equal(12000m, saved.TotalFees);
+            Assert.Equal("تعديل تجريبي بعد الأرشفة", saved.Notes);
+            // ولم يعد للقائمة التشغيلية: لا تنبيه مستحق/انتهاء له
+            Assert.DoesNotContain(
+                SmartAlertsService.Load(context, Today, 12, 30),
+                a => a.Title.Contains("SUP-T-ARCH"));
+        }
+
+        [Fact]
+        public async Task LicenseEdit_FieldCopyFromFreshObject_KeepsArchivedAndOutOfAlerts()
+        {
+            using var context = NewContext();
+            var seed = SeedContracts(context);
+            var archivedAt = new DateTime(2026, 12, 19, 20, 0, 0, DateTimeKind.Utc);
+            await ContractArchiveService.SetArchivedAsync(
+                context, ProfessionalContractKind.License,
+                seed.License.ID, archived: true, archivedAt);
+            context.ChangeTracker.Clear();
+
+            // مسار نموذج الترخيص: كائن جديد ثم نسخ حقول الشاشة
+            // حقلًا حقلًا على القائم المتعقَّب + Update، مع إعادة
+            // حالة الأرشفة المحفوظة صراحة كما في النموذج
+            var existing = await context.ProfessionalLicenseContracts
+                .SingleAsync(c => c.ID == seed.License.ID);
+            var edited = new ProfessionalLicenseContract
+            {
+                ContractNumber = existing.ContractNumber,
+                ClientId = existing.ClientId,
+                EngineerId = existing.EngineerId,
+                ContractDate = existing.ContractDate,
+                EndDate = existing.EndDate,
+                TotalFees = 9000m,
+                Notes = "تعديل تجريبي بعد الأرشفة"
+            };
+            ContractArchiveService.PreserveArchiveState(existing, edited);
+            existing.TotalFees = edited.TotalFees;
+            existing.Notes = edited.Notes;
+            existing.IsArchived = edited.IsArchived;
+            existing.ArchivedAt = edited.ArchivedAt;
+            existing.UpdatedAt = DateTime.Now;
+            context.ProfessionalLicenseContracts.Update(existing);
+            await context.SaveChangesAsync();
+
+            context.ChangeTracker.Clear();
+            var saved = await context.ProfessionalLicenseContracts
+                .AsNoTracking().SingleAsync(c => c.ID == seed.License.ID);
+            Assert.True(saved.IsArchived);
+            Assert.Equal(archivedAt, saved.ArchivedAt);
+            Assert.Equal(9000m, saved.TotalFees);
+            Assert.DoesNotContain(
+                SmartAlertsService.Load(context, Today, 12, 30),
+                a => a.Title.Contains("LIC-T-ARCH"));
+        }
+
+        [Fact]
+        public async Task DirectSave_FlippingArchiveStateOutsideService_RejectedDbUnchanged()
+        {
+            using var context = NewContext();
+            var seed = SeedContracts(context);
+            var archivedAt = new DateTime(2026, 12, 19, 20, 0, 0, DateTimeKind.Utc);
+            await ContractArchiveService.SetArchivedAsync(
+                context, ProfessionalContractKind.Supervision,
+                seed.Supervision.ID, archived: true, archivedAt);
+            await ContractArchiveService.SetArchivedAsync(
+                context, ProfessionalContractKind.License,
+                seed.License.ID, archived: true, archivedAt);
+            context.ChangeTracker.Clear();
+
+            // إلغاء أرشفة صامت على طريقة SetValues القديمة
+            // (بلا PreserveArchiveState) يُرفض ولا يُحفظ شيء
+            var supervision = await context.ProfessionalSupervisionContracts
+                .SingleAsync(c => c.ID == seed.Supervision.ID);
+            var fresh = new ProfessionalSupervisionContract
+            {
+                ID = supervision.ID,
+                ContractNumber = supervision.ContractNumber,
+                ClientId = supervision.ClientId,
+                EngineerId = supervision.EngineerId,
+                ContractDate = supervision.ContractDate,
+                FeesType = supervision.FeesType,
+                ContractKind = supervision.ContractKind,
+                TotalFees = supervision.TotalFees,
+                Notes = "محاولة إلغاء صامت",
+                CreatedAt = supervision.CreatedAt
+            };
+            context.Entry(supervision).CurrentValues.SetValues(fresh);
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => context.SaveChangesAsync());
+            Assert.Contains("أرشفة", ex.Message);
+            context.ChangeTracker.Clear();
+
+            // ومسح ArchivedAt وحده على ترخيص مؤرشف يُرفض أيضًا
+            var license = await context.ProfessionalLicenseContracts
+                .SingleAsync(c => c.ID == seed.License.ID);
+            license.ArchivedAt = null;
+            await Assert.ThrowsAsync<InvalidOperationException>(
+                () => context.SaveChangesAsync());
+            context.ChangeTracker.Clear();
+
+            var savedSupervision = await context.ProfessionalSupervisionContracts
+                .AsNoTracking().SingleAsync(c => c.ID == seed.Supervision.ID);
+            var savedLicense = await context.ProfessionalLicenseContracts
+                .AsNoTracking().SingleAsync(c => c.ID == seed.License.ID);
+            Assert.True(savedSupervision.IsArchived);
+            Assert.Equal(archivedAt, savedSupervision.ArchivedAt);
+            Assert.NotEqual("محاولة إلغاء صامت", savedSupervision.Notes);
+            Assert.True(savedLicense.IsArchived);
+            Assert.Equal(archivedAt, savedLicense.ArchivedAt);
+
+            // وإلغاء الأرشفة الصريح من الخدمة ما زال يعمل
+            Assert.True(await ContractArchiveService.SetArchivedAsync(
+                context, ProfessionalContractKind.Supervision,
+                seed.Supervision.ID, archived: false));
+            context.ChangeTracker.Clear();
+            var restored = await context.ProfessionalSupervisionContracts
+                .AsNoTracking().SingleAsync(c => c.ID == seed.Supervision.ID);
+            Assert.False(restored.IsArchived);
+            Assert.Null(restored.ArchivedAt);
+        }
+
+        [Fact]
+        public async Task QuickCreate_ArchivedContractProgrammaticLink_RejectedNothingCreated()
+        {
+            using var context = NewContext();
+            var seed = SeedContracts(context);
+            await ContractArchiveService.SetArchivedAsync(
+                context, ProfessionalContractKind.Supervision,
+                seed.Supervision.ID, archived: true);
+            context.ChangeTracker.Clear();
+
+            // إرسال برمجي بمعرّف العقد المؤرشف مباشرة، متجاوزًا
+            // قائمة الخيارات التي تستبعده أصلًا
+            var service = new QuickClientDirectMaterialService(context);
+            var input = new QuickClientDirectMaterialInput(
+                ClientId: seed.Supervision.ClientId,
+                Description: "حديد تسليح تجريبي",
+                Amount: 1000m, Quantity: null, UnitPrice: null,
+                Unit: "طن", Date: new DateTime(2026, 1, 10),
+                SupplierMode: QuickSupplierMode.Unknown,
+                RegisteredSupplierId: null, FreeTextSupplierName: null,
+                SupervisionContractId: seed.Supervision.ID,
+                SiteProjectId: null, Notes: null);
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => service.CreateAsync(input, "مستخدم تجريبي"));
+            Assert.Contains("مؤرشف", ex.Message);
+
+            context.ChangeTracker.Clear();
+            Assert.Empty(await context.PurchaseInvoices.AsNoTracking().ToListAsync());
+            var saved = await context.ProfessionalSupervisionContracts
+                .AsNoTracking().SingleAsync(c => c.ID == seed.Supervision.ID);
+            Assert.True(saved.IsArchived);
+        }
+
+        [Fact]
+        public void EditFormsAndPage_GuardArchivedAndPreserveArchiveState()
+        {
+            string root = RepoRoot();
+            string supervisionForm = File.ReadAllText(Path.Combine(
+                root, "SupervisionContractForm.xaml.cs"));
+            string licenseForm = File.ReadAllText(Path.Combine(
+                root, "LicenseContractForm.xaml.cs"));
+            string page = File.ReadAllText(Path.Combine(
+                root, "ProfessionalContractsPage.xaml.cs"));
+
+            // النموذجان يحفظان العلمين ويمنعان حفظ المؤرشف
+            Assert.Contains("PreserveArchiveState", supervisionForm);
+            Assert.Contains("PreserveArchiveState", licenseForm);
+            Assert.Contains("ArchivedEditBlockedMessage", supervisionForm);
+            Assert.Contains("ArchivedEditBlockedMessage", licenseForm);
+            // الصفحة تعطّل التعديل للمؤرشف وتعالج النقر المزدوج،
+            // وتبقي الطباعة/التصدير مفعّلين بالتحديد وحده
+            Assert.Contains("EditButton.IsEnabled = hasSelection && !selected!.IsArchived", page);
+            Assert.Contains("ArchivedEditBlockedMessage", page);
+            Assert.Contains(
+                "new[] { PrintButton, ExportWordButton, ExportPdfButton, DeleteButton }",
+                page);
+        }
+
+        [Fact]
         public void ContractsPage_HasArchiveButtonAndShowArchivedToggle()
         {
             string root = RepoRoot();

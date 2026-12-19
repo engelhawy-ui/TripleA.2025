@@ -493,6 +493,18 @@ namespace SimpleAccountingAppNew
             if (!PermissionService.RequireOrWarn(
                     _editingContract == null ? AppPermission.Create : AppPermission.Edit, this))
                 return false;
+            // المؤرشف مغلق تشغيليًا: لا تعديل ولا مزامنة قيد
+            // دفعة أولى قبل إلغاء أرشفة صريح من صفحة العقود؛
+            // زر التعديل معطّل له هناك أصلًا وهذا دفاع ثانٍ لو
+            // فُتح النموذج بأي مسار آخر.
+            if (_editingContract?.IsArchived == true)
+            {
+                MessageBox.Show(
+                    ContractArchiveService.ArchivedEditBlockedMessage(
+                        _editingContract.ContractNumber),
+                    "عقد مؤرشف", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
+            }
             try
             {
                 // Validate
@@ -649,6 +661,12 @@ namespace SimpleAccountingAppNew
                 else
                 {
                     // Update existing contract
+                    // حالة الأرشفة ليست حقلًا في الشاشة: تُنسخ من
+                    // القائم لكائن التعديل ثم تُعاد صراحة أدناه،
+                    // فلا يكتب أي نسخ حقول افتراضي الكائن الجديد
+                    // (false/null) فوقها فيلغي الأرشفة صامتًا
+                    ContractArchiveService.PreserveArchiveState(
+                        _editingContract, contract);
                     _editingContract.ContractNumber = contract.ContractNumber;
                     _editingContract.ContractDate = contract.ContractDate;
                     _editingContract.ClientId = contract.ClientId;
@@ -693,6 +711,8 @@ namespace SimpleAccountingAppNew
                     _editingContract.StartDate = contract.StartDate;
                     _editingContract.EndDate = contract.EndDate;
                     _editingContract.Notes = contract.Notes;
+                    _editingContract.IsArchived = contract.IsArchived;
+                    _editingContract.ArchivedAt = contract.ArchivedAt;
                     _editingContract.UpdatedAt = DateTime.Now;
 
                     _context.ProfessionalLicenseContracts.Update(_editingContract);
@@ -726,7 +746,9 @@ namespace SimpleAccountingAppNew
 
         private void RefreshDownPaymentTreasuryUi()
         {
+            // المؤرشف مغلق: لا زر تسجيل قيد جديد له أصلًا
             bool legacyUnregistered = _editingContract != null
+                && !_editingContract.IsArchived
                 && _editingContract.DownPaymentAmount > 0
                 && !_editingContract.DownPaymentTransactionId.HasValue;
             RegisterDownPaymentButton.Visibility = legacyUnregistered ? Visibility.Visible : Visibility.Collapsed;
@@ -874,6 +896,14 @@ namespace SimpleAccountingAppNew
             {
                 if (_editingContract == null || _editingContract.DownPaymentTransactionId.HasValue)
                     return;
+                if (_editingContract.IsArchived)
+                {
+                    MessageBox.Show(
+                        ContractArchiveService.ArchivedEditBlockedMessage(
+                            _editingContract.ContractNumber),
+                        "عقد مؤرشف", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
                 if (!TryParseAmount(DownPaymentAmountTextBox.Text, out decimal amount) || amount <= 0)
                 {
                     MessageBox.Show("قيمة الدفعة المقدمة غير صحيحة", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);

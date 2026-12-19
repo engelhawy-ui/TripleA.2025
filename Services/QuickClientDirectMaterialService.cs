@@ -548,11 +548,25 @@ namespace SimpleAccountingAppNew.Services
             if (!await _context.Clients.AnyAsync(c => c.ID == input.ClientId))
                 throw new InvalidOperationException(
                     "العميل المختار لم يعد موجودًا؛ حدّث القائمة واختر عميلًا آخر.");
-            if (input.SupervisionContractId.HasValue
-                && !await _context.ProfessionalSupervisionContracts
-                    .AnyAsync(c => c.ID == input.SupervisionContractId.Value))
-                throw new InvalidOperationException(
-                    "عقد الإشراف المختار لم يعد موجودًا؛ حدّث القائمة واختر عقدًا آخر.");
+            if (input.SupervisionContractId.HasValue)
+            {
+                // الوجود وحده لا يكفي: قائمة الخيارات تستبعد
+                // المؤرشف، لكن إرسالًا برمجيًا بمعرّفه مباشرة كان
+                // يربط فاتورة وأتعابًا جديدة بعقد مغلق تشغيليًا
+                var contractState = await _context.ProfessionalSupervisionContracts
+                    .AsNoTracking()
+                    .Where(c => c.ID == input.SupervisionContractId.Value)
+                    .Select(c => new { c.ContractNumber, c.IsArchived })
+                    .FirstOrDefaultAsync();
+                if (contractState == null)
+                    throw new InvalidOperationException(
+                        "عقد الإشراف المختار لم يعد موجودًا؛ حدّث القائمة واختر عقدًا آخر.");
+                if (contractState.IsArchived)
+                    throw new InvalidOperationException(
+                        $"عقد الإشراف {contractState.ContractNumber} مؤرشف — " +
+                        "ألغِ أرشفته أولًا من صفحة العقود أو اختر عقدًا آخر؛ " +
+                        "لم تُسجَّل أي فاتورة أو أتعاب عليه.");
+            }
             if (input.SiteProjectId.HasValue
                 && !await _context.SiteProjects
                     .AnyAsync(p => p.Id == input.SiteProjectId.Value))

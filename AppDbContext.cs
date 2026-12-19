@@ -77,9 +77,55 @@ namespace SimpleAccountingAppNew
             _ => false
         };
 
+        // ---------- حارس حالة أرشفة العقود عند الحفظ ----------
+        // IsArchived/ArchivedAt لعقد إشراف/ترخيص قائم لا يتغيران
+        // إلا من ContractArchiveService.SetArchivedAsync (زر
+        // «أرشفة/إلغاء الأرشفة» الصريح). أي حفظ آخر يقلبهما —
+        // كنموذج تعديل يبني كائنًا جديدًا بافتراضي false/null ثم
+        // SetValues/Update — كان يلغي أرشفة العقد صامتًا ويعيده
+        // للقائمة والتنبيهات والمستحقات؛ هنا يُرفض الحفظ كله
+        // برسالة واضحة بدل الإلغاء الصامت. إنشاء عقد جديد
+        // (Added) وحذف عقد وحل تعارضات المزامنة (SQL صريح
+        // باختيار المستخدم) خارج هذا الحارس.
+        // السماح مقيد بعقد بعينه (نوعه ومعرّفه) لا علم عام على
+        // السياق، فلا يمرّ قلب حالة عقد آخر معلّق في الحفظ نفسه
+        internal (bool IsSupervision, int Id)? ExplicitContractArchiveChange
+        { get; set; }
+
+        private void GuardContractArchiveState()
+        {
+            foreach (var entry in ChangeTracker.Entries()
+                         .Where(e => e.State == EntityState.Modified
+                             && e.Entity is ProfessionalSupervisionContract
+                                 or ProfessionalLicenseContract))
+            {
+                if (ExplicitContractArchiveChange is { } allowed
+                    && allowed.IsSupervision
+                        == (entry.Entity is ProfessionalSupervisionContract)
+                    && allowed.Id == entry.CurrentValues.GetValue<int>("ID"))
+                    continue;
+
+                bool wasArchived = entry.OriginalValues
+                    .GetValue<bool>(nameof(ProfessionalSupervisionContract.IsArchived));
+                DateTime? wasArchivedAt = entry.OriginalValues
+                    .GetValue<DateTime?>(nameof(ProfessionalSupervisionContract.ArchivedAt));
+                bool isArchived = entry.CurrentValues
+                    .GetValue<bool>(nameof(ProfessionalSupervisionContract.IsArchived));
+                DateTime? archivedAt = entry.CurrentValues
+                    .GetValue<DateTime?>(nameof(ProfessionalSupervisionContract.ArchivedAt));
+
+                if (wasArchived != isArchived || wasArchivedAt != archivedAt)
+                    throw new InvalidOperationException(
+                        "لا تتغير حالة أرشفة العقد من نموذج التعديل — " +
+                        "استخدم زر «أرشفة/إلغاء الأرشفة» في صفحة العقود. " +
+                        "لم يُحفظ أي تغيير.");
+            }
+        }
+
         public override int SaveChanges(bool acceptAllChangesOnSuccess)
         {
             GuardSavePermissions();
+            GuardContractArchiveState();
             return base.SaveChanges(acceptAllChangesOnSuccess);
         }
 
@@ -88,6 +134,7 @@ namespace SimpleAccountingAppNew
             CancellationToken cancellationToken = default)
         {
             GuardSavePermissions();
+            GuardContractArchiveState();
             return await base.SaveChangesAsync(
                 acceptAllChangesOnSuccess, cancellationToken);
         }

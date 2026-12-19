@@ -480,6 +480,18 @@ namespace SimpleAccountingAppNew
             if (!PermissionService.RequireOrWarn(
                     _editingContract == null ? AppPermission.Create : AppPermission.Edit, this))
                 return false;
+            // المؤرشف مغلق تشغيليًا: لا تعديل (ومن باب أولى لا
+            // تعديل أتعاب/بنود) قبل إلغاء أرشفة صريح من صفحة
+            // العقود؛ زر التعديل معطّل له هناك أصلًا وهذا دفاع
+            // ثانٍ لو فُتح النموذج بأي مسار آخر.
+            if (_editingContract?.IsArchived == true)
+            {
+                MessageBox.Show(
+                    ContractArchiveService.ArchivedEditBlockedMessage(
+                        _editingContract.ContractNumber),
+                    "عقد مؤرشف", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
+            }
             try
             {
                 // Validate
@@ -619,6 +631,11 @@ namespace SimpleAccountingAppNew
                     // حقول غير موجودة في الشاشة — لا نمسحها عند التعديل
                     contract.OfficeTaxNumber = _editingContract.OfficeTaxNumber;
                     contract.OfficeLicenseNumber = _editingContract.OfficeLicenseNumber;
+                    // حالة الأرشفة ليست حقلًا في الشاشة: بدون نسخها
+                    // كان SetValues يكتب افتراضي الكائن الجديد
+                    // (false/null) فيلغي أرشفة العقد صامتًا
+                    ContractArchiveService.PreserveArchiveState(
+                        _editingContract, contract);
                     contract.UpdatedAt = DateTime.Now;
                     _context.Entry(_editingContract).CurrentValues.SetValues(contract);
                 }
