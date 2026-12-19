@@ -397,7 +397,11 @@
                                 <ComboBoxItem Content="السابقون"/>
                                 <ComboBoxItem Content="الكل"/>
                             </ComboBox>
-                            <TextBox x:Name="SearchEmployeesTextBox" Background="#2C3E50" BorderBrush="#4A5F73" Foreground="#ECF0F1" Height="32" Padding="8,0" BorderThickness="1" Margin="0,0,0,10"/>
+                            <TextBox x:Name="SearchEmployeesTextBox" Background="#2C3E50" BorderBrush="#4A5F73" Foreground="#ECF0F1" Height="32" Padding="8,0" BorderThickness="1" Margin="0,0,0,6"
+                                     VerticalContentAlignment="Center"
+                                     ToolTip="ابحث بالاسم أو الوظيفة أو الهاتف أو البريد الإلكتروني"
+                                     TextChanged="SearchEmployeesTextBox_TextChanged"/>
+                            <TextBlock x:Name="EmployeeSearchCountText" Foreground="#BDC3C7" FontSize="12" HorizontalAlignment="Center" Margin="0,0,0,6"/>
                             <ListBox x:Name="EmployeesListBox" Background="Transparent" BorderThickness="0" Foreground="#ECF0F1" MinHeight="220" MaxHeight="300" SelectionChanged="EmployeesListBox_SelectionChanged">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
@@ -433,6 +437,7 @@
                                     </Style>
                                 </ListBox.ItemContainerStyle>
                             </ListBox>
+                            <TextBlock x:Name="NoEmployeesText" Text="لا يوجد موظفون ضمن هذا الفلتر" Foreground="#BDC3C7" FontSize="13" HorizontalAlignment="Center" Margin="0,8,0,0" Visibility="Collapsed"/>
                         </StackPanel>
                     </Border>
 

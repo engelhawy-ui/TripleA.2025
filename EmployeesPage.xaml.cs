@@ -16,6 +16,13 @@ namespace SimpleAccountingAppNew
     {
         private readonly AppDbContext _dbContext;
         private Employee? _currentEmployee;
+        // كل موظفي فلتر الحالة الحالي قبل بحث القائمة — البحث
+        // يفلتر المعروض منهم فقط ولا يعيد الاستعلام ولا يغيّر بيانات
+        private List<Employee> _allEmployees = new List<Employee>();
+        // كتم SelectionChanged أثناء إعادة بناء القائمة بالبحث حتى
+        // لا يمسح النموذج (إضافة/تعديل غير محفوظ) أو يعيد تحميل
+        // صورة/مرفقات المحدد الباقي في النتائج
+        private bool _suppressEmployeeSelectionChanged;
         private List<EmployeeAttachmentInfo> _employeeFiles = new List<EmployeeAttachmentInfo>();
         // صورة مختارة لموظف جديد لم يُحفظ بعد — تُحفظ داخل القاعدة بعد حفظ الموظف
         private (string FileName, byte[] Bytes)? _pendingPhoto;
@@ -174,11 +181,91 @@ namespace SimpleAccountingAppNew
                     query = query.Where(e => e.Status == EmployeeStatus.Active || e.Status == EmployeeStatus.OnLeave);
                 else if (filter == 1)
                     query = query.Where(e => e.Status != EmployeeStatus.Active && e.Status != EmployeeStatus.OnLeave);
-                EmployeesListBox.ItemsSource = query.OrderBy(e => e.Name).ToList();
+                _allEmployees = query.OrderBy(e => e.Name).ToList();
             }
-            EnableForm(false);
-            ClearForm();
+            // بحث القائمة يبقى مطبقًا على الفلتر الجديد، ثم
+            // مسح النموذج كما كان عند كل إعادة تحميل
+            bool wasSuppressed = _suppressEmployeeSelectionChanged;
+            _suppressEmployeeSelectionChanged = true;
+            try
+            {
+                ApplyEmployeeSearch();
+                EnableForm(false);
+                ClearForm();
+            }
+            finally { _suppressEmployeeSelectionChanged = wasSuppressed; }
         }
+
+        // حقول بحث القائمة فقط: الاسم والوظيفة والهاتف والبريد
+        // (ظاهرة أصلًا في نموذج الصفحة) — لا بطاقة/بنك/راتب/
+        // تأمين ولا أسماء مرفقات، فلا يكشف البحث ما لا تعرضه الصفحة
+        internal static IEnumerable<string?> EmployeeSearchFields(Employee employee) =>
+            new[]
+            {
+                employee.Name,
+                employee.JobTitle,
+                employee.PhoneNumber,
+                employee.Email
+            };
+
+        /// <summary>
+        /// فلترة نقية لموظفي فلتر الحالة الحالي بتطبيع عربي موحد
+        /// (من أول حرف، كل الكلمات AND) — بلا قاعدة بيانات وبلا
+        /// أي تعديل على الموظفين أنفسهم.
+        /// </summary>
+        internal static List<Employee> FilterEmployees(
+            IEnumerable<Employee> employees, string? query) =>
+            employees
+                .Where(e => GlobalSearchService.MatchesListQuery(
+                    EmployeeSearchFields(e), query))
+                .ToList();
+
+        private void ApplyEmployeeSearch()
+        {
+            if (EmployeesListBox == null) return;
+            var previouslySelected = EmployeesListBox.SelectedItem as Employee;
+            var filtered = FilterEmployees(
+                _allEmployees, SearchEmployeesTextBox?.Text);
+            bool previouslyVisible = previouslySelected != null &&
+                filtered.Contains(previouslySelected);
+
+            bool wasSuppressed = _suppressEmployeeSelectionChanged;
+            _suppressEmployeeSelectionChanged = true;
+            try
+            {
+                EmployeesListBox.ItemsSource = filtered;
+                EmployeesListBox.SelectedItem =
+                    previouslyVisible ? previouslySelected : null;
+            }
+            finally { _suppressEmployeeSelectionChanged = wasSuppressed; }
+
+            if (EmployeeSearchCountText != null)
+                EmployeeSearchCountText.Text = GlobalSearchService.ResultCountText(
+                    filtered.Count, _allEmployees.Count);
+            if (NoEmployeesText != null)
+            {
+                NoEmployeesText.Text =
+                    string.IsNullOrWhiteSpace(SearchEmployeesTextBox?.Text)
+                        ? "لا يوجد موظفون ضمن هذا الفلتر"
+                        : "لا موظفون مطابقون للبحث";
+                NoEmployeesText.Visibility = filtered.Count == 0
+                    ? Visibility.Visible : Visibility.Collapsed;
+            }
+
+            // المحدد خرج من النتائج: لا تبقَ تفاصيله/مرفقاته معروضة
+            // بلا تحديد — إلا أثناء إضافة/تعديل غير محفوظ (النموذج
+            // مفعّل) فلا تُمسح كتابة المستخدم بسبب بحث في القائمة
+            if (previouslySelected != null && !previouslyVisible &&
+                NameTextBox?.IsEnabled != true)
+            {
+                ClearForm();
+                EnableForm(false);
+            }
+        }
+
+        private void SearchEmployeesTextBox_TextChanged(
+            object sender, TextChangedEventArgs e) =>
+            ApplyEmployeeSearch();
 
         private void EmployeeFilter_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
@@ -263,6 +350,7 @@ namespace SimpleAccountingAppNew
 
         private void EmployeesListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (_suppressEmployeeSelectionChanged) return;
             if (EmployeesListBox.SelectedItem is Employee selectedEmployee)
             {
                 _currentEmployee = selectedEmployee;
