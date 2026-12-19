@@ -189,7 +189,8 @@
                                 <!-- صورة الغلاف -->
                                 <Border Grid.Column="0" Width="120" Height="90" Background="#ECF0F1" CornerRadius="8" Margin="0,0,15,0">
                                     <Grid>
-                                        <Image Source="{Binding CoverImagePath}" Stretch="UniformToFill" Margin="2">
+                                        <!-- عبر المحوّل دون قفل ملف الغلاف أثناء العرض -->
+                                        <Image Source="{Binding CoverImagePath, Converter={StaticResource FilePathToImageSourceConverter}, ConverterParameter=400}" Stretch="UniformToFill" Margin="2">
                                             <Image.Style>
                                                 <Style TargetType="Image">
                                                     <Style.Triggers>

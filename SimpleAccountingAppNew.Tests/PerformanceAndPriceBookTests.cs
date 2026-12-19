@@ -245,7 +245,10 @@ namespace SimpleAccountingAppNew.Tests
         [InlineData(3, 1, 1, 1, "لم تبدأ", "قيد التنفيذ")]
         [InlineData(3, 0, 1, 2, "لم تبدأ", "متوقفة")]
         [InlineData(3, 0, 0, 3, "لم تبدأ", "مكتملة")]
-        [InlineData(3, 0, 0, 1, "قيد التنفيذ", "لم تبدأ")]
+        // بعض المراحل مكتمل = بدأ العمل، لا «لم تبدأ» رغم التقدم
+        [InlineData(3, 0, 0, 1, "لم تبدأ", "قيد التنفيذ")]
+        [InlineData(8, 0, 0, 7, "لم تبدأ", "قيد التنفيذ")]
+        [InlineData(3, 0, 0, 0, "لم تبدأ", "لم تبدأ")]
         public void DeriveDisplayStatus_Precedence(
             int total, int inProgress, int stopped, int completed,
             string stored, string expected)

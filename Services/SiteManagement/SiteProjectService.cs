@@ -76,9 +76,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 .ToListAsync();
 
         /// <summary>
-        /// حالة العرض المشتقة من عدّادات حالات المراحل، بنفس أسبقية
-        /// السلوك القائم: قيد التنفيذ، ثم متوقفة، ثم كلها مكتملة،
-        /// وإلا لم تبدأ. بلا مراحل تبقى الحالة المخزنة كما هي.
+        /// حالة العرض المشتقة من عدّادات حالات المراحل: قيد
+        /// التنفيذ، ثم متوقفة، ثم كلها مكتملة، ثم بعضها مكتمل
+        /// (بدأ العمل ولو بين مرحلتين — كان يظهر «لم تبدأ» رغم
+        /// تقدم فعلي كـ92.8%)، وإلا لم تبدأ. بلا مراحل تبقى
+        /// الحالة المخزنة كما هي. تُستخدم في القائمة ونافذة
+        /// التفاصيل معًا فلا تتناقض الحالتان.
         /// </summary>
         public static string DeriveDisplayStatus(
             int stageCount, int inProgress, int stopped, int completed, string storedStatus)
@@ -87,6 +90,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             if (inProgress > 0) return "قيد التنفيذ";
             if (stopped > 0) return "متوقفة";
             if (completed >= stageCount) return "مكتملة";
+            if (completed > 0) return "قيد التنفيذ";
             return "لم تبدأ";
         }
 

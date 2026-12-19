@@ -15,6 +15,22 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         public SiteAttachmentException(string message) : base(message) { }
     }
 
+    /// <summary>ملف بقي على القرص بعد حذف سجل مرفقه، وسبب بقائه.</summary>
+    public sealed record RemainingAttachmentFile(string Path, string Reason);
+
+    /// <summary>
+    /// نتيجة حذف مرفق بصدق: السجل حُذف، وهذه الملفات حُذفت
+    /// فعلًا، وتلك بقيت (خارج مجلد المشروع فلم تُلمس، أو تعذر
+    /// حذفها) — لا نجاح مُدّعى وملف يتيم صامت.
+    /// </summary>
+    public sealed class SiteAttachmentDeleteResult
+    {
+        public required string FileName { get; init; }
+        public required IReadOnlyList<string> DeletedFiles { get; init; }
+        public required IReadOnlyList<RemainingAttachmentFile> RemainingFiles { get; init; }
+        public bool FullyDeleted => RemainingFiles.Count == 0;
+    }
+
     public class SiteAttachmentService
     {
         // قائمة بيضاء واحدة للمرفقات كلها: نفس قائمة مرفقات
@@ -61,17 +77,27 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
         private readonly AppDbContext _context;
         private readonly string _baseAttachmentsPath;
+        // منفذ اختبار فقط: محاكاة فشل حذف ملف بعد اجتياز فحص
+        // القفل (سباق/مضاد فيروسات) دون قفل حقيقي.
+        private readonly Func<string, bool>? _deleteFileOverride;
 
         public SiteAttachmentService(AppDbContext context)
-        {
-            _context = context;
-            // مسار المرفقات: AppData/Attachments/Site_{ProjectCode}/
-            var appDataPath = Path.Combine(
+            : this(context, Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                 "SimpleAccountingApp",
-                "Attachments"
-            );
-            _baseAttachmentsPath = appDataPath;
+                "Attachments"))
+        {
+        }
+
+        // مسار المرفقات: AppData/Attachments/Site_{ProjectCode}/
+        internal SiteAttachmentService(
+            AppDbContext context,
+            string baseAttachmentsPath,
+            Func<string, bool>? deleteFileOverride = null)
+        {
+            _context = context;
+            _baseAttachmentsPath = baseAttachmentsPath;
+            _deleteFileOverride = deleteFileOverride;
         }
 
         // إضافة مرفق
@@ -153,7 +179,22 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         // الحفظ المركزي حذف الصف لغير المدير، فيبقى صف يشير لملف
         // مفقود. الفحص الخدمي يرفض مستخدمًا مسجلًا بلا Delete
         // (محاسب/موظف/عارض) برسالة عربية قبل لمس القرص أو القاعدة.
-        public async Task DeleteAttachmentAsync(int attachmentId)
+        //
+        // ترتيب الحذف بعد الصلاحية:
+        // 1) فحص قفل مسبق لكل ملف داخل مجلد المشروع: إن كان
+        //    مستخدمًا من عملية أخرى (عارض صور خارجي مثلًا) يُرفض
+        //    الحذف كله قبل لمس أي شيء — السجل والملف والمصغرة
+        //    كما هي، والمرفق باقٍ في القائمة لإعادة المحاولة بعد
+        //    إغلاق العارض. (معاينة البرنامج نفسها لا تقفل الملف:
+        //    FilePathToImageSourceConverter بـOnLoad.)
+        // 2) حذف الصف وحفظه: إن فشل الحفظ بقيت الملفات سليمة
+        //    مع صفها.
+        // 3) حذف الملفات داخل مجلد مرفقات المشروع وحده
+        //    (Site_{ProjectCode}) — ما خارجه لا يُلمس أبدًا مهما
+        //    قال السجل. ما تعذر حذفه أو كان خارج المجلد يُعاد
+        //    في النتيجة ويُوثَّق في سجل التدقيق بمساره وسببه،
+        //    فلا يُدّعى نجاح كامل وملف يتيم صامت.
+        public async Task<SiteAttachmentDeleteResult> DeleteAttachmentAsync(int attachmentId)
         {
             if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Delete))
                 throw new PermissionDeniedException(
@@ -166,23 +207,175 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 throw new Exception("المرفق غير موجود");
 
             var projectId = attachment.ProjectId;
-            string? filePath = attachment.FilePath;
-            string? thumbnailPath = attachment.ThumbnailPath;
+            string fileName = attachment.FileName;
+            var project = await _context.SiteProjects.FindAsync(projectId);
+            string? projectFolder = project == null
+                ? null
+                : Path.Combine(_baseAttachmentsPath, $"Site_{project.ProjectCode}");
 
-            // حذف الصف وحفظه أولًا: إن فشل الحفظ بقي الملف ومصغرته
-            // سليمين مع صفهما، وإن نجح فبقاء ملف يتيم عند تعذر
-            // حذفه أهون من صف يشير لملف محذوف.
+            // مسارات مميزة غير فارغة: الأصل ثم المصغرة
+            var paths = new[] { attachment.FilePath, attachment.ThumbnailPath }
+                .Where(p => !string.IsNullOrWhiteSpace(p))
+                .Select(p => p!.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var deletable = new List<string>();
+            var remaining = new List<RemainingAttachmentFile>();
+            foreach (string path in paths)
+            {
+                if (!File.Exists(path))
+                    continue; // غائب أصلًا: لا شيء يُحذف ولا يتيم يبقى
+                if (projectFolder == null ||
+                    !IsPathInsideDirectory(path, projectFolder) ||
+                    HasReparsePointSegment(path, projectFolder))
+                {
+                    remaining.Add(new RemainingAttachmentFile(path,
+                        "خارج مجلد مرفقات المشروع فلم يُحذف حمايةً للمسارات"));
+                    continue;
+                }
+                deletable.Add(path);
+            }
+
+            // فحص القفل قبل أي حذف: فتح حصري لحظي لكل ملف قابل
+            // للحذف؛ فشل أيٍّ منها يوقف العملية كلها بلا أثر.
+            var locked = deletable.Where(p => !CanOpenExclusively(p)).ToList();
+            if (locked.Count > 0)
+                throw new SiteAttachmentException(
+                    "لم يُحذف المرفق: الملف مستخدم من عملية أخرى:\n" +
+                    string.Join("\n", locked) +
+                    "\nأغلق عارض الصور أو البرنامج الذي يفتحه ثم أعد المحاولة. " +
+                    "بقي السجل والملف كما هما.");
+
             _context.SiteAttachments.Remove(attachment);
             await _context.SaveChangesAsync();
 
-            if (!string.IsNullOrEmpty(filePath) && File.Exists(filePath))
-                File.Delete(filePath);
+            var deleted = new List<string>();
+            foreach (string path in deletable)
+            {
+                if (await TryDeleteFileAsync(path))
+                    deleted.Add(path);
+                else
+                    remaining.Add(new RemainingAttachmentFile(path,
+                        "تعذّر حذف الملف من القرص رغم حذف السجل"));
+            }
 
-            if (!string.IsNullOrEmpty(thumbnailPath) && File.Exists(thumbnailPath))
-                File.Delete(thumbnailPath);
+            string audit = remaining.Count == 0
+                ? $"حذف مرفق: {fileName}"
+                : $"حذف مرفق: {fileName} — بقي على القرص: " +
+                  string.Join("؛ ", remaining.Select(r => $"{r.Path} ({r.Reason})"));
+            await AddAuditLogAsync(projectId, "AttachmentDeleted", audit, null, null);
 
-            // تسجيل سجل التدقيق
-            await AddAuditLogAsync(projectId, "AttachmentDeleted", $"حذف مرفق: {attachment.FileName}", null, null);
+            return new SiteAttachmentDeleteResult
+            {
+                FileName = fileName,
+                DeletedFiles = deleted,
+                RemainingFiles = remaining
+            };
+        }
+
+        /// <summary>
+        /// المسار داخل المجلد فعلًا بعد تطبيع «..» والفواصل؟
+        /// مقارنة بحدّ فاصل حتى لا يمر مجلد شقيق يشارك البادئة
+        /// (Site_PRJ003-evil لا يقع داخل Site_PRJ003).
+        /// </summary>
+        internal static bool IsPathInsideDirectory(string path, string directory)
+        {
+            try
+            {
+                string full = Path.GetFullPath(path);
+                string dir = Path.GetFullPath(directory).TrimEnd(
+                    Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                return full.StartsWith(
+                    dir + Path.DirectorySeparatorChar,
+                    StringComparison.OrdinalIgnoreCase) ||
+                    full.StartsWith(
+                    dir + Path.AltDirectorySeparatorChar,
+                    StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        // رابط/وصلة (junction/symlink) في أي مقطع من مجلد
+        // المشروع حتى الملف قد يقود الحذف خارج المجلد رغم أن
+        // المسار النصي داخله — يُرفض حذف ما يمر بها.
+        private static bool HasReparsePointSegment(string path, string projectFolder)
+        {
+            try
+            {
+                string dir = Path.GetFullPath(projectFolder).TrimEnd(
+                    Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                string? current = Path.GetDirectoryName(Path.GetFullPath(path));
+                while (current != null &&
+                       current.Length > dir.Length &&
+                       current.StartsWith(dir, StringComparison.OrdinalIgnoreCase))
+                {
+                    if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                        return true;
+                    current = Path.GetDirectoryName(current);
+                }
+                return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+            }
+            catch
+            {
+                return true; // تعذر الفحص = لا حذف
+            }
+        }
+
+        private static bool CanOpenExclusively(string path)
+        {
+            try
+            {
+                using var stream = new FileStream(
+                    path, FileMode.Open, FileAccess.Read, FileShare.None);
+                return true;
+            }
+            catch (IOException)
+            {
+                return false;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
+        // حذف فعلي مع إعادة محاولة قصيرة لقفل عابر (مضاد
+        // فيروسات/فهرسة) وفك صفة القراءة فقط داخل مجلدنا
+        // المُدار. الفشل النهائي يُعاد false ليُوثَّق ويُعرض.
+        private async Task<bool> TryDeleteFileAsync(string path)
+        {
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                try
+                {
+                    if (_deleteFileOverride != null)
+                    {
+                        if (!_deleteFileOverride(path))
+                            return false;
+                    }
+                    else
+                    {
+                        var attributes = File.GetAttributes(path);
+                        if ((attributes & FileAttributes.ReadOnly) != 0)
+                            File.SetAttributes(path,
+                                attributes & ~FileAttributes.ReadOnly);
+                        File.Delete(path);
+                    }
+                    return !File.Exists(path);
+                }
+                catch (Exception ex) when (
+                    ex is IOException or UnauthorizedAccessException)
+                {
+                    if (attempt == 2)
+                        return false;
+                    await Task.Delay(150);
+                }
+            }
+            return false;
         }
 
         // التحقق من أن الملف صورة

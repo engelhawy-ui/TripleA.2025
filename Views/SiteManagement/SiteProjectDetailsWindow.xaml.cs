@@ -82,7 +82,16 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 ProjectNameText.Text = _project.ProjectName;
                 ProjectCodeText.Text = _project.ProjectCode;
                 ClientNameText.Text = _project.Client.OwnerName;
-                StatusText.Text = _project.Status;
+                // حالة العرض مشتقة من المراحل كالقائمة، لا الحالة
+                // المخزنة الخام: مشروع 92.8% بمراحل جارية/منتهية
+                // كان يظهر «لم تبدأ» هنا و«قيد التنفيذ» في القائمة
+                // والتقرير. عرض فقط — لا تغيير في البيانات.
+                StatusText.Text = SiteProjectService.DeriveDisplayStatus(
+                    _project.Stages.Count,
+                    _project.Stages.Count(s => s.Status == "قيد التنفيذ"),
+                    _project.Stages.Count(s => s.Status == "متوقفة"),
+                    _project.Stages.Count(s => s.Status == "مكتملة"),
+                    _project.Status);
                 ProgressText.Text = $"{_project.ProgressPercentage:F1}%";
                 EngineerText.Text = _project.ResponsibleEngineer?.Name ?? "غير محدد";
 
@@ -608,13 +617,31 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 {
                     try
                     {
-                        // عبر الخدمة حتى يُحذف الملف المصغّر أيضًا لا الملف الأصلي فقط
-                        await _attachmentService.DeleteAttachmentAsync(attachmentId);
-                        MessageBox.Show("تم حذف المرفق بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                        // عبر الخدمة حتى يُحذف الملف المصغّر أيضًا لا الملف الأصلي فقط.
+                        // المعاينة لا تقفل الملف (محوّل OnLoad)، والخدمة تفحص
+                        // القفل قبل أي حذف وتعيد ما بقي على القرص بصدق.
+                        var deletion = await _attachmentService.DeleteAttachmentAsync(attachmentId);
+                        // تحديث القائمة فورًا قبل أي رسالة: البطاقة تختفي
+                        // إن حُذف السجل، وتبقى إن رُفض الحذف لقفل الملف.
                         await LoadProjectAsync();
+                        if (deletion.FullyDeleted)
+                        {
+                            MessageBox.Show("تم حذف المرفق بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                        }
+                        else
+                        {
+                            MessageBox.Show(
+                                "حُذف سجل المرفق، لكن بقي على القرص:\n" +
+                                string.Join("\n", deletion.RemainingFiles.Select(
+                                    r => $"{r.Path}\n({r.Reason})")),
+                                "حذف جزئي", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        }
                     }
                     catch (Exception ex)
                     {
+                        // القائمة تعكس الواقع فورًا حتى عند الرفض/الفشل
+                        // (كان الفشل يترك بطاقة لسجل محذوف أو العكس).
+                        await LoadProjectAsync();
                         MessageBox.Show($"خطأ في حذف المرفق: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                     }
                 }

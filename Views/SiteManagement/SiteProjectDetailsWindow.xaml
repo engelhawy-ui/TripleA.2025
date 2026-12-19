@@ -322,20 +322,14 @@
                                         <StackPanel>
                                             <Border Background="#ECF0F1" Height="120" CornerRadius="8" Margin="0,0,0,10" Cursor="Hand" MouseLeftButtonUp="OpenAttachmentButton_Click" Tag="{Binding FilePath}">
                                                 <Grid>
-                                                    <Image Source="{Binding FilePath}" Stretch="UniformToFill" Margin="2">
+                                                    <!-- المعاينة عبر المحوّل (OnLoad وبث مغلق) من المصغرة إن وُجدت:
+                                                         الربط المباشر بالمسار كان يقفل الملف الأصلي فيفشل حذفه -->
+                                                    <Image Source="{Binding PreviewPath, Converter={StaticResource FilePathToImageSourceConverter}, ConverterParameter=400}" Stretch="UniformToFill" Margin="2">
                                                         <Image.Style>
                                                             <Style TargetType="Image">
+                                                                <Setter Property="Visibility" Value="Collapsed"/>
                                                                 <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding FileType}" Value=".jpg">
-                                                                        <Setter Property="Visibility" Value="Visible"/>
-                                                                    </DataTrigger>
-                                                                    <DataTrigger Binding="{Binding FileType}" Value=".jpeg">
-                                                                        <Setter Property="Visibility" Value="Visible"/>
-                                                                    </DataTrigger>
-                                                                    <DataTrigger Binding="{Binding FileType}" Value=".png">
-                                                                        <Setter Property="Visibility" Value="Visible"/>
-                                                                    </DataTrigger>
-                                                                    <DataTrigger Binding="{Binding FileType}" Value=".bmp">
+                                                                    <DataTrigger Binding="{Binding IsImage}" Value="True">
                                                                         <Setter Property="Visibility" Value="Visible"/>
                                                                     </DataTrigger>
                                                                 </Style.Triggers>
@@ -346,16 +340,7 @@
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock">
                                                                 <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding FileType}" Value=".jpg">
-                                                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                                                    </DataTrigger>
-                                                                    <DataTrigger Binding="{Binding FileType}" Value=".jpeg">
-                                                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                                                    </DataTrigger>
-                                                                    <DataTrigger Binding="{Binding FileType}" Value=".png">
-                                                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                                                    </DataTrigger>
-                                                                    <DataTrigger Binding="{Binding FileType}" Value=".bmp">
+                                                                    <DataTrigger Binding="{Binding IsImage}" Value="True">
                                                                         <Setter Property="Visibility" Value="Collapsed"/>
                                                                     </DataTrigger>
                                                                 </Style.Triggers>

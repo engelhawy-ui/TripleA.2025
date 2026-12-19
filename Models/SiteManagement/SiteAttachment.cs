@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using System.IO;
 
 namespace SimpleAccountingAppNew.Models.SiteManagement
 {
@@ -48,6 +49,32 @@ namespace SimpleAccountingAppNew.Models.SiteManagement
         /// والجارية تظهر، وغيرها لا)، true/false = اختيار صريح.
         /// </summary>
         public bool? ShowInClientReport { get; set; }
+
+        /// <summary>
+        /// صورة قابلة للمعاينة؟ FileType المخزن تصنيف («image»)
+        /// لا امتداد، فالفحص بالتصنيف أو بامتداد الاسم الفعلي
+        /// (مرفقات قديمة بلا تصنيف) — كان قالب البطاقة يقارن
+        /// FileType بـ«.jpg» فلا يطابق أبدًا.
+        /// </summary>
+        [NotMapped]
+        public bool IsImage =>
+            (FileType?.Contains("image", StringComparison.OrdinalIgnoreCase) ?? false) ||
+            Path.GetExtension(FileName).ToLowerInvariant()
+                is ".jpg" or ".jpeg" or ".png" or ".gif" or ".bmp";
+
+        /// <summary>
+        /// مسار المعاينة في البطاقة: المصغرة إن وُجدت على القرص
+        /// فعلًا، وإلا الأصل. يُحمَّل عبر
+        /// FilePathToImageSourceConverter (CacheOption.OnLoad
+        /// وبث مغلق فورًا) فلا يبقى مقبض يقفل الملف عن الحذف —
+        /// الربط المباشر Source="{Binding FilePath}" كان يبقي
+        /// الملف الأصلي مفتوحًا فيفشل حذفه «مستخدم من عملية أخرى».
+        /// </summary>
+        [NotMapped]
+        public string? PreviewPath =>
+            !string.IsNullOrWhiteSpace(ThumbnailPath) && File.Exists(ThumbnailPath)
+                ? ThumbnailPath
+                : FilePath;
 
         // العلاقات
         public virtual SiteProject Project { get; set; } = null!;

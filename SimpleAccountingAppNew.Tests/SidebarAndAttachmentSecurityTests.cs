@@ -209,8 +209,13 @@ namespace SimpleAccountingAppNew.Tests
         public async Task SiteAttachmentDelete_DeniedBeforeTouchingFileOrRow()
         {
             using var db = new TempDb();
-            string filePath = Path.Combine(db.Dir, "site-photo.jpg");
-            string thumbPath = Path.Combine(db.Dir, "site-photo_thumb.jpg");
+            // داخل مجلد مرفقات المشروع كما يخزّن البرنامج فعلًا:
+            // الحذف لا يلمس ملفًا خارج Site_{ProjectCode}
+            string attachmentsBase = Path.Combine(db.Dir, "Attachments");
+            string projectFolder = Path.Combine(attachmentsBase, "Site_T-1");
+            Directory.CreateDirectory(projectFolder);
+            string filePath = Path.Combine(projectFolder, "site-photo.jpg");
+            string thumbPath = Path.Combine(projectFolder, "site-photo_thumb.jpg");
             await File.WriteAllBytesAsync(filePath, new byte[] { 1, 2, 3 });
             await File.WriteAllBytesAsync(thumbPath, new byte[] { 4, 5 });
 
@@ -268,8 +273,9 @@ namespace SimpleAccountingAppNew.Tests
             using (AsUser(UserRole.Manager))
             using (var ctx = db.Create())
             {
-                await new SiteAttachmentService(ctx)
+                var deletion = await new SiteAttachmentService(ctx, attachmentsBase)
                     .DeleteAttachmentAsync(attachmentId);
+                Assert.True(deletion.FullyDeleted);
             }
             Assert.False(File.Exists(filePath));
             Assert.False(File.Exists(thumbPath));
