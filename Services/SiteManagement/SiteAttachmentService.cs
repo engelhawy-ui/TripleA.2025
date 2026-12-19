@@ -216,11 +216,18 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     ? safeFolder
                     : null;
 
-            // مسارات مميزة غير فارغة: الأصل ثم المصغرة
+            // مسارات مميزة غير فارغة: الأصل ثم المصغرة. التمييز
+            // والمقارنة بالمسار المطبَّع (GetFullPath) لا بالنص
+            // المجرَّد وحده: «مجلد\sub\..\ملف» و«مجلد\.\ملف»
+            // والفواصل البديلة هي الملف نفسه، فلا يُحذف من تحت
+            // مرفق آخر يشير إليه بصياغة مختلفة، ولا يُعالج
+            // الأصل والمصغرة مرتين إن اختلفت صياغتاهما.
             var paths = new[] { attachment.FilePath, attachment.ThumbnailPath }
                 .Where(p => !string.IsNullOrWhiteSpace(p))
                 .Select(p => p!.Trim())
-                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .GroupBy(NormalizePathForComparison,
+                    StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First())
                 .ToList();
 
             // ملف يشير إليه مرفق آخر لا يُحذف من تحت سجله؛ يبقى
@@ -233,16 +240,25 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 otherPaths
                     .SelectMany(a => new[] { a.FilePath, a.ThumbnailPath })
                     .Where(p => !string.IsNullOrWhiteSpace(p))
-                    .Select(p => p!.Trim()),
+                    .Select(p => NormalizePathForComparison(p!)),
                 StringComparer.OrdinalIgnoreCase);
 
             var deletable = new List<string>();
             var remaining = new List<RemainingAttachmentFile>();
             foreach (string path in paths)
             {
+                // مسار مجلد لا ملف: File.Exists تعيد false له
+                // فكان يُتجاوز صامتًا ويُعلن الحذف كاملًا والمجلد
+                // باقٍ — يُعلن باقيًا بسببه ولا يُلمس.
+                if (Directory.Exists(path))
+                {
+                    remaining.Add(new RemainingAttachmentFile(path,
+                        "المسار مجلد لا ملف فلم يُحذف وبقي كما هو"));
+                    continue;
+                }
                 if (!File.Exists(path))
                     continue; // غائب أصلًا: لا شيء يُحذف ولا يتيم يبقى
-                if (sharedPaths.Contains(path))
+                if (sharedPaths.Contains(NormalizePathForComparison(path)))
                 {
                     remaining.Add(new RemainingAttachmentFile(path,
                         "الملف مرتبط بمرفق آخر فلم يُحذف حتى لا ينكسر"));
@@ -334,6 +350,29 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             catch
             {
                 return false;
+            }
+        }
+
+        /// <summary>
+        /// صيغة مقارنة واحدة لمسار ملف: مطلقة مطبَّعة بـ
+        /// GetFullPath (تحل «.» و«..» وتوحّد الفواصل) بلا فاصل
+        /// أخير. مسار لا يقبله GetFullPath (أحرف غير صالحة
+        /// مثلًا من قاعدة قديمة) يرجع مجرَّدًا كما هو بدل أن
+        /// يرمي فيُفشل حذفًا لا علاقة له به — المقارنة عندها
+        /// نصية كما كانت، والحذف نفسه محروس ببقية الفحوص.
+        /// </summary>
+        internal static string NormalizePathForComparison(string path)
+        {
+            string trimmed = (path ?? string.Empty).Trim();
+            try
+            {
+                return Path.GetFullPath(trimmed).TrimEnd(
+                    Path.DirectorySeparatorChar,
+                    Path.AltDirectorySeparatorChar);
+            }
+            catch
+            {
+                return trimmed;
             }
         }
 

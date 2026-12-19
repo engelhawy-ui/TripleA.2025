@@ -925,12 +925,86 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         // يعني «لا شيء مسجل بعد» يُشرح بجملة أو يُحذف سطره، ولا
         // تُعرض أصفار متتالية تبدو متناقضة مع إنجاز قائم.
         /// <summary>
+        /// هل سيعرض قسم «رصيد العميل» صافيًا محسوبًا فعلًا؟
+        /// أسطر منع الازدواج في قسمي الأتعاب والنيابة تستند
+        /// إليه فلا تدّعي صافيًا غير معروض.
+        /// </summary>
+        internal static bool NetIsComputed(SiteReportData data)
+            => data.Client != null
+               && data.ProjectCosts is { FeesLoadFailed: false } costs
+               && (costs.ProjectCosts != 0m || costs.AccruedFees != 0m
+                   || costs.PassThroughPaidByOffice != 0m
+                   || costs.ClientDirectCosts != 0m
+                   || costs.ClientDirectPayableCosts != 0m);
+
+        /// <summary>
+        /// وسم مكونات «إجمالي تحمل العميل» بنطاقه الفعلي: تكاليف
+        /// هذا المشروع + نيابة هذا المشروع وحده + الأتعاب
+        /// المستحقة، بالمكونات الحاضرة فقط حتى يطابق الوسم الرقم.
+        /// </summary>
+        internal static string TotalClientBorneLabel(
+            SiteReportProjectCosts costs)
+        {
+            var parts = new List<string>();
+            if (costs.ProjectCosts != 0m)
+                parts.Add("تكاليف المشروع");
+            if (costs.PassThroughPaidByOffice != 0m)
+                parts.Add("ما دفعه المكتب نيابةً عنه في هذا المشروع");
+            if (costs.AccruedFees != 0m)
+                parts.Add("الأتعاب المستحقة");
+            if (parts.Count == 0)
+                parts.Add("تكاليف المشروع المسجلة");
+            return "إجمالي تحمل العميل (" + string.Join(" + ", parts) + ")";
+        }
+
+        /// <summary>
+        /// سطر منع الازدواج تحت «المتبقي» في قسم الأتعاب: المتبقي
+        /// داخل تسوية الصافي أصلًا فلا يُضاف إليه. بلا صافي
+        /// محسوب (تقرير مشروع داخلي) يُعرَّف المتبقي فقط ولا
+        /// يُدّعى صافي غير معروض.
+        /// </summary>
+        internal static SummaryMetric RemainingFeesNote(bool netComputed)
+            => Text(
+                netComputed ? "المتبقي والصافي" : "تعريف المتبقي",
+                netComputed
+                    ? "المتبقي أعلاه داخل تسوية «الصافي» في قسم " +
+                      "«رصيد العميل» أصلًا: الأتعاب المستحقة مخصومة " +
+                      "في الصافي والمحصّل ضمن مقبوضات حساب العميل، " +
+                      "فلا يُضاف المتبقي إلى الصافي ولا يُخصم منه " +
+                      "مرة أخرى."
+                    : "المتبقي = إجمالي الأتعاب المستحقة − المحصّل " +
+                      "المخصَّص مقابل أتعاب هذا العقد.");
+
+        /// <summary>
+        /// وسم نطاق قسم النيابة ومنع ازدواج متبقيه مع الصافي:
+        /// القسم إجمالي عقد الإشراف كله، والصافي يحتسب نيابة
+        /// هذا المشروع وحده (والمسترد وفواتير شراء المكتب
+        /// المسندة لبند في حساب العميل أصلًا).
+        /// </summary>
+        internal static SummaryMetric RecoverableScopeNote(bool netComputed)
+            => Text(
+                netComputed ? "نطاق هذا القسم والصافي" : "نطاق هذا القسم",
+                "أرقام هذا القسم إجمالي عقد الإشراف كله (كل " +
+                "مشاريعه وفواتير شراء المكتب المسندة لبند أتعاب)، " +
+                "لا هذا المشروع وحده" +
+                (netComputed
+                    ? "؛ «الصافي» أعلاه يحتسب نيابة هذا المشروع فقط، " +
+                      "والمسترد وارد في حساب العميل أصلًا وفواتير " +
+                      "شراء المكتب المسندة لبند مخصومة على حسابه " +
+                      "أصلًا، فلا يُضاف «المتبقي» هنا إلى الصافي " +
+                      "مرة أخرى."
+                    : "؛ نيابة هذا المشروع وحدها هي ما يدخل تسوية " +
+                      "رصيد العميل."));
+
+        /// <summary>
         /// تسوية رصيد العميل بتعريف واحد يطابق أرقام التقرير نفسه:
         /// مقبوضات حسابه ومصروفاته ومرايا أتعابه المسجلة عليه
         /// تعطي رصيد حسابه، ثم تُخصم تكاليف هذا المشروع (بعد
-        /// إضافة ما دفعه العميل مباشرة للموردين لمقبوضاته) وأتعاب
-        /// إشرافه غير المسجلة على حسابه بعد، فيخرج صافي واحد لا
-        /// واردٌ وحده يوهم بفائض قبل خصم التكاليف والأتعاب.
+        /// إضافة ما دفعه العميل مباشرة للموردين لمقبوضاته،
+        /// ومقابلة ما سيدفعه مباشرة غير المسدد بعد الداخل في
+        /// التكاليف حتى لا يظهر مستحقًا للمكتب) وأتعاب إشرافه
+        /// غير المسجلة على حسابه بعد، فيخرج صافي واحد لا واردٌ
+        /// وحده يوهم بفائض قبل خصم التكاليف والأتعاب.
         /// عرض فقط: لا قيد يُنشأ ولا يُعدَّل.
         /// </summary>
         internal static SummarySection ClientBalanceSection(SiteReportData data)
@@ -972,6 +1046,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             if (costs != null
                 && (costs.ProjectCosts != 0m || costs.AccruedFees != 0m
                     || costs.PassThroughPaidByOffice != 0m
+                    || costs.ClientDirectCosts != 0m
+                    || costs.ClientDirectPayableCosts != 0m
                     || costs.FeesLoadFailed))
             {
                 if (costs.ClientDirectCosts != 0m)
@@ -980,6 +1056,17 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         "دفعها العميل مباشرة ضمن تكاليف المشروع (تُضاف لمقبوضاته)",
                         ReportValue.FromMoney(costs.ClientDirectCosts),
                         SummaryEmphasis.Income));
+                }
+                if (costs.ClientDirectPayableCosts != 0m)
+                {
+                    // غير مسددة بعد: ليست مقبوضات ولا «دفعها»،
+                    // لكنها داخل تكاليف المشروع أدناه فتُقابل هنا
+                    // حتى لا تظهر مستحقة للمكتب وهي للمورد.
+                    metrics.Add(new SummaryMetric(
+                        "سيدفعها العميل مباشرة للمورد — غير مسددة بعد " +
+                        "(ضمن تكاليف المشروع؛ تُقابل في التسوية فلا " +
+                        "تظهر مستحقة للمكتب)",
+                        ReportValue.FromMoney(costs.ClientDirectPayableCosts)));
                 }
                 if (costs.ProjectCosts != 0m)
                 {
@@ -1019,7 +1106,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                             ReportValue.FromMoney(-unrecordedFees),
                             SummaryEmphasis.Income));
                     }
+                    // غير المسددة تُضاف مقابلةً لدخولها في تكاليف
+                    // المشروع: أثرها محايد والصافي كما كان قبل
+                    // فصلها عن المدفوعة فعلًا.
                     var net = client.Balance + costs.ClientDirectCosts
+                              + costs.ClientDirectPayableCosts
                               - costs.ProjectCosts
                               - costs.PassThroughPaidByOffice
                               - unrecordedFees;
@@ -1031,7 +1122,13 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         SummaryEmphasis.Total));
                     metrics.Add(Text("تعريف الصافي",
                         "رصيد حساب العميل العام + ما دفعه مباشرة ضمن تكاليف " +
-                        "المشروع − تكاليف المشروع − ما دفعه المكتب نيابةً عنه " +
+                        "المشروع" +
+                        (costs.ClientDirectPayableCosts != 0m
+                            ? " + ما سيدفعه مباشرة للمورد غير المسدد بعد " +
+                              "(مقابلةً لدخوله في تكاليف المشروع حتى لا " +
+                              "يظهر مستحقًا للمكتب)"
+                            : string.Empty) +
+                        " − تكاليف المشروع − ما دفعه المكتب نيابةً عنه " +
                         "فيه − أتعاب الإشراف المستحقة غير المسجلة على حسابه؛ " +
                         "الأتعاب المسجلة على حسابه أصلًا لا تُخصم مرتين، " +
                         "والمسترد من المدفوع نيابةً وارد في حسابه أصلًا." +
@@ -1065,11 +1162,14 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 var metrics = new List<SummaryMetric>();
                 if (!costs.FeesLoadFailed
                     && costs.ProjectCosts == 0m && costs.ClientDirectCosts == 0m
+                    && costs.ClientDirectPayableCosts == 0m
+                    && costs.PassThroughPaidByOffice == 0m
                     && costs.AccruedFees == 0m)
                 {
                     metrics.Add(Text("تكاليف المشروع وأتعاب الإشراف",
-                        "لا توجد تكاليف مشروع أو أتعاب إشراف مستحقة مسجلة " +
-                        "حتى تاريخ التقرير، فلا إجمالي لتحمل العميل بعد."));
+                        "لا توجد تكاليف مشروع أو مبالغ مدفوعة نيابةً أو " +
+                        "أتعاب إشراف مستحقة مسجلة حتى تاريخ التقرير، " +
+                        "فلا إجمالي لتحمل العميل بعد."));
                 }
                 else
                 {
@@ -1089,6 +1189,21 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         metrics.Add(new SummaryMetric("منها دفعها العميل مباشرة",
                             ReportValue.FromMoney(costs.ClientDirectCosts)));
                     }
+                    if (costs.ClientDirectPayableCosts != 0m)
+                    {
+                        metrics.Add(new SummaryMetric(
+                            "منها سيدفعها العميل مباشرة للمورد — غير مسددة بعد",
+                            ReportValue.FromMoney(costs.ClientDirectPayableCosts)));
+                    }
+                    if (costs.PassThroughPaidByOffice != 0m)
+                    {
+                        // خارج تكاليف المشروع لا «منها»: يتحملها
+                        // العميل استردادًا فتدخل إجمالي تحمله.
+                        metrics.Add(new SummaryMetric(
+                            "دفعها المكتب نيابةً عن العميل في هذا المشروع " +
+                            "(خارج تكاليف المشروع، قابلة للاسترداد)",
+                            ReportValue.FromMoney(costs.PassThroughPaidByOffice)));
+                    }
                     if (costs.FeesLoadFailed)
                     {
                         metrics.Add(new SummaryMetric("أتعاب إشراف مستحقة",
@@ -1099,7 +1214,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         metrics.Add(new SummaryMetric("أتعاب إشراف مستحقة",
                             ReportValue.FromMoney(costs.AccruedFees)));
                         metrics.Add(new SummaryMetric(
-                            "إجمالي تحمل العميل (تكاليف المشروع + الأتعاب المستحقة)",
+                            TotalClientBorneLabel(costs),
                             ReportValue.FromMoney(costs.TotalClientBorne),
                             SummaryEmphasis.Total));
                     }
@@ -1108,7 +1223,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         metrics.Add(Text("أتعاب إشراف مستحقة",
                             "لا أتعاب إشراف مستحقة مسجلة حتى تاريخ التقرير"));
                         metrics.Add(new SummaryMetric(
-                            "إجمالي تحمل العميل (تكاليف المشروع المسجلة)",
+                            TotalClientBorneLabel(costs),
                             ReportValue.FromMoney(costs.TotalClientBorne),
                             SummaryEmphasis.Total));
                     }
@@ -1182,6 +1297,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     metrics.Add(new SummaryMetric("المتبقي",
                         ReportValue.FromMoney(fees.RemainingFees),
                         SummaryEmphasis.Total));
+                    metrics.Add(RemainingFeesNote(NetIsComputed(data)));
                     // تحصيل صفر مع مقبوضات قائمة لا يعني أن العميل
                     // لم يدفع: دفعاته على حسابه العام ولم تُخصَّص
                     // مقابل أتعاب هذا العقد، فالمتبقي قبل التخصيص
@@ -1289,16 +1405,18 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 {
                     document.Sections.Add(new SummarySection
                     {
-                        Title = "مبالغ مدفوعة نيابةً عن العميل",
+                        Title = "مبالغ مدفوعة نيابةً عن العميل (إجمالي عقد الإشراف)",
                         SheetName = "الحسابات",
                         Metrics = new List<SummaryMetric>
                         {
-                            new("مدفوع نيابةً عن العميل",
+                            new("مدفوع نيابةً عن العميل (إجمالي العقد)",
                                 ReportValue.FromMoney(fees.RecoverablePaid)),
                             new("المسترد", ReportValue.FromMoney(fees.RecoverableCollected),
                                 SummaryEmphasis.Income),
-                            new("المتبقي", ReportValue.FromMoney(fees.RecoverableRemaining),
-                                SummaryEmphasis.Total)
+                            new("المتبقي (إجمالي العقد)",
+                                ReportValue.FromMoney(fees.RecoverableRemaining),
+                                SummaryEmphasis.Total),
+                            RecoverableScopeNote(NetIsComputed(data))
                         }
                     });
                 }
@@ -1329,7 +1447,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         /// <summary>صياغة تنبيهات التكاليف بلغة عميل بلا تعليمات داخلية.</summary>
         private static string ClientSafeWarning(string warning)
         {
-            if (warning.Contains("غير معتمدة"))
+            if (warning.Contains("سيدفعها العميل مباشرة"))
+                return "توجد فاتورة خامات سيدفعها العميل مباشرة وهي غير مسددة بعد ولم تُعتمد بعد، ولم تُحسب في تكاليف المشروع حتى اعتمادها.";
+            if (warning.Contains("غير معتمدة") || warning.Contains("تُعتمد"))
                 return "توجد فاتورة خامات لم تُعتمد بعد، ولم تُحسب في تكاليف المشروع حتى اعتمادها.";
             if (warning.Contains("عميل آخر") || warning.Contains("عميل مختلف"))
                 return "توجد فاتورة مرتبطة بالعقد لعميل آخر، ولم تُحسب في هذا المشروع.";

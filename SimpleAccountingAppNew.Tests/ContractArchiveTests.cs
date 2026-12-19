@@ -484,6 +484,139 @@ PRAGMA foreign_keys=ON;");
         }
 
         [Fact]
+        public async Task DetachedUpdate_FlippingArchiveState_RejectedDbUnchanged()
+        {
+            using var context = NewContext();
+            var seed = SeedContracts(context);
+            var archivedAt = new DateTime(2026, 12, 19, 20, 0, 0, DateTimeKind.Utc);
+            await ContractArchiveService.SetArchivedAsync(
+                context, ProfessionalContractKind.Supervision,
+                seed.Supervision.ID, archived: true, archivedAt);
+            await ContractArchiveService.SetArchivedAsync(
+                context, ProfessionalContractKind.License,
+                seed.License.ID, archived: true, archivedAt);
+            context.ChangeTracker.Clear();
+
+            // كيان منفصل يصل بـUpdate(): OriginalValues عنده هي
+            // قيمه الحالية، فالمقارنة بها وحدها كانت تُمرّر قلب
+            // الأرشفة — الحارس يقارن بقيم القاعدة نفسها
+            var detachedSupervision = await context
+                .ProfessionalSupervisionContracts.AsNoTracking()
+                .SingleAsync(c => c.ID == seed.Supervision.ID);
+            detachedSupervision.IsArchived = false;
+            detachedSupervision.ArchivedAt = null;
+            detachedSupervision.Notes = "إلغاء أرشفة منفصل";
+            context.ProfessionalSupervisionContracts.Update(detachedSupervision);
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => context.SaveChangesAsync());
+            Assert.Contains("أرشفة", ex.Message);
+            context.ChangeTracker.Clear();
+
+            // ومسح ArchivedAt وحده على ترخيص منفصل بحفظ متزامن
+            var detachedLicense = await context
+                .ProfessionalLicenseContracts.AsNoTracking()
+                .SingleAsync(c => c.ID == seed.License.ID);
+            detachedLicense.ArchivedAt = null;
+            context.ProfessionalLicenseContracts.Update(detachedLicense);
+            Assert.Throws<InvalidOperationException>(
+                () => context.SaveChanges());
+            context.ChangeTracker.Clear();
+
+            var savedSupervision = await context
+                .ProfessionalSupervisionContracts.AsNoTracking()
+                .SingleAsync(c => c.ID == seed.Supervision.ID);
+            var savedLicense = await context
+                .ProfessionalLicenseContracts.AsNoTracking()
+                .SingleAsync(c => c.ID == seed.License.ID);
+            Assert.True(savedSupervision.IsArchived);
+            Assert.Equal(archivedAt, savedSupervision.ArchivedAt);
+            Assert.NotEqual("إلغاء أرشفة منفصل", savedSupervision.Notes);
+            Assert.True(savedLicense.IsArchived);
+            Assert.Equal(archivedAt, savedLicense.ArchivedAt);
+        }
+
+        [Fact]
+        public async Task DetachedUpdate_SameArchiveState_OtherFieldsSave()
+        {
+            using var context = NewContext();
+            var seed = SeedContracts(context);
+            var archivedAt = new DateTime(2026, 12, 19, 20, 0, 0, DateTimeKind.Utc);
+            await ContractArchiveService.SetArchivedAsync(
+                context, ProfessionalContractKind.Supervision,
+                seed.Supervision.ID, archived: true, archivedAt);
+            context.ChangeTracker.Clear();
+
+            // تحديث منفصل بنفس حالة الأرشفة كما في القاعدة لا
+            // يُرفض خطأً: تعديل الحقول الأخرى يمرّ والأرشفة تبقى
+            var detached = await context.ProfessionalSupervisionContracts
+                .AsNoTracking()
+                .SingleAsync(c => c.ID == seed.Supervision.ID);
+            detached.Notes = "تعديل منفصل مشروع";
+            context.ProfessionalSupervisionContracts.Update(detached);
+            await context.SaveChangesAsync();
+            context.ChangeTracker.Clear();
+
+            var saved = await context.ProfessionalSupervisionContracts
+                .AsNoTracking()
+                .SingleAsync(c => c.ID == seed.Supervision.ID);
+            Assert.True(saved.IsArchived);
+            Assert.Equal(archivedAt, saved.ArchivedAt);
+            Assert.Equal("تعديل منفصل مشروع", saved.Notes);
+        }
+
+        [Fact]
+        public async Task ExplicitArchive_OtherPendingFlipInSameSave_StillRejected()
+        {
+            using var context = NewContext();
+            var seed = SeedContracts(context);
+            await ContractArchiveService.SetArchivedAsync(
+                context, ProfessionalContractKind.License,
+                seed.License.ID, archived: true);
+            context.ChangeTracker.Clear();
+
+            // قلب معلّق على الترخيص في السياق نفسه، ثم أرشفة
+            // صريحة للإشراف: السماح مقيد بعقد الأرشفة وحده فلا
+            // يمرّ قلب الترخيص معه، ولا يُحفظ أيٌّ منهما
+            var license = await context.ProfessionalLicenseContracts
+                .SingleAsync(c => c.ID == seed.License.ID);
+            license.IsArchived = false;
+            license.ArchivedAt = null;
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                ContractArchiveService.SetArchivedAsync(
+                    context, ProfessionalContractKind.Supervision,
+                    seed.Supervision.ID, archived: true));
+            context.ChangeTracker.Clear();
+
+            var savedLicense = await context.ProfessionalLicenseContracts
+                .AsNoTracking().SingleAsync(c => c.ID == seed.License.ID);
+            var savedSupervision = await context
+                .ProfessionalSupervisionContracts.AsNoTracking()
+                .SingleAsync(c => c.ID == seed.Supervision.ID);
+            Assert.True(savedLicense.IsArchived);
+            Assert.False(savedSupervision.IsArchived);
+        }
+
+        [Fact]
+        public async Task RawSqlArchiveChange_SyncMergePath_UnaffectedByGuard()
+        {
+            using var context = NewContext();
+            var seed = SeedContracts(context);
+
+            // حل تعارضات المزامنة/الدمج بـSQL صريح باختيار
+            // المستخدم لا يمرّ بـSaveChanges فلا يكسره الحارس
+            await context.Database.ExecuteSqlRawAsync(
+                "UPDATE ProfessionalSupervisionContracts " +
+                "SET IsArchived = 1, ArchivedAt = '2026-12-19 20:00:00' " +
+                "WHERE ID = {0}", seed.Supervision.ID);
+            context.ChangeTracker.Clear();
+            var saved = await context.ProfessionalSupervisionContracts
+                .AsNoTracking()
+                .SingleAsync(c => c.ID == seed.Supervision.ID);
+            Assert.True(saved.IsArchived);
+            Assert.NotNull(saved.ArchivedAt);
+        }
+
+        [Fact]
         public async Task QuickCreate_ArchivedContractProgrammaticLink_RejectedNothingCreated()
         {
             using var context = NewContext();

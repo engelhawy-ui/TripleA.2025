@@ -339,6 +339,84 @@ namespace SimpleAccountingAppNew.Tests
             Assert.True(File.Exists(filePath));
         }
 
+        [Fact]
+        public async Task Delete_SharedFilePathDifferentSpelling_KeepsFile()
+        {
+            using var db = new TempDb();
+            string filePath = Path.Combine(db.ProjectFolder, "guid_shared2.png");
+            await File.WriteAllBytesAsync(filePath, Png1x1);
+            var (projectId, attachmentId) = await SeedAsync(db, filePath, null);
+            using (var seed = db.Create())
+            {
+                // المرفق الآخر يشير للملف نفسه بصياغة مسار مختلفة
+                // (مقطع «sub\..» وفواصل بديلة): مقارنة نصية مجرّدة
+                // كانت تحذف الملف من تحت سجله
+                string otherSpelling = Path.Combine(
+                    db.ProjectFolder, "sub", "..", "guid_shared2.png");
+                seed.SiteAttachments.Add(new SiteAttachment
+                {
+                    ProjectId = projectId, FileName = "shared-copy2.png",
+                    FilePath = otherSpelling, FileType = "image"
+                });
+                await seed.SaveChangesAsync();
+            }
+
+            using (AsManager())
+            using (var ctx = db.Create())
+            {
+                var deletion = await new SiteAttachmentService(ctx, db.AttachmentsBase)
+                    .DeleteAttachmentAsync(attachmentId);
+                Assert.False(deletion.FullyDeleted);
+                Assert.Contains("مرتبط بمرفق آخر",
+                    Assert.Single(deletion.RemainingFiles).Reason);
+            }
+            Assert.True(File.Exists(filePath));
+        }
+
+        [Fact]
+        public void NormalizePathForComparison_ResolvesDotSegmentsAndBadPaths()
+        {
+            string folder = Path.Combine(
+                Path.GetTempPath(), "attach-norm", "Site_PRJ003");
+            string plain = Path.Combine(folder, "a.png");
+            string dotted = Path.Combine(folder, "sub", "..", ".", "a.png");
+            Assert.Equal(
+                SiteAttachmentService.NormalizePathForComparison(plain),
+                SiteAttachmentService.NormalizePathForComparison(dotted));
+            // مسار لا يقبله GetFullPath يرجع مجرّدًا بلا رمي
+            Assert.Equal("bad\0path",
+                SiteAttachmentService.NormalizePathForComparison("  bad\0path  "));
+        }
+
+        [Fact]
+        public async Task Delete_PathIsDirectory_ReportedRemainingNotFullyDeleted()
+        {
+            using var db = new TempDb();
+            // سجل يشير لمجلد لا ملف: كان File.Exists=false فيُتجاوز
+            // صامتًا ويُعلن الحذف كاملًا والمجلد باقٍ
+            string dirPath = Path.Combine(db.ProjectFolder, "guid_dir.png");
+            Directory.CreateDirectory(dirPath);
+            await File.WriteAllBytesAsync(
+                Path.Combine(dirPath, "inside.txt"), Png1x1);
+            var (_, attachmentId) = await SeedAsync(db, dirPath, null);
+
+            using (AsManager())
+            using (var ctx = db.Create())
+            {
+                var deletion = await new SiteAttachmentService(ctx, db.AttachmentsBase)
+                    .DeleteAttachmentAsync(attachmentId);
+                Assert.False(deletion.FullyDeleted);
+                var remaining = Assert.Single(deletion.RemainingFiles);
+                Assert.Equal(dirPath, remaining.Path);
+                Assert.Contains("مجلد لا ملف", remaining.Reason);
+                Assert.Empty(deletion.DeletedFiles);
+            }
+            Assert.True(Directory.Exists(dirPath));
+            using var check = db.Create();
+            Assert.False(await check.SiteAttachments
+                .AnyAsync(a => a.Id == attachmentId));
+        }
+
         [Theory]
         [InlineData(@"C:\data\Attachments\Site_PRJ003\a.png", @"C:\data\Attachments\Site_PRJ003", true)]
         [InlineData(@"C:\data\Attachments\Site_PRJ003\sub\a.png", @"C:\data\Attachments\Site_PRJ003", true)]
