@@ -143,7 +143,10 @@ namespace SimpleAccountingAppNew.Services.Export
 
                 case TableSection table:
                     builder.AddSectionTitle(table.Title, level);
-                    if (table.Rows.All(r => r.Kind != ReportRowKind.Data))
+                    // الفراغ = لا صفوف أصلًا (كالطباعة وWord): جدول فيه
+                    // رصيد افتتاحي/تسوية/إجمالي بلا حركات يُرسم كاملًا،
+                    // لا يُستبدل بنص «لا توجد بيانات» فيختفي الرصيد.
+                    if (table.Rows.Count == 0)
                     {
                         builder.AddParagraph(table.EmptyText, compact ? 9.5f : 10,
                             colorHex: ReportTheme.MutedTextHex);

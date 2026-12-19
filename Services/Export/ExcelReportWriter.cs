@@ -84,6 +84,7 @@ namespace SimpleAccountingAppNew.Services.Export
             public bool HeaderWritten { get; set; }
             public bool AutoFilterSet { get; set; }
             public bool FreezeSet { get; set; }
+            public bool RepeatHeaderSet { get; set; }
             public bool FooterSet { get; set; }
             public int MaxColumns { get; set; }
             public List<int> HeaderRows { get; } = new();
@@ -535,7 +536,9 @@ namespace SimpleAccountingAppNew.Services.Export
                 sheet.Row(excelRow).Height = Math.Clamp(8 + lines * 15, 20, 72);
             }
 
-            if (table.Rows.All(r => r.Kind != ReportRowKind.Data))
+            // الفراغ = لا صفوف أصلًا: تسوية/إجمالي بلا حركات
+            // يُكتبان بلا سطر «لا توجد بيانات» المضلّل تحتهما.
+            if (table.Rows.Count == 0)
             {
                 var cell = sheet.Cell(state.NextRow, 1);
                 cell.Value = table.EmptyText;
@@ -668,8 +671,14 @@ namespace SimpleAccountingAppNew.Services.Export
             // الطباعة (افتراضي ClosedXML: footer=0.75 > bottom).
             setup.Margins.Header = 0.25;
             setup.Margins.Footer = 0.25;
-            if (repeatHeaderRow.HasValue)
+            // صفوف التكرار عند الطباعة لأول رأس جدول في الورقة فقط:
+            // FinishSheet تُستدعى بعد كل جدول مكدس، وكانت كل دعوة
+            // تستبدل الإعداد فانتهى التكرار لرأس آخر جدول لا الأول.
+            if (repeatHeaderRow.HasValue && !state.RepeatHeaderSet)
+            {
+                state.RepeatHeaderSet = true;
                 setup.SetRowsToRepeatAtTop(repeatHeaderRow.Value, repeatHeaderRow.Value);
+            }
             // FinishSheet تُستدعى بعد كل قسم، والأقسام المكدسة في ورقة
             // واحدة (بنود فواتير كثيرة) كانت تكرر إضافة التذييل حتى
             // يتجاوز حد Excel/ClosedXML البالغ 255 حرفًا فيفشل الحفظ.

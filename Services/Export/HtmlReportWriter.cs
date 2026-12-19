@@ -169,7 +169,10 @@ footer {{ margin-top: 28px; color: {ReportTheme.MutedTextHex}; font-size: 12px; 
 
                 case TableSection table:
                     WriteTitle(sb, table.Title, level);
-                    if (table.Rows.All(r => r.Kind != ReportRowKind.Data))
+                    // الفراغ = لا صفوف أصلًا (كالطباعة وWord): جدول فيه
+                    // رصيد افتتاحي/تسوية/إجمالي بلا حركات يُرسم كاملًا،
+                    // لا يُستبدل بنص «لا توجد بيانات» فيختفي الرصيد.
+                    if (table.Rows.Count == 0)
                     {
                         sb.AppendLine($"<p class=\"empty\">{Esc(table.EmptyText)}</p>");
                         break;

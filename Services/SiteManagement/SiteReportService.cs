@@ -2136,6 +2136,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         {
             if (!string.IsNullOrWhiteSpace(header.OfficeName))
                 body.AppendChild(Paragraph(header.OfficeName, size: 15, bold: true));
+            // سطر التواصل والفترة كما في باقي الصيغ إن توفرا؛
+            // حارس التكرار لأن باني تقرير الموقع يضع سطر عنوان/
+            // هاتف المكتب داخل AppliedFilters أصلًا.
+            if (header.OfficeContactLine != null
+                && !header.AppliedFilters.Contains(header.OfficeContactLine))
+                body.AppendChild(Paragraph(header.OfficeContactLine, size: 10.5, muted: true));
             body.AppendChild(Paragraph(header.Title, size: 14, bold: true));
             if (!string.IsNullOrWhiteSpace(header.EntityName))
             {
@@ -2144,6 +2150,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     : $"{header.EntityName} ({header.EntityCode})";
                 body.AppendChild(Paragraph($"المشروع: {entity}", size: 11.5));
             }
+            if (!string.IsNullOrWhiteSpace(header.PeriodText)
+                && !header.AppliedFilters.Contains("الفترة: " + header.PeriodText))
+                body.AppendChild(Paragraph($"الفترة: {header.PeriodText}", size: 10.5, muted: true));
             body.AppendChild(Paragraph(
                 $"تاريخ الإصدار: {header.IssuedAt.ToString(ReportTheme.DateTimeFormat, CultureInfo.InvariantCulture)}",
                 size: 10.5, muted: true));
@@ -2325,6 +2334,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     new InsideVerticalBorder { Val = BorderValues.Single, Size = 4, Color = "B4C2D1" })));
 
             var headerRow = new TableRow();
+            // رأس الجدول يتكرر أعلى كل صفحة يمتد إليها الجدول
+            // (w:tblHeader) كما في PDF/HTML، لا يظهر مرة واحدة.
+            headerRow.AppendChild(new TableRowProperties(new TableHeader()));
             foreach (var header in headers)
                 headerRow.AppendChild(Cell(header, bold: true, white: true, fill: "2C3E50", centered: true));
             table.AppendChild(headerRow);

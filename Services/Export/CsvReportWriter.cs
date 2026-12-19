@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -55,7 +56,9 @@ namespace SimpleAccountingAppNew.Services.Export
                 case TableSection table:
                     if (!string.IsNullOrWhiteSpace(table.Title)) Row(sb, table.Title);
                     Row(sb, table.Columns.Select(c => c.DisplayTitle).ToArray());
-                    if (table.Rows.All(r => r.Kind != ReportRowKind.Data))
+                    // الفراغ = لا صفوف أصلًا: تسوية/إجمالي بلا حركات
+                    // يُكتبان بلا سطر «لا توجد بيانات» المضلّل فوقهما.
+                    if (table.Rows.Count == 0)
                     {
                         Row(sb, table.EmptyText);
                     }
@@ -117,16 +120,37 @@ namespace SimpleAccountingAppNew.Services.Export
 
         /// <summary>
         /// escaping CSV + معادلة حقن الصيغ: خلية نصية تبدأ بـ = + - @ أو Tab/CR
-        /// تُسبق بفاصلة عليا حتى لا ينفّذها Excel كصيغة.
+        /// تُسبق بفاصلة عليا حتى لا ينفّذها Excel كصيغة. الاستثناء الوحيد:
+        /// رقم سالب كامل (أو نسبة سالبة كاملة) — يقرأه Excel رقمًا لا
+        /// صيغة، والفاصلة العليا كانت تحوّله نصًا فيكسر الجمع والفرز.
+        /// أي زائد بعد الرقم («-2+3» ونحوه) يبقى محميًا.
         /// </summary>
         public static string EscapeCell(string? cell)
         {
             var value = cell ?? string.Empty;
-            if (value.Length > 0 && "=+-@\t\r".Contains(value[0]))
+            if (value.Length > 0 && "=+-@\t\r".Contains(value[0])
+                && !IsPlainNegativeNumber(value))
                 value = "'" + value;
             if (value.Contains(',') || value.Contains('"') || value.Contains('\n') || value.Contains('\r'))
                 value = "\"" + value.Replace("\"", "\"\"") + "\"";
             return value;
+        }
+
+        /// <summary>
+        /// «-1234.56» أو «-12.50%» كاملةً بلا أي حرف زائد: تحليل
+        /// صارم بثقافة ثابتة (بلا أسّ ولا مسافات) حتى لا يمرّ
+        /// تعبير صيغة متنكّر في صورة رقم.
+        /// </summary>
+        private static bool IsPlainNegativeNumber(string value)
+        {
+            if (value.Length < 2 || value[0] != '-')
+                return false;
+            var number = value.EndsWith("%") ? value[..^1] : value;
+            return decimal.TryParse(number,
+                NumberStyles.AllowLeadingSign
+                | NumberStyles.AllowDecimalPoint
+                | NumberStyles.AllowThousands,
+                CultureInfo.InvariantCulture, out _);
         }
     }
 }
