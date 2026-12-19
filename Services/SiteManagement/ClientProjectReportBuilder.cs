@@ -284,16 +284,31 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         /// يُرسم داخل PNG بلا مكتبة تشكيل، فالأرقام داخل الرسم
         /// والأسماء هنا بنفس الترتيب).
         /// </summary>
-        internal static string TimelineCaption(SiteReportData data)
+        internal static string TimelineCaption(SiteReportData data, DateTime today)
         {
             var rows = TimelinePng.RenderedStages(data);
             var names = string.Join("، ",
                 rows.Select((s, i) => $"{i + 1} {s.StageName}"));
-            return "مفتاح الألوان: الرمادي هو المخطط، والملون هو الفعلي " +
-                   "(أخضر مكتملة، أزرق جارية، أحمر متوقفة)، والخط " +
-                   "العمودي الداكن تاريخ التقرير، والمحور العلوي " +
-                   "تواريخ بصيغة سنة-شهر. صفوف الرسم مرقمة بترتيب " +
-                   $"المراحل: {names}. جدول المراحل أعلاه هو بيانات الرسم.";
+            string caption =
+                "مفتاح الألوان: الرمادي هو المخطط، والملون هو الفعلي " +
+                "(أخضر مكتملة، أزرق جارية، أحمر متوقفة)، والخط " +
+                "العمودي الداكن تاريخ التقرير، والمحور العلوي " +
+                "تواريخ بصيغة سنة-شهر. صفوف الرسم مرقمة بترتيب " +
+                $"المراحل: {names}. جدول المراحل أعلاه هو بيانات الرسم.";
+            // مرحلة نهايتها قبل بدايتها لا تُرسم شريطًا مضللًا،
+            // ويُعلن في التعليق أن بياناتها تحتاج مراجعة برقم صفها
+            var inverted = rows
+                .Select((s, i) => (Stage: s, Row: i + 1))
+                .Where(x => TimelinePng.HasInvertedPlanned(x.Stage) ||
+                            TimelinePng.HasInvertedActual(x.Stage, today))
+                .Select(x => x.Row.ToString(CultureInfo.InvariantCulture))
+                .ToList();
+            if (inverted.Count > 0)
+                caption += " تنبيه: الصفوف " +
+                           string.Join("، ", inverted) +
+                           " لم يُرسم لها شريط لعدم اتساق تواريخها " +
+                           "(نهاية قبل بداية) — بيانات تحتاج مراجعة.";
+            return caption;
         }
 
         public static string ReportNumber(SiteReportData data, DateTime issuedAt)
@@ -365,7 +380,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     IncludeInExcel = false,
                     KeepWithNext = true,
                     PngBytes = timelinePng,
-                    Caption = TimelineCaption(data),
+                    Caption = TimelineCaption(data, today),
                     EmptyText = "لا توجد تواريخ مخططة كافية لرسم الشريط الزمني.",
                     DataTableNote = "الشريط الزمني يظهر صورة في PDF وHTML وWord؛ بياناته جدول «الجدول الزمني للمراحل»."
                 });
@@ -1796,7 +1811,54 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             return ticks;
         }
 
+        /// <summary>
+        /// نهاية مخططة قبل البداية (أو مدة مخططة سالبة): بيانات
+        /// تحتاج مراجعة، فلا يُرسم لها شريط — كان يُرسم شريط
+        /// 3 بكسل عند البداية يوهم بمرحلة قصيرة قائمة.
+        /// </summary>
+        internal static bool HasInvertedPlanned(SiteReportStage stage)
+        {
+            var start = SiteTimelineAnalyzer.PlannedStart(stage);
+            var end = SiteTimelineAnalyzer.PlannedEnd(stage);
+            return start.HasValue && end.HasValue &&
+                   end.Value.Date < start.Value.Date;
+        }
+
+        /// <summary>
+        /// نهاية فعلية قبل البداية الفعلية، أو بداية فعلية في
+        /// المستقبل بلا نهاية (النهاية الفعالة تاريخ التقرير
+        /// قبلها): لا شريط فعلي مضلل، وتنبيه في التعليق.
+        /// </summary>
+        internal static bool HasInvertedActual(
+            SiteReportStage stage, DateTime today)
+        {
+            if (!stage.ActualStartDate.HasValue)
+                return false;
+            var end = stage.ActualEndDate ?? today;
+            return end.Date < stage.ActualStartDate.Value.Date;
+        }
+
+        /// <summary>
+        /// موضع تسمية محور «yyyy-MM» (عرضها 54 بكسل بمقياس 2)
+        /// متمركزة على علامتها ومثبتة داخل عرض الرسم حتى لا
+        /// تُقص التسمية الأخيرة عند الحافة اليمنى ولا الأولى
+        /// عند اليسرى.
+        /// </summary>
+        internal static int AxisLabelX(int tickX, int width, int labelWidth = 54)
+            => Math.Clamp(tickX - labelWidth / 2, 0,
+                          Math.Max(0, width - labelWidth));
+
         public static byte[]? Render(SiteReportData data, DateTime today)
+        {
+            var rendered = RenderPixels(data, today);
+            return rendered == null
+                ? null
+                : EncodePng(rendered.Value.Width, rendered.Value.Height,
+                            rendered.Value.Pixels);
+        }
+
+        internal static (byte[] Pixels, int Width, int Height)?
+            RenderPixels(SiteReportData data, DateTime today)
         {
             var stages = RenderedStages(data);
             if (stages.Count == 0)
@@ -1840,7 +1902,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     220, 226, 232);
                 DrawText(pixels, width,
                     tick.ToString("yyyy-MM", CultureInfo.InvariantCulture),
-                    x - 28, 10, scale: 2, 90, 100, 110);
+                    AxisLabelX(x, width), 10, scale: 2, 90, 100, 110);
             }
             // خط المحور الأفقي
             Fill(pixels, width, left, top - 8, width - right, top - 7,
@@ -1859,13 +1921,17 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     230, 235, 240);
                 var plannedStart = SiteTimelineAnalyzer.PlannedStart(stage);
                 var plannedEnd = SiteTimelineAnalyzer.PlannedEnd(stage);
-                if (plannedStart.HasValue && plannedEnd.HasValue)
+                // نهاية قبل بداية: لا شريط (التعليق ينبّه أنها
+                // بيانات تحتاج مراجعة) بدل شريط 3 بكسل مضلل
+                if (plannedStart.HasValue && plannedEnd.HasValue &&
+                    !HasInvertedPlanned(stage))
                 {
                     Fill(pixels, width, X(plannedStart.Value), y + 4,
                         Math.Max(X(plannedStart.Value) + 3, X(plannedEnd.Value)), y + 13,
                         189, 195, 199);
                 }
-                if (stage.ActualStartDate.HasValue)
+                if (stage.ActualStartDate.HasValue &&
+                    !HasInvertedActual(stage, today))
                 {
                     var actualEnd = stage.ActualEndDate ?? today;
                     var (r, g, b) = stage.Status switch
@@ -1884,7 +1950,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             var todayX = Math.Clamp(X(today), left, width - right - 2);
             Fill(pixels, width, todayX, top - 14, todayX + 2, height - 8, 44, 62, 80);
 
-            return EncodePng(width, height, pixels);
+            return (pixels, width, height);
         }
 
         // خط نقطي 3×5 للأرقام والشرطة فقط — محور التواريخ وأرقام

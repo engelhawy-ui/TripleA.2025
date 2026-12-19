@@ -135,7 +135,7 @@ namespace SimpleAccountingAppNew.Tests
                 && a.Title.Contains("LIC-T-ARCH") && a.Amount == 8000m);
             Assert.Equal(2, before.Count(a => a.Kind == SmartAlertKind.ContractExpiring));
 
-            var archivedAt = new DateTime(2026, 12, 19, 20, 0, 0, DateTimeKind.Utc);
+            var archivedAt = new DateTime(2026, 12, 19, 20, 0, 0, DateTimeKind.Local);
             Assert.True(await ContractArchiveService.SetArchivedAsync(
                 context, ProfessionalContractKind.Supervision,
                 seed.Supervision.ID, archived: true, archivedAt));
@@ -326,7 +326,7 @@ PRAGMA foreign_keys=ON;");
         {
             using var context = NewContext();
             var seed = SeedContracts(context);
-            var archivedAt = new DateTime(2026, 12, 19, 20, 0, 0, DateTimeKind.Utc);
+            var archivedAt = new DateTime(2026, 12, 19, 20, 0, 0, DateTimeKind.Local);
             await ContractArchiveService.SetArchivedAsync(
                 context, ProfessionalContractKind.Supervision,
                 seed.Supervision.ID, archived: true, archivedAt);
@@ -376,7 +376,7 @@ PRAGMA foreign_keys=ON;");
         {
             using var context = NewContext();
             var seed = SeedContracts(context);
-            var archivedAt = new DateTime(2026, 12, 19, 20, 0, 0, DateTimeKind.Utc);
+            var archivedAt = new DateTime(2026, 12, 19, 20, 0, 0, DateTimeKind.Local);
             await ContractArchiveService.SetArchivedAsync(
                 context, ProfessionalContractKind.License,
                 seed.License.ID, archived: true, archivedAt);
@@ -422,7 +422,7 @@ PRAGMA foreign_keys=ON;");
         {
             using var context = NewContext();
             var seed = SeedContracts(context);
-            var archivedAt = new DateTime(2026, 12, 19, 20, 0, 0, DateTimeKind.Utc);
+            var archivedAt = new DateTime(2026, 12, 19, 20, 0, 0, DateTimeKind.Local);
             await ContractArchiveService.SetArchivedAsync(
                 context, ProfessionalContractKind.Supervision,
                 seed.Supervision.ID, archived: true, archivedAt);
@@ -488,7 +488,7 @@ PRAGMA foreign_keys=ON;");
         {
             using var context = NewContext();
             var seed = SeedContracts(context);
-            var archivedAt = new DateTime(2026, 12, 19, 20, 0, 0, DateTimeKind.Utc);
+            var archivedAt = new DateTime(2026, 12, 19, 20, 0, 0, DateTimeKind.Local);
             await ContractArchiveService.SetArchivedAsync(
                 context, ProfessionalContractKind.Supervision,
                 seed.Supervision.ID, archived: true, archivedAt);
@@ -540,7 +540,7 @@ PRAGMA foreign_keys=ON;");
         {
             using var context = NewContext();
             var seed = SeedContracts(context);
-            var archivedAt = new DateTime(2026, 12, 19, 20, 0, 0, DateTimeKind.Utc);
+            var archivedAt = new DateTime(2026, 12, 19, 20, 0, 0, DateTimeKind.Local);
             await ContractArchiveService.SetArchivedAsync(
                 context, ProfessionalContractKind.Supervision,
                 seed.Supervision.ID, archived: true, archivedAt);

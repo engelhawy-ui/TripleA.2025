@@ -893,7 +893,7 @@ namespace SimpleAccountingAppNew.Tests
                 TimelinePng.AxisTickDates(
                     new DateTime(2026, 1, 1), new DateTime(2027, 1, 15)));
 
-            var caption = ClientProjectReportBuilder.TimelineCaption(Sample());
+            var caption = ClientProjectReportBuilder.TimelineCaption(Sample(), Today);
             Assert.Contains("مفتاح الألوان", caption);
             Assert.Contains("المحور العلوي", caption);
             Assert.Contains("1 الحفر", caption);

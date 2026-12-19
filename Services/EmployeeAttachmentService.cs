@@ -339,6 +339,27 @@ namespace SimpleAccountingAppNew.Services
             return deleted;
         }
 
+        /// <summary>
+        /// تحويل تصحيح اتجاه EXIF (وسم 274): زاوية دوران مع
+        /// انعكاس مرآتي للاتجاهات المرآتية 2/4/5/7 (صور كاميرا
+        /// أمامية غالبًا) — الدوران وحده كان يتركها معكوسة
+        /// يمينًا/يسارًا في المصغرة والصورة المضغوطة. الترتيب:
+        /// الانعكاس أولًا ثم الدوران (5 = انعكاس أفقي + 270،
+        /// 7 = انعكاس أفقي + 90). 1 أو قيمة غير معروفة = بلا تحويل.
+        /// </summary>
+        internal static (double Angle, double ScaleX, double ScaleY)
+            ExifOrientationTransform(ushort orientation) => orientation switch
+            {
+                2 => (0, -1, 1),    // انعكاس أفقي
+                3 => (180, 1, 1),   // دوران 180
+                4 => (0, 1, -1),    // انعكاس رأسي
+                5 => (270, -1, 1),  // انعكاس أفقي + دوران 270
+                6 => (90, 1, 1),    // دوران 90 مع عقارب الساعة
+                7 => (90, -1, 1),   // انعكاس أفقي + دوران 90
+                8 => (270, 1, 1),   // دوران 270 مع عقارب الساعة
+                _ => (0, 1, 1)
+            };
+
         private static BitmapSource ApplyExifOrientation(BitmapImage image)
         {
             try
@@ -346,19 +367,21 @@ namespace SimpleAccountingAppNew.Services
                 if (image.Metadata is BitmapMetadata metadata &&
                     metadata.GetQuery("/app1/ifd/{ushort=274}") is ushort orientation)
                 {
-                    double angle = orientation switch
+                    var (angle, scaleX, scaleY) =
+                        ExifOrientationTransform(orientation);
+                    if (angle != 0 || scaleX != 1 || scaleY != 1)
                     {
-                        3 => 180,
-                        6 => 90,
-                        8 => 270,
-                        _ => 0
-                    };
-                    if (angle != 0)
-                    {
-                        var rotated = new TransformedBitmap(
-                            image, new RotateTransform(angle));
-                        rotated.Freeze();
-                        return rotated;
+                        var transform = new TransformGroup();
+                        if (scaleX != 1 || scaleY != 1)
+                            transform.Children.Add(
+                                new ScaleTransform(scaleX, scaleY));
+                        if (angle != 0)
+                            transform.Children.Add(
+                                new RotateTransform(angle));
+                        var corrected = new TransformedBitmap(
+                            image, transform);
+                        corrected.Freeze();
+                        return corrected;
                     }
                 }
             }

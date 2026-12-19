@@ -123,28 +123,47 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             if (!Directory.Exists(projectFolder))
                 Directory.CreateDirectory(projectFolder);
 
-            // حفظ الملف
+            // الملف يُكتب قبل الصف (المصغرة تُشتق منه)، فإن فشل
+            // أي خطوة حتى حفظ الصف — كتابة أو مصغرة أو حفظ
+            // قاعدة (مفتاح خارجي/قفل/حارس) — حُذف ما كُتب فعلًا
+            // حتى لا يبقى ملف يتيم صامت بلا صف يشير إليه،
+            // وفُصل الكيان عن السياق حتى لا يعيد حفظ لاحق في
+            // مكان آخر إدخال صف لمرفق فشلت إضافته. الحذف داخل
+            // مجلد المشروع فقط وبنفس حارس الحذف (مسار داخلي
+            // بلا مقطع رابط/وصلة). سجل التدقيق بعد نجاح الحفظ
+            // خارج هذا النطاق: فشله لا يحذف ملف صف قائم.
             var fileName = $"{Guid.NewGuid()}_{attachment.FileName}";
             var filePath = Path.Combine(projectFolder, fileName);
-            await File.WriteAllBytesAsync(filePath, fileData);
-
-            // تحديد نوع الملف
-            attachment.FileType = GetFileType(attachment.FileName);
-
-            // حفظ الصورة المصغرة إذا كانت صورة
             string? thumbnailPath = null;
-            if (IsImageFile(attachment.FileName))
+            try
             {
-                thumbnailPath = await CreateThumbnailAsync(filePath, projectFolder);
+                await File.WriteAllBytesAsync(filePath, fileData);
+
+                // تحديد نوع الملف
+                attachment.FileType = GetFileType(attachment.FileName);
+
+                // حفظ الصورة المصغرة إذا كانت صورة
+                if (IsImageFile(attachment.FileName))
+                {
+                    thumbnailPath = await CreateThumbnailAsync(filePath, projectFolder);
+                }
+
+                attachment.FilePath = filePath;
+                attachment.ThumbnailPath = thumbnailPath;
+                attachment.FileSizeBytes = fileData.Length;
+                attachment.UploadedAt = DateTime.UtcNow;
+
+                _context.SiteAttachments.Add(attachment);
+                await _context.SaveChangesAsync();
             }
-
-            attachment.FilePath = filePath;
-            attachment.ThumbnailPath = thumbnailPath;
-            attachment.FileSizeBytes = fileData.Length;
-            attachment.UploadedAt = DateTime.UtcNow;
-
-            _context.SiteAttachments.Add(attachment);
-            await _context.SaveChangesAsync();
+            catch
+            {
+                if (_context.Entry(attachment).State != EntityState.Detached)
+                    _context.Entry(attachment).State = EntityState.Detached;
+                await DeleteWrittenFileAsync(thumbnailPath, projectFolder);
+                await DeleteWrittenFileAsync(filePath, projectFolder);
+                throw;
+            }
 
             // تسجيل سجل التدقيق
             await AddAuditLogAsync(attachment.ProjectId, "AttachmentAdded", $"إضافة مرفق: {attachment.FileName}", null, null);
@@ -485,6 +504,28 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 }
             }
             return false;
+        }
+
+        // حذف ملف كتبته إضافة فاشلة: داخل مجلد المشروع فقط
+        // وبنفس حارس حذف المرفقات (لا مقطع رابط/وصلة يقود
+        // للخارج)، ولا يرمي أبدًا حتى لا يحجب خطأ الإضافة
+        // الأصلي الذي سيُعاد رميه للمستدعي.
+        private async Task DeleteWrittenFileAsync(
+            string? path, string projectFolder)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+                    return;
+                if (!IsPathInsideDirectory(path, projectFolder) ||
+                    HasReparsePointSegment(path, projectFolder))
+                    return;
+                await TryDeleteFileAsync(path);
+            }
+            catch
+            {
+                // التنظيف أفضل جهد: الخطأ الأصلي هو ما يصل للمستخدم
+            }
         }
 
         // التحقق من أن الملف صورة

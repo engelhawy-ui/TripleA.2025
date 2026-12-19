@@ -65,25 +65,41 @@ namespace SimpleAccountingAppNew.Services
         /// يضبط حالة أرشفة عقد بعينه. يعيد false إن لم يوجد العقد،
         /// وtrue إن وُجد (حتى لو كانت الحالة مضبوطة أصلًا كما طُلبت —
         /// عملية إيدمبوتنت لا ترمي ولا تكرر أثرًا).
+        /// ArchivedAt بالتوقيت المحلي كـUpdatedAt تمامًا (كان
+        /// UTC فيختلف الختمان بساعات على الصف نفسه ويُقرأ
+        /// ArchivedAt أبكر من الحقيقة): لحظة واحدة محلية
+        /// للختمين، وقيمة مُمرَّرة بـUTC تُحوَّل لمحلي، وغير
+        /// المحددة النوع تُعدّ محلية كما هي. إعادة أرشفة عقد
+        /// مؤرشف أصلًا لا تحدّث ArchivedAt الأصلي — تاريخ
+        /// الأرشفة الأول هو الحقيقة، لا آخر ضغطة زر.
         /// </summary>
         public static async Task<bool> SetArchivedAsync(
             AppDbContext context,
             ProfessionalContractKind kind,
             int contractId,
             bool archived,
-            DateTime? archivedAtUtc = null)
+            DateTime? archivedAt = null)
         {
+            DateTime now = DateTime.Now;
+            DateTime stamp = archivedAt.HasValue
+                ? archivedAt.Value.Kind == DateTimeKind.Utc
+                    ? archivedAt.Value.ToLocalTime()
+                    : archivedAt.Value
+                : now;
+
             if (kind == ProfessionalContractKind.Supervision)
             {
                 var contract = await context.ProfessionalSupervisionContracts
                     .FirstOrDefaultAsync(c => c.ID == contractId);
                 if (contract == null)
                     return false;
+                bool keepOriginal = archived && contract.IsArchived &&
+                                    contract.ArchivedAt.HasValue;
                 contract.IsArchived = archived;
-                contract.ArchivedAt = archived
-                    ? archivedAtUtc ?? DateTime.UtcNow
-                    : null;
-                contract.UpdatedAt = DateTime.Now;
+                contract.ArchivedAt = !archived
+                    ? null
+                    : keepOriginal ? contract.ArchivedAt : stamp;
+                contract.UpdatedAt = now;
             }
             else
             {
@@ -91,11 +107,13 @@ namespace SimpleAccountingAppNew.Services
                     .FirstOrDefaultAsync(c => c.ID == contractId);
                 if (contract == null)
                     return false;
+                bool keepOriginal = archived && contract.IsArchived &&
+                                    contract.ArchivedAt.HasValue;
                 contract.IsArchived = archived;
-                contract.ArchivedAt = archived
-                    ? archivedAtUtc ?? DateTime.UtcNow
-                    : null;
-                contract.UpdatedAt = DateTime.Now;
+                contract.ArchivedAt = !archived
+                    ? null
+                    : keepOriginal ? contract.ArchivedAt : stamp;
+                contract.UpdatedAt = now;
             }
 
             // النطاق الصريح الوحيد المسموح له بقلب حالة الأرشفة:

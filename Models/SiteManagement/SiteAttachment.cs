@@ -51,16 +51,21 @@ namespace SimpleAccountingAppNew.Models.SiteManagement
         public bool? ShowInClientReport { get; set; }
 
         /// <summary>
-        /// صورة قابلة للمعاينة؟ FileType المخزن تصنيف («image»)
-        /// لا امتداد، فالفحص بالتصنيف أو بامتداد الاسم الفعلي
-        /// (مرفقات قديمة بلا تصنيف) — كان قالب البطاقة يقارن
-        /// FileType بـ«.jpg» فلا يطابق أبدًا.
+        /// صورة قابلة للمعاينة فعلًا في البطاقة؟ الحاكم هو مسار
+        /// المعاينة نفسه (المصغرة إن وُجدت وإلا الأصل) وامتداده
+        /// ضمن ما يفكّه WPF (ImagePreviewSupport — نفس قائمة
+        /// المحوّل). FileType وحده لا يكفي: «image/webp» كان
+        /// يعدّها صورة فيُخفى رمز المرفق ويعرض المحوّل فراغًا
+        /// (مرمّز WebP اختياري)، فتبقى بطاقة فارغة بلا أيقونة؛
+        /// الآن تظهر الأيقونة، وإن وُجدت مصغرة JPG لملف WebP
+        /// عُرضت المصغرة. آمن مع FileName/FilePath null من
+        /// قاعدة قديمة/مزامنة.
         /// </summary>
         [NotMapped]
         public bool IsImage =>
-            (FileType?.Contains("image", StringComparison.OrdinalIgnoreCase) ?? false) ||
-            Path.GetExtension(FileName).ToLowerInvariant()
-                is ".jpg" or ".jpeg" or ".png" or ".gif" or ".bmp";
+            ImagePreviewSupport.IsPreviewableImage(PreviewPath) ||
+            (string.IsNullOrWhiteSpace(PreviewPath) &&
+             ImagePreviewSupport.IsPreviewableImage(FileName));
 
         /// <summary>
         /// مسار المعاينة في البطاقة: المصغرة إن وُجدت على القرص

@@ -19,9 +19,12 @@ namespace SimpleAccountingAppNew.Converters
     {
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
         {
-            if (value is string imagePath && !string.IsNullOrEmpty(imagePath) &&
-                Path.GetExtension(imagePath).ToLowerInvariant()
-                    is ".jpg" or ".jpeg" or ".png" or ".gif" or ".bmp" &&
+            // الامتدادات القابلة للمعاينة من القائمة المشتركة
+            // (ImagePreviewSupport): ما يفكّه WIC المدمج فعلًا
+            // شاملًا TIFF الذي كان يُفرَّغ رغم دعمه، وبلا WebP
+            // التي مرمّزها اختياري فتفرغ صامتة على جهاز بلا إضافة.
+            if (value is string imagePath &&
+                ImagePreviewSupport.IsPreviewableImage(imagePath) &&
                 File.Exists(imagePath))
             {
                 try
