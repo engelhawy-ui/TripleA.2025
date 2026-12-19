@@ -360,6 +360,8 @@
                 <Border Style="{StaticResource BorderStyle}" Margin="0,0,0,20">
                     <StackPanel>
                         <TextBlock Text="إعدادات التحديث التلقائي" FontWeight="Bold" FontSize="18" Margin="0,0,0,15" Foreground="{StaticResource DarkTextColor}"/>
+                        <!-- المصدر الحالي GitHub ثابت في UpdateService؛ خيارات المصدر/القناة/الرابط غير منفذة بعد فهي معطلة بوسم صريح ولا تُحفظ من زر الحفظ حتى لا توحي بأنها مؤثرة -->
+                        <TextBlock x:Name="UpdateSettingsDisabledNote" Text="مصدر التحديث الحالي: GitHub. خيارات المصدر والقناة والرابط أدناه غير مفعّلة بعد ولا تُحفظ — تغييرها لا يؤثر في التحديث، وزر التحقق يعمل بالمصدر الحالي." TextWrapping="Wrap" FontSize="13" Margin="0,0,0,10" Foreground="#B7791F"/>
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
@@ -374,17 +376,17 @@
                             </Grid.ColumnDefinitions>
 
                             <Label Content="مصدر التحديث:" Grid.Row="0" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <ComboBox x:Name="UpdateSourceComboBox" Grid.Row="0" Grid.Column="1" Margin="5" Height="32" Style="{StaticResource ComboBoxStyle}">
+                            <ComboBox x:Name="UpdateSourceComboBox" Grid.Row="0" Grid.Column="1" Margin="5" Height="32" IsEnabled="False" SelectedIndex="0" Style="{StaticResource ComboBoxStyle}">
                                 <ComboBoxItem Content="GitHub" Tag="github"/>
                                 <ComboBoxItem Content="موقع ويب محلي" Tag="web"/>
                             </ComboBox>
 
                             <Label Content="رابط التحديث:" Grid.Row="1" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <TextBox x:Name="UpdateUrlTextBox" Grid.Row="1" Grid.Column="1" Margin="5" Height="32" TextWrapping="NoWrap"/>
-                            <Button x:Name="SelectUpdateUrlButton" Content="اختيار مجلد" Grid.Row="1" Grid.Column="2" Margin="5,0,0,0" Click="SelectUpdateUrlButton_Click" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
+                            <TextBox x:Name="UpdateUrlTextBox" Grid.Row="1" Grid.Column="1" Margin="5" Height="32" IsEnabled="False" TextWrapping="NoWrap"/>
+                            <Button x:Name="SelectUpdateUrlButton" Content="اختيار مجلد" Grid.Row="1" Grid.Column="2" Margin="5,0,0,0" IsEnabled="False" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
 
                             <Label Content="قناة التحديث:" Grid.Row="2" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <ComboBox x:Name="UpdateChannelComboBox" Grid.Row="2" Grid.Column="1" Margin="5" Height="32" Style="{StaticResource ComboBoxStyle}">
+                            <ComboBox x:Name="UpdateChannelComboBox" Grid.Row="2" Grid.Column="1" Margin="5" Height="32" IsEnabled="False" SelectedIndex="0" Style="{StaticResource ComboBoxStyle}">
                                 <ComboBoxItem Content="مستقرة (Stable)" Tag="stable"/>
                                 <ComboBoxItem Content="تجريبية (Beta)" Tag="beta"/>
                             </ComboBox>

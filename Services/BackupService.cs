@@ -609,26 +609,35 @@ namespace SimpleAccountingAppNew.Services
             // نسخة شاملة: تنبيه القدم والجدولة يبقيان صادقين،
             // والأرشيف نفسه يبقى للمستخدم مع قائمة المتخطى
             if (info.IsComplete)
-                RecordLastFullBackup(info.CreatedUtc);
+                RecordLastFullBackup(info);
             return info;
         }
 
         /// <summary>
         /// تسجيل آخر نسخة شاملة ناجحة في الإعدادات (أساس تنبيه
-        /// القدم والجدولة). فشل الحفظ لا يبطل نسخة ناجحة.
+        /// القدم والجدولة). فشل الحفظ فشل صريح يرمي بمسار
+        /// الأرشيف القائم: SaveSettings القديمة كانت تبتلعه في
+        /// MessageBox وتعود void فيبدو التاريخ مسجلًا وهو ليس
+        /// على القرص، ويكذب تنبيه القدم والجدولة بعدها. الذاكرة
+        /// ترجع للتاريخ السابق حتى لا تبدو الجدولة متقدمة بقية
+        /// الجلسة رغم أن الحفظ لم يثبت.
         /// </summary>
-        private static void RecordLastFullBackup(DateTime createdUtc)
+        private static void RecordLastFullBackup(
+            BackupFileStore.FullBackupInfo info)
         {
-            try
+            var settings = SettingsManager.CurrentSettings;
+            if (settings == null)
+                return;
+            DateTime? previousLastFullBackupUtc = settings.LastFullBackupUtc;
+            settings.LastFullBackupUtc = info.CreatedUtc;
+            if (!SettingsManager.TrySaveSettings(out string? error))
             {
-                if (SettingsManager.CurrentSettings == null)
-                    return;
-                SettingsManager.CurrentSettings.LastFullBackupUtc = createdUtc;
-                SettingsManager.SaveSettings();
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Recording last full backup failed: {ex.Message}");
+                settings.LastFullBackupUtc = previousLastFullBackupUtc;
+                throw new InvalidOperationException(
+                    "أُنشئت النسخة الشاملة في:\n" + info.ArchivePath +
+                    "\nلكن تعذر حفظ تاريخها في الإعدادات: " + error +
+                    "\nالأرشيف موجود وسليم، لكن تنبيه قدم النسخة " +
+                    "والجدولة سيبقيان على التاريخ السابق حتى ينجح الحفظ.");
             }
         }
 
@@ -708,8 +717,12 @@ namespace SimpleAccountingAppNew.Services
             DateTime? nowUtc = null)
         {
             var settings = SettingsManager.CurrentSettings ?? new AppSettings();
+            // SaveSettingsOrThrow لا SaveSettings: الثانية تبتلع
+            // الفشل في MessageBox وتعود void فلا يصل catch أدناه
+            // أبدًا ويُعلن نجاح مجدول وتاريخه لم يثبت على القرص
             return EnsureScheduledFullBackupAsync(
-                settings, SettingsManager.SaveSettings, nowUtc ?? DateTime.UtcNow);
+                settings, SettingsManager.SaveSettingsOrThrow,
+                nowUtc ?? DateTime.UtcNow);
         }
 
         /// <summary>نسخة قابلة للاختبار بإعدادات اصطناعية وحفظ اصطناعي.</summary>

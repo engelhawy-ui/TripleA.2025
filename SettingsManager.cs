@@ -190,6 +190,19 @@ namespace SimpleAccountingAppNew
         }
 
         /// <summary>
+        /// حفظ يرمي عند الفشل بدل ابتلاعه في MessageBox: لمن يمرّر
+        /// الحفظ كإجراء (تسجيل تاريخ النسخة الشاملة المجدولة مثلًا)
+        /// ويبني نجاحه على ثبوت الكتابة على القرص، فيصله الفشل
+        /// صراحة في مسار catch بدل إعلان نجاح لم يحدث.
+        /// </summary>
+        public static void SaveSettingsOrThrow()
+        {
+            if (!TrySaveSettings(out string? error))
+                throw new InvalidOperationException(
+                    "تعذر حفظ الإعدادات: " + error);
+        }
+
+        /// <summary>
         /// حفظ إعدادات قابل للتحقق من نتيجته: SaveSettings القديمة
         /// تبتلع الفشل في MessageBox وتعود void، فكان مستدعيها
         /// (تغيير مسار القاعدة مثلًا) يعلن نجاحًا حتى لو لم يُكتب

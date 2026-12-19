@@ -36,7 +36,9 @@ namespace SimpleAccountingAppNew
                 return;
 
             LoadCurrentSettings(); // تحميل الإعدادات الحالية عند تهيئة الصفحة
-            LoadUpdateSettings();
+            // قسم إعدادات التحديث معطّل بوسم صريح في الواجهة حتى
+            // يُنفَّذ فعليًا: المصدر الحالي GitHub ثابت في
+            // UpdateService، فلا تُحمَّل قيم ميتة ولا تُحفظ.
             RefreshCloudSyncStatus();
 
             // القدوم من شارة حالة المزامنة: مرّر لبطاقة المزامنة السحابية
@@ -70,6 +72,22 @@ namespace SimpleAccountingAppNew
                 ReconcileRestoreButton.Focus();
             else
                 CloudSyncButton.Focus();
+        }
+
+        /// <summary>
+        /// حفظ فوري قابل للتحقق: SaveSettings القديمة تبتلع الفشل
+        /// في رسالة وتعود void فيُعرض الاختيار كأنه ثبت. عند الفشل
+        /// هنا رسالة صريحة وfalse ليُرجع المستدعي قيمة الذاكرة
+        /// والواجهة لما قبل الاختيار — لا نجاح معلن بلا كتابة.
+        /// </summary>
+        private bool TrySaveSettingsOrWarn()
+        {
+            if (SettingsManager.TrySaveSettings(out string? error))
+                return true;
+            MessageBox.Show(
+                "تعذر حفظ الإعدادات ولم يثبت الاختيار: " + error,
+                "خطأ في حفظ الإعدادات", MessageBoxButton.OK, MessageBoxImage.Error);
+            return false;
         }
 
         // دالة لتحميل الإعدادات الحالية وعرضها في واجهة المستخدم
@@ -217,8 +235,17 @@ namespace SimpleAccountingAppNew
                     File.Copy(openFileDialog.FileName, destinationPath, true);
                     if (SettingsManager.CurrentSettings != null)
                     {
+                        string? previousLogoPath =
+                            SettingsManager.CurrentSettings.LogoPath;
                         SettingsManager.CurrentSettings.LogoPath = destinationPath;
-                        SettingsManager.SaveSettings(); // حفظ فوري حتى لا يضيع الاختيار عند إغلاق الصفحة
+                        // حفظ فوري حتى لا يضيع الاختيار عند إغلاق
+                        // الصفحة — وفشله يرجع بالمسار ولا يعرض الجديد
+                        if (!TrySaveSettingsOrWarn())
+                        {
+                            SettingsManager.CurrentSettings.LogoPath =
+                                previousLogoPath;
+                            return;
+                        }
                         LogoPathTextBox.Text = destinationPath; // تحديث حقل اللوجو فقط دون مسح تعديلات غير محفوظة
                     }
                 }
@@ -348,8 +375,17 @@ namespace SimpleAccountingAppNew
                     var propertyInfo = typeof(AppSettings).GetProperty(excelProperty);
                     if (propertyInfo != null && propertyInfo.CanWrite)
                     {
+                        object? previousPath = propertyInfo.GetValue(
+                            SettingsManager.CurrentSettings);
                         propertyInfo.SetValue(SettingsManager.CurrentSettings, selectedFilePath);
-                        SettingsManager.SaveSettings(); // حفظ فوري
+                        // حفظ فوري — وفشله يرجع بالمسار السابق
+                        // ولا يعرض الجديد كأنه ثبت
+                        if (!TrySaveSettingsOrWarn())
+                        {
+                            propertyInfo.SetValue(
+                                SettingsManager.CurrentSettings, previousPath);
+                            return;
+                        }
                         if (FindName(excelProperty + "TextBox") is TextBox targetBox)
                             targetBox.Text = selectedFilePath; // دون إعادة تحميل الصفحة ومسح تعديلات غير محفوظة
                     }
@@ -391,8 +427,17 @@ namespace SimpleAccountingAppNew
                     var propertyInfo = typeof(AppSettings).GetProperty(wordProperty);
                     if (propertyInfo != null && propertyInfo.CanWrite)
                     {
+                        object? previousPath = propertyInfo.GetValue(
+                            SettingsManager.CurrentSettings);
                         propertyInfo.SetValue(SettingsManager.CurrentSettings, selectedFilePath);
-                        SettingsManager.SaveSettings(); // حفظ فوري
+                        // حفظ فوري — وفشله يرجع بالمسار السابق
+                        // ولا يعرض الجديد كأنه ثبت
+                        if (!TrySaveSettingsOrWarn())
+                        {
+                            propertyInfo.SetValue(
+                                SettingsManager.CurrentSettings, previousPath);
+                            return;
+                        }
                         if (FindName(wordProperty + "TextBox") is TextBox targetBox)
                             targetBox.Text = selectedFilePath; // دون إعادة تحميل الصفحة ومسح تعديلات غير محفوظة
                     }
@@ -421,13 +466,25 @@ namespace SimpleAccountingAppNew
             string? templateProperty = clickedButton.Tag?.ToString();
             if (SettingsManager.CurrentSettings == null) return;
 
+            var templatePropertyInfo = templateProperty != null
+                ? typeof(AppSettings).GetProperty(templateProperty)
+                : null;
+            object? previousTemplatePath = templatePropertyInfo?.GetValue(
+                SettingsManager.CurrentSettings);
             if (!TemplatePathRules.TryClearTemplatePath(
                     SettingsManager.CurrentSettings, templateProperty))
             {
                 MessageBox.Show($"خطأ: لا يمكن الوصول إلى خاصية الإعدادات '{templateProperty}'.", "خطأ في الإعدادات", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
-            SettingsManager.SaveSettings(); // حفظ فوري كاختيار الملف
+            // حفظ فوري كاختيار الملف — وفشله يرجع بالمسار السابق
+            // ولا يفرّغ الخانة كأن المسح ثبت
+            if (!TrySaveSettingsOrWarn())
+            {
+                templatePropertyInfo?.SetValue(
+                    SettingsManager.CurrentSettings, previousTemplatePath);
+                return;
+            }
             if (FindName(templateProperty + "TextBox") is TextBox targetBox)
                 targetBox.Text = string.Empty; // دون إعادة تحميل الصفحة ومسح تعديلات غير محفوظة
         }
@@ -641,6 +698,59 @@ namespace SimpleAccountingAppNew
                 return;
             }
 
+            // خانة السماح بمسار مخصص: تبديلها مع مسار مخزن مخصص
+            // يبدّل القاعدة الحية نفسها عند إعادة التشغيل، فلا يُحفظ
+            // صامتًا. قارن المسار الحي الفعلي قبل التبديل بما سيصير
+            // بعده، وإن اختلفا فتأكيد صريح يسمي المسارين ويطلب
+            // إعادة التشغيل — قبل أي تعديل في الذاكرة أو حفظ كلمة سر.
+            // الرفض يرجع بالخانة لقيمتها ولا يُحفظ التبديل ولا الحفظ كله.
+            bool previousAllowCustomDatabasePath =
+                SettingsManager.CurrentSettings.AllowCustomDatabasePath;
+            bool requestedAllowCustomDatabasePath =
+                AllowCustomDatabasePathCheckBox.IsChecked ?? false;
+            string? liveDatabasePathAfterSwitch = null;
+            if (requestedAllowCustomDatabasePath != previousAllowCustomDatabasePath)
+            {
+                string liveDatabasePathBefore;
+                try
+                {
+                    liveDatabasePathBefore = DataMigration.GetDatabasePath();
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(
+                        "تعذر تحديد مسار قاعدة البيانات الحي الحالي، " +
+                        "فلم يُحفظ تبديل خانة السماح ولا الإعدادات: " + ex.Message,
+                        "مسار قاعدة البيانات", MessageBoxButton.OK, MessageBoxImage.Error);
+                    AllowCustomDatabasePathCheckBox.IsChecked =
+                        previousAllowCustomDatabasePath;
+                    return;
+                }
+                string liveDatabasePathAfter =
+                    SettingsPageLogic.EffectiveLiveDatabasePath(
+                        requestedAllowCustomDatabasePath,
+                        SettingsManager.CurrentSettings.DatabasePath,
+                        DataMigration.DefaultDatabasePath);
+                if (!SettingsPageLogic.DatabasePathsEqual(
+                        liveDatabasePathBefore, liveDatabasePathAfter))
+                {
+                    bool switchConfirmed = SafeConfirm.Ask(
+                        Window.GetWindow(this),
+                        SettingsPageLogic.DatabasePathSwitchConfirmation(
+                            liveDatabasePathBefore, liveDatabasePathAfter),
+                        "تبديل مسار قاعدة البيانات الحي",
+                        yesText: "نعم، احفظ التبديل",
+                        noText: "لا، إلغاء الحفظ");
+                    if (!switchConfirmed)
+                    {
+                        AllowCustomDatabasePathCheckBox.IsChecked =
+                            previousAllowCustomDatabasePath;
+                        return;
+                    }
+                    liveDatabasePathAfterSwitch = liveDatabasePathAfter;
+                }
+            }
+
             SettingsManager.CurrentSettings.CompanyName = CompanyNameTextBox.Text;
             SettingsManager.CurrentSettings.CompanyAddress = CompanyAddressTextBox.Text.Trim();
             SettingsManager.CurrentSettings.CompanyPhone = CompanyPhoneTextBox.Text.Trim();
@@ -682,7 +792,7 @@ namespace SimpleAccountingAppNew
             SettingsManager.CurrentSettings.WordFile2Path = WordFile2PathTextBox.Text;
             SettingsManager.CurrentSettings.WordFile3Path = WordFile3PathTextBox.Text;
 
-            SettingsManager.CurrentSettings.AllowCustomDatabasePath = AllowCustomDatabasePathCheckBox.IsChecked ?? false;
+            SettingsManager.CurrentSettings.AllowCustomDatabasePath = requestedAllowCustomDatabasePath;
             SettingsManager.CurrentSettings.BackupEncryptionEnabled =
                 BackupEncryptionCheckBox.IsChecked == true;
             SettingsManager.CurrentSettings.MaxFailedLoginAttempts = maxLoginAttempts;
@@ -700,12 +810,33 @@ namespace SimpleAccountingAppNew
                 return;
             }
 
-            SettingsManager.SaveSettings();
+            // نجاح الحفظ يُبنى على ثبوت الكتابة: SaveSettings
+            // القديمة تبتلع الفشل فكانت رسالة النجاح تظهر ولو لم
+            // يُكتب شيء. عند الفشل لا رسالة نجاح، وتبديل خانة
+            // المسار يرجع في الذاكرة والواجهة حتى لا يثبت صامتًا
+            // في أول حفظ لاحق ناجح.
+            if (!SettingsManager.TrySaveSettings(out string? saveError))
+            {
+                SettingsManager.CurrentSettings.AllowCustomDatabasePath =
+                    previousAllowCustomDatabasePath;
+                AllowCustomDatabasePathCheckBox.IsChecked =
+                    previousAllowCustomDatabasePath;
+                MessageBox.Show(
+                    "لم تُحفظ الإعدادات: " + saveError,
+                    "خطأ في حفظ الإعدادات", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
             BackupEncryptionPasswordBox.Clear();
             BackupEncryptionConfirmBox.Clear();
             RefreshBackupEncryptionStatus();
             RefreshFullBackupStatus();
-            MessageBox.Show("تم حفظ الإعدادات بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(
+                "تم حفظ الإعدادات بنجاح." +
+                (liveDatabasePathAfterSwitch != null
+                    ? "\n\nأعد تشغيل البرنامج لتطبيق تبديل مسار قاعدة " +
+                      "البيانات الحي إلى:\n" + liveDatabasePathAfterSwitch
+                    : string.Empty),
+                "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
         private void ManageEngineersButton_Click(object sender, RoutedEventArgs e)
@@ -822,17 +953,6 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private void SelectUpdateUrlButton_Click(object sender, RoutedEventArgs e)
-        {
-            var dialog = new Microsoft.Win32.OpenFolderDialog
-            {
-                Title = "اختر مجلد التحديثات"
-            };
-            if (dialog.ShowDialog() == true)
-            {
-                UpdateUrlTextBox.Text = dialog.FolderName;
-            }
-        }
 
         private async void CheckForUpdatesButton_Click(object sender, RoutedEventArgs e)
         {
@@ -841,8 +961,10 @@ namespace SimpleAccountingAppNew
                 return;
             var updateService = new Services.UpdateService();
 
-            // حفظ الإعدادات أولاً (بصمت — دون رسالة نجاح قبل بدء التحقق)
-            SaveUpdateSettings(showMessage: false);
+            // لا حفظ هنا: خيارات المصدر/القناة/الرابط معطّلة بوسم
+            // صريح حتى تُنفَّذ، والتحقق يعمل بالمصدر الحالي GitHub
+            // الثابت في UpdateService — حفظ قيم ميتة كان يوحي
+            // بأنها مؤثرة.
 
             // إظهار رسالة جاري التحقق
             var checkingWindow = new System.Windows.Window
@@ -932,51 +1054,6 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private void LoadUpdateSettings()
-        {
-            try
-            {
-                var settings = UpdateSettings.Load();
-                foreach (ComboBoxItem item in UpdateSourceComboBox.Items)
-                    if ((item.Tag?.ToString() ?? "") == settings.UpdateSource)
-                        UpdateSourceComboBox.SelectedItem = item;
-                foreach (ComboBoxItem item in UpdateChannelComboBox.Items)
-                    if ((item.Tag?.ToString() ?? "") == settings.Channel)
-                        UpdateChannelComboBox.SelectedItem = item;
-                UpdateUrlTextBox.Text = settings.UpdateUrl ?? string.Empty;
-            }
-            catch { /* إعدادات التحديث اختيارية — لا نعطّل فتح الصفحة */ }
-        }
-
-        private void SaveUpdateSettings(bool showMessage = true)
-        {
-            try
-            {
-                // تحميل ثم تعديل حتى لا تضيع الحقول الأخرى (GitHubOwner/Repo/MinimumVersion)
-                var settings = UpdateSettings.Load();
-
-                if (UpdateSourceComboBox.SelectedItem is ComboBoxItem selectedItem)
-                {
-                    settings.UpdateSource = selectedItem.Tag?.ToString() ?? "github";
-                }
-
-                settings.UpdateUrl = UpdateUrlTextBox.Text;
-
-                if (UpdateChannelComboBox.SelectedItem is ComboBoxItem channelItem)
-                {
-                    settings.Channel = channelItem.Tag?.ToString() ?? "stable";
-                }
-
-                UpdateSettings.Save(settings);
-
-                if (showMessage)
-                    MessageBox.Show("تم حفظ إعدادات التحديث بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"فشل حفظ إعدادات التحديث: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
 
         // ---------------------------------------------------------------
         // المزامنة السحابية مع Google Drive (إصدار 1.1.1)
@@ -1040,7 +1117,10 @@ namespace SimpleAccountingAppNew
                 string statusText;
                 if (state?.LastSyncUtc != null)
                 {
-                    string directionText = state.LastDirection == "Download" ? "تنزيل من السحابة" : "رفع إلى السحابة";
+                    // UpToDate «محدّثة» لا رفع: الثنائية القديمة
+                    // كانت تعرض كل ما ليس تنزيلًا رفعًا إلى السحابة
+                    string directionText =
+                        SettingsPageLogic.SyncDirectionText(state.LastDirection);
                     string lastSyncLocal = state.LastSyncUtc.Value.ToLocalTime().ToString("yyyy/MM/dd HH:mm");
                     statusText = $"متصل بحساب جوجل — آخر مزامنة: {lastSyncLocal} ({directionText})";
                 }
@@ -1264,7 +1344,13 @@ namespace SimpleAccountingAppNew
             if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings,
                     Window.GetWindow(this)))
                 return;
-            var confirm = SimpleAccountingAppNew.Services.SafeConfirm.Ask("سيتم قطع اتصال البرنامج بحساب جوجل وحذف بيانات الدخول المحفوظة على هذا الجهاز.\n" + "النسخة الموجودة على جوجل درايف لن تُحذف.\n\nهل تريد المتابعة؟", "قطع الاتصال بحساب جوجل", yesText: "نعم، احذف");
+            // التأكيد يسمي ما يحذفه DisconnectAsync فعلًا: بيانات
+            // الدخول وحالة المزامنة دائمًا، والتنزيل المرحّل غير
+            // المطبق إن وجد — لا قطع يفاجئ بحذف لم يُذكر
+            var confirm = SimpleAccountingAppNew.Services.SafeConfirm.Ask(
+                SettingsPageLogic.DisconnectConfirmation(
+                    GoogleDriveSyncService.HasPendingDownload),
+                "قطع الاتصال بحساب جوجل", yesText: "نعم، احذف");
 
             if (!confirm)
             {
