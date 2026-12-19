@@ -1447,7 +1447,9 @@ namespace SimpleAccountingAppNew
                     // Check for unread notifications on startup
                     try
                     {
-                        var unreadCount = dbContext.Notifications.Count(n => !n.IsRead);
+                        // نفس عدّ الشارة: ما تعرضه الصفحة فقط
+                        var unreadCount = new Services.NotificationService(dbContext)
+                            .GetUnreadCount();
                         if (unreadCount > 0)
                         {
                             // Store count for later use in login page

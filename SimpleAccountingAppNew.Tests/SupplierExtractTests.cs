@@ -17,7 +17,10 @@ namespace SimpleAccountingAppNew.Tests
     /// (افتراضي 5%) واستقطاعات اختيارية ومدفوع سابقًا ومستحق
     /// صرفه الآن، في مستند مضغوط رأسي لصفحة A4 واحدة معتادة،
     /// بلا أي تغيير في البيانات المالية وبلا نموذج مستخلصات
-    /// محفوظ في البرنامج. بيانات اصطناعية فقط.
+    /// محفوظ في البرنامج. التحديد الافتراضي و«تحديد المستحق
+    /// فقط» للمعتمد غير المسدد كليًا وحده؛ المسدد كليًا وغير
+    /// المعتمد يدويًا فقط مع تنبيه ظاهر بأثر التعليق عليهما.
+    /// بيانات اصطناعية فقط.
     /// </summary>
     public class SupplierExtractTests
     {
@@ -25,7 +28,8 @@ namespace SimpleAccountingAppNew.Tests
             int id, decimal total,
             PurchaseInvoicePayer payer = PurchaseInvoicePayer.Office,
             string itemDescription = "أعمال خرسانة",
-            string generalItem = "خرسانة")
+            string generalItem = "خرسانة",
+            bool approved = true)
             => new()
             {
                 ID = id,
@@ -41,6 +45,7 @@ namespace SimpleAccountingAppNew.Tests
                 },
                 TotalAmount = total,
                 Payer = payer,
+                IsApproved = approved,
                 Items = new List<PurchaseInvoiceItem>
                 {
                     new()
@@ -159,8 +164,15 @@ namespace SimpleAccountingAppNew.Tests
             // اسم عرض العميل بالقطعة، وبيان البند من بنود الفاتورة
             Assert.Contains("قطعة 12", lines[0].ClientName);
             Assert.Equal("أعمال خرسانة", lines[0].Description);
-            // الافتراضي محدد حتى يكون الإصدار بأقل مدخلات
-            Assert.All(lines, line => Assert.True(line.IsSelected));
+            // الافتراضي للمعتمد غير المسدد كليًا فقط: الجزئي وغير
+            // المسدد محددان، والمدفوع زيادة (مسدد كليًا) لا يدخل
+            // من نفسه حتى لا يخضع تعليق 5% لقيمته ويُسلب المستحق
+            Assert.True(lines[0].IsSelected);
+            Assert.True(lines[1].IsSelected);
+            Assert.False(lines[2].IsSelected);
+            Assert.True(lines[2].IsFullyPaid);
+            Assert.False(lines[2].IsEligibleForDefaultSelection);
+            Assert.Contains("مسددة كليًا", lines[2].InclusionNote);
         }
 
         [Fact]
@@ -179,16 +191,71 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Equal((600m, 0m, 600m),
                 (lines[1].Value, lines[1].Paid, lines[1].Remaining));
             Assert.Equal("مستحقة على العميل للمورد", lines[1].StatusText);
+            // ما دفعه العميل مباشرة مسدد كليًا بتعريفه: خارج
+            // التحديد الافتراضي، والمستحق على العميل المعتمد داخله
+            Assert.False(lines[0].IsSelected);
+            Assert.True(lines[0].IsFullyPaid);
+            Assert.True(lines[1].IsSelected);
         }
 
         [Fact]
-        public void Totals_SelectedOnly_AndSelectAllClearAll()
+        public void DefaultSelection_ExcludesFullyPaidAndUnapproved_ManualStaysPossible()
         {
+            var lines = SupplierExtractLogic.BuildLines(
+                new[]
+                {
+                    Invoice(1, 1000m),                                  // معتمد غير مسدد
+                    Invoice(2, 1000m),                                  // معتمد مسدد كليًا
+                    Invoice(3, 1000m, approved: false),                 // غير معتمد غير مسدد
+                    Invoice(4, 1000m, approved: false),                 // غير معتمد مسدد كليًا
+                    Invoice(5, 1000m, approved: false)                  // غير معتمد جزئي
+                },
+                new[]
+                {
+                    Payment(11, 1000m, 2),
+                    Payment(12, 1000m, 4),
+                    Payment(13, 400m, 5)
+                });
+
+            // الافتراضي: الأول وحده
+            Assert.Equal(new[] { true, false, false, false, false },
+                lines.Select(l => l.IsSelected).ToArray());
+            Assert.Equal(new SupplierExtractTotals(1, 1000m, 0m, 1000m),
+                SupplierExtractLogic.Totals(lines));
+            // المستحق الافتراضي موجب سليم: 1000 − تعليق 5%
+            Assert.Equal(950m, SupplierExtractLogic.Calculate(
+                lines.Where(l => l.IsSelected).ToList(),
+                SupplierExtractOptions.Default).DueNow);
+
+            // أسباب الاستبعاد ظاهرة، و«غير معتمدة» في حالة السداد
+            Assert.Contains("مسددة كليًا", lines[1].InclusionNote);
+            Assert.Contains("غير معتمدة", lines[2].InclusionNote);
+            Assert.Contains("مسددة كليًا", lines[3].InclusionNote);
+            Assert.Contains("غير معتمدة", lines[3].InclusionNote);
+            Assert.Equal("غير مسددة — غير معتمدة", lines[2].StatusText);
+            Assert.Equal("مسددة جزئيًا — غير معتمدة", lines[4].StatusText);
+            Assert.Equal(string.Empty, lines[0].InclusionNote);
+
+            // الإدخال اليدوي ممكن بندًا بندًا، وأثره في الحساب
+            // ظاهر: مسدد كليًا وحده مستحقه سالب بقيمة التعليق
+            lines[1].IsSelected = true;
+            var manual = SupplierExtractLogic.Calculate(
+                new[] { lines[1] }, SupplierExtractOptions.Default);
+            Assert.Equal(50m, manual.RetentionAmount);
+            Assert.Equal(-50m, manual.DueNow);
+        }
+
+        [Fact]
+        public void Totals_SelectedOnly_AndSelectEligibleOnlyClearAll()
+        {
+            // الثاني مسدد كليًا (500 من 500): خارج الافتراضي
             var lines = SupplierExtractLogic.BuildLines(
                 new[] { Invoice(1, 1000m), Invoice(2, 500m), Invoice(3, 250m) },
                 new[] { Payment(11, 400m, 1), Payment(12, 500m, 2) });
+            Assert.Equal(new SupplierExtractTotals(2, 1250m, 400m, 850m),
+                SupplierExtractLogic.Totals(lines));
 
-            // بند واحد محدد
+            // إلغاء التحديد يمس الكل، ثم بند واحد يدويًا
             SupplierExtractLogic.SetAllSelected(lines, false);
             Assert.Equal(new SupplierExtractTotals(0, 0m, 0m, 0m),
                 SupplierExtractLogic.Totals(lines));
@@ -196,10 +263,21 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Equal(new SupplierExtractTotals(1, 1000m, 400m, 600m),
                 SupplierExtractLogic.Totals(lines));
 
-            // تحديد الكل
+            // «تحديد المستحق فقط» لا يعيد إدخال المسدد كليًا
+            // صامتًا: المؤهل وحده (الأول والثالث)
             SupplierExtractLogic.SetAllSelected(lines, true);
+            Assert.False(lines[1].IsSelected);
+            Assert.Equal(new SupplierExtractTotals(2, 1250m, 400m, 850m),
+                SupplierExtractLogic.Totals(lines));
+
+            // إدخاله يدويًا وحده يضيفه للإجماليات
+            lines[1].IsSelected = true;
             Assert.Equal(new SupplierExtractTotals(3, 1750m, 900m, 850m),
                 SupplierExtractLogic.Totals(lines));
+
+            // وتحديد المستحق بعده يخرجه مجددًا كما يعلن اسمه
+            SupplierExtractLogic.SetAllSelected(lines, true);
+            Assert.False(lines[1].IsSelected);
         }
 
         // ---------- العنوان من البند العام ----------
@@ -338,6 +416,38 @@ namespace SimpleAccountingAppNew.Tests
             var document = Build(lines);
             Assert.Contains(SummaryOf(document).Metrics,
                 m => m.Label.Contains("المستحق صرفه الآن (سالب"));
+        }
+
+        [Fact]
+        public void Document_ManuallyIncludedSettledOrUnapproved_WarnedInHeader()
+        {
+            var lines = SupplierExtractLogic.BuildLines(
+                new[]
+                {
+                    Invoice(1, 1000m),
+                    Invoice(2, 500m),                    // مسدد كليًا
+                    Invoice(3, 250m, approved: false)    // غير معتمد
+                },
+                new[] { Payment(11, 500m, 2) });
+
+            // بالتحديد الافتراضي لا تنبيه في المستند
+            var defaultDocument = Build(
+                lines.Where(l => l.IsSelected).ToList());
+            Assert.DoesNotContain(defaultDocument.Header.AppliedFilters,
+                f => f.Contains("خارج التحديد الافتراضي"));
+
+            // إدخالهما يدويًا يُعلن في الترويسة بعددهما وقيمتهما
+            // ومدفوعهما وأثر التعليق، فلا يُقرأ المستحق مضللًا
+            lines[1].IsSelected = true;
+            lines[2].IsSelected = true;
+            var manualDocument = Build(lines);
+            Assert.Contains(manualDocument.Header.AppliedFilters,
+                f => f.Contains("أُدخل يدويًا 2 بند خارج التحديد الافتراضي")
+                     && f.Contains("1 مسددة كليًا")
+                     && f.Contains("1 غير معتمدة")
+                     && f.Contains("750")
+                     && f.Contains("500")
+                     && f.Contains("أساس تعليق الضمان"));
         }
 
         [Fact]
@@ -586,9 +696,14 @@ namespace SimpleAccountingAppNew.Tests
 
             string dialog = ReadSource(
                 "Views", "SupplierExtractSelectionWindow.xaml");
-            Assert.Contains("Content=\"تحديد الكل\"", dialog);
+            // التحديد الجماعي للمستحق فقط باسمه الصريح، لا
+            // «تحديد الكل» يعيد إدخال المسدد/غير المعتمد صامتًا
+            Assert.Contains("Content=\"تحديد المستحق فقط\"", dialog);
+            Assert.DoesNotContain("Content=\"تحديد الكل\"", dialog);
+            Assert.Contains("التحديد الافتراضي للمعتمد غير المسدد كليًا فقط", dialog);
+            Assert.Contains("x:Name=\"SelectionWarningText\"", dialog);
             Assert.Contains("Content=\"إلغاء التحديد\"", dialog);
-            Assert.Contains("Binding=\"{Binding IsSelected", dialog);
+            Assert.Contains("IsChecked=\"{Binding IsSelected", dialog);
             Assert.Contains("Content=\"إصدار المستخلص\"", dialog);
             // خانات التعليق (افتراضي 5) والاستقطاعين الاختياريين
             Assert.Contains("x:Name=\"RetentionPercentBox\"", dialog);
@@ -600,6 +715,10 @@ namespace SimpleAccountingAppNew.Tests
                 "Views", "SupplierExtractSelectionWindow.xaml.cs");
             Assert.Contains("TryParseOptions", dialogCode);
             Assert.Contains("Options = options;", dialogCode);
+            // تنبيه لحظي عند إدخال بند خارج التحديد الافتراضي
+            Assert.Contains("SelectionWarningText", dialogCode);
+            Assert.Contains("!line.IsEligibleForDefaultSelection", dialogCode);
+            Assert.Contains("أُدخل يدويًا", dialogCode);
 
             // نافذة الطباعة تحترم الوضع المضغوط الرأسي افتراضيًا
             string printWindow = ReadSource(

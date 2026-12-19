@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -7,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
@@ -18,15 +20,45 @@ namespace SimpleAccountingAppNew
 {
     public partial class NotificationsPage : Page
     {
-        private List<Notification> _allNotifications = new List<Notification>();
-        private List<Notification> _filteredNotifications = new List<Notification>();
-        private List<SmartAlert> _smartAlerts = new List<SmartAlert>();
+        // تحميل تدريجي: صفحة واحدة (100) في كل جلب بدل كل
+        // الإشعارات، و«عرض المزيد» يجلب التالية. الفلتر/البحث/
+        // الترتيب في SQL فلا تضيع نتائج خارج الصفحة الأولى،
+        // والإحصائيات تجميعات SQL لا عدّ على قائمة محمّلة.
+        private const int PageSize = 100;
+
+        private readonly ObservableCollection<NotificationViewModel> _shownNotifications = new();
+        private readonly ObservableCollection<SmartAlertViewModel> _shownSmartAlerts = new();
+        private List<Notification> _loadedNotifications = new();
+        private List<SmartAlert> _smartAlerts = new();
+        private List<int> _hiddenDuplicateIds = new();
+        private int _matchingCount;
+        private int _totalVisibleCount;
+        private int _unreadVisibleCount;
+        private int _highVisibleCount;
         private bool _exportOrPrintInProgress;
+        private bool _initialized;
+        private bool _isLoadingPage;
+        // رقم جيل التحميل: كل طلب جديد يلغي تطبيق نتيجة سابقه
+        // (بحث سريع/فلتر متتابع) فلا تصل نتيجة قديمة فوق أحدث.
+        private int _loadGeneration;
+        private DispatcherTimer? _searchDebounce;
 
         public NotificationsPage()
         {
             InitializeComponent();
+            NotificationsList.ItemsSource = _shownNotifications;
+            SmartAlertsList.ItemsSource = _shownSmartAlerts;
+            _searchDebounce = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(300)
+            };
+            _searchDebounce.Tick += (_, _) =>
+            {
+                _searchDebounce!.Stop();
+                _ = LoadNotificationsAsync(reloadSmartAlerts: false);
+            };
             ApplyPermissions();
+            _initialized = true;
             LoadNotifications();
         }
 
@@ -54,87 +86,243 @@ namespace SimpleAccountingAppNew
                 $"ودورك الحالي ({PermissionService.RoleDisplayName(PermissionService.CurrentRole)}) لا يملكها.");
         }
 
-        private void LoadNotifications()
+        private void LoadNotifications() =>
+            _ = LoadNotificationsAsync(reloadSmartAlerts: true);
+
+        /// <summary>بيانات صفحة واحدة جُلبت خارج خيط الواجهة.</summary>
+        private sealed record PageData(
+            List<SmartAlert>? SmartAlerts,
+            string? SmartAlertsError,
+            List<int> HiddenDuplicateIds,
+            int TotalVisible,
+            int UnreadVisible,
+            int HighVisible,
+            int MatchingCount,
+            List<Notification> Rows);
+
+        /// <summary>
+        /// تحميل غير متزامن: حساب التنبيهات الذكية (~25 استعلامًا)
+        /// وجلب الصفحة والإحصائيات كلها على خيط خلفي بسياق خاص،
+        /// ولا يصل خيط الواجهة إلا النتيجة الجاهزة. طلب أحدث
+        /// أثناء التحميل يلغي تطبيق نتيجة الأقدم (جيل التحميل).
+        /// </summary>
+        private async Task LoadNotificationsAsync(bool reloadSmartAlerts, bool append = false)
         {
-            // التنبيهات الحية أولًا حتى يُخفى ازدواجها المخزّن
-            // (انتهاء عقد/ترخيص) من العرض لصالحها (بند 17) دون
-            // حذف أي صف تاريخي من القاعدة.
-            LoadSmartAlerts();
+            // حالة الواجهة تُلتقط هنا على خيطها قبل الخلفية
+            var filter = CurrentFilter();
+            var sort = CurrentSort();
+            var search = SearchTextBox?.Text;
+            var skip = append ? _loadedNotifications.Count : 0;
+            var generation = ++_loadGeneration;
+            _isLoadingPage = true;
+            if (!append && ShownCountText != null)
+                ShownCountText.Text = "جارٍ التحميل…";
             try
             {
-                using (var context = new AppDbContext())
-                {
-                    var stored = context.Notifications
-                        .AsNoTracking()
-                        .OrderBy(n => n.IsRead)
-                        .ThenByDescending(n => n.CreatedAt)
-                        .ToList();
-                    var (visible, hidden) =
-                        NotificationTarget.HideLiveDuplicates(stored, _smartAlerts);
-                    _allNotifications = visible;
-                    if (HiddenDuplicatesText != null)
-                    {
-                        HiddenDuplicatesText.Text = hidden > 0
-                            ? $"أُخفي {hidden} إشعار انتهاء عقد مخزّن مكرر لأن التنبيه الحي أعلاه يغطيه؛ " +
-                              "لم يُحذف من القاعدة ويظهر إن قُرئ أو زال التنبيه الحي."
-                            : "";
-                        HiddenDuplicatesText.Visibility =
-                            hidden > 0 ? Visibility.Visible : Visibility.Collapsed;
-                    }
-
-                    ApplyFilter();
-                    UpdateStatistics();
-                }
+                var data = await Task.Run(() =>
+                    LoadPageData(reloadSmartAlerts, filter, search, sort, skip));
+                if (generation != _loadGeneration)
+                    return; // طلب أحدث سبقه: نتيجة قديمة لا تُطبق
+                ApplyLoaded(data, append);
             }
             catch (Exception ex)
             {
-                ArabicError.Show(Window.GetWindow(this), "تحميل الإشعارات", ex);
+                if (generation == _loadGeneration)
+                    ArabicError.Show(Window.GetWindow(this), "تحميل الإشعارات", ex);
+            }
+            finally
+            {
+                if (generation == _loadGeneration)
+                    _isLoadingPage = false;
             }
         }
 
-        /// <summary>
-        /// التنبيهات الذكية حية: تُحسب من البيانات لحظة التحميل/التحديث
-        /// ولا تُخزَّن في جدول الإشعارات — فلا تكرار عند كل فتح، وتختفي
-        /// وحدها عند زوال سببها. فشلها لا يعطّل قائمة الإشعارات المخزّنة.
-        /// </summary>
-        private void LoadSmartAlerts()
+        /// <summary>الجلب الفعلي (خيط خلفي فقط): تنبيهات حية عند الطلب + صفحة + إحصائيات.</summary>
+        private static PageData LoadPageData(
+            bool reloadSmartAlerts,
+            NotificationExportFilter filter,
+            string? search,
+            NotificationExportSort sort,
+            int skip)
         {
-            string? error = null;
-            try
+            using var context = new AppDbContext();
+
+            List<SmartAlert>? smartAlerts = null;
+            string? smartError = null;
+            if (reloadSmartAlerts)
             {
-                using (var context = new AppDbContext())
+                // التنبيهات الحية أولًا حتى يُخفى ازدواجها المخزّن
+                // (انتهاء عقد/ترخيص) من العرض لصالحها (بند 17)
+                // دون حذف أي صف تاريخي من القاعدة. فشلها لا
+                // يعطّل قائمة الإشعارات المخزّنة.
+                try
                 {
-                    _smartAlerts = SmartAlertsService.Load(context, DateTime.Today);
+                    smartAlerts = SmartAlertsService.Load(context, DateTime.Today);
                 }
-            }
-            catch (Exception ex)
-            {
-                _smartAlerts = new List<SmartAlert>();
-                error = ex.Message;
+                catch (Exception ex)
+                {
+                    smartAlerts = new List<SmartAlert>();
+                    smartError = ex.Message;
+                }
             }
 
-            if (SmartAlertsList != null)
-                SmartAlertsList.ItemsSource = _smartAlerts.Select(a => new SmartAlertViewModel(a)).ToList();
-            if (SmartAlertsCountText != null)
-                SmartAlertsCountText.Text = _smartAlerts.Count > 0 ? $"({_smartAlerts.Count})" : "";
-            if (SmartAlertsEmptyText != null)
+            var hiddenIds = new NotificationService(context)
+                .HiddenLiveDuplicateNotificationIds();
+            var visible = context.Notifications.AsNoTracking()
+                .Where(n => !hiddenIds.Contains(n.Id));
+            var total = visible.Count();
+            var unread = visible.Count(n => !n.IsRead);
+            var high = visible.Count(n =>
+                n.Priority == NotificationPriority.High ||
+                n.Priority == NotificationPriority.Critical);
+
+            var view = BuildViewQuery(context, filter, search, sort, hiddenIds);
+            var matching = view.Count();
+            var rows = view.Skip(skip).Take(PageSize).ToList();
+
+            return new PageData(smartAlerts, smartError, hiddenIds,
+                total, unread, high, matching, rows);
+        }
+
+        /// <summary>
+        /// استعلام العرض الحالي في SQL: إخفاء المكرر الحي + فلتر +
+        /// بحث (عنوان/رسالة، LIKE بلا حساسية حالة لاتينية كما
+        /// ApplyView) + ترتيب. مصدر واحد للصفحة واللقطة.
+        /// </summary>
+        private static IQueryable<Notification> BuildViewQuery(
+            AppDbContext context,
+            NotificationExportFilter filter,
+            string? search,
+            NotificationExportSort sort,
+            IReadOnlyCollection<int> hiddenDuplicateIds)
+        {
+            var hidden = hiddenDuplicateIds.ToList();
+            IQueryable<Notification> query = context.Notifications
+                .AsNoTracking()
+                .Where(n => !hidden.Contains(n.Id));
+
+            query = filter switch
             {
-                if (error != null)
+                NotificationExportFilter.Unread =>
+                    query.Where(n => !n.IsRead),
+                NotificationExportFilter.HighPriority =>
+                    query.Where(n => n.Priority == NotificationPriority.High
+                                     || n.Priority == NotificationPriority.Critical),
+                NotificationExportFilter.MediumPriority =>
+                    query.Where(n => n.Priority == NotificationPriority.Medium
+                                     || n.Priority == NotificationPriority.Low),
+                _ => query
+            };
+
+            if (!string.IsNullOrEmpty(search))
+            {
+                var pattern = "%" + search
+                    .Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_") + "%";
+                query = query.Where(n =>
+                    EF.Functions.Like(n.Title, pattern, @"\") ||
+                    EF.Functions.Like(n.Message, pattern, @"\"));
+            }
+
+            return sort switch
+            {
+                NotificationExportSort.Newest =>
+                    query.OrderByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id),
+                NotificationExportSort.Oldest =>
+                    query.OrderBy(n => n.CreatedAt).ThenBy(n => n.Id),
+                NotificationExportSort.Priority =>
+                    query.OrderByDescending(n => n.Priority)
+                        .ThenBy(n => n.IsRead)
+                        .ThenByDescending(n => n.CreatedAt),
+                _ => query.OrderBy(n => n.IsRead)
+                    .ThenByDescending(n => n.CreatedAt)
+                    .ThenByDescending(n => n.Id)
+            };
+        }
+
+        /// <summary>تطبيق نتيجة الجلب على الواجهة (خيط الواجهة فقط).</summary>
+        private void ApplyLoaded(PageData data, bool append)
+        {
+            _hiddenDuplicateIds = data.HiddenDuplicateIds;
+            _totalVisibleCount = data.TotalVisible;
+            _unreadVisibleCount = data.UnreadVisible;
+            _highVisibleCount = data.HighVisible;
+            _matchingCount = data.MatchingCount;
+
+            if (append)
+                _loadedNotifications.AddRange(data.Rows);
+            else
+                _loadedNotifications = data.Rows;
+
+            if (data.SmartAlerts != null)
+            {
+                _smartAlerts = data.SmartAlerts;
+                _shownSmartAlerts.Clear();
+                foreach (var alert in _smartAlerts)
+                    _shownSmartAlerts.Add(new SmartAlertViewModel(alert));
+                if (SmartAlertsCountText != null)
+                    SmartAlertsCountText.Text =
+                        _smartAlerts.Count > 0 ? $"({_smartAlerts.Count})" : "";
+                if (SmartAlertsEmptyText != null)
                 {
-                    SmartAlertsEmptyText.Text = ArabicError.Format("حساب التنبيهات الذكية", new Exception(error));
-                    SmartAlertsEmptyText.Visibility = Visibility.Visible;
-                }
-                else if (_smartAlerts.Count == 0)
-                {
-                    SmartAlertsEmptyText.Text =
-                        "لا توجد تنبيهات ذكية حاليًا: لا مستحقات، ولا عقود أو رخص قربت تنتهي، ولا تراخيص واقفة، ولا عهد أو مديونية قديمة.";
-                    SmartAlertsEmptyText.Visibility = Visibility.Visible;
-                }
-                else
-                {
-                    SmartAlertsEmptyText.Visibility = Visibility.Collapsed;
+                    if (data.SmartAlertsError != null)
+                    {
+                        SmartAlertsEmptyText.Text = ArabicError.Format(
+                            "حساب التنبيهات الذكية", new Exception(data.SmartAlertsError));
+                        SmartAlertsEmptyText.Visibility = Visibility.Visible;
+                    }
+                    else if (_smartAlerts.Count == 0)
+                    {
+                        SmartAlertsEmptyText.Text =
+                            "لا توجد تنبيهات ذكية حاليًا: لا مستحقات، ولا عقود أو رخص قربت تنتهي، ولا تراخيص واقفة، ولا عهد أو مديونية قديمة.";
+                        SmartAlertsEmptyText.Visibility = Visibility.Visible;
+                    }
+                    else
+                    {
+                        SmartAlertsEmptyText.Visibility = Visibility.Collapsed;
+                    }
                 }
             }
+
+            if (HiddenDuplicatesText != null)
+            {
+                var hidden = _hiddenDuplicateIds.Count;
+                HiddenDuplicatesText.Text = hidden > 0
+                    ? $"أُخفي {hidden} إشعار انتهاء عقد مخزّن مكرر لأن التنبيه الحي أعلاه يغطيه؛ " +
+                      "لم يُحذف من القاعدة ويظهر إن قُرئ أو زال التنبيه الحي."
+                    : "";
+                HiddenDuplicatesText.Visibility =
+                    hidden > 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
+
+            RefreshShownFromLoaded();
+            UpdateStatistics();
+        }
+
+        /// <summary>
+        /// إعادة بناء المعروض من الصفوف المحمّلة محليًا فقط (بلا
+        /// قاعدة ولا حساب تنبيهات) — للإجراءات المفردة كتعليق/
+        /// حذف/قراءة حتى لا تُعاد الصفحة كلها مع كل إجراء.
+        /// </summary>
+        private void RefreshShownFromLoaded()
+        {
+            _shownNotifications.Clear();
+            foreach (var notification in _loadedNotifications)
+                _shownNotifications.Add(new NotificationViewModel(notification));
+            if (LoadMoreButton != null)
+                LoadMoreButton.Visibility =
+                    _loadedNotifications.Count < _matchingCount
+                        ? Visibility.Visible : Visibility.Collapsed;
+            if (ShownCountText != null)
+                ShownCountText.Text = _matchingCount > 0
+                    ? $"عرض {_loadedNotifications.Count} من {_matchingCount}"
+                    : "";
+        }
+
+        private void LoadMore_Click(object sender, RoutedEventArgs e)
+        {
+            if (_isLoadingPage || _loadedNotifications.Count >= _matchingCount)
+                return;
+            _ = LoadNotificationsAsync(reloadSmartAlerts: false, append: true);
         }
 
         /// <summary>
@@ -142,9 +330,29 @@ namespace SimpleAccountingAppNew
         /// بلا إرسال تلقائي وبلا أرقام هواتف (لا تدخل المدخلات أصلًا).
         /// يُعاد حساب التنبيهات لحظة الضغط حتى لا يُنسخ ملخص قديم.
         /// </summary>
-        private void WhatsAppSummary_Click(object sender, RoutedEventArgs e)
+        private async void WhatsAppSummary_Click(object sender, RoutedEventArgs e)
         {
-            LoadSmartAlerts();
+            // إعادة الحساب لحظة الضغط لكن خارج خيط الواجهة
+            try
+            {
+                var alerts = await Task.Run(() =>
+                {
+                    using var context = new AppDbContext();
+                    return SmartAlertsService.Load(context, DateTime.Today);
+                });
+                _smartAlerts = alerts;
+                _shownSmartAlerts.Clear();
+                foreach (var alert in _smartAlerts)
+                    _shownSmartAlerts.Add(new SmartAlertViewModel(alert));
+                if (SmartAlertsCountText != null)
+                    SmartAlertsCountText.Text =
+                        _smartAlerts.Count > 0 ? $"({_smartAlerts.Count})" : "";
+            }
+            catch (Exception ex)
+            {
+                ArabicError.Show(Window.GetWindow(this), "حساب التنبيهات الذكية", ex);
+                return;
+            }
             var summary = SmartAlertsBuilder.BuildWhatsAppSummary(_smartAlerts, DateTime.Today);
 
             var copied = false;
@@ -245,12 +453,37 @@ namespace SimpleAccountingAppNew
                     notification.IsRead = true;
                     notification.ReadAt = DateTime.Now;
                     context.SaveChanges();
+                    ApplyLocalRead(notificationId);
                 }
             }
             catch (Exception ex)
             {
                 App.LogException(ex, "NotificationsPage.MarkNotificationRead");
             }
+        }
+
+        /// <summary>
+        /// انعكاس «قُرئ» على الحالة المحلية فقط: تحديث الصف
+        /// المحمّل والعدّادات، وإخراجه من عرض «غير مقروء» إن كان
+        /// هو الفلتر — بلا إعادة جلب ولا حساب تنبيهات.
+        /// </summary>
+        private void ApplyLocalRead(int notificationId)
+        {
+            var row = _loadedNotifications.FirstOrDefault(n => n.Id == notificationId);
+            if (row == null || row.IsRead)
+                return;
+            row.IsRead = true;
+            row.ReadAt = DateTime.Now;
+            if (_unreadVisibleCount > 0)
+                _unreadVisibleCount--;
+            if (CurrentFilter() == NotificationExportFilter.Unread)
+            {
+                _loadedNotifications.Remove(row);
+                if (_matchingCount > 0)
+                    _matchingCount--;
+            }
+            RefreshShownFromLoaded();
+            UpdateStatistics();
         }
 
         /// <summary>
@@ -320,19 +553,6 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private void ApplyFilter()
-        {
-            // منطق الفلتر/البحث/الترتيب في NotificationsReportBuilder.ApplyView
-            // حتى تكون لقطة التصدير/الطباعة هي نفس المعروض تمامًا بلا نسخة ثانية.
-            _filteredNotifications = NotificationsReportBuilder.ApplyView(
-                _allNotifications, CurrentFilter(), SearchTextBox?.Text, CurrentSort());
-
-            if (NotificationsList != null)
-            {
-                NotificationsList.ItemsSource = _filteredNotifications.Select(n => new NotificationViewModel(n)).ToList();
-            }
-        }
-
         /// <summary>فلتر الشاشة المطبق فعلًا الآن (أزرار الراديو).</summary>
         private NotificationExportFilter CurrentFilter()
         {
@@ -364,32 +584,49 @@ namespace SimpleAccountingAppNew
         private void UpdateStatistics()
         {
             if (TotalCountText != null)
-                TotalCountText.Text = _allNotifications.Count.ToString();
+                TotalCountText.Text = _totalVisibleCount.ToString();
             if (UnreadCountText != null)
-                UnreadCountText.Text = _allNotifications.Count(n => !n.IsRead).ToString();
+                UnreadCountText.Text = _unreadVisibleCount.ToString();
             if (HighPriorityCountText != null)
-                HighPriorityCountText.Text = _allNotifications.Count(n => n.Priority == NotificationPriority.High || n.Priority == NotificationPriority.Critical).ToString();
+                HighPriorityCountText.Text = _highVisibleCount.ToString();
         }
 
         private void FilterChanged(object sender, RoutedEventArgs e)
         {
-            ApplyFilter();
+            if (!_initialized)
+                return;
+            // صفحة أولى من العرض الجديد فقط، بلا حساب تنبيهات ذكية
+            _ = LoadNotificationsAsync(reloadSmartAlerts: false);
         }
 
-        private void MarkAllAsRead_Click(object sender, RoutedEventArgs e)
+        private async void MarkAllAsRead_Click(object sender, RoutedEventArgs e)
         {
             if (!PermissionService.RequireOrWarn(AppPermission.Edit, Window.GetWindow(this)))
                 return;
             try
             {
-                using (var context = new AppDbContext())
+                await Task.Run(() =>
                 {
+                    using var context = new AppDbContext();
                     // تحديث SQL واحد عبر الخدمة (بند 20)؛ حارس
                     // الصلاحية أعلاه وفي الخدمة معًا.
                     new NotificationService(context).MarkAllAsRead();
-                }
+                });
 
-                LoadNotifications();
+                // انعكاس محلي فقط: لا إعادة جلب ولا حساب تنبيهات.
+                // المخفي المكرر صار مقروءًا فيظهر تاريخًا عند
+                // التحديث التالي؛ حتى ذلك الحين تبقى أعداد
+                // المعروض كما هي عدا غير المقروء = صفر.
+                foreach (var row in _loadedNotifications)
+                    row.IsRead = true;
+                _unreadVisibleCount = 0;
+                if (CurrentFilter() == NotificationExportFilter.Unread)
+                {
+                    _loadedNotifications.Clear();
+                    _matchingCount = 0;
+                }
+                RefreshShownFromLoaded();
+                UpdateStatistics();
                 MessageBox.Show("تم تحديد جميع الإشعارات كمقروءة", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
@@ -398,26 +635,40 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private void DeleteAll_Click(object sender, RoutedEventArgs e)
+        private async void DeleteAll_Click(object sender, RoutedEventArgs e)
         {
             if (!PermissionService.RequireOrWarn(AppPermission.Delete, Window.GetWindow(this)))
                 return;
             // تأكيد حذف خطر: الافتراضي «لا» وEnter لا يعني نعم
             bool result = SafeConfirm.Ask(Window.GetWindow(this),
-                $"هل أنت متأكد من حذف جميع الإشعارات ({_allNotifications.Count} إشعار معروض، والمخفي المكرر أيضًا)؟ لا يمكن التراجع.",
+                $"هل أنت متأكد من حذف جميع الإشعارات ({_totalVisibleCount} إشعار معروض، والمخفي المكرر أيضًا)؟ لا يمكن التراجع.",
                 "تأكيد الحذف", yesText: "نعم، احذف الكل", noText: "لا، إلغاء");
             if (result)
             {
                 try
                 {
-                    using (var context = new AppDbContext())
+                    await Task.Run(() =>
                     {
+                        using var context = new AppDbContext();
                         // حذف SQL واحد (بند 20) بعد حارس Delete
                         // والتأكيد الآمن أعلاه — لا تحميل لكل الصفوف.
                         context.Notifications.ExecuteDelete();
-                    }
+                    });
 
-                    LoadNotifications();
+                    // تصفير محلي؛ التنبيهات الحية تبقى (تُحسب من البيانات)
+                    _loadedNotifications.Clear();
+                    _hiddenDuplicateIds.Clear();
+                    _matchingCount = 0;
+                    _totalVisibleCount = 0;
+                    _unreadVisibleCount = 0;
+                    _highVisibleCount = 0;
+                    if (HiddenDuplicatesText != null)
+                    {
+                        HiddenDuplicatesText.Text = "";
+                        HiddenDuplicatesText.Visibility = Visibility.Collapsed;
+                    }
+                    RefreshShownFromLoaded();
+                    UpdateStatistics();
                     MessageBox.Show("تم حذف جميع الإشعارات", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 catch (Exception ex)
@@ -460,18 +711,19 @@ namespace SimpleAccountingAppNew
 
 #endif
 
-        private void CheckNow_Click(object sender, RoutedEventArgs e)
+        private async void CheckNow_Click(object sender, RoutedEventArgs e)
         {
             try
             {
-                // توليد فوري بطلب المستخدم على سياق جديد، ثم إعادة تحميل القائمة
-                using (var context = new AppDbContext())
+                // الفحص (تنظيف + توليد، ~25 استعلامًا) خارج خيط
+                // الواجهة بسياق خاص، ثم إعادة تحميل الصفحة.
+                await Task.Run(() =>
                 {
-                    var service = new NotificationService(context);
-                    service.CheckAndGenerateNotifications();
-                }
+                    using var context = new AppDbContext();
+                    new NotificationService(context).CheckAndGenerateNotifications();
+                });
 
-                LoadNotifications();
+                await LoadNotificationsAsync(reloadSmartAlerts: true);
                 MessageBox.Show("تم إجراء الفحص الآن وتحديث الإشعارات", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
@@ -480,11 +732,11 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private void RefreshNow_Click(object sender, RoutedEventArgs e)
+        private async void RefreshNow_Click(object sender, RoutedEventArgs e)
         {
             try
             {
-                LoadNotifications();
+                await LoadNotificationsAsync(reloadSmartAlerts: true);
                 MessageBox.Show("تم تحديث الإشعارات بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
@@ -493,7 +745,7 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private void SendCustomNotification_Click(object sender, RoutedEventArgs e)
+        private async void SendCustomNotification_Click(object sender, RoutedEventArgs e)
         {
             if (!PermissionService.RequireOrWarn(AppPermission.Create, Window.GetWindow(this)))
                 return;
@@ -548,7 +800,8 @@ namespace SimpleAccountingAppNew
                     context.SaveChanges();
                 }
 
-                LoadNotifications();
+                // صفحة أولى محدثة فقط، بلا حساب تنبيهات ذكية
+                await LoadNotificationsAsync(reloadSmartAlerts: false);
 
                 var reminderText = reminderDate.HasValue ?
                     $"سيتم تذكيرك في: {ArabicDate.FormatWithTime(reminderDate.Value)}" :
@@ -563,36 +816,49 @@ namespace SimpleAccountingAppNew
         }
 
         /// <summary>
-        /// لقطة واحدة لحظة الضغط: إعادة استعلام طازجة (نفس ترتيب تحميل
-        /// الشاشة: غير المقروء أولًا ثم الأحدث)، ثم تطبيق فلتر وبحث وترتيب
-        /// الشاشة المطبقة فعلًا، وتحديث الشاشة من اللقطة ذاتها حتى لا
-        /// يختلف المُصدَّر/المطبوع عما يراه المستخدم بعد الضغط. لا يُصدَّر
-        /// الكل أبدًا عند وجود فلتر/بحث.
+        /// لقطة واحدة لحظة الضغط: استعلام طازج خارج خيط الواجهة
+        /// بفلتر وبحث وترتيب الشاشة المطبقة فعلًا (كل المطابق،
+        /// بلا سقف الصفحة — التصدير/الطباعة فعل صريح بطلب
+        /// المستخدم)، ونفس إخفاء المكرر الحي كما الشاشة فالمُصدَّر
+        /// هو المعروض. لا يُصدَّر الكل أبدًا عند وجود فلتر/بحث.
+        /// الشاشة تُحدَّث من اللقطة ذاتها (أول صفحة منها +
+        /// إحصائياتها) حتى لا يختلف المُصدَّر عما يراه المستخدم.
         /// </summary>
-        private ReportDocument BuildSnapshotDocument()
+        private async Task<ReportDocument> BuildSnapshotDocumentAsync()
         {
             var filter = CurrentFilter();
             var sort = CurrentSort();
             var searchText = SearchTextBox?.Text ?? string.Empty;
 
-            using (var context = new AppDbContext())
+            var snapshot = await Task.Run(() =>
             {
-                var stored = context.Notifications
-                    .AsNoTracking()
-                    .OrderBy(n => n.IsRead)
-                    .ThenByDescending(n => n.CreatedAt)
+                using var context = new AppDbContext();
+                var hiddenIds = new NotificationService(context)
+                    .HiddenLiveDuplicateNotificationIds();
+                var visible = context.Notifications.AsNoTracking()
+                    .Where(n => !hiddenIds.Contains(n.Id));
+                var rows = BuildViewQuery(context, filter, searchText, sort, hiddenIds)
                     .ToList();
-                // نفس إخفاء المكرر الحي كما الشاشة: المُصدَّر هو المعروض
-                _allNotifications =
-                    NotificationTarget.HideLiveDuplicates(stored, _smartAlerts).Visible;
-            }
+                return (Rows: rows, HiddenIds: hiddenIds,
+                    Total: visible.Count(),
+                    Unread: visible.Count(n => !n.IsRead),
+                    High: visible.Count(n =>
+                        n.Priority == NotificationPriority.High ||
+                        n.Priority == NotificationPriority.Critical));
+            });
 
-            ApplyFilter();
+            _hiddenDuplicateIds = snapshot.HiddenIds;
+            _totalVisibleCount = snapshot.Total;
+            _unreadVisibleCount = snapshot.Unread;
+            _highVisibleCount = snapshot.High;
+            _matchingCount = snapshot.Rows.Count;
+            _loadedNotifications = snapshot.Rows.Take(PageSize).ToList();
+            RefreshShownFromLoaded();
             UpdateStatistics();
 
             return NotificationsReportBuilder.Build(
-                _filteredNotifications.ToList(),
-                totalCount: _allNotifications.Count,
+                snapshot.Rows,
+                totalCount: snapshot.Total,
                 filter: filter,
                 searchText: searchText,
                 sort: sort,
@@ -608,7 +874,7 @@ namespace SimpleAccountingAppNew
             _exportOrPrintInProgress = true;
             try
             {
-                var document = BuildSnapshotDocument();
+                var document = await BuildSnapshotDocumentAsync();
                 await new ExportService().ShowSaveDialogAndExportAsync(
                     document, ExportService.TabularFormats, owner: Window.GetWindow(this));
             }
@@ -628,14 +894,14 @@ namespace SimpleAccountingAppNew
         /// وحفظ PDF/HTML/Excel من النافذة) — لا PDF مؤقت للطابعة
         /// الافتراضية ولا مسار طباعة منفصل.
         /// </summary>
-        private void PrintNotifications_Click(object sender, RoutedEventArgs e)
+        private async void PrintNotifications_Click(object sender, RoutedEventArgs e)
         {
             if (_exportOrPrintInProgress)
                 return;
             _exportOrPrintInProgress = true;
             try
             {
-                var document = BuildSnapshotDocument();
+                var document = await BuildSnapshotDocumentAsync();
                 ReportPrintHelper.ShowPrintWindow(document, Window.GetWindow(this));
             }
             catch (Exception ex)
@@ -650,12 +916,19 @@ namespace SimpleAccountingAppNew
 
         private void SortChanged(object sender, SelectionChangedEventArgs e)
         {
-            ApplyFilter();
+            if (!_initialized)
+                return;
+            _ = LoadNotificationsAsync(reloadSmartAlerts: false);
         }
 
         private void Search_TextChanged(object sender, TextChangedEventArgs e)
         {
-            ApplyFilter();
+            if (!_initialized || _searchDebounce == null)
+                return;
+            // Debounce: لا استعلام مع كل حرف؛ 300ms بعد آخر حرف
+            // فقط، وأي تحميل أقدم تُلغى نتيجته بجيل التحميل.
+            _searchDebounce!.Stop();
+            _searchDebounce.Start();
         }
 
         private void ViewNotification_Click(object sender, RoutedEventArgs e)
@@ -664,20 +937,9 @@ namespace SimpleAccountingAppNew
             {
                 try
                 {
-                    using (var context = new AppDbContext())
-                    {
-                        var notification = context.Notifications.FirstOrDefault(n => n.Id == viewModel.Id);
-                        if (notification != null)
-                        {
-                            notification.IsRead = true;
-                            notification.ReadAt = DateTime.Now;
-                            context.SaveChanges();
-                        }
-                    }
+                    // تعليم مقروء + انعكاس محلي، بلا إعادة تحميل الصفحة
+                    MarkNotificationRead(viewModel.Id);
 
-                    LoadNotifications();
-
-                    // Show notification details
                     string commentText = !string.IsNullOrEmpty(viewModel.Comment) ? $"\n\nالتعليق: {viewModel.Comment}" : "";
                     MessageBox.Show(
                         $"العنوان: {viewModel.Title}\n\n" +
@@ -722,7 +984,11 @@ namespace SimpleAccountingAppNew
                             }
                         }
 
-                        LoadNotifications();
+                        // انعكاس محلي فقط
+                        var row = _loadedNotifications.FirstOrDefault(n => n.Id == viewModel.Id);
+                        if (row != null)
+                            row.Comment = comment;
+                        RefreshShownFromLoaded();
                         MessageBox.Show("تم حفظ التعليق بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                     }
                 }
@@ -771,7 +1037,21 @@ namespace SimpleAccountingAppNew
                             }
                         }
 
-                        LoadNotifications();
+                        // إزالة محلية وتعديل العدّادات، بلا إعادة تحميل
+                        var row = _loadedNotifications.FirstOrDefault(n => n.Id == viewModel.Id);
+                        if (row != null)
+                        {
+                            _loadedNotifications.Remove(row);
+                            if (_matchingCount > 0) _matchingCount--;
+                            if (_totalVisibleCount > 0) _totalVisibleCount--;
+                            if (!row.IsRead && _unreadVisibleCount > 0) _unreadVisibleCount--;
+                            if ((row.Priority == NotificationPriority.High ||
+                                 row.Priority == NotificationPriority.Critical) &&
+                                _highVisibleCount > 0)
+                                _highVisibleCount--;
+                        }
+                        RefreshShownFromLoaded();
+                        UpdateStatistics();
                     }
                     catch (Exception ex)
                     {

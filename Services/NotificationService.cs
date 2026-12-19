@@ -16,8 +16,9 @@ namespace SimpleAccountingAppNew.Services
     {
         private readonly AppDbContext _context;
 
-        // حدّ تنبيه انخفاض رصيد العميل (سلوك قائم)
-        private const decimal ClientLowBalanceThreshold = 1000m;
+        // تنبيه رصيد العميل على السالب فقط (تدقيق 184): الرصيد
+        // الصفر/الموجب الصغير ليس مستحقًا على العميل، وكان يولّد
+        // ضوضاء (عملاء بلا حركة وأرصدة موجبة صغيرة). لا حدّ موجب.
 
         // حدّ تنبيه عجز الخزينة — لا يوجد مفتاح مناسب في إعدادات التطبيق (AppSettings)،
         // لذا يبقى ثابتًا مسمّى هنا بدل رقم مبعثر داخل الكود.
@@ -65,36 +66,115 @@ namespace SimpleAccountingAppNew.Services
             return notification;
         }
 
+        /// <summary>سقف افتراضي لأي جلب قائمة إشعارات (لا جلب بلا سقف).</summary>
+        public const int DefaultListCap = 200;
+
         /// <summary>
-        /// الحصول على جميع الإشعارات (غير المقروءة أولاً)
+        /// الحصول على الإشعارات (غير المقروءة أولاً) بسقف صريح:
+        /// الأحدث/غير المقروء أولًا حتى <paramref name="take"/> فقط،
+        /// فلا تُجلب القائمة كلها مهما تراكمت الصفوف.
         /// </summary>
-        public List<Notification> GetAllNotifications()
+        public List<Notification> GetAllNotifications(int take = DefaultListCap)
         {
             return _context.Notifications
                 .AsNoTracking()
                 .OrderBy(n => n.IsRead)
                 .ThenByDescending(n => n.CreatedAt)
+                .Take(Math.Max(1, take))
                 .ToList();
         }
 
-        /// <summary>
-        /// الحصول على الإشعارات غير المقروءة
-        /// </summary>
-        public List<Notification> GetUnreadNotifications()
+        /// <summary>الإشعارات غير المقروءة بسقف صريح (الأحدث أولًا).</summary>
+        public List<Notification> GetUnreadNotifications(int take = DefaultListCap)
         {
             return _context.Notifications
                 .AsNoTracking()
                 .Where(n => !n.IsRead)
                 .OrderByDescending(n => n.CreatedAt)
+                .Take(Math.Max(1, take))
                 .ToList();
         }
 
         /// <summary>
-        /// الحصول على عدد الإشعارات غير المقروءة
+        /// عدد غير المقروء كما تعرضه صفحة الإشعارات تمامًا (الشارة):
+        /// كل غير مقروء ما عدا ازدواج انتهاء العقد المخزّن الذي
+        /// تُخفيه الصفحة لصالح التنبيه الحي. بلا مرشحي ازدواج
+        /// (الحال الطبيعي بعد التنظيف) هو استعلام عدّ واحد + فحص
+        /// وجود، ولا يُحسب أي تنبيه ذكي.
         /// </summary>
         public int GetUnreadCount()
         {
-            return _context.Notifications.Count(n => !n.IsRead);
+            var unread = _context.Notifications.Count(n => !n.IsRead);
+            if (unread == 0)
+                return 0;
+            return unread - HiddenLiveDuplicateNotificationIds().Count;
+        }
+
+        /// <summary>
+        /// معرفات إشعارات انتهاء العقد المخزّنة غير المقروءة التي
+        /// تُخفى من العرض لأن تنبيهًا حيًا لنفس العقد يغطيها —
+        /// نفس تعريف SmartAlertsService.LoadContractExpiries
+        /// (نفس الجداول الثلاثة ونفس نافذة ±30 يومًا حول اليوم)
+        /// ونفس مطابقة NotificationTarget.IsSupersededByLiveAlert،
+        /// لكن بلا حساب بقية التنبيهات الذكية. الصفحة والشارة
+        /// والتنظيف كلها تستخدم هذا التعريف الواحد.
+        /// </summary>
+        public List<int> HiddenLiveDuplicateNotificationIds()
+        {
+            var candidates = _context.Notifications
+                .AsNoTracking()
+                .Where(n => !n.IsRead && n.Type == NotificationType.ContractExpiring)
+                .Select(n => new
+                {
+                    n.Id, n.RelatedEntityId, n.RelatedEntityType,
+                    n.ActionUrl, n.ActionButtonText
+                })
+                .ToList();
+            if (candidates.Count == 0)
+                return new List<int>();
+
+            var live = LiveContractExpiryTargets();
+            if (live.Count == 0)
+                return new List<int>();
+
+            return candidates
+                .Where(c =>
+                {
+                    var target = NotificationTarget.FromStored(new Notification
+                    {
+                        Type = NotificationType.ContractExpiring,
+                        RelatedEntityId = c.RelatedEntityId,
+                        RelatedEntityType = c.RelatedEntityType,
+                        ActionUrl = c.ActionUrl,
+                        ActionButtonText = c.ActionButtonText
+                    });
+                    return target != null && target.Id.HasValue &&
+                           live.Contains((target.Kind, target.Id.Value));
+                })
+                .Select(c => c.Id)
+                .ToList();
+        }
+
+        /// <summary>عقود داخل نافذة التنبيه الحي لانتهاء العقد (نوع الوجهة + المعرف).</summary>
+        private HashSet<(NotificationTargetKind Kind, int Id)> LiveContractExpiryTargets()
+        {
+            var today = DateTime.Today;
+            var from = today.AddDays(-SmartAlertsBuilder.ContractExpiryWindowDays);
+            var to = today.AddDays(SmartAlertsBuilder.ContractExpiryWindowDays);
+            var live = new HashSet<(NotificationTargetKind, int)>();
+            foreach (var id in _context.NewContracts.AsNoTracking()
+                         .Where(c => c.EndDate.HasValue && c.EndDate >= from && c.EndDate <= to)
+                         .Select(c => c.ID).ToList())
+                live.Add((NotificationTargetKind.LegacyContract, id));
+            foreach (var id in _context.ProfessionalLicenseContracts.AsNoTracking()
+                         .Where(c => c.EndDate.HasValue && c.EndDate >= from && c.EndDate <= to)
+                         .Select(c => c.ID).ToList())
+                live.Add((NotificationTargetKind.LicenseContract, id));
+            foreach (var id in _context.ProfessionalSupervisionContracts.AsNoTracking()
+                         .Where(c => c.EndDate.HasValue && c.EndDate >= from && c.EndDate <= to)
+                         .Select(c => c.ID).ToList())
+                live.Add((NotificationTargetKind.SupervisionContract, id));
+            return live;
         }
 
         /// <summary>
@@ -249,6 +329,12 @@ namespace SimpleAccountingAppNew.Services
             // توليد تلقائي نظامي: لا يباشره المستخدم، فلا يوقفه
             // حارس الصلاحيات المركزي مهما كان دور الجلسة الحالية.
             using var systemScope = PermissionService.BeginSystemSaveScope();
+            // التنظيف أولًا: منتهي السبب يُعلَّم مقروءًا قبل أي توليد،
+            // فلا يبقى وهمي قديم بجانب حقيقي جديد لنفس الكيان.
+            // يعمل عند بدء التشغيل (المجدول) وكل فحص دوري و«فحص
+            // الآن»؛ إيدمبوتنت: ما عُلّم مقروءًا لا يعود مرشحًا.
+            RunCheck(() => CleanupExpiredNotifications(),
+                nameof(CleanupExpiredNotifications));
             RunCheck(CheckClientBalances, nameof(CheckClientBalances));
             RunCheck(CheckDelayedTransactions, nameof(CheckDelayedTransactions));
             RunCheck(CheckTreasuryShortage, nameof(CheckTreasuryShortage));
@@ -266,55 +352,84 @@ namespace SimpleAccountingAppNew.Services
             RunCheck(CheckDelayedSiteStages, nameof(CheckDelayedSiteStages));
         }
 
-        private void CheckClientBalances()
+        /// <summary>
+        /// أرصدة العملاء بتعريف ClientsSummaryPage نفسه: لكل عميل
+        /// الدخل (Income) − (المصروفات Expense + تكلفة المشتريات
+        /// CostOfPurchase + أتعاب الإشراف المستحقة
+        /// SupervisionFeeAccrual عن خامات دفعها العميل مباشرة؛ قيمة
+        /// الخامات نفسها خارج الرصيد) عبر تجميع Transactions —
+        /// أبدًا لا استعلام على Client.Balance (خاصية [NotMapped]
+        /// محسوبة لا يستطيع EF ترجمتها وتجمع بلا تمييز إشارة).
+        /// تعريف واحد للتوليد والتنظيف حتى لا ينحرفا.
+        /// <paramref name="onlyClientIds"/> يقصر التجميع على عملاء
+        /// بعينهم (مرشحو التنظيف) بدل كل العملاء.
+        /// </summary>
+        private Dictionary<int, (decimal Income, decimal Expense, DateTime? LastActivity)>
+            LoadClientBalances(IReadOnlyCollection<int>? onlyClientIds = null)
         {
-            // حساب الأرصدة بنفس تعريف ClientsSummaryPage: لكل عميل
-            // الدخل (Income) − (المصروفات Expense + تكلفة المشتريات CostOfPurchase
-            // + أتعاب الإشراف المستحقة SupervisionFeeAccrual عن خامات دفعها
-            // العميل مباشرة؛ قيمة الخامات نفسها خارج الرصيد)
-            // عبر تجميع Transactions — أبدًا لا استعلام على Client.Balance
-            // (خاصية [NotMapped] محسوبة لا يستطيع EF ترجمتها وتجمع بلا تمييز إشارة).
-            var incomeByClient = _context.Transactions
-                .Where(t => t.ClientId != null && t.Type == TransactionType.Income)
-                .GroupBy(t => t.ClientId)
-                .Select(g => new { ClientId = g.Key, Total = g.Sum(t => t.Amount) })
-                .ToList();
-
-            var expenseByClient = _context.Transactions
+            var incomeQuery = _context.Transactions
+                .Where(t => t.ClientId != null && t.Type == TransactionType.Income);
+            var expenseQuery = _context.Transactions
                 .Where(t => t.ClientId != null &&
                             (t.Type == TransactionType.Expense || t.Type == TransactionType.CostOfPurchase
-                             || t.Type == TransactionType.SupervisionFeeAccrual))
-                .GroupBy(t => t.ClientId)
-                .Select(g => new { ClientId = g.Key, Total = g.Sum(t => t.Amount) })
-                .ToList();
+                             || t.Type == TransactionType.SupervisionFeeAccrual));
+            var activityQuery = _context.Transactions
+                .Where(t => t.ClientId != null);
+            if (onlyClientIds != null)
+            {
+                var ids = onlyClientIds.ToList();
+                incomeQuery = incomeQuery.Where(t => ids.Contains(t.ClientId!.Value));
+                expenseQuery = expenseQuery.Where(t => ids.Contains(t.ClientId!.Value));
+                activityQuery = activityQuery.Where(t => ids.Contains(t.ClientId!.Value));
+            }
 
-            var incomeLookup = incomeByClient.ToDictionary(x => x.ClientId, x => x.Total);
-            var expenseLookup = expenseByClient.ToDictionary(x => x.ClientId, x => x.Total);
+            var result = new Dictionary<int, (decimal, decimal, DateTime?)>();
+            foreach (var row in incomeQuery
+                         .GroupBy(t => t.ClientId)
+                         .Select(g => new { ClientId = g.Key, Total = g.Sum(t => t.Amount) })
+                         .ToList())
+                result[row.ClientId!.Value] = (row.Total, 0m, null);
+            foreach (var row in expenseQuery
+                         .GroupBy(t => t.ClientId)
+                         .Select(g => new { ClientId = g.Key, Total = g.Sum(t => t.Amount) })
+                         .ToList())
+            {
+                var current = result.TryGetValue(row.ClientId!.Value, out var v)
+                    ? v : (0m, 0m, (DateTime?)null);
+                result[row.ClientId!.Value] = (current.Item1, row.Total, current.Item3);
+            }
+            // آخر حركة لكل عميل — تاريخ حالة حتى تصل التنبيهات القديمة مقروءة
+            foreach (var row in activityQuery
+                         .GroupBy(t => t.ClientId)
+                         .Select(g => new { ClientId = g.Key, LastDate = g.Max(t => t.Date) })
+                         .ToList())
+            {
+                var current = result.TryGetValue(row.ClientId!.Value, out var v)
+                    ? v : (0m, 0m, (DateTime?)null);
+                result[row.ClientId!.Value] = (current.Item1, current.Item2, row.LastDate);
+            }
+            return result;
+        }
 
-            // آخر حركة لكل عميل — تُستخدم كتاريخ حالة حتى تصل التنبيهات القديمة مقروءة
-            var lastActivityByClient = _context.Transactions
-                .Where(t => t.ClientId != null)
-                .GroupBy(t => t.ClientId)
-                .Select(g => new { ClientId = g.Key, LastDate = g.Max(t => t.Date) })
-                .ToList()
-                .ToDictionary(x => x.ClientId, x => x.LastDate);
-
+        private void CheckClientBalances()
+        {
+            var balances = LoadClientBalances();
             var clients = _context.Clients
                 .Select(c => new { c.ID, c.OwnerName })
                 .ToList();
 
             foreach (var client in clients)
             {
-                var income = incomeLookup.TryGetValue(client.ID, out var inc) ? inc : 0m;
-                var expense = expenseLookup.TryGetValue(client.ID, out var exp) ? exp : 0m;
+                var (income, expense, lastActivity) =
+                    balances.TryGetValue(client.ID, out var entry)
+                        ? entry : (0m, 0m, (DateTime?)null);
                 var balance = income - expense;
 
-                // عميل بلا أي حركة (لا دخل ولا مصروفات) رصيده صفر بطبيعته —
-                // تنبيه «انتهاء رصيد» له ضوضاء. ١٥٦ من أصل ١٨٢ إشعارًا كانوا من هذا النوع.
-                if (income == 0 && expense == 0)
-                    continue;
-
-                if (balance >= ClientLowBalanceThreshold)
+                // السالب فقط (تدقيق 184): عميل بلا أي حركة رصيده
+                // صفر، والموجب الصغير رصيد قائم لا مستحق — لا
+                // تنبيه لأيٍّ منهما. كان الحد < 1000 يولّد 155
+                // وهميًا لعملاء بلا حركة + 3 لأرصدة موجبة صغيرة.
+                if (balance >= 0)
                     continue;
 
                 CreateAutoNotification(
@@ -327,7 +442,7 @@ namespace SimpleAccountingAppNew.Services
                     renotifyWindowDays: 7,
                     actionUrl: $"ClientDetails?id={client.ID}",
                     actionButtonText: "رؤية العميل",
-                    conditionDate: lastActivityByClient.TryGetValue(client.ID, out var lastDate) ? lastDate : null);
+                    conditionDate: lastActivity);
             }
         }
 
@@ -410,48 +525,62 @@ namespace SimpleAccountingAppNew.Services
             }
         }
 
+        /// <summary>
+        /// أرصدة الموردين المستحقة بنفس تعريف كشف حساب المورد
+        /// تمامًا (SupplierAccountStatementPage: الشاشة والافتتاحي
+        /// وباني المستند): المدين فواتير المكتب فقط
+        /// (Payer == SupplierDebtPayer أي Office) — فواتير دفعها
+        /// العميل مباشرة ليست مديونية على المكتب مسددة كانت أو
+        /// مستحقة على العميل. والدائن دفعات بلا فاتورة مرتبطة أو
+        /// مرتبطة بفاتورة Office فقط؛ أي دفعة مرتبطة خطأً بفاتورة
+        /// عميل مباشرة مستبعدة كما يستبعدها الكشف من الدائن
+        /// (SupplierBalancePaymentFilter هي صيغة الكشف نفسها).
+        /// تعريف واحد للتوليد والتنظيف حتى لا ينحرفا.
+        /// </summary>
+        private Dictionary<int, (decimal Balance, DateTime? LastInvoiceDate)>
+            LoadSupplierBalances(IReadOnlyCollection<int>? onlySupplierIds = null)
+        {
+            var invoiceQuery = _context.PurchaseInvoices
+                .Where(pi => pi.Payer == FinancialSummaryService.SupplierDebtPayer);
+            var paymentQuery = _context.SupplierPayments
+                .Where(FinancialSummaryService.SupplierBalancePaymentFilter);
+            if (onlySupplierIds != null)
+            {
+                var ids = onlySupplierIds.ToList();
+                invoiceQuery = invoiceQuery.Where(
+                    pi => ids.Contains(pi.SupplierOrContractorId));
+                paymentQuery = paymentQuery.Where(
+                    sp => ids.Contains(sp.SupplierOrContractorId));
+            }
+
+            var result = new Dictionary<int, (decimal, DateTime?)>();
+            foreach (var row in invoiceQuery
+                         .GroupBy(pi => pi.SupplierOrContractorId)
+                         .Select(g => new
+                         {
+                             SupplierId = g.Key,
+                             Total = g.Sum(pi => pi.TotalAmount),
+                             LastInvoiceDate = g.Max(pi => pi.InvoiceDate)
+                         })
+                         .ToList())
+                result[row.SupplierId] = (row.Total, row.LastInvoiceDate);
+            foreach (var row in paymentQuery
+                         .GroupBy(sp => sp.SupplierOrContractorId)
+                         .Select(g => new { SupplierId = g.Key, Total = g.Sum(sp => sp.Amount) })
+                         .ToList())
+            {
+                var current = result.TryGetValue(row.SupplierId, out var v)
+                    ? v : (0m, (DateTime?)null);
+                result[row.SupplierId] = (current.Item1 - row.Total, current.Item2);
+            }
+            return result;
+        }
+
         private void CheckUnpaidPurchaseInvoices()
         {
             // فحص الموردين الذين لديهم رصيد مستحق (الباقي > 1000 جنيه)
-            // بنفس تعريف كشف حساب المورد تمامًا
-            // (SupplierAccountStatementPage: الشاشة والافتتاحي
-            // وباني المستند): المدين فواتير المكتب فقط
-            // (Payer == SupplierDebtPayer أي Office) — فواتير دفعها
-            // العميل مباشرة (Payer != Office) ليست مديونية على
-            // المكتب مسددة كانت أو مستحقة على العميل، فلا تصنع
-            // تنبيهًا. والدائن دفعات بلا فاتورة مرتبطة أو مرتبطة
-            // بفاتورة Office فقط؛ أي دفعة مرتبطة خطأً بفاتورة عميل
-            // مباشرة مستبعدة كما يستبعدها الكشف من الدائن
-            // (SupplierBalancePaymentFilter هي صيغة الكشف نفسها).
-            var supplierBalances = new Dictionary<int, decimal>();
-
-            // حساب إجمالي فواتير المكتب لكل مورد
-            var invoiceTotals = _context.PurchaseInvoices
-                .Where(pi => pi.Payer == FinancialSummaryService.SupplierDebtPayer)
-                .GroupBy(pi => pi.SupplierOrContractorId)
-                .Select(g => new { SupplierId = g.Key, Total = g.Sum(pi => pi.TotalAmount), LastInvoiceDate = g.Max(pi => pi.InvoiceDate) })
-                .ToList();
-
-            // حساب إجمالي دفعات المكتب العادية لكل مورد
-            var paymentTotals = _context.SupplierPayments
-                .Where(FinancialSummaryService.SupplierBalancePaymentFilter)
-                .GroupBy(sp => sp.SupplierOrContractorId)
-                .Select(g => new { SupplierId = g.Key, Total = g.Sum(sp => sp.Amount) })
-                .ToList();
-
-            // حساب الباقي لكل مورد
-            var supplierIds = invoiceTotals.Select(x => x.SupplierId).Union(paymentTotals.Select(x => x.SupplierId)).ToList();
-            foreach (var supplierId in supplierIds)
-            {
-                var invoicesTotal = invoiceTotals.FirstOrDefault(x => x.SupplierId == supplierId)?.Total ?? 0;
-                var paymentsTotal = paymentTotals.FirstOrDefault(x => x.SupplierId == supplierId)?.Total ?? 0;
-                var balance = invoicesTotal - paymentsTotal;
-                supplierBalances[supplierId] = balance;
-            }
-
-            // فحص الموردين الذين لديهم رصيد > الحد
-            var suppliersWithBalance = supplierBalances
-                .Where(kvp => kvp.Value > SupplierOverdueThreshold)
+            var suppliersWithBalance = LoadSupplierBalances()
+                .Where(kvp => kvp.Value.Balance > SupplierOverdueThreshold)
                 .ToList();
 
             // أسماء الموردين فوق الحد بإسقاط واحد، لا Find لكل مورد
@@ -467,7 +596,7 @@ namespace SimpleAccountingAppNew.Services
             foreach (var kvp in suppliersWithBalance)
             {
                 var supplierId = kvp.Key;
-                var balance = kvp.Value;
+                var balance = kvp.Value.Balance;
 
                 var supplierName = supplierNames.TryGetValue(supplierId, out var name)
                     ? name : "مورد غير معروف";
@@ -482,7 +611,7 @@ namespace SimpleAccountingAppNew.Services
                     renotifyWindowDays: 7,
                     actionUrl: null,
                     actionButtonText: null,
-                    conditionDate: invoiceTotals.FirstOrDefault(x => x.SupplierId == supplierId)?.LastInvoiceDate);
+                    conditionDate: kvp.Value.LastInvoiceDate);
             }
         }
 
@@ -607,6 +736,295 @@ namespace SimpleAccountingAppNew.Services
                     actionButtonText: "رؤية المشروع",
                     conditionDate: stage.PlannedEndDate);
             }
+        }
+
+        /// <summary>
+        /// تنظيف الإشعارات التلقائية منتهية السبب بتعليمها مقروءة
+        /// (لا حذف أبدًا، ولا مساس بأي بيانات مالية). يعمل في أول
+        /// كل فحص: بدء التشغيل بعد التحديث، الفحص الدوري كل 15
+        /// دقيقة، و«فحص الآن» — فالمرة الأولى تُنزّل مخزون
+        /// الوهمي القديم (تدقيق 184: 155 عميلًا بلا حركة + 3
+        /// أرصدة موجبة صغيرة + عقدا ترخيص مكرران مع الحي + بند
+        /// سير عمل مكتمل + لقطة خزينة قديمة = 162) ويبقى الحقيقي
+        /// (~22: 9 عملاء سالبين + 13 موردًا)، وبعدها كل فحص
+        /// يُقفل ما انتهى سببه منذ آخر فحص. إيدمبوتنت.
+        ///
+        /// الشروط الدقيقة — لا يُعلَّم إلا غير مقروء تلقائي النوع
+        /// (لا General/يدوي/تذكير مجدول: ReminderDate أو Comment
+        /// أو TargetUser أيٌّ منها موجود = يُترك كما هو لأن
+        /// المستخدم تفاعل معه أو وُجّه لشخص) تحقق زوال سببه
+        /// بالحالة الحالية للكيان المرتبط بعينه:
+        /// • BalanceExhausted/Client: العميل موجود ورصيده الحالي
+        ///   ≥ 0 (يشمل بلا حركة أصلًا والموجب الصغير). السالب
+        ///   يبقى غير مقروء دائمًا.
+        /// • SupplierOverdue/SupplierBalance: المورد موجود
+        ///   ورصيده المستحق الحالي ≤ حد التنبيه (1000). فوقه يبقى.
+        /// • TreasuryShortage بلا كيان مرتبط (كما يُولَّد): الرصيد
+        ///   الرسمي الحالي ≥ حد العجز (5000). تحته يبقى.
+        /// • ContractExpiring: مكرر مع تنبيه حي لنفس العقد
+        ///   (HiddenLiveDuplicateNotificationIds) فقط؛ بلا حي
+        ///   يغطيه يبقى معروضًا ومعدودًا في الشارة.
+        /// • WorkflowStepDelayed/WorkflowStep: البند موجود ولم
+        ///   يعد «قيد التنفيذ» متأخرًا (اكتمل/أُلغي/تغيّرت حالته،
+        ///   أو بلا تاريخ بدء، أو بدؤه داخل آخر 7 أيام).
+        /// • TransactionDelayed/Transaction: المعاملة موجودة ولم
+        ///   تعد دخلًا غير مدفوع أقدم من 7 أيام.
+        /// • ProjectPaused/SiteProject: المشروع موجود وحالته لم
+        ///   تعد «متوقفة».
+        /// • EmployeeContractExpiring/Employee: الموظف موجود ولم
+        ///   يعد نشطًا/في إجازة بعقد ينتهي خلال 30 يومًا قادمة
+        ///   (جُدّد/بلا تاريخ نهاية/ترك الخدمة). المنتهي فعلًا
+        ///   (تاريخه مضى) يبقى: يحتاج قرارًا لا إخفاء.
+        /// • SiteStageDelayed/SiteProjectStage: المرحلة موجودة
+        ///   واكتملت أو بلا تاريخ مخطط أو تاريخها لم يمضِ أو
+        ///   مشروعها مؤرشف.
+        /// كيان مرتبط مفقود أو نوع/ارتباط غير معروف = يُترك غير
+        /// مقروء (لا نخفي ما لا نستطيع التحقق من زوال سببه).
+        /// يُرجع عدد ما عُلّم مقروءًا في هذه الدورة.
+        /// </summary>
+        public int CleanupExpiredNotifications()
+        {
+            using var systemScope = PermissionService.BeginSystemSaveScope();
+
+            var candidates = _context.Notifications
+                .AsNoTracking()
+                .Where(n => !n.IsRead && n.Type != NotificationType.General)
+                .Select(n => new
+                {
+                    n.Id, n.Type, n.RelatedEntityId, n.RelatedEntityType,
+                    n.ReminderDate, n.Comment, n.TargetUser
+                })
+                .ToList()
+                .Where(n => n.ReminderDate == null
+                            && string.IsNullOrWhiteSpace(n.Comment)
+                            && string.IsNullOrWhiteSpace(n.TargetUser))
+                .ToList();
+            if (candidates.Count == 0)
+                return 0;
+
+            var expiredIds = new List<int>();
+            var now = DateTime.Now;
+
+            // رصيد عميل: ≥ 0 حاليًا (بلا حركة أو موجب صغير أو تعافى)
+            var clientCandidates = candidates.Where(n =>
+                n.Type == NotificationType.BalanceExhausted &&
+                n.RelatedEntityType == "Client" && n.RelatedEntityId.HasValue).ToList();
+            if (clientCandidates.Count > 0)
+            {
+                var clientIds = clientCandidates
+                    .Select(n => n.RelatedEntityId!.Value).Distinct().ToList();
+                var existing = _context.Clients.AsNoTracking()
+                    .Where(c => clientIds.Contains(c.ID))
+                    .Select(c => c.ID).ToHashSet();
+                var balances = LoadClientBalances(clientIds);
+                foreach (var candidate in clientCandidates)
+                {
+                    var clientId = candidate.RelatedEntityId!.Value;
+                    if (!existing.Contains(clientId))
+                        continue;
+                    var (income, expense, _) =
+                        balances.TryGetValue(clientId, out var entry)
+                            ? entry : (0m, 0m, (DateTime?)null);
+                    if (income - expense >= 0)
+                        expiredIds.Add(candidate.Id);
+                }
+            }
+
+            // مستحق مورد: ≤ الحد حاليًا (سُدّد أو لم يكن مديونية مكتب)
+            var supplierCandidates = candidates.Where(n =>
+                n.Type == NotificationType.SupplierOverdue &&
+                (n.RelatedEntityType == "SupplierBalance" ||
+                 n.RelatedEntityType == "Supplier") &&
+                n.RelatedEntityId.HasValue).ToList();
+            if (supplierCandidates.Count > 0)
+            {
+                var supplierIds = supplierCandidates
+                    .Select(n => n.RelatedEntityId!.Value).Distinct().ToList();
+                var existing = _context.SuppliersOrContractors.AsNoTracking()
+                    .Where(sp => supplierIds.Contains(sp.ID))
+                    .Select(sp => sp.ID).ToHashSet();
+                var balances = LoadSupplierBalances(supplierIds);
+                foreach (var candidate in supplierCandidates)
+                {
+                    var supplierId = candidate.RelatedEntityId!.Value;
+                    if (!existing.Contains(supplierId))
+                        continue;
+                    var balance = balances.TryGetValue(supplierId, out var entry)
+                        ? entry.Balance : 0m;
+                    if (balance <= SupplierOverdueThreshold)
+                        expiredIds.Add(candidate.Id);
+                }
+            }
+
+            // عجز خزينة: لقطة قديمة والرصيد الرسمي تعافى فوق الحد
+            var treasuryCandidates = candidates.Where(n =>
+                n.Type == NotificationType.TreasuryShortage &&
+                n.RelatedEntityId == null && n.RelatedEntityType == null).ToList();
+            if (treasuryCandidates.Count > 0 &&
+                TreasuryBalanceService.GetOfficialBalance(_context.TreasuryTransactions)
+                    >= TreasuryShortageThreshold)
+            {
+                expiredIds.AddRange(treasuryCandidates.Select(n => n.Id));
+            }
+
+            // انتهاء عقد مكرر مع التنبيه الحي لنفس العقد
+            if (candidates.Any(n => n.Type == NotificationType.ContractExpiring))
+            {
+                var hidden = HiddenLiveDuplicateNotificationIds().ToHashSet();
+                expiredIds.AddRange(candidates
+                    .Where(n => hidden.Contains(n.Id))
+                    .Select(n => n.Id));
+            }
+
+            // بند سير عمل لم يعد متأخرًا قيد التنفيذ (مكتمل مثلًا)
+            var workflowCandidates = candidates.Where(n =>
+                n.Type == NotificationType.WorkflowStepDelayed &&
+                n.RelatedEntityType == "WorkflowStep" && n.RelatedEntityId.HasValue).ToList();
+            if (workflowCandidates.Count > 0)
+            {
+                var stepIds = workflowCandidates
+                    .Select(n => n.RelatedEntityId!.Value).Distinct().ToList();
+                var steps = _context.WorkflowSteps.AsNoTracking()
+                    .Where(ws => stepIds.Contains(ws.Id))
+                    .Select(ws => new { ws.Id, ws.Status, ws.StartDate, ws.IsCancelled })
+                    .ToDictionary(ws => ws.Id);
+                var delayedThreshold = now.AddDays(-7);
+                foreach (var candidate in workflowCandidates)
+                {
+                    if (!steps.TryGetValue(candidate.RelatedEntityId!.Value, out var step))
+                        continue;
+                    if (step.IsCancelled || step.Status != "قيد التنفيذ" ||
+                        !step.StartDate.HasValue || step.StartDate.Value >= delayedThreshold)
+                        expiredIds.Add(candidate.Id);
+                }
+            }
+
+            // معاملة لم تعد دخلًا غير مدفوع متأخرًا
+            var transactionCandidates = candidates.Where(n =>
+                n.Type == NotificationType.TransactionDelayed &&
+                n.RelatedEntityType == "Transaction" && n.RelatedEntityId.HasValue).ToList();
+            if (transactionCandidates.Count > 0)
+            {
+                var transactionIds = transactionCandidates
+                    .Select(n => n.RelatedEntityId!.Value).Distinct().ToList();
+                var transactions = _context.Transactions.AsNoTracking()
+                    .Where(t => transactionIds.Contains(t.ID))
+                    .Select(t => new { t.ID, t.Date, t.Type, t.PaymentStatus })
+                    .ToDictionary(t => t.ID);
+                var delayedThreshold = now.AddDays(-7);
+                foreach (var candidate in transactionCandidates)
+                {
+                    if (!transactions.TryGetValue(candidate.RelatedEntityId!.Value, out var transaction))
+                        continue;
+                    var stillDelayed = transaction.Date < delayedThreshold &&
+                                       transaction.PaymentStatus == "Unpaid" &&
+                                       transaction.Type == TransactionType.Income;
+                    if (!stillDelayed)
+                        expiredIds.Add(candidate.Id);
+                }
+            }
+
+            // مشروع لم يعد متوقفًا
+            var projectCandidates = candidates.Where(n =>
+                n.Type == NotificationType.ProjectPaused &&
+                n.RelatedEntityType == "SiteProject" && n.RelatedEntityId.HasValue).ToList();
+            if (projectCandidates.Count > 0)
+            {
+                var projectIds = projectCandidates
+                    .Select(n => n.RelatedEntityId!.Value).Distinct().ToList();
+                var projects = _context.SiteProjects.AsNoTracking()
+                    .Where(p => projectIds.Contains(p.Id))
+                    .Select(p => new { p.Id, p.Status })
+                    .ToDictionary(p => p.Id);
+                foreach (var candidate in projectCandidates)
+                {
+                    if (projects.TryGetValue(candidate.RelatedEntityId!.Value, out var project) &&
+                        project.Status != "متوقفة")
+                        expiredIds.Add(candidate.Id);
+                }
+            }
+
+            // عقد موظف: جُدّد أو بلا نهاية أو ترك الخدمة (المنتهي فعلًا يبقى)
+            var employeeCandidates = candidates.Where(n =>
+                n.Type == NotificationType.EmployeeContractExpiring &&
+                n.RelatedEntityType == "Employee" && n.RelatedEntityId.HasValue).ToList();
+            if (employeeCandidates.Count > 0)
+            {
+                var employeeIds = employeeCandidates
+                    .Select(n => n.RelatedEntityId!.Value).Distinct().ToList();
+                var employees = _context.Employees.AsNoTracking()
+                    .Where(e => employeeIds.Contains(e.Id))
+                    .Select(e => new { e.Id, e.Status, e.ContractEndDate })
+                    .ToDictionary(e => e.Id);
+                var expiryThreshold = now.AddDays(30);
+                foreach (var candidate in employeeCandidates)
+                {
+                    if (!employees.TryGetValue(candidate.RelatedEntityId!.Value, out var employee))
+                        continue;
+                    var stillExpiring =
+                        (employee.Status == EmployeeStatus.Active ||
+                         employee.Status == EmployeeStatus.OnLeave) &&
+                        employee.ContractEndDate.HasValue &&
+                        employee.ContractEndDate.Value <= expiryThreshold &&
+                        employee.ContractEndDate.Value > now;
+                    // المنتهي فعلًا (مضى تاريخه وهو ما زال نشطًا)
+                    // ليس «انتهى سببه»: يبقى حتى يقرر المستخدم.
+                    var alreadyEnded =
+                        (employee.Status == EmployeeStatus.Active ||
+                         employee.Status == EmployeeStatus.OnLeave) &&
+                        employee.ContractEndDate.HasValue &&
+                        employee.ContractEndDate.Value <= now;
+                    if (!stillExpiring && !alreadyEnded)
+                        expiredIds.Add(candidate.Id);
+                }
+            }
+
+            // مرحلة مشروع اكتملت/تأجلت/أُرشف مشروعها
+            var stageCandidates = candidates.Where(n =>
+                n.Type == NotificationType.SiteStageDelayed &&
+                n.RelatedEntityType == "SiteProjectStage" && n.RelatedEntityId.HasValue).ToList();
+            if (stageCandidates.Count > 0)
+            {
+                var stageIds = stageCandidates
+                    .Select(n => n.RelatedEntityId!.Value).Distinct().ToList();
+                var stages = _context.SiteProjectStages.AsNoTracking()
+                    .Where(st => stageIds.Contains(st.Id))
+                    .Select(st => new
+                    {
+                        st.Id, st.Status, st.PlannedEndDate,
+                        ProjectArchived = st.Project.IsArchived
+                    })
+                    .ToDictionary(st => st.Id);
+                var today = now.Date;
+                foreach (var candidate in stageCandidates)
+                {
+                    if (!stages.TryGetValue(candidate.RelatedEntityId!.Value, out var stage))
+                        continue;
+                    var stillDelayed = stage.PlannedEndDate.HasValue &&
+                                       stage.PlannedEndDate.Value < today &&
+                                       stage.Status != "مكتملة" &&
+                                       !stage.ProjectArchived;
+                    if (!stillDelayed)
+                        expiredIds.Add(candidate.Id);
+                }
+            }
+
+            if (expiredIds.Count == 0)
+                return 0;
+
+            // تعليم مقروء بتحديث SQL مجمّع (لا حذف، لا تحميل كيانات)
+            var readAt = DateTime.Now;
+            var marked = 0;
+            foreach (var chunk in expiredIds.Distinct().Chunk(500))
+            {
+                var ids = chunk.ToList();
+                marked += _context.Notifications
+                    .Where(n => ids.Contains(n.Id) && !n.IsRead)
+                    .ExecuteUpdate(setters => setters
+                        .SetProperty(n => n.IsRead, true)
+                        .SetProperty(n => n.ReadAt, readAt));
+            }
+            return marked;
         }
 
         /// <summary>

@@ -16,7 +16,6 @@ namespace SimpleAccountingAppNew.Views.Workflow
     {
         private readonly AppDbContext _context;
         private readonly WorkflowService _workflowService;
-        private readonly WorkflowProgressService _progressService;
         private bool _isLoading = false;
         private List<WorkflowEntity> _allWorkflows = new List<WorkflowEntity>();
         private bool _showArchived = false;
@@ -28,7 +27,6 @@ namespace SimpleAccountingAppNew.Views.Workflow
             InitializeComponent();
             _context = new AppDbContext();
             _workflowService = new WorkflowService(_context);
-            _progressService = new WorkflowProgressService(_context);
 
             Loaded += WorkflowDashboard_Loaded;
         }
@@ -52,15 +50,10 @@ namespace SimpleAccountingAppNew.Views.Workflow
             {
                 _isLoading = true;
 
-                // تحميل الإحصائيات
-                var stats = await _progressService.GetWorkflowStatisticsAsync();
+                // بطاقات الإحصاء لا تُجلب منفصلة: تُحسب في
+                // ApplyFilters من صفوف الجدول المعروضة نفسها،
+                // فتتبع «عرض المؤرشفة» وبقية الفلاتر مع الجدول.
                 if (_closed) return;
-                TotalCountText.Text = stats["الإجمالي"].ToString();
-                ActiveCountText.Text = stats["نشطة"].ToString();
-                CompletedCountText.Text = stats["مكتملة"].ToString();
-
-                var delayed = await _progressService.GetDelayedWorkflowsAsync();
-                DelayedCountText.Text = delayed.Count.ToString();
 
                 // تحميل أنواع المعاملات
                 var workflowTypes = await _context.WorkflowTypes.Where(wt => wt.IsActive).ToListAsync();
@@ -132,6 +125,20 @@ namespace SimpleAccountingAppNew.Views.Workflow
             }
 
             WorkflowsDataGrid.ItemsSource = workflows;
+            UpdateStatisticsCards(workflows);
+        }
+
+        // أساس واحد للبطاقات والجدول: الأرقام من الصفوف المعروضة
+        // بعد فلتر الأرشفة والبحث والنوع والحالة، فلا تشمل
+        // البطاقات مؤرشفةً يستبعدها الجدول (أو العكس).
+        private void UpdateStatisticsCards(List<WorkflowEntity> displayed)
+        {
+            var stats = WorkflowProgressService.ComputeStatistics(displayed);
+            TotalCountText.Text = stats["الإجمالي"].ToString();
+            ActiveCountText.Text = stats["نشطة"].ToString();
+            CompletedCountText.Text = stats["مكتملة"].ToString();
+            DelayedCountText.Text =
+                WorkflowProgressService.CountDelayed(displayed).ToString();
         }
 
         private void SearchTextBox_TextChanged(object sender, TextChangedEventArgs e)

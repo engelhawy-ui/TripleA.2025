@@ -22,42 +22,46 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         /// كاملة، وبلا تتبع حتى لا تُحفظ حالة عرض مشتقة بالصدفة.
         /// التفاصيل الكاملة تبقى في GetProjectByIdAsync لمشروع واحد.
         /// </summary>
-        private IQueryable<SiteProject> ProjectListQuery(bool archived) =>
-            _context.SiteProjects
-                .AsNoTracking()
-                .Where(p => p.IsArchived == archived)
-                .Select(p => new SiteProject
+        // archived: true = المؤرشفة فقط، false = غير المؤرشفة فقط،
+        // null = الاثنان معًا (خيار «إظهار المؤرشفة» في القائمة)
+        private IQueryable<SiteProject> ProjectListQuery(bool? archived)
+        {
+            var query = _context.SiteProjects.AsNoTracking();
+            if (archived.HasValue)
+                query = query.Where(p => p.IsArchived == archived.Value);
+            return query.Select(p => new SiteProject
+            {
+                Id = p.Id,
+                ProjectCode = p.ProjectCode,
+                ProjectName = p.ProjectName,
+                ClientId = p.ClientId,
+                PhoneNumber = p.PhoneNumber,
+                SiteAddress = p.SiteAddress,
+                PieceNumber = p.PieceNumber,
+                ProjectTypeId = p.ProjectTypeId,
+                PlannedEndDate = p.PlannedEndDate,
+                ResponsibleEngineerId = p.ResponsibleEngineerId,
+                CoverImagePath = p.CoverImagePath,
+                Status = p.Status,
+                ProgressPercentage = p.ProgressPercentage,
+                CreatedAt = p.CreatedAt,
+                ArchivedAt = p.ArchivedAt,
+                IsArchived = p.IsArchived,
+                Client = new Client { ID = p.Client.ID, OwnerName = p.Client.OwnerName },
+                ProjectType = new SiteProjectType
                 {
-                    Id = p.Id,
-                    ProjectCode = p.ProjectCode,
-                    ProjectName = p.ProjectName,
-                    ClientId = p.ClientId,
-                    PhoneNumber = p.PhoneNumber,
-                    SiteAddress = p.SiteAddress,
-                    PieceNumber = p.PieceNumber,
-                    ProjectTypeId = p.ProjectTypeId,
-                    PlannedEndDate = p.PlannedEndDate,
-                    ResponsibleEngineerId = p.ResponsibleEngineerId,
-                    CoverImagePath = p.CoverImagePath,
-                    Status = p.Status,
-                    ProgressPercentage = p.ProgressPercentage,
-                    CreatedAt = p.CreatedAt,
-                    ArchivedAt = p.ArchivedAt,
-                    IsArchived = p.IsArchived,
-                    Client = new Client { ID = p.Client.ID, OwnerName = p.Client.OwnerName },
-                    ProjectType = new SiteProjectType
+                    Id = p.ProjectType.Id,
+                    TypeName = p.ProjectType.TypeName
+                },
+                ResponsibleEngineer = p.ResponsibleEngineer == null
+                    ? null
+                    : new Engineer
                     {
-                        Id = p.ProjectType.Id,
-                        TypeName = p.ProjectType.TypeName
-                    },
-                    ResponsibleEngineer = p.ResponsibleEngineer == null
-                        ? null
-                        : new Engineer
-                        {
-                            Id = p.ResponsibleEngineer.Id,
-                            Name = p.ResponsibleEngineer.Name
-                        }
-                });
+                        Id = p.ResponsibleEngineer.Id,
+                        Name = p.ResponsibleEngineer.Name
+                    }
+            });
+        }
 
         // الحصول على جميع المواقع (إسقاط قائمة)
         public async Task<List<SiteProject>> GetAllProjectsAsync() =>
@@ -184,11 +188,14 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
         // البحث في المواقع: فلترة في SQL ثم إسقاط القائمة، وحالة
         // العرض من تجميع عدّادات المراحل لا من تحميلها كلها.
-        public async Task<List<SiteProject>> SearchProjectsAsync(string searchTerm, int? typeId = null, int? engineerId = null, int? clientId = null)
+        // includeArchived (خيار «إظهار المؤرشفة»): المؤرشفة تدخل
+        // بنفس فلاتر البحث/النوع/المهندس/العميل، لا تُلحق بلا فلتر.
+        public async Task<List<SiteProject>> SearchProjectsAsync(string searchTerm, int? typeId = null, int? engineerId = null, int? clientId = null, bool includeArchived = false)
         {
             var idsQuery = _context.SiteProjects
-                .AsNoTracking()
-                .Where(p => !p.IsArchived);
+                .AsNoTracking();
+            if (!includeArchived)
+                idsQuery = idsQuery.Where(p => !p.IsArchived);
 
             if (!string.IsNullOrEmpty(searchTerm))
             {
@@ -214,7 +221,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             if (ids.Count == 0)
                 return new List<SiteProject>();
 
-            var projects = await ProjectListQuery(archived: false)
+            var projects = await ProjectListQuery(
+                    archived: includeArchived ? (bool?)null : false)
                 .Where(p => ids.Contains(p.Id))
                 .OrderByDescending(p => p.CreatedAt)
                 .ToListAsync();

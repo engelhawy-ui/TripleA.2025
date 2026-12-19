@@ -184,9 +184,13 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 if (StatusFilterComboBox.SelectedItem is ComboBoxItem statusItem && statusItem.Tag != null && statusItem.Tag.ToString() != "")
                     status = statusItem.Tag.ToString();
 
-                // تطبيق الفلاتر
+                // تطبيق الفلاتر: «إظهار المؤرشفة» يُدخل المؤرشفة في
+                // نفس البحث (بحث/نوع/مهندس/عميل) ثم تسري عليها
+                // فلاتر الحالة والمتأخرة أدناه كبقية الصفوف، بدل
+                // إلحاق كل المؤرشفة بلا أي فلتر.
                 var filteredProjects = await _projectService.SearchProjectsAsync(
-                    searchTerm, projectTypeId, engineerId, clientId);
+                    searchTerm, projectTypeId, engineerId, clientId,
+                    includeArchived: ShowArchivedCheckBox.IsChecked == true);
 
                 if (!string.IsNullOrEmpty(status))
                 {
@@ -199,13 +203,6 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                         .Where(p => p.PlannedEndDate.HasValue && p.Status != "مكتملة"
                                     && DateTime.UtcNow > p.PlannedEndDate.Value)
                         .ToList();
-                }
-
-                if (ShowArchivedCheckBox.IsChecked == true)
-                {
-                    // الخدمة تستبعد المؤرشفة دائمًا — تُجلب هنا مباشرة حتى يمكن فتحها وإلغاء أرشفتها
-                    var archived = await _projectService.GetArchivedProjectsAsync();
-                    filteredProjects = filteredProjects.Concat(archived).ToList();
                 }
 
                 if (_closed) return;

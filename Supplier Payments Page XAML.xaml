@@ -126,6 +126,7 @@
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
                         <Label Content="من تاريخ:" Grid.Column="0" Margin="0,0,5,0" VerticalAlignment="Center"/>
@@ -144,12 +145,20 @@
                         <Button x:Name="ClearFiltersButton" Grid.Column="6" Content="مسح الفلاتر"
                                 Click="ClearFiltersButton_Click" Height="28" Width="100"
                                 Style="{StaticResource SecondaryButtonStyle}" HorizontalAlignment="Left"/>
+
+                        <!-- نفس الفلاتر على جدول المدفوعات وقائمة الفواتير المستحقة -->
+                        <StackPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="7" Margin="0,8,0,0">
+                            <TextBlock x:Name="PaymentsFilterSummaryText" FontSize="12.5" FontWeight="Bold"
+                                       Foreground="#2874A6" TextWrapping="Wrap"/>
+                            <TextBlock Text="الفلاتر تسري على جدول المدفوعات بتاريخ الدفع ومبلغها، وعلى قائمة الفواتير المستحقة بتاريخ الفاتورة وإجماليها."
+                                       FontSize="12" Foreground="#666" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                        </StackPanel>
                     </Grid>
                 </Border>
 
                 <DataGrid x:Name="SupplierPaymentsDataGrid"
                           Grid.Row="3"
-                          ItemsSource="{Binding SupplierPayments}"
+                          ItemsSource="{Binding FilteredSupplierPayments}"
                           SelectedItem="{Binding SelectedSupplierPayment}"
                           AutoGenerateColumns="False"
                           IsReadOnly="True"

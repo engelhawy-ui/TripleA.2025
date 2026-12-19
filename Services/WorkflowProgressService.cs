@@ -78,16 +78,36 @@ namespace SimpleAccountingAppNew.Services
             await _context.SaveChangesAsync();
         }
 
-        public async Task<List<Workflow>> GetDelayedWorkflowsAsync()
+        /// <summary>
+        /// تعريف «متأخرة» الوحيد: نشطة أُنشئت منذ أكثر من 7 أيام
+        /// ولم تكتمل. بطاقة المتأخرة والاستعلام أدناه يستعملانه
+        /// حتى لا يختلف الرقم عن الصفوف المعروضة.
+        /// </summary>
+        public static bool IsDelayed(Workflow workflow, DateTime utcNow) =>
+            workflow.Status == "نشطة"
+            && workflow.CreatedAt < utcNow.AddDays(-7)
+            && workflow.ProgressPercentage < 100;
+
+        /// <summary>عدد المتأخرة داخل مجموعة صفوف معروضة بعينها.</summary>
+        public static int CountDelayed(
+            IEnumerable<Workflow> workflows, DateTime? utcNow = null)
         {
-            // المعاملات المتأخرة: لم يتم تحديثها منذ 7 أيام
+            var now = utcNow ?? DateTime.UtcNow;
+            return workflows.Count(w => IsDelayed(w, now));
+        }
+
+        // archived يطابق وضع الجدول: false = النشطة المعروضة
+        // افتراضيًا، true = المؤرشفة عند اختيار «عرض المؤرشفة».
+        public async Task<List<Workflow>> GetDelayedWorkflowsAsync(bool archived = false)
+        {
             var thresholdDate = DateTime.UtcNow.AddDays(-7);
 
             return await _context.Workflows
                 .Include(w => w.Client)
                 .Include(w => w.WorkflowType)
                 .Include(w => w.AssignedEngineer)
-                .Where(w => w.Status == "نشطة" && w.CreatedAt < thresholdDate && w.ProgressPercentage < 100)
+                .Where(w => w.IsArchived == archived
+                            && w.Status == "نشطة" && w.CreatedAt < thresholdDate && w.ProgressPercentage < 100)
                 .OrderBy(w => w.CreatedAt)
                 .ToListAsync();
         }
@@ -103,18 +123,35 @@ namespace SimpleAccountingAppNew.Services
                 .ToListAsync();
         }
 
-        public async Task<Dictionary<string, int>> GetWorkflowStatisticsAsync()
+        /// <summary>
+        /// إحصاء بطاقات لوحة سير العمل من مجموعة صفوف بعينها —
+        /// اللوحة تمرر صفوف الجدول المعروضة نفسها (بعد الأرشفة
+        /// وكل الفلاتر) فتطابق الأرقام ما يراه المستخدم.
+        /// </summary>
+        public static Dictionary<string, int> ComputeStatistics(
+            IEnumerable<Workflow> workflows)
         {
-            var workflows = await _context.Workflows.ToListAsync();
-
+            var list = workflows as ICollection<Workflow>
+                       ?? workflows.ToList();
             return new Dictionary<string, int>
             {
-                ["الإجمالي"] = workflows.Count,
-                ["نشطة"] = workflows.Count(w => w.Status == "نشطة"),
-                ["مكتملة"] = workflows.Count(w => w.Status == "مكتملة"),
-                ["متوقفة"] = workflows.Count(w => w.Status == "متوقفة"),
-                ["ملغاة"] = workflows.Count(w => w.Status == "ملغاة")
+                ["الإجمالي"] = list.Count,
+                ["نشطة"] = list.Count(w => w.Status == "نشطة"),
+                ["مكتملة"] = list.Count(w => w.Status == "مكتملة"),
+                ["متوقفة"] = list.Count(w => w.Status == "متوقفة"),
+                ["ملغاة"] = list.Count(w => w.Status == "ملغاة")
             };
+        }
+
+        // archived يطابق وضع الجدول كما في GetDelayedWorkflowsAsync:
+        // الافتراضي يستبعد المؤرشفة بدل شمولها في البطاقات وحدها.
+        public async Task<Dictionary<string, int>> GetWorkflowStatisticsAsync(bool archived = false)
+        {
+            var workflows = await _context.Workflows
+                .Where(w => w.IsArchived == archived)
+                .ToListAsync();
+
+            return ComputeStatistics(workflows);
         }
 
         public async Task<List<Workflow>> GetWorkflowsByClientAsync(int clientId)

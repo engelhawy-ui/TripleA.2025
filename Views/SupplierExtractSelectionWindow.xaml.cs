@@ -11,8 +11,11 @@ namespace SimpleAccountingAppNew.Views
     /// <summary>
     /// اختيار بنود مستخلص المقاول: فواتير المقاول الظاهرة في كشف
     /// حساب المورد بالفترة والعميل/المشروع المختارين فيه، بندًا
-    /// واحدًا أو أكثر، مع تحديد الكل/إلغاء التحديد وإجماليات
-    /// المحدد لحظيًا، وخيارات تعليق الضمان (افتراضي 5%، صفر
+    /// واحدًا أو أكثر. التحديد الافتراضي وزر «تحديد المستحق
+    /// فقط» للمعتمد غير المسدد كليًا وحده؛ المسدد كليًا وغير
+    /// المعتمد يُدخلان يدويًا فقط مع تنبيه ظاهر بأثرهما على
+    /// المستحق. مع إلغاء التحديد وإجماليات المحدد لحظيًا،
+    /// وخيارات تعليق الضمان (افتراضي 5%، صفر
     /// يلغيه) واسترداد الدفعة المقدمة والخصومات الأخرى/الضرائب
     /// بمبالغ اختيارية. النافذة اختيار فقط: لا تحفظ ولا ترحّل
     /// شيئًا، والإصدار يعيد البنود المختارة والخيارات لصفحة الكشف
@@ -73,7 +76,8 @@ namespace SimpleAccountingAppNew.Views
             // حدث تغيير نص الخانات قد ينطلق أثناء تحميل XAML قبل
             // اكتمال العناصر وإسناد البنود؛ الحارس لزمن الإنشاء
             // فقط حتى لا ينهار فتح النافذة.
-            if (_lines == null || TotalsText == null || IssueButton == null)
+            if (_lines == null || TotalsText == null || IssueButton == null
+                || SelectionWarningText == null)
                 return;
             var totals = SupplierExtractLogic.Totals(_lines);
             string text =
@@ -100,6 +104,37 @@ namespace SimpleAccountingAppNew.Views
             }
             TotalsText.Text = text;
             IssueButton.IsEnabled = totals.Count > 0;
+
+            // إدخال يدوي لبند خارج التحديد الافتراضي لا يمر
+            // صامتًا: تنبيه بعدده وقيمته ومدفوعه وأثر التعليق
+            // عليه، ويُعلن كذلك في ترويسة المستند عند الإصدار.
+            var manuallyIncluded = _lines
+                .Where(line => line.IsSelected
+                               && !line.IsEligibleForDefaultSelection)
+                .ToList();
+            if (manuallyIncluded.Count == 0)
+            {
+                SelectionWarningText.Text = string.Empty;
+                SelectionWarningText.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                int fullyPaidCount = manuallyIncluded.Count(l => l.IsFullyPaid);
+                int unapprovedCount = manuallyIncluded.Count(l => !l.IsApproved);
+                var kinds = new List<string>();
+                if (fullyPaidCount > 0)
+                    kinds.Add($"{fullyPaidCount} مسددة كليًا");
+                if (unapprovedCount > 0)
+                    kinds.Add($"{unapprovedCount} غير معتمدة");
+                SelectionWarningText.Text =
+                    $"⚠ أُدخل يدويًا {manuallyIncluded.Count} بند خارج التحديد " +
+                    $"الافتراضي ({string.Join("، ", kinds)}) بقيمة " +
+                    $"{manuallyIncluded.Sum(l => l.Value):N2} ج.م ومدفوع " +
+                    $"{manuallyIncluded.Sum(l => l.Paid):N2} ج.م: قيمته داخلة " +
+                    "في أساس تعليق الضمان ومدفوعه مخصوم، فينقص المستحق " +
+                    "أعلاه أو يسلب.";
+                SelectionWarningText.Visibility = Visibility.Visible;
+            }
         }
 
         private void SelectAllButton_Click(object sender, RoutedEventArgs e)

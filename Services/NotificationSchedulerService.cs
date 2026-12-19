@@ -140,13 +140,19 @@ namespace SimpleAccountingAppNew.Services
                 {
                     var notificationService = new NotificationService(context);
 
-                    var beforeCount = context.Notifications.Count(n => !n.IsRead);
+                    // الجديد = ما أُنشئ في هذه الدورة فعلًا (معرف
+                    // أكبر من آخر معرف قبلها) وغير مقروء: فرق
+                    // العددين يكذب منذ صار الفحص ينظّف منتهي
+                    // السبب بتعليمه مقروءًا (قد ينقص العدد الكلي
+                    // رغم توليد جديد حقيقي فتضيع المنبّهة).
+                    var beforeMaxId = context.Notifications
+                        .Select(n => (int?)n.Id).Max() ?? 0;
                     notificationService.CheckAndGenerateNotifications();
-                    var afterCount = context.Notifications.Count(n => !n.IsRead);
-                    newCount = afterCount - beforeCount;
+                    newCount = context.Notifications
+                        .Count(n => n.Id > beforeMaxId && !n.IsRead);
 
                     var latestNotification = context.Notifications
-                        .Where(n => !n.IsRead)
+                        .Where(n => n.Id > beforeMaxId && !n.IsRead)
                         .OrderByDescending(n => n.CreatedAt)
                         .FirstOrDefault();
                     latestTitle = latestNotification?.Title;

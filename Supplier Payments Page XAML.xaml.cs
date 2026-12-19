@@ -45,6 +45,10 @@ namespace SimpleAccountingAppNew
         // بعد حفظ مثلًا) يلغي نتيجة تحميل أقدم ما زال منتظرًا حتى
         // لا تختلط قائمتان أو تتكرر الفواتير
         private int _filteredInvoicesLoadSequence;
+        // أثناء إعادة بناء جدول المدفوعات بالفلاتر قد يمسح الجدول
+        // تحديده إن خرجت الدفعة الجاري تعديلها من الفلتر؛ الحراسة
+        // في SelectedSupplierPayment تبقيها في النموذج حينها
+        private bool _applyingPaymentsFilter;
 
         // مزامنة أساس التتبّع مع دفعة فُرضت برمجيًا (فتح قائمة،
         // بدء جديدة) حتى لا تُعامل استعادة اختيارها كتغيير جديد
@@ -63,7 +67,17 @@ namespace SimpleAccountingAppNew
             _appliedInvoiceSelection.Sync(payment.PurchaseInvoiceId);
         }
 
+        /// <summary>كل المدفوعات المحملة (أساس الطباعة/التصدير وإجماليها، لا يضيّقه فلتر العرض).</summary>
         public ObservableCollection<SupplierPayment> SupplierPayments { get; set; } = new ObservableCollection<SupplierPayment>();
+
+        /// <summary>
+        /// ما يعرضه جدول المدفوعات فعلًا: SupplierPayments بعد
+        /// فلاتر الصفحة (من/إلى تاريخ على تاريخ الدفع، وأقل مبلغ
+        /// على مبلغ الدفعة) بنفس قيم الفلاتر التي تُصفّي قائمة
+        /// الفواتير المستحقة. مجموعة عرض منفصلة حتى لا يضيّق
+        /// الفلتر نطاق الطباعة/التصدير صامتًا.
+        /// </summary>
+        public ObservableCollection<SupplierPayment> FilteredSupplierPayments { get; set; } = new ObservableCollection<SupplierPayment>();
         public ObservableCollection<SupplierOrContractor> SuppliersList { get; set; } = new ObservableCollection<SupplierOrContractor>();
         public ObservableCollection<Client> CustomersList { get; set; } = new ObservableCollection<Client>();
         public ObservableCollection<PurchaseInvoice> PurchaseInvoicesList { get; set; } = new ObservableCollection<PurchaseInvoice>();
@@ -77,6 +91,18 @@ namespace SimpleAccountingAppNew
             get => _selectedSupplierPayment;
             set
             {
+                // إعادة دفع الربط للدفعة نفسها (استعادة تحديد
+                // الجدول بعد إعادة بنائه بالفلتر مثلًا) ليست
+                // اختيارًا جديدًا: لا تلغي وضع التعديل الجاري
+                if (ReferenceEquals(value, _selectedSupplierPayment))
+                    return;
+                // مسح تحديد الجدول وحده أثناء تطبيق فلتر المدفوعات
+                // لا يلغي دفعة جارٍ تعديلها/إدخالها خرجت من الفلتر:
+                // تبقى في النموذج حتى حفظها أو إلغائها صراحة
+                if (value == null && _applyingPaymentsFilter
+                    && _selectedSupplierPayment != null
+                    && (IsEditing || _isNewEntry))
+                    return;
                 _selectedSupplierPayment = value;
                 OnPropertyChanged();
                 SyncAppliedSelections(_selectedSupplierPayment);
@@ -214,6 +240,7 @@ namespace SimpleAccountingAppNew
                 foreach (var item in _dbContext.SupplierPayments.Local) SupplierPayments.Add(item);
 
                 CalculateTotalPayments();
+                ApplyPaymentsFilter();
                 RefreshNotesSuggestions();
             }
             catch (Exception ex)
@@ -224,7 +251,75 @@ namespace SimpleAccountingAppNew
 
         private void CalculateTotalPayments()
         {
+            // إجمالي كل المدفوعات كما كان؛ مجموع المعروض بالفلتر
+            // وحده في سطر ملخص الفلاتر (ApplyPaymentsFilter)
             TotalPayments = SupplierPayments.Sum(sp => sp.Amount);
+        }
+
+        /// <summary>
+        /// فلاتر الصفحة الحالية كما يقرؤها جدول المدفوعات: نفس
+        /// خانات قائمة الفواتير المستحقة وقراءة أقل مبلغ نفسها
+        /// (غير الصالح = بلا فلتر مبلغ، كما في استعلام الفواتير؛
+        /// والطباعة/التصدير وحدهما يرفضان القيمة غير الصالحة
+        /// صراحة قبل الإخراج).
+        /// </summary>
+        private SupplierPaymentFilter CurrentPaymentsFilter()
+            => new(
+                FromDateFilter.SelectedDate,
+                ToDateFilter.SelectedDate,
+                decimal.TryParse(MinAmountFilter.Text, out var minAmount)
+                    ? minAmount
+                    : (decimal?)null);
+
+        /// <summary>
+        /// إعادة بناء جدول المدفوعات المعروض من القائمة الكاملة
+        /// بفلاتر الصفحة الحالية (تاريخ الدفع ومبلغ الدفعة)،
+        /// وتحديث سطر ملخصه (المعروض من الكل ومجموعه). لا تمس
+        /// SupplierPayments الكاملة ولا قائمة الفواتير المستحقة
+        /// ولا اختيار المورد/العميل في النموذج.
+        /// </summary>
+        private void ApplyPaymentsFilter()
+        {
+            if (FromDateFilter == null || ToDateFilter == null
+                || MinAmountFilter == null || PaymentsFilterSummaryText == null)
+                return;
+
+            var selectedBefore = SelectedSupplierPayment;
+            var filtered = CurrentPaymentsFilter().Apply(SupplierPayments);
+            _applyingPaymentsFilter = true;
+            try
+            {
+                FilteredSupplierPayments.Clear();
+                foreach (var payment in filtered)
+                    FilteredSupplierPayments.Add(payment);
+            }
+            finally
+            {
+                _applyingPaymentsFilter = false;
+            }
+
+            // الدفعة المحددة إن بقيت داخل الفلتر تُستعاد في
+            // النموذج والجدول (إعادة البناء مسحت تحديد الجدول)،
+            // وإن خرجت منه وهي جارية التعديل/الإدخال تبقى في
+            // النموذج مع إعلان ذلك، وإن خرجت بلا تعديل جارٍ
+            // يبقى تحديدها ممسوحًا كما يقتضي الفلتر
+            bool selectedOutsideFilter = selectedBefore != null
+                && !FilteredSupplierPayments.Contains(selectedBefore);
+            if (selectedBefore != null && !selectedOutsideFilter)
+            {
+                if (SelectedSupplierPayment != selectedBefore)
+                    SelectedSupplierPayment = selectedBefore;
+                if (SupplierPaymentsDataGrid.SelectedItem != selectedBefore)
+                    SupplierPaymentsDataGrid.SelectedItem = selectedBefore;
+            }
+
+            PaymentsFilterSummaryText.Text =
+                $"المعروض في جدول المدفوعات: {FilteredSupplierPayments.Count} " +
+                $"من {SupplierPayments.Count} دفعة — مجموعها " +
+                $"{FilteredSupplierPayments.Sum(sp => sp.Amount):N2} ج.م" +
+                (selectedOutsideFilter && (IsEditing || _isNewEntry)
+                    ? " — الدفعة الحالية في النموذج خارج الفلتر وتبقى حتى حفظها أو إلغائها"
+                    : string.Empty);
         }
 
         private async void LoadFilteredPurchaseInvoices()
@@ -821,6 +916,8 @@ namespace SimpleAccountingAppNew
                 SupplierPayments.Add(item);
             }
             CalculateTotalPayments();
+            // الجدول المعروض على الفلاتر الحالية بعد الحفظ/الحذف
+            ApplyPaymentsFilter();
 
             // إعادة تحميل الفواتير المفلترة بعد الحفظ
             LoadFilteredPurchaseInvoices();
@@ -967,6 +1064,9 @@ namespace SimpleAccountingAppNew
 
         private void FilterChanged(object sender, RoutedEventArgs e)
         {
+            // نفس الفلاتر على جدول المدفوعات (تاريخ/مبلغ الدفعة)
+            // وعلى قائمة الفواتير المستحقة (تاريخ/إجمالي الفاتورة)
+            ApplyPaymentsFilter();
             LoadFilteredPurchaseInvoices();
         }
 
@@ -975,6 +1075,7 @@ namespace SimpleAccountingAppNew
             FromDateFilter.SelectedDate = null;
             ToDateFilter.SelectedDate = null;
             MinAmountFilter.Text = string.Empty;
+            ApplyPaymentsFilter();
             LoadFilteredPurchaseInvoices();
         }
 
@@ -991,8 +1092,10 @@ namespace SimpleAccountingAppNew
                 string extraWarning)
         {
             // فلاتر الصفحة الحالية (من تاريخ/إلى تاريخ/أقل مبلغ) تُطبَّق هنا على
-            // مدفوعات الموردين نفسها؛ فهي في بقية الصفحة تُصفّي قائمة الفواتير
-            // المستحقة فقط، وكانت الطباعة تتجاهلها وتطبع كل المدفوعات دائمًا.
+            // مدفوعات الموردين نفسها بنفس منطق جدول المدفوعات المعروض
+            // (SupplierPaymentFilter) حتى يطابق نطاق الطباعة/التصدير
+            // المفلتر ما يراه المستخدم في الجدول، مع بقاء تأكيد النطاق
+            // صريحًا ورفض القيم غير الصالحة قبل الإخراج.
             var fromDate = FromDateFilter.SelectedDate?.Date;
             var toDate = ToDateFilter.SelectedDate?.Date;
             decimal? minAmount = null;
@@ -1030,10 +1133,9 @@ namespace SimpleAccountingAppNew
                 ? string.Join("، ", filterParts)
                 : "كل الفترات (بدون فلاتر)";
 
-            var filteredPayments = allPayments
-                .Where(p => (!fromDate.HasValue || p.PaymentDate.Date >= fromDate.Value) &&
-                            (!toDate.HasValue || p.PaymentDate.Date <= toDate.Value) &&
-                            (!minAmount.HasValue || p.Amount >= minAmount.Value))
+            var filteredPayments = new SupplierPaymentFilter(
+                    fromDate, toDate, minAmount)
+                .Apply(allPayments)
                 .OrderByDescending(p => p.PaymentDate).ThenByDescending(p => p.ID)
                 .ToList();
 

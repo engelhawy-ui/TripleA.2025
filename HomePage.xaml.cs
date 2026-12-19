@@ -260,7 +260,10 @@ namespace SimpleAccountingAppNew
             {
                 using (var context = new AppDbContext())
                 {
-                    var notificationsCount = context.Notifications.Count(n => !n.IsRead);
+                    // الشارة تعدّ ما تعرضه صفحة الإشعارات فقط
+                    // (بلا ازدواج انتهاء العقد المخفي لصالح الحي)
+                    var notificationsCount =
+                        new NotificationService(context).GetUnreadCount();
 
                     NotificationsCountText.Text = notificationsCount.ToString();
 

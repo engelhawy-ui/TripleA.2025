@@ -20,12 +20,19 @@ namespace SimpleAccountingAppNew.Services
     /// </summary>
     public sealed class SupplierExtractLine : INotifyPropertyChanged
     {
-        private bool _isSelected = true;
+        private bool _isSelected;
 
         public SupplierExtractLine(PurchaseInvoice invoice, decimal paid)
         {
             Invoice = invoice ?? throw new ArgumentNullException(nameof(invoice));
             Paid = paid;
+            // التحديد الافتراضي للمستحق القابل للإصدار فقط: فاتورة
+            // مسددة كليًا أو غير معتمدة لا تدخل من نفسها، وإلا
+            // خضع تعليق الضمان لقيمتها كاملة وخرج المستحق سالبًا/
+            // مضللًا بلا قصد من المستخدم. إدخالها يبقى ممكنًا
+            // يدويًا من خانة اختيارها، وأثره ظاهر في النافذة
+            // والمستند (انظر InclusionNote).
+            _isSelected = IsEligibleForDefaultSelection;
         }
 
         public PurchaseInvoice Invoice { get; }
@@ -43,7 +50,50 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>المتبقي = القيمة − المدفوع (سالب عند الدفع الزائد، يُعرض كما هو).</summary>
         public decimal Remaining => Value - Paid;
 
-        /// <summary>اختيار البند في نافذة المستخلص؛ الافتراضي محدد حتى يكون الإصدار بأقل مدخلات.</summary>
+        /// <summary>
+        /// مسددة كليًا: قيمة موجبة غطّاها المدفوع كاملة أو زاد
+        /// (يشمل ما دفعه العميل مباشرة، فمدفوعه قيمته بتعريفه).
+        /// </summary>
+        public bool IsFullyPaid => Value > 0 && Paid >= Value;
+
+        /// <summary>اعتماد الفاتورة كما هو مسجل عليها.</summary>
+        public bool IsApproved => Invoice.IsApproved;
+
+        /// <summary>
+        /// مؤهل للتحديد الافتراضي ولزر «تحديد المستحق فقط»:
+        /// معتمد وغير مسدد كليًا. غير المؤهل لا يُحدَّد إلا
+        /// يدويًا بندًا بندًا.
+        /// </summary>
+        public bool IsEligibleForDefaultSelection => IsApproved && !IsFullyPaid;
+
+        /// <summary>
+        /// سبب عدم التحديد الافتراضي وأثر الإدخال اليدوي، فارغ
+        /// للمؤهل. يُعرض في نافذة الاختيار حتى لا يدخل بند
+        /// مسدد/غير معتمد صامتًا: قيمته تدخل أساس تعليق الضمان
+        /// ومدفوعه يُخصم كاملًا فينقص المستحق أو يسلب.
+        /// </summary>
+        public string InclusionNote
+        {
+            get
+            {
+                if (IsEligibleForDefaultSelection)
+                    return string.Empty;
+                var reasons = new List<string>();
+                if (IsFullyPaid)
+                    reasons.Add("مسددة كليًا");
+                if (!IsApproved)
+                    reasons.Add("غير معتمدة");
+                return string.Join(" و", reasons)
+                    + " — لا تُحدد افتراضيًا؛ إدخالها يدويًا يُخضع قيمتها "
+                    + "لتعليق الضمان ويخصم مدفوعها فينقص المستحق أو يسلب";
+            }
+        }
+
+        /// <summary>
+        /// اختيار البند في نافذة المستخلص؛ الافتراضي للمؤهل فقط
+        /// (معتمد وغير مسدد كليًا) حتى يكون الإصدار بأقل مدخلات
+        /// دون مستحق سالب/مضلل من بنود منتهية.
+        /// </summary>
         public bool IsSelected
         {
             get => _isSelected;
@@ -84,15 +134,29 @@ namespace SimpleAccountingAppNew.Services
             }
         }
 
-        public string StatusText => Invoice.Payer switch
+        /// <summary>
+        /// حالة السداد، وتُلحق بها «غير معتمدة» صراحة إن لم
+        /// تُعتمد الفاتورة حتى يراها المستخدم في النافذة قبل أي
+        /// إدخال يدوي (لم تكن ظاهرة أصلًا).
+        /// </summary>
+        public string StatusText
         {
-            PurchaseInvoicePayer.ClientDirectPaid => "مسددة من العميل مباشرة",
-            PurchaseInvoicePayer.ClientDirectPayable => "مستحقة على العميل للمورد",
-            _ when Paid > Value && Value > 0 => "مسددة (دفع زائد)",
-            _ when Remaining <= 0 && Value > 0 => "مسددة",
-            _ when Paid > 0 => "مسددة جزئيًا",
-            _ => "غير مسددة"
-        };
+            get
+            {
+                string paymentStatus = Invoice.Payer switch
+                {
+                    PurchaseInvoicePayer.ClientDirectPaid => "مسددة من العميل مباشرة",
+                    PurchaseInvoicePayer.ClientDirectPayable => "مستحقة على العميل للمورد",
+                    _ when Paid > Value && Value > 0 => "مسددة (دفع زائد)",
+                    _ when Remaining <= 0 && Value > 0 => "مسددة",
+                    _ when Paid > 0 => "مسددة جزئيًا",
+                    _ => "غير مسددة"
+                };
+                return IsApproved
+                    ? paymentStatus
+                    : paymentStatus + " — غير معتمدة";
+            }
+        }
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -193,13 +257,20 @@ namespace SimpleAccountingAppNew.Services
                     : 0m
             };
 
-        /// <summary>تحديد الكل/إلغاء التحديد لبنود نافذة الاختيار.</summary>
+        /// <summary>
+        /// تحديد/إلغاء تحديد بنود نافذة الاختيار. قرار موثّق:
+        /// التحديد الجماعي (زر «تحديد المستحق فقط» في النافذة،
+        /// لا «تحديد الكل») يشمل المؤهل فقط — المعتمد غير
+        /// المسدد كليًا — ولا يعيد إدخال المسدد كليًا/غير
+        /// المعتمد صامتًا؛ إدخال أيٍّ منهما يدوي بندًا بندًا
+        /// مع تنبيه ظاهر بأثره. الإلغاء الجماعي يمس الكل كما هو.
+        /// </summary>
         public static void SetAllSelected(
             IEnumerable<SupplierExtractLine> lines, bool selected)
         {
             ArgumentNullException.ThrowIfNull(lines);
             foreach (var line in lines)
-                line.IsSelected = selected;
+                line.IsSelected = selected && line.IsEligibleForDefaultSelection;
         }
 
         /// <summary>إجماليات البنود المحددة فقط.</summary>
@@ -461,6 +532,29 @@ namespace SimpleAccountingAppNew.Services
                     $"منها {clientDirectLines.Count} فاتورة دفعها/سيدفعها " +
                     $"العميل مباشرة بقيمة {clientDirectLines.Sum(l => l.Value):N2} " +
                     "ج.م — توثيقية خارج مديونية المكتب");
+            }
+            var manuallyIncluded = ordered
+                .Where(l => !l.IsEligibleForDefaultSelection)
+                .ToList();
+            if (manuallyIncluded.Count > 0)
+            {
+                // أُدخلت يدويًا رغم أنها خارج التحديد الافتراضي:
+                // يُعلن في المستند نفسه أن قيمتها خضعت للتعليق
+                // ومدفوعها خُصم، حتى لا يُقرأ المستحق المنقوص/
+                // السالب كخطأ حسابي.
+                int fullyPaidCount = manuallyIncluded.Count(l => l.IsFullyPaid);
+                int unapprovedCount = manuallyIncluded.Count(l => !l.IsApproved);
+                var kinds = new List<string>();
+                if (fullyPaidCount > 0)
+                    kinds.Add($"{fullyPaidCount} مسددة كليًا");
+                if (unapprovedCount > 0)
+                    kinds.Add($"{unapprovedCount} غير معتمدة");
+                filters.Add(
+                    $"تنبيه: أُدخل يدويًا {manuallyIncluded.Count} بند خارج " +
+                    $"التحديد الافتراضي ({string.Join("، ", kinds)}) بقيمة " +
+                    $"{manuallyIncluded.Sum(l => l.Value):N2} ج.م ومدفوع " +
+                    $"{manuallyIncluded.Sum(l => l.Paid):N2} ج.م — قيمتها " +
+                    "داخلة في أساس تعليق الضمان ومدفوعها مخصوم من المستحق");
             }
             filters.Add(
                 "المدفوع سابقًا: دفعات الموردين المرتبطة بالفاتورة حتى " +

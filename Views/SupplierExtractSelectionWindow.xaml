@@ -37,14 +37,17 @@
             <TextBlock x:Name="SubtitleText" FontSize="13"
                        Foreground="#566573" TextWrapping="Wrap"
                        HorizontalAlignment="Center" Margin="0,6,0,0"/>
-            <TextBlock Text="البنود هي فواتير المقاول الظاهرة في الكشف بالفترة والعميل/المشروع المختارين حاليًا، وعنوان المستخلص من البند العام لبنودها. المدفوع سابقًا كل الدفعات المرتبطة بالفاتورة حتى اليوم، والدفعات غير المرتبطة بفاتورة لا تُوزَّع على البنود. المستخلص مستند عرض/اعتماد فقط ولا يغيّر أي بيانات مالية."
+            <TextBlock Text="البنود هي فواتير المقاول الظاهرة في الكشف بالفترة والعميل/المشروع المختارين حاليًا، وعنوان المستخلص من البند العام لبنودها. التحديد الافتراضي للمعتمد غير المسدد كليًا فقط؛ المسدد كليًا وغير المعتمد لا يدخلان إلا يدويًا من خانة اختيارهما، وعندها تخضع قيمتهما لتعليق الضمان ويُخصم مدفوعهما فينقص المستحق أو يسلب (يظهر تنبيه بذلك أسفل النافذة وفي المستند). المدفوع سابقًا كل الدفعات المرتبطة بالفاتورة حتى اليوم، والدفعات غير المرتبطة بفاتورة لا تُوزَّع على البنود. المستخلص مستند عرض/اعتماد فقط ولا يغيّر أي بيانات مالية."
                        FontSize="12.5" Foreground="#566573" TextWrapping="Wrap"
                        Margin="0,6,0,0"/>
         </StackPanel>
 
         <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,10">
-            <Button x:Name="SelectAllButton" Content="تحديد الكل"
-                    Width="130" Height="38" Margin="0,0,12,0"
+            <!-- تحديد جماعي للمؤهل فقط (معتمد غير مسدد كليًا):
+                 لا يعيد إدخال المسدد/غير المعتمد صامتًا -->
+            <Button x:Name="SelectAllButton" Content="تحديد المستحق فقط"
+                    ToolTip="يحدد الفواتير المعتمدة غير المسددة كليًا فقط؛ المسددة كليًا وغير المعتمدة تُدخل يدويًا بندًا بندًا مع تنبيه بأثرها على المستحق"
+                    Width="180" Height="38" Margin="0,0,12,0"
                     Click="SelectAllButton_Click"
                     Style="{StaticResource SecondaryButtonStyle}"/>
             <Button x:Name="ClearSelectionButton" Content="إلغاء التحديد"
@@ -140,8 +143,14 @@
         </Border>
 
         <Border Grid.Row="4" Style="{StaticResource BorderStyle}" Margin="0,14,0,0" Padding="14,10">
-            <TextBlock x:Name="TotalsText" FontSize="14" FontWeight="Bold"
-                       Foreground="#2874A6" TextWrapping="Wrap"/>
+            <StackPanel>
+                <TextBlock x:Name="TotalsText" FontSize="14" FontWeight="Bold"
+                           Foreground="#2874A6" TextWrapping="Wrap"/>
+                <!-- تنبيه إدخال يدوي لبند مسدد كليًا/غير معتمد وأثره -->
+                <TextBlock x:Name="SelectionWarningText" FontSize="13" FontWeight="Bold"
+                           Foreground="#B03A2E" TextWrapping="Wrap"
+                           Margin="0,6,0,0" Visibility="Collapsed"/>
+            </StackPanel>
         </Border>
 
         <StackPanel Grid.Row="5" Orientation="Horizontal"
