@@ -103,7 +103,18 @@ namespace SimpleAccountingAppNew
 
                 try
                 {
-                    await AdoptCloudDatabaseAsync(_cancellationTokenSource.Token);
+                    bool adopted = await AdoptCloudDatabaseAsync(
+                        _cancellationTokenSource.Token);
+                    if (!adopted)
+                    {
+                        // رفض استبدال قاعدة حية قائمة: لا خطأ ولا
+                        // إغلاق — تبقى الحالية كما هي ويختار مجددًا
+                        btnOK.IsEnabled = true;
+                        btnCancel.IsEnabled = true;
+                        txtCloudStatus.Text =
+                            "أُلغي الاستبدال — بقيت قاعدة البيانات الحالية كما هي ولم تُستبدل بنسخة السحابة.";
+                        return;
+                    }
                     DialogResult = true;
                     Close();
                 }
@@ -148,7 +159,12 @@ namespace SimpleAccountingAppNew
             File.WriteAllText(tempSettingsPath, System.Text.Json.JsonSerializer.Serialize(settings));
         }
 
-        private async System.Threading.Tasks.Task AdoptCloudDatabaseAsync(CancellationToken cancellationToken)
+        /// <summary>
+        /// تنزيل نسخة السحابة واعتمادها قاعدةً حية. يعيد false
+        /// فقط إن رفض المستخدم استبدال قاعدة حية قائمة، فلا
+        /// يُستبدل شيء وتبقى الحالية كما هي.
+        /// </summary>
+        private async System.Threading.Tasks.Task<bool> AdoptCloudDatabaseAsync(CancellationToken cancellationToken)
         {
             // الاتصال بـ Google Drive
             try
@@ -205,9 +221,43 @@ namespace SimpleAccountingAppNew
                 throw new Exception("قاعدة البيانات المنزلة تالفة. حاول مرة أخرى.");
             }
 
-            // نقل قاعدة البيانات إلى المسار الحي
+            // اعتماد المنزّلة قاعدةً حية. قد توجد قاعدة حية أصلًا
+            // (شاشة أول تشغيل تظهر أيضًا لقاعدة بلا مستخدمين):
+            // استبدالها قرار صريح لا أثر جانبي صامت، وكان النقل
+            // المباشر فوقها بلا نسخة أمان ويترك WAL/SHM باليين
+            // قد يُطبَّقان على النسخة الجديدة عند أول فتح.
             string livePath = GoogleDriveSyncService.GetLiveDatabasePath();
-            File.Move(tempStagedPath, livePath, true);
+            if (File.Exists(livePath)
+                && !SafeConfirm.Ask(this,
+                    "توجد قاعدة بيانات حالية على هذا الجهاز.\n\n" +
+                    "اعتماد نسخة السحابة سيستبدل قاعدة البيانات الحالية بالكامل " +
+                    "بمحتوى نسخة Google Drive المنزّلة، ولن تبقى بيانات الحالية " +
+                    "في القاعدة العاملة.\n\n" +
+                    "قبل الاستبدال تُنشأ تلقائيًا نسخة أمان من الحالية " +
+                    "(PreRestore_*.db) في مجلد النسخ الاحتياطي، ويمكن الرجوع " +
+                    "إليها بالاستعادة منها.\n\n" +
+                    "هل تستبدل قاعدة البيانات الحالية بنسخة السحابة؟",
+                    "تأكيد استبدال قاعدة البيانات الحالية",
+                    yesText: "نعم، استبدل الحالية بالسحابة"))
+            {
+                try { File.Delete(tempStagedPath); } catch { }
+                return false;
+            }
+
+            // الاستعادة الآمنة نفسها كسائر الاستعادات: تحقق،
+            // نسخة أمان من الحالية إن وُجدت (مشفرة بنفس كلمة
+            // السر إن كانت نسخة السحابة مشفرة)، حذف WAL/SHM
+            // الباليين، ثم استبدال ذري — لا نقل مباشر فوق الحية.
+            string safetyDirectory =
+                SettingsManager.CurrentSettings?.BackupPath
+                ?? Path.Combine(
+                    Environment.GetFolderPath(
+                        Environment.SpecialFolder.LocalApplicationData),
+                    "TripleA_UserData", "Backup");
+            BackupFileStore.RestoreSqliteBackup(
+                tempStagedPath, livePath, safetyDirectory,
+                wasEncrypted ? enteredPassword : null);
+            try { File.Delete(tempStagedPath); } catch { }
 
             // إنشاء حالة المزامنة
             await _syncService.InitializeCloudSyncStateAsync(
@@ -227,6 +277,7 @@ namespace SimpleAccountingAppNew
             txtCloudStatus.Text = wasEncrypted
                 ? "تم تنزيل قاعدة البيانات المشفرة وفكها بنجاح، وفُعّل التشفير على هذا الجهاز بنفس كلمة السر."
                 : "تم تنزيل قاعدة البيانات بنجاح!";
+            return true;
         }
     }
 }

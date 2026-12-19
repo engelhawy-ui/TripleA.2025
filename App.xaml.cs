@@ -288,6 +288,18 @@ namespace SimpleAccountingAppNew
                     return;
                 }
 
+                // بوابة الفترة (BackupIntervalIndex: 0 يومي، 1 أسبوعي،
+                // 2 شهري، 3 عند الخروج): كانت الفترة ميتة فتعمل
+                // اليومية كل بدء مهما اختار المستخدم. «عند الخروج»
+                // يتخطى المجدولة، والأسبوعي/الشهري يتخطيانها إن
+                // وُجدت نسخة مجدولة صالحة أصغر من 7/30 يومًا.
+                if (!BackupFileStore.ShouldRunDailyBackup(
+                        settings.BackupIntervalIndex,
+                        settings.BackupPath, DateTime.Now))
+                {
+                    return;
+                }
+
                 using (var context = new AppDbContext())
                 {
                     var backupService = new BackupService(context);
@@ -1704,7 +1716,13 @@ namespace SimpleAccountingAppNew
             try
             {
                 AppSettings settings = AppSettings.LoadSettings();
-                if (settings.AutoBackup)
+                // بوابة الفترة: نسخة الإغلاق لاختيار «عند الخروج»
+                // (BackupIntervalIndex=3) وحده؛ اليومي/الأسبوعي/
+                // الشهري يعتمدون على نسخهم المجدولة، وكانت نسخة
+                // إغلاق تُنشأ عند كل إغلاق مهما كانت الفترة.
+                if (settings.AutoBackup
+                    && BackupFileStore.ShouldRunExitBackup(
+                        settings.BackupIntervalIndex))
                 {
                     LogException(new Exception("Starting exit backup"), "OnExit");
                     // Dispose all DbContexts to release database locks
@@ -1730,6 +1748,11 @@ namespace SimpleAccountingAppNew
                             {
                                 BackupFileStore.CleanupExitBackups(
                                     settings.BackupPath, keep: 7);
+                                // حد «آخر 10 نسخ تلقائية» على المجموع
+                                // بعد تدوير الإغلاق أيضًا: كانت نسخة
+                                // الإغلاق وحدها خارج التنفيذ فيتجاوز
+                                // المجموع 10 حتى النسخ التالي/فتح النافذة
+                                backupService.EnforceAutomaticBackupRetention();
                             }
                             else if (!string.IsNullOrEmpty(backupService.LastError))
                                 LogException(new Exception(

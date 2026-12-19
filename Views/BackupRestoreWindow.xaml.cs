@@ -426,11 +426,14 @@ namespace SimpleAccountingAppNew.Views
                     }
                     else if (isDbFile)
                     {
-                        // For .db files, ask if user wants to restore to current location or custom location
+                        // موقع الاستعادة: أزرار MessageBox لا تُسمّى،
+                        // فالنص نفسه يربط كل زر بمعناه صراحة حتى لا
+                        // يخمّن المستخدم أيّ «نعم/لا» للحالي وأيّها للمخصص
                         var locationResult = MessageBox.Show(
-                            "هل تريد استعادة قاعدة البيانات إلى:\n\n" +
-                            "- الموقع الحالي (مسار الإعدادات)\n" +
-                            "- موقع مخصص (اختيار مسار جديد)",
+                            "اختر موقع استعادة قاعدة البيانات:\n\n" +
+                            "• نعم: الموقع الحالي (مسار قاعدة البيانات في الإعدادات) — تُستبدل القاعدة الحالية.\n" +
+                            "• لا: موقع مخصص — تختار مسارًا جديدًا لحفظ القاعدة المستعادة.\n" +
+                            "• إلغاء: عدم الاستعادة.",
                             "اختيار موقع الاستعادة",
                             MessageBoxButton.YesNoCancel,
                             MessageBoxImage.Question, MessageBoxResult.Cancel);

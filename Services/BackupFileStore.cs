@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -347,6 +348,92 @@ namespace SimpleAccountingAppNew.Services
                 }
             }
             return deleted;
+        }
+
+        // ================================================================
+        // بوابة فترة النسخ التلقائي (BackupIntervalIndex)
+        //
+        // الفهارس كما في قائمة نافذة النسخ الاحتياطي حرفيًا
+        // (Views/BackupRestoreWindow.xaml):
+        //   0 = كل يوم، 1 = كل أسبوع، 2 = كل شهر،
+        //   3 = عند الخروج من البرنامج.
+        // كانت الفترة ميتة: النسخة اليومية تعمل عند كل بدء تشغيل
+        // ونسخة الإغلاق عند كل إغلاق مهما اختار المستخدم، فلا
+        // أسبوعي/شهري/عند-الخروج يغيّر شيئًا فعليًا.
+        // ================================================================
+
+        /// <summary>
+        /// نسخة الإغلاق لاختيار «عند الخروج» (3) وحده؛ أي فترة
+        /// أخرى تعتمد على نسخها المجدولة لا على نسخة كل إغلاق.
+        /// </summary>
+        public static bool ShouldRunExitBackup(int backupIntervalIndex) =>
+            Math.Clamp(backupIntervalIndex, 0, 3) == 3;
+
+        /// <summary>
+        /// هل تُنشأ النسخة المجدولة (DailyBackup_yyyyMMdd.db) الآن؟
+        /// «عند الخروج» (3) لا نسخة مجدولة له أبدًا، واليومي (0)
+        /// دائمًا (ومنع التكرار في اليوم نفسه داخل
+        /// EnsureDailyBackupAsync)، والأسبوعي/الشهري (1/2) فقط إن
+        /// غابت نسخة مجدولة صالحة أو بلغ عمر أحدثها 7/30 يومًا
+        /// فأكثر — العمر من تاريخ الاسم نفسه لا من وقت تعديل
+        /// الملف، فنسخ المجلد أو نقله لا يصفّر الفترة.
+        /// </summary>
+        public static bool ShouldRunDailyBackup(
+            int backupIntervalIndex, string backupDirectory, DateTime now)
+        {
+            int interval = Math.Clamp(backupIntervalIndex, 0, 3);
+            if (interval == 3)
+                return false;
+            if (interval == 0)
+                return true;
+            int periodDays = interval == 1 ? 7 : 30;
+            DateTime? newest = NewestUsableDailyBackupDate(backupDirectory);
+            return newest == null
+                || (now.Date - newest.Value.Date).TotalDays >= periodDays;
+        }
+
+        /// <summary>
+        /// تاريخ أحدث نسخة مجدولة صالحة فعلًا في المجلد
+        /// (DailyBackup_yyyyMMdd.db أو مشفرتها .db.enc)، أو null
+        /// إن غابت. التالفة ليست نسخة: لا تحجب فترة كاملة بلا
+        /// نسخة صالحة، فيُبحث عن الأحدث الصالحة قبلها.
+        /// </summary>
+        private static DateTime? NewestUsableDailyBackupDate(string backupDirectory)
+        {
+            if (string.IsNullOrWhiteSpace(backupDirectory)
+                || !Directory.Exists(backupDirectory))
+                return null;
+            var candidates = Directory.GetFiles(backupDirectory, DailyPrefix + "*")
+                .Select(path => (Path: path, Date: TryParseDailyBackupDate(path)))
+                .Where(c => c.Date != null)
+                .OrderByDescending(c => c.Date!.Value)
+                .ThenByDescending(c => c.Path, StringComparer.OrdinalIgnoreCase);
+            foreach (var candidate in candidates)
+            {
+                bool usable = BackupFileEncryption.IsEncryptedFile(candidate.Path)
+                    || ValidateSqliteFile(candidate.Path, out _);
+                if (usable)
+                    return candidate.Date;
+            }
+            return null;
+        }
+
+        private static DateTime? TryParseDailyBackupDate(string path)
+        {
+            string name = Path.GetFileName(path);
+            if (name.EndsWith(".db" + BackupFileEncryption.EncryptedExtension,
+                    StringComparison.OrdinalIgnoreCase))
+                name = name[..^BackupFileEncryption.EncryptedExtension.Length];
+            if (name.Length != DailyPrefix.Length + 8 + ".db".Length
+                || !name.StartsWith(DailyPrefix, StringComparison.Ordinal)
+                || !name.EndsWith(".db", StringComparison.OrdinalIgnoreCase))
+                return null;
+            string stamp = name.Substring(DailyPrefix.Length, 8);
+            return DateTime.TryParseExact(stamp, "yyyyMMdd",
+                    CultureInfo.InvariantCulture, DateTimeStyles.None,
+                    out DateTime date)
+                ? date
+                : null;
         }
 
         private static void DeleteQuietly(string path)
