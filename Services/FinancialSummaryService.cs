@@ -1,4 +1,4 @@
-// FinancialSummaryService.cs
+﻿// FinancialSummaryService.cs
 // [بند 6] المصدر الحسابي الواحد الموحّد لتعريفات الدخل/الإيراد
 // والمصروفات في كل التقارير: التقارير المتقدمة، لوحة التحكم،
 // تقارير الخزينة، التقرير المخصص. لا شاشة ولا بانٍ يعرّف مجموعة
@@ -316,20 +316,37 @@ namespace SimpleAccountingAppNew.Services
             int? supplierId, int? clientId,
             DateTime? fromDate, DateTime? toDate)
         {
-            decimal onAccountTotal = onAccountCandidates
-                .Where(sp => !sp.PurchaseInvoiceId.HasValue
-                             && (!supplierId.HasValue
-                                 || sp.SupplierOrContractorId == supplierId.Value)
-                             && (!clientId.HasValue
-                                 || sp.CustomerId == clientId.Value)
-                             && (!fromDate.HasValue
-                                 || sp.PaymentDate >= fromDate.Value)
-                             && (!toDate.HasValue
-                                 || sp.PaymentDate <= toDate.Value))
-                .Sum(sp => sp.Amount);
-            return SupplierInvoicesOutstandingTotal(
-                       filteredInvoices, paidByInvoiceId)
-                   - onAccountTotal;
+            // المستحق الفعلي مجموع أرصدة الموردين الموجبة بعد
+            // خصم دفعات على الحساب من موردها: فائض مورد مدفوع
+            // زيادة لا يخفي مستحق مورد آخر (الصافي الكلي كان
+            // 38,760.99 بينما المستحق الحقيقي 333,818.59).
+            var nets = new Dictionary<(int, int?), decimal>();
+            foreach (var invoice in filteredInvoices)
+            {
+                var key = (invoice.SupplierOrContractorId,
+                    clientId.HasValue ? invoice.ClientId : (int?)null);
+                nets.TryGetValue(key, out var current);
+                nets[key] = current + invoice.TotalAmount
+                    - (paidByInvoiceId.TryGetValue(invoice.ID, out var paid)
+                        ? paid : 0m);
+            }
+            foreach (var payment in onAccountCandidates.Where(sp =>
+                         !sp.PurchaseInvoiceId.HasValue
+                         && (!supplierId.HasValue
+                             || sp.SupplierOrContractorId == supplierId.Value)
+                         && (!clientId.HasValue
+                             || sp.CustomerId == clientId.Value)
+                         && (!fromDate.HasValue
+                             || sp.PaymentDate >= fromDate.Value)
+                         && (!toDate.HasValue
+                             || sp.PaymentDate <= toDate.Value)))
+            {
+                var key = (payment.SupplierOrContractorId,
+                    clientId.HasValue ? payment.CustomerId : (int?)null);
+                nets.TryGetValue(key, out var current);
+                nets[key] = current - payment.Amount;
+            }
+            return nets.Values.Where(v => v > 0).Sum();
         }
 
         /// <summary>مجموعة أنواع المصروفات لأساس معيّن.</summary>

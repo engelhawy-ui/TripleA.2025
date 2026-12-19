@@ -935,6 +935,10 @@ namespace SimpleAccountingAppNew.Views
 
         private void CleanupOldBackups()
         {
+            // حدث Checked قد ينطلق أثناء InitializeComponent قبل
+            // تهيئة الخدمة؛ التنظيف عندها يُؤجَّل لاستدعاء المنشئ
+            if (_backupService == null)
+                return;
             // حذف ولو تدويري: لمستخدم مسجل بلا صلاحية نسخ لا يُنفَّذ
             if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Backup))
                 return;
@@ -947,6 +951,8 @@ namespace SimpleAccountingAppNew.Views
 
         private void KeepLast10BackupsCheckBox_Changed(object sender, RoutedEventArgs e)
         {
+            if (_backupService == null)
+                return;
             if (SettingsManager.CurrentSettings != null)
             {
                 SettingsManager.CurrentSettings.KeepLast10AutomaticBackups =

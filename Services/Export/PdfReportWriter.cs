@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -77,8 +77,10 @@ namespace SimpleAccountingAppNew.Services.Export
             if (h.OfficeContactLine != null)
                 yield return h.OfficeContactLine;
             if (!string.IsNullOrWhiteSpace(h.EntityName))
-                yield return "الجهة: " + h.EntityName +
-                    (string.IsNullOrWhiteSpace(h.EntityCode) ? "" : $" ({h.EntityCode})");
+                // بلا كود الجهة بين قوسين: كسر اتجاه السطر
+                // العربي المنتهي برقم (حي 33) فأزاح الرقم؛
+                // الكود ظاهر في متن التقرير ورقمه على الغلاف
+                yield return "الجهة: " + h.EntityName;
             if (!string.IsNullOrWhiteSpace(h.PeriodText))
                 yield return "الفترة: " + h.PeriodText;
             foreach (var filter in h.AppliedFilters.Where(f => !string.IsNullOrWhiteSpace(f)))

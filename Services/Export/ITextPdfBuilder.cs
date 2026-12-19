@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -668,8 +668,11 @@ namespace SimpleAccountingAppNew.Services.Export
                     // «صفحة X من» بدل انفصاله في أقصى الشمال.
                     var templateX = _preserveReceiptLayout
                         ? left
-                        : left + 38;
-                    cb.AddTemplate(_totalTemplate, templateX, footerY);
+                        : left + 30;
+                    // خط أساس القالب أعلى من نص التذييل المرسوم
+                    // بعمود؛ خفضه حتى يستوي الرقم مع «صفحة X من»
+                    cb.AddTemplate(_totalTemplate, templateX,
+                        _preserveReceiptLayout ? footerY : footerY - 6);
                 }
             }
 
