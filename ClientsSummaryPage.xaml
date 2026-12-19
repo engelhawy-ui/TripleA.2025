@@ -119,8 +119,9 @@
                                         ElementStyle="{StaticResource WrapTextElementStyle}"/>
                     <DataGridTextColumn Header="الكود" Binding="{Binding ClientCode}" Width="100" MinWidth="90"/>
                     <DataGridTextColumn Header="رقم القطعة" Binding="{Binding PieceNumber}" Width="110" MinWidth="100"/>
-                    <DataGridTextColumn Header="الحي" Binding="{Binding NeighborhoodNumber}" Width="90" MinWidth="80"/>
-                    <DataGridTextColumn Header="المجاورة" Binding="{Binding DistrictNumber}" Width="90" MinWidth="80"/>
+                    <!-- كما في إدارة العملاء: الحي DistrictNumber والمجاورة NeighborhoodNumber -->
+                    <DataGridTextColumn Header="الحي" Binding="{Binding DistrictNumber}" Width="90" MinWidth="80"/>
+                    <DataGridTextColumn Header="المجاورة" Binding="{Binding NeighborhoodNumber}" Width="90" MinWidth="80"/>
                     <DataGridTextColumn Header="الوارد" Binding="{Binding TotalIncome, StringFormat=N2}" Width="160" MinWidth="145"/>
                     <DataGridTextColumn Header="المنصرف" Binding="{Binding TotalExpense, StringFormat=N2}" Width="160" MinWidth="145"/>
                     <DataGridTextColumn Header="الرصيد الحالي" Binding="{Binding Balance, StringFormat=N2}" Width="175" MinWidth="160"/>

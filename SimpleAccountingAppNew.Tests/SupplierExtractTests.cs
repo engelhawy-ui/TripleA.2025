@@ -676,6 +676,24 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("x:Name=\"ExtractButton\"", xaml);
             Assert.Contains("Content=\"مستخلص\"", xaml);
             Assert.Contains("Click=\"ExtractButton_Click\"", xaml);
+            // قبل اختيار مورد الزر معطّل ومظهره رمادي باهت صريحًا
+            // كزرَّي الطباعة/التصدير، لا أزرق يبدو مفعّلًا
+            int extractStart = xaml.IndexOf(
+                "x:Name=\"ExtractButton\"", StringComparison.Ordinal);
+            int extractEnd = xaml.IndexOf(
+                "</Button>", extractStart, StringComparison.Ordinal);
+            Assert.True(extractStart >= 0 && extractEnd > extractStart);
+            string extractButton = xaml[extractStart..extractEnd];
+            Assert.Contains(
+                "IsEnabled=\"{Binding SelectedSupplier", extractButton);
+            Assert.Contains(
+                "BasedOn=\"{StaticResource PrimaryButtonStyle}\"", extractButton);
+            Assert.Contains(
+                "<Trigger Property=\"IsEnabled\" Value=\"False\">", extractButton);
+            Assert.Contains(
+                "<Setter Property=\"Background\" Value=\"#9CA3AF\"/>", extractButton);
+            Assert.Contains(
+                "<Setter Property=\"Opacity\" Value=\"0.65\"/>", extractButton);
             // قائمة عملاء المورد فقط واسم العرض بالقطعة كما هما، بلا تراجع
             Assert.Contains("DisplayMemberPath=\"DisplayName\"", xaml);
 

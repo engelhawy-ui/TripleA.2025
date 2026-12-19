@@ -64,10 +64,11 @@ namespace SimpleAccountingAppNew
         [StringLength(50, ErrorMessage = "رقم القطعة يجب أن لا يتجاوز 50 حرف")]
         public string? PieceNumber { get; set; }
 
-        [StringLength(50, ErrorMessage = "رقم الحي يجب أن لا يتجاوز 50 حرف")]
+        // كما في إدارة العملاء: المجاورة NeighborhoodNumber والحي DistrictNumber
+        [StringLength(50, ErrorMessage = "رقم المجاورة يجب أن لا يتجاوز 50 حرف")]
         public string? NeighborhoodNumber { get; set; }
 
-        [StringLength(50, ErrorMessage = "رقم المنطقة يجب أن لا يتجاوز 50 حرف")]
+        [StringLength(50, ErrorMessage = "رقم الحي يجب أن لا يتجاوز 50 حرف")]
         public string? DistrictNumber { get; set; }
 
         [StringLength(20, ErrorMessage = "الموديل يجب أن لا يتجاوز 20 حرف")]

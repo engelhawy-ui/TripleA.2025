@@ -394,6 +394,23 @@ namespace SimpleAccountingAppNew.Tests
                 sidebar);
         }
 
+        [Fact]
+        public void HomeSettingsCard_HasGearIconAlignedLikeNeighborCards()
+        {
+            // بطاقة «الإعدادات» في الرئيسية بأيقونة ⚙️ بنفس مقاس
+            // وهامش أيقونات البطاقات المجاورة حتى يتوازى نصها معها
+            string home = File.ReadAllText(
+                Path.Combine(RepoRoot(), "HomePage.xaml"));
+            string card = Segment(home,
+                "x:Name=\"SettingsButton\"", "x:Name=\"BackupButton\"");
+            Assert.Contains(
+                "<TextBlock Text=\"⚙️\" FontSize=\"32\" " +
+                "HorizontalAlignment=\"Center\" Margin=\"0,0,0,10\"/>", card);
+            Assert.Contains("Text=\"الإعدادات\"", card);
+            Assert.DoesNotContain("#EF4444", card);
+            Assert.DoesNotContain("<Ellipse", card);
+        }
+
         // ---------------- أدوات فحص المصدر ----------------
 
         private static string Segment(string text, string from, string to)

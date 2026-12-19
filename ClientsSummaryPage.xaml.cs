@@ -307,8 +307,10 @@ namespace SimpleAccountingAppNew
                 ["OwnerName"] = ("اسم العميل", c => c.OwnerName),
                 ["ClientCode"] = ("الكود", c => c.ClientCode),
                 ["PieceNumber"] = ("رقم القطعة", c => c.PieceNumber),
-                ["NeighborhoodNumber"] = ("الحي", c => c.NeighborhoodNumber),
-                ["DistrictNumber"] = ("المجاورة", c => c.DistrictNumber),
+                // كما في إدارة العملاء: الحي DistrictNumber
+                // والمجاورة NeighborhoodNumber — لا يُقلبان هنا
+                ["DistrictNumber"] = ("الحي", c => c.DistrictNumber),
+                ["NeighborhoodNumber"] = ("المجاورة", c => c.NeighborhoodNumber),
                 ["TotalIncome"] = ("الوارد", c => c.TotalIncome),
                 ["TotalExpense"] = ("المنصرف", c => c.TotalExpense),
                 ["Balance"] = ("الرصيد الحالي", c => c.Balance),
@@ -402,8 +404,8 @@ namespace SimpleAccountingAppNew
                     new("ownerName", "اسم العميل", ReportValueKind.Text, 34),
                     new("clientCode", "الكود", ReportValueKind.Text, 12, ReportAlignment.Center),
                     new("pieceNumber", "رقم القطعة", ReportValueKind.Text, 13, ReportAlignment.Center),
-                    new("neighborhoodNumber", "الحي", ReportValueKind.Text, 11, ReportAlignment.Center),
-                    new("districtNumber", "المجاورة", ReportValueKind.Text, 11, ReportAlignment.Center),
+                    new("districtNumber", "الحي", ReportValueKind.Text, 11, ReportAlignment.Center),
+                    new("neighborhoodNumber", "المجاورة", ReportValueKind.Text, 11, ReportAlignment.Center),
                     new("totalIncome", "الوارد", ReportValueKind.Money, 17, ReportAlignment.Center, isSummable: true),
                     new("totalExpense", "المنصرف", ReportValueKind.Money, 17, ReportAlignment.Center, isSummable: true),
                     new("balance", "الرصيد الحالي", ReportValueKind.Money, 17, ReportAlignment.Center, isSummable: true),
@@ -416,8 +418,9 @@ namespace SimpleAccountingAppNew
                     ReportValue.FromText(client.OwnerName),
                     ReportValue.FromText(client.ClientCode),
                     ReportValue.FromText(client.PieceNumber),
-                    ReportValue.FromText(client.NeighborhoodNumber),
+                    // الحي DistrictNumber ثم المجاورة NeighborhoodNumber
                     ReportValue.FromText(client.DistrictNumber),
+                    ReportValue.FromText(client.NeighborhoodNumber),
                     ReportValue.FromMoney(client.TotalIncome),
                     ReportValue.FromMoney(client.TotalExpense),
                     ReportValue.FromMoney(client.Balance)));

@@ -29,10 +29,12 @@ namespace SimpleAccountingAppNew.Tests
                 Balance = income - expense
             };
 
+        // كما في إدارة العملاء: المجاورة NeighborhoodNumber والحي
+        // DistrictNumber (أول عميل: حي 33 مجاورة 1، وثانيه حي 29 مجاورة 2)
         private static List<ClientsSummaryPage.ClientSummary> SampleRows() => new()
         {
-            Client("عميل تجريبي أول", "C-901", "297", "33", "1", 100000m, 40000m),
-            Client("عميل تجريبي ثانٍ", "C-902", "310", "29", "2", 5000m, 8000m), // رصيد سالب
+            Client("عميل تجريبي أول", "C-901", "297", "1", "33", 100000m, 40000m),
+            Client("عميل تجريبي ثانٍ", "C-902", "310", "2", "29", 5000m, 8000m), // رصيد سالب
             Client("عميل تجريبي ثالث", "C-903", "", "", "", 0m, 0m),
         };
 
@@ -57,12 +59,18 @@ namespace SimpleAccountingAppNew.Tests
                 new[] { "اسم العميل", "الكود", "رقم القطعة", "الحي", "المجاورة", "الوارد", "المنصرف", "الرصيد الحالي" },
                 table.Columns.Select(c => c.Title).ToArray());
 
+            // عمود «الحي» مفتاحه districtNumber وقيمته DistrictNumber=33،
+            // وعمود «المجاورة» neighborhoodNumber وقيمته NeighborhoodNumber=1
+            // — بنفس اتجاه إدارة العملاء، لا معكوسين
+            Assert.Equal("districtNumber", table.Columns[3].Key);
+            Assert.Equal("neighborhoodNumber", table.Columns[4].Key);
+
             var first = table.Rows[0];
             Assert.Equal(ReportRowKind.Data, first.Kind);
             Assert.Equal("C-901", first.Cells[1].Text);
             Assert.Equal("297", first.Cells[2].Text);
-            Assert.Equal("33", first.Cells[3].Text);
-            Assert.Equal("1", first.Cells[4].Text);
+            Assert.Equal("33", first.Cells[3].Text); // الحي
+            Assert.Equal("1", first.Cells[4].Text);  // المجاورة
             Assert.Equal(100000m, first.Cells[5].Number);
             Assert.Equal(40000m, first.Cells[6].Number);
             Assert.Equal(60000m, first.Cells[7].Number);
@@ -165,6 +173,51 @@ namespace SimpleAccountingAppNew.Tests
 
             Assert.Equal(rows.Select(c => c.ClientCode), ordered.Select(c => c.ClientCode));
             Assert.Equal("اسم العميل (تصاعدي)", sortText);
+        }
+
+        [Fact]
+        public void ApplySort_ByDistrictIsHayy_ByNeighborhoodIsMogawara()
+        {
+            // فرز عمود «الحي» يأتي من الشبكة بخاصية DistrictNumber
+            // ويوصف «الحي»، وفرز «المجاورة» بـNeighborhoodNumber
+            var (byDistrict, districtText) = ClientsSummaryReportBuilder.ApplySort(
+                SampleRows(), new List<(string, bool)> { ("DistrictNumber", false) });
+            Assert.Equal("الحي (تصاعدي)", districtText);
+            Assert.Equal(new[] { "C-903", "C-902", "C-901" },
+                byDistrict.Select(c => c.ClientCode).ToArray()); // حي: فارغ، 29، 33
+
+            var (byNeighborhood, neighborhoodText) = ClientsSummaryReportBuilder.ApplySort(
+                SampleRows(), new List<(string, bool)> { ("NeighborhoodNumber", false) });
+            Assert.Equal("المجاورة (تصاعدي)", neighborhoodText);
+            Assert.Equal(new[] { "C-903", "C-901", "C-902" },
+                byNeighborhood.Select(c => c.ClientCode).ToArray()); // مجاورة: فارغ، 1، 2
+        }
+
+        [Fact]
+        public void GridColumns_HayyBindsDistrict_MogawaraBindsNeighborhood()
+        {
+            // شبكة الشاشة نفسها بنفس اتجاه التقرير وإدارة العملاء
+            string xaml = File.ReadAllText(Path.Combine(
+                RepoRoot(), "ClientsSummaryPage.xaml"));
+            Assert.Contains(
+                "Header=\"الحي\" Binding=\"{Binding DistrictNumber}\"", xaml);
+            Assert.Contains(
+                "Header=\"المجاورة\" Binding=\"{Binding NeighborhoodNumber}\"", xaml);
+            Assert.DoesNotContain(
+                "Header=\"الحي\" Binding=\"{Binding NeighborhoodNumber}\"", xaml);
+            Assert.DoesNotContain(
+                "Header=\"المجاورة\" Binding=\"{Binding DistrictNumber}\"", xaml);
+        }
+
+        private static string RepoRoot()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            for (int i = 0; i < 10 && dir != null; i++, dir = dir.Parent)
+            {
+                if (File.Exists(Path.Combine(dir.FullName, "SimpleAccountingAppNew.csproj")))
+                    return dir.FullName;
+            }
+            throw new InvalidOperationException("لم يُعثر على جذر المشروع");
         }
 
         [Fact]
