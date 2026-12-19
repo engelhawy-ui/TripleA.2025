@@ -163,7 +163,10 @@ namespace SimpleAccountingAppNew.Services.Export
         /// وعنوان وبيانات جهة/فترة/فلاتر، ثم الأقسام كما هي (ملخص
         /// وجدول ونص وصورة ومجموعة متداخلة) بنفس ألوان النواة وقواعد
         /// صفوف الإجمالي، وتذييل المستند. أساس تعميم نافذة الطباعة
-        /// على التقارير لاحقًا دون تغيير النافذة.
+        /// على التقارير لاحقًا دون تغيير النافذة. المستند المضغوط
+        /// الرأسي (CompactPortrait — مستخلص مقاول) بخطوط وحشوة
+        /// وهوامش أصغر مقروءة لصفحة A4 عمودية واحدة معتادة؛ غيره
+        /// كما كان تمامًا، والإيصال المعتمد لا يمر من هنا أصلًا.
         /// </summary>
         public static FlowDocument BuildGeneric(ReportDocument document,
             PrintColorMode colorMode)
@@ -173,17 +176,20 @@ namespace SimpleAccountingAppNew.Services.Export
 
             var palette = new Palette(colorMode);
             var h = document.Header;
+            bool compact = document.CompactPortrait;
             var blocks = new List<Block>();
 
-            var logo = LogoBlock(h.LogoPath, colorMode);
+            var logo = LogoBlock(h.LogoPath, colorMode,
+                maxHeight: compact ? 42 : 58);
             if (logo != null) blocks.Add(logo);
             if (!string.IsNullOrWhiteSpace(h.OfficeName))
-                blocks.Add(Para(h.OfficeName.Trim(), 19, bold: true,
+                blocks.Add(Para(h.OfficeName.Trim(), compact ? 16 : 19, bold: true,
                     color: palette.Brush(ReportTheme.NavyHex),
                     margin: new Thickness(0, 0, 0, 2)));
-            blocks.Add(Para(h.Title, 21, bold: true,
+            blocks.Add(Para(h.Title, compact ? 18 : 21, bold: true,
                 color: palette.Brush(ReportTheme.NavyHex),
-                align: TextAlignment.Center, margin: new Thickness(0, 8, 0, 4)));
+                align: TextAlignment.Center,
+                margin: new Thickness(0, compact ? 4 : 8, 0, compact ? 2 : 4)));
 
             var meta = new List<string>();
             if (!string.IsNullOrWhiteSpace(h.EntityName))
@@ -199,23 +205,24 @@ namespace SimpleAccountingAppNew.Services.Export
             meta.Add("تاريخ الإصدار: " + h.IssuedAt.ToString(
                 ReportTheme.DateTimeFormat, CultureInfo.InvariantCulture));
             foreach (var line in meta)
-                blocks.Add(Para(line, 12,
+                blocks.Add(Para(line, compact ? 11 : 12,
                     color: palette.Brush(ReportTheme.MutedTextHex),
                     align: TextAlignment.Center,
-                    margin: new Thickness(0, 0, 0, 1), lineHeight: 16));
+                    margin: new Thickness(0, 0, 0, 1),
+                    lineHeight: compact ? 14.5 : 16));
 
             foreach (var section in document.Sections)
-                AddSection(palette, blocks, section);
+                AddSection(palette, blocks, section, compact);
 
             if (!string.IsNullOrWhiteSpace(document.FooterText))
             {
-                var footer = Para(document.FooterText.Trim(), 11.5,
+                var footer = Para(document.FooterText.Trim(), compact ? 10.5 : 11.5,
                     color: palette.Brush(ReportTheme.MutedTextHex),
                     align: TextAlignment.Center,
-                    margin: new Thickness(0, 16, 0, 0));
+                    margin: new Thickness(0, compact ? 8 : 16, 0, 0));
                 footer.BorderBrush = palette.Brush(ReportTheme.BorderHex);
                 footer.BorderThickness = new Thickness(0, 1, 0, 0);
-                footer.Padding = new Thickness(0, 6, 0, 0);
+                footer.Padding = new Thickness(0, compact ? 4 : 6, 0, 0);
                 blocks.Add(footer);
             }
 
@@ -224,18 +231,18 @@ namespace SimpleAccountingAppNew.Services.Export
             // ذات حدود وحشوة يعيق انكساره عبر الصفحات في محرك
             // FlowDocument (يتمدد الجدول رأسيًا وتختفي صفوفه)،
             // وPDF العام نفسه بلا إطار صفحة. الإيصال وحده مؤطر.
-            return PlainDocument(palette, blocks);
+            return PlainDocument(palette, blocks, compact);
         }
 
         // ---------- أقسام المستند العام ----------
 
         private static void AddSection(Palette palette, List<Block> blocks,
-            ReportSection section)
+            ReportSection section, bool compact)
         {
             switch (section)
             {
                 case SummarySection summary:
-                    blocks.Add(SectionTitle(palette, summary.Title));
+                    blocks.Add(SectionTitle(palette, summary.Title, compact));
                     var rows = summary.Metrics.Select(m => (IReadOnlyList<Cell>)new[]
                     {
                         new Cell(m.Label)
@@ -258,14 +265,17 @@ namespace SimpleAccountingAppNew.Services.Export
                         }
                     }).ToList();
                     blocks.Add(MakeTable(palette, new[] { "البند", "القيمة" },
-                        new[] { 1.0, 1.4 }, rows));
+                        new[] { 1.0, 1.4 }, rows,
+                        fontSize: compact ? 12 : 13,
+                        cellPaddingX: compact ? 6 : 8,
+                        cellPaddingY: compact ? 3 : 5));
                     break;
 
                 case TableSection table:
-                    blocks.Add(SectionTitle(palette, table.Title));
+                    blocks.Add(SectionTitle(palette, table.Title, compact));
                     if (table.Rows.Count == 0)
                     {
-                        blocks.Add(Para(table.EmptyText, 12.5,
+                        blocks.Add(Para(table.EmptyText, compact ? 11.5 : 12.5,
                             color: palette.Brush(ReportTheme.MutedTextHex),
                             margin: new Thickness(0, 2, 0, 6)));
                         break;
@@ -328,32 +338,36 @@ namespace SimpleAccountingAppNew.Services.Export
                     // تتكرر تقديريًا كل صفحة لأن FlowDocument لا
                     // يكرر رأس الجدول ذاتيًا عند كسر الصفحات.
                     int columnCount = table.Columns.Count;
-                    double tableFont = columnCount > 6 ? 11.5
+                    double tableFont = compact ? 11.5
+                        : columnCount > 6 ? 11.5
                         : columnCount > 4 ? 12.5 : 13;
                     // ارتفاع المحتوى التقديري باتجاه الفتح الافتراضي:
-                    // أفقي للعريض (ارتفاعه عرض A4) وعمودي لغيره.
-                    double contentHeight = (columnCount > 6
-                        ? A4WidthDip : A4HeightDip) - 72;
+                    // أفقي للعريض (ارتفاعه عرض A4) وعمودي لغيره،
+                    // والمضغوط عمودي دائمًا ولو زادت أعمدته.
+                    double contentHeight = (!compact && columnCount > 6
+                        ? A4WidthDip : A4HeightDip) - (compact ? 52 : 72);
                     int repeatEvery = PrintOptions.EstimateRowsPerPage(
                         contentHeight, tableFont);
                     blocks.Add(MakeTable(palette,
                         table.Columns.Select(c => c.DisplayTitle).ToArray(),
                         table.Columns.Select(c => Math.Max(1.0, c.Width)).ToArray(),
                         tableRows, fontSize: tableFont,
-                        cellPaddingX: columnCount > 6 ? 5 : 8,
+                        cellPaddingX: compact || columnCount > 6 ? 5 : 8,
+                        cellPaddingY: compact ? 3 : 5,
                         repeatHeaderEvery: repeatEvery));
                     break;
 
                 case TextSection text:
-                    blocks.Add(SectionTitle(palette, text.Title));
+                    blocks.Add(SectionTitle(palette, text.Title, compact));
                     foreach (var paragraph in text.Paragraphs
                                  .Where(p => !string.IsNullOrWhiteSpace(p)))
-                        blocks.Add(Para(paragraph.Trim(), 12.5,
-                            margin: new Thickness(0, 0, 0, 4), lineHeight: 19));
+                        blocks.Add(Para(paragraph.Trim(), compact ? 11.5 : 12.5,
+                            margin: new Thickness(0, 0, 0, compact ? 2 : 4),
+                            lineHeight: compact ? 17 : 19));
                     break;
 
                 case ImageSection image:
-                    blocks.Add(SectionTitle(palette, image.Title));
+                    blocks.Add(SectionTitle(palette, image.Title, compact));
                     var imageBlock = PngBlock(image.PngBytes, colorModeOf(palette));
                     if (imageBlock != null)
                     {
@@ -373,18 +387,20 @@ namespace SimpleAccountingAppNew.Services.Export
                     break;
 
                 case GroupSection group:
-                    var groupTitle = Para(group.Title, 14, bold: true,
+                    var groupTitle = Para(group.Title, compact ? 12.5 : 14, bold: true,
                         color: palette.Brush(ReportTheme.NavyHex),
-                        margin: new Thickness(0, 14, 0, 4));
+                        margin: new Thickness(0, compact ? 8 : 14, 0, compact ? 3 : 4));
                     groupTitle.Background = palette.Brush(ReportTheme.GroupFillHex);
-                    groupTitle.Padding = new Thickness(8, 5, 8, 5);
+                    groupTitle.Padding = compact
+                        ? new Thickness(7, 3.5, 7, 3.5)
+                        : new Thickness(8, 5, 8, 5);
                     blocks.Add(groupTitle);
                     if (!string.IsNullOrWhiteSpace(group.Subtitle))
-                        blocks.Add(Para(group.Subtitle.Trim(), 12,
+                        blocks.Add(Para(group.Subtitle.Trim(), compact ? 11 : 12,
                             color: palette.Brush(ReportTheme.MutedTextHex),
-                            margin: new Thickness(0, 0, 0, 4)));
+                            margin: new Thickness(0, 0, 0, compact ? 2 : 4)));
                     foreach (var child in group.Children)
-                        AddSection(palette, blocks, child);
+                        AddSection(palette, blocks, child, compact);
                     break;
             }
         }
@@ -441,19 +457,22 @@ namespace SimpleAccountingAppNew.Services.Export
         /// واحد ثابت العرض. مقاس الورقة والاتجاه تعيد النافذة
         /// ضبطهما عند المعاينة/الطباعة.
         /// </summary>
-        private static FlowDocument PlainDocument(Palette palette, List<Block> blocks)
+        private static FlowDocument PlainDocument(Palette palette, List<Block> blocks,
+            bool compact = false)
         {
             var document = new FlowDocument
             {
                 PageWidth = A4WidthDip,
                 PageHeight = A4HeightDip,
-                PagePadding = new Thickness(40, 36, 40, 36),
-                ColumnWidth = A4WidthDip - 80,
+                PagePadding = compact
+                    ? new Thickness(28, 26, 28, 26)
+                    : new Thickness(40, 36, 40, 36),
+                ColumnWidth = A4WidthDip - (compact ? 56 : 80),
                 IsColumnWidthFlexible = false,
                 ColumnGap = 0,
                 FlowDirection = FlowDirection.RightToLeft,
                 FontFamily = new FontFamily("Segoe UI, Tahoma, Arial"),
-                FontSize = 13,
+                FontSize = compact ? 12 : 13,
                 Foreground = palette.Brush(BodyTextHex),
                 Background = palette.Brush(ReportTheme.HeaderTextHex),
                 Language = XmlLanguage.GetLanguage("ar-EG")
@@ -480,13 +499,16 @@ namespace SimpleAccountingAppNew.Services.Export
         }
 
         /// <summary>شريط عنوان قسم: خلفية كحلية فاتحة ونص أبيض عريض كما في PDF.</summary>
-        private static Paragraph SectionTitle(Palette palette, string title)
+        private static Paragraph SectionTitle(Palette palette, string title,
+            bool compact = false)
         {
-            var paragraph = Para(title ?? string.Empty, 14, bold: true,
+            var paragraph = Para(title ?? string.Empty, compact ? 12.5 : 14, bold: true,
                 color: palette.Brush(ReportTheme.HeaderTextHex),
-                margin: new Thickness(0, 14, 0, 6));
+                margin: new Thickness(0, compact ? 8 : 14, 0, compact ? 4 : 6));
             paragraph.Background = palette.Brush(ReportTheme.NavyLightHex);
-            paragraph.Padding = new Thickness(8, 5, 8, 5);
+            paragraph.Padding = compact
+                ? new Thickness(7, 3.5, 7, 3.5)
+                : new Thickness(8, 5, 8, 5);
             return paragraph;
         }
 
@@ -527,7 +549,8 @@ namespace SimpleAccountingAppNew.Services.Export
         /// </summary>
         private static Table MakeTable(Palette palette, string[] headers,
             double[] widths, List<IReadOnlyList<Cell>> rows, double fontSize = 13,
-            double cellPaddingX = 8, int repeatHeaderEvery = 0)
+            double cellPaddingX = 8, int repeatHeaderEvery = 0,
+            double cellPaddingY = 5)
         {
             var table = new Table
             {
@@ -555,7 +578,7 @@ namespace SimpleAccountingAppNew.Services.Export
                         FillHex = ReportTheme.NavyHex,
                         ColorHex = ReportTheme.HeaderTextHex,
                         Align = TextAlignment.Center
-                    }, fontSize, cellPaddingX));
+                    }, fontSize, cellPaddingX, cellPaddingY));
                 var headerGroup = new TableRowGroup();
                 headerGroup.Rows.Add(headerRow);
                 return headerGroup;
@@ -585,7 +608,7 @@ namespace SimpleAccountingAppNew.Services.Export
                             Span = cell.Span
                         };
                     tableRow.Cells.Add(MakeCell(palette, effective,
-                        fontSize, cellPaddingX));
+                        fontSize, cellPaddingX, cellPaddingY));
                 }
                 if (row.All(c => c.FillHex == null)) alt = !alt;
                 var rowGroup = new TableRowGroup();
@@ -596,7 +619,7 @@ namespace SimpleAccountingAppNew.Services.Export
         }
 
         private static TableCell MakeCell(Palette palette, Cell cell,
-            double fontSize, double cellPaddingX = 8)
+            double fontSize, double cellPaddingX = 8, double cellPaddingY = 5)
         {
             var tableCell = new TableCell(Para(cell.Text, fontSize, bold: cell.Bold,
                 color: palette.Brush(cell.ColorHex ?? BodyTextHex), align: cell.Align,
@@ -604,7 +627,8 @@ namespace SimpleAccountingAppNew.Services.Export
             {
                 BorderBrush = palette.Brush(ReportTheme.BorderHex),
                 BorderThickness = new Thickness(0.75),
-                Padding = new Thickness(cellPaddingX, 5, cellPaddingX, 5),
+                Padding = new Thickness(cellPaddingX, cellPaddingY,
+                    cellPaddingX, cellPaddingY),
                 FlowDirection = FlowDirection.RightToLeft
             };
             if (cell.FillHex != null)
@@ -682,7 +706,8 @@ namespace SimpleAccountingAppNew.Services.Export
         }
 
         /// <summary>شعار صغير أعلى المستند من اليمين؛ غيابه/فساده لا يُسقط المعاينة.</summary>
-        private static Block? LogoBlock(string? logoPath, PrintColorMode colorMode)
+        private static Block? LogoBlock(string? logoPath, PrintColorMode colorMode,
+            double maxHeight = 58)
         {
             if (string.IsNullOrWhiteSpace(logoPath) || !File.Exists(logoPath))
                 return null;
@@ -695,7 +720,7 @@ namespace SimpleAccountingAppNew.Services.Export
                 bitmap.DecodePixelWidth = 360;
                 bitmap.EndInit();
                 bitmap.Freeze();
-                return ImageBlock(bitmap, colorMode, maxHeight: 58);
+                return ImageBlock(bitmap, colorMode, maxHeight: maxHeight);
             }
             catch
             {

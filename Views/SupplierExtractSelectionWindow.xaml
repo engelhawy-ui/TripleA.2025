@@ -27,6 +27,7 @@
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <StackPanel Grid.Row="0" Margin="0,0,0,12">
@@ -36,7 +37,7 @@
             <TextBlock x:Name="SubtitleText" FontSize="13"
                        Foreground="#566573" TextWrapping="Wrap"
                        HorizontalAlignment="Center" Margin="0,6,0,0"/>
-            <TextBlock Text="البنود هي فواتير المقاول الظاهرة في الكشف بالفترة والعميل/المشروع المختارين حاليًا. المدفوع منه كل الدفعات المرتبطة بالفاتورة حتى اليوم، والدفعات غير المرتبطة بفاتورة لا تُوزَّع على البنود. المستخلص مستند عرض/اعتماد فقط ولا يغيّر أي بيانات مالية."
+            <TextBlock Text="البنود هي فواتير المقاول الظاهرة في الكشف بالفترة والعميل/المشروع المختارين حاليًا، وعنوان المستخلص من البند العام لبنودها. المدفوع سابقًا كل الدفعات المرتبطة بالفاتورة حتى اليوم، والدفعات غير المرتبطة بفاتورة لا تُوزَّع على البنود. المستخلص مستند عرض/اعتماد فقط ولا يغيّر أي بيانات مالية."
                        FontSize="12.5" Foreground="#566573" TextWrapping="Wrap"
                        Margin="0,6,0,0"/>
         </StackPanel>
@@ -103,12 +104,47 @@
             </DataGrid>
         </Border>
 
+        <!-- تعليق الضمان والاستقطاعات الاختيارية: عرض واعتماد فقط،
+             صفر يلغي التعليق أو الاستقطاع فلا يظهر في الخلاصة -->
         <Border Grid.Row="3" Style="{StaticResource BorderStyle}" Margin="0,14,0,0" Padding="14,10">
+            <StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="تعليق ضمان أعمال:" FontSize="13.5" FontWeight="Bold"
+                               VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBox x:Name="RetentionPercentBox" Text="5" Width="75" Height="38"
+                             FontSize="14" TextAlignment="Center"
+                             ToolTip="نسبة التعليق من إجمالي قيمة البنود (0 إلى 100)؛ صفر يلغي التعليق"
+                             Style="{StaticResource TextBoxStyle}"
+                             TextChanged="OptionsBox_TextChanged"/>
+                    <TextBlock Text="%" FontSize="13.5" VerticalAlignment="Center"
+                               Margin="4,0,22,0"/>
+                    <TextBlock Text="استرداد دفعة مقدمة (ج.م):" FontSize="13.5" FontWeight="Bold"
+                               VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBox x:Name="AdvanceRecoveryBox" Text="0" Width="130" Height="38"
+                             FontSize="14" TextAlignment="Center"
+                             ToolTip="مبلغ يُسترد من المستحق؛ صفر يعني لا استرداد ولا يظهر في الخلاصة"
+                             Style="{StaticResource TextBoxStyle}"
+                             TextChanged="OptionsBox_TextChanged"/>
+                    <TextBlock Text="خصومات أخرى / ضرائب (ج.م):" FontSize="13.5" FontWeight="Bold"
+                               VerticalAlignment="Center" Margin="22,0,8,0"/>
+                    <TextBox x:Name="OtherDeductionsBox" Text="0" Width="130" Height="38"
+                             FontSize="14" TextAlignment="Center"
+                             ToolTip="مبلغ خصومات أخرى أو ضرائب؛ صفر يعني لا خصومات ولا يظهر في الخلاصة"
+                             Style="{StaticResource TextBoxStyle}"
+                             TextChanged="OptionsBox_TextChanged"/>
+                </StackPanel>
+                <TextBlock Text="التعليق والاستقطاعات للعرض والاعتماد في المستخلص فقط — لا تُحفظ ولا تُرحَّل ولا تغيّر أي بيانات مالية. صفر يلغي أيًّا منها."
+                           FontSize="12" Foreground="#566573" TextWrapping="Wrap"
+                           Margin="0,8,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="4" Style="{StaticResource BorderStyle}" Margin="0,14,0,0" Padding="14,10">
             <TextBlock x:Name="TotalsText" FontSize="14" FontWeight="Bold"
                        Foreground="#2874A6" TextWrapping="Wrap"/>
         </Border>
 
-        <StackPanel Grid.Row="4" Orientation="Horizontal"
+        <StackPanel Grid.Row="5" Orientation="Horizontal"
                     HorizontalAlignment="Center" Margin="0,16,0,0">
             <Button x:Name="IssueButton" Content="إصدار المستخلص"
                     ToolTip="معاينة المستخلص وطباعته أو حفظه/تصديره من نافذة الطباعة"

@@ -318,6 +318,18 @@ namespace SimpleAccountingAppNew.Services.Export
                 : PrintOrientationChoice.Portrait;
 
         /// <summary>
+        /// الاتجاه الافتراضي لمستند بعينه: الوضع المضغوط الرأسي
+        /// (ReportDocument.CompactPortrait — مستخلص مقاول) يفتح
+        /// عموديًا دائمًا ولو زادت أعمدته عن 6 كما في PDF تمامًا،
+        /// وغيره بقاعدة عدد الأعمدة القائمة. اختيار افتراضي فقط؛
+        /// المستخدم يبدّله في نافذة الطباعة متى شاء.
+        /// </summary>
+        public static PrintOrientationChoice PreferredOrientation(ReportDocument document)
+            => document is { CompactPortrait: true }
+                ? PrintOrientationChoice.Portrait
+                : PreferredOrientation(MaxTableColumns(document));
+
+        /// <summary>
         /// تقدير عدد صفوف الجدول في صفحة واحدة لغرض تكرار ترويسة
         /// الجدول الطويل في المعاينة (FlowDocument لا يكررها ذاتيًا).
         /// ارتفاع الصف التقديري: سطر وثلث تقريبًا (بعض الخلايا

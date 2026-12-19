@@ -44,26 +44,33 @@ namespace SimpleAccountingAppNew.Services.Export
         // طباعة بتدرج رمادي: كل لون يمر بـThemedColor فيتحول رماديًا
         // بنفس إضاءته، بما فيه الترويسة والتذييل وإطار الصفحة.
         private readonly bool _grayscale;
+        // وضع مضغوط رأسي (مستخلص مقاول): هوامش وخطوط وحشوة أصغر
+        // مقروءة حتى يسع المستند المعتاد صفحة A4 عمودية واحدة؛
+        // لا يمس الإيصالات المعتمدة ولا التقارير العادية.
+        private readonly bool _compactPortrait;
 
         public ITextPdfBuilder(Stream stream, bool landscape = false,
             string? footerText = null, string? fontFilePath = null, float topMargin = 92,
             bool pageFrame = false, bool preserveReceiptLayout = false,
-            bool grayscale = false)
+            bool grayscale = false, bool compactPortrait = false)
         {
             _preserveReceiptLayout = preserveReceiptLayout;
             _grayscale = grayscale;
+            _compactPortrait = compactPortrait && !preserveReceiptLayout;
             (_regular, _bold) = LoadFonts(fontFilePath, preserveReceiptLayout);
             var pageSize = landscape ? PageSize.A4.Rotate() : PageSize.A4;
             // الهامش يُضبط قبل الفتح؛ تغييره بعده لا يؤثر في الصفحة الأولى.
             // هامش سفلي أوسع لغير الإيصالات حتى لا يركب التذييل على
             // آخر صف عند امتلاء الصفحة (ملاحظة فاتورة شراء 2026-12-14).
-            _document = new Document(pageSize, 36, 36, topMargin,
-                preserveReceiptLayout ? 48 : 58);
+            _document = _compactPortrait
+                ? new Document(pageSize, 28, 28, topMargin, 38)
+                : new Document(pageSize, 36, 36, topMargin,
+                    preserveReceiptLayout ? 48 : 58);
             _writer = PdfWriter.GetInstance(_document, stream);
             _writer.RunDirection = PdfWriter.RUN_DIRECTION_RTL;
             _writer.PageEvent = new HeaderFooterEvent(_regular, _bold,
                 footerText ?? ReportTheme.FooterText, pageFrame, preserveReceiptLayout,
-                grayscale);
+                grayscale, _compactPortrait);
             _document.Open();
         }
 
@@ -75,8 +82,18 @@ namespace SimpleAccountingAppNew.Services.Export
         /// المحتوى؛ وفي الأعداد المعتادة يبقى المقاس كما كان تمامًا
         /// (8.5/12). الإيصال المعتمد لا يمر من هنا أصلًا.
         /// </summary>
-        internal static (float FontSize, float RowHeight) MetaLayout(int count, bool landscape)
+        internal static (float FontSize, float RowHeight) MetaLayout(
+            int count, bool landscape, bool compactPortrait = false)
         {
+            if (compactPortrait)
+            {
+                // ارتفاع السطر فوق Leading الرسم (الخط × 1.35 في
+                // المضغوط) حتى لا يعبر آخر سطر خط الفصل تحته.
+                if (count <= 0) return (8.25f, 11.5f);
+                var maxCompact = PageSize.A4.Height * 0.5f - 70f;
+                var compactRow = Math.Min(11.5f, maxCompact / count);
+                return (Math.Min(8.25f, compactRow * 0.72f), compactRow);
+            }
             if (count <= 0) return (8.5f, 12f);
             // A4 مدوّرة في الأفقي: ارتفاع الصفحة هو عرض A4.
             var pageHeight = landscape ? PageSize.A4.Width : PageSize.A4.Height;
@@ -93,8 +110,28 @@ namespace SimpleAccountingAppNew.Services.Export
         /// العلوي على قدرها فلا يغطي المحتوى سطرًا منها ولا يتداخل
         /// معها. يجب أن يطابق ما يرسمه حدث الصفحة فعلًا.
         /// </summary>
-        public static float MetaHeaderHeight(int count, bool landscape)
-            => count <= 0 ? 0 : count * MetaLayout(count, landscape).RowHeight;
+        public static float MetaHeaderHeight(int count, bool landscape,
+            bool compactPortrait = false)
+            => count <= 0 ? 0
+                : count * MetaLayout(count, landscape, compactPortrait).RowHeight;
+
+        /// <summary>
+        /// الهامش العلوي على قدر الترويسة الجارية كلها كما تُرسم
+        /// فعلًا (بداية + سطر مكتب + سطر عنوان + أسطر بيانات +
+        /// فاصل)، عاديًا ومضغوطًا؛ مصدر واحد للحساب حتى لا يختلف
+        /// ما يضبطه المستدعي عمّا يرسمه حدث الصفحة.
+        /// </summary>
+        public static float HeaderTopMargin(int metaCount, bool landscape,
+            bool compactPortrait, bool hasOfficeName, bool hasTitle)
+        {
+            var (topOffset, officeRow, titleRow, buffer) = compactPortrait
+                ? (34f, 17f, 19f, 14f)
+                : (42f, 22f, 18f, 16f);
+            return topOffset + buffer
+                + (hasOfficeName ? officeRow : 0)
+                + (hasTitle ? titleRow : 0)
+                + MetaHeaderHeight(metaCount, landscape, compactPortrait);
+        }
 
         /// <summary>سطور الترويسة الجارية أعلى كل صفحة (مكتب/عنوان/بيانات).</summary>
         public void SetRunningHeader(string? officeName, string title, IEnumerable<string>? metaLines = null)
@@ -139,26 +176,34 @@ namespace SimpleAccountingAppNew.Services.Export
             if (level <= 2)
             {
                 var table = SingleCellTable(title, ReportTheme.NavyLightHex,
-                    ReportTheme.HeaderTextHex, bold: true, size: _preserveReceiptLayout ? 11.5f : 11f);
-                table.SpacingBefore = 10;
-                table.SpacingAfter = 6;
+                    ReportTheme.HeaderTextHex, bold: true,
+                    size: _compactPortrait ? 10.5f
+                        : _preserveReceiptLayout ? 11.5f : 11f);
+                table.SpacingBefore = _compactPortrait ? 6 : 10;
+                table.SpacingAfter = _compactPortrait ? 3 : 6;
                 _document.Add(table);
             }
             else
             {
-                AddParagraph(title, _preserveReceiptLayout ? 11.5f : 11f, bold: true, colorHex: ReportTheme.NavyHex, spaceAfter: 4);
+                AddParagraph(title,
+                    _compactPortrait ? 10f : _preserveReceiptLayout ? 11.5f : 11f,
+                    bold: true, colorHex: ReportTheme.NavyHex,
+                    spaceAfter: _compactPortrait ? 2 : 4);
             }
         }
 
         public void AddGroupTitle(string title, string? subtitle = null)
         {
             var table = SingleCellTable(title, ReportTheme.GroupFillHex,
-                ReportTheme.NavyHex, bold: true, size: 10.5f);
-            table.SpacingBefore = 8;
-            table.SpacingAfter = 4;
+                ReportTheme.NavyHex, bold: true,
+                size: _compactPortrait ? 10f : 10.5f);
+            table.SpacingBefore = _compactPortrait ? 5 : 8;
+            table.SpacingAfter = _compactPortrait ? 2 : 4;
             _document.Add(table);
             if (!string.IsNullOrWhiteSpace(subtitle))
-                AddParagraph(subtitle, 9, colorHex: ReportTheme.MutedTextHex, spaceAfter: 4);
+                AddParagraph(subtitle, _compactPortrait ? 8.5f : 9,
+                    colorHex: ReportTheme.MutedTextHex,
+                    spaceAfter: _compactPortrait ? 2 : 4);
         }
 
         /// <summary>صندوق بارز ممركز (مبلغ الإيصال رقمًا وتفقيطًا).</summary>
@@ -243,9 +288,11 @@ namespace SimpleAccountingAppNew.Services.Export
             {
                 RunDirection = PdfWriter.RUN_DIRECTION_RTL,
                 WidthPercentage = 100,
+                // رأس الجدول مكرر عبر الصفحات في كل الأوضاع،
+                // ومنها المضغوط عند امتداد المستخلص لصفحة ثانية.
                 HeaderRows = 1,
-                SpacingBefore = 2,
-                SpacingAfter = 8
+                SpacingBefore = _compactPortrait ? 1 : 2,
+                SpacingAfter = _compactPortrait ? 4 : 8
             };
             if (widths != null && widths.Count == cols)
                 // SetWidths فيزيائية من الشمال، والجدول RTL أول عمود فيه
@@ -253,7 +300,9 @@ namespace SimpleAccountingAppNew.Services.Export
                 table.SetWidths(widths.Reverse().ToArray());
 
             foreach (var header in headers)
-                table.AddCell(MakeCell(header, Font(Math.Min(fontSize, _preserveReceiptLayout ? 9.5f : 8.4f), bold: true, ReportTheme.HeaderTextHex),
+                table.AddCell(MakeCell(header, Font(Math.Min(fontSize,
+                        _preserveReceiptLayout ? 9.5f : _compactPortrait ? 8.5f : 8.4f),
+                    bold: true, ReportTheme.HeaderTextHex),
                     headerFillHex, Element.ALIGN_CENTER));
 
             var alt = false;
@@ -393,7 +442,11 @@ namespace SimpleAccountingAppNew.Services.Export
             // Leading صريح واسع: بدونه تتداخل سطور الرأس الملفوفة
             // وتُقصّ في الخلية (ملاحظة بصرية 2026-12-13).
             var phrase = new Phrase(FixBidi(text), font)
-            { Leading = font.Size * (_preserveReceiptLayout ? 1.65f : font.IsBold() ? 1.95f : 1.7f) };
+            {
+                Leading = font.Size * (_preserveReceiptLayout ? 1.65f
+                    : _compactPortrait ? (font.IsBold() ? 1.45f : 1.4f)
+                    : font.IsBold() ? 1.95f : 1.7f)
+            };
             var cell = new PdfPCell(phrase)
             {
                 RunDirection = PdfWriter.RUN_DIRECTION_RTL,
@@ -410,10 +463,10 @@ namespace SimpleAccountingAppNew.Services.Export
                         _ => alignment
                     },
                 VerticalAlignment = Element.ALIGN_MIDDLE,
-                PaddingTop = _preserveReceiptLayout ? 6 : 7,
-                PaddingBottom = _preserveReceiptLayout ? 6 : 7,
-                PaddingLeft = 6,
-                PaddingRight = 6,
+                PaddingTop = _preserveReceiptLayout ? 6 : _compactPortrait ? 3.5f : 7,
+                PaddingBottom = _preserveReceiptLayout ? 6 : _compactPortrait ? 3.5f : 7,
+                PaddingLeft = _compactPortrait ? 4.5f : 6,
+                PaddingRight = _compactPortrait ? 4.5f : 6,
                 BorderColor = ThemedColor(ReportTheme.BorderHex),
                 BorderWidth = 0.5f
             };
@@ -523,10 +576,11 @@ namespace SimpleAccountingAppNew.Services.Export
             private readonly bool _pageFrame;
             private readonly bool _preserveReceiptLayout;
             private readonly bool _grayscale;
+            private readonly bool _compactPortrait;
 
             public HeaderFooterEvent(BaseFont regular, BaseFont bold, string footerText,
                 bool pageFrame = false, bool preserveReceiptLayout = false,
-                bool grayscale = false)
+                bool grayscale = false, bool compactPortrait = false)
             {
                 _regular = regular;
                 _bold = bold;
@@ -534,6 +588,7 @@ namespace SimpleAccountingAppNew.Services.Export
                 _pageFrame = pageFrame;
                 _preserveReceiptLayout = preserveReceiptLayout;
                 _grayscale = grayscale;
+                _compactPortrait = compactPortrait;
             }
 
             // الترويسة والتذييل وإطار الصفحة وخط الفصل ورقم الصفحات:
@@ -564,18 +619,20 @@ namespace SimpleAccountingAppNew.Services.Export
                 }
                 var right = document.PageSize.Width - document.RightMargin;
                 var left = document.LeftMargin;
-                var top = document.PageSize.Height - 42;
+                // المضغوط: ترويسة أقصر (مكتب أصغر وعنوان رئيسي
+                // أبرز)؛ أرقامها هي نفسها في HeaderTopMargin.
+                var top = document.PageSize.Height - (_compactPortrait ? 34 : 42);
 
                 var y = top;
                 if (!string.IsNullOrWhiteSpace(OfficeName))
                 {
-                    DrawRtl(cb, OfficeName, _bold, 14, ReportTheme.NavyHex, right, y, width: _preserveReceiptLayout ? 520 : right - left);
-                    y -= 22;
+                    DrawRtl(cb, OfficeName, _bold, _compactPortrait ? 12 : 14, ReportTheme.NavyHex, right, y, width: _preserveReceiptLayout ? 520 : right - left);
+                    y -= _compactPortrait ? 17 : 22;
                 }
                 if (!string.IsNullOrWhiteSpace(Title))
                 {
-                    DrawRtl(cb, Title, _bold, 12, ReportTheme.NavyHex, right, y, width: _preserveReceiptLayout ? 520 : right - left);
-                    y -= 18;
+                    DrawRtl(cb, Title, _bold, _compactPortrait ? 13 : 12, ReportTheme.NavyHex, right, y, width: _preserveReceiptLayout ? 520 : right - left);
+                    y -= _compactPortrait ? 19 : 18;
                 }
                 // كل أسطر البيانات تُرسم؛ كان Take(5) يسقط ما زاد
                 // صامتًا. الإيصال المعتمد يبقى كما هو حرفيًا بسقفه
@@ -586,7 +643,8 @@ namespace SimpleAccountingAppNew.Services.Export
                 var (metaFont, metaRow) = _preserveReceiptLayout
                     ? (8.5f, 12f)
                     : MetaLayout(metaLines.Count,
-                        document.PageSize.Width > document.PageSize.Height);
+                        document.PageSize.Width > document.PageSize.Height,
+                        _compactPortrait);
                 foreach (var line in metaLines)
                 {
                     DrawRtl(cb, line, _regular, metaFont, ReportTheme.MutedTextHex, right, y, width: _preserveReceiptLayout ? 520 : right - left);
@@ -600,7 +658,7 @@ namespace SimpleAccountingAppNew.Services.Export
 
                 // موضع ثابت قرب الحافة؛ اشتقاقه من الهامش كان يرفعه
                 // معه فلا تتسع الفجوة بين المحتوى والتذييل.
-                var footerY = _pageFrame ? 42 : 26;
+                var footerY = _pageFrame ? 42 : _compactPortrait ? 20 : 26;
                 DrawRtl(cb, _footerText, _regular, 8, ReportTheme.MutedTextHex, right, footerY, width: 320);
                 var pageText = $"صفحة {writer.PageNumber} من ";
                 DrawRtl(cb, pageText, _regular, 8, ReportTheme.MutedTextHex, left + 84, footerY, width: 84);
@@ -634,7 +692,7 @@ namespace SimpleAccountingAppNew.Services.Export
                 var p = new Paragraph(FixBidi(text), new iTextSharp.text.Font(font, size, iTextSharp.text.Font.NORMAL, ThemedColor(colorHex)))
                 {
                     Alignment = _preserveReceiptLayout ? Element.ALIGN_RIGHT : Element.ALIGN_LEFT,
-                    Leading = size * 1.5f
+                    Leading = size * (_compactPortrait ? 1.35f : 1.5f)
                 };
                 column.AddElement(p);
                 column.Go();

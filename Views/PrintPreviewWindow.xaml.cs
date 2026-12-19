@@ -91,11 +91,12 @@ namespace SimpleAccountingAppNew.Views
             });
             // افتراضي كـPDF: جدول أعرض من 6 أعمدة يفتح أفقيًا حتى
             // لا تنضغط أعمدته عموديًا فتلتف الخلايا وتتمدد الصفوف؛
-            // الإيصال/العقد/الكشف الضيق عمودي كما كان. المستخدم
-            // يبدّل الاتجاه في النافذة متى شاء وتنعكس المعاينة فورًا.
+            // الإيصال/العقد/الكشف الضيق عمودي كما كان، والمستند
+            // المضغوط الرأسي (مستخلص مقاول) عمودي دائمًا ولو زادت
+            // أعمدته. المستخدم يبدّل الاتجاه في النافذة متى شاء
+            // وتنعكس المعاينة فورًا.
             OrientationCombo.SelectedIndex =
-                PrintOptions.PreferredOrientation(
-                    PrintOptions.MaxTableColumns(document))
+                PrintOptions.PreferredOrientation(document)
                     == PrintOrientationChoice.Landscape ? 1 : 0;
 
             PaperCombo.Items.Add(new ComboBoxItem

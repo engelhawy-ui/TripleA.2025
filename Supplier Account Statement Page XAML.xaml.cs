@@ -867,6 +867,8 @@ namespace SimpleAccountingAppNew
                 if (selectionWindow.ShowDialog() != true)
                     return;
 
+                // خيارات التعليق/الاستقطاعات من نافذة الاختيار:
+                // عرض واعتماد في المستند فقط، بلا أي ترحيل.
                 var document = SupplierExtractLogic.BuildDocument(
                     snapshot.OfficeName,
                     snapshot.LogoPath,
@@ -876,7 +878,8 @@ namespace SimpleAccountingAppNew
                     snapshot.ToDate,
                     selectionWindow.SelectedLines,
                     DateTime.Now,
-                    snapshot.UserName);
+                    snapshot.UserName,
+                    selectionWindow.Options);
                 // الشاشة تطابق لقطة المستخلص كما في الطباعة/التصدير
                 LoadAccountStatement();
 

@@ -331,6 +331,16 @@ namespace SimpleAccountingAppNew.Services.Export
         public List<ReportSection> Sections { get; set; } = new();
         public string FooterText { get; set; } = ReportTheme.FooterText;
 
+        /// <summary>
+        /// وضع مضغوط رأسي (مستخلص مقاول ونحوه): الصفحة A4 عمودية
+        /// دائمًا مهما زادت أعمدة الجدول عن 6، بخطوط وهوامش وحشوة
+        /// أصغر مقروءة حتى يسع المستند المعتاد صفحة واحدة، مع بقاء
+        /// رأس الجدول مكررًا عند الامتداد لصفحة ثانية. افتراضيه
+        /// false فلا تتغير التقارير والإيصالات القائمة؛ يحترمه
+        /// PdfReportWriter ونافذة الطباعة وباني FlowDocument.
+        /// </summary>
+        public bool CompactPortrait { get; set; }
+
         /// <summary>أخطاء بنيوية تمنع الإخراج؛ فارغة = صالح.</summary>
         public IReadOnlyList<string> Validate()
         {

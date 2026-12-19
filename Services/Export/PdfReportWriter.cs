@@ -27,6 +27,9 @@ namespace SimpleAccountingAppNew.Services.Export
     /// بلا رسوم ولا شرط إيراد؛ انظر THIRD-PARTY-NOTICES.txt):
     /// RTL عربي، ترويسة وتذييل «صفحة X من Y»، رأس جدول مكرر،
     /// أفقي للجداول العريضة، نفس محتوى Excel/HTML وهويتهما.
+    /// المستند المضغوط الرأسي (CompactPortrait — مستخلص مقاول)
+    /// استثناء مقصود: A4 عمودي دائمًا ولو زادت الأعمدة عن 6،
+    /// بخطوط وهوامش وحشوة مضغوطة مقروءة لصفحة واحدة معتادة.
     /// </summary>
     public sealed class PdfReportWriter : IReportWriter
     {
@@ -44,24 +47,26 @@ namespace SimpleAccountingAppNew.Services.Export
         {
             document.ThrowIfInvalid();
             var metaLines = MetaLines(document).ToList();
-            var landscape = MaxColumns(document) > 6;
+            bool compact = document.CompactPortrait;
+            var landscape = !compact && MaxColumns(document) > 6;
             // هامش علوي على قدر الترويسة كلها: مكتب + عنوان + كل
-            // أسطر البيانات بارتفاعها الفعلي المرسوم (MetaHeaderHeight)
-            // — لا سقف 5 أسطر يحذف الباقي أو يركّب المحتوى عليه.
-            var topMargin = 58f
-                + (string.IsNullOrWhiteSpace(document.Header.OfficeName) ? 0 : 22)
-                + (string.IsNullOrWhiteSpace(document.Header.Title) ? 0 : 18)
-                + ITextPdfBuilder.MetaHeaderHeight(metaLines.Count, landscape);
+            // أسطر البيانات بارتفاعها الفعلي المرسوم — لا سقف
+            // 5 أسطر يحذف الباقي أو يركّب المحتوى عليه.
+            var topMargin = ITextPdfBuilder.HeaderTopMargin(
+                metaLines.Count, landscape, compact,
+                !string.IsNullOrWhiteSpace(document.Header.OfficeName),
+                !string.IsNullOrWhiteSpace(document.Header.Title));
             using var builder = new ITextPdfBuilder(stream,
                 landscape: landscape,
                 footerText: document.FooterText,
                 fontFilePath: _options.FontFilePath,
                 topMargin: topMargin,
-                grayscale: _options.Grayscale);
+                grayscale: _options.Grayscale,
+                compactPortrait: compact);
             builder.SetRunningHeader(document.Header.OfficeName,
                 document.Header.Title, metaLines);
             foreach (var section in document.Sections)
-                ComposeSection(builder, section, level: 2);
+                ComposeSection(builder, section, level: 2, compact);
             builder.Finish();
         }
 
@@ -101,8 +106,11 @@ namespace SimpleAccountingAppNew.Services.Export
             return max;
         }
 
-        private static void ComposeSection(ITextPdfBuilder builder, ReportSection section, int level)
+        private static void ComposeSection(ITextPdfBuilder builder, ReportSection section,
+            int level, bool compact)
         {
+            // خط الجداول في المضغوط أصغر قليلًا ومقروء؛ العادي كما كان.
+            float tableFont = compact ? 9f : 9.5f;
             switch (section)
             {
                 case SummarySection summary:
@@ -127,14 +135,15 @@ namespace SimpleAccountingAppNew.Services.Export
                             }
                         }).ToList(),
                         widths: new float[] { 2, 1 },
-                        alignments: new[] { Element.ALIGN_RIGHT, Element.ALIGN_CENTER });
+                        alignments: new[] { Element.ALIGN_RIGHT, Element.ALIGN_CENTER },
+                        fontSize: tableFont);
                     break;
 
                 case TableSection table:
                     builder.AddSectionTitle(table.Title, level);
                     if (table.Rows.All(r => r.Kind != ReportRowKind.Data))
                     {
-                        builder.AddParagraph(table.EmptyText, 10,
+                        builder.AddParagraph(table.EmptyText, compact ? 9.5f : 10,
                             colorHex: ReportTheme.MutedTextHex);
                         break;
                     }
@@ -154,13 +163,15 @@ namespace SimpleAccountingAppNew.Services.Export
                                 ? Element.ALIGN_RIGHT
                                 : c.Alignment == ReportAlignment.Center
                                     ? Element.ALIGN_CENTER
-                                    : Element.ALIGN_RIGHT).ToList());
+                                    : Element.ALIGN_RIGHT).ToList(),
+                        fontSize: tableFont);
                     break;
 
                 case TextSection text:
                     builder.AddSectionTitle(text.Title, level);
                     foreach (var paragraph in text.Paragraphs)
-                        builder.AddParagraph(paragraph, 11);
+                        builder.AddParagraph(paragraph, compact ? 9.5f : 11,
+                            spaceAfter: compact ? 2 : 4);
                     break;
 
                 case ImageSection image:
@@ -171,7 +182,7 @@ namespace SimpleAccountingAppNew.Services.Export
                 case GroupSection group:
                     builder.AddGroupTitle(group.Title, group.Subtitle);
                     foreach (var child in group.Children)
-                        ComposeSection(builder, child, level + 1);
+                        ComposeSection(builder, child, level + 1, compact);
                     break;
             }
         }
