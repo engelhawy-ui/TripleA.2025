@@ -1407,11 +1407,10 @@ namespace SimpleAccountingAppNew
                 query = query.Where(o => o.Category == snapshot.CategoryFilter);
             if (!string.IsNullOrEmpty(snapshot.Search))
             {
+                // مطابقة البحث الشامل الموحدة (تطبيع عربي على الطرفين)
                 string search = snapshot.Search;
-                query = query.Where(o =>
-                    (o.Description?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false) ||
-                    (o.Category?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false) ||
-                    (o.Receiver?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false));
+                query = query.Where(o => GlobalSearchService.MatchesListQuery(
+                    new[] { o.Description, o.Category, o.Receiver }, search));
             }
             return query.OrderByDescending(o => o.Date).ThenByDescending(o => o.ID).ToList();
         }

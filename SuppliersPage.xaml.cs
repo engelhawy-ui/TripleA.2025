@@ -115,20 +115,17 @@ namespace SimpleAccountingAppNew
         private void LoadSuppliers(string? searchText)
         {
             Suppliers.Clear();
-            var query = _context.SuppliersOrContractors.AsQueryable();
+            // بحث بمطابقة البحث الشامل الموحدة (تطبيع عربي على
+            // الطرفين) في الذاكرة؛ التطبيع لا يُترجم إلى SQL
+            // وقائمة الموردين صغيرة.
+            var suppliers = _context.SuppliersOrContractors
+                .OrderBy(s => s.Name)
+                .ToList()
+                .Where(s => GlobalSearchService.MatchesListQuery(
+                    new[] { s.Name, s.PhoneNumber, s.Address, s.Email, s.ID.ToString() },
+                    searchText));
 
-            if (!string.IsNullOrWhiteSpace(searchText))
-            {
-                var searchLower = searchText.Trim().ToLower();
-                query = query.Where(s =>
-                    (s.Name != null && s.Name.ToLower().Contains(searchLower)) ||
-                    (s.PhoneNumber != null && s.PhoneNumber.ToLower().Contains(searchLower)) ||
-                    (s.Address != null && s.Address.ToLower().Contains(searchLower)) ||
-                    (s.Email != null && s.Email.ToLower().Contains(searchLower)) ||
-                    s.ID.ToString().Contains(searchLower));
-            }
-
-            foreach (var supplier in query.OrderBy(s => s.Name).ToList())
+            foreach (var supplier in suppliers)
             {
                 Suppliers.Add(supplier);
             }

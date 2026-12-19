@@ -108,10 +108,11 @@ namespace SimpleAccountingAppNew.Views.Workflow
 
             if (!string.IsNullOrEmpty(SearchTextBox.Text))
             {
+                // مطابقة البحث الشامل الموحدة (تطبيع عربي على الطرفين)
                 workflows = workflows.Where(w =>
-                    (w.Title ?? "").Contains(SearchTextBox.Text) ||
-                    (w.Client?.OwnerName ?? "").Contains(SearchTextBox.Text) ||
-                    (w.Client?.PieceNumber ?? "").Contains(SearchTextBox.Text)).ToList();
+                    GlobalSearchService.MatchesListQuery(
+                        new[] { w.Title, w.Client?.OwnerName, w.Client?.PieceNumber },
+                        SearchTextBox.Text)).ToList();
             }
 
             if (WorkflowTypeFilter.SelectedItem is WorkflowType selectedType && selectedType.Id != 0)

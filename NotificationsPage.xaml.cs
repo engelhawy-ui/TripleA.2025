@@ -21,9 +21,9 @@ namespace SimpleAccountingAppNew
     public partial class NotificationsPage : Page
     {
         // تحميل تدريجي: صفحة واحدة (100) في كل جلب بدل كل
-        // الإشعارات، و«عرض المزيد» يجلب التالية. الفلتر/البحث/
-        // الترتيب في SQL فلا تضيع نتائج خارج الصفحة الأولى،
-        // والإحصائيات تجميعات SQL لا عدّ على قائمة محمّلة.
+        // الإشعارات، و«عرض المزيد» يجلب التالية. الفلتر/الترتيب
+        // في SQL والبحث المطبّع على إسقاط خفيف فلا تضيع نتائج
+        // خارج الصفحة الأولى، والإحصائيات تجميعات SQL.
         private const int PageSize = 100;
 
         private readonly ObservableCollection<NotificationViewModel> _shownNotifications = new();
@@ -176,25 +176,29 @@ namespace SimpleAccountingAppNew
                 n.Priority == NotificationPriority.High ||
                 n.Priority == NotificationPriority.Critical);
 
-            var view = BuildViewQuery(context, filter, search, sort, hiddenIds);
-            var matching = view.Count();
-            var rows = view.Skip(skip).Take(PageSize).ToList();
+            var (matching, rows) = QueryViewPage(
+                context, filter, search, sort, hiddenIds, skip, PageSize);
 
             return new PageData(smartAlerts, smartError, hiddenIds,
                 total, unread, high, matching, rows);
         }
 
         /// <summary>
-        /// استعلام العرض الحالي في SQL: إخفاء المكرر الحي + فلتر +
-        /// بحث (عنوان/رسالة، LIKE بلا حساسية حالة لاتينية كما
-        /// ApplyView) + ترتيب. مصدر واحد للصفحة واللقطة.
+        /// صفحة من العرض الحالي: إخفاء المكرر الحي + فلتر + ترتيب
+        /// في SQL، والبحث (عنوان/رسالة) بمطابقة البحث الشامل
+        /// الموحدة — تطبيع عربي على الطرفين كما ApplyView — على
+        /// إسقاط خفيف (Id/عنوان/رسالة) في الذاكرة لأن التطبيع لا
+        /// يُترجم إلى SQL؛ ثم تُجلب صفوف الصفحة وحدها كاملة
+        /// بترتيبها. مصدر واحد للصفحة واللقطة، والعدّ للمطابق كله.
         /// </summary>
-        private static IQueryable<Notification> BuildViewQuery(
+        private static (int Matching, List<Notification> Rows) QueryViewPage(
             AppDbContext context,
             NotificationExportFilter filter,
             string? search,
             NotificationExportSort sort,
-            IReadOnlyCollection<int> hiddenDuplicateIds)
+            IReadOnlyCollection<int> hiddenDuplicateIds,
+            int skip,
+            int take)
         {
             var hidden = hiddenDuplicateIds.ToList();
             IQueryable<Notification> query = context.Notifications
@@ -214,16 +218,7 @@ namespace SimpleAccountingAppNew
                 _ => query
             };
 
-            if (!string.IsNullOrEmpty(search))
-            {
-                var pattern = "%" + search
-                    .Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_") + "%";
-                query = query.Where(n =>
-                    EF.Functions.Like(n.Title, pattern, @"\") ||
-                    EF.Functions.Like(n.Message, pattern, @"\"));
-            }
-
-            return sort switch
+            IOrderedQueryable<Notification> ordered = sort switch
             {
                 NotificationExportSort.Newest =>
                     query.OrderByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id),
@@ -232,11 +227,41 @@ namespace SimpleAccountingAppNew
                 NotificationExportSort.Priority =>
                     query.OrderByDescending(n => n.Priority)
                         .ThenBy(n => n.IsRead)
-                        .ThenByDescending(n => n.CreatedAt),
+                        .ThenByDescending(n => n.CreatedAt)
+                        .ThenByDescending(n => n.Id),
                 _ => query.OrderBy(n => n.IsRead)
                     .ThenByDescending(n => n.CreatedAt)
                     .ThenByDescending(n => n.Id)
             };
+
+            if (string.IsNullOrWhiteSpace(search))
+            {
+                return (ordered.Count(),
+                    ordered.Skip(skip).Take(take).ToList());
+            }
+
+            var matchingIds = ordered
+                .Select(n => new { n.Id, n.Title, n.Message })
+                .ToList()
+                .Where(n => GlobalSearchService.MatchesListQuery(
+                    new[] { n.Title, n.Message }, search))
+                .Select(n => n.Id)
+                .ToList();
+
+            var pageIds = matchingIds.Skip(skip).Take(take).ToList();
+            if (pageIds.Count == 0)
+                return (matchingIds.Count, new List<Notification>());
+
+            var byId = context.Notifications
+                .AsNoTracking()
+                .Where(n => pageIds.Contains(n.Id))
+                .ToList()
+                .ToDictionary(n => n.Id);
+            var rows = pageIds
+                .Where(byId.ContainsKey)
+                .Select(id => byId[id])
+                .ToList();
+            return (matchingIds.Count, rows);
         }
 
         /// <summary>تطبيق نتيجة الجلب على الواجهة (خيط الواجهة فقط).</summary>
@@ -837,8 +862,8 @@ namespace SimpleAccountingAppNew
                     .HiddenLiveDuplicateNotificationIds();
                 var visible = context.Notifications.AsNoTracking()
                     .Where(n => !hiddenIds.Contains(n.Id));
-                var rows = BuildViewQuery(context, filter, searchText, sort, hiddenIds)
-                    .ToList();
+                var rows = QueryViewPage(context, filter, searchText, sort,
+                    hiddenIds, skip: 0, take: int.MaxValue).Rows;
                 return (Rows: rows, HiddenIds: hiddenIds,
                     Total: visible.Count(),
                     Unread: visible.Count(n => !n.IsRead),
@@ -1294,10 +1319,10 @@ namespace SimpleAccountingAppNew
 
             if (!string.IsNullOrEmpty(searchText))
             {
-                var needle = searchText.ToLower();
+                // مطابقة البحث الشامل الموحدة (تطبيع عربي على الطرفين)
                 filtered = filtered.Where(n =>
-                    (n.Title ?? string.Empty).ToLower().Contains(needle)
-                    || (n.Message ?? string.Empty).ToLower().Contains(needle));
+                    GlobalSearchService.MatchesListQuery(
+                        new[] { n.Title, n.Message }, searchText));
             }
 
             filtered = sort switch

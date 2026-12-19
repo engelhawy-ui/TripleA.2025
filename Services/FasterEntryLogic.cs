@@ -84,18 +84,25 @@ namespace SimpleAccountingAppNew.Services
             if (needle.Length == 0)
                 return ranked.Take(max).ToList();
 
+            // المقارنة بتطبيع البحث العربي الموحد على الطرفين
+            // («إيجار» يطابق «ايجار») والمعروض يبقى بصياغته الأصلية
+            var normalizedNeedle = ArabicTextNormalizer.NormalizeForSearch(needle);
+            if (normalizedNeedle.Length == 0)
+                return ranked.Take(max).ToList();
+
             var prefix = new List<string>();
             var contains = new List<string>();
             foreach (var candidate in ranked)
             {
-                if (string.Equals(candidate, needle,
-                        StringComparison.OrdinalIgnoreCase))
+                var normalizedCandidate =
+                    ArabicTextNormalizer.NormalizeForSearch(candidate);
+                if (normalizedCandidate == normalizedNeedle)
                     continue;
-                if (candidate.StartsWith(needle,
-                        StringComparison.OrdinalIgnoreCase))
+                if (normalizedCandidate.StartsWith(normalizedNeedle,
+                        StringComparison.Ordinal))
                     prefix.Add(candidate);
-                else if (candidate.Contains(needle,
-                             StringComparison.OrdinalIgnoreCase))
+                else if (normalizedCandidate.Contains(normalizedNeedle,
+                             StringComparison.Ordinal))
                     contains.Add(candidate);
             }
             return prefix.Concat(contains).Take(max).ToList();

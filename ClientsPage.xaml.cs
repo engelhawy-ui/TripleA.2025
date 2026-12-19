@@ -378,17 +378,18 @@ namespace SimpleAccountingAppNew
                 {
                     var clientsQuery = dbContext.Clients.Include(c => c.Engineer).Include(c => c.SoilConsultantEngineer).Include(c => c.LicenseCity).Include(c => c.LicenseActivity).AsQueryable();
 
-                    // البحث الشامل: اسم العميل، رقم العميل، رقم القطعة
+                    // البحث: اسم العميل، رقم العميل، رقم القطعة، الهاتف —
+                    // بمطابقة البحث الشامل الموحدة (تطبيع عربي على
+                    // الطرفين) في الذاكرة؛ التطبيع لا يُترجم إلى SQL
+                    // وقائمة العملاء صغيرة أصلًا ومحملة للعرض.
                     var searchTextBox = sender as System.Windows.Controls.TextBox;
                     if (searchTextBox != null && !string.IsNullOrWhiteSpace(searchTextBox.Text))
                     {
-                        var searchLower = searchTextBox.Text.Trim().ToLower();
                         var filteredClients = clientsQuery
-                            .Where(c =>
-                                (c.OwnerName != null && c.OwnerName.ToLower().Contains(searchLower)) ||
-                                (c.ClientCode != null && c.ClientCode.ToLower().Contains(searchLower)) ||
-                                (c.PieceNumber != null && c.PieceNumber.ToLower().Contains(searchLower)) ||
-                                (c.PhoneNumber != null && c.PhoneNumber.Contains(searchLower)))
+                            .ToList()
+                            .Where(c => GlobalSearchService.MatchesListQuery(
+                                new[] { c.OwnerName, c.ClientCode, c.PieceNumber, c.PhoneNumber },
+                                searchTextBox.Text))
                             .ToList();
 
                         ClientsListBox.ItemsSource = filteredClients;

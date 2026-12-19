@@ -190,7 +190,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             };
         }
 
-        // البحث في المواقع: فلترة في SQL ثم إسقاط القائمة، وحالة
+        // البحث في المواقع: فلاتر SQL + بحث نصي مطبّع على إسقاط
+        // حقول البحث ثم إسقاط القائمة، وحالة
         // العرض من تجميع عدّادات المراحل لا من تحميلها كلها.
         // includeArchived (خيار «إظهار المؤرشفة»): المؤرشفة تدخل
         // بنفس فلاتر البحث/النوع/المهندس/العميل، لا تُلحق بلا فلتر.
@@ -201,17 +202,6 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             if (!includeArchived)
                 idsQuery = idsQuery.Where(p => !p.IsArchived);
 
-            if (!string.IsNullOrEmpty(searchTerm))
-            {
-                idsQuery = idsQuery.Where(p =>
-                    p.ProjectName.Contains(searchTerm) ||
-                    p.ProjectCode.Contains(searchTerm) ||
-                    p.Client.OwnerName.Contains(searchTerm) ||
-                    p.SiteAddress.Contains(searchTerm) ||
-                    (p.PhoneNumber != null && p.PhoneNumber.Contains(searchTerm)) ||
-                    (p.PieceNumber != null && p.PieceNumber.Contains(searchTerm)));
-            }
-
             if (typeId.HasValue)
                 idsQuery = idsQuery.Where(p => p.ProjectTypeId == typeId.Value);
 
@@ -221,7 +211,27 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             if (clientId.HasValue)
                 idsQuery = idsQuery.Where(p => p.ClientId == clientId.Value);
 
-            var ids = await idsQuery.Select(p => p.Id).ToListAsync();
+            // البحث النصي بمطابقة البحث الشامل الموحدة (تطبيع عربي
+            // على الطرفين) على إسقاط حقول البحث فقط في الذاكرة؛
+            // التطبيع لا يُترجم إلى SQL وعدد المواقع صغير.
+            var candidates = await idsQuery
+                .Select(p => new
+                {
+                    p.Id, p.ProjectName, p.ProjectCode,
+                    ClientName = p.Client.OwnerName,
+                    p.SiteAddress, p.PhoneNumber, p.PieceNumber
+                })
+                .ToListAsync();
+            var ids = candidates
+                .Where(p => GlobalSearchService.MatchesListQuery(
+                    new[]
+                    {
+                        p.ProjectName, p.ProjectCode, p.ClientName,
+                        p.SiteAddress, p.PhoneNumber, p.PieceNumber
+                    },
+                    searchTerm))
+                .Select(p => p.Id)
+                .ToList();
             if (ids.Count == 0)
                 return new List<SiteProject>();
 

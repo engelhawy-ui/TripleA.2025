@@ -242,7 +242,7 @@ namespace SimpleAccountingAppNew
                 return;
             }
             var matches = CommonQuestions
-                .Where(q => q.Contains(text, StringComparison.OrdinalIgnoreCase))
+                .Where(q => GlobalSearchService.MatchesListQuery(new[] { q }, text))
                 .Take(8).ToList();
             if (matches.Count == 0)
             {
@@ -1548,8 +1548,8 @@ namespace SimpleAccountingAppNew
             var items = string.IsNullOrEmpty(search)
                 ? _chatHistoryItems
                 : _chatHistoryItems.Where(c =>
-                    c.Title.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                    c.Summary.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
+                    GlobalSearchService.MatchesListQuery(
+                        new[] { c.Title, c.Summary }, search)).ToList();
             _suppressSidebarSelection = true;
             ChatHistoryList.ItemsSource = null;
             ChatHistoryList.ItemsSource = items;

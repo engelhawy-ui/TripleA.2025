@@ -389,15 +389,16 @@ namespace SimpleAccountingAppNew.Services.Export
                 .ToList();
         }
 
-        private static bool Matches(ExportAuditEntry e, string term)
-        {
-            bool Has(string? value) =>
-                value != null && value.Contains(term, StringComparison.OrdinalIgnoreCase);
-            return Has(e.Username) || Has(e.DocumentType) || Has(e.Title)
-                || Has(e.EntityName) || Has(e.EntityCode) || Has(e.PeriodText)
-                || Has(e.Reference) || Has(e.FileName) || Has(e.Destination)
-                || Has(e.Format) || Has(e.Error);
-        }
+        private static bool Matches(ExportAuditEntry e, string term) =>
+            // مطابقة البحث الشامل الموحدة (تطبيع عربي على الطرفين)
+            GlobalSearchService.MatchesListQuery(
+                new[]
+                {
+                    e.Username, e.DocumentType, e.Title, e.EntityName,
+                    e.EntityCode, e.PeriodText, e.Reference, e.FileName,
+                    e.Destination, e.Format, e.Error
+                },
+                term);
 
         /// <summary>
         /// التحقق من سلسلة البصمات بترتيب الملف: كل سطر يوقّع سابقه

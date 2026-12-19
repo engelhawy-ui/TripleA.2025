@@ -287,19 +287,18 @@ namespace SimpleAccountingAppNew
 
         /// <summary>
         /// فلتر بحث الشاشة الوحيد (لا حالة/أرشفة/فترة في هذه الشاشة):
-        /// احتواء نصي في الاسم/الكود/القطعة/الحي/المجاورة.
+        /// مطابقة البحث الشامل الموحدة (تطبيع عربي على الطرفين:
+        /// «أحمد بركات» يطابق المخزّن «احمد بركات») في
+        /// الاسم/الكود/القطعة/الحي/المجاورة، وكل كلمات البحث AND.
         /// </summary>
-        public static bool MatchesSearch(ClientsSummaryPage.ClientSummary client, string? searchText)
-        {
-            if (string.IsNullOrWhiteSpace(searchText))
-                return true;
-            var needle = searchText.Trim();
-            return client.OwnerName.Contains(needle, StringComparison.OrdinalIgnoreCase)
-                || client.ClientCode.Contains(needle, StringComparison.OrdinalIgnoreCase)
-                || client.PieceNumber.Contains(needle, StringComparison.OrdinalIgnoreCase)
-                || client.NeighborhoodNumber.Contains(needle, StringComparison.OrdinalIgnoreCase)
-                || client.DistrictNumber.Contains(needle, StringComparison.OrdinalIgnoreCase);
-        }
+        public static bool MatchesSearch(ClientsSummaryPage.ClientSummary client, string? searchText) =>
+            GlobalSearchService.MatchesListQuery(
+                new[]
+                {
+                    client.OwnerName, client.ClientCode, client.PieceNumber,
+                    client.NeighborhoodNumber, client.DistrictNumber
+                },
+                searchText);
 
         private static readonly Dictionary<string, (string Label, Func<ClientsSummaryPage.ClientSummary, object> Key)> SortKeys =
             new()

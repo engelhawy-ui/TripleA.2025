@@ -85,19 +85,24 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 .Include(l => l.Stage)
                 .Where(l => l.ProjectId == projectId);
 
-            if (!string.IsNullOrEmpty(searchTerm))
-            {
-                query = query.Where(l =>
-                    (l.WorksCompleted != null && l.WorksCompleted.Contains(searchTerm)) ||
-                    (l.WorksInProgress != null && l.WorksInProgress.Contains(searchTerm)) ||
-                    (l.TechnicalNotes != null && l.TechnicalNotes.Contains(searchTerm)) ||
-                    (l.Problems != null && l.Problems.Contains(searchTerm)));
-            }
-
             if (stageId.HasValue)
                 query = query.Where(l => l.StageId == stageId.Value);
 
-            return await query.OrderByDescending(l => l.LogDate).ToListAsync();
+            var logs = await query.OrderByDescending(l => l.LogDate).ToListAsync();
+
+            // البحث النصي بمطابقة البحث الشامل الموحدة (تطبيع عربي
+            // على الطرفين) في الذاكرة؛ يوميات مشروع واحد قليلة.
+            if (string.IsNullOrEmpty(searchTerm))
+                return logs;
+            return logs
+                .Where(l => GlobalSearchService.MatchesListQuery(
+                    new[]
+                    {
+                        l.WorksCompleted, l.WorksInProgress,
+                        l.TechnicalNotes, l.Problems
+                    },
+                    searchTerm))
+                .ToList();
         }
 
         // إضافة سجل تدقيق

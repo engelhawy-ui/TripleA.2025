@@ -286,10 +286,12 @@ namespace SimpleAccountingAppNew.Views
                 query = query.Where(t => t.EmployeeId == SelectedEmployee.Id);
             }
 
-            // تصفية حسب الوصف
+            // تصفية حسب الوصف — مطابقة البحث الشامل الموحدة
+            // (تطبيع عربي على الطرفين)
             if (!string.IsNullOrWhiteSpace(DescriptionSearchText))
             {
-                query = query.Where(t => (t.Description != null && t.Description.Contains(DescriptionSearchText, StringComparison.OrdinalIgnoreCase)));
+                query = query.Where(t => GlobalSearchService.MatchesListQuery(
+                    new[] { t.Description }, DescriptionSearchText));
             }
 
             // ترتيب الحركات مرة أخرى بالتاريخ قبل حساب الرصيد التراكمي
