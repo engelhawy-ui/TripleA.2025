@@ -554,6 +554,10 @@
 
         <!-- نمط ListBoxStyle المضاف لحل الخطأ -->
         <Style x:Key="ListBoxStyle" TargetType="ListBox">
+            <!-- افتراضية قائمة العملاء: تمرير بالمحتوى حتى تُبنى
+                 العناصر الظاهرة فقط؛ القالب المخصص أسفل يربطها
+                 بـScrollViewer الداخلي وإلا لم يسرِ الإعداد -->
+            <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
             <Setter Property="Background" Value="{StaticResource SecondaryBackgroundColor}"/>
             <Setter Property="BorderBrush" Value="{StaticResource BorderColor}"/>
             <Setter Property="BorderThickness" Value="1"/>
@@ -583,7 +587,8 @@
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="3">
-                            <ScrollViewer Focusable="False">
+                            <ScrollViewer Focusable="False"
+                                          CanContentScroll="{TemplateBinding ScrollViewer.CanContentScroll}">
                                 <ItemsPresenter/>
                             </ScrollViewer>
                         </Border>

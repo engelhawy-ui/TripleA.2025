@@ -120,8 +120,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تحميل بيانات التقرير: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "تحميل بيانات التقرير", ex);
             }
         }
 
@@ -339,8 +338,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء التصدير: {ex.Message}", "خطأ في التصدير",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "تصدير التقرير", ex, "خطأ في التصدير");
             }
             finally
             {
@@ -366,8 +364,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء الطباعة: {ex.Message}",
-                    "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "طباعة التقرير", ex, "خطأ في الطباعة");
             }
             finally
             {

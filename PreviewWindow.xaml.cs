@@ -42,6 +42,9 @@ namespace SimpleAccountingAppNew
         // بصمة الملف المؤقت عند فتح المعاينة، لمعرفة إن عدّله المستخدم في Word/Excel
         private readonly string? _initialFingerprint;
         private volatile bool _windowClosed;
+        // حارس انشغال الطباعة: الإرسال للطابعة عبر Office قد يطول،
+        // فلا نقر مزدوج يرسل نسخًا إضافية ولا واجهة مجمّدة
+        private bool _printing;
         private bool _keptForUser;
         private DateTime? _editLaunchedAtUtc;
 
@@ -436,7 +439,10 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء تحميل الملف للعرض: {ex.Message}\n\nقد يحتوي الملف على مراجب خارجية غير مدعومة.\nيمكنك تجربة طباعة الملف مباشرة بدلاً من المعاينة.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(
+                    ArabicError.Format("تحميل الملف للعرض", ex) +
+                    "\n\nقد يحتوي الملف على مراجب خارجية غير مدعومة.\nيمكنك تجربة طباعة الملف مباشرة بدلاً من المعاينة.",
+                    "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
                 // لا تغلق النافذة، دع المستخدم يقرر
             }
         }
@@ -460,8 +466,8 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 MessageBox.Show(
-                    $"تعذّر فحص الملف قبل {actionArabic} ({ex.Message}).\n\n" +
-                    "أغلق الملف في Word/Excel إن كان مفتوحًا للتعديل ثم حاول مجددًا. " +
+                    ArabicError.Format($"فحص الملف قبل {actionArabic}", ex) +
+                    "\n\nأغلق الملف في Word/Excel إن كان مفتوحًا للتعديل ثم حاول مجددًا. " +
                     $"لم تتم {actionArabic}.",
                     "فحص الملف", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
@@ -483,8 +489,9 @@ namespace SimpleAccountingAppNew
         /// <summary>
         /// يتعامل مع حدث النقر على زر الطباعة.
         /// </summary>
-        private void PrintButton_Click(object sender, RoutedEventArgs e)
+        private async void PrintButton_Click(object sender, RoutedEventArgs e)
         {
+            if (_printing) return;
             if (!PermissionService.RequireOrWarn(AppPermission.Print, this))
                 return;
             try
@@ -506,9 +513,25 @@ namespace SimpleAccountingAppNew
                 string? printerName = SelectedPrinterName;
                 string printerLabel = printerName == null
                     ? "الطابعة الافتراضية" : $"الطابعة «{printerName}»";
-                ShellPrintService.PrintFile(_filePath, copies,
-                    new ExportAuditContext(ExportAuditAction.Print, "قالب عميل", Title),
-                    printerName);
+                // التقاط قيم الواجهة قبل الخيط الخلفي (Title خاصية
+                // واجهة لا تُقرأ من خيط آخر)، والطابعة والنسخ كما اختيرت
+                string filePath = _filePath;
+                var auditContext = new ExportAuditContext(
+                    ExportAuditAction.Print, "قالب عميل", Title);
+                _printing = true;
+                PrintButton.IsEnabled = false;
+                try
+                {
+                    // الإرسال عبر Office قد ينتظر دقائق: على خيط
+                    // خلفي حتى لا تتجمّد الواجهة
+                    await Task.Run(() => ShellPrintService.PrintFile(
+                        filePath, copies, auditContext, printerName));
+                }
+                finally
+                {
+                    _printing = false;
+                    PrintButton.IsEnabled = true;
+                }
                 TemplatePrinterService.RememberPrinterName(printerName);
                 MessageBox.Show(
                     $"تم إرسال {copies} نسخة/نسخ إلى {printerLabel} عبر التطبيق المقترن بهذا النوع من الملفات في النظام، " +
@@ -517,7 +540,8 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء محاولة الطباعة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(_windowClosed ? null : this,
+                    "طباعة الملف", ex, "خطأ في الطباعة");
             }
         }
 
@@ -539,7 +563,7 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 _editLaunchedAtUtc = null;
-                MessageBox.Show($"حدث خطأ أثناء فتح الملف للتعديل: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "فتح الملف للتعديل", ex);
             }
         }
 
@@ -590,7 +614,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء حفظ الملف: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "حفظ الملف", ex);
             }
         }
 
@@ -626,7 +650,8 @@ namespace SimpleAccountingAppNew
                 {
                     _keptForUser = true;
                     MessageBox.Show(
-                        $"تعذّر حذف الملف المؤقت ({ex.Message}).\n\nيبقى محفوظًا في:\n{_filePath}",
+                        ArabicError.Format("حذف الملف المؤقت", ex) +
+                        $"\n\nيبقى محفوظًا في:\n{_filePath}",
                         "الملف المؤقت", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 return;

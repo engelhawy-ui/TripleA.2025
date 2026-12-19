@@ -287,7 +287,9 @@ namespace SimpleAccountingAppNew.Services.Export
         {
             IOException => "قد يكون الملف مفتوحًا في برنامج آخر أو المجلد غير قابل للكتابة — أغلق الملف وحاول مجددًا.",
             UnauthorizedAccessException => "لا توجد صلاحية كتابة في المجلد المختار — اختر مجلدًا آخر.",
-            InvalidOperationException => ex.Message,
+            // InvalidOperationException وغيرها: عربي عام، لا نص
+            // الاستثناء الخام (قد يكون إنجليزيًا من مكتبة) للمستخدم؛
+            // النص الكامل مسجّل في سجل البرنامج وسجل التدقيق
             _ => "حدث خطأ غير متوقع، وسُجّل في سجل البرنامج."
         };
 

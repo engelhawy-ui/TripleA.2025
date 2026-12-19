@@ -300,19 +300,7 @@ namespace SimpleAccountingAppNew.Views
             {
                 StatusText.Text = "❌ حدث خطأ";
 
-                // Log the full exception details for debugging
-                var errorMessage = $"خطأ في تحميل البيانات: {ex.Message}\n\n" +
-                                 $"نوع الاستثناء: {ex.GetType().Name}\n" +
-                                 $"المصدر: {ex.Source}\n" +
-                                 $"الـ Stack Trace: {ex.StackTrace}";
-
-                // Show detailed error only in debug mode or for critical errors
-                #if DEBUG
-                MessageBox.Show(errorMessage, "خطأ في تحميل البيانات", MessageBoxButton.OK, MessageBoxImage.Error);
-                #else
-                // In production, show a simpler message
-                MessageBox.Show($"حدث خطأ أثناء تحميل بيانات التقارير: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                #endif
+                ArabicError.Show(this, "تحميل بيانات التقارير", ex);
             }
             finally
             {
@@ -485,7 +473,7 @@ namespace SimpleAccountingAppNew.Views
             catch (Exception ex)
             {
                 StatusText.Text = "❌ فشل التحديث";
-                MessageBox.Show($"حدث خطأ أثناء التحديث: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "تحديث بيانات التقارير", ex);
             }
         }
 
@@ -554,8 +542,7 @@ namespace SimpleAccountingAppNew.Views
             catch (Exception ex)
             {
                 StatusText.Text = "❌ فشل التصدير";
-                MessageBox.Show($"خطأ في التصدير: {ex.Message}", "خطأ في التصدير",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "تصدير التقرير", ex, "خطأ في التصدير");
             }
         }
 
@@ -596,8 +583,7 @@ namespace SimpleAccountingAppNew.Views
             catch (Exception ex)
             {
                 StatusText.Text = "❌ فشلت الطباعة";
-                MessageBox.Show($"حدث خطأ أثناء طباعة {reportName}: {ex.Message}",
-                    "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, $"طباعة {reportName}", ex, "خطأ في الطباعة");
             }
         }
 
@@ -629,7 +615,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في فتح سجل الحركات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "فتح سجل الحركات", ex);
             }
         }
 
@@ -645,7 +631,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في فتح نافذة إضافة حركة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "فتح نافذة إضافة حركة", ex);
             }
         }
 
@@ -676,8 +662,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في إنشاء التقرير: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "إنشاء تقرير كشف الخزينة", ex);
             }
         }
 
@@ -696,8 +681,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في إنشاء التقرير: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "إنشاء تقرير حركة اليوم", ex);
             }
         }
 
@@ -716,8 +700,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في إنشاء تقرير الجرد: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "إنشاء تقرير جرد الخزينة", ex);
             }
         }
 
@@ -738,8 +721,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في إنشاء التقرير: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "إنشاء تقرير المصروفات الرئيسية", ex);
             }
         }
 
@@ -760,8 +742,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في إنشاء التقرير: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "إنشاء تقرير الدخل", ex);
             }
         }
 
@@ -784,8 +765,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في إنشاء التقرير: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "إنشاء تقرير المصروفات", ex);
             }
         }
 
@@ -806,8 +786,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في إنشاء التقرير: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "إنشاء تقرير تحليل الأداء", ex);
             }
         }
 
@@ -821,7 +800,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في فتح نافذة التقرير المخصص: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "فتح نافذة التقرير المخصص", ex);
             }
         }
 

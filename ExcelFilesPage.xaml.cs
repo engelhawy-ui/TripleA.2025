@@ -11,6 +11,7 @@ using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Models;
 using System.IO.Compression;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 
 namespace SimpleAccountingAppNew
 {
@@ -988,6 +989,10 @@ namespace SimpleAccountingAppNew
         // إن وُجدت، ورسالة الخدمة تشرح إن لم توجد.
         private bool _loadingPrinters;
 
+        // حارس انشغال الطباعة المباشرة: لا إرسال ثانٍ أثناء إرسال
+        // جارٍ عبر Office مهما تعددت عناصر القائمة المنقورة
+        private bool _printingTemplate;
+
         private string? SelectedPrinterName =>
             (PrinterComboBox.SelectedItem as TemplatePrinter)?.FullName;
 
@@ -1297,8 +1302,9 @@ namespace SimpleAccountingAppNew
         /// طباعة مباشرة بعد نفس التعبئة والتحقق الموحّدين، بعدد نسخ مقروء
         /// ومتحقق منه قبل إنشاء أي ملف مؤقت ويصل كما هو لخدمة الطباعة.
         /// </summary>
-        private void PrintTemplateDirect(object sender, TemplateKind kind)
+        private async void PrintTemplateDirect(object sender, TemplateKind kind)
         {
+            if (_printingTemplate) return;
             if (!PermissionService.RequireOrWarn(AppPermission.Print, this))
                 return;
             if (sender is not FrameworkElement clicked || clicked.Tag is not string settingName) return;
@@ -1321,13 +1327,17 @@ namespace SimpleAccountingAppNew
             string? printerName = SelectedPrinterName;
             string printerLabel = printerName == null
                 ? "الطابعة الافتراضية" : $"الطابعة «{printerName}»";
+            _printingTemplate = true;
+            clicked.IsEnabled = false;
             try
             {
                 // طباعة نظام: الطابعة المختارة في الشاشة عبر التطبيق
                 // المقترن بالملف (Office نفسه يصيّر القالب فلا يُمس
-                // تنسيقه)، دون نافذة إعدادات طباعة، وعدد النسخ كما أُدخل
-                ShellPrintService.PrintFile(
-                    tempFilePath, copies, printerName: printerName);
+                // تنسيقه)، دون نافذة إعدادات طباعة، وعدد النسخ كما أُدخل.
+                // الإرسال على خيط خلفي حتى لا تتجمّد الواجهة أثناء
+                // انتظار Office، والحارس يمنع النقر المزدوج
+                await Task.Run(() => ShellPrintService.PrintFile(
+                    tempFilePath, copies, printerName: printerName));
                 TemplatePrinterService.RememberPrinterName(printerName);
                 MessageBox.Show(
                     $"تم إرسال {copies} نسخة/نسخ إلى {printerLabel} عبر التطبيق المقترن بملفات {appName} في النظام، " +
@@ -1344,6 +1354,11 @@ namespace SimpleAccountingAppNew
                     $"لم يُحذف الملف المؤقت؛ مكانه:\n{tempFilePath}\n\n" +
                     "يمكنك حذفه بعد التأكد من انتهاء أي طباعة جارية.",
                     "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                _printingTemplate = false;
+                clicked.IsEnabled = true;
             }
         }
 

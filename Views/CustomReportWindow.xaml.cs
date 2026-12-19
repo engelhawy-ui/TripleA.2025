@@ -95,8 +95,8 @@ namespace SimpleAccountingAppNew.Views
                 TemplatesComboBox.ItemsSource = null;
                 ApplyTemplateButton.IsEnabled = false;
                 DeleteTemplateButton.IsEnabled = false;
-                MessageBox.Show(ex.Message, "قوالب التقارير",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(ArabicError.Format("تحميل قوالب التقارير", ex),
+                    "قوالب التقارير", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
@@ -179,8 +179,8 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "قوالب التقارير",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(ArabicError.Format("حفظ قالب التقرير", ex),
+                    "قوالب التقارير", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
@@ -216,8 +216,8 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "قوالب التقارير",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(ArabicError.Format("حذف قالب التقرير", ex),
+                    "قوالب التقارير", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
@@ -321,7 +321,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في إنشاء التقرير: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "إنشاء التقرير", ex);
             }
         }
 
@@ -370,8 +370,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في التصدير: {ex.Message}", "خطأ في التصدير",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "تصدير التقرير", ex, "خطأ في التصدير");
             }
         }
 
@@ -389,8 +388,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في الطباعة: {ex.Message}", "خطأ في الطباعة",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "طباعة التقرير", ex, "خطأ في الطباعة");
             }
         }
 

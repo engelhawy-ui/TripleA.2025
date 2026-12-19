@@ -116,7 +116,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تحميل المشاريع: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "تحميل المشاريع", ex);
             }
         }
 
@@ -205,8 +205,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء التصدير: {ex.Message}", "خطأ في التصدير",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "تصدير التقرير", ex, "خطأ في التصدير");
             }
             finally
             {
@@ -236,8 +235,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء الطباعة: {ex.Message}",
-                    "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "طباعة التقرير", ex, "خطأ في الطباعة");
             }
             finally
             {
@@ -294,8 +292,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء تجهيز ملخص واتساب: {ex.Message}",
-                    "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "تجهيز ملخص واتساب", ex);
             }
             finally
             {

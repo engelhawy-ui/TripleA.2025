@@ -767,8 +767,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في التصدير: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "تصدير كشف حساب المورد", ex, "خطأ في التصدير");
             }
         }
 
@@ -802,8 +801,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في الطباعة: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "طباعة كشف حساب المورد", ex, "خطأ في الطباعة");
             }
         }
 
@@ -896,8 +894,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في إصدار المستخلص: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "إصدار المستخلص", ex);
             }
         }
     }

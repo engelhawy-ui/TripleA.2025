@@ -304,8 +304,8 @@ namespace SimpleAccountingAppNew.Services.Export
                 ExportAuditRecorder.TryRecord(auditContext,
                     ExportAuditOutcome.Failure, "Pdf", "الطابعة الافتراضية",
                     copies: 1, error: ex.Message);
-                MessageBox.Show($"تعذر إنشاء ملف طباعة الإيصال: {ex.Message}",
-                    "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(owner, "إنشاء ملف طباعة الإيصال", ex,
+                    "خطأ في الطباعة");
                 return;
             }
 

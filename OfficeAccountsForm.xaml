@@ -367,7 +367,8 @@
                                       HeadersVisibility="Column" SelectionMode="Single"
                                       SelectionChanged="OfficeExpensesDataGrid_SelectionChanged"
                                       Background="Transparent" BorderThickness="0"
-                                      Foreground="#ECF0F1" FontSize="13" MinHeight="300">
+                                      Foreground="#ECF0F1" FontSize="13" MinHeight="300"
+                                      MaxHeight="520" EnableRowVirtualization="True">
                                 <DataGrid.Resources>
                                     <Style TargetType="DataGridCell">
                                         <Setter Property="Foreground" Value="#ECF0F1"/>
