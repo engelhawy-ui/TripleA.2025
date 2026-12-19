@@ -13,6 +13,7 @@ using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.Windows.Input;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace SimpleAccountingAppNew
@@ -42,11 +43,24 @@ namespace SimpleAccountingAppNew
                 return;
             void Apply()
             {
+                if (picker.SelectedDate.HasValue)
+                    return;
                 picker.ApplyTemplate();
-                if (picker.Template?.FindName("PART_Watermark", picker)
-                        is ContentControl watermark
-                    && !picker.SelectedDate.HasValue)
-                    watermark.Content = "اختر التاريخ";
+                // PART_Watermark داخل قالب DatePickerTextBox
+                // الداخلي لا قالب المنتقي نفسه، فالبحث بالاسم
+                // المباشر لا يصل إليه؛ نمشي الشجرة البصرية كلها
+                var stack = new Stack<DependencyObject>();
+                stack.Push(picker);
+                while (stack.Count > 0)
+                {
+                    var node = stack.Pop();
+                    if (node is ContentControl watermark
+                        && watermark.Name == "PART_Watermark")
+                        watermark.Content = "اختر التاريخ";
+                    int children = VisualTreeHelper.GetChildrenCount(node);
+                    for (int i = 0; i < children; i++)
+                        stack.Push(VisualTreeHelper.GetChild(node, i));
+                }
             }
             Apply();
             picker.SelectedDateChanged -= DatePicker_SelectedDateChangedWatermark;
