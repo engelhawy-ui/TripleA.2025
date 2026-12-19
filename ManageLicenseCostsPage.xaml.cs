@@ -28,7 +28,7 @@ namespace SimpleAccountingAppNew
             public LicenseCostItem Item { get; set; } = new();
             public string CityName { get; set; } = string.Empty;
             public string ActivityName { get; set; } = string.Empty;
-            public string StatusText => Item.IsActive ? "فعّال" : "معطّل";
+            public string StatusText => Item.IsActiveOrDefault ? "فعّال" : "معطّل";
         }
 
         public ManageLicenseCostsPage()
@@ -124,8 +124,8 @@ namespace SimpleAccountingAppNew
                 .FirstOrDefault(a => a.Id == item.LicenseActivityId);
             ItemNameComboBox.Text = item.ItemName;
             UnitPriceTextBox.Text = item.UnitPrice.ToString("N2");
-            EffectiveFromDatePicker.SelectedDate = item.EffectiveFrom;
-            PriceActiveCheckBox.IsChecked = item.IsActive;
+            EffectiveFromDatePicker.SelectedDate = item.EffectiveFromOrDefault;
+            PriceActiveCheckBox.IsChecked = item.IsActiveOrDefault;
             SetPriceFormEnabled(true);
         }
 
@@ -198,7 +198,7 @@ namespace SimpleAccountingAppNew
             }
             var row = _context.LicenseCostItems.Find(SelectedPrice.Item.Id);
             if (row == null) return;
-            row.IsActive = !row.IsActive;
+            row.IsActive = !row.IsActiveOrDefault;
             row.LastUpdated = DateTime.Now;
             _context.SaveChanges();
             LoadAll();

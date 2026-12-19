@@ -368,10 +368,10 @@ namespace SimpleAccountingAppNew.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
-                    b.Property<DateTime>("EffectiveFrom")
+                    b.Property<DateTime?>("EffectiveFrom")
                         .HasColumnType("TEXT");
 
-                    b.Property<bool>("IsActive")
+                    b.Property<bool?>("IsActive")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("ItemName")

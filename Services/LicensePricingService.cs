@@ -44,12 +44,12 @@ namespace SimpleAccountingAppNew.Services
             if (!cityId.HasValue || !activityId.HasValue)
                 return new List<LicenseCostItem>();
             return rows
-                .Where(r => r.IsActive
+                .Where(r => r.IsActiveOrDefault
                     && r.LicenseCityId == cityId.Value
                     && r.LicenseActivityId == activityId.Value
-                    && r.EffectiveFrom.Date <= onDate.Date)
+                    && r.EffectiveFromOrDefault.Date <= onDate.Date)
                 .GroupBy(r => NormalizeName(r.ItemName))
-                .Select(g => g.OrderByDescending(r => r.EffectiveFrom)
+                .Select(g => g.OrderByDescending(r => r.EffectiveFromOrDefault)
                               .ThenByDescending(r => r.Id).First())
                 .OrderBy(r => r.ItemName, StringComparer.Ordinal)
                 .ToList();
@@ -62,8 +62,8 @@ namespace SimpleAccountingAppNew.Services
         {
             if (!cityId.HasValue) return new List<LicenseActivity>();
             var ids = rows
-                .Where(r => r.IsActive && r.LicenseCityId == cityId.Value
-                    && r.EffectiveFrom.Date <= onDate.Date)
+                .Where(r => r.IsActiveOrDefault && r.LicenseCityId == cityId.Value
+                    && r.EffectiveFromOrDefault.Date <= onDate.Date)
                 .Select(r => r.LicenseActivityId)
                 .ToHashSet();
             return activities
@@ -90,7 +90,7 @@ namespace SimpleAccountingAppNew.Services
                 && r.LicenseCityId == candidate.LicenseCityId
                 && r.LicenseActivityId == candidate.LicenseActivityId
                 && SameName(r.ItemName, candidate.ItemName)
-                && r.EffectiveFrom.Date == candidate.EffectiveFrom.Date);
+                && r.EffectiveFromOrDefault.Date == candidate.EffectiveFromOrDefault.Date);
 
         /// <summary>
         /// خطة نسخ أسعار مدينة مصدر إلى مدينة هدف: أحدث صف سارٍ لكل
@@ -103,10 +103,10 @@ namespace SimpleAccountingAppNew.Services
         {
             if (sourceCityId == targetCityId) return new List<LicenseCostItem>();
             var latest = allRows
-                .Where(r => r.IsActive && r.LicenseCityId == sourceCityId
-                    && r.EffectiveFrom.Date <= onDate.Date)
+                .Where(r => r.IsActiveOrDefault && r.LicenseCityId == sourceCityId
+                    && r.EffectiveFromOrDefault.Date <= onDate.Date)
                 .GroupBy(r => (r.LicenseActivityId, Name: NormalizeName(r.ItemName)))
-                .Select(g => g.OrderByDescending(r => r.EffectiveFrom)
+                .Select(g => g.OrderByDescending(r => r.EffectiveFromOrDefault)
                               .ThenByDescending(r => r.Id).First());
             var planned = new List<LicenseCostItem>();
             foreach (var source in latest)
@@ -117,7 +117,7 @@ namespace SimpleAccountingAppNew.Services
                     UnitPrice = source.UnitPrice,
                     LicenseCityId = targetCityId,
                     LicenseActivityId = source.LicenseActivityId,
-                    EffectiveFrom = source.EffectiveFrom,
+                    EffectiveFrom = source.EffectiveFromOrDefault,
                     IsActive = true,
                     LastUpdated = DateTime.Now
                 };
