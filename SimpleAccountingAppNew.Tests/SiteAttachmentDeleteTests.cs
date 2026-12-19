@@ -77,7 +77,8 @@ namespace SimpleAccountingAppNew.Tests
 
         private static async Task<(int ProjectId, int AttachmentId)> SeedAsync(
             TempDb db, string filePath, string? thumbnailPath,
-            string fileName = "trial-photo.png")
+            string fileName = "trial-photo.png",
+            string projectCode = "PRJ003")
         {
             using var ctx = db.Create();
             var client = new Client
@@ -90,7 +91,7 @@ namespace SimpleAccountingAppNew.Tests
             await ctx.SaveChangesAsync();
             var project = new SiteProject
             {
-                ProjectCode = "PRJ003", ProjectName = "مشروع تجريبي",
+                ProjectCode = projectCode, ProjectName = "مشروع تجريبي",
                 ClientId = client.ID, SiteAddress = "عنوان",
                 ProjectTypeId = type.Id, IsArchived = true
             };
@@ -255,6 +256,87 @@ namespace SimpleAccountingAppNew.Tests
                 Assert.True(deletion.FullyDeleted);
                 Assert.Empty(deletion.DeletedFiles);
             }
+        }
+
+        [Fact]
+        public async Task Delete_ProjectFolderIsLink_NeverDeletesTargetOutsideBase()
+        {
+            using var db = new TempDb();
+            string outsideDir = Path.Combine(db.Dir, "outside-target");
+            Directory.CreateDirectory(outsideDir);
+            string outsidePath = Path.Combine(outsideDir, "linked.png");
+            await File.WriteAllBytesAsync(outsidePath, Png1x1);
+            // مجلد المشروع نفسه رابط لخارج قاعدة المرفقات
+            Directory.Delete(db.ProjectFolder);
+            try
+            {
+                Directory.CreateSymbolicLink(db.ProjectFolder, outsideDir);
+            }
+            catch
+            {
+                return; // إنشاء الروابط يحتاج صلاحية على بعض ويندوز
+            }
+            string linkedPath = Path.Combine(db.ProjectFolder, "linked.png");
+            var (_, attachmentId) = await SeedAsync(db, linkedPath, null);
+
+            using (AsManager())
+            using (var ctx = db.Create())
+            {
+                var deletion = await new SiteAttachmentService(ctx, db.AttachmentsBase)
+                    .DeleteAttachmentAsync(attachmentId);
+                Assert.False(deletion.FullyDeleted);
+                Assert.Single(deletion.RemainingFiles);
+            }
+            Assert.True(File.Exists(outsidePath));
+        }
+
+        [Fact]
+        public async Task Delete_TraversalProjectCode_NeverDeletesOutsideBase()
+        {
+            using var db = new TempDb();
+            string outsidePath = Path.Combine(db.Dir, "escape.png");
+            await File.WriteAllBytesAsync(outsidePath, Png1x1);
+            var (_, attachmentId) = await SeedAsync(
+                db, outsidePath, null, projectCode: "../escape");
+
+            using (AsManager())
+            using (var ctx = db.Create())
+            {
+                var deletion = await new SiteAttachmentService(ctx, db.AttachmentsBase)
+                    .DeleteAttachmentAsync(attachmentId);
+                Assert.False(deletion.FullyDeleted);
+                Assert.Single(deletion.RemainingFiles);
+            }
+            Assert.True(File.Exists(outsidePath));
+        }
+
+        [Fact]
+        public async Task Delete_SharedFilePath_KeepsFileForOtherAttachment()
+        {
+            using var db = new TempDb();
+            string filePath = Path.Combine(db.ProjectFolder, "guid_shared.png");
+            await File.WriteAllBytesAsync(filePath, Png1x1);
+            var (projectId, attachmentId) = await SeedAsync(db, filePath, null);
+            using (var seed = db.Create())
+            {
+                seed.SiteAttachments.Add(new SiteAttachment
+                {
+                    ProjectId = projectId, FileName = "shared-copy.png",
+                    FilePath = filePath, FileType = "image"
+                });
+                await seed.SaveChangesAsync();
+            }
+
+            using (AsManager())
+            using (var ctx = db.Create())
+            {
+                var deletion = await new SiteAttachmentService(ctx, db.AttachmentsBase)
+                    .DeleteAttachmentAsync(attachmentId);
+                Assert.False(deletion.FullyDeleted);
+                Assert.Contains("مرتبط بمرفق آخر",
+                    Assert.Single(deletion.RemainingFiles).Reason);
+            }
+            Assert.True(File.Exists(filePath));
         }
 
         [Theory]

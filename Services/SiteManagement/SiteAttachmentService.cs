@@ -117,7 +117,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             if (project == null)
                 throw new Exception("المشروع غير موجود");
 
-            var projectFolder = Path.Combine(_baseAttachmentsPath, $"Site_{project.ProjectCode}");
+            if (!TryGetProjectFolder(project.ProjectCode, out string projectFolder))
+                throw new SiteAttachmentException(
+                    "كود المشروع غير صالح لحفظ المرفقات بأمان؛ صحّح كود المشروع أولًا.");
             if (!Directory.Exists(projectFolder))
                 Directory.CreateDirectory(projectFolder);
 
@@ -209,9 +211,10 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             var projectId = attachment.ProjectId;
             string fileName = attachment.FileName;
             var project = await _context.SiteProjects.FindAsync(projectId);
-            string? projectFolder = project == null
-                ? null
-                : Path.Combine(_baseAttachmentsPath, $"Site_{project.ProjectCode}");
+            string? projectFolder = project != null &&
+                TryGetProjectFolder(project.ProjectCode, out string safeFolder)
+                    ? safeFolder
+                    : null;
 
             // مسارات مميزة غير فارغة: الأصل ثم المصغرة
             var paths = new[] { attachment.FilePath, attachment.ThumbnailPath }
@@ -220,12 +223,31 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
+            // ملف يشير إليه مرفق آخر لا يُحذف من تحت سجله؛ يبقى
+            // ويُعلن سببه بدل كسر المرفق الآخر صامتًا.
+            var otherPaths = await _context.SiteAttachments
+                .Where(a => a.Id != attachmentId)
+                .Select(a => new { a.FilePath, a.ThumbnailPath })
+                .ToListAsync();
+            var sharedPaths = new HashSet<string>(
+                otherPaths
+                    .SelectMany(a => new[] { a.FilePath, a.ThumbnailPath })
+                    .Where(p => !string.IsNullOrWhiteSpace(p))
+                    .Select(p => p!.Trim()),
+                StringComparer.OrdinalIgnoreCase);
+
             var deletable = new List<string>();
             var remaining = new List<RemainingAttachmentFile>();
             foreach (string path in paths)
             {
                 if (!File.Exists(path))
                     continue; // غائب أصلًا: لا شيء يُحذف ولا يتيم يبقى
+                if (sharedPaths.Contains(path))
+                {
+                    remaining.Add(new RemainingAttachmentFile(path,
+                        "الملف مرتبط بمرفق آخر فلم يُحذف حتى لا ينكسر"));
+                    continue;
+                }
                 if (projectFolder == null ||
                     !IsPathInsideDirectory(path, projectFolder) ||
                     HasReparsePointSegment(path, projectFolder))
@@ -264,7 +286,16 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 ? $"حذف مرفق: {fileName}"
                 : $"حذف مرفق: {fileName} — بقي على القرص: " +
                   string.Join("؛ ", remaining.Select(r => $"{r.Path} ({r.Reason})"));
-            await AddAuditLogAsync(projectId, "AttachmentDeleted", audit, null, null);
+            try
+            {
+                await AddAuditLogAsync(projectId, "AttachmentDeleted", audit, null, null);
+            }
+            catch (Exception ex)
+            {
+                // الحذف تم فعلًا؛ فشل التدقيق لا يحوّله لخطأ حذف
+                // في الواجهة، لكنه يُسجَّل في سجل أخطاء البرنامج.
+                App.LogException(ex, "SiteAttachmentDelete.Audit");
+            }
 
             return new SiteAttachmentDeleteResult
             {
@@ -272,6 +303,38 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 DeletedFiles = deleted,
                 RemainingFiles = remaining
             };
+        }
+
+        /// <summary>
+        /// مجلد مرفقات المشروع ابنًا مباشرًا لقاعدة المرفقات فقط.
+        /// كود مشروع فيه فاصل مسار أو «..» أو أحرف غير صالحة
+        /// (قاعدة مزامنة/تالفة) لا يصنع مجلدًا خارج القاعدة.
+        /// </summary>
+        internal bool TryGetProjectFolder(string? projectCode, out string folder)
+        {
+            folder = string.Empty;
+            string code = (projectCode ?? string.Empty).Trim();
+            if (code.Length == 0 || code is "." or ".." ||
+                code.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                code.Contains('/') || code.Contains('\\'))
+                return false;
+            try
+            {
+                string baseFull = Path.GetFullPath(_baseAttachmentsPath)
+                    .TrimEnd(Path.DirectorySeparatorChar,
+                        Path.AltDirectorySeparatorChar);
+                string candidate = Path.GetFullPath(
+                    Path.Combine(baseFull, $"Site_{code}"));
+                if (!string.Equals(Path.GetDirectoryName(candidate), baseFull,
+                        StringComparison.OrdinalIgnoreCase))
+                    return false;
+                folder = candidate;
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         /// <summary>
@@ -309,12 +372,19 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 string dir = Path.GetFullPath(projectFolder).TrimEnd(
                     Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
                 string? current = Path.GetDirectoryName(Path.GetFullPath(path));
+                // يشمل مجلد المشروع نفسه: junction عليه يقود
+                // لخارج القاعدة ولو كان الملف داخله مباشرة.
                 while (current != null &&
-                       current.Length > dir.Length &&
-                       current.StartsWith(dir, StringComparison.OrdinalIgnoreCase))
+                       current.Length >= dir.Length &&
+                       (string.Equals(current, dir,
+                            StringComparison.OrdinalIgnoreCase) ||
+                        IsPathInsideDirectory(current, dir)))
                 {
                     if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
                         return true;
+                    if (string.Equals(current, dir,
+                            StringComparison.OrdinalIgnoreCase))
+                        break;
                     current = Path.GetDirectoryName(current);
                 }
                 return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
