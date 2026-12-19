@@ -177,14 +177,61 @@ namespace SimpleAccountingAppNew.Services.Export
                     break;
 
                 case ImageSection image:
-                    builder.AddSectionTitle(image.Title, level);
-                    builder.AddImageBytes(image.PngBytes, image.Caption, image.EmptyText);
+                    if (image.KeepWithNext)
+                    {
+                        builder.AddTitledImageKeepTogether(
+                            image.Title, level, image.PngBytes, image.Caption,
+                            image.EmptyText,
+                            (float)(image.MaxHeightPt ?? 320));
+                    }
+                    else
+                    {
+                        builder.AddSectionTitle(image.Title, level);
+                        builder.AddImageBytes(image.PngBytes, image.Caption,
+                            image.EmptyText, (float)(image.MaxHeightPt ?? 320));
+                    }
                     break;
 
                 case GroupSection group:
-                    builder.AddGroupTitle(group.Title, group.Subtitle);
-                    foreach (var child in group.Children)
-                        ComposeSection(builder, child, level + 1, compact);
+                    // عنوان مجموعة مرتبط بما يليه وأول أبنائه صورة:
+                    // كتلة واحدة حتى لا يتيتم العنوان أسفل الصفحة.
+                    if (group.KeepWithNext
+                        && group.Children.FirstOrDefault() is ImageSection firstImage)
+                    {
+                        builder.AddTitledImageKeepTogether(
+                            firstImage.Title, level + 1, firstImage.PngBytes,
+                            firstImage.Caption, firstImage.EmptyText,
+                            (float)(firstImage.MaxHeightPt ?? 320),
+                            groupTitle: group.Title,
+                            groupSubtitle: group.Subtitle);
+                        foreach (var child in group.Children.Skip(1))
+                            ComposeSection(builder, child, level + 1, compact);
+                    }
+                    else if (group.KeepWithNext
+                             && group.Children.FirstOrDefault() is GroupSection firstGroup
+                             && firstGroup.Children.FirstOrDefault() is ImageSection nestedImage)
+                    {
+                        // مجموعة صور داخلها مجموعات مراحل: العنوانان
+                        // وأول صورة كتلة واحدة لا تنكسر عبر الصفحات.
+                        builder.AddTitledImageKeepTogether(
+                            nestedImage.Title, level + 2, nestedImage.PngBytes,
+                            nestedImage.Caption, nestedImage.EmptyText,
+                            (float)(nestedImage.MaxHeightPt ?? 320),
+                            groupTitle: firstGroup.Title,
+                            groupSubtitle: firstGroup.Subtitle,
+                            outerGroupTitle: group.Title,
+                            outerGroupSubtitle: group.Subtitle);
+                        foreach (var child in firstGroup.Children.Skip(1))
+                            ComposeSection(builder, child, level + 2, compact);
+                        foreach (var child in group.Children.Skip(1))
+                            ComposeSection(builder, child, level + 1, compact);
+                    }
+                    else
+                    {
+                        builder.AddGroupTitle(group.Title, group.Subtitle);
+                        foreach (var child in group.Children)
+                            ComposeSection(builder, child, level + 1, compact);
+                    }
                     break;
             }
         }

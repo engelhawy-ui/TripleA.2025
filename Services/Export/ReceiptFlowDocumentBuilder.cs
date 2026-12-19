@@ -367,8 +367,12 @@ namespace SimpleAccountingAppNew.Services.Export
                     break;
 
                 case ImageSection image:
-                    blocks.Add(SectionTitle(palette, image.Title, compact));
-                    var imageBlock = PngBlock(image.PngBytes, colorModeOf(palette));
+                    var imageTitle = SectionTitle(palette, image.Title, compact);
+                    // عنوان لا يتيتم أسفل صفحة وصورته في التالية
+                    imageTitle.KeepWithNext = image.KeepWithNext;
+                    blocks.Add(imageTitle);
+                    var imageBlock = PngBlock(image.PngBytes, colorModeOf(palette),
+                        image.MaxHeightPt);
                     if (imageBlock != null)
                     {
                         blocks.Add(imageBlock);
@@ -394,11 +398,16 @@ namespace SimpleAccountingAppNew.Services.Export
                     groupTitle.Padding = compact
                         ? new Thickness(7, 3.5, 7, 3.5)
                         : new Thickness(8, 5, 8, 5);
+                    groupTitle.KeepWithNext = group.KeepWithNext;
                     blocks.Add(groupTitle);
                     if (!string.IsNullOrWhiteSpace(group.Subtitle))
-                        blocks.Add(Para(group.Subtitle.Trim(), compact ? 11 : 12,
+                    {
+                        var subtitle = Para(group.Subtitle.Trim(), compact ? 11 : 12,
                             color: palette.Brush(ReportTheme.MutedTextHex),
-                            margin: new Thickness(0, 0, 0, compact ? 2 : 4)));
+                            margin: new Thickness(0, 0, 0, compact ? 2 : 4));
+                        subtitle.KeepWithNext = group.KeepWithNext;
+                        blocks.Add(subtitle);
+                    }
                     foreach (var child in group.Children)
                         AddSection(palette, blocks, child, compact);
                     break;
@@ -729,7 +738,8 @@ namespace SimpleAccountingAppNew.Services.Export
             }
         }
 
-        private static Block? PngBlock(byte[]? pngBytes, PrintColorMode colorMode)
+        private static Block? PngBlock(byte[]? pngBytes, PrintColorMode colorMode,
+            double? maxHeightPt = null)
         {
             if (pngBytes is not { Length: > 0 })
                 return null;
@@ -742,7 +752,9 @@ namespace SimpleAccountingAppNew.Services.Export
                 bitmap.CacheOption = BitmapCacheOption.OnLoad;
                 bitmap.EndInit();
                 bitmap.Freeze();
-                return ImageBlock(bitmap, colorMode, maxHeight: 420);
+                // النقطة = وحدة FlowDocument نفسها (1/72 بوصة)
+                return ImageBlock(bitmap, colorMode,
+                    maxHeight: maxHeightPt ?? 420);
             }
             catch
             {

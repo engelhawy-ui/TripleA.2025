@@ -84,6 +84,7 @@ footer {{ margin-top: 28px; color: {ReportTheme.MutedTextHex}; font-size: 12px; 
   thead {{ display: table-header-group; }}
   tr {{ break-inside: avoid; }}
   h2.section, h3.group {{ break-after: avoid; }}
+  figure.chart {{ break-inside: avoid; }}
 }}");
             sb.AppendLine("</style></head><body>");
 
@@ -223,8 +224,11 @@ footer {{ margin-top: 28px; color: {ReportTheme.MutedTextHex}; font-size: 12px; 
                     if (image.HasImage)
                     {
                         var data = Convert.ToBase64String(image.PngBytes!);
+                        var imgStyle = image.MaxHeightPt.HasValue
+                            ? $" style=\"max-height:{image.MaxHeightPt.Value:0}pt;width:auto\""
+                            : string.Empty;
                         sb.AppendLine("<figure class=\"chart\">" +
-                            $"<img alt=\"{Esc(image.Title)}\" src=\"data:{SniffMime(image.PngBytes)};base64,{data}\">");
+                            $"<img alt=\"{Esc(image.Title)}\"{imgStyle} src=\"data:{SniffMime(image.PngBytes)};base64,{data}\">");
                         if (!string.IsNullOrWhiteSpace(image.Caption))
                             sb.AppendLine($"<figcaption>{Esc(image.Caption)}</figcaption>");
                         sb.AppendLine("</figure>");

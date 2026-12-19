@@ -50,6 +50,16 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         public string? PieceGovernorate { get; set; }
         public string? Address { get; set; }
         public decimal Balance { get; set; }
+
+        /// <summary>
+        /// مكونات رصيد حساب العميل بتعريفه المعتمد:
+        /// Balance = IncomeTotal − ExpenseTotal − FeeAccrualMirrorTotal.
+        /// تُعرض مفصّلة في التقرير حتى لا يظهر الوارد وحده كأنه
+        /// رصيد نهائي قبل خصم تكاليف المشروع وأتعابه.
+        /// </summary>
+        public decimal IncomeTotal { get; set; }
+        public decimal ExpenseTotal { get; set; }
+        public decimal FeeAccrualMirrorTotal { get; set; }
         public string? Model { get; set; }
         public decimal? LandArea { get; set; }
         public string? FloorsText { get; set; }
@@ -139,6 +149,13 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
     {
         public string FileName { get; set; } = string.Empty;
         public DateTime UploadedAt { get; set; }
+
+        /// <summary>
+        /// تاريخ الالتقاط من EXIF الصورة الأصلية إن وُجد، قبل نزع
+        /// بياناتها الوصفية عن النسخة الخارجة للعميل. null = لا
+        /// تاريخ التقاط مسجل، فيُعرض تاريخ الرفع باسمه الصريح.
+        /// </summary>
+        public DateTime? CapturedAt { get; set; }
         public string? Description { get; set; }
 
         /// <summary>بايتات الصورة إن وُجد ملفها على الجهاز؛ null = غير متوفرة (تُصرَّح في المستند).</summary>
@@ -179,6 +196,14 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         public decimal ProjectCosts { get; set; }
         public decimal ClientDirectCosts { get; set; }
         public decimal AccruedFees { get; set; }
+
+        /// <summary>
+        /// جزء الأتعاب المستحقة المسجل أصلًا على حساب العميل
+        /// بمرآة SupervisionFeeAccrual (أتعاب فواتير شراء مسندة
+        /// لبند) فخُصم من رصيد حسابه فعلًا؛ الصافي في التقرير
+        /// يخصم الباقي فقط حتى لا تُخصم الأتعاب مرتين.
+        /// </summary>
+        public decimal FeesOnClientAccount { get; set; }
         public bool HasSupervisionContract { get; set; }
         public bool FeesLoadFailed { get; set; }
 
@@ -634,26 +659,13 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             ReportDocument document, SiteReportData data,
             bool includeClientBalance = true)
         {
-            var metrics = new List<SummaryMetric>();
             if (includeClientBalance && data.Client != null)
             {
-                // الرصيد شامل مرآة أتعاب الإشراف المستحقة على العميل
-                // (SupervisionFeeAccrual) — انظر حسابه في المحمّل.
-                metrics.Add(data.Client.Balance == 0m
-                    ? Text("رصيد العميل (وارد − مصروفات ومشتريات وأتعاب مستحقة)",
-                        "لا رصيد قائم للعميل أو عليه حتى تاريخ التقرير")
-                    : new SummaryMetric(
-                        "رصيد العميل (وارد − مصروفات ومشتريات وأتعاب مستحقة)",
-                        ReportValue.FromMoney(data.Client.Balance),
-                        SummaryEmphasis.Total));
-            }
-            if (metrics.Count > 0)
-            {
-                document.Sections.Add(new SummarySection
-                {
-                    Title = "التدفق المالي",
-                    Metrics = metrics
-                });
+                // نفس تسوية تقرير العميل: مقبوضات ومصروفات ورصيد
+                // حساب ثم تكاليف المشروع وأتعابه والصافي، بتعريف
+                // واحد في التقريرين.
+                document.Sections.Add(
+                    ClientProjectReportBuilder.ClientBalanceSection(data));
             }
 
             if (data.ProjectCosts != null)
@@ -867,7 +879,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     }
                 });
             }
-            else if (metrics.Count == 0 && data.ProjectCosts == null)
+            else if (!(includeClientBalance && data.Client != null)
+                     && data.ProjectCosts == null)
             {
                 document.Sections.Add(new TextSection
                 {
@@ -998,17 +1011,18 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             // مرآة أتعاب الإشراف (SupervisionFeeAccrual) قيد مستحق على
             // العميل فيُخصم من رصيده هنا — وهي ليست دخل مكتب ولا
             // مصروفه، والدخل يبقى الأتعاب المحصّلة (وارد) فقط.
-            var clientBalance = clientData == null ? 0m
-                : (_context.Transactions
+            decimal ClientTxSum(params TransactionType[] types)
+                => clientData == null ? 0m
+                    : _context.Transactions
                         .Where(t => t.ClientId == clientData.ID
-                                    && t.Type == TransactionType.Income)
-                        .Sum(t => (decimal?)t.Amount) ?? 0m)
-                  - (_context.Transactions
-                        .Where(t => t.ClientId == clientData.ID
-                                    && (t.Type == TransactionType.Expense
-                                        || t.Type == TransactionType.CostOfPurchase
-                                        || t.Type == TransactionType.SupervisionFeeAccrual))
-                        .Sum(t => (decimal?)t.Amount) ?? 0m);
+                                    && types.Contains(t.Type))
+                        .Sum(t => (decimal?)t.Amount) ?? 0m;
+            var clientIncome = ClientTxSum(TransactionType.Income);
+            var clientExpenses = ClientTxSum(
+                TransactionType.Expense, TransactionType.CostOfPurchase);
+            var clientFeeMirrors = ClientTxSum(
+                TransactionType.SupervisionFeeAccrual);
+            var clientBalance = clientIncome - clientExpenses - clientFeeMirrors;
             var contractData = project.SupervisionContractId.HasValue
                 ? _context.ProfessionalSupervisionContracts
                     .Include(sc => sc.Engineer)
@@ -1027,7 +1041,16 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             {
                 ProjectName = project.ProjectName,
                 ProjectCode = project.ProjectCode,
-                Status = project.Status,
+                // حالة العرض مشتقة من المراحل بنفس منطق قائمة
+                // المشاريع، لا الحالة المخزنة وحدها: مشروع اكتملت
+                // مراحله أو بعضها لا يُعرض «لم تبدأ» في التقرير
+                // و«جارٍ» في القائمة.
+                Status = SiteProjectService.DeriveDisplayStatus(
+                    stages.Count,
+                    stages.Count(s => s.Status == "قيد التنفيذ"),
+                    stages.Count(s => s.Status == "متوقفة"),
+                    stages.Count(s => s.Status == "مكتملة"),
+                    project.Status),
                 ProgressPercentage = project.ProgressPercentage,
                 ProjectTypeName = project.ProjectType?.TypeName,
                 SiteAddress = project.SiteAddress,
@@ -1051,6 +1074,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     PieceGovernorate = clientData.PieceGovernorate,
                     Address = clientData.Address,
                     Balance = clientBalance,
+                    IncomeTotal = clientIncome,
+                    ExpenseTotal = clientExpenses,
+                    FeeAccrualMirrorTotal = clientFeeMirrors,
                     Model = clientData.Model,
                     LandArea = clientData.LandArea,
                     PhoneNumber = clientData.PhoneNumber,
@@ -1216,9 +1242,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     .ToList();
 
                 // بيانات وصفية لكل الصور (العدد يظهر في التقرير)،
-                // لكن بايتات الملفات لا تُقرأ إلا للصور المختارة
-                // فعلًا (12 كحد أقصى) — أرشيف بمئات الصور لا يُحمَّل
-                // كله في الذاكرة لاختيار اثنتي عشرة منه
+                // وبايتات الملفات تُقرأ للصور المختارة كلها بلا سقف
+                // عددي — سقف 12 السابق أخفى أحدث مرحلتين كاملتين.
                 var photoPaths = new Dictionary<SiteReportPhoto, string?>();
                 data.Photos = attachments.Select(a =>
                 {
@@ -1240,9 +1265,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 foreach (var selected in
                          ClientProjectReportBuilder.SelectPhotos(data))
                 {
-                    selected.ImageBytes = TryReadPhotoBytes(
+                    var (bytes, capturedAt) = TryReadPhoto(
                         photoPaths.TryGetValue(selected, out var path)
                             ? path : null);
+                    selected.ImageBytes = bytes;
+                    selected.CapturedAt = capturedAt;
                 }
             }
 
@@ -1337,17 +1364,132 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         }
 
         private static byte[]? TryReadPhotoBytes(string? filePath)
+            => TryReadPhoto(filePath).Bytes;
+
+        /// <summary>
+        /// يقرأ الصورة مرة واحدة: تاريخ الالتقاط من EXIF الأصل
+        /// (قبل النزع)، والبايتات الخارجة منزوعة البيانات الوصفية.
+        /// </summary>
+        private static (byte[]? Bytes, DateTime? CapturedAt) TryReadPhoto(
+            string? filePath)
         {
             try
             {
-                return !string.IsNullOrWhiteSpace(filePath) && File.Exists(filePath)
-                    ? StripImageMetadata(File.ReadAllBytes(filePath))
-                    : null;
+                if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+                    return (null, null);
+                var raw = File.ReadAllBytes(filePath);
+                return (StripImageMetadata(raw), ExtractCaptureDate(raw));
             }
             catch
             {
-                return null; // تُصرَّح «غير متوفرة» في المستند بدل إسقاط التقرير
+                // تُصرَّح «غير متوفرة» في المستند بدل إسقاط التقرير
+                return (null, null);
             }
+        }
+
+        /// <summary>
+        /// تاريخ التقاط JPEG من EXIF ‏(DateTimeOriginal ‏0x9003،
+        /// وإلا DateTime ‏0x0132 في IFD0). لا حقل تاريخ التقاط في
+        /// SiteAttachment، فهذا هو المصدر الوحيد؛ غيابه أو تلف
+        /// البنية يعيد null فيُعرض تاريخ الرفع باسمه لا مخترعًا.
+        /// </summary>
+        internal static DateTime? ExtractCaptureDate(byte[] bytes)
+        {
+            try
+            {
+                if (bytes.Length < 4 || bytes[0] != 0xFF || bytes[1] != 0xD8)
+                    return null;
+                var i = 2;
+                while (i + 4 <= bytes.Length && bytes[i] == 0xFF)
+                {
+                    var marker = bytes[i + 1];
+                    if (marker == 0xDA) break; // بدء بيانات الصورة
+                    var length = (bytes[i + 2] << 8) | bytes[i + 3];
+                    if (length < 2 || i + 2 + length > bytes.Length)
+                        return null;
+                    if (marker == 0xE1 && length >= 8
+                        && System.Text.Encoding.ASCII.GetString(
+                               bytes, i + 4, 6) == "Exif\0\0")
+                    {
+                        return ParseExifDate(bytes, i + 10, i + 2 + length);
+                    }
+                    i += 2 + length;
+                }
+                return null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static DateTime? ParseExifDate(byte[] bytes, int tiff, int end)
+        {
+            if (tiff + 8 > end) return null;
+            var little = bytes[tiff] == (byte)'I' && bytes[tiff + 1] == (byte)'I';
+            var big = bytes[tiff] == (byte)'M' && bytes[tiff + 1] == (byte)'M';
+            if (!little && !big) return null;
+
+            ushort U16(int offset) => little
+                ? (ushort)(bytes[offset] | (bytes[offset + 1] << 8))
+                : (ushort)((bytes[offset] << 8) | bytes[offset + 1]);
+            uint U32(int offset) => little
+                ? (uint)(bytes[offset] | (bytes[offset + 1] << 8)
+                         | (bytes[offset + 2] << 16) | (bytes[offset + 3] << 24))
+                : (uint)((bytes[offset] << 24) | (bytes[offset + 1] << 16)
+                         | (bytes[offset + 2] << 8) | bytes[offset + 3]);
+
+            string? ReadAsciiTag(int ifdOffset, ushort tag)
+            {
+                if (ifdOffset < tiff || ifdOffset + 2 > end) return null;
+                var count = U16(ifdOffset);
+                for (var e = 0; e < count; e++)
+                {
+                    var entry = ifdOffset + 2 + e * 12;
+                    if (entry + 12 > end) return null;
+                    if (U16(entry) != tag || U16(entry + 2) != 2) continue;
+                    var size = (int)U32(entry + 4);
+                    if (size <= 0) return null;
+                    var valueOffset = size <= 4
+                        ? entry + 8
+                        : tiff + (int)U32(entry + 8);
+                    if (valueOffset < tiff || valueOffset + size > end)
+                        return null;
+                    return System.Text.Encoding.ASCII
+                        .GetString(bytes, valueOffset, size)
+                        .TrimEnd('\0', ' ');
+                }
+                return null;
+            }
+
+            uint? ReadLongTag(int ifdOffset, ushort tag)
+            {
+                if (ifdOffset < tiff || ifdOffset + 2 > end) return null;
+                var count = U16(ifdOffset);
+                for (var e = 0; e < count; e++)
+                {
+                    var entry = ifdOffset + 2 + e * 12;
+                    if (entry + 12 > end) return null;
+                    if (U16(entry) == tag)
+                        return U32(entry + 8);
+                }
+                return null;
+            }
+
+            var ifd0 = tiff + (int)U32(tiff + 4);
+            string? text = null;
+            if (ReadLongTag(ifd0, 0x8769) is { } exifOffset)
+                text = ReadAsciiTag(tiff + (int)exifOffset, 0x9003);
+            text ??= ReadAsciiTag(ifd0, 0x0132);
+            if (text == null) return null;
+            return DateTime.TryParseExact(text.Trim(),
+                       new[] { "yyyy:MM:dd HH:mm:ss", "yyyy:MM:dd HH:mm" },
+                       System.Globalization.CultureInfo.InvariantCulture,
+                       System.Globalization.DateTimeStyles.None,
+                       out var captured)
+                && captured.Year is >= 1990 and <= 2100
+                ? captured
+                : null;
         }
 
         /// <summary>
@@ -1560,7 +1702,21 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             {
                 HasSupervisionContract = project.SupervisionContractId.HasValue,
                 FeesLoadFailed = feesLoadFailed,
-                AccruedFees = fees?.AccruedFees ?? 0m
+                AccruedFees = fees?.AccruedFees ?? 0m,
+                // مرايا أتعاب فواتير هذا العقد المسجلة على حساب
+                // العميل أصلًا (رابطها PurchaseInvoiceId) — تُستثنى
+                // من خصم الصافي حتى لا تُخصم الأتعاب مرتين.
+                FeesOnClientAccount = project.SupervisionContractId.HasValue
+                    ? _context.Transactions
+                        .Where(t => t.ClientId == project.ClientId
+                                    && t.Type == TransactionType.SupervisionFeeAccrual
+                                    && t.PurchaseInvoiceId != null
+                                    && _context.PurchaseInvoices.Any(pi =>
+                                        pi.ID == t.PurchaseInvoiceId.Value
+                                        && pi.SupervisionContractId
+                                           == project.SupervisionContractId.Value))
+                        .Sum(t => (decimal?)t.Amount) ?? 0m
+                    : 0m
             };
 
             var expenses = _context.SiteProjectExpenses
@@ -1576,7 +1732,10 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             // تفصيل بالفئة وبالمرحلة من مصروفات الموقع؛ فواتير العميل
             // المباشرة المضافة لاحقًا تُلحق بفئة «خامات دفعها العميل».
             costs.ByCategory = expenses
-                .GroupBy(e => string.IsNullOrWhiteSpace(e.Category) ? "أخرى" : e.Category.Trim())
+                // الفئة الفارغة «غير مصنفة» بصراحة، لا «أخرى» توحي
+                // بتصنيف مقصود؛ والفئة المسجلة فعلًا تظهر كما هي.
+                .GroupBy(e => string.IsNullOrWhiteSpace(e.Category)
+                    ? "غير مصنفة" : e.Category.Trim())
                 .Select(g => (g.Key, g.Sum(e => e.Amount)))
                 .OrderByDescending(x => x.Item2)
                 .ToList();
@@ -1706,6 +1865,23 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 breakdown.Add((label, amount));
         }
 
+        /// <summary>
+        /// نص نوع أتعاب النسبة ببنود ذات حركة فقط: بند افتراضي
+        /// بلا مستحق ولا محصّل (فرش ومشتريات في مشروع هيكل
+        /// خرساني مثلًا) لا يُعرض على المالك كأنه جزء من حسابه.
+        /// </summary>
+        internal static string PercentageKindText(
+            IEnumerable<(string Name, decimal Percentage, decimal Accrued, decimal Collected)> items,
+            decimal contractPercentage)
+        {
+            var relevant = items
+                .Where(i => i.Accrued != 0m || i.Collected != 0m).ToList();
+            return relevant.Count > 0
+                ? "بنود أتعاب بنسب: " + string.Join("، ",
+                    relevant.Select(i => $"{i.Name} {i.Percentage:0.####}%"))
+                : $"نسبة مئوية ({contractPercentage:0.####}%)";
+        }
+
         // كل أرقام الأتعاب من SupervisionFeeService (نفس مصدر ما قبل التوحيد).
         private SiteReportFees? LoadSupervisionFees(
             SiteProject project, List<SiteProjectStage> stages, out bool failed)
@@ -1737,10 +1913,10 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                                      || summary.RecoverableCollected != 0m,
                     KindText = summary.Kind switch
                     {
-                        SupervisionContractKind.Percentage => summary.Items.Count > 1
-                            ? "بنود أتعاب بنسب: " + string.Join("، ",
-                                summary.Items.Select(i => $"{i.Name} {i.Percentage:0.####}%"))
-                            : $"نسبة مئوية ({contract?.FeesPercentage ?? 0m}%)",
+                        SupervisionContractKind.Percentage => PercentageKindText(
+                            summary.Items.Select(i => (i.Name, i.Percentage,
+                                i.AccruedFees, i.CollectedFees)),
+                            contract?.FeesPercentage ?? 0m),
                         SupervisionContractKind.FixedAmount => "مبلغ ثابت",
                         SupervisionContractKind.Service => "عقد خدمة",
                         _ => contract?.FeesType ?? "غير محدد"
@@ -1921,8 +2097,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     break;
 
                 case ImageSection image:
-                    body.AppendChild(Heading(image.Title, level));
-                    if (image.HasImage && TryAppendImage(body, mainPart, image.PngBytes!))
+                    body.AppendChild(Heading(image.Title, level, image.KeepWithNext));
+                    if (image.HasImage && TryAppendImage(body, mainPart, image.PngBytes!,
+                            image.MaxHeightPt))
                     {
                         if (!string.IsNullOrWhiteSpace(image.Caption))
                             body.AppendChild(Paragraph(image.Caption!, size: 9, centered: true, muted: true));
@@ -1934,9 +2111,10 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     break;
 
                 case GroupSection group:
-                    body.AppendChild(Heading(group.Title, level));
+                    body.AppendChild(Heading(group.Title, level, group.KeepWithNext));
                     if (!string.IsNullOrWhiteSpace(group.Subtitle))
-                        body.AppendChild(Paragraph(group.Subtitle!, size: 11, muted: true));
+                        body.AppendChild(Paragraph(group.Subtitle!, size: 11, muted: true,
+                            keepNext: group.KeepWithNext));
                     foreach (var child in group.Children)
                         WriteSection(body, mainPart, child, level + 1);
                     break;
@@ -1951,12 +2129,13 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             _ => ReportValue.FromNumber(sum).FormatForDisplay()
         };
 
-        private static Paragraph Heading(string text, int level)
-            => Paragraph(text, size: level <= 1 ? 14 : 12, bold: true);
+        private static Paragraph Heading(string text, int level, bool keepNext = false)
+            => Paragraph(text, size: level <= 1 ? 14 : 12, bold: true,
+                keepNext: keepNext);
 
         private static Paragraph Paragraph(
             string text, double size, bool bold = false, bool centered = false, bool muted = false,
-            string? colorHex = null)
+            string? colorHex = null, bool keepNext = false)
         {
             var runProperties = new RunProperties(
                 new RunFonts
@@ -1986,7 +2165,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             var markProperties = new ParagraphMarkRunProperties();
             foreach (var child in runProperties.ChildElements)
                 markProperties.AppendChild(child.CloneNode(true));
-            paragraph.AppendChild(new ParagraphProperties(
+            var paragraphProperties = new ParagraphProperties();
+            // عنوان لا يتيتم أسفل صفحة وصورته في التالية
+            if (keepNext)
+                paragraphProperties.AppendChild(new KeepNext());
+            paragraphProperties.Append(
                 new BiDi(),
                 new SpacingBetweenLines { After = "100" },
                 // Start لا Right: مع w:bidi تنعكس Right في بعض
@@ -1995,7 +2178,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 {
                     Val = centered ? JustificationValues.Center : JustificationValues.Start
                 },
-                markProperties));
+                markProperties);
+            paragraph.AppendChild(paragraphProperties);
 
             var run = new Run(runProperties);
             var normalized = (text ?? string.Empty).Replace("\r\n", "\n").Replace('\r', '\n');
@@ -2072,7 +2256,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
         // ----- تضمين الصور -----
 
-        private bool TryAppendImage(Body body, MainDocumentPart mainPart, byte[] bytes)
+        private bool TryAppendImage(Body body, MainDocumentPart mainPart, byte[] bytes,
+            double? maxHeightPt = null)
         {
             var partType = DetectImagePartType(bytes);
             if (partType == null)
@@ -2087,7 +2272,10 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 var (widthPx, heightPx) = ReadImageSize(bytes);
                 // عرض أقصى 15.5سم وارتفاع أقصى 20سم مع حفظ النسبة (EMU: 360000/سم).
                 const long maxWidthEmu = 5580000;
-                const long maxHeightEmu = 7200000;
+                // ارتفاع الصورة المضبوط بالنقطة (EMU: 12700/نقطة)
+                long maxHeightEmu = maxHeightPt.HasValue
+                    ? (long)(maxHeightPt.Value * 12700)
+                    : 7200000;
                 long widthEmu = maxWidthEmu;
                 long heightEmu = widthPx > 0 && heightPx > 0
                     ? (long)(maxWidthEmu * (double)heightPx / widthPx)

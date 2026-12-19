@@ -122,9 +122,15 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
             var completed = stages.Count > 0 && stages.All(s => s.Status == "مكتملة");
             var lag = result.PlannedProgress - result.ActualProgress;
+            // إنجاز قائم أو مرحلة مكتملة يعني المشروع بدأ فعلًا،
+            // فلا يعود لحالة مخزنة «لم تبدأ» تناقض القائمة/التفاصيل.
+            var started = result.ActualProgress > 0m
+                          || stages.Any(s => s.Status == "مكتملة"
+                                             || s.ProgressPercentage > 0m
+                                             || s.ActualStartDate.HasValue);
             result.StatusText = completed ? "مكتمل"
                 : result.IsPaused ? "متوقف"
-                : stages.Any(s => s.Status == "قيد التنفيذ") ? "جارٍ"
+                : stages.Any(s => s.Status == "قيد التنفيذ") || started ? "جارٍ"
                 : string.IsNullOrWhiteSpace(data.Status) ? "غير محدد" : data.Status;
 
             var openUrgent = data.Notes.Any(n => n.IsClientVisible
@@ -269,7 +275,23 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
     /// </summary>
     public static class ClientProjectReportBuilder
     {
-        private const int MaxPhotos = 12;
+        /// <summary>
+        /// تعليق الشريط الزمني: مفتاح الألوان ومحور التواريخ
+        /// وأسماء المراحل بأرقام صفوفها في الرسم (النص العربي لا
+        /// يُرسم داخل PNG بلا مكتبة تشكيل، فالأرقام داخل الرسم
+        /// والأسماء هنا بنفس الترتيب).
+        /// </summary>
+        internal static string TimelineCaption(SiteReportData data)
+        {
+            var rows = TimelinePng.RenderedStages(data);
+            var names = string.Join("، ",
+                rows.Select((s, i) => $"{i + 1} {s.StageName}"));
+            return "مفتاح الألوان: الرمادي هو المخطط، والملون هو الفعلي " +
+                   "(أخضر مكتملة، أزرق جارية، أحمر متوقفة)، والخط " +
+                   "العمودي الداكن تاريخ التقرير، والمحور العلوي " +
+                   "تواريخ بصيغة سنة-شهر. صفوف الرسم مرقمة بترتيب " +
+                   $"المراحل: {names}. جدول المراحل أعلاه هو بيانات الرسم.";
+        }
 
         public static string ReportNumber(SiteReportData data, DateTime issuedAt)
             => $"{(string.IsNullOrWhiteSpace(data.ProjectCode) ? "مشروع" : data.ProjectCode.Trim())}" +
@@ -338,10 +360,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 {
                     Title = "الشريط الزمني: مخطط مقابل فعلي",
                     IncludeInExcel = false,
+                    KeepWithNext = true,
                     PngBytes = timelinePng,
-                    Caption = "كل صف مرحلة بترتيبها: الشريط الرمادي هو المخطط، " +
-                              "والملون هو الفعلي (أخضر مكتملة، أزرق جارية، أحمر متوقفة)، " +
-                              "والخط العمودي تاريخ التقرير. جدول المراحل أعلاه هو بيانات الرسم.",
+                    Caption = TimelineCaption(data),
                     EmptyText = "لا توجد تواريخ مخططة كافية لرسم الشريط الزمني.",
                     DataTableNote = "الشريط الزمني يظهر صورة في PDF وHTML وWord؛ بياناته جدول «الجدول الزمني للمراحل»."
                 });
@@ -900,26 +921,106 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         // القسم المالي عرضٌ فقط بلا أي تغيير محاسبي: الصفر الذي
         // يعني «لا شيء مسجل بعد» يُشرح بجملة أو يُحذف سطره، ولا
         // تُعرض أصفار متتالية تبدو متناقضة مع إنجاز قائم.
+        /// <summary>
+        /// تسوية رصيد العميل بتعريف واحد يطابق أرقام التقرير نفسه:
+        /// مقبوضات حسابه ومصروفاته ومرايا أتعابه المسجلة عليه
+        /// تعطي رصيد حسابه، ثم تُخصم تكاليف هذا المشروع (بعد
+        /// إضافة ما دفعه العميل مباشرة للموردين لمقبوضاته) وأتعاب
+        /// إشرافه غير المسجلة على حسابه بعد، فيخرج صافي واحد لا
+        /// واردٌ وحده يوهم بفائض قبل خصم التكاليف والأتعاب.
+        /// عرض فقط: لا قيد يُنشأ ولا يُعدَّل.
+        /// </summary>
+        internal static SummarySection ClientBalanceSection(SiteReportData data)
+        {
+            var client = data.Client!;
+            var costs = data.ProjectCosts;
+            var metrics = new List<SummaryMetric>();
+            var hasBreakdown = client.IncomeTotal != 0m
+                               || client.ExpenseTotal != 0m
+                               || client.FeeAccrualMirrorTotal != 0m;
+            if (hasBreakdown)
+            {
+                metrics.Add(new SummaryMetric("مقبوضات العميل (وارد حسابه)",
+                    ReportValue.FromMoney(client.IncomeTotal),
+                    SummaryEmphasis.Income));
+                if (client.ExpenseTotal != 0m)
+                {
+                    metrics.Add(new SummaryMetric(
+                        "مصروفات ومشتريات مسجلة على حساب العميل",
+                        ReportValue.FromMoney(-client.ExpenseTotal),
+                        SummaryEmphasis.Expense));
+                }
+                if (client.FeeAccrualMirrorTotal != 0m)
+                {
+                    metrics.Add(new SummaryMetric(
+                        "أتعاب إشراف مسجلة على حساب العميل (مخصومة أصلًا)",
+                        ReportValue.FromMoney(-client.FeeAccrualMirrorTotal),
+                        SummaryEmphasis.Expense));
+                }
+            }
+            metrics.Add(client.Balance == 0m && !hasBreakdown
+                ? Text("رصيد حساب العميل",
+                    "لا رصيد قائم للعميل أو عليه حتى تاريخ التقرير")
+                : new SummaryMetric(
+                    "رصيد حساب العميل (قبل تكاليف هذا المشروع وأتعابه غير المسجلة عليه)",
+                    ReportValue.FromMoney(client.Balance),
+                    SummaryEmphasis.Total));
+
+            if (costs != null && !costs.FeesLoadFailed
+                && (costs.ProjectCosts != 0m || costs.AccruedFees != 0m))
+            {
+                if (costs.ClientDirectCosts != 0m)
+                {
+                    metrics.Add(new SummaryMetric(
+                        "دفعها العميل مباشرة ضمن تكاليف المشروع (تُضاف لمقبوضاته)",
+                        ReportValue.FromMoney(costs.ClientDirectCosts),
+                        SummaryEmphasis.Income));
+                }
+                if (costs.ProjectCosts != 0m)
+                {
+                    metrics.Add(new SummaryMetric("تكاليف هذا المشروع",
+                        ReportValue.FromMoney(-costs.ProjectCosts),
+                        SummaryEmphasis.Expense));
+                }
+                var unrecordedFees = costs.AccruedFees - costs.FeesOnClientAccount;
+                if (unrecordedFees != 0m)
+                {
+                    metrics.Add(new SummaryMetric(
+                        costs.FeesOnClientAccount != 0m
+                            ? "أتعاب إشراف مستحقة غير مسجلة على حساب العميل بعد (الباقي من إجمالي الأتعاب)"
+                            : "أتعاب إشراف مستحقة لهذا المشروع",
+                        ReportValue.FromMoney(-unrecordedFees),
+                        SummaryEmphasis.Expense));
+                }
+                var net = client.Balance + costs.ClientDirectCosts
+                          - costs.ProjectCosts - unrecordedFees;
+                metrics.Add(new SummaryMetric(
+                    net >= 0m
+                        ? "الصافي (لصالح العميل بعد تكاليف المشروع وأتعابه)"
+                        : "الصافي (مستحق على العميل بعد تكاليف المشروع وأتعابه)",
+                    ReportValue.FromMoney(net),
+                    SummaryEmphasis.Total));
+                metrics.Add(Text("تعريف الصافي",
+                    "رصيد حساب العميل + ما دفعه مباشرة ضمن تكاليف المشروع " +
+                    "− تكاليف المشروع − أتعاب الإشراف المستحقة غير المسجلة " +
+                    "على حسابه؛ الأتعاب المسجلة على حسابه أصلًا لا تُخصم مرتين." +
+                    (data.Fees?.SharedContract == true
+                        ? " وعقد الإشراف مشترك بين أكثر من مشروع، فالأتعاب " +
+                          "المخصومة هنا إجمالي العقد كله لا هذا المشروع وحده."
+                        : string.Empty)));
+            }
+            return new SummarySection
+            {
+                Title = "رصيد العميل",
+                SheetName = "الحسابات",
+                Metrics = metrics
+            };
+        }
+
         private static void AddAccounts(ReportDocument document, SiteReportData data)
         {
             if (data.Client != null)
-            {
-                document.Sections.Add(new SummarySection
-                {
-                    Title = "رصيد العميل",
-                    SheetName = "الحسابات",
-                    Metrics = new List<SummaryMetric>
-                    {
-                        data.Client.Balance == 0m
-                            ? Text("رصيد العميل (وارد − مصروفات ومشتريات وأتعاب مستحقة)",
-                                "لا رصيد قائم للعميل أو عليه حتى تاريخ التقرير")
-                            : new SummaryMetric(
-                                "رصيد العميل (وارد − مصروفات ومشتريات وأتعاب مستحقة)",
-                                ReportValue.FromMoney(data.Client.Balance),
-                                SummaryEmphasis.Total)
-                    }
-                });
-            }
+                document.Sections.Add(ClientBalanceSection(data));
 
             if (data.ProjectCosts != null)
             {
@@ -983,6 +1084,25 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 });
 
                 AddBreakdown(document, "تكاليف المشروع بالفئة", costs.ByCategory);
+                // كل التكاليف بلا فئة مسجلة: يُقال ذلك صراحة بدل
+                // جدول «أخرى» واحد يوهم بتصنيف، والتفصيل المتاح
+                // فعلًا هو بالمرحلة أدناه.
+                var categoryRows = costs.ByCategory.Where(r => r.Amount != 0m).ToList();
+                if (categoryRows.Count > 0
+                    && categoryRows.All(r => r.Label is "أخرى" or "غير مصنفة"))
+                {
+                    document.Sections.Add(new TextSection
+                    {
+                        Title = "تصنيف تكاليف المشروع",
+                        SheetName = "الحسابات",
+                        Paragraphs = new List<string>
+                        {
+                            "تكاليف المشروع مسجلة دون تصنيف فئة (خامات/مصنعيات/…)، " +
+                            "فتظهر مجمعة في جدول الفئة؛ التفصيل المتاح من البيانات " +
+                            "المسجلة هو جدول التكاليف بالمرحلة التالي."
+                        }
+                    });
+                }
                 AddBreakdown(document, "تكاليف المشروع بالمرحلة", costs.ByStage);
                 if (costs.Warnings.Count > 0)
                 {
@@ -1025,6 +1145,30 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     metrics.Add(new SummaryMetric("المتبقي",
                         ReportValue.FromMoney(fees.RemainingFees),
                         SummaryEmphasis.Total));
+                    // تحصيل صفر مع مقبوضات قائمة لا يعني أن العميل
+                    // لم يدفع: دفعاته على حسابه العام ولم تُخصَّص
+                    // مقابل أتعاب هذا العقد، فالمتبقي قبل التخصيص
+                    // والصافي أعلاه يحتسب مقبوضاته كلها. لا تخصيص
+                    // يُنشأ من التقرير.
+                    var income = data.Client?.IncomeTotal ?? 0m;
+                    if (fees.CollectedFees == 0m && fees.AccruedFees != 0m
+                        && income != 0m)
+                    {
+                        metrics.Add(Text("لماذا المحصّل صفر؟",
+                            $"مقبوضات العميل المسجلة على حسابه العام " +
+                            $"{income:N2} ج.م ولم تُخصَّص منها دفعة مقابل " +
+                            "أتعاب عقد الإشراف، فالمحصّل هنا صفر والمتبقي " +
+                            "قبل أي تخصيص؛ صافي قسم «رصيد العميل» يحتسب " +
+                            "المقبوضات كلها مقابل التكاليف والأتعاب."));
+                    }
+                    else if (fees.CollectedFees != 0m && income != 0m
+                             && income != fees.CollectedFees)
+                    {
+                        metrics.Add(Text("المحصّل والمقبوضات",
+                            $"المحصّل أعلاه هو المخصَّص مقابل أتعاب هذا " +
+                            $"العقد فقط؛ إجمالي مقبوضات العميل على حسابه " +
+                            $"العام {income:N2} ج.م وتسويتها في قسم «رصيد العميل»."));
+                    }
                 }
                 if (fees.SharedContract)
                 {
@@ -1189,33 +1333,27 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         /// صور مختارة بحذر رؤية: صريح الإظهار دائمًا، أو تلقائي
         /// لمراحل منتهية/جارية فقط — صورة مرحلة متوقفة قد تُظهر
         /// سبب التوقف فلا تدخل إلا باختيار صريح، ووصف الصورة
-        /// التلقائية لا يُطبع (قد يحمل ملاحظة داخلية).
+        /// التلقائية لا يُطبع (قد يحمل ملاحظة داخلية). بلا سقف
+        /// عددي: كل المختارة تظهر بترتيب مراحلها ثم تاريخها،
+        /// فلا تختفي أحدث مرحلة (الأعمدة المتكررة/الأسقف الجارية)
+        /// خلف سقف 12 كما حدث في المشروع التجريبي.
         /// </summary>
         public static List<SiteReportPhoto> SelectPhotos(SiteReportData data)
         {
-            var selected = data.Photos.Where(p =>
+            var stageOrder = data.Stages
+                .Select((stage, index) => (stage.StageName, index))
+                .GroupBy(x => x.StageName)
+                .ToDictionary(g => g.Key, g => g.First().index);
+            return data.Photos.Where(p =>
                 p.ShowInClientReport == true
                 || (p.ShowInClientReport == null
                     && p.StageStatus is "مكتملة" or "قيد التنفيذ"))
-                .OrderBy(p => p.UploadedAt)
+                .OrderBy(p => p.StageName != null
+                              && stageOrder.TryGetValue(p.StageName, out var order)
+                    ? order : int.MaxValue)
+                .ThenBy(p => p.CapturedAt ?? p.UploadedAt)
+                .ThenBy(p => p.UploadedAt)
                 .ToList();
-            if (selected.Count <= MaxPhotos)
-                return selected;
-            // قبل/بعد: أقدم وأحدث صورة لكل مرحلة أولًا، ثم الأحدث عمومًا.
-            var picked = new List<SiteReportPhoto>();
-            foreach (var group in selected.GroupBy(p => p.StageName ?? string.Empty))
-            {
-                picked.Add(group.First());
-                if (group.Count() > 1)
-                    picked.Add(group.Last());
-            }
-            foreach (var photo in selected.OrderByDescending(p => p.UploadedAt))
-            {
-                if (picked.Count >= MaxPhotos) break;
-                if (!picked.Contains(photo))
-                    picked.Add(photo);
-            }
-            return picked.Take(MaxPhotos).OrderBy(p => p.UploadedAt).ToList();
         }
 
         private static GroupSection? Photos(SiteReportData data)
@@ -1225,42 +1363,58 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             // داخلية (كيف تُعلَّم الصور) تصل إلى العميل.
             if (selected.Count == 0)
                 return null;
+            var stageGroups = selected
+                .GroupBy(p => p.StageName ?? "صور عامة").ToList();
             var group = NoExcel(new GroupSection
             {
                 Title = "صور مراحل المشروع",
-                Subtitle = selected.Count < data.Photos.Count
-                    ? $"صور مختارة: {selected.Count} من {data.Photos.Count} صورة مرفقة"
-                    : $"صور مختارة: {selected.Count}"
+                KeepWithNext = true,
+                Subtitle = $"صور مختارة: {selected.Count} صورة في " +
+                           $"{stageGroups.Count} مرحلة" +
+                           (selected.Count < data.Photos.Count
+                               ? $" من أصل {data.Photos.Count} صورة مرفقة " +
+                                 "(الباقي غير مختار للعرض على العميل)"
+                               : " — كل الصور المرفقة المختارة")
             });
 
-            foreach (var stageGroup in selected.GroupBy(p => p.StageName ?? "صور عامة"))
+            foreach (var stageGroup in stageGroups)
             {
                 var stageSection = new GroupSection
                 {
-                    Title = $"صور مرحلة: {stageGroup.Key}",
-                    IncludeInExcel = false
+                    Title = $"صور مرحلة: {stageGroup.Key} ({stageGroup.Count()})",
+                    IncludeInExcel = false,
+                    KeepWithNext = true
                 };
-                var photos = stageGroup.OrderBy(p => p.UploadedAt).ToList();
+                var photos = stageGroup.ToList();
                 for (var i = 0; i < photos.Count; i++)
                 {
                     var photo = photos[i];
                     var label = photos.Count > 1 && i == 0 ? "قبل — "
                         : photos.Count > 1 && i == photos.Count - 1 ? "بعد — "
                         : string.Empty;
+                    // تاريخ الالتقاط من EXIF إن وُجد باسمه، وإلا
+                    // تاريخ الرفع باسمه الصريح — لا تاريخ مخترع.
+                    var dateText = photo.CapturedAt.HasValue
+                        ? $"تاريخ الالتقاط: {SiteTimelineAnalyzer.Fmt(photo.CapturedAt.Value)}"
+                        : $"تاريخ الرفع: {SiteTimelineAnalyzer.Fmt(photo.UploadedAt)}";
                     // الوصف نص حر قد يحمل ملاحظة داخلية: لا يظهر إلا
                     // لصورة اختيرت صراحة لتقرير العميل، لا للتلقائية.
-                    var caption = $"{label}{stageGroup.Key} — " +
-                                  $"{SiteTimelineAnalyzer.Fmt(photo.UploadedAt)}" +
+                    var caption = $"{label}{stageGroup.Key} — {dateText}" +
                                   (photo.ShowInClientReport == true
                                    && !string.IsNullOrWhiteSpace(photo.Description)
                                       ? $" — {photo.Description.Trim()}" : string.Empty);
                     stageSection.Children.Add(new ImageSection
                     {
+                        // العنوان وحده بلا تعليق مكرر أسفل الصورة،
+                        // ومرتبط بها عند كسر الصفحة فلا يتيتم،
+                        // وارتفاع أقصى أصغر فلا نصف صفحة لكل صورة.
                         Title = caption,
                         IncludeInExcel = false,
+                        KeepWithNext = true,
+                        MaxHeightPt = 240,
                         PngBytes = photo.ImageBytes is { Length: > 0 }
                             ? photo.ImageBytes : null,
-                        Caption = caption,
+                        Caption = null,
                         EmptyText = "صورة مختارة غير متوفرة على هذا الجهاز (ملفها غير موجود).",
                         DataTableNote = "صورة مرحلة — تظهر مضمّنة في PDF وHTML وWord فقط."
                     });
@@ -1452,17 +1606,42 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
     }
 
     /// <summary>
-    /// شريط زمني PNG مولّد برمجيًا بلا مكتبة صور: صف لكل مرحلة،
-    /// مخطط رمادي وفعلي ملون وخط تاريخ التقرير. بلا نص داخل الصورة
-    /// (التعليق والجدول يشرحانها) حتى لا تنكسر العربية.
+    /// شريط زمني PNG مولّد برمجيًا بلا مكتبة صور: صف مرقم لكل
+    /// مرحلة، مخطط رمادي وفعلي ملون، محور تواريخ سنة-شهر أعلى
+    /// الرسم وخط تاريخ التقرير. الأرقام والتواريخ لاتينية تُرسم
+    /// نقطيًا؛ أسماء المراحل ومفتاح الألوان في تعليق الصورة
+    /// بنفس ترتيب الصفوف حتى لا تنكسر العربية داخل PNG.
     /// </summary>
     public static class TimelinePng
     {
-        public static byte[]? Render(SiteReportData data, DateTime today)
-        {
-            var stages = data.Stages.Where(s =>
+        /// <summary>المراحل المرسومة فعلًا بترتيب صفوفها في الرسم.</summary>
+        internal static List<SiteReportStage> RenderedStages(SiteReportData data)
+            => data.Stages.Where(s =>
                 SiteTimelineAnalyzer.PlannedStart(s).HasValue
                 || s.ActualStartDate.HasValue).ToList();
+
+        /// <summary>
+        /// علامات محور التواريخ: شهرية حتى نصف سنة، ربع سنوية
+        /// حتى سنة ونصف، ثم سنوية — أول الشهر دائمًا.
+        /// </summary>
+        internal static List<DateTime> AxisTickDates(DateTime min, DateTime max)
+        {
+            var months = (max.Year - min.Year) * 12 + max.Month - min.Month;
+            var step = months <= 6 ? 1 : months <= 18 ? 3 : 12;
+            var ticks = new List<DateTime>();
+            var tick = new DateTime(min.Year, min.Month, 1);
+            if (tick < min.Date) tick = tick.AddMonths(1);
+            // محاذاة ربع/سنة على يناير حتى لا تنزاح العلامات
+            while (step > 1 && (tick.Month - 1) % step != 0)
+                tick = tick.AddMonths(1);
+            for (; tick <= max.Date; tick = tick.AddMonths(step))
+                ticks.Add(tick);
+            return ticks;
+        }
+
+        public static byte[]? Render(SiteReportData data, DateTime today)
+        {
+            var stages = RenderedStages(data);
             if (stages.Count == 0)
                 return null;
 
@@ -1483,20 +1662,41 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
             const int width = 1200;
             const int rowHeight = 34;
-            const int top = 24;
-            const int left = 30;
+            // أعلى لمحور التواريخ، ويسار لأرقام الصفوف (أسماؤها
+            // في تعليق الصورة بنفس الترتيب).
+            const int top = 46;
+            const int bottom = 18;
+            const int left = 52;
             const int right = 30;
-            var height = top * 2 + stages.Count * rowHeight;
+            var height = top + bottom + stages.Count * rowHeight;
             var pixels = new byte[width * height * 3];
             Fill(pixels, width, 0, 0, width, height, 255, 255, 255);
 
             int X(DateTime date) => left + (int)((width - left - right)
                 * (double)(date.Date - min).Days / Math.Max(1, (max - min).Days));
 
+            // محور التواريخ: خطوط شبكة رأسية وعلامة سنة-شهر أعلى كل خط
+            foreach (var tick in AxisTickDates(min, max))
+            {
+                var x = X(tick);
+                Fill(pixels, width, x, top - 8, x + 1, height - bottom,
+                    220, 226, 232);
+                DrawText(pixels, width,
+                    tick.ToString("yyyy-MM", CultureInfo.InvariantCulture),
+                    x - 28, 10, scale: 2, 90, 100, 110);
+            }
+            // خط المحور الأفقي
+            Fill(pixels, width, left, top - 8, width - right, top - 7,
+                160, 170, 180);
+
             for (var i = 0; i < stages.Count; i++)
             {
                 var stage = stages[i];
                 var y = top + i * rowHeight;
+                // رقم الصف = ترتيب المرحلة في التعليق والجدول
+                DrawText(pixels, width,
+                    (i + 1).ToString(CultureInfo.InvariantCulture),
+                    10, y + 10, scale: 2, 44, 62, 80);
                 // خط فاصل خفيف
                 Fill(pixels, width, left, y + rowHeight - 2, width - right, y + rowHeight - 1,
                     230, 235, 240);
@@ -1524,9 +1724,48 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             }
             // خط تاريخ التقرير
             var todayX = X(today);
-            Fill(pixels, width, todayX, 8, todayX + 2, height - 8, 44, 62, 80);
+            Fill(pixels, width, todayX, top - 14, todayX + 2, height - 8, 44, 62, 80);
 
             return EncodePng(width, height, pixels);
+        }
+
+        // خط نقطي 3×5 للأرقام والشرطة فقط — محور التواريخ وأرقام
+        // الصفوف لاتينية، والنص العربي في تعليق الصورة لا داخلها.
+        private static readonly Dictionary<char, string[]> Glyphs = new()
+        {
+            ['0'] = new[] { "111", "101", "101", "101", "111" },
+            ['1'] = new[] { "010", "110", "010", "010", "111" },
+            ['2'] = new[] { "111", "001", "111", "100", "111" },
+            ['3'] = new[] { "111", "001", "111", "001", "111" },
+            ['4'] = new[] { "101", "101", "111", "001", "001" },
+            ['5'] = new[] { "111", "100", "111", "001", "111" },
+            ['6'] = new[] { "111", "100", "111", "101", "111" },
+            ['7'] = new[] { "111", "001", "010", "010", "010" },
+            ['8'] = new[] { "111", "101", "111", "101", "111" },
+            ['9'] = new[] { "111", "101", "111", "001", "111" },
+            ['-'] = new[] { "000", "000", "111", "000", "000" }
+        };
+
+        private static void DrawText(byte[] pixels, int width, string text,
+            int x, int y, int scale, byte r, byte g, byte b)
+        {
+            var cursor = x;
+            foreach (var ch in text)
+            {
+                if (Glyphs.TryGetValue(ch, out var glyph))
+                {
+                    for (var row = 0; row < glyph.Length; row++)
+                    for (var col = 0; col < glyph[row].Length; col++)
+                    {
+                        if (glyph[row][col] != '1') continue;
+                        Fill(pixels, width,
+                            cursor + col * scale, y + row * scale,
+                            cursor + (col + 1) * scale, y + (row + 1) * scale,
+                            r, g, b);
+                    }
+                }
+                cursor += 4 * scale;
+            }
         }
 
         private static void Fill(byte[] pixels, int width,

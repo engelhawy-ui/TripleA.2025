@@ -229,6 +229,14 @@ namespace SimpleAccountingAppNew.Services.Export
         /// والطباعة تعرض المستند كاملًا.
         /// </summary>
         public bool IncludeInExcel { get; set; } = true;
+
+        /// <summary>
+        /// عنوان هذا القسم لا ينفصل عما يليه عند كسر الصفحة
+        /// (عنوان «قبل/بعد» أو مرحلة يتيمًا أسفل صفحة وصورته في
+        /// التالية). افتراضيه false فلا تتغير التقارير القائمة؛
+        /// يحترمه PDF وHTML وWord والطباعة.
+        /// </summary>
+        public bool KeepWithNext { get; set; }
     }
 
     public enum SummaryEmphasis
@@ -307,6 +315,13 @@ namespace SimpleAccountingAppNew.Services.Export
         /// فارغة = ملاحظة افتراضية عامة من الكاتب.
         /// </summary>
         public string? DataTableNote { get; set; }
+
+        /// <summary>
+        /// أقصى ارتفاع للصورة بالنقطة في PDF/الطباعة/Word.
+        /// null = الافتراضي القائم (320). صور مراحل كثيرة تُضبط
+        /// أصغر حتى لا تصنع كل صورة نصف صفحة وفراغًا كبيرًا.
+        /// </summary>
+        public double? MaxHeightPt { get; set; }
 
         public bool HasImage => PngBytes is { Length: > 0 };
     }

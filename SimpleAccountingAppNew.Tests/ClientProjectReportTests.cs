@@ -647,6 +647,242 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
+        public void ClientBalance_TrialNumbers_NetAfterCostsAndFees_FeeZeroExplained()
+        {
+            // أرقام المشروع التجريبي PRJ003: دفعات 750,000 ورصيد
+            // حساب 750,016 (شامل 16 أصلية)، تكاليف 803,000،
+            // أتعاب 80,300 بلا تحصيل مخصّص.
+            var data = Sample();
+            data.Client!.Balance = 750016m;
+            data.Client.IncomeTotal = 750016m;
+            data.Client.ExpenseTotal = 0m;
+            data.Client.FeeAccrualMirrorTotal = 0m;
+            data.ProjectCosts = new SiteReportProjectCosts
+            {
+                ProjectCosts = 803000m,
+                AccruedFees = 80300m,
+                HasSupervisionContract = true,
+                ByCategory = new() { ("غير مصنفة", 803000m) },
+                ByStage = new() { ("الأعمدة المتكررة", 803000m) }
+            };
+            data.Fees = new SiteReportFees
+            {
+                ContractNumber = "SUP-TRIAL",
+                KindText = SiteReportService.PercentageKindText(
+                    new[]
+                    {
+                        ("تشطيب", 10m, 80300m, 0m),
+                        ("فرش ومشتريات", 10m, 0m, 0m)
+                    }, 10m),
+                AccruedFees = 80300m,
+                CollectedFees = 0m,
+                RemainingFees = 80300m,
+                ItemRows = new()
+                {
+                    ("تشطيب", 10m, 80300m, 0m, 80300m),
+                    ("فرش ومشتريات", 10m, 0m, 0m, 0m)
+                }
+            };
+
+            var document = Build(data);
+            var balance = document.Sections
+                .OfType<SummarySection>().Single(x => x.Title == "رصيد العميل");
+            decimal Metric(string part) => balance.Metrics
+                .Single(m => m.Label.StartsWith(part)).Value.Number!.Value;
+            Assert.Equal(750016m, Metric("مقبوضات العميل"));
+            Assert.Equal(750016m, Metric("رصيد حساب العميل"));
+            Assert.Equal(-803000m, Metric("تكاليف هذا المشروع"));
+            Assert.Equal(-80300m, Metric("أتعاب إشراف مستحقة لهذا المشروع"));
+            // الصافي بتعريف السطر نفسه: 750,016 − 803,000 − 80,300
+            Assert.Equal(-133284m, Metric("الصافي"));
+            Assert.Contains(balance.Metrics,
+                m => m.Label.Contains("مستحق على العميل"));
+
+            var text = Flatten(document);
+            // تحصيل صفر مشروح بالمقبوضات العامة، لا متناقض معها
+            Assert.Contains("لماذا المحصّل صفر؟", text);
+            Assert.Contains("750,016.00", text);
+            Assert.Contains("لم تُخصَّص منها دفعة مقابل أتعاب", text);
+            // بند فرش بلا حركة لا يظهر؛ والمستحق فعليًا يظهر باسمه
+            Assert.DoesNotContain("فرش ومشتريات", text);
+            Assert.Contains("تشطيب", text);
+            // تكاليف بلا فئة: تُقال صراحة لا جدول «أخرى» موهم
+            Assert.Contains("دون تصنيف فئة", text);
+        }
+
+        [Fact]
+        public void ClientBalance_FeeMirrorAndDirectCosts_NotCountedTwice()
+        {
+            var data = Sample();
+            // وارد 100,000 ومرآة أتعاب 5,000 مخصومة من الحساب أصلًا
+            data.Client!.IncomeTotal = 100000m;
+            data.Client.FeeAccrualMirrorTotal = 5000m;
+            data.Client.Balance = 95000m;
+            data.ProjectCosts = new SiteReportProjectCosts
+            {
+                ProjectCosts = 50000m,
+                ClientDirectCosts = 10000m,
+                AccruedFees = 8000m,
+                FeesOnClientAccount = 5000m,
+                HasSupervisionContract = true
+            };
+            var balance = ClientProjectReportBuilder.ClientBalanceSection(data);
+            decimal Metric(string part) => balance.Metrics
+                .Single(m => m.Label.StartsWith(part)).Value.Number!.Value;
+            Assert.Equal(-5000m, Metric("مسجلة على حساب العميل (مخصومة أصلًا)"));
+            // الباقي من الأتعاب فقط: 8,000 − 5,000
+            Assert.Equal(-3000m, Metric("غير مسجلة على حساب العميل بعد"));
+            // 95,000 + 10,000 مباشرة − 50,000 − 3,000
+            Assert.Equal(52000m, Metric("الصافي"));
+        }
+
+        [Fact]
+        public void Photos_All24Across8Stages_CaptureDateLabelled_KeepTogether()
+        {
+            var data = Sample();
+            data.Stages = Enumerable.Range(1, 8).Select(i => new SiteReportStage
+            {
+                Id = i,
+                StageName = i == 8 ? "الأسقف الجارية" : $"مرحلة {i}",
+                Status = i == 8 ? "قيد التنفيذ" : "مكتملة",
+                ProgressPercentage = i == 8 ? 60m : 100m,
+                Weight = 12.5m
+            }).ToList();
+            data.Photos = data.Stages.SelectMany(stage =>
+                Enumerable.Range(1, 3).Select(n => new SiteReportPhoto
+                {
+                    FileName = $"{stage.Id}-{n}.jpg",
+                    UploadedAt = Today,
+                    // صورة واحدة بلا تاريخ التقاط: يظهر تاريخ رفعها باسمه
+                    CapturedAt = stage.Id == 8 && n == 3
+                        ? null
+                        : new DateTime(2026, stage.Id, n * 5),
+                    StageName = stage.StageName,
+                    StageStatus = stage.Status,
+                    ImageBytes = new byte[] { 1, 2, 3 }
+                })).ToList();
+
+            var selected = ClientProjectReportBuilder.SelectPhotos(data);
+            Assert.Equal(24, selected.Count);
+            Assert.Contains(selected, p => p.StageName == "الأسقف الجارية");
+
+            var document = Build(data);
+            var images = new List<ImageSection>();
+            void Walk(ReportSection section)
+            {
+                if (section is ImageSection image) images.Add(image);
+                if (section is GroupSection group)
+                    foreach (var child in group.Children) Walk(child);
+            }
+            foreach (var section in document.Sections) Walk(section);
+            var photos = images.Where(i => i.MaxHeightPt == 240).ToList();
+            Assert.Equal(24, photos.Count);
+            Assert.All(photos, i =>
+            {
+                Assert.True(i.KeepWithNext);
+                Assert.Null(i.Caption); // لا تعليق مكرر تحت الصورة
+            });
+            var text = Flatten(document);
+            Assert.Contains("صور مختارة: 24 صورة في 8 مرحلة", text);
+            Assert.Contains("صور مرحلة: الأسقف الجارية (3)", text);
+            Assert.Contains("تاريخ الالتقاط: 2026-07-05", text);
+            Assert.Contains("تاريخ الرفع: 2026-12-14", text);
+            Assert.Contains("قبل — مرحلة 1", text);
+            Assert.Contains("بعد — الأسقف الجارية", text);
+        }
+
+        [Fact]
+        public void ExtractCaptureDate_JpegExifOriginal_AndAbsentIsNull()
+        {
+            // JPEG ‏APP1 ‏Exif: ‏TIFF صغير النهاية، IFD0 فيه مؤشر
+            // ExifIFD ‏(0x8769) وداخله DateTimeOriginal ‏(0x9003).
+            var bytes = new List<byte> { 0xFF, 0xD8, 0xFF, 0xE1 };
+            var exif = new List<byte>();
+            exif.AddRange(Encoding.ASCII.GetBytes("Exif\0\0"));
+            var tiffStart = exif.Count;
+            exif.AddRange(new byte[] { (byte)'I', (byte)'I', 42, 0, 8, 0, 0, 0 });
+            // IFD0 عند 8: مدخل واحد (مؤشر ExifIFD إلى 26) ثم next=0
+            exif.AddRange(new byte[] { 1, 0 });
+            exif.AddRange(new byte[] { 0x69, 0x87, 4, 0, 1, 0, 0, 0, 26, 0, 0, 0 });
+            exif.AddRange(new byte[] { 0, 0, 0, 0 });
+            // ExifIFD عند 26: مدخل DateTimeOriginal، قيمة ASCII عند 44
+            exif.AddRange(new byte[] { 1, 0 });
+            exif.AddRange(new byte[] { 0x03, 0x90, 2, 0, 20, 0, 0, 0, 44, 0, 0, 0 });
+            exif.AddRange(new byte[] { 0, 0, 0, 0 });
+            exif.AddRange(Encoding.ASCII.GetBytes("2026:11:03 09:30:00\0"));
+            var length = exif.Count + 2;
+            bytes.Add((byte)(length >> 8));
+            bytes.Add((byte)length);
+            bytes.AddRange(exif);
+            bytes.AddRange(new byte[] { 0xFF, 0xDA, 0, 2, 1, 0xFF, 0xD9 });
+            Assert.Equal(tiffStart, 6);
+            Assert.Equal(new DateTime(2026, 11, 3, 9, 30, 0),
+                SiteReportService.ExtractCaptureDate(bytes.ToArray()));
+            Assert.Null(SiteReportService.ExtractCaptureDate(
+                new byte[] { 0xFF, 0xD8, 0xFF, 0xDA, 0, 2, 1 }));
+            Assert.Null(SiteReportService.ExtractCaptureDate(
+                Encoding.ASCII.GetBytes("not jpeg")));
+        }
+
+        [Fact]
+        public void Timeline_AxisTicks_CaptionNamesAndLegend_PngSize()
+        {
+            Assert.Equal(
+                new[]
+                {
+                    new DateTime(2026, 2, 1), new DateTime(2026, 3, 1),
+                    new DateTime(2026, 4, 1)
+                },
+                TimelinePng.AxisTickDates(
+                    new DateTime(2026, 1, 15), new DateTime(2026, 4, 20)));
+            // مدى سنة: ربع سنوية محاذاة على يناير
+            Assert.Equal(
+                new[]
+                {
+                    new DateTime(2026, 1, 1), new DateTime(2026, 4, 1),
+                    new DateTime(2026, 7, 1), new DateTime(2026, 10, 1),
+                    new DateTime(2027, 1, 1)
+                },
+                TimelinePng.AxisTickDates(
+                    new DateTime(2026, 1, 1), new DateTime(2027, 1, 15)));
+
+            var caption = ClientProjectReportBuilder.TimelineCaption(Sample());
+            Assert.Contains("مفتاح الألوان", caption);
+            Assert.Contains("المحور العلوي", caption);
+            Assert.Contains("1 الحفر", caption);
+            Assert.Contains("2 الخرسانات", caption);
+            Assert.Contains("3 التشطيبات", caption);
+
+            var png = TimelinePng.Render(Sample(), Today)!;
+            int BigEndian(int offset) => (png[offset] << 24) | (png[offset + 1] << 16)
+                                         | (png[offset + 2] << 8) | png[offset + 3];
+            Assert.Equal(1200, BigEndian(16));
+            // محور علوي 46 + سفلي 18 + 3 صفوف × 34
+            Assert.Equal(166, BigEndian(20));
+        }
+
+        [Fact]
+        public void Status_StartedProject_NeverNotStarted()
+        {
+            var data = Sample();
+            data.Status = "لم تبدأ"; // حالة مخزنة قديمة
+            data.Stages = Enumerable.Range(1, 8).Select(i => new SiteReportStage
+            {
+                Id = i, StageName = $"مرحلة {i}",
+                Status = i <= 7 ? "مكتملة" : "لم تبدأ",
+                ProgressPercentage = i <= 7 ? 100m : 0m,
+                Weight = 12.5m
+            }).ToList();
+            var a = SiteTimelineAnalyzer.Analyze(data, Today);
+            Assert.Equal(87.5m, a.ActualProgress);
+            Assert.Equal("جارٍ", a.StatusText);
+            Assert.Equal("قيد التنفيذ",
+                SiteProjectService.DeriveDisplayStatus(8, 0, 0, 7, "لم تبدأ"));
+            Assert.Equal("لم تبدأ",
+                SiteProjectService.DeriveDisplayStatus(8, 0, 0, 0, "لم تبدأ"));
+        }
+
+        [Fact]
         public void WhatsAppSummary_ShortWithDecisionAndNoSecrets()
         {
             var summary = ClientProjectReportBuilder.BuildWhatsAppSummary(Sample(), Today);

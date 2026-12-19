@@ -413,6 +413,110 @@ namespace SimpleAccountingAppNew.Services.Export
                     alignment: Element.ALIGN_CENTER, spaceAfter: 8);
         }
 
+        /// <summary>
+        /// عنوان (ومجموعته اختياريًا) وصورته وتعليقها كتلة واحدة
+        /// لا تنكسر عبر الصفحات: لا عنوان «قبل/بعد» أو مرحلة
+        /// يتيمًا أسفل صفحة وصورته في التالية. إن لم تسع الكتلة
+        /// باقي الصفحة انتقلت كلها للتالية.
+        /// </summary>
+        public void AddTitledImageKeepTogether(
+            string title, int level, byte[]? pngBytes, string? caption,
+            string emptyText, float maxHeight = 320,
+            string? groupTitle = null, string? groupSubtitle = null,
+            string? outerGroupTitle = null, string? outerGroupSubtitle = null)
+        {
+            var table = new PdfPTable(1)
+            {
+                RunDirection = PdfWriter.RUN_DIRECTION_RTL,
+                WidthPercentage = 100,
+                KeepTogether = true,
+                SpacingBefore = 8,
+                SpacingAfter = 4
+            };
+            void AddTextCell(string text, Font font, string? fill, int alignment)
+            {
+                var cell = MakeCell(text, font, fill, alignment);
+                if (fill == null)
+                    cell.Border = Rectangle.NO_BORDER;
+                table.AddCell(cell);
+            }
+
+            if (!string.IsNullOrWhiteSpace(outerGroupTitle))
+            {
+                AddTextCell(outerGroupTitle,
+                    Font(_compactPortrait ? 10f : 10.5f, bold: true,
+                        ReportTheme.NavyHex),
+                    ReportTheme.GroupFillHex, Element.ALIGN_RIGHT);
+                if (!string.IsNullOrWhiteSpace(outerGroupSubtitle))
+                    AddTextCell(outerGroupSubtitle,
+                        Font(9, colorHex: ReportTheme.MutedTextHex),
+                        null, Element.ALIGN_RIGHT);
+            }
+            if (!string.IsNullOrWhiteSpace(groupTitle))
+            {
+                AddTextCell(groupTitle,
+                    Font(_compactPortrait ? 10f : 10.5f, bold: true,
+                        ReportTheme.NavyHex),
+                    ReportTheme.GroupFillHex, Element.ALIGN_RIGHT);
+                if (!string.IsNullOrWhiteSpace(groupSubtitle))
+                    AddTextCell(groupSubtitle, Font(9, colorHex: ReportTheme.MutedTextHex),
+                        null, Element.ALIGN_RIGHT);
+            }
+            if (!string.IsNullOrWhiteSpace(title))
+            {
+                if (level <= 2)
+                {
+                    AddTextCell(title, Font(11f, bold: true, ReportTheme.HeaderTextHex),
+                        ReportTheme.NavyLightHex, Element.ALIGN_RIGHT);
+                }
+                else
+                {
+                    AddTextCell(title, Font(11f, bold: true, ReportTheme.NavyHex),
+                        null, Element.ALIGN_RIGHT);
+                }
+            }
+
+            Image? image = null;
+            if (pngBytes is { Length: > 0 })
+            {
+                try
+                {
+                    image = Image.GetInstance(pngBytes);
+                    var maxWidth = _document.PageSize.Width
+                        - _document.LeftMargin - _document.RightMargin - 12;
+                    image.ScaleToFit(maxWidth, maxHeight);
+                    image.Alignment = Element.ALIGN_CENTER;
+                }
+                catch
+                {
+                    image = null;
+                }
+            }
+            if (image != null)
+            {
+                var imageCell = new PdfPCell(image)
+                {
+                    RunDirection = PdfWriter.RUN_DIRECTION_RTL,
+                    HorizontalAlignment = Element.ALIGN_CENTER,
+                    Border = Rectangle.NO_BORDER,
+                    PaddingTop = 2,
+                    PaddingBottom = 2,
+                    PaddingLeft = 6,
+                    PaddingRight = 6
+                };
+                table.AddCell(imageCell);
+            }
+            else
+            {
+                AddTextCell(emptyText, Font(10, colorHex: ReportTheme.MutedTextHex),
+                    null, Element.ALIGN_CENTER);
+            }
+            if (!string.IsNullOrWhiteSpace(caption))
+                AddTextCell(caption, Font(9, colorHex: ReportTheme.MutedTextHex),
+                    null, Element.ALIGN_CENTER);
+            _document.Add(table);
+        }
+
         public void Finish()
         {
             if (_finished) return;
