@@ -175,7 +175,7 @@ namespace SimpleAccountingAppNew
                 RefreshSyncBadge();
                 return;
             }
-            SettingsButton_Click(sender, e);
+            OpenSettings(scrollToCloudSync: true);
         }
 
         private void LoadCompanyInfo()
@@ -573,7 +573,10 @@ namespace SimpleAccountingAppNew
             OpenWindowWithFullScreen(new Views.ReportsCenterWindow());
         }
 
-        public void SettingsButton_Click(object sender, RoutedEventArgs e)
+        public void SettingsButton_Click(object sender, RoutedEventArgs e) =>
+            OpenSettings(scrollToCloudSync: false);
+
+        private void OpenSettings(bool scrollToCloudSync)
         {
             if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings, this))
                 return;
@@ -582,7 +585,7 @@ namespace SimpleAccountingAppNew
             MorningBoardSection.Visibility = Visibility.Collapsed;
             MenuScrollViewer.Visibility = Visibility.Collapsed;
             MainFrame.Visibility = Visibility.Visible;
-            MainFrame.Navigate(new SettingsPage());
+            MainFrame.Navigate(new SettingsPage(scrollToCloudSync));
         }
 
         public void ShowDashboard()

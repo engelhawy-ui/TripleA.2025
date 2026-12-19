@@ -5,6 +5,7 @@ using System.Threading;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 using System.Reflection;
@@ -20,8 +21,11 @@ namespace SimpleAccountingAppNew
     {
         private Button? _mergeConflictsButton;
 
-        public SettingsPage()
+        private readonly bool _scrollToCloudSync;
+
+        public SettingsPage(bool scrollToCloudSync = false)
         {
+            _scrollToCloudSync = scrollToCloudSync;
             InitializeComponent();
 
             // الإعدادات Admin/Manager فقط مهما كان مسار الفتح: عند
@@ -34,6 +38,38 @@ namespace SimpleAccountingAppNew
             LoadCurrentSettings(); // تحميل الإعدادات الحالية عند تهيئة الصفحة
             LoadUpdateSettings();
             RefreshCloudSyncStatus();
+
+            // القدوم من شارة حالة المزامنة: مرّر لبطاقة المزامنة السحابية
+            // أسفل الصفحة وأبرزها بدل ترك المستخدم عند بيانات الشركة
+            if (_scrollToCloudSync)
+                Loaded += (_, _) => Dispatcher.BeginInvoke(
+                    new Action(ScrollToCloudSyncCard),
+                    System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+
+        private void ScrollToCloudSyncCard()
+        {
+            CloudSyncCard.BringIntoView();
+            var originalBrush = CloudSyncCard.BorderBrush;
+            var originalThickness = CloudSyncCard.BorderThickness;
+            CloudSyncCard.BorderBrush = new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString("#D4AC0D"));
+            CloudSyncCard.BorderThickness = new Thickness(3);
+            var timer = new System.Windows.Threading.DispatcherTimer
+            {
+                Interval = TimeSpan.FromSeconds(3)
+            };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                CloudSyncCard.BorderBrush = originalBrush;
+                CloudSyncCard.BorderThickness = originalThickness;
+            };
+            timer.Start();
+            if (ReconcileRestoreButton.Visibility == Visibility.Visible)
+                ReconcileRestoreButton.Focus();
+            else
+                CloudSyncButton.Focus();
         }
 
         // دالة لتحميل الإعدادات الحالية وعرضها في واجهة المستخدم

@@ -387,7 +387,7 @@
                     </StackPanel>
                 </Border>
 
-                <Border Style="{StaticResource BorderStyle}" Margin="0,0,0,20">
+                <Border x:Name="CloudSyncCard" Style="{StaticResource BorderStyle}" Margin="0,0,0,20">
                     <StackPanel>
                         <TextBlock Text="المزامنة السحابية (Google Drive)" FontWeight="Bold" FontSize="18" Margin="0,0,0,15" Foreground="{StaticResource DarkTextColor}"/>
                         <TextBlock x:Name="CloudSyncStatusText"
