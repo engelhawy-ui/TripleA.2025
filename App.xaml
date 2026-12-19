@@ -375,11 +375,13 @@
              مقبولًا بالأرقام اللاتينية كما هو في WPF. -->
         <Style TargetType="{x:Type DatePicker}">
             <Setter Property="Language" Value="ar-EG"/>
+            <EventSetter Event="Loaded" Handler="DatePicker_LoadedArabicWatermark"/>
         </Style>
 
         <!-- نمط جديد للـ DatePicker -->
         <Style x:Key="DatePickerStyle" TargetType="{x:Type DatePicker}">
             <Setter Property="Language" Value="ar-EG"/>
+            <EventSetter Event="Loaded" Handler="DatePicker_LoadedArabicWatermark"/>
             <Setter Property="BorderBrush" Value="{StaticResource BorderColor}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Background" Value="{StaticResource SecondaryBackgroundColor}"/>

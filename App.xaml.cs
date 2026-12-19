@@ -12,6 +12,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.Windows.Input;
+using System.Windows.Controls;
 using System.Windows.Threading;
 
 namespace SimpleAccountingAppNew
@@ -27,6 +28,37 @@ namespace SimpleAccountingAppNew
         private static Views.StartupStatusWindow? _startupStatusWindow;
         private static Mutex? _singleInstanceMutex;
         public static string? CurrentUsername { get; set; }
+
+        /// <summary>
+        /// النص الإرشادي لمنتقي التاريخ يأتي من موارد WPF بلغة
+        /// نظام التشغيل لا من Language، فبقي «Select a date»
+        /// على ويندوز إنجليزي رغم التعريب. نستبدله عربيًا عند
+        /// التحميل وعند مسح التاريخ، دون مساس بالقيمة المختارة.
+        /// </summary>
+        private void DatePicker_LoadedArabicWatermark(
+            object sender, RoutedEventArgs e)
+        {
+            if (sender is not DatePicker picker)
+                return;
+            void Apply()
+            {
+                picker.ApplyTemplate();
+                if (picker.Template?.FindName("PART_Watermark", picker)
+                        is ContentControl watermark
+                    && !picker.SelectedDate.HasValue)
+                    watermark.Content = "اختر التاريخ";
+            }
+            Apply();
+            picker.SelectedDateChanged -= DatePicker_SelectedDateChangedWatermark;
+            picker.SelectedDateChanged += DatePicker_SelectedDateChangedWatermark;
+        }
+
+        private void DatePicker_SelectedDateChangedWatermark(
+            object? sender, SelectionChangedEventArgs e)
+        {
+            if (sender is DatePicker picker && !picker.SelectedDate.HasValue)
+                DatePicker_LoadedArabicWatermark(picker, new RoutedEventArgs());
+        }
 
         // حالة Full Screen المشتركة بين جميع الصفحات
         public static bool IsFullScreen { get; set; } = false;
