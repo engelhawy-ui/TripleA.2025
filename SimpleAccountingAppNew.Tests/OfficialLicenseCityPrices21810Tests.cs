@@ -52,7 +52,11 @@ CREATE TABLE LicenseCostItems (
     ItemName TEXT NOT NULL, UnitPrice TEXT NOT NULL,
     LicenseCityId INTEGER NULL, LicenseActivityId INTEGER NULL,
     EffectiveFrom TEXT NOT NULL, IsActive INTEGER NOT NULL,
-    LastUpdated TEXT NOT NULL);");
+    LastUpdated TEXT NOT NULL);
+CREATE UNIQUE INDEX IX_LicenseCities_Name ON LicenseCities(Name);
+CREATE UNIQUE INDEX IX_LicenseActivities_Name ON LicenseActivities(Name);
+CREATE UNIQUE INDEX IX_LicenseCostItems_Combo ON LicenseCostItems
+    (LicenseCityId, LicenseActivityId, ItemName, EffectiveFrom);");
             if (setupSql != null) Exec(connection, setupSql);
             return connection;
         }
@@ -167,6 +171,54 @@ VALUES ('مسطح الدور الارضي', '1234', 1, 1,
 SELECT COUNT(*) FROM LicenseCostItems WHERE LicenseActivityId = 2"));
             // 98 ناقص بند الأرضي اليدوي المحفوظ.
             Assert.Equal(98, Scalar(db, "SELECT COUNT(*) FROM LicenseCostItems"));
+        }
+
+
+        [Fact]
+        public void Seed_AllCityNameVariantsPreexisting_NoErrorNoDuplicate()
+        {
+            // عطل v02.18.11 على ويندوز: UNIQUE constraint failed:
+            // LicenseCities.Name. كل المدن السبع موجودة مسبقًا
+            // بصيغ أسماء مختلفة (مسافات زائدة، فاصلة لاتينية،
+            // همزات، تاء مربوطة/هاء، اسم قصير/طويل) وأنشطة
+            // بصيغ مختلفة وسعر يدوي — الزرع مرتين بلا خطأ،
+            // بلا تكرار، وبلا طغيان على اليدوي.
+            using var db = OpenSeedDb(@"
+INSERT INTO LicenseCities (Name, IsActive, LastUpdated) VALUES
+    ('  العاشر  من رمضان , الشرقيه ', 1, '2026-01-01 00:00:00'),
+    ('الحسينيه', 1, '2026-01-01 00:00:00'),
+    ('مدينة  العبور', 1, '2026-01-01 00:00:00'),
+    ('بدر', 1, '2026-01-01 00:00:00'),
+    ('مدينه الشروق', 1, '2026-01-01 00:00:00'),
+    ('القاهره الجديده', 1, '2026-01-01 00:00:00'),
+    ('قريه الغرقده', 1, '2026-01-01 00:00:00');
+INSERT INTO LicenseActivities (Name, IsActive, LastUpdated) VALUES
+    (' سكني ', 1, '2026-01-01 00:00:00'),
+    ('صناعى', 1, '2026-01-01 00:00:00');
+INSERT INTO LicenseCostItems
+    (ItemName, UnitPrice, LicenseCityId, LicenseActivityId,
+     EffectiveFrom, IsActive, LastUpdated)
+VALUES ('تكاليف  السور', '999', 3, 1,
+        '2025-01-01 00:00:00', 1, '2025-01-01 00:00:00');");
+            Exec(db, LicensePricingSeedService.SeedSql);
+            Exec(db, LicensePricingSeedService.SeedSql);
+
+            Assert.Equal(7, Scalar(db, "SELECT COUNT(*) FROM LicenseCities"));
+            Assert.Equal(2, Scalar(db, "SELECT COUNT(*) FROM LicenseActivities"));
+            // 98 ناقص سور العبور السكني اليدوي المحفوظ.
+            Assert.Equal(98, Scalar(db, "SELECT COUNT(*) FROM LicenseCostItems"));
+            Assert.Equal(999, Scalar(db, @"
+SELECT CAST(UnitPrice AS INTEGER) FROM LicenseCostItems
+WHERE LicenseCityId = 3 AND LicenseActivityId = 1"));
+            // الأسعار زُرعت على صفوف الصيغ الموجودة نفسها.
+            Assert.Equal(1000, Scalar(db, @"
+SELECT CAST(i.UnitPrice AS INTEGER) FROM LicenseCostItems i
+WHERE i.LicenseCityId = 1 AND i.LicenseActivityId = 1
+  AND i.ItemName = 'تكاليف البدروم'"));
+            Assert.Equal(300, Scalar(db, @"
+SELECT CAST(i.UnitPrice AS INTEGER) FROM LicenseCostItems i
+WHERE i.LicenseCityId = 7 AND i.LicenseActivityId = 1
+  AND i.ItemName = 'تكاليف البدروم'"));
         }
 
         [Fact]

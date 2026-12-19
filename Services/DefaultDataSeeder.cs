@@ -88,15 +88,21 @@ namespace SimpleAccountingAppNew.Services
                 added++;
             }
 
+            var existingActivities = db.LicenseActivities.ToList();
             foreach (string activity in DefaultActivities)
             {
-                if (db.LicenseActivities.Any(a => a.Name == activity))
+                // مطابقة متسامحة: نشاط موجود بصيغة اسم مختلفة
+                // لا يُدخل ثانية فيصطدم بفهرس الاسم الفريد.
+                if (existingActivities.Any(a =>
+                        LicensePricingService.SameName(a.Name, activity)))
                     continue;
-                db.LicenseActivities.Add(new LicenseActivity
+                var created = new LicenseActivity
                 {
                     Name = activity, IsActive = true,
                     LastUpdated = DateTime.Now
-                });
+                };
+                db.LicenseActivities.Add(created);
+                existingActivities.Add(created);
                 added++;
             }
             if (added > 0) db.SaveChanges();

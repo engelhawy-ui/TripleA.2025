@@ -66,19 +66,38 @@ namespace SimpleAccountingAppNew.Migrations
 
             // زرع الافتراضي والأنشطة الشائعة، ومدن العملاء الحاليين
             // من اسم مدينة القطعة، ثم ربط الأسعار والعملاء دون فقد.
+            // إصلاح v02.18.12: لا يكفي OR IGNORE هنا لأن فهرس
+            // الاسم الفريد لم يُنشأ بعد، فكان إدخال مدن العملاء
+            // يكرر «العاشر من رمضان» الافتراضية ثم يفشل إنشاء
+            // الفهرس بـ UNIQUE constraint failed: LicenseCities.Name
+            // ويوقف تحديث قاعدة البيانات كله. كل إدخال الآن
+            // محروس بـ NOT EXISTS على الاسم المطبّع المسافات.
             migrationBuilder.Sql(@"
 INSERT OR IGNORE INTO LicenseCities (Id, Name, IsActive, LastUpdated)
-VALUES (1, 'العاشر من رمضان', 1, '2026-12-18 00:00:00');
-INSERT OR IGNORE INTO LicenseActivities (Id, Name, IsActive, LastUpdated) VALUES
-    (1, 'سكني', 1, '2026-12-18 00:00:00'),
-    (2, 'تجاري', 1, '2026-12-18 00:00:00'),
-    (3, 'صناعي', 1, '2026-12-18 00:00:00'),
-    (4, 'إداري', 1, '2026-12-18 00:00:00'),
-    (5, 'تعليمي', 1, '2026-12-18 00:00:00');
+SELECT 1, 'العاشر من رمضان', 1, '2026-12-18 00:00:00'
+WHERE NOT EXISTS (SELECT 1 FROM LicenseCities
+    WHERE TRIM(Name) = 'العاشر من رمضان');
+INSERT OR IGNORE INTO LicenseActivities (Id, Name, IsActive, LastUpdated)
+SELECT 1, 'سكني', 1, '2026-12-18 00:00:00'
+WHERE NOT EXISTS (SELECT 1 FROM LicenseActivities WHERE TRIM(Name) = 'سكني');
+INSERT OR IGNORE INTO LicenseActivities (Id, Name, IsActive, LastUpdated)
+SELECT 2, 'تجاري', 1, '2026-12-18 00:00:00'
+WHERE NOT EXISTS (SELECT 1 FROM LicenseActivities WHERE TRIM(Name) = 'تجاري');
+INSERT OR IGNORE INTO LicenseActivities (Id, Name, IsActive, LastUpdated)
+SELECT 3, 'صناعي', 1, '2026-12-18 00:00:00'
+WHERE NOT EXISTS (SELECT 1 FROM LicenseActivities WHERE TRIM(Name) = 'صناعي');
+INSERT OR IGNORE INTO LicenseActivities (Id, Name, IsActive, LastUpdated)
+SELECT 4, 'إداري', 1, '2026-12-18 00:00:00'
+WHERE NOT EXISTS (SELECT 1 FROM LicenseActivities WHERE TRIM(Name) = 'إداري');
+INSERT OR IGNORE INTO LicenseActivities (Id, Name, IsActive, LastUpdated)
+SELECT 5, 'تعليمي', 1, '2026-12-18 00:00:00'
+WHERE NOT EXISTS (SELECT 1 FROM LicenseActivities WHERE TRIM(Name) = 'تعليمي');
 INSERT OR IGNORE INTO LicenseCities (Name, IsActive, LastUpdated)
-SELECT DISTINCT TRIM(PieceCity), 1, '2026-12-18 00:00:00'
-FROM Clients
-WHERE PieceCity IS NOT NULL AND TRIM(PieceCity) <> '';
+SELECT DISTINCT TRIM(c.PieceCity), 1, '2026-12-18 00:00:00'
+FROM Clients c
+WHERE c.PieceCity IS NOT NULL AND TRIM(c.PieceCity) <> ''
+  AND NOT EXISTS (SELECT 1 FROM LicenseCities existing
+      WHERE TRIM(existing.Name) = TRIM(c.PieceCity));
 UPDATE LicenseCostItems
 SET LicenseCityId = 1, LicenseActivityId = 1,
     EffectiveFrom = '2024-01-01 00:00:00', IsActive = 1
@@ -89,6 +108,38 @@ SET LicenseCityId = COALESCE(
         1),
     LicenseActivityId = 1
 WHERE LicenseCityId IS NULL OR LicenseActivityId IS NULL;");
+
+            // شبكة أمان أخيرة قبل فهارس الاسم الفريدة: إن وُجد
+            // تكرار اسم قائم لأي سبب (محاولة ترحيل سابقة جزئية
+            // أو مزامنة)، تُعاد إحالات العملاء والأسعار إلى
+            // أقدم صف ويُحذف المكرر، فلا يفشل إنشاء الفهرس.
+            migrationBuilder.Sql(@"
+UPDATE Clients SET LicenseCityId = (
+    SELECT MIN(c2.Id) FROM LicenseCities c2
+    WHERE TRIM(c2.Name) = TRIM((SELECT c1.Name FROM LicenseCities c1
+                                WHERE c1.Id = Clients.LicenseCityId)))
+WHERE LicenseCityId IS NOT NULL;
+UPDATE LicenseCostItems SET LicenseCityId = (
+    SELECT MIN(c2.Id) FROM LicenseCities c2
+    WHERE TRIM(c2.Name) = TRIM((SELECT c1.Name FROM LicenseCities c1
+                                WHERE c1.Id = LicenseCostItems.LicenseCityId)))
+WHERE LicenseCityId IS NOT NULL;
+DELETE FROM LicenseCities
+WHERE Id NOT IN (SELECT MIN(Id) FROM LicenseCities GROUP BY TRIM(Name));
+UPDATE LicenseCities SET Name = TRIM(Name);
+UPDATE Clients SET LicenseActivityId = (
+    SELECT MIN(a2.Id) FROM LicenseActivities a2
+    WHERE TRIM(a2.Name) = TRIM((SELECT a1.Name FROM LicenseActivities a1
+                                WHERE a1.Id = Clients.LicenseActivityId)))
+WHERE LicenseActivityId IS NOT NULL;
+UPDATE LicenseCostItems SET LicenseActivityId = (
+    SELECT MIN(a2.Id) FROM LicenseActivities a2
+    WHERE TRIM(a2.Name) = TRIM((SELECT a1.Name FROM LicenseActivities a1
+                                WHERE a1.Id = LicenseCostItems.LicenseActivityId)))
+WHERE LicenseActivityId IS NOT NULL;
+DELETE FROM LicenseActivities
+WHERE Id NOT IN (SELECT MIN(Id) FROM LicenseActivities GROUP BY TRIM(Name));
+UPDATE LicenseActivities SET Name = TRIM(Name);");
 
             migrationBuilder.CreateIndex(name: "IX_LicenseCities_Name", table: "LicenseCities",
                 column: "Name", unique: true);
