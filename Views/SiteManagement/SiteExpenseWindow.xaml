@@ -46,10 +46,17 @@
                 <TextBlock Text="نوع المصروف *" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
                 <ComboBox x:Name="KindComboBox" Height="35" FontSize="14" SelectionChanged="KindComboBox_SelectionChanged" Style="{StaticResource ComboBoxStyle}">
                     <ComboBoxItem Content="تكلفة مشروع (تدخل في أساس أتعاب الإشراف)"/>
-                    <ComboBoxItem Content="مبالغ نيابةً عن العميل (رسوم/طباعة/مشتريات — لا تُحتسب أتعابًا)"/>
+                    <ComboBoxItem Content="مبالغ نيابةً عن العميل (رسوم/طباعة/مشتريات — تستحق أتعاب بندها إن اخترته)"/>
                 </ComboBox>
 
-                <CheckBox x:Name="IncludeInFeeBaseCheckBox" Content="يدخل في أساس احتساب نسبة الإشراف" FontSize="13" Foreground="#2C3E50" Margin="0,10,0,0" IsChecked="True"/>
+                <CheckBox x:Name="IncludeInFeeBaseCheckBox" Content="يدخل في أساس احتساب أتعاب بنده" FontSize="13" Foreground="#2C3E50" Margin="0,10,0,0" IsChecked="True"/>
+
+                <StackPanel x:Name="FeeItemPanel">
+                    <TextBlock Text="بند الأتعاب" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
+                    <ComboBox x:Name="FeeItemComboBox" Height="35" FontSize="14" DisplayMemberPath="DisplayName" SelectedValuePath="Id" Style="{StaticResource ComboBoxStyle}" SelectionChanged="FeeItemComboBox_SelectionChanged"/>
+                    <TextBlock x:Name="FeeItemBasisText" FontSize="12" Foreground="#6B7280" TextWrapping="Wrap" Margin="0,5,0,0" Visibility="Collapsed"
+                               Text="أساس نسبة الفرش: إجمالي الفاتورة كما هو مسجل."/>
+                </StackPanel>
 
                 <TextBlock Text="دفعه" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
                 <ComboBox x:Name="PaidByComboBox" Height="35" FontSize="14" Style="{StaticResource ComboBoxStyle}">

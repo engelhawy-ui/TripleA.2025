@@ -46,6 +46,12 @@ namespace SimpleAccountingAppNew
         public string WordFile2Path { get; set; } = string.Empty;
         public string WordFile3Path { get; set; } = string.Empty;
 
+        // آخر طابعة اختارها المستخدم لطباعة قوالب الملفات
+        // (Word/Excel من شاشة الملفات ومعاينتها): تُتذكَّر بين
+        // الجلسات، وفارغة = لم تُختر بعد فتُستخدم الافتراضية
+        // للنظام. غيابها من ملف إعدادات قديم = فارغة دون كسر.
+        public string LastTemplatePrinterName { get; set; } = string.Empty;
+
         // حقول إضافية (كانت في نافذة الإعدادات القديمة، تُحرَّر الآن من SettingsPage)
         // مسار موحد جديد: LocalAppData\TripleA_UserData
         public string ContractsPath { get; set; } = Path.Combine(UserDataPath, "Contracts");

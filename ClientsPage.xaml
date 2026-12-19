@@ -78,6 +78,8 @@
         <!-- الأزرار الرئيسية -->
         <WrapPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Margin="10,0,10,0">
             <Button x:Name="AddClientButton" Content="إضافة عميل" Click="AddClientButton_Click" Margin="0,0,10,0" Style="{StaticResource PrimaryButtonStyle}" Height="40" Width="120"/>
+            <Button x:Name="AddPieceForClientButton" Content="إضافة قطعة لنفس العميل" Click="AddPieceForClientButton_Click" Margin="0,0,10,0" Style="{StaticResource PrimaryButtonStyle}" Height="40" Width="190"
+                    ToolTip="ينسخ البيانات الشخصية للعميل المحدد إلى سجل جديد فارغ القطعة، لعميل له أكثر من قطعة — أدخل بيانات القطعة الجديدة ثم احفظ"/>
             <Button x:Name="EditClientButton" Content="تعديل عميل" Click="EditClientButton_Click" Margin="0,0,10,0" Style="{StaticResource SecondaryButtonStyle}" Height="40" Width="120"/>
             <Button x:Name="DeleteClientButton" Content="حذف عميل" Click="DeleteClientButton_Click" Margin="0,0,10,0" Style="{StaticResource DangerButtonStyle}" Height="40" Width="120"/>
             <Button x:Name="OpenClientFileButton" Content="فتح ملف العميل" Click="OpenClientFileButton_Click" Margin="0,0,10,0" Style="{StaticResource SecondaryButtonStyle}" Height="40" Width="140"/>
@@ -95,8 +97,7 @@
                     <DataTemplate>
                         <StackPanel Orientation="Vertical" Margin="5">
                             <TextBlock Text="{Binding OwnerName}" FontWeight="Bold" FontSize="14"/>
-                            <TextBlock Text="{Binding PieceNumber, StringFormat='رقم القطعة: {0}'}" FontSize="12" Foreground="#595959"/>
-                            <TextBlock Text="{Binding ClientCode, StringFormat='الكود: {0}'}" FontSize="12" Foreground="#595959"/>
+                            <TextBlock Text="{Binding PieceSummary}" FontSize="12" Foreground="#595959"/>
                         </StackPanel>
                     </DataTemplate>
                 </ListBox.ItemTemplate>

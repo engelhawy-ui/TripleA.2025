@@ -98,7 +98,7 @@
                         <StackPanel Grid.Column="0">
                             <Label Content="العميل:" Margin="0,5"/>
                             <ComboBox x:Name="ClientComboBox" Height="32" Margin="0,0,0,10"
-                                      DisplayMemberPath="OwnerName" SelectedValuePath="ID"
+                                      DisplayMemberPath="DisplayName" SelectedValuePath="ID"
                                       Style="{StaticResource ComboBoxStyle}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="ClientCode,PieceNumber,PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة — تُعبأ بياناته وقطعته تلقائيًا"/>
                         </StackPanel>
 

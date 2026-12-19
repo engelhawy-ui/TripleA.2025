@@ -375,23 +375,9 @@ namespace SimpleAccountingAppNew.Services
             return parts;
         }
 
-        /// <summary>
-        /// تحديد النموذج المناسب حسب نوع السؤال
-        /// </summary>
-        public string GetModelForQuestion(QuestionClass questionClass)
-        {
-            return questionClass switch
-            {
-                QuestionClass.SimpleQuery => "gemini-1.5-flash", // نموذج سريع للأسئلة البسيطة
-                QuestionClass.SimpleCount => "gemini-1.5-flash",
-                QuestionClass.SmallTalk => "gemini-1.5-flash",
-                QuestionClass.ComplexQuery => "gemini-1.5-pro", // نموذج قوي للأسئلة المعقدة
-                QuestionClass.Mutation => "gemini-1.5-pro",
-                QuestionClass.Analysis => "gemini-1.5-pro",
-                QuestionClass.OCR => "gemini-1.5-pro-vision", // نموذج مع رؤية
-                _ => "gemini-1.5-pro"
-            };
-        }
+        // اختيار النموذج لم يعد هنا: توجيه حسب التعقيد كان كودًا
+        // ميتًا بنماذج قديمة، والنماذج الآن مثبتة في AiSpeedPolicy
+        // (Flash كامل للـSQL وFlash-Lite للصياغة) بلا اكتشاف.
 
         /// <summary>
         /// حفظ الـ Cache في ملف

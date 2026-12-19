@@ -90,7 +90,7 @@
                             </Grid.RowDefinitions>
                             <Label Content="اسم العميل:" Grid.Row="0" Grid.Column="0" VerticalAlignment="Center"/>
                             <ComboBox x:Name="ClientComboBox" Grid.Row="0" Grid.Column="1" Margin="5" Height="40"
-                                     DisplayMemberPath="OwnerName" SelectedValuePath="Id"
+                                     DisplayMemberPath="DisplayName" SelectedValuePath="Id"
                                      ToolTip="اكتب للبحث بالاسم أو الكود أو رقم القطعة أو التليفون"
                                      SelectionChanged="ClientComboBox_SelectionChanged" Style="{StaticResource ComboBoxStyle}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="ClientCode,PieceNumber,PhoneNumber"/>
                             <StackPanel Orientation="Horizontal" Grid.Row="0" Grid.Column="2" Grid.ColumnSpan="4" Margin="10,0,0,0">
@@ -117,6 +117,7 @@
                                     <ComboBoxItem Content="كاش"/>
                                     <ComboBoxItem Content="محفظة"/>
                                     <ComboBoxItem Content="بنك"/>
+                                    <ComboBoxItem Content="عهدة"/>
                                 </ComboBox>
                                 <ComboBox x:Name="ExpensePaymentMethodComboBox" Margin="5" Width="150" HorizontalAlignment="Left" Height="40"
                                          Visibility="Collapsed" SelectionChanged="ExpensePaymentMethodComboBox_SelectionChanged" Style="{StaticResource ComboBoxStyle}">

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Linq.Expressions;
 using SimpleAccountingAppNew.Models;
 
@@ -28,6 +30,46 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public static Expression<Func<SupplierPayment, bool>> ForClient(int clientId)
             => sp => (sp.PurchaseInvoice!.ClientId ?? sp.CustomerId) == clientId;
+
+        /// <summary>
+        /// صيغة الاستعلام لعميل الدفعة الفعّال نفسه (COALESCE لعميل
+        /// الفاتورة ثم عميل الدفعة)، لجلب معرّفات عملاء دفعات مورد
+        /// دون تحميل الدفعات كاملة.
+        /// </summary>
+        public static Expression<Func<SupplierPayment, int?>> EffectiveClientIdSelector
+            => sp => sp.PurchaseInvoice!.ClientId ?? sp.CustomerId;
+
+        /// <summary>
+        /// عملاء قائمة فلتر كشف حساب مورد: المتميزون من عملاء فواتير
+        /// المورد وعملاء دفعاته الفعّالين بقاعدة الإسناد نفسها — فيدخل
+        /// عميل دفعة مقدمة بلا فاتورة، وعميل فاتورة مرتبطة بدفعة مسجلة
+        /// على عميل آخر، ولا يدخل العميل المسجل المختلف ولا عميل لا
+        /// علاقة له بالمورد. بلا تقييد بفترة تاريخ: القائمة تعرّف
+        /// الفلتر، والفترة تُطبَّق على حركات الكشف لا على خياراته.
+        /// </summary>
+        public static IReadOnlyList<int> DistinctStatementClientIds(
+            IEnumerable<int?> invoiceClientIds,
+            IEnumerable<int?> paymentEffectiveClientIds)
+            => invoiceClientIds
+                .Concat(paymentEffectiveClientIds)
+                .Where(id => id.HasValue)
+                .Select(id => id!.Value)
+                .Distinct()
+                .OrderBy(id => id)
+                .ToList();
+
+        /// <summary>
+        /// العميل الذي يبقى مختارًا في فلتر الكشف بعد إعادة بناء
+        /// القائمة (تبديل مورد مثلًا): المختار السابق إن ظل ضمن
+        /// عملاء المورد الجديد، وإلا 0 وهو «كل العملاء».
+        /// </summary>
+        public static int PreservedClientFilterId(
+            int? previousClientId, IReadOnlyCollection<int> availableClientIds)
+            => previousClientId is int previous
+               && previous != 0
+               && availableClientIds.Contains(previous)
+                ? previous
+                : 0;
 
         /// <summary>اختلاف صريح: للفاتورة عميل وللدفعة عميل آخر مختلف.</summary>
         public static bool HasClientMismatch(SupplierPayment payment)

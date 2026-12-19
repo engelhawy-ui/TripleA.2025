@@ -497,8 +497,9 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            var homePage = Application.Current.Windows.OfType<HomePage>().FirstOrDefault();
-            homePage?.ShowDashboard();
+            // كزر الإعدادات نفسه: داخل الرئيسية تُظهر لوحتها،
+            // وفي حاملة الجانبية انتقال يغلق الحاملة ككلها.
+            SettingsHomeNavigation.GoHome(this);
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)

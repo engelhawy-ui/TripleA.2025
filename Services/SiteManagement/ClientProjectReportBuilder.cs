@@ -1,4 +1,4 @@
-﻿// ClientProjectReportBuilder.cs
+// ClientProjectReportBuilder.cs
 // v02.15.00 — تقرير متابعة مشروع كامل للعميل بمراحله الثلاث:
 // غلاف وملخص تنفيذي بمؤشر حالة مكتوب وإنجاز فعلي مقابل مخطط،
 // جدول زمني بشريط بصري وانحرافات وتسليم متوقع، ما تم إنجازه من
@@ -960,6 +960,41 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         ReportValue.FromText("إجمالي الأتعاب المستحقة"),
                         ReportValue.Empty));
                     document.Sections.Add(table);
+                }
+                if (fees.ItemRows.Count > 0)
+                {
+                    var itemTable = new TableSection
+                    {
+                        Title = "الأتعاب مفصّلة ببنودها",
+                        SheetName = "الحسابات",
+                        EmptyText = "لا بنود أتعاب بعد.",
+                        Columns = new List<ReportColumn>
+                        {
+                            new("item", "بند الأتعاب", ReportValueKind.Text, 30),
+                            new("pct", "النسبة %", ReportValueKind.Number, 14,
+                                ReportAlignment.Center),
+                            new("accrued", "مستحق", ReportValueKind.Money, 20,
+                                ReportAlignment.Center, isSummable: true),
+                            new("collected", "محصّل", ReportValueKind.Money, 20,
+                                ReportAlignment.Center, isSummable: true),
+                            new("remaining", "متبقٍّ", ReportValueKind.Money, 20,
+                                ReportAlignment.Center, isSummable: true)
+                        }
+                    };
+                    foreach (var row in fees.ItemRows)
+                    {
+                        itemTable.Rows.Add(ReportRow.Data(
+                            ReportValue.FromText(row.Name),
+                            ReportValue.FromNumber(row.Percentage),
+                            ReportValue.FromMoney(row.Accrued),
+                            ReportValue.FromMoney(row.Collected),
+                            ReportValue.FromMoney(row.Remaining)));
+                    }
+                    itemTable.Rows.Add(ReportRow.Total(
+                        ReportValue.FromText("إجمالي الأتعاب المستحقة"),
+                        ReportValue.Empty, ReportValue.Empty,
+                        ReportValue.Empty, ReportValue.Empty));
+                    document.Sections.Add(itemTable);
                 }
                 if (fees.HasRecoverable)
                 {

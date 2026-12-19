@@ -765,17 +765,10 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            // العودة للصفحة الرئيسية
-            var homePage = Application.Current.Windows.OfType<HomePage>().FirstOrDefault();
-            if (homePage != null)
-            {
-                homePage.ShowDashboard();
-            }
-            else
-            {
-                WindowStateService.Navigate(
-                    Window.GetWindow(this), new HomePage(), closeCurrent: false);
-            }
+            // العودة للرئيسية بتمييز الاستضافة: داخل الرئيسية
+            // تُظهر لوحتها، وفي حاملة الجانبية المستقلة انتقال
+            // مركزي يغلق الحاملة فلا تبقى إعدادات شاردة.
+            SettingsHomeNavigation.GoHome(this);
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)

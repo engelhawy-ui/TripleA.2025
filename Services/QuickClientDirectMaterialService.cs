@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Models.SiteManagement;
+using SimpleAccountingAppNew.Services.SiteManagement;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -456,21 +457,31 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public async Task<QuickClientDirectOptions> LoadOptionsAsync(int clientId)
         {
-            var contracts = (await _context.ProfessionalSupervisionContracts
+            var percentageContracts = (await _context.ProfessionalSupervisionContracts
                     .AsNoTracking()
                     .Where(c => c.ClientId == clientId)
                     .OrderByDescending(c => c.ContractDate)
                     .ThenByDescending(c => c.ID)
                     .ToListAsync())
-                .Where(c => c.EffectiveKind == SupervisionContractKind.Percentage
-                            && c.FeesPercentage > 0m)
-                .Select(c => new QuickContractOption(c.ID,
+                .Where(c => c.EffectiveKind == SupervisionContractKind.Percentage)
+                .ToList();
+            // النسبة المعروضة والمحسوبة هي نسبة بند الفرش (الافتراضي
+            // لفواتير الشراء) لا نسبة العقد العامة إن اختلفتا.
+            var feeService = new SupervisionFeeService(_context);
+            var contracts = new List<QuickContractOption>();
+            foreach (var c in percentageContracts)
+            {
+                var item = await feeService.ResolveDefaultFeeItemAsync(
+                    c.ID, SupervisionFeeItemKind.Furnishing);
+                decimal pct = item?.Percentage ?? c.FeesPercentage;
+                if (pct <= 0m) continue;
+                contracts.Add(new QuickContractOption(c.ID,
                     $"{(string.IsNullOrWhiteSpace(c.ContractNumber) ? $"عقد #{c.ID}" : c.ContractNumber.Trim())}" +
                     (string.IsNullOrWhiteSpace(c.ProjectName)
                         ? string.Empty : $" — {c.ProjectName.Trim()}") +
-                    $" — {c.FeesPercentage:0.####}%",
-                    c.FeesPercentage))
-                .ToList();
+                    $" — فرش {pct:0.####}%",
+                    pct));
+            }
 
             var projects = (await _context.SiteProjects
                     .AsNoTracking()
@@ -508,23 +519,10 @@ namespace SimpleAccountingAppNew.Services
         public async Task<bool> HasPossibleDuplicateSiteExpenseAsync(
             int clientId, int? siteProjectId, DateTime date, decimal total)
         {
-            DateTime day = date.Date;
-            DateTime nextDay = day.AddDays(1);
-            var candidates = await _context.SiteProjectExpenses
-                .AsNoTracking()
-                .Where(exp => exp.PaidBy == SiteExpensePaidBy.ClientDirect
-                              && exp.ExpenseKind == SiteExpenseKind.ProjectCost
-                              && exp.IncludeInFeeBase
-                              && exp.Date >= day && exp.Date < nextDay
-                              && (siteProjectId.HasValue
-                                  ? exp.SiteProjectId == siteProjectId.Value
-                                  : exp.SiteProjectId.HasValue
-                                    && _context.SiteProjects.Any(p =>
-                                        p.Id == exp.SiteProjectId.Value
-                                        && p.ClientId == clientId)))
-                .ToListAsync();
-            // مطابقة المبلغ في الذاكرة: decimal يُخزن نصيًا في SQLite.
-            return candidates.Any(exp => exp.Amount == total);
+            var duplicates = await new SupervisionFeeService(_context)
+                .FindPotentialDuplicateExpensesAsync(
+                    clientId, siteProjectId, date, total);
+            return duplicates.Count > 0;
         }
 
         // ---------------- الإنشاء ----------------

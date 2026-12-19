@@ -82,7 +82,7 @@ namespace SimpleAccountingAppNew.Services
         // جداول أتعاب الإشراف (v1.3.00): القراءة بالذكاء الاصطناعي مسموحة، لكن الكتابة ممنوعة —
         // دفتر الاستحقاق Append-only ولا يُكتب إلا عبر SupervisionFeeService حتى لا تفسد
         // ثوابت الدفتر (القيود العكسية/المصالحة) بكتابة مباشرة من محادثة الذكاء الاصطناعي.
-        private static readonly string[] WriteProtectedTables = { "SupervisionFeeAccruals", "SupervisionFeeCollections", "SupervisionFeeTermsHistory", "SiteProjectExpenses" };
+        private static readonly string[] WriteProtectedTables = { "SupervisionFeeAccruals", "SupervisionFeeCollections", "SupervisionFeeTermsHistory", "SupervisionFeeItems", "SiteProjectExpenses" };
         // ملاحظات محاسبية مولّدة من ثوابت FinancialSummaryService
         // عبر AiAccountingNotes حتى لا تتقادم صيغ الأرصدة.
         private static readonly string BusinessNotes =
@@ -111,9 +111,7 @@ namespace SimpleAccountingAppNew.Services
             catch { /* الترحيل تحسيني — الفشل لا يوقف الخدمة */ }
             return target;
         }
-        private static readonly string ModelsCacheFile = MigrateLegacyFile("models_cache.json");
         private static readonly string ExamplesFile = MigrateLegacyFile("examples.json");
-        private static DateTime _modelsCacheTime = DateTime.MinValue;
 
         private static readonly HttpClient _httpClient = new HttpClient(new SocketsHttpHandler
         {
@@ -121,9 +119,8 @@ namespace SimpleAccountingAppNew.Services
             MaxConnectionsPerServer = 4
         })
         { Timeout = Timeout.InfiniteTimeSpan }; // المهلة تُدار لكل طلب عبر CancellationToken
-        private readonly string _apiKey;
-        private readonly bool _hasKey;
-        private string? _workingModel = null;
+        private string _apiKey;
+        private bool _hasKey;
         private string? _schemaCache = null;
         // مخطط المدير يحمل أعمدة الرواتب/البنكية ومخطط غيره لا:
         // الكاش مقيد بفئة الدور حتى لا يتسرب مخطط مدير لمحاسب
@@ -131,13 +128,39 @@ namespace SimpleAccountingAppNew.Services
         private bool? _schemaCacheCanSeePayroll = null;
         private readonly List<(string question, string answer)> _history = new List<(string, string)>();
         private CancellationTokenSource _cancellationTokenSource = new CancellationTokenSource();
-        private readonly Dictionary<string, (string answer, DataTable? table, string? sql, string? extractedJson)> _responseCache = new();
         private readonly AIOptimizationService _optimizationService = new AIOptimizationService();
 
         public GeminiAIService()
         {
             _apiKey = LoadApiKey();
             _hasKey = !string.IsNullOrWhiteSpace(_apiKey);
+        }
+
+        /// <summary>
+        /// محادثة جديدة على نفس نسخة الخدمة: يُمسح سجل المحادثة
+        /// فقط، وتبقى نسخة الصفحة الواحدة بمخططها المخزن وكاش
+        /// إجاباتها (المقيد بالدور) فلا يُعاد بناؤها كل مرة.
+        /// </summary>
+        public void ClearConversation() => _history.Clear();
+
+        /// <summary>إعادة قراءة المفتاح بعد تعديله في الإعدادات دون تصفير الخدمة.</summary>
+        public void ReloadApiKey()
+        {
+            _apiKey = LoadApiKey();
+            _hasKey = !string.IsNullOrWhiteSpace(_apiKey);
+        }
+
+        /// <summary>سياق نداء واحد: إلغاء المستخدم، مهلة السؤال الإجمالية، ورسائل المراحل.</summary>
+        private sealed class AiCallContext
+        {
+            public required CancellationToken UserToken { get; init; }
+            public required CancellationToken DeadlineToken { get; init; }
+            public required DateTimeOffset DeadlineUtc { get; init; }
+            public Action<string>? OnStage { get; init; }
+            public TimeSpan Remaining => DeadlineUtc - DateTimeOffset.UtcNow;
+            public bool DeadlineExceeded =>
+                DeadlineToken.IsCancellationRequested && !UserToken.IsCancellationRequested;
+            public void Stage(string stage) => OnStage?.Invoke(stage);
         }
 
         private HttpRequestMessage NewRequest(HttpMethod method, string url, HttpContent? content = null)
@@ -266,23 +289,9 @@ namespace SimpleAccountingAppNew.Services
             return financialKeywords.Any(k => question.Contains(k, StringComparison.OrdinalIgnoreCase));
         }
 
-        private static string FormatLocalAnswer(DataTable? data, string question)
-        {
-            if (data == null || data.Rows.Count == 0)
-                return "لا توجد بيانات";
-            var unit = ContainsFinancialKeywords(question) ? " ج.م" : "";
-
-            if (data.Columns.Count == 1 && data.Rows.Count == 1)
-                return $"{data.Columns[0].ColumnName}: {data.Rows[0][0]}{unit}";
-
-            var sb = new System.Text.StringBuilder();
-            foreach (System.Data.DataRow r in data.Rows)
-            {
-                var parts = data.Columns.Cast<System.Data.DataColumn>().Select(c => r[c]?.ToString() ?? "").ToArray();
-                sb.AppendLine("• " + parts[0] + (parts.Length > 1 ? ": " + string.Join(" | ", parts.Skip(1)) + unit : ""));
-            }
-            return sb.ToString().TrimEnd();
-        }
+        private static string FormatLocalAnswer(DataTable? data, string question) =>
+            AiSpeedPolicy.LocalAnswer(data, ContainsFinancialKeywords(question),
+                possiblyTruncated: data != null && data.Rows.Count >= MaxRows);
 
         private static bool IsSmallTalk(string q)
         {
@@ -446,31 +455,46 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>
         /// السؤال مع مرفقات: الصور وPDF تُرسل inline_data لرؤية Gemini،
         /// وattachmentTextContext نص مستخرج محليًا من Excel/Word/نص.
-        /// onPartialAnswer يستقبل الإجابة تدريجيًا (streaming) في مسارات المحادثة.
+        /// onPartialAnswer يستقبل الإجابة تدريجيًا (streaming) في مسارات المحادثة،
+        /// وonStage رسائل مرحلية حقيقية (بناء الاستعلام/تنفيذه/الصياغة/إعادة المحاولة).
+        /// للسؤال كله مهلة إجمالية واحدة (AiSpeedPolicy.OverallDeadline)
+        /// تشمل توليد SQL وتصحيحه والصياغة معًا.
         /// </summary>
         public async Task<(string answer, DataTable? table, string? sql, string? extractedJson)> AskAsync(
             string question,
             List<AiAttachment>? attachments,
             string? attachmentTextContext,
-            Action<string>? onPartialAnswer)
+            Action<string>? onPartialAnswer,
+            Action<string>? onStage = null)
         {
             bool hasAttachments = (attachments?.Count > 0) || !string.IsNullOrWhiteSpace(attachmentTextContext);
             if (!_hasKey)
                 return ("لم يتم العثور على مفتاح Gemini. أضف المفتاح من نافذة إعدادات الذكاء الاصطناعي (AI) داخل البرنامج.", null, null, null);
 
             _cancellationTokenSource = new CancellationTokenSource();
+            using var deadlineCts = CancellationTokenSource.CreateLinkedTokenSource(
+                _cancellationTokenSource.Token);
+            deadlineCts.CancelAfter(AiSpeedPolicy.OverallDeadline);
+            var ctx = new AiCallContext
+            {
+                UserToken = _cancellationTokenSource.Token,
+                DeadlineToken = deadlineCts.Token,
+                DeadlineUtc = DateTimeOffset.UtcNow + AiSpeedPolicy.OverallDeadline,
+                OnStage = onStage
+            };
 
             try
             {
                 // فحص الأسئلة الجاهزة (أسرع وأكثر دقة)
                 if (!hasAttachments && ReadyQuestions.TryGetValue(NormalizeQ(question), out var readySql))
                 {
-                    string? readyData = null, readyDbError = null;
+                    string? readyDbError = null;
                     DataTable? readyTable = null;
 
                     if (IsSafeSelect(readySql, out var reason))
                     {
-                        (readyData, readyDbError, readyTable) = await RunQueryAsync(readySql, question);
+                        ctx.Stage(AiSpeedPolicy.StageRunningQuery);
+                        (_, readyDbError, readyTable) = await RunQueryAsync(readySql, question);
                     }
                     else
                     {
@@ -522,8 +546,10 @@ namespace SimpleAccountingAppNew.Services
                 // فحص المحادثات الصغيرة لتجنب طلب SQL غير ضروري
                 if (!hasAttachments && IsSmallTalk(question))
                 {
-                    var chatPrompt = BuildChatPrompt(question);
-                    var response = await CallGeminiAsync(chatPrompt, 0.5, _cancellationTokenSource.Token, null, 3, null, false, onPartialAnswer);
+                    ctx.Stage(AiSpeedPolicy.StageChatting);
+                    var chatPrompt = BuildChatPrompt(question, includeExtraction: false);
+                    var response = await CallGeminiAsync(chatPrompt, 0.5, ctx, null,
+                        AiSpeedPolicy.AnswerModel, sqlMode: false, onPartialAnswer);
                     if (response.error != null) return (response.error, null, null, null);
 
                     // إضافة إلى الـ Cache المحسن
@@ -536,8 +562,13 @@ namespace SimpleAccountingAppNew.Services
                 // نص المرفقات المستخرج محليًا (Excel/Word/نص) — الصور وPDF تذهب لرؤية Gemini مباشرة
                 string extractedText = attachmentTextContext ?? string.Empty;
 
+                bool schemaCached = _schemaCache != null
+                    && _schemaCacheCanSeePayroll == AiSensitiveDataGuard
+                        .CanSeeEmployeePayroll(PermissionService.CurrentRole);
+                if (!schemaCached) ctx.Stage(AiSpeedPolicy.StagePreparingSchema);
                 var schema = await GetSchemaAsync();
-                var sqlPrompt = BuildSqlPrompt(schema, question);
+                var relevantSchema = AiSpeedPolicy.SelectSchema(schema, question);
+                var sqlPrompt = BuildSqlPrompt(relevantSchema, question);
 
                 if (!string.IsNullOrEmpty(extractedText))
                 {
@@ -548,7 +579,9 @@ namespace SimpleAccountingAppNew.Services
                     sqlPrompt += "\n\nملحوظة: توجد مرفقات (صور/مستندات) مع الرسالة. إن كان السؤال عن محتوى المرفقات نفسه وليس عن قاعدة البيانات، أجب بـ NO_SQL فقط.";
                 }
 
-                var first = await CallGeminiAsync(sqlPrompt, 0.0, _cancellationTokenSource.Token, attachments, 3, null, true);
+                ctx.Stage(AiSpeedPolicy.StageBuildingQuery);
+                var first = await CallGeminiAsync(sqlPrompt, 0.0, ctx, attachments,
+                    AiSpeedPolicy.SqlModel, sqlMode: true);
                 if (first.error != null) return (first.error, null, null, null);
 
                 var sql = CleanSql(first.text ?? string.Empty);
@@ -558,12 +591,17 @@ namespace SimpleAccountingAppNew.Services
 
                 if (sql.Equals("NO_SQL", StringComparison.OrdinalIgnoreCase))
                 {
-                    var chatPrompt = BuildChatPrompt(question);
+                    ctx.Stage(AiSpeedPolicy.StageChatting);
+                    var chatPrompt = BuildChatPrompt(question, includeExtraction: hasAttachments);
                     if (!string.IsNullOrEmpty(extractedText))
                     {
                         chatPrompt += $"\n\nمحتوى المرفقات المستخرج:\n{extractedText}";
                     }
-                    var chat = await CallGeminiAsync(chatPrompt, 0.5, _cancellationTokenSource.Token, attachments, 3, null, false, onPartialAnswer);
+                    // محادثة بمرفقات واستخراج بيانات على Flash الكامل
+                    // لدقة الرؤية، والمحادثة النصية على Lite الأسرع
+                    var chat = await CallGeminiAsync(chatPrompt, 0.5, ctx, attachments,
+                        hasAttachments ? AiSpeedPolicy.SqlModel : AiSpeedPolicy.AnswerModel,
+                        sqlMode: false, onPartialAnswer);
                     if (chat.error != null) return (chat.error, null, null, null);
                     answer = chat.text ?? string.Empty;
 
@@ -582,6 +620,7 @@ namespace SimpleAccountingAppNew.Services
                         }
                         else
                         {
+                            ctx.Stage(AiSpeedPolicy.StageRunningQuery);
                             (data, dbError, table) = await RunQueryAsync(sql);
                             LogError($"SQL attempt {attempt + 1}: {sql}" + (dbError != null ? $" | ERROR: {dbError}" : ""));
                             if (dbError == null) break;
@@ -589,9 +628,18 @@ namespace SimpleAccountingAppNew.Services
 
                         if (attempt == 0)
                         {
-                            var fix = await CallGeminiAsync(
-                                sqlPrompt + $"\n\nYour previous query failed.\nQuery: {sql}\nError: {dbError}\n" +
-                                "Return a corrected single read-only SELECT query only, or NO_SQL.", 0.0, _cancellationTokenSource.Token, attachments, 3, null, true);
+                            if (ctx.DeadlineExceeded)
+                                return (AiSpeedPolicy.TimeoutMessage, null, null, null);
+                            ctx.Stage(AiSpeedPolicy.StageFixingQuery);
+                            // طلب التصحيح مضغوط: المخطط ذو الصلة والسؤال
+                            // والخطأ فقط، بلا إعادة إرسال السياق كله
+                            var fixPrompt =
+                                $"Database schema:\n{relevantSchema}\n\n" +
+                                $"User question (in Arabic): {question}\n\n" +
+                                $"Your previous query failed.\nQuery: {sql}\nError: {dbError}\n" +
+                                "Return a corrected single read-only SELECT query only, or NO_SQL.";
+                            var fix = await CallGeminiAsync(fixPrompt, 0.0, ctx, attachments,
+                                AiSpeedPolicy.SqlModel, sqlMode: true);
                             if (fix.error != null) return (fix.error, null, null, null);
                             sql = CleanSql(fix.text ?? string.Empty);
                             if (sql.Equals("NO_SQL", StringComparison.OrdinalIgnoreCase))
@@ -605,44 +653,30 @@ namespace SimpleAccountingAppNew.Services
                     if (dbError != null)
                         return ("لم أستطع تحويل سؤالك إلى استعلام صحيح على قاعدة البيانات. حاول صياغته بشكل أوضح.", null, null, null);
 
-                    // تقليل نداءات AI: صياغة الإجابة محلياً للنتائج البسيطة
-                    if (table != null && table.Rows.Count == 1 && table.Columns.Count == 1)
+                    // لا طلب صياغة ثانٍ في الحالة العادية: الجدول
+                    // معروض أصلًا وسطر محلي يكفي. الصياغة بالنموذج
+                    // لتحليل صريح فقط، وفشلها أو تجاوزها المهلة لا
+                    // يخفي نتيجة جاهزة — نرجع للسطر المحلي.
+                    answer = AiSpeedPolicy.LocalAnswer(table,
+                        ContainsFinancialKeywords(question),
+                        possiblyTruncated: table != null && table.Rows.Count >= MaxRows);
+                    if (AiSpeedPolicy.NeedsAiPhrasing(question, table)
+                        && !ctx.DeadlineExceeded)
                     {
-                        // نتيجة واحدة فقط - صياغة محلية
-                        var value = table.Rows[0][0];
-                        if (value != null && value != DBNull.Value)
+                        ctx.Stage(AiSpeedPolicy.StagePhrasing);
+                        var final = await CallGeminiAsync(
+                            BuildAnswerPrompt(question, sql, data ?? string.Empty),
+                            0.2, ctx, null, AiSpeedPolicy.AnswerModel,
+                            sqlMode: false, onPartialAnswer);
+                        if (final.error == null
+                            && !string.IsNullOrWhiteSpace(final.text))
                         {
-                            if (value is decimal decimalValue)
-                            {
-                                answer = $"{decimalValue:N2} ج.م";
-                            }
-                            else if (value is int intValue)
-                            {
-                                answer = intValue.ToString();
-                            }
-                            else
-                            {
-                                answer = value.ToString() ?? string.Empty;
-                            }
+                            answer = final.text;
                         }
                         else
                         {
-                            answer = "لا توجد بيانات";
-                        }
-                    }
-                    else
-                    {
-                        // للأسئلة المالية: اعرض الجدول والاستعلام دائماً بدون الاعتماد على نص الموديل
-                        if (ContainsFinancialKeywords(question))
-                        {
-                            answer = $"الاستعلام:\n{sql}\n\nالنتيجة:\n{data ?? string.Empty}";
-                        }
-                        else
-                        {
-                            // نتائج متعددة - استدعاء AI لصياغة الإجابة
-                            var final = await CallGeminiAsync(BuildAnswerPrompt(question, sql, data ?? string.Empty), 0.2, _cancellationTokenSource.Token, null, 3, null, false, onPartialAnswer);
-                            if (final.error != null) return (final.error, null, null, null);
-                            answer = final.text ?? string.Empty;
+                            LogError("Answer phrasing fell back to local summary: "
+                                + (final.error ?? "empty"));
                         }
                     }
                 }
@@ -661,23 +695,18 @@ namespace SimpleAccountingAppNew.Services
                 _history.Add((question, answer));
                 return (answer, table, sql, extractedJson);
             }
-            catch (TaskCanceledException)
+            catch (OperationCanceledException) when (ctx.UserToken.IsCancellationRequested)
             {
-                return ("تم إلغاء العملية.", null, null, null);
+                return (AiSpeedPolicy.CancelledMessage, null, null, null);
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (ctx.DeadlineExceeded)
             {
-                return ("تم إلغاء العملية.", null, null, null);
+                return (AiSpeedPolicy.TimeoutMessage, null, null, null);
             }
             catch (Exception ex)
             {
                 LogError(ex.ToString());
                 return ("حدث خطأ أثناء معالجة طلبك. التفاصيل محفوظة في ملف السجل.", null, null, null);
-            }
-            finally
-            {
-                // لا نتخلص من المصدر هنا حتى لا ينفجر CancelRequest المتأخر؛
-                // يُستبدل عند السؤال التالي ويُجمع مع الخدمة.
             }
         }
 
@@ -691,180 +720,96 @@ namespace SimpleAccountingAppNew.Services
 
         private string BuildSystemInstruction()
         {
+            // القواعد هنا مرة واحدة فقط — لا تُكرر في نص الطلب
             return @"You are an expert SQLite analyst for an Egyptian engineering accounting system.
-
-Business context: Egyptian engineering office with accounting, treasury, projects, contracts, employees, and document management.
-
-IMPORTANT RULES:
 - If the question can be answered from the database, reply with ONE read-only SQLite SELECT query and nothing else (no explanation, no markdown fences).
-- Use only tables and columns that exist in the schema. Quote identifiers with double quotes.
-- Money/decimal columns may be stored as TEXT: use CAST(column AS REAL) when sorting, comparing, or summing.
-- For 'biggest/top/highest' questions use ORDER BY ... DESC LIMIT. Never return more than 100 rows.
-- Prefer returning readable names (JOIN to get names instead of only IDs).
-- If the user answers 'yes' or refers to the previous message, use the recent conversation to understand what they mean.
+- Use only tables and columns in the schema provided. Quote identifiers with double quotes.
+- Money/decimal and date columns may be stored as TEXT: use CAST(column AS REAL) when sorting, comparing, or summing.
+- For 'biggest/top/highest' use ORDER BY ... DESC LIMIT. Never return more than 100 rows.
+- Prefer readable names (JOIN) over bare IDs.
+- Sensitive credential and national-identity columns are unavailable and must never be requested; reply NO_SQL for such requests.
 - If the message is a greeting, general chat, or cannot be answered from the data, reply with exactly: NO_SQL
-- Be precise and accurate. If unsure, ask for clarification.
-- For Arabic names and data, use LIKE with appropriate wildcards when searching text fields.";
+- For Arabic names use LIKE with wildcards when searching text fields.";
         }
 
-        private string BuildSqlPrompt(string schema, string question)
+        private string BuildSqlPrompt(string relevantSchema, string question)
         {
-            // تقليل الـ schema: إرسال الجداول ذات الصلة فقط
-            var relevantSchema = GetRelevantSchema(schema, question);
-
-            // أمثلة few-shot لتحسين الدقة
-            var relevantExamples = GetRelevantExamples(question);
+            // سياق مقلص: ملاحظات وأمثلة وسجل حسب موضوع السؤال فقط
+            var notes = AiSpeedPolicy.SelectBusinessNotes(BusinessNotes, question);
+            var learned = GetRelevantExamples(question);
+            var fewShot = AiSpeedPolicy.SelectFewShotExamples(
+                AiAccountingNotes.FewShotExamples, question);
             // الأمثلة المولّدة من الثوابت نفسها (AiAccountingNotes)
             // تُلحق دائمًا حتى لو وُجدت أمثلة متعلمة: مثال متعلم
             // قديم بصيغة رصيد متقادمة لا يجوز أن يحل محل التعريف
             // الحالي أو يناقضه؛ عند التعارض المولّدة هي المرجع.
-            var fewShotExamples = string.IsNullOrWhiteSpace(relevantExamples)
-                ? AiAccountingNotes.FewShotExamples : $@"
-Examples:
-{relevantExamples}
-Authoritative accounting examples (override any conflicting learned example above):
-{AiAccountingNotes.FewShotExamples}";
+            var examples = string.IsNullOrWhiteSpace(learned)
+                ? fewShot
+                : $"Learned examples:\n{learned}\n" +
+                  $"Authoritative accounting examples (override any conflicting learned example above):\n{fewShot}";
+            var history = AiSpeedPolicy.FormatHistory(_history, question);
 
-            return $@"You are an expert SQLite analyst for an Egyptian engineering accounting system.
-Sensitive credential and national-identity columns are unavailable and must never be requested, even if the user asks for them; reply NO_SQL for such requests.
-
-Business context: {BusinessNotes}
-
-Database schema (SQLite CREATE statements):
-{relevantSchema}
-
-Recent conversation:
-{HistoryText()}
-
-{fewShotExamples}
-
-User question (in Arabic): {question}
-
-IMPORTANT RULES:
-- If the question can be answered from the database, reply with ONE read-only SQLite SELECT query and nothing else (no explanation, no markdown fences).
-- Use only tables and columns that exist in the schema. Quote identifiers with double quotes.
-- Money/decimal columns may be stored as TEXT: use CAST(column AS REAL) when sorting, comparing, or summing.
-- For 'biggest/top/highest' questions use ORDER BY ... DESC LIMIT. Never return more than {MaxRows} rows.
-- Prefer returning readable names (JOIN to get names instead of only IDs).
-- If the user answers 'yes' or refers to the previous message, use the recent conversation to understand what they mean.
-- If the message is a greeting, general chat, or cannot be answered from the data, reply with exactly: NO_SQL
-- Be precise and accurate. If unsure, ask for clarification.
-- For Arabic names and data, use LIKE with appropriate wildcards when searching text fields.";
-        }
-
-        private string GetRelevantSchema(string fullSchema, string question)
-        {
-            // قاموس الكلمات المفتاحية للجداول
-            var tableKeywords = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+            var sb = new StringBuilder();
+            sb.AppendLine("Business context: " + notes);
+            sb.AppendLine();
+            sb.AppendLine("Database schema (SQLite tables and columns):");
+            sb.AppendLine(relevantSchema);
+            if (history.Length > 0)
             {
-                ["Clients"] = new[] { "عميل", "العملاء", "زبون" },
-                ["Suppliers"] = new[] { "مورد", "الموردين", "تاجر" },
-                ["SupplierPayments"] = new[] { "مورد", "الموردين", "دفعة مورد", "مدفوعات الموردين" },
-                ["SiteProjects"] = new[] { "مشروع", "المشاريع", "موقع", "المواقع" },
-                ["SiteProjectStages"] = new[] { "مرحلة", "المراحل", "مشروع" },
-                ["TreasuryTransactions"] = new[] { "خزينة", "كاش", "بنك", "محفظة", "عهدة", "العهد", "وارد", "منصرف" },
-                ["TreasuryAccounts"] = new[] { "خزينة", "حساب", "الحسابات", "كاش", "بنك", "محفظة" },
-                ["LicenseContracts"] = new[] { "عقد", "العقود", "ترخيص", "التراخيص" },
-                ["SupervisionContracts"] = new[] { "عقد", "العقود", "إشراف", "الاشراف" },
-                ["Employees"] = new[] { "موظف", "الموظفين", "عامل" },
-                ["Transactions"] = new[] { "عميل", "العملاء", "معاملة", "المعاملات", "مصروف", "إيراد", "رصيد", "دفعة", "مدفوعات" },
-                ["PurchaseInvoices"] = new[] { "فاتورة", "الفواتير", "مشتريات", "مورد", "الموردين" },
-                ["OfficeExpenses"] = new[] { "مصروف", "المصاريف", "مصروفات المكتب", "مكتب" },
-                ["Workflows"] = new[] { "معاملة ترخيص", "تصالح", "تصريح", "جواب", "كهرباء", "مياه" },
-                ["WorkflowStages"] = new[] { "خطوة", "الخطوات" }
-            };
-
-            // البحث عن الجداول ذات الصلة
-            var relevantTables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var kvp in tableKeywords)
-            {
-                foreach (var keyword in kvp.Value)
-                {
-                    if (question.Contains(keyword, StringComparison.OrdinalIgnoreCase))
-                    {
-                        relevantTables.Add(kvp.Key);
-                        break;
-                    }
-                }
+                sb.AppendLine();
+                sb.AppendLine("Recent conversation:");
+                sb.AppendLine(history);
             }
-
-            // إذا لم يتم العثور على جداول ذات صلة، أرسل الـ schema الكامل
-            if (relevantTables.Count == 0)
-                return fullSchema;
-
-            // تصفية الـ schema للجداول ذات الصلة فقط
-            // الـ schema بصيغة: Clients(Id INTEGER, Name TEXT, ...)
-            var picked = fullSchema.Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                .Where(l =>
-                {
-                    var i = l.IndexOf('(');
-                    return i > 0 && relevantTables.Contains(l[..i].Trim());
-                })
-                .ToList();
-
-            return picked.Count > 0 ? string.Join("\n", picked) : fullSchema;
+            sb.AppendLine();
+            sb.AppendLine(examples);
+            sb.AppendLine();
+            sb.AppendLine("User question (in Arabic): " + question);
+            sb.Append("Reply with one SELECT query only, or exactly NO_SQL.");
+            return sb.ToString();
         }
 
         private string BuildAnswerPrompt(string question, string sql, string data)
         {
-            return $@"أنت مساعد ذكي متخصص لنظام محاسبة هندسي مصري. أجب عن سؤال المستخدم اعتماداً على نتيجة الاستعلام فقط.
+            return $@"أنت مساعد ذكي متخصص لنظام محاسبة هندسي مصري. حلّل نتيجة الاستعلام التالية إجابةً عن سؤال المستخدم.
 
 السؤال: {question}
 
-الاستعلام الذي نُفّذ:
-{sql}
-
 النتيجة:
-{data}
-
-التعليمات المهمة:
-- اعرض الأرقام الموجودة في النتيجة فقط. لا تفسّر ولا تربط بإجابات سابقة ولا تذكر إجمالي سابق.
-- لو النتيجة لا تكفي للإجابة، قل ذلك صراحة.
-- أجب بالعربية الفصحى البسيطة ووضوح واختصار.
-- اذكر الأرقام والأسماء والقيم كما وردت في النتيجة بدقة.
-- لا تخترع أي بيانات غير موجودة في النتيجة. إذا كانت النتيجة فارغة فقل ذلك بوضوح.
-- اكتب نصاً عادياً بدون تنسيق Markdown (بدون نجوم أو عناوين).
-- إذا كانت النتيجة تحتوي أرقام مالية، اذكرها مع العملة (جنيه مصري - ج.م).
-- استخدم المصطلحات الهندسية والمحاسبية المصرية الصحيحة.
-- كن دقيقاً في الحسابات والتواريخ.";
-        }
-
-        private string BuildChatPrompt(string question)
-        {
-            return $@"أنت مساعد ذكي متخصص لنظام محاسبة هندسي مصري. {BusinessNotes}
-
-المحادثة السابقة:
-{HistoryText()}
-
-رسالة المستخدم: {question}
+{AiSpeedPolicy.CapDataForPrompt(data)}
 
 التعليمات:
-- أجب بالعربية الفصحى البسيطة باختصار ووضوح.
-- استخدم المصطلحات الهندسية والمحاسبية المصرية الصحيحة.
-- أجب بنص عادي بدون تنسيق Markdown (بدون نجوم أو عناوين).
-- إذا كان السؤال يحتاج بيانات من قاعدة البيانات ولا تعرفها، اطلب منه صياغة سؤاله بشكل أدق.
-- كن دقيقاً ومحترفاً في إجاباتك.
-
-إذا كانت المرفقات تحتوي على مستندات مثل محضر استلام أو كارت وصف أو بطاقة، استخرج البيانات التالية بصيغة JSON فقط بعد إجابتك:
-{{
-  ""اسم_العميل"": "",
-  ""رقم_العميل"": "",
-  ""العنوان"": "",
-  ""رقم_الهاتف"": "",
-  ""رقم_البطاقة"": ""
-}}
-
-لا تكتب استعلامات SQL. فقط استخرج البيانات بصيغة JSON إن أمكن.";
+- اعتمد على أرقام النتيجة فقط ولا تخترع بيانات غير موجودة فيها، وإن لم تكفِ للإجابة قل ذلك صراحة.
+- أجب بالعربية الفصحى البسيطة باختصار، بنص عادي بدون Markdown، والأرقام المالية مع «ج.م».";
         }
 
-        private string HistoryText()
+        private string BuildChatPrompt(string question, bool includeExtraction)
         {
-            if (_history.Count == 0) return "(لا يوجد)";
             var sb = new StringBuilder();
-            foreach (var h in _history.Skip(Math.Max(0, _history.Count - 6)))
+            sb.AppendLine("أنت مساعد ذكي متخصص لنظام محاسبة هندسي مصري. أجب بالعربية الفصحى البسيطة باختصار ووضوح، بنص عادي بدون Markdown، ولا تكتب استعلامات SQL.");
+            // المحادثة الصغيرة لا تحمل ملاحظات المحاسبة كلها؛
+            // ما يخص موضوع السؤال فقط عند الحاجة
+            if (!IsSmallTalk(question))
+                sb.AppendLine(AiSpeedPolicy.SelectBusinessNotes(BusinessNotes, question));
+            var history = AiSpeedPolicy.FormatHistory(_history, question);
+            if (history.Length > 0)
             {
-                sb.AppendLine("User: " + Truncate(h.question, 500));
-                sb.AppendLine("Assistant: " + Truncate(h.answer, 800));
+                sb.AppendLine();
+                sb.AppendLine("المحادثة السابقة:");
+                sb.AppendLine(history);
+            }
+            sb.AppendLine();
+            sb.AppendLine("رسالة المستخدم: " + question);
+            if (includeExtraction)
+            {
+                sb.AppendLine(@"
+إذا كانت المرفقات تحتوي على مستندات مثل محضر استلام أو كارت وصف أو بطاقة، استخرج البيانات التالية بصيغة JSON فقط بعد إجابتك:
+{
+  ""اسم_العميل"": """",
+  ""رقم_العميل"": """",
+  ""العنوان"": """",
+  ""رقم_الهاتف"": """",
+  ""رقم_البطاقة"": """"
+}");
             }
             return sb.ToString();
         }
@@ -1030,47 +975,92 @@ IMPORTANT RULES:
             return true;
         }
 
-        private async Task<(string? text, string? error)> CallGeminiAsync(string prompt, double temperature, CancellationToken cancellationToken, List<AiAttachment>? attachments = null, int maxRetries = 3, string? model = null, bool sqlMode = false, Action<string>? onPartialAnswer = null)
+        /// <summary>
+        /// طبقة إعادة المحاولة الوحيدة: محاولتان كحد أقصى على نموذج
+        /// مثبت (AiSpeedPolicy)، للأخطاء العابرة فقط، وكلها داخل
+        /// مهلة السؤال الإجمالية. البثّ محاولة أولى عند وجود
+        /// onPartialAnswer وفشله قبل أي نص يجعل المحاولة الثانية
+        /// طلبًا عاديًا — لا بثّ ثم طلب عادي ثم إعادة فوقهما.
+        /// </summary>
+        private async Task<(string? text, string? error)> CallGeminiAsync(
+            string prompt, double temperature, AiCallContext ctx,
+            List<AiAttachment>? attachments, string model, bool sqlMode,
+            Action<string>? onPartialAnswer = null)
         {
-            for (int attempt = 0; attempt < maxRetries; attempt++)
+            var json = await BuildRequestJsonAsync(prompt, temperature, ctx, attachments, sqlMode);
+            if (json == null)
+                return (null, ctx.UserToken.IsCancellationRequested
+                    ? AiSpeedPolicy.CancelledMessage : AiSpeedPolicy.TimeoutMessage);
+
+            string currentModel = model;
+            string lastError = AiSpeedPolicy.SlowServiceMessage;
+
+            for (int attempt = 0; attempt < AiSpeedPolicy.MaxAttemptsPerCall; attempt++)
             {
+                if (ctx.UserToken.IsCancellationRequested)
+                    return (null, AiSpeedPolicy.CancelledMessage);
+                if (ctx.DeadlineExceeded || ctx.Remaining <= TimeSpan.Zero)
+                    return (null, AiSpeedPolicy.TimeoutMessage);
+
+                var result = onPartialAnswer != null && attempt == 0
+                    ? await TryStreamAsync(currentModel, json, ctx, onPartialAnswer)
+                    : await SendGenerateContentAsync(currentModel, json, ctx);
+
+                if (result.text != null)
+                    return (result.text, null);
+                if (result.error != null && !result.transient)
+                    return (null, result.error);
+                lastError = result.error ?? lastError;
+
+                if (!AiSpeedPolicy.ShouldRetry(attempt, result.statusCode, ctx.Remaining))
+                    break;
+
+                if (result.statusCode == 404)
+                    currentModel = AiSpeedPolicy.AlternateModel(currentModel);
+                ctx.Stage(AiSpeedPolicy.StageRetrying);
                 try
                 {
-                    var result = await CallGeminiInternalAsync(prompt, temperature, cancellationToken, attachments, model, sqlMode, onPartialAnswer);
-                    if (result.error == null)
-                        return result;
-
-                    // إعادة المحاولة عند حد الاستخدام، عدم توفر الخدمة، أو أخطاء السيرفر
-                    if (result.error.Contains("تجاوز حد الاستخدام") ||
-                        result.error.Contains("غير متاحة مؤقتاً") ||
-                        result.error.Contains("429") ||
-                        result.error.Contains("503") ||
-                        result.error.Contains("500"))
-                    {
-                        if (attempt < maxRetries - 1)
-                        {
-                            await Task.Delay(1500 * (attempt + 1), cancellationToken);
-                            continue;
-                        }
-                    }
-
-                    return result;
+                    await Task.Delay(
+                        AiSpeedPolicy.RetryDelay(result.statusCode, result.retryAfter),
+                        ctx.DeadlineToken);
                 }
-                catch (HttpRequestException ex) when (attempt < maxRetries - 1)
+                catch (OperationCanceledException)
                 {
-                    LogError($"HTTP Error (attempt {attempt + 1}): {ex.Message}");
-                    await Task.Delay(1000 * (attempt + 1), cancellationToken);
-                }
-                catch (TaskCanceledException)
-                {
-                    return (null, "تم إلغاء العملية.");
+                    return (null, ctx.UserToken.IsCancellationRequested
+                        ? AiSpeedPolicy.CancelledMessage
+                        : AiSpeedPolicy.TimeoutMessage);
                 }
             }
 
-            return (null, "فشلت جميع محاولات الاتصال.");
+            if (ctx.UserToken.IsCancellationRequested)
+                return (null, AiSpeedPolicy.CancelledMessage);
+            if (ctx.DeadlineExceeded)
+                return (null, AiSpeedPolicy.TimeoutMessage);
+            return (null, lastError);
         }
 
-        private async Task<(string? text, string? error)> CallGeminiInternalAsync(string prompt, double temperature, CancellationToken cancellationToken, List<AiAttachment>? attachments = null, string? model = null, bool sqlMode = false, Action<string>? onPartialAnswer = null)
+        private sealed class GeminiAttemptResult
+        {
+            public string? text;
+            public string? error;
+            public int? statusCode;
+            public bool transient;
+            public TimeSpan? retryAfter;
+        }
+
+        private static GeminiAttemptResult AttemptError(string error,
+            int? statusCode = null, bool transient = true, TimeSpan? retryAfter = null) =>
+            new GeminiAttemptResult
+            {
+                error = error,
+                statusCode = statusCode,
+                transient = transient,
+                retryAfter = retryAfter
+            };
+
+        /// <summary>بناء جسم الطلب مرة واحدة وإعادة استخدامه في المحاولة الثانية.</summary>
+        private async Task<string?> BuildRequestJsonAsync(string prompt, double temperature,
+            AiCallContext ctx, List<AiAttachment>? attachments, bool sqlMode)
         {
             var messageParts = new List<object> { new { text = prompt } };
 
@@ -1083,7 +1073,7 @@ IMPORTANT RULES:
                     if (string.IsNullOrEmpty(att.FilePath) || !File.Exists(att.FilePath)) continue;
                     try
                     {
-                        var bytes = await File.ReadAllBytesAsync(att.FilePath, cancellationToken);
+                        var bytes = await File.ReadAllBytesAsync(att.FilePath, ctx.DeadlineToken);
                         var mime = att.IsPdf ? "application/pdf" : att.MimeType;
                         if (att.IsImage && bytes.Length > 400_000)
                         {
@@ -1103,7 +1093,7 @@ IMPORTANT RULES:
                             }
                         });
                     }
-                    catch (OperationCanceledException) { throw; }
+                    catch (OperationCanceledException) { return null; }
                     catch (Exception ex)
                     {
                         LogError($"Error loading attachment {att.FileName}: {ex.Message}");
@@ -1117,115 +1107,92 @@ IMPORTANT RULES:
                 contents = new[] { new { parts = messageParts.ToArray() } },
                 generationConfig = new { temperature, thinkingConfig = new { thinkingBudget = 0 } }
             };
-            var json = JsonSerializer.Serialize(requestBody);
+            return JsonSerializer.Serialize(requestBody);
+        }
 
-            var models = _workingModel != null
-                ? new List<string> { _workingModel }
-                : await GetCandidateModelsAsync(cancellationToken);
-
-            // قائمة احتياطية من النماذج الحالية (أحدث نسخة)
-            if (models.Count == 0)
+        private async Task<GeminiAttemptResult> SendGenerateContentAsync(
+            string modelName, string json, AiCallContext ctx)
+        {
+            try
             {
-                models = new List<string>
+                using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(ctx.DeadlineToken);
+                attemptCts.CancelAfter(AiSpeedPolicy.AttemptBudget(ctx.Remaining));
+                using var content = new StringContent(json, Encoding.UTF8, "application/json");
+                using var request = NewRequest(HttpMethod.Post, $"{BaseUrl}{modelName}:generateContent", content);
+                using var response = await _httpClient.SendAsync(request, attemptCts.Token);
+                var body = await response.Content.ReadAsStringAsync(attemptCts.Token);
+
+                if (response.IsSuccessStatusCode)
                 {
-                    "models/gemini-flash-latest",      // alias دايمًا بيشاور على أحدث Flash
-                    "models/gemini-flash-lite-latest" // نموذج احتياطي أخف
-                };
-            }
-
-            if (models.Count == 0)
-                return (null, "تعذر الحصول على قائمة النماذج. تأكد من صحة المفتاح والاتصال بالإنترنت.");
-
-            string lastError = null;
-            int maxRetries = 3; // زيادة المحاولات من 2 إلى 3
-
-            foreach (var modelName in models)
-            {
-                for (int attempt = 0; attempt < maxRetries; attempt++)
-                {
-                    // بثّ تدريجي للإجابة في مسارات المحادثة (أول كلمات تظهر فورًا)
-                    if (onPartialAnswer != null)
-                    {
-                        var streamed = await TryStreamAsync(modelName, json, cancellationToken, onPartialAnswer);
-                        if (streamed.text != null)
-                        {
-                            _workingModel = modelName;
-                            return streamed;
-                        }
-                        if (streamed.error != null && attempt == maxRetries - 1 && modelName == models[^1])
-                            return streamed;
-                        // فشل البث قبل أي نص: نكمل بالطلب العادي أدناه
-                    }
-
-                    using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                    timeoutCts.CancelAfter(TimeSpan.FromSeconds(120));
-                    using var content = new StringContent(json, Encoding.UTF8, "application/json");
-                    using var request = NewRequest(HttpMethod.Post, $"{BaseUrl}{modelName}:generateContent", content);
-                    using var response = await _httpClient.SendAsync(request, timeoutCts.Token);
-                    var body = await response.Content.ReadAsStringAsync(timeoutCts.Token);
-
-                    if (response.IsSuccessStatusCode)
-                    {
-                        _workingModel = modelName;
-                        var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-                        var result = JsonSerializer.Deserialize<GeminiResponse>(body, options);
-                        var parts = result?.candidates?.FirstOrDefault()?.content?.parts;
-                        var text = parts == null ? null : string.Concat(parts.Select(p => p.text));
-                        return string.IsNullOrWhiteSpace(text)
-                            ? (null!, "لم أتمكن من الحصول على إجابة")
-                            : (text.Trim(), null!);
-                    }
-
-                    LogError($"Model={modelName} Status={(int)response.StatusCode} Body={body}");
-                    lastError = FriendlyError(response.StatusCode);
-
-                    var code = (int)response.StatusCode;
-                    if (_workingModel == modelName) _workingModel = null;
-
-                    // 503 / 429 / 5xx: استنى شوية وحاول تاني بنفس الموديل
-                    if (code == 429 || code >= 500)
-                    {
-                        await Task.Delay(2000 * (attempt + 1), cancellationToken);
-                        continue;
-                    }
-
-                    break; // 404 أو 400 أو غيرها: انتقل للموديل التالي
+                    var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+                    var result = JsonSerializer.Deserialize<GeminiResponse>(body, options);
+                    var parts = result?.candidates?.FirstOrDefault()?.content?.parts;
+                    var text = parts == null ? null : string.Concat(parts.Select(p => p.text));
+                    return string.IsNullOrWhiteSpace(text)
+                        ? AttemptError("لم أتمكن من الحصول على إجابة. جرّب مرة أخرى.")
+                        : new GeminiAttemptResult { text = text.Trim() };
                 }
-            }
 
-            return (null!, lastError ?? "حدث خطأ غير معروف.");
+                LogError($"Model={modelName} Status={(int)response.StatusCode} Body={Truncate(body, 500)}");
+                int code = (int)response.StatusCode;
+                return AttemptError(FriendlyError(response.StatusCode), code,
+                    transient: AiSpeedPolicy.IsTransientStatus(code) || code == 404,
+                    retryAfter: response.Headers.RetryAfter?.Delta);
+            }
+            catch (OperationCanceledException) when (ctx.UserToken.IsCancellationRequested)
+            {
+                return AttemptError(AiSpeedPolicy.CancelledMessage, transient: false);
+            }
+            catch (OperationCanceledException) when (ctx.DeadlineExceeded)
+            {
+                return AttemptError(AiSpeedPolicy.TimeoutMessage, transient: false);
+            }
+            catch (OperationCanceledException)
+            {
+                // مهلة المحاولة وحدها: خطأ عابر يستحق المحاولة الثانية
+                return AttemptError(AiSpeedPolicy.SlowServiceMessage);
+            }
+            catch (HttpRequestException ex)
+            {
+                LogError($"HTTP error Model={modelName}: {ex.Message}");
+                return AttemptError("تعذر الاتصال بخدمة الذكاء الاصطناعي. تحقق من الإنترنت ثم حاول مرة أخرى.");
+            }
         }
 
         /// <summary>
         /// بثّ الإجابة عبر streamGenerateContent (SSE): كل جزء يصل يُمرَّر فورًا
-        /// إلى onPartialAnswer بالنص المتراكم. يرجع (null,null) لو فشل قبل أي نص
-        /// حتى يكمل المستدعي بالطلب العادي.
+        /// إلى onPartialAnswer بالنص المتراكم. فشل قبل أي نص خطأ عابر
+        /// يجعل المحاولة الثانية طلبًا عاديًا، ونص جزئي وصل فعلًا
+        /// يُعتمد كما هو بدل إعادة توليده من الصفر.
         /// </summary>
-        private async Task<(string? text, string? error)> TryStreamAsync(
-            string modelName, string json, CancellationToken cancellationToken, Action<string> onPartialAnswer)
+        private async Task<GeminiAttemptResult> TryStreamAsync(
+            string modelName, string json, AiCallContext ctx, Action<string> onPartialAnswer)
         {
             var accumulated = new StringBuilder();
             try
             {
-                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                timeoutCts.CancelAfter(TimeSpan.FromSeconds(120));
+                using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(ctx.DeadlineToken);
+                attemptCts.CancelAfter(AiSpeedPolicy.AttemptBudget(ctx.Remaining));
                 using var content = new StringContent(json, Encoding.UTF8, "application/json");
                 using var request = NewRequest(HttpMethod.Post,
                     $"{BaseUrl}{modelName}:streamGenerateContent?alt=sse", content);
                 using var response = await _httpClient.SendAsync(request,
-                    HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token);
+                    HttpCompletionOption.ResponseHeadersRead, attemptCts.Token);
 
                 if (!response.IsSuccessStatusCode)
                 {
-                    var errBody = await response.Content.ReadAsStringAsync(timeoutCts.Token);
+                    var errBody = await response.Content.ReadAsStringAsync(attemptCts.Token);
                     LogError($"Stream Model={modelName} Status={(int)response.StatusCode} Body={Truncate(errBody, 500)}");
-                    return (null, null); // جرّب الطلب العادي / نموذج آخر
+                    int code = (int)response.StatusCode;
+                    return AttemptError(FriendlyError(response.StatusCode), code,
+                        transient: AiSpeedPolicy.IsTransientStatus(code) || code == 404,
+                        retryAfter: response.Headers.RetryAfter?.Delta);
                 }
 
-                using var stream = await response.Content.ReadAsStreamAsync(timeoutCts.Token);
+                using var stream = await response.Content.ReadAsStreamAsync(attemptCts.Token);
                 using var reader = new StreamReader(stream, Encoding.UTF8);
                 string? line;
-                while ((line = await reader.ReadLineAsync(timeoutCts.Token)) != null)
+                while ((line = await reader.ReadLineAsync(attemptCts.Token)) != null)
                 {
                     if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
                     var payload = line.Substring(5).Trim();
@@ -1253,17 +1220,28 @@ IMPORTANT RULES:
                 }
 
                 var finalText = accumulated.ToString().Trim();
-                return finalText.Length > 0 ? (finalText, null) : (null, null);
+                return finalText.Length > 0
+                    ? new GeminiAttemptResult { text = finalText }
+                    : AttemptError("لم أتمكن من الحصول على إجابة. جرّب مرة أخرى.");
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            catch (OperationCanceledException) when (ctx.UserToken.IsCancellationRequested)
             {
-                return (null, "تم إلغاء العملية.");
+                return AttemptError(AiSpeedPolicy.CancelledMessage, transient: false);
+            }
+            catch (OperationCanceledException) when (ctx.DeadlineExceeded)
+            {
+                var partial = accumulated.ToString().Trim();
+                return partial.Length > 0
+                    ? new GeminiAttemptResult { text = partial }
+                    : AttemptError(AiSpeedPolicy.TimeoutMessage, transient: false);
             }
             catch (Exception ex)
             {
                 LogError($"Stream error: {ex.Message}");
                 var partial = accumulated.ToString().Trim();
-                return partial.Length > 0 ? (partial, null) : (null, null);
+                return partial.Length > 0
+                    ? new GeminiAttemptResult { text = partial }
+                    : AttemptError(AiSpeedPolicy.SlowServiceMessage);
             }
         }
 
@@ -1275,6 +1253,15 @@ IMPORTANT RULES:
         {
             if (!_hasKey || !File.Exists(imagePath)) return string.Empty;
             _cancellationTokenSource = new CancellationTokenSource();
+            using var deadlineCts = CancellationTokenSource.CreateLinkedTokenSource(
+                _cancellationTokenSource.Token);
+            deadlineCts.CancelAfter(AiSpeedPolicy.OverallDeadline);
+            var ctx = new AiCallContext
+            {
+                UserToken = _cancellationTokenSource.Token,
+                DeadlineToken = deadlineCts.Token,
+                DeadlineUtc = DateTimeOffset.UtcNow + AiSpeedPolicy.OverallDeadline
+            };
             try
             {
                 var attachments = new List<AiAttachment>
@@ -1287,113 +1274,17 @@ IMPORTANT RULES:
                         IsImage = true
                     }
                 };
+                // استخراج نص صورة على Flash الكامل لدقة الرؤية،
+                // وبنفس مهلة وطبقة إعادة محاولة السؤال الواحد
                 var (text, error) = await CallGeminiAsync(
                     "استخرج كل النص المكتوب في هذه الصورة حرفيًا كما هو، سطرًا بسطر، دون أي شرح أو تعليق. إن لم يوجد نص أجب بـ: لا يوجد نص.",
-                    0.0, _cancellationTokenSource.Token, attachments);
+                    0.0, ctx, attachments, AiSpeedPolicy.SqlModel, sqlMode: false);
                 return error == null ? (text ?? string.Empty) : string.Empty;
             }
             catch
             {
                 return string.Empty;
             }
-        }
-
-        private async Task<List<string>> GetCandidateModelsAsync(CancellationToken cancellationToken)
-        {
-            // فحص الـ cache المحلي (صلاحية يوم واحد)
-            if (File.Exists(ModelsCacheFile))
-            {
-                try
-                {
-                    var cacheJson = await File.ReadAllTextAsync(ModelsCacheFile);
-                    var cacheDoc = JsonDocument.Parse(cacheJson);
-                    var cacheTime = cacheDoc.RootElement.GetProperty("timestamp").GetDateTime();
-
-                    if ((DateTime.Now - cacheTime).TotalDays < 1)
-                    {
-                        var cachedModels = cacheDoc.RootElement.GetProperty("models");
-                        var cachedResult = new List<string>();
-                        foreach (var m in cachedModels.EnumerateArray())
-                        {
-                            var modelName = m.GetString() ?? string.Empty;
-                            if (modelName.Contains("flash", StringComparison.OrdinalIgnoreCase))
-                            {
-                                cachedResult.Add(modelName);
-                            }
-                        }
-                        return cachedResult;
-                    }
-                }
-                catch
-                {
-                    // تجاهل أخطاء الـ cache
-                }
-            }
-
-            var result = new List<string>();
-            try
-            {
-                using var request = NewRequest(HttpMethod.Get, BaseUrl + "models?pageSize=100");
-                var response = await _httpClient.SendAsync(request, cancellationToken);
-                var body = await response.Content.ReadAsStringAsync();
-
-                if (!response.IsSuccessStatusCode)
-                {
-                    LogError($"ListModels Status={(int)response.StatusCode} Body={body}");
-                    return result;
-                }
-
-                using var doc = JsonDocument.Parse(body);
-                if (!doc.RootElement.TryGetProperty("models", out var modelsEl)) return result;
-
-                string[] excluded = { "image", "tts", "live", "audio", "embedding", "exp", "thinking", "robotics", "computer", "gemma" };
-
-                foreach (var m in modelsEl.EnumerateArray())
-                {
-                    var name = m.GetProperty("name").GetString();
-                    if (string.IsNullOrEmpty(name)) continue;
-                    // قبول أي نموذج text-only أو text + image
-                    if (excluded.Any(x => name.Contains(x, StringComparison.OrdinalIgnoreCase))) continue;
-
-                    if (m.TryGetProperty("supportedGenerationMethods", out var methods) &&
-                        methods.EnumerateArray().Any(x => x.GetString() == "generateContent"))
-                    {
-                        result.Add(name);
-                    }
-                }
-
-                // حفظ النتيجة في الـ cache
-                try
-                {
-                    var cacheData = new
-                    {
-                        timestamp = DateTime.Now,
-                        models = result
-                    };
-                    var cacheJson = JsonSerializer.Serialize(cacheData);
-                    Directory.CreateDirectory(AppFolder);
-                    await File.WriteAllTextAsync(ModelsCacheFile, cacheJson);
-                }
-                catch
-                {
-                    // تجاهل أخطاء الحفظ
-                }
-            }
-            catch (Exception ex)
-            {
-                LogError("ListModels: " + ex);
-            }
-
-            // تثبيت الترتيب: Flash فقط (عادي أولاً ثم Lite ثم Preview)
-            var sorted = result
-                .Where(x => x.Contains("flash", StringComparison.OrdinalIgnoreCase))
-                .OrderBy(x => x.Contains("lite", StringComparison.OrdinalIgnoreCase))
-                .ThenBy(x => x.Contains("preview", StringComparison.OrdinalIgnoreCase))
-                .ThenBy(x => x, StringComparer.OrdinalIgnoreCase)
-                .Take(3)
-                .ToList();
-
-            return sorted;
         }
 
         private static string FriendlyError(HttpStatusCode status)
@@ -1405,7 +1296,7 @@ IMPORTANT RULES:
                 case 403: return "المفتاح غير مصرح له باستخدام هذه الخدمة. تحقق من المفتاح وإعداداته.";
                 case 404: return "لم يتم العثور على نموذج متاح لحسابك.";
                 case 429: return "تم تجاوز حد الاستخدام. انتظر قليلاً ثم حاول مرة أخرى.";
-                case 503: return "النموذج مشغول حالياً بسبب الطلب العالي. نحاول نموذج آخر...";
+                case 503: return "النموذج مشغول حالياً بسبب الطلب العالي. حاول مرة أخرى بعد قليل.";
                 default:
                     return (int)status >= 500
                         ? "خدمة Google غير متاحة مؤقتاً. حاول لاحقاً."
@@ -2147,7 +2038,7 @@ IMPORTANT RULES:
             })
             .Where(x => x.common > 0)
             .OrderByDescending(x => x.common)
-            .Take(5)
+            .Take(2) // مثالان متعلمان كحد أقصى — السياق لا يتضخم
             .Select(x => x.ex)
             .ToList();
 

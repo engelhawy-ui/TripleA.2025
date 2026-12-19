@@ -215,6 +215,14 @@ namespace SimpleAccountingAppNew.Services
         private static WindowPlacement? _lastPlacement;
         private static WindowPlacement? _lastPersisted;
 
+        // تنقلات جارية بمفتاح النافذة المغادرة (خيط الواجهة فقط):
+        // نقر مزدوج على الجانبية أو نقر أثناء انتظار حارس
+        // التغييرات كان يطلق تنقلين من النافذة نفسها، فيصطدم
+        // الثاني بـ Show/Close على نافذة تُغلق ويصل استثناؤه
+        // غير ملاحظ للمستخدم (بلاغا العقود المهنية ومتابعة
+        // المواقع). الثاني يُهمَل: الأول في طريقه أصلًا.
+        private static readonly HashSet<Window> NavigatingFrom = new();
+
         /// <summary>آخر لقطة معروفة (من تنقل/إغلاق/إعدادات محفوظة).</summary>
         public static WindowPlacement? LastPlacement => _lastPlacement;
 
@@ -334,6 +342,42 @@ namespace SimpleAccountingAppNew.Services
             bool captureFromCurrent = true,
             bool applyToDestination = true)
         {
+            // لا ينتظر أحد هذه المهمة (كل المستدعين fire-and-forget):
+            // أي استثناء يخرج منها يصل غير ملاحظ. لذلك تُلاحظ هنا
+            // كلها — غير المؤذي (نافذة تُغلق) سجل فقط، والحقيقي
+            // يُعرض للمستخدم كما كان يظهر، لا يُبتلع.
+            if (current != null && !NavigatingFrom.Add(current))
+                return; // تنقل جارٍ من النافذة نفسها — إهمال المكرر
+            try
+            {
+                await NavigateCoreAsync(current, destination,
+                    closeCurrent, captureFromCurrent, applyToDestination);
+            }
+            catch (Exception ex) when (
+                WindowClosingLogic.IsBenignClosingException(ex))
+            {
+                App.LogException(ex, "WindowStateService.Navigate");
+            }
+            catch (Exception ex)
+            {
+                App.LogException(ex, "WindowStateService.Navigate");
+                ArabicError.Show(null, "الانتقال إلى الصفحة المطلوبة",
+                    ex, "خطأ في البرنامج");
+            }
+            finally
+            {
+                if (current != null)
+                    NavigatingFrom.Remove(current);
+            }
+        }
+
+        private static async System.Threading.Tasks.Task NavigateCoreAsync(
+            Window? current,
+            Window destination,
+            bool closeCurrent,
+            bool captureFromCurrent,
+            bool applyToDestination)
+        {
             // حارس التغييرات غير المحفوظة (بند 8): التنقل بالجانبية/
             // الرئيسية لا يغادر نموذجًا متسخًا إلا بعد حفظ/تجاهل،
             // و«بقاء» يلغي التنقل قبل إظهار الوجهة أصلًا.
@@ -360,9 +404,13 @@ namespace SimpleAccountingAppNew.Services
             App.BeginWindowTransition();
             try
             {
-                destination.Show();
+                // وجهة لم تظهر لأن إغلاقًا جاريًا سبقها: نبقى على
+                // الحالية ولا نغلقها نحو لا شيء. وإغلاق الحالية
+                // الثاني أثناء إغلاقها نجاح لا خطأ.
+                if (!SafeWindowOps.TryShow(destination))
+                    return;
                 if (closeCurrent && current != null && !ReferenceEquals(current, destination))
-                    current.Close();
+                    SafeWindowOps.TryClose(current);
             }
             finally
             {

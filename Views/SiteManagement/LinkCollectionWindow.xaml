@@ -39,6 +39,7 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
             <StackPanel Grid.Column="0">
                 <TextBlock Text="نوع التخصيص *" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,5"/>
@@ -48,6 +49,10 @@
                 </ComboBox>
             </StackPanel>
             <StackPanel Grid.Column="1" Margin="20,0,0,0">
+                <TextBlock Text="بند الأتعاب" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,5"/>
+                <ComboBox x:Name="FeeItemComboBox" Height="35" FontSize="14" DisplayMemberPath="DisplayName" SelectedValuePath="Id" Style="{StaticResource ComboBoxStyle}"/>
+            </StackPanel>
+            <StackPanel Grid.Column="2" Margin="20,0,0,0">
                 <TextBlock Text="مبلغ التخصيص *" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,5"/>
                 <TextBox x:Name="AmountTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="#BDC3C7"/>
             </StackPanel>

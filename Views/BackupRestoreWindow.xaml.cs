@@ -936,6 +936,8 @@ namespace SimpleAccountingAppNew.Views
 
         private void BackupRestoreWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
         {
+            // مؤقت النسخ التلقائي لا يعمل بعد إغلاق النافذة
+            _autoBackupTimer?.Stop();
             // Create backup on exit if enabled
             if (AutoBackupCheckBox.IsChecked == true && BackupIntervalComboBox.SelectedIndex == 3)
             {

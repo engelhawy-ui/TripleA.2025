@@ -1,12 +1,13 @@
 ﻿<Window x:Class="SimpleAccountingAppNew.PreviewWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="معاينة الملف" Height="600" Width="900"
+        Title="معاينة الملف" Height="750" Width="1250"
         FlowDirection="RightToLeft"
         WindowStartupLocation="CenterScreen"
         Closing="Window_Closing">
     <Grid>
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
@@ -16,21 +17,34 @@
             <Button x:Name="PrintButton" Content="طباعة الملف" Width="120" Height="40" Margin="0,0,10,0" DockPanel.Dock="Left" Click="PrintButton_Click"/>
             <Button x:Name="EditButton" Content="تعديل الملف" Width="120" Height="40" Margin="0,0,10,0" DockPanel.Dock="Left" Click="EditButton_Click"/>
             <Button x:Name="SaveButton" Content="حفظ الملف" Width="120" Height="40" Margin="0,0,10,0" DockPanel.Dock="Left" Click="SaveButton_Click"/>
+            <Button x:Name="RefreshPreviewButton" Content="تحديث المعاينة" Width="130" Height="40" Margin="0,0,10,0" DockPanel.Dock="Left" Click="RefreshPreviewButton_Click"
+                    ToolTip="إعادة تجهيز المعاينة عبر Office من آخر نسخة محفوظة — بعد حفظ تعديلاتك في Word/Excel"/>
             <Button x:Name="CloseButton" Content="إغلاق" Width="120" Height="40" DockPanel.Dock="Right" Click="CloseButton_Click"/>
             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Margin="0,0,10,0" VerticalAlignment="Center">
-                <TextBlock Text="عدد النسخ:" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                <TextBlock Text="الطابعة:" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                <ComboBox x:Name="PrinterComboBox" Width="220" Height="35" VerticalAlignment="Center"
+                          SelectionChanged="PrinterComboBox_SelectionChanged"
+                          ToolTip="طابعة طباعة هذا الملف — يُتذكَّر آخر اختيار بين الجلسات"/>
+                <TextBlock Text="عدد النسخ:" Margin="10,0,5,0" VerticalAlignment="Center"/>
                 <TextBox x:Name="CopiesTextBox" Width="50" Height="35" Text="1" VerticalAlignment="Center" TextAlignment="Center"/>
             </StackPanel>
             <TextBlock x:Name="HeaderTextBlock" Text="معاينة الملف بعد التعديل" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="20" FontWeight="Bold"/>
         </DockPanel>
 
-        <!-- تم استبدال DataGrid بـ ScrollViewer لعرض البيانات بشكل وثيقة -->
-        <ScrollViewer Grid.Row="1" Margin="20">
-            <!-- Container for the dynamically generated content -->
+        <TextBlock x:Name="PreviewStatusTextBlock" Grid.Row="1" Margin="20,0,20,8"
+                   FontSize="13" Foreground="#595959" TextWrapping="Wrap"
+                   Text="جارٍ تجهيز معاينة مطابقة للمطبوع عبر Office المثبت..."/>
+
+        <!-- معاينة XPS كما صيّرها Office نفسه: مطابقة للمطبوع -->
+        <DocumentViewer x:Name="OfficePreviewViewer" Grid.Row="2" Margin="20,0,20,10"
+                        Visibility="Collapsed" FlowDirection="LeftToRight"/>
+
+        <!-- بديل عند تعذر معاينة Office: عرض داخلي تقريبي -->
+        <ScrollViewer x:Name="FallbackPreviewScroll" Grid.Row="2" Margin="20">
             <StackPanel x:Name="PrintPreviewContainer" />
         </ScrollViewer>
 
-        <TextBlock Grid.Row="2" Text="ملاحظة: يُحذف الملف المؤقت عند الإغلاق إن لم يُعدَّل؛ وإن عدّلته في Word/Excel يبقى محفوظًا ويظهر مكانه."
+        <TextBlock Grid.Row="3" Text="ملاحظة: يُحذف الملف المؤقت عند الإغلاق إن لم يُعدَّل؛ وإن عدّلته في Word/Excel يبقى محفوظًا ويظهر مكانه."
                    HorizontalAlignment="Center" Margin="0,10,0,0" FontSize="12" Foreground="#595959"/>
     </Grid>
 </Window>

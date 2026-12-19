@@ -222,7 +222,7 @@
                         <Label Content="العميل:" Grid.Row="2" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
                         <ComboBox x:Name="CustomerComboBox" Grid.Row="2" Grid.Column="1" Margin="5" Height="32"
                                   ItemsSource="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=CustomersList}"
-                                  DisplayMemberPath="OwnerName"
+                                  DisplayMemberPath="DisplayName"
                                   SelectedValuePath="ID"
                                   SelectedValue="{Binding CustomerId, Mode=TwoWay}"
                                   SelectionChanged="CustomerComboBox_SelectionChanged"

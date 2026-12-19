@@ -314,6 +314,15 @@ namespace SimpleAccountingAppNew
             this.DispatcherUnhandledException += (sender, e) =>
             {
                 LogException(e.Exception, "DispatcherUnhandledException");
+                // لمس نافذة تُغلق من عملية خلفية (تحميل صفحة غادرها
+                // المستخدم): النتيجة المطلوبة — الإغلاق — تحققت،
+                // فلا حوار خطأ. التمييز ضيق (رسالة WPF نفسها) فلا
+                // يُخفى خطأ حقيقي؛ انظر WindowClosingSafety.
+                if (WindowClosingLogic.IsBenignClosingException(e.Exception))
+                {
+                    e.Handled = true;
+                    return;
+                }
                 // سياق الشاشة النشطة في الرسالة نفسها (اسم النافذة
                 // فقط، لا بيانات) حتى يسمّي بلاغ المستخدم مكانه.
                 string? activeWindow = null;
@@ -356,8 +365,14 @@ namespace SimpleAccountingAppNew
             TaskScheduler.UnobservedTaskException += (sender, e) =>
             {
                 LogException(e.Exception, "UnobservedTaskException");
-                ArabicError.Show(null, "إتمام عملية في الخلفية", e.Exception, "خطأ في البرنامج");
                 e.SetObserved();
+                // استثناء «نافذة تُغلق» وحده غير مؤذٍ (بلاغا العقود
+                // المهنية ومتابعة المواقع): سجل فقط بلا حوار. أي
+                // شيء آخر — ولو Aggregate مختلط — خطأ حقيقي يُعرض
+                // كما كان، لكن على خيط الواجهة لا خيط جمع القمامة
+                // الذي يعمل عليه هذا المعالج.
+                if (!WindowClosingLogic.IsBenignClosingException(e.Exception))
+                    SafeWindowOps.ShowBackgroundError(e.Exception);
             };
         }
 

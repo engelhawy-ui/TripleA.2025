@@ -46,12 +46,13 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         /// <summary>التحقق من قواعد الربط: مشروع+مرحلة نهائية، أو عقد خدمة بلا مرحلة.</summary>
         private async Task ValidateAsync(SiteProjectExpense expense)
         {
-            // تطبيع حتمي (قاعدة W2): مصروفات النيابة PassThrough لا تدخل أساس الأتعاب أبدًا.
-            // IncludeInFeeBase قيمة bool افتراضية true في الموديل، فلا يمكن تمييز «تجاوز
-            // يدوي مقصود» عن «القيمة الافتراضية» — لذلك يُفرض هنا في الخدمة حتى لا يستحق
-            // أي مسار إنشاء غير واجهة المستخدم أتعابًا على مصروف نيابة بصمت. يبقى العلم
-            // مؤثرًا لمصروفات ProjectCost فقط (استبعاد يدوي لتكلفة مشروع من الأساس).
-            if (expense.ExpenseKind == SiteExpenseKind.PassThrough)
+            // تطبيع حتمي: مصروف نيابة بلا بند أتعاب لا يستحق أتعابًا
+            // أبدًا (IncludeInFeeBase افتراضي true فلا يميّز قصدًا).
+            // نيابة مسندة لبند (فرش اشتراه المكتب نيابة عن العميل)
+            // تستحق نسبة بندها فوق مبلغها القابل للاسترداد، والعلم
+            // يبقى استبعادًا يدويًا صريحًا في الحالتين.
+            if (expense.ExpenseKind == SiteExpenseKind.PassThrough
+                && !expense.FeeItemId.HasValue)
                 expense.IncludeInFeeBase = false;
 
             bool hasProject = expense.SiteProjectId.HasValue;
@@ -78,6 +79,17 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     .AnyAsync(s => s.ParentStageId == stage.Id);
                 if (hasChildren)
                     throw new Exception("الربط يكون على المراحل النهائية فقط — هذه مرحلة أم لها مراحل فرعية");
+
+                if (expense.FeeItemId.HasValue)
+                {
+                    var project = await _context.SiteProjects
+                        .FirstOrDefaultAsync(p => p.Id == expense.SiteProjectId.Value);
+                    var item = await _context.SupervisionFeeItems
+                        .FirstOrDefaultAsync(i => i.Id == expense.FeeItemId.Value);
+                    if (item == null || project?.SupervisionContractId == null
+                        || item.SupervisionContractId != project.SupervisionContractId.Value)
+                        throw new Exception("بند الأتعاب المختار لا يخص عقد إشراف هذا المشروع");
+                }
             }
             else
             {
@@ -86,6 +98,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     throw new Exception("عقد الخدمة غير موجود");
 
                 expense.StageId = null; // مصروفات عقود الخدمة بلا مراحل
+                expense.FeeItemId = null; // وبنود الأتعاب لعقود النسبة فقط
             }
 
             if (expense.Amount <= 0)
@@ -123,6 +136,28 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
         public async Task<SiteProjectExpense> CreateExpenseAsync(SiteProjectExpense expense)
         {
+            // افتراضيًا مصروف الموقع الجديد على بند التشطيب (أو بند
+            // العقد القائم) ما لم يختر المستخدم بندًا أو يستبعده
+            // صراحة بإلغاء IncludeInFeeBase. التعديل لا يُسند رجعيًا.
+            if (!expense.FeeItemId.HasValue && expense.SiteProjectId.HasValue
+                && expense.IncludeInFeeBase
+                && expense.ExpenseKind == SiteExpenseKind.ProjectCost)
+            {
+                var project = await _context.SiteProjects
+                    .FirstOrDefaultAsync(p => p.Id == expense.SiteProjectId.Value);
+                if (project?.SupervisionContractId.HasValue == true)
+                {
+                    var contract = await _context.ProfessionalSupervisionContracts
+                        .FirstOrDefaultAsync(c => c.ID == project.SupervisionContractId.Value);
+                    if (contract?.EffectiveKind == SupervisionContractKind.Percentage)
+                    {
+                        await _feeService.EnsureFeeItemsAsync(contract, isNewContract: false);
+                        var item = await _feeService.ResolveDefaultFeeItemAsync(
+                            contract.ID, SupervisionFeeItemKind.Finishing);
+                        expense.FeeItemId = item?.Id;
+                    }
+                }
+            }
             await ValidateAsync(expense);
             expense.UpdatedAtUtc = DateTime.UtcNow;
             _context.SiteProjectExpenses.Add(expense);
@@ -150,6 +185,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 LicenseContractId = existing.LicenseContractId,
                 Amount = existing.Amount,
                 ExpenseKind = existing.ExpenseKind,
+                FeeItemId = existing.FeeItemId,
                 IncludeInFeeBase = existing.IncludeInFeeBase
             };
             if (snapshot.SiteProjectId.HasValue && !expense.SiteProjectId.HasValue)
@@ -164,6 +200,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             existing.Description = expense.Description;
             existing.Category = expense.Category;
             existing.ExpenseKind = expense.ExpenseKind;
+            existing.FeeItemId = expense.FeeItemId;
             existing.IncludeInFeeBase = expense.IncludeInFeeBase;
             existing.PaidBy = expense.PaidBy;
             existing.Amount = expense.Amount;

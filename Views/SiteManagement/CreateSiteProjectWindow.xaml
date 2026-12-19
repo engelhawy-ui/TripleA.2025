@@ -43,7 +43,7 @@
 
                             <TextBlock Text="العميل *" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
                             <ComboBox x:Name="ClientComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7"
-                                      DisplayMemberPath="OwnerName" SelectedValuePath="ID"
+                                      DisplayMemberPath="DisplayName" SelectedValuePath="ID"
                                       SelectionChanged="ClientComboBox_SelectionChanged" Style="{StaticResource ComboBoxStyle}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="ClientCode,PieceNumber,PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة"/>
 
                             <TextBlock Text="رقم الهاتف" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>

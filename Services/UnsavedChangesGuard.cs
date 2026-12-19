@@ -291,6 +291,15 @@ namespace SimpleAccountingAppNew.Services
             {
                 return await ResolveChoiceAsync(window, registration);
             }
+            catch (Exception ex) when (
+                WindowClosingLogic.IsBenignClosingException(ex))
+            {
+                // النافذة تُغلق أصلًا (حوار الاختيار اصطدم بإغلاقها):
+                // لا مغادرة جديدة تُعتمد من هنا، والإغلاق الجاري
+                // يكمل بنفسه. خطأ حقيقي يصعد لمن يلاحظه (التنقل).
+                App.LogException(ex, "UnsavedChangesGuard.ConfirmLeave");
+                return false;
+            }
             finally
             {
                 registration.Prompting = false;
@@ -309,7 +318,11 @@ namespace SimpleAccountingAppNew.Services
                     registration.LeaveApproved = true;
                     try
                     {
-                        window.Close();
+                        // أثناء انتظار الحفظ قد تكون النافذة أُغلقت
+                        // بتنقل آخر: إغلاقها الثاني نجاح لا خطأ،
+                        // ولا يصل استثناؤه غير ملاحظ (هذه المهمة
+                        // لا ينتظرها أحد).
+                        SafeWindowOps.TryClose(window);
                     }
                     finally
                     {
@@ -318,6 +331,15 @@ namespace SimpleAccountingAppNew.Services
                         registration.LeaveApproved = false;
                     }
                 }
+            }
+            catch (Exception ex)
+            {
+                // مهمة لا منتظر لها: تُلاحظ هنا كلها. غير المؤذي
+                // (إغلاق جارٍ) سجل فقط، والحقيقي يُعرض للمستخدم.
+                App.LogException(ex, "UnsavedChangesGuard.PromptThenClose");
+                if (!WindowClosingLogic.IsBenignClosingException(ex))
+                    ArabicError.Show(null, "إغلاق النافذة", ex,
+                        "خطأ في البرنامج");
             }
             finally
             {

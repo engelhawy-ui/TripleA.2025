@@ -8,7 +8,8 @@ using System.Threading.Tasks;
 namespace SimpleAccountingAppNew.Services
 {
     /// <summary>
-    /// تسوية فواتير الشراء التي يدفعها العميل للمورد مباشرة.
+    /// تسوية أتعاب فواتير الشراء المسندة لبند أتعاب (فرش افتراضيًا)
+    /// أيًا كان الدافع، ومنها دفع العميل للمورد مباشرة.
     ///
     /// النموذج المحاسبي: قيمة الفاتورة تكلفة مشروع موثقة على العميل، لكنها
     /// لا تدخل خزينة المكتب ولا تُنشئ مديونية مورد عليه ولا تُحمَّل على رصيد
@@ -88,6 +89,9 @@ namespace SimpleAccountingAppNew.Services
             bool originallyPaid = invoice.IsPaid;
             DateTime? originallyApprovedAt = invoice.ApprovedAt;
             decimal? originallyAppliedPercentage = invoice.AppliedFeePercentage;
+            int? originallyFeeItemId = invoice.FeeItemId;
+            int? originallyContractId = invoice.SupervisionContractId;
+            SupervisionFeeItem? feeItem = null;
 
             var existingRows = await _context.SupervisionFeeAccruals
                 .Where(a => a.SourceType == SupervisionAccrualSource.PurchaseInvoicePercentage &&
@@ -107,17 +111,22 @@ namespace SimpleAccountingAppNew.Services
             }
 
             decimal targetFee = 0m;
-            string zeroReason = invoice.Payer == PurchaseInvoicePayer.Office
-                ? "تحويل فاتورة الشراء إلى دفع المكتب"
+            // فاتورة مكتب بلا بند أتعاب سلوكها تاريخي بلا أتعاب؛
+            // مسندة لبند (شراء نيابة عن العميل) تستحق نسبة بندها
+            // فوق استرداد إجماليها. دفع العميل مباشرة يستحق دائمًا.
+            bool feeBearing = invoice.Payer != PurchaseInvoicePayer.Office
+                              || invoice.FeeItemId.HasValue;
+            string zeroReason = !feeBearing
+                ? "فاتورة مكتب بلا بند أتعاب"
                 : "عدم اعتماد فاتورة الشراء بعد";
 
-            if (invoice.Payer != PurchaseInvoicePayer.Office)
+            if (feeBearing)
             {
                 ProfessionalSupervisionContract? contract = null;
                 SiteProject? project = null;
 
                 if (!invoice.ClientId.HasValue)
-                    throw new InvalidOperationException("فاتورة الشراء التي يدفعها العميل مباشرة يجب أن ترتبط بعميل محدد.");
+                    throw new InvalidOperationException("فاتورة الشراء المسندة لبند أتعاب أو التي يدفعها العميل مباشرة يجب أن ترتبط بعميل محدد.");
                 bool clientExists = await _context.Clients
                     .AnyAsync(c => c.ID == invoice.ClientId.Value);
                 if (!clientExists)
@@ -131,6 +140,28 @@ namespace SimpleAccountingAppNew.Services
                         throw new InvalidOperationException("عقد الإشراف المرتبط بفاتورة الدفع المباشر غير موجود؛ اختر عقد نسبة صحيحًا.");
                     if (contract.ClientId != invoice.ClientId.Value)
                         throw new InvalidOperationException("عقد الإشراف المختار لا يخص عميل فاتورة الدفع المباشر؛ اختر عقدًا من عقود العميل نفسه.");
+                }
+
+                if (invoice.FeeItemId.HasValue)
+                {
+                    feeItem = await _context.SupervisionFeeItems
+                        .FirstOrDefaultAsync(i => i.Id == invoice.FeeItemId.Value);
+                    if (feeItem == null)
+                        throw new InvalidOperationException("بند الأتعاب المختار للفاتورة غير موجود؛ اختر بندًا صحيحًا.");
+                    if (contract == null)
+                    {
+                        contract = await _context.ProfessionalSupervisionContracts
+                            .FirstOrDefaultAsync(c => c.ID == feeItem.SupervisionContractId);
+                        if (contract == null)
+                            throw new InvalidOperationException("عقد بند الأتعاب المختار غير موجود.");
+                        invoice.SupervisionContractId = contract.ID;
+                        if (contract.ClientId != invoice.ClientId.Value)
+                            throw new InvalidOperationException("بند الأتعاب المختار لا يخص عميل الفاتورة؛ اختر بندًا من عقود العميل نفسه.");
+                    }
+                    else if (feeItem.SupervisionContractId != contract.ID)
+                    {
+                        throw new InvalidOperationException("بند الأتعاب المختار لا يخص عقد الإشراف المختار للفاتورة.");
+                    }
                 }
 
                 if (invoice.SiteProjectId.HasValue)
@@ -151,7 +182,8 @@ namespace SimpleAccountingAppNew.Services
 
                 // حالة السداد في الدفع المباشر وصف لدفع العميل للمورد،
                 // لا اشتقاق من دفعات مورد مكتبية لا يجوز أن توجد أصلًا.
-                invoice.IsPaid = invoice.Payer == PurchaseInvoicePayer.ClientDirectPaid;
+                if (invoice.Payer != PurchaseInvoicePayer.Office)
+                    invoice.IsPaid = invoice.Payer == PurchaseInvoicePayer.ClientDirectPaid;
                 if (!invoice.IsApproved)
                     invoice.ApprovedAt = null;
 
@@ -179,14 +211,26 @@ namespace SimpleAccountingAppNew.Services
                     }
                     else
                     {
+                        // افتراضيًا فاتورة الشراء على بند الفرش (أو بند
+                        // العقد القائم) ما لم يُختر بند آخر صراحة.
+                        if (feeItem == null)
+                        {
+                            var feeService = new SimpleAccountingAppNew.Services.SiteManagement.SupervisionFeeService(_context);
+                            await feeService.EnsureFeeItemsAsync(contract, isNewContract: false);
+                            feeItem = await feeService.ResolveDefaultFeeItemAsync(
+                                contract.ID, SupervisionFeeItemKind.Furnishing);
+                            invoice.FeeItemId = feeItem?.Id;
+                        }
                         if (!frozenPercentage.HasValue)
                         {
-                            if (contract.FeesPercentage <= 0m)
-                                throw new InvalidOperationException("نسبة أتعاب عقد الإشراف يجب أن تكون أكبر من صفر قبل اعتماد فاتورة الدفع المباشر.");
-                            frozenPercentage = contract.FeesPercentage;
+                            decimal itemPercentage = feeItem?.Percentage ?? contract.FeesPercentage;
+                            if (itemPercentage <= 0m)
+                                throw new InvalidOperationException("نسبة بند أتعاب الفاتورة يجب أن تكون أكبر من صفر قبل اعتمادها.");
+                            frozenPercentage = itemPercentage;
                         }
 
                         invoice.AppliedFeePercentage = frozenPercentage.Value;
+                        // أساس نسبة الفرش: إجمالي الفاتورة كما هو مسجل.
                         targetFee = CalculateFee(invoice.TotalAmount, frozenPercentage.Value);
                     }
                 }
@@ -200,7 +244,9 @@ namespace SimpleAccountingAppNew.Services
             bool invoiceChanged =
                 invoice.IsPaid != originallyPaid ||
                 invoice.ApprovedAt != originallyApprovedAt ||
-                invoice.AppliedFeePercentage != originallyAppliedPercentage;
+                invoice.AppliedFeePercentage != originallyAppliedPercentage ||
+                invoice.FeeItemId != originallyFeeItemId ||
+                invoice.SupervisionContractId != originallyContractId;
             if (invoiceChanged)
             {
                 invoice.UpdatedAtUtc = DateTime.UtcNow;
@@ -276,13 +322,14 @@ namespace SimpleAccountingAppNew.Services
             bool changed = false;
             decimal matchedNet = 0m;
 
-            foreach (var group in existingRows.GroupBy(a => new { a.SupervisionContractId, a.SiteProjectId }))
+            foreach (var group in existingRows.GroupBy(a => new { a.SupervisionContractId, a.SiteProjectId, a.FeeItemId }))
             {
                 decimal groupNet = group.Sum(a => a.Amount);
                 bool isTargetAttribution = targetFee > 0m &&
                     invoice.SupervisionContractId.HasValue &&
                     group.Key.SupervisionContractId == invoice.SupervisionContractId.Value &&
-                    group.Key.SiteProjectId == invoice.SiteProjectId;
+                    group.Key.SiteProjectId == invoice.SiteProjectId &&
+                    group.Key.FeeItemId == invoice.FeeItemId;
 
                 if (isTargetAttribution)
                 {
@@ -295,10 +342,10 @@ namespace SimpleAccountingAppNew.Services
                         .Select(a => a.AppliedPercentage)
                         .FirstOrDefault();
                     string note = targetFee > 0m
-                        ? $"عكس استحقاق أتعاب إشراف سابق لفاتورة شراء العميل المباشرة رقم {invoice.InvoiceNumber} بسبب تغيير العقد أو المشروع"
-                        : $"عكس استحقاق أتعاب إشراف فاتورة شراء العميل المباشرة رقم {invoice.InvoiceNumber} بسبب {zeroReason}";
+                        ? $"عكس استحقاق أتعاب إشراف سابق لفاتورة شراء رقم {invoice.InvoiceNumber} بسبب تغيير العقد أو المشروع أو بند الأتعاب"
+                        : $"عكس استحقاق أتعاب إشراف فاتورة شراء رقم {invoice.InvoiceNumber} بسبب {zeroReason}";
                     AddAccrualRow(invoice, group.Key.SupervisionContractId, group.Key.SiteProjectId,
-                        -groupNet, groupPercentage, note, user);
+                        group.Key.FeeItemId, -groupNet, groupPercentage, note, user);
                     changed = true;
                 }
             }
@@ -309,8 +356,8 @@ namespace SimpleAccountingAppNew.Services
                 if (delta != 0m)
                 {
                     AddAccrualRow(invoice, invoice.SupervisionContractId.Value, invoice.SiteProjectId,
-                        delta, frozenPercentage,
-                        $"تسوية استحقاق نسبة إشراف من فاتورة شراء دفعها العميل مباشرة رقم {invoice.InvoiceNumber}",
+                        invoice.FeeItemId, delta, frozenPercentage,
+                        $"تسوية استحقاق أتعاب بند من فاتورة شراء رقم {invoice.InvoiceNumber}",
                         user);
                     changed = true;
                 }
@@ -325,6 +372,7 @@ namespace SimpleAccountingAppNew.Services
             PurchaseInvoice invoice,
             int supervisionContractId,
             int? siteProjectId,
+            int? feeItemId,
             decimal amount,
             decimal? appliedPercentage,
             string note,
@@ -335,6 +383,7 @@ namespace SimpleAccountingAppNew.Services
                 SupervisionContractId = supervisionContractId,
                 SiteProjectId = siteProjectId,
                 StageId = null,
+                FeeItemId = feeItemId,
                 SourceType = SupervisionAccrualSource.PurchaseInvoicePercentage,
                 SourceId = invoice.ID,
                 Amount = Math.Round(amount, 2),
@@ -411,11 +460,22 @@ namespace SimpleAccountingAppNew.Services
             DateTime mirrorDate = invoice.ApprovedAt ?? invoice.InvoiceDate;
 
             string desiredPaymentCode = TrimToLength(paymentCode, 50) ?? string.Empty;
-            string desiredItem =
-                $"أتعاب إشراف بنسبة {percentageText}% من فاتورة شراء دفعها العميل مباشرة رقم {invoice.InvoiceNumber}";
+            string? feeItemName = invoice.FeeItemId.HasValue
+                ? await _context.SupervisionFeeItems
+                    .Where(i => i.Id == invoice.FeeItemId.Value)
+                    .Select(i => i.Name)
+                    .FirstOrDefaultAsync()
+                : null;
+            string itemLabel = string.IsNullOrWhiteSpace(feeItemName)
+                ? "أتعاب إشراف" : $"أتعاب {feeItemName}";
+            string desiredItem = invoice.Payer == PurchaseInvoicePayer.Office
+                ? $"{itemLabel} بنسبة {percentageText}% من فاتورة شراء اشتراها المكتب نيابة عن العميل رقم {invoice.InvoiceNumber}"
+                : $"{itemLabel} بنسبة {percentageText}% من فاتورة شراء دفعها العميل مباشرة رقم {invoice.InvoiceNumber}";
             string desiredNotes =
-                $"قاعدة النسبة: صافي قيمة فاتورة الشراء المسجلة {invoice.TotalAmount:N2} × {percentageText}% = {targetFee:N2}. " +
-                "دفع العميل للمورد مباشرة؛ لا يدخل مبلغ المشتريات خزينة المكتب ولا يُسجل مديونية مورد عليه، والمستحق على العميل هنا هو أتعاب الإشراف فقط.";
+                $"قاعدة النسبة: إجمالي فاتورة الشراء كما هو مسجل {invoice.TotalAmount:N2} × {percentageText}% = {targetFee:N2}. " +
+                (invoice.Payer == PurchaseInvoicePayer.Office
+                    ? "اشترى المكتب نيابة عن العميل: إجمالي الفاتورة مسترد منه بقيد تكلفة المشتريات، وهذا القيد أتعاب البند فقط بلا ازدواج."
+                    : "دفع العميل للمورد مباشرة؛ لا يدخل مبلغ المشتريات خزينة المكتب ولا يُسجل مديونية مورد عليه، والمستحق على العميل هنا هو أتعاب الإشراف فقط.");
             string desiredFromAccount = string.IsNullOrWhiteSpace(clientName) ? "العميل" : clientName;
 
             bool mirrorChanged =
@@ -472,6 +532,8 @@ namespace SimpleAccountingAppNew.Services
                 tracked.IsPaid = invoice.IsPaid;
                 tracked.ApprovedAt = invoice.ApprovedAt;
                 tracked.AppliedFeePercentage = invoice.AppliedFeePercentage;
+                tracked.FeeItemId = invoice.FeeItemId;
+                tracked.SupervisionContractId = invoice.SupervisionContractId;
                 tracked.UpdatedAtUtc = invoice.UpdatedAtUtc;
                 return;
             }
@@ -485,6 +547,8 @@ namespace SimpleAccountingAppNew.Services
                 IsPaid = invoice.IsPaid,
                 ApprovedAt = invoice.ApprovedAt,
                 AppliedFeePercentage = invoice.AppliedFeePercentage,
+                FeeItemId = invoice.FeeItemId,
+                SupervisionContractId = invoice.SupervisionContractId,
                 UpdatedAtUtc = invoice.UpdatedAtUtc
             };
             _context.PurchaseInvoices.Attach(stub);
@@ -492,6 +556,8 @@ namespace SimpleAccountingAppNew.Services
             entry.Property(pi => pi.IsPaid).IsModified = true;
             entry.Property(pi => pi.ApprovedAt).IsModified = true;
             entry.Property(pi => pi.AppliedFeePercentage).IsModified = true;
+            entry.Property(pi => pi.FeeItemId).IsModified = true;
+            entry.Property(pi => pi.SupervisionContractId).IsModified = true;
             entry.Property(pi => pi.UpdatedAtUtc).IsModified = true;
         }
 

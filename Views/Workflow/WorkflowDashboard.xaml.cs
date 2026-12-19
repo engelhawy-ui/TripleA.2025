@@ -20,6 +20,8 @@ namespace SimpleAccountingAppNew.Views.Workflow
         private bool _isLoading = false;
         private List<WorkflowEntity> _allWorkflows = new List<WorkflowEntity>();
         private bool _showArchived = false;
+        // مغادرة أثناء التحميل: النتيجة تُهمَل بلا لمس واجهة مغلقة
+        private bool _closed;
 
         public WorkflowDashboard()
         {
@@ -36,6 +38,14 @@ namespace SimpleAccountingAppNew.Views.Workflow
             await LoadDataAsync();
         }
 
+        protected override void OnClosing(
+            System.ComponentModel.CancelEventArgs e)
+        {
+            base.OnClosing(e);
+            if (!e.Cancel)
+                _closed = true;
+        }
+
         private async System.Threading.Tasks.Task LoadDataAsync()
         {
             try
@@ -44,6 +54,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
 
                 // تحميل الإحصائيات
                 var stats = await _progressService.GetWorkflowStatisticsAsync();
+                if (_closed) return;
                 TotalCountText.Text = stats["الإجمالي"].ToString();
                 ActiveCountText.Text = stats["نشطة"].ToString();
                 CompletedCountText.Text = stats["مكتملة"].ToString();
@@ -75,7 +86,10 @@ namespace SimpleAccountingAppNew.Views.Workflow
             catch (Exception ex)
             {
                 _isLoading = false;
-                MessageBox.Show($"خطأ في تحميل البيانات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                if (_closed)
+                    App.LogException(ex, "WorkflowDashboard.Load");
+                else
+                    MessageBox.Show($"خطأ في تحميل البيانات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 

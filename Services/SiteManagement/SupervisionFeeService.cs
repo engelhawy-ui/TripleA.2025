@@ -8,6 +8,24 @@ using System.Threading.Tasks;
 
 namespace SimpleAccountingAppNew.Services.SiteManagement
 {
+    /// <summary>سطر بند أتعاب واحد في ملخص العقد/كشف العميل.</summary>
+    public class SupervisionFeeItemSummary
+    {
+        public int? FeeItemId { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public SupervisionFeeItemKind Kind { get; set; }
+        public decimal Percentage { get; set; }
+        public bool IsActive { get; set; } = true;
+        public decimal AccruedFees { get; set; }
+        public decimal CollectedFees { get; set; }
+        public decimal RemainingFees => AccruedFees - CollectedFees;
+    }
+
+    /// <summary>صف تحرير بند أتعاب من شاشة العقد (Id فارغ = بند جديد).</summary>
+    public sealed record SupervisionFeeItemEdit(
+        int? Id, string Name, SupervisionFeeItemKind Kind,
+        decimal Percentage, bool IsActive);
+
     /// <summary>ملخص أتعاب عقد إشراف: مستحق / محصّل / متبقٍّ + مبالغ مدفوعة نيابةً عن العميل.</summary>
     public class SupervisionFeeSummary
     {
@@ -21,6 +39,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         public decimal RecoverablePaid { get; set; }     // PassThrough دفعه المكتب نيابةً عن العميل
         public decimal RecoverableCollected { get; set; }
         public decimal RecoverableRemaining { get; set; }
+        /// <summary>تفصيل المستحق/المحصّل ببنود الأتعاب (تشطيب/فرش/…) لكشف العميل.</summary>
+        public List<SupervisionFeeItemSummary> Items { get; set; } = new();
     }
 
     /// <summary>
@@ -71,6 +91,188 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 CreatedAt = DateTime.Now
             });
             await _context.SaveChangesAsync();
+        }
+
+        // ===================== بنود الأتعاب (تشطيب/فرش بنسبتين) =====================
+
+        /// <summary>نص أساس نسبة الفرش الظاهر في الواجهة حتى يحسمه المستخدم.</summary>
+        public const string FurnishingBasisNote =
+            "أساس نسبة الفرش: إجمالي الفاتورة كما هو مسجل.";
+
+        /// <summary>البندان الافتراضيان لعقد نسبة جديد، كلاهما بنسبة العقد المدخلة أولًا.</summary>
+        public static List<SupervisionFeeItem> CreateDefaultItems(int contractId, decimal percentage)
+            => new()
+            {
+                new SupervisionFeeItem
+                {
+                    SupervisionContractId = contractId,
+                    Name = "تشطيب",
+                    Kind = SupervisionFeeItemKind.Finishing,
+                    Percentage = percentage,
+                    IsActive = true,
+                    SortOrder = 1
+                },
+                new SupervisionFeeItem
+                {
+                    SupervisionContractId = contractId,
+                    Name = "فرش ومشتريات",
+                    Kind = SupervisionFeeItemKind.Furnishing,
+                    Percentage = percentage,
+                    IsActive = true,
+                    SortOrder = 2,
+                    BasisNote = FurnishingBasisNote
+                }
+            };
+
+        public async Task<List<SupervisionFeeItem>> GetFeeItemsAsync(
+            int contractId, bool activeOnly = false)
+            => await _context.SupervisionFeeItems
+                .Where(i => i.SupervisionContractId == contractId
+                            && (!activeOnly || i.IsActive))
+                .OrderBy(i => i.SortOrder).ThenBy(i => i.Id)
+                .ToListAsync();
+
+        /// <summary>
+        /// يضمن وجود بنود لعقد نسبة: الجديد يأخذ تشطيب+فرش، والقائم
+        /// بلا بنود (فاته الترحيل) يأخذ بندًا واحدًا بنسبته الحالية
+        /// حتى لا تتغير أرقامه. لا يمس بنودًا قائمة أبدًا.
+        /// </summary>
+        public async Task<List<SupervisionFeeItem>> EnsureFeeItemsAsync(
+            ProfessionalSupervisionContract contract, bool isNewContract)
+        {
+            var existing = await GetFeeItemsAsync(contract.ID);
+            if (existing.Count > 0 || contract.EffectiveKind != SupervisionContractKind.Percentage)
+                return existing;
+
+            var created = isNewContract
+                ? CreateDefaultItems(contract.ID, contract.FeesPercentage)
+                : new List<SupervisionFeeItem>
+                {
+                    new SupervisionFeeItem
+                    {
+                        SupervisionContractId = contract.ID,
+                        Name = "أتعاب الإشراف",
+                        Kind = SupervisionFeeItemKind.Legacy,
+                        Percentage = contract.FeesPercentage,
+                        IsActive = true,
+                        SortOrder = 1
+                    }
+                };
+            _context.SupervisionFeeItems.AddRange(created);
+            await _context.SaveChangesAsync();
+            return created;
+        }
+
+        /// <summary>
+        /// البند الافتراضي لنوع إسناد: النوع المطلوب النشط أولًا، ثم
+        /// بند العقد القائم (Legacy)، ثم أي بند نشط. لا ينشئ شيئًا.
+        /// </summary>
+        public async Task<SupervisionFeeItem?> ResolveDefaultFeeItemAsync(
+            int contractId, SupervisionFeeItemKind kind)
+        {
+            var items = await GetFeeItemsAsync(contractId, activeOnly: true);
+            return items.FirstOrDefault(i => i.Kind == kind)
+                   ?? items.FirstOrDefault(i => i.Kind == SupervisionFeeItemKind.Legacy)
+                   ?? items.FirstOrDefault();
+        }
+
+        /// <summary>
+        /// حفظ بنود عقد من شاشة العقد: إضافة/تعديل نسبة/تعطيل.
+        /// بند قائم غاب عن الصفوف يُعطَّل ولا يُحذف. تغيير نسبة بند
+        /// يسري للأمام فقط (التجميد عند أول استحقاق لكل مصروف/فاتورة)
+        /// ويُوثَّق في سجل الشروط. نسبة العقد العامة تبقى مرآة بند
+        /// التشطيب (أو البند القائم) لعروض ونصوص العقد التاريخية.
+        /// </summary>
+        public async Task<List<SupervisionFeeItem>> SaveFeeItemsAsync(
+            ProfessionalSupervisionContract contract,
+            IReadOnlyList<SupervisionFeeItemEdit> rows,
+            string? changedByUser = null)
+        {
+            if (contract.EffectiveKind != SupervisionContractKind.Percentage)
+                throw new Exception("بنود الأتعاب لعقود النسبة المئوية فقط");
+            foreach (var row in rows)
+            {
+                if (string.IsNullOrWhiteSpace(row.Name))
+                    throw new Exception("اسم بند الأتعاب مطلوب");
+                if (row.Percentage < 0m || row.Percentage > 100m)
+                    throw new Exception($"نسبة بند «{row.Name.Trim()}» يجب أن تكون بين صفر و100%");
+            }
+
+            var existing = await GetFeeItemsAsync(contract.ID);
+            var byId = existing.ToDictionary(i => i.Id);
+            var seen = new HashSet<int>();
+            int sort = 0;
+            foreach (var row in rows)
+            {
+                sort++;
+                SupervisionFeeItem item;
+                if (row.Id.HasValue)
+                {
+                    if (!byId.TryGetValue(row.Id.Value, out var found))
+                        throw new Exception("بند الأتعاب المعدَّل لا يخص هذا العقد");
+                    item = found;
+                    seen.Add(item.Id);
+                }
+                else
+                {
+                    item = new SupervisionFeeItem
+                    {
+                        SupervisionContractId = contract.ID,
+                        Kind = row.Kind
+                    };
+                    _context.SupervisionFeeItems.Add(item);
+                }
+
+                bool changed = item.Name != row.Name.Trim()
+                               || item.Percentage != row.Percentage
+                               || item.IsActive != row.IsActive;
+                item.Name = row.Name.Trim();
+                item.Percentage = row.Percentage;
+                item.IsActive = row.IsActive;
+                item.SortOrder = sort;
+                if (item.Kind == SupervisionFeeItemKind.Furnishing
+                    && string.IsNullOrWhiteSpace(item.BasisNote))
+                    item.BasisNote = FurnishingBasisNote;
+                item.UpdatedAtUtc = DateTime.UtcNow;
+
+                if (changed && item.Id > 0)
+                {
+                    _context.SupervisionFeeTermsHistory.Add(new SupervisionFeeTermsHistory
+                    {
+                        SupervisionContractId = contract.ID,
+                        FeeItemId = item.Id,
+                        FeesType = contract.FeesType,
+                        ContractKind = contract.EffectiveKind,
+                        FeesPercentage = item.Percentage,
+                        TotalFees = contract.TotalFees,
+                        EffectiveFrom = DateTime.Now,
+                        ChangedByUser = changedByUser,
+                        Note = item.IsActive
+                            ? $"تعديل بند أتعاب «{item.Name}» — يسري من اليوم"
+                            : $"تعطيل بند أتعاب «{item.Name}» — لا يمس استحقاقات قائمة",
+                        CreatedAt = DateTime.Now
+                    });
+                }
+            }
+            foreach (var item in existing.Where(i => !seen.Contains(i.Id) && i.IsActive))
+            {
+                item.IsActive = false;
+                item.UpdatedAtUtc = DateTime.UtcNow;
+            }
+
+            await _context.SaveChangesAsync();
+
+            var saved = await GetFeeItemsAsync(contract.ID);
+            var mirror = saved.FirstOrDefault(i => i.IsActive
+                            && i.Kind == SupervisionFeeItemKind.Finishing)
+                         ?? saved.FirstOrDefault(i => i.IsActive
+                            && i.Kind == SupervisionFeeItemKind.Legacy);
+            if (mirror != null && contract.FeesPercentage != mirror.Percentage)
+            {
+                contract.FeesPercentage = mirror.Percentage;
+                await _context.SaveChangesAsync();
+            }
+            return saved;
         }
 
         // ===================== توزيع المبلغ الثابت =====================
@@ -329,20 +531,41 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 .OrderBy(a => a.Id)
                 .Select(a => a.AppliedPercentage)
                 .FirstOrDefaultAsync();
-            decimal pct = appliedPct ?? contract.FeesPercentage;
-            if (pct <= 0)
+
+            // بند الأتعاب المختار للمصروف مرة واحدة يحدد نسبته أيًا
+            // كان الدافع ونوع المصروف: نيابة مسندة لبند الفرش تستحق
+            // أتعابها فوق مبلغها القابل للاسترداد، وبلا بند لا أتعاب
+            // على النيابة كما كان. تكلفة مشروع بلا بند تبقى على نسبة
+            // العقد العامة (توافق ما قبل البنود) موسومة ببنده القائم.
+            SupervisionFeeItem? item = null;
+            if (expense.FeeItemId.HasValue)
             {
-                await ReconcileExpenseAccrualAsync(expense, contract.ID, 0m, appliedPct, "تصفير استحقاق — لا نسبة مطبقة");
-                return;
+                item = await _context.SupervisionFeeItems
+                    .FirstOrDefaultAsync(i => i.Id == expense.FeeItemId.Value);
+                if (item == null || item.SupervisionContractId != contract.ID)
+                    throw new Exception("بند الأتعاب المختار لا يخص عقد إشراف هذا المشروع");
+            }
+            else if (expense.ExpenseKind == SiteExpenseKind.ProjectCost)
+            {
+                item = await ResolveDefaultFeeItemAsync(
+                    contract.ID, SupervisionFeeItemKind.Legacy);
+                // ResolveDefault يرجع لأي بند نشط؛ بلا بند قائم لا
+                // نوسم مصروفًا قديمًا ببند تشطيب/فرش لم يختره أحد.
+                if (item != null && item.Kind != SupervisionFeeItemKind.Legacy)
+                    item = null;
             }
 
-            // مصروفات النيابة (PassThrough) لا تدخل أساس الأتعاب أبدًا — طبقة حماية ثانية
-            // بعد تطبيع SiteProjectExpenseService، لأي نداء مباشر لهذه الخدمة
-            decimal target = expense.IncludeInFeeBase && expense.ExpenseKind == SiteExpenseKind.ProjectCost
+            decimal pct = appliedPct ?? item?.Percentage ?? contract.FeesPercentage;
+            bool eligible = expense.IncludeInFeeBase
+                            && (expense.FeeItemId.HasValue
+                                || expense.ExpenseKind == SiteExpenseKind.ProjectCost);
+            decimal target = eligible && pct > 0
                 ? Math.Round(expense.Amount * pct / 100m, 2)
                 : 0m;
 
-            await ReconcileExpenseAccrualAsync(expense, contract.ID, target, pct, "استحقاق نسبة من مصروف");
+            await ReconcileExpenseAccrualAsync(expense, contract.ID, target,
+                target > 0 || appliedPct.HasValue ? pct : appliedPct,
+                item?.Id, "استحقاق نسبة بند أتعاب من مصروف");
         }
 
         /// <summary>يُستدعى قبل حذف مصروف: يُصفّر استحقاقه بصف معاكس داخل السجل.</summary>
@@ -369,7 +592,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 contractId = firstRow.SupervisionContractId;
             }
 
-            await ReconcileExpenseAccrualAsync(expense, contractId.Value, 0m, appliedPct, "عكس استحقاق مصروف محذوف");
+            await ReconcileExpenseAccrualAsync(expense, contractId.Value, 0m, appliedPct, null, "عكس استحقاق مصروف محذوف");
         }
 
         /// <summary>يصفّر استحقاقات مصروف لم يعد مشروعُه مرتبطًا بأي عقد، باستخدام عقد الصفوف القائمة نفسها.</summary>
@@ -382,7 +605,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             if (firstRow == null) return;
 
             await ReconcileExpenseAccrualAsync(expense, firstRow.SupervisionContractId, 0m,
-                firstRow.AppliedPercentage, "عكس استحقاق مصروف لم يعد مرتبطًا بعقد إشراف");
+                firstRow.AppliedPercentage, null, "عكس استحقاق مصروف لم يعد مرتبطًا بعقد إشراف");
         }
 
         /// <summary>
@@ -393,7 +616,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         /// الحاليين — فتبقى مجاميع كل عقد وكل مرحلة صحيحة دون تعديل أي صف قائم
         /// (Append-only)، ولا ازدواج عند إعادة الحفظ لأن الحساب كله فروق.
         /// </summary>
-        private async Task ReconcileExpenseAccrualAsync(SiteProjectExpense expense, int contractId, decimal target, decimal? appliedPct, string note)
+        private async Task ReconcileExpenseAccrualAsync(SiteProjectExpense expense, int contractId, decimal target, decimal? appliedPct, int? feeItemId, string note)
         {
             var rows = await _context.SupervisionFeeAccruals
                 .Where(a => a.SourceType == SupervisionAccrualSource.ExpensePercentage && a.SourceId == expense.Id)
@@ -402,10 +625,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
             bool changed = false;
             decimal matchedNet = 0m;
-            foreach (var group in rows.GroupBy(a => new { a.SupervisionContractId, a.StageId }))
+            foreach (var group in rows.GroupBy(a => new { a.SupervisionContractId, a.StageId, a.FeeItemId }))
             {
                 decimal net = group.Sum(a => a.Amount);
-                if (group.Key.SupervisionContractId == contractId && group.Key.StageId == expense.StageId)
+                if (group.Key.SupervisionContractId == contractId && group.Key.StageId == expense.StageId
+                    && group.Key.FeeItemId == feeItemId)
                 {
                     matchedNet += net;
                 }
@@ -416,6 +640,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         SupervisionContractId = group.Key.SupervisionContractId,
                         SiteProjectId = group.First().SiteProjectId,
                         StageId = group.Key.StageId,
+                        FeeItemId = group.Key.FeeItemId,
                         SourceType = SupervisionAccrualSource.ExpensePercentage,
                         SourceId = expense.Id,
                         Amount = -net,
@@ -436,6 +661,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     SupervisionContractId = contractId,
                     SiteProjectId = expense.SiteProjectId!.Value,
                     StageId = expense.StageId,
+                    FeeItemId = feeItemId,
                     SourceType = SupervisionAccrualSource.ExpensePercentage,
                     SourceId = expense.Id,
                     Amount = delta,
@@ -456,7 +682,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         /// ربط (أو تحديث ربط) دفعة عميل قائمة بعقد إشراف وتخصيصها أتعابًا أو استردادًا.
         /// لا يُنشئ أي Transaction جديدة — يربط الموجود فقط حتى لا تتأثر أرصدة العملاء.
         /// </summary>
-        public async Task<SupervisionFeeCollection> RecordCollectionAsync(int contractId, int transactionId, SupervisionCollectionAllocation allocatedTo, decimal amount)
+        public async Task<SupervisionFeeCollection> RecordCollectionAsync(int contractId, int transactionId, SupervisionCollectionAllocation allocatedTo, decimal amount, int? feeItemId = null)
         {
             if (amount <= 0) throw new Exception("مبلغ التخصيص يجب أن يكون أكبر من صفر");
 
@@ -467,14 +693,25 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             if (transaction.ClientId != contract.ClientId)
                 throw new Exception("المعاملة لا تخص عميل هذا العقد");
 
+            if (feeItemId.HasValue)
+            {
+                var item = await _context.SupervisionFeeItems
+                    .FirstOrDefaultAsync(i => i.Id == feeItemId.Value);
+                if (item == null || item.SupervisionContractId != contractId)
+                    throw new Exception("بند الأتعاب المختار للتحصيل لا يخص هذا العقد");
+            }
+
             var existing = await _context.SupervisionFeeCollections
-                .FirstOrDefaultAsync(c => c.TransactionId == transactionId && c.AllocatedTo == allocatedTo);
+                .FirstOrDefaultAsync(c => c.TransactionId == transactionId
+                                          && c.AllocatedTo == allocatedTo
+                                          && c.FeeItemId == feeItemId);
 
             if (existing != null && existing.SupervisionContractId != contractId)
                 throw new Exception("هذه المعاملة مخصصة مسبقًا لعقد إشراف آخر — عدّل التخصيص من ذلك العقد");
 
             decimal otherAllocations = await _context.SupervisionFeeCollections
-                .Where(c => c.TransactionId == transactionId && c.AllocatedTo != allocatedTo)
+                .Where(c => c.TransactionId == transactionId
+                            && !(c.AllocatedTo == allocatedTo && c.FeeItemId == feeItemId))
                 .SumAsync(c => c.Amount);
             if (otherAllocations + amount > transaction.Amount)
                 throw new Exception("مجموع التخصيصات يتجاوز مبلغ المعاملة");
@@ -492,6 +729,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     SupervisionContractId = contractId,
                     TransactionId = transactionId,
                     AllocatedTo = allocatedTo,
+                    FeeItemId = feeItemId,
                     Amount = amount
                 };
                 _context.SupervisionFeeCollections.Add(existing);
@@ -558,9 +796,107 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                                 && e.PaidBy == SiteExpensePaidBy.Office)
                     .SumAsync(e => e.Amount);
             }
+            // شراء المكتب نيابة عن العميل بفاتورة مسندة لبند أتعاب:
+            // إجماليها قابل للاسترداد (CostOfPurchase) فوق أتعاب بندها،
+            // بلا ازدواج — الفاتورة القديمة بلا بند لا تدخل هنا.
+            summary.RecoverablePaid += await _context.PurchaseInvoices
+                .Where(pi => pi.Payer == PurchaseInvoicePayer.Office
+                             && pi.FeeItemId.HasValue
+                             && pi.SupervisionContractId == contractId)
+                .SumAsync(pi => (decimal?)pi.TotalAmount) ?? 0m;
             summary.RecoverableRemaining = summary.RecoverablePaid - summary.RecoverableCollected;
 
+            // تفصيل البندين لكشف العميل: مستحق كل بند من الدفتر
+            // ومحصّله من التخصيصات الموسومة به؛ تحصيل غير موسوم
+            // يظهر سطرًا مستقلًا حتى يطابق مجموع الأسطر الإجمالي.
+            var items = await GetFeeItemsAsync(contractId);
+            var collections = await _context.SupervisionFeeCollections
+                .Where(c => c.SupervisionContractId == contractId
+                            && c.AllocatedTo == SupervisionCollectionAllocation.Fees)
+                .ToListAsync();
+            foreach (var item in items)
+            {
+                summary.Items.Add(new SupervisionFeeItemSummary
+                {
+                    FeeItemId = item.Id,
+                    Name = item.Name,
+                    Kind = item.Kind,
+                    Percentage = item.Percentage,
+                    IsActive = item.IsActive,
+                    AccruedFees = accruals.Where(a => a.FeeItemId == item.Id).Sum(a => a.Amount),
+                    CollectedFees = collections.Where(c => c.FeeItemId == item.Id).Sum(c => c.Amount)
+                });
+            }
+            decimal untaggedAccrued = accruals.Where(a => !a.FeeItemId.HasValue).Sum(a => a.Amount);
+            decimal untaggedCollected = collections.Where(c => !c.FeeItemId.HasValue).Sum(c => c.Amount);
+            if (untaggedAccrued != 0m || untaggedCollected != 0m)
+            {
+                summary.Items.Add(new SupervisionFeeItemSummary
+                {
+                    FeeItemId = null,
+                    Name = "أتعاب غير موسومة ببند",
+                    Kind = SupervisionFeeItemKind.Legacy,
+                    Percentage = contract.FeesPercentage,
+                    AccruedFees = untaggedAccrued,
+                    CollectedFees = untaggedCollected
+                });
+            }
+
             return summary;
+        }
+
+        // ===================== تحذير ازدواج المشتريات =====================
+
+        /// <summary>
+        /// مصروفات موقع قد تكون نفس مشتريات فاتورة (نفس المشروع/العميل
+        /// والتاريخ والمبلغ) وكلاهما يستحق أتعاب بند أو دفع عميل مباشر:
+        /// تسجيلهما معًا يضاعف التكلفة والأتعاب والاسترداد، فالواجهة
+        /// تحذّر وتطلب تأكيدًا صريحًا قبل الحفظ.
+        /// </summary>
+        public async Task<List<SiteProjectExpense>> FindPotentialDuplicateExpensesAsync(
+            int clientId, int? siteProjectId, DateTime date, decimal amount,
+            int? excludeExpenseId = null)
+        {
+            DateTime day = date.Date;
+            DateTime nextDay = day.AddDays(1);
+            var candidates = await _context.SiteProjectExpenses
+                .AsNoTracking()
+                .Where(exp => exp.Date >= day && exp.Date < nextDay
+                              && (excludeExpenseId == null || exp.Id != excludeExpenseId.Value)
+                              && (exp.FeeItemId.HasValue
+                                  || (exp.PaidBy == SiteExpensePaidBy.ClientDirect
+                                      && exp.ExpenseKind == SiteExpenseKind.ProjectCost
+                                      && exp.IncludeInFeeBase))
+                              && (siteProjectId.HasValue
+                                  ? exp.SiteProjectId == siteProjectId.Value
+                                  : exp.SiteProjectId.HasValue
+                                    && _context.SiteProjects.Any(p =>
+                                        p.Id == exp.SiteProjectId.Value
+                                        && p.ClientId == clientId)))
+                .ToListAsync();
+            // مطابقة المبلغ في الذاكرة: decimal يُخزن نصيًا في SQLite.
+            return candidates.Where(exp => exp.Amount == amount).ToList();
+        }
+
+        /// <summary>عكس السابق من جهة مصروف موقع: فواتير شراء مطابقة قد تكون نفس المشتريات.</summary>
+        public async Task<List<PurchaseInvoice>> FindPotentialDuplicateInvoicesAsync(
+            int clientId, int? siteProjectId, DateTime date, decimal amount,
+            int? excludeInvoiceId = null)
+        {
+            DateTime day = date.Date;
+            DateTime nextDay = day.AddDays(1);
+            var candidates = await _context.PurchaseInvoices
+                .AsNoTracking()
+                .Where(pi => pi.InvoiceDate >= day && pi.InvoiceDate < nextDay
+                             && (excludeInvoiceId == null || pi.ID != excludeInvoiceId.Value)
+                             && (pi.FeeItemId.HasValue
+                                 || pi.Payer != PurchaseInvoicePayer.Office)
+                             && (siteProjectId.HasValue
+                                 ? pi.SiteProjectId == siteProjectId.Value
+                                     || (pi.SiteProjectId == null && pi.ClientId == clientId)
+                                 : pi.ClientId == clientId))
+                .ToListAsync();
+            return candidates.Where(pi => pi.TotalAmount == amount).ToList();
         }
 
         /// <summary>ملخص المبالغ المدفوعة نيابةً عن عميل عقد خدمة/ترخيص (بلا مشروع).</summary>

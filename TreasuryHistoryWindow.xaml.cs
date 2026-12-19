@@ -27,6 +27,7 @@ namespace SimpleAccountingAppNew.Views
             SimpleAccountingAppNew.Views.ReportNavigation.ExitApp();
 
         private readonly AppDbContext _dbContext;
+        private bool _closed;
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -156,7 +157,8 @@ namespace SimpleAccountingAppNew.Views
             LoadTransactionTypes();
             LoadTreasuryAccounts();
 
-            Closed += (_, _) => _dbContext.Dispose();
+            Closing += (_, e) => { if (!e.Cancel) _closed = true; };
+            Closed += (_, _) => { _closed = true; _dbContext.Dispose(); };
 
             // تحميل البيانات ثم تطبيق الفلاتر — بالترتيب، لا بالتوازي
             // (كان الجدول يظهر فارغًا عند الفتح لأن الفلترة سبقت التحميل)
@@ -165,9 +167,24 @@ namespace SimpleAccountingAppNew.Views
 
         private async Task InitializeAsync()
         {
-            await LoadEmployeesAsync();
-            await LoadAllTransactionsAsync();
-            ApplyFilters();
+            // مهمة لا منتظر لها، والسياق يُتخلص منه عند الإغلاق:
+            // خطؤها يُلاحظ هنا ونتيجتها بعد الإغلاق تُهمَل بدل
+            // استثناء غير ملاحظ أو لمس واجهة مغلقة
+            try
+            {
+                await LoadEmployeesAsync();
+                if (_closed) return;
+                await LoadAllTransactionsAsync();
+                if (_closed) return;
+                ApplyFilters();
+            }
+            catch (Exception ex)
+            {
+                App.LogException(ex, "TreasuryHistory.Initialize");
+                if (!_closed)
+                    Services.ArabicError.Show(this,
+                        "تحميل سجل الخزينة", ex);
+            }
         }
 
         private void LoadTransactionTypes()

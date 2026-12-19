@@ -691,11 +691,10 @@ namespace SimpleAccountingAppNew
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
             if (!ConfirmDiscardIfDirty()) return;
-            var homePage = Application.Current.Windows.OfType<HomePage>().FirstOrDefault();
-            if (homePage != null)
-            {
-                homePage.ShowDashboard();
-            }
+            // بعد حارس التغييرات القائم: كزر الإعدادات نفسه —
+            // داخل الرئيسية تُظهر لوحتها، وفي حاملة الجانبية
+            // انتقال يغلق الحاملة ككلها.
+            SettingsHomeNavigation.GoHome(this);
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)

@@ -33,6 +33,35 @@ namespace SimpleAccountingAppNew
         private DateTime? _retainedPaymentDate;
         private int? _retainedEmployeeId;
         private IReadOnlyList<string> _notesSuggestions = Array.Empty<string>();
+        // آخر قيم اختيار طُبّقت فعلًا في النموذج (مورد/عميل/فاتورة).
+        // حراسة معالجات الاختيار بها لا بخواص الدفعة نفسها: الربط
+        // ثنائي الاتجاه يحدّث الخاصية قبل SelectionChanged فكانت
+        // المقارنة بها تبتلع كل اختيار حقيقي ولا تُعاد تحميل
+        // الفواتير المفلترة ولا يُعبَّأ المبلغ بالمتبقي.
+        private readonly AppliedSelectionTracker<int> _appliedSupplierSelection = new();
+        private readonly AppliedSelectionTracker<int?> _appliedCustomerSelection = new();
+        private readonly AppliedSelectionTracker<int?> _appliedInvoiceSelection = new();
+        // تسلسل تحميلات قائمة الفواتير: تحميل أحدث (بدء دفعة جديدة
+        // بعد حفظ مثلًا) يلغي نتيجة تحميل أقدم ما زال منتظرًا حتى
+        // لا تختلط قائمتان أو تتكرر الفواتير
+        private int _filteredInvoicesLoadSequence;
+
+        // مزامنة أساس التتبّع مع دفعة فُرضت برمجيًا (فتح قائمة،
+        // بدء جديدة) حتى لا تُعامل استعادة اختيارها كتغيير جديد
+        // ولا يبتلع أساس دفعة سابقة اختيارًا حقيقيًا.
+        private void SyncAppliedSelections(SupplierPayment? payment)
+        {
+            if (payment == null)
+            {
+                _appliedSupplierSelection.Reset();
+                _appliedCustomerSelection.Reset();
+                _appliedInvoiceSelection.Reset();
+                return;
+            }
+            _appliedSupplierSelection.Sync(payment.SupplierOrContractorId);
+            _appliedCustomerSelection.Sync(payment.CustomerId);
+            _appliedInvoiceSelection.Sync(payment.PurchaseInvoiceId);
+        }
 
         public ObservableCollection<SupplierPayment> SupplierPayments { get; set; } = new ObservableCollection<SupplierPayment>();
         public ObservableCollection<SupplierOrContractor> SuppliersList { get; set; } = new ObservableCollection<SupplierOrContractor>();
@@ -50,6 +79,7 @@ namespace SimpleAccountingAppNew
             {
                 _selectedSupplierPayment = value;
                 OnPropertyChanged();
+                SyncAppliedSelections(_selectedSupplierPayment);
                 if (_selectedSupplierPayment != null && !_isNewEntry)
                 {
                     IsEditing = false;
@@ -199,6 +229,7 @@ namespace SimpleAccountingAppNew
 
         private async void LoadFilteredPurchaseInvoices()
         {
+            int loadSequence = ++_filteredInvoicesLoadSequence;
             try
             {
                 PurchaseInvoicesList.Clear();
@@ -218,6 +249,8 @@ namespace SimpleAccountingAppNew
                     .GroupBy(sp => sp.PurchaseInvoiceId!.Value)
                     .Select(g => new { InvoiceId = g.Key, TotalPaid = g.Sum(sp => sp.Amount) })
                     .ToListAsync();
+                if (loadSequence != _filteredInvoicesLoadSequence)
+                    return;
 
                 var paidAmounts = invoicePayments.ToDictionary(x => x.InvoiceId, x => x.TotalPaid);
 
@@ -255,6 +288,8 @@ namespace SimpleAccountingAppNew
                 }
 
                 var filteredInvoices = await query.OrderBy(pi => pi.InvoiceDate).ToListAsync();
+                if (loadSequence != _filteredInvoicesLoadSequence)
+                    return;
 
                 foreach (var invoice in filteredInvoices)
                 {
@@ -289,7 +324,8 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء تحميل الفواتير: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                if (loadSequence == _filteredInvoicesLoadSequence)
+                    MessageBox.Show($"حدث خطأ أثناء تحميل الفواتير: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -426,6 +462,20 @@ namespace SimpleAccountingAppNew
                     .FirstOrDefaultAsync(pi => pi.ID == SelectedSupplierPayment.PurchaseInvoiceId.Value);
                 if (linkedInvoice != null)
                 {
+                    // فاتورة مورد آخر لا تُربط بدفعة هذا المورد مهما
+                    // وصلت إليها (قائمة قديمة/بيانات سابقة): الربط
+                    // الخاطئ يجعل الدفعة دائنة في كشف مورد ومدينة
+                    // فاتورة مورد آخر فلا يستقيم كشف أيٍّ منهما.
+                    if (linkedInvoice.SupplierOrContractorId
+                        != SelectedSupplierPayment.SupplierOrContractorId)
+                    {
+                        MessageBox.Show(
+                            $"الفاتورة {linkedInvoice.InvoiceNumber} تابعة لمورد آخر غير مورد الدفعة المختار، لذلك لا يمكن ربط هذه الدفعة بها ولا حفظها عليها.\n" +
+                            "اختر فاتورة من فواتير المورد المختار، أو غيّر مورد الدفعة ليوافق مورد الفاتورة، ثم احفظ.",
+                            "فاتورة مورد آخر", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+
                     if (linkedInvoice.Payer != PurchaseInvoicePayer.Office)
                     {
                         MessageBox.Show(
@@ -659,6 +709,10 @@ namespace SimpleAccountingAppNew
             SelectedSupplierPayment.SupplierOrContractor =
                 SuppliersList.FirstOrDefault(su => su.ID == supplierId);
             IsEditing = true;
+            // قائمة الفواتير على مورد الدفعة الجديدة وبلا عميل، لا
+            // بقايا فلتر الدفعة السابقة (ولو كان المورد نفسه محفوظًا
+            // من سياق آخر دفعة فلا حدث اختيار سيطلق إعادة التحميل)
+            LoadFilteredPurchaseInvoices();
         }
 
         private void EditPaymentButton_Click(object sender, RoutedEventArgs e)
@@ -670,6 +724,10 @@ namespace SimpleAccountingAppNew
             }
             _isNewEntry = false;
             IsEditing = true;
+            // تعديل دفعة من القائمة: الفواتير على موردها وعميلها هي،
+            // لا على فلتر ما كان معروضًا قبلها
+            SyncAppliedSelections(SelectedSupplierPayment);
+            LoadFilteredPurchaseInvoices();
         }
 
         private async void DeletePaymentButton_Click(object sender, RoutedEventArgs e)
@@ -770,12 +828,16 @@ namespace SimpleAccountingAppNew
 
         private async void PurchaseInvoiceComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            // بحث الكتابة الموحد (بند 12) قد يعيد إطلاق الحدث بنفس
-            // الفاتورة المطبقة عند بدء البحث/إلغائه؛ لا إعادة تعبئة
-            // للمبلغ والملاحظات فوق تعديلات المستخدم حينها
+            // الحراسة بآخر فاتورة طُبّقت فعلًا لا بـ PurchaseInvoiceId:
+            // الربط ثنائي الاتجاه يحدّثها قبل الحدث فكانت المقارنة بها
+            // تبتلع كل اختيار ولا يُعبَّأ المبلغ بالمتبقي أبدًا. وبنفس
+            // الأساس تُتجاهل إعادة إطلاق الحدث بالفاتورة المطبقة
+            // (استعادة بعد بحث ملغي، بند 12) فلا إعادة تعبئة للمبلغ
+            // والملاحظات فوق تعديلات المستخدم حينها.
             var addedInvoice = e.AddedItems.OfType<PurchaseInvoice>().FirstOrDefault();
             if (addedInvoice == null
-                || SelectedSupplierPayment?.PurchaseInvoiceId == addedInvoice.ID)
+                || SelectedSupplierPayment == null
+                || !_appliedInvoiceSelection.TryApply(addedInvoice.ID))
                 return;
             SelectedPurchaseInvoice = addedInvoice;
 
@@ -793,6 +855,8 @@ namespace SimpleAccountingAppNew
                     SelectedSupplierPayment.PurchaseInvoice = null;
                 }
                 SelectedPurchaseInvoice = null;
+                _appliedInvoiceSelection.Sync(null);
+                PurchaseInvoiceComboBox.SelectedItem = null;
                 return;
             }
 
@@ -807,21 +871,34 @@ namespace SimpleAccountingAppNew
                 SelectedSupplierPayment.SupplierOrContractorId = SelectedPurchaseInvoice.SupplierOrContractorId;
                 SelectedSupplierPayment.SupplierOrContractor =
                     SuppliersList.FirstOrDefault(s => s.ID == SelectedPurchaseInvoice.SupplierOrContractorId);
+                // انعكاس المورد/العميل التابعين للفاتورة على قائمتيهما
+                // (الدفعة بلا إشعار تغيير فلا يحدّثهما الربط وحده)،
+                // بعد مزامنة الأساس حتى لا يُعاملا كاختيارين جديدين
+                // يمسحان الفاتورة المختارة للتو
+                _appliedSupplierSelection.Sync(SelectedPurchaseInvoice.SupplierOrContractorId);
+                _appliedCustomerSelection.Sync(SelectedPurchaseInvoice.ClientId);
+                SupplierComboBox.SelectedValue = SelectedPurchaseInvoice.SupplierOrContractorId;
+                CustomerComboBox.SelectedValue = SelectedPurchaseInvoice.ClientId;
 
-                // حساب المبلغ المتبقي للفاتورة
+                // حساب المبلغ المتبقي للفاتورة بلا هذه الدفعة نفسها
+                // عند تعديل دفعة مرتبطة بها أصلًا (كما في فحص الحفظ)
                 var totalPaid = await _dbContext.SupplierPayments
-                    .Where(sp => sp.PurchaseInvoiceId == SelectedPurchaseInvoice.ID)
-                    .SumAsync(sp => sp.Amount);
+                    .Where(sp => sp.PurchaseInvoiceId == SelectedPurchaseInvoice.ID
+                                 && sp.ID != SelectedSupplierPayment.ID)
+                    .SumAsync(sp => (decimal?)sp.Amount) ?? 0m;
 
                 var remainingBalance = SelectedPurchaseInvoice.TotalAmount - totalPaid;
 
-                // تعبئة المبلغ بالمبلغ المتبقي
+                // تعبئة المبلغ بالمبلغ المتبقي، ظاهرًا في خانته حتى
+                // لا يرجع الحفظ بقيمة الخانة القديمة عند فقد التركيز
                 SelectedSupplierPayment.Amount = remainingBalance;
+                AmountTextBox.Text = remainingBalance.ToString("N2");
 
                 // إضافة رقم الفاتورة للملاحظات
                 if (!string.IsNullOrEmpty(SelectedPurchaseInvoice.InvoiceNumber))
                 {
                     SelectedSupplierPayment.Notes = $"فاتورة: {SelectedPurchaseInvoice.InvoiceNumber} - المتبقي: {remainingBalance:N2} ج.م";
+                    NotesTextBox.Text = SelectedSupplierPayment.Notes;
                 }
             }
         }
@@ -831,18 +908,22 @@ namespace SimpleAccountingAppNew
             if (SelectedSupplierPayment != null && e.AddedItems.Count > 0)
             {
                 var selectedClient = e.AddedItems[0] as Client;
-                // نفس العميل المطبق (استعادة بعد بحث ملغي، بند 12):
-                // لا مسح لاختيار الفاتورة
+                // الحراسة بآخر عميل طُبّق فعلًا لا بـ CustomerId
+                // (الربط يحدّثها قبل الحدث فيبتلع الاختيار)، وبنفس
+                // الأساس استعادة العميل المطبق بعد بحث ملغي (بند 12)
+                // لا تمسح اختيار الفاتورة
                 if (selectedClient != null
-                    && SelectedSupplierPayment.CustomerId != selectedClient.ID)
+                    && _appliedCustomerSelection.TryApply(selectedClient.ID))
                 {
                     SelectedSupplierPayment.CustomerId = selectedClient.ID;
                     SelectedSupplierPayment.Client = selectedClient;
 
-                    // مسح اختيار الفاتورة القديم
+                    // مسح اختيار الفاتورة القديم (وإظهاره ممسوحًا)
                     SelectedSupplierPayment.PurchaseInvoiceId = null;
                     SelectedSupplierPayment.PurchaseInvoice = null;
                     SelectedPurchaseInvoice = null;
+                    _appliedInvoiceSelection.Sync(null);
+                    PurchaseInvoiceComboBox.SelectedItem = null;
 
                     // تحديث قائمة الفواتير المفلترة
                     LoadFilteredPurchaseInvoices();
@@ -855,18 +936,23 @@ namespace SimpleAccountingAppNew
             if (SelectedSupplierPayment != null && e.AddedItems.Count > 0)
             {
                 var selectedSupplier = e.AddedItems[0] as SupplierOrContractor;
-                // نفس المورد المطبق (استعادة بعد بحث ملغي، بند 12):
-                // لا مسح لاختيار الفاتورة
+                // الحراسة بآخر مورد طُبّق فعلًا لا بـ
+                // SupplierOrContractorId (الربط يحدّثها قبل الحدث
+                // فيبتلع الاختيار وتبقى قائمة «الكل»)، وبنفس الأساس
+                // استعادة المورد المطبق بعد بحث ملغي (بند 12) لا
+                // تمسح اختيار الفاتورة
                 if (selectedSupplier != null
-                    && SelectedSupplierPayment.SupplierOrContractorId != selectedSupplier.ID)
+                    && _appliedSupplierSelection.TryApply(selectedSupplier.ID))
                 {
                     SelectedSupplierPayment.SupplierOrContractorId = selectedSupplier.ID;
                     SelectedSupplierPayment.SupplierOrContractor = selectedSupplier;
 
-                    // مسح اختيار الفاتورة القديم
+                    // مسح اختيار الفاتورة القديم (وإظهاره ممسوحًا)
                     SelectedSupplierPayment.PurchaseInvoiceId = null;
                     SelectedSupplierPayment.PurchaseInvoice = null;
                     SelectedPurchaseInvoice = null;
+                    _appliedInvoiceSelection.Sync(null);
+                    PurchaseInvoiceComboBox.SelectedItem = null;
 
                     // تحديث قائمة الفواتير المفلترة
                     LoadFilteredPurchaseInvoices();

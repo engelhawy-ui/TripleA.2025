@@ -22,6 +22,28 @@
             <Setter Property="TextWrapping" Value="Wrap"/>
             <Setter Property="Margin" Value="0,6,0,0"/>
         </Style>
+        <!-- بطاقة شرح «النسبة من إيه؟» أعلى كل تبويب -->
+        <Style x:Key="ExplainCardStyle" TargetType="Border">
+            <Setter Property="Background" Value="#EBF5FB"/>
+            <Setter Property="BorderBrush" Value="#AED6F1"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="16,10"/>
+            <Setter Property="Margin" Value="0,0,0,12"/>
+        </Style>
+        <Style x:Key="ExplainTitleStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="#1A5276"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+        </Style>
+        <Style x:Key="ExplainTextStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13.5"/>
+            <Setter Property="Foreground" Value="#1B4F72"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="LineHeight" Value="21"/>
+        </Style>
         <Style x:Key="InputBoxStyle" TargetType="TextBox">
             <Setter Property="Height" Value="36"/>
             <Setter Property="FontSize" Value="14"/>
@@ -110,7 +132,7 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock Text="🤝 الشركاء وتوزيع الأرباح" FontSize="24" FontWeight="Bold" Foreground="White"/>
-                        <TextBlock Text="نسب الشركاء وعضوية المشروعات وأحداث التوزيع والحساب الجاري والمسحوبات — للمدير فقط"
+                        <TextBlock Text="نسبة كل شريك من صافي الربح المحصّل فعلًا بعد التكاليف والتحميل — لا من الإيراد نفسه. للمدير فقط"
                                    FontSize="13" Foreground="#BDC3C7" Margin="0,4,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                     <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
@@ -143,11 +165,21 @@
                     <Grid Margin="16">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <Border Grid.Row="0" Style="{StaticResource CardStyle}">
+                        <Border Grid.Row="0" Style="{StaticResource ExplainCardStyle}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource ExplainTitleStyle}"
+                                           Text="الأسهم دي نسبتها من إيه؟"/>
+                                <TextBlock Style="{StaticResource ExplainTextStyle}"
+                                           Text="الأسهم بتحدد نصيب الشريك في «توزيع فترة المكتب كله» فقط: نسبته = أسهمه ÷ مجموع أسهم كل الشركاء، وتتطبق على صافي ربح الفترة المحصّل فعلًا بعد التكاليف المباشرة وتحميل المصروفات العامة — مش على الإيراد قبل المصروفات. مثال: أسهم 60 و40 يعني 60٪ و40٪؛ لو صافي الفترة القابل للتوزيع 50,000 ج.م يبقى النصيب 30,000 و20,000. مقابل عمل الشريك العامل بيُخصم قبل حساب الصافي في توزيع الفترة، وبعدين بيتضاف لحسابه الجاري فوق نصيبه. رأس المال ما بيدخلش في نسبة الربح؛ بيُستخدم بس لو اخترته أساسًا لتوزيع خسارة. أما ربح مشروع بعينه فبنسب عضوية المشروع (التبويب اللي بعده) مش بالأسهم."/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Row="1" Style="{StaticResource CardStyle}">
                             <StackPanel>
                                 <WrapPanel Orientation="Horizontal">
                                     <StackPanel Margin="0,0,14,8">
@@ -164,7 +196,7 @@
                                         </ComboBox>
                                     </StackPanel>
                                     <StackPanel Margin="0,0,14,8">
-                                        <TextBlock Text="عدد الأسهم *" Style="{StaticResource LabelStyle}"/>
+                                        <TextBlock Text="عدد الأسهم (لتوزيع الفترة) *" Style="{StaticResource LabelStyle}"/>
                                         <TextBox x:Name="PartnerShareBox" Width="110" Style="{StaticResource InputBoxStyle}"
                                                  ToolTip="عدد أسهم الشريك؛ نسبته تُشتق من مجموع الأسهم. صفر يعني شريك مشروعات فقط بلا نصيب عام"/>
                                     </StackPanel>
@@ -200,13 +232,13 @@
                             </StackPanel>
                         </Border>
 
-                        <DataGrid Grid.Row="1" x:Name="PartnersGrid" Style="{StaticResource GridStyle}"
+                        <DataGrid Grid.Row="2" x:Name="PartnersGrid" Style="{StaticResource GridStyle}"
                                   SelectionChanged="PartnersGrid_SelectionChanged">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="الشريك" Binding="{Binding Name}" Width="2*"/>
                                 <DataGridTextColumn Header="النوع" Binding="{Binding KindText}" Width="*"/>
                                 <DataGridTextColumn Header="الأسهم الحالية" Binding="{Binding Shares, StringFormat={}{0:0.##}}" Width="*"/>
-                                <DataGridTextColumn Header="النسبة المشتقة ٪" Binding="{Binding SharePercent, StringFormat={}{0:0.##}}" Width="*"/>
+                                <DataGridTextColumn Header="نسبته من صافي الفترة ٪" Binding="{Binding SharePercent, StringFormat={}{0:0.##}}" Width="*"/>
                                 <DataGridTextColumn Header="مقابل العمل شهريًا" Binding="{Binding WorkCompensation, StringFormat={}{0:N2}}" Width="*"/>
                                 <DataGridTextColumn Header="رأس المال" Binding="{Binding Capital, StringFormat={}{0:N2}}" Width="*"/>
                                 <DataGridTextColumn Header="سارية من" Binding="{Binding EffectiveFromText}" Width="*"/>
@@ -214,7 +246,7 @@
                             </DataGrid.Columns>
                         </DataGrid>
 
-                        <TextBlock Grid.Row="2" x:Name="SharesTotalText" FontSize="15" FontWeight="Bold"
+                        <TextBlock Grid.Row="3" x:Name="SharesTotalText" FontSize="15" FontWeight="Bold"
                                    Margin="0,10,0,0" TextWrapping="Wrap"/>
                     </Grid>
                 </TabItem>
@@ -224,10 +256,20 @@
                     <Grid Margin="16">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
 
-                        <Border Grid.Row="0" Style="{StaticResource CardStyle}">
+                        <Border Grid.Row="0" Style="{StaticResource ExplainCardStyle}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource ExplainTitleStyle}"
+                                           Text="نسبة العضوية دي من إيه؟"/>
+                                <TextBlock Style="{StaticResource ExplainTextStyle}"
+                                           Text="من صافي ربح المشروع ده لوحده، المحصّل فعلًا: إيراد المشروع اللي دخل فعلًا − تكاليفه المباشرة اللي دفعها المكتب − تحميل المصروفات العامة (نسبة من الإيراد المحصّل) = الصافي القابل للتوزيع، ونسبة العضو بتتطبق على الصافي ده. مثال: محصّل 100,000 − تكاليف 30,000 − تحميل 10٪ من المحصّل (10,000) = صافي 60,000؛ عضو نسبته 25٪ ياخد 15,000. المستحق اللي لسه ما اتحصّلش برّه التوزيع لحد ما يتحصّل. لو مجموع نسب الأعضاء أقل من 100٪ الجزء الباقي بيبقى غير موزّع ومش بيتوزع على الباقيين. مقابل عمل الشريك العامل ما بيُخصمش في توزيع المشروع (بيُخصم في توزيع الفترة بس حتى ما يتحسبش مرتين)، ونسبة العضو بتسري على ربح زمن عضويته من دخوله لخروجه."/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Row="1" Style="{StaticResource CardStyle}">
                             <StackPanel>
                                 <WrapPanel Orientation="Horizontal">
                                     <StackPanel Margin="0,0,14,8">
@@ -249,9 +291,9 @@
                                                   DisplayMemberPath="Name" ToolTip="الشريك العضو في هذا المشروع"/>
                                     </StackPanel>
                                     <StackPanel Margin="0,0,14,8">
-                                        <TextBlock Text="نسبته في المشروع ٪ *" Style="{StaticResource LabelStyle}"/>
+                                        <TextBlock Text="نسبته من صافي ربح المشروع ٪ *" Style="{StaticResource LabelStyle}"/>
                                         <TextBox x:Name="MembershipShareBox" Width="150" Style="{StaticResource InputBoxStyle}"
-                                                 ToolTip="نسبة الشريك من ربح هذا المشروع تحديدًا، من 0 إلى 100"/>
+                                                 ToolTip="نسبة الشريك من صافي ربح هذا المشروع المحصّل بعد تكاليفه والتحميل، من 0 إلى 100"/>
                                     </StackPanel>
                                     <StackPanel Margin="0,0,14,8">
                                         <TextBlock Text="تاريخ الدخول" Style="{StaticResource LabelStyle}"/>
@@ -273,11 +315,11 @@
                             </StackPanel>
                         </Border>
 
-                        <DataGrid Grid.Row="1" x:Name="MembershipsGrid" Style="{StaticResource GridStyle}">
+                        <DataGrid Grid.Row="2" x:Name="MembershipsGrid" Style="{StaticResource GridStyle}">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="المشروع" Binding="{Binding ProjectName}" Width="2*"/>
                                 <DataGridTextColumn Header="الشريك" Binding="{Binding PartnerName}" Width="1.5*"/>
-                                <DataGridTextColumn Header="النسبة ٪" Binding="{Binding SharePercent, StringFormat={}{0:0.##}}" Width="*"/>
+                                <DataGridTextColumn Header="النسبة من صافي المشروع ٪" Binding="{Binding SharePercent, StringFormat={}{0:0.##}}" Width="*"/>
                                 <DataGridTextColumn Header="الدخول" Binding="{Binding JoinedText}" Width="*"/>
                                 <DataGridTextColumn Header="الخروج" Binding="{Binding LeftText}" Width="*"/>
                                 <DataGridTextColumn Header="الحالة" Binding="{Binding StatusText}" Width="*"/>
@@ -292,6 +334,7 @@
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
@@ -299,14 +342,20 @@
 
                         <Border Grid.Row="0" Style="{StaticResource CardStyle}">
                             <StackPanel>
+                                <TextBlock Style="{StaticResource ExplainTitleStyle}"
+                                           Text="هتوزّع إيه بالظبط؟ اختر النطاق الأول"/>
                                 <WrapPanel Orientation="Horizontal">
-                                    <RadioButton x:Name="ScopeProjectRadio" Content="توزيع مشروع محدد" FontSize="14"
-                                                 Margin="0,6,20,10" IsChecked="True" Checked="ScopeRadio_Checked"
-                                                 ToolTip="حساب ربح مشروع واحد وتوزيعه على أعضائه"/>
-                                    <RadioButton x:Name="ScopePeriodRadio" Content="توزيع فترة عامة" FontSize="14"
-                                                 Margin="0,6,20,10" Checked="ScopeRadio_Checked"
-                                                 ToolTip="حساب ربح المكتب في فترة وتوزيعه على الشركاء بنسبهم العامة"/>
+                                    <RadioButton x:Name="ScopeProjectRadio" Content="🏗️ مشروع بعينه — بنسب عضوية المشروع" FontSize="14.5" FontWeight="SemiBold"
+                                                 Margin="0,6,24,10" IsChecked="True" Checked="ScopeRadio_Checked"
+                                                 ToolTip="صافي ربح مشروع واحد المحصّل، يتوزع على أعضاء المشروع بنسب عضويتهم فيه"/>
+                                    <RadioButton x:Name="ScopePeriodRadio" Content="🏢 فترة مكتب كاملة — بأسهم الشركاء" FontSize="14.5" FontWeight="SemiBold"
+                                                 Margin="0,6,24,10" Checked="ScopeRadio_Checked"
+                                                 ToolTip="صافي ربح المكتب كله في الفترة المحصّل، يتوزع على الشركاء بنسبة أسهم كل واحد لمجموع الأسهم"/>
                                 </WrapPanel>
+                                <Border Background="#EBF5FB" BorderBrush="#AED6F1" BorderThickness="1"
+                                        CornerRadius="6" Padding="12,8" Margin="0,0,0,10">
+                                    <TextBlock x:Name="ScopeExplainText" Style="{StaticResource ExplainTextStyle}"/>
+                                </Border>
                                 <WrapPanel Orientation="Horizontal">
                                     <StackPanel Margin="0,0,14,8">
                                         <TextBlock Text="المشروع" Style="{StaticResource LabelStyle}"/>
@@ -322,9 +371,9 @@
                                         <DatePicker x:Name="DistributionToDate" Width="170" Style="{StaticResource InputDateStyle}"/>
                                     </StackPanel>
                                     <StackPanel Margin="0,0,14,8">
-                                        <TextBlock Text="نسبة تحميل المصروفات العامة ٪" Style="{StaticResource LabelStyle}"/>
+                                        <TextBlock Text="تحميل مصروفات عامة ٪ من الإيراد المحصّل" Style="{StaticResource LabelStyle}"/>
                                         <TextBox x:Name="OverheadPercentBox" Width="170" Style="{StaticResource InputBoxStyle}"
-                                                 ToolTip="نسبة تُحمَّل من المصروفات العامة على هذا التوزيع قبل حساب صافي الربح"/>
+                                                 ToolTip="نسبة من الإيراد المحصّل تُخصم قبل الصافي، مقابل نصيب التوزيع من مصروفات المكتب العامة. مثال: 10٪ على محصّل 100,000 = خصم 10,000"/>
                                     </StackPanel>
                                     <StackPanel Margin="0,0,14,8">
                                         <TextBlock Text="أساس توزيع الخسارة (إن وُجدت)" Style="{StaticResource LabelStyle}"/>
@@ -336,7 +385,7 @@
                                     </StackPanel>
                                 </WrapPanel>
                                 <TextBlock Style="{StaticResource HintStyle}"
-                                           Text="نسبة تحميل المصروفات العامة ظاهرة ومحفوظة مع التوزيع: تُخصم حصتها من الإيرادات قبل الوصول لصافي الربح القابل للتوزيع. راجع المعاينة جيدًا؛ التثبيت نهائي ويُرحَّل لحساب كل شريك الجاري."/>
+                                           Text="المعادلة دايمًا: إيراد محصّل فعلًا − تكاليف مباشرة − تحميل المصروفات العامة (٪ من الإيراد المحصّل) = الصافي القابل للتوزيع، ونسبة كل شريك من الصافي ده. في توزيع الفترة مصروفات المكتب محسوبة أصلًا ضمن التكاليف، فخلّي التحميل صفرًا حتى ما تتحسبش مرتين؛ وفي توزيع المشروع التحميل هو طريقة تحميل المشروع نصيبه من مصروفات المكتب. راجع المعاينة جيدًا؛ التثبيت نهائي ويُرحَّل لحساب كل شريك الجاري."/>
                                 <WrapPanel Orientation="Horizontal">
                                     <Button x:Name="PreviewButton" Content="👁️ معاينة التوزيع" Style="{StaticResource ActionButtonStyle}"
                                             Background="#3498DB" Click="PreviewButton_Click"
@@ -350,22 +399,36 @@
 
                         <TextBlock Grid.Row="1" x:Name="PreviewSummaryText" FontSize="15" FontWeight="Bold"
                                    Foreground="#2C3E50" TextWrapping="Wrap" Margin="0,0,0,10"
-                                   Text="لا معاينة بعد — اختر النطاق والفترة ونسبة التحميل ثم اضغط «معاينة التوزيع»."/>
+                                   Text="لا معاينة بعد — اختر النطاق والفترة ونسبة التحميل ثم اضغط «معاينة التوزيع»، وهتظهر هنا المعادلة خطوة خطوة بالأرقام الفعلية قبل أي تثبيت."/>
 
-                        <DataGrid Grid.Row="2" x:Name="PreviewGrid" Style="{StaticResource GridStyle}">
+                        <Border Grid.Row="2" x:Name="PreviewDetailsBorder" Style="{StaticResource ExplainCardStyle}"
+                                Visibility="Collapsed">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource ExplainTitleStyle}"
+                                           Text="المعادلة خطوة خطوة — النسبة من الرقم الأخير ده"/>
+                                <TextBlock x:Name="PreviewEquationText" FontSize="14" Foreground="#1B4F72"
+                                           TextWrapping="Wrap" LineHeight="23"/>
+                                <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto" Margin="0,8,0,0">
+                                    <TextBlock x:Name="PreviewNotesText" FontSize="12.5" Foreground="#5D6D7E"
+                                               TextWrapping="Wrap" LineHeight="19"/>
+                                </ScrollViewer>
+                            </StackPanel>
+                        </Border>
+
+                        <DataGrid Grid.Row="3" x:Name="PreviewGrid" Style="{StaticResource GridStyle}">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="الشريك" Binding="{Binding PartnerName}" Width="2*"/>
-                                <DataGridTextColumn Header="النسبة ٪" Binding="{Binding SharePercent, StringFormat={}{0:0.##}}" Width="*"/>
-                                <DataGridTextColumn Header="نصيب الربح" Binding="{Binding ProfitShare, StringFormat={}{0:N2}}" Width="*"/>
-                                <DataGridTextColumn Header="مقابل العمل" Binding="{Binding WorkCompensation, StringFormat={}{0:N2}}" Width="*"/>
-                                <DataGridTextColumn Header="الإجمالي المستحق" Binding="{Binding Total, StringFormat={}{0:N2}}" Width="*"/>
+                                <DataGridTextColumn Header="نسبته الفعلية من الصافي ٪" Binding="{Binding SharePercent, StringFormat={}{0:0.##}}" Width="*"/>
+                                <DataGridTextColumn Header="نصيبه من الصافي" Binding="{Binding ProfitShare, StringFormat={}{0:N2}}" Width="*"/>
+                                <DataGridTextColumn Header="مقابل عمله (فترة فقط)" Binding="{Binding WorkCompensation, StringFormat={}{0:N2}}" Width="*"/>
+                                <DataGridTextColumn Header="الإجمالي اللي هيروح لجاريه" Binding="{Binding Total, StringFormat={}{0:N2}}" Width="*"/>
                             </DataGrid.Columns>
                         </DataGrid>
 
-                        <TextBlock Grid.Row="3" Text="التوزيعات الثابتة السابقة" FontSize="16" FontWeight="Bold"
+                        <TextBlock Grid.Row="4" Text="التوزيعات الثابتة السابقة" FontSize="16" FontWeight="Bold"
                                    Foreground="#2C3E50" Margin="0,14,0,8"/>
 
-                        <DataGrid Grid.Row="4" x:Name="DistributionsGrid" Style="{StaticResource GridStyle}">
+                        <DataGrid Grid.Row="5" x:Name="DistributionsGrid" Style="{StaticResource GridStyle}">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="تاريخ التثبيت" Binding="{Binding CreatedText}" Width="*"/>
                                 <DataGridTextColumn Header="النطاق" Binding="{Binding ScopeText}" Width="*"/>
@@ -388,6 +451,8 @@
 
                         <Border Grid.Row="0" Style="{StaticResource CardStyle}">
                             <StackPanel>
+                                <TextBlock Style="{StaticResource ExplainTextStyle}" Margin="0,0,0,10"
+                                           Text="الحساب الجاري هو محفظة الشريك عند المكتب: بيزيد بنصيبه من كل توزيع مثبّت وبمقابل عمله (في توزيع الفترة)، وبيقل بمسحوباته. الرصيد اللي هنا هو اللي يقدر يسحبه."/>
                                 <WrapPanel Orientation="Horizontal">
                                     <StackPanel Margin="0,0,14,8">
                                         <TextBlock Text="الشريك" Style="{StaticResource LabelStyle}"/>
@@ -485,6 +550,8 @@
                                             Background="#7D3C98" Click="PrintReportButton_Click"
                                             ToolTip="معاينة وطباعة تقرير الشركاء للفترة المختارة"/>
                                 </WrapPanel>
+                                <TextBlock Style="{StaticResource HintStyle}"
+                                           Text="التقرير من التوزيعات المثبّتة فقط (المعاينة اللي ما اتثبّتتش ما بتظهرش). النسبة المعروضة نسبة الشريك الفعلية من صافي ربح التوزيعات المثبّتة في الفترة، موزونة بمبالغها."/>
                             </StackPanel>
                         </Border>
 

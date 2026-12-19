@@ -317,12 +317,9 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            // الانتقال المباشر للوحة القيادة في الصفحة الرئيسية
-            var homePage = Application.Current.Windows.OfType<HomePage>().FirstOrDefault();
-            if (homePage != null)
-            {
-                homePage.ShowDashboard();
-            }
+            // كزر الإعدادات نفسه: داخل الرئيسية تُظهر لوحتها،
+            // وفي حاملة الجانبية انتقال يغلق الحاملة ككلها.
+            SettingsHomeNavigation.GoHome(this);
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)

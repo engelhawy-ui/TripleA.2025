@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using System;
 using System.IO;
 using System.Linq;
@@ -153,6 +153,7 @@ namespace SimpleAccountingAppNew
         public DbSet<SupervisionFeeAccrual> SupervisionFeeAccruals { get; set; }
         public DbSet<SupervisionFeeCollection> SupervisionFeeCollections { get; set; }
         public DbSet<SupervisionFeeTermsHistory> SupervisionFeeTermsHistory { get; set; }
+        public DbSet<SupervisionFeeItem> SupervisionFeeItems { get; set; }
 
         // To-Do List System
         public DbSet<TodoItem> TodoItems { get; set; }
@@ -284,9 +285,53 @@ namespace SimpleAccountingAppNew
             modelBuilder.Entity<SupervisionFeeAccrual>()
                 .HasIndex(a => new { a.SourceType, a.SourceId });
 
-            // دفعة واحدة قد تُوزَّع على صفين كحد أقصى (أتعاب + استرداد) — لا تكرار لنفس التخصيص
+            // بنود الأتعاب داخل عقد النسبة (تشطيب/فرش بنسبتين): البند
+            // لا يُحذف تبعًا لعقده ولا تُحذف إسناداته تبعًا له —
+            // التعطيل هو الطريق، حتى لا تضيع نسبة استحقاق قائم.
+            modelBuilder.Entity<SupervisionFeeItem>()
+                .HasIndex(i => i.SupervisionContractId);
+            modelBuilder.Entity<SupervisionFeeItem>()
+                .HasOne(i => i.SupervisionContract)
+                .WithMany()
+                .HasForeignKey(i => i.SupervisionContractId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<SiteProjectExpense>()
+                .HasIndex(e => e.FeeItemId);
+            modelBuilder.Entity<SiteProjectExpense>()
+                .HasOne(e => e.FeeItem).WithMany()
+                .HasForeignKey(e => e.FeeItemId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<SupervisionFeeAccrual>()
+                .HasIndex(a => a.FeeItemId);
+            modelBuilder.Entity<SupervisionFeeAccrual>()
+                .HasOne(a => a.FeeItem).WithMany()
+                .HasForeignKey(a => a.FeeItemId)
+                .OnDelete(DeleteBehavior.Restrict);
             modelBuilder.Entity<SupervisionFeeCollection>()
-                .HasIndex(c => new { c.TransactionId, c.AllocatedTo })
+                .HasIndex(c => c.FeeItemId);
+            modelBuilder.Entity<SupervisionFeeCollection>()
+                .HasOne(c => c.FeeItem).WithMany()
+                .HasForeignKey(c => c.FeeItemId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<SupervisionFeeTermsHistory>()
+                .HasIndex(t => t.FeeItemId);
+            modelBuilder.Entity<SupervisionFeeTermsHistory>()
+                .HasOne(t => t.FeeItem).WithMany()
+                .HasForeignKey(t => t.FeeItemId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<PurchaseInvoice>()
+                .HasIndex(pi => pi.FeeItemId);
+            modelBuilder.Entity<PurchaseInvoice>()
+                .HasOne(pi => pi.FeeItem).WithMany()
+                .HasForeignKey(pi => pi.FeeItemId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // دفعة واحدة قد تُوزَّع أتعابًا على بندين واستردادًا؛
+            // لا تكرار لنفس (معاملة + تخصيص + بند) — الفهرس فريد
+            // وقيم FeeItemId الفارغة متميزة في SQLite فيبقى منع
+            // التكرار الصريح في RecordCollectionAsync هو الحارس لها.
+            modelBuilder.Entity<SupervisionFeeCollection>()
+                .HasIndex(c => new { c.TransactionId, c.AllocatedTo, c.FeeItemId })
                 .IsUnique();
             modelBuilder.Entity<SupervisionFeeCollection>()
                 .HasIndex(c => c.SupervisionContractId);

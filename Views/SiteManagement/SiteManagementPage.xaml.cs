@@ -20,6 +20,9 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         private DispatcherTimer _dateTimeTimer;
         private bool _filtersLoaded;
         private bool _delayedOnly;
+        // مغادرة الصفحة أثناء تحميل/فلترة: النتيجة تُهمَل ولا
+        // تلمس واجهة مغلقة ولا تطارد المستخدم برسالة خطأ
+        private bool _closed;
 
         public SiteManagementPage()
         {
@@ -52,6 +55,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             {
                 // تحميل الإحصائيات
                 var stats = await _projectService.GetProjectStatisticsAsync();
+                if (_closed) return;
                 TotalProjectsText.Text = stats["Total"].ToString();
                 InProgressProjectsText.Text = stats["InProgress"].ToString();
                 StoppedProjectsText.Text = stats["Stopped"].ToString();
@@ -70,7 +74,10 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تحميل البيانات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                if (_closed)
+                    App.LogException(ex, "SiteManagementPage.Load");
+                else
+                    MessageBox.Show($"خطأ في تحميل البيانات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -82,6 +89,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 .Where(t => t.IsActive)
                 .Select(t => new { t.Id, t.TypeName })
                 .ToListAsync();
+            if (_closed) return;
             ProjectTypeFilterComboBox.Items.Clear();
             ProjectTypeFilterComboBox.Items.Add(new ComboBoxItem { Content = "جميع الأنواع", Tag = "" });
             foreach (var type in projectTypes)
@@ -95,6 +103,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 .AsNoTracking()
                 .Select(e => new { e.Id, e.Name })
                 .ToListAsync();
+            if (_closed) return;
             var engineerItems = new List<ComboBoxItem>
                 { new ComboBoxItem { Content = "جميع المهندسين", Tag = "" } };
             engineerItems.AddRange(engineers.Select(engineer =>
@@ -103,14 +112,28 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             EngineerFilterComboBox.SelectedIndex = 0;
 
             // تحميل العملاء (ItemsSource حتى يعمل بحث الكتابة الموحد، بند 12)
+            // اسم العرض مميز بالقطعة حتى لا تختلط سجلات الشخص
+            // صاحب أكثر من قطعة في فلتر المشاريع
             var clients = await _context.Clients
                 .AsNoTracking()
-                .Select(c => new { c.ID, c.OwnerName })
+                .Select(c => new
+                {
+                    c.ID, c.OwnerName, c.PieceNumber,
+                    c.DistrictNumber, c.NeighborhoodNumber, c.ClientCode
+                })
                 .ToListAsync();
+            if (_closed) return;
             var clientItems = new List<ComboBoxItem>
                 { new ComboBoxItem { Content = "جميع العملاء", Tag = "" } };
             clientItems.AddRange(clients.Select(client =>
-                new ComboBoxItem { Content = client.OwnerName, Tag = client.ID }));
+                new ComboBoxItem
+                {
+                    Content = ClientPieceLogic.DisplayName(
+                        client.OwnerName, client.PieceNumber,
+                        client.DistrictNumber, client.NeighborhoodNumber,
+                        client.ClientCode),
+                    Tag = client.ID
+                }));
             ClientFilterComboBox.ItemsSource = clientItems;
             ClientFilterComboBox.SelectedIndex = 0;
         }
@@ -185,12 +208,16 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     filteredProjects = filteredProjects.Concat(archived).ToList();
                 }
 
+                if (_closed) return;
                 _allProjects = filteredProjects;
                 ProjectsItemsControl.ItemsSource = filteredProjects;
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تطبيق الفلاتر: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                if (_closed)
+                    App.LogException(ex, "SiteManagementPage.Filters");
+                else
+                    MessageBox.Show($"خطأ في تطبيق الفلاتر: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -283,8 +310,20 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
         }
 
+        protected override void OnClosing(
+            System.ComponentModel.CancelEventArgs e)
+        {
+            base.OnClosing(e);
+            if (e.Cancel)
+                return; // أُلغي الإغلاق: الصفحة حية كما هي
+            // من لحظة اعتماد الإغلاق لا نتيجة خلفية تلمس الواجهة
+            _closed = true;
+            _dateTimeTimer?.Stop();
+        }
+
         protected override void OnClosed(EventArgs e)
         {
+            _closed = true;
             _dateTimeTimer?.Stop();
             base.OnClosed(e);
         }

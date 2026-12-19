@@ -111,6 +111,28 @@
                                      Style="{StaticResource TextBoxStyle}"/>
                         </StackPanel>
                     </Grid>
+
+                    <!-- بنود الأتعاب بنسبتين: تشطيب وفرش افتراضيًا -->
+                    <StackPanel x:Name="FeeItemsPanel" Margin="0,15,0,0" Visibility="Collapsed">
+                        <TextBlock Text="بنود الأتعاب (لكل بند نسبته)" FontSize="14" FontWeight="SemiBold"
+                                   Foreground="#374151" Margin="0,0,0,5"/>
+                        <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="#6B7280" Margin="0,0,0,8"
+                                   Text="مصروفات الموقع افتراضيًا على بند التشطيب وفواتير الشراء على بند الفرش والمشتريات، وكل مصروف/فاتورة يختار بنده مرة واحدة فيستحق نسبته أيًا كان الدافع. أساس نسبة الفرش: إجمالي الفاتورة كما هو مسجل. تغيير نسبة بند يسري على الجديد فقط؛ المستحق سابقًا مجمّد بنسبته. نسبة صفر في بند جديد تأخذ نسبة الأتعاب العامة أعلاه عند الحفظ."/>
+                        <DataGrid x:Name="FeeItemsGrid" AutoGenerateColumns="False" CanUserAddRows="False"
+                                  HeadersVisibility="Column" MaxHeight="220">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="اسم البند" Binding="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
+                                <DataGridTextColumn Header="النسبة %" Binding="{Binding Percentage, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="110"/>
+                                <DataGridCheckBoxColumn Header="مفعّل" Binding="{Binding IsActive, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="70"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <Button Content="إضافة بند" MinWidth="110" Height="32" Padding="10,0"
+                                    Background="#3498DB" Foreground="White" Click="AddFeeItem_Click"/>
+                            <Button Content="تعطيل المحدد" MinWidth="110" Height="32" Padding="10,0" Margin="10,0,0,0"
+                                    Background="#5D6D7E" Foreground="White" Click="DisableFeeItem_Click"/>
+                        </StackPanel>
+                    </StackPanel>
                 </StackPanel>
             </Border>
 
@@ -130,7 +152,7 @@
                         <StackPanel Grid.Column="0">
                             <Label Content="العميل:" Margin="0,5"/>
                             <ComboBox x:Name="ClientComboBox" Height="32" Margin="0,0,0,10"
-                                      DisplayMemberPath="OwnerName" SelectedValuePath="ID"
+                                      DisplayMemberPath="DisplayName" SelectedValuePath="ID"
                                       Style="{StaticResource ComboBoxStyle}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="ClientCode,PieceNumber,PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة — تُعبأ بياناته وقطعته تلقائيًا"/>
                         </StackPanel>
 

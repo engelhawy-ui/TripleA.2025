@@ -11,17 +11,29 @@ using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Windows.Xps.Packaging;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Export;
 
 namespace SimpleAccountingAppNew
 {
     /// <summary>
-    /// Interaction logic for PreviewWindow.xaml
+    /// معاينة ملف قالب معبّأ (Word/Excel): الأصل معاينة حقيقية
+    /// مطابقة للمطبوع يصيّرها Office المثبت نفسه XPS
+    /// (OfficePreviewService) وتعرضها النافذة، والطباعة على
+    /// الطابعة المختارة في النافذة (تُتذكَّر بين الجلسات) عبر
+    /// التطبيق المقترن. تعذّر معاينة Office لا يمنع شيئًا:
+    /// يُعرض البديل الداخلي التقريبي القديم مع شرح السبب.
     /// </summary>
     public partial class PreviewWindow : Window
     {
         private readonly string _filePath;
+        private readonly string? _initialPrinterName;
+        private bool _loadingPrinters;
+        private bool _previewLoading;
+        private bool _fallbackLoaded;
+        private XpsDocument? _xpsDocument;
+        private string? _xpsPath;
 
         // العناصر النائبة المعروفة التي عُبّئت قبل المعاينة؛ تُعاد مراجعتها قبل
         // الطباعة/الحفظ حتى لا يخرج ملف أعاد إليه التعديل عنصرًا غير مستبدل
@@ -36,11 +48,13 @@ namespace SimpleAccountingAppNew
         public PreviewWindow(
             string filePath,
             string? displayName = null,
-            IReadOnlyCollection<string>? knownPlaceholders = null)
+            IReadOnlyCollection<string>? knownPlaceholders = null,
+            string? printerName = null)
         {
             InitializeComponent();
             _filePath = filePath;
             _knownPlaceholders = knownPlaceholders;
+            _initialPrinterName = printerName;
 
             // اسم القالب والعميل ظاهران في عنوان المعاينة وترويستها
             if (!string.IsNullOrWhiteSpace(displayName))
@@ -51,13 +65,181 @@ namespace SimpleAccountingAppNew
             _initialFingerprint = ComputeFingerprint();
             Closed += (_, _) => _windowClosed = true;
 
-            // تحميل البيانات وعرضها (Excel فقط؛ ملفات Word تُفتح/تُطبع مباشرة)
+            LoadPrinters();
+
+            // المعاينة الحقيقية عبر Office بعد ظهور النافذة حتى لا
+            // تتجمد الواجهة أثناء تصدير XPS؛ البديل الداخلي يُحمَّل
+            // فقط إن تعذّرت
+            Loaded += async (_, _) => await RefreshOfficePreviewAsync();
+
+            // فحص دوري لتنظيف الملف المؤقت — لا يحذف أبدًا أثناء فتح المعاينة
+            // أو إن كان الملف مفتوحًا للتعديل/معدّلًا (انظر ScheduleTempCleanupCheck)
+            ScheduleTempCleanupCheck();
+        }
+
+        // ---------- الطابعة المختارة ----------
+
+        private string? SelectedPrinterName =>
+            (PrinterComboBox.SelectedItem as TemplatePrinter)?.FullName;
+
+        private void LoadPrinters()
+        {
+            var (printers, systemDefault) = TemplatePrinterService.ListPrinters();
+            _loadingPrinters = true;
+            try
+            {
+                PrinterComboBox.ItemsSource = printers;
+                // اختيار شاشة الملفات أولًا، ثم آخر اختيار محفوظ،
+                // ثم افتراضية النظام
+                string? chosen = TemplatePrinterService.ChooseInitialPrinter(
+                    printers.Select(p => p.FullName).ToList(),
+                    !string.IsNullOrWhiteSpace(_initialPrinterName)
+                        ? _initialPrinterName
+                        : TemplatePrinterService.RememberedPrinterName(),
+                    systemDefault);
+                PrinterComboBox.SelectedItem = chosen == null
+                    ? null
+                    : printers.FirstOrDefault(p => p.FullName == chosen);
+            }
+            finally
+            {
+                _loadingPrinters = false;
+            }
+            PrinterComboBox.IsEnabled = printers.Count > 0;
+        }
+
+        private void PrinterComboBox_SelectionChanged(
+            object sender, SelectionChangedEventArgs e)
+        {
+            if (_loadingPrinters) return;
+            TemplatePrinterService.RememberPrinterName(SelectedPrinterName);
+        }
+
+        // ---------- المعاينة الحقيقية عبر Office ----------
+
+        private async void RefreshPreviewButton_Click(
+            object sender, RoutedEventArgs e) =>
+            await RefreshOfficePreviewAsync();
+
+        private async Task RefreshOfficePreviewAsync()
+        {
+            if (_previewLoading || _windowClosed)
+                return;
+            _previewLoading = true;
+            RefreshPreviewButton.IsEnabled = false;
+            PreviewStatusTextBlock.Text =
+                "جارٍ تجهيز معاينة مطابقة للمطبوع عبر Office المثبت...";
+            try
+            {
+                var (ok, xpsPath, error) = await Task.Run(() =>
+                {
+                    bool success = OfficePreviewService.TryExportToXps(
+                        _filePath, out string? path, out string? message);
+                    return (success, path, message);
+                });
+                if (_windowClosed)
+                {
+                    DeleteXpsFile(xpsPath);
+                    return;
+                }
+
+                if (ok && xpsPath != null && TryShowXps(xpsPath))
+                {
+                    PreviewStatusTextBlock.Text =
+                        "معاينة كما ستُطبع تمامًا، صيّرها Office المثبت نفسه من آخر نسخة محفوظة. " +
+                        "إن عدّلت في Word/Excel فاحفظ ثم اضغط «تحديث المعاينة».";
+                    return;
+                }
+
+                DeleteXpsFile(xpsPath);
+                if (_xpsDocument != null)
+                {
+                    // تحديث فاشل لا يمحو معاينة صالحة معروضة
+                    PreviewStatusTextBlock.Text =
+                        (error ?? "تعذّر تحديث المعاينة عبر Office.") +
+                        " المعاينة المعروضة من آخر تجهيز ناجح.";
+                    return;
+                }
+
+                PreviewStatusTextBlock.Text =
+                    (error ?? "تعذّرت المعاينة عبر Office.") +
+                    " يُعرض بديل داخلي تقريبي لا يطابق المطبوع بالضرورة، " +
+                    "والطباعة نفسها تبقى عبر Office.";
+                LoadFallbackPreview();
+            }
+            finally
+            {
+                _previewLoading = false;
+                if (!_windowClosed)
+                    RefreshPreviewButton.IsEnabled = true;
+            }
+        }
+
+        private bool TryShowXps(string xpsPath)
+        {
+            XpsDocument? document = null;
+            try
+            {
+                document = new XpsDocument(xpsPath, FileAccess.Read);
+                var sequence = document.GetFixedDocumentSequence();
+                if (sequence == null)
+                {
+                    document.Close();
+                    return false;
+                }
+                CloseXpsPreview();
+                _xpsDocument = document;
+                _xpsPath = xpsPath;
+                OfficePreviewViewer.Document = sequence;
+                OfficePreviewViewer.Visibility = Visibility.Visible;
+                FallbackPreviewScroll.Visibility = Visibility.Collapsed;
+                return true;
+            }
+            catch
+            {
+                try { document?.Close(); }
+                catch { /* عرض فاشل لا يبطل شيئًا */ }
+                return false;
+            }
+        }
+
+        private void CloseXpsPreview()
+        {
+            try { _xpsDocument?.Close(); }
+            catch { /* إغلاق عرض لا يبطل شيئًا */ }
+            _xpsDocument = null;
+            DeleteXpsFile(_xpsPath);
+            _xpsPath = null;
+        }
+
+        private static void DeleteXpsFile(string? path)
+        {
+            try
+            {
+                if (!string.IsNullOrEmpty(path) && File.Exists(path))
+                    File.Delete(path);
+            }
+            catch
+            {
+                // مؤقت يتيم في مجلد النظام لا يضر
+            }
+        }
+
+        /// <summary>البديل الداخلي القديم عند تعذر معاينة Office.</summary>
+        private void LoadFallbackPreview()
+        {
+            if (_fallbackLoaded)
+                return;
+            _fallbackLoaded = true;
+            OfficePreviewViewer.Visibility = Visibility.Collapsed;
+            FallbackPreviewScroll.Visibility = Visibility.Visible;
+
             if (Path.GetExtension(_filePath).Equals(".docx", StringComparison.OrdinalIgnoreCase) ||
                 Path.GetExtension(_filePath).Equals(".doc", StringComparison.OrdinalIgnoreCase))
             {
                 var infoText = new TextBlock
                 {
-                    Text = "📄 هذا ملف Word — المعاينة الداخلية للإكسل فقط.\nاستخدم «طباعة الملف» للطباعة أو «تعديل الملف» لفتحه في Word أو «حفظ الملف» لحفظ نسخة.",
+                    Text = "📄 هذا ملف Word — تعذّرت معاينته عبر Office كما هو موضح أعلاه.\nاستخدم «طباعة الملف» للطباعة أو «تعديل الملف» لفتحه في Word أو «حفظ الملف» لحفظ نسخة.",
                     FontSize = 16,
                     TextAlignment = TextAlignment.Center,
                     TextWrapping = TextWrapping.Wrap,
@@ -69,10 +251,6 @@ namespace SimpleAccountingAppNew
             {
                 LoadExcelData();
             }
-
-            // فحص دوري لتنظيف الملف المؤقت — لا يحذف أبدًا أثناء فتح المعاينة
-            // أو إن كان الملف مفتوحًا للتعديل/معدّلًا (انظر ScheduleTempCleanupCheck)
-            ScheduleTempCleanupCheck();
         }
 
         /// <summary>بصمة الملف (الحجم + وقت التعديل + تجزئة المحتوى)، أو null عند تعذّر قراءته.</summary>
@@ -322,12 +500,18 @@ namespace SimpleAccountingAppNew
 
                 if (!EnsureNoKnownPlaceholders("الطباعة")) return;
 
-                // طباعة نظام موحّدة للوورد والإكسل: الطابعة الافتراضية عبر
-                // التطبيق المقترن بالملف في النظام، دون نافذة إعدادات طباعة
+                // طباعة نظام موحّدة للوورد والإكسل: الطابعة المختارة
+                // في النافذة عبر التطبيق المقترن بالملف (Office نفسه
+                // يصيّر القالب)، دون نافذة إعدادات طباعة
+                string? printerName = SelectedPrinterName;
+                string printerLabel = printerName == null
+                    ? "الطابعة الافتراضية" : $"الطابعة «{printerName}»";
                 ShellPrintService.PrintFile(_filePath, copies,
-                    new ExportAuditContext(ExportAuditAction.Print, "قالب عميل", Title));
+                    new ExportAuditContext(ExportAuditAction.Print, "قالب عميل", Title),
+                    printerName);
+                TemplatePrinterService.RememberPrinterName(printerName);
                 MessageBox.Show(
-                    $"تم إرسال {copies} نسخة/نسخ إلى الطابعة الافتراضية عبر التطبيق المقترن بهذا النوع من الملفات في النظام، " +
+                    $"تم إرسال {copies} نسخة/نسخ إلى {printerLabel} عبر التطبيق المقترن بهذا النوع من الملفات في النظام، " +
                     "دون فتح نافذة إعدادات الطباعة.",
                     "طباعة", MessageBoxButton.OK, MessageBoxImage.Information);
             }
@@ -424,6 +608,7 @@ namespace SimpleAccountingAppNew
         /// </summary>
         private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
+            CloseXpsPreview();
             if (!File.Exists(_filePath)) return;
 
             bool modified = IsModifiedSincePreview();

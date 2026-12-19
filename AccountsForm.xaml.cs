@@ -185,27 +185,33 @@ namespace SimpleAccountingAppNew
             }
         }
 
+        // «عهدة» واردة كانت (عميل دفع لموظف) أم مصروفة (صرف من
+        // عهدة موظف) تظهر قائمة الموظف صاحب العهدة، وأي طريقة
+        // أخرى تخفيها وتمسح اختيارها حتى لا يلتصق موظف بحركة
+        // كاش/بنك/محفظة. فرض الاختيار نفسه عند الحفظ في
+        // AddTransactionCoreAsync.
         private void IncomePaymentMethodComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            EmployeeLabel.Visibility = Visibility.Collapsed;
-            EmployeePettyCashComboBox.Visibility = Visibility.Collapsed;
-        }
+            => UpdateEmployeeVisibilityForPaymentMethod(
+                IncomePaymentMethodComboBox);
 
         private void ExpensePaymentMethodComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+            => UpdateEmployeeVisibilityForPaymentMethod(
+                ExpensePaymentMethodComboBox);
+
+        private void UpdateEmployeeVisibilityForPaymentMethod(ComboBox paymentMethodComboBox)
         {
-            if (ExpensePaymentMethodComboBox.SelectedItem is ComboBoxItem selectedItem)
+            string? method = (paymentMethodComboBox.SelectedItem as ComboBoxItem)
+                ?.Content?.ToString();
+            if (ClientCustodyPaymentLogic.RequiresEmployee(method))
             {
-                if (selectedItem.Content.ToString() == "عهدة")
-                {
-                    EmployeeLabel.Visibility = Visibility.Visible;
-                    EmployeePettyCashComboBox.Visibility = Visibility.Visible;
-                }
-                else
-                {
-                    EmployeeLabel.Visibility = Visibility.Collapsed;
-                    EmployeePettyCashComboBox.Visibility = Visibility.Collapsed;
-                    EmployeePettyCashComboBox.SelectedIndex = -1;
-                }
+                EmployeeLabel.Visibility = Visibility.Visible;
+                EmployeePettyCashComboBox.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                EmployeeLabel.Visibility = Visibility.Collapsed;
+                EmployeePettyCashComboBox.Visibility = Visibility.Collapsed;
+                EmployeePettyCashComboBox.SelectedIndex = -1;
             }
         }
 
@@ -254,18 +260,6 @@ namespace SimpleAccountingAppNew
                     if (ExpensePaymentMethodComboBox.SelectedItem is ComboBoxItem selectedExpenseMethod)
                     {
                         paymentMethod = selectedExpenseMethod.Content?.ToString()?.Trim() ?? string.Empty;
-                        if (paymentMethod == "عهدة")
-                        {
-                            if (EmployeePettyCashComboBox.SelectedItem is Employee selectedEmployee)
-                            {
-                                employee = selectedEmployee;
-                            }
-                            else
-                            {
-                                MessageBox.Show("يرجى اختيار اسم الموظف في حالة المصروفات بنظام العهدة.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Error);
-                                return;
-                            }
-                        }
                     }
                     break;
                 case "تكلفة مشتريات":
@@ -280,6 +274,31 @@ namespace SimpleAccountingAppNew
             {
                 MessageBox.Show("يرجى اختيار طريقة الدفع.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
+            }
+            // العهدة بلا صاحب لا تُحفظ، واردة كانت أم مصروفة:
+            // الموظف المختار هو من استلم دفعة العميل في عهدته
+            // (أو صُرف من عهدته)، وبه يُسمى حساب الخزينة المقابل.
+            // إظهار القائمة هنا أيضًا حتى لو وصل الحفظ من تكرار
+            // لم يُطلق حدث تغيير الاختيار، فيبقى التصحيح ممكنًا.
+            if (ClientCustodyPaymentLogic.RequiresEmployee(paymentMethod))
+            {
+                if (EmployeePettyCashComboBox.SelectedItem is Employee selectedEmployee)
+                {
+                    employee = selectedEmployee;
+                }
+                else
+                {
+                    UpdateEmployeeVisibilityForPaymentMethod(
+                        typeEnum == TransactionType.Income
+                            ? IncomePaymentMethodComboBox
+                            : ExpensePaymentMethodComboBox);
+                    MessageBox.Show(
+                        typeEnum == TransactionType.Income
+                            ? "يرجى اختيار اسم الموظف الذي استلم الدفعة في عهدته."
+                            : "يرجى اختيار اسم الموظف في حالة المصروفات بنظام العهدة.",
+                        "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
             }
             // اقتراح ربط الوارد بعقد ترخيص مفتوح (بند 18): يُقترح
             // فقط ولا يُربط إلا بتأكيد المستخدم، والافتراضي «لا».
@@ -320,16 +339,13 @@ namespace SimpleAccountingAppNew
                 // دفع المورد، ومرآة باسم «فاتورة مشتريات» تشوّه أرصدة الحسابات.
                 if (!string.IsNullOrEmpty(paymentMethod) && typeEnum != TransactionType.CostOfPurchase)
                 {
-                    string treasuryAccountName = paymentMethod;
-                    if (paymentMethod == "عهدة" && employee != null)
-                    {
-                        treasuryAccountName = $"عهدة {employee.Name.Trim()}";
-                    }
-                    else if (paymentMethod == "بنك")
-                    {
-                        treasuryAccountName = "حساب بنكي";
-                    }
-                    Console.WriteLine($"paymentMethod: {paymentMethod}, treasuryAccountName: {treasuryAccountName}");
+                    // مرآة واحدة باتجاه النوع: الوارد بالعهدة من
+                    // العميل إلى «عهدة {الموظف}» فتزيد عهدته
+                    // والخزينة مرة واحدة بلا مساس بكاش/بنك/محفظة،
+                    // والمصروف بالعهدة بالعكس كما كان.
+                    string treasuryAccountName =
+                        ClientCustodyPaymentLogic.TreasuryAccountName(
+                            paymentMethod, employee?.Name);
                     var treasuryAccount = await _context.TreasuryAccounts
                         .FirstOrDefaultAsync(t => t.AccountName == treasuryAccountName);
                     if (treasuryAccount == null)
@@ -340,20 +356,19 @@ namespace SimpleAccountingAppNew
                             LastUpdated = DateTime.Now
                         };
                         _context.TreasuryAccounts.Add(treasuryAccount);
-                        Console.WriteLine($"Created new TreasuryAccount: {treasuryAccountName}");
                     }
-                    var treasuryTransaction = new TreasuryTransaction
-                    {
-                        Type = typeEnum == TransactionType.Income ? TransactionType.Income : TransactionType.Expense,
-                        Date = newTransaction.Date,
-                        Amount = amount,
-                        Description = $"معاملة للعميل {selectedClient.OwnerName} - {newTransaction.Item}",
-                        FromAccount = typeEnum == TransactionType.Income ? selectedClient.OwnerName : treasuryAccountName,
-                        ToAccount = typeEnum == TransactionType.Income ? treasuryAccountName : selectedClient.OwnerName,
-                        RelatedAccountId = newTransaction.ID,
-                        EmployeeId = employee?.Id
-                    };
-                    _context.TreasuryTransactions.Add(treasuryTransaction);
+                    bool inbound = typeEnum == TransactionType.Income;
+                    _context.TreasuryTransactions.Add(
+                        ClientCustodyPaymentLogic.CreateMirror(
+                            inbound ? TransactionType.Income : TransactionType.Expense,
+                            inbound,
+                            selectedClient.OwnerName,
+                            newTransaction.Item,
+                            newTransaction.Date,
+                            amount,
+                            newTransaction.ID,
+                            employee?.Id,
+                            treasuryAccountName));
                 }
                 await _context.SaveChangesAsync();
                 await transactionScope.CommitAsync();
@@ -558,13 +573,18 @@ namespace SimpleAccountingAppNew
 
             SelectComboBoxItemByContent(TransactionTypeComboBox,
                 draft.Type == TransactionType.Income ? "واردات" : "مصروفات");
-            // اختيار النوع يصفّر اختيارات طريقة الدفع، فتُضبط بعده
+            // اختيار النوع يصفّر اختيارات طريقة الدفع، فتُضبط بعده.
+            // إظهار قائمة الموظف صراحةً أيضًا: إعادة اختيار الطريقة
+            // نفسها لا تُطلق حدث تغيير، وبدونه تبقى القائمة مخفية
+            // فلا يستطيع المستخدم تصحيح موظف لم يعد نشطًا.
+            var paymentMethodComboBox = draft.Type == TransactionType.Income
+                ? IncomePaymentMethodComboBox
+                : ExpensePaymentMethodComboBox;
             SelectComboBoxItemByContent(
-                draft.Type == TransactionType.Income
-                    ? IncomePaymentMethodComboBox
-                    : ExpensePaymentMethodComboBox,
-                draft.PaymentCode);
-            if (draft.PaymentCode == "عهدة" && draft.EmployeeId.HasValue
+                paymentMethodComboBox, draft.PaymentCode);
+            UpdateEmployeeVisibilityForPaymentMethod(paymentMethodComboBox);
+            if (ClientCustodyPaymentLogic.RequiresEmployee(draft.PaymentCode)
+                && draft.EmployeeId.HasValue
                 && EmployeePettyCashComboBox.ItemsSource is System.Collections.IEnumerable employees)
             {
                 EmployeePettyCashComboBox.SelectedItem = employees
@@ -759,17 +779,27 @@ namespace SimpleAccountingAppNew
                             // تُخترع مرآة؛ القائمة تُحدَّث باتجاهها الصحيح.
                             if (hasRealPaymentCode || mirrors.Count > 0)
                             {
-                                string treasuryAccountName = transaction.PaymentCode;
-                                if (transaction.PaymentCode == "عهدة" && transaction.EmployeeId.HasValue)
+                                // تعديل وارد/مصروف بالعهدة يبقي مرآته
+                                // على «عهدة {الموظف}» باتجاه النوع
+                                // الجديد؛ وإن حُذف الموظف بقي حساب
+                                // المرآة القائم كما قُيد بدل «عهدة»
+                                // عامة بلا صاحب.
+                                string? employeeName = null;
+                                if (ClientCustodyPaymentLogic.RequiresEmployee(
+                                        transaction.PaymentCode)
+                                    && transaction.EmployeeId.HasValue)
                                 {
-                                    var employee = await _context.Employees.FindAsync(transaction.EmployeeId);
-                                    if (employee != null)
-                                        treasuryAccountName = $"عهدة {employee.Name.Trim()}";
+                                    var employee = await _context.Employees
+                                        .FindAsync(transaction.EmployeeId);
+                                    employeeName = employee?.Name;
                                 }
-                                else if (transaction.PaymentCode == "بنك")
-                                {
-                                    treasuryAccountName = "حساب بنكي";
-                                }
+                                string treasuryAccountName =
+                                    ClientCustodyPaymentLogic.TreasuryAccountName(
+                                        transaction.PaymentCode,
+                                        employeeName,
+                                        ClientCustodyPaymentLogic
+                                            .ExistingCustodyAccount(
+                                                mirrors.FirstOrDefault()));
                                 if (hasRealPaymentCode)
                                 {
                                     var treasuryAccount = await _context.TreasuryAccounts
@@ -793,13 +823,16 @@ namespace SimpleAccountingAppNew
                                     };
                                     _context.TreasuryTransactions.Add(treasuryTransaction);
                                 }
-                                treasuryTransaction.Type = decision.MirrorType!.Value;
-                                treasuryTransaction.Date = transaction.Date;
-                                treasuryTransaction.Amount = newAmount;
-                                treasuryTransaction.Description = $"معاملة للعميل {clientName} - {transaction.Item}";
-                                treasuryTransaction.FromAccount = inbound ? clientName : treasuryAccountName;
-                                treasuryTransaction.ToAccount = inbound ? treasuryAccountName : clientName;
-                                treasuryTransaction.EmployeeId = transaction.EmployeeId;
+                                ClientCustodyPaymentLogic.ApplyMirror(
+                                    treasuryTransaction,
+                                    decision.MirrorType!.Value,
+                                    inbound,
+                                    clientName,
+                                    transaction.Item,
+                                    transaction.Date,
+                                    newAmount,
+                                    transaction.EmployeeId,
+                                    treasuryAccountName);
                                 if (treasuryTransaction.Id > 0)
                                     _context.TreasuryTransactions.Update(treasuryTransaction);
                                 // مرايا مكررة زائدة تُحذف حتى لا يتضاعف القيد
@@ -1193,6 +1226,35 @@ namespace SimpleAccountingAppNew
             var description = string.IsNullOrWhiteSpace(tx.Notes)
                 ? tx.Item
                 : $"{tx.Item} — {tx.Notes}";
+            // حساب الإيصال هو حساب الخزينة الذي دخلته الدفعة
+            // فعلًا: وارد بالعهدة يظهر «عهدة {اسم الموظف}» لا
+            // «عهدة» مجردة — من مرآة الخزينة القائمة أولًا كما
+            // قُيدت، وإلا من اسم الموظف المرتبط بالحركة.
+            var mirror = _context.TreasuryTransactions.AsNoTracking()
+                .Where(t => t.RelatedAccountId == tx.ID
+                            && t.Type == TransactionType.Income)
+                .OrderBy(t => t.Id)
+                .FirstOrDefault();
+            string? existingCustodyAccount =
+                ClientCustodyPaymentLogic.ExistingCustodyAccount(mirror);
+            string? custodyEmployeeName = null;
+            if (existingCustodyAccount == null
+                && ClientCustodyPaymentLogic.RequiresEmployee(tx.PaymentCode)
+                && tx.EmployeeId.HasValue)
+            {
+                custodyEmployeeName = _context.Employees.AsNoTracking()
+                    .Where(e => e.Id == tx.EmployeeId.Value)
+                    .Select(e => e.Name)
+                    .FirstOrDefault();
+            }
+            string receiptAccountName =
+                existingCustodyAccount != null
+                && ClientCustodyPaymentLogic.RequiresEmployee(tx.PaymentCode)
+                    ? existingCustodyAccount
+                    : ClientCustodyPaymentLogic.TreasuryAccountName(
+                        tx.PaymentCode,
+                        custodyEmployeeName,
+                        existingCustodyAccount ?? mirror?.ToAccount);
             var settings = SettingsManager.CurrentSettings;
             var receiptData = new ReceiptData(
                 ReceiptKind.ClientReceipt,
@@ -1204,7 +1266,7 @@ namespace SimpleAccountingAppNew
                 snapshot.Client.ClientCode,
                 tx.Amount,
                 tx.PaymentCode,
-                tx.PaymentCode == "بنك" ? "حساب بنكي" : tx.PaymentCode,
+                receiptAccountName,
                 description,
                 tx.PurchaseInvoice == null ? null : $"فاتورة {tx.PurchaseInvoice.InvoiceNumber}",
                 remaining,

@@ -20,8 +20,9 @@ namespace SimpleAccountingAppNew.Models.SiteManagement
     /// <summary>تصنيف مصروف المشروع/الخدمة — إلزامي عند الإدخال.</summary>
     public enum SiteExpenseKind
     {
-        ProjectCost = 0,  // تكلفة مشروع حقيقية — تدخل في أساس نسبة الإشراف
-        PassThrough = 1   // رسوم حكومية/طباعة/مشتريات نيابةً عن العميل — لا تُحتسب أتعابًا أبدًا
+        ProjectCost = 0,  // تكلفة مشروع حقيقية
+        PassThrough = 1   // رسوم/مشتريات نيابةً عن العميل — مبلغها قابل للاسترداد،
+                          // وتستحق أتعاب بندها إن أُسندت لبند أتعاب (فرش مثلًا)
     }
 
     /// <summary>من دفع المصروف فعليًا.</summary>
@@ -39,6 +40,66 @@ namespace SimpleAccountingAppNew.Models.SiteManagement
         ManualAdjustment = 3,  // تسوية يدوية موثّقة
         Reversal = 4,          // عكس/تصحيح
         PurchaseInvoicePercentage = 5 // نسبة من فاتورة شراء دفعها العميل مباشرة
+    }
+
+    /// <summary>
+    /// نوع بند أتعاب داخل عقد نسبة: عقد واحد قد يحمل بندين بنسبتين
+    /// مختلفتين (تشطيب ٪ وفرش ومشتريات ٪) وبنودًا إضافية عند الحاجة.
+    /// Legacy = البند الواحد الذي صار إليه كل عقد قائم عند الترحيل
+    /// بنفس نسبته، حتى لا تتغير أي أرقام قائمة.
+    /// </summary>
+    public enum SupervisionFeeItemKind
+    {
+        Legacy = 0,     // بند العقد القائم قبل بنود الأتعاب
+        Finishing = 1,  // تشطيب — الافتراضي لمصروفات الموقع
+        Furnishing = 2, // فرش ومشتريات — الافتراضي لفواتير الشراء
+        Custom = 3      // بند إضافي يسميه المستخدم
+    }
+
+    /// <summary>
+    /// بند أتعاب داخل عقد إشراف بنسبة. كل مصروف موقع أو فاتورة شراء
+    /// يختار بند أتعابه مرة واحدة (FeeItemId عليه) فيستحق نسبة بنده
+    /// أيًا كان الدافع. التعطيل (IsActive=false) يمنع الإسناد الجديد
+    /// ولا يمس استحقاقات قائمة؛ البند لا يُحذف أبدًا إن ارتبط به شيء.
+    /// أساس نسبة الفرش: إجمالي الفاتورة كما هو مسجل (قرار افتراضي
+    /// موثّق في الواجهة حتى يحسمه المستخدم).
+    /// </summary>
+    [Table("SupervisionFeeItems")]
+    public class SupervisionFeeItem
+    {
+        [Key]
+        public int Id { get; set; }
+
+        [Required]
+        public int SupervisionContractId { get; set; }
+        [ForeignKey("SupervisionContractId")]
+        public virtual ProfessionalSupervisionContract? SupervisionContract { get; set; }
+
+        [Required]
+        [MaxLength(100)]
+        public string Name { get; set; } = string.Empty;
+
+        [Required]
+        public SupervisionFeeItemKind Kind { get; set; } = SupervisionFeeItemKind.Custom;
+
+        /// <summary>نسبة البند الحالية؛ تسري على الإسنادات الجديدة فقط (التجميد عند أول استحقاق).</summary>
+        [Column(TypeName = "decimal(18, 4)")]
+        public decimal Percentage { get; set; }
+
+        public bool IsActive { get; set; } = true;
+
+        public int SortOrder { get; set; }
+
+        /// <summary>نص أساس النسبة الظاهر للمستخدم (لبند الفرش: إجمالي الفاتورة كما هو مسجل).</summary>
+        [MaxLength(300)]
+        public string? BasisNote { get; set; }
+
+        [NotMapped]
+        public string DisplayName => Id == 0 ? Name : $"{Name} — {Percentage:0.####}%";
+
+        // حقول المزامنة (فنية فقط)
+        public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
+        public string SyncId { get; set; } = Guid.NewGuid().ToString();
     }
 
     /// <summary>تخصيص دفعة عميل عند ربطها بعقد إشراف.</summary>
@@ -84,7 +145,16 @@ namespace SimpleAccountingAppNew.Models.SiteManagement
         [Required]
         public SiteExpenseKind ExpenseKind { get; set; } = SiteExpenseKind.ProjectCost;
 
-        /// <summary>هل يدخل في أساس احتساب نسبة الإشراف؟ افتراضيًا true للتكلفة وfalse للنيابة.</summary>
+        /// <summary>
+        /// بند الأتعاب المختار لهذا المصروف مرة واحدة؛ null = لا أتعاب
+        /// عليه (السلوك التاريخي لمصروفات النيابة والفواتير القديمة).
+        /// افتراضيًا مصروفات الموقع الجديدة على بند التشطيب.
+        /// </summary>
+        public int? FeeItemId { get; set; }
+        [ForeignKey("FeeItemId")]
+        public virtual SupervisionFeeItem? FeeItem { get; set; }
+
+        /// <summary>هل يدخل في أساس أتعاب بنده؟ الاستبعاد اليدوي يصفّر الاستحقاق.</summary>
         public bool IncludeInFeeBase { get; set; } = true;
 
         [Required]
@@ -131,6 +201,11 @@ namespace SimpleAccountingAppNew.Models.SiteManagement
         public int? StageId { get; set; }
         [ForeignKey("StageId")]
         public virtual SiteProjectStage? Stage { get; set; }
+
+        /// <summary>بند الأتعاب الذي استحق هذا الصف نسبته (null لعقود المبلغ الثابت/الخدمة).</summary>
+        public int? FeeItemId { get; set; }
+        [ForeignKey("FeeItemId")]
+        public virtual SupervisionFeeItem? FeeItem { get; set; }
 
         [Required]
         public SupervisionAccrualSource SourceType { get; set; }
@@ -184,6 +259,11 @@ namespace SimpleAccountingAppNew.Models.SiteManagement
         [Required]
         public SupervisionCollectionAllocation AllocatedTo { get; set; } = SupervisionCollectionAllocation.Fees;
 
+        /// <summary>بند الأتعاب الذي خُصّص له التحصيل إن حُدّد (لكشف مفصّل بالبندين).</summary>
+        public int? FeeItemId { get; set; }
+        [ForeignKey("FeeItemId")]
+        public virtual SupervisionFeeItem? FeeItem { get; set; }
+
         [Required]
         public decimal Amount { get; set; }
 
@@ -214,6 +294,11 @@ namespace SimpleAccountingAppNew.Models.SiteManagement
         public SupervisionContractKind ContractKind { get; set; } = SupervisionContractKind.Unspecified;
 
         public decimal FeesPercentage { get; set; }
+
+        /// <summary>بند الأتعاب الذي يخصه هذا الصف إن كان تغيير نسبة بند بعينه.</summary>
+        public int? FeeItemId { get; set; }
+        [ForeignKey("FeeItemId")]
+        public virtual SupervisionFeeItem? FeeItem { get; set; }
 
         public decimal? TotalFees { get; set; }
 

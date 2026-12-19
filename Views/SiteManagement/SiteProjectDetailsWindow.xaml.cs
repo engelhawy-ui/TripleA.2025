@@ -21,6 +21,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         private readonly SiteProjectExpenseService _expenseService;
         private readonly SupervisionFeeService _feeService;
         private bool _isSavingStageFee;
+        // مغادرة أثناء التحميل: النتيجة تُهمَل بلا لمس واجهة مغلقة
+        private bool _closed;
         private SiteProject _project = null!;
         private int _projectId;
 
@@ -53,6 +55,14 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             await LoadProjectAsync();
         }
 
+        protected override void OnClosing(
+            System.ComponentModel.CancelEventArgs e)
+        {
+            base.OnClosing(e);
+            if (!e.Cancel)
+                _closed = true;
+        }
+
         private async Task LoadProjectAsync()
         {
             try
@@ -60,10 +70,11 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 // [W3] تفريغ المتعقِّب حتى تنعكس التعديلات المحفوظة عبر سياقات أخرى (نوافذ الإدخال/تبويب الأتعاب)
                 _context.ChangeTracker.Clear();
                 _project = await _projectService.GetProjectByIdAsync(_projectId);
+                if (_closed) return;
                 if (_project == null)
                 {
                     MessageBox.Show("المشروع غير موجود", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                    Close();
+                    Services.SafeWindowOps.TryClose(this);
                     return;
                 }
 
@@ -136,7 +147,10 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تحميل المشروع: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                if (_closed)
+                    App.LogException(ex, "SiteProjectDetails.Load");
+                else
+                    MessageBox.Show($"خطأ في تحميل المشروع: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 

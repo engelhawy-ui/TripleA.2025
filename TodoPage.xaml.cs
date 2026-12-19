@@ -32,6 +32,7 @@ namespace SimpleAccountingAppNew
                 DataContext = this;
                 ApplyPermissions();
                 InitializeRolloverTimer();
+                Unloaded += (_, _) => _rolloverTimer?.Stop();
                 LoadLinkOptionsAsync();
                 LoadDataAsync();
             }
@@ -111,11 +112,20 @@ namespace SimpleAccountingAppNew
             try
             {
                 using var context = new AppDbContext();
+                // اسم العرض مميز بالقطعة حتى لا تختلط سجلات
+                // الشخص صاحب أكثر من قطعة عند ربط المهمة
                 var clients = (await context.Clients
                     .OrderBy(c => c.OwnerName)
-                    .Select(c => new { c.ID, c.OwnerName })
+                    .Select(c => new
+                    {
+                        c.ID, c.OwnerName, c.PieceNumber,
+                        c.DistrictNumber, c.NeighborhoodNumber, c.ClientCode
+                    })
                     .ToListAsync())
-                    .Select(c => new LinkOption(c.ID, c.OwnerName))
+                    .Select(c => new LinkOption(c.ID,
+                        ClientPieceLogic.DisplayName(
+                            c.OwnerName, c.PieceNumber, c.DistrictNumber,
+                            c.NeighborhoodNumber, c.ClientCode)))
                     .ToList();
                 clients.Insert(0, new LinkOption(null, "بدون عميل"));
                 ClientComboBox.ItemsSource = clients;
@@ -164,12 +174,22 @@ namespace SimpleAccountingAppNew
 
         private async Task CheckRolloverAsync()
         {
-            if (DateTime.Today != _lastRolloverCheck)
+            // مهمة مؤقت لا منتظر لها: تُلاحظ هنا بدل الوصول
+            // لمعالج الاستثناءات غير الملاحظة
+            try
             {
-                var service = GetTodoService();
-                await service.PerformRolloverAsync();
-                _lastRolloverCheck = DateTime.Today;
-                await Dispatcher.InvokeAsync(() => LoadTasksAsync());
+                if (DateTime.Today != _lastRolloverCheck)
+                {
+                    var service = GetTodoService();
+                    await service.PerformRolloverAsync();
+                    _lastRolloverCheck = DateTime.Today;
+                    if (IsLoaded)
+                        await Dispatcher.InvokeAsync(() => LoadTasksAsync());
+                }
+            }
+            catch (Exception ex)
+            {
+                App.LogException(ex, "TodoPage.Rollover");
             }
         }
 
@@ -189,8 +209,14 @@ namespace SimpleAccountingAppNew
 
         private async Task LoadTasksAsync()
         {
+            // تُستدعى بلا انتظار من خاصية التاريخ: خطؤها يُلاحظ
+            // هنا، ونتيجتها بعد مغادرة الصفحة تُهمَل
+            try
+            {
             var service = GetTodoService();
             var tasks = await service.GetTasksForDateAsync(SelectedDate);
+            if (!IsLoaded && Window.GetWindow(this) == null)
+                return;
             _isLoadingTasks = true;
             try { Tasks = new ObservableCollection<TodoItem>(tasks); }
             finally { _isLoadingTasks = false; }
@@ -200,6 +226,14 @@ namespace SimpleAccountingAppNew
             OnPropertyChanged(nameof(CompletionPercentage));
 
             UpdateEmptyState();
+            }
+            catch (Exception ex)
+            {
+                App.LogException(ex, "TodoPage.LoadTasks");
+                if (IsLoaded)
+                    ArabicError.Show(Window.GetWindow(this),
+                        "تحميل المهام", ex);
+            }
         }
 
         private void UpdateEmptyState()

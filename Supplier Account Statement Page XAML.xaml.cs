@@ -32,6 +32,11 @@ namespace SimpleAccountingAppNew
         private DateTime? _toDate;
         private List<SupplierOrContractor> _allSuppliers = new();
         private List<Client> _allClients = new();
+        // اختيار «كل العملاء» نسخة واحدة ثابتة أول القائمة دائمًا
+        private readonly Client _allClientsOption = new() { ID = 0, OwnerName = "كل العملاء" };
+        // كتم إعادة تحميل الكشف أثناء إعادة بناء قائمة العملاء
+        // برمجيًا (تبديل مورد/حفظ دفعة) حتى لا يتكرر التحميل
+        private bool _suppressClientFilterReload;
         private decimal _totalDebit;
         private decimal _totalCredit;
         private decimal _finalBalance;
@@ -110,7 +115,8 @@ namespace SimpleAccountingAppNew
                     return;
                 _selectedClientFilter = value;
                 OnPropertyChanged();
-                LoadAccountStatement();
+                if (!_suppressClientFilterReload)
+                    LoadAccountStatement();
             }
         }
 
@@ -231,16 +237,76 @@ namespace SimpleAccountingAppNew
 
         private void LoadClients()
         {
-            _allClients = _context.Clients.OrderBy(c => c.OwnerName).ToList();
-            ClientsList.Clear();
-            ClientsList.Add(new Client { ID = 0, OwnerName = "كل العملاء" });
-            foreach (var client in _allClients)
+            // قبل اختيار مورد لا عملاء في القائمة إلا «كل العملاء»؛
+            // باختيار المورد تُبنى من عملائه هو فقط (أدناه)
+            RefreshClientFilterOptions();
+        }
+
+        /// <summary>
+        /// إعادة بناء قائمة عملاء الفلتر من عملاء فواتير المورد
+        /// المختار ودفعاته المتميزين فقط، بقاعدة إسناد الكشف نفسها
+        /// (عميل الفاتورة المرتبطة، وإلا عميل الدفعة المسجل) فيدخل
+        /// عميل دفعة مقدمة بلا فاتورة، وبلا تقييد بفترة التاريخ
+        /// المختارة للكشف. «كل العملاء» أول عنصر دائمًا، والعميل
+        /// المختار يبقى إن ظل من عملاء المورد الجديد وإلا رجع
+        /// الاختيار إلى «كل العملاء». تُستدعى مع كل تحميل كشف
+        /// (تبديل مورد، تطبيق فلتر، حفظ دفعة من صفحة المدفوعات)
+        /// فلا تبقى القائمة على مورد سابق أو بيانات قديمة.
+        /// </summary>
+        private void RefreshClientFilterOptions()
+        {
+            int? previousClientId = _selectedClientFilter?.ID;
+            _allClients = _context.Clients.AsNoTracking()
+                .OrderBy(c => c.OwnerName).ToList();
+
+            IReadOnlyList<int> supplierClientIds = Array.Empty<int>();
+            if (SelectedSupplier is { ID: not 0 })
             {
-                ClientsList.Add(client);
+                int supplierId = SelectedSupplier.ID;
+                var invoiceClientIds = _context.PurchaseInvoices.AsNoTracking()
+                    .Where(pi => pi.SupplierOrContractorId == supplierId)
+                    .Select(pi => pi.ClientId)
+                    .ToList();
+                var paymentClientIds = _context.SupplierPayments.AsNoTracking()
+                    .Where(sp => sp.SupplierOrContractorId == supplierId)
+                    .Select(SupplierPaymentClientAttribution.EffectiveClientIdSelector)
+                    .ToList();
+                supplierClientIds =
+                    SupplierPaymentClientAttribution.DistinctStatementClientIds(
+                        invoiceClientIds, paymentClientIds);
             }
-            ClientFilterComboBox.SelectedIndex = 0;
-            // الاسم ظاهر من أول فتح الصفحة، لا خانة فارغة فوق فلتر مطبق
-            ClientFilterComboBox.Text = "كل العملاء";
+
+            var clientsById = _allClients.ToDictionary(c => c.ID);
+            var supplierClients = supplierClientIds
+                .Where(clientsById.ContainsKey)
+                .Select(id => clientsById[id])
+                .OrderBy(c => c.OwnerName)
+                .ToList();
+
+            ClientsList.Clear();
+            ClientsList.Add(_allClientsOption);
+            foreach (var client in supplierClients)
+                ClientsList.Add(client);
+
+            int preservedId =
+                SupplierPaymentClientAttribution.PreservedClientFilterId(
+                    previousClientId,
+                    supplierClients.Select(c => c.ID).ToList());
+            var preserved = ClientsList.FirstOrDefault(c => c.ID == preservedId)
+                            ?? _allClientsOption;
+
+            _suppressClientFilterReload = true;
+            try
+            {
+                SelectedClientFilter = preserved;
+                ClientFilterComboBox.SelectedItem = preserved;
+                // الاسم ظاهر في الخانة دائمًا، لا خانة فارغة فوق فلتر مطبق
+                ClientFilterComboBox.Text = preserved.OwnerName;
+            }
+            finally
+            {
+                _suppressClientFilterReload = false;
+            }
         }
 
         // بحث المورد/العميل بالكتابة: سلوك SearchableComboBox الموحد
@@ -249,6 +315,10 @@ namespace SimpleAccountingAppNew
 
         public void LoadAccountStatement()
         {
+            // قائمة العملاء على المورد الحالي وبياناته الحالية قبل
+            // حساب الكشف، مع بقاء العميل المختار إن ظل صالحًا
+            RefreshClientFilterOptions();
+
             if (SelectedSupplier == null || SelectedSupplier.ID == 0)
             {
                 AccountStatementEntries.Clear();
@@ -736,6 +806,97 @@ namespace SimpleAccountingAppNew
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
+
+        /// <summary>
+        /// مستخلص مقاول عن بند (فاتورة) واحد أو أكثر من فواتير
+        /// الكشف الظاهرة: نفس لقطة الطباعة/التصدير لحظة الضغط
+        /// (مورد وفترة وعميل/مشروع كما هي مختارة في الكشف حاليًا)
+        /// تحدد البنود المعروضة للاختيار، والمدفوع من كل بند كل
+        /// دفعات الموردين المرتبطة بفاتورته حتى تاريخ الإصدار
+        /// (تُقرأ هنا بلا حد فترة حتى لا يظهر متبقٍّ أكبر من
+        /// الحقيقي). المستخلص مستند عرض/اعتماد فقط: لا يغيّر أي
+        /// بيانات مالية ولا يرحّل قيودًا، ويُطبع ويُصدَّر من نافذة
+        /// الطباعة القائمة نفسها بسياقَي تدقيق Print/Export.
+        /// </summary>
+        private void ExtractButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var snapshot = CaptureSnapshot();
+                if (snapshot == null)
+                    return;
+                if (snapshot.Invoices.Count == 0)
+                {
+                    MessageBox.Show(
+                        "لا توجد فواتير للمقاول/المورد في الفترة والعميل/المشروع " +
+                        "المختارين حاليًا في الكشف — غيّر الفترة أو العميل ثم حاول مجددًا.",
+                        "مستخلص مقاول", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
+                // دفعات البنود الظاهرة كلها بلا حد فترة: الفترة
+                // حددت البنود، والمدفوع/المتبقي حتى تاريخ الإصدار.
+                var invoiceIds = snapshot.Invoices.Select(pi => pi.ID).ToList();
+                List<SupplierPayment> linkedPayments;
+                using (var context = new AppDbContext())
+                {
+                    linkedPayments = context.SupplierPayments
+                        .AsNoTracking()
+                        .Where(sp => sp.PurchaseInvoiceId.HasValue
+                                     && invoiceIds.Contains(sp.PurchaseInvoiceId.Value))
+                        .ToList();
+                }
+
+                var lines = SupplierExtractLogic.BuildLines(
+                    snapshot.Invoices, linkedPayments);
+                // اسم عرض العميل بالقطعة كما في قائمة الفلتر، لا الاسم وحده
+                string? clientDisplayName =
+                    SelectedClientFilter is { ID: not 0 }
+                        ? SelectedClientFilter.DisplayName
+                        : null;
+
+                var selectionWindow = new Views.SupplierExtractSelectionWindow(
+                    lines,
+                    snapshot.SupplierName,
+                    clientDisplayName,
+                    SupplierStatementReportBuilder.PeriodText(
+                        snapshot.FromDate, snapshot.ToDate))
+                {
+                    Owner = this
+                };
+                if (selectionWindow.ShowDialog() != true)
+                    return;
+
+                var document = SupplierExtractLogic.BuildDocument(
+                    snapshot.OfficeName,
+                    snapshot.LogoPath,
+                    snapshot.SupplierName,
+                    clientDisplayName,
+                    snapshot.FromDate,
+                    snapshot.ToDate,
+                    selectionWindow.SelectedLines,
+                    DateTime.Now,
+                    snapshot.UserName);
+                // الشاشة تطابق لقطة المستخلص كما في الطباعة/التصدير
+                LoadAccountStatement();
+
+                var window = new Views.PrintPreviewWindow(
+                    document,
+                    ExportAuditRecorder.FromDocument(document, ExportAuditAction.Print),
+                    ExportAuditRecorder.FromDocument(document, ExportAuditAction.Export),
+                    mode => ReceiptFlowDocumentBuilder.BuildGeneric(document, mode),
+                    title: document.Header.Title)
+                {
+                    Owner = this
+                };
+                window.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في إصدار المستخلص: {ex.Message}", "خطأ",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
     }
 
     /// <summary>لقطة بيانات كشف حساب مورد لحظة التصدير/الطباعة (بيانات صرفة قابلة للاختبار).</summary>
@@ -957,7 +1118,7 @@ namespace SimpleAccountingAppNew
             return document;
         }
 
-        private static string PeriodText(DateTime? from, DateTime? to)
+        internal static string PeriodText(DateTime? from, DateTime? to)
         {
             if (from.HasValue && to.HasValue)
                 return $"من {from.Value:yyyy-MM-dd} إلى {to.Value:yyyy-MM-dd}";
@@ -1068,7 +1229,7 @@ namespace SimpleAccountingAppNew
             return table;
         }
 
-        private static GroupSection BuildInvoiceGroup(PurchaseInvoice invoice)
+        internal static GroupSection BuildInvoiceGroup(PurchaseInvoice invoice)
         {
             var items = invoice.Items?.ToList() ?? new List<PurchaseInvoiceItem>();
             decimal itemsTotal = items.Sum(item => item.LineTotal);

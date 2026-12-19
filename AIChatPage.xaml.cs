@@ -206,7 +206,8 @@ namespace SimpleAccountingAppNew
                 Owner = Window.GetWindow(this)
             };
             settingsWindow.ShowDialog();
-            _aiService = new GeminiAIService();
+            // نفس نسخة الخدمة لعمر الصفحة — يُعاد قراءة المفتاح فقط
+            _aiService.ReloadApiKey();
             UpdateConnectionStatus();
         }
 
@@ -773,10 +774,13 @@ namespace SimpleAccountingAppNew
                     ? "جاري تحليل المرفقات والإجابة"
                     : "جاري معالجة سؤالك";
 
-                // بثّ تدريجي: النص يظهر كلمة كلمة في فقاعة التحميل نفسها
+                // بثّ تدريجي: النص يظهر كلمة كلمة في فقاعة التحميل نفسها،
+                // وقبل بدئه تعرض الفقاعة رسالة المرحلة الحقيقية الحالية
                 var lastStreamUpdate = DateTime.MinValue;
+                bool streamingStarted = false;
                 void OnPartial(string partial)
                 {
+                    streamingStarted = true;
                     var now = DateTime.UtcNow;
                     if ((now - lastStreamUpdate).TotalMilliseconds < 80) return;
                     lastStreamUpdate = now;
@@ -787,9 +791,17 @@ namespace SimpleAccountingAppNew
                         ScrollToBottomIfNear();
                     });
                 }
+                void OnStage(string stage)
+                {
+                    if (streamingStarted) return;
+                    Dispatcher.BeginInvoke(() =>
+                    {
+                        if (!streamingStarted) loadingText.Text = stage;
+                    });
+                }
 
                 var (answer, table, sql, extractedJson) = await _aiService.AskAsync(
-                    question, aiAttachments, attachmentContext, OnPartial);
+                    question, aiAttachments, attachmentContext, OnPartial, OnStage);
 
                 StopLoadingAnimation(loadingBorder);
                 RemoveLoadingMessage(loadingBorder);
@@ -1562,7 +1574,8 @@ namespace SimpleAccountingAppNew
             {
                 _currentChatId = item.Id;
                 LoadChatEntries(item.Id);
-                _aiService = new GeminiAIService();
+                // نفس نسخة الخدمة لعمر الصفحة: يُمسح سياق المحادثة فقط
+                _aiService.ClearConversation();
                 UpdateConnectionStatus();
             }
         }
@@ -1577,7 +1590,8 @@ namespace SimpleAccountingAppNew
             _entries.Clear();
             _attachedFiles.Clear();
             UpdateAttachedFilesPanel();
-            _aiService = new GeminiAIService();
+            // نفس نسخة الخدمة لعمر الصفحة: يُمسح سياق المحادثة فقط
+            _aiService.ClearConversation();
             UpdateConnectionStatus();
             QuestionTextBox.Focus();
         }

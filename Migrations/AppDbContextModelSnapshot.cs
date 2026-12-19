@@ -1558,6 +1558,9 @@ namespace SimpleAccountingAppNew.Migrations
                     b.Property<DateTime>("CreatedDate")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("FeeItemId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime>("InvoiceDate")
                         .HasColumnType("TEXT");
 
@@ -1603,6 +1606,8 @@ namespace SimpleAccountingAppNew.Migrations
                     b.HasKey("ID");
 
                     b.HasIndex("ClientId");
+
+                    b.HasIndex("FeeItemId");
 
                     b.HasIndex("SiteProjectId");
 
@@ -2292,6 +2297,9 @@ namespace SimpleAccountingAppNew.Migrations
                     b.Property<int>("ExpenseKind")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("FeeItemId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("IncludeInFeeBase")
                         .HasColumnType("INTEGER");
 
@@ -2324,6 +2332,8 @@ namespace SimpleAccountingAppNew.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("FeeItemId");
 
                     b.HasIndex("LicenseContractId");
 
@@ -2600,6 +2610,9 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.SiteProjectSta
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("FeeItemId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Note")
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
@@ -2628,6 +2641,8 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.SiteProjectSta
 
                     b.HasKey("Id");
 
+                    b.HasIndex("FeeItemId");
+
                     b.HasIndex("SiteProjectId");
 
                     b.HasIndex("SourceType", "SourceId");
@@ -2651,6 +2666,9 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.SiteProjectSta
                     b.Property<decimal>("Amount")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("FeeItemId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("SupervisionContractId")
                         .HasColumnType("INTEGER");
 
@@ -2666,12 +2684,58 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.SiteProjectSta
 
                     b.HasKey("Id");
 
+                    b.HasIndex("FeeItemId");
+
                     b.HasIndex("SupervisionContractId");
 
-                    b.HasIndex("TransactionId", "AllocatedTo")
+                    b.HasIndex("TransactionId", "AllocatedTo", "FeeItemId")
                         .IsUnique();
 
                     b.ToTable("SupervisionFeeCollections");
+                });
+
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.SupervisionFeeItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("BasisNote")
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("Percentage")
+                        .HasColumnType("decimal(18, 4)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SupervisionContractId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SyncId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SupervisionContractId");
+
+                    b.ToTable("SupervisionFeeItems");
                 });
 
             modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.SupervisionFeeTermsHistory", b =>
@@ -2693,6 +2757,9 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.SiteProjectSta
                     b.Property<DateTime>("EffectiveFrom")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("FeeItemId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<decimal>("FeesPercentage")
                         .HasColumnType("TEXT");
 
@@ -2712,6 +2779,8 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.SiteProjectSta
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("FeeItemId");
 
                     b.HasIndex("SupervisionContractId");
 
@@ -4969,6 +5038,11 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
                         .HasForeignKey("ClientId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("SimpleAccountingAppNew.Models.SiteManagement.SupervisionFeeItem", "FeeItem")
+                        .WithMany()
+                        .HasForeignKey("FeeItemId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("SimpleAccountingAppNew.Models.SiteManagement.SiteProject", "SiteProject")
                         .WithMany()
                         .HasForeignKey("SiteProjectId")
@@ -4986,6 +5060,8 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Client");
+
+                    b.Navigation("FeeItem");
 
                     b.Navigation("SiteProject");
 
@@ -5604,6 +5680,11 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
 
                         modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.SiteProjectExpense", b =>
                 {
+                    b.HasOne("SimpleAccountingAppNew.Models.SiteManagement.SupervisionFeeItem", "FeeItem")
+                        .WithMany()
+                        .HasForeignKey("FeeItemId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("SimpleAccountingAppNew.Models.ProfessionalLicenseContract", "LicenseContract")
                         .WithMany()
                         .HasForeignKey("LicenseContractId");
@@ -5615,6 +5696,8 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
                     b.HasOne("SimpleAccountingAppNew.Models.SiteManagement.SiteProjectStage", "Stage")
                         .WithMany()
                         .HasForeignKey("StageId");
+
+                    b.Navigation("FeeItem");
 
                     b.Navigation("LicenseContract");
 
@@ -5651,6 +5734,11 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.SiteProjectSta
 
                         modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.SupervisionFeeAccrual", b =>
                 {
+                    b.HasOne("SimpleAccountingAppNew.Models.SiteManagement.SupervisionFeeItem", "FeeItem")
+                        .WithMany()
+                        .HasForeignKey("FeeItemId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("SimpleAccountingAppNew.Models.SiteManagement.SiteProject", "SiteProject")
                         .WithMany()
                         .HasForeignKey("SiteProjectId")
@@ -5666,6 +5754,8 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.SiteProjectSta
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.Navigation("FeeItem");
+
                     b.Navigation("SiteProject");
 
                     b.Navigation("Stage");
@@ -5675,6 +5765,11 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.SiteProjectSta
 
             modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.SupervisionFeeCollection", b =>
                 {
+                    b.HasOne("SimpleAccountingAppNew.Models.SiteManagement.SupervisionFeeItem", "FeeItem")
+                        .WithMany()
+                        .HasForeignKey("FeeItemId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("SimpleAccountingAppNew.Models.ProfessionalSupervisionContract", "SupervisionContract")
                         .WithMany()
                         .HasForeignKey("SupervisionContractId")
@@ -5687,18 +5782,38 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.SiteProjectSta
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.Navigation("FeeItem");
+
                     b.Navigation("SupervisionContract");
 
                     b.Navigation("Transaction");
                 });
 
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.SupervisionFeeItem", b =>
+                {
+                    b.HasOne("SimpleAccountingAppNew.Models.ProfessionalSupervisionContract", "SupervisionContract")
+                        .WithMany()
+                        .HasForeignKey("SupervisionContractId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("SupervisionContract");
+                });
+
             modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.SupervisionFeeTermsHistory", b =>
                 {
+                    b.HasOne("SimpleAccountingAppNew.Models.SiteManagement.SupervisionFeeItem", "FeeItem")
+                        .WithMany()
+                        .HasForeignKey("FeeItemId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("SimpleAccountingAppNew.Models.ProfessionalSupervisionContract", "SupervisionContract")
                         .WithMany()
                         .HasForeignKey("SupervisionContractId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("FeeItem");
 
                     b.Navigation("SupervisionContract");
                 });

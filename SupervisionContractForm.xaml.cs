@@ -2,6 +2,7 @@
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -37,6 +38,18 @@ namespace SimpleAccountingAppNew
 
         private readonly AppDbContext _context;
         private ProfessionalSupervisionContract? _editingContract;
+
+        /// <summary>صف بند أتعاب في شبكة الشاشة قبل الحفظ.</summary>
+        public sealed class FeeItemRow
+        {
+            public int? Id { get; set; }
+            public string Name { get; set; } = string.Empty;
+            public SupervisionFeeItemKind Kind { get; set; } = SupervisionFeeItemKind.Custom;
+            public decimal Percentage { get; set; }
+            public bool IsActive { get; set; } = true;
+        }
+
+        private readonly ObservableCollection<FeeItemRow> _feeItemRows = new();
 
         // تعبئة ذاتية (بند 13): لقطة قابلة للتعديل، لا طغيان على يدوي/قائم
         private readonly ContractAutoFillTracker _autoFill = new();
@@ -213,6 +226,10 @@ namespace SimpleAccountingAppNew
 - إخطار المهندس بمواعيد الأعمال التي تحتاج إلى مراجعة أو معاينة.
 - عدم تنفيذ أي أعمال مخالفة للرسومات أو التعليمات الفنية التي تم إبلاغه بها.
 - سداد أتعاب المهندس في المواعيد المتفق عليها.";
+                // بندان افتراضيان لعقد جديد؛ النسبة صفر = تأخذ العامة عند الحفظ
+                _feeItemRows.Add(new FeeItemRow { Name = "تشطيب", Kind = SupervisionFeeItemKind.Finishing });
+                _feeItemRows.Add(new FeeItemRow { Name = "فرش ومشتريات", Kind = SupervisionFeeItemKind.Furnishing });
+                FeeItemsGrid.ItemsSource = _feeItemRows;
             }
             catch (Exception ex)
             {
@@ -292,6 +309,51 @@ namespace SimpleAccountingAppNew
             if (_editingContract.FeesType == "مبلغ ثابت" || _editingContract.FeesType == "خدمة")
             {
                 TotalFeesTextBox.Text = _editingContract.TotalFees?.ToString(System.Globalization.CultureInfo.CurrentCulture) ?? string.Empty;
+            }
+
+            // بنود أتعاب العقد القائم كما هي (بند واحد للعقود المرحّلة)
+            _feeItemRows.Clear();
+            var feeItems = _context.SupervisionFeeItems
+                .Where(i => i.SupervisionContractId == _editingContract.ID)
+                .OrderBy(i => i.SortOrder).ThenBy(i => i.Id)
+                .ToList();
+            if (feeItems.Count == 0
+                && _editingContract.EffectiveKind == SupervisionContractKind.Percentage)
+            {
+                _feeItemRows.Add(new FeeItemRow
+                {
+                    Name = "أتعاب الإشراف",
+                    Kind = SupervisionFeeItemKind.Legacy,
+                    Percentage = _editingContract.FeesPercentage
+                });
+            }
+            foreach (var item in feeItems)
+            {
+                _feeItemRows.Add(new FeeItemRow
+                {
+                    Id = item.Id,
+                    Name = item.Name,
+                    Kind = item.Kind,
+                    Percentage = item.Percentage,
+                    IsActive = item.IsActive
+                });
+            }
+            FeeItemsGrid.ItemsSource = _feeItemRows;
+            FeeItemsPanel.Visibility = _editingContract.EffectiveKind == SupervisionContractKind.Percentage
+                ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void AddFeeItem_Click(object sender, RoutedEventArgs e)
+        {
+            _feeItemRows.Add(new FeeItemRow { Name = "بند جديد", Kind = SupervisionFeeItemKind.Custom });
+        }
+
+        private void DisableFeeItem_Click(object sender, RoutedEventArgs e)
+        {
+            if (FeeItemsGrid.SelectedItem is FeeItemRow row)
+            {
+                row.IsActive = false;
+                FeeItemsGrid.Items.Refresh();
             }
         }
 
@@ -383,6 +445,8 @@ namespace SimpleAccountingAppNew
 
             var selectedType = ((ComboBoxItem)FeesTypeComboBox.SelectedItem).Content.ToString();
 
+            FeeItemsPanel.Visibility = selectedType == "نسبة مئوية"
+                ? Visibility.Visible : Visibility.Collapsed;
             if (selectedType == "نسبة مئوية")
             {
                 FeesPercentageTextBox.IsEnabled = true;
@@ -560,6 +624,29 @@ namespace SimpleAccountingAppNew
                 }
 
                 await _context.SaveChangesAsync();
+
+                // بنود الأتعاب بنسبتيها: نسبة صفر تأخذ العامة،
+                // والحفظ يوثّق تغييرات البنود ويسري للأمام فقط.
+                if (feesType == "نسبة مئوية")
+                {
+                    var savedForItems = _editingContract ?? contract;
+                    var rows = _feeItemRows
+                        .Select(r => new SupervisionFeeItemEdit(
+                            r.Id, r.Name, r.Kind,
+                            r.Percentage == 0m ? feesPercentage : r.Percentage,
+                            r.IsActive))
+                        .ToList();
+                    if (rows.Count == 0)
+                    {
+                        rows = SupervisionFeeService
+                            .CreateDefaultItems(savedForItems.ID, feesPercentage)
+                            .Select(i => new SupervisionFeeItemEdit(
+                                null, i.Name, i.Kind, i.Percentage, true))
+                            .ToList();
+                    }
+                    await new SupervisionFeeService(_context)
+                        .SaveFeeItemsAsync(savedForItems, rows, App.CurrentUsername);
+                }
 
                 // توثيق شروط الأتعاب (v1.3.00): أول صف عند الإنشاء، وصف جديد عند أي تعديل لاحق — التطبيق للأمام فقط
                 try

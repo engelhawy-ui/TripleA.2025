@@ -97,6 +97,19 @@ namespace SimpleAccountingAppNew.Models
         [ForeignKey("SupervisionContractId")]
         public ProfessionalSupervisionContract? SupervisionContract { get; set; }
 
+        /// <summary>
+        /// بند الأتعاب المختار لهذه الفاتورة مرة واحدة (افتراضيًا بند
+        /// الفرش والمشتريات)؛ null = لا أتعاب عليها (فواتير المكتب
+        /// القديمة كما هي). إن أُسندت لبند استحقت نسبته أيًا كان
+        /// الدافع: شراء المكتب نيابة عن العميل = استرداد الإجمالي +
+        /// أتعاب البند، ودفع العميل مباشرة = أتعاب فقط. أساس نسبة
+        /// الفرش: إجمالي الفاتورة كما هو مسجل.
+        /// </summary>
+        public int? FeeItemId { get; set; }
+
+        [ForeignKey("FeeItemId")]
+        public SupervisionFeeItem? FeeItem { get; set; }
+
         /// <summary>مشروع الموقع المرتبط بالفاتورة إن وُجد (اختياري).</summary>
         public int? SiteProjectId { get; set; }
 

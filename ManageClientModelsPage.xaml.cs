@@ -365,12 +365,10 @@ namespace SimpleAccountingAppNew
                 }
             }
 
-            // الانتقال المباشر للوحة القيادة في الصفحة الرئيسية
-            var homePage = Application.Current.Windows.OfType<HomePage>().FirstOrDefault();
-            if (homePage != null)
-            {
-                homePage.ShowDashboard();
-            }
+            // بعد حارس التغييرات القائم أعلاه: كزر الإعدادات
+            // نفسه — داخل الرئيسية تُظهر لوحتها، وفي حاملة
+            // الجانبية انتقال يغلق الحاملة ككلها.
+            SettingsHomeNavigation.GoHome(this);
         }
 
         private void BackToSettingsButton_Click(object sender, RoutedEventArgs e)

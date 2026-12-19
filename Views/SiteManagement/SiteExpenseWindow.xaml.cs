@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services.SiteManagement;
 using System;
@@ -39,6 +39,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             _licenseContractId = licenseContractId;
             _editing = editing;
             StagePanel.Visibility = Visibility.Collapsed;
+            FeeItemPanel.Visibility = Visibility.Collapsed;
             Loaded += SiteExpenseWindow_Loaded;
         }
 
@@ -55,6 +56,45 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     // المراحل النهائية فقط صالحة للربط
                     var leaves = SupervisionFeeService.GetLeafStages(stages);
                     StageComboBox.ItemsSource = leaves;
+
+                    // بنود أتعاب عقد المشروع: النشطة + بند المصروف الحالي إن عُطّل
+                    var project = await _context.SiteProjects
+                        .FirstOrDefaultAsync(p => p.Id == _projectId.Value);
+                    if (project?.SupervisionContractId.HasValue == true)
+                    {
+                        var feeService = new SupervisionFeeService(_context);
+                        var contract = await _context.ProfessionalSupervisionContracts
+                            .FirstOrDefaultAsync(c => c.ID == project.SupervisionContractId.Value);
+                        if (contract?.EffectiveKind == SupervisionContractKind.Percentage)
+                            await feeService.EnsureFeeItemsAsync(contract, isNewContract: false);
+                        var items = (await feeService.GetFeeItemsAsync(project.SupervisionContractId.Value))
+                            .Where(i => i.IsActive || i.Id == _editing?.FeeItemId)
+                            .ToList();
+                        // خيار «بدون بند» أولًا: لا أتعاب على هذا المصروف
+                        items.Insert(0, new SupervisionFeeItem
+                        {
+                            Id = 0, Name = "بدون بند أتعاب", Percentage = 0m
+                        });
+                        FeeItemComboBox.ItemsSource = items;
+                        if (_editing?.FeeItemId.HasValue == true)
+                        {
+                            FeeItemComboBox.SelectedValue = _editing.FeeItemId.Value;
+                        }
+                        else if (_editing == null)
+                        {
+                            // افتراضيًا مصروف الموقع على بند التشطيب
+                            var finishing = items.FirstOrDefault(
+                                i => i.IsActive && i.Kind == SupervisionFeeItemKind.Finishing)
+                                ?? items.FirstOrDefault(
+                                    i => i.IsActive && i.Kind == SupervisionFeeItemKind.Legacy);
+                            if (finishing != null)
+                                FeeItemComboBox.SelectedValue = finishing.Id;
+                        }
+                        else
+                        {
+                            FeeItemComboBox.SelectedValue = 0;
+                        }
+                    }
                 }
 
                 DatePicker.SelectedDate = DateTime.Today;
@@ -86,8 +126,20 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         private void KindComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (IncludeInFeeBaseCheckBox == null) return;
-            // الافتراضي: النيابة لا تدخل أساس الأتعاب — ويبقى قابلًا للتعديل اليدوي لحالة شاذة
-            IncludeInFeeBaseCheckBox.IsChecked = KindComboBox.SelectedIndex == 0;
+            // الافتراضي: تكلفة المشروع تدخل أساس بندها؛ النيابة تدخل
+            // فقط إن اختير لها بند أتعاب (فرش نيابة عن العميل مثلًا)
+            IncludeInFeeBaseCheckBox.IsChecked = KindComboBox.SelectedIndex == 0
+                || (FeeItemComboBox?.SelectedValue is int id && id > 0);
+        }
+
+        private void FeeItemComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (FeeItemBasisText == null) return;
+            var item = FeeItemComboBox.SelectedItem as SupervisionFeeItem;
+            FeeItemBasisText.Visibility = item?.Kind == SupervisionFeeItemKind.Furnishing
+                ? Visibility.Visible : Visibility.Collapsed;
+            if (item != null && item.Id > 0 && IncludeInFeeBaseCheckBox != null)
+                IncludeInFeeBaseCheckBox.IsChecked = true;
         }
 
         private async void SaveButton_Click(object sender, RoutedEventArgs e)
@@ -120,12 +172,37 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     Description = DescriptionTextBox.Text.Trim(),
                     Category = CategoryComboBox.Text?.Trim() ?? string.Empty,
                     ExpenseKind = KindComboBox.SelectedIndex == 1 ? SiteExpenseKind.PassThrough : SiteExpenseKind.ProjectCost,
+                    FeeItemId = FeeItemComboBox.SelectedValue is int feeItemId && feeItemId > 0
+                        ? feeItemId : null,
                     IncludeInFeeBase = IncludeInFeeBaseCheckBox.IsChecked ?? false,
                     PaidBy = PaidByComboBox.SelectedIndex == 1 ? SiteExpensePaidBy.ClientDirect : SiteExpensePaidBy.Office,
                     Amount = amount,
                     PaymentMethod = PaymentMethodComboBox.Text?.Trim() ?? string.Empty,
                     Notes = string.IsNullOrWhiteSpace(NotesTextBox.Text) ? null : NotesTextBox.Text.Trim()
                 };
+
+                // تحذير مطابقة: نفس المشتريات قد تكون فاتورة شراء
+                // مسجلة — تسجيلها مصروفًا أيضًا يضاعف الأتعاب والاسترداد
+                if (_projectId.HasValue && expense.FeeItemId.HasValue)
+                {
+                    var project = await _context.SiteProjects
+                        .FirstOrDefaultAsync(p => p.Id == _projectId.Value);
+                    if (project != null)
+                    {
+                        var duplicates = await new SupervisionFeeService(_context)
+                            .FindPotentialDuplicateInvoicesAsync(
+                                project.ClientId, _projectId, expense.Date, expense.Amount);
+                        if (duplicates.Count > 0
+                            && !SimpleAccountingAppNew.Services.SafeConfirm.Ask(
+                                $"يوجد {duplicates.Count} فاتورة شراء بنفس التاريخ والمبلغ لهذا المشروع/العميل:\n" +
+                                $"فاتورة رقم {duplicates[0].InvoiceNumber} — {duplicates[0].TotalAmount:N2} ج.م بتاريخ {duplicates[0].InvoiceDate:yyyy-MM-dd}.\n\n" +
+                                "إن كانت هي نفس المشتريات، فحفظ المصروف أيضًا قد يضاعف الأتعاب والاسترداد. هل تؤكد أنها مشتريات مختلفة وتريد الحفظ؟",
+                                "احتمال ازدواج تسجيل"))
+                        {
+                            return;
+                        }
+                    }
+                }
 
                 if (_isSaving) return;
                 _isSaving = true;

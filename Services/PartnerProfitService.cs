@@ -66,12 +66,17 @@
 //
 // فواتير شراء المكتب المرتبطة بالمشروع (PurchaseInvoices:
 // SiteProjectId = المشروع، أو عقد إشراف المشروع غير المشترك،
-// وPayer=Office) تكلفة مشروع بتاريخ الفاتورة. بلا ازدواج:
+// وPayer=Office) تكلفة مشروع بتاريخ الفاتورة — إلا المسندة
+// لبند أتعاب (شراء نيابة عن العميل): إجماليها مسترد منه خارج
+// الربح، وأتعاب بندها المحصلة إيراد كغيرها. بلا ازدواج:
 // فاتورة يطابقها مصروف موقع (نفس المشروع والتاريخ والمبلغ،
 // دفعها المكتب تكلفةَ مشروع) تُحسب مرة واحدة عبر المصروف
 // وتُستبعد الفاتورة مع تحذير بالمبلغ المستبعد. فواتير دفع
 // العميل مباشرة خارجة (ليست تكلفة مكتب). في توزيع الفترة لا
-// تُضاف الفواتير: تكلفتها داخلة أصلًا بمعاملة CostOfPurchase.
+// تُضاف الفواتير: تكلفتها داخلة أصلًا بمعاملة CostOfPurchase،
+// وتُستبعد منها تكلفة فواتير النيابة المسندة لبند أتعاب،
+// ويُستبعد من الإيراد استرداد النيابة المخصص
+// (PassThroughRecoverable) حتى يبقى الربح أتعابًا محصلة فقط.
 //
 // مقابل العمل ورأس المال قيمتان حاليتان على صف الشريك بلا
 // تاريخ سريان (لا جدول تاريخ لهما؛ إضافته ترحيل قاعدة ومزامنة
@@ -536,12 +541,19 @@ namespace SimpleAccountingAppNew.Services
                 .Select(pi => new
                 {
                     pi.ID, pi.InvoiceNumber, pi.InvoiceDate,
-                    pi.TotalAmount, pi.SiteProjectId
+                    pi.TotalAmount, pi.SiteProjectId, pi.FeeItemId
                 })
                 .ToListAsync();
-            decimal invoiceCostAdded = 0m, invoiceCostDeduped = 0m;
+            decimal invoiceCostAdded = 0m, invoiceCostDeduped = 0m, onBehalfExcluded = 0m;
             foreach (var invoice in officeInvoices)
             {
+                // شراء نيابة عن العميل مسند لبند أتعاب: إجماليه مسترد
+                // منه خارج الربح، لا تكلفة مشروع.
+                if (invoice.FeeItemId.HasValue)
+                {
+                    onBehalfExcluded += invoice.TotalAmount;
+                    continue;
+                }
                 if (invoice.SiteProjectId == null && sharedContract)
                 {
                     warnings.Add(
@@ -568,6 +580,10 @@ namespace SimpleAccountingAppNew.Services
                     invoice.InvoiceDate.Date, 0m, invoice.TotalAmount));
                 invoiceCostAdded += invoice.TotalAmount;
             }
+            if (onBehalfExcluded != 0)
+                warnings.Add(
+                    $"مشتريات نيابة عن العميل مسندة لبند أتعاب بمبلغ {onBehalfExcluded:0.00} " +
+                    "خارج التكلفة والربح (مستردة من العميل)؛ أتعاب بندها المحصلة وحدها إيراد.");
             if (invoiceCostAdded != 0)
                 warnings.Add(
                     $"فواتير شراء مكتب مرتبطة بالمشروع بمبلغ {invoiceCostAdded:0.00} " +
@@ -614,8 +630,9 @@ namespace SimpleAccountingAppNew.Services
             var definition =
                 revenueDefinition +
                 " التكاليف المباشرة: مصروفات موقع المشروع التي دفعها المكتب تكلفةَ " +
-                "مشروع + فواتير شراء المكتب المرتبطة بالمشروع (بلا ازدواج مع " +
-                "مصروف موقع مطابق). المصروفات العامة نسبة من الإيراد المحصّل. " +
+                "مشروع + فواتير شراء المكتب المرتبطة بالمشروع غير المسندة لبند " +
+                "أتعاب (بلا ازدواج مع مصروف موقع مطابق)؛ مشتريات النيابة " +
+                "المسندة لبند مستردة خارج الربح. المصروفات العامة نسبة من الإيراد المحصّل. " +
                 "مقابل عمل الشغّال " +
                 "لا يُخصم هنا (يُخصم في توزيع الفترة). التخصيص بتواريخ الحركات: ربح " +
                 "زمن العضوية فقط يخص العضو.";
@@ -648,14 +665,41 @@ namespace SimpleAccountingAppNew.Services
             movements.AddRange(revenue.Select(
                 t => new Movement(t.Date.Date, t.Amount, 0m)));
 
+            // استرداد مبالغ النيابة ليس إيرادًا: يُخصم من وارد الفترة
+            // بتاريخ حركته، فيبقى الإيراد أتعابًا محصلة وغيرها.
+            var recoverableCollections = await _context.SupervisionFeeCollections
+                .Where(c => c.AllocatedTo
+                            == SupervisionCollectionAllocation.PassThroughRecoverable)
+                .Join(_context.Transactions,
+                    c => c.TransactionId, t => t.ID,
+                    (c, t) => new { c.Amount, t.Date })
+                .Where(x => x.Date >= from && x.Date < endExclusive)
+                .ToListAsync();
+            if (recoverableCollections.Count > 0)
+            {
+                movements.AddRange(recoverableCollections.Select(
+                    x => new Movement(x.Date.Date, -x.Amount, 0m)));
+                warnings.Add(
+                    $"استرداد مبالغ نيابة عن العملاء بمبلغ {recoverableCollections.Sum(x => x.Amount):0.00} " +
+                    "مستبعد من إيراد الفترة (ليس ربحًا)؛ تأكد أن كل استرداد مخصص " +
+                    "كاسترداد نيابة في عقد إشرافه وإلا بقي داخل الإيراد.");
+            }
+
             var costTypes = new[]
             {
                 TransactionType.Expense, TransactionType.PaySupplier,
                 TransactionType.CostOfPurchase
             };
+            var onBehalfInvoiceIds = await _context.PurchaseInvoices
+                .Where(pi => pi.Payer == PurchaseInvoicePayer.Office
+                             && pi.FeeItemId.HasValue)
+                .Select(pi => pi.ID).ToListAsync();
             var txCosts = await _context.Transactions
                 .Where(t => costTypes.Contains(t.Type)
-                            && t.Date >= from && t.Date < endExclusive)
+                            && t.Date >= from && t.Date < endExclusive
+                            && !(t.Type == TransactionType.CostOfPurchase
+                                 && t.PurchaseInvoiceId.HasValue
+                                 && onBehalfInvoiceIds.Contains(t.PurchaseInvoiceId.Value)))
                 .Select(t => new { t.Date, t.Amount }).ToListAsync();
             movements.AddRange(txCosts.Select(
                 t => new Movement(t.Date.Date, 0m, t.Amount)));
@@ -763,7 +807,8 @@ namespace SimpleAccountingAppNew.Services
 
             var definition =
                 "الإيراد المحصّل: معاملات وارد/إيداع/دفع عميل (تشمل أتعاب الإشراف " +
-                "المحصّلة). التكاليف المباشرة: معاملات مصروف/دفع مورد/تكلفة مشتريات " +
+                "المحصّلة) ناقص استرداد مبالغ النيابة المخصص. التكاليف المباشرة: " +
+                "معاملات مصروف/دفع مورد/تكلفة مشتريات عدا فواتير النيابة المسندة لبند أتعاب " +
                 "+ مصروفات مكتب بتصنيف «مكتب» + مصروفات مواقع دفعها المكتب تكلفةَ " +
                 "مشروع + مقابل عمل الشركاء الشغّالين متناسبًا مع الفترة (مصروف قبل " +
                 "الربح يُقيَّد دائنًا في جاريهم عند التثبيت). خارج التكلفة: السحب " +

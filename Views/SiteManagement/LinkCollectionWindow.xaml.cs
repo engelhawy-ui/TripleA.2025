@@ -54,6 +54,11 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
                 ContractInfoText.Text = $"ربط دفعة أتعاب — عقد إشراف {contract.ContractNumber}  |  العميل: {contract.Client?.OwnerName}";
 
+                var feeItems = (await _feeService.GetFeeItemsAsync(_contractId, activeOnly: true)).ToList();
+                feeItems.Insert(0, new SupervisionFeeItem { Id = 0, Name = "بدون تحديد بند" });
+                FeeItemComboBox.ItemsSource = feeItems;
+                FeeItemComboBox.SelectedValue = 0;
+
                 try
                 {
                     var summary = await _feeService.GetContractFeeSummaryAsync(_contractId);
@@ -132,7 +137,11 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
             try
             {
-                await _feeService.RecordCollectionAsync(_contractId, selected.TransactionId, allocatedTo, amount);
+                int? feeItemId = allocatedTo == SupervisionCollectionAllocation.Fees
+                                 && FeeItemComboBox.SelectedValue is int selectedItemId
+                                 && selectedItemId > 0
+                    ? selectedItemId : null;
+                await _feeService.RecordCollectionAsync(_contractId, selected.TransactionId, allocatedTo, amount, feeItemId);
                 MessageBox.Show("تم ربط الدفعة بالعقد بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                 await LoadDataAsync();
             }

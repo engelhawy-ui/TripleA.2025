@@ -979,6 +979,47 @@ namespace SimpleAccountingAppNew
             _selectedClientId = clientId;
             LoadExcelFileNames();
             LoadClientNameHeader();
+            LoadPrinters();
+        }
+
+        // طابعات النظام لطباعة القوالب: البداية آخر اختيار محفوظ
+        // ثم افتراضية النظام، وكل تغيير يُتذكَّر بين الجلسات.
+        // غياب الطابعات لا يعطّل الشاشة: الطباعة عندها للافتراضية
+        // إن وُجدت، ورسالة الخدمة تشرح إن لم توجد.
+        private bool _loadingPrinters;
+
+        private string? SelectedPrinterName =>
+            (PrinterComboBox.SelectedItem as TemplatePrinter)?.FullName;
+
+        private void LoadPrinters()
+        {
+            var (printers, systemDefault) = TemplatePrinterService.ListPrinters();
+            _loadingPrinters = true;
+            try
+            {
+                PrinterComboBox.ItemsSource = printers;
+                string? chosen = TemplatePrinterService.ChooseInitialPrinter(
+                    printers.Select(p => p.FullName).ToList(),
+                    TemplatePrinterService.RememberedPrinterName(),
+                    systemDefault);
+                PrinterComboBox.SelectedItem = chosen == null
+                    ? null
+                    : printers.FirstOrDefault(p => p.FullName == chosen);
+            }
+            finally
+            {
+                _loadingPrinters = false;
+            }
+            PrinterComboBox.IsEnabled = printers.Count > 0;
+            NoPrinterTextBlock.Visibility = printers.Count > 0
+                ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        private void PrinterComboBox_SelectionChanged(
+            object sender, SelectionChangedEventArgs e)
+        {
+            if (_loadingPrinters) return;
+            TemplatePrinterService.RememberPrinterName(SelectedPrinterName);
         }
 
         private static string GetFileNameFromPath(string? filePath, string defaultText) =>
@@ -1238,7 +1279,9 @@ namespace SimpleAccountingAppNew
 
             try
             {
-                var previewWindow = new PreviewWindow(tempFilePath, displayName, knownPlaceholders);
+                var previewWindow = new PreviewWindow(
+                    tempFilePath, displayName, knownPlaceholders,
+                    SelectedPrinterName);
                 previewWindow.ShowDialog();
             }
             catch (Exception ex)
@@ -1275,13 +1318,19 @@ namespace SimpleAccountingAppNew
                 return;
 
             string appName = kind == TemplateKind.Excel ? "Excel" : "Word";
+            string? printerName = SelectedPrinterName;
+            string printerLabel = printerName == null
+                ? "الطابعة الافتراضية" : $"الطابعة «{printerName}»";
             try
             {
-                // طباعة نظام: الطابعة الافتراضية عبر التطبيق المقترن بالملف،
-                // دون نافذة إعدادات طباعة ودون أتمتة COM، وعدد النسخ كما أُدخل
-                ShellPrintService.PrintFile(tempFilePath, copies);
+                // طباعة نظام: الطابعة المختارة في الشاشة عبر التطبيق
+                // المقترن بالملف (Office نفسه يصيّر القالب فلا يُمس
+                // تنسيقه)، دون نافذة إعدادات طباعة، وعدد النسخ كما أُدخل
+                ShellPrintService.PrintFile(
+                    tempFilePath, copies, printerName: printerName);
+                TemplatePrinterService.RememberPrinterName(printerName);
                 MessageBox.Show(
-                    $"تم إرسال {copies} نسخة/نسخ إلى الطابعة الافتراضية عبر التطبيق المقترن بملفات {appName} في النظام، " +
+                    $"تم إرسال {copies} نسخة/نسخ إلى {printerLabel} عبر التطبيق المقترن بملفات {appName} في النظام، " +
                     "دون فتح نافذة إعدادات الطباعة.\n\n" +
                     "لم يُحذف الملف المؤقت لأن التطبيق المقترن قد يحتاجه لإتمام الطباعة؛ مكانه:\n" +
                     $"{tempFilePath}\n\n" +

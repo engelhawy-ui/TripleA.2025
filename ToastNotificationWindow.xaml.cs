@@ -112,7 +112,10 @@ namespace SimpleAccountingAppNew
                 return;
             _closing = true;
             var fadeOut = (Storyboard)FindResource("FadeOut");
-            fadeOut.Completed += (s, e) => this.Close();
+            // إغلاق المستخدم أثناء التلاشي يجعل هذا الإغلاق
+            // الثاني: نجاح لا خطأ
+            fadeOut.Completed += (s, e) =>
+                Services.SafeWindowOps.TryClose(this);
             fadeOut.Begin(this);
         }
 

@@ -460,6 +460,47 @@ namespace SimpleAccountingAppNew
             OwnerNameTextBox.Focus();
         }
 
+        // عميل بأكثر من قطعة (الحل الخفيف): سجل جديد مستقل لقطعة
+        // ثانية تُنسخ إليه البيانات الشخصية فقط، وبيانات القطعة
+        // فارغة جاهزة للإدخال. لا كيان قطعة مستقل ولا ترحيل،
+        // وحسابات/عقود كل سجل تبقى منفصلة بقطعتها.
+        private void AddPieceForClientButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (IsViewerBlocked("لإضافة قطعة لعميل")) return;
+            if (CurrentClient == null || CurrentClient.ID == 0)
+            {
+                MessageBox.Show("اختر عميلًا محفوظًا أولًا لإضافة قطعة ثانية له.",
+                    "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            FixDuplicateClientCodes();
+
+            // التعيين يعرض البيانات المنسوخة (شخصية فقط، والقطعة
+            // فارغة) ويصفّر وضعَي الإضافة/التعديل، فنعيد ضبطهما بعده
+            CurrentClient = ClientPieceLogic.CopyPersonalDataForNewPiece(CurrentClient);
+            SetInputFieldsReadOnly(false);
+            _isAddingNewClient = true;
+            _isEditMode = false;
+            UpdateActionButtonsState();
+            ClientCodeTextBox.Text = GenerateNewClientCode();
+
+            // نفس افتراضيات إضافة عميل جديد لمدينة/محافظة القطعة
+            PieceGovernorateTextBox.Text = "الشرقية";
+            SelectLicensePricing(new Client());
+            PieceCityTextBox.Text =
+                (LicenseCityComboBox.SelectedItem as LicenseCity)?.Name ?? "العاشر من رمضان";
+
+            _dirty.Arm();
+            PieceNumberTextBox.Focus();
+            MessageBox.Show(
+                "نُسخت البيانات الشخصية فقط إلى سجل جديد فارغ القطعة.\n" +
+                "أدخل بيانات القطعة الجديدة ثم احفظ، وسيظهر السجلان في القوائم مميزين برقم القطعة والحي والمجاورة والكود.\n" +
+                "كلمة مرور بوابة العميل لم تُنسخ؛ أدخلها من جديد إن احتجتها لهذا السجل.",
+                "إضافة قطعة لنفس العميل",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+
         private static string GenerateNewClientCode()
         {
             try
@@ -731,6 +772,57 @@ namespace SimpleAccountingAppNew
                     {
                         MessageBox.Show($"كود العميل {CurrentClient.ClientCode} مستخدم لعميل آخر.", "كود مكرر", MessageBoxButton.OK, MessageBoxImage.Warning);
                         return false;
+                    }
+
+                    // تنبيه اسم مكرر يفرّق بين تكرار نفس القطعة
+                    // وقطعة ثانية مشروعة لنفس الشخص، دون منع
+                    // الثانية: القرار للمستخدم بعد التنبيه في
+                    // الحالتين، ولا يتكرر التنبيه عند تعديل لاحق
+                    // لم يغيّر الاسم أو بيانات القطعة.
+                    var otherClients = dbContext.Clients
+                        .AsNoTracking()
+                        .Where(c => c.ID != CurrentClient.ID)
+                        .Select(c => new Client
+                        {
+                            ID = c.ID,
+                            ClientCode = c.ClientCode,
+                            OwnerName = c.OwnerName,
+                            PieceNumber = c.PieceNumber,
+                            DistrictNumber = c.DistrictNumber,
+                            NeighborhoodNumber = c.NeighborhoodNumber
+                        })
+                        .ToList();
+                    Client? storedOriginal = _isAddingNewClient
+                        ? null
+                        : dbContext.Clients.AsNoTracking()
+                            .FirstOrDefault(c => c.ID == CurrentClient.ID);
+                    var duplicateKind = ClientPieceLogic.ClassifyForSave(
+                        CurrentClient, storedOriginal, otherClients);
+                    if (duplicateKind != ClientDuplicateKind.None)
+                    {
+                        string listed = string.Join("\n",
+                            ClientPieceLogic.SameNameDisplayNames(
+                                    CurrentClient, otherClients)
+                                .Take(10)
+                                .Select(name => $"• {name}"));
+                        bool proceed = duplicateKind == ClientDuplicateKind.SamePiece
+                            ? SafeConfirm.Ask(this,
+                                "يوجد سجل بنفس الاسم ونفس القطعة (رقم القطعة والحي والمجاورة):\n" +
+                                listed + "\n\n" +
+                                "قد يكون هذا تسجيلًا مكررًا لنفس القطعة. إن كانت قطعة أخرى فعلًا، " +
+                                "غيّر رقم القطعة أو الحي أو المجاورة قبل الحفظ.\n\nحفظ رغم ذلك؟",
+                                "تكرار محتمل لنفس القطعة",
+                                yesText: "نعم، احفظ رغم ذلك")
+                            : SafeConfirm.Ask(this,
+                                "يوجد سجل آخر بنفس الاسم بقطعة مختلفة:\n" +
+                                listed + "\n\n" +
+                                "إن كان نفس الشخص وله قطعة ثانية فهذا مشروع، وسيُحفظ سجلًا مستقلًا " +
+                                "لقطعته بحساباته وعقوده. وإن كان شخصًا آخر بنفس الاسم فتأكد من بياناته.\n\n" +
+                                "متابعة الحفظ؟",
+                                "اسم مكرر — قطعة مختلفة",
+                                yesText: "نعم، احفظ");
+                        if (!proceed)
+                            return false;
                     }
 
                     // تشفير كلمة بوابة العميل قبل أي كتابة؛ والقيمة المتعذر
@@ -1246,6 +1338,9 @@ namespace SimpleAccountingAppNew
             bool isAddingOrEditing = _isAddingNewClient || _isEditMode;
 
             AddClientButton.IsEnabled = !isAddingOrEditing;
+            // قطعة ثانية تُنسخ من سجل محفوظ محدد فقط
+            AddPieceForClientButton.IsEnabled =
+                CurrentClient is { ID: > 0 } && !isAddingOrEditing;
             EditClientButton.IsEnabled = hasSelection && !isAddingOrEditing;
             DeleteClientButton.IsEnabled = hasSelection && !isAddingOrEditing;
 

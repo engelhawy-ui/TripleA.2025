@@ -47,6 +47,20 @@ namespace SimpleAccountingAppNew
                                    || t.Type == Models.TransactionType.CostOfPurchase
                                    || t.Type == Models.TransactionType.SupervisionFeeAccrual).Sum(t => t.Amount);
 
+        // اسم العرض في القوائم المنسدلة: «الاسم — قطعة X، حي Y،
+        // مجاورة Z (الكود)» حتى تتميز سجلات الشخص الواحد صاحب
+        // أكثر من قطعة (كل قطعة سجل مستقل — الحل الخفيف بلا كيان
+        // قطعة وبلا ترحيل). محسوب فقط ولا يُحفظ في قاعدة البيانات.
+        [NotMapped]
+        public string DisplayName =>
+            Services.ClientPieceLogic.DisplayName(this);
+
+        // ملخص القطعة وحده «قطعة X، حي Y، مجاورة Z (الكود)»
+        // لقائمة العملاء، محسوب ولا يُحفظ.
+        [NotMapped]
+        public string PieceSummary =>
+            Services.ClientPieceLogic.PieceSummary(this);
+
         [StringLength(50, ErrorMessage = "رقم القطعة يجب أن لا يتجاوز 50 حرف")]
         public string? PieceNumber { get; set; }
 

@@ -1,4 +1,4 @@
-﻿// SiteReportService.cs
+// SiteReportService.cs
 // مرحلة 4 — توحيد تصدير تقارير الموقع (صفوف التدقيق 18-21):
 // مصدر واحد لبناء مستند التقرير لكل الأنواع الأربعة (عميل/مشروع/مراحل/يوميات).
 //   SiteReportData            لقطة بيانات نقية (بلا EF/WPF) قابلة للاختبار.
@@ -155,6 +155,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         public string ContractNumber { get; set; } = string.Empty;
         public string KindText { get; set; } = string.Empty;
         public List<(string StageName, decimal Accrued)> StageRows { get; set; } = new();
+        /// <summary>تفصيل بنود الأتعاب (تشطيب/فرش) لكشف العميل.</summary>
+        public List<(string Name, decimal Percentage, decimal Accrued, decimal Collected, decimal Remaining)> ItemRows { get; set; } = new();
         public decimal AccruedFees { get; set; }
         public decimal CollectedFees { get; set; }
         public decimal RemainingFees { get; set; }
@@ -686,6 +688,42 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         ReportValue.FromText("إجمالي الأتعاب المستحقة"),
                         ReportValue.Empty));
                     document.Sections.Add(table);
+                }
+
+                if (fees.ItemRows.Count > 0)
+                {
+                    var itemTable = new TableSection
+                    {
+                        Title = "الأتعاب مفصّلة ببنودها",
+                        SheetName = "أتعاب الإشراف",
+                        EmptyText = "لا بنود أتعاب بعد.",
+                        Columns = new List<ReportColumn>
+                        {
+                            new("item", "بند الأتعاب", ReportValueKind.Text, 30),
+                            new("pct", "النسبة %", ReportValueKind.Number, 14,
+                                ReportAlignment.Center),
+                            new("accrued", "مستحق", ReportValueKind.Money, 20,
+                                ReportAlignment.Center, isSummable: true),
+                            new("collected", "محصّل", ReportValueKind.Money, 20,
+                                ReportAlignment.Center, isSummable: true),
+                            new("remaining", "متبقٍّ", ReportValueKind.Money, 20,
+                                ReportAlignment.Center, isSummable: true)
+                        }
+                    };
+                    foreach (var row in fees.ItemRows)
+                    {
+                        itemTable.Rows.Add(ReportRow.Data(
+                            ReportValue.FromText(row.Name),
+                            ReportValue.FromNumber(row.Percentage),
+                            ReportValue.FromMoney(row.Accrued),
+                            ReportValue.FromMoney(row.Collected),
+                            ReportValue.FromMoney(row.Remaining)));
+                    }
+                    itemTable.Rows.Add(ReportRow.Total(
+                        ReportValue.FromText("إجمالي الأتعاب المستحقة"),
+                        ReportValue.Empty, ReportValue.Empty,
+                        ReportValue.Empty, ReportValue.Empty));
+                    document.Sections.Add(itemTable);
                 }
 
                 if (fees.HasRecoverable)
@@ -1564,7 +1602,10 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                                      || summary.RecoverableCollected != 0m,
                     KindText = summary.Kind switch
                     {
-                        SupervisionContractKind.Percentage => $"نسبة مئوية ({contract?.FeesPercentage ?? 0m}%)",
+                        SupervisionContractKind.Percentage => summary.Items.Count > 1
+                            ? "بنود أتعاب بنسب: " + string.Join("، ",
+                                summary.Items.Select(i => $"{i.Name} {i.Percentage:0.####}%"))
+                            : $"نسبة مئوية ({contract?.FeesPercentage ?? 0m}%)",
                         SupervisionContractKind.FixedAmount => "مبلغ ثابت",
                         SupervisionContractKind.Service => "عقد خدمة",
                         _ => contract?.FeesType ?? "غير محدد"
@@ -1575,6 +1616,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 {
                     if (summary.AccruedPerStage.TryGetValue(stage.Id, out var accrued) && accrued != 0m)
                         data.StageRows.Add((stage.StageName, accrued));
+                }
+                foreach (var item in summary.Items)
+                {
+                    data.ItemRows.Add((item.Name, item.Percentage,
+                        item.AccruedFees, item.CollectedFees, item.RemainingFees));
                 }
                 return data;
             }

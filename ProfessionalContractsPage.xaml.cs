@@ -8,6 +8,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -27,6 +28,10 @@ namespace SimpleAccountingAppNew
         // المعرف لأن معرفات عقود الترخيص والإشراف تتكرر بين الجدولين
         private int? _preselectedContractId;
         private readonly GlobalSearchContractSource? _preselectedContractSource;
+        // إلغاء التحميل عند مغادرة الصفحة: التحميل استعلامات متتابعة
+        // (ملخص أتعاب لكل عقد إشراف) قد تطول، واكتمالها بعد إغلاق
+        // النافذة كان يلمس الواجهة المغلقة ويعرض خطأها للمستخدم.
+        private CancellationTokenSource? _loadCts;
 
         public ProfessionalContractsPage()
             : this(null)
@@ -48,10 +53,21 @@ namespace SimpleAccountingAppNew
             _preselectedContractSource = preselectedContractSource;
             ContractsDataGrid.ItemsSource = Contracts;
             Loaded += async (_, _) => await LoadContractsAsync();
+            Unloaded += (_, _) =>
+            {
+                // إلغاء فقط بلا Dispose: التحميل الجاري ما زال
+                // ممسكًا بالرمز، والتخلص منه تحته قد يرمي بدوره
+                _loadCts?.Cancel();
+                _loadCts = null;
+            };
         }
 
         private async Task LoadContractsAsync()
         {
+            // تحميل جديد يلغي سابقه حتى لا يتسابق تحديثان على الواجهة
+            _loadCts?.Cancel();
+            _loadCts = new CancellationTokenSource();
+            CancellationToken token = _loadCts.Token;
             try
             {
                 using (var context = new AppDbContext())
@@ -70,14 +86,16 @@ namespace SimpleAccountingAppNew
                             c.ContractKind,
                             c.Notes
                         })
-                        .ToListAsync();
+                        .ToListAsync(token);
 
                     // ملخصات أتعاب الإشراف الحية من سجل الاستحقاق (v1.3.00) — بدل عرض «غير محسوبة»
                     var feeService = new SimpleAccountingAppNew.Services.SiteManagement.SupervisionFeeService(context);
                     var feeSummaries = new System.Collections.Generic.Dictionary<int, SimpleAccountingAppNew.Services.SiteManagement.SupervisionFeeSummary>();
                     foreach (var sc in supervisionContracts)
                     {
+                        token.ThrowIfCancellationRequested();
                         try { feeSummaries[sc.ID] = await feeService.GetContractFeeSummaryAsync(sc.ID); }
+                        catch (OperationCanceledException) { throw; }
                         catch { /* عقد بلا بيانات أتعاب بعد — يُعرض المتفق عليه فقط */ }
                     }
 
@@ -94,7 +112,7 @@ namespace SimpleAccountingAppNew
                             c.DownPaymentTransactionId,
                             c.Notes
                         })
-                        .ToListAsync();
+                        .ToListAsync(token);
 
                     // باقي أتعاب عقود الترخيص ظاهرًا (بند 18) بنفس
                     // تعريف التنبيهات: محصّل مرتبط صراحة + دفعة أولى
@@ -110,8 +128,10 @@ namespace SimpleAccountingAppNew
                                       licenseContractIds.Contains(t.ProfessionalLicenseContractId.Value)) ||
                                      licenseDownTxIds.Contains(t.ID)))
                         .Select(t => new { t.ID, t.ProfessionalLicenseContractId, t.Amount })
-                        .ToListAsync();
+                        .ToListAsync(token);
 
+                    // غادر المستخدم أثناء التحميل: لا لمس للواجهة المغلقة
+                    token.ThrowIfCancellationRequested();
                     Contracts.Clear();
                     foreach (var contract in supervisionContracts)
                     {
@@ -181,11 +201,21 @@ namespace SimpleAccountingAppNew
                 // الفلترة والتحديد والعدّاد من نقطة واحدة؛ إعادة التحميل
                 // بلا عقد محدد مسبقًا تلغي التحديد فلا تبقى أزرار مفعّلة
                 // على عقد غير محدد
-                ApplyContractSearch();
+                if (!token.IsCancellationRequested)
+                    ApplyContractSearch();
+            }
+            catch (OperationCanceledException)
+            {
+                // إلغاء مقصود عند المغادرة/تحميل أحدث — لا رسالة
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تحميل العقود: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                // خطأ بعد المغادرة يُسجَّل ولا يطارد المستخدم بحوار
+                // عن صفحة تركها؛ وهو على الصفحة يُعرض كما كان.
+                if (token.IsCancellationRequested || !IsLoaded)
+                    App.LogException(ex, "ProfessionalContractsPage.Load");
+                else
+                    MessageBox.Show($"خطأ في تحميل العقود: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 

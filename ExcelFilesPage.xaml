@@ -281,6 +281,17 @@
 
             <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,15,0">
+                    <TextBlock Text="الطابعة:" Margin="0,0,5,0" VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold"/>
+                    <ComboBox x:Name="PrinterComboBox" Width="260" Height="34" FontSize="14" VerticalContentAlignment="Center"
+                              Style="{StaticResource ComboBoxStyle}"
+                              SelectionChanged="PrinterComboBox_SelectionChanged"
+                              ToolTip="طابعة طباعة قوالب Word/Excel — يُتذكَّر آخر اختيار بين الجلسات، والتصيير يبقى عبر Office نفسه"/>
+                    <TextBlock x:Name="NoPrinterTextBlock" Text="لا توجد طابعات مثبتة — ستُستخدم الافتراضية إن وُجدت"
+                               Visibility="Collapsed" Margin="8,0,0,0" VerticalAlignment="Center"
+                               FontSize="13" Foreground="#B45309"/>
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,15,0">
                     <TextBlock Text="عدد النسخ:" Margin="0,0,5,0" VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold"/>
                     <TextBox x:Name="CopiesTextBox" Width="55" Height="34" Text="1" VerticalAlignment="Center" TextAlignment="Center" FontSize="14" VerticalContentAlignment="Center"/>
                 </StackPanel>

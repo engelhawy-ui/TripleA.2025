@@ -1081,6 +1081,7 @@ namespace SimpleAccountingAppNew
             if (text.Length == 0) return null;
             return (cmbBasketClient.ItemsSource as IEnumerable<Client>)?.FirstOrDefault(c =>
                 string.Equals(c.OwnerName, text, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(c.DisplayName, text, StringComparison.OrdinalIgnoreCase)
                 || string.Equals($"{c.OwnerName} ({c.ClientCode})", text, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(c.ClientCode, text, StringComparison.OrdinalIgnoreCase));
         }

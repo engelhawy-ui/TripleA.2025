@@ -21,6 +21,7 @@ using System.Data;
 using ClosedXML.Excel;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Export;
+using SimpleAccountingAppNew.Services.SiteManagement;
 
 namespace SimpleAccountingAppNew
 {
@@ -156,6 +157,7 @@ namespace SimpleAccountingAppNew
                         LoadSelectedInvoiceItems(_selectedPurchaseInvoice);
                     OnPropertyChanged();
                     SubscribeToItems(_selectedPurchaseInvoice);
+                    RefreshFeeItemOptions();
 
                     if (!_isAddingNewInvoice && !_isEditMode)
                         UpdateControlStates(false);
@@ -179,6 +181,88 @@ namespace SimpleAccountingAppNew
         {
             get => _payerOptions;
             set { _payerOptions = value; OnPropertyChanged(); }
+        }
+
+        private ObservableCollection<FeeItemOption> _feeItemOptions = new();
+        public ObservableCollection<FeeItemOption> FeeItemOptions
+        {
+            get => _feeItemOptions;
+            set { _feeItemOptions = value; OnPropertyChanged(); }
+        }
+
+        /// <summary>خيار بند أتعاب في قائمة الفاتورة (Id فارغ = بلا بند).</summary>
+        public sealed class FeeItemOption
+        {
+            public FeeItemOption(int? id, string display, int? contractId)
+            {
+                Id = id;
+                Display = display;
+                ContractId = contractId;
+            }
+            public int? Id { get; }
+            public string Display { get; }
+            public int? ContractId { get; }
+        }
+
+        /// <summary>
+        /// بنود أتعاب عقود نسبة العميل الحالي (النشطة + بند الفاتورة
+        /// الحالي إن عُطّل). دفع العميل مباشرة بلا بند مختار يُقترح
+        /// له بند الفرش افتراضيًا؛ فاتورة المكتب لا تُسند تلقائيًا
+        /// حتى لا تستحق أتعابًا لم يطلبها أحد.
+        /// </summary>
+        private void RefreshFeeItemOptions()
+        {
+            var options = new ObservableCollection<FeeItemOption>
+            {
+                new(null, "بدون بند أتعاب", null)
+            };
+            var invoice = SelectedPurchaseInvoice;
+            if (invoice?.ClientId.HasValue == true)
+            {
+                foreach (var contract in ClientPercentageContracts(invoice.ClientId.Value))
+                {
+                    var items = _context.SupervisionFeeItems.AsNoTracking()
+                        .Where(i => i.SupervisionContractId == contract.ID
+                                    && (i.IsActive || i.Id == invoice.FeeItemId))
+                        .OrderBy(i => i.SortOrder).ThenBy(i => i.Id)
+                        .ToList();
+                    foreach (var item in items)
+                    {
+                        options.Add(new FeeItemOption(item.Id,
+                            $"{item.Name} — {item.Percentage:0.####}% ({ContractDisplay(contract)})",
+                            contract.ID));
+                    }
+                }
+            }
+            FeeItemOptions = options;
+
+            if (invoice != null && !invoice.FeeItemId.HasValue
+                && invoice.Payer != PurchaseInvoicePayer.Office
+                && invoice.SupervisionContractId.HasValue)
+            {
+                var furnish = _context.SupervisionFeeItems.AsNoTracking()
+                    .Where(i => i.SupervisionContractId == invoice.SupervisionContractId.Value
+                                && i.IsActive)
+                    .OrderBy(i => i.SortOrder).ThenBy(i => i.Id)
+                    .ToList()
+                    .FirstOrDefault(i => i.Kind == SupervisionFeeItemKind.Furnishing)
+                    ?? _context.SupervisionFeeItems.AsNoTracking()
+                        .Where(i => i.SupervisionContractId == invoice.SupervisionContractId.Value
+                                    && i.IsActive
+                                    && i.Kind == SupervisionFeeItemKind.Legacy)
+                        .FirstOrDefault();
+                if (furnish != null)
+                    invoice.FeeItemId = furnish.Id;
+            }
+            OnPropertyChanged(nameof(SelectedPurchaseInvoice));
+        }
+
+        private void FeeItemComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (!IsEditable || SelectedPurchaseInvoice == null) return;
+            var option = e.AddedItems.OfType<FeeItemOption>().FirstOrDefault();
+            if (option?.Id.HasValue == true && option.ContractId.HasValue)
+                SelectedPurchaseInvoice.SupervisionContractId = option.ContractId.Value;
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;
@@ -562,6 +646,7 @@ namespace SimpleAccountingAppNew
                     IsApproved = pi.IsApproved,
                     ApprovedAt = pi.ApprovedAt,
                     SupervisionContractId = pi.SupervisionContractId,
+                    FeeItemId = pi.FeeItemId,
                     SiteProjectId = pi.SiteProjectId,
                     AppliedFeePercentage = pi.AppliedFeePercentage,
                     Notes = pi.Notes,
@@ -1028,12 +1113,15 @@ namespace SimpleAccountingAppNew
         {
             // عند اختيار العميل أثناء التحرير: ربط خلفي فوري للوحيد؛
             // التعدد لا يزعج بحوار هنا، يُسأل عنه عند الحفظ.
-            if (!IsEditable || SelectedPurchaseInvoice == null ||
-                SelectedPurchaseInvoice.Payer == PurchaseInvoicePayer.Office)
+            if (!IsEditable || SelectedPurchaseInvoice == null)
                 return;
             int? clientId = e.AddedItems.OfType<Client>().FirstOrDefault()?.ID;
             if (clientId.HasValue)
+                SelectedPurchaseInvoice.ClientId = clientId;
+            if (SelectedPurchaseInvoice.Payer != PurchaseInvoicePayer.Office
+                && clientId.HasValue)
                 EnsureClientDirectLinks(allowDialog: false, _pendingLinkNotes, clientId);
+            RefreshFeeItemOptions();
         }
 
         private void PayerComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -1058,6 +1146,7 @@ namespace SimpleAccountingAppNew
                     SelectedPurchaseInvoice.Payer = payer;
                     EnsureClientDirectLinks(allowDialog: false, _pendingLinkNotes);
                 }
+                RefreshFeeItemOptions();
             }
         }
 
@@ -1183,6 +1272,7 @@ namespace SimpleAccountingAppNew
                             IsApproved = invoiceToDelete.IsApproved,
                             ApprovedAt = invoiceToDelete.ApprovedAt,
                             SupervisionContractId = invoiceToDelete.SupervisionContractId,
+                            FeeItemId = invoiceToDelete.FeeItemId,
                             SiteProjectId = invoiceToDelete.SiteProjectId,
                             AppliedFeePercentage = invoiceToDelete.AppliedFeePercentage
                         };
@@ -1342,32 +1432,23 @@ namespace SimpleAccountingAppNew
                     }
                 }
 
-                // نفس الشراء قد يكون سُجّل مصروف مشروع ClientDirect من
-                // إدارة الموقع؛ تسجيله فاتورة أيضًا قد يضاعف تكلفة المشروع
-                // وأتعاب النسبة، لذلك لا يمر التطابق إلا بتأكيد صريح.
-                DateTime invoiceDay = SelectedPurchaseInvoice.InvoiceDate.Date;
-                DateTime nextDay = invoiceDay.AddDays(1);
-                int clientId = SelectedPurchaseInvoice.ClientId.Value;
-                int? siteProjectId = SelectedPurchaseInvoice.SiteProjectId;
-                var duplicateExpenses = _context.SiteProjectExpenses
-                    .AsNoTracking()
-                    .Where(exp => exp.PaidBy == SiteExpensePaidBy.ClientDirect &&
-                                  exp.ExpenseKind == SiteExpenseKind.ProjectCost &&
-                                  exp.IncludeInFeeBase &&
-                                  exp.Date >= invoiceDay && exp.Date < nextDay &&
-                                  (siteProjectId.HasValue
-                                      ? exp.SiteProjectId == siteProjectId.Value
-                                      : exp.SiteProjectId.HasValue &&
-                                        _context.SiteProjects.Any(p =>
-                                            p.Id == exp.SiteProjectId.Value &&
-                                            p.ClientId == clientId)))
-                    .ToList()
-                    // مطابقة المبلغ في الذاكرة: decimal يُخزن نصيًا في
-                    // SQLite وتمثيله قد يختلف (100000 مقابل 100000.00).
-                    .Where(exp => exp.Amount == SelectedPurchaseInvoice.TotalAmount)
-                    .ToList();
+            }
+
+            // تحذير مطابقة الازدواج: نفس المشتريات قد تكون مصروف
+            // موقع مسجلًا — تسجيلها فاتورة أيضًا (دفع عميل مباشر أو
+            // شراء مكتب نيابة ببند أتعاب) يضاعف التكلفة والأتعاب
+            // والاسترداد، فلا يمر التطابق إلا بتأكيد صريح.
+            if ((isClientDirect || SelectedPurchaseInvoice.FeeItemId.HasValue)
+                && SelectedPurchaseInvoice.ClientId.HasValue)
+            {
+                var duplicateExpenses = await new SupervisionFeeService(_context)
+                    .FindPotentialDuplicateExpensesAsync(
+                        SelectedPurchaseInvoice.ClientId.Value,
+                        SelectedPurchaseInvoice.SiteProjectId,
+                        SelectedPurchaseInvoice.InvoiceDate,
+                        SelectedPurchaseInvoice.TotalAmount);
                 if (duplicateExpenses.Count > 0 &&
-                    !SimpleAccountingAppNew.Services.SafeConfirm.Ask($"يوجد {duplicateExpenses.Count} مصروف مشروع مسجل كدفع عميل مباشر بنفس التاريخ والمبلغ" + (siteProjectId.HasValue ? " والمشروع" : " ولعميل الفاتورة نفسه") + $":\n{duplicateExpenses[0].Description} — {duplicateExpenses[0].Amount:N2} ج.م بتاريخ {duplicateExpenses[0].Date:yyyy-MM-dd}.\n\n" + "إن كان هو نفس الشراء، فحفظ الفاتورة أيضًا قد يضاعف تكلفة المشروع وأتعاب النسبة. هل تؤكد أنه شراء مختلف وتريد الحفظ؟", "احتمال ازدواج تسجيل"))
+                    !SimpleAccountingAppNew.Services.SafeConfirm.Ask($"يوجد {duplicateExpenses.Count} مصروف موقع بنفس التاريخ والمبلغ" + (SelectedPurchaseInvoice.SiteProjectId.HasValue ? " والمشروع" : " ولعميل الفاتورة نفسه") + $":\n{duplicateExpenses[0].Description} — {duplicateExpenses[0].Amount:N2} ج.م بتاريخ {duplicateExpenses[0].Date:yyyy-MM-dd}.\n\n" + "إن كان هو نفس الشراء، فحفظ الفاتورة أيضًا قد يضاعف التكلفة وأتعاب البند والاسترداد. هل تؤكد أنه شراء مختلف وتريد الحفظ؟", "احتمال ازدواج تسجيل"))
                 {
                     return false;
                 }
@@ -1401,9 +1482,10 @@ namespace SimpleAccountingAppNew
                 }
                 else
                 {
-                    // التحويل من دفع مباشر إلى المكتب يصفّر الاستحقاق
-                    // والمرآة أولًا، ثم يسير مسار Office التاريخي كما هو.
-                    await new ClientDirectPurchaseService(_context)
+                    // فاتورة مكتب بلا بند: يصفّر أي استحقاق سابق ثم
+                    // المسار التاريخي. مسندة لبند: شراء نيابة عن
+                    // العميل يستحق أتعاب بنده فوق استرداد إجماليه.
+                    clientDirectFee = await new ClientDirectPurchaseService(_context)
                         .ReconcileInvoiceAsync(SelectedPurchaseInvoice, App.CurrentUsername);
 
                     // حالة السداد تُشتق من الدفعات المرتبطة فعليًا حتى لا تنحرف
@@ -1427,7 +1509,13 @@ namespace SimpleAccountingAppNew
                     if (SelectedPurchaseInvoice.TotalAmount > 0)
                     {
                         string supplierName = !string.IsNullOrWhiteSpace(SupplierComboBox.Text) ? SupplierComboBox.Text : "مورد";
-                        string clientName = !string.IsNullOrWhiteSpace(ClientComboBox.Text) ? ClientComboBox.Text : "عميل";
+                        // اسم العميل من السجل المختار لا من نص القائمة:
+                        // نصها صار اسم عرض مميزًا بالقطعة والكود
+                        string clientName =
+                            (ClientComboBox.SelectedItem as Client)?.OwnerName
+                            ?? ClientsList.FirstOrDefault(
+                                c => c.ID == SelectedPurchaseInvoice.ClientId)?.OwnerName
+                            ?? "عميل";
 
                         var costTransaction = linkedTransactions.FirstOrDefault();
                         if (costTransaction == null)
@@ -1484,7 +1572,9 @@ namespace SimpleAccountingAppNew
                 ResetForm();
 
                 string clientDirectMessage = !isClientDirect
-                    ? string.Empty
+                    ? SelectedPurchaseInvoice.FeeItemId.HasValue && savedApproved
+                        ? $"\nشراء نيابة عن العميل: إجمالي الفاتورة مسترد منه، وأتعاب بندها المستحقة {clientDirectFee:N2} ج.م فوقه بلا ازدواج."
+                        : string.Empty
                     : !savedApproved
                         ? "\nلم تُستحق أتعاب إشراف بعد لأن الفاتورة غير معتمدة."
                         : clientDirectFee > 0m
@@ -2063,9 +2153,10 @@ namespace SimpleAccountingAppNew
             string? supplierName = SelectedPurchaseInvoice.SupplierOrContractor?.Name
                 ?? SuppliersList.FirstOrDefault(s => s.ID == SelectedPurchaseInvoice.SupplierOrContractorId)?.Name
                 ?? (string.IsNullOrWhiteSpace(SupplierComboBox.Text) ? null : SupplierComboBox.Text.Trim());
+            // بلا رجوع لنص القائمة: نصها اسم عرض مميز بالقطعة
+            // والكود لا اسم العميل وحده
             string? clientName = SelectedPurchaseInvoice.Client?.OwnerName
-                ?? ClientsList.FirstOrDefault(c => c.ID == SelectedPurchaseInvoice.ClientId)?.OwnerName
-                ?? (string.IsNullOrWhiteSpace(ClientComboBox.Text) ? null : ClientComboBox.Text.Trim());
+                ?? ClientsList.FirstOrDefault(c => c.ID == SelectedPurchaseInvoice.ClientId)?.OwnerName;
 
             decimal? paidAmount = null;
             if (SelectedPurchaseInvoice.ID > 0)

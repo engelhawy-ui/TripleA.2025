@@ -30,7 +30,7 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <ComboBox x:Name="ClientComboBox" Grid.Column="0" Height="35"
-                              DisplayMemberPath="OwnerName" SelectedValuePath="ID" TextSearch.TextPath="OwnerName" Style="{StaticResource ComboBoxStyle}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="ClientCode,PieceNumber,PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة"/>
+                              DisplayMemberPath="DisplayName" SelectedValuePath="ID" TextSearch.TextPath="DisplayName" Style="{StaticResource ComboBoxStyle}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="ClientCode,PieceNumber,PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة"/>
                 </Grid>
 
                 <TextBlock Text="نوع المعاملة:" FontWeight="Bold" Margin="0,0,0,5"/>

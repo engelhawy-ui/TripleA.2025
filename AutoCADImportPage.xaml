@@ -789,8 +789,8 @@
 <TextBlock Text="بيانات المقايسة" FontWeight="Bold" Margin="0,0,0,10"/>
 <UniformGrid Columns="3">
 <StackPanel Margin="0,0,10,10"><TextBlock Text="العميل" Margin="0,0,0,5"/>
-<ComboBox x:Name="cmbBasketClient" Height="30" TextSearch.TextPath="OwnerName" Style="{StaticResource ComboBoxStyle}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="ClientCode,PieceNumber,PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة">
-<ComboBox.ItemTemplate><DataTemplate><TextBlock><TextBlock.Text><MultiBinding StringFormat="{}{0} ({1})"><Binding Path="OwnerName"/><Binding Path="ClientCode"/></MultiBinding></TextBlock.Text></TextBlock></DataTemplate></ComboBox.ItemTemplate>
+<ComboBox x:Name="cmbBasketClient" Height="30" TextSearch.TextPath="DisplayName" Style="{StaticResource ComboBoxStyle}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="ClientCode,PieceNumber,PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة">
+<ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding DisplayName}"/></DataTemplate></ComboBox.ItemTemplate>
 </ComboBox></StackPanel>
 <StackPanel Margin="0,0,10,10"><TextBlock Text="المورد" Margin="0,0,0,5"/>
 <ComboBox x:Name="cmbBasketSupplier" Height="30" DisplayMemberPath="Name" Style="{StaticResource ComboBoxStyle}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة"/>
