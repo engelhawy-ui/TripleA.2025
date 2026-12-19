@@ -85,7 +85,8 @@ namespace SimpleAccountingAppNew.Services
     public sealed record InvoiceSearchEntry(int Id, string Number, string? SupplierName,
         string? ClientName, DateTime Date, decimal Total);
     public sealed record ContractSearchEntry(int Id, string Number, string? ClientName,
-        string KindLabel, DateTime Date, GlobalSearchContractSource Source);
+        string KindLabel, DateTime Date, GlobalSearchContractSource Source,
+        bool IsArchived = false);
     public sealed record LicenseSearchEntry(int Id, string Title, string? ClientName,
         string? Status, string? LicenseNumber, string? TypeName);
     public sealed record SiteProjectSearchEntry(int Id, string Code, string Name,
@@ -304,15 +305,19 @@ namespace SimpleAccountingAppNew.Services
                         string.IsNullOrWhiteSpace(v.ClientName) ? null : $"عميل: {v.ClientName}")
                 });
 
+            // المؤرشف يبقى قابلًا للعثور عليه هنا (طريق إلغاء
+            // أرشفته) لكنه موسوم «مؤرشف» في الملخص حتى لا يُقرأ
+            // كعقد قائم؛ فتحه يظهره محددًا في صفحة العقود
             AddKind(GlobalSearchKind.Contract, data.Contracts,
-                c => new[] { c.Number, c.ClientName },
+                c => new[] { c.Number, c.ClientName, c.IsArchived ? "مؤرشف" : null },
                 c => new GlobalSearchHit
                 {
                     Kind = GlobalSearchKind.Contract, KindLabel = "عقد", Id = c.Id,
                     ContractSource = c.Source,
                     OpensExactItem = c.Source != GlobalSearchContractSource.Legacy,
                     Title = string.IsNullOrWhiteSpace(c.Number) ? c.KindLabel : $"{c.KindLabel} {c.Number}",
-                    Summary = JoinSummary(c.ClientName, c.Date.ToString("yyyy/MM/dd"))
+                    Summary = JoinSummary(c.ClientName, c.Date.ToString("yyyy/MM/dd"),
+                        c.IsArchived ? "مؤرشف" : null)
                 });
 
             AddKind(GlobalSearchKind.LicenseRequest, data.LicenseRequests,
@@ -579,9 +584,15 @@ namespace SimpleAccountingAppNew.Services
                     string t = Table(entity);
                     string c = Table(typeof(Client));
                     string from = $"{t} LEFT JOIN {c} ON {c}.{Col(typeof(Client), "ID")} = {t}.{Col(entity, "ClientId")}";
+                    // عقود الإشراف/الترخيص لها أرشفة، والقديمة لا
+                    string archivedExpr =
+                        db.Model.FindEntityType(entity)!.FindProperty("IsArchived") != null
+                            ? $"{t}.{Col(entity, "IsArchived")}"
+                            : "0";
                     contracts.AddRange(await QueryAsync(
                         $"{t}.{Col(entity, "ID")}, {t}.{Col(entity, "ContractNumber")}, " +
-                        $"{c}.{Col(typeof(Client), "OwnerName")}, {t}.{Col(entity, "ContractDate")}",
+                        $"{c}.{Col(typeof(Client), "OwnerName")}, {t}.{Col(entity, "ContractDate")}, " +
+                        archivedExpr,
                         from, $"{t}.{Col(entity, "ID")}",
                         new[]
                         {
@@ -589,7 +600,8 @@ namespace SimpleAccountingAppNew.Services
                             $"{c}.{Col(typeof(Client), "OwnerName")}"
                         },
                         r => new ContractSearchEntry(Int(r, 0), Text(r, 1) ?? "",
-                            Text(r, 2), kindLabel, Date(r, 3), source)));
+                            Text(r, 2), kindLabel, Date(r, 3), source,
+                            Int(r, 4) != 0)));
                 }
                 await AddContractsAsync(typeof(ProfessionalLicenseContract),
                     "عقد ترخيص", GlobalSearchContractSource.License);
@@ -839,19 +851,22 @@ namespace SimpleAccountingAppNew.Services
                     db.ProfessionalLicenseContracts.AsNoTracking()
                         .Select(c => new ContractSearchEntry(c.ID, c.ContractNumber,
                             c.Client != null ? c.Client.OwnerName : null, "عقد ترخيص",
-                            c.ContractDate, GlobalSearchContractSource.License)),
+                            c.ContractDate, GlobalSearchContractSource.License,
+                            c.IsArchived)),
                     c => AnchorHit(c.Number, c.ClientName)));
                 contracts.AddRange(await CollectAsync(
                     db.ProfessionalSupervisionContracts.AsNoTracking()
                         .Select(c => new ContractSearchEntry(c.ID, c.ContractNumber,
                             c.Client != null ? c.Client.OwnerName : null, "عقد إشراف",
-                            c.ContractDate, GlobalSearchContractSource.Supervision)),
+                            c.ContractDate, GlobalSearchContractSource.Supervision,
+                            c.IsArchived)),
                     c => AnchorHit(c.Number, c.ClientName)));
                 contracts.AddRange(await CollectAsync(
                     db.NewContracts.AsNoTracking()
                         .Select(c => new ContractSearchEntry(c.ID, c.ContractNumber ?? string.Empty,
                             c.Client != null ? c.Client.OwnerName : null, "عقد قديم",
-                            c.ContractDate, GlobalSearchContractSource.Legacy)),
+                            c.ContractDate, GlobalSearchContractSource.Legacy,
+                            false)),
                     c => AnchorHit(c.Number, c.ClientName)));
             }
 

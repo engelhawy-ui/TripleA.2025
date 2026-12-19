@@ -109,6 +109,7 @@
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
 
                             <TextBlock Grid.Column="0" Text="العقود السابقة" FontSize="18" FontWeight="SemiBold"
@@ -144,7 +145,13 @@
                                     ToolTipService.ShowOnDisabled="True"
                                     Click="DeleteButton_Click"/>
 
-                            <Button Grid.Column="6" Content="تحديث" Width="80" Height="35" Margin="10,0,0,0"
+                            <Button x:Name="ArchiveButton" Grid.Column="6" Content="أرشفة" Width="120" Height="35" Margin="10,0,0,0"
+                                    Background="#6B7280" Foreground="White" FontWeight="SemiBold" IsEnabled="False"
+                                    ToolTip="اختر عقدًا من الجدول أولًا لتفعيل هذا الزر."
+                                    ToolTipService.ShowOnDisabled="True"
+                                    Click="ArchiveButton_Click"/>
+
+                            <Button Grid.Column="7" Content="تحديث" Width="80" Height="35" Margin="10,0,0,0"
                                     Background="#3498DB" Foreground="White" FontWeight="SemiBold"
                                     Click="RefreshButton_Click"/>
                         </Grid>
@@ -179,6 +186,11 @@
                                     </ToolTip>
                                 </Button.ToolTip>
                             </Button>
+                            <CheckBox x:Name="ShowArchivedCheckBox" Content="إظهار المؤرشفة" FontSize="14"
+                                      VerticalAlignment="Center" Margin="16,0,0,0"
+                                      ToolTip="العقود المؤرشفة مخفية من القائمة افتراضيًا وخارج التنبيهات والمستحقات المعروضة؛ فعّل هذا الخيار لإظهارها هنا (لإلغاء أرشفتها مثلًا) دون أن تعود للتنبيهات."
+                                      Checked="ShowArchivedCheckBox_Changed"
+                                      Unchecked="ShowArchivedCheckBox_Changed"/>
                         </StackPanel>
 
                         <!-- خانة بحث موحدة بعدّاد نتائج وزر مسح (بند 11) -->

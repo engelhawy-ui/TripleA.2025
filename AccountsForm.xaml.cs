@@ -459,8 +459,9 @@ namespace SimpleAccountingAppNew
         {
             try
             {
+                // المؤرشف مغلق تشغيليًا: لا يُقترح ربط وارد جديد به
                 var contracts = _context.ProfessionalLicenseContracts
-                    .Where(c => c.ClientId == client.ID)
+                    .Where(c => c.ClientId == client.ID && !c.IsArchived)
                     .ToList();
                 if (contracts.Count == 0)
                     return null;

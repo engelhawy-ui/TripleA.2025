@@ -457,9 +457,10 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public async Task<QuickClientDirectOptions> LoadOptionsAsync(int clientId)
         {
+            // المؤرشف مغلق تشغيليًا: لا يُعرض خيارًا لاحتساب أتعاب جديدة
             var percentageContracts = (await _context.ProfessionalSupervisionContracts
                     .AsNoTracking()
-                    .Where(c => c.ClientId == clientId)
+                    .Where(c => c.ClientId == clientId && !c.IsArchived)
                     .OrderByDescending(c => c.ContractDate)
                     .ThenByDescending(c => c.ID)
                     .ToListAsync())

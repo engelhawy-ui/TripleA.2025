@@ -32,6 +32,9 @@ namespace SimpleAccountingAppNew
         // (ملخص أتعاب لكل عقد إشراف) قد تطول، واكتمالها بعد إغلاق
         // النافذة كان يلمس الواجهة المغلقة ويعرض خطأها للمستخدم.
         private CancellationTokenSource? _loadCts;
+        // كتم حدث خانة «إظهار المؤرشفة» حين يضبطها الكود نفسه
+        // (فتح عقد مؤرشف من البحث الشامل) حتى لا تتكرر الفلترة
+        private bool _suppressArchivedToggle;
 
         public ProfessionalContractsPage()
             : this(null)
@@ -84,6 +87,7 @@ namespace SimpleAccountingAppNew
                             c.FeesType,
                             c.FeesPercentage,
                             c.ContractKind,
+                            c.IsArchived,
                             c.Notes
                         })
                         .ToListAsync(token);
@@ -110,6 +114,7 @@ namespace SimpleAccountingAppNew
                             c.TotalFees,
                             c.DownPaymentAmount,
                             c.DownPaymentTransactionId,
+                            c.IsArchived,
                             c.Notes
                         })
                         .ToListAsync(token);
@@ -164,7 +169,13 @@ namespace SimpleAccountingAppNew
                             ContractNumber = contract.ContractNumber,
                             ContractDate = contract.ContractDate,
                             ClientName = contract.ClientName,
-                            FeesDisplay = feesDisplay,
+                            // المؤرشف موسوم صراحة حين يُظهَر بخيار
+                            // «إظهار المؤرشفة» حتى لا يُقرأ مستحقه
+                            // التاريخي كمستحق قائم
+                            FeesDisplay = contract.IsArchived
+                                ? "مؤرشف — " + feesDisplay
+                                : feesDisplay,
+                            IsArchived = contract.IsArchived,
                             Notes = contract.Notes
                         });
                     }
@@ -178,6 +189,9 @@ namespace SimpleAccountingAppNew
                         decimal collected = SimpleAccountingAppNew.Services.LicenseFeesLogic.Collected(
                             contract.DownPaymentAmount, contract.DownPaymentTransactionId, linked);
                         decimal remaining = contract.TotalFees - collected;
+                        string licenseFeesDisplay = remaining > 0
+                            ? $"{contract.TotalFees:N2} — محصّل: {collected:N2} | باقي مستحق: {remaining:N2}"
+                            : $"{contract.TotalFees:N2} — محصّل بالكامل";
                         Contracts.Add(new ProfessionalContractRow
                         {
                             ID = contract.ID,
@@ -186,9 +200,10 @@ namespace SimpleAccountingAppNew
                             ContractNumber = contract.ContractNumber,
                             ContractDate = contract.ContractDate,
                             ClientName = contract.ClientName,
-                            FeesDisplay = remaining > 0
-                                ? $"{contract.TotalFees:N2} — محصّل: {collected:N2} | باقي مستحق: {remaining:N2}"
-                                : $"{contract.TotalFees:N2} — محصّل بالكامل",
+                            FeesDisplay = contract.IsArchived
+                                ? "مؤرشف — " + licenseFeesDisplay
+                                : licenseFeesDisplay,
+                            IsArchived = contract.IsArchived,
                             Notes = contract.Notes
                         });
                     }
@@ -231,13 +246,37 @@ namespace SimpleAccountingAppNew
                 row.ContractDate.ToString("yyyy-MM-dd"),
                 row.ContractDate.ToString("yyyy/MM/dd"),
                 row.FeesDisplay,
+                row.IsArchived ? "مؤرشف" : null,
                 row.Notes
             };
 
         private void ApplyContractSearch()
         {
             var previouslySelected = ContractsDataGrid.SelectedItem as ProfessionalContractRow;
-            var filtered = _allContracts
+
+            // عقد محدد مسبقًا من البحث الشامل وهو مؤرشف: يُظهَر
+            // بخيار «إظهار المؤرشفة» تلقائيًا حتى يُحدَّد فعلًا
+            // بدل فتح الصفحة بلا تحديد صامت
+            if (_preselectedContractId.HasValue
+                && ShowArchivedCheckBox?.IsChecked != true
+                && _allContracts.Any(r => r.IsArchived
+                    && r.ID == _preselectedContractId.Value
+                    && (!_preselectedContractSource.HasValue
+                        || r.Source == _preselectedContractSource.Value)))
+            {
+                _suppressArchivedToggle = true;
+                try { ShowArchivedCheckBox!.IsChecked = true; }
+                finally { _suppressArchivedToggle = false; }
+            }
+
+            // المؤرشفة خارج القائمة افتراضيًا (نمط «إظهار
+            // المؤرشفة» في متابعة المواقع)؛ البحث والعدّاد على
+            // المعروض نفسه لا على الكل
+            bool showArchived = ShowArchivedCheckBox?.IsChecked == true;
+            var universe = _allContracts
+                .Where(r => showArchived || !r.IsArchived)
+                .ToList();
+            var filtered = universe
                 .Where(r => GlobalSearchService.MatchesListQuery(
                     ContractSearchFields(r), ContractSearchBox?.Text))
                 .ToList();
@@ -246,7 +285,7 @@ namespace SimpleAccountingAppNew
                 Contracts.Add(row);
             if (ContractSearchCountText != null)
                 ContractSearchCountText.Text = GlobalSearchService.ResultCountText(
-                    filtered.Count, _allContracts.Count);
+                    filtered.Count, universe.Count);
 
             ProfessionalContractRow? toSelect = null;
             if (_preselectedContractId.HasValue)
@@ -274,6 +313,12 @@ namespace SimpleAccountingAppNew
         {
             ContractSearchBox.Clear(); // يطلق TextChanged فيعيد القائمة كاملة
             ContractSearchBox.Focus();
+        }
+
+        private void ShowArchivedCheckBox_Changed(object sender, RoutedEventArgs e)
+        {
+            if (!_suppressArchivedToggle)
+                ApplyContractSearch();
         }
 
         private async void SupervisionContract_Click(object sender, RoutedEventArgs e)
@@ -326,20 +371,36 @@ namespace SimpleAccountingAppNew
                     : "اختر عقدًا من الجدول أولًا لتفعيل هذا الزر.";
             }
 
+            if (ArchiveButton != null)
+            {
+                ArchiveButton.IsEnabled = hasSelection;
+                ArchiveButton.Content = selected?.IsArchived == true
+                    ? "إلغاء الأرشفة"
+                    : "أرشفة";
+                ArchiveButton.ToolTip = selected == null
+                    ? "اختر عقدًا من الجدول أولًا لتفعيل هذا الزر."
+                    : selected.IsArchived
+                        ? $"إلغاء أرشفة العقد {selected.ContractNumber} وإعادته للقائمة والتنبيهات والمستحقات المعروضة."
+                        : $"أرشفة العقد {selected.ContractNumber}: يختفي من القائمة والتنبيهات والمستحقات المعروضة دون حذف أي سجل أو قيد، ويمكن إظهاره بخيار «إظهار المؤرشفة» وإلغاء أرشفته.";
+            }
+
             const string serviceBenefit =
                 "مصروفات الخدمة: تسجيل ومتابعة مصروفات تنفيذ خدمة عقد التراخيص والرسومات " +
                 "(رسوم حكومية، طباعة، مشتريات…)، ومنها ما دفعه المكتب نيابةً عن العميل ويُسترد منه.";
             if (ServiceExpensesButton != null)
             {
-                ServiceExpensesButton.IsEnabled = selected?.ContractType == "عقد تراخيص ورسومات";
+                ServiceExpensesButton.IsEnabled = selected?.ContractType == "عقد تراخيص ورسومات"
+                    && !selected.IsArchived;
                 ServiceExpensesButton.ToolTip = MakeToolTip(
                     selected == null
                         ? serviceBenefit + " الزر معطّل الآن: اختر عقد تراخيص ورسومات من الجدول أولًا."
-                        : selected.ContractType == "عقد تراخيص ورسومات"
-                            ? serviceBenefit + $" اضغط لفتح مصروفات العقد {selected.ContractNumber}."
-                            : serviceBenefit + " الزر معطّل لأن العقد المحدد عقد إشراف هندسي — " +
-                              "مصروفات عقود الإشراف تُدار من مشروع الموقع، وهذا الزر لعقود التراخيص والرسومات فقط. " +
-                              "اختر عقد تراخيص ورسومات لتفعيله.");
+                        : selected.IsArchived
+                            ? serviceBenefit + " الزر معطّل لأن العقد المحدد مؤرشف — ألغِ أرشفته أولًا من زر «إلغاء الأرشفة» لتسجيل مصروفات جديدة عليه."
+                            : selected.ContractType == "عقد تراخيص ورسومات"
+                                ? serviceBenefit + $" اضغط لفتح مصروفات العقد {selected.ContractNumber}."
+                                : serviceBenefit + " الزر معطّل لأن العقد المحدد عقد إشراف هندسي — " +
+                                  "مصروفات عقود الإشراف تُدار من مشروع الموقع، وهذا الزر لعقود التراخيص والرسومات فقط. " +
+                                  "اختر عقد تراخيص ورسومات لتفعيله.");
             }
 
             const string linkBenefit =
@@ -347,14 +408,17 @@ namespace SimpleAccountingAppNew
                 "أو استردادًا لمبالغ دُفعت نيابةً عنه، فيُحدَّث المحصّل والمتبقي على العقد دون إنشاء معاملة جديدة.";
             if (LinkCollectionButton != null)
             {
-                LinkCollectionButton.IsEnabled = selected?.ContractType == "عقد إشراف هندسي";
+                LinkCollectionButton.IsEnabled = selected?.ContractType == "عقد إشراف هندسي"
+                    && !selected.IsArchived;
                 LinkCollectionButton.ToolTip = MakeToolTip(
                     selected == null
                         ? linkBenefit + " الزر معطّل الآن: اختر عقد إشراف هندسي من الجدول أولًا."
-                        : selected.ContractType == "عقد إشراف هندسي"
-                            ? linkBenefit + $" اضغط لربط دفعة بالعقد {selected.ContractNumber}."
-                            : linkBenefit + " الزر معطّل لأن العقد المحدد عقد تراخيص ورسومات — " +
-                              "ربط دفعات الأتعاب لعقود الإشراف الهندسي فقط. اختر عقد إشراف هندسي لتفعيله.");
+                        : selected.IsArchived
+                            ? linkBenefit + " الزر معطّل لأن العقد المحدد مؤرشف — ألغِ أرشفته أولًا من زر «إلغاء الأرشفة» لربط دفعات جديدة به."
+                            : selected.ContractType == "عقد إشراف هندسي"
+                                ? linkBenefit + $" اضغط لربط دفعة بالعقد {selected.ContractNumber}."
+                                : linkBenefit + " الزر معطّل لأن العقد المحدد عقد تراخيص ورسومات — " +
+                                  "ربط دفعات الأتعاب لعقود الإشراف الهندسي فقط. اختر عقد إشراف هندسي لتفعيله.");
             }
         }
 
@@ -376,6 +440,11 @@ namespace SimpleAccountingAppNew
                 MessageBox.Show("الرجاء اختيار عقد تراخيص ورسومات أولاً", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
+            if (selectedContract.IsArchived)
+            {
+                MessageBox.Show("هذا العقد مؤرشف — ألغِ أرشفته أولًا من زر «إلغاء الأرشفة» لتسجيل مصروفات جديدة عليه.", "عقد مؤرشف", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
 
             var window = new ServiceExpensesWindow(selectedContract.ID, selectedContract.ContractNumber)
             {
@@ -391,6 +460,11 @@ namespace SimpleAccountingAppNew
                 || selectedContract.ContractType != "عقد إشراف هندسي")
             {
                 MessageBox.Show("الرجاء اختيار عقد إشراف هندسي أولاً", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            if (selectedContract.IsArchived)
+            {
+                MessageBox.Show("هذا العقد مؤرشف — ألغِ أرشفته أولًا من زر «إلغاء الأرشفة» لربط دفعات جديدة به.", "عقد مؤرشف", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
@@ -442,6 +516,94 @@ namespace SimpleAccountingAppNew
                 EditButton_Click(sender, e);
         }
 
+        // أرشفة العقد المحدد أو إلغاؤها: إغلاق تشغيلي يخرجه من
+        // القائمة الافتراضية والتنبيهات والمستحقات المعروضة دون
+        // حذف سجل الاستحقاق أو أي قيد قائم — وهو البديل الحقيقي
+        // الذي تشير إليه رسالة منع حذف عقد له حركة مالية.
+        private async void ArchiveButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!PermissionService.RequireOrWarn(AppPermission.Edit,
+                    Window.GetWindow(this)))
+                return;
+            if (ContractsDataGrid.SelectedItem is not ProfessionalContractRow selectedContract)
+            {
+                MessageBox.Show("الرجاء اختيار عقد أولاً", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            bool unarchive = selectedContract.IsArchived;
+
+            // تحذير صريح إن كان عقد الإشراف مرتبطًا بمشروع موقع
+            // نشط: الأرشفة إخفاء تشغيلي لا إيقاف لاحتساب أتعاب
+            // جديدة من نشاط المشروع القائم، فلا يفاجأ المستخدم
+            string activeProjectWarning = string.Empty;
+            if (!unarchive
+                && selectedContract.Source == GlobalSearchContractSource.Supervision)
+            {
+                try
+                {
+                    using var checkContext = new AppDbContext();
+                    int activeProjects = await checkContext.SiteProjects
+                        .CountAsync(p => p.SupervisionContractId == selectedContract.ID
+                            && !p.IsArchived);
+                    if (activeProjects > 0)
+                        activeProjectWarning =
+                            $"\nتنبيه: العقد مرتبط بـ {activeProjects} مشروع موقع غير مؤرشف؛ " +
+                            "الأرشفة لا توقف احتساب أتعاب جديدة من نشاط ذلك المشروع، " +
+                            "بل تخفي العقد من القائمة والتنبيهات والمستحقات المعروضة فقط.";
+                }
+                catch
+                {
+                    // فشل الفحص لا يمنع الأرشفة نفسها
+                }
+            }
+
+            var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask(
+                unarchive
+                    ? $"إلغاء أرشفة {selectedContract.ContractType} رقم {selectedContract.ContractNumber} " +
+                      $"للعميل «{selectedContract.ClientName}» وإعادته للقائمة والتنبيهات والمستحقات المعروضة؟"
+                    : $"أرشفة {selectedContract.ContractType} رقم {selectedContract.ContractNumber} " +
+                      $"للعميل «{selectedContract.ClientName}»؟\n" +
+                      "سيختفي من قائمة العقود ومن التنبيهات والمستحقات المعروضة، " +
+                      "دون حذف سجل الاستحقاق أو أي قيد مالي قائم ودون تغيير رصيد العميل. " +
+                      "يمكن إظهاره لاحقًا بخيار «إظهار المؤرشفة» وإلغاء أرشفته." +
+                      activeProjectWarning,
+                unarchive ? "تأكيد إلغاء الأرشفة" : "تأكيد الأرشفة",
+                yesText: unarchive ? "نعم، ألغِ الأرشفة" : "نعم، أرشف");
+            if (!result)
+                return;
+
+            try
+            {
+                using (var context = new AppDbContext())
+                {
+                    bool done = await ContractArchiveService.SetArchivedAsync(
+                        context,
+                        selectedContract.Source == GlobalSearchContractSource.Supervision
+                            ? ProfessionalContractKind.Supervision
+                            : ProfessionalContractKind.License,
+                        selectedContract.ID,
+                        archived: !unarchive);
+                    if (!done)
+                    {
+                        MessageBox.Show("تعذر العثور على العقد المحدد — حدّث القائمة وحاول من جديد.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                }
+
+                MessageBox.Show(
+                    unarchive
+                        ? $"تم إلغاء أرشفة العقد {selectedContract.ContractNumber} بنجاح."
+                        : $"تم أرشفة العقد {selectedContract.ContractNumber} بنجاح — لن يظهر في التنبيهات أو المستحقات المعروضة، وسجلاته وقيوده كما هي.",
+                    "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                await LoadContractsAsync();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في {(unarchive ? "إلغاء الأرشفة" : "الأرشفة")}: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
         private async void DeleteButton_Click(object sender, RoutedEventArgs e)
         {
             if (!PermissionService.RequireOrWarn(AppPermission.Delete,
@@ -473,7 +635,7 @@ namespace SimpleAccountingAppNew
                                 MessageBox.Show(
                                     $"لا يمكن حذف العقد {selectedContract.ContractNumber} لأنه مرتبط بسجل أتعاب " +
                                     $"({accrualCount} قيد استحقاق، {collectionCount} دفعة مرتبطة).\n" +
-                                    "سجل الاستحقاق لا يُحذف أبدًا — أرشف العقد أو عدّل شروطه بدل الحذف.",
+                                    "سجل الاستحقاق لا يُحذف أبدًا — أرشف العقد من زر «أرشفة» أعلى القائمة أو عدّل شروطه بدل الحذف.",
                                     "الحذف ممنوع", MessageBoxButton.OK, MessageBoxImage.Warning);
                                 return;
                             }
@@ -486,7 +648,7 @@ namespace SimpleAccountingAppNew
                             {
                                 MessageBox.Show(
                                     $"لا يمكن حذف العقد {selectedContract.ContractNumber} لأنه مرتبط بـ {expenseCount} مصروف خدمة مسجل.\n" +
-                                    "احذف أو انقل مصروفات الخدمة أولاً، أو أبقِ العقد كما هو.",
+                                    "احذف أو انقل مصروفات الخدمة أولاً، أو أرشف العقد من زر «أرشفة» أعلى القائمة بدل الحذف.",
                                     "الحذف ممنوع", MessageBoxButton.OK, MessageBoxImage.Warning);
                                 return;
                             }
@@ -497,7 +659,7 @@ namespace SimpleAccountingAppNew
                             {
                                 MessageBox.Show(
                                     $"لا يمكن حذف العقد {selectedContract.ContractNumber} لأن دفعته الأولى مسجلة في حسابات العميل والخزينة.\n" +
-                                    "صفِّر قيمة الدفعة المقدمة من تعديل العقد أولاً (سيُحذف قيدها)، أو أبقِ العقد كما هو.",
+                                    "صفِّر قيمة الدفعة المقدمة من تعديل العقد أولاً (سيُحذف قيدها)، أو أرشف العقد من زر «أرشفة» أعلى القائمة بدل الحذف.",
                                     "الحذف ممنوع", MessageBoxButton.OK, MessageBoxImage.Warning);
                                 return;
                             }
@@ -842,6 +1004,7 @@ namespace SimpleAccountingAppNew
             public DateTime ContractDate { get; init; }
             public string ClientName { get; init; } = string.Empty;
             public string FeesDisplay { get; init; } = string.Empty;
+            public bool IsArchived { get; init; }
             public string Notes { get; init; } = string.Empty;
         }
     }

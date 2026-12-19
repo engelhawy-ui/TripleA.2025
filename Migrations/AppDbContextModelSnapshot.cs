@@ -1171,6 +1171,9 @@ namespace SimpleAccountingAppNew.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("ArchivedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("ClientId")
                         .HasColumnType("INTEGER");
 
@@ -1223,6 +1226,9 @@ namespace SimpleAccountingAppNew.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<bool>("HasDownPayment")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsArchived")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Notes")
@@ -1356,6 +1362,9 @@ namespace SimpleAccountingAppNew.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("ArchivedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("BuildingLicenseNumber")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -1420,6 +1429,9 @@ namespace SimpleAccountingAppNew.Migrations
                     b.Property<string>("FeesType")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Notes")
                         .IsRequired()

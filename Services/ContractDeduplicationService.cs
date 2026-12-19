@@ -90,8 +90,11 @@ namespace SimpleAccountingAppNew.Services
         private static void CleanupSupervisionDuplicates(
             AppDbContext context, ContractDeduplicationResult result, Action<string> log)
         {
+            // المؤرشف خارج التنظيف: أرشفته قرار إغلاق متعمد فلا
+            // تُحذف نسخته ولا تُقارن بنسخة نشطة مطابقة
             var converted = context.ProfessionalSupervisionContracts
-                .Where(c => c.Notes.Contains(LegacyConversionNoteMarker))
+                .Where(c => !c.IsArchived
+                    && c.Notes.Contains(LegacyConversionNoteMarker))
                 .OrderBy(c => c.ID)
                 .ToList();
 
@@ -154,7 +157,8 @@ namespace SimpleAccountingAppNew.Services
             AppDbContext context, ContractDeduplicationResult result, Action<string> log)
         {
             var converted = context.ProfessionalLicenseContracts
-                .Where(c => c.Notes.Contains(LegacyConversionNoteMarker))
+                .Where(c => !c.IsArchived
+                    && c.Notes.Contains(LegacyConversionNoteMarker))
                 .OrderBy(c => c.ID)
                 .ToList();
 

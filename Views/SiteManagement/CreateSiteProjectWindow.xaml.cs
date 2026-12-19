@@ -120,10 +120,14 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             EngineerComboBox.DisplayMemberPath = "Name";
             EngineerComboBox.SelectedValuePath = "Id";
 
-            // تحميل عقود الإشراف
+            // تحميل عقود الإشراف: المؤرشف مغلق فلا يُعرض لربط
+            // جديد، إلا عقد المشروع القائم نفسه عند التعديل حتى
+            // لا يختفي ربطه من القائمة ويُفقد عند الحفظ
+            int? existingContractId = _existingProject?.SupervisionContractId;
             var supervisionContracts = await _context.ProfessionalSupervisionContracts
                 .Include(c => c.Client)
-                .Where(c => c.Client != null)
+                .Where(c => c.Client != null
+                    && (!c.IsArchived || c.ID == existingContractId))
                 .ToListAsync();
             SupervisionContractComboBox.ItemsSource = supervisionContracts;
             SupervisionContractComboBox.DisplayMemberPath = "ProjectName";

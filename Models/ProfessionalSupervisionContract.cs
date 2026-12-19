@@ -100,6 +100,13 @@ namespace SimpleAccountingAppNew.Models
         // ملاحظات
         public string Notes { get; set; } = string.Empty;
         
+        // أرشفة العقد: إغلاق تشغيلي لا حذف — العقد المؤرشف يخرج من
+        // قائمة العقود الافتراضية ومن تنبيهات/مستحقات العقود المعروضة،
+        // وسجل الاستحقاق والتحصيلات والقيود القائمة لا تُمس أبدًا.
+        // الإلغاء يعيد العقد كما كان (نمط أرشفة مشروع الموقع).
+        public bool IsArchived { get; set; } = false;
+        public DateTime? ArchivedAt { get; set; }
+
         // حقول النظام
         public DateTime CreatedAt { get; set; } = DateTime.Now;
         public DateTime? UpdatedAt { get; set; }

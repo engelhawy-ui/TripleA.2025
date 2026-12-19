@@ -215,9 +215,9 @@ namespace SimpleAccountingAppNew.Services
                 // المنتهي فعلًا تذكير متوسط بتجديده/إغلاقه، لا
                 // «عاجل جدًا» يبقى في صدارة الإشعارات ولوحة
                 // الصباح بعد زوال موعد التصرف؛ العاجل جدًا ليوم
-                // الانتهاء نفسه فقط. لا حقل حالة/أرشفة على عقود
-                // العملاء الثلاثة، فالانتهاء بتاريخه هو الإغلاق
-                // الوحيد القابل للتحقق هنا.
+                // الانتهاء نفسه فقط. عقد الإشراف/الترخيص المؤرشف
+                // لا يصل هنا أصلًا (يُستبعد عند الجمع): أرشفته
+                // قرار إغلاق متعمد فلا تنبيه انتهاء له.
                 var (title, detail, priority) = days < 0
                     ? ($"{c.FamilyLabel} {number} انتهى — {c.ClientName}",
                        $"انتهى العقد منذ {-days} يوم ولم يُجدَّد/يُغلق بعد.",
@@ -525,10 +525,13 @@ namespace SimpleAccountingAppNew.Services
         // باقي أتعاب عقود الترخيص (بند 18) بتعريف LicenseFeesLogic:
         // المحصّل وارد مرتبط صراحة بالعقد + قيد الدفعة الأولى
         // المرتبط بالعقد ولو لم يحمل رابط العقد بعد (قيود قديمة).
+        // العقد المؤرشف خارج: أرشفته إغلاق متعمد فلا باقي معروضًا
+        // له، وقيوده القائمة كما هي لا تُمس.
         private static List<LicenseFeesDueInput> LoadLicenseFeesDue(AppDbContext context)
         {
             var contracts = context.ProfessionalLicenseContracts
                 .Include(c => c.Client)
+                .Where(c => !c.IsArchived)
                 .ToList();
             if (contracts.Count == 0)
                 return new List<LicenseFeesDueInput>();
@@ -640,10 +643,13 @@ namespace SimpleAccountingAppNew.Services
         // متبقي أتعاب عقود الإشراف بنفس تعريف SupervisionFeeService.
         // GetContractFeeSummaryAsync: المستحق (سجل الاستحقاق، أو TotalFees
         // لعقد الخدمة) − المحصّل أتعابًا، والمدفوع نيابةً − المسترد.
+        // العقد المؤرشف خارج: أرشفته إغلاق متعمد فلا مستحق معروضًا
+        // له، وسجل استحقاقه وتحصيلاته كما هي لا تُمس.
         private static List<SupervisionReceivableInput> LoadSupervisionReceivables(AppDbContext context)
         {
             var contracts = context.ProfessionalSupervisionContracts
                 .Include(c => c.Client)
+                .Where(c => !c.IsArchived)
                 .ToList();
             if (contracts.Count == 0)
                 return new List<SupervisionReceivableInput>();
@@ -704,6 +710,8 @@ namespace SimpleAccountingAppNew.Services
         // ثلاث عائلات العقود ذات EndDate الحقيقي — انتهاؤها تنبيه
         // حي هنا فقط (بند 17): NotificationService لم يعد يولّد
         // إشعارات مخزّنة مكررة لها. النافذة تُطبق في الباني.
+        // المؤرشف من عائلتي الإشراف/الترخيص مستبعد (إغلاق متعمد)؛
+        // عقود NewContracts القديمة بلا أرشفة ولا صفحة عرض.
         private static List<ContractExpiryInput> LoadContractExpiries(AppDbContext context, DateTime today)
         {
             var from = today.Date.AddDays(-SmartAlertsBuilder.ContractExpiryWindowDays);
@@ -719,14 +727,14 @@ namespace SimpleAccountingAppNew.Services
                     NotificationTargetKind.LegacyContract)));
             result.AddRange(context.ProfessionalLicenseContracts
                 .Include(c => c.Client)
-                .Where(c => c.EndDate.HasValue && c.EndDate >= from && c.EndDate <= to)
+                .Where(c => !c.IsArchived && c.EndDate.HasValue && c.EndDate >= from && c.EndDate <= to)
                 .ToList()
                 .Select(c => new ContractExpiryInput(
                     "عقد ترخيص", c.ID, c.ContractNumber, c.Client?.OwnerName ?? "العميل", c.EndDate!.Value,
                     NotificationTargetKind.LicenseContract)));
             result.AddRange(context.ProfessionalSupervisionContracts
                 .Include(c => c.Client)
-                .Where(c => c.EndDate.HasValue && c.EndDate >= from && c.EndDate <= to)
+                .Where(c => !c.IsArchived && c.EndDate.HasValue && c.EndDate >= from && c.EndDate <= to)
                 .ToList()
                 .Select(c => new ContractExpiryInput(
                     "عقد إشراف", c.ID, c.ContractNumber, c.Client?.OwnerName ?? "العميل", c.EndDate!.Value,

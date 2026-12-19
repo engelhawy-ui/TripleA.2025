@@ -98,9 +98,10 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>
         /// عدد غير المقروء كما تعرضه صفحة الإشعارات تمامًا (الشارة):
         /// كل غير مقروء ما عدا ازدواج انتهاء العقد المخزّن الذي
-        /// تُخفيه الصفحة لصالح التنبيه الحي. بلا مرشحي ازدواج
-        /// (الحال الطبيعي بعد التنظيف) هو استعلام عدّ واحد + فحص
-        /// وجود، ولا يُحسب أي تنبيه ذكي.
+        /// تُخفيه الصفحة لصالح التنبيه الحي، وإشعار انتهاء عقد
+        /// مؤرشف (إغلاق متعمد). بلا مرشحين (الحال الطبيعي بعد
+        /// التنظيف) هو استعلام عدّ واحد + فحص وجود، ولا يُحسب
+        /// أي تنبيه ذكي.
         /// </summary>
         public int GetUnreadCount()
         {
@@ -112,12 +113,14 @@ namespace SimpleAccountingAppNew.Services
 
         /// <summary>
         /// معرفات إشعارات انتهاء العقد المخزّنة غير المقروءة التي
-        /// تُخفى من العرض لأن تنبيهًا حيًا لنفس العقد يغطيها —
-        /// نفس تعريف SmartAlertsService.LoadContractExpiries
-        /// (نفس الجداول الثلاثة ونفس نافذة ±30 يومًا حول اليوم)
-        /// ونفس مطابقة NotificationTarget.IsSupersededByLiveAlert،
-        /// لكن بلا حساب بقية التنبيهات الذكية. الصفحة والشارة
-        /// والتنظيف كلها تستخدم هذا التعريف الواحد.
+        /// تُخفى من العرض: إما لأن تنبيهًا حيًا لنفس العقد يغطيها
+        /// (نفس تعريف SmartAlertsService.LoadContractExpiries:
+        /// نفس الجداول الثلاثة ونفس نافذة ±30 يومًا حول اليوم،
+        /// والمؤرشف خارج الحي)، أو لأن العقد نفسه مؤرشف فلا
+        /// تنبيه انتهاء له أصلًا — بلا حساب بقية التنبيهات
+        /// الذكية. الصفحة والشارة والتنظيف كلها تستخدم هذا
+        /// التعريف الواحد، فيختفي الإشعار فور الأرشفة لا عند
+        /// التنظيف الدوري التالي.
         /// </summary>
         public List<int> HiddenLiveDuplicateNotificationIds()
         {
@@ -134,7 +137,8 @@ namespace SimpleAccountingAppNew.Services
                 return new List<int>();
 
             var live = LiveContractExpiryTargets();
-            if (live.Count == 0)
+            var archived = ArchivedContractTargets();
+            if (live.Count == 0 && archived.Count == 0)
                 return new List<int>();
 
             return candidates
@@ -149,7 +153,8 @@ namespace SimpleAccountingAppNew.Services
                         ActionButtonText = c.ActionButtonText
                     });
                     return target != null && target.Id.HasValue &&
-                           live.Contains((target.Kind, target.Id.Value));
+                           (live.Contains((target.Kind, target.Id.Value)) ||
+                            archived.Contains((target.Kind, target.Id.Value)));
                 })
                 .Select(c => c.Id)
                 .ToList();
@@ -167,14 +172,29 @@ namespace SimpleAccountingAppNew.Services
                          .Select(c => c.ID).ToList())
                 live.Add((NotificationTargetKind.LegacyContract, id));
             foreach (var id in _context.ProfessionalLicenseContracts.AsNoTracking()
-                         .Where(c => c.EndDate.HasValue && c.EndDate >= from && c.EndDate <= to)
+                         .Where(c => !c.IsArchived && c.EndDate.HasValue && c.EndDate >= from && c.EndDate <= to)
                          .Select(c => c.ID).ToList())
                 live.Add((NotificationTargetKind.LicenseContract, id));
             foreach (var id in _context.ProfessionalSupervisionContracts.AsNoTracking()
-                         .Where(c => c.EndDate.HasValue && c.EndDate >= from && c.EndDate <= to)
+                         .Where(c => !c.IsArchived && c.EndDate.HasValue && c.EndDate >= from && c.EndDate <= to)
                          .Select(c => c.ID).ToList())
                 live.Add((NotificationTargetKind.SupervisionContract, id));
             return live;
+        }
+
+        /// <summary>عقود إشراف/ترخيص مؤرشفة (نوع الوجهة + المعرف) — إغلاق متعمد لا تنبيه انتهاء له.</summary>
+        private HashSet<(NotificationTargetKind Kind, int Id)> ArchivedContractTargets()
+        {
+            var archived = new HashSet<(NotificationTargetKind, int)>();
+            foreach (var id in _context.ProfessionalLicenseContracts.AsNoTracking()
+                         .Where(c => c.IsArchived)
+                         .Select(c => c.ID).ToList())
+                archived.Add((NotificationTargetKind.LicenseContract, id));
+            foreach (var id in _context.ProfessionalSupervisionContracts.AsNoTracking()
+                         .Where(c => c.IsArchived)
+                         .Select(c => c.ID).ToList())
+                archived.Add((NotificationTargetKind.SupervisionContract, id));
+            return archived;
         }
 
         /// <summary>
@@ -805,11 +825,11 @@ namespace SimpleAccountingAppNew.Services
         ///   ورصيده المستحق الحالي ≤ حد التنبيه (1000). فوقه يبقى.
         /// • TreasuryShortage بلا كيان مرتبط (كما يُولَّد): الرصيد
         ///   الرسمي الحالي ≥ حد العجز (5000). تحته يبقى.
-        /// • ContractExpiring: مكرر مع تنبيه حي لنفس العقد
-        ///   (HiddenLiveDuplicateNotificationIds)، أو عقد انتهى
-        ///   منذ أكثر من نافذة التنبيه الحي (30 يومًا) فلا حي
-        ///   يغطيه ولا يبقى «عاجل جدًا» مخزّنًا بلا نهاية؛ عقد
-        ///   جُدّد لما بعد النافذة يبقى معروضًا كما كان.
+        /// • ContractExpiring: مكرر مع تنبيه حي لنفس العقد أو
+        ///   عقد مؤرشف (HiddenLiveDuplicateNotificationIds)، أو
+        ///   عقد انتهى منذ أكثر من نافذة التنبيه الحي (30 يومًا)
+        ///   فلا حي يغطيه ولا يبقى «عاجل جدًا» مخزّنًا بلا
+        ///   نهاية؛ عقد جُدّد لما بعد النافذة يبقى معروضًا كما كان.
         /// • WorkflowStepDelayed/WorkflowStep: البند موجود ولم
         ///   يعد «قيد التنفيذ» متأخرًا (اكتمل/أُلغي/تغيّرت حالته،
         ///   أو بلا تاريخ بدء، أو بدؤه داخل آخر 7 أيام).
@@ -914,11 +934,12 @@ namespace SimpleAccountingAppNew.Services
                 expiredIds.AddRange(treasuryCandidates.Select(n => n.Id));
             }
 
-            // انتهاء عقد مكرر مع التنبيه الحي لنفس العقد، أو
-            // منتهٍ منذ أكثر من نافذة الحي فلا يغطيه تنبيه حي
-            // ولا يبقى إشعاره المخزّن «عاجل جدًا» للأبد. العقد
-            // المجدد لما بعد النافذة يبقى معروضًا كما كان،
-            // والمفقود/غير القابل للربط يُترك لعدم التحقق.
+            // انتهاء عقد مكرر مع التنبيه الحي لنفس العقد أو عقد
+            // مؤرشف (قائمة الإخفاء نفسها)، أو منتهٍ منذ أكثر من
+            // نافذة الحي فلا يغطيه تنبيه حي ولا يبقى إشعاره
+            // المخزّن «عاجل جدًا» للأبد. العقد المجدد لما بعد
+            // النافذة يبقى معروضًا كما كان، والمفقود/غير القابل
+            // للربط يُترك لعدم التحقق.
             var contractCandidates = candidates.Where(n =>
                 n.Type == NotificationType.ContractExpiring).ToList();
             if (contractCandidates.Count > 0)

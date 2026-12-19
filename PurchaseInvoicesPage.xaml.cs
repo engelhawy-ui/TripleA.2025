@@ -807,10 +807,13 @@ namespace SimpleAccountingAppNew
         //  (لا خانات لهما في الشاشة: الإدخال على قد الضرورة)
         // ───────────────────────────────────────────────
 
+        // مرشحو الربط الجديد فقط: المؤرشف مغلق فلا يُقترح ولا
+        // يُختار لفاتورة جديدة، وربط قائم به يبقى محفوظًا بمسار
+        // existingContract في EnsureClientDirectLinks
         private List<ProfessionalSupervisionContract> ClientPercentageContracts(int clientId)
             => _context.ProfessionalSupervisionContracts
                 .AsNoTracking()
-                .Where(c => c.ClientId == clientId)
+                .Where(c => c.ClientId == clientId && !c.IsArchived)
                 .OrderByDescending(c => c.ContractDate)
                 .ThenByDescending(c => c.ID)
                 .ToList()
@@ -959,8 +962,8 @@ namespace SimpleAccountingAppNew
                 }
                 else if (invoice.IsApproved && allowDialog)
                 {
-                    return "مشروع الموقع المرتبط بهذه الفاتورة مرتبط بعقد إشراف ليس عقد نسبة مئوية، " +
-                           "فلا يمكن احتساب أتعاب نسبة منها. اجعل عقد المشروع عقد نسبة أو فكّ ربط المشروع بالعقد من إدارة الموقع ثم احفظ من جديد.";
+                    return "مشروع الموقع المرتبط بهذه الفاتورة مرتبط بعقد إشراف ليس عقد نسبة مئوية نشطًا (أو عقد مؤرشف)، " +
+                           "فلا يمكن احتساب أتعاب نسبة منها. اجعل عقد المشروع عقد نسبة نشطًا أو فكّ ربط المشروع بالعقد من إدارة الموقع ثم احفظ من جديد.";
                 }
                 else if (invoice.SupervisionContractId.HasValue && allowDialog)
                 {
