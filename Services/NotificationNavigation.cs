@@ -63,10 +63,13 @@ namespace SimpleAccountingAppNew.Services
                 ? DefaultLabel(type)
                 : notification.ActionButtonText!;
 
-            // مرحلة المشروع: RelatedEntityId هو رقم المرحلة لا
-            // المشروع، ورقم المشروع في ActionUrl — يُقرأ منه حتى
-            // لا يُفتح مشروع آخر برقم المرحلة.
-            if (type == "SiteProjectStage")
+            // مرحلة المشروع وبند سير العمل: RelatedEntityId هو
+            // رقم المرحلة/البند لا المشروع/المعاملة، ورقم
+            // المشروع/المعاملة في ActionUrl — يُقرأ منه حتى لا
+            // يُفتح عنصر آخر برقم المرحلة/البند. إشعار بند قديم
+            // برابط WorkflowStepDetails يبقى وجهته لوحة سير
+            // العمل كما كان (لا رقم معاملة يحمله).
+            if (type == "SiteProjectStage" || type == "WorkflowStep")
             {
                 NotificationTarget? fromUrl = FromActionUrl(notification.ActionUrl, label);
                 if (fromUrl != null)

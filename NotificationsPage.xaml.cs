@@ -809,14 +809,21 @@ namespace SimpleAccountingAppNew
             {
                 using (var context = new AppDbContext())
                 {
+                    var now = DateTime.Now;
+                    // تذكير مستقبلي يُنشأ مقروءًا حتى لا يظهر في
+                    // الشارة قبل موعده؛ المجدول يقلبه غير مقروء
+                    // عند حلول ReminderDate.
+                    bool futureReminder = reminderDate.HasValue &&
+                                          reminderDate.Value > now;
                     var notification = new Notification
                     {
                         Title = title,
                         Message = message,
                         Type = NotificationType.General,
                         Priority = reminderDate.HasValue ? NotificationPriority.High : NotificationPriority.Medium,
-                        IsRead = false,
-                        CreatedAt = DateTime.Now,
+                        IsRead = futureReminder,
+                        ReadAt = futureReminder ? now : null,
+                        CreatedAt = now,
                         ReminderDate = reminderDate,
                         IsReminderSent = false
                     };

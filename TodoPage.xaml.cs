@@ -294,17 +294,21 @@ namespace SimpleAccountingAppNew
             var title = QuickAddTextBox.Text.Trim();
             if (title != "أضف مهمة جديدة..." && !string.IsNullOrWhiteSpace(title))
             {
+                // وقت تذكير غير صالح أو خارج اليوم (>= 24 ساعة):
+                // رسالة وإيقاف الإضافة، لا ابتلاع صامت يضيف
+                // المهمة بلا التذكير الذي طلبه المستخدم.
+                if (!TodoReminderLogic.TryParseReminderTime(
+                        ReminderTimeTextBox.Text, out var reminderTime, out var timeError))
+                {
+                    MessageBox.Show(timeError, "وقت التذكير",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                    ReminderTimeTextBox.Focus();
+                    ReminderTimeTextBox.SelectAll();
+                    return;
+                }
+
                 try
                 {
-                    // Parse reminder time
-                    TimeSpan? reminderTime = null;
-                    if (!string.IsNullOrWhiteSpace(ReminderTimeTextBox.Text))
-                    {
-                        if (TimeSpan.TryParse(ReminderTimeTextBox.Text, out var time))
-                        {
-                            reminderTime = time;
-                        }
-                    }
 
                     var task = new TodoItem
                     {
@@ -351,24 +355,11 @@ namespace SimpleAccountingAppNew
             {
                 using (var context = new AppDbContext())
                 {
-                    var notification = new Notification
-                    {
-                        Title = $"تذكير: {task.Title}",
-                        Message = $"لديك مهمة مجدولة في {reminderDateTime:HH:mm}" +
-                                  (!string.IsNullOrEmpty(task.Category) ? $"\nالتصنيف: {task.Category}" : ""),
-                        Type = NotificationType.General,
-                        Priority = NotificationPriority.High,
-                        IsRead = false,
-                        CreatedAt = DateTime.Now,
-                        ReminderDate = reminderDateTime,
-                        IsReminderSent = false,
-                        // تذكير المهمة المرتبطة يقود لعميلها/مشروعها (بند 17)
-                        RelatedEntityId = task.ClientId ?? task.SiteProjectId,
-                        RelatedEntityType = task.ClientId.HasValue ? "Client"
-                            : task.SiteProjectId.HasValue ? "SiteProject" : null,
-                        ActionButtonText = task.ClientId.HasValue ? "فتح العميل"
-                            : task.SiteProjectId.HasValue ? "فتح المشروع" : null
-                    };
+                    // مربوط بمعرف المهمة في AdditionalData لدورة
+                    // حياته، ومقروء ما دام موعده في المستقبل
+                    // (المجدول يقلبه غير مقروء عند الحلول).
+                    var notification = TodoReminderLogic.BuildReminder(
+                        task, reminderDateTime, DateTime.Now);
 
                     context.Notifications.Add(notification);
                     await context.SaveChangesAsync();

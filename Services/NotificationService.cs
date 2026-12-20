@@ -300,8 +300,15 @@ namespace SimpleAccountingAppNew.Services
                 throw new PermissionDeniedException(AppPermission.Delete,
                     PermissionService.DeniedMessage(
                         PermissionService.CurrentRole, AppPermission.Delete));
+            // التذكير المستقبلي غير المرسل مقروء شكليًا حتى
+            // موعده (لا يظهر في الشارة)، فلا يحذفه «حذف
+            // المقروء» قبل أن يحلّ ويُرسل.
+            var now = DateTime.Now;
             _context.Notifications
-                .Where(n => n.IsRead)
+                .Where(n => n.IsRead &&
+                            !(n.ReminderDate.HasValue &&
+                              n.ReminderDate.Value > now &&
+                              !n.IsReminderSent))
                 .ExecuteDelete();
         }
 
@@ -738,14 +745,22 @@ namespace SimpleAccountingAppNew.Services
 
         private void CheckDelayedWorkflowSteps()
         {
-            // فحص خطوات الـ Workflow المتأخرة (أكثر من أسبوع)
+            // فحص خطوات الـ Workflow المتأخرة (أكثر من أسبوع):
+            // معاملة مؤرشفة أو غير نشطة (مكتملة/متوقفة/ملغاة)
+            // قرار إغلاق/إيقاف متعمد فلا تنبيه تأخر لبنودها،
+            // وبند ملغي كذلك. الارتباط برقم البند (منع التكرار
+            // والتنظيف)، ورقم المعاملة في ActionUrl حتى يفتح
+            // الزر تفاصيلها فعلًا (نمط مرحلة المشروع).
             var delayedThreshold = DateTime.Now.AddDays(-7);
             var delayedSteps = _context.WorkflowSteps
                 .AsNoTracking()
                 .Where(ws => ws.StartDate.HasValue &&
                            ws.StartDate < delayedThreshold &&
-                           ws.Status == "قيد التنفيذ")
-                .Select(ws => new { ws.Id, ws.Name, ws.StartDate })
+                           ws.Status == "قيد التنفيذ" &&
+                           !ws.IsCancelled &&
+                           !ws.Workflow.IsArchived &&
+                           ws.Workflow.Status == "نشطة")
+                .Select(ws => new { ws.Id, ws.WorkflowId, ws.Name, ws.StartDate })
                 .ToList();
 
             foreach (var step in delayedSteps)
@@ -758,8 +773,8 @@ namespace SimpleAccountingAppNew.Services
                     relatedEntityId: step.Id,
                     relatedEntityType: "WorkflowStep",
                     renotifyWindowDays: 3,
-                    actionUrl: $"WorkflowStepDetails?id={step.Id}",
-                    actionButtonText: "رؤية البند",
+                    actionUrl: $"WorkflowDetails?id={step.WorkflowId}",
+                    actionButtonText: "فتح المعاملة",
                     conditionDate: step.StartDate);
             }
         }
@@ -832,7 +847,8 @@ namespace SimpleAccountingAppNew.Services
         ///   نهاية؛ عقد جُدّد لما بعد النافذة يبقى معروضًا كما كان.
         /// • WorkflowStepDelayed/WorkflowStep: البند موجود ولم
         ///   يعد «قيد التنفيذ» متأخرًا (اكتمل/أُلغي/تغيّرت حالته،
-        ///   أو بلا تاريخ بدء، أو بدؤه داخل آخر 7 أيام).
+        ///   أو بلا تاريخ بدء، أو بدؤه داخل آخر 7 أيام)، أو
+        ///   معاملته أُرشفت أو لم تعد نشطة.
         /// • TransactionDelayed/Transaction: المعاملة موجودة ولم
         ///   تعد دخلًا غير مدفوع أقدم من 7 أيام.
         /// • ProjectPaused/SiteProject: المشروع موجود وحالته لم
@@ -979,7 +995,8 @@ namespace SimpleAccountingAppNew.Services
                 }
             }
 
-            // بند سير عمل لم يعد متأخرًا قيد التنفيذ (مكتمل مثلًا)
+            // بند سير عمل لم يعد متأخرًا قيد التنفيذ (مكتمل مثلًا)،
+            // أو معاملته أُرشفت/لم تعد نشطة فلا يبقى تنبيهه
             var workflowCandidates = candidates.Where(n =>
                 n.Type == NotificationType.WorkflowStepDelayed &&
                 n.RelatedEntityType == "WorkflowStep" && n.RelatedEntityId.HasValue).ToList();
@@ -989,7 +1006,12 @@ namespace SimpleAccountingAppNew.Services
                     .Select(n => n.RelatedEntityId!.Value).Distinct().ToList();
                 var steps = _context.WorkflowSteps.AsNoTracking()
                     .Where(ws => stepIds.Contains(ws.Id))
-                    .Select(ws => new { ws.Id, ws.Status, ws.StartDate, ws.IsCancelled })
+                    .Select(ws => new
+                    {
+                        ws.Id, ws.Status, ws.StartDate, ws.IsCancelled,
+                        WorkflowArchived = ws.Workflow.IsArchived,
+                        WorkflowStatus = ws.Workflow.Status
+                    })
                     .ToDictionary(ws => ws.Id);
                 var delayedThreshold = now.AddDays(-7);
                 foreach (var candidate in workflowCandidates)
@@ -997,7 +1019,8 @@ namespace SimpleAccountingAppNew.Services
                     if (!steps.TryGetValue(candidate.RelatedEntityId!.Value, out var step))
                         continue;
                     if (step.IsCancelled || step.Status != "قيد التنفيذ" ||
-                        !step.StartDate.HasValue || step.StartDate.Value >= delayedThreshold)
+                        !step.StartDate.HasValue || step.StartDate.Value >= delayedThreshold ||
+                        step.WorkflowArchived || step.WorkflowStatus != "نشطة")
                         expiredIds.Add(candidate.Id);
                 }
             }
@@ -1168,7 +1191,11 @@ namespace SimpleAccountingAppNew.Services
                 {
                     // Mark as sent
                     reminder.IsReminderSent = true;
-                    reminder.IsRead = false; // Make it unread so it appears in the notification list
+                    // التذكير المستقبلي أُنشئ مقروءًا حتى موعده؛
+                    // عند الحلول يقلبه المجدول غير مقروء بلا ختم
+                    // قراءة قديم حتى يظهر في القائمة والشارة.
+                    reminder.IsRead = false;
+                    reminder.ReadAt = null;
                     reminder.Priority = NotificationPriority.High; // Make it high priority
                     remindersToSend.Add(reminder);
                 }

@@ -389,8 +389,9 @@ namespace SimpleAccountingAppNew.Services
 
         /// <summary>
         /// نص عربي جاهز للنسخ واللصق في واتساب — توليد فقط، بلا إرسال
-        /// تلقائي. ملخص مجمّع لا تفصيل كامل: عدد وإجمالي وأقرب
-        /// تاريخ لكل مجموعة، بلا أسماء عملاء/موردين ولا أكواد
+        /// تلقائي. ملخص مجمّع لا تفصيل كامل: عدد وإجمالي وتاريخ
+        /// مرجعي لكل مجموعة (أقرب انتهاء قادم للعقود/الرخص،
+        /// وأقدم تاريخ مرجعي لما تاريخه في الماضي)، بلا أسماء عملاء/موردين ولا أكواد
         /// عقود ولا مبالغ فردية، لأن النص قد يصل لطرف ثالث؛
         /// التفصيل الكامل يبقى في صفحة الإشعارات داخل البرنامج.
         /// </summary>
@@ -408,7 +409,7 @@ namespace SimpleAccountingAppNew.Services
             // الخاص يلي مباشرة، وإجمالي المجموعة الخام كان سيجمع
             // باقي عقود الإشراف فوق أرصدة العملاء ازدواجًا.
             AppendGroup(sb, alerts, SmartAlertKind.Receivable,
-                "مستحقات على العملاء", includeTotal: false);
+                "مستحقات على العملاء", today, includeTotal: false);
             // تعريف واحد بلا ازدواج كما لوحة الصباح: الإجمالي أرصدة
             // العملاء السالبة فقط؛ باقي عقود الإشراف لا يُجمع فوقه
             // (أتعاب خامات العميل في رصيده).
@@ -425,18 +426,19 @@ namespace SimpleAccountingAppNew.Services
                     $"{Money(receivableTotal)}");
             }
 
-            AppendGroup(sb, alerts, SmartAlertKind.LicenseFeesDue, "باقي أتعاب عقود الترخيص");
-            AppendGroup(sb, alerts, SmartAlertKind.ContractExpiring, "عقود قربت تخلص");
-            AppendGroup(sb, alerts, SmartAlertKind.LicenseExpiring, "رخص صادرة قربت تنتهي");
-            AppendGroup(sb, alerts, SmartAlertKind.LicenseStalled, "تراخيص واقفة");
-            AppendGroup(sb, alerts, SmartAlertKind.CustodyOverdue, "عهد مفتوحة قديمة");
-            AppendGroup(sb, alerts, SmartAlertKind.SupplierDebtAged, "مديونية موردين قديمة");
+            AppendGroup(sb, alerts, SmartAlertKind.LicenseFeesDue, "باقي أتعاب عقود الترخيص", today);
+            AppendGroup(sb, alerts, SmartAlertKind.ContractExpiring, "عقود قربت تخلص", today);
+            AppendGroup(sb, alerts, SmartAlertKind.LicenseExpiring, "رخص صادرة قربت تنتهي", today);
+            AppendGroup(sb, alerts, SmartAlertKind.LicenseStalled, "تراخيص واقفة", today);
+            AppendGroup(sb, alerts, SmartAlertKind.CustodyOverdue, "عهد مفتوحة قديمة", today);
+            AppendGroup(sb, alerts, SmartAlertKind.SupplierDebtAged, "مديونية موردين قديمة", today);
             return sb.ToString().TrimEnd();
         }
 
         private static void AppendGroup(
             StringBuilder sb, IReadOnlyList<SmartAlert> alerts,
-            SmartAlertKind kind, string heading, bool includeTotal = true)
+            SmartAlertKind kind, string heading, DateTime today,
+            bool includeTotal = true)
         {
             var group = alerts.Where(a => a.Kind == kind).ToList();
             if (group.Count == 0)
@@ -446,14 +448,41 @@ namespace SimpleAccountingAppNew.Services
             var parts = new List<string> { $"العدد: {group.Count}" };
             if (includeTotal && group.Any(a => a.Amount.HasValue))
                 parts.Add($"الإجمالي: {Money(group.Sum(a => a.Amount ?? 0m))}");
-            var nearest = group
-                .Where(a => a.DueDate.HasValue)
-                .OrderBy(a => a.DueDate)
-                .FirstOrDefault();
-            if (nearest != null)
+            // التاريخ المرجعي حسب النوع لا «أقرب» دائمًا:
+            // انتهاء عقد/رخصة تاريخه قادم فالأقرب القادم هو
+            // المرجع (وإن انتهت كلها فأحدث منتهٍ)، أما آخر
+            // حركة/استحقاق فائت/أقدم عهدة أو فاتورة فتاريخها
+            // في الماضي وأقدمها هو المرجع الصادق.
+            var dated = group.Where(a => a.DueDate.HasValue).ToList();
+            SmartAlert? reference = null;
+            string referenceLabel = "";
+            if (dated.Count > 0)
+            {
+                if (kind is SmartAlertKind.ContractExpiring
+                        or SmartAlertKind.LicenseExpiring)
+                {
+                    reference = dated
+                        .Where(a => a.DueDate!.Value.Date >= today.Date)
+                        .OrderBy(a => a.DueDate)
+                        .FirstOrDefault();
+                    if (reference != null)
+                        referenceLabel = "أقرب تاريخ";
+                    else
+                    {
+                        reference = dated.OrderByDescending(a => a.DueDate).First();
+                        referenceLabel = "أحدث تاريخ مرجعي";
+                    }
+                }
+                else
+                {
+                    reference = dated.OrderBy(a => a.DueDate).First();
+                    referenceLabel = "أقدم تاريخ مرجعي";
+                }
+            }
+            if (reference != null)
                 parts.Add(
-                    $"أقرب تاريخ ({nearest.DueLabel}): " +
-                    nearest.DueDate!.Value.ToString(
+                    $"{referenceLabel} ({reference.DueLabel}): " +
+                    reference.DueDate!.Value.ToString(
                         "yyyy-MM-dd", CultureInfo.InvariantCulture));
             int urgent = group.Count(a =>
                 a.Priority is NotificationPriority.High

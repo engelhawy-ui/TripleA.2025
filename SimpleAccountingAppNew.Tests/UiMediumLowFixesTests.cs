@@ -174,7 +174,8 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("مديونية موردين قديمة (2):", summary);
             Assert.Contains("العدد: 2", summary);
             Assert.Contains("الإجمالي: 8,000.00 ج.م", summary);
-            Assert.Contains("أقرب تاريخ (أقدم فاتورة): 2026-12-18", summary);
+            // تاريخ في الماضي: أقدم تاريخ مرجعي لا «أقرب»
+            Assert.Contains("أقدم تاريخ مرجعي (أقدم فاتورة): 2026-12-18", summary);
             Assert.Contains("منها عاجل: 1", summary);
             Assert.DoesNotContain("مورد تجريبي سري", summary);
             Assert.DoesNotContain("5,000.00", summary);

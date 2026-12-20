@@ -134,6 +134,9 @@ namespace SimpleAccountingAppNew.Services
             // Validate title
             if (string.IsNullOrWhiteSpace(task.Title))
                 throw new ArgumentException("عنوان المهمة مطلوب");
+            if (!TodoReminderLogic.IsValidReminderTime(task.ReminderTime))
+                throw new ArgumentException(
+                    "وقت التذكير غير صالح. ما تفعل: اكتبه داخل اليوم بين 00:00 و23:59 أو اتركه فارغًا.");
 
             task.Title = task.Title.Trim();
             await ValidateLinksAsync(task);
@@ -184,11 +187,63 @@ namespace SimpleAccountingAppNew.Services
             }
         }
 
+        /// <summary>
+        /// إشعارات تذكير مهمة بعينها بربط AdditionalData
+        /// ({"todoItemId":N}) — التذكيرات القديمة بلا ربط لا
+        /// تُمسّ لأنها لا تحمل معرف مهمتها.
+        /// </summary>
+        private async Task<List<Notification>> LoadTaskRemindersAsync(int taskId)
+        {
+            var candidates = await _context.Notifications
+                .Where(n => n.AdditionalData != null &&
+                            n.AdditionalData.Contains("todoItemId"))
+                .ToListAsync();
+            return candidates
+                .Where(n => TodoReminderLogic.TryParseTodoItemId(n.AdditionalData) == taskId)
+                .ToList();
+        }
+
+        /// <summary>
+        /// إلغاء تذكير مهمة اكتملت: يُعلَّم مقروءًا، وغير
+        /// المرسل منه يُختم مرسلًا حتى لا يقلبه المجدول غير
+        /// مقروء عند موعده لمهمة منتهية.
+        /// </summary>
+        private async Task CancelTaskRemindersAsync(int taskId, DateTime now)
+        {
+            foreach (var reminder in await LoadTaskRemindersAsync(taskId))
+            {
+                reminder.IsRead = true;
+                reminder.ReadAt = now;
+                reminder.IsReminderSent = true;
+            }
+        }
+
+        /// <summary>
+        /// إنشاء تذكير المهمة التالية إن كان لها وقت تذكير ولا
+        /// تذكير مربوطًا بها بعد (إلغاء الإكمال وإعادته لا
+        /// يكرره). يحتاج معرف المهمة محفوظًا قبل الإنشاء.
+        /// </summary>
+        private async Task EnsureTaskReminderAsync(TodoItem task, DateTime now)
+        {
+            if (!task.ReminderTime.HasValue || task.Id == 0)
+                return;
+            if ((await LoadTaskRemindersAsync(task.Id)).Count > 0)
+                return;
+            var reminderDateTime = task.DueDate.Date + task.ReminderTime.Value;
+            _context.Notifications.Add(
+                TodoReminderLogic.BuildReminder(task, reminderDateTime, now));
+        }
+
         public async Task DeleteTaskAsync(int taskId)
         {
             var task = await _context.TodoItems.FindAsync(taskId);
             if (task != null)
             {
+                // تذكيرها غير المرسل يموت معها حتى لا ينبّه
+                // لمهمة محذوفة؛ المرسل تاريخ يبقى.
+                foreach (var reminder in await LoadTaskRemindersAsync(taskId))
+                    if (!reminder.IsReminderSent)
+                        _context.Notifications.Remove(reminder);
                 _context.TodoItems.Remove(task);
                 await _context.SaveChangesAsync();
             }
@@ -201,30 +256,48 @@ namespace SimpleAccountingAppNew.Services
                 return;
 
             bool wasCompleted = task.IsCompleted;
+            var now = DateTime.Now;
             task.IsCompleted = true;
-            task.CompletedAt = DateTime.Now;
-            task.UpdatedAt = DateTime.Now;
+            task.CompletedAt = now;
+            task.UpdatedAt = now;
 
-            // مهمة متكررة (بند 17): تُنشأ التالية عند انتقال
-            // الإكمال فقط، وبشرط ألا تكون وُلدت قبلًا من هذه
-            // المهمة — إلغاء الإكمال ثم إعادته لا يكررها، وحذف
-            // التالية ثم إعادة الإكمال يعيد إنشاءها.
-            if (!wasCompleted && task.Recurrence != TodoRecurrence.None)
+            TodoItem? next = null;
+            if (!wasCompleted)
             {
-                bool nextExists = await _context.TodoItems
-                    .AnyAsync(t => t.RecurrenceSourceId == task.Id);
-                if (!nextExists)
+                // تذكير المكتملة (متكررة أو لا) يُلغى/يُعلَّم:
+                // لا تنبيه عند موعده لمهمة انتهت.
+                await CancelTaskRemindersAsync(task.Id, now);
+
+                // مهمة متكررة (بند 17): تُنشأ التالية عند انتقال
+                // الإكمال فقط، وبشرط ألا تكون وُلدت قبلًا من هذه
+                // المهمة — إلغاء الإكمال ثم إعادته لا يكررها، وحذف
+                // التالية ثم إعادة الإكمال يعيد إنشاءها.
+                if (task.Recurrence != TodoRecurrence.None)
                 {
-                    TodoItem? next = TodoRecurrenceLogic.BuildNext(task, DateTime.Today);
-                    if (next != null)
+                    next = await _context.TodoItems
+                        .FirstOrDefaultAsync(t => t.RecurrenceSourceId == task.Id);
+                    if (next == null)
                     {
-                        next.SortOrder = await GetNextSortOrderAsync(next.DueDate);
-                        _context.TodoItems.Add(next);
+                        next = TodoRecurrenceLogic.BuildNext(task, DateTime.Today);
+                        if (next != null)
+                        {
+                            next.SortOrder = await GetNextSortOrderAsync(next.DueDate);
+                            _context.TodoItems.Add(next);
+                        }
                     }
                 }
             }
 
             await _context.SaveChangesAsync();
+
+            // تذكير التالية بعد حفظها (يحتاج معرفها للربط):
+            // يُنشأ مقروءًا ما دام موعده مستقبليًا، والمجدول
+            // يقلبه عند الحلول. إن وُجد تذكيرها قبلًا لا يكرر.
+            if (next != null && !next.IsCompleted)
+            {
+                await EnsureTaskReminderAsync(next, now);
+                await _context.SaveChangesAsync();
+            }
         }
 
         public async Task UncompleteTaskAsync(int taskId)
@@ -245,6 +318,22 @@ namespace SimpleAccountingAppNew.Services
                     {
                         task.DueDate = DateTime.Today;
                         task.RolloverCount += daysSkipped;
+                    }
+                }
+
+                // تذكير مستقبلي أُلغي عند الإكمال يعود مجدولًا
+                // (مقروءًا حتى موعده): موعده لم يحلّ بعد فختم
+                // «مرسل» عليه لا يكون إلا إلغاء الإكمال.
+                var now = DateTime.Now;
+                foreach (var reminder in await LoadTaskRemindersAsync(task.Id))
+                {
+                    if (reminder.ReminderDate.HasValue &&
+                        reminder.ReminderDate.Value > now &&
+                        reminder.IsReminderSent)
+                    {
+                        reminder.IsReminderSent = false;
+                        reminder.IsRead = true;
+                        reminder.ReadAt = now;
                     }
                 }
 
