@@ -21,6 +21,9 @@ namespace SimpleAccountingAppNew
     {
         private readonly AppDbContext _dbContext;
         private bool _isEditing = false;
+        // حارس انشغال الحفظ: يُضبط عند دخول الحفظ ويُصفَّر في
+        // finally، فلا تُحفظ الدفعة مرتين بضغط متكرر أثناء await
+        private bool _isSaving;
         private bool _isNewEntry = false;
         private SupplierPayment? _selectedSupplierPayment;
         private decimal _totalPayments;
@@ -508,6 +511,30 @@ namespace SimpleAccountingAppNew
         // الفاتورة والصلاحيات نفسها.
         private async Task SavePaymentCoreAsync(bool saveAndAddAnother)
         {
+            if (_isSaving)
+                return;
+            _isSaving = true;
+            SavePaymentButton.SetCurrentValue(IsEnabledProperty, false);
+            SaveAndAddAnotherButton.SetCurrentValue(IsEnabledProperty, false);
+            CancelEditButton.SetCurrentValue(IsEnabledProperty, false);
+            try
+            {
+                await SavePaymentCoreInnerAsync(saveAndAddAnother);
+            }
+            finally
+            {
+                _isSaving = false;
+                // SetCurrentValue يحفظ ربط IsEnabled بـ IsEditing:
+                // بعد نجاح الحفظ IsEditing=false فتبقى معطلة، وبعد
+                // رفض تحقق تبقى مفعّلة للتصحيح وإعادة الحفظ
+                SavePaymentButton.SetCurrentValue(IsEnabledProperty, IsEditing);
+                SaveAndAddAnotherButton.SetCurrentValue(IsEnabledProperty, IsEditing);
+                CancelEditButton.SetCurrentValue(IsEnabledProperty, IsEditing);
+            }
+        }
+
+        private async Task SavePaymentCoreInnerAsync(bool saveAndAddAnother)
+        {
             if (!IsEditing)
             {
                 MessageBox.Show("يجب تفعيل وضع التعديل لحفظ التغييرات.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -517,6 +544,25 @@ namespace SimpleAccountingAppNew
             if (SelectedSupplierPayment == null)
             {
                 MessageBox.Show("الرجاء اختيار أو إضافة دفعة أولاً.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            // مسح خانة مربوطة لا يصفّر القيمة في النموذج (المبلغ
+            // decimal والتاريخ DateTime غير قابلين للفراغ) فيبقى
+            // الرقم/التاريخ القديم: افحص نص الخانة وSelectedDate
+            // الفعليين قبل أي حفظ حتى لا تُحفظ قيمة سابقة صامتة
+            if (string.IsNullOrWhiteSpace(AmountTextBox.Text)
+                || Validation.GetHasError(AmountTextBox))
+            {
+                MessageBox.Show("خانة المبلغ فارغة أو غير صحيحة؛ أدخل مبلغ الدفعة قبل الحفظ حتى لا تُحفظ بمبلغ سابق.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Error);
+                AmountTextBox.Focus();
+                return;
+            }
+            if (PaymentDatePicker.SelectedDate == null
+                || Validation.GetHasError(PaymentDatePicker))
+            {
+                MessageBox.Show("خانة تاريخ الدفع فارغة أو غير صحيحة؛ أدخل تاريخ الدفع قبل الحفظ حتى لا تُحفظ بتاريخ سابق.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Error);
+                PaymentDatePicker.Focus();
                 return;
             }
 
@@ -557,6 +603,14 @@ namespace SimpleAccountingAppNew
             {
                 MessageBox.Show("الرجاء اختيار الموظف في حالة الدفع بنظام العهدة.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
+            }
+
+            // دفعة غير عهدة لا تحمل موظفًا: اختيار سابق من طريقة
+            // عهدة لا يلتصق بدفعة كاش/محفظة/بنك عند الحفظ
+            if (SelectedSupplierPayment.PaymentMethod != "عهدة")
+            {
+                SelectedSupplierPayment.EmployeeId = null;
+                SelectedSupplierPayment.Employee = null;
             }
 
             if (SelectedSupplierPayment.CustomerId.HasValue)

@@ -204,16 +204,25 @@ namespace SimpleAccountingAppNew
                     IncomePaymentMethodComboBox.Visibility = Visibility.Visible;
                     ExpensePaymentMethodComboBox.SelectedIndex = -1;
                 }
-                else if (transactionType == "مصروفات" || transactionType == "تكلفة مشتريات")
+                else if (transactionType == "مصروفات")
                 {
                     PaymentMethodLabel.Visibility = Visibility.Visible;
                     ExpensePaymentMethodComboBox.Visibility = Visibility.Visible;
                     IncomePaymentMethodComboBox.SelectedIndex = -1;
-                    if (transactionType == "تكلفة مشتريات")
-                    {
-                        EmployeeLabel.Visibility = Visibility.Collapsed;
-                        EmployeePettyCashComboBox.Visibility = Visibility.Collapsed;
-                    }
+                }
+                else if (transactionType == "تكلفة مشتريات")
+                {
+                    // طريقة الدفع مهملة في تكلفة المشتريات (الحفظ
+                    // يثبّتها «فاتورة مشتريات» بلا مرآة خزينة): تُخفى
+                    // القائمة واسمها ويُمسح أي اختيار سابق حتى لا
+                    // يظن المستخدم أن اختياره سيُحفظ أو يؤثر
+                    PaymentMethodLabel.Visibility = Visibility.Collapsed;
+                    IncomePaymentMethodComboBox.Visibility = Visibility.Collapsed;
+                    ExpensePaymentMethodComboBox.Visibility = Visibility.Collapsed;
+                    IncomePaymentMethodComboBox.SelectedIndex = -1;
+                    ExpensePaymentMethodComboBox.SelectedIndex = -1;
+                    EmployeeLabel.Visibility = Visibility.Collapsed;
+                    EmployeePettyCashComboBox.Visibility = Visibility.Collapsed;
                 }
             }
         }

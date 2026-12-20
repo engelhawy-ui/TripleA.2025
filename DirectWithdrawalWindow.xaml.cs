@@ -139,7 +139,45 @@ namespace SimpleAccountingAppNew.Views
 
         private async void SaveWithdrawalButton_Click(object sender, RoutedEventArgs e)
         {
-            if (_isSaving) return; // منع الحفظ المزدوج بالضغط المتكرر
+            // حارس الانشغال يُضبط قبل أي await (فحص الرصيد مثلًا)
+            // ويُصفَّر في finally، مع تعطيل زري الحفظ والإلغاء
+            // أثناء الحفظ فلا يُحفظ مرتين ولا تُغلق النافذة منتصفه
+            if (_isSaving) return;
+            _isSaving = true;
+            SaveWithdrawalButton.IsEnabled = false;
+            CancelButton.IsEnabled = false;
+            try
+            {
+                await SaveWithdrawalCoreAsync();
+            }
+            finally
+            {
+                _isSaving = false;
+                SaveWithdrawalButton.IsEnabled = true;
+                CancelButton.IsEnabled = true;
+            }
+        }
+
+        private async Task SaveWithdrawalCoreAsync()
+        {
+            // مسح خانة مربوطة لا يصفّر القيمة في النموذج (المبلغ
+            // decimal والتاريخ DateTime غير قابلين للفراغ) فيبقى
+            // الرقم/التاريخ القديم: افحص نص الخانة وSelectedDate
+            // الفعليين قبل أي حفظ حتى لا تُحفظ قيمة سابقة صامتة
+            if (string.IsNullOrWhiteSpace(AmountTextBox.Text)
+                || Validation.GetHasError(AmountTextBox))
+            {
+                MessageBox.Show("خانة المبلغ فارغة أو غير صحيحة؛ أدخل المبلغ قبل الحفظ حتى لا يُحفظ بمبلغ سابق.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AmountTextBox.Focus();
+                return;
+            }
+            if (WithdrawalDatePicker.SelectedDate == null
+                || Validation.GetHasError(WithdrawalDatePicker))
+            {
+                MessageBox.Show("خانة تاريخ السحب فارغة أو غير صحيحة؛ أدخل التاريخ قبل الحفظ حتى لا يُحفظ بتاريخ سابق.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
+                WithdrawalDatePicker.Focus();
+                return;
+            }
             if (WithdrawalDate.Date > DateTime.Today &&
                 !SimpleAccountingAppNew.Services.SafeConfirm.Ask("التاريخ المختار في المستقبل. هل تريد المتابعة؟", "تأكيد التاريخ"))
                 return;
@@ -181,7 +219,6 @@ namespace SimpleAccountingAppNew.Views
                 CreatedByUserId = CurrentUser.LoggedInUser?.Id,        // ✅ جديد
                 CreatedByUsername = CurrentUser.LoggedInUser?.Username  // ✅ جديد
             };
-            _isSaving = true;
             _dbContext.TreasuryTransactions.Add(newTransaction);
 
             try
@@ -195,7 +232,6 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                _isSaving = false;
                 MessageBox.Show($"حدث خطأ أثناء حفظ السحب: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }

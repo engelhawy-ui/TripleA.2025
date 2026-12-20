@@ -13,6 +13,7 @@ using SimpleAccountingAppNew.Models.SiteManagement;
 using System.Windows.Input;
 using Microsoft.Win32;
 using System.IO;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Text.RegularExpressions;
 using System.Globalization;
@@ -87,6 +88,9 @@ namespace SimpleAccountingAppNew
                 "العميل سيدفع للمورد مباشرة (غير مسددة — ليست مديونية على المكتب)")
         };
         private bool _isAddingNewInvoice = false;
+        // حارس انشغال الحفظ: يُضبط عند دخول الحفظ ويُصفَّر في
+        // finally، فلا تُحفظ الفاتورة مرتين بضغط/اختصار متكرر
+        private bool _isSaving;
         private bool _isEditMode = false;
         // ملاحظات الربط الخلفي التلقائي أثناء التحرير؛ تُعرض في رسالة
         // نجاح الحفظ حتى لا يحدث أي ربط/فكّ صامتًا.
@@ -1333,6 +1337,86 @@ namespace SimpleAccountingAppNew
 
         private async System.Threading.Tasks.Task<bool> SaveInvoiceAsync()
         {
+            if (_isSaving)
+                return false;
+            _isSaving = true;
+            SaveInvoiceButton.SetCurrentValue(IsEnabledProperty, false);
+            CancelEditButton.SetCurrentValue(IsEnabledProperty, false);
+            try
+            {
+                return await SaveInvoiceInnerAsync();
+            }
+            finally
+            {
+                _isSaving = false;
+                // SetCurrentValue يحفظ ربط IsEnabled القائم
+                // (IsSavable/IsCancellable): بعد نجاح الحفظ وإعادة
+                // ضبط النموذج تبقى معطلة، وبعد رفض تحقق تعود مفعّلة
+                SaveInvoiceButton.SetCurrentValue(IsEnabledProperty, IsSavable);
+                CancelEditButton.SetCurrentValue(IsEnabledProperty, IsCancellable);
+            }
+        }
+
+        // مسح خانة مربوطة لا يصفّر القيمة في النموذج: تاريخ
+        // الفاتورة DateTime غير قابل للفراغ فيبقى التاريخ القديم،
+        // وكمية/سعر بند بصيغة غير صالحة يبقيان الرقم القديم.
+        // افحص SelectedDate ونص خانات الكمية/السعر الفعليين
+        // (وValidation.GetHasError) قبل أي حفظ.
+        private bool HasStaleInvoiceFieldText(out string message)
+        {
+            message = string.Empty;
+            if (InvoiceDatePicker.SelectedDate == null
+                || Validation.GetHasError(InvoiceDatePicker))
+            {
+                message = "خانة تاريخ الفاتورة فارغة أو غير صحيحة؛ أدخل تاريخ الفاتورة قبل الحفظ حتى لا تُحفظ بتاريخ سابق.";
+                InvoiceDatePicker.Focus();
+                return true;
+            }
+            foreach (var textBox in FindVisualChildren<TextBox>(InvoiceItemsDataGrid))
+            {
+                var expression = textBox.GetBindingExpression(TextBox.TextProperty);
+                string? path = expression?.ParentBinding.Path.Path;
+                if (path != nameof(PurchaseInvoiceItem.Quantity)
+                    && path != nameof(PurchaseInvoiceItem.UnitPrice))
+                    continue;
+                var item = expression?.ResolvedSource as PurchaseInvoiceItem;
+                decimal? modelValue = path == nameof(PurchaseInvoiceItem.Quantity)
+                    ? item?.Quantity
+                    : item?.UnitPrice;
+                if (Validation.GetHasError(textBox)
+                    || (string.IsNullOrWhiteSpace(textBox.Text) && modelValue.HasValue))
+                {
+                    message = path == nameof(PurchaseInvoiceItem.Quantity)
+                        ? "خانة كمية أحد البنود فارغة أو غير صحيحة بينما ما زالت تحمل قيمة سابقة؛ صحّح الكمية أو احذف البند قبل الحفظ."
+                        : "خانة سعر وحدة أحد البنود فارغة أو غير صحيحة بينما ما زالت تحمل قيمة سابقة؛ صحّح السعر أو احذف البند قبل الحفظ.";
+                    textBox.Focus();
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static IEnumerable<T> FindVisualChildren<T>(DependencyObject parent)
+            where T : DependencyObject
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            {
+                var child = VisualTreeHelper.GetChild(parent, i);
+                if (child is T match)
+                    yield return match;
+                foreach (var descendant in FindVisualChildren<T>(child))
+                    yield return descendant;
+            }
+        }
+
+        private async System.Threading.Tasks.Task<bool> SaveInvoiceInnerAsync()
+        {
+            if (HasStaleInvoiceFieldText(out string staleFieldMessage))
+            {
+                MessageBox.Show(staleFieldMessage, "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
+            }
+
             if (SelectedPurchaseInvoice == null ||
                 string.IsNullOrWhiteSpace(SelectedPurchaseInvoice.InvoiceNumber) ||
                 SelectedPurchaseInvoice.SupplierOrContractorId == 0 ||
@@ -1458,9 +1542,12 @@ namespace SimpleAccountingAppNew
             }
 
             int syncedPaymentClients = 0;
-            using var transaction = _context.Database.BeginTransaction();
+            // بدء المعاملة داخل try: فشله نفسه يُبلَّغ برسالة الحفظ
+            // بدل أن يخرج استثناءً غير ملتقط من معالج الزر
+            IDbContextTransaction? transaction = null;
             try
             {
+                transaction = _context.Database.BeginTransaction();
                 if (_isAddingNewInvoice)
                 {
                     SelectedPurchaseInvoice.CreatedDate = DateTime.Now;
@@ -1596,9 +1683,13 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                transaction.Rollback();
+                transaction?.Rollback();
                 MessageBox.Show($"حدث خطأ أثناء الحفظ:\n{ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                 return false;
+            }
+            finally
+            {
+                transaction?.Dispose();
             }
         }
 
