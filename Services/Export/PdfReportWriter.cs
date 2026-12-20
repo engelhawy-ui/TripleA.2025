@@ -72,12 +72,22 @@ namespace SimpleAccountingAppNew.Services.Export
                 topMargin: topMargin,
                 grayscale: _options.Grayscale,
                 compactPortrait: compact,
-                bottomMargin: compactPhotos ? 44 : null,
+                bottomMargin: compactPhotos ? 38 : null,
                 compactPhotoDocument: compactPhotos);
             builder.SetRunningHeader(document.Header.OfficeName,
                 document.Header.Title, metaLines);
+            var afterCompactPhotos = false;
             foreach (var section in document.Sections)
+            {
+                // ما بعد مجموعة الصور المضغوطة (قرارات/مقارنة/
+                // ختام وتوقيع) بفراغات مضغوطة، وإلا انزلق آخر
+                // سطرين لصفحة أخيرة شبه فارغة (278: ‏9 مقابل 10).
+                if (afterCompactPhotos)
+                    builder.CompactTrailingSections = true;
                 ComposeSection(builder, section, level: 2, compact);
+                if (HasCompactPhotos(section))
+                    afterCompactPhotos = true;
+            }
             builder.Finish();
         }
 
@@ -101,15 +111,14 @@ namespace SimpleAccountingAppNew.Services.Export
         }
 
         private static bool HasCompactPhotos(ReportDocument document)
+            => document.Sections.Any(HasCompactPhotos);
+
+        private static bool HasCompactPhotos(ReportSection section) => section switch
         {
-            bool Visit(ReportSection section) => section switch
-            {
-                ImageSection image => image.TitleFontSizePt.HasValue,
-                GroupSection group => group.Children.Any(Visit),
-                _ => false
-            };
-            return document.Sections.Any(Visit);
-        }
+            ImageSection image => image.TitleFontSizePt.HasValue,
+            GroupSection group => group.Children.Any(HasCompactPhotos),
+            _ => false
+        };
 
         private static int MaxColumns(ReportDocument document)
         {

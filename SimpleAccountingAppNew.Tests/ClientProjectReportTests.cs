@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -885,13 +885,14 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void ClientReportPhotos_Actual278Groups_AfterTables_NoOrphanPage()
         {
-            // مكافئ حي لقطعة 278 بعد v02.18.46: معاينة 9
-            // صفحات وPDF ‏10 والصورة الأخيرة وحدها، لأن
-            // عنوان الصورة كرر المرحلة والتاريخ (الوصف يحملهما)
-            // فالتف سطرين، وجداول ما قبل الصور أطول من
-            // المعاينة. التوزيع الفعلي 24 صورة في 12 مرحلة
-            // بعناوين بلا تكرار، وقبلها ملخص وجدول مراحل:
-            // صفحة محتوى + 6 صفحات صور بلا صفحة يتيمة.
+            // مكافئ حي لقطعة 278 بعد v02.18.47: معاينة 9
+            // صفحات وPDF ‏10، الصور 24 أربعًا بكل صفحة من
+            // 4 إلى 9، وسطرا التوقيع والختم وحدهما في صفحة
+            // أخيرة شبه فارغة بفراغات أقسام ما بعد الصور
+            // العامة. محتوى قبل الصور يملأ 3 صفحات كما حيًا،
+            // والتوزيع الفعلي 24 صورة في 12 مرحلة، وبعدها
+            // قرارات وجودة وختام وتوقيع: الإجمالي 9 صفحات
+            // بلا صفحة زائدة.
             var png = Convert.FromBase64String(
                 "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=");
             var document = new ReportDocument
@@ -901,7 +902,8 @@ namespace SimpleAccountingAppNew.Tests
                     OfficeName = "مكتب تريبل إيه للاستشارات الهندسية",
                     Title = "تقرير متابعة مشروع",
                     EntityName = "مشروع قطعة 278 — مجاورة 1 — حي 33",
-                    OfficeWhatsApp = "01000843041"
+                    OfficeWhatsApp = "01000843041",
+                    PeriodText = "2025-12-01 إلى 2026-12-20"
                 }
             };
             var summary = new SummarySection { Title = "ملخص تنفيذي" };
@@ -922,6 +924,19 @@ namespace SimpleAccountingAppNew.Tests
                     ReportValue.FromText("100%"),
                     ReportValue.FromText("2026-01-01")));
             document.Sections.Add(table);
+            // محتوى ما قبل الصور في التقرير الحي يملأ ثلاث
+            // صفحات، فتبدأ الصور من الصفحة الرابعة.
+            for (int f = 0; f < 2; f++)
+            {
+                var filler = new SummarySection
+                {
+                    Title = $"قسم محتوى {f + 1}"
+                };
+                for (int i = 0; i < 34; i++)
+                    filler.Metrics.Add(new SummaryMetric(
+                        $"بند محتوى {i + 1}", ReportValue.FromText("قيمة")));
+                document.Sections.Add(filler);
+            }
 
             var groups = new (string Stage, int Count, string Date)[]
             {
@@ -971,10 +986,36 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Equal(24, photoCount);
             document.Sections.Add(photosGroup);
 
+            var decisions = new GroupSection
+            {
+                Title = "قرارات ومخاطر وجودة"
+            };
+            decisions.Children.Add(new TextSection
+            {
+                Title = "السلامة والجودة والاعتمادات",
+                Paragraphs = new List<string>
+                {
+                    "مراحل منتهية ومستلمة: 18 من 18 مرحلة مسجلة."
+                }
+            });
+            document.Sections.Add(decisions);
+            document.Sections.Add(new TextSection
+            {
+                Title = "ملاحظات ختامية وتوقيع",
+                Paragraphs = new List<string>
+                {
+                    "هذا التقرير ملخص متابعة حتى تاريخ إصداره، " +
+                    "والأرقام المالية فيه بنفس تعريفات كشف حساب العميل.",
+                    "المهندس المسؤول: ........................    " +
+                    "التوقيع: ........................",
+                    "ختم المكتب: ........................"
+                }
+            });
+
             using var stream = new System.IO.MemoryStream();
             new PdfReportWriter().Write(document, stream);
             using var reader = new iTextSharp.text.pdf.PdfReader(stream.ToArray());
-            Assert.Equal(7, reader.NumberOfPages);
+            Assert.Equal(9, reader.NumberOfPages);
         }
 
         [Fact]

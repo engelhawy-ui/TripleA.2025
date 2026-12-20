@@ -54,6 +54,15 @@ namespace SimpleAccountingAppNew.Services.Export
         // زائدة عن المعاينة (278: معاينة 9 وPDF ‏10).
         private readonly bool _compactPhotoDocument;
 
+        /// <summary>
+        /// أقسام ما بعد صور المراحل (قرارات/مقارنة/ختام) بفراغات
+        /// مضغوطة على قدر المعاينة: بفراغات العناوين والفقرات
+        /// العامة انزلق سطرا التوقيع والختم وحدهما لصفحة أخيرة
+        /// شبه فارغة في تقرير 278 (معاينة 9 وPDF ‏10)، رغم أن
+        /// الصور نفسها أربع بكل صفحة كما هو مطلوب.
+        /// </summary>
+        public bool CompactTrailingSections { get; set; }
+
         public ITextPdfBuilder(Stream stream, bool landscape = false,
             string? footerText = null, string? fontFilePath = null, float topMargin = 92,
             bool pageFrame = false, bool preserveReceiptLayout = false,
@@ -168,7 +177,8 @@ namespace SimpleAccountingAppNew.Services.Export
             {
                 RunDirection = PdfWriter.RUN_DIRECTION_RTL,
                 WidthPercentage = 100,
-                SpacingAfter = spaceAfter
+                SpacingAfter = CompactTrailingSections
+                    ? Math.Min(spaceAfter, 1) : spaceAfter
             };
             var cell = MakeCell(text, Font(size, bold, colorHex), null, alignment);
             cell.Border = Rectangle.NO_BORDER;
@@ -188,8 +198,10 @@ namespace SimpleAccountingAppNew.Services.Export
                     size: fontSize ?? (_compactPortrait ? 10.5f
                         : _preserveReceiptLayout ? 11.5f : 11f));
                 table.SpacingBefore = fontSize.HasValue ? 3
+                    : CompactTrailingSections ? 3
                     : _compactPortrait ? 6 : 10;
                 table.SpacingAfter = fontSize.HasValue ? 1
+                    : CompactTrailingSections ? 2
                     : _compactPortrait ? 3 : 6;
                 _document.Add(table);
             }
@@ -200,6 +212,7 @@ namespace SimpleAccountingAppNew.Services.Export
                         : _preserveReceiptLayout ? 11.5f : 11f),
                     bold: true, colorHex: ReportTheme.NavyHex,
                     spaceAfter: fontSize.HasValue ? 1
+                        : CompactTrailingSections ? 1
                         : _compactPortrait ? 2 : 4);
             }
         }
@@ -209,8 +222,10 @@ namespace SimpleAccountingAppNew.Services.Export
             var table = SingleCellTable(title, ReportTheme.GroupFillHex,
                 ReportTheme.NavyHex, bold: true,
                 size: _compactPortrait ? 10f : 10.5f);
-            table.SpacingBefore = _compactPortrait ? 5 : 8;
-            table.SpacingAfter = _compactPortrait ? 2 : 4;
+            table.SpacingBefore = CompactTrailingSections ? 2
+                : _compactPortrait ? 5 : 8;
+            table.SpacingAfter = CompactTrailingSections ? 1
+                : _compactPortrait ? 2 : 4;
             _document.Add(table);
             if (!string.IsNullOrWhiteSpace(subtitle))
                 AddParagraph(subtitle, _compactPortrait ? 8.5f : 9,
@@ -304,7 +319,8 @@ namespace SimpleAccountingAppNew.Services.Export
                 // ومنها المضغوط عند امتداد المستخلص لصفحة ثانية.
                 HeaderRows = 1,
                 SpacingBefore = _compactPortrait ? 1 : 2,
-                SpacingAfter = _compactPortrait ? 4 : 8
+                SpacingAfter = CompactTrailingSections ? 2
+                    : _compactPortrait ? 4 : 8
             };
             if (widths != null && widths.Count == cols)
                 // SetWidths فيزيائية من الشمال، والجدول RTL أول عمود فيه
