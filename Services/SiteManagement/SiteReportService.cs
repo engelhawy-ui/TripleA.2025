@@ -2550,6 +2550,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
         private void WriteSection(Body body, MainDocumentPart mainPart, ReportSection section, int level)
         {
+            if (section.PageBreakBefore)
+            {
+                var breakParagraph = new Paragraph();
+                breakParagraph.AppendChild(new Run(new Break { Type = BreakValues.Page }));
+                body.AppendChild(breakParagraph);
+            }
             switch (section)
             {
                 case SummarySection summary:

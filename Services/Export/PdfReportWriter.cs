@@ -144,6 +144,8 @@ namespace SimpleAccountingAppNew.Services.Export
         {
             // خط الجداول في المضغوط أصغر قليلًا ومقروء؛ العادي كما كان.
             float tableFont = compact ? 9f : 9.5f;
+            if (section.PageBreakBefore)
+                builder.NewPage();
             switch (section)
             {
                 case SummarySection summary:

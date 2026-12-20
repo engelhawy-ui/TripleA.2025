@@ -237,6 +237,14 @@ namespace SimpleAccountingAppNew.Services.Export
         /// يحترمه PDF وHTML وWord والطباعة.
         /// </summary>
         public bool KeepWithNext { get; set; }
+
+        /// <summary>
+        /// يبدأ هذا القسم في صفحة جديدة (فصل التقرير الأساسي عن
+        /// ملحقه الفني مثلًا). افتراضيه false فلا تتغير التقارير
+        /// القائمة؛ يحترمه PDF والمعاينة/الطباعة وHTML وWord،
+        /// ويُتجاهل في Excel/CSV.
+        /// </summary>
+        public bool PageBreakBefore { get; set; }
     }
 
     public enum SummaryEmphasis

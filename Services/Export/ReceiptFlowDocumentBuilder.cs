@@ -239,6 +239,7 @@ namespace SimpleAccountingAppNew.Services.Export
         private static void AddSection(Palette palette, List<Block> blocks,
             ReportSection section, bool compact)
         {
+            int firstBlock = blocks.Count;
             switch (section)
             {
                 case SummarySection summary:
@@ -439,6 +440,10 @@ namespace SimpleAccountingAppNew.Services.Export
                         AddSection(palette, blocks, child, compact);
                     break;
             }
+            // كسر صفحة صريح قبل القسم (فصل الأساسي عن الملحق)
+            // بنفس موضعه في PDF حتى تتطابق الصفحات قدر الإمكان.
+            if (section.PageBreakBefore && blocks.Count > firstBlock)
+                blocks[firstBlock].BreakPageBefore = true;
         }
 
         private static PrintColorMode colorModeOf(Palette palette) => palette.Mode;

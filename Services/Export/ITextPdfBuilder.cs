@@ -168,6 +168,9 @@ namespace SimpleAccountingAppNew.Services.Export
             return new Font(bold ? _bold : _regular, size, style, ThemedColor(colorHex));
         }
 
+        /// <summary>كسر صفحة صريح قبل قسم (فصل الأساسي عن الملحق).</summary>
+        public void NewPage() => _document.NewPage();
+
         public void AddParagraph(string text, float size = 11, bool bold = false,
             string? colorHex = null, int alignment = Element.ALIGN_RIGHT, float spaceAfter = 4)
         {

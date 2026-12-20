@@ -395,26 +395,16 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     DataTableNote = "صورة غلاف — تظهر في PDF وHTML وWord فقط."
                 });
             }
-            document.Sections.Add(ExecutiveSummary(data, analytics, decisions, issuedAt));
+            document.Sections.Add(ExecutiveSummary(
+                data, analytics, decisions, issuedAt, options.IncludeFinancial));
             // قسم فارغ أو كله «غير محدد» لا يدخل المستند أصلًا،
             // فلا يصنع صفحة أو فراغًا في أي صيغة.
             AddIfPresent(document, ProjectData(data));
-            AddIfPresent(document, TimelineTable(data, today, analytics));
-            var timelinePng = analytics.HasPlannedSchedule
-                ? TimelinePng.Render(data, today) : null;
-            if (timelinePng != null)
-            {
-                document.Sections.Add(new ImageSection
-                {
-                    Title = "الشريط الزمني: مخطط مقابل فعلي",
-                    IncludeInExcel = false,
-                    KeepWithNext = true,
-                    PngBytes = timelinePng,
-                    Caption = TimelineCaption(data, today),
-                    EmptyText = "لا توجد تواريخ مخططة كافية لرسم الشريط الزمني.",
-                    DataTableNote = "الشريط الزمني يظهر صورة في PDF وHTML وWord؛ بياناته جدول «الجدول الزمني للمراحل»."
-                });
-            }
+            // الأساسي مختصر نحو خمس صفحات: أهم المحطات لا كل
+            // المراحل، وحسابات كاملة، وصور ممثلة؛ والتفاصيل
+            // الكاملة في ملحق يبدأ صفحة جديدة فلا تُفقد معلومة
+            // مؤثرة في فهم الموقف المالي أو التنفيذي من الأساسي.
+            AddIfPresent(document, MilestonesTable(data, analytics));
             AddIfPresent(document, Achieved(data, options, periodStart));
             AddIfPresent(document, CurrentAndLookAhead(data, analytics, today));
             AddIfPresent(document, PausesAndObstacles(data, visibleNotes, today));
@@ -427,15 +417,17 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
             // خيار عدم التضمين يعني غياب القسم، لا قسمًا يشرح غيابه.
             if (options.IncludeFinancial)
-                AddAccounts(document, data);
+                AddAccounts(document, data, issuedAt);
 
             if (options.IncludeAttachments)
-                AddIfPresent(document, Photos(data));
+                AddIfPresent(document, RepresentativePhotos(data));
 
             AddIfPresent(document, DecisionsRisksQuality(visibleNotes, data, decisions));
             AddIfPresent(document,
                 Comparison(data, analytics, issuedAt, options.IncludeFinancial));
             document.Sections.Add(Closing(data, analytics, options.IncludeFinancial));
+
+            AddAppendix(document, data, options, analytics, today);
         }
 
         /// <summary>ملخص واتساب قصير من اللقطة نفسها — بلا إرسال تلقائي.</summary>
@@ -498,7 +490,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
         private static SummarySection ExecutiveSummary(
             SiteReportData data, SiteTimelineAnalytics a,
-            List<SiteReportNote> decisions, DateTime issuedAt)
+            List<SiteReportNote> decisions, DateTime issuedAt,
+            bool includeFinancial = false)
         {
             var metrics = new List<SummaryMetric>
             {
@@ -522,6 +515,25 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             {
                 // لا نسبة مخططة مخترعة من الفعلي عند غياب التواريخ.
                 metrics.Add(Text("الخطة الزمنية", "لا توجد خطة زمنية مسجلة"));
+            }
+            if (data.Stages.Count > 0)
+            {
+                metrics.Add(Text("المراحل المسجلة",
+                    $"{data.Stages.Count(s => s.Status == "مكتملة")} مكتملة " +
+                    $"من {data.Stages.Count} مرحلة"));
+            }
+            // تنبيه النطاق: اكتمال المسجل لا يعني اكتمال المبنى
+            // أو التشطيبات أو أي عمل خارج نطاق هذا التقرير.
+            metrics.Add(Text("حدود نسبة الإنجاز",
+                "النسبة تخص نطاق الأعمال المسجل في هذا التقرير فقط، " +
+                "ولا تعني بالضرورة اكتمال جميع أعمال المبنى أو " +
+                "التشطيبات أو أي أعمال خارج هذا النطاق."));
+            if (includeFinancial && data.Client != null
+                && data.Client.IncomeTotal != 0m)
+            {
+                metrics.Add(new SummaryMetric("إجمالي المقبوضات",
+                    ReportValue.FromMoney(data.Client.IncomeTotal),
+                    SummaryEmphasis.Income));
             }
             metrics.Add(Text("أين نحن من الجدول الزمني", a.ScheduleSentence));
             if (a.CurrentStage != null)
@@ -598,6 +610,74 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             return metrics.Count == 0 ? null
                 : NoExcel(new SummarySection
                     { Title = "بيانات المشروع", Metrics = metrics });
+        }
+
+        /// <summary>
+        /// أهم محطات الأساسي: حتى 8 مراحل موزعة على النطاق
+        /// (الأولى والأخيرة والجارية ضمنها) بدل 18 مرحلة بانحراف
+        /// صفر تملأ صفحتين؛ الجدول الكامل بتواريخه في الملحق.
+        /// </summary>
+        internal static List<SiteReportStage> MilestoneStages(SiteReportData data)
+        {
+            var stages = data.Stages;
+            if (stages.Count <= 8)
+                return stages.ToList();
+            var indexes = new SortedSet<int>();
+            for (var i = 0; i < 8; i++)
+                indexes.Add((int)Math.Round(i * (stages.Count - 1) / 7.0));
+            var current = stages.FindIndex(st =>
+                st.Status is "قيد التنفيذ" or "متوقفة");
+            if (current >= 0 && !indexes.Contains(current))
+            {
+                // الجارية أهم من أقرب محطة موزعة إليها
+                var nearest = indexes
+                    .Where(i => i != 0 && i != stages.Count - 1)
+                    .OrderBy(i => Math.Abs(i - current)).First();
+                indexes.Remove(nearest);
+                indexes.Add(current);
+            }
+            return indexes.Select(i => stages[i]).ToList();
+        }
+
+        private static TableSection? MilestonesTable(
+            SiteReportData data, SiteTimelineAnalytics a)
+        {
+            if (data.Stages.Count == 0)
+                return null;
+            var milestones = MilestoneStages(data);
+            var table = new TableSection
+            {
+                Title = "الموقف التنفيذي والزمني — أهم المحطات",
+                IncludeInExcel = false,
+                EmptyText = "لا توجد مراحل مسجلة لهذا المشروع.",
+                Columns = new List<ReportColumn>
+                {
+                    new("stage", "المحطة/المرحلة", ReportValueKind.Text, 34),
+                    new("status", "الحالة", ReportValueKind.Text, 15, ReportAlignment.Center),
+                    new("progress", "الإنجاز", ReportValueKind.Percent, 14, ReportAlignment.Center),
+                    new("actual", "التنفيذ الفعلي (من – إلى)", ReportValueKind.Text, 30, ReportAlignment.Center)
+                }
+            };
+            foreach (var stage in milestones)
+            {
+                table.Rows.Add(ReportRow.Data(
+                    ReportValue.FromText(stage.StageName),
+                    ReportValue.FromText(stage.Status),
+                    ReportValue.FromPercent(
+                        (stage.Status == "مكتملة" ? 100m : stage.ProgressPercentage) / 100m),
+                    ReportValue.FromText(RangeText(
+                        stage.ActualStartDate, stage.ActualEndDate, emptyText: "—"))));
+            }
+            table.Rows.Add(ReportRow.Note(
+                $"المراحل المسجلة {data.Stages.Count}، المكتملة " +
+                $"{data.Stages.Count(st => st.Status == "مكتملة")}، " +
+                $"الجارية {data.Stages.Count(st => st.Status == "قيد التنفيذ")}، " +
+                $"المتوقفة {data.Stages.Count(st => st.Status == "متوقفة")}. " +
+                (milestones.Count < data.Stages.Count
+                    ? "تفاصيل المراحل كلها بتواريخها المخططة والفعلية في الملحق الفني والتوثيقي. "
+                    : string.Empty) +
+                a.ScheduleSentence));
+            return table;
         }
 
         private static TableSection? TimelineTable(
@@ -1037,7 +1117,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         /// لا واردٌ وحده يوهم بفائض قبل خصم التكاليف والأتعاب.
         /// عرض فقط: لا قيد يُنشأ ولا يُعدَّل.
         /// </summary>
-        internal static SummarySection ClientBalanceSection(SiteReportData data)
+        internal static SummarySection ClientBalanceSection(
+            SiteReportData data, DateTime? issuedAt = null)
         {
             var client = data.Client!;
             var costs = data.ProjectCosts;
@@ -1080,6 +1161,31 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 }
             }
 
+            // إجمالي الالتزامات وتوزيع المقبوضات: عرض توزيع بسيط
+            // بالنسب حتى يرى العميل أين ذهبت مقبوضاته دون رسم
+            // يخفي رقمًا؛ التفاصيل بالفئة والمرحلة في الملحق.
+            if (costs != null && !costs.FeesLoadFailed)
+            {
+                var obligations = costs.ProjectCosts
+                    + costs.PassThroughPaidByOffice + costs.AccruedFees;
+                if (obligations != 0m)
+                {
+                    metrics.Add(new SummaryMetric(
+                        "إجمالي التكاليف والأتعاب",
+                        ReportValue.FromMoney(-obligations),
+                        SummaryEmphasis.Total));
+                    if (client.IncomeTotal > 0m)
+                    {
+                        var projectCosts = costs.ProjectCosts
+                            + costs.PassThroughPaidByOffice;
+                        metrics.Add(Text("توزيع المقبوضات",
+                            $"تكاليف تنفيذ {projectCosts / client.IncomeTotal:P1}، " +
+                            $"أتعاب إشراف وتنفيذ {costs.AccruedFees / client.IncomeTotal:P1} " +
+                            "من إجمالي المقبوضات"));
+                    }
+                }
+            }
+
             if (costs == null || costs.FeesLoadFailed)
             {
                 metrics.Add(new SummaryMetric("رصيد حساب العميل",
@@ -1107,6 +1213,25 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     metrics.Add(Text("حالة الحساب", "الحساب مسدد عمليًا"));
             }
 
+            // صفر كلي مشروح بجملة لا أصفار متتالية متناقضة مع
+            // إنجاز قائم، وبلا سطر رصيد 0.00.
+            if (client.IncomeTotal == 0m && client.Balance == 0m
+                && (costs == null || (costs.ProjectCosts == 0m
+                    && costs.PassThroughPaidByOffice == 0m
+                    && costs.AccruedFees == 0m && !costs.FeesLoadFailed)))
+            {
+                metrics.RemoveAll(m => m.Label.StartsWith("الرصيد"));
+                metrics.Add(Text("حالة الحساب",
+                    "لا رصيد قائم — لا توجد تكاليف مشروع أو أتعاب " +
+                    "إشراف مستحقة مسجلة، ولا أتعاب إشراف مستحقة أو " +
+                    "محصّلة مسجلة حتى تاريخ إقفال هذا التقرير."));
+            }
+            if (issuedAt.HasValue)
+            {
+                metrics.Add(new SummaryMetric("تاريخ إقفال الحسابات",
+                    ReportValue.FromDate(issuedAt.Value.Date)));
+            }
+
             return new SummarySection
             {
                 Title = "حسابات المشروع",
@@ -1115,10 +1240,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             };
         }
 
-        private static void AddAccounts(ReportDocument document, SiteReportData data)
+        private static void AddAccounts(
+            ReportDocument document, SiteReportData data, DateTime? issuedAt = null)
         {
             if (data.Client != null)
-                document.Sections.Add(ClientBalanceSection(data));
+                document.Sections.Add(ClientBalanceSection(data, issuedAt));
             if (data.ProjectCosts?.Warnings.Count > 0)
             {
                 document.Sections.Add(new TextSection
@@ -1212,36 +1338,119 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 .ToList();
         }
 
-        private static GroupSection? Photos(SiteReportData data)
+        /// <summary>
+        /// صورة سابقة بفارق واضح لأبكر بداية مرحلة مسجلة (كصور
+        /// حفر 2019 لمشروع مراحله من 2025): توثيق تاريخي للموقع
+        /// بتاريخه الفعلي، لا يُخلط بصور فترة التنفيذ ولا يُحذف
+        /// ولا يُغيَّر تاريخه.
+        /// </summary>
+        internal static bool IsHistoricalPhoto(
+            SiteReportData data, SiteReportPhoto photo)
         {
-            var selected = SelectPhotos(data);
+            var captured = photo.CapturedAt ?? photo.UploadedAt;
+            var starts = data.Stages
+                .SelectMany(st => new[]
+                    { SiteTimelineAnalyzer.PlannedStart(st), st.ActualStartDate })
+                .Where(d => d.HasValue).Select(d => d!.Value.Date).ToList();
+            return starts.Count > 0
+                   && captured.Date < starts.Min().AddDays(-180);
+        }
+
+        /// <summary>
+        /// صور الأساسي الممثلة: حتى 8 صور موزعة على مراحل
+        /// التنفيذ (لا التاريخية) بأربع في الصفحة، وكل الصور
+        /// المصنفة كاملة في الملحق فلا يضيع دليل.
+        /// </summary>
+        internal static List<SiteReportPhoto> SelectRepresentativePhotos(
+            SiteReportData data)
+        {
+            var selected = SelectPhotos(data)
+                .Where(ph => !IsHistoricalPhoto(data, ph)).ToList();
+            if (selected.Count <= 8)
+                return selected;
+            var groups = selected
+                .GroupBy(ph => ph.StageName ?? "صور عامة").ToList();
+            var picks = new List<SiteReportPhoto>();
+            // صورة أولى من مراحل موزعة بالتساوي على النطاق كله
+            for (var i = 0; i < 8 && i < groups.Count; i++)
+            {
+                var index = groups.Count <= 8 ? i
+                    : (int)Math.Round(i * (groups.Count - 1) / 7.0);
+                var first = groups[index].First();
+                if (!picks.Contains(first))
+                    picks.Add(first);
+            }
+            foreach (var photo in selected)
+            {
+                if (picks.Count >= 8) break;
+                if (!picks.Contains(photo))
+                    picks.Add(photo);
+            }
+            return selected.Where(picks.Contains).ToList();
+        }
+
+        private static GroupSection? RepresentativePhotos(SiteReportData data)
+        {
+            var picks = SelectRepresentativePhotos(data);
+            if (picks.Count == 0)
+                return null;
+            var all = SelectPhotos(data).Count;
+            return Photos(data, picks,
+                "سجل مصور مختصر — صور ممثلة للمراحل",
+                $"{picks.Count} صورة ممثلة لمراحل التنفيذ" +
+                (all > picks.Count
+                    ? $"، والسجل المصور الكامل ({all} صورة مصنفة) في الملحق الفني والتوثيقي."
+                    : "."),
+                splitHistorical: false);
+        }
+
+        private static GroupSection? Photos(
+            SiteReportData data, List<SiteReportPhoto> selected,
+            string title, string subtitle, bool splitHistorical)
+        {
             // صفر صورة مختارة = لا قسم صور أصلًا، ولا تعليمات
             // داخلية (كيف تُعلَّم الصور) تصل إلى العميل.
             if (selected.Count == 0)
                 return null;
-            var stageGroups = selected
-                .GroupBy(p => p.StageName ?? "صور عامة").ToList();
+            var historical = splitHistorical
+                ? selected.Where(ph => IsHistoricalPhoto(data, ph)).ToList()
+                : new List<SiteReportPhoto>();
+            var current = selected.Except(historical).ToList();
+            var stageGroups = current
+                .GroupBy(ph => ph.StageName ?? "صور عامة")
+                .Select(g => (Title: $"صور مرحلة: {g.Key} ({g.Count()})",
+                              Photos: g.ToList(), Historical: false))
+                .ToList();
+            if (historical.Count > 0)
+            {
+                var confirmed = historical.Any(ph =>
+                    (ph.Description ?? string.Empty).Contains("أكد")
+                    || (ph.Description ?? string.Empty).Contains("تأكيد")
+                    || (ph.Description ?? string.Empty).Contains("مؤكدة"));
+                stageGroups.Insert(0, (
+                    "توثيق تاريخي للموقع — صور سابقة لمراحل التنفيذ المسجلة " +
+                    $"({historical.Count})" +
+                    (confirmed
+                        ? " — أكد المهندس المسؤول أنها تخص هذا الموقع"
+                        : " — بتاريخها الفعلي دون تغيير"),
+                    historical, true));
+            }
             var group = NoExcel(new GroupSection
             {
-                Title = "صور مراحل المشروع",
+                Title = title,
                 KeepWithNext = true,
-                Subtitle = $"صور مختارة: {selected.Count} صورة في " +
-                           $"{stageGroups.Count} مرحلة" +
-                           (selected.Count < data.Photos.Count
-                               ? $" من أصل {data.Photos.Count} صورة مرفقة " +
-                                 "(الباقي غير مختار للعرض على العميل)"
-                               : " — كل الصور المرفقة المختارة")
+                Subtitle = subtitle
             });
 
             foreach (var stageGroup in stageGroups)
             {
                 var stageSection = new GroupSection
                 {
-                    Title = $"صور مرحلة: {stageGroup.Key} ({stageGroup.Count()})",
+                    Title = stageGroup.Title,
                     IncludeInExcel = false,
                     KeepWithNext = true
                 };
-                var photos = stageGroup.ToList();
+                var photos = stageGroup.Photos;
                 for (var i = 0; i < photos.Count; i++)
                 {
                     var photo = photos[i];
@@ -1264,12 +1473,16 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         ? photo.Description.Trim() : null;
                     var dateValue = SiteTimelineAnalyzer.Fmt(
                         photo.CapturedAt ?? photo.UploadedAt);
+                    var stageName = photo.StageName ?? "صور عامة";
                     var caption = description != null
-                        && description.Contains(stageGroup.Key)
+                        && description.Contains(stageName)
                         && description.Contains(dateValue)
                         ? $"{label}{description}"
-                        : $"{label}{stageGroup.Key} — {dateText}" +
+                        : $"{label}{stageName} — {dateText}" +
                           (description != null ? $" — {description}" : string.Empty);
+                    if (stageGroup.Historical
+                        && !caption.Contains("توثيق تاريخي"))
+                        caption = "توثيق تاريخي للموقع — " + caption;
                     stageSection.Children.Add(new ImageSection
                     {
                         // العنوان وحده بلا تعليق مكرر أسفل الصورة،
@@ -1299,7 +1512,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         {
             var group = NoExcel(new GroupSection
             {
-                Title = "قرارات ومخاطر وجودة"
+                Title = "بنود مفتوحة وملاحظات فنية"
             });
             if (decisions.Count > 0)
             {
@@ -1339,6 +1552,15 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     (note.Status == "مغلقة" && note.ClosedAt.HasValue
                         ? $" (أُغلقت في {SiteTimelineAnalyzer.Fmt(note.ClosedAt.Value)})"
                         : string.Empty));
+            }
+            if (decisions.Count == 0 && risks.Count == 0
+                && data.Stages.Count > 0
+                && data.Stages.All(st => st.Status == "مكتملة"))
+            {
+                paragraphs.Insert(0,
+                    "لا بنود مفتوحة مسجلة ضمن نطاق هذا التقرير: " +
+                    "لا قرار مطلوب من العميل ولا ملاحظة فنية مفتوحة " +
+                    "في بيانات التقرير حتى تاريخ إصداره.");
             }
             if (paragraphs.Count > 0)
             {
@@ -1404,6 +1626,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 Title = "ملاحظات ختامية وتوقيع",
                 Paragraphs = new List<string>
                 {
+                    ClosingSummary(data, a, includeFinancial),
                     "هذا التقرير ملخص متابعة حتى تاريخ إصداره" +
                     (includeFinancial
                         ? "، والأرقام المالية فيه بنفس تعريفات كشف حساب العميل"
@@ -1417,6 +1640,117 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     "ختم المكتب: ........................"
                 }
             });
+        }
+
+        /// <summary>ملخص ختامي من المهندس المسؤول في أسطر قليلة.</summary>
+        private static string ClosingSummary(
+            SiteReportData data, SiteTimelineAnalytics a, bool includeFinancial)
+        {
+            var completed = data.Stages.Count(st => st.Status == "مكتملة");
+            var summary =
+                $"خلاصة المهندس المسؤول: أُنجز {completed} من " +
+                $"{data.Stages.Count} مرحلة مسجلة بنسبة إنجاز فعلية " +
+                $"{a.ActualProgress:F1}% من نطاق الأعمال المسجل، " +
+                $"والموقف الحالي «{a.StatusText}». " +
+                "نسبة الإنجاز تخص هذا النطاق وحده ولا تعني اكتمال " +
+                "المبنى أو تشطيباته.";
+            if (includeFinancial && data.Client != null)
+            {
+                summary += " الموقف المالي مفصّل في قسم «حسابات " +
+                           "المشروع» بالمقبوضات والتكاليف والأتعاب " +
+                           "والرصيد واتجاهه وتاريخ إقفاله، وتفاصيل " +
+                           "المراحل والصور كاملة في الملحق.";
+            }
+            return summary;
+        }
+
+        /// <summary>
+        /// الملحق الفني والتوثيقي بعد الأساسي بصفحة جديدة:
+        /// المراحل كلها، الشريط الزمني، الصور المصنفة كلها
+        /// بأربع في الصفحة (التاريخية منفصلة أولًا)، وتفصيل
+        /// التكاليف بالفئة والمرحلة. لا ملحق فارغًا.
+        /// </summary>
+        private static void AddAppendix(
+            ReportDocument document, SiteReportData data,
+            SiteReportOptions options, SiteTimelineAnalytics analytics,
+            DateTime today)
+        {
+            var appendix = new List<ReportSection>();
+            AddIfPresentTo(appendix, TimelineTable(data, today, analytics));
+            var timelinePng = analytics.HasPlannedSchedule
+                ? TimelinePng.Render(data, today) : null;
+            if (timelinePng != null)
+            {
+                appendix.Add(new ImageSection
+                {
+                    Title = "الشريط الزمني: مخطط مقابل فعلي",
+                    IncludeInExcel = false,
+                    KeepWithNext = true,
+                    PngBytes = timelinePng,
+                    Caption = TimelineCaption(data, today),
+                    EmptyText = "لا توجد تواريخ مخططة كافية لرسم الشريط الزمني.",
+                    DataTableNote = "الشريط الزمني يظهر صورة في PDF وHTML وWord؛ بياناته جدول «الجدول الزمني للمراحل»."
+                });
+            }
+            if (options.IncludeAttachments)
+            {
+                var all = SelectPhotos(data);
+                var historical = all.Count(ph => IsHistoricalPhoto(data, ph));
+                AddIfPresentTo(appendix, Photos(data, all,
+                    "صور مراحل المشروع",
+                    $"السجل المصور الكامل: {all.Count} صورة مصنفة " +
+                    "بمراحلها وتواريخ التقاطها، أربع صور في الصفحة" +
+                    (historical > 0
+                        ? $"، منها {historical} توثيق تاريخي للموقع " +
+                          "سابق لمراحل التنفيذ المسجلة معروض منفصلًا أولًا."
+                        : ".") +
+                    (all.Count < data.Photos.Count
+                        ? $" من أصل {data.Photos.Count} صورة مرفقة " +
+                          "(الباقي غير مختار للعرض على العميل)."
+                        : string.Empty),
+                    splitHistorical: true));
+            }
+            if (options.IncludeFinancial && data.ProjectCosts != null)
+            {
+                AddBreakdownTo(appendix, "تفصيل تكاليف المشروع بالفئة",
+                    data.ProjectCosts.ByCategory);
+                AddBreakdownTo(appendix, "تفصيل تكاليف المشروع بالمرحلة",
+                    data.ProjectCosts.ByStage);
+            }
+            if (appendix.Count == 0)
+                return;
+            document.Sections.Add(NoExcel(new TextSection
+            {
+                Title = "الملحق الفني والتوثيقي",
+                PageBreakBefore = true,
+                Paragraphs = new List<string>
+                {
+                    "هذا الملحق جزء من التقرير نفسه ويوثّق تفاصيله: " +
+                    "أ — المراحل كلها بتواريخها المخططة والفعلية، " +
+                    "ب — الشريط الزمني، ج — السجل المصور الكامل " +
+                    "مرتبطًا بالمراحل وتواريخ الالتقاط، " +
+                    "د — تفصيل التكاليف بالفئة والمرحلة عند توفره. " +
+                    "لا معلومة مؤثرة في فهم الموقف المالي أو " +
+                    "التنفيذي محجوبة هنا عن التقرير الأساسي."
+                }
+            }));
+            document.Sections.AddRange(appendix);
+        }
+
+        private static void AddIfPresentTo(
+            List<ReportSection> sections, ReportSection? section)
+        {
+            if (section != null)
+                sections.Add(section);
+        }
+
+        private static void AddBreakdownTo(
+            List<ReportSection> sections, string title,
+            List<(string Label, decimal Amount)> rows)
+        {
+            var present = rows.Where(r => r.Amount != 0m).ToList();
+            if (present.Count > 0)
+                sections.Add(BreakdownTable(title, present));
         }
 
         // ----- مساعدات -----

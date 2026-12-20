@@ -75,6 +75,7 @@ p.body {{ text-align: right; line-height: 1.8; margin: 4px 0; }}
 figure.chart {{ margin: 6px 0 14px; text-align: center; }}
 figure.chart img {{ max-width: 100%; height: auto; }}
 figure.chart figcaption {{ color: {ReportTheme.MutedTextHex}; font-size: 12px; margin-top: 4px; }}
+.page-break {{ break-before: page; page-break-before: always; }}
 footer {{ margin-top: 28px; color: {ReportTheme.MutedTextHex}; font-size: 12px; text-align: center; }}
 @page {{ size: A4; margin: 14mm 10mm 16mm;
   @bottom-center {{ content: ""{ReportTheme.FooterText} — صفحة "" counter(page) "" من "" counter(pages); font-size: 11px; color: {ReportTheme.MutedTextHex}; }} }}
@@ -146,6 +147,8 @@ footer {{ margin-top: 28px; color: {ReportTheme.MutedTextHex}; font-size: 12px; 
 
         private void WriteSection(StringBuilder sb, ReportSection section, int level)
         {
+            if (section.PageBreakBefore)
+                sb.AppendLine("<div class=\"page-break\"></div>");
             switch (section)
             {
                 case SummarySection summary:
