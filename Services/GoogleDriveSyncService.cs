@@ -2631,28 +2631,40 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public static bool DetectAndMarkRestoredDatabase()
         {
-            if (HasRestoreReconciliationPending)
-            {
-                return true;
-            }
-
             try
             {
                 var state = LoadState();
                 if (state?.LastSyncedGeneration == null
                     || string.IsNullOrEmpty(state.DatabaseId))
                 {
-                    return false;
+                    return HasRestoreReconciliationPending;
                 }
 
                 string liveDbPath = ResolveLiveDbPath();
                 if (!File.Exists(liveDbPath))
                 {
-                    return false;
+                    return HasRestoreReconciliationPending;
                 }
 
                 string? liveIdentity = TryReadDatabaseIdentity(liveDbPath);
                 long? liveGeneration = TryReadSyncGeneration(liveDbPath);
+
+                // علامة بقيت بعد تطبيق ناتج دمج/تنزيل ناجح: الحي لم يعد
+                // أقدم من الاتفاق، فالمصالحة انتهت فعليًا ومسح العلامة
+                // يعيد المزامنة التلقائية بدل إيقافها للأبد.
+                if (HasRestoreReconciliationPending
+                    && string.Equals(liveIdentity, state.DatabaseId, StringComparison.Ordinal)
+                    && liveGeneration.HasValue
+                    && liveGeneration.Value >= state.LastSyncedGeneration.Value)
+                {
+                    ClearRestoreMarker();
+                    LogApply("stale restore marker cleared: live generation caught up");
+                    return false;
+                }
+                if (HasRestoreReconciliationPending)
+                {
+                    return true;
+                }
 
                 // خروج رخيص للمسار الطبيعي: سليل محجوز الجيل أو سلالة أخرى
                 if (!string.Equals(liveIdentity, state.DatabaseId, StringComparison.Ordinal)
@@ -3260,6 +3272,12 @@ namespace SimpleAccountingAppNew.Services
                     PendingDownloadPath, ResolveLiveDbPath(), AncestorPath,
                     backupDir, ConflictsFolder, state, encryptBackup: true);
                 SaveState(state);
+                if (result.Applied)
+                {
+                    // تطبيق ناجح يعني الحي صار نسخة الاتفاق نفسها؛
+                    // علامة مصالحة سابقة لم يعد لها موضوع.
+                    ClearRestoreMarker();
+                }
                 if (result.Warning != null)
                 {
                     LogApply($"staged download not applied: {result.Warning}");
