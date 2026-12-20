@@ -32,6 +32,13 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         // مغادرة الصفحة أثناء تحميل/فلترة: النتيجة تُهمَل ولا
         // تلمس واجهة مغلقة ولا تطارد المستخدم برسالة خطأ
         private bool _closed;
+        // نقر صريح فقط: رفع زر عابر من نقر التنقل الذي فتح
+        // الصفحة لا يفتح مشروعًا ولا يغيّر فلترًا؛ يلزم بدء
+        // الضغط على البطاقة نفسها ثم رفعه عليها
+        private int? _pressedProjectId;
+        private long _pressedProjectAtTicks;
+        private string? _pressedSummaryTag;
+        private long _pressedSummaryAtTicks;
 
         public SiteManagementPage()
         {
@@ -290,11 +297,35 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             ProjectsItemsControl.ItemsSource = filteredProjects;
         }
 
+        private void SummaryCard_PreviewMouseLeftButtonDown(
+            object sender, MouseButtonEventArgs e)
+        {
+            if (sender is Border border)
+            {
+                _pressedSummaryTag = border.Tag?.ToString();
+                _pressedSummaryAtTicks = e.Timestamp;
+            }
+        }
+
+        private void SummaryCard_MouseLeave(object sender, MouseEventArgs e)
+        {
+            if (sender is Border border
+                && string.Equals(_pressedSummaryTag,
+                    border.Tag?.ToString(), StringComparison.Ordinal))
+                _pressedSummaryTag = null;
+        }
+
         private async void SummaryCard_Click(object sender, MouseButtonEventArgs e)
         {
             if (sender is Border border && border.Tag != null)
             {
                 var filterType = border.Tag.ToString();
+                bool explicitClick = ExplicitMouseClickLogic.IsExplicit(
+                    _pressedSummaryTag, filterType,
+                    _pressedSummaryAtTicks, e.Timestamp);
+                _pressedSummaryTag = null;
+                if (!explicitClick)
+                    return;
 
                 _suppressFilterEvents = true;
                 try
@@ -344,10 +375,33 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
         }
 
+        private void ProjectCard_PreviewMouseLeftButtonDown(
+            object sender, MouseButtonEventArgs e)
+        {
+            if (sender is Border border && border.Tag is int projectId)
+            {
+                _pressedProjectId = projectId;
+                _pressedProjectAtTicks = e.Timestamp;
+            }
+        }
+
+        private void ProjectCard_MouseLeave(object sender, MouseEventArgs e)
+        {
+            if (sender is Border border && border.Tag is int projectId
+                && _pressedProjectId == projectId)
+                _pressedProjectId = null;
+        }
+
         private async void ProjectCard_Click(object sender, MouseButtonEventArgs e)
         {
             if (sender is Border border && border.Tag is int projectId)
             {
+                bool explicitClick = ExplicitMouseClickLogic.IsExplicit(
+                    _pressedProjectId, projectId,
+                    _pressedProjectAtTicks, e.Timestamp);
+                _pressedProjectId = null;
+                if (!explicitClick)
+                    return;
                 // فتح صفحة تفاصيل المشروع
                 var detailsWindow = new SiteProjectDetailsWindow(projectId);
                 detailsWindow.ShowDialog();

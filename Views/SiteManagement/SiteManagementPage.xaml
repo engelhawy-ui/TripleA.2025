@@ -139,7 +139,7 @@
                 </Grid.ColumnDefinitions>
 
                 <Border Grid.Column="0" Background="#3498DB" CornerRadius="10" Padding="12" Margin="0,0,10,0"
-                        Cursor="Hand" MouseLeftButtonUp="SummaryCard_Click" Tag="Total">
+                        Cursor="Hand" PreviewMouseLeftButtonDown="SummaryCard_PreviewMouseLeftButtonDown" MouseLeave="SummaryCard_MouseLeave" MouseLeftButtonUp="SummaryCard_Click" Tag="Total">
                     <StackPanel>
                         <TextBlock Text="إجمالي المواقع" FontSize="13" Foreground="White" FontWeight="Bold"/>
                         <TextBlock x:Name="TotalProjectsText" Text="0" FontSize="24" Foreground="White" FontWeight="Bold" Margin="0,5,0,0"/>
@@ -147,7 +147,7 @@
                 </Border>
 
                 <Border Grid.Column="1" Background="#F39C12" CornerRadius="10" Padding="12" Margin="0,0,10,0"
-                        Cursor="Hand" MouseLeftButtonUp="SummaryCard_Click" Tag="InProgress">
+                        Cursor="Hand" PreviewMouseLeftButtonDown="SummaryCard_PreviewMouseLeftButtonDown" MouseLeave="SummaryCard_MouseLeave" MouseLeftButtonUp="SummaryCard_Click" Tag="InProgress">
                     <StackPanel>
                         <TextBlock Text="قيد التنفيذ" FontSize="13" Foreground="White" FontWeight="Bold"/>
                         <TextBlock x:Name="InProgressProjectsText" Text="0" FontSize="24" Foreground="White" FontWeight="Bold" Margin="0,5,0,0"/>
@@ -155,7 +155,7 @@
                 </Border>
 
                 <Border Grid.Column="2" Background="#E74C3C" CornerRadius="10" Padding="12" Margin="0,0,10,0"
-                        Cursor="Hand" MouseLeftButtonUp="SummaryCard_Click" Tag="Stopped">
+                        Cursor="Hand" PreviewMouseLeftButtonDown="SummaryCard_PreviewMouseLeftButtonDown" MouseLeave="SummaryCard_MouseLeave" MouseLeftButtonUp="SummaryCard_Click" Tag="Stopped">
                     <StackPanel>
                         <TextBlock Text="متوقفة" FontSize="13" Foreground="White" FontWeight="Bold"/>
                         <TextBlock x:Name="StoppedProjectsText" Text="0" FontSize="24" Foreground="White" FontWeight="Bold" Margin="0,5,0,0"/>
@@ -163,7 +163,7 @@
                 </Border>
 
                 <Border Grid.Column="3" Background="#C0392B" CornerRadius="10" Padding="12" Margin="0,0,10,0"
-                        Cursor="Hand" MouseLeftButtonUp="SummaryCard_Click" Tag="Delayed">
+                        Cursor="Hand" PreviewMouseLeftButtonDown="SummaryCard_PreviewMouseLeftButtonDown" MouseLeave="SummaryCard_MouseLeave" MouseLeftButtonUp="SummaryCard_Click" Tag="Delayed">
                     <StackPanel>
                         <TextBlock Text="متأخرة" FontSize="13" Foreground="White" FontWeight="Bold"/>
                         <TextBlock x:Name="DelayedProjectsText" Text="0" FontSize="24" Foreground="White" FontWeight="Bold" Margin="0,5,0,0"/>
@@ -171,7 +171,7 @@
                 </Border>
 
                 <Border Grid.Column="4" Background="#27AE60" CornerRadius="10" Padding="12" Margin="0,0,0,0"
-                        Cursor="Hand" MouseLeftButtonUp="SummaryCard_Click" Tag="Completed">
+                        Cursor="Hand" PreviewMouseLeftButtonDown="SummaryCard_PreviewMouseLeftButtonDown" MouseLeave="SummaryCard_MouseLeave" MouseLeftButtonUp="SummaryCard_Click" Tag="Completed">
                     <StackPanel>
                         <TextBlock Text="مكتملة" FontSize="13" Foreground="White" FontWeight="Bold"/>
                         <TextBlock x:Name="CompletedProjectsText" Text="0" FontSize="24" Foreground="White" FontWeight="Bold" Margin="0,5,0,0"/>
@@ -187,7 +187,7 @@
                     <DataTemplate>
                         <Border Background="White" CornerRadius="10" Padding="20" Margin="10,5"
                                 BorderBrush="#E0E0E0" BorderThickness="1" Cursor="Hand"
-                                MouseLeftButtonUp="ProjectCard_Click" Tag="{Binding Id}">
+                                PreviewMouseLeftButtonDown="ProjectCard_PreviewMouseLeftButtonDown" MouseLeave="ProjectCard_MouseLeave" MouseLeftButtonUp="ProjectCard_Click" Tag="{Binding Id}">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto"/>
