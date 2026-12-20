@@ -20,6 +20,7 @@ namespace SimpleAccountingAppNew.Views
     {
         private readonly ExportAuditLog _log = ExportAuditLog.Default;
         private IReadOnlyList<ExportAuditEntry> _shown = Array.Empty<ExportAuditEntry>();
+        private bool _exporting;
 
         private void HomeButton_Click(object sender, RoutedEventArgs e) =>
             ReportNavigation.GoHome(this);
@@ -94,7 +95,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                StatusText.Text = $"تعذّرت قراءة سجل التدقيق: {ex.Message}";
+                StatusText.Text = ArabicError.Format("قراءة سجل التدقيق", ex.InnerException ?? ex);
             }
         }
 
@@ -102,26 +103,41 @@ namespace SimpleAccountingAppNew.Views
 
         private async void ExportButton_Click(object sender, RoutedEventArgs e)
         {
-            var filters = new List<string>();
-            if (!string.IsNullOrWhiteSpace(SearchBox.Text))
-                filters.Add($"بحث: {SearchBox.Text.Trim()}");
-            if (SelectedAction.HasValue)
-                filters.Add($"العملية: {ExportAuditLabels.Action(SelectedAction.Value)}");
-            if (SelectedOutcome.HasValue)
-                filters.Add($"النتيجة: {ExportAuditLabels.Outcome(SelectedOutcome.Value)}");
-            if (filters.Count == 0)
-                filters.Add("بدون فلاتر (أحدث 1000 عملية)");
+            if (_exporting) return;
+            _exporting = true;
+            if (sender is Button exportButton) exportButton.IsEnabled = false;
+            try
+            {
+                var filters = new List<string>();
+                if (!string.IsNullOrWhiteSpace(SearchBox.Text))
+                    filters.Add($"بحث: {SearchBox.Text.Trim()}");
+                if (SelectedAction.HasValue)
+                    filters.Add($"العملية: {ExportAuditLabels.Action(SelectedAction.Value)}");
+                if (SelectedOutcome.HasValue)
+                    filters.Add($"النتيجة: {ExportAuditLabels.Outcome(SelectedOutcome.Value)}");
+                if (filters.Count == 0)
+                    filters.Add("بدون فلاتر (أحدث 1000 عملية)");
 
-            var document = ExportAuditReportBuilder.Build(
-                _shown,
-                CompanyInfoService.CompanyName,
-                CompanyInfoService.HasLogo ? CompanyInfoService.LogoPath : null,
-                CurrentUser.LoggedInUser?.Username ?? App.CurrentUsername,
-                filters);
-            await new ExportService().ShowSaveDialogAndExportAsync(
-                document, ExportService.TabularFormats, owner: this);
-            // تصدير السجل نفسه سُجّل؛ حدّث العرض ليظهر سطره.
-            Reload();
+                var document = ExportAuditReportBuilder.Build(
+                    _shown,
+                    CompanyInfoService.CompanyName,
+                    CompanyInfoService.HasLogo ? CompanyInfoService.LogoPath : null,
+                    CurrentUser.LoggedInUser?.Username ?? App.CurrentUsername,
+                    filters);
+                await new ExportService().ShowSaveDialogAndExportAsync(
+                    document, ExportService.TabularFormats, owner: this);
+                // تصدير السجل نفسه سُجّل؛ حدّث العرض ليظهر سطره.
+                Reload();
+            }
+            catch (Exception ex)
+            {
+                ArabicError.Show(this, "تصدير سجل التدقيق", ex.InnerException ?? ex, "خطأ في التصدير");
+            }
+            finally
+            {
+                _exporting = false;
+                if (sender is Button exportButtonDone) exportButtonDone.IsEnabled = true;
+            }
         }
 
         private void VerifyButton_Click(object sender, RoutedEventArgs e)

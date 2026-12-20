@@ -750,7 +750,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في الحفظ: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "حفظ عقد التراخيص", ex.InnerException ?? ex);
                 return false;
             }
         }
@@ -966,7 +966,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تسجيل الدفعة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "تسجيل الدفعة الأولى لعقد التراخيص", ex.InnerException ?? ex);
             }
             finally
             {

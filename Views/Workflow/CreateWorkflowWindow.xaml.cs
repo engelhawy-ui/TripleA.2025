@@ -47,22 +47,31 @@ namespace SimpleAccountingAppNew.Views.Workflow
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تحميل البيانات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "تحميل بيانات إنشاء المعاملة", ex.InnerException ?? ex);
             }
         }
 
         private async void WorkflowTypeComboBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
         {
-            if (WorkflowTypeComboBox.SelectedItem is WorkflowType selectedType)
+            try
             {
-                var templates = await _context.WorkflowTemplates
-                    .Where(t => t.WorkflowTypeId == selectedType.Id && t.IsActive)
-                    .OrderByDescending(t => t.Version)
-                    .ToListAsync();
+                if (WorkflowTypeComboBox.SelectedItem is WorkflowType selectedType)
+                {
+                    var templates = await _context.WorkflowTemplates
+                        .Where(t => t.WorkflowTypeId == selectedType.Id && t.IsActive)
+                        .OrderByDescending(t => t.Version)
+                        .ToListAsync();
 
-                TemplateComboBox.ItemsSource = templates;
-                // أحدث إصدار أولًا — اختياره تلقائيًا يوفر خطوة
-                TemplateComboBox.SelectedIndex = templates.Any() ? 0 : -1;
+                    TemplateComboBox.ItemsSource = templates;
+                    // أحدث إصدار أولًا — اختياره تلقائيًا يوفر خطوة
+                    TemplateComboBox.SelectedIndex = templates.Any() ? 0 : -1;
+                }
+            }
+            catch (Exception ex)
+            {
+                TemplateComboBox.ItemsSource = null;
+                TemplateComboBox.SelectedIndex = -1;
+                ArabicError.Show(this, "تحميل قوالب نوع المعاملة", ex.InnerException ?? ex);
             }
         }
 
@@ -124,7 +133,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في حفظ المعاملة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "حفظ المعاملة", ex.InnerException ?? ex);
             }
             finally
             {

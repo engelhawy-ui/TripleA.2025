@@ -34,15 +34,22 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private async void AddAttachmentWindow_Loaded(object sender, RoutedEventArgs e)
         {
-            // تحميل المراحل
-            var stages = await _context.SiteProjectStages
-                .Where(s => s.ProjectId == _projectId)
-                .OrderBy(s => s.SortOrder)
-                .ToListAsync();
+            try
+            {
+                // تحميل المراحل
+                var stages = await _context.SiteProjectStages
+                    .Where(s => s.ProjectId == _projectId)
+                    .OrderBy(s => s.SortOrder)
+                    .ToListAsync();
 
-            StageComboBox.ItemsSource = stages;
-            StageComboBox.DisplayMemberPath = "StageName";
-            StageComboBox.SelectedValuePath = "Id";
+                StageComboBox.ItemsSource = stages;
+                StageComboBox.DisplayMemberPath = "StageName";
+                StageComboBox.SelectedValuePath = "Id";
+            }
+            catch (Exception ex)
+            {
+                ArabicError.Show(this, "تحميل مراحل المرفق", ex.InnerException ?? ex);
+            }
         }
 
         private void SelectFile_Click(object sender, RoutedEventArgs e)

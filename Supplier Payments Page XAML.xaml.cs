@@ -820,7 +820,7 @@ namespace SimpleAccountingAppNew
             {
                 transactionScope?.Rollback();
                 Console.WriteLine($"خطأ أثناء الحفظ: {ex.Message}\nStackTrace: {ex.StackTrace}");
-                MessageBox.Show($"حدث خطأ أثناء الحفظ: {ex.Message}", "خطأ في قاعدة البيانات", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "حفظ دفعة المورد", ex.InnerException ?? ex);
             }
         }
 
@@ -957,7 +957,7 @@ namespace SimpleAccountingAppNew
                 {
                     transactionScope?.Rollback();
                     Console.WriteLine($"خطأ أثناء الحذف: {ex.Message}\nStackTrace: {ex.StackTrace}");
-                    MessageBox.Show($"حدث خطأ أثناء الحذف: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    ArabicError.Show(this, "حذف دفعة المورد", ex.InnerException ?? ex);
                 }
             }
         }
@@ -1014,78 +1014,87 @@ namespace SimpleAccountingAppNew
 
         private async void PurchaseInvoiceComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            // الحراسة بآخر فاتورة طُبّقت فعلًا لا بـ PurchaseInvoiceId:
-            // الربط ثنائي الاتجاه يحدّثها قبل الحدث فكانت المقارنة بها
-            // تبتلع كل اختيار ولا يُعبَّأ المبلغ بالمتبقي أبدًا. وبنفس
-            // الأساس تُتجاهل إعادة إطلاق الحدث بالفاتورة المطبقة
-            // (استعادة بعد بحث ملغي، بند 12) فلا إعادة تعبئة للمبلغ
-            // والملاحظات فوق تعديلات المستخدم حينها.
-            var addedInvoice = e.AddedItems.OfType<PurchaseInvoice>().FirstOrDefault();
-            if (addedInvoice == null
-                || SelectedSupplierPayment == null
-                || !_appliedInvoiceSelection.TryApply(addedInvoice.ID))
-                return;
-            SelectedPurchaseInvoice = addedInvoice;
-
-            if (IsEditing &&
-                SelectedPurchaseInvoice != null &&
-                SelectedPurchaseInvoice.Payer != PurchaseInvoicePayer.Office)
+            try
             {
-                MessageBox.Show(
-                    $"الفاتورة {SelectedPurchaseInvoice.InvoiceNumber} مسجلة على أن العميل يدفع للمورد مباشرة، فلا تُسجل عليها دفعة مكتب هنا.\n" +
-                    "عند سداد العميل غيّر حالة الفاتورة من صفحة المشتريات إلى «العميل دفع للمورد مباشرة».",
-                    "فاتورة دفع عميل مباشر", MessageBoxButton.OK, MessageBoxImage.Warning);
-                if (SelectedSupplierPayment != null)
+                // الحراسة بآخر فاتورة طُبّقت فعلًا لا بـ PurchaseInvoiceId:
+                // الربط ثنائي الاتجاه يحدّثها قبل الحدث فكانت المقارنة بها
+                // تبتلع كل اختيار ولا يُعبَّأ المبلغ بالمتبقي أبدًا. وبنفس
+                // الأساس تُتجاهل إعادة إطلاق الحدث بالفاتورة المطبقة
+                // (استعادة بعد بحث ملغي، بند 12) فلا إعادة تعبئة للمبلغ
+                // والملاحظات فوق تعديلات المستخدم حينها.
+                var addedInvoice = e.AddedItems.OfType<PurchaseInvoice>().FirstOrDefault();
+                if (addedInvoice == null
+                    || SelectedSupplierPayment == null
+                    || !_appliedInvoiceSelection.TryApply(addedInvoice.ID))
+                    return;
+                SelectedPurchaseInvoice = addedInvoice;
+
+                if (IsEditing &&
+                    SelectedPurchaseInvoice != null &&
+                    SelectedPurchaseInvoice.Payer != PurchaseInvoicePayer.Office)
                 {
-                    SelectedSupplierPayment.PurchaseInvoiceId = null;
-                    SelectedSupplierPayment.PurchaseInvoice = null;
+                    MessageBox.Show(
+                        $"الفاتورة {SelectedPurchaseInvoice.InvoiceNumber} مسجلة على أن العميل يدفع للمورد مباشرة، فلا تُسجل عليها دفعة مكتب هنا.\n" +
+                        "عند سداد العميل غيّر حالة الفاتورة من صفحة المشتريات إلى «العميل دفع للمورد مباشرة».",
+                        "فاتورة دفع عميل مباشر", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    if (SelectedSupplierPayment != null)
+                    {
+                        SelectedSupplierPayment.PurchaseInvoiceId = null;
+                        SelectedSupplierPayment.PurchaseInvoice = null;
+                    }
+                    SelectedPurchaseInvoice = null;
+                    _appliedInvoiceSelection.Sync(null);
+                    PurchaseInvoiceComboBox.SelectedItem = null;
+                    return;
                 }
-                SelectedPurchaseInvoice = null;
-                _appliedInvoiceSelection.Sync(null);
-                PurchaseInvoiceComboBox.SelectedItem = null;
-                return;
+
+                if (SelectedPurchaseInvoice != null && SelectedSupplierPayment != null)
+                {
+                    SelectedSupplierPayment.PurchaseInvoiceId = SelectedPurchaseInvoice.ID;
+                    SelectedSupplierPayment.PurchaseInvoice = SelectedPurchaseInvoice;
+                    SelectedSupplierPayment.CustomerId = SelectedPurchaseInvoice.ClientId;
+                    var client = CustomersList.FirstOrDefault(c => c.ID == SelectedPurchaseInvoice.ClientId);
+                    SelectedSupplierPayment.Client = client;
+                    // المورد يتبع الفاتورة حتى لا تُسجَّل الدفعة على مورد آخر
+                    SelectedSupplierPayment.SupplierOrContractorId = SelectedPurchaseInvoice.SupplierOrContractorId;
+                    SelectedSupplierPayment.SupplierOrContractor =
+                        SuppliersList.FirstOrDefault(s => s.ID == SelectedPurchaseInvoice.SupplierOrContractorId);
+                    // انعكاس المورد/العميل التابعين للفاتورة على قائمتيهما
+                    // (الدفعة بلا إشعار تغيير فلا يحدّثهما الربط وحده)،
+                    // بعد مزامنة الأساس حتى لا يُعاملا كاختيارين جديدين
+                    // يمسحان الفاتورة المختارة للتو
+                    _appliedSupplierSelection.Sync(SelectedPurchaseInvoice.SupplierOrContractorId);
+                    _appliedCustomerSelection.Sync(SelectedPurchaseInvoice.ClientId);
+                    SupplierComboBox.SelectedValue = SelectedPurchaseInvoice.SupplierOrContractorId;
+                    CustomerComboBox.SelectedValue = SelectedPurchaseInvoice.ClientId;
+
+                    // حساب المبلغ المتبقي للفاتورة بلا هذه الدفعة نفسها
+                    // عند تعديل دفعة مرتبطة بها أصلًا (كما في فحص الحفظ)
+                    var totalPaid = await _dbContext.SupplierPayments
+                        .Where(sp => sp.PurchaseInvoiceId == SelectedPurchaseInvoice.ID
+                                     && sp.ID != SelectedSupplierPayment.ID)
+                        .SumAsync(sp => (decimal?)sp.Amount) ?? 0m;
+
+                    var remainingBalance = SelectedPurchaseInvoice.TotalAmount - totalPaid;
+
+                    // تعبئة المبلغ بالمبلغ المتبقي، ظاهرًا في خانته حتى
+                    // لا يرجع الحفظ بقيمة الخانة القديمة عند فقد التركيز
+                    SelectedSupplierPayment.Amount = remainingBalance;
+                    AmountTextBox.Text = remainingBalance.ToString("N2");
+
+                    // إضافة رقم الفاتورة للملاحظات
+                    if (!string.IsNullOrEmpty(SelectedPurchaseInvoice.InvoiceNumber))
+                    {
+                        SelectedSupplierPayment.Notes = $"فاتورة: {SelectedPurchaseInvoice.InvoiceNumber} - المتبقي: {remainingBalance:N2} ج.م";
+                        NotesTextBox.Text = SelectedSupplierPayment.Notes;
+                    }
+                }
             }
-
-            if (SelectedPurchaseInvoice != null && SelectedSupplierPayment != null)
+            catch (Exception ex)
             {
-                SelectedSupplierPayment.PurchaseInvoiceId = SelectedPurchaseInvoice.ID;
-                SelectedSupplierPayment.PurchaseInvoice = SelectedPurchaseInvoice;
-                SelectedSupplierPayment.CustomerId = SelectedPurchaseInvoice.ClientId;
-                var client = CustomersList.FirstOrDefault(c => c.ID == SelectedPurchaseInvoice.ClientId);
-                SelectedSupplierPayment.Client = client;
-                // المورد يتبع الفاتورة حتى لا تُسجَّل الدفعة على مورد آخر
-                SelectedSupplierPayment.SupplierOrContractorId = SelectedPurchaseInvoice.SupplierOrContractorId;
-                SelectedSupplierPayment.SupplierOrContractor =
-                    SuppliersList.FirstOrDefault(s => s.ID == SelectedPurchaseInvoice.SupplierOrContractorId);
-                // انعكاس المورد/العميل التابعين للفاتورة على قائمتيهما
-                // (الدفعة بلا إشعار تغيير فلا يحدّثهما الربط وحده)،
-                // بعد مزامنة الأساس حتى لا يُعاملا كاختيارين جديدين
-                // يمسحان الفاتورة المختارة للتو
-                _appliedSupplierSelection.Sync(SelectedPurchaseInvoice.SupplierOrContractorId);
-                _appliedCustomerSelection.Sync(SelectedPurchaseInvoice.ClientId);
-                SupplierComboBox.SelectedValue = SelectedPurchaseInvoice.SupplierOrContractorId;
-                CustomerComboBox.SelectedValue = SelectedPurchaseInvoice.ClientId;
-
-                // حساب المبلغ المتبقي للفاتورة بلا هذه الدفعة نفسها
-                // عند تعديل دفعة مرتبطة بها أصلًا (كما في فحص الحفظ)
-                var totalPaid = await _dbContext.SupplierPayments
-                    .Where(sp => sp.PurchaseInvoiceId == SelectedPurchaseInvoice.ID
-                                 && sp.ID != SelectedSupplierPayment.ID)
-                    .SumAsync(sp => (decimal?)sp.Amount) ?? 0m;
-
-                var remainingBalance = SelectedPurchaseInvoice.TotalAmount - totalPaid;
-
-                // تعبئة المبلغ بالمبلغ المتبقي، ظاهرًا في خانته حتى
-                // لا يرجع الحفظ بقيمة الخانة القديمة عند فقد التركيز
-                SelectedSupplierPayment.Amount = remainingBalance;
-                AmountTextBox.Text = remainingBalance.ToString("N2");
-
-                // إضافة رقم الفاتورة للملاحظات
-                if (!string.IsNullOrEmpty(SelectedPurchaseInvoice.InvoiceNumber))
-                {
-                    SelectedSupplierPayment.Notes = $"فاتورة: {SelectedPurchaseInvoice.InvoiceNumber} - المتبقي: {remainingBalance:N2} ج.م";
-                    NotesTextBox.Text = SelectedSupplierPayment.Notes;
-                }
+                // إعادة ضبط حارس الاختيار حتى يمكن إعادة اختيار الفاتورة نفسها بعد الفشل
+                _appliedInvoiceSelection.Sync(null);
+                ArabicError.Show(this, "اختيار فاتورة المشتريات لدفعة المورد", ex.InnerException ?? ex);
             }
         }
 

@@ -684,7 +684,7 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 dbTransaction.Rollback();
-                MessageBox.Show($"حدث خطأ أثناء الحفظ:\n{ex.InnerException?.Message ?? ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "حفظ مصروف المكتب", ex.InnerException ?? ex);
                 return false;
             }
 
@@ -936,7 +936,7 @@ namespace SimpleAccountingAppNew
                 catch (Exception ex)
                 {
                     dbTransaction.Rollback();
-                    MessageBox.Show($"حدث خطأ أثناء الحذف:\n{ex.InnerException?.Message ?? ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    ArabicError.Show(this, "حذف مصروف المكتب", ex.InnerException ?? ex);
                     return;
                 }
 

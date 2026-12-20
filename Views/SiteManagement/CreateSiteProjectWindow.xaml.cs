@@ -10,6 +10,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
+using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew.Views.SiteManagement
 {
@@ -58,6 +59,10 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 {
                     LoadExistingProjectData();
                 }
+            }
+            catch (Exception ex)
+            {
+                ArabicError.Show(this, "تحميل بيانات مشروع الموقع", ex.InnerException ?? ex);
             }
             finally
             {

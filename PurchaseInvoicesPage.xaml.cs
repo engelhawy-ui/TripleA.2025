@@ -1328,7 +1328,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء الحذف: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "حذف فاتورة المشتريات", ex.InnerException ?? ex);
             }
         }
 
@@ -1692,7 +1692,7 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 transaction?.Rollback();
-                MessageBox.Show($"حدث خطأ أثناء الحفظ:\n{ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "حفظ فاتورة المشتريات", ex.InnerException ?? ex);
                 return false;
             }
             finally

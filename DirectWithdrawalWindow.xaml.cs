@@ -1,5 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
+using SimpleAccountingAppNew.Services;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -232,7 +233,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء حفظ السحب: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "حفظ السحب", ex.InnerException ?? ex);
             }
         }
 

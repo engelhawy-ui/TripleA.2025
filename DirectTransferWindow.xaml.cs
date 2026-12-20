@@ -1,5 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
+using SimpleAccountingAppNew.Services;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -165,15 +166,23 @@ namespace SimpleAccountingAppNew.Views
 
         private async void LoadEmployees()
         {
-            Employees.Clear();
-            var employees = await _dbContext.Employees.Where(e => e.Status == EmployeeStatus.Active || e.Status == EmployeeStatus.OnLeave).OrderBy(e => e.Name).ToListAsync(); // النشطون فقط
-            foreach (var emp in employees)
+            try
             {
-                Employees.Add(emp);
+                Employees.Clear();
+                var employees = await _dbContext.Employees.Where(e => e.Status == EmployeeStatus.Active || e.Status == EmployeeStatus.OnLeave).OrderBy(e => e.Name).ToListAsync(); // النشطون فقط
+                foreach (var emp in employees)
+                {
+                    Employees.Add(emp);
+                }
+                // لا موظف وهمي: إن لم يوجد موظف نشط يبقى الاختيار فارغًا
+                // ويُمنع تحويل العهدة حتى يُختار موظف حقيقي بمعرفه (بند 19)
+                SelectedEmployee = Employees.FirstOrDefault();
             }
-            // لا موظف وهمي: إن لم يوجد موظف نشط يبقى الاختيار فارغًا
-            // ويُمنع تحويل العهدة حتى يُختار موظف حقيقي بمعرفه (بند 19)
-            SelectedEmployee = Employees.FirstOrDefault();
+            catch (Exception ex)
+            {
+                SelectedEmployee = null;
+                ArabicError.Show(null, "تحميل الموظفين لتحويل العهدة", ex.InnerException ?? ex);
+            }
         }
 
         private async void SaveTransferButton_Click(object sender, RoutedEventArgs e)
@@ -299,7 +308,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء حفظ التحويل: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "حفظ التحويل", ex.InnerException ?? ex);
             }
         }
 

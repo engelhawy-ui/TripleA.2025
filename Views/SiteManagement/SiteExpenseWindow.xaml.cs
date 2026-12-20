@@ -5,6 +5,7 @@ using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew.Views.SiteManagement
 {
@@ -120,7 +121,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تحميل النافذة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "تحميل نافذة مصروف الموقع", ex.InnerException ?? ex);
             }
         }
 

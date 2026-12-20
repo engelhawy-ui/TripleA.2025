@@ -309,43 +309,54 @@ namespace SimpleAccountingAppNew.Views
 
         private async void PrintButton_Click(object sender, RoutedEventArgs e)
         {
-            if (_busy || _previewFailed)
-                return;
-            if (!PermissionService.RequireOrWarn(AppPermission.Print, this))
-                return;
-            var options = CurrentOptions();
-            var errors = options.Validate();
-            if (errors.Count > 0)
-            {
-                ShowError(string.Join("\n", errors));
-                return;
-            }
-
-            SetBusy(true, $"جارٍ إرسال المستند إلى الطابعة «{options.PrinterName}»...");
             try
             {
-                // فرصة لرسم حالة الانشغال قبل الإرسال المتزامن للطابعة.
-                await Task.Yield();
-                PrintDirect(options);
-                ExportAuditRecorder.TryRecord(_printAuditContext,
-                    ExportAuditOutcome.Success, "طباعة مباشرة",
-                    options.PrinterName!, copies: options.Copies);
-                StatusText.Text =
-                    $"أُرسل المستند إلى الطابعة «{options.PrinterName}» " +
-                    $"({options.Copies} {(options.Copies == 1 ? "نسخة" : "نسخ")}). " +
-                    "يمكنك الحفظ أيضًا أو الإلغاء للإغلاق.";
+                if (_busy || _previewFailed)
+                    return;
+                if (!PermissionService.RequireOrWarn(AppPermission.Print, this))
+                    return;
+                var options = CurrentOptions();
+                var errors = options.Validate();
+                if (errors.Count > 0)
+                {
+                    ShowError(string.Join("\n", errors));
+                    return;
+                }
+
+                SetBusy(true, $"جارٍ إرسال المستند إلى الطابعة «{options.PrinterName}»...");
+                try
+                {
+                    // فرصة لرسم حالة الانشغال قبل الإرسال المتزامن للطابعة.
+                    await Task.Yield();
+                    PrintDirect(options);
+                    ExportAuditRecorder.TryRecord(_printAuditContext,
+                        ExportAuditOutcome.Success, "طباعة مباشرة",
+                        options.PrinterName!, copies: options.Copies);
+                    StatusText.Text =
+                        $"أُرسل المستند إلى الطابعة «{options.PrinterName}» " +
+                        $"({options.Copies} {(options.Copies == 1 ? "نسخة" : "نسخ")}). " +
+                        "يمكنك الحفظ أيضًا أو الإلغاء للإغلاق.";
+                }
+                catch (Exception ex)
+                {
+                    ExportAuditRecorder.TryRecord(_printAuditContext,
+                        ExportAuditOutcome.Failure, "طباعة مباشرة",
+                        options.PrinterName ?? string.Empty,
+                        copies: options.Copies, error: ex.Message);
+                    ShowError("تعذّرت الطباعة. " + FriendlyPrintReason(ex));
+                }
+                finally
+                {
+                    SetBusy(false);
+                }
             }
             catch (Exception ex)
             {
-                ExportAuditRecorder.TryRecord(_printAuditContext,
-                    ExportAuditOutcome.Failure, "طباعة مباشرة",
-                    options.PrinterName ?? string.Empty,
-                    copies: options.Copies, error: ex.Message);
-                ShowError("تعذّرت الطباعة. " + FriendlyPrintReason(ex));
+                ShowError(ArabicError.Format("تجهيز الطباعة", ex.InnerException ?? ex));
             }
             finally
             {
-                SetBusy(false);
+                if (_busy) SetBusy(false);
             }
         }
 
@@ -509,44 +520,55 @@ namespace SimpleAccountingAppNew.Views
 
         private async void SavePdfButton_Click(object sender, RoutedEventArgs e)
         {
-            if (_busy)
-                return;
-            // يشمل الكاتب المخصص (عقد/إيصال) الذي لا يمر بـExportService
-            if (!PermissionService.RequireOrWarn(AppPermission.Export, this))
-                return;
-            var service = new ExportService(grayscale: IsGrayscale);
-            var path = ChooseSavePath("حفظ نسخة PDF",
-                "ملف PDF (*.pdf)|*.pdf", "pdf",
-                SuggestedName(service, ExportFormat.Pdf, "pdf"));
-            if (path == null)
-                return; // إلغاء حوار الحفظ بلا أثر ولا تسجيل.
-            path = Path.ChangeExtension(path, "pdf");
-
-            if (_customPdfSave != null)
+            try
             {
-                SetBusy(true, "جارٍ حفظ نسخة PDF...");
-                try
-                {
-                    await _customPdfSave(SelectedColorMode, path);
-                    ExportAuditRecorder.TryRecord(_saveAuditContext,
-                        ExportAuditOutcome.Success, ExportFormat.Pdf.ToString(), path);
-                    StatusText.Text = $"حُفظت نسخة PDF في:\n{path}";
-                }
-                catch (Exception ex)
-                {
-                    ExportAuditRecorder.TryRecord(_saveAuditContext,
-                        ExportAuditOutcome.Failure, ExportFormat.Pdf.ToString(), path,
-                        error: ex.Message);
-                    ShowError("تعذّر حفظ نسخة PDF. " + FriendlySaveReason(ex));
-                }
-                finally
-                {
-                    SetBusy(false);
-                }
-                return;
-            }
+                if (_busy)
+                    return;
+                // يشمل الكاتب المخصص (عقد/إيصال) الذي لا يمر بـExportService
+                if (!PermissionService.RequireOrWarn(AppPermission.Export, this))
+                    return;
+                var service = new ExportService(grayscale: IsGrayscale);
+                var path = ChooseSavePath("حفظ نسخة PDF",
+                    "ملف PDF (*.pdf)|*.pdf", "pdf",
+                    SuggestedName(service, ExportFormat.Pdf, "pdf"));
+                if (path == null)
+                    return; // إلغاء حوار الحفظ بلا أثر ولا تسجيل.
+                path = Path.ChangeExtension(path, "pdf");
 
-            await SaveViaExportServiceAsync(service, ExportFormat.Pdf, path);
+                if (_customPdfSave != null)
+                {
+                    SetBusy(true, "جارٍ حفظ نسخة PDF...");
+                    try
+                    {
+                        await _customPdfSave(SelectedColorMode, path);
+                        ExportAuditRecorder.TryRecord(_saveAuditContext,
+                            ExportAuditOutcome.Success, ExportFormat.Pdf.ToString(), path);
+                        StatusText.Text = $"حُفظت نسخة PDF في:\n{path}";
+                    }
+                    catch (Exception ex)
+                    {
+                        ExportAuditRecorder.TryRecord(_saveAuditContext,
+                            ExportAuditOutcome.Failure, ExportFormat.Pdf.ToString(), path,
+                            error: ex.Message);
+                        ShowError("تعذّر حفظ نسخة PDF. " + FriendlySaveReason(ex));
+                    }
+                    finally
+                    {
+                        SetBusy(false);
+                    }
+                    return;
+                }
+
+                await SaveViaExportServiceAsync(service, ExportFormat.Pdf, path);
+            }
+            catch (Exception ex)
+            {
+                ShowError(ArabicError.Format("تجهيز حفظ نسخة PDF", ex.InnerException ?? ex));
+            }
+            finally
+            {
+                if (_busy) SetBusy(false);
+            }
         }
 
         private void SaveOtherButton_Click(object sender, RoutedEventArgs e)
@@ -562,21 +584,32 @@ namespace SimpleAccountingAppNew.Views
 
         private async void SaveOtherFormat_Click(object sender, RoutedEventArgs e)
         {
-            if (_busy)
-                return;
-            if (!PermissionService.RequireOrWarn(AppPermission.Export, this))
-                return;
-            var format = (sender as MenuItem)?.Tag as string == "Excel"
-                ? ExportFormat.Excel : ExportFormat.Html;
-            var service = new ExportService(grayscale: IsGrayscale);
-            var (filter, extension) = format == ExportFormat.Excel
-                ? ("ملف Excel (*.xlsx)|*.xlsx", "xlsx")
-                : ("صفحة HTML (*.html)|*.html", "html");
-            var path = ChooseSavePath("حفظ بتنسيق آخر", filter, extension,
-                SuggestedName(service, format, extension));
-            if (path == null)
-                return;
-            await SaveViaExportServiceAsync(service, format, path);
+            try
+            {
+                if (_busy)
+                    return;
+                if (!PermissionService.RequireOrWarn(AppPermission.Export, this))
+                    return;
+                var format = (sender as MenuItem)?.Tag as string == "Excel"
+                    ? ExportFormat.Excel : ExportFormat.Html;
+                var service = new ExportService(grayscale: IsGrayscale);
+                var (filter, extension) = format == ExportFormat.Excel
+                    ? ("ملف Excel (*.xlsx)|*.xlsx", "xlsx")
+                    : ("صفحة HTML (*.html)|*.html", "html");
+                var path = ChooseSavePath("حفظ بتنسيق آخر", filter, extension,
+                    SuggestedName(service, format, extension));
+                if (path == null)
+                    return;
+                await SaveViaExportServiceAsync(service, format, path);
+            }
+            catch (Exception ex)
+            {
+                ShowError(ArabicError.Format("تجهيز حفظ المستند", ex.InnerException ?? ex));
+            }
+            finally
+            {
+                if (_busy) SetBusy(false);
+            }
         }
 
         /// <summary>حفظ عبر النواة: هي تولّد ذريًا وتسجّل التدقيق بنفسها.</summary>

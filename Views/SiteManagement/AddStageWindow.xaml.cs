@@ -4,6 +4,7 @@ using SimpleAccountingAppNew.Services.SiteManagement;
 using System;
 using System.Linq;
 using System.Windows;
+using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew.Views.SiteManagement
 {
@@ -26,11 +27,18 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private async void AddStageWindow_Loaded(object sender, RoutedEventArgs e)
         {
-            // تحميل المهندسين
-            var engineers = await _context.Engineers.ToListAsync();
-            EngineerComboBox.ItemsSource = engineers;
-            EngineerComboBox.DisplayMemberPath = "Name";
-            EngineerComboBox.SelectedValuePath = "Id";
+            try
+            {
+                // تحميل المهندسين
+                var engineers = await _context.Engineers.ToListAsync();
+                EngineerComboBox.ItemsSource = engineers;
+                EngineerComboBox.DisplayMemberPath = "Name";
+                EngineerComboBox.SelectedValuePath = "Id";
+            }
+            catch (Exception ex)
+            {
+                ArabicError.Show(this, "تحميل المهندسين للمرحلة", ex.InnerException ?? ex);
+            }
         }
 
         private async void SaveButton_Click(object sender, RoutedEventArgs e)

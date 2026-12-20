@@ -4,6 +4,7 @@ using SimpleAccountingAppNew.Services.SiteManagement;
 using System;
 using System.Linq;
 using System.Windows;
+using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew.Views.SiteManagement
 {
@@ -26,18 +27,25 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private async void AddDailyLogWindow_Loaded(object sender, RoutedEventArgs e)
         {
-            // تعيين التاريخ الافتراضي لليوم
-            LogDatePicker.SelectedDate = DateTime.Today;
+            try
+            {
+                // تعيين التاريخ الافتراضي لليوم
+                LogDatePicker.SelectedDate = DateTime.Today;
 
-            // تحميل المراحل
-            var stages = await _context.SiteProjectStages
-                .Where(s => s.ProjectId == _projectId)
-                .OrderBy(s => s.SortOrder)
-                .ToListAsync();
+                // تحميل المراحل
+                var stages = await _context.SiteProjectStages
+                    .Where(s => s.ProjectId == _projectId)
+                    .OrderBy(s => s.SortOrder)
+                    .ToListAsync();
 
-            StageComboBox.ItemsSource = stages;
-            StageComboBox.DisplayMemberPath = "StageName";
-            StageComboBox.SelectedValuePath = "Id";
+                StageComboBox.ItemsSource = stages;
+                StageComboBox.DisplayMemberPath = "StageName";
+                StageComboBox.SelectedValuePath = "Id";
+            }
+            catch (Exception ex)
+            {
+                ArabicError.Show(this, "تحميل مراحل اليومية", ex.InnerException ?? ex);
+            }
         }
 
         private async void SaveButton_Click(object sender, RoutedEventArgs e)

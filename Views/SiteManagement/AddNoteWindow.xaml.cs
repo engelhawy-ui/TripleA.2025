@@ -4,6 +4,7 @@ using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew.Views.SiteManagement
 {
@@ -32,33 +33,40 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private async void AddNoteWindow_Loaded(object sender, RoutedEventArgs e)
         {
-            // تحميل المراحل
-            var stages = await _context.SiteProjectStages
-                .Where(s => s.ProjectId == _projectId)
-                .OrderBy(s => s.SortOrder)
-                .ToListAsync();
-
-            StageComboBox.ItemsSource = stages;
-            StageComboBox.DisplayMemberPath = "StageName";
-            StageComboBox.SelectedValuePath = "Id";
-
-            if (_noteId.HasValue)
+            try
             {
-                var note = await _context.SiteNotes
-                    .FirstOrDefaultAsync(n => n.Id == _noteId.Value);
-                if (note != null)
+                // تحميل المراحل
+                var stages = await _context.SiteProjectStages
+                    .Where(s => s.ProjectId == _projectId)
+                    .OrderBy(s => s.SortOrder)
+                    .ToListAsync();
+
+                StageComboBox.ItemsSource = stages;
+                StageComboBox.DisplayMemberPath = "StageName";
+                StageComboBox.SelectedValuePath = "Id";
+
+                if (_noteId.HasValue)
                 {
-                    TitleTextBox.Text = note.Title;
-                    DetailsTextBox.Text = note.Details;
-                    SelectComboByTag(StatusComboBox, note.Status);
-                    SelectComboByTag(PriorityComboBox, note.Priority);
-                    SelectComboByTag(CategoryComboBox,
-                        string.IsNullOrWhiteSpace(note.Category)
-                            ? SiteNoteCategories.General : note.Category);
-                    StageComboBox.SelectedValue = note.StageId;
-                    DueDatePicker.SelectedDate = note.DueDate;
-                    IsClientVisibleCheckBox.IsChecked = note.IsClientVisible;
+                    var note = await _context.SiteNotes
+                        .FirstOrDefaultAsync(n => n.Id == _noteId.Value);
+                    if (note != null)
+                    {
+                        TitleTextBox.Text = note.Title;
+                        DetailsTextBox.Text = note.Details;
+                        SelectComboByTag(StatusComboBox, note.Status);
+                        SelectComboByTag(PriorityComboBox, note.Priority);
+                        SelectComboByTag(CategoryComboBox,
+                            string.IsNullOrWhiteSpace(note.Category)
+                                ? SiteNoteCategories.General : note.Category);
+                        StageComboBox.SelectedValue = note.StageId;
+                        DueDatePicker.SelectedDate = note.DueDate;
+                        IsClientVisibleCheckBox.IsChecked = note.IsClientVisible;
+                    }
                 }
+            }
+            catch (Exception ex)
+            {
+                ArabicError.Show(this, "تحميل بيانات الملاحظة", ex.InnerException ?? ex);
             }
         }
 

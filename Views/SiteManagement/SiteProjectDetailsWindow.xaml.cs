@@ -1,5 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.SiteManagement;
+using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.SiteManagement;
 using System;
 using System.Linq;
@@ -184,7 +185,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 if (_closed)
                     App.LogException(ex, "SiteProjectDetails.Load");
                 else
-                    MessageBox.Show($"خطأ في تحميل المشروع: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    ArabicError.Show(this, "تحميل المشروع", ex.InnerException ?? ex);
             }
         }
 
@@ -200,7 +201,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"خطأ: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    ArabicError.Show(this, "بدء المرحلة", ex.InnerException ?? ex);
                 }
             }
         }
@@ -224,7 +225,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"خطأ: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    ArabicError.Show(this, "إنهاء المرحلة", ex.InnerException ?? ex);
                 }
             }
         }
@@ -250,7 +251,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"خطأ: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    ArabicError.Show(this, "تسجيل توقف المرحلة", ex.InnerException ?? ex);
                 }
             }
         }
@@ -286,7 +287,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "حفظ نسبة إنجاز المرحلة", ex.InnerException ?? ex);
             }
         }
 
@@ -301,7 +302,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "استئناف المرحلة", ex.InnerException ?? ex);
             }
         }
 
@@ -317,7 +318,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "إعادة فتح المرحلة", ex.InnerException ?? ex);
             }
         }
 
@@ -351,8 +352,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"تعذّر تصدير القالب: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                ArabicError.Show(this, "تصدير القالب", ex.InnerException ?? ex);
             }
         }
 
@@ -431,7 +431,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في الإضافة من القالب: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "الإضافة من القالب", ex.InnerException ?? ex);
             }
         }
 
@@ -489,8 +489,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في حفظ اختيار الصورة: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "حفظ اختيار الصورة", ex.InnerException ?? ex);
                 await LoadProjectAsync();
             }
         }
@@ -532,7 +531,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"خطأ: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    ArabicError.Show(this, "أرشفة المشروع أو إلغاء أرشفته", ex.InnerException ?? ex);
                 }
             }
         }
@@ -620,7 +619,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في فتح الملف: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "فتح الملف", ex.InnerException ?? ex);
             }
         }
 
@@ -662,7 +661,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                         // القائمة تعكس الواقع فورًا حتى عند الرفض/الفشل
                         // (كان الفشل يترك بطاقة لسجل محذوف أو العكس).
                         await LoadProjectAsync();
-                        MessageBox.Show($"خطأ في حذف المرفق: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                        ArabicError.Show(this, "حذف المرفق", ex.InnerException ?? ex);
                     }
                 }
             }
@@ -719,7 +718,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     }
                     catch (Exception ex)
                     {
-                        FeesSummaryText.Text = $"تعذر تحميل ملخص أتعاب عقد الإشراف: {ex.Message}";
+                        FeesSummaryText.Text = ArabicError.Format("تحميل ملخص أتعاب عقد الإشراف", ex.InnerException ?? ex);
                     }
                 }
                 else
@@ -741,7 +740,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تحميل مصروفات المشروع: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "تحميل مصروفات المشروع", ex.InnerException ?? ex);
             }
         }
 
@@ -791,7 +790,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في حذف المصروف: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "حذف المصروف", ex.InnerException ?? ex);
             }
         }
 
@@ -816,7 +815,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في حفظ نطاق المرحلة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "حفظ نطاق المرحلة", ex.InnerException ?? ex);
                 await LoadProjectAsync();
             }
             finally
@@ -860,7 +859,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في حفظ النصيب اليدوي: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "حفظ النصيب اليدوي", ex.InnerException ?? ex);
                 await LoadProjectAsync();
             }
             finally

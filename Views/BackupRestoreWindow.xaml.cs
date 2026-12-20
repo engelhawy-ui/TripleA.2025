@@ -127,8 +127,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تحميل ملفات النسخ الاحتياطي: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "تحميل ملفات النسخ الاحتياطي", ex.InnerException ?? ex);
             }
         }
 
@@ -150,7 +149,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                CloudSyncInfoTextBlock.Text = $"خطأ في التحقق من المزامنة: {ex.Message}";
+                CloudSyncInfoTextBlock.Text = ArabicError.Format("التحقق من المزامنة", ex.InnerException ?? ex);
                 CloudSyncInfoTextBlock.Foreground = System.Windows.Media.Brushes.Red;
             }
         }
@@ -258,8 +257,7 @@ namespace SimpleAccountingAppNew.Views
             catch (Exception ex)
             {
                 UpdateStatus("خطأ في إنشاء النسخة الاحتياطية", false);
-                MessageBox.Show($"خطأ في إنشاء النسخة الاحتياطية: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "إنشاء النسخة الاحتياطية", ex.InnerException ?? ex);
             }
         }
 
@@ -324,8 +322,7 @@ namespace SimpleAccountingAppNew.Views
             catch (Exception ex)
             {
                 UpdateStatus("خطأ في استعادة النسخة الاحتياطية", false);
-                MessageBox.Show($"خطأ في استعادة النسخة الاحتياطية: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "استعادة النسخة الاحتياطية", ex.InnerException ?? ex);
             }
         }
 
@@ -498,8 +495,7 @@ namespace SimpleAccountingAppNew.Views
             catch (Exception ex)
             {
                 UpdateStatus("خطأ في استعادة قاعدة البيانات", false);
-                MessageBox.Show($"خطأ في استعادة قاعدة البيانات: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "استعادة قاعدة البيانات", ex.InnerException ?? ex);
             }
         }
 
@@ -530,8 +526,7 @@ namespace SimpleAccountingAppNew.Views
             catch (Exception ex)
             {
                 UpdateStatus("خطأ في المزامنة مع السحابة", false);
-                MessageBox.Show($"خطأ في المزامنة مع السحابة: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "المزامنة مع السحابة", ex.InnerException ?? ex);
             }
         }
 
@@ -562,8 +557,7 @@ namespace SimpleAccountingAppNew.Views
             catch (Exception ex)
             {
                 UpdateStatus("خطأ في المزامنة من السحابة", false);
-                MessageBox.Show($"خطأ في المزامنة من السحابة: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "المزامنة من السحابة", ex.InnerException ?? ex);
             }
         }
 
@@ -620,8 +614,7 @@ namespace SimpleAccountingAppNew.Views
             catch (Exception ex)
             {
                 UpdateStatus("خطأ في إعداد المزامنة", false);
-                MessageBox.Show($"خطأ في إعداد المزامنة: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "إعداد المزامنة", ex.InnerException ?? ex);
             }
         }
 
@@ -646,7 +639,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                BackupInfoTextBlock.Text = $"خطأ في عرض التفاصيل: {ex.Message}";
+                BackupInfoTextBlock.Text = ArabicError.Format("عرض التفاصيل", ex.InnerException ?? ex);
             }
         }
 
@@ -695,8 +688,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في فتح مجلد النسخ الاحتياطي: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "فتح مجلد النسخ الاحتياطي", ex.InnerException ?? ex);
             }
         }
 
@@ -722,8 +714,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في فتح مجلد المزامنة السحابية: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "فتح مجلد المزامنة السحابية", ex.InnerException ?? ex);
             }
         }
 
@@ -757,8 +748,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في نسخ المسار: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "نسخ المسار", ex.InnerException ?? ex);
             }
         }
 
@@ -773,8 +763,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في نسخ المسار: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "نسخ المسار", ex.InnerException ?? ex);
             }
         }
 
@@ -787,8 +776,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في فتح الصفحة الرئيسية: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "فتح الصفحة الرئيسية", ex.InnerException ?? ex);
             }
         }
 
@@ -806,8 +794,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في الخروج من التطبيق: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "الخروج من التطبيق", ex.InnerException ?? ex);
             }
         }
 
@@ -885,8 +872,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في اختيار المسار: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "اختيار المسار", ex.InnerException ?? ex);
             }
         }
 
@@ -971,7 +957,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                UpdateStatus($"خطأ في النسخ الاحتياطي التلقائي: {ex.Message}", false);
+                UpdateStatus(ArabicError.Format("النسخ الاحتياطي التلقائي", ex.InnerException ?? ex), false);
             }
         }
 

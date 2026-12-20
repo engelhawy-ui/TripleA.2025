@@ -452,7 +452,7 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 transactionScope?.Rollback();
-                MessageBox.Show($"حدث خطأ أثناء حفظ البيانات: {ex.Message}", "خطأ في قاعدة البيانات", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "حفظ الحركة", ex.InnerException ?? ex);
                 Console.WriteLine($"Exception: {ex.Message}");
             }
             finally
@@ -598,61 +598,73 @@ namespace SimpleAccountingAppNew
         // ممتلئًا لتصحيحه بدل حفظ ناقص.
         private async void DuplicateTransaction_Click(object sender, RoutedEventArgs e)
         {
-            if (!PermissionService.RequireOrWarn(AppPermission.Create, this))
-                return;
-            if (((Button)sender).DataContext is not Transaction source)
-                return;
-            var check = FasterEntryLogic.CheckClientTransactionDuplicate(source);
-            if (!check.Allowed)
+            try
             {
-                MessageBox.Show(check.Reason, "تكرار حركة",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-
-            var draft = FasterEntryLogic.BuildClientTransactionDuplicate(
-                source, DateTime.Today);
-            if (ClientComboBox.SelectedItem is not Client selected
-                || selected.ID != draft.ClientId)
-            {
-                var owner = _allClients.FirstOrDefault(c => c.ID == draft.ClientId);
-                if (owner == null)
+                if (!PermissionService.RequireOrWarn(AppPermission.Create, this))
+                    return;
+                if (((Button)sender).DataContext is not Transaction source)
+                    return;
+                var check = FasterEntryLogic.CheckClientTransactionDuplicate(source);
+                if (!check.Allowed)
                 {
-                    MessageBox.Show("عميل هذه الحركة لم يعد موجودًا، فلا يمكن تكرارها.",
-                        "تكرار حركة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show(check.Reason, "تكرار حركة",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
-                ClientComboBox.SelectedItem = owner;
-            }
 
-            SelectComboBoxItemByContent(TransactionTypeComboBox,
-                draft.Type == TransactionType.Income ? "واردات" : "مصروفات");
-            // اختيار النوع يصفّر اختيارات طريقة الدفع، فتُضبط بعده.
-            // إظهار قائمة الموظف صراحةً أيضًا: إعادة اختيار الطريقة
-            // نفسها لا تُطلق حدث تغيير، وبدونه تبقى القائمة مخفية
-            // فلا يستطيع المستخدم تصحيح موظف لم يعد نشطًا.
-            var paymentMethodComboBox = draft.Type == TransactionType.Income
-                ? IncomePaymentMethodComboBox
-                : ExpensePaymentMethodComboBox;
-            SelectComboBoxItemByContent(
-                paymentMethodComboBox, draft.PaymentCode);
-            UpdateEmployeeVisibilityForPaymentMethod(paymentMethodComboBox);
-            if (ClientCustodyPaymentLogic.RequiresEmployee(draft.PaymentCode)
-                && draft.EmployeeId.HasValue
-                && EmployeePettyCashComboBox.ItemsSource is System.Collections.IEnumerable employees)
+                var draft = FasterEntryLogic.BuildClientTransactionDuplicate(
+                    source, DateTime.Today);
+                if (ClientComboBox.SelectedItem is not Client selected
+                    || selected.ID != draft.ClientId)
+                {
+                    var owner = _allClients.FirstOrDefault(c => c.ID == draft.ClientId);
+                    if (owner == null)
+                    {
+                        MessageBox.Show("عميل هذه الحركة لم يعد موجودًا، فلا يمكن تكرارها.",
+                            "تكرار حركة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                    ClientComboBox.SelectedItem = owner;
+                }
+
+                SelectComboBoxItemByContent(TransactionTypeComboBox,
+                    draft.Type == TransactionType.Income ? "واردات" : "مصروفات");
+                // اختيار النوع يصفّر اختيارات طريقة الدفع، فتُضبط بعده.
+                // إظهار قائمة الموظف صراحةً أيضًا: إعادة اختيار الطريقة
+                // نفسها لا تُطلق حدث تغيير، وبدونه تبقى القائمة مخفية
+                // فلا يستطيع المستخدم تصحيح موظف لم يعد نشطًا.
+                var paymentMethodComboBox = draft.Type == TransactionType.Income
+                    ? IncomePaymentMethodComboBox
+                    : ExpensePaymentMethodComboBox;
+                SelectComboBoxItemByContent(
+                    paymentMethodComboBox, draft.PaymentCode);
+                UpdateEmployeeVisibilityForPaymentMethod(paymentMethodComboBox);
+                if (ClientCustodyPaymentLogic.RequiresEmployee(draft.PaymentCode)
+                    && draft.EmployeeId.HasValue
+                    && EmployeePettyCashComboBox.ItemsSource is System.Collections.IEnumerable employees)
+                {
+                    EmployeePettyCashComboBox.SelectedItem = employees
+                        .Cast<Employee>()
+                        .FirstOrDefault(em => em.Id == draft.EmployeeId.Value);
+                }
+                ItemTextBox.Text = draft.Item;
+                AmountTextBox.Text = draft.Amount.ToString(
+                    "0.##", CultureInfo.InvariantCulture);
+                NotesTextBox.Text = draft.Notes ?? string.Empty;
+                DatePicker.SelectedDate = draft.Date;
+
+                await AddTransactionCoreAsync(
+                    saveAndAddAnother: false, isDuplicate: true);
+            }
+            catch (Exception ex)
             {
-                EmployeePettyCashComboBox.SelectedItem = employees
-                    .Cast<Employee>()
-                    .FirstOrDefault(em => em.Id == draft.EmployeeId.Value);
+                ArabicError.Show(this, "تكرار الحركة", ex.InnerException ?? ex);
             }
-            ItemTextBox.Text = draft.Item;
-            AmountTextBox.Text = draft.Amount.ToString(
-                "0.##", CultureInfo.InvariantCulture);
-            NotesTextBox.Text = draft.Notes ?? string.Empty;
-            DatePicker.SelectedDate = draft.Date;
-
-            await AddTransactionCoreAsync(
-                saveAndAddAnother: false, isDuplicate: true);
+            finally
+            {
+                AddTransactionButton.IsEnabled = true;
+                SaveAndAddAnotherButton.IsEnabled = true;
+            }
         }
 
         private static void SelectComboBoxItemByContent(
@@ -911,7 +923,7 @@ namespace SimpleAccountingAppNew
                         // ويُحفظ لاحقًا مع أي عملية حفظ أخرى
                         (transaction.Item, transaction.Amount, transaction.Date, transaction.Notes, transaction.Type) = snapshot;
                         _context.Entry(transaction).State = EntityState.Unchanged;
-                        MessageBox.Show($"خطأ أثناء حفظ التعديلات: {ex.Message}", "خطأ في قاعدة البيانات", MessageBoxButton.OK, MessageBoxImage.Error);
+                        ArabicError.Show(this, "حفظ تعديل الحركة", ex.InnerException ?? ex);
                         Console.WriteLine($"Exception: {ex.Message}");
                     }
                 }
@@ -970,7 +982,7 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 transactionScope?.Rollback();
-                MessageBox.Show($"خطأ أثناء حذف المعاملة: {ex.Message}", "خطأ في قاعدة البيانات", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "حذف الحركة", ex.InnerException ?? ex);
             }
         }
 

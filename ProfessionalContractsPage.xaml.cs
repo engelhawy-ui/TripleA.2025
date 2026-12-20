@@ -324,21 +324,35 @@ namespace SimpleAccountingAppNew
 
         private async void SupervisionContract_Click(object sender, RoutedEventArgs e)
         {
-            SupervisionContractForm form = new SupervisionContractForm();
-            form.Owner = Window.GetWindow(this);
-            if (form.ShowDialog() == true)
+            try
             {
-                await LoadContractsAsync();
+                SupervisionContractForm form = new SupervisionContractForm();
+                form.Owner = Window.GetWindow(this);
+                if (form.ShowDialog() == true)
+                {
+                    await LoadContractsAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                ArabicError.Show(Window.GetWindow(this), "فتح عقد إشراف جديد", ex.InnerException ?? ex);
             }
         }
 
         private async void LicenseContract_Click(object sender, RoutedEventArgs e)
         {
-            LicenseContractForm form = new LicenseContractForm();
-            form.Owner = Window.GetWindow(this);
-            if (form.ShowDialog() == true)
+            try
             {
-                await LoadContractsAsync();
+                LicenseContractForm form = new LicenseContractForm();
+                form.Owner = Window.GetWindow(this);
+                if (form.ShowDialog() == true)
+                {
+                    await LoadContractsAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                ArabicError.Show(Window.GetWindow(this), "فتح عقد تراخيص جديد", ex.InnerException ?? ex);
             }
         }
 
@@ -498,40 +512,47 @@ namespace SimpleAccountingAppNew
 
         private async void EditButton_Click(object sender, RoutedEventArgs e)
         {
-            if (ContractsDataGrid.SelectedItem is not ProfessionalContractRow selectedContract)
+            try
             {
-                MessageBox.Show("الرجاء اختيار عقد للتعديل", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-            // النقر المزدوج يصل هنا رغم تعطيل الزر للمؤرشف
-            if (selectedContract.IsArchived)
-            {
-                MessageBox.Show(
-                    ContractArchiveService.ArchivedEditBlockedMessage(
-                        selectedContract.ContractNumber),
-                    "عقد مؤرشف", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
+                if (ContractsDataGrid.SelectedItem is not ProfessionalContractRow selectedContract)
+                {
+                    MessageBox.Show("الرجاء اختيار عقد للتعديل", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                // النقر المزدوج يصل هنا رغم تعطيل الزر للمؤرشف
+                if (selectedContract.IsArchived)
+                {
+                    MessageBox.Show(
+                        ContractArchiveService.ArchivedEditBlockedMessage(
+                            selectedContract.ContractNumber),
+                        "عقد مؤرشف", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
 
-            if (selectedContract.ContractType == "عقد إشراف هندسي")
-            {
-                var form = new SupervisionContractForm(selectedContract.ID) { Owner = Window.GetWindow(this) };
-                if (form.ShowDialog() == true)
+                if (selectedContract.ContractType == "عقد إشراف هندسي")
                 {
-                    await LoadContractsAsync();
+                    var form = new SupervisionContractForm(selectedContract.ID) { Owner = Window.GetWindow(this) };
+                    if (form.ShowDialog() == true)
+                    {
+                        await LoadContractsAsync();
+                    }
+                }
+                else if (selectedContract.ContractType == "عقد تراخيص ورسومات")
+                {
+                    var form = new LicenseContractForm(selectedContract.ID) { Owner = Window.GetWindow(this) };
+                    if (form.ShowDialog() == true)
+                    {
+                        await LoadContractsAsync();
+                    }
+                }
+                else
+                {
+                    MessageBox.Show("نوع العقد غير معروف.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
             }
-            else if (selectedContract.ContractType == "عقد تراخيص ورسومات")
+            catch (Exception ex)
             {
-                var form = new LicenseContractForm(selectedContract.ID) { Owner = Window.GetWindow(this) };
-                if (form.ShowDialog() == true)
-                {
-                    await LoadContractsAsync();
-                }
-            }
-            else
-            {
-                MessageBox.Show("نوع العقد غير معروف.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Information);
+                ArabicError.Show(Window.GetWindow(this), "فتح العقد للتعديل", ex.InnerException ?? ex);
             }
         }
 
@@ -672,7 +693,7 @@ namespace SimpleAccountingAppNew
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"خطأ في الحذف: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    ArabicError.Show(Window.GetWindow(this), "حذف العقد", ex.InnerException ?? ex);
                 }
             }
         }

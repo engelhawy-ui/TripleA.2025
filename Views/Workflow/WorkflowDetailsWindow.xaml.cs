@@ -147,7 +147,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تحميل المعاملة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "تحميل المعاملة", ex.InnerException ?? ex);
             }
         }
 
@@ -266,7 +266,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ArabicError.Format("حفظ بيانات الرخصة", ex),
+                MessageBox.Show(ArabicError.Format("حفظ بيانات الرخصة", ex.InnerException ?? ex),
                     "حفظ الرخصة", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -390,7 +390,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ArabicError.Format("حفظ بيانات الرخصة", ex),
+                MessageBox.Show(ArabicError.Format("حفظ بيانات الرخصة", ex.InnerException ?? ex),
                     "حفظ الرخصة", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -412,7 +412,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في حفظ التغييرات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "حفظ التغييرات", ex.InnerException ?? ex);
             }
         }
 
@@ -455,7 +455,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تحديث الخطوة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "تحديث الخطوة", ex.InnerException ?? ex);
             }
         }
 
@@ -470,7 +470,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في عرض تفاصيل الخطوة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "عرض تفاصيل الخطوة", ex.InnerException ?? ex);
             }
         }
 
@@ -575,7 +575,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تسجيل الحركة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "تسجيل الحركة", ex.InnerException ?? ex);
             }
         }
 
@@ -640,7 +640,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show($"خطأ في إغلاق المعاملة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                        ArabicError.Show(this, "إغلاق المعاملة", ex.InnerException ?? ex);
                     }
                 }
             }
@@ -668,7 +668,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show($"خطأ في إعادة فتح المعاملة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                        ArabicError.Show(this, "إعادة فتح المعاملة", ex.InnerException ?? ex);
                     }
                 }
             }
@@ -692,7 +692,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تعديل المرحلة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "تعديل المرحلة", ex.InnerException ?? ex);
             }
         }
 
@@ -714,7 +714,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في حذف المرحلة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "حذف المرحلة", ex.InnerException ?? ex);
             }
         }
 
@@ -737,7 +737,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في حذف الخطوة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "حذف الخطوة", ex.InnerException ?? ex);
             }
         }
 
@@ -872,7 +872,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"خطأ في رسم المخطط الزمني: {ex.Message}");
+                Debug.WriteLine(ArabicError.Format("رسم المخطط الزمني", ex.InnerException ?? ex));
             }
         }
 
@@ -931,7 +931,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في إضافة المرحلة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "إضافة المرحلة", ex.InnerException ?? ex);
             }
         }
 
@@ -983,7 +983,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"خطأ في إضافة الخطوة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    ArabicError.Show(this, "إضافة الخطوة", ex.InnerException ?? ex);
                 }
             }
         }
@@ -1027,7 +1027,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تحريك المرحلة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "تحريك المرحلة", ex.InnerException ?? ex);
             }
         }
 
@@ -1069,7 +1069,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تحريك المرحلة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "تحريك المرحلة", ex.InnerException ?? ex);
             }
         }
 
@@ -1127,7 +1127,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تحريك الخطوة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "تحريك الخطوة", ex.InnerException ?? ex);
             }
         }
 
@@ -1184,7 +1184,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تحريك الخطوة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "تحريك الخطوة", ex.InnerException ?? ex);
             }
         }
     }
