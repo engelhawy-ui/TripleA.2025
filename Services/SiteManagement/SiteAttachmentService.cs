@@ -112,16 +112,58 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 throw new SiteAttachmentException(
                     DisallowedAttachmentMessage(attachment.FileName));
 
-            // إنشاء مسار المشروع
-            var project = await _context.SiteProjects.FindAsync(attachment.ProjectId);
+            var project = await _context.SiteProjects
+                .Include(p => p.Client)
+                .FirstOrDefaultAsync(p => p.Id == attachment.ProjectId);
             if (project == null)
                 throw new Exception("المشروع غير موجود");
 
-            if (!TryGetProjectFolder(project.ProjectCode, out string projectFolder))
-                throw new SiteAttachmentException(
-                    "كود المشروع غير صالح لحفظ المرفقات بأمان؛ صحّح كود المشروع أولًا.");
-            if (!Directory.Exists(projectFolder))
+            // منع تكرار نفس المحتوى داخل المشروع ببصمة SHA-256،
+            // بمقارنة الملفات القائمة فعلًا (بلا عمود جديد/هجرة).
+            string incomingHash = SitePhotoStorageService.Sha256Hex(fileData);
+            var existing = await _context.SiteAttachments
+                .Where(a => a.ProjectId == attachment.ProjectId)
+                .Select(a => a.FilePath).ToListAsync();
+            foreach (string existingPath in existing)
+            {
+                if (!string.IsNullOrWhiteSpace(existingPath) && File.Exists(existingPath) &&
+                    string.Equals(SitePhotoStorageService.Sha256HexOfFile(existingPath),
+                        incomingHash, StringComparison.OrdinalIgnoreCase))
+                    throw new SiteAttachmentException(
+                        "الصورة دي موجودة أصلًا في المشروع بنفس المحتوى، فلم تُضف مرة تانية.");
+            }
+
+            SiteProjectStage? stage = attachment.StageId == null ? null :
+                await _context.SiteProjectStages.FirstOrDefaultAsync(
+                    st => st.Id == attachment.StageId && st.ProjectId == attachment.ProjectId);
+            if (attachment.StageId != null && stage == null)
+                throw new SiteAttachmentException("المرحلة المختارة مش تابعة للمشروع ده.");
+
+            // مسار موحد داخل ملف العميل؛ عند تعذر الوصول للجذر
+            // نرجع لمجلد مرفقات البرنامج القديم بدل فقدان الصورة.
+            string projectFolder;
+            string? unifiedPath = null;
+            try
+            {
+                string photosFolder = SitePhotoStorageService.ProjectPhotosFolder(
+                    ClientContractFileService.BaseClientFilesPath,
+                    project.Client?.OwnerName, project.Client?.ClientCode,
+                    project.ProjectCode, project.ProjectName);
+                projectFolder = Path.Combine(photosFolder,
+                    SitePhotoStorageService.StageFolderName(stage));
                 Directory.CreateDirectory(projectFolder);
+                var photoDate = SitePhotoStorageService.PhotoDate(fileData, attachment.FileName)
+                    ?? DateTime.Now;
+                unifiedPath = SitePhotoStorageService.NextUnifiedPath(
+                    projectFolder, stage, photoDate, Path.GetExtension(attachment.FileName));
+            }
+            catch
+            {
+                if (!TryGetProjectFolder(project.ProjectCode, out projectFolder))
+                    throw new SiteAttachmentException(
+                        "كود المشروع غير صالح لحفظ المرفقات بأمان؛ صحّح كود المشروع أولًا.");
+                Directory.CreateDirectory(projectFolder);
+            }
 
             // الملف يُكتب قبل الصف (المصغرة تُشتق منه)، فإن فشل
             // أي خطوة حتى حفظ الصف — كتابة أو مصغرة أو حفظ
@@ -132,8 +174,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             // مجلد المشروع فقط وبنفس حارس الحذف (مسار داخلي
             // بلا مقطع رابط/وصلة). سجل التدقيق بعد نجاح الحفظ
             // خارج هذا النطاق: فشله لا يحذف ملف صف قائم.
-            var fileName = $"{Guid.NewGuid()}_{attachment.FileName}";
-            var filePath = Path.Combine(projectFolder, fileName);
+            var filePath = unifiedPath ?? Path.Combine(projectFolder,
+                $"{Guid.NewGuid()}_{attachment.FileName}");
             string? thumbnailPath = null;
             try
             {
@@ -234,6 +276,27 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 TryGetProjectFolder(project.ProjectCode, out string safeFolder)
                     ? safeFolder
                     : null;
+            // الملفات الجديدة داخل ملف العميل بالمسار الموحد قابلة
+            // للحذف أيضًا، والقديمة (ومنها 278 اليدوية) تبقى محمية
+            // إن كانت خارج المجلدين المُدارين.
+            string? unifiedRoot = null;
+            if (project != null)
+            {
+                try
+                {
+                    var client = await _context.Clients.FindAsync(project.ClientId);
+                    unifiedRoot = SitePhotoStorageService.ProjectPhotosFolder(
+                        ClientContractFileService.BaseClientFilesPath,
+                        client?.OwnerName, client?.ClientCode,
+                        project.ProjectCode, project.ProjectName);
+                }
+                catch { unifiedRoot = null; }
+            }
+            bool InsideManaged(string path) =>
+                (projectFolder != null && IsPathInsideDirectory(path, projectFolder) &&
+                    !HasReparsePointSegment(path, projectFolder)) ||
+                (unifiedRoot != null && IsPathInsideDirectory(path, unifiedRoot) &&
+                    !HasReparsePointSegment(path, unifiedRoot));
 
             // مسارات مميزة غير فارغة: الأصل ثم المصغرة. التمييز
             // والمقارنة بالمسار المطبَّع (GetFullPath) لا بالنص
@@ -283,9 +346,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         "الملف مرتبط بمرفق آخر فلم يُحذف حتى لا ينكسر"));
                     continue;
                 }
-                if (projectFolder == null ||
-                    !IsPathInsideDirectory(path, projectFolder) ||
-                    HasReparsePointSegment(path, projectFolder))
+                if (!InsideManaged(path))
                 {
                     remaining.Add(new RemainingAttachmentFile(path,
                         "خارج مجلد مرفقات المشروع فلم يُحذف حمايةً للمسارات"));

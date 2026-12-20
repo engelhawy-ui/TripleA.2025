@@ -112,14 +112,34 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
                 int successCount = 0;
                 var failed = new List<string>();
+                var stages = await _context.SiteProjectStages
+                    .Where(st => st.ProjectId == _projectId)
+                    .OrderBy(st => st.SortOrder).ToListAsync();
                 for (int i = 0; i < _filesData.Count; i++)
                 {
                     try
                     {
+                        int? chosenStageId = StageComboBox.SelectedValue as int?;
+                        if (chosenStageId == null)
+                        {
+                            var suggestion = SitePhotoStorageService.SuggestStage(
+                                SitePhotoStorageService.PhotoDate(_filesData[i], _fileNames[i]), stages);
+                            if (suggestion != null)
+                            {
+                                var answer = MessageBox.Show(
+                                    $"الصورة «{System.IO.Path.GetFileName(_fileNames[i])}» تاريخها {suggestion.PhotoDate:yyyy-MM-dd}.\n" +
+                                    $"المرحلة المقترحة: {suggestion.StageName} (ثقة {suggestion.Confidence}٪ — {suggestion.Reason}).\n\n" +
+                                    "نعم = اعتماد المرحلة المقترحة، لا = حفظها غير مصنفة، إلغاء = تخطي الصورة.",
+                                    "تصنيف آلي مقترح", MessageBoxButton.YesNoCancel,
+                                    MessageBoxImage.Question);
+                                if (answer == MessageBoxResult.Cancel) continue;
+                                if (answer == MessageBoxResult.Yes) chosenStageId = suggestion.StageId;
+                            }
+                        }
                         var attachment = new SiteAttachment
                         {
                             ProjectId = _projectId,
-                            StageId = StageComboBox.SelectedValue as int?,
+                            StageId = chosenStageId,
                             FileName = System.IO.Path.GetFileName(_fileNames[i]),
                             Description = DescriptionTextBox.Text,
                             // امتداد بحروف صغيرة حتى تطابق الصور محفّزات العرض (.jpg/.png)
@@ -157,5 +177,94 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             DialogResult = false;
             Close();
         }
+
+        // استيراد حزمة موبايل: مجلد فيه manifest.json وملفات الصور.
+        // يتحقق من المشروع والبصمة والحجم، ويحفظ عبر نفس خدمة
+        // المسارات الموحدة ومنع التكرار، فلا قناة جانبية بلا فحص.
+        private async void ImportMobilePackage_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var dialog = new OpenFileDialog
+                {
+                    Title = "اختر حزمة صور الموبايل ZIP",
+                    Filter = "حزمة صور الموبايل (*.zip)|*.zip"
+                };
+                if (dialog.ShowDialog() != true) return;
+                string packageFolder = System.IO.Path.Combine(
+                    System.IO.Path.GetTempPath(), "triplea-mobile-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(packageFolder);
+                System.IO.Compression.ZipFile.ExtractToDirectory(dialog.FileName, packageFolder);
+                string manifestPath = System.IO.Path.Combine(packageFolder, "manifest.json");
+                if (!File.Exists(manifestPath))
+                {
+                    MessageBox.Show("المجلد ده مش حزمة موبايل: ملف manifest.json غير موجود.",
+                        "حزمة غير صالحة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                var package = SitePhotoStorageService.ParseMobilePackage(
+                    await File.ReadAllTextAsync(manifestPath));
+                var project = await _context.SiteProjects.FindAsync(_projectId);
+                if (project == null) return;
+                if (!string.IsNullOrWhiteSpace(package.ProjectCode) &&
+                    !string.Equals(package.ProjectCode, project.ProjectCode, StringComparison.OrdinalIgnoreCase))
+                {
+                    MessageBox.Show($"الحزمة دي لمشروع {package.ProjectCode}، والمفتوح حاليًا {project.ProjectCode}، فلم تُستورد.",
+                        "مشروع مختلف", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                var stages = await _context.SiteProjectStages
+                    .Where(st => st.ProjectId == _projectId).OrderBy(st => st.SortOrder).ToListAsync();
+                int ok = 0; var failed = new List<string>();
+                foreach (var item in package.Items)
+                {
+                    try
+                    {
+                        string path = System.IO.Path.Combine(packageFolder, item.File.Replace("/", System.IO.Path.DirectorySeparatorChar.ToString()));
+                        if (!File.Exists(path)) { failed.Add($"{item.File}: الملف غير موجود"); continue; }
+                        byte[] data = await File.ReadAllBytesAsync(path);
+                        if (data.Length > 100L * 1024 * 1024) { failed.Add($"{item.File}: أكبر من 100 ميجا"); continue; }
+                        if (!string.IsNullOrWhiteSpace(item.Sha256) &&
+                            !string.Equals(SitePhotoStorageService.Sha256Hex(data), item.Sha256,
+                                StringComparison.OrdinalIgnoreCase))
+                        { failed.Add($"{item.File}: البصمة غير مطابقة"); continue; }
+                        int? stageId = item.StageId != null && stages.Any(st => st.Id == item.StageId)
+                            ? item.StageId
+                            : stages.FirstOrDefault(st => string.Equals(st.StageName, item.StageName,
+                                StringComparison.OrdinalIgnoreCase))?.Id;
+                        if (stageId == null)
+                        {
+                            DateTime? captured = DateTime.TryParse(item.CapturedAt, out var parsed)
+                                ? parsed : SitePhotoStorageService.PhotoDate(data, item.OriginalName ?? item.File);
+                            var suggestion = SitePhotoStorageService.SuggestStage(captured, stages);
+                            if (suggestion != null && suggestion.Confidence >= 95)
+                                stageId = suggestion.StageId;
+                        }
+                        await _attachmentService.AddAttachmentAsync(new SiteAttachment
+                        {
+                            ProjectId = _projectId,
+                            StageId = stageId,
+                            FileName = item.OriginalName ?? item.File,
+                            Description = "مرفوعة من تطبيق الموبايل",
+                            ShowInClientReport = ShowInClientReportCheckBox.IsChecked,
+                            UploadedByUser = "الموبايل"
+                        }, data);
+                        ok++;
+                    }
+                    catch (Exception ex) { failed.Add($"{item.File}: {ex.Message}"); }
+                }
+                MessageBox.Show(failed.Count == 0
+                    ? $"تم استيراد {ok} صورة من الموبايل وحفظها في ملف العميل حسب المرحلة."
+                    : $"تم استيراد {ok} صورة، وفشل:\n{string.Join("\n", failed)}",
+                    "استيراد صور الموبايل", MessageBoxButton.OK,
+                    failed.Count == 0 ? MessageBoxImage.Information : MessageBoxImage.Warning);
+                if (ok > 0) { DialogResult = true; Close(); }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في استيراد حزمة الموبايل: {ex.Message}",
+                    "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+                }
     }
 }
