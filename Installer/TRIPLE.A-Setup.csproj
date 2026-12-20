@@ -18,9 +18,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <ApplicationIcon>..\RIPLE A.ico</ApplicationIcon>
-    <AssemblyName>TRIPLE.A-Setup-v02.18.36</AssemblyName>
-    <ProductName>TRIPLE.A v02.18.36 Setup</ProductName>
-    <Version>2.18.36</Version>
+    <AssemblyName>TRIPLE.A-Setup-v02.18.37</AssemblyName>
+    <ProductName>TRIPLE.A v02.18.37 Setup</ProductName>
+    <Version>2.18.37</Version>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
