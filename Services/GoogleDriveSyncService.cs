@@ -99,6 +99,14 @@ namespace SimpleAccountingAppNew.Services
         public string? DatabaseId { get; set; }
         /// <summary>بصمة محتوى الملف المرحّل لحظة الترحيل (تُقارن قبل التطبيق).</summary>
         public string? ContentFingerprint { get; set; }
+        /// <summary>
+        /// بصمة القاعدة الحية كما كانت لحظة بناء هذا الترحيل (لقطة المزامنة).
+        /// ناتج دمج يُبنى من محلي متباعد عن آخر اتفاق عمدًا، فمقارنة الحي
+        /// بآخر اتفاق عند التطبيق تحجره دائمًا؛ الصح مقارنته بلقطة البناء:
+        /// يطبق إن لم يتغير بعدها، ويُحجر إن تغيّر شغل جديد بعد الترحيل.
+        /// null في سجلات أقدم — عندها يبقى مرجع آخر اتفاق كما كان.
+        /// </summary>
+        public string? ExpectedLiveFingerprint { get; set; }
         /// <summary>جيل مزامنة الملف المرحّل لحظة الترحيل (للتسجيل والتحقق).</summary>
         public long? Generation { get; set; }
         /// <summary>اعتماد صريح بقرار المستخدم من بطاقة المزامنة: عند التطبيق لا تُقرأ القاعدة الحية (قد تكون تالفة) ولا تُقارن، ونسخة أمانها نسخ خام كما هي.</summary>
@@ -1458,11 +1466,15 @@ namespace SimpleAccountingAppNew.Services
             }
 
             // تنزيل مرحّل يطابق نسخة درايف الحالية والمحلي لم يتغير منذ ترحيله:
-            // لا قرار جديد يُتخذ، بانتظار إعادة التشغيل فقط
+            // لا قرار جديد يُتخذ، بانتظار إعادة التشغيل فقط. مرجع «لم يتغير»
+            // هو لقطة بناء الترحيل إن سُجلت (ناتج دمج من محلي متباعد)،
+            // وإلا آخر اتفاق كما في السجلات الأقدم.
             if (remoteFile != null && state.PendingDownload != null
                 && !string.IsNullOrEmpty(state.PendingDownload.RemoteMd5)
                 && string.Equals(state.PendingDownload.RemoteMd5, remoteFile.Md5Checksum, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(localHash, state.LastSyncedLocalHash, StringComparison.OrdinalIgnoreCase))
+                && string.Equals(localHash,
+                    state.PendingDownload.ExpectedLiveFingerprint ?? state.LastSyncedLocalHash,
+                    StringComparison.OrdinalIgnoreCase))
             {
                 TryDeleteFile(SnapshotPath);
                 return new CloudSyncResult
@@ -1711,6 +1723,7 @@ namespace SimpleAccountingAppNew.Services
                     // تنزيل تلقائي آمن: نسخة أمان محلية تُؤخذ عند التطبيق
                     // قبل الاستبدال، والرسالة تسمّي الجيل الجديد باختصار.
                     return await DownloadAndStageAsync(service, state, remoteFile, progress, cancellationToken,
+                        expectedLiveFingerprint: localHash,
                         successMessage: remoteGeneration != null
                             ? $"تم تحديث البيانات من جوجل درايف إلى جيل {remoteGeneration} — أعد تشغيل البرنامج لتطبيقها."
                             : null);
@@ -1748,6 +1761,7 @@ namespace SimpleAccountingAppNew.Services
                     {
                         TryDeleteFile(SnapshotPath);
                         return await DownloadAndStageAsync(service, state, remoteFile, progress, cancellationToken,
+                            expectedLiveFingerprint: localHash,
                             warningMessage: warning + " تم تنزيل النسخة الأحدث وتجهيزها — أعد تشغيل البرنامج لتطبيقها.");
                     }
 
@@ -1953,7 +1967,8 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         private static PendingDownloadInfo RecordStagedDownload(
             CloudSyncState state, string? remoteFileId, string? remoteMd5,
-            string? remoteModifiedTime, bool explicitAdopt = false)
+            string? remoteModifiedTime, bool explicitAdopt = false,
+            string? expectedLiveFingerprint = null)
         {
             // نسخة سحابية قديمة بلا هوية سلالة: تُختم بهوية الاتفاق المعروفة، أو
             // بهوية جديدة عند أول تنزيل على جهاز بلا قاعدة، قبل حساب البصمة —
@@ -1975,6 +1990,7 @@ namespace SimpleAccountingAppNew.Services
                 StagedFileHash = ComputeSha256(PendingDownloadPath),
                 DatabaseId = identity,
                 ContentFingerprint = ComputeContentFingerprint(PendingDownloadPath),
+                ExpectedLiveFingerprint = expectedLiveFingerprint,
                 Generation = TryReadSyncGeneration(PendingDownloadPath),
                 ExplicitAdopt = explicitAdopt,
                 StagedUtc = DateTime.UtcNow
@@ -1985,7 +2001,7 @@ namespace SimpleAccountingAppNew.Services
             DriveService service, CloudSyncState state, DriveFile remoteFile,
             IProgress<string>? progress, CancellationToken cancellationToken,
             string? warningMessage = null, string? successMessage = null,
-            bool explicitAdopt = false)
+            bool explicitAdopt = false, string? expectedLiveFingerprint = null)
         {
             progress?.Report("جارٍ تنزيل النسخة الأحدث من جوجل درايف…");
 
@@ -2040,7 +2056,7 @@ namespace SimpleAccountingAppNew.Services
             state.RemoteFileId = remoteFile.Id;
             state.PendingDownload = RecordStagedDownload(
                 state, remoteFile.Id, remoteFile.Md5Checksum, remoteFile.ModifiedTime?.ToString("o"),
-                explicitAdopt);
+                explicitAdopt, expectedLiveFingerprint);
             // تنزيل نظيف يمسح التحذير؛ تنزيل بعد منع رفع (سحابة أحدث) يُبقي
             // التحذير محفوظاً ظاهراً حتى تطبق النسخة وتتم مزامنة نظيفة
             if (!string.IsNullOrEmpty(warningMessage))
@@ -2217,7 +2233,8 @@ namespace SimpleAccountingAppNew.Services
                 SyncAtomicFile.Copy(MergeOutputPath, PendingDownloadPath,
                     deleteDestinationSidecars: true);
                 state.PendingDownload = RecordStagedDownload(
-                    state, uploaded.Id, uploaded.Md5Checksum, uploaded.ModifiedTime?.ToString("o"));
+                    state, uploaded.Id, uploaded.Md5Checksum, uploaded.ModifiedTime?.ToString("o"),
+                    expectedLiveFingerprint: ComputeContentFingerprint(SnapshotPath));
                 state.RemoteFileId = uploaded.Id;
                 state.RemoteFolderId = folderId;
                 state.LastSyncedRemoteMd5 = uploaded.Md5Checksum;
@@ -3433,20 +3450,26 @@ namespace SimpleAccountingAppNew.Services
                 }
             }
 
-            // حماية شغل الجلسة: الحية تغيّرت بعد ما بُني عليه الترحيل
+            // حماية شغل الجلسة: الحية تغيّرت بعد ما بُني عليه الترحيل.
+            // مرجع المقارنة لقطة بناء الترحيل إن سُجلت — ناتج الدمج يُبنى
+            // من محلي متباعد عن آخر اتفاق أصلًا، فمقارنته بآخر اتفاق
+            // تحجره في كل مرة ولا يصل أبدًا (حادثة صور 278: محلي جيل 64
+            // وناتج دمج جيل 68/69 حُجر مرتين فبقي التقرير بمسارات قديمة).
             // الاعتماد الصريح قرار مستخدم باستبدال الحية كما هي، فلا تُقرأ أصلًا
             // (قد تكون تالفة Error 11 فترمي البصمة ويُحجر التنزيل السليم)
             if (!pending.ExplicitAdopt && File.Exists(liveDbPath))
             {
                 string liveFingerprint = ComputeContentFingerprint(liveDbPath);
-                if (state.LastSyncedLocalHash != null
-                    && !string.Equals(liveFingerprint, state.LastSyncedLocalHash, StringComparison.OrdinalIgnoreCase))
+                string? expectedLive = pending.ExpectedLiveFingerprint
+                    ?? state.LastSyncedLocalHash;
+                if (expectedLive != null
+                    && !string.Equals(liveFingerprint, expectedLive, StringComparison.OrdinalIgnoreCase))
                 {
                     return Quarantine(
-                        "قاعدة البيانات الحالية تغيّرت بعد آخر مزامنة، وتطبيق التنزيل المرحّل الآن قد يفقد شغلاً حديثاً.",
+                        "قاعدة البيانات الحالية تغيّرت بعد تجهيز النسخة المرحّلة، وتطبيقها الآن قد يفقد شغلاً حديثاً. أعد المزامنة ثم أعد التشغيل مباشرة.",
                         WarningKindConflict, clearRemoteMd5: true);
                 }
-                if (state.LastSyncedLocalHash == null
+                if (expectedLive == null
                     && !string.Equals(liveFingerprint, stagedFingerprint, StringComparison.OrdinalIgnoreCase))
                 {
                     return Quarantine(

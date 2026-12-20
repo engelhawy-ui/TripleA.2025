@@ -452,5 +452,44 @@ namespace SimpleAccountingAppNew.Tests
             Assert.True(File.Exists(result.QuarantinePath));
             Assert.Null(state.LastSyncedRemoteMd5);
         }
+        [Fact]
+        public void Pending_MergedFromDivergedLocal_AppliesWhenLiveUnchangedSinceStaging()
+        {
+            // حادثة صور 278: محلي متباعد عن آخر اتفاق (جيل 64) دُمج مع
+            // سحابة أحدث ورُحّل الناتج، فحجره حارس التطبيق لمقارنته
+            // بآخر اتفاق لا بلقطة بناء الدمج، وبقي المحلي قديمًا.
+            string live = P("live.db"), staged = P("pending.db");
+            MakeDb(live, "local-diverged", "lineage-1", generation: 64);
+            MakeDb(staged, "merged", "lineage-1", generation: 68);
+            var state = StagedState(live, staged, "lineage-1");
+            state.LastSyncedLocalHash = "ancestor-agreed-hash";
+            state.PendingDownload!.ExpectedLiveFingerprint =
+                GoogleDriveSyncService.ComputeContentFingerprint(live);
+
+            var result = Apply(staged, live, state);
+
+            Assert.True(result.Applied, result.Warning);
+            Assert.Equal("merged", Query(live, "SELECT V FROM T")[0]);
+        }
+
+        [Fact]
+        public void Pending_MergedButLiveChangedAfterStaging_Quarantined()
+        {
+            string live = P("live.db"), staged = P("pending.db");
+            MakeDb(live, "local-diverged", "lineage-1", generation: 64);
+            MakeDb(staged, "merged", "lineage-1", generation: 68);
+            var state = StagedState(live, staged, "lineage-1");
+            state.LastSyncedLocalHash = "ancestor-agreed-hash";
+            state.PendingDownload!.ExpectedLiveFingerprint =
+                GoogleDriveSyncService.ComputeContentFingerprint(live);
+            Sql(live, "UPDATE T SET V='work-after-staging' WHERE Id=1;");
+
+            var result = Apply(staged, live, state);
+
+            Assert.False(result.Applied);
+            Assert.Equal("work-after-staging", Query(live, "SELECT V FROM T")[0]);
+            Assert.True(File.Exists(result.QuarantinePath));
+            Assert.Null(state.LastSyncedRemoteMd5);
+        }
     }
 }
