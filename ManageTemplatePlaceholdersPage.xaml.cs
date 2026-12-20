@@ -362,10 +362,11 @@ namespace SimpleAccountingAppNew
                     row.LastUpdated = candidate.LastUpdated;
                     candidate = row;
                 }
-                _context.SaveChanges();
+                SaveFailureCleanup.SaveChangesOrClear(_context);
             }
             catch (PermissionDeniedException ex)
             {
+                _context.ChangeTracker.Clear();
                 MessageBox.Show(ex.Message, "صلاحية غير كافية",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
@@ -384,6 +385,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
+                _context.ChangeTracker.Clear();
                 MessageBox.Show($"تعذّر حفظ العنصر:\n{ex.Message}",
                     "عناصر القوالب", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
@@ -424,7 +426,7 @@ namespace SimpleAccountingAppNew
                 if (entity != null)
                 {
                     _context.TemplatePlaceholderMappings.Remove(entity);
-                    _context.SaveChanges();
+                    SaveFailureCleanup.SaveChangesOrClear(_context);
                 }
             }
             catch (Exception ex)
@@ -456,7 +458,7 @@ namespace SimpleAccountingAppNew
                         "العنصر المحدد لم يعد موجودًا في قاعدة البيانات.");
                 entity.IsEnabled = !entity.IsEnabled;
                 entity.LastUpdated = DateTime.Now;
-                _context.SaveChanges();
+                SaveFailureCleanup.SaveChangesOrClear(_context);
                 bool nowEnabled = entity.IsEnabled;
                 _editorMode = EditorMode.None;
                 _editingId = 0;
@@ -633,10 +635,10 @@ namespace SimpleAccountingAppNew
                     $"{result.UnknownPlaceholders.Count} مجهول)." +
                     (result.UnsupportedPlaceholders.Count == 0
                         ? string.Empty
-                        : "\nعناصر في مواضع لا تُعبَّأ وتمنع الإخراج: " +
+                        : "\nعناصر في مواضع لا تُعبَّأ أو بصيغة لا تُربط وتمنع الإخراج: " +
                           string.Join("، ", result.UnsupportedPlaceholders
                               .Select(f => $"{f.Placeholder} (في {f.Location})")) +
-                          " — انقلها لخلية/متن أو احذفها من موضعها.") +
+                          " — انقلها لخلية/متن، أو قصّر الطويل منها عن 60 حرفًا، أو احذفها من موضعها.") +
                     $"\n{filePath}";
                 if (announce)
                     SetStatus(total == 0 && result.UnsupportedPlaceholders.Count == 0

@@ -28,7 +28,8 @@ namespace SimpleAccountingAppNew.Services
                 DefaultRepeatedFloorArea = 136.3m, DefaultMezzanineArea = 0m,
                 DefaultBasementArea = 134m, DefaultRoofRoomsArea = 0m,
                 DefaultWaterTankArea = 0m, DefaultFenceLength = 52.91m,
-                HasMezzanineFloor = true },
+                // العلم مشتق من المساحة (صفر هنا) فلا ميزانين بلا مساحة
+                HasMezzanineFloor = false },
             new() { ModelName = "نموذج ج", DefaultGroundFloorArea = 120m,
                 DefaultRepeatedFloorArea = 100m, DefaultMezzanineArea = 0m,
                 DefaultBasementArea = 0m, DefaultRoofRoomsArea = 25m,
@@ -75,7 +76,9 @@ namespace SimpleAccountingAppNew.Services
                     generic.DefaultRoofRoomsArea = fallback.DefaultRoofRoomsArea;
                     generic.DefaultWaterTankArea = fallback.DefaultWaterTankArea;
                     generic.DefaultFenceLength = fallback.DefaultFenceLength;
-                    generic.HasMezzanineFloor = fallback.HasMezzanineFloor;
+                    generic.HasMezzanineFloor =
+                        ClientModelService.DeriveHasMezzanine(
+                            fallback.DefaultMezzanineArea);
                     generic.LastUpdated = DateTime.Now;
                 }
                 else
@@ -105,7 +108,18 @@ namespace SimpleAccountingAppNew.Services
                 existingActivities.Add(created);
                 added++;
             }
-            if (added > 0) db.SaveChanges();
+            if (added > 0)
+            {
+                try
+                {
+                    SaveFailureCleanup.SaveChangesOrClear(db);
+                }
+                catch
+                {
+                    db.ChangeTracker.Clear();
+                    throw;
+                }
+            }
 
             // المدن والبنود والأسعار: نفس SQL ترحيل v02.18.10
             // idempotent وغير الطاغي، فيكتمل زرع الجديد حتى لو

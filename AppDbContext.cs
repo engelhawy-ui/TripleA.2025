@@ -192,6 +192,8 @@ namespace SimpleAccountingAppNew
         public DbSet<ClientModelConfiguration> ClientModelConfigurations { get; set; }
         // خريطة «عناصر القوالب» (v02.17.00): ربط نص القالب بحقل البرنامج
         public DbSet<TemplatePlaceholderMapping> TemplatePlaceholderMappings { get; set; }
+        // علامات حالة دائمة داخل القاعدة (زرع عناصر القوالب...)
+        public DbSet<AppMetaEntry> AppMetaEntries { get; set; }
         public DbSet<SupplierOrContractor> SuppliersOrContractors { get; set; }
         public DbSet<PurchaseInvoice> PurchaseInvoices { get; set; }
         public DbSet<PurchaseInvoiceItem> PurchaseInvoiceItems { get; set; }

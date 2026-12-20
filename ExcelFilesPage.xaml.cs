@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.IO;
@@ -497,14 +497,17 @@ namespace SimpleAccountingAppNew
                 ActivityName = selectedClient.LicenseActivity?.Name ?? string.Empty,
                 ModelName = selectedClient.Model ?? string.Empty,
                 TotalCost = totalCost,
-                LinesJson = System.Text.Json.JsonSerializer.Serialize(
-                    costItems.Select(i => new
+                LinesJson = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    kind = LicenseSnapshotService.TemplateKind,
+                    lines = costItems.Select(i => new
                     {
                         item = i.ItemName,
                         quantity = i.Quantity,
                         unitPrice = i.UnitPrice,
                         total = i.Total
-                    })),
+                    })
+                }),
                 CreatedAtUtc = DateTime.UtcNow
             });
 
@@ -710,15 +713,17 @@ namespace SimpleAccountingAppNew
         }
 
         /// <summary>
-        /// كل نصوص مصنف Excel القابلة للطباعة: أسماء الأوراق وخلايا كل الأوراق
+        /// كل نصوص مصنف Excel القابلة للتعبئة: خلايا كل الأوراق
         /// ونصوص الرأس والتذييل بكل حالاتهما (كل الصفحات/الفردية/الزوجية/الأولى).
+        /// أسماء الأوراق ليست منها: عنصر فيها موضع غير معبَّأ يُكشف
+        /// في FindUnsupportedPlaceholders ويمنع الإخراج، لا يُصنَّف
+        /// معروفًا في المسح وكأنه سيُستبدل.
         /// </summary>
         internal static List<string> ExtractExcelTexts(XLWorkbook workbook)
         {
             var texts = new List<string>();
             foreach (var worksheet in workbook.Worksheets)
             {
-                texts.Add(worksheet.Name);
                 texts.AddRange(worksheet.CellsUsed()
                     .Where(c => !c.HasFormula)
                     .Select(SafeCellText));
@@ -826,7 +831,16 @@ namespace SimpleAccountingAppNew
                 string xml = reader.ReadToEnd();
                 // أكواد الحقول (روابط/مراجع) ليست نصًا مطبوعًا — لا تُحسب عناصر نائبة
                 xml = Regex.Replace(xml, @"<w:instrText[^>]*>.*?</w:instrText>", " ", RegexOptions.Singleline);
-                texts.Add(Regex.Replace(xml, "<[^>]+>", " "));
+                // Runs متصلة داخل الفقرة: عنصر مقسم على runs
+                // («[اسم » + «المالك]») يجب أن يُرى كاملًا في المسح
+                // وحارس البقايا كما تراه التعبئة، فتُحذف الوسوم بلا
+                // فواصل داخل الفقرة، ونهاية الفقرة/السطر فاصل حقيقي
+                // حتى لا يلتصق نص فقرتين في عنصر وهمي.
+                xml = Regex.Replace(xml, @"</w:p\s*>", "\n");
+                xml = Regex.Replace(xml, @"<w:(?:br|cr|tab)\b[^>]*/>", " ");
+                xml = Regex.Replace(xml, @"<w:tab\b[^>]*>.*?</w:tab>", " ",
+                    RegexOptions.Singleline);
+                texts.Add(DecodeXmlText(Regex.Replace(xml, "<[^>]+>", string.Empty)));
             }
             return texts;
         }
@@ -842,11 +856,106 @@ namespace SimpleAccountingAppNew
         /// تسمي العنصر وموضعه (لا تعبئة لهذه المواضع قصدًا حتى لا
         /// يُكسر تنسيق القالب الأصلي).
         /// </summary>
+        // عنصر أطول من حد الخريطة (60 حرفًا داخل القوسين): لا
+        // يمكن ربطه بأي حقل، فبقاؤه صامتًا في المخرج أخطر من
+        // منعه بتنبيه يسميه ويطلب تقصيره في القالب.
+        private static readonly Regex OverlongPlaceholderRegex =
+            new(@"\[(?=[^\[\]]*[\u0600-\u06FF])[^\[\]\r\n]{61,}\]",
+                RegexOptions.Compiled);
+
+        internal const string OverlongLocation =
+            "نص أطول من 60 حرفًا داخل القوسين (لا يقبله ربط عناصر القوالب)";
+        internal const string SheetNameLocation = "اسم ورقة في Excel";
+
+        /// <summary>عناصر نائبة أطول من 60 حرفًا في نصوص معطاة.</summary>
+        internal static HashSet<string> CollectOverlongPlaceholders(
+            IEnumerable<string> texts)
+        {
+            var found = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string text in texts)
+                foreach (Match match in OverlongPlaceholderRegex.Matches(text ?? string.Empty))
+                    found.Add(match.Value);
+            return found;
+        }
+
         internal static List<UnsupportedPlaceholder> FindUnsupportedPlaceholders(
             byte[] fileBytes, bool isExcel)
         {
             var found = new List<UnsupportedPlaceholder>();
             var seen = new HashSet<string>(StringComparer.Ordinal);
+            void AddFound(string placeholder, string location)
+            {
+                if (seen.Add(placeholder + "|" + location))
+                    found.Add(new UnsupportedPlaceholder(placeholder, location));
+            }
+
+            // أسماء أوراق Excel وعناصر أطول من 60: مواضع/صيغ لا
+            // تُعبَّأ أبدًا فتُكشف هنا لتمنع الإخراج والمسح معًا.
+            if (isExcel)
+            {
+                using var sheetArchive = new ZipArchive(
+                    new MemoryStream(fileBytes), ZipArchiveMode.Read);
+                var workbookEntry = sheetArchive.Entries.FirstOrDefault(e =>
+                    e.FullName.Equals("xl/workbook.xml",
+                        StringComparison.OrdinalIgnoreCase));
+                if (workbookEntry != null)
+                {
+                    using var reader = new StreamReader(workbookEntry.Open());
+                    string workbookXml = reader.ReadToEnd();
+                    foreach (Match sheet in Regex.Matches(workbookXml,
+                                 @"<(?:[A-Za-z0-9]+:)?sheet\b[^>]*\bname=""([^""]*)""",
+                                 RegexOptions.IgnoreCase))
+                    {
+                        string sheetName = DecodeXmlText(sheet.Groups[1].Value);
+                        foreach (string placeholder in CollectPlaceholders(
+                                     new[] { sheetName }))
+                            AddFound(placeholder, SheetNameLocation);
+                        foreach (string placeholder in CollectOverlongPlaceholders(
+                                     new[] { sheetName }))
+                            AddFound(placeholder, OverlongLocation);
+                    }
+                }
+                try
+                {
+                    using var workbook = new XLWorkbook(
+                        new MemoryStream(fileBytes),
+                        new LoadOptions { RecalculateAllFormulas = false });
+                    foreach (string placeholder in CollectOverlongPlaceholders(
+                                 ExtractExcelTexts(workbook)))
+                        AddFound(placeholder, OverlongLocation);
+                }
+                catch (Exception)
+                {
+                    // مصنف لا يُفتح (كاسم ورقة بقوسين): العنصر
+                    // الطويل في الخلايا يُكشف من نصوص الحزمة
+                    // مباشرة حتى لا يختفي خلف فشل الفتح.
+                    using var rawArchive = new ZipArchive(
+                        new MemoryStream(fileBytes), ZipArchiveMode.Read);
+                    foreach (var entry in rawArchive.Entries.Where(e =>
+                                 e.FullName.Equals("xl/sharedStrings.xml",
+                                     StringComparison.OrdinalIgnoreCase)
+                                 || Regex.IsMatch(e.FullName,
+                                     @"^xl/worksheets/[^/]+\.xml$",
+                                     RegexOptions.IgnoreCase)))
+                    {
+                        using var reader = new StreamReader(entry.Open());
+                        string xml = reader.ReadToEnd();
+                        var nodes = Regex.Matches(xml,
+                                @"<(?:[A-Za-z0-9]+:)?t(?:\s[^>]*)?>(.*?)</(?:[A-Za-z0-9]+:)?t>",
+                                RegexOptions.Singleline)
+                            .Select(m => DecodeXmlText(m.Groups[1].Value));
+                        foreach (string placeholder in
+                                 CollectOverlongPlaceholders(nodes))
+                            AddFound(placeholder, OverlongLocation);
+                    }
+                }
+            }
+            else
+            {
+                foreach (string placeholder in CollectOverlongPlaceholders(
+                             ExtractWordPartTexts(fileBytes)))
+                    AddFound(placeholder, OverlongLocation);
+            }
             using var archive = new ZipArchive(
                 new MemoryStream(fileBytes), ZipArchiveMode.Read);
             foreach (var entry in archive.Entries)
@@ -884,10 +993,10 @@ namespace SimpleAccountingAppNew
 
                 foreach (string placeholder in CollectPlaceholders(texts)
                              .OrderBy(x => x, StringComparer.Ordinal))
-                {
-                    if (seen.Add(placeholder + "|" + location))
-                        found.Add(new UnsupportedPlaceholder(placeholder, location));
-                }
+                    AddFound(placeholder, location);
+                foreach (string placeholder in CollectOverlongPlaceholders(texts)
+                             .OrderBy(x => x, StringComparer.Ordinal))
+                    AddFound(placeholder, OverlongLocation);
             }
             return found
                 .OrderBy(f => f.Placeholder, StringComparer.Ordinal)
@@ -945,7 +1054,8 @@ namespace SimpleAccountingAppNew
             throw new InvalidOperationException(
                 "يوجد عناصر نائبة في مواضع لا تشملها التعبئة:\n" + listed +
                 "\n\nانقل العنصر إلى خلية أو متن المستند حيث يُعبَّأ، " +
-                "أو استبدله بقيمة حقيقية، أو احذفه من ذلك الموضع، ثم أعد المحاولة. " +
+                "أو استبدله بقيمة حقيقية، أو احذفه من ذلك الموضع، " +
+                "وقصّر أي عنصر أطول من 60 حرفًا داخل قوسيه حتى يقبله الربط، ثم أعد المحاولة. " +
                 "لم يُعبَّأ القالب ولم يخرج أي ملف.");
         }
 
@@ -1042,7 +1152,22 @@ namespace SimpleAccountingAppNew
                     byText[text] = mapping;
             }
 
-            var found = CollectPlaceholders(ExtractTemplateTexts(filePath));
+            // المواضع غير المعبأة أولًا: اسم ورقة يحمل عنصرًا
+            // بقوسين يجعل ClosedXML يرفض فتح المصنف أصلًا، فلو
+            // بدأنا بقراءة النصوص لانهار المسح برسالة خام بدل
+            // تصنيف العنصر في موضعه غير القابل للتعبئة.
+            var unsupported = FindUnsupportedPlaceholders(filePath);
+            HashSet<string> found;
+            try
+            {
+                found = CollectPlaceholders(ExtractTemplateTexts(filePath));
+            }
+            catch (Exception) when (unsupported.Count > 0)
+            {
+                return new TemplateScanResult(filePath,
+                    Array.Empty<string>(), Array.Empty<string>(),
+                    Array.Empty<string>(), unsupported);
+            }
             var known = new List<string>();
             var disabled = new List<string>();
             var unknown = new List<string>();
@@ -1056,7 +1181,7 @@ namespace SimpleAccountingAppNew
                     disabled.Add(placeholder);
             }
             return new TemplateScanResult(filePath, known, disabled, unknown,
-                FindUnsupportedPlaceholders(filePath));
+                unsupported);
         }
 
         /// <summary>
@@ -1139,10 +1264,22 @@ namespace SimpleAccountingAppNew
                 .ToList();
             if (known.Count == 0) return new List<string>();
 
-            string corpus = string.Join("\n", ExtractTemplateTexts(filePath));
             var unsupportedKnown = FindUnsupportedPlaceholders(filePath)
                 .Select(f => f.Placeholder)
-                .Where(p => known.Contains(p));
+                .Where(p => known.Contains(p))
+                .ToList();
+            string corpus;
+            try
+            {
+                corpus = string.Join("\n", ExtractTemplateTexts(filePath));
+            }
+            catch (Exception) when (unsupportedKnown.Count > 0)
+            {
+                // مصنف لا يُفتح بسبب اسم ورقته: المعروف في الموضع
+                // غير المعبأ وحده يكفي لمنع الإخراج
+                return unsupportedKnown
+                    .OrderBy(p => p, StringComparer.Ordinal).ToList();
+            }
             return known.Where(p => corpus.Contains(p))
                 .Union(unsupportedKnown)
                 .OrderBy(p => p, StringComparer.Ordinal)
@@ -1382,12 +1519,14 @@ namespace SimpleAccountingAppNew
             out string tempFilePath,
             out string displayName,
             out List<string> knownPlaceholders,
-            out List<string> protectedSavePaths)
+            out List<string> protectedSavePaths,
+            out LicenseCostCalculationSnapshot? costSnapshot)
         {
             tempFilePath = string.Empty;
             displayName = string.Empty;
             knownPlaceholders = new List<string>();
             protectedSavePaths = new List<string>();
+            costSnapshot = null;
 
             string kindArabic = kind == TemplateKind.Excel ? "الإكسل" : "الوورد";
             string appName = kind == TemplateKind.Excel ? "Excel" : "Word";
@@ -1426,7 +1565,7 @@ namespace SimpleAccountingAppNew
             // الافتراضية عند أول قراءة إن كان الجدول فارغًا)
             List<TemplatePlaceholderMapping> placeholderMappings;
             Dictionary<string, string> replacements;
-            LicenseCostCalculationSnapshot? costSnapshot = null;
+            LicenseCostCalculationSnapshot? preparedSnapshot = null;
             try
             {
                 placeholderMappings = TemplatePlaceholderCatalog.LoadMappings(dbContext);
@@ -1435,7 +1574,7 @@ namespace SimpleAccountingAppNew
                     placeholderMappings,
                     SettingsManager.CurrentSettings, DateTime.Today,
                     warning => MessageBox.Show(warning, "تحذير", MessageBoxButton.OK, MessageBoxImage.Warning),
-                    snap => costSnapshot = snap);
+                    snap => preparedSnapshot = snap);
             }
             catch (InvalidOperationException ex)
             {
@@ -1520,18 +1659,37 @@ namespace SimpleAccountingAppNew
                 return false;
             }
 
-            // تثبيت لقطة حساب التكلفة كما خرجت في المستند؛ حفظ
-            // نظامي داخلي حتى لا يمنع دور العارض من المعاينة.
-            if (costSnapshot != null && costSnapshot.TotalCost > 0)
-            {
-                using (PermissionService.BeginSystemSaveScope())
-                {
-                    dbContext.LicenseCostCalculationSnapshots.Add(costSnapshot);
-                    dbContext.SaveChanges();
-                }
-            }
-
+            // اللقطة لا تُحفظ عند تجهيز المعاينة: إلغاء المعاينة
+            // بلا طباعة/حفظ ليس إخراجًا. تُسلَّم للمستدعي ليحفظها
+            // عند الإخراج الفعلي فقط (طباعة مباشرة أو طباعة/حفظ
+            // من المعاينة) وبلا تكرار إن تطابقت مع آخر لقطة.
+            costSnapshot = preparedSnapshot != null
+                && preparedSnapshot.TotalCost > 0
+                    ? preparedSnapshot : null;
             return true;
+        }
+
+        /// <summary>
+        /// تثبيت لقطة حساب التكلفة بعد إخراج فعلي ناجح فقط، بلا
+        /// تكرار إن تطابقت مع آخر لقطة. فشلها لا يلغي إخراجًا تم
+        /// فعلًا، لكنه يُعلن ولا يمر صامتًا.
+        /// </summary>
+        private static void SaveSnapshotAfterActualOutput(
+            LicenseCostCalculationSnapshot? snapshot)
+        {
+            if (snapshot == null) return;
+            try
+            {
+                using var dbContext = new AppDbContext();
+                LicenseSnapshotService.SaveIfChanged(dbContext, snapshot);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "تم الإخراج، لكن تعذّر حفظ لقطة حساب تكلفة الترخيص:\n" +
+                    (ex.InnerException?.Message ?? ex.Message),
+                    "لقطة التكلفة", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
 
         /// <summary>معاينة قالب بعد نفس التعبئة والتحقق الموحّدين.</summary>
@@ -1544,14 +1702,16 @@ namespace SimpleAccountingAppNew
                     settingName, kind,
                     "لم تُفتح المعاينة ولم يُطبع أي ملف",
                     out string tempFilePath, out string displayName, out var knownPlaceholders,
-                    out var protectedSavePaths))
+                    out var protectedSavePaths, out var costSnapshot))
                 return;
 
             try
             {
                 var previewWindow = new PreviewWindow(
                     tempFilePath, displayName, knownPlaceholders,
-                    SelectedPrinterName, protectedSavePaths);
+                    SelectedPrinterName, protectedSavePaths,
+                    onActualOutput: () =>
+                        SaveSnapshotAfterActualOutput(costSnapshot));
                 previewWindow.ShowDialog();
             }
             catch (Exception ex)
@@ -1585,7 +1745,8 @@ namespace SimpleAccountingAppNew
             if (!TryPrepareFilledTemplate(
                     settingName, kind,
                     "لم تتم الطباعة",
-                    out string tempFilePath, out _, out _, out _))
+                    out string tempFilePath, out _, out _, out _,
+                    out var costSnapshot))
                 return;
 
             string appName = kind == TemplateKind.Excel ? "Excel" : "Word";
@@ -1603,6 +1764,7 @@ namespace SimpleAccountingAppNew
                 // انتظار Office، والحارس يمنع النقر المزدوج
                 await Task.Run(() => ShellPrintService.PrintFile(
                     tempFilePath, copies, printerName: printerName));
+                SaveSnapshotAfterActualOutput(costSnapshot);
                 TemplatePrinterService.RememberPrinterName(printerName);
                 MessageBox.Show(
                     $"تم إرسال {copies} نسخة/نسخ إلى {printerLabel} عبر التطبيق المقترن بملفات {appName} في النظام، " +

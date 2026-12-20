@@ -340,9 +340,8 @@ namespace SimpleAccountingAppNew
         {
             // عميل قديم بلا ربط: طابق اسم مدينة القطعة، وإلا الافتراضي
             var city = _licenseCities.FirstOrDefault(c => c.Id == client.LicenseCityId)
-                ?? _licenseCities.FirstOrDefault(c => LicensePricingService.SameName(c.Name, client.PieceCity))
-                ?? _licenseCities.FirstOrDefault(c =>
-                    LicensePricingService.SameName(c.Name, LicensePricingService.DefaultCityName));
+                ?? LicensePricingService.FindCityByName(_licenseCities, client.PieceCity)
+                ?? LicensePricingService.FindDefaultCity(_licenseCities);
             _loadingLicensePricing = true;
             LicenseCityComboBox.ItemsSource = _licenseCities
                 .Where(c => c.IsActive || c.Id == city?.Id).ToList();
@@ -681,8 +680,12 @@ namespace SimpleAccountingAppNew
                             var clientToDelete = dbContext.Clients.Find(CurrentClient.ID);
                             if (clientToDelete != null)
                             {
+                                // اللقطات لا تمنع الحذف ولا تُحذف معه:
+                                // تُفصل وتبقى سجلًا تاريخيًا بأسمائها
+                                PeopleDeletionGuard.DetachClientSnapshots(
+                                    dbContext, CurrentClient.ID);
                                 dbContext.Clients.Remove(clientToDelete);
-                                dbContext.SaveChanges();
+                                SaveFailureCleanup.SaveChangesOrClear(dbContext);
                             }
                         }
                     }
@@ -955,8 +958,19 @@ namespace SimpleAccountingAppNew
             if (!dbContext.ClientModelConfigurations.Any(m =>
                     m.ModelName == targetName))
             {
-                dbContext.ClientModelConfigurations.Add(copy);
-                dbContext.SaveChanges();
+                try
+                {
+                    dbContext.ClientModelConfigurations.Add(copy);
+                    SaveFailureCleanup.SaveChangesOrClear(dbContext);
+                }
+                catch (Exception ex)
+                {
+                    dbContext.ChangeTracker.Clear();
+                    MessageBox.Show(
+                        $"تعذّر إنشاء نموذج «{targetName}»: {ex.InnerException?.Message ?? ex.Message}",
+                        "نموذج متميز", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return false;
+                }
             }
             CurrentClient.Model = targetName;
             ModelTextBox.Text = targetName;
@@ -1011,8 +1025,7 @@ namespace SimpleAccountingAppNew
                 Grid.SetRow(label, i + 1);
                 var box = new TextBox
                 {
-                    Text = fields[i].Get().ToString("0.##",
-                        System.Globalization.CultureInfo.InvariantCulture),
+                    Text = DecimalText.FormatLossless(fields[i].Get()),
                     Margin = new Thickness(0, 4, 0, 4), Height = 30
                 };
                 Grid.SetRow(box, i + 1);
@@ -1062,8 +1075,8 @@ namespace SimpleAccountingAppNew
                     }
                     fields[i].Set(value);
                 }
-                copy.HasMezzanineFloor = copy.HasMezzanineFloor
-                    || copy.DefaultMezzanineArea > 0;
+                copy.HasMezzanineFloor =
+                    ClientModelService.DeriveHasMezzanine(copy.DefaultMezzanineArea);
                 window.DialogResult = true;
             };
             cancel.Click += (_, _) => window.DialogResult = false;
@@ -1324,7 +1337,7 @@ namespace SimpleAccountingAppNew
                         TotalCost = result.GrandTotal,
                         LinesJson = System.Text.Json.JsonSerializer.Serialize(new
                         {
-                            kind = "indicative",
+                            kind = LicenseSnapshotService.IndicativeKind,
                             currentWorksValue = result.CurrentWorksValue,
                             worksLines = works.Lines.Select(l => new
                             {
@@ -1350,12 +1363,21 @@ namespace SimpleAccountingAppNew
                         }),
                         CreatedAtUtc = DateTime.UtcNow
                     };
-                    using (PermissionService.BeginSystemSaveScope())
+                    // بلا تكرار: إعادة الحساب بنفس الأرقام لا
+                    // تكدّس لقطة مطابقة، وفشل الحفظ لا يمنع عرض
+                    // الحساب (snapshotSaved تبقى false وتظهر في النافذة)
+                    try
                     {
-                        dbContext.LicenseCostCalculationSnapshots.Add(snapshot);
-                        dbContext.SaveChanges();
+                        snapshotSaved = LicenseSnapshotService.SaveIfChanged(
+                            dbContext, snapshot)
+                            || dbContext.LicenseCostCalculationSnapshots
+                                .Any(x => x.ClientId == client.ID);
                     }
-                    snapshotSaved = true;
+                    catch (Exception)
+                    {
+                        dbContext.ChangeTracker.Clear();
+                        snapshotSaved = false;
+                    }
                 }
 
                 var window = new IndicativeLicenseCostsWindow(
@@ -1625,10 +1647,10 @@ namespace SimpleAccountingAppNew
                         client.PieceGovernorate = "الشرقية";
                     }
                     // مدينة/نشاط تسعير افتراضيان للمستوردين
-                    client.LicenseCityId = _licenseCities.Where(c => c.IsActive).FirstOrDefault(c =>
-                        LicensePricingService.SameName(c.Name, client.PieceCity))?.Id
-                        ?? _licenseCities.Where(c => c.IsActive).FirstOrDefault(c =>
-                            LicensePricingService.SameName(c.Name, LicensePricingService.DefaultCityName))?.Id;
+                    client.LicenseCityId = LicensePricingService.FindCityByName(
+                            _licenseCities.Where(c => c.IsActive), client.PieceCity)?.Id
+                        ?? LicensePricingService.FindDefaultCity(
+                            _licenseCities.Where(c => c.IsActive))?.Id;
                     client.LicenseActivityId = LicensePricingService.DefaultActivity(
                         LicensePricingService.AvailableActivities(
                             _licenseActivities.Where(a => a.IsActive).ToList(), _licensePriceRows, client.LicenseCityId, DateTime.Today))?.Id;

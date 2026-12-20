@@ -34,6 +34,45 @@ namespace SimpleAccountingAppNew.Services
             NormalizeName(a).Length > 0 && NormalizeName(a) == NormalizeName(b);
 
         /// <summary>
+        /// مطابقة اسم مدينة متسامحة مع لاحقة المحافظة: «العاشر من
+        /// رمضان» تطابق المدينة المزروعة «العاشر من رمضان،
+        /// الشرقية» والعكس، لأن اسم مدينة القطعة عند العميل بلا
+        /// محافظة غالبًا بينما اسم مدينة التسعير يحملها. اللاحقة
+        /// بعد فاصل (فاصلة/شرطة) فقط — اسم يبدأ بنفس الحروف بلا
+        /// فاصل («العاشر من رمضان الجديدة» كمدينة أخرى) لا يطابق.
+        /// </summary>
+        public static bool SameCityName(string? a, string? b)
+        {
+            if (SameName(a, b)) return true;
+            string na = NormalizeName(a), nb = NormalizeName(b);
+            if (na.Length == 0 || nb.Length == 0) return false;
+            string shorter = na.Length < nb.Length ? na : nb;
+            string longer = na.Length < nb.Length ? nb : na;
+            if (!longer.StartsWith(shorter, StringComparison.Ordinal))
+                return false;
+            char separator = longer[shorter.Length];
+            return separator is '،' or ',' or '-' or '–' or '—' or '(';
+        }
+
+        /// <summary>مدينة بالاسم مع تسامح لاحقة المحافظة؛ الدقيقة أولًا.</summary>
+        public static LicenseCity? FindCityByName(
+            IEnumerable<LicenseCity> cities, string? name)
+        {
+            var list = cities.ToList();
+            return list.FirstOrDefault(c => SameName(c.Name, name))
+                ?? list.FirstOrDefault(c => SameCityName(c.Name, name));
+        }
+
+        /// <summary>
+        /// المدينة الافتراضية (العاشر من رمضان) ولو كان اسمها
+        /// المزروع بلاحقة المحافظة «، الشرقية» — المطابقة الدقيقة
+        /// وحدها كانت ترجع null فلا تُختار مدينة افتراضية أصلًا.
+        /// </summary>
+        public static LicenseCity? FindDefaultCity(
+            IEnumerable<LicenseCity> cities) =>
+            FindCityByName(cities, DefaultCityName);
+
+        /// <summary>
         /// صفوف الأسعار السارية لتركيبة مدينة+نشاط في تاريخ الحساب:
         /// لكل بند أحدث صف فعّال بدأ سريانه في التاريخ أو قبله.
         /// صف مستقبلي لا يُستخدم قبل سريانه، والمعطّل لا يُستخدم.
@@ -99,12 +138,42 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public static List<LicenseCostItem> PlanCopyCityPrices(
             IReadOnlyList<LicenseCostItem> allRows,
+            int sourceCityId, int targetCityId, DateTime onDate) =>
+            AnalyzeCopyCityPrices(allRows, sourceCityId, targetCityId, onDate)
+                .Planned.ToList();
+
+        /// <summary>
+        /// نتيجة تحليل نسخ الأسعار مع ما لن يصل الهدف صامتًا:
+        /// بنود مصدر أحدث صفوفها مستقبلي السريان (لن تُنسخ حتى
+        /// يحل تاريخها)، وصفوف منسوخة مظللة في الهدف بصف أحدث
+        /// سريانًا لنفس النشاط+البند فلن تكون هي السارية اليوم.
+        /// </summary>
+        public sealed record CopyCityPricesReport(
+            IReadOnlyList<LicenseCostItem> Planned,
+            int FutureSourceItems,
+            int ShadowedPlannedItems);
+
+        public static CopyCityPricesReport AnalyzeCopyCityPrices(
+            IReadOnlyList<LicenseCostItem> allRows,
             int sourceCityId, int targetCityId, DateTime onDate)
         {
-            if (sourceCityId == targetCityId) return new List<LicenseCostItem>();
-            var latest = allRows
-                .Where(r => r.IsActiveOrDefault && r.LicenseCityId == sourceCityId
-                    && r.EffectiveFromOrDefault.Date <= onDate.Date)
+            if (sourceCityId == targetCityId)
+                return new CopyCityPricesReport(
+                    Array.Empty<LicenseCostItem>(), 0, 0);
+
+            var sourceActive = allRows
+                .Where(r => r.IsActiveOrDefault
+                    && r.LicenseCityId == sourceCityId)
+                .ToList();
+            // بنود أحدث صف لها مستقبلي: النسخ يأخذ الساري اليوم
+            // فقط، فالسعر المستقبلي لن يصل الهدف بهذا النسخ.
+            int futureSourceItems = sourceActive
+                .GroupBy(r => (r.LicenseActivityId, Name: NormalizeName(r.ItemName)))
+                .Count(g => g.Max(r => r.EffectiveFromOrDefault.Date)
+                            > onDate.Date);
+
+            var latest = sourceActive
+                .Where(r => r.EffectiveFromOrDefault.Date <= onDate.Date)
                 .GroupBy(r => (r.LicenseActivityId, Name: NormalizeName(r.ItemName)))
                 .Select(g => g.OrderByDescending(r => r.EffectiveFromOrDefault)
                               .ThenByDescending(r => r.Id).First());
@@ -124,7 +193,20 @@ namespace SimpleAccountingAppNew.Services
                 if (!IsDuplicateCombination(allRows.Concat(planned), copy))
                     planned.Add(copy);
             }
-            return planned;
+
+            // مظلل: الهدف عنده أصلًا صف فعّال أحدث سريانًا (سارٍ
+            // اليوم) لنفس النشاط+البند، فالمنسوخ الأقدم لن يصبح
+            // السعر الساري رغم نجاح النسخ ظاهريًا.
+            int shadowed = planned.Count(copy => allRows.Any(r =>
+                r.IsActiveOrDefault
+                && r.LicenseCityId == targetCityId
+                && r.LicenseActivityId == copy.LicenseActivityId
+                && SameName(r.ItemName, copy.ItemName)
+                && r.EffectiveFromOrDefault.Date
+                    > copy.EffectiveFromOrDefault.Date
+                && r.EffectiveFromOrDefault.Date <= onDate.Date));
+
+            return new CopyCityPricesReport(planned, futureSourceItems, shadowed);
         }
     }
 }

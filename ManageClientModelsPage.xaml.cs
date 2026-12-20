@@ -19,7 +19,13 @@ namespace SimpleAccountingAppNew
         private ObservableCollection<ClientModelConfiguration> _clientModelConfigurations = new();
         private ClientModelConfiguration _selectedClientModelConfiguration = new();
         private bool _isAddingNewItem = false;
-        private bool _copyHasMezzanineFloor = false;
+        // كتم حارس التحديد أثناء إعادة التحديد برمجيًا بعد رفض التخلي
+        private bool _suppressSelectionGuard = false;
+
+        private static string AreaText(decimal value) =>
+            DecimalText.FormatLossless(value);
+        private static string AreaText(decimal? value) =>
+            value.HasValue ? DecimalText.FormatLossless(value.Value) : string.Empty;
 
         public ObservableCollection<ClientModelConfiguration> ClientModelConfigurations
         {
@@ -36,6 +42,27 @@ namespace SimpleAccountingAppNew
             get => _selectedClientModelConfiguration;
             set
             {
+                // حارس التحديد: نقر صف آخر أثناء إضافة/تعديل متسخ
+                // لا يسرق النموذج ويفقد التعديل صامتًا — تأكيد
+                // التخلي أو بقاء التحديد على صف التعديل.
+                if (!_suppressSelectionGuard
+                    && IsAddingOrEditingDirty()
+                    && value != null
+                    && !ReferenceEquals(value, _selectedClientModelConfiguration))
+                {
+                    if (!ConfirmDiscardModelChanges())
+                    {
+                        _suppressSelectionGuard = true;
+                        try
+                        {
+                            ClientModelsDataGrid.SelectedItem =
+                                _selectedClientModelConfiguration;
+                        }
+                        finally { _suppressSelectionGuard = false; }
+                        return;
+                    }
+                    _isAddingNewItem = false;
+                }
                 _selectedClientModelConfiguration = value;
                 OnPropertyChanged(nameof(SelectedClientModelConfiguration));
                 UpdateClientModelDetailsUI();
@@ -47,6 +74,24 @@ namespace SimpleAccountingAppNew
         protected void OnPropertyChanged(string propertyName)
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        }
+
+        private bool IsEditingExistingModel =>
+            !_isAddingNewItem
+            && SelectedClientModelConfiguration is { Id: not 0 }
+            && ModelNameTextBox != null && !ModelNameTextBox.IsReadOnly;
+
+        private bool IsAddingOrEditingDirty() =>
+            (_isAddingNewItem || IsEditingExistingModel)
+            && !IsFormUnchanged();
+
+        /// <summary>تأكيد التخلي عن إضافة/تعديل نموذج غير محفوظ.</summary>
+        private bool ConfirmDiscardModelChanges()
+        {
+            if (!IsAddingOrEditingDirty()) return true;
+            return SimpleAccountingAppNew.Services.SafeConfirm.Ask(
+                "عندك تعديل غير محفوظ في نموذج العميل. المتابعة ستفقد هذا التعديل.\n\nهل تتابع دون حفظ؟",
+                "تعديل غير محفوظ", yesText: "نعم، تابع دون حفظ");
         }
 
         public ManageClientModelsPage()
@@ -93,20 +138,23 @@ namespace SimpleAccountingAppNew
         private void UpdateClientModelDetailsUI()
         {
             ModelNameTextBox.Text = SelectedClientModelConfiguration?.ModelName ?? string.Empty;
-            GroundFloorAreaTextBox.Text = SelectedClientModelConfiguration?.DefaultGroundFloorArea.ToString("N2") ?? string.Empty;
-            RepeatedFloorAreaTextBox.Text = SelectedClientModelConfiguration?.DefaultRepeatedFloorArea.ToString("N2") ?? string.Empty;
-            MezzanineAreaTextBox.Text = SelectedClientModelConfiguration?.DefaultMezzanineArea.ToString("N2") ?? string.Empty;
-            BasementAreaTextBox.Text = SelectedClientModelConfiguration?.DefaultBasementArea.ToString("N2") ?? string.Empty;
-            RoofRoomsAreaTextBox.Text = SelectedClientModelConfiguration?.DefaultRoofRoomsArea.ToString("N2") ?? string.Empty;
-            WaterTankAreaTextBox.Text = SelectedClientModelConfiguration?.DefaultWaterTankArea.ToString("N2") ?? string.Empty;
-            FenceLengthTextBox.Text = SelectedClientModelConfiguration?.DefaultFenceLength.ToString("N2") ?? string.Empty;
+            GroundFloorAreaTextBox.Text = AreaText(SelectedClientModelConfiguration?.DefaultGroundFloorArea);
+            RepeatedFloorAreaTextBox.Text = AreaText(SelectedClientModelConfiguration?.DefaultRepeatedFloorArea);
+            MezzanineAreaTextBox.Text = AreaText(SelectedClientModelConfiguration?.DefaultMezzanineArea);
+            BasementAreaTextBox.Text = AreaText(SelectedClientModelConfiguration?.DefaultBasementArea);
+            RoofRoomsAreaTextBox.Text = AreaText(SelectedClientModelConfiguration?.DefaultRoofRoomsArea);
+            WaterTankAreaTextBox.Text = AreaText(SelectedClientModelConfiguration?.DefaultWaterTankArea);
+            FenceLengthTextBox.Text = AreaText(SelectedClientModelConfiguration?.DefaultFenceLength);
 
             SetInputFieldsReadOnly(!_isAddingNewItem && SelectedClientModelConfiguration?.Id != 0);
         }
 
         private void AddClientModel_Click(object sender, RoutedEventArgs e)
         {
-            SelectedClientModelConfiguration = new ClientModelConfiguration();
+            if (!ConfirmDiscardModelChanges()) return;
+            _suppressSelectionGuard = true;
+            try { SelectedClientModelConfiguration = new ClientModelConfiguration(); }
+            finally { _suppressSelectionGuard = false; }
             _isAddingNewItem = true;
             SetInputFieldsReadOnly(false);
             ModelNameTextBox.Text = string.Empty;
@@ -132,25 +180,28 @@ namespace SimpleAccountingAppNew
             // قبل الحفظ، باسم مقترح لا يصادم موجودًا.
             string suggested = ClientModelService.SuggestCopyName(
                 source, ClientModelConfigurations.ToList());
+            if (!ConfirmDiscardModelChanges()) return;
             var copy = ClientModelService.CopyModel(source, suggested);
-            _copyHasMezzanineFloor = copy.HasMezzanineFloor;
-            SelectedClientModelConfiguration = copy;
+            _suppressSelectionGuard = true;
+            try { SelectedClientModelConfiguration = copy; }
+            finally { _suppressSelectionGuard = false; }
             _isAddingNewItem = true;
             SetInputFieldsReadOnly(false);
             ModelNameTextBox.Text = copy.ModelName;
-            GroundFloorAreaTextBox.Text = copy.DefaultGroundFloorArea.ToString("N2");
-            RepeatedFloorAreaTextBox.Text = copy.DefaultRepeatedFloorArea.ToString("N2");
-            MezzanineAreaTextBox.Text = copy.DefaultMezzanineArea.ToString("N2");
-            BasementAreaTextBox.Text = copy.DefaultBasementArea.ToString("N2");
-            RoofRoomsAreaTextBox.Text = copy.DefaultRoofRoomsArea.ToString("N2");
-            WaterTankAreaTextBox.Text = copy.DefaultWaterTankArea.ToString("N2");
-            FenceLengthTextBox.Text = copy.DefaultFenceLength.ToString("N2");
+            GroundFloorAreaTextBox.Text = AreaText(copy.DefaultGroundFloorArea);
+            RepeatedFloorAreaTextBox.Text = AreaText(copy.DefaultRepeatedFloorArea);
+            MezzanineAreaTextBox.Text = AreaText(copy.DefaultMezzanineArea);
+            BasementAreaTextBox.Text = AreaText(copy.DefaultBasementArea);
+            RoofRoomsAreaTextBox.Text = AreaText(copy.DefaultRoofRoomsArea);
+            WaterTankAreaTextBox.Text = AreaText(copy.DefaultWaterTankArea);
+            FenceLengthTextBox.Text = AreaText(copy.DefaultFenceLength);
             ModelNameTextBox.Focus();
             ModelNameTextBox.SelectAll();
         }
 
         private void EditClientModel_Click(object sender, RoutedEventArgs e)
         {
+            if (_isAddingNewItem && !ConfirmDiscardModelChanges()) return;
             if (SelectedClientModelConfiguration != null && SelectedClientModelConfiguration.Id != 0)
             {
                 _isAddingNewItem = false;
@@ -174,7 +225,7 @@ namespace SimpleAccountingAppNew
                         if (itemToDelete != null)
                         {
                             _context.ClientModelConfigurations.Remove(itemToDelete);
-                            _context.SaveChanges();
+                            SaveFailureCleanup.SaveChangesOrClear(_context);
                             MessageBox.Show("تم حذف النموذج بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                             LoadClientModelConfigurations();
                             ResetForm();
@@ -182,6 +233,7 @@ namespace SimpleAccountingAppNew
                     }
                     catch (Exception ex)
                     {
+                        _context.ChangeTracker.Clear();
                         MessageBox.Show($"حدث خطأ أثناء حذف النموذج: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                     }
                 }
@@ -254,12 +306,11 @@ namespace SimpleAccountingAppNew
                         DefaultRoofRoomsArea = roofRoomsArea,
                         DefaultWaterTankArea = waterTankArea,
                         DefaultFenceLength = fenceLength,
-                        HasMezzanineFloor = _copyHasMezzanineFloor
-                            || mezzanineArea > 0,
+                        HasMezzanineFloor =
+                            ClientModelService.DeriveHasMezzanine(mezzanineArea),
                         LastUpdated = DateTime.Now
                     };
                     _context.ClientModelConfigurations.Add(newItem);
-                    ClientModelConfigurations.Add(newItem);
                 }
                 else
                 {
@@ -280,22 +331,26 @@ namespace SimpleAccountingAppNew
                         itemToUpdate.DefaultRoofRoomsArea = roofRoomsArea;
                         itemToUpdate.DefaultWaterTankArea = waterTankArea;
                         itemToUpdate.DefaultFenceLength = fenceLength;
+                        itemToUpdate.HasMezzanineFloor =
+                            ClientModelService.DeriveHasMezzanine(mezzanineArea);
                         itemToUpdate.LastUpdated = DateTime.Now;
                         _context.ClientModelConfigurations.Update(itemToUpdate);
                     }
                 }
 
-                _context.SaveChanges();
+                SaveFailureCleanup.SaveChangesOrClear(_context);
                 MessageBox.Show("تم حفظ بيانات النموذج بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                 LoadClientModelConfigurations();
                 ResetForm();
             }
             catch (DbUpdateException ex)
             {
+                _context.ChangeTracker.Clear();
                 MessageBox.Show($"حدث خطأ أثناء حفظ النموذج: {ex.InnerException?.Message ?? ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
             catch (Exception ex)
             {
+                _context.ChangeTracker.Clear();
                 MessageBox.Show($"حدث خطأ غير متوقع: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -322,7 +377,9 @@ namespace SimpleAccountingAppNew
 
         private void ResetForm()
         {
-            SelectedClientModelConfiguration = new ClientModelConfiguration();
+            _suppressSelectionGuard = true;
+            try { SelectedClientModelConfiguration = new ClientModelConfiguration(); }
+            finally { _suppressSelectionGuard = false; }
             ModelNameTextBox.Text = string.Empty;
             GroundFloorAreaTextBox.Text = string.Empty;
             RepeatedFloorAreaTextBox.Text = string.Empty;
@@ -343,7 +400,7 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            if (_isAddingNewItem || !IsFormUnchanged())
+            if (IsAddingOrEditingDirty())
             {
                 var result = MessageBox.Show(
                     "هل تريد حفظ التغييرات قبل العودة إلى الصفحة الرئيسية؟",
@@ -354,7 +411,7 @@ namespace SimpleAccountingAppNew
                 if (result == MessageBoxResult.Yes)
                 {
                     SaveClientModel_Click(sender, e);
-                    if (_isAddingNewItem || !IsFormUnchanged())
+                    if (IsAddingOrEditingDirty())
                     {
                         return;
                     }
@@ -373,6 +430,8 @@ namespace SimpleAccountingAppNew
 
         private void BackToSettingsButton_Click(object sender, RoutedEventArgs e)
         {
+            // حارس رجوع كحارس الرئيسية: لا فقد صامت لتعديل نموذج
+            if (!ConfirmDiscardModelChanges()) return;
             var settingsPage = FindVisualParent<SettingsPage>(this);
             if (settingsPage != null)
             {
@@ -392,15 +451,20 @@ namespace SimpleAccountingAppNew
         private bool IsFormUnchanged()
         {
             if (SelectedClientModelConfiguration == null) return true;
-
-            return ModelNameTextBox.Text == (SelectedClientModelConfiguration.ModelName ?? string.Empty) &&
-                   GroundFloorAreaTextBox.Text == (SelectedClientModelConfiguration.DefaultGroundFloorArea.ToString("N2") ?? string.Empty) &&
-                   RepeatedFloorAreaTextBox.Text == (SelectedClientModelConfiguration.DefaultRepeatedFloorArea.ToString("N2") ?? string.Empty) &&
-                   MezzanineAreaTextBox.Text == (SelectedClientModelConfiguration.DefaultMezzanineArea.ToString("N2") ?? string.Empty) &&
-                   BasementAreaTextBox.Text == (SelectedClientModelConfiguration.DefaultBasementArea.ToString("N2") ?? string.Empty) &&
-                   RoofRoomsAreaTextBox.Text == (SelectedClientModelConfiguration.DefaultRoofRoomsArea.ToString("N2") ?? string.Empty) &&
-                   WaterTankAreaTextBox.Text == (SelectedClientModelConfiguration.DefaultWaterTankArea.ToString("N2") ?? string.Empty) &&
-                   FenceLengthTextBox.Text == (SelectedClientModelConfiguration.DefaultFenceLength.ToString("N2") ?? string.Empty);
+            var model = SelectedClientModelConfiguration;
+            // خانة فارغة عند الإضافة تعادل صفر النموذج الجديد،
+            // فلا يُحسب فتح الإضافة تعديلًا متسخًا
+            static bool SameArea(string text, decimal value) =>
+                text == AreaText(value)
+                || (string.IsNullOrWhiteSpace(text) && value == 0);
+            return ModelNameTextBox.Text == (model.ModelName ?? string.Empty)
+                && SameArea(GroundFloorAreaTextBox.Text, model.DefaultGroundFloorArea)
+                && SameArea(RepeatedFloorAreaTextBox.Text, model.DefaultRepeatedFloorArea)
+                && SameArea(MezzanineAreaTextBox.Text, model.DefaultMezzanineArea)
+                && SameArea(BasementAreaTextBox.Text, model.DefaultBasementArea)
+                && SameArea(RoofRoomsAreaTextBox.Text, model.DefaultRoofRoomsArea)
+                && SameArea(WaterTankAreaTextBox.Text, model.DefaultWaterTankArea)
+                && SameArea(FenceLengthTextBox.Text, model.DefaultFenceLength);
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)

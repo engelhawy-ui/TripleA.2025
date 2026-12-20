@@ -43,6 +43,10 @@ namespace SimpleAccountingAppNew
         // في الإعدادات والملف المؤقت نفسه
         private readonly IReadOnlyCollection<string> _protectedSavePaths;
 
+        // يُستدعى بعد طباعة/حفظ فعلي ناجح فقط (لا عند فتح
+        // المعاينة أو إغلاقها بلا إخراج) — لتثبيت لقطة التكلفة.
+        private readonly Action? _onActualOutput;
+
         // بصمة الملف المؤقت عند فتح المعاينة، لمعرفة إن عدّله المستخدم في Word/Excel
         private readonly string? _initialFingerprint;
         private volatile bool _windowClosed;
@@ -57,12 +61,14 @@ namespace SimpleAccountingAppNew
             string? displayName = null,
             IReadOnlyCollection<string>? knownPlaceholders = null,
             string? printerName = null,
-            IReadOnlyCollection<string>? protectedSavePaths = null)
+            IReadOnlyCollection<string>? protectedSavePaths = null,
+            Action? onActualOutput = null)
         {
             InitializeComponent();
             _filePath = filePath;
             _knownPlaceholders = knownPlaceholders;
             _initialPrinterName = printerName;
+            _onActualOutput = onActualOutput;
             _protectedSavePaths = (protectedSavePaths ?? Array.Empty<string>())
                 .Append(filePath).ToList();
 
@@ -544,6 +550,7 @@ namespace SimpleAccountingAppNew
                     PrintButton.IsEnabled = true;
                 }
                 TemplatePrinterService.RememberPrinterName(printerName);
+                _onActualOutput?.Invoke();
                 MessageBox.Show(
                     $"تم إرسال {copies} نسخة/نسخ إلى {printerLabel} عبر التطبيق المقترن بهذا النوع من الملفات في النظام، " +
                     "دون فتح نافذة إعدادات الطباعة.",
@@ -632,6 +639,7 @@ namespace SimpleAccountingAppNew
                         new ExportAuditContext(ExportAuditAction.Export, "قالب عميل", Title),
                         ExportAuditOutcome.Success,
                         extension.TrimStart('.').ToUpperInvariant(), destination);
+                    _onActualOutput?.Invoke();
                     MessageBox.Show(
                         $"تم حفظ الملف بنجاح:\n{destination}",
                         "تم الحفظ", MessageBoxButton.OK, MessageBoxImage.Information);

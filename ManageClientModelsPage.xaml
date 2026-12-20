@@ -72,13 +72,13 @@
                               Style="{StaticResource DataGridStyle}">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="اسم النموذج" Binding="{Binding ModelName}" Width="*"/>
-                            <DataGridTextColumn Header="أرضي (م²)" Binding="{Binding DefaultGroundFloorArea, StringFormat=N2}" Width="*"/>
-                            <DataGridTextColumn Header="متكرر (م²)" Binding="{Binding DefaultRepeatedFloorArea, StringFormat=N2}" Width="*"/>
-                            <DataGridTextColumn Header="ميزانين (م²)" Binding="{Binding DefaultMezzanineArea, StringFormat=N2}" Width="*"/>
-                            <DataGridTextColumn Header="بدروم (م²)" Binding="{Binding DefaultBasementArea, StringFormat=N2}" Width="*"/>
-                            <DataGridTextColumn Header="غرف سطح (م²)" Binding="{Binding DefaultRoofRoomsArea, StringFormat=N2}" Width="*"/>
-                            <DataGridTextColumn Header="خزان (م²)" Binding="{Binding DefaultWaterTankArea, StringFormat=N2}" Width="*"/>
-                            <DataGridTextColumn Header="طول سور (م)" Binding="{Binding DefaultFenceLength, StringFormat=N2}" Width="*"/>
+                            <DataGridTextColumn Header="أرضي (م²)" Binding="{Binding DefaultGroundFloorArea, Converter={StaticResource LosslessDecimalConverter}}" Width="*"/>
+                            <DataGridTextColumn Header="متكرر (م²)" Binding="{Binding DefaultRepeatedFloorArea, Converter={StaticResource LosslessDecimalConverter}}" Width="*"/>
+                            <DataGridTextColumn Header="ميزانين (م²)" Binding="{Binding DefaultMezzanineArea, Converter={StaticResource LosslessDecimalConverter}}" Width="*"/>
+                            <DataGridTextColumn Header="بدروم (م²)" Binding="{Binding DefaultBasementArea, Converter={StaticResource LosslessDecimalConverter}}" Width="*"/>
+                            <DataGridTextColumn Header="غرف سطح (م²)" Binding="{Binding DefaultRoofRoomsArea, Converter={StaticResource LosslessDecimalConverter}}" Width="*"/>
+                            <DataGridTextColumn Header="خزان (م²)" Binding="{Binding DefaultWaterTankArea, Converter={StaticResource LosslessDecimalConverter}}" Width="*"/>
+                            <DataGridTextColumn Header="طول سور (م)" Binding="{Binding DefaultFenceLength, Converter={StaticResource LosslessDecimalConverter}}" Width="*"/>
                             <DataGridTemplateColumn Header="إجراءات" Width="Auto">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
@@ -121,25 +121,25 @@
                         <TextBox Grid.Row="0" Grid.Column="1" x:Name="ModelNameTextBox" Margin="5" Height="32" Text="{Binding SelectedClientModelConfiguration.ModelName, Mode=OneWay}" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
 
                         <Label Grid.Row="0" Grid.Column="2" Content="مساحة أرضي (م²):" Style="{StaticResource LabelStyle}" VerticalAlignment="Center"/>
-                        <TextBox Grid.Row="0" Grid.Column="3" x:Name="GroundFloorAreaTextBox" Margin="5" Height="32" Text="{Binding SelectedClientModelConfiguration.DefaultGroundFloorArea, Mode=OneWay, StringFormat=N2}" PreviewTextInput="DecimalTextBox_PreviewTextInput" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
+                        <TextBox Grid.Row="0" Grid.Column="3" x:Name="GroundFloorAreaTextBox" Margin="5" Height="32" Text="{Binding SelectedClientModelConfiguration.DefaultGroundFloorArea, Mode=OneWay, Converter={StaticResource LosslessDecimalConverter}}" PreviewTextInput="DecimalTextBox_PreviewTextInput" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
 
                         <Label Grid.Row="1" Grid.Column="0" Content="مساحة متكرر (م²):" Style="{StaticResource LabelStyle}" VerticalAlignment="Center"/>
-                        <TextBox Grid.Row="1" Grid.Column="1" x:Name="RepeatedFloorAreaTextBox" Margin="5" Height="32" Text="{Binding SelectedClientModelConfiguration.DefaultRepeatedFloorArea, Mode=OneWay, StringFormat=N2}" PreviewTextInput="DecimalTextBox_PreviewTextInput" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
+                        <TextBox Grid.Row="1" Grid.Column="1" x:Name="RepeatedFloorAreaTextBox" Margin="5" Height="32" Text="{Binding SelectedClientModelConfiguration.DefaultRepeatedFloorArea, Mode=OneWay, Converter={StaticResource LosslessDecimalConverter}}" PreviewTextInput="DecimalTextBox_PreviewTextInput" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
 
                         <Label Grid.Row="1" Grid.Column="2" Content="مساحة ميزانين (م²):" Style="{StaticResource LabelStyle}" VerticalAlignment="Center"/>
-                        <TextBox Grid.Row="1" Grid.Column="3" x:Name="MezzanineAreaTextBox" Margin="5" Height="32" Text="{Binding SelectedClientModelConfiguration.DefaultMezzanineArea, Mode=OneWay, StringFormat=N2}" PreviewTextInput="DecimalTextBox_PreviewTextInput" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
+                        <TextBox Grid.Row="1" Grid.Column="3" x:Name="MezzanineAreaTextBox" Margin="5" Height="32" Text="{Binding SelectedClientModelConfiguration.DefaultMezzanineArea, Mode=OneWay, Converter={StaticResource LosslessDecimalConverter}}" PreviewTextInput="DecimalTextBox_PreviewTextInput" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
 
                         <Label Grid.Row="2" Grid.Column="0" Content="مساحة بدروم (م²):" Style="{StaticResource LabelStyle}" VerticalAlignment="Center"/>
-                        <TextBox Grid.Row="2" Grid.Column="1" x:Name="BasementAreaTextBox" Margin="5" Height="32" Text="{Binding SelectedClientModelConfiguration.DefaultBasementArea, Mode=OneWay, StringFormat=N2}" PreviewTextInput="DecimalTextBox_PreviewTextInput" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
+                        <TextBox Grid.Row="2" Grid.Column="1" x:Name="BasementAreaTextBox" Margin="5" Height="32" Text="{Binding SelectedClientModelConfiguration.DefaultBasementArea, Mode=OneWay, Converter={StaticResource LosslessDecimalConverter}}" PreviewTextInput="DecimalTextBox_PreviewTextInput" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
 
                         <Label Grid.Row="2" Grid.Column="2" Content="مساحة غرف سطح (م²):" Style="{StaticResource LabelStyle}" VerticalAlignment="Center"/>
-                        <TextBox Grid.Row="2" Grid.Column="3" x:Name="RoofRoomsAreaTextBox" Margin="5" Height="32" Text="{Binding SelectedClientModelConfiguration.DefaultRoofRoomsArea, Mode=OneWay, StringFormat=N2}" PreviewTextInput="DecimalTextBox_PreviewTextInput" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
+                        <TextBox Grid.Row="2" Grid.Column="3" x:Name="RoofRoomsAreaTextBox" Margin="5" Height="32" Text="{Binding SelectedClientModelConfiguration.DefaultRoofRoomsArea, Mode=OneWay, Converter={StaticResource LosslessDecimalConverter}}" PreviewTextInput="DecimalTextBox_PreviewTextInput" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
 
                         <Label Grid.Row="3" Grid.Column="0" Content="مساحة خزان (م²):" Style="{StaticResource LabelStyle}" VerticalAlignment="Center"/>
-                        <TextBox Grid.Row="3" Grid.Column="1" x:Name="WaterTankAreaTextBox" Margin="5" Height="32" Text="{Binding SelectedClientModelConfiguration.DefaultWaterTankArea, Mode=OneWay, StringFormat=N2}" PreviewTextInput="DecimalTextBox_PreviewTextInput" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
+                        <TextBox Grid.Row="3" Grid.Column="1" x:Name="WaterTankAreaTextBox" Margin="5" Height="32" Text="{Binding SelectedClientModelConfiguration.DefaultWaterTankArea, Mode=OneWay, Converter={StaticResource LosslessDecimalConverter}}" PreviewTextInput="DecimalTextBox_PreviewTextInput" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
 
                         <Label Grid.Row="3" Grid.Column="2" Content="طول سور (م):" Style="{StaticResource LabelStyle}" VerticalAlignment="Center"/>
-                        <TextBox Grid.Row="3" Grid.Column="3" x:Name="FenceLengthTextBox" Margin="5" Height="32" Text="{Binding SelectedClientModelConfiguration.DefaultFenceLength, Mode=OneWay, StringFormat=N2}" PreviewTextInput="DecimalTextBox_PreviewTextInput" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
+                        <TextBox Grid.Row="3" Grid.Column="3" x:Name="FenceLengthTextBox" Margin="5" Height="32" Text="{Binding SelectedClientModelConfiguration.DefaultFenceLength, Mode=OneWay, Converter={StaticResource LosslessDecimalConverter}}" PreviewTextInput="DecimalTextBox_PreviewTextInput" Style="{StaticResource TextBoxStyle}" VerticalContentAlignment="Center"/>
                     </Grid>
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,15,0,0">

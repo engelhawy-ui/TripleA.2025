@@ -109,7 +109,8 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("دفعات عقود: 1", links.Describe());
             Assert.Contains("فواتير شراء: 1", links.Describe());
             Assert.Contains("دفعات موردين محسوبة عليه: 1", links.Describe());
-            Assert.Contains("لقطات تكاليف تراخيص: 1", links.Describe());
+            // اللقطات لا تمنع حذف العميل (لا واجهة حذف لها)
+            Assert.DoesNotContain("لقطات", links.Describe());
             Assert.Contains("مشاريع مواقع: 1", links.Describe());
             // عقد جديد + أرض + إشراف قديم
             Assert.Contains("عقود قديمة (جديدة/أرض/إشراف): 3", links.Describe());

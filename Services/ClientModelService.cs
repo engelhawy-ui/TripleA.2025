@@ -69,6 +69,15 @@ namespace SimpleAccountingAppNew.Services
             return candidate;
         }
 
+        /// <summary>
+        /// علم الميزانين مشتق من مساحته دائمًا: مساحة موجبة تعني
+        /// وجوده، وتصفير المساحة يصفّر العلم. علم قديم بلا مساحة
+        /// كان يضيف «ميزانين» لمنطوق الترخيص بلا تكلفة، ومساحة
+        /// بلا علم كانت تُحسب صفرًا صامتًا لأن التكلفة تشترطهما.
+        /// </summary>
+        public static bool DeriveHasMezzanine(decimal mezzanineArea) =>
+            mezzanineArea > 0;
+
         /// <summary>نسخة كاملة بكل المساحات والسور، بلا Id.</summary>
         public static ClientModelConfiguration CopyModel(
             ClientModelConfiguration source, string newName) => new()
@@ -81,7 +90,7 @@ namespace SimpleAccountingAppNew.Services
                 DefaultRoofRoomsArea = source.DefaultRoofRoomsArea,
                 DefaultWaterTankArea = source.DefaultWaterTankArea,
                 DefaultFenceLength = source.DefaultFenceLength,
-                HasMezzanineFloor = source.HasMezzanineFloor,
+                HasMezzanineFloor = DeriveHasMezzanine(source.DefaultMezzanineArea),
                 LastUpdated = DateTime.Now
             };
 

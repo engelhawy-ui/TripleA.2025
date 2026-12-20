@@ -49,6 +49,25 @@ namespace SimpleAccountingAppNew.Migrations
                         });
                 });
 
+            modelBuilder.Entity("SimpleAccountingAppNew.AppMetaEntry", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("LastUpdated")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("AppMetaEntries");
+                });
+
             modelBuilder.Entity("SimpleAccountingAppNew.Client", b =>
                 {
                     b.Property<int>("ID")

@@ -277,29 +277,72 @@ namespace SimpleAccountingAppNew.Services
 
         // ---------- الزرع والقراءة والاستعادة ----------
 
+        /// <summary>مفتاح علامة زرع الافتراضية الدائمة في AppMetaEntries.</summary>
+        public const string SeedMarkerKey = "TemplatePlaceholdersSeededV1";
+
+        private static bool HasSeedMarker(AppDbContext db) =>
+            db.AppMetaEntries.Any(e => e.Key == SeedMarkerKey);
+
+        private static void AddSeedMarker(AppDbContext db)
+        {
+            if (!HasSeedMarker(db))
+                db.AppMetaEntries.Add(new AppMetaEntry
+                {
+                    Key = SeedMarkerKey,
+                    Value = DateTime.UtcNow.ToString("o"),
+                    LastUpdated = DateTime.Now,
+                });
+        }
+
         /// <summary>
-        /// زرع الافتراضية عند أول تشغيل (جدول فارغ). لا يمس
-        /// جدولًا فيه صفوف ولو حذف المستخدم بعض الافتراضية قصدًا —
-        /// استعادتها قراره من الصفحة لا فرض عند كل تشغيل.
+        /// زرع الافتراضية مرة واحدة في عمر قاعدة البيانات، بعلامة
+        /// دائمة (AppMetaEntries) لا بغياب الصفوف: حذف المستخدم
+        /// للعناصر كلها قصدًا لا يعيد زرعها عند التشغيل التالي.
+        /// ترحيل آمن لقاعدة قائمة بلا علامة: صفوف موجودة تعني أن
+        /// الزرع حدث أصلًا فتُكتب العلامة فقط، وجدول فارغ في
+        /// قاعدة فيها مستخدمون/عملاء يعني حذفًا مقصودًا قبل وجود
+        /// العلامة فتُكتب العلامة فقط أيضًا ولا تُبعث المحذوفة.
+        /// الزرع الفعلي لقاعدة جديدة فارغة تمامًا فقط، والعلامة
+        /// تُحفظ مع الصفوف في نفس الحفظ. الاستعادة اليدوية من
+        /// الصفحة تبقى متاحة دائمًا بقرار المستخدم.
         /// </summary>
         public static int EnsureSeeded(AppDbContext db)
         {
-            if (db.TemplatePlaceholderMappings.Any()) return 0;
-            var defaults = DefaultMappings();
-            db.TemplatePlaceholderMappings.AddRange(defaults);
             try
             {
-                db.SaveChanges();
+                if (HasSeedMarker(db)) return 0;
+
+                bool hasRows = db.TemplatePlaceholderMappings.Any();
+                bool establishedDatabase = hasRows
+                    || db.Users.Any() || db.Clients.Any();
+                if (establishedDatabase)
+                {
+                    AddSeedMarker(db);
+                    SaveFailureCleanup.SaveChangesOrClear(db);
+                    return 0;
+                }
+
+                var defaults = DefaultMappings();
+                db.TemplatePlaceholderMappings.AddRange(defaults);
+                AddSeedMarker(db);
+                SaveFailureCleanup.SaveChangesOrClear(db);
+                return defaults.Count;
             }
             catch (DbUpdateException)
             {
                 // زرع متزامن من مسار آخر سبقنا للقيد الفريد: الخريطة
-                // موجودة الآن، فلا خطأ ولا تكرار.
+                // أو العلامة موجودة الآن، فلا خطأ ولا تكرار.
                 db.ChangeTracker.Clear();
-                if (!db.TemplatePlaceholderMappings.Any()) throw;
-                return 0;
+                if (HasSeedMarker(db)
+                    || db.TemplatePlaceholderMappings.Any())
+                    return 0;
+                throw;
             }
-            return defaults.Count;
+            catch
+            {
+                db.ChangeTracker.Clear();
+                throw;
+            }
         }
 
         /// <summary>قراءة الخريطة مرتبة بعد ضمان الزرع الأول (مسار التعبئة والصفحة).</summary>
@@ -348,7 +391,18 @@ namespace SimpleAccountingAppNew.Services
                     reset++;
                 }
             }
-            if (added + reset > 0) db.SaveChanges();
+            // الاستعادة قرار صريح: العلامة تُكتب معها حتى لا
+            // يعيد حذف لاحق للكل زرعًا تلقائيًا.
+            AddSeedMarker(db);
+            try
+            {
+                SaveFailureCleanup.SaveChangesOrClear(db);
+            }
+            catch
+            {
+                db.ChangeTracker.Clear();
+                throw;
+            }
             return (added, reset);
         }
     }

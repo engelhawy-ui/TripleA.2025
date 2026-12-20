@@ -24,6 +24,7 @@
         <SolidColorBrush x:Key="SuccessButtonHoverColor" Color="#218838"/>
         <converters:ObjectToBooleanConverter x:Key="ObjectToBooleanConverter" />
         <converters:BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
+        <converters:LosslessDecimalConverter x:Key="LosslessDecimalConverter" />
 
         <!-- أنماط عامة للأزرار -->
         <Style x:Key="BaseButtonStyle" TargetType="Button">

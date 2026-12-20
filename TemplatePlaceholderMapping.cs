@@ -43,3 +43,25 @@ namespace SimpleAccountingAppNew
         public DateTime LastUpdated { get; set; } = DateTime.Now;
     }
 }
+
+namespace SimpleAccountingAppNew
+{
+    /// <summary>
+    /// علامة حالة دائمة داخل قاعدة البيانات نفسها (مفتاح/قيمة):
+    /// أولها علامة زرع «عناصر القوالب» حتى لا تُعاد زراعة
+    /// الافتراضية بعد حذف المستخدم لها كلها قصدًا. تسافر مع
+    /// ملف القاعدة في النسخ والمزامنة، وحذف صفوف العناصر لا
+    /// يمسها.
+    /// </summary>
+    public class AppMetaEntry
+    {
+        [Key]
+        [MaxLength(100)]
+        public string Key { get; set; } = string.Empty;
+
+        [MaxLength(500)]
+        public string Value { get; set; } = string.Empty;
+
+        public DateTime LastUpdated { get; set; } = DateTime.Now;
+    }
+}

@@ -7,7 +7,11 @@ namespace SimpleAccountingAppNew.Services
     /// حارس حذف الأشخاص (عملاء/موردين): يعدّ كل ارتباط فعلي
     /// بالسجل قبل الحذف ويبني رسالة عربية بالأعداد غير الصفرية
     /// فقط، فلا يُحذف عميل/مورد تاركًا عقودًا أو دفعات أو فواتير
-    /// أو لقطات يتيمة، ولا يفشل الحذف بخطأ قيد مرجعي خام.
+    /// يتيمة، ولا يفشل الحذف بخطأ قيد مرجعي خام.
+    /// لقطات تكاليف التراخيص لا تمنع الحذف: لا واجهة لعرضها أو
+    /// حذفها، وهي سجل تاريخي بأسماء منسوخة تُفصل عن العميل عند
+    /// حذفه وتبقى (DetachClientSnapshots) بدل حبس الحذف للأبد
+    /// بسبب معاينة أو حساب استرشادي عابر.
     /// العدّ من القاعدة مباشرة لا من قوائم الواجهة المحملة.
     /// </summary>
     internal static class PeopleDeletionGuard
@@ -29,8 +33,8 @@ namespace SimpleAccountingAppNew.Services
         /// كل ما يرتبط بعميل: معاملات، عقود الترخيص والإشراف
         /// الحالية (Professional*) والقديمة (New/Land/Supervision)،
         /// دفعات العقود، فواتير الشراء باسمه، دفعات موردين
-        /// محسوبة عليه (CustomerId)، لقطات تكاليف التراخيص،
-        /// إجراءات، مشاريع مواقع، ومهام مرتبطة به.
+        /// محسوبة عليه (CustomerId)، إجراءات، مشاريع مواقع،
+        /// ومهام مرتبطة به. (اللقطات مستثناة عمدًا — انظر أعلاه.)
         /// </summary>
         public static Links ClientLinks(AppDbContext context, int clientId) =>
             new(new[]
@@ -51,8 +55,6 @@ namespace SimpleAccountingAppNew.Services
                     context.PurchaseInvoices.Count(i => i.ClientId == clientId)),
                 new LinkCount("دفعات موردين محسوبة عليه",
                     context.SupplierPayments.Count(p => p.CustomerId == clientId)),
-                new LinkCount("لقطات تكاليف تراخيص",
-                    context.LicenseCostCalculationSnapshots.Count(s => s.ClientId == clientId)),
                 new LinkCount("إجراءات",
                     context.Workflows.Count(w => w.ClientId == clientId)),
                 new LinkCount("مشاريع مواقع",
@@ -60,6 +62,22 @@ namespace SimpleAccountingAppNew.Services
                 new LinkCount("مهام مرتبطة",
                     context.TodoItems.Count(t => t.ClientId == clientId)),
             });
+
+        /// <summary>
+        /// فصل لقطات العميل عنه قبل حذفه: ClientId يُصفَّر وتبقى
+        /// اللقطة بكود العميل واسمه المنسوخين سجلًا تاريخيًا.
+        /// يرجع عدد المفصولة؛ الحفظ على المستدعي مع حذف العميل
+        /// في حفظ واحد.
+        /// </summary>
+        public static int DetachClientSnapshots(
+            AppDbContext context, int clientId)
+        {
+            var snapshots = context.LicenseCostCalculationSnapshots
+                .Where(s => s.ClientId == clientId).ToList();
+            foreach (var snapshot in snapshots)
+                snapshot.ClientId = null;
+            return snapshots.Count;
+        }
 
         /// <summary>
         /// كل ما يرتبط بمورد/مقاول: فواتيره ودفعاته، ومشاريع

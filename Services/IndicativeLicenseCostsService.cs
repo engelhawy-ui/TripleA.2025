@@ -107,6 +107,44 @@ namespace SimpleAccountingAppNew.Services
             IReadOnlyList<string> Problems,
             IReadOnlyList<string> Warnings);
 
+        /// <summary>
+        /// تحذيرات معقولية قبل حفظ نسب الاسترشادية: لا تمنع الحفظ
+        /// ولا تغيّر أي قيمة (قيم التنمية الصناعية خاصة كما هي)،
+        /// لكنها تنبّه لخطأ الإدخال الشائع — نسبة مئوية كُتبت
+        /// كسرًا (0.14 بدل 14) أو معامل مجمعة أكبر بمراحل من
+        /// التقديري الموثق (0.003486) كأن يُكتب 0.3486 أو 3.486.
+        /// القيم الافتراضية الموثقة بلا أي تحذير.
+        /// </summary>
+        public static IReadOnlyList<string> SanityWarnings(
+            IndicativeSettings settings)
+        {
+            var warnings = new List<string>();
+            void Vat(string label, decimal percent)
+            {
+                if (percent > 0 && percent < 1)
+                    warnings.Add(
+                        $"«{label}» = {DecimalText.FormatLossless(percent)}% — " +
+                        "أقل من 1%؛ إن قصدت 14% فاكتب 14 لا 0.14.");
+                else if (percent > 25)
+                    warnings.Add(
+                        $"«{label}» = {DecimalText.FormatLossless(percent)}% — " +
+                        "أعلى بكثير من ضريبة القيمة المضافة المعتادة (14%).");
+            }
+            Vat("ضريبة القيمة المضافة على الجهاز %", settings.CityVatPercent);
+            Vat("ضريبة القيمة المضافة على التنمية الصناعية %",
+                settings.IndustrialVatPercent);
+            if (settings.InsuranceFactor > 0.05m)
+                warnings.Add(
+                    $"«معامل المجمعة التقديري» = {DecimalText.FormatLossless(settings.InsuranceFactor)} — " +
+                    "أكبر بمراحل من التقديري الموثق 0.003486؛ " +
+                    "تأكد أنه ليس نسبة مئوية مكتوبة كسرًا.");
+            else if (settings.InsuranceFactor == 0)
+                warnings.Add(
+                    "«معامل المجمعة التقديري» = 0 — ستخرج المجمعة " +
+                    "بالثابت وحده دون أي نسبة من قيمة الأعمال.");
+            return warnings;
+        }
+
         private static decimal Round(decimal value) =>
             Math.Round(value, 2, MidpointRounding.AwayFromZero);
 

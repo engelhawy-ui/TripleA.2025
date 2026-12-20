@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -507,7 +507,7 @@ namespace SimpleAccountingAppNew.Tests
                 .Select(n => n!)
                 .OrderBy(n => n, StringComparer.Ordinal)
                 .ToArray();
-            Assert.Equal("20261217120000_AddTemplatePlaceholderMappings.cs",
+            Assert.Equal("20261220040000_AddAppMetaSeedMarker.cs",
                 migrations.Last());
 
             foreach (string snapshotName in new[]

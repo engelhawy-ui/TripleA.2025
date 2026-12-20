@@ -92,8 +92,9 @@ namespace SimpleAccountingAppNew
             LoadAll();
             _addingPrice = true;
             _editingPriceId = 0;
-            PriceCityComboBox.SelectedItem = (PriceCityComboBox.ItemsSource as IEnumerable<LicenseCity>)?
-                .FirstOrDefault(c => LicensePricingService.SameName(c.Name, LicensePricingService.DefaultCityName));
+            PriceCityComboBox.SelectedItem = LicensePricingService.FindDefaultCity(
+                (PriceCityComboBox.ItemsSource as IEnumerable<LicenseCity>)
+                    ?? Enumerable.Empty<LicenseCity>());
             PriceActivityComboBox.SelectedItem = (PriceActivityComboBox.ItemsSource as IEnumerable<LicenseActivity>)?
                 .FirstOrDefault(a => LicensePricingService.SameName(a.Name, LicensePricingService.DefaultActivityName));
             ItemNameComboBox.Text = string.Empty;
@@ -123,7 +124,7 @@ namespace SimpleAccountingAppNew
             PriceActivityComboBox.SelectedItem = (PriceActivityComboBox.ItemsSource as IEnumerable<LicenseActivity>)?
                 .FirstOrDefault(a => a.Id == item.LicenseActivityId);
             ItemNameComboBox.Text = item.ItemName;
-            UnitPriceTextBox.Text = item.UnitPrice.ToString("N2");
+            UnitPriceTextBox.Text = DecimalText.FormatLossless(item.UnitPrice);
             EffectiveFromDatePicker.SelectedDate = item.EffectiveFromOrDefault;
             PriceActiveCheckBox.IsChecked = item.IsActiveOrDefault;
             SetPriceFormEnabled(true);
@@ -177,13 +178,14 @@ namespace SimpleAccountingAppNew
                     row.IsActive = candidate.IsActive;
                     row.LastUpdated = DateTime.Now;
                 }
-                _context.SaveChanges();
+                SaveFailureCleanup.SaveChangesOrClear(_context);
                 LoadAll();
                 SetPriceFormEnabled(false);
                 MessageBox.Show("تم حفظ السعر.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
+                _context.ChangeTracker.Clear();
                 MessageBox.Show($"حدث خطأ أثناء الحفظ: {ex.InnerException?.Message ?? ex.Message}",
                     "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
@@ -196,12 +198,21 @@ namespace SimpleAccountingAppNew
                 MessageBox.Show("اختر صف سعر أولًا.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
-            var row = _context.LicenseCostItems.Find(SelectedPrice.Item.Id);
-            if (row == null) return;
-            row.IsActive = !row.IsActiveOrDefault;
-            row.LastUpdated = DateTime.Now;
-            _context.SaveChanges();
-            LoadAll();
+            try
+            {
+                var row = _context.LicenseCostItems.Find(SelectedPrice.Item.Id);
+                if (row == null) return;
+                row.IsActive = !row.IsActiveOrDefault;
+                row.LastUpdated = DateTime.Now;
+                SaveFailureCleanup.SaveChangesOrClear(_context);
+                LoadAll();
+            }
+            catch (Exception ex)
+            {
+                _context.ChangeTracker.Clear();
+                MessageBox.Show($"تعذّر تغيير حالة السعر: {ex.InnerException?.Message ?? ex.Message}",
+                    "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
         private void CancelPrice_Click(object sender, RoutedEventArgs e) => SetPriceFormEnabled(false);
@@ -222,15 +233,43 @@ namespace SimpleAccountingAppNew
                 return;
             }
             var all = _context.LicenseCostItems.AsNoTracking().ToList();
-            var planned = LicensePricingService.PlanCopyCityPrices(all, source.Id, target.Id, DateTime.Today);
+            var report = LicensePricingService.AnalyzeCopyCityPrices(
+                all, source.Id, target.Id, DateTime.Today);
+            var planned = report.Planned;
+            string futureNote = report.FutureSourceItems > 0
+                ? $"\nتنبيه: في المصدر {report.FutureSourceItems} بندًا أحدث أسعاره " +
+                  "مستقبلية السريان؛ النسخ يأخذ الساري اليوم فقط فلن تصل " +
+                  "الأسعار المستقبلية إلى الهدف بهذا النسخ."
+                : string.Empty;
             if (planned.Count == 0)
             {
-                MessageBox.Show("لا توجد أسعار جديدة للنسخ: إما المصدر بلا أسعار سارية، أو الهدف عنده نفس التركيبات.",
+                MessageBox.Show("لا توجد أسعار جديدة للنسخ: إما المصدر بلا أسعار سارية، أو الهدف عنده نفس التركيبات."
+                    + futureNote,
                     "نسخ الأسعار", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
-            _context.LicenseCostItems.AddRange(planned);
-            _context.SaveChanges();
+            string shadowedNote = report.ShadowedPlannedItems > 0
+                ? $"\nتنبيه: {report.ShadowedPlannedItems} من الأسعار المنسوخة مظللة في الهدف " +
+                  "بأسعار أحدث سريانًا لنفس النشاط والبند، فلن تكون هي السارية اليوم."
+                : string.Empty;
+            if ((futureNote.Length > 0 || shadowedNote.Length > 0)
+                && !SafeConfirm.Ask(
+                    $"نسخ {planned.Count} سعرًا من «{source.Name}» إلى «{target.Name}»؟"
+                    + futureNote + shadowedNote,
+                    "نسخ الأسعار", yesText: "نعم، انسخ"))
+                return;
+            try
+            {
+                _context.LicenseCostItems.AddRange(planned);
+                SaveFailureCleanup.SaveChangesOrClear(_context);
+            }
+            catch (Exception ex)
+            {
+                _context.ChangeTracker.Clear();
+                MessageBox.Show($"تعذّر نسخ الأسعار: {ex.InnerException?.Message ?? ex.Message}",
+                    "نسخ الأسعار", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
             LoadAll();
             MessageBox.Show($"تم نسخ {planned.Count} سعرًا من «{source.Name}» إلى «{target.Name}».",
                 "نسخ الأسعار", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -262,25 +301,45 @@ namespace SimpleAccountingAppNew
                 MessageBox.Show("مدينة بهذا الاسم موجودة بالفعل.", "مكرر", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
-            if (_addingCity)
-                _context.LicenseCities.Add(new LicenseCity { Name = name, IsActive = true, LastUpdated = DateTime.Now });
-            else
+            try
             {
-                var city = _context.LicenseCities.Find(_editingCityId);
-                if (city == null) return;
-                city.Name = name; city.LastUpdated = DateTime.Now;
+                if (_addingCity)
+                    _context.LicenseCities.Add(new LicenseCity { Name = name, IsActive = true, LastUpdated = DateTime.Now });
+                else
+                {
+                    var city = _context.LicenseCities.Find(_editingCityId);
+                    if (city == null) return;
+                    city.Name = name; city.LastUpdated = DateTime.Now;
+                }
+                SaveFailureCleanup.SaveChangesOrClear(_context);
             }
-            _context.SaveChanges();
+            catch (Exception ex)
+            {
+                _context.ChangeTracker.Clear();
+                MessageBox.Show($"تعذّر حفظ المدينة: {ex.InnerException?.Message ?? ex.Message}",
+                    "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
             CityNameTextBox.IsReadOnly = true;
             LoadAll();
         }
         private void ToggleCity_Click(object sender, RoutedEventArgs e)
         {
             if (CitiesDataGrid.SelectedItem is not LicenseCity selected) return;
-            var city = _context.LicenseCities.Find(selected.Id);
-            if (city == null) return;
-            city.IsActive = !city.IsActive; city.LastUpdated = DateTime.Now;
-            _context.SaveChanges(); LoadAll();
+            try
+            {
+                var city = _context.LicenseCities.Find(selected.Id);
+                if (city == null) return;
+                city.IsActive = !city.IsActive; city.LastUpdated = DateTime.Now;
+                SaveFailureCleanup.SaveChangesOrClear(_context);
+                LoadAll();
+            }
+            catch (Exception ex)
+            {
+                _context.ChangeTracker.Clear();
+                MessageBox.Show($"تعذّر تغيير حالة المدينة: {ex.InnerException?.Message ?? ex.Message}",
+                    "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
         private void CancelCity_Click(object sender, RoutedEventArgs e)
         {
@@ -313,25 +372,45 @@ namespace SimpleAccountingAppNew
                 MessageBox.Show("نشاط بهذا الاسم موجود بالفعل.", "مكرر", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
-            if (_addingActivity)
-                _context.LicenseActivities.Add(new LicenseActivity { Name = name, IsActive = true, LastUpdated = DateTime.Now });
-            else
+            try
             {
-                var activity = _context.LicenseActivities.Find(_editingActivityId);
-                if (activity == null) return;
-                activity.Name = name; activity.LastUpdated = DateTime.Now;
+                if (_addingActivity)
+                    _context.LicenseActivities.Add(new LicenseActivity { Name = name, IsActive = true, LastUpdated = DateTime.Now });
+                else
+                {
+                    var activity = _context.LicenseActivities.Find(_editingActivityId);
+                    if (activity == null) return;
+                    activity.Name = name; activity.LastUpdated = DateTime.Now;
+                }
+                SaveFailureCleanup.SaveChangesOrClear(_context);
             }
-            _context.SaveChanges();
+            catch (Exception ex)
+            {
+                _context.ChangeTracker.Clear();
+                MessageBox.Show($"تعذّر حفظ النشاط: {ex.InnerException?.Message ?? ex.Message}",
+                    "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
             ActivityNameTextBox.IsReadOnly = true;
             LoadAll();
         }
         private void ToggleActivity_Click(object sender, RoutedEventArgs e)
         {
             if (ActivitiesDataGrid.SelectedItem is not LicenseActivity selected) return;
-            var activity = _context.LicenseActivities.Find(selected.Id);
-            if (activity == null) return;
-            activity.IsActive = !activity.IsActive; activity.LastUpdated = DateTime.Now;
-            _context.SaveChanges(); LoadAll();
+            try
+            {
+                var activity = _context.LicenseActivities.Find(selected.Id);
+                if (activity == null) return;
+                activity.IsActive = !activity.IsActive; activity.LastUpdated = DateTime.Now;
+                SaveFailureCleanup.SaveChangesOrClear(_context);
+                LoadAll();
+            }
+            catch (Exception ex)
+            {
+                _context.ChangeTracker.Clear();
+                MessageBox.Show($"تعذّر تغيير حالة النشاط: {ex.InnerException?.Message ?? ex.Message}",
+                    "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
         private void CancelActivity_Click(object sender, RoutedEventArgs e)
         {
@@ -394,8 +473,7 @@ namespace SimpleAccountingAppNew
         private void FillIndicativeFields(AppSettings settings)
         {
             foreach (var field in IndicativeFields())
-                field.Box.Text = field.Get(settings)
-                    .ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+                field.Box.Text = DecimalText.FormatLossless(field.Get(settings));
             IndicativeIncludeIndustrialCheckBox.IsChecked =
                 settings.IndicativeIncludeIndustrialInGrandTotal;
         }
@@ -439,6 +517,22 @@ namespace SimpleAccountingAppNew
                     return;
                 }
             }
+            // تحذير معقولية (معامل/VAT) قبل الحفظ: تأكيد صريح أو
+            // رجوع للتصحيح — القيم نفسها لا تُعدَّل ولا تُقرَّب.
+            var candidateSettings = new AppSettings();
+            for (int i = 0; i < fields.Length; i++)
+                fields[i].Set(candidateSettings, values[i]);
+            var sanityWarnings = IndicativeLicenseCostsService.SanityWarnings(
+                IndicativeLicenseCostsService.IndicativeSettings
+                    .FromAppSettings(candidateSettings));
+            if (sanityWarnings.Count > 0
+                && !SafeConfirm.Ask(
+                    "قيم تستحق المراجعة قبل الحفظ:\n• "
+                    + string.Join("\n• ", sanityWarnings)
+                    + "\n\nحفظها كما هي؟",
+                    "تكاليف استرشادية", yesText: "نعم، احفظ كما هي"))
+                return;
+
             var settings = SettingsManager.CurrentSettings;
             var previous = fields.Select(f => f.Get(settings)).ToArray();
             bool previousIncludeIndustrial =
