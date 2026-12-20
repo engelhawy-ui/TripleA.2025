@@ -53,6 +53,29 @@ namespace SimpleAccountingAppNew.Services
             }
         }
 
+        /// <summary>
+        /// بوابتا الاستعادة معًا: بوابة النسخ بالانتظار أولًا (استعادتان
+        /// متزامنتان تتسلسلان كما كانتا)، ثم بوابة المزامنة برفض انشغال
+        /// فوري — استعادة تستبدل القاعدة الحية أثناء مزامنة جارية كانت
+        /// تستبدلها تحت لقطتها/رفعها، ومزامنة تبدأ أثناء الاستعادة قد
+        /// ترفع نصف المستعادة أو تكتب فوقها. احتجاز بوابة المزامنة طوال
+        /// الاستعادة يمنع الاتجاهين، وانشغالها يرفض الاستعادة قبل أي
+        /// مساس بالحالية برسالة عربية صريحة. ترتيب البوابتين ثابت هنا،
+        /// والمزامنة لا تأخذ بوابة النسخ أبدًا، فلا جمود متبادل. النواة
+        /// الداخلية (RestoreFullBackupCoreAsync المستدعاة من استعادة
+        /// الأرشيف) لا تعيد دخول البوابتين.
+        /// </summary>
+        private static Task<T> WithRestoreGatesAsync<T>(
+            Func<Task<T>> operation) =>
+            WithBackupGateAsync(async () =>
+            {
+                using IDisposable? syncGate =
+                    GoogleDriveSyncService.TryEnterSyncGateBusyReject()
+                    ?? throw new InvalidOperationException(
+                        GoogleDriveSyncService.SyncBusyMessage);
+                return await operation().ConfigureAwait(false);
+            });
+
         public BackupService(AppDbContext? context)
             : this(context, ResolveBackupPath(), null)
         {
@@ -425,11 +448,12 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>
         /// استعادة فوق القاعدة الحية. المحتوى هو الحكم لا الامتداد:
         /// SQLite سليم يُستعاد، وغيره (ومنها .abk النصية القديمة) يُرفض
-        /// دون مساس بالحالية.
+        /// دون مساس بالحالية. تحت بوابتي النسخ والمزامنة
+        /// (WithRestoreGatesAsync): مزامنة جارية ترفضها فورًا.
         /// </summary>
         public Task<bool> RestoreBackupAsync(
             string backupFilePath, string? password = null) =>
-            WithBackupGateAsync(() => RestoreBackupCoreAsync(backupFilePath, password));
+            WithRestoreGatesAsync(() => RestoreBackupCoreAsync(backupFilePath, password));
 
         private async Task<bool> RestoreBackupCoreAsync(
             string backupFilePath, string? password = null)
@@ -481,10 +505,14 @@ namespace SimpleAccountingAppNew.Services
             }
         }
 
-        /// <summary>استعادة إلى مسار مخصص واعتماده مسارًا حيًا في الإعدادات الموحدة.</summary>
+        /// <summary>
+        /// استعادة إلى مسار مخصص واعتماده مسارًا حيًا في الإعدادات
+        /// الموحدة، تحت بوابتي النسخ والمزامنة كسائر الاستعادات:
+        /// اعتماد مسار حي جديد أثناء مزامنة جارية يبدّل القاعدة تحتها.
+        /// </summary>
         public Task<bool> RestoreFromDbFileToCustomPathAsync(
             string dbFilePath, string targetPath, string? password = null) =>
-            WithBackupGateAsync(() =>
+            WithRestoreGatesAsync(() =>
                 RestoreFromDbFileToCustomPathCoreAsync(dbFilePath, targetPath, password));
 
         private async Task<bool> RestoreFromDbFileToCustomPathCoreAsync(
@@ -892,11 +920,12 @@ namespace SimpleAccountingAppNew.Services
 
         /// <summary>
         /// استعادة نسخة شاملة فوق القاعدة الحية وجذور المرفقات الحالية،
-        /// بنفس إغلاق السياق قبل الاستبدال كاستعادة القاعدة فقط.
+        /// بنفس إغلاق السياق قبل الاستبدال كاستعادة القاعدة فقط، وتحت
+        /// بوابتي النسخ والمزامنة كسائر الاستعادات.
         /// </summary>
         public Task<BackupFileStore.FullRestoreInfo> RestoreFullBackupAsync(
             string archivePath, string? password = null) =>
-            WithBackupGateAsync(() => RestoreFullBackupCoreAsync(archivePath, password));
+            WithRestoreGatesAsync(() => RestoreFullBackupCoreAsync(archivePath, password));
 
         private async Task<BackupFileStore.FullRestoreInfo> RestoreFullBackupCoreAsync(
             string archivePath, string? password = null)

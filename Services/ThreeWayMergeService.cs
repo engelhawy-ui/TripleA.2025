@@ -100,6 +100,11 @@ namespace SimpleAccountingAppNew.Services
     /// جداول داخلية خاصة: _SyncMeta (هوية السلالة والجيل) و__EFMigrationsHistory
     /// تُدمج باتحاد الصفوف حتى لا تضيع هوية أو سجل ترقية من أي نسخة، و_MergeConflicts
     /// يُكتب من جديد بتعارضات هذه الجولة، و__EFMigrationsLock يُنسخ كما هو.
+    /// أفعال المفاتيح الخارجية (ON DELETE / ON UPDATE) تُدمج ثلاثياً كالبيانات:
+    /// جانب واحد غيّرها بترحيل (CASCADE ← RESTRICT مثلاً) يُعتمد تغييره ويُعاد
+    /// إنشاء الجدول به ولو لم تتغير الأعمدة، وجانبان غيّراها لقيمتين مختلفتين
+    /// يُعتمد الأكثر تقييداً مع تحذير صريح، فلا يسقط RESTRICT ولا ينكسر
+    /// CASCADE مقصود في قيد آخر.
     /// أعمدة الطوابع الكتابية تُستبعد من المقارنة لأن البرنامج يحدّثها مع كل كتابة
     /// فتصنع تعارضات وهمية: LastModifiedDate، UpdatedAt، LastUpdated، LastUpdatedAt،
     /// UpdatedAtUtc. (طوابع الإنشاء CreatedDate / CreatedAt تُقارن عادياً.)
@@ -230,6 +235,17 @@ namespace SimpleAccountingAppNew.Services
             /// <summary>تجميع أعمدة FK المركبة كما وردت في نسختها (لإعادة إنشائها).</summary>
             public string GroupKey = string.Empty;
             public int Seq;
+            /// <summary>
+            /// فعل الحذف المعلن (CASCADE / RESTRICT / SET NULL / SET DEFAULT /
+            /// NO ACTION) كما يعيده PRAGMA foreign_key_list. ترحيل يحوّل قيداً
+            /// من CASCADE إلى RESTRICT لا يغيّر الأعمدة، فبدون حمله هنا كان
+            /// الدمج يبقي نسخة الأصل كما هي فيسقط RESTRICT بصمت ويعود حذف
+            /// الأب يمسح الأبناء — أو عند إعادة الإنشاء لسبب آخر يُكتب القيد
+            /// بلا فعل فيسقط CASCADE المقصود إلى NO ACTION.
+            /// </summary>
+            public string OnDelete = "NO ACTION";
+            /// <summary>فعل التحديث المعلن، بنفس منطق <see cref="OnDelete"/>.</summary>
+            public string OnUpdate = "NO ACTION";
         }
 
         private sealed class SchemaSnapshot
@@ -579,33 +595,15 @@ namespace SimpleAccountingAppNew.Services
                     table.IsIntPk = string.Equals(pkCol.Type, "INTEGER", StringComparison.OrdinalIgnoreCase);
                 }
 
-                // مفاتيح خارجية وفهارس الاتحاد (بالاسم/التعريف، دون تكرار)
-                int sideIndex = 0;
+                // مفاتيح خارجية الاتحاد: هوية القيد بأعمدته وهدفه، وفعله
+                // (ON DELETE / ON UPDATE) مدموج ثلاثياً — انظر UnionForeignKeys
+                table.Fks.AddRange(UnionForeignKeys(
+                    table.Name, baseMeta, localMeta, cloudMeta, warnings));
+
+                // فهارس وقيود UNIQUE الاتحاد (بالاسم/التعريف، دون تكرار)
                 foreach (var side in new[] { baseMeta, localMeta, cloudMeta })
                 {
-                    sideIndex++;
                     if (side == null) continue;
-                    foreach (var fk in side.Fks)
-                    {
-                        if (!table.Fks.Any(f =>
-                                string.Equals(f.FromColumn, fk.FromColumn, StringComparison.OrdinalIgnoreCase)
-                                && string.Equals(f.RefTable, fk.RefTable, StringComparison.OrdinalIgnoreCase)
-                                && string.Equals(f.RefColumn, fk.RefColumn, StringComparison.OrdinalIgnoreCase)
-                                && f.Composite == fk.Composite))
-                        {
-                            // مفتاح التجميع يحمل نسخته حتى لا تختلط قيود مركبة
-                            // من نسختين تحمل الرقم نفسه في مخططها
-                            table.Fks.Add(new ForeignKeyMeta
-                            {
-                                FromColumn = fk.FromColumn,
-                                RefTable = fk.RefTable,
-                                RefColumn = fk.RefColumn,
-                                Composite = fk.Composite,
-                                GroupKey = sideIndex + "#" + fk.GroupKey,
-                                Seq = fk.Seq
-                            });
-                        }
-                    }
                     foreach (var (indexName, indexSql) in side.Indexes)
                     {
                         if (!table.Indexes.TryGetValue(indexName, out string? existingSql))
@@ -632,11 +630,16 @@ namespace SimpleAccountingAppNew.Services
                         || side.Sql.Contains("AUTOINCREMENT", StringComparison.OrdinalIgnoreCase);
                 }
 
-                // إعادة إنشاء إن غاب الجدول عن الأصل أو اختلف مخطط الاتحاد عن مخطط الأصل
+                // إعادة إنشاء إن غاب الجدول عن الأصل أو اختلف مخطط الاتحاد عن
+                // مخطط الأصل — ومنه اختلاف المفاتيح الخارجية أو أفعالها وحدها:
+                // ترحيل CASCADE ← RESTRICT لا يغيّر عموداً، وبلا إعادة إنشاء
+                // يبقى جدول الأصل بفعله القديم فيضيع الترحيل بصمت
                 table.NeedsRecreate = baseMeta == null
                     || baseMeta.Cols.Count != table.Cols.Count
                     || baseMeta.Cols.Any(c => table.FindColumn(c.Name) == null)
-                    || table.Cols.Any(c => baseMeta.FindColumn(c.Name) == null);
+                    || table.Cols.Any(c => baseMeta.FindColumn(c.Name) == null)
+                    || !ForeignKeySignatures(baseMeta.Fks)
+                        .SetEquals(ForeignKeySignatures(table.Fks));
 
                 if (baseMeta != null && (localMeta == null || cloudMeta == null))
                 {
@@ -657,6 +660,189 @@ namespace SimpleAccountingAppNew.Services
 
             return tables;
         }
+
+        /// <summary>قيود FK مجمّعة: كل قيد قائمة أجزائه مرتبة بـ Seq (مركب أو مفرد).</summary>
+        private static List<List<ForeignKeyMeta>> GroupForeignKeys(List<ForeignKeyMeta> fks)
+        {
+            var groups = new List<List<ForeignKeyMeta>>();
+            var byKey = new Dictionary<string, List<ForeignKeyMeta>>(StringComparer.Ordinal);
+            foreach (var fk in fks)
+            {
+                if (!byKey.TryGetValue(fk.GroupKey, out var group))
+                {
+                    group = new List<ForeignKeyMeta>();
+                    byKey[fk.GroupKey] = group;
+                    groups.Add(group);
+                }
+                group.Add(fk);
+            }
+            foreach (var group in groups)
+            {
+                group.Sort((a, b) => a.Seq.CompareTo(b.Seq));
+            }
+            return groups;
+        }
+
+        /// <summary>هوية قيد FK: أعمدته مرتبة وجدول هدفه وأعمدته، بلا فعل.</summary>
+        private static string ForeignKeyIdentity(List<ForeignKeyMeta> group) =>
+            string.Join(",", group.Select(f => f.FromColumn.ToUpperInvariant()))
+            + "->" + group[0].RefTable.ToUpperInvariant()
+            + "(" + string.Join(",", group.Select(
+                f => (f.RefColumn ?? string.Empty).ToUpperInvariant())) + ")";
+
+        /// <summary>بصمات قيود FK بهويتها وفعليها — لمقارنة الاتحاد بالأصل.</summary>
+        private static HashSet<string> ForeignKeySignatures(List<ForeignKeyMeta> fks) =>
+            GroupForeignKeys(fks)
+                .Select(g => ForeignKeyIdentity(g)
+                             + "|" + g[0].OnDelete + "|" + g[0].OnUpdate)
+                .ToHashSet(StringComparer.Ordinal);
+
+        /// <summary>
+        /// مفاتيح خارجية الاتحاد من النسخ الثلاث: القيد الموجود في أي نسخة
+        /// يبقى (اتحاد لا حذف صامت)، وفعله يُدمج ثلاثياً كقيمة بيانات:
+        /// جانب واحد غيّره عن الأصل (ترحيل CASCADE ← RESTRICT) يُعتمد
+        /// تغييره، والجانبان على قيمة واحدة تُعتمد، وجانبان غيّراه لقيمتين
+        /// مختلفتين (أو أضافا القيد نفسه بفعلين مختلفين بلا أصل) يُعتمد
+        /// الأكثر تقييداً — RESTRICT ثم NO ACTION ثم SET NULL ثم SET DEFAULT
+        /// ثم CASCADE — مع تحذير صريح، فلا يُختار فعل يمسح صفوفاً أو يفك
+        /// رابطها تخميناً. غياب القيد أو الجدول في جانب = لا رأي لذلك
+        /// الجانب، لا حذف للقيد.
+        /// </summary>
+        private static List<ForeignKeyMeta> UnionForeignKeys(
+            string tableName, TableMeta? baseMeta, TableMeta? localMeta,
+            TableMeta? cloudMeta, List<string> warnings)
+        {
+            var sides = new[] { baseMeta, localMeta, cloudMeta };
+            var groupsBySide = sides
+                .Select(m => m == null
+                    ? new Dictionary<string, List<ForeignKeyMeta>>(StringComparer.Ordinal)
+                    : GroupForeignKeys(m.Fks).ToDictionary(
+                        ForeignKeyIdentity, g => g, StringComparer.Ordinal))
+                .ToList();
+
+            var identities = new List<string>();
+            foreach (var sideGroups in groupsBySide)
+            {
+                foreach (string identity in sideGroups.Keys)
+                {
+                    if (!identities.Contains(identity))
+                    {
+                        identities.Add(identity);
+                    }
+                }
+            }
+
+            var union = new List<ForeignKeyMeta>();
+            foreach (string identity in identities)
+            {
+                var present = groupsBySide
+                    .Select(d => d.TryGetValue(identity, out var g) ? g : null)
+                    .ToList();
+                // قالب الأسماء من أول نسخة تملك القيد (الأصل ثم المحلي ثم السحابي)
+                var template = present.First(g => g != null)!;
+                string description =
+                    $"«{tableName}.{string.Join(", ", template.Select(f => f.FromColumn))}»" +
+                    $" ← «{template[0].RefTable}»";
+                string onDelete = ResolveForeignKeyAction(
+                    present.Select(g => g?[0].OnDelete).ToList(),
+                    description, "ON DELETE", warnings);
+                string onUpdate = ResolveForeignKeyAction(
+                    present.Select(g => g?[0].OnUpdate).ToList(),
+                    description, "ON UPDATE", warnings);
+
+                foreach (var part in template)
+                {
+                    union.Add(new ForeignKeyMeta
+                    {
+                        FromColumn = part.FromColumn,
+                        RefTable = part.RefTable,
+                        RefColumn = part.RefColumn,
+                        Composite = template.Count > 1,
+                        GroupKey = "union#" + identity,
+                        Seq = part.Seq,
+                        OnDelete = onDelete,
+                        OnUpdate = onUpdate
+                    });
+                }
+            }
+            return union;
+        }
+
+        /// <summary>
+        /// فعل FK واحد مدموج ثلاثياً من [الأصل، المحلي، السحابي]؛ null =
+        /// القيد غائب في تلك النسخة فلا رأي لها. تغيّر الفعل عن الأصل
+        /// باعتماد جانب واحد يُسجَّل تحذيراً (قرار مخطط لا يمر صامتاً)،
+        /// وتعارض الجانبين يُحسم بالأكثر تقييداً مع تحذير صريح.
+        /// </summary>
+        private static string ResolveForeignKeyAction(
+            List<string?> actions, string description, string kind,
+            List<string> warnings)
+        {
+            string? baseAction = actions[0];
+            string? localAction = actions[1];
+            string? cloudAction = actions[2];
+
+            string resolved;
+            if (localAction != null && cloudAction != null
+                && !string.Equals(localAction, cloudAction, StringComparison.Ordinal))
+            {
+                if (baseAction != null
+                    && string.Equals(localAction, baseAction, StringComparison.Ordinal))
+                {
+                    resolved = cloudAction;
+                }
+                else if (baseAction != null
+                         && string.Equals(cloudAction, baseAction, StringComparison.Ordinal))
+                {
+                    resolved = localAction;
+                }
+                else
+                {
+                    resolved = ForeignKeyActionRank(localAction)
+                               >= ForeignKeyActionRank(cloudAction)
+                        ? localAction
+                        : cloudAction;
+                    warnings.Add(
+                        $"قيد المفتاح الخارجي {description} معرّف بـ {kind} مختلف بين النسختين " +
+                        $"({localAction} محلياً و{cloudAction} سحابياً" +
+                        (baseAction != null ? $" والأصل {baseAction}" : " وبلا أصل مشترك") +
+                        $")؛ اعتُمد الأكثر تقييداً {resolved} في الناتج حتى لا تُحذف صفوف " +
+                        "أو تُفك روابطها تخميناً، وراجع القيد بعد تحديث الجهازين لنفس الإصدار.");
+                    return resolved;
+                }
+            }
+            else
+            {
+                resolved = localAction ?? cloudAction ?? baseAction ?? "NO ACTION";
+            }
+
+            if (baseAction != null
+                && !string.Equals(resolved, baseAction, StringComparison.Ordinal))
+            {
+                warnings.Add(
+                    $"قيد المفتاح الخارجي {description} تغيّر {kind} فيه من {baseAction} " +
+                    $"في الأصل إلى {resolved} في إحدى النسخ (ترحيل)؛ اعتُمد {resolved} " +
+                    "في الناتج وأُعيد إنشاء الجدول به حتى لا يضيع الترحيل بصمت.");
+            }
+            return resolved;
+        }
+
+        /// <summary>فعل FK بصيغة موحدة للمقارنة والكتابة (فارغ = NO ACTION).</summary>
+        private static string NormalizeForeignKeyAction(string? action) =>
+            string.IsNullOrWhiteSpace(action)
+                ? "NO ACTION"
+                : action.Trim().ToUpperInvariant();
+
+        /// <summary>ترتيب تقييد أفعال FK: الأعلى يحفظ الصفوف والروابط أكثر.</summary>
+        private static int ForeignKeyActionRank(string action) => action switch
+        {
+            "RESTRICT" => 5,
+            "NO ACTION" => 4,
+            "SET NULL" => 3,
+            "SET DEFAULT" => 2,
+            "CASCADE" => 1,
+            _ => 0
+        };
 
         // ---------------------------------------------------------------
         // قراءة الصفوف بالأسماء (لا موضعياً أبداً)
@@ -1679,14 +1865,21 @@ namespace SimpleAccountingAppNew.Services
                 var parts = fkGroup.OrderBy(f => f.Seq).ToList();
                 string fromCols = string.Join(", ", parts.Select(f => Quote(f.FromColumn)));
                 string refTable = parts[0].RefTable;
+                // الفعل جزء من تعريف القيد: إسقاطه عند إعادة الإنشاء كان
+                // يحوّل CASCADE/RESTRICT/SET NULL إلى NO ACTION بصمت
+                string actions =
+                    ForeignKeyActionSql("ON DELETE", parts[0].OnDelete, table.Name)
+                    + ForeignKeyActionSql("ON UPDATE", parts[0].OnUpdate, table.Name);
                 if (parts.All(f => f.RefColumn != null))
                 {
                     string refCols = string.Join(", ", parts.Select(f => Quote(f.RefColumn!)));
-                    definitions.Add($"FOREIGN KEY ({fromCols}) REFERENCES {Quote(refTable)} ({refCols})");
+                    definitions.Add(
+                        $"FOREIGN KEY ({fromCols}) REFERENCES {Quote(refTable)} ({refCols}){actions}");
                 }
                 else
                 {
-                    definitions.Add($"FOREIGN KEY ({fromCols}) REFERENCES {Quote(refTable)}");
+                    definitions.Add(
+                        $"FOREIGN KEY ({fromCols}) REFERENCES {Quote(refTable)}{actions}");
                 }
             }
 
@@ -1696,6 +1889,32 @@ namespace SimpleAccountingAppNew.Services
             create.Transaction = tx;
             create.CommandText = ddl;
             create.ExecuteNonQuery();
+        }
+
+        /// <summary>
+        /// نص فعل FK في DDL إعادة الإنشاء. NO ACTION هو الافتراضي فيُحذف،
+        /// وغيره يُكتب صراحة. فعل خارج قائمة SQLite المعروفة يرفض الدمج
+        /// بدل كتابة نص مخطط غير موثوق في DDL الناتج.
+        /// </summary>
+        private static string ForeignKeyActionSql(
+            string kind, string action, string tableName)
+        {
+            switch (action)
+            {
+                case "NO ACTION":
+                    return string.Empty;
+                case "RESTRICT":
+                case "SET NULL":
+                case "SET DEFAULT":
+                case "CASCADE":
+                    return $" {kind} {action}";
+                default:
+                    throw new MergeRefusedException(
+                        $"تعذّر الدمج الثلاثي بأمان ولم تُستبدل أي نسخة: جدول «{tableName}» " +
+                        $"يحمل فعل مفتاح خارجي غير معروف ({kind} {action})، فلا يمكن إعادة " +
+                        "إنشائه دون مخاطرة بتغيير سلوك الحذف/التحديث. " +
+                        "حدّث البرنامج على الجهازين إلى نفس الإصدار ثم أعد المزامنة.");
+            }
         }
 
         /// <summary>عروض ومشغلات أي نسخة تنتقل للناتج؛ تعريف مختلف لنفس الاسم يُحذَّر منه.</summary>
@@ -2031,10 +2250,13 @@ namespace SimpleAccountingAppNew.Services
 
                 using (var cmd = con.CreateCommand())
                 {
+                    // foreign_key_list: id, seq, table, from, to, on_update,
+                    // on_delete, match — الفعلان جزء من تعريف القيد لا زخرفة
                     cmd.CommandText = $"PRAGMA foreign_key_list({Quote(table)})";
                     using var reader = cmd.ExecuteReader();
                     var groupSizes = new Dictionary<long, int>();
-                    var rawFks = new List<(long Id, int Seq, string RefTable, string From, string? To)>();
+                    var rawFks = new List<(long Id, int Seq, string RefTable, string From,
+                        string? To, string OnUpdate, string OnDelete)>();
                     while (reader.Read())
                     {
                         long id = reader.GetInt64(0);
@@ -2043,7 +2265,11 @@ namespace SimpleAccountingAppNew.Services
                             (int)reader.GetInt64(1),
                             reader.GetString(2),
                             reader.GetString(3),
-                            reader.IsDBNull(4) ? null : reader.GetString(4)));
+                            reader.IsDBNull(4) ? null : reader.GetString(4),
+                            NormalizeForeignKeyAction(
+                                reader.IsDBNull(5) ? null : reader.GetString(5)),
+                            NormalizeForeignKeyAction(
+                                reader.IsDBNull(6) ? null : reader.GetString(6))));
                         groupSizes[id] = groupSizes.TryGetValue(id, out int count) ? count + 1 : 1;
                     }
                     foreach (var fk in rawFks)
@@ -2055,7 +2281,9 @@ namespace SimpleAccountingAppNew.Services
                             RefColumn = fk.To,
                             Composite = groupSizes[fk.Id] > 1,
                             GroupKey = table + "#" + fk.Id.ToString(CultureInfo.InvariantCulture),
-                            Seq = fk.Seq
+                            Seq = fk.Seq,
+                            OnDelete = fk.OnDelete,
+                            OnUpdate = fk.OnUpdate
                         });
                     }
                 }
