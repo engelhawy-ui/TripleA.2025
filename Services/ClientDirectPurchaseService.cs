@@ -257,6 +257,18 @@ namespace SimpleAccountingAppNew.Services
             if (changed)
                 await _context.SaveChangesAsync();
 
+            // ضبط تقريب إجمالي العقد (والعقود السابقة عند نقل
+            // الإسناد) على النسبة من إجمالي الأساس.
+            var roundingService = new SimpleAccountingAppNew.Services.SiteManagement
+                .SupervisionFeeService(_context);
+            var affectedContracts = existingRows
+                .Select(a => a.SupervisionContractId)
+                .Append(invoice.SupervisionContractId ?? 0)
+                .Where(id => id > 0)
+                .Distinct();
+            foreach (int affectedId in affectedContracts)
+                await roundingService.ReconcileRoundingAdjustmentsAsync(affectedId);
+
             return targetFee;
         }
 
@@ -307,6 +319,12 @@ namespace SimpleAccountingAppNew.Services
 
             if (changed)
                 await _context.SaveChangesAsync();
+
+            var roundingService = new SimpleAccountingAppNew.Services.SiteManagement
+                .SupervisionFeeService(_context);
+            foreach (int affectedId in existingRows
+                         .Select(a => a.SupervisionContractId).Distinct())
+                await roundingService.ReconcileRoundingAdjustmentsAsync(affectedId);
 
             return 0m;
         }

@@ -39,7 +39,8 @@ namespace SimpleAccountingAppNew.Models.SiteManagement
         StageProgress = 2,     // من تقدم مرحلة (عقد مبلغ ثابت)
         ManualAdjustment = 3,  // تسوية يدوية موثّقة
         Reversal = 4,          // عكس/تصحيح
-        PurchaseInvoicePercentage = 5 // نسبة من فاتورة شراء دفعها العميل مباشرة
+        PurchaseInvoicePercentage = 5, // نسبة من فاتورة شراء دفعها العميل مباشرة
+        RoundingAdjustment = 6 // تسوية تقريب: ضبط إجمالي مجموعة (عقد×بند×نسبة) على النسبة من إجمالي الأساس
     }
 
     /// <summary>

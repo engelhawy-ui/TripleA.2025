@@ -189,16 +189,30 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
     /// <summary>
     /// تكاليف مشروع وتحمل العميل: تكاليف المشروع (مصروفات موقع
-    /// ProjectCost + فواتير عميل مباشرة معتمدة مرتبطة بالمشروع أو
-    /// بعقده عند غياب SiteProjectId)، منها ما دفعه العميل مباشرة
-    /// فعلًا ومنها ما سيدفعه مباشرة ولم يُسدد بعد (كلاهما داخل
-    /// تكاليف المشروع)، والمدفوع نيابةً عنه في هذا المشروع،
-    /// والأتعاب المستحقة. أي منع ازدواج أو استبعاد حذر يُوثَّق
-    /// في Warnings ويظهر في التقرير.
+    /// ProjectCost + فواتير عميل مباشرة معتمدة + فواتير مكتب
+    /// مسندة لبند أتعاب نيابةً عن العميل، مرتبطة بالمشروع أو
+    /// بعقده الحصري عند غياب SiteProjectId)، منها ما دفعه
+    /// العميل مباشرة فعلًا ومنها ما سيدفعه مباشرة ولم يُسدد بعد
+    /// ومنها مشتريات المكتب نيابةً عنه (كلها داخل تكاليف
+    /// المشروع)، والمدفوع نيابةً عنه في هذا المشروع، والأتعاب
+    /// المستحقة. ما سُجل من هذه التكاليف أصلًا على حساب العميل
+    /// بقيود (CostOfPurchase/Expense) يُقابل في تسوية الصافي
+    /// عبر CostsOnClientAccount حتى لا يُخصم مرتين. أي منع
+    /// ازدواج أو استبعاد حذر يُوثَّق في Warnings ويظهر في التقرير.
     /// </summary>
     public sealed class SiteReportProjectCosts
     {
         public decimal ProjectCosts { get; set; }
+
+        /// <summary>
+        /// جزء تكاليف المشروع من فواتير شراء دفعها المكتب نيابةً
+        /// عن العميل (Payer=Office مسندة لبند أتعاب وعميلها عميل
+        /// المشروع) بقيمتها الصافية TotalAmount — بنود التسوية
+        /// السالبة داخل الإجمالي أصلًا فلا تُخصم ثانية. قيد
+        /// CostOfPurchase على حساب العميل يقابلها في الصافي عبر
+        /// CostsOnClientAccount، فلا تُخصم مرتين.
+        /// </summary>
+        public decimal OfficePurchaseCosts { get; set; }
 
         /// <summary>
         /// جزء تكاليف المشروع الذي دفعه العميل مباشرة فعلًا
@@ -220,19 +234,38 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
         /// <summary>
         /// جزء الأتعاب المستحقة المسجل أصلًا على حساب العميل
-        /// بمرآة SupervisionFeeAccrual (أتعاب فواتير شراء مسندة
-        /// لبند) فخُصم من رصيد حسابه فعلًا؛ الصافي في التقرير
-        /// يخصم الباقي فقط حتى لا تُخصم الأتعاب مرتين.
+        /// بمرايا SupervisionFeeAccrual فخُصم من رصيد حسابه
+        /// فعلًا: مرايا فواتير هذا المشروع/العقد، ومرايا مربوطة
+        /// بمصروفات موقع هذا المشروع (SiteProjectExpenseId)،
+        /// ومرآة تسوية مربوطة بعقد المشروع
+        /// (SupervisionContractId)، ومرايا غير مربوطة للعميل
+        /// نفسه بسقف باقي الأتعاب المستحقة (بيانات قديمة قبل
+        /// الربط). الصافي في التقرير يخصم الباقي فقط حتى لا
+        /// تُخصم الأتعاب مرتين.
         /// </summary>
         public decimal FeesOnClientAccount { get; set; }
 
         /// <summary>
+        /// تكاليف هذا المشروع المسجلة أصلًا على حساب العميل
+        /// بقيود خصمت رصيده فعلًا: قيود CostOfPurchase المرتبطة
+        /// بفواتير المكتب الداخلة في تكاليف المشروع، وقيود
+        /// Expense المطابقة واحدًا لواحد لمصروفات موقع هذا
+        /// المشروع المدفوعة من المكتب (ProjectCost وPassThrough)
+        /// بالتاريخ والمبلغ أو برابط SiteProjectExpenseId.
+        /// تُضاف في تسوية الصافي مقابلةً لخصم التكاليف والنيابة
+        /// فيها، حتى لا تُخصم التكلفة مرتين؛ وما لا قيد له على
+        /// الحساب يبقى مخصومًا في الصافي كما هو.
+        /// </summary>
+        public decimal CostsOnClientAccount { get; set; }
+
+        /// <summary>
         /// مصروفات PassThrough دفعها المكتب نيابةً عن العميل في
-        /// هذا المشروع: خارج تكاليف المشروع ولا قيد لها على حساب
-        /// العميل، فتُخصم كاملة في صافي التقرير (المسترد منها
-        /// وارد في حسابه أصلًا، فيبقى أثرها هو المتبقي).
-        /// فواتير شراء المكتب المسندة لبند ليست هنا: قيد
-        /// CostOfPurchase على حساب العميل خصمها أصلًا.
+        /// هذا المشروع: خارج تكاليف المشروع وتُخصم كاملة في
+        /// صافي التقرير (المسترد منها وارد في حسابه أصلًا،
+        /// فيبقى أثرها هو المتبقي)؛ ما سُجل منها أصلًا على حساب
+        /// العميل بقيد Expense مطابق يقابله CostsOnClientAccount
+        /// فلا يُخصم مرتين. فواتير شراء المكتب المسندة لبند
+        /// ليست هنا: داخل تكاليف المشروع (OfficePurchaseCosts).
         /// </summary>
         public decimal PassThroughPaidByOffice { get; set; }
         public bool HasSupervisionContract { get; set; }
@@ -518,6 +551,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 return string.IsNullOrWhiteSpace(data.Status) ? "غير محدد" : data.Status;
             if (data.Stages.Any(s => s.Status == "قيد التنفيذ")) return "قيد التنفيذ";
             if (data.Stages.Any(s => s.Status == "متوقفة")) return "متوقفة";
+            // مشروع متوقف صراحة ومراحله المسجلة مكتملة كلها:
+            // التوقف حالة المشروع القائمة فلا يُعرض «مكتملة»
+            // ما لم توجد مرحلة جارية تناقضه (عولجت أعلاه).
+            if (data.Status == "متوقفة"
+                && !data.Stages.Any(s => s.Status == "قيد التنفيذ"))
+                return "متوقفة";
             if (data.Stages.All(s => s.Status == "مكتملة")) return "مكتملة";
             if (data.Stages.All(s => s.Status == "لم تبدأ")) return "لم تبدأ";
             return string.IsNullOrWhiteSpace(data.Status) ? "غير محدد" : data.Status;
@@ -748,6 +787,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     costMetrics.Add(new SummaryMetric(
                         "منها سيدفعها العميل مباشرة للمورد — غير مسددة بعد",
                         ReportValue.FromMoney(costs.ClientDirectPayableCosts)));
+                }
+                if (costs.OfficePurchaseCosts != 0m)
+                {
+                    costMetrics.Add(new SummaryMetric(
+                        "منها مشتريات مكتب نيابةً عن العميل",
+                        ReportValue.FromMoney(costs.OfficePurchaseCosts)));
                 }
                 if (costs.PassThroughPaidByOffice != 0m)
                 {
@@ -1115,9 +1160,16 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 // المشاريع، لا الحالة المخزنة وحدها: مشروع اكتملت
                 // مراحله أو بعضها لا يُعرض «لم تبدأ» في التقرير
                 // و«جارٍ» في القائمة.
-                // من المراحل النهائية فقط كالقائمة والإحصائيات
-                Status = SiteProjectService.DeriveDisplayStatus(
-                    stages, project.Status),
+                // من المراحل النهائية فقط كالقائمة والإحصائيات؛
+                // ومشروع متوقف صراحة بلا مرحلة جارية تبقى حالته
+                // «متوقفة» في اللقطة ولو اكتملت مراحله المسجلة،
+                // حتى لا يحوّلها الاشتقاق إلى «مكتملة» في التقرير
+                // ويضيع التوقف قبل وصوله لبانيي التقرير.
+                Status = project.Status == "متوقفة"
+                         && !stages.Any(s => s.Status == "قيد التنفيذ")
+                    ? "متوقفة"
+                    : SiteProjectService.DeriveDisplayStatus(
+                        stages, project.Status),
                 ProgressPercentage = project.ProgressPercentage,
                 ProjectTypeName = project.ProjectType?.TypeName,
                 SiteAddress = project.SiteAddress,
@@ -1790,21 +1842,10 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             {
                 HasSupervisionContract = project.SupervisionContractId.HasValue,
                 FeesLoadFailed = feesLoadFailed,
-                AccruedFees = fees?.AccruedFees ?? 0m,
-                // مرايا أتعاب فواتير هذا العقد المسجلة على حساب
-                // العميل أصلًا (رابطها PurchaseInvoiceId) — تُستثنى
-                // من خصم الصافي حتى لا تُخصم الأتعاب مرتين.
-                FeesOnClientAccount = project.SupervisionContractId.HasValue
-                    ? _context.Transactions
-                        .Where(t => t.ClientId == project.ClientId
-                                    && t.Type == TransactionType.SupervisionFeeAccrual
-                                    && t.PurchaseInvoiceId != null
-                                    && _context.PurchaseInvoices.Any(pi =>
-                                        pi.ID == t.PurchaseInvoiceId.Value
-                                        && pi.SupervisionContractId
-                                           == project.SupervisionContractId.Value))
-                        .Sum(t => (decimal?)t.Amount) ?? 0m
-                    : 0m
+                AccruedFees = fees?.AccruedFees ?? 0m
+                // FeesOnClientAccount وCostsOnClientAccount يُحسبان
+                // بعد حسم الفواتير الداخلة في تكاليف المشروع، لأن
+                // مرايا الفواتير وقيود تكلفتها تتبع الداخل فعلًا.
             };
 
             var expenses = _context.SiteProjectExpenses
@@ -1816,11 +1857,14 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             costs.ClientDirectCosts = expenses
                 .Where(e => e.PaidBy == SiteExpensePaidBy.ClientDirect)
                 .Sum(e => e.Amount);
-            costs.PassThroughPaidByOffice = _context.SiteProjectExpenses
+            var passThroughExpenses = _context.SiteProjectExpenses
                 .Where(e => e.SiteProjectId == project.Id
                             && e.ExpenseKind == SiteExpenseKind.PassThrough
                             && e.PaidBy == SiteExpensePaidBy.Office)
-                .Sum(e => (decimal?)e.Amount) ?? 0m;
+                .OrderBy(e => e.Date).ThenBy(e => e.Id)
+                .ToList();
+            costs.PassThroughPaidByOffice =
+                passThroughExpenses.Sum(e => e.Amount);
 
             // تفصيل بالفئة وبالمرحلة من مصروفات الموقع؛ فواتير العميل
             // المباشرة المضافة لاحقًا تُلحق بفئة «خامات دفعها
@@ -1871,8 +1915,15 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                                 == project.SupervisionContractId.Value) == 1;
             }
 
+            // المرشحة: فواتير العميل المباشرة، وفواتير المكتب
+            // المسندة لبند أتعاب (شراء نيابةً عن العميل يتحمل
+            // إجماليه + أتعاب البند) — فاتورة مكتب بلا بند شراءُ
+            // مكتبٍ خاص لا يدخل تحمل العميل أبدًا. الربط بالمشروع
+            // نفسه، أو بلا مشروع لكن بعقد المشروع (وحصرية العقد
+            // تُفحص في الحلقة بتحذير عند المشاركة).
             var candidateInvoices = _context.PurchaseInvoices
-                .Where(pi => pi.Payer != PurchaseInvoicePayer.Office
+                .Where(pi => (pi.Payer != PurchaseInvoicePayer.Office
+                              || pi.FeeItemId.HasValue)
                              && (pi.SiteProjectId == project.Id
                                  || (pi.SiteProjectId == null
                                      && project.SupervisionContractId.HasValue
@@ -1880,6 +1931,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                                         == project.SupervisionContractId.Value)))
                 .OrderBy(pi => pi.InvoiceDate).ThenBy(pi => pi.ID)
                 .ToList();
+            var includedOfficeInvoices = new List<PurchaseInvoice>();
+            var includedInvoiceIds = new List<int>();
 
             // مصروفات ClientDirect القابلة للمطابقة، تُستهلك واحدة لواحدة
             var matchableExpenses = expenses
@@ -1900,15 +1953,24 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         "المشروع منعًا للازدواج؛ اربطها بمشروعها صراحة.");
                     continue;
                 }
-                if (invoice.ClientId.HasValue
-                    && invoice.ClientId.Value != project.ClientId)
+                bool officePurchase =
+                    invoice.Payer == PurchaseInvoicePayer.Office;
+                // فاتورة المكتب نيابةً لا تُنسب إلا لعميل المشروع
+                // صراحة: عميل مختلف أو غير مسندة لعميل أصلًا تُستبعد
+                // بتحذير، فلا يتحمل عميلٌ مشتريات غيره. المباشرة
+                // يبقى غياب عميلها مقبولًا كما كان (ربطها بالمشروع
+                // أو عقده الحصري يكفي) واختلافه مستبعدًا.
+                if (officePurchase
+                        ? invoice.ClientId != project.ClientId
+                        : invoice.ClientId.HasValue
+                          && invoice.ClientId.Value != project.ClientId)
                 {
                     costs.Warnings.Add(
                         $"تنبيه: {label} عميلها مختلف عن عميل المشروع — " +
                         "لم تُحسب في تكاليف هذا المشروع؛ راجع ربطها.");
                     continue;
                 }
-                if (!invoice.IsApproved)
+                if (!officePurchase && !invoice.IsApproved)
                 {
                     costs.Warnings.Add(
                         $"تنبيه: {label} " +
@@ -1920,39 +1982,60 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     continue;
                 }
 
-                var duplicateExpense = matchableExpenses.FirstOrDefault(e =>
-                    e.Date.Date == invoice.InvoiceDate.Date
-                    && e.Amount == invoice.TotalAmount);
-                if (duplicateExpense != null)
+                if (!officePurchase)
                 {
-                    matchableExpenses.Remove(duplicateExpense);
-                    costs.Warnings.Add(
-                        $"تنبيه ازدواج محتمل: {label} تطابق مصروف موقع " +
-                        $"«{duplicateExpense.Description}» مسجلًا مدفوعًا " +
-                        "من العميل مباشرة بنفس التاريخ والمبلغ — حُسبت " +
-                        "مرة واحدة فقط في تكاليف المشروع (ضمن مصروفات " +
-                        "الموقع)، ولم تُضف الفاتورة مرة ثانية.");
-                    continue;
+                    var duplicateExpense = matchableExpenses.FirstOrDefault(e =>
+                        e.Date.Date == invoice.InvoiceDate.Date
+                        && e.Amount == invoice.TotalAmount);
+                    if (duplicateExpense != null)
+                    {
+                        matchableExpenses.Remove(duplicateExpense);
+                        costs.Warnings.Add(
+                            $"تنبيه ازدواج محتمل: {label} تطابق مصروف موقع " +
+                            $"«{duplicateExpense.Description}» مسجلًا مدفوعًا " +
+                            "من العميل مباشرة بنفس التاريخ والمبلغ — حُسبت " +
+                            "مرة واحدة فقط في تكاليف المشروع (ضمن مصروفات " +
+                            "الموقع)، ولم تُضف الفاتورة مرة ثانية.");
+                        continue;
+                    }
                 }
 
-                // غير المسددة (سيدفعها العميل) تدخل تكاليف
+                // الداخلة بقيمتها الصافية TotalAmount كما هي: بنود
+                // التسوية السالبة داخل الإجمالي أصلًا فلا تُخصم
+                // ثانية. غير المسددة (سيدفعها العميل) تدخل تكاليف
                 // المشروع وتحمّله وأتعابها كما هي، لكنها منفصلة
                 // عن المدفوعة فعلًا في كل عرض — لا «دفعها» لما
-                // لم يُدفع بعد.
+                // لم يُدفع بعد؛ ومشتريات المكتب نيابةً منفصلة
+                // بسطرها وفئتها فلا تختلط بما دفعه العميل بنفسه.
                 bool payable =
                     invoice.Payer == PurchaseInvoicePayer.ClientDirectPayable;
                 costs.ProjectCosts += invoice.TotalAmount;
-                if (payable)
-                    costs.ClientDirectPayableCosts += invoice.TotalAmount;
+                includedInvoiceIds.Add(invoice.ID);
+                string categoryLabel;
+                string stageLabel;
+                if (officePurchase)
+                {
+                    costs.OfficePurchaseCosts += invoice.TotalAmount;
+                    includedOfficeInvoices.Add(invoice);
+                    categoryLabel = "مشتريات مكتب نيابةً عن العميل";
+                    // لا مرحلة على الفاتورة أصلًا: «غير مرتبطة
+                    // بمرحلة» بصراحة، لا نسبة لمرحلة مخترعة.
+                    stageLabel = "غير مرتبطة بمرحلة";
+                }
                 else
-                    costs.ClientDirectCosts += invoice.TotalAmount;
-                string directLabel = payable
-                    ? "خامات سيدفعها العميل مباشرة (غير مسددة بعد)"
-                    : "خامات دفعها العميل مباشرة";
-                AddToBreakdown(costs.ByCategory, directLabel, invoice.TotalAmount);
-                var invoiceStage = invoice.SiteProjectId == project.Id
-                    ? directLabel : "غير مرتبطة بمرحلة";
-                AddToBreakdown(costs.ByStage, invoiceStage, invoice.TotalAmount);
+                {
+                    if (payable)
+                        costs.ClientDirectPayableCosts += invoice.TotalAmount;
+                    else
+                        costs.ClientDirectCosts += invoice.TotalAmount;
+                    categoryLabel = payable
+                        ? "خامات سيدفعها العميل مباشرة (غير مسددة بعد)"
+                        : "خامات دفعها العميل مباشرة";
+                    stageLabel = invoice.SiteProjectId == project.Id
+                        ? categoryLabel : "غير مرتبطة بمرحلة";
+                }
+                AddToBreakdown(costs.ByCategory, categoryLabel, invoice.TotalAmount);
+                AddToBreakdown(costs.ByStage, stageLabel, invoice.TotalAmount);
                 if (costs.CostsSinceLastReport.HasValue
                     && project.LastClientReportIssuedAt.HasValue
                     && invoice.InvoiceDate > project.LastClientReportIssuedAt.Value)
@@ -1961,9 +2044,229 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 }
             }
 
+            // ما سُجل أصلًا على حساب العميل من تكاليف هذا المشروع
+            // وأتعابه: يقابل خصمهما في الصافي حتى لا يُخصما مرتين.
+            var officePaidSiteExpenses = expenses
+                .Where(e => e.PaidBy == SiteExpensePaidBy.Office)
+                .Concat(passThroughExpenses)
+                .ToList();
+            costs.CostsOnClientAccount = ComputeCostsOnClientAccount(
+                project, includedOfficeInvoices, officePaidSiteExpenses,
+                costs.Warnings);
+            var projectExpenseIds = _context.SiteProjectExpenses
+                .Where(e => e.SiteProjectId == project.Id)
+                .Select(e => e.Id)
+                .ToList();
+            costs.FeesOnClientAccount = ComputeFeesOnClientAccount(
+                project, includedInvoiceIds, projectExpenseIds,
+                costs.AccruedFees, costs.Warnings);
+
             costs.ByCategory = costs.ByCategory.OrderByDescending(x => x.Amount).ToList();
             costs.ByStage = costs.ByStage.OrderByDescending(x => x.Amount).ToList();
             return costs;
+        }
+
+        /// <summary>
+        /// تكاليف هذا المشروع المسجلة أصلًا على حساب العميل:
+        /// قيود CostOfPurchase المرتبطة بفواتير المكتب الداخلة
+        /// في تكاليف المشروع، وقيود Expense للعميل المطابقة
+        /// واحدًا لواحد لمصروفات موقع هذا المشروع المدفوعة من
+        /// المكتب (ProjectCost وPassThrough) — برابط
+        /// SiteProjectExpenseId الصريح إن وُجد، وإلا بالتاريخ
+        /// والمبلغ بآلية استهلاك فلا يقابل القيد الواحد مصروفين
+        /// ولا المصروف الواحد قيدين. مطابقة غامضة (أعداد غير
+        /// متساوية لتاريخ ومبلغ واحد) يُحتسب منها المقابل
+        /// المؤكد العدد فقط مع تحذير، وما لا قيد له يبقى مخصومًا
+        /// في الصافي كما كان.
+        /// </summary>
+        private decimal ComputeCostsOnClientAccount(
+            SiteProject project,
+            List<PurchaseInvoice> includedOfficeInvoices,
+            List<SiteProjectExpense> officePaidSiteExpenses,
+            List<string> warnings)
+        {
+            var total = 0m;
+
+            if (includedOfficeInvoices.Count > 0)
+            {
+                var officeInvoiceIds =
+                    includedOfficeInvoices.Select(pi => pi.ID).ToList();
+                var costEntries = _context.Transactions
+                    .Where(t => t.ClientId == project.ClientId
+                                && t.Type == TransactionType.CostOfPurchase
+                                && t.PurchaseInvoiceId.HasValue
+                                && officeInvoiceIds.Contains(
+                                    t.PurchaseInvoiceId.Value))
+                    .ToList();
+                total += costEntries.Sum(t => t.Amount);
+                // قيد تكلفة يزيد عن إجمالي فاتورته الصافي ائتمانٌ
+                // زائد في الصافي: يُحتسب كما هو مسجل (رصيد الحساب
+                // خصمه فعلًا) مع تحذير صريح لمراجعة القيد.
+                foreach (var group in costEntries
+                             .GroupBy(t => t.PurchaseInvoiceId!.Value))
+                {
+                    var invoice = includedOfficeInvoices
+                        .First(pi => pi.ID == group.Key);
+                    var charged = group.Sum(t => t.Amount);
+                    if (charged > invoice.TotalAmount)
+                    {
+                        warnings.Add(
+                            $"تنبيه: قيود تكلفة المشتريات على حساب العميل " +
+                            $"للفاتورة {invoice.InvoiceNumber} بمبلغ " +
+                            $"{charged:N2} ج.م تزيد عن إجماليها الصافي " +
+                            $"{invoice.TotalAmount:N2} ج.م — راجع قيودها.");
+                    }
+                }
+            }
+
+            if (officePaidSiteExpenses.Count == 0)
+                return total;
+
+            var matchableIds =
+                officePaidSiteExpenses.Select(e => e.Id).ToList();
+            // قيد Expense مربوط صراحة بمصروف خارج هذا المشروع لا
+            // يدخل المطابقة أصلًا ولو تطابق تاريخه ومبلغه.
+            var expenseEntries = _context.Transactions
+                .Where(t => t.ClientId == project.ClientId
+                            && t.Type == TransactionType.Expense
+                            && (t.SiteProjectExpenseId == null
+                                || matchableIds.Contains(
+                                    t.SiteProjectExpenseId.Value)))
+                .OrderBy(t => t.Date).ThenBy(t => t.ID)
+                .ToList();
+            var remainingExpenses = officePaidSiteExpenses.ToList();
+
+            // الربط الصريح أولًا: يقابل مصروفه بعينه ويستهلكه،
+            // وبمبلغ القيد المسجل فعلًا على الحساب.
+            foreach (var entry in expenseEntries
+                         .Where(t => t.SiteProjectExpenseId.HasValue))
+            {
+                var expense = remainingExpenses.FirstOrDefault(
+                    e => e.Id == entry.SiteProjectExpenseId!.Value);
+                if (expense != null)
+                    remainingExpenses.Remove(expense);
+                total += entry.Amount;
+            }
+
+            // ثم المطابقة بالتاريخ والمبلغ باستهلاك واحد لواحد:
+            // لكل (تاريخ، مبلغ) يُحتسب الأقل من عدد المصروفات
+            // وعدد القيود، فلا يتضاعف ائتمان قيد واحد.
+            var unlinkedEntries = expenseEntries
+                .Where(t => !t.SiteProjectExpenseId.HasValue)
+                .ToList();
+            var expenseGroups = remainingExpenses
+                .GroupBy(e => (e.Date.Date, e.Amount))
+                .ToDictionary(g => g.Key, g => g.Count());
+            var entryGroups = unlinkedEntries
+                .GroupBy(t => (t.Date.Date, t.Amount))
+                .ToDictionary(g => g.Key, g => g.Count());
+            foreach (var (key, expenseCount) in expenseGroups)
+            {
+                if (!entryGroups.TryGetValue(key, out var entryCount))
+                    continue; // بلا مرآة: يبقى مخصومًا في الصافي
+                var matched = Math.Min(expenseCount, entryCount);
+                total += matched * key.Amount;
+                if (expenseCount != entryCount)
+                {
+                    warnings.Add(
+                        $"تنبيه مطابقة غامضة: {expenseCount} مصروف موقع " +
+                        $"في هذا المشروع بتاريخ {key.Date:yyyy-MM-dd} " +
+                        $"وبمبلغ {key.Amount:N2} ج.م يقابلها " +
+                        $"{entryCount} قيد مصروف على حساب العميل — " +
+                        $"حُسبت {matched} مطابقة فقط في تسوية الصافي؛ " +
+                        "اربط القيود بمصروفاتها صراحة لرفع الغموض.");
+                }
+            }
+            return total;
+        }
+
+        /// <summary>
+        /// أتعاب هذا المشروع المسجلة أصلًا على حساب العميل بمرايا
+        /// SupervisionFeeAccrual، بلا ازدواج بين الفئات (المرآة
+        /// الواحدة تُحسب مرة ولو انتمت لأكثر من فئة): مرايا
+        /// فواتير داخلة في تكاليف المشروع أو مرتبطة بعقد
+        /// المشروع، ومرايا مربوطة بمصروفات موقع هذا المشروع
+        /// (SiteProjectExpenseId)، ومرآة تسوية مربوطة بعقد
+        /// المشروع (SupervisionContractId)، ثم مرايا غير مربوطة
+        /// للعميل نفسه بسقف باقي الأتعاب المستحقة — بيانات قديمة
+        /// قبل الربط لا تُهمل فتُخصم أتعابها مرتين، ولا تتجاوز
+        /// المستحق فتسرق مرايا مشروع آخر فوق الحاجة.
+        /// </summary>
+        private decimal ComputeFeesOnClientAccount(
+            SiteProject project,
+            List<int> includedInvoiceIds,
+            List<int> projectExpenseIds,
+            decimal accruedFees,
+            List<string> warnings)
+        {
+            var linkedMirrors = new Dictionary<int, decimal>();
+            void Collect(IQueryable<Transaction> query)
+            {
+                foreach (var mirror in query
+                             .Select(t => new { t.ID, t.Amount })
+                             .ToList())
+                {
+                    linkedMirrors[mirror.ID] = mirror.Amount;
+                }
+            }
+
+            var clientMirrors = _context.Transactions
+                .Where(t => t.ClientId == project.ClientId
+                            && t.Type == TransactionType.SupervisionFeeAccrual);
+            if (includedInvoiceIds.Count > 0
+                || project.SupervisionContractId.HasValue)
+            {
+                var contractId = project.SupervisionContractId;
+                Collect(clientMirrors.Where(t =>
+                    t.PurchaseInvoiceId.HasValue
+                    && (includedInvoiceIds.Contains(t.PurchaseInvoiceId.Value)
+                        || (contractId.HasValue
+                            && _context.PurchaseInvoices.Any(pi =>
+                                pi.ID == t.PurchaseInvoiceId.Value
+                                && pi.SupervisionContractId
+                                   == contractId.Value)))));
+            }
+            if (projectExpenseIds.Count > 0)
+            {
+                Collect(clientMirrors.Where(t =>
+                    t.SiteProjectExpenseId.HasValue
+                    && projectExpenseIds.Contains(
+                        t.SiteProjectExpenseId.Value)));
+            }
+            if (project.SupervisionContractId.HasValue)
+            {
+                var contractId = project.SupervisionContractId.Value;
+                Collect(clientMirrors.Where(t =>
+                    t.SupervisionContractId == contractId));
+            }
+            var linkedTotal = linkedMirrors.Values.Sum();
+
+            var unlinkedTotal = clientMirrors
+                .Where(t => t.PurchaseInvoiceId == null
+                            && t.SiteProjectExpenseId == null
+                            && t.SupervisionContractId == null)
+                .Sum(t => (decimal?)t.Amount) ?? 0m;
+            // الموجبة بسقف الباقي من المستحق؛ والسالبة (عكس
+            // مسجل على الحساب) تُحتسب كما هي حتى لا يبقى أثرها
+            // في رصيد الحساب بلا مقابلة في الأتعاب.
+            var unlinkedApplied = unlinkedTotal > 0m
+                ? Math.Min(unlinkedTotal,
+                    Math.Max(0m, accruedFees - linkedTotal))
+                : unlinkedTotal;
+            if (unlinkedApplied != 0m)
+            {
+                warnings.Add(
+                    $"تنبيه: أتعاب إشراف مسجلة على حساب العميل بمبلغ " +
+                    $"{unlinkedApplied:N2} ج.م بلا رابط فاتورة أو " +
+                    "مصروف موقع أو عقد — حُسبت ضمن أتعاب هذا " +
+                    "المشروع المسجلة على حسابه" +
+                    (unlinkedTotal > unlinkedApplied
+                        ? $" بسقف باقي المستحق (إجمالي غير المربوط " +
+                          $"{unlinkedTotal:N2} ج.م)"
+                        : string.Empty) +
+                    "؛ اربطها صراحة لرفع الغموض.");
+            }
+            return linkedTotal + unlinkedApplied;
         }
 
         private static void AddToBreakdown(

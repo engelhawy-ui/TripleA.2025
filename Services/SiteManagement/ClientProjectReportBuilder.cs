@@ -123,7 +123,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             result.ExpectedDelivery = result.PlannedDelivery?.Date
                 .AddDays(Math.Max(result.PauseDays, delay));
 
-            var completed = stages.Count > 0 && stages.All(s => s.Status == "مكتملة");
+            // اكتمال المراحل المسجلة لا يلغي توقف المشروع الصريح:
+            // مشروع متوقف ومراحله مكتملة كلها يُعرض «متوقف» في
+            // الحالة والمؤشر والجملة، لا «مكتمل».
+            var allStagesCompleted = stages.Count > 0
+                                     && stages.All(s => s.Status == "مكتملة");
+            var completed = !result.IsPaused && allStagesCompleted;
             var lag = result.PlannedProgress - result.ActualProgress;
             // إنجاز قائم أو مرحلة مكتملة يعني المشروع بدأ فعلًا،
             // فلا يعود لحالة مخزنة «لم تبدأ» تناقض القائمة/التفاصيل.
@@ -141,12 +146,13 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 && (n.Priority == "عالية" || n.Priority == "عاجلة")
                 && n.Category != SiteNoteCategories.General);
             result.StatusIndicator = completed ? "● مكتمل"
+                : result.IsPaused ? "● متوقف"
                 : !result.HasPlannedSchedule
-                    ? result.IsPaused || openUrgent
+                    ? openUrgent
                         ? "● يحتاج انتباه"
                         : "● لا توجد خطة زمنية مسجلة"
                 : delay > 7 || lag > 10m ? "● متأخر"
-                : result.IsPaused || delay > 0 || lag > 3m || openUrgent
+                : delay > 0 || lag > 3m || openUrgent
                     ? "● يحتاج انتباه"
                     : "● وفق الخطة";
 
@@ -154,6 +160,16 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 ? result.HasPlannedSchedule
                     ? "المشروع مكتمل المراحل المسجلة."
                     : "المشروع مكتمل المراحل المسجلة، ولا توجد خطة زمنية مسجلة للمقارنة بها."
+                : result.IsPaused
+                    // التوقف يفسر الجدول بنفسه: لا فروع تأخير
+                    // فوقه توحي بأن العمل جارٍ ومتأخر.
+                    ? (allStagesCompleted
+                          ? "مراحل المشروع المسجلة مكتملة، لكن حالة " +
+                            "المشروع متوقفة حاليًا"
+                          : "العمل متوقف حاليًا") +
+                      (result.PauseDays > 0
+                          ? $"، والتوقفات المسجلة {result.PauseDays} يومًا."
+                          : ".")
                 : !result.HasPlannedSchedule
                     ? "لا توجد خطة زمنية مسجلة، فلا تُحسب نسبة إنجاز مخططة " +
                       "ولا يُقارن الإنجاز الفعلي بمخطط."
@@ -950,7 +966,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                && (costs.ProjectCosts != 0m || costs.AccruedFees != 0m
                    || costs.PassThroughPaidByOffice != 0m
                    || costs.ClientDirectCosts != 0m
-                   || costs.ClientDirectPayableCosts != 0m);
+                   || costs.ClientDirectPayableCosts != 0m
+                   || costs.CostsOnClientAccount != 0m);
 
         /// <summary>
         /// وسم مكونات «إجمالي تحمل العميل» بنطاقه الفعلي: تكاليف
@@ -1005,9 +1022,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 (netComputed
                     ? "؛ «الصافي» أعلاه يحتسب نيابة هذا المشروع فقط، " +
                       "والمسترد وارد في حساب العميل أصلًا وفواتير " +
-                      "شراء المكتب المسندة لبند مخصومة على حسابه " +
-                      "أصلًا، فلا يُضاف «المتبقي» هنا إلى الصافي " +
-                      "مرة أخرى."
+                      "شراء المكتب المسندة لبند داخل تكاليف المشروع " +
+                      "ومقابلة بقيودها على حسابه، فلا يُضاف " +
+                      "«المتبقي» هنا إلى الصافي مرة أخرى."
                     : "؛ نيابة هذا المشروع وحدها هي ما يدخل تسوية " +
                       "رصيد العميل."));
 
@@ -1017,9 +1034,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         /// تعطي رصيد حسابه، ثم تُخصم تكاليف هذا المشروع (بعد
         /// إضافة ما دفعه العميل مباشرة للموردين لمقبوضاته،
         /// ومقابلة ما سيدفعه مباشرة غير المسدد بعد الداخل في
-        /// التكاليف حتى لا يظهر مستحقًا للمكتب) وأتعاب إشرافه
-        /// غير المسجلة على حسابه بعد، فيخرج صافي واحد لا واردٌ
-        /// وحده يوهم بفائض قبل خصم التكاليف والأتعاب.
+        /// التكاليف حتى لا يظهر مستحقًا للمكتب، ومقابلة ما سُجل
+        /// من التكاليف والنيابة أصلًا على حسابه بقيود
+        /// CostOfPurchase/Expense حتى لا تُخصم مرتين) وأتعاب
+        /// إشرافه غير المسجلة على حسابه بعد، فيخرج صافي واحد
+        /// لا واردٌ وحده يوهم بفائض قبل خصم التكاليف والأتعاب.
         /// عرض فقط: لا قيد يُنشأ ولا يُعدَّل.
         /// </summary>
         internal static SummarySection ClientBalanceSection(SiteReportData data)
@@ -1063,6 +1082,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     || costs.PassThroughPaidByOffice != 0m
                     || costs.ClientDirectCosts != 0m
                     || costs.ClientDirectPayableCosts != 0m
+                    || costs.CostsOnClientAccount != 0m
                     || costs.FeesLoadFailed))
             {
                 if (costs.ClientDirectCosts != 0m)
@@ -1096,6 +1116,17 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         ReportValue.FromMoney(-costs.PassThroughPaidByOffice),
                         SummaryEmphasis.Expense));
                 }
+                if (costs.CostsOnClientAccount != 0m)
+                {
+                    // مسجلة بقيود على حسابه فخصمت رصيده أصلًا:
+                    // تُرد هنا مقابلةً لخصم التكاليف والنيابة
+                    // أعلاه حتى لا تُخصم التكلفة مرتين.
+                    metrics.Add(new SummaryMetric(
+                        "تكاليف مسجلة على حساب العميل أصلًا (مقابلةً " +
+                        "لخصمها في رصيد حسابه حتى لا تُخصم مرتين)",
+                        ReportValue.FromMoney(costs.CostsOnClientAccount),
+                        SummaryEmphasis.Income));
+                }
                 if (costs.FeesLoadFailed)
                 {
                     metrics.Add(Text("الصافي",
@@ -1123,9 +1154,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     }
                     // غير المسددة تُضاف مقابلةً لدخولها في تكاليف
                     // المشروع: أثرها محايد والصافي كما كان قبل
-                    // فصلها عن المدفوعة فعلًا.
+                    // فصلها عن المدفوعة فعلًا. والمسجل على حساب
+                    // العميل بقيود يُضاف مقابلةً لخصمه في رصيد
+                    // حسابه أصلًا حتى لا تُخصم التكلفة مرتين.
                     var net = client.Balance + costs.ClientDirectCosts
                               + costs.ClientDirectPayableCosts
+                              + costs.CostsOnClientAccount
                               - costs.ProjectCosts
                               - costs.PassThroughPaidByOffice
                               - unrecordedFees;
@@ -1142,6 +1176,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                             ? " + ما سيدفعه مباشرة للمورد غير المسدد بعد " +
                               "(مقابلةً لدخوله في تكاليف المشروع حتى لا " +
                               "يظهر مستحقًا للمكتب)"
+                            : string.Empty) +
+                        (costs.CostsOnClientAccount != 0m
+                            ? " + تكاليف المشروع والنيابة المسجلة على " +
+                              "حسابه أصلًا بقيود (مقابلةً لخصمها في " +
+                              "رصيد حسابه حتى لا تُخصم مرتين)"
                             : string.Empty) +
                         " − تكاليف المشروع − ما دفعه المكتب نيابةً عنه " +
                         "فيه − أتعاب الإشراف المستحقة غير المسجلة على حسابه؛ " +
@@ -1209,6 +1248,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         metrics.Add(new SummaryMetric(
                             "منها سيدفعها العميل مباشرة للمورد — غير مسددة بعد",
                             ReportValue.FromMoney(costs.ClientDirectPayableCosts)));
+                    }
+                    if (costs.OfficePurchaseCosts != 0m)
+                    {
+                        metrics.Add(new SummaryMetric(
+                            "منها مشتريات مكتب نيابةً عن العميل",
+                            ReportValue.FromMoney(costs.OfficePurchaseCosts)));
                     }
                     if (costs.PassThroughPaidByOffice != 0m)
                     {
@@ -1466,10 +1511,13 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 return "توجد فاتورة خامات سيدفعها العميل مباشرة وهي غير مسددة بعد ولم تُعتمد بعد، ولم تُحسب في تكاليف المشروع حتى اعتمادها.";
             if (warning.Contains("غير معتمدة") || warning.Contains("تُعتمد"))
                 return "توجد فاتورة خامات لم تُعتمد بعد، ولم تُحسب في تكاليف المشروع حتى اعتمادها.";
-            if (warning.Contains("عميل آخر") || warning.Contains("عميل مختلف"))
+            if (warning.Contains("عميل آخر") || warning.Contains("عميل مختلف")
+                || warning.Contains("عميلها مختلف"))
                 return "توجد فاتورة مرتبطة بالعقد لعميل آخر، ولم تُحسب في هذا المشروع.";
             if (warning.Contains("مشترك"))
                 return "توجد فاتورة مرتبطة بعقد مشترك دون تحديد مشروعها، ولم تُحسب هنا حتى تحديدها.";
+            if (warning.Contains("مطابقة غامضة"))
+                return "توجد مصروفات موقع متطابقة التاريخ والمبلغ قيد مراجعة المكتب لمطابقتها بقيود حساب العميل.";
             if (warning.Contains("مصروف موقع") || warning.Contains("ازدواج"))
                 return "رُصد احتمال ازدواج بين فاتورة ومصروف موقع بالمبلغ والتاريخ نفسهما، فحُسب مرة واحدة فقط.";
             return "توجد ملحوظة على تكاليف المشروع قيد المراجعة لدى المكتب.";

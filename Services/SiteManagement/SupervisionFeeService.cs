@@ -549,24 +549,43 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         /// </summary>
         public async Task OnExpenseSavedAsync(SiteProjectExpense expense)
         {
-            if (!expense.SiteProjectId.HasValue || !expense.StageId.HasValue) return;
+            if (!expense.SiteProjectId.HasValue || !expense.StageId.HasValue)
+            {
+                await ReconcileExpenseMirrorAsync(expense, 0m, null, null, null);
+                return;
+            }
 
             var project = await _context.SiteProjects.FirstOrDefaultAsync(p => p.Id == expense.SiteProjectId.Value);
-            if (project == null) return;
+            if (project == null)
+            {
+                await ReconcileExpenseMirrorAsync(expense, 0m, null, null, null);
+                return;
+            }
             if (!project.SupervisionContractId.HasValue)
             {
                 // فُكّ ارتباط المشروع بالعقد بعد استحقاق سابق — صفّر البقايا حتى لا يبقى استحقاق يتيم
-                await ReconcileOrphanedExpenseAccrualAsync(expense);
+                int? orphanContractId = await ReconcileOrphanedExpenseAccrualAsync(expense);
+                await ReconcileExpenseMirrorAsync(expense, 0m, null, null, null);
+                if (orphanContractId.HasValue)
+                    await ReconcileRoundingAdjustmentsAsync(orphanContractId.Value);
                 return;
             }
 
             var contract = await _context.ProfessionalSupervisionContracts
                 .FirstOrDefaultAsync(c => c.ID == project.SupervisionContractId.Value);
-            if (contract == null) return;
+            if (contract == null)
+            {
+                await ReconcileExpenseMirrorAsync(expense, 0m, null, null, null);
+                return;
+            }
+            if (project.ClientId != contract.ClientId)
+                throw new Exception("عقد إشراف المشروع لا يخص عميل المشروع — راجع ربط العقد قبل احتساب الأتعاب");
             if (contract.EffectiveKind != SupervisionContractKind.Percentage)
             {
                 // تغيّر نوع العقد بعيدًا عن «نسبة» بعد استحقاق سابق لهذا المصروف — صفّر البقايا
                 await ReconcileOrphanedExpenseAccrualAsync(expense);
+                await ReconcileExpenseMirrorAsync(expense, 0m, null, null, null);
+                await ReconcileRoundingAdjustmentsAsync(contract.ID);
                 return;
             }
 
@@ -610,12 +629,22 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             await ReconcileExpenseAccrualAsync(expense, contract.ID, target,
                 target > 0 || appliedPct.HasValue ? pct : appliedPct,
                 item?.Id, "استحقاق نسبة بند أتعاب من مصروف");
+            // مرآة حساب العميل بصافي الهدف نفسه (إصلاح قطعة 278:
+            // الدفتر وحده لا يخصم من رصيد العميل)، ثم ضبط تقريب
+            // إجمالي العقد على النسبة من إجمالي الأساس.
+            await ReconcileExpenseMirrorAsync(
+                expense, target, pct, item, project.ClientId);
+            await ReconcileRoundingAdjustmentsAsync(contract.ID);
         }
 
         /// <summary>يُستدعى قبل حذف مصروف: يُصفّر استحقاقه بصف معاكس داخل السجل.</summary>
         public async Task OnExpenseDeletedAsync(SiteProjectExpense expense)
         {
-            if (!expense.SiteProjectId.HasValue) return;
+            if (!expense.SiteProjectId.HasValue)
+            {
+                await ReconcileExpenseMirrorAsync(expense, 0m, null, null, null);
+                return;
+            }
             var project = await _context.SiteProjects.FirstOrDefaultAsync(p => p.Id == expense.SiteProjectId.Value);
 
             decimal? appliedPct = await _context.SupervisionFeeAccruals
@@ -632,24 +661,31 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     .Where(a => a.SourceType == SupervisionAccrualSource.ExpensePercentage && a.SourceId == expense.Id)
                     .OrderBy(a => a.Id)
                     .FirstOrDefaultAsync();
-                if (firstRow == null) return;
+                if (firstRow == null)
+                {
+                    await ReconcileExpenseMirrorAsync(expense, 0m, null, null, null);
+                    return;
+                }
                 contractId = firstRow.SupervisionContractId;
             }
 
             await ReconcileExpenseAccrualAsync(expense, contractId.Value, 0m, appliedPct, null, "عكس استحقاق مصروف محذوف");
+            await ReconcileExpenseMirrorAsync(expense, 0m, null, null, null);
+            await ReconcileRoundingAdjustmentsAsync(contractId.Value);
         }
 
-        /// <summary>يصفّر استحقاقات مصروف لم يعد مشروعُه مرتبطًا بأي عقد، باستخدام عقد الصفوف القائمة نفسها.</summary>
-        private async Task ReconcileOrphanedExpenseAccrualAsync(SiteProjectExpense expense)
+        /// <summary>يصفّر استحقاقات مصروف لم يعد مشروعُه مرتبطًا بأي عقد، باستخدام عقد الصفوف القائمة نفسها. يعيد عقد الصفوف إن وُجد.</summary>
+        private async Task<int?> ReconcileOrphanedExpenseAccrualAsync(SiteProjectExpense expense)
         {
             var firstRow = await _context.SupervisionFeeAccruals
                 .Where(a => a.SourceType == SupervisionAccrualSource.ExpensePercentage && a.SourceId == expense.Id)
                 .OrderBy(a => a.Id)
                 .FirstOrDefaultAsync();
-            if (firstRow == null) return;
+            if (firstRow == null) return null;
 
             await ReconcileExpenseAccrualAsync(expense, firstRow.SupervisionContractId, 0m,
                 firstRow.AppliedPercentage, null, "عكس استحقاق مصروف لم يعد مرتبطًا بعقد إشراف");
+            return firstRow.SupervisionContractId;
         }
 
         /// <summary>
@@ -718,6 +754,339 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             }
 
             if (changed) await _context.SaveChangesAsync();
+        }
+
+        // ===================== مرآة حساب العميل وتسوية التقريب =====================
+
+        /// <summary>
+        /// مرآة أتعاب مصروف موقع واحدة على حساب العميل بصافي الهدف
+        /// (نفس نمط مرآة الفاتورة): تُحدَّث في مكانها، تُنقّى
+        /// التكرارات، وتُحذف عند هدف صفر. بلا مرآة يبقى الاستحقاق
+        /// في الدفتر فقط ولا يخصم من رصيد العميل (عيب قطعة 278).
+        /// للأمام فقط: لا تعبئة رجعية للمصروفات القائمة حتى لا
+        /// تُخصم أتعاب سوّيت يدويًا مرة ثانية.
+        /// </summary>
+        private async Task ReconcileExpenseMirrorAsync(
+            SiteProjectExpense expense, decimal target, decimal? pct,
+            SupervisionFeeItem? item, int? clientId)
+        {
+            var mirrors = await _context.Transactions
+                .Where(t => t.Type == TransactionType.SupervisionFeeAccrual
+                            && t.SiteProjectExpenseId == expense.Id)
+                .OrderBy(t => t.ID)
+                .ToListAsync();
+
+            bool changed = false;
+            if (target <= 0m || !clientId.HasValue)
+            {
+                if (mirrors.Count > 0)
+                {
+                    _context.Transactions.RemoveRange(mirrors);
+                    changed = true;
+                }
+            }
+            else
+            {
+                string? clientName = await _context.Clients
+                    .Where(c => c.ID == clientId.Value)
+                    .Select(c => c.OwnerName)
+                    .FirstOrDefaultAsync();
+                string? stageName = expense.StageId.HasValue
+                    ? await _context.SiteProjectStages
+                        .Where(s => s.Id == expense.StageId.Value)
+                        .Select(s => s.StageName)
+                        .FirstOrDefaultAsync()
+                    : null;
+                string pctText = pct.HasValue ? pct.Value.ToString("0.####") : "—";
+                string itemLabel = string.IsNullOrWhiteSpace(item?.Name)
+                    ? "أتعاب إشراف" : $"أتعاب {item!.Name}";
+                string desiredItem =
+                    $"{itemLabel} بنسبة {pctText}% من مصروف موقع «{expense.Description}»" +
+                    (string.IsNullOrWhiteSpace(stageName) ? string.Empty : $" — مرحلة {stageName}");
+                string desiredNotes =
+                    $"قاعدة النسبة: مبلغ مصروف الموقع كما هو مسجل {expense.Amount:N2} × {pctText}% = {target:N2}. " +
+                    "هذا القيد أتعاب البند فقط؛ مبلغ المصروف نفسه تكلفة/استرداد يُسوّى في تقرير المشروع بلا ازدواج.";
+                string desiredFrom = string.IsNullOrWhiteSpace(clientName) ? "العميل" : clientName;
+                string desiredCode = $"SE-{expense.Id}";
+
+                var mirror = mirrors.FirstOrDefault();
+                if (mirror == null)
+                {
+                    mirror = new Transaction { Type = TransactionType.SupervisionFeeAccrual };
+                    _context.Transactions.Add(mirror);
+                    changed = true;
+                }
+                bool mirrorChanged =
+                    mirror.PaymentCode != desiredCode ||
+                    mirror.Item != desiredItem ||
+                    mirror.Amount != target ||
+                    mirror.Date != expense.Date ||
+                    mirror.Notes != desiredNotes ||
+                    mirror.FromAccount != desiredFrom ||
+                    mirror.ToAccount != "أتعاب إشراف" ||
+                    mirror.Operation != "استحقاق أتعاب إشراف" ||
+                    mirror.ClientId != clientId ||
+                    mirror.SiteProjectExpenseId != expense.Id ||
+                    mirror.PurchaseInvoiceId != null ||
+                    mirror.SupervisionContractId != null ||
+                    mirror.PaymentStatus != "Unpaid" ||
+                    mirror.IsArchived;
+                if (mirrorChanged)
+                {
+                    mirror.PaymentCode = desiredCode;
+                    mirror.Item = desiredItem;
+                    mirror.Amount = target;
+                    mirror.Date = expense.Date;
+                    mirror.Notes = desiredNotes;
+                    mirror.FromAccount = desiredFrom;
+                    mirror.ToAccount = "أتعاب إشراف";
+                    mirror.Operation = "استحقاق أتعاب إشراف";
+                    mirror.ClientId = clientId;
+                    mirror.SiteProjectExpenseId = expense.Id;
+                    mirror.PurchaseInvoiceId = null;
+                    mirror.SupervisionContractId = null;
+                    mirror.PaymentStatus = "Unpaid";
+                    mirror.IsArchived = false;
+                    mirror.UpdatedAtUtc = DateTime.UtcNow;
+                    changed = true;
+                }
+                foreach (var duplicate in mirrors.Skip(1))
+                {
+                    _context.Transactions.Remove(duplicate);
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                // كتابة نظامية: محرّر بلا صلاحية إنشاء يعدّل مصروفًا
+                // قديمًا بلا مرآة لا يجب أن يفشل إنشاء مرآته.
+                using var systemScope = PermissionService.BeginSystemSaveScope();
+                await _context.SaveChangesAsync();
+            }
+        }
+
+        /// <summary>
+        /// ضبط إجمالي أتعاب عقد نسبة على النسبة من إجمالي الأساس
+        /// مقربًا لقرشين، لكل مجموعة (بند × نسبة مجمّدة) على حدة:
+        /// كل مصدر يبقى على تقريب معادلته وحده قابلًا للتدقيق،
+        /// والفرق سطر تسوية تقريب صريح في الدفتر ومرآة واحدة
+        /// موقّعة على حساب العميل. يعيد مبلغ مرآة التسوية.
+        /// العقود القائمة لا تتغير إلا باستدعاء صريح أو أول تعديل
+        /// مصدر لاحق — لا مسح ترحيلي صامت.
+        /// </summary>
+        public async Task<decimal> ReconcileRoundingAdjustmentsAsync(int contractId)
+        {
+            var contract = await _context.ProfessionalSupervisionContracts
+                .FirstOrDefaultAsync(c => c.ID == contractId);
+            if (contract == null
+                || contract.EffectiveKind != SupervisionContractKind.Percentage)
+                return 0m;
+
+            var items = await GetFeeItemsAsync(contractId);
+            var accruals = await _context.SupervisionFeeAccruals
+                .Where(a => a.SupervisionContractId == contractId)
+                .ToListAsync();
+            decimal? FrozenPct(SupervisionAccrualSource type, int sourceId)
+                => accruals
+                    .Where(a => a.SourceType == type && a.SourceId == sourceId
+                                && a.AppliedPercentage.HasValue
+                                && a.AppliedPercentage.Value > 0m)
+                    .OrderBy(a => a.Id)
+                    .Select(a => a.AppliedPercentage)
+                    .FirstOrDefault();
+
+            // أساس كل مجموعة من جداول المصادر بشروط الأهلية نفسها
+            var groups = new Dictionary<(int? ItemId, decimal Pct),
+                (decimal Basis, int Count)>();
+            void AddBasis(int? itemId, decimal pct, decimal basis)
+            {
+                var key = (itemId, pct);
+                groups.TryGetValue(key, out var current);
+                groups[key] = (current.Basis + basis, current.Count + 1);
+            }
+
+            var projectIds = await _context.SiteProjects
+                .Where(p => p.SupervisionContractId == contractId)
+                .Select(p => p.Id)
+                .ToListAsync();
+            var expenses = await _context.SiteProjectExpenses
+                .Where(e => e.SiteProjectId.HasValue
+                            && projectIds.Contains(e.SiteProjectId.Value)
+                            && e.IncludeInFeeBase
+                            && (e.FeeItemId.HasValue
+                                || e.ExpenseKind == SiteExpenseKind.ProjectCost))
+                .ToListAsync();
+            var legacyItem = items.FirstOrDefault(
+                i => i.Kind == SupervisionFeeItemKind.Legacy);
+            foreach (var expense in expenses)
+            {
+                int? itemId = expense.FeeItemId
+                    ?? (expense.ExpenseKind == SiteExpenseKind.ProjectCost
+                        ? legacyItem?.Id : null);
+                decimal pct = FrozenPct(
+                        SupervisionAccrualSource.ExpensePercentage, expense.Id)
+                    ?? items.FirstOrDefault(i => i.Id == itemId)?.Percentage
+                    ?? contract.FeesPercentage;
+                if (pct > 0m) AddBasis(itemId, pct, expense.Amount);
+            }
+
+            var invoices = await _context.PurchaseInvoices
+                .Where(pi => pi.SupervisionContractId == contractId
+                             && pi.IsApproved
+                             && (pi.Payer != PurchaseInvoicePayer.Office
+                                 || pi.FeeItemId.HasValue))
+                .ToListAsync();
+            foreach (var invoice in invoices)
+            {
+                decimal pct = FrozenPct(
+                        SupervisionAccrualSource.PurchaseInvoicePercentage, invoice.ID)
+                    ?? (invoice.AppliedFeePercentage > 0m
+                        ? invoice.AppliedFeePercentage.Value
+                        : items.FirstOrDefault(i => i.Id == invoice.FeeItemId)?.Percentage
+                          ?? contract.FeesPercentage);
+                if (pct > 0m) AddBasis(invoice.FeeItemId, pct, invoice.TotalAmount);
+            }
+
+            bool changed = false;
+            decimal roundingMirrorTarget = 0m;
+            // مجموعات الدفتر القائمة أيضًا حتى تُصفَّى تسوية مجموعة
+            // زالت مصادرها كلها.
+            var keys = new HashSet<(int? ItemId, decimal Pct)>(groups.Keys);
+            foreach (var row in accruals.Where(
+                         a => a.SourceType == SupervisionAccrualSource.RoundingAdjustment
+                              && a.AppliedPercentage.HasValue))
+                keys.Add((row.FeeItemId, row.AppliedPercentage!.Value));
+
+            foreach (var key in keys)
+            {
+                groups.TryGetValue(key, out var group);
+                decimal sourceNet = accruals
+                    .Where(a => (a.SourceType == SupervisionAccrualSource.ExpensePercentage
+                                 || a.SourceType == SupervisionAccrualSource.PurchaseInvoicePercentage)
+                                && a.FeeItemId == key.ItemId
+                                && a.AppliedPercentage == key.Pct)
+                    .Sum(a => a.Amount);
+                decimal groupTarget = Math.Round(group.Basis * key.Pct / 100m, 2);
+                decimal roundingTarget = Math.Round(groupTarget - sourceNet, 2);
+                // حارس سلامة: تسوية أكبر من نصف قرش لكل مصدر (+قرش)
+                // تعني خلل أهلية/إسناد لا تقريبًا — لا تخفِه.
+                if (Math.Abs(roundingTarget) > 0.005m * group.Count + 0.01m)
+                    continue;
+                roundingMirrorTarget += roundingTarget;
+
+                decimal existingNet = accruals
+                    .Where(a => a.SourceType == SupervisionAccrualSource.RoundingAdjustment
+                                && a.FeeItemId == key.ItemId
+                                && a.AppliedPercentage == key.Pct)
+                    .Sum(a => a.Amount);
+                decimal delta = Math.Round(roundingTarget - existingNet, 2);
+                if (delta == 0m) continue;
+                _context.SupervisionFeeAccruals.Add(new SupervisionFeeAccrual
+                {
+                    SupervisionContractId = contractId,
+                    SiteProjectId = null,
+                    StageId = null,
+                    FeeItemId = key.ItemId,
+                    SourceType = SupervisionAccrualSource.RoundingAdjustment,
+                    SourceId = null,
+                    Amount = delta,
+                    BasisAmount = group.Basis,
+                    AppliedPercentage = key.Pct,
+                    CreatedAt = DateTime.Now,
+                    Note = $"تسوية تقريب أتعاب: {group.Basis:N2} × {key.Pct:0.####}% = " +
+                           $"{groupTarget:N2}، ومجموع تقريب المصادر {sourceNet:N2}، " +
+                           $"فالتسوية {roundingTarget:N2}",
+                    UpdatedAtUtc = DateTime.UtcNow,
+                    SyncId = Guid.NewGuid().ToString()
+                });
+                changed = true;
+            }
+
+            // مرآة التسوية الواحدة الموقّعة على حساب العميل
+            var mirrors = await _context.Transactions
+                .Where(t => t.Type == TransactionType.SupervisionFeeAccrual
+                            && t.SupervisionContractId == contractId
+                            && t.SiteProjectExpenseId == null
+                            && t.PurchaseInvoiceId == null)
+                .OrderBy(t => t.ID)
+                .ToListAsync();
+            if (roundingMirrorTarget == 0m)
+            {
+                if (mirrors.Count > 0)
+                {
+                    _context.Transactions.RemoveRange(mirrors);
+                    changed = true;
+                }
+            }
+            else
+            {
+                string? clientName = await _context.Clients
+                    .Where(c => c.ID == contract.ClientId)
+                    .Select(c => c.OwnerName)
+                    .FirstOrDefaultAsync();
+                var mirror = mirrors.FirstOrDefault();
+                if (mirror == null)
+                {
+                    mirror = new Transaction
+                    {
+                        Type = TransactionType.SupervisionFeeAccrual,
+                        Date = DateTime.Today
+                    };
+                    _context.Transactions.Add(mirror);
+                    changed = true;
+                }
+                string desiredCode = $"FEE-RND-{contractId}";
+                string desiredItem = "تسوية تقريب أتعاب إشراف";
+                string desiredNotes =
+                    "ضبط إجمالي أتعاب العقد على النسبة من إجمالي الأساس " +
+                    "مقربًا لقرشين؛ كل مصدر على تقريب معادلته وحده وهذا " +
+                    "القيد فرق التقريب فقط.";
+                string desiredFrom = string.IsNullOrWhiteSpace(clientName)
+                    ? "العميل" : clientName;
+                bool mirrorChanged =
+                    mirror.PaymentCode != desiredCode ||
+                    mirror.Item != desiredItem ||
+                    mirror.Amount != roundingMirrorTarget ||
+                    mirror.Notes != desiredNotes ||
+                    mirror.FromAccount != desiredFrom ||
+                    mirror.ToAccount != "أتعاب إشراف" ||
+                    mirror.Operation != "استحقاق أتعاب إشراف" ||
+                    mirror.ClientId != contract.ClientId ||
+                    mirror.SupervisionContractId != contractId ||
+                    mirror.PaymentStatus != "Unpaid" ||
+                    mirror.IsArchived;
+                if (mirrorChanged)
+                {
+                    mirror.PaymentCode = desiredCode;
+                    mirror.Item = desiredItem;
+                    mirror.Amount = roundingMirrorTarget;
+                    mirror.Notes = desiredNotes;
+                    mirror.FromAccount = desiredFrom;
+                    mirror.ToAccount = "أتعاب إشراف";
+                    mirror.Operation = "استحقاق أتعاب إشراف";
+                    mirror.ClientId = contract.ClientId;
+                    mirror.SupervisionContractId = contractId;
+                    mirror.SiteProjectExpenseId = null;
+                    mirror.PurchaseInvoiceId = null;
+                    mirror.PaymentStatus = "Unpaid";
+                    mirror.IsArchived = false;
+                    mirror.UpdatedAtUtc = DateTime.UtcNow;
+                    changed = true;
+                }
+                foreach (var duplicate in mirrors.Skip(1))
+                {
+                    _context.Transactions.Remove(duplicate);
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                using var systemScope = PermissionService.BeginSystemSaveScope();
+                await _context.SaveChangesAsync();
+            }
+            return roundingMirrorTarget;
         }
 
         // ===================== التحصيل =====================

@@ -4802,6 +4802,12 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
                     b.Property<int?>("PurchaseInvoiceId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("SiteProjectExpenseId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("SupervisionContractId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("SyncId")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -4825,6 +4831,14 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
                     b.HasIndex("ProfessionalLicenseContractId");
 
                     b.HasIndex("PurchaseInvoiceId");
+
+                    b.HasIndex("SiteProjectExpenseId")
+                        .IsUnique()
+                        .HasFilter("\"Type\" = 13 AND \"SiteProjectExpenseId\" IS NOT NULL");
+
+                    b.HasIndex("SupervisionContractId")
+                        .IsUnique()
+                        .HasFilter("\"Type\" = 13 AND \"SupervisionContractId\" IS NOT NULL AND \"SiteProjectExpenseId\" IS NULL AND \"PurchaseInvoiceId\" IS NULL");
 
                     b.HasIndex("Date", "ClientId");
 

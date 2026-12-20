@@ -54,6 +54,17 @@ namespace SimpleAccountingAppNew
         [ForeignKey("PurchaseInvoiceId")]
         public PurchaseInvoice? PurchaseInvoice { get; set; }
 
+        // مرآة أتعاب مصروف موقع (إصلاح اختبار قطعة 278): رقم ربط
+        // فقط بلا مفتاح أجنبي كنموذج عقد الترخيص أعلاه، حتى لا
+        // يمنع حذف المصروف ولا يُحذف تبعًا له؛ الخدمة تحذف
+        // المرآة بنفسها قبل حذف المصروف، ودمج المزامنة يعيد
+        // ترقيمه عبر SoftLinks. null = ليست مرآة مصروف موقع.
+        public int? SiteProjectExpenseId { get; set; }
+
+        // مرآة تسوية تقريب أتعاب عقد إشراف: رقم ربط فقط بلا
+        // مفتاح أجنبي، وnull = ليست مرآة تسوية تقريب.
+        public int? SupervisionContractId { get; set; }
+
         // حالة الدفع: Paid, Unpaid
         public string? PaymentStatus { get; set; }
 

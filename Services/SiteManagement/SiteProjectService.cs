@@ -121,12 +121,16 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         }
 
         /// <summary>
-        /// حالة العرض المشتقة من عدّادات حالات المراحل: قيد
-        /// التنفيذ، ثم متوقفة، ثم كلها مكتملة، ثم بعضها مكتمل
-        /// (بدأ العمل ولو بين مرحلتين — كان يظهر «لم تبدأ» رغم
-        /// تقدم فعلي كـ92.8%)، وإلا لم تبدأ. بلا مراحل تبقى
-        /// الحالة المخزنة كما هي. تُستخدم في القائمة ونافذة
-        /// التفاصيل معًا فلا تتناقض الحالتان.
+        /// حالة العرض المشتقة من عدّادات حالات المراحل: مرحلة
+        /// جارية تغلب كل شيء (عمل مستأنف فعلًا)، ثم مرحلة
+        /// متوقفة، ثم الحالة المخزنة «متوقفة» تغلب اكتمال كل
+        /// المراحل أو بعضها (مشروع أوقفه المستخدم صراحة — قطعة
+        /// 278: 18 مرحلة مكتملة ومخزنه متوقفة كان يظهر
+        /// «مكتملة»)، ثم كلها مكتملة، ثم بعضها مكتمل (بدأ
+        /// العمل ولو بين مرحلتين — كان يظهر «لم تبدأ» رغم تقدم
+        /// فعلي كـ92.8%)، وإلا لم تبدأ. بلا مراحل تبقى الحالة
+        /// المخزنة كما هي. تُستخدم في القائمة ونافذة التفاصيل
+        /// معًا فلا تتناقض الحالتان.
         /// </summary>
         public static string DeriveDisplayStatus(
             int stageCount, int inProgress, int stopped, int completed, string storedStatus)
@@ -134,9 +138,10 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             if (stageCount <= 0) return storedStatus;
             if (inProgress > 0) return "قيد التنفيذ";
             if (stopped > 0) return "متوقفة";
+            if (storedStatus == "متوقفة") return "متوقفة";
             if (completed >= stageCount) return "مكتملة";
             if (completed > 0) return "قيد التنفيذ";
-            return storedStatus == "متوقفة" ? "متوقفة" : "لم تبدأ";
+            return "لم تبدأ";
         }
 
         /// <summary>المراحل النهائية (Leaf) فقط: لا مرحلة أخرى تشير إليها كأب.</summary>
@@ -209,7 +214,13 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         /// كل إعادة حساب) ويُمسح عند الخروج منه، والنزول عن
         /// الإكمال يعيد «قيد التنفيذ» ما دام التقدم موجبًا أو
         /// توجد مرحلة جارية/منتهية، و«متوقفة» إن توقفت النهائية
-        /// بلا جارية، و«لم تبدأ» عند صفر بلا أي بدء.
+        /// بلا جارية، و«لم تبدأ» عند صفر بلا أي بدء. استثناء
+        /// المشروع المخزن «متوقفة» (أوقفه المستخدم صراحة، قطعة
+        /// 278): اكتمال كل النهائية لا يحوّله «مكتملة» ولا يكتب
+        /// CompletedAt جديدًا ونسبته 100٪، والخروج من ذلك
+        /// الاكتمال (مرحلة جديدة مثلًا) أو بعض المراحل مكتملًا
+        /// بلا مرحلة جارية لا يمسح «متوقفة» — مرحلة جارية وحدها
+        /// تغلبها (عمل مستأنف)، كحالة العرض تمامًا.
         /// suppressInProgress (بدء/استئناف في مشروع مؤرشف، بند 4):
         /// لا يُدفع المخزن إلى «قيد التنفيذ» وتبقى حالته كما هي.
         /// لا حفظ هنا — الحفظ على المستدعي.
@@ -224,12 +235,20 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
             if (leaves.Count > 0 && leaves.All(s => s.Status == "مكتملة"))
             {
+                if (project.Status == "متوقفة")
+                {
+                    // أوقفه المستخدم صراحة: يبقى متوقفة بنسبة
+                    // 100٪، ولا يُكتب CompletedAt جديدًا
+                    project.ProgressPercentage = 100m;
+                    return;
+                }
                 if (project.Status != "مكتملة" || !project.CompletedAt.HasValue)
                     project.CompletedAt = utcNow;
                 project.Status = "مكتملة";
                 return;
             }
 
+            bool storedStopped = project.Status == "متوقفة";
             bool wasCompleted = project.Status == "مكتملة"
                 || project.CompletedAt.HasValue;
             project.CompletedAt = null;
@@ -239,8 +258,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 derived = "قيد التنفيذ";
             else if (leaves.Any(s => s.Status == "متوقفة"))
                 derived = "متوقفة";
-            else if (project.ProgressPercentage > 0m
-                     || leaves.Any(s => s.Status == "مكتملة"))
+            else if (!storedStopped
+                     && (project.ProgressPercentage > 0m
+                         || leaves.Any(s => s.Status == "مكتملة")))
+                // بعض المراحل مكتمل/تقدم موجب بلا مرحلة جارية
+                // لا يمسح إيقافًا صريحًا مخزنًا (خروج من اكتمال
+                // كل النهائية بمرحلة جديدة مثلًا)
                 derived = "قيد التنفيذ";
             else if (stageList.Any(s => s.Status == "قيد التنفيذ"))
                 // مرحلة أب بدأت وفروعها لم تبدأ بعد: بدء أي مرحلة
@@ -254,8 +277,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     project.Status = derived;
             }
             else if (wasCompleted || leaves.Count > 0)
-                project.Status = project.Status == "متوقفة" && !wasCompleted
-                    ? "متوقفة" : "لم تبدأ";
+                // الإيقاف الصريح المخزن يبقى حتى لو تبقّى
+                // CompletedAt قديم جعل wasCompleted صادقة
+                project.Status = storedStopped ? "متوقفة" : "لم تبدأ";
             // بلا مراحل ولم يكن مكتملًا: تبقى الحالة المخزنة
         }
 

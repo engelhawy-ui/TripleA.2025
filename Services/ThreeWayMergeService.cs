@@ -140,6 +140,9 @@ namespace SimpleAccountingAppNew.Services
                 ["TodoItems.RecurrenceSourceId"] = "TodoItems",
                 // معاملة عميل مرتبطة بعقد ترخيص (Transaction.ProfessionalLicenseContractId)
                 ["Transactions.ProfessionalLicenseContractId"] = "ProfessionalLicenseContracts",
+                // مرآة أتعاب مصروف موقع ومرآة تسوية تقريب عقد إشراف
+                ["Transactions.SiteProjectExpenseId"] = "SiteProjectExpenses",
+                ["Transactions.SupervisionContractId"] = "ProfessionalSupervisionContracts",
                 // عقد ترخيص مرتبط بمعاملة الدفعة الأولى
                 ["ProfessionalLicenseContracts.DownPaymentTransactionId"] = "Transactions",
                 // سجل تدقيق الموقع: مرحلة مرتبطة

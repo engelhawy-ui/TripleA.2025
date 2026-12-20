@@ -34,6 +34,38 @@ namespace SimpleAccountingAppNew
             "اختر العميل أو اكتب للبحث…";
 
         /// <summary>
+        /// سياق قاعدة بيانات خاص بهذه النافذة وحدها، لا المشترك:
+        /// التنقل المركزي (WindowStateService.Navigate) يبني الوجهة
+        /// ويُظهرها قبل إغلاق الصفحة السابقة، والسابقة عند إغلاقها
+        /// تتخلص من السياق المشترك — فلو التقطته هذه الصفحة في
+        /// منشئها لمات تحتها، وكل بحث/اختيار عميل بعد إعادة فتحها
+        /// (تحميل حركاته وأرصدته) يرمي ObjectDisposedException.
+        /// وبالمقابل إغلاق هذه الصفحة يتخلص من سياقها فقط، فلا
+        /// يقتل سياق الوجهة التالية التي بُنيت قبل إغلاقها.
+        /// المصنع القابل للحقن للاختبار على قاعدة مؤقتة فقط.
+        /// </summary>
+        internal static AppDbContext CreatePageContext(
+            Func<AppDbContext>? contextFactory = null) =>
+            contextFactory?.Invoke() ?? DbContextManager.CreateContext();
+
+        /// <summary>عملاء قائمة البحث كما تُحمَّل عند فتح الصفحة.</summary>
+        internal static List<Client> LoadClientsForSearch(
+            AppDbContext context) =>
+            context.Clients.OrderBy(c => c.OwnerName).ToList();
+
+        /// <summary>
+        /// حركات العميل المختار من البحث كما تُحمَّل عند اختياره
+        /// (ClientComboBox_SelectionChanged) لعرض السجل.
+        /// </summary>
+        internal static List<Transaction> LoadClientTransactions(
+            AppDbContext context, int clientId) =>
+            context.Transactions
+                .Where(t => t.ClientId == clientId)
+                .Include(t => t.Client)
+                .OrderBy(t => t.Date).ThenBy(t => t.ID)
+                .ToList();
+
+        /// <summary>
         /// اختيار العميل عند فتح الصفحة: الممرَّر صراحة فقط إن
         /// وُجد، وإلا لا اختيار إطلاقًا (لا أول القائمة ولا آخر
         /// مختار) حتى لا تُعرض بيانات عميل لم يقصده المستخدم.
@@ -67,7 +99,7 @@ namespace SimpleAccountingAppNew
         public AccountsForm(int? preselectedClientId = null)
         {
             InitializeComponent();
-            _context = DbContextManager.GetSharedContext();
+            _context = CreatePageContext();
 
             // تحديث عنوان النافذة باسم الشركة الحالي فور فتح النموذج
             UpdateCompanyInfoInTitle();
@@ -78,14 +110,16 @@ namespace SimpleAccountingAppNew
 
             // بحث العملاء بالكتابة: سلوك SearchableComboBox الموحد (بند 12)
 
-            // Subscribe to window closing event
-            this.Closing += AccountsForm_Closing;
+            // التخلص من سياق النافذة بعد اكتمال إغلاقها فعلًا
+            this.Closed += AccountsForm_Closed;
         }
 
-        private void AccountsForm_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+        private void AccountsForm_Closed(object? sender, EventArgs e)
         {
-            // Dispose the shared context when window closes
-            DbContextManager.DisposeSharedContext();
+            // Closed لا Closing: لا يموت السياق إن أُلغي إغلاق
+            // وبقيت النافذة مفتوحة، ولا يُمسّ أي سياق مشترك
+            // قد تكون الوجهة التالية التقطته قبل إغلاقنا.
+            _context.Dispose();
         }
 
         // دالة لتحديث عنوان النافذة باسم الشركة من الإعدادات
@@ -108,7 +142,7 @@ namespace SimpleAccountingAppNew
         {
             try
             {
-                _allClients = _context.Clients.OrderBy(c => c.OwnerName).ToList();
+                _allClients = LoadClientsForSearch(_context);
                 if (_allClients.Any())
                 {
                     ClientComboBox.ItemsSource = _allClients;
@@ -1012,11 +1046,8 @@ namespace SimpleAccountingAppNew
         private void UpdateTransactionsDataGrid(int clientId)
         {
             _allClientTransactions.Clear();
-            _allClientTransactions.AddRange(_context.Transactions
-                                             .Where(t => t.ClientId == clientId)
-                                             .Include(t => t.Client)
-                                             .OrderBy(t => t.Date).ThenBy(t => t.ID)
-                                             .ToList());
+            _allClientTransactions.AddRange(
+                LoadClientTransactions(_context, clientId));
             ApplyTransactionSearch();
         }
 

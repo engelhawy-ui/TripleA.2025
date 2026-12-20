@@ -422,6 +422,21 @@ namespace SimpleAccountingAppNew
                 .HasForeignKey(pi => pi.FeeItemId)
                 .OnDelete(DeleteBehavior.Restrict);
 
+            // مرايا أتعاب مصروف الموقع وتسوية التقريب (روابط ناعمة
+            // بلا FK): فهرس فريد جزئي لكلٍّ منهما حاجز ازدواج بنيوي
+            // — مرآة واحدة لكل مصروف ومرآة تسوية واحدة لكل عقد.
+            // SupervisionFeeAccrual = 13 في TransactionType (OfficeExpense = 12).
+            modelBuilder.Entity<Transaction>()
+                .HasIndex(t => t.SiteProjectExpenseId)
+                .IsUnique()
+                .HasFilter("\"Type\" = 13 AND \"SiteProjectExpenseId\" IS NOT NULL");
+            modelBuilder.Entity<Transaction>()
+                .HasIndex(t => t.SupervisionContractId)
+                .IsUnique()
+                .HasFilter("\"Type\" = 13 AND \"SupervisionContractId\" IS NOT NULL " +
+                           "AND \"SiteProjectExpenseId\" IS NULL " +
+                           "AND \"PurchaseInvoiceId\" IS NULL");
+
             // دفعة واحدة قد تُوزَّع أتعابًا على بندين واستردادًا؛
             // لا تكرار لنفس (معاملة + تخصيص + بند) — الفهرس فريد
             // وقيم FeeItemId الفارغة متميزة في SQLite فيبقى منع
