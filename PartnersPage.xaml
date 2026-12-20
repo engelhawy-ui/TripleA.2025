@@ -276,7 +276,7 @@
                                     <StackPanel Margin="0,0,14,8">
                                         <TextBlock Text="عرض عضويات مشروع" Style="{StaticResource LabelStyle}"/>
                                         <ComboBox x:Name="MembershipFilterCombo" Width="280" Style="{StaticResource InputComboStyle}"
-                                                  DisplayMemberPath="Name" SelectionChanged="MembershipFilterCombo_SelectionChanged"
+                                                  DisplayMemberPath="DisplayName" SelectionChanged="MembershipFilterCombo_SelectionChanged"
                                                   ToolTip="فلترة جدول العضويات على مشروع واحد أو عرض الكل"/>
                                     </StackPanel>
                                 </WrapPanel>
@@ -284,7 +284,7 @@
                                     <StackPanel Margin="0,0,14,8">
                                         <TextBlock Text="المشروع *" Style="{StaticResource LabelStyle}"/>
                                         <ComboBox x:Name="MembershipProjectCombo" Width="280" Style="{StaticResource InputComboStyle}"
-                                                  DisplayMemberPath="Name" ToolTip="المشروع الذي يدخله الشريك"/>
+                                                  DisplayMemberPath="DisplayName" ToolTip="المشروع الذي يدخله الشريك (المشروعات القائمة فقط)"/>
                                     </StackPanel>
                                     <StackPanel Margin="0,0,14,8">
                                         <TextBlock Text="الشريك *" Style="{StaticResource LabelStyle}"/>
@@ -361,7 +361,7 @@
                                     <StackPanel Margin="0,0,14,8">
                                         <TextBlock Text="المشروع" Style="{StaticResource LabelStyle}"/>
                                         <ComboBox x:Name="DistributionProjectCombo" Width="300" Style="{StaticResource InputComboStyle}"
-                                                  DisplayMemberPath="Name" ToolTip="المشروع المراد توزيع ربحه"/>
+                                                  DisplayMemberPath="DisplayName" ToolTip="المشروع المراد توزيع ربحه (المؤرشف موسوم ويمكن توزيع ربحه النهائي)"/>
                                     </StackPanel>
                                     <StackPanel Margin="0,0,14,8">
                                         <TextBlock Text="من تاريخ" Style="{StaticResource LabelStyle}"/>
@@ -480,13 +480,10 @@
                                         <DatePicker x:Name="WithdrawalDate" Width="170" Style="{StaticResource InputDateStyle}"/>
                                     </StackPanel>
                                     <StackPanel Margin="0,0,14,8">
-                                        <TextBlock Text="يُصرف من خزينة" Style="{StaticResource LabelStyle}"/>
-                                        <ComboBox x:Name="WithdrawalAccountCombo" Width="190" Style="{StaticResource InputComboStyle}"
-                                                  ToolTip="الخزينة التي يخرج منها المسحوب فعليًا">
-                                            <ComboBoxItem Content="كاش" IsSelected="True"/>
-                                            <ComboBoxItem Content="حساب بنكي"/>
-                                            <ComboBoxItem Content="محفظة"/>
-                                        </ComboBox>
+                                        <TextBlock Text="حساب الصرف" Style="{StaticResource LabelStyle}"/>
+                                        <!-- تُملأ من البيانات: كاش/بنك/محفظة + عهدة باسم صاحبها -->
+                                        <ComboBox x:Name="WithdrawalAccountCombo" Width="230" Style="{StaticResource InputComboStyle}"
+                                                  ToolTip="حساب الصرف الذي يخرج منه المسحوب فعليًا: كاش أو حساب بنكي أو محفظة أو عهدة باسم صاحبها"/>
                                     </StackPanel>
                                     <StackPanel Margin="0,0,14,8">
                                         <TextBlock Text="بيان المسحوب" Style="{StaticResource LabelStyle}"/>
@@ -501,10 +498,33 @@
                                 <WrapPanel Orientation="Horizontal">
                                     <Button x:Name="WithdrawButton" Content="💸 تسجيل مسحوب" Style="{StaticResource ActionButtonStyle}"
                                             Background="#C0392B" Click="WithdrawButton_Click"
-                                            ToolTip="تسجيل المسحوب على الحساب الجاري للشريك وصرفه من الخزينة المختارة"/>
+                                            ToolTip="تسجيل المسحوب على الحساب الجاري للشريك وصرفه من حساب الصرف المختار"/>
                                 </WrapPanel>
                                 <TextBlock Style="{StaticResource HintStyle}"
-                                           Text="إن تجاوز المسحوب رصيد الشريك الجاري أو الحد الشهري المدخل (مجموع مسحوباته في شهر تاريخ المسحوب) سيظهر تنبيه ولن يُسجَّل، حتى لا يصبح الشريك مدينًا للمكتب بلا تسوية. اترك الحد فارغًا إن لم ترد حدًا شهريًا."/>
+                                           Text="إن تجاوز المسحوب رصيد الشريك الجاري أو الحد الشهري المدخل (مجموع مسحوباته في شهر تاريخ المسحوب) سيظهر تنبيه ولن يُسجَّل، حتى لا يصبح الشريك مدينًا للمكتب بلا تسوية. اترك الحد فارغًا إن لم ترد حدًا شهريًا. لا مسحوب بتاريخ مستقبلي، والصرف من كاش/بنك/محفظة أو عهدة باسم صاحبها."/>
+                                <!-- قيد تسوية موقّع صغير: تصحيح جارٍ بسبب إلزامي، بلا حركة خزينة -->
+                                <Border BorderBrush="#D5D8DC" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,10,0,0">
+                                    <WrapPanel Orientation="Horizontal">
+                                        <StackPanel Margin="0,0,14,8">
+                                            <TextBlock Text="🧾 مبلغ التسوية موقّعًا (+ له / − عليه) *" Style="{StaticResource LabelStyle}"/>
+                                            <TextBox x:Name="AdjustmentAmountBox" Width="190" Style="{StaticResource InputBoxStyle}"
+                                                     ToolTip="قيد تسوية في الحساب الجاري بلا صرف نقدي: موجب دائن للشريك يزيد رصيده الجاري، وسالب مدين عليه ينقصه. مثال: 500 له، و-500 عليه"/>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,14,8">
+                                            <TextBlock Text="تاريخ التسوية" Style="{StaticResource LabelStyle}"/>
+                                            <DatePicker x:Name="AdjustmentDate" Width="170" Style="{StaticResource InputDateStyle}"
+                                                        ToolTip="تاريخ قيد التسوية الفعلي — لا تاريخ مستقبلي"/>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,14,8">
+                                            <TextBlock Text="سبب التسوية *" Style="{StaticResource LabelStyle}"/>
+                                            <TextBox x:Name="AdjustmentReasonBox" Width="340" Style="{StaticResource InputBoxStyle}"
+                                                     ToolTip="سبب إلزامي يُحفظ في بيان القيد، مثل: تصحيح نصيب توزيع سابق"/>
+                                        </StackPanel>
+                                        <Button x:Name="AdjustmentButton" Content="🧾 تسجيل تسوية" Style="{StaticResource ActionButtonStyle}"
+                                                Background="#7D3C98" Margin="0,22,0,8" VerticalAlignment="Top" Click="AdjustmentButton_Click"
+                                                ToolTip="قيد تسوية موقّع في جاري الشريك المختار بسبب إلزامي، بلا حركة خزينة"/>
+                                    </WrapPanel>
+                                </Border>
                             </StackPanel>
                         </Border>
 

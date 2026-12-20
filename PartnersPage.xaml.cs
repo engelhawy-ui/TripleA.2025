@@ -124,7 +124,11 @@ namespace SimpleAccountingAppNew
             public decimal Amount { get; init; }
         }
 
-        private sealed record Option(int? Id, string Name);
+        private sealed record Option(int? Id, string Name, bool IsArchived = false)
+        {
+            /// <summary>الاسم المعروض: المؤرشف موسوم حتى لا يختلط بقائم.</summary>
+            public string DisplayName => IsArchived ? $"{Name} (مؤرشف)" : Name;
+        }
 
         // ---------- الحالة ----------
 
@@ -137,7 +141,10 @@ namespace SimpleAccountingAppNew
         private decimal _currentBalance;
         private bool _hasCurrentBalance;
         private List<Partner> _partners = new();
+        // مشروعات قائمة فقط (إضافة عضوية جديدة)، وكل المشروعات
+        // بالمؤرشفة موسومة (فلتر/توزيع/أسماء عرض التوزيعات).
         private List<Option> _projectOptions = new();
+        private List<Option> _allProjectOptions = new();
 
         // حارس التغييرات: نموذج الشريك وحده قابل للتحرير الطويل؛
         // بقية النماذج إدخال سريع يُحفظ بزرّه فورًا.
@@ -178,6 +185,7 @@ namespace SimpleAccountingAppNew
             OverheadPercentBox.Text = "0";
             UpdateScopeExplanation();
             WithdrawalDate.SelectedDate = today;
+            AdjustmentDate.SelectedDate = today;
             ReportFromDate.SelectedDate = monthStart;
             ReportToDate.SelectedDate = today;
 
@@ -249,16 +257,27 @@ namespace SimpleAccountingAppNew
                     .OrderBy(p => p.Name).ToListAsync();
                 var sharePeriods = await context.PartnerSharePeriods
                     .AsNoTracking().ToListAsync();
+                // كل المشروعات بالمؤرشفة: المؤرشف يبقى قابلًا
+                // للفلترة والتوزيع النهائي ويظهر باسمه موسومًا
+                // «(مؤرشف)» في التوزيعات والتقارير، وإضافة
+                // عضوية جديدة للقائمة فقط.
                 var projects = await context.SiteProjects.AsNoTracking()
-                    .Where(p => !p.IsArchived)
-                    .OrderBy(p => p.ProjectName)
-                    .Select(p => new { p.Id, p.ProjectName })
+                    .OrderBy(p => p.IsArchived).ThenBy(p => p.ProjectName)
+                    .Select(p => new { p.Id, p.ProjectName, p.IsArchived })
                     .ToListAsync();
-                _projectOptions = projects
-                    .Select(p => new Option(p.Id, p.ProjectName)).ToList();
+                _allProjectOptions = projects
+                    .Select(p => new Option(
+                        p.Id,
+                        string.IsNullOrWhiteSpace(p.ProjectName)
+                            ? $"مشروع #{p.Id}" : p.ProjectName.Trim(),
+                        p.IsArchived))
+                    .ToList();
+                _projectOptions = _allProjectOptions
+                    .Where(o => !o.IsArchived).ToList();
 
                 LoadPartnersGrid(sharePeriods);
                 LoadComboOptions();
+                await LoadWithdrawalAccountsAsync(context);
                 await LoadMembershipsAsync(context);
                 await LoadDistributionsAsync(context);
                 await LoadCurrentAccountAsync(context);
@@ -334,8 +353,12 @@ namespace SimpleAccountingAppNew
             var partnerOptions = _partners
                 .Select(p => new Option(p.Id, p.Name)).ToList();
 
+            // الفلتر والتوزيع يشملان المؤرشف موسومًا (تسوية
+            // نهائية لربحه)، وإضافة عضوية جديدة لقائم فقط —
+            // فإن كان الفلتر مؤرشفًا بقي اختيار الإضافة فارغًا
+            // حتى لا تُضاف عضوية لمشروع غير المقصود.
             var filterOptions = new List<Option> { new(null, "كل المشروعات") };
-            filterOptions.AddRange(_projectOptions);
+            filterOptions.AddRange(_allProjectOptions);
             MembershipFilterCombo.ItemsSource = filterOptions;
             MembershipFilterCombo.SelectedItem =
                 filterOptions.FirstOrDefault(o => o.Id == _projectFilterId)
@@ -344,12 +367,14 @@ namespace SimpleAccountingAppNew
             MembershipProjectCombo.ItemsSource = _projectOptions;
             MembershipProjectCombo.SelectedItem =
                 _projectOptions.FirstOrDefault(o => o.Id == _projectFilterId)
-                ?? _projectOptions.FirstOrDefault();
+                ?? (_projectFilterId.HasValue
+                    ? null : _projectOptions.FirstOrDefault());
 
-            DistributionProjectCombo.ItemsSource = _projectOptions;
+            DistributionProjectCombo.ItemsSource = _allProjectOptions;
             DistributionProjectCombo.SelectedItem =
-                _projectOptions.FirstOrDefault(o => o.Id == _projectFilterId)
-                ?? _projectOptions.FirstOrDefault();
+                _allProjectOptions.FirstOrDefault(o => o.Id == _projectFilterId)
+                ?? _projectOptions.FirstOrDefault()
+                ?? _allProjectOptions.FirstOrDefault();
 
             MembershipPartnerCombo.ItemsSource = partnerOptions;
             MembershipPartnerCombo.SelectedIndex =
@@ -360,6 +385,68 @@ namespace SimpleAccountingAppNew
             CurrentPartnerCombo.SelectedItem =
                 partnerOptions.FirstOrDefault(o => o.Id == previousCurrent)
                 ?? partnerOptions.FirstOrDefault();
+        }
+
+        /// <summary>
+        /// اسم مشروع للعرض بهويته: اسمه موسومًا «(مؤرشف)» إن
+        /// كان مؤرشفًا، واسم احتياطي برقمه إن لم يعد موجودًا.
+        /// </summary>
+        private string ProjectDisplayName(int projectId) =>
+            _allProjectOptions.FirstOrDefault(o => o.Id == projectId)
+                ?.DisplayName
+            ?? $"مشروع #{projectId}";
+
+        /// <summary>
+        /// قائمة حساب صرف المسحوب: الحسابات الرسمية الثلاثة +
+        /// عهدة باسم كل موظف حالي «عهدة {الاسم}» + أي حساب
+        /// عهدة مسمى قائم في حركات الخزينة (صاحبه لم يعد
+        /// حاليًا مثلًا) حتى يبقى قابلًا للصرف منه باسمه.
+        /// </summary>
+        private async Task LoadWithdrawalAccountsAsync(AppDbContext context)
+        {
+            var accounts = new List<string>
+            {
+                TreasuryBalanceService.CashAccount,
+                TreasuryBalanceService.BankAccount,
+                TreasuryBalanceService.WalletAccount
+            };
+            var employeeNames = await context.Employees.AsNoTracking()
+                .Where(e => e.Status == EmployeeStatus.Active
+                            || e.Status == EmployeeStatus.OnLeave)
+                .OrderBy(e => e.Name)
+                .Select(e => e.Name)
+                .ToListAsync();
+            foreach (var name in employeeNames)
+            {
+                var custody = $"عهدة {name.Trim()}";
+                if (!accounts.Contains(custody))
+                    accounts.Add(custody);
+            }
+            var existingCustody = await context.TreasuryTransactions
+                .AsNoTracking()
+                .Where(t => (t.FromAccount != null
+                             && t.FromAccount.Contains("عهدة"))
+                            || (t.ToAccount != null
+                                && t.ToAccount.Contains("عهدة")))
+                .Select(t => new { t.FromAccount, t.ToAccount })
+                .ToListAsync();
+            foreach (var account in existingCustody
+                         .SelectMany(t => new[] { t.FromAccount, t.ToAccount })
+                         .Where(a => !string.IsNullOrWhiteSpace(a)
+                                     && a!.Trim() != "عهدة"
+                                     && TreasuryBalanceService
+                                         .IsCustodyAccount(a.Trim()))
+                         .Select(a => a!.Trim())
+                         .Distinct()
+                         .OrderBy(a => a))
+                if (!accounts.Contains(account))
+                    accounts.Add(account);
+
+            var previous = WithdrawalAccountCombo.SelectedItem as string;
+            WithdrawalAccountCombo.ItemsSource = accounts;
+            WithdrawalAccountCombo.SelectedItem =
+                previous != null && accounts.Contains(previous)
+                    ? previous : accounts[0];
         }
 
         private async Task LoadMembershipsAsync(AppDbContext context)
@@ -373,39 +460,25 @@ namespace SimpleAccountingAppNew
                 .OrderBy(m => m.SiteProjectId).ThenBy(m => m.PartnerId)
                 .ToListAsync();
 
-            var projectNames = _projectOptions
-                .Where(o => o.Id.HasValue)
-                .ToDictionary(o => o.Id!.Value, o => o.Name);
-            // مشروع مؤرشف/خارج القائمة: يُقرأ اسمه حتى لا يظهر رقمًا
-            var missingIds = memberships.Select(m => m.SiteProjectId)
-                .Distinct().Where(id => !projectNames.ContainsKey(id)).ToList();
-            if (missingIds.Count > 0)
-            {
-                var extra = await context.SiteProjects.AsNoTracking()
-                    .Where(p => missingIds.Contains(p.Id))
-                    .ToDictionaryAsync(p => p.Id, p => p.ProjectName);
-                foreach (var pair in extra)
-                    projectNames[pair.Key] = pair.Value;
-            }
             var partnerNames = _partners.ToDictionary(p => p.Id, p => p.Name);
 
             MembershipsGrid.ItemsSource = memberships.Select(m =>
                 new MembershipRow
                 {
                     Id = m.Id,
-                    ProjectName = projectNames.TryGetValue(
-                        m.SiteProjectId, out var project)
-                        ? project : $"مشروع #{m.SiteProjectId}",
+                    // المؤرشف باسمه موسومًا، والمحذوف باسم احتياطي برقمه
+                    ProjectName = ProjectDisplayName(m.SiteProjectId),
                     PartnerName = partnerNames.TryGetValue(
                         m.PartnerId, out var partner)
                         ? partner : $"شريك #{m.PartnerId}",
                     SharePercent = m.SharePercent,
                     JoinedText = ArabicDate.Format(m.JoinedAt),
                     LeftText = m.LeftAt.HasValue
-                        ? ArabicDate.Format(m.LeftAt.Value) : "قائمة",
-                    StatusText = !m.LeftAt.HasValue
-                                 || m.LeftAt.Value.Date >= DateTime.Today
-                        ? "عضوية قائمة" : "عضوية منتهية"
+                        ? ArabicDate.Format(m.LeftAt.Value)
+                        : m.JoinedAt.Date > DateTime.Today ? "—" : "قائمة",
+                    // دخول مستقبلي = عضوية لم تبدأ بعد، لا قائمة
+                    StatusText = PartnerProfitService.MembershipStatusText(
+                        m.JoinedAt, m.LeftAt, DateTime.Today)
                 }).ToList();
 
             MembershipHintText.Text = memberships.Count == 0
@@ -424,10 +497,6 @@ namespace SimpleAccountingAppNew
                 .ThenByDescending(d => d.Id)
                 .ToListAsync();
 
-            var projectNames = _projectOptions
-                .Where(o => o.Id.HasValue)
-                .ToDictionary(o => o.Id!.Value, o => o.Name);
-
             DistributionsGrid.ItemsSource = distributions.Select(d =>
                 new DistributionRow
                 {
@@ -435,10 +504,9 @@ namespace SimpleAccountingAppNew
                     CreatedText = ArabicDate.Format(d.DistributionDate),
                     ScopeText = d.Scope == PartnerDistributionScope.Project
                         ? "مشروع" : "فترة عامة",
+                    // المؤرشف باسمه موسومًا، والمحذوف باسم احتياطي برقمه
                     SubjectText = d.SiteProjectId.HasValue
-                        ? (projectNames.TryGetValue(
-                               d.SiteProjectId.Value, out var name)
-                            ? name : $"مشروع #{d.SiteProjectId.Value}")
+                        ? ProjectDisplayName(d.SiteProjectId.Value)
                         : $"فترة {ArabicDate.Format(d.PeriodFrom)} إلى " +
                           ArabicDate.Format(d.PeriodTo),
                     OverheadPercent = d.OverheadPercent,
@@ -508,9 +576,7 @@ namespace SimpleAccountingAppNew
                 FilterBanner.Visibility = Visibility.Collapsed;
                 return;
             }
-            var name = _projectOptions
-                .FirstOrDefault(o => o.Id == _projectFilterId.Value)?.Name
-                ?? $"مشروع #{_projectFilterId.Value}";
+            var name = ProjectDisplayName(_projectFilterId.Value);
             FilterBannerText.Text =
                 $"العرض مفلتر على مشروع «{name}» — العضويات والتوزيعات الثابتة لهذا المشروع فقط.";
             FilterBanner.Visibility = Visibility.Visible;
@@ -576,13 +642,13 @@ namespace SimpleAccountingAppNew
                 || capital < 0)
                 return Warn("رأس المال يجب أن يكون رقمًا لا يقل عن صفر.",
                     PartnerCapitalBox);
-            if (kind == PartnerKind.Silent && workCompensation > 0
-                && !SafeConfirm.Ask(this,
-                    "الشريك الصامت عادةً بلا مقابل عمل، وقد أدخلت مقابل عمل " +
-                    $"{workCompensation:N2} ج.م شهريًا. هل تريد الحفظ كما هو؟",
-                    "مقابل عمل لشريك صامت",
-                    yesText: "نعم، احفظ كما هو", noText: "لا، أراجع الإدخال"))
-                return false;
+            // الصامت بلا مقابل عمل: يُرفض الإدخال بدل حفظ رقم
+            // لا يُخصم ولا يُقيَّد أبدًا (الخدمة ترفضه كذلك).
+            if (kind == PartnerKind.Silent && workCompensation > 0)
+                return Warn(
+                    "الشريك الصامت بلا مقابل عمل — صفّر مقابل العمل " +
+                    "أو غيّر النوع إلى شريك عامل قبل الحفظ.",
+                    PartnerWorkCompBox);
             return true;
         }
 
@@ -650,25 +716,12 @@ namespace SimpleAccountingAppNew
             return await RunBusyAsync("حفظ تعديل الأسهم", async () =>
             {
                 using var context = new AppDbContext();
-                await CreateService(context).ChangeSharesAsync(
-                    partnerId, shares, effectiveFrom);
-                // العقد الخلفي لا يحمل طريقة لتعديل الاسم/النوع/
-                // مقابل العمل/رأس المال، فتُحدَّث هنا على صف
-                // الشريك مباشرة (الصفحة للمدير وحده والفحص أعلاه)
-                // حتى يضيفها الخلفي لخدمته — انظر تقرير التسليم.
-                var partner = await context.Partners.FindAsync(partnerId);
-                if (partner != null
-                    && (partner.Name != name || partner.Kind != kind
-                        || partner.WorkCompensationMonthly != workCompensation
-                        || partner.CapitalAmount != capital))
-                {
-                    partner.Name = name;
-                    partner.Kind = kind;
-                    partner.WorkCompensationMonthly = workCompensation;
-                    partner.CapitalAmount = capital;
-                    partner.UpdatedAtUtc = DateTime.UtcNow;
-                    await context.SaveChangesAsync();
-                }
+                // تعديل ذري واحد في الخدمة: الاسم/النوع/مقابل
+                // العمل/رأس المال والأسهم معًا، بفحص تكرار الاسم
+                // ورفض مقابل عمل الصامت — لا حفظين متتابعين.
+                await CreateService(context).UpdatePartnerAsync(
+                    partnerId, name, kind, shares, effectiveFrom,
+                    workCompensation, capital);
                 _dirty.MarkClean();
                 await LoadAllAsync();
                 ToastNotificationWindow.ShowSuccess(
@@ -915,9 +968,8 @@ namespace SimpleAccountingAppNew
             _previewRowCount = rows.Count;
 
             var subject = preview.Scope == PartnerDistributionScope.Project
-                ? "مشروع «" + (_projectOptions.FirstOrDefault(
-                       o => o.Id == preview.ProjectId)?.Name
-                   ?? $"مشروع #{preview.ProjectId}") + "»"
+                && preview.ProjectId.HasValue
+                ? $"مشروع «{ProjectDisplayName(preview.ProjectId.Value)}»"
                 : "فترة عامة";
             PreviewSummaryText.Text =
                 $"معاينة {subject} من {ArabicDate.Format(preview.From)} " +
@@ -1021,11 +1073,17 @@ namespace SimpleAccountingAppNew
                     PreviewButton);
                 return;
             }
+            if (preview.To.Date > DateTime.Today)
+            {
+                Warn($"الفترة تنتهي في {ArabicDate.Format(preview.To)} " +
+                     "ولم تنتهِ بعد — المعاينة مسموحة والتثبيت بعد " +
+                     "انتهاء آخر يوم فيها.", DistributionToDate);
+                return;
+            }
 
             var subject = preview.Scope == PartnerDistributionScope.Project
-                ? "مشروع «" + (_projectOptions.FirstOrDefault(
-                       o => o.Id == preview.ProjectId)?.Name
-                   ?? $"مشروع #{preview.ProjectId}") + "»"
+                && preview.ProjectId.HasValue
+                ? $"مشروع «{ProjectDisplayName(preview.ProjectId.Value)}»"
                 : "الفترة العامة";
             if (!SafeConfirm.Ask(this,
                     $"تثبيت توزيع {subject} من {ArabicDate.Format(preview.From)} " +
@@ -1119,8 +1177,14 @@ namespace SimpleAccountingAppNew
                 return;
             }
             var date = WithdrawalDate.SelectedDate ?? DateTime.Today;
-            var account = (WithdrawalAccountCombo.SelectedItem as ComboBoxItem)
-                ?.Content?.ToString() ?? TreasuryBalanceService.CashAccount;
+            if (date.Date > DateTime.Today)
+            {
+                Warn("تاريخ المسحوب في المستقبل — المسحوب يُسجَّل " +
+                     "يوم صرفه فعلًا لا قبله.", WithdrawalDate);
+                return;
+            }
+            var account = WithdrawalAccountCombo.SelectedItem as string
+                ?? TreasuryBalanceService.CashAccount;
             var notes = string.IsNullOrWhiteSpace(WithdrawalNotesBox.Text)
                 ? null : WithdrawalNotesBox.Text.Trim();
             var partnerName =
@@ -1170,6 +1234,75 @@ namespace SimpleAccountingAppNew
             });
         }
 
+        /// <summary>
+        /// قيد تسوية موقّع صغير في جاري الشريك المختار: مبلغ
+        /// بإشارته (+ دائن له / − مدين عليه) وسبب إلزامي،
+        /// بتأكيد صريح باتجاهه قبل الحفظ. بلا حركة خزينة —
+        /// الخدمة تفرض الصلاحية والسبب وعدم المستقبل.
+        /// </summary>
+        private async void AdjustmentButton_Click(
+            object sender, RoutedEventArgs e)
+        {
+            if (!RequireManager(this) || _busy)
+                return;
+            var partnerId = (CurrentPartnerCombo.SelectedItem as Option)?.Id;
+            if (!partnerId.HasValue)
+            {
+                Warn("اختر الشريك أولًا، أو أضف شريكًا من تبويب الشركاء.",
+                    CurrentPartnerCombo);
+                return;
+            }
+            if (!TryParseDecimal(AdjustmentAmountBox.Text, out var amount)
+                || amount == 0)
+            {
+                Warn("مبلغ التسوية يجب أن يكون رقمًا موقّعًا غير صفري: " +
+                     "موجب دائن للشريك (له) وسالب مدين عليه.",
+                    AdjustmentAmountBox);
+                return;
+            }
+            var reason = AdjustmentReasonBox.Text.Trim();
+            if (string.IsNullOrWhiteSpace(reason))
+            {
+                Warn("سبب التسوية إلزامي — اكتب سببها حتى يبقى " +
+                     "القيد مفسَّرًا في الحساب الجاري.",
+                    AdjustmentReasonBox);
+                return;
+            }
+            var date = AdjustmentDate.SelectedDate ?? DateTime.Today;
+            if (date.Date > DateTime.Today)
+            {
+                Warn("تاريخ التسوية في المستقبل — التسوية تُقيَّد " +
+                     "بتاريخها الفعلي لا قبله.", AdjustmentDate);
+                return;
+            }
+            var partnerName =
+                (CurrentPartnerCombo.SelectedItem as Option)?.Name ?? "الشريك";
+            if (!SafeConfirm.Ask(this,
+                    $"تسوية {(amount > 0 ? "دائنة" : "مدينة")} بمبلغ " +
+                    $"{Math.Abs(amount):N2} ج.م {(amount > 0 ? "لصالح" : "على")} " +
+                    $"«{partnerName}» بتاريخ {ArabicDate.Format(date)}.\n" +
+                    $"السبب: {reason}\n" +
+                    "قيد في الحساب الجاري فقط بلا حركة خزينة. هل تريد تسجيلها؟",
+                    "تأكيد قيد التسوية",
+                    yesText: "نعم، سجّل التسوية", noText: "لا، أراجع الإدخال"))
+                return;
+
+            await RunBusyAsync("تسجيل التسوية", async () =>
+            {
+                using var context = new AppDbContext();
+                await CreateService(context).RecordAdjustmentAsync(
+                    partnerId.Value, amount, date, reason);
+                AdjustmentAmountBox.Text = string.Empty;
+                AdjustmentReasonBox.Text = string.Empty;
+                await LoadCurrentAccountAsync(context);
+                ToastNotificationWindow.ShowSuccess(
+                    "تم تسجيل التسوية",
+                    $"سُجّلت تسوية {amount:N2} ج.م في جاري «{partnerName}» " +
+                    $"بسبب: {reason}");
+                return true;
+            });
+        }
+
         // ---------- تقارير ----------
 
         private bool TryReadReportPeriod(out DateTime from, out DateTime to)
@@ -1209,49 +1342,28 @@ namespace SimpleAccountingAppNew
                         .Where(l => ids.Contains(l.DistributionId))
                         .ToListAsync();
 
-                var projectNames = _projectOptions
-                    .Where(o => o.Id.HasValue)
-                    .ToDictionary(o => o.Id!.Value, o => o.Name);
                 var partnerNames = _partners.ToDictionary(p => p.Id, p => p.Name);
-                var byId = distributions.ToDictionary(d => d.Id);
 
                 // نصيب لكل مشروع (والفترة العامة سطرها) لكل شريك.
-                // النسبة موزونة لا متوسط حسابي لنسب التوزيعات:
-                // مجموع نصيب الشريك ÷ مجموع صافي ربح توزيعات
-                // الموضوع نفسه بالفترة × 100، فتوزيع صغير بنسبة
-                // كبيرة لا يرفع النسبة كتوزيع ضخم.
-                string SubjectOf(PartnerDistribution d) =>
-                    d.SiteProjectId.HasValue
-                        ? (projectNames.TryGetValue(
-                               d.SiteProjectId.Value, out var project)
-                            ? project
-                            : $"مشروع #{d.SiteProjectId.Value}")
-                        : "فترة عامة";
-                var subjectNetProfit = distributions
-                    .GroupBy(SubjectOf)
-                    .ToDictionary(g => g.Key, g => g.Sum(d => d.NetProfit));
-                var rows = lines
-                    .GroupBy(l => new
+                // التجميع بهوية الموضوع (النطاق + رقم المشروع) لا
+                // باسم عرضه: مشروعان بالاسم نفسه أو مشروع اسمه
+                // «فترة عامة» لا يندمجان. النسبة موزونة لا متوسط
+                // حسابي: مجموع نصيب الشريك ÷ مجموع صافي ربح
+                // توزيعات الموضوع نفسه بالفترة × 100.
+                var rows = PartnerReportExportService
+                    .AggregateLinesBySubjectIdentity(distributions, lines)
+                    .Select(a => new PartnerReportRow
                     {
-                        Subject = SubjectOf(byId[l.DistributionId]),
-                        l.PartnerId
-                    })
-                    .Select(g =>
-                    {
-                        var amount = g.Sum(l => l.Amount);
-                        var subjectNet =
-                            subjectNetProfit.GetValueOrDefault(g.Key.Subject);
-                        return new PartnerReportRow
-                        {
-                            ProjectName = g.Key.Subject,
-                            PartnerName = partnerNames.TryGetValue(
-                                g.Key.PartnerId, out var partner)
-                                ? partner : $"شريك #{g.Key.PartnerId}",
-                            SharePercent =
-                                PartnerReportExportService.WeightedSharePercent(
-                                    amount, subjectNet),
-                            Amount = amount
-                        };
+                        ProjectName = a.SiteProjectId.HasValue
+                            ? ProjectDisplayName(a.SiteProjectId.Value)
+                            : "فترة عامة",
+                        PartnerName = partnerNames.TryGetValue(
+                            a.PartnerId, out var partner)
+                            ? partner : $"شريك #{a.PartnerId}",
+                        SharePercent =
+                            PartnerReportExportService.WeightedSharePercent(
+                                a.Amount, a.SubjectNetProfit),
+                        Amount = a.Amount
                     })
                     .OrderBy(r => r.ProjectName).ThenBy(r => r.PartnerName)
                     .ToList();
@@ -1426,7 +1538,15 @@ namespace SimpleAccountingAppNew
                     "غير متاح: اختر الشريك أولًا، أو أضف شريكًا من تبويب الشركاء.");
             else
                 WithdrawButton.ToolTip =
-                    "تسجيل المسحوب على الحساب الجاري للشريك وصرفه من الخزينة المختارة";
+                    "تسجيل المسحوب على الحساب الجاري للشريك وصرفه من حساب الصرف المختار";
+
+            AdjustmentButton.IsEnabled = manager && !_busy && hasCurrentPartner;
+            if (!hasCurrentPartner)
+                DisabledButtonTooltips.SetReason(AdjustmentButton,
+                    "غير متاح: اختر الشريك أولًا، أو أضف شريكًا من تبويب الشركاء.");
+            else
+                AdjustmentButton.ToolTip =
+                    "قيد تسوية موقّع في جاري الشريك المختار بسبب إلزامي، بلا حركة خزينة";
 
             LoadReportButton.IsEnabled = manager && !_busy;
             ExportReportButton.IsEnabled = manager && !_busy;
@@ -1477,6 +1597,14 @@ namespace SimpleAccountingAppNew
                 e.Handled = true;
                 WithdrawButton_Click(this, new RoutedEventArgs());
             };
+            foreach (var box in new[] { AdjustmentAmountBox, AdjustmentReasonBox })
+                box.KeyDown += (_, e) =>
+                {
+                    if (e.Key != Key.Enter)
+                        return;
+                    e.Handled = true;
+                    AdjustmentButton_Click(this, new RoutedEventArgs());
+                };
         }
 
         private void AttachPreviewInvalidation()
@@ -1568,6 +1696,7 @@ namespace SimpleAccountingAppNew
             {
                 >= '٠' and <= '٩' => (char)('0' + (c - '٠')),
                 '٫' or ',' => '.',
+                '−' => '-', // علامة سالب عربية/طباعية لمبلغ التسوية الموقّع
                 '٬' => '\0',
                 _ => c
             }).Where(c => c != '\0').ToArray());

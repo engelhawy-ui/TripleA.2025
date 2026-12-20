@@ -95,6 +95,15 @@
 // أو لنفس نطاق الفترة. تداخل توزيع مشروع مع توزيع فترة يُحذَّر
 // منه في المعاينة ولا يُمنع (قد يكون مقصودًا بترتيب آخر) —
 // لكنه يعني توزيع نفس الربح مرتين إن لم يُنتبه.
+//
+// قواعد إضافية: لا تثبيت لفترة لم تنتهِ بعد (المعاينة وحدها
+// مسموحة)، ولا مسحوب/تسوية بتاريخ مستقبلي. التسوية قيد جارٍ
+// موقّع بسبب إلزامي وبصلاحية الشركاء، بلا حركة خزينة. مقابل
+// العمل للشريك العامل فقط: إدخاله لصامت يُرفض (لا يُحفظ صامتًا
+// ثم يُتجاهل). مطابقة فاتورة بمصروف موقع مستهلِكة: المصروف
+// الواحد يطابق فاتورة واحدة فقط. تحميل المصروفات العامة لا
+// يكون سالبًا أبدًا. صرف المسحوب من حساب رسمي فقط، والعهدة
+// باسم صاحبها «عهدة {الاسم}» لا «عهدة» مجردة.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -167,16 +176,11 @@ namespace SimpleAccountingAppNew.Services
 
         // ---------- الشركاء والأسهم ----------
 
-        /// <summary>
-        /// إضافة شريك مع فترة أسهمه الأولى سارية من effectiveFrom.
-        /// shares قد تكون صفرًا (شريك مشروع فقط مثلًا).
-        /// </summary>
-        public async Task<Partner> AddPartnerAsync(
+        /// <summary>فحص مدخلات الشريك المشترك بين الإضافة والتعديل.</summary>
+        private static string ValidatePartnerInputs(
             string name, PartnerKind kind, decimal shares,
-            DateTime effectiveFrom, decimal workCompensationMonthly,
-            decimal capitalAmount)
+            decimal workCompensationMonthly, decimal capitalAmount)
         {
-            Require(AppPermission.ManagePartners);
             if (string.IsNullOrWhiteSpace(name))
                 throw new ArgumentException("اسم الشريك مطلوب.", nameof(name));
             if (shares < 0)
@@ -187,12 +191,53 @@ namespace SimpleAccountingAppNew.Services
             if (capitalAmount < 0)
                 throw new ArgumentException("رأس المال لا يكون سالبًا.",
                     nameof(capitalAmount));
+            // مقابل العمل للعامل فقط: حفظه لصامت يتركه رقمًا
+            // معروضًا لا يُخصم ولا يُقيَّد أبدًا، فيُرفض صراحة
+            // بدل تصفيره صامتًا أو تجاهله.
+            if (kind == PartnerKind.Silent && workCompensationMonthly > 0)
+                throw new ArgumentException(
+                    "الشريك الصامت بلا مقابل عمل: صفّر مقابل العمل أو غيّر نوعه إلى شريك عامل.",
+                    nameof(workCompensationMonthly));
+            return name.Trim();
+        }
 
-            var trimmed = name.Trim();
-            if (await _context.Partners.AnyAsync(
-                    p => p.IsActive && p.Name == trimmed))
+        /// <summary>
+        /// منع تكرار اسم شريك نشط — في الإضافة والتعديل معًا —
+        /// بمقارنة مطبّعة عربيًا (همزات/تاء مربوطة/مسافات) حتى
+        /// لا يتكرر الشخص نفسه بصياغة قريبة. excludePartnerId
+        /// يستثني الشريك نفسه عند تعديله.
+        /// </summary>
+        private async Task EnsurePartnerNameAvailableAsync(
+            string trimmedName, int? excludePartnerId)
+        {
+            var wanted = ArabicTextNormalizer.Normalize(
+                trimmedName, ArabicNormalizeOptions.Search);
+            var activeNames = await _context.Partners
+                .Where(p => p.IsActive
+                            && (!excludePartnerId.HasValue
+                                || p.Id != excludePartnerId.Value))
+                .Select(p => p.Name)
+                .ToListAsync();
+            if (activeNames.Any(existing => ArabicTextNormalizer.Normalize(
+                    existing, ArabicNormalizeOptions.Search) == wanted))
                 throw new InvalidOperationException(
-                    $"يوجد شريك نشط بالاسم نفسه «{trimmed}» — تحقق قبل الإضافة حتى لا يتكرر الشريك.");
+                    $"يوجد شريك نشط بالاسم نفسه «{trimmedName}» — تحقق حتى لا يتكرر الشريك.");
+        }
+
+        /// <summary>
+        /// إضافة شريك مع فترة أسهمه الأولى سارية من effectiveFrom.
+        /// shares قد تكون صفرًا (شريك مشروع فقط مثلًا). الحفظ
+        /// واحد ذري: لا شريك بلا فترة أسهمه إن فشل الحفظ.
+        /// </summary>
+        public async Task<Partner> AddPartnerAsync(
+            string name, PartnerKind kind, decimal shares,
+            DateTime effectiveFrom, decimal workCompensationMonthly,
+            decimal capitalAmount)
+        {
+            Require(AppPermission.ManagePartners);
+            var trimmed = ValidatePartnerInputs(
+                name, kind, shares, workCompensationMonthly, capitalAmount);
+            await EnsurePartnerNameAvailableAsync(trimmed, null);
 
             var partner = new Partner
             {
@@ -204,15 +249,41 @@ namespace SimpleAccountingAppNew.Services
                 CreatedAtUtc = DateTime.UtcNow
             };
             _context.Partners.Add(partner);
-            await _context.SaveChangesAsync();
-
             _context.PartnerSharePeriods.Add(new PartnerSharePeriod
             {
-                PartnerId = partner.Id,
+                Partner = partner,
                 Shares = shares,
                 EffectiveFrom = effectiveFrom.Date,
                 EffectiveTo = null
             });
+            await _context.SaveChangesAsync();
+            return partner;
+        }
+
+        /// <summary>
+        /// تعديل شريك قائم (اسم/نوع/مقابل عمل/رأس مال) مع أسهمه
+        /// بسريانها في حفظ واحد ذري: أي رفض (اسم مكرر، مقابل
+        /// عمل لصامت) يترك الشريك وأسهمه كما كانا تمامًا، فلا
+        /// تتغير الأسهم ثم يفشل تعديل الاسم أو العكس.
+        /// </summary>
+        public async Task<Partner> UpdatePartnerAsync(
+            int partnerId, string name, PartnerKind kind, decimal shares,
+            DateTime effectiveFrom, decimal workCompensationMonthly,
+            decimal capitalAmount)
+        {
+            Require(AppPermission.ManagePartners);
+            var trimmed = ValidatePartnerInputs(
+                name, kind, shares, workCompensationMonthly, capitalAmount);
+            var partner = await _context.Partners.FindAsync(partnerId)
+                ?? throw new InvalidOperationException("الشريك غير موجود.");
+            await EnsurePartnerNameAvailableAsync(trimmed, partnerId);
+
+            await ApplyShareChangeAsync(partner, shares, effectiveFrom);
+            partner.Name = trimmed;
+            partner.Kind = kind;
+            partner.WorkCompensationMonthly = workCompensationMonthly;
+            partner.CapitalAmount = capitalAmount;
+            partner.UpdatedAtUtc = DateTime.UtcNow;
             await _context.SaveChangesAsync();
             return partner;
         }
@@ -231,10 +302,21 @@ namespace SimpleAccountingAppNew.Services
                 throw new ArgumentException("الأسهم لا تكون سالبة.", nameof(newShares));
             var partner = await _context.Partners.FindAsync(partnerId)
                 ?? throw new InvalidOperationException("الشريك غير موجود.");
-            var from = effectiveFrom.Date;
+            await ApplyShareChangeAsync(partner, newShares, effectiveFrom);
+            await _context.SaveChangesAsync();
+        }
 
+        /// <summary>
+        /// تجهيز تغيير الأسهم على الكيانات المتتبعة بلا حفظ —
+        /// الحفظ على المستدعي حتى يدخل تغيير الأسهم وتعديل
+        /// الشريك في معاملة ذرية واحدة عند UpdatePartnerAsync.
+        /// </summary>
+        private async Task ApplyShareChangeAsync(
+            Partner partner, decimal newShares, DateTime effectiveFrom)
+        {
+            var from = effectiveFrom.Date;
             var periods = await _context.PartnerSharePeriods
-                .Where(s => s.PartnerId == partnerId)
+                .Where(s => s.PartnerId == partner.Id)
                 .OrderBy(s => s.EffectiveFrom)
                 .ToListAsync();
 
@@ -243,7 +325,6 @@ namespace SimpleAccountingAppNew.Services
             {
                 sameDay.Shares = newShares;
                 sameDay.UpdatedAtUtc = DateTime.UtcNow;
-                await _context.SaveChangesAsync();
                 return;
             }
 
@@ -265,7 +346,21 @@ namespace SimpleAccountingAppNew.Services
                 EffectiveFrom = from,
                 EffectiveTo = newTo
             });
-            await _context.SaveChangesAsync();
+        }
+
+        /// <summary>
+        /// حالة عضوية مشروع في يوم: لم تبدأ بعد إن كان الدخول
+        /// مستقبليًا (عضوية مجدولة لا قائمة)، ومنتهية بعد يوم
+        /// الخروج الشامل، وقائمة فيما بينهما.
+        /// </summary>
+        public static string MembershipStatusText(
+            DateTime joinedAt, DateTime? leftAt, DateTime today)
+        {
+            if (joinedAt.Date > today.Date)
+                return "عضوية لم تبدأ بعد";
+            if (leftAt.HasValue && leftAt.Value.Date < today.Date)
+                return "عضوية منتهية";
+            return "عضوية قائمة";
         }
 
         /// <summary>
@@ -391,6 +486,11 @@ namespace SimpleAccountingAppNew.Services
 
             var project = await _context.SiteProjects.FindAsync(projectId)
                 ?? throw new InvalidOperationException("المشروع غير موجود.");
+            if (project.IsArchived)
+                warnings.Add(
+                    $"المشروع «{(string.IsNullOrWhiteSpace(project.ProjectName) ? $"مشروع #{project.Id}" : project.ProjectName.Trim())}» " +
+                    "مؤرشف: التوزيع ممكن لتسوية ربحه النهائي، وسيظهر موسومًا " +
+                    "«(مؤرشف)» في التوزيعات والتقارير حتى لا يختلط بمشروع قائم.");
 
             var movements = new List<Movement>();
             decimal receivable;
@@ -505,7 +605,11 @@ namespace SimpleAccountingAppNew.Services
             var expenses = await _context.SiteProjectExpenses
                 .Where(e => e.SiteProjectId == projectId
                             && e.Date >= from && e.Date < endExclusive)
-                .Select(e => new { e.Date, e.Amount, e.PaidBy, e.ExpenseKind })
+                .OrderBy(e => e.Date).ThenBy(e => e.Id)
+                .Select(e => new
+                {
+                    e.Id, e.Date, e.Amount, e.PaidBy, e.ExpenseKind
+                })
                 .ToListAsync();
             movements.AddRange(expenses
                 .Where(e => e.PaidBy == SiteExpensePaidBy.Office
@@ -538,6 +642,7 @@ namespace SimpleAccountingAppNew.Services
                                      && project.SupervisionContractId.HasValue
                                      && pi.SupervisionContractId
                                          == project.SupervisionContractId)))
+                .OrderBy(pi => pi.InvoiceDate).ThenBy(pi => pi.ID)
                 .Select(pi => new
                 {
                     pi.ID, pi.InvoiceNumber, pi.InvoiceDate,
@@ -545,6 +650,10 @@ namespace SimpleAccountingAppNew.Services
                 })
                 .ToListAsync();
             decimal invoiceCostAdded = 0m, invoiceCostDeduped = 0m, onBehalfExcluded = 0m;
+            // مطابقة مستهلِكة: مصروف الموقع الواحد يطابق فاتورة
+            // واحدة فقط، ففاتورتان بنفس التاريخ والمبلغ ومصروف
+            // واحد تعنيان شراءين لا شراءً واحدًا مكررًا مرتين.
+            var consumedExpenseIds = new HashSet<int>();
             foreach (var invoice in officeInvoices)
             {
                 // شراء نيابة عن العميل مسند لبند أتعاب: إجماليه مسترد
@@ -565,14 +674,17 @@ namespace SimpleAccountingAppNew.Services
                 }
                 // بلا ازدواج: نفس الشراء مسجل مصروف موقع أيضًا
                 // (نفس التاريخ والمبلغ، دفعها المكتب تكلفة مشروع)
-                // يُحسب مرة واحدة عبر المصروف.
-                bool duplicatedAsSiteExpense = expenses.Any(e =>
-                    e.PaidBy == SiteExpensePaidBy.Office
+                // يُحسب مرة واحدة عبر المصروف — والمصروف يُستهلك
+                // بهذه المطابقة فلا يغطي فاتورة ثانية مماثلة.
+                var matchedExpense = expenses.FirstOrDefault(e =>
+                    !consumedExpenseIds.Contains(e.Id)
+                    && e.PaidBy == SiteExpensePaidBy.Office
                     && e.ExpenseKind == SiteExpenseKind.ProjectCost
                     && e.Date.Date == invoice.InvoiceDate.Date
                     && e.Amount == invoice.TotalAmount);
-                if (duplicatedAsSiteExpense)
+                if (matchedExpense != null)
                 {
+                    consumedExpenseIds.Add(matchedExpense.Id);
                     invoiceCostDeduped += invoice.TotalAmount;
                     continue;
                 }
@@ -592,7 +704,8 @@ namespace SimpleAccountingAppNew.Services
                 warnings.Add(
                     $"فواتير شراء مكتب بمبلغ {invoiceCostDeduped:0.00} يطابقها مصروف " +
                     "موقع بنفس التاريخ والمبلغ — حُسبت مرة واحدة عبر مصروف الموقع " +
-                    "منعًا للازدواج. إن كانت مشتريات مختلفة فعلًا فراجع التسجيل.");
+                    "منعًا للازدواج، وكل مصروف يطابق فاتورة واحدة فقط. " +
+                    "إن كانت مشتريات مختلفة فعلًا فراجع التسجيل.");
 
             var memberships = await _context.PartnerProjectMemberships
                 .Where(m => m.SiteProjectId == projectId
@@ -731,6 +844,19 @@ namespace SimpleAccountingAppNew.Services
                     Round2(p.WorkCompensationMonthly * MonthFraction(from, to))))
                 .Where(l => l.Amount != 0)
                 .ToList();
+            // بيانات قديمة: مقابل عمل مسجل لشريك صامت لا يدخل
+            // الحساب (الصامت بلا مقابل عمل) — يُقال صراحة بدل
+            // تجاهله صامتًا، والإدخال الجديد له مرفوض أصلًا.
+            var silentWithCompensation = await _context.Partners
+                .Where(p => p.IsActive && p.Kind == PartnerKind.Silent
+                            && p.WorkCompensationMonthly > 0)
+                .Select(p => new { p.Name, p.WorkCompensationMonthly })
+                .ToListAsync();
+            foreach (var silent in silentWithCompensation)
+                warnings.Add(
+                    $"الشريك الصامت «{silent.Name}» له مقابل عمل مسجل " +
+                    $"{silent.WorkCompensationMonthly:0.00} شهريًا — لم يُخصم ولم يُقيَّد " +
+                    "لأنه صامت. صفّره من تبويب الشركاء أو غيّر نوعه إلى عامل إن كان يستحقه فعلًا.");
             if (workCompLines.Count > 0)
                 warnings.Add(
                     "مقابل عمل الشركاء الشغّالين محسوب مصروفًا قبل الربح وسيُقيَّد " +
@@ -844,8 +970,27 @@ namespace SimpleAccountingAppNew.Services
             decimal collected = movements.Sum(m => m.Revenue);
             decimal movementCosts = movements.Sum(m => m.Cost);
             decimal directCosts = movementCosts + workCompTotal;
-            decimal overhead = Round2(collected * overheadPercent / 100m);
+            // التحميل لا يكون سالبًا: محصّل غير موجب (استردادات
+            // نيابة/مرتجعات تجاوزت الإيراد) تحميله صفر، فلا
+            // يتحول التحميل إضافةً للربح.
+            decimal overheadExact = Math.Max(0m, collected)
+                * overheadPercent / 100m;
+            decimal overhead = Round2(overheadExact);
             decimal netProfit = Round2(collected - directCosts - overhead);
+            if (overheadPercent > 0)
+            {
+                definition += " التحميل لا يكون سالبًا: صفر إن لم يكن " +
+                    "الإيراد المحصّل موجبًا، ويُوزَّع على مقاطع الإيراد الموجب فقط.";
+                if (collected <= 0)
+                    warnings.Add(
+                        $"الإيراد المحصّل {collected:0.00} غير موجب — تحميل المصروفات " +
+                        "العامة صفر رغم نسبة التحميل المدخلة، حتى لا يكون التحميل " +
+                        "سالبًا يضيف إلى الربح.");
+            }
+            if (to.Date > DateTime.Today)
+                warnings.Add(
+                    $"الفترة تنتهي في {to:yyyy-MM-dd} ولم تنتهِ بعد — هذه معاينة " +
+                    "فقط، والتثبيت سيُرفض حتى ينتهي آخر يوم فيها.");
 
             var amounts = partners.ToDictionary(p => p.Id, _ => 0m);
             decimal distributable;
@@ -881,20 +1026,37 @@ namespace SimpleAccountingAppNew.Services
             else
             {
                 // ربح (أو صفر): مقطعًا مقطعًا بتواريخ الحركات.
+                // التحميل الكلي يُوزَّع على مقاطع الإيراد الموجب
+                // بنسبة إيرادها: مقطع إيراده سالب تحميله صفر لا
+                // سالب، ومجموع تحميل المقاطع = التحميل الكلي.
+                var segmentRevenues = new List<decimal>();
+                for (int i = 0; i + 1 < boundaries.Count; i++)
+                    segmentRevenues.Add(movements
+                        .Where(m => m.Date >= boundaries[i]
+                                    && m.Date < boundaries[i + 1])
+                        .Sum(m => m.Revenue));
+                decimal positiveSegmentRevenue = segmentRevenues
+                    .Where(r => r > 0).Sum();
+                if (overheadPercent > 0 && collected > 0
+                    && segmentRevenues.Any(r => r < 0))
+                    warnings.Add(
+                        "في الفترة مقطع إيراده سالب — وُزّع تحميل المصروفات العامة " +
+                        "على مقاطع الإيراد الموجب فقط حتى لا يكون تحميل مقطع سالبًا.");
                 distributable = 0m;
                 for (int i = 0; i + 1 < boundaries.Count; i++)
                 {
                     var segFrom = boundaries[i];
                     var segToExclusive = boundaries[i + 1];
-                    decimal segRevenue = movements
-                        .Where(m => m.Date >= segFrom && m.Date < segToExclusive)
-                        .Sum(m => m.Revenue);
+                    decimal segRevenue = segmentRevenues[i];
                     decimal segCost = movements
                         .Where(m => m.Date >= segFrom && m.Date < segToExclusive)
                         .Sum(m => m.Cost)
                         + (workCompForSegment?.Invoke(segFrom, segToExclusive) ?? 0m);
-                    decimal segProfit = segRevenue - segCost
-                        - segRevenue * overheadPercent / 100m;
+                    decimal segOverhead = positiveSegmentRevenue > 0
+                        ? overheadExact * Math.Max(0m, segRevenue)
+                            / positiveSegmentRevenue
+                        : 0m;
+                    decimal segProfit = segRevenue - segCost - segOverhead;
                     decimal segPercentSum = partners.Sum(p => percentAt(p.Id, segFrom));
                     foreach (var p in partners)
                         amounts[p.Id] += segProfit * percentAt(p.Id, segFrom) / 100m;
@@ -995,6 +1157,12 @@ namespace SimpleAccountingAppNew.Services
                 && !preview.ProjectId.HasValue)
                 throw new InvalidOperationException(
                     "توزيع مشروع بلا مشروع محدد لا يُثبَّت.");
+            // لا تثبيت مستقبلي: فترة لم تنتهِ ربحها لم يكتمل
+            // تحصيله/تكلفته بعد — المعاينة مسموحة والتثبيت لا.
+            if (preview.To.Date > DateTime.Today)
+                throw new InvalidOperationException(
+                    $"الفترة تنتهي في {preview.To:yyyy-MM-dd} ولم تنتهِ بعد — " +
+                    "التثبيت مرفوض حتى ينتهي آخر يوم فيها، والمعاينة وحدها مسموحة الآن.");
 
             bool duplicate = await _context.PartnerDistributions.AnyAsync(d =>
                 d.IsLocked
@@ -1055,10 +1223,11 @@ namespace SimpleAccountingAppNew.Services
                 IsLocked = true
             };
 
+            // حفظ واحد ذري (داخل معاملة عند قاعدة علائقية):
+            // التوزيع وأسطرته وقيود الجاري معًا أو لا شيء.
             await using var transaction = _context.Database.IsRelational()
                 ? await _context.Database.BeginTransactionAsync() : null;
             _context.PartnerDistributions.Add(distribution);
-            await _context.SaveChangesAsync();
 
             string scopeLabel = preview.Scope == PartnerDistributionScope.Project
                 ? "مشروع" : "فترة";
@@ -1066,7 +1235,7 @@ namespace SimpleAccountingAppNew.Services
             {
                 _context.PartnerDistributionLines.Add(new PartnerDistributionLine
                 {
-                    DistributionId = distribution.Id,
+                    Distribution = distribution,
                     PartnerId = line.PartnerId,
                     SharePercent = line.SharePercent,
                     Amount = line.Amount
@@ -1080,7 +1249,7 @@ namespace SimpleAccountingAppNew.Services
                             : PartnerCurrentEntryKind.LossShare,
                         Amount = line.Amount,
                         EntryDate = distribution.DistributionDate,
-                        DistributionId = distribution.Id,
+                        Distribution = distribution,
                         Description =
                             $"{(line.Amount > 0 ? "نصيب ربح" : "نصيب خسارة")} توزيع {scopeLabel} " +
                             $"{preview.From:yyyy-MM-dd} إلى {preview.To:yyyy-MM-dd}"
@@ -1095,7 +1264,7 @@ namespace SimpleAccountingAppNew.Services
                     Kind = PartnerCurrentEntryKind.WorkCompensation,
                     Amount = comp.Amount,
                     EntryDate = distribution.DistributionDate,
-                    DistributionId = distribution.Id,
+                    Distribution = distribution,
                     Description =
                         $"مقابل عمل عن فترة {preview.From:yyyy-MM-dd} إلى {preview.To:yyyy-MM-dd}"
                 });
@@ -1166,6 +1335,9 @@ namespace SimpleAccountingAppNew.Services
         /// الخزينة المحدد إلى «شريك: الاسم» فينقص رصيد الخزينة
         /// الرسمي) مرتبطة بقيد جارٍ سالب. تُرفض إن تجاوزت رصيد
         /// جاري الشريك أو حدًا شهريًا محددًا — لا تحذيرًا فقط.
+        /// لا مسحوب بتاريخ مستقبلي، والصرف من حساب رسمي فقط
+        /// (كاش/حساب بنكي/محفظة/عهدة باسم صاحبها «عهدة {الاسم}»
+        /// لا «عهدة» مجردة تفقد هوية صاحبها).
         /// </summary>
         public async Task<PartnerCurrentEntry> RecordWithdrawalAsync(
             int partnerId, decimal amount, DateTime date,
@@ -1176,9 +1348,25 @@ namespace SimpleAccountingAppNew.Services
             if (amount <= 0)
                 throw new ArgumentException(
                     "مبلغ المسحوبات يجب أن يكون موجبًا.", nameof(amount));
+            if (date.Date > DateTime.Today)
+                throw new ArgumentException(
+                    $"تاريخ المسحوب {date:yyyy-MM-dd} في المستقبل — " +
+                    "المسحوب يُسجَّل يوم صرفه فعلًا لا قبله.", nameof(date));
             if (string.IsNullOrWhiteSpace(treasuryAccount))
                 throw new ArgumentException(
-                    "حساب الخزينة مطلوب (كاش/حساب بنكي/محفظة).",
+                    "حساب الصرف مطلوب (كاش/حساب بنكي/محفظة/عهدة باسم صاحبها).",
+                    nameof(treasuryAccount));
+            var account = treasuryAccount.Trim();
+            if (account == TreasuryBalanceService.CustodyMarker)
+                throw new ArgumentException(
+                    "العهدة المجردة «عهدة» لا تكفي: اختر عهدة باسم صاحبها " +
+                    "«عهدة {الاسم}» من قائمة حساب الصرف حتى تُنسب لصاحبها.",
+                    nameof(treasuryAccount));
+            if (!TreasuryBalanceService.IsOfficialAccount(account))
+                throw new ArgumentException(
+                    $"حساب الصرف «{account}» ليس حساب خزينة رسميًا — " +
+                    "اختر كاش أو حساب بنكي أو محفظة أو عهدة باسم صاحبها، " +
+                    "حتى ينقص رصيد الخزينة الرسمي فعلًا.",
                     nameof(treasuryAccount));
             if (monthlyLimit.HasValue && monthlyLimit.Value < 0)
                 throw new ArgumentException(
@@ -1209,6 +1397,24 @@ namespace SimpleAccountingAppNew.Services
                         $"مسحوب هذا الشهر {monthWithdrawn:0.00} والمطلوب {amount:0.00}.");
             }
 
+            // صاحب العهدة من اسم حسابها «عهدة {الاسم}» يُربط
+            // برقم الموظف إن وُجد وحيدًا بهذا الاسم، فتُنسب
+            // الحركة لعهدته بهويته لا باسمها فقط؛ وغير العهدة
+            // يُنسب لموظف المستخدم الحالي كما كان.
+            int? employeeId = CurrentUser.LoggedInUser?.EmployeeId;
+            const string custodyPrefix =
+                TreasuryBalanceService.CustodyMarker + " ";
+            if (account.StartsWith(custodyPrefix, StringComparison.Ordinal))
+            {
+                var holderName = account[custodyPrefix.Length..].Trim();
+                var holderIds = await _context.Employees
+                    .Where(e => e.Name == holderName)
+                    .Select(e => e.Id)
+                    .ToListAsync();
+                employeeId = holderIds.Count == 1 ? holderIds[0] : null;
+            }
+
+            // حفظ واحد ذري: حركة الخزينة وقيد الجاري معًا أو لا شيء.
             await using var transaction = _context.Database.IsRelational()
                 ? await _context.Database.BeginTransactionAsync() : null;
 
@@ -1217,17 +1423,16 @@ namespace SimpleAccountingAppNew.Services
                 Type = TransactionType.Withdrawal,
                 Date = date.Date,
                 Amount = amount,
-                FromAccount = treasuryAccount.Trim(),
+                FromAccount = account,
                 ToAccount = $"شريك: {partner.Name}",
                 Description = string.IsNullOrWhiteSpace(description)
                     ? $"مسحوبات شريك: {partner.Name}"
                     : description.Trim(),
-                EmployeeId = CurrentUser.LoggedInUser?.EmployeeId,
+                EmployeeId = employeeId,
                 CreatedByUserId = CurrentUser.LoggedInUser?.Id,
                 CreatedByUsername = CurrentUser.LoggedInUser?.Username
             };
             _context.TreasuryTransactions.Add(treasuryTransaction);
-            await _context.SaveChangesAsync();
 
             var entry = new PartnerCurrentEntry
             {
@@ -1235,12 +1440,57 @@ namespace SimpleAccountingAppNew.Services
                 Kind = PartnerCurrentEntryKind.Withdrawal,
                 Amount = -amount,
                 EntryDate = date.Date,
-                TreasuryTransactionId = treasuryTransaction.Id,
+                TreasuryTransaction = treasuryTransaction,
                 Description = treasuryTransaction.Description
             };
             _context.PartnerCurrentEntries.Add(entry);
             await _context.SaveChangesAsync();
             if (transaction != null) await transaction.CommitAsync();
+            return entry;
+        }
+
+        /// <summary>
+        /// قيد تسوية موقّع في جاري الشريك: موجب دائن له وسالب
+        /// مدين عليه، بسبب إلزامي يُحفظ في بيان القيد، وبصلاحية
+        /// الشركاء نفسها. لا حركة خزينة له — تصحيح رصيد جارٍ
+        /// (تصحيح توزيع مقفل مثلًا) لا صرف نقدي؛ الصرف الفعلي
+        /// مسحوب. لا تسوية صفرية ولا بتاريخ مستقبلي.
+        /// </summary>
+        public async Task<PartnerCurrentEntry> RecordAdjustmentAsync(
+            int partnerId, decimal signedAmount, DateTime date, string reason)
+        {
+            Require(AppPermission.ManagePartners);
+            if (signedAmount == 0)
+                throw new ArgumentException(
+                    "مبلغ التسوية يجب أن يكون موقّعًا غير صفري: موجب دائن للشريك وسالب مدين عليه.",
+                    nameof(signedAmount));
+            if (string.IsNullOrWhiteSpace(reason))
+                throw new ArgumentException(
+                    "سبب التسوية إلزامي — اكتب سببها حتى يبقى القيد مفسَّرًا في الجاري.",
+                    nameof(reason));
+            var trimmedReason = reason.Trim();
+            if (trimmedReason.Length > 490)
+                throw new ArgumentException(
+                    "سبب التسوية طويل جدًا — اختصره في 490 حرفًا أو أقل.",
+                    nameof(reason));
+            if (date.Date > DateTime.Today)
+                throw new ArgumentException(
+                    $"تاريخ التسوية {date:yyyy-MM-dd} في المستقبل — " +
+                    "التسوية تُقيَّد بتاريخها الفعلي لا قبله.", nameof(date));
+
+            var partner = await _context.Partners.FindAsync(partnerId)
+                ?? throw new InvalidOperationException("الشريك غير موجود.");
+
+            var entry = new PartnerCurrentEntry
+            {
+                PartnerId = partner.Id,
+                Kind = PartnerCurrentEntryKind.Adjustment,
+                Amount = signedAmount,
+                EntryDate = date.Date,
+                Description = $"تسوية: {trimmedReason}"
+            };
+            _context.PartnerCurrentEntries.Add(entry);
+            await _context.SaveChangesAsync();
             return entry;
         }
 

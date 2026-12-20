@@ -134,9 +134,12 @@ namespace SimpleAccountingAppNew.Tests
             // إن تغيّر منطق الخدمة عن شرح الواجهة يفشل هذا الفحص
             // بدل أن تشرح الصفحة تعريفًا غير مطبق.
             string service = Service();
-            // التحميل نسبة من الإيراد المحصّل
+            // التحميل نسبة من الإيراد المحصّل، ولا يكون سالبًا
             Assert.Contains(
-                "decimal overhead = Round2(collected * overheadPercent / 100m);",
+                "decimal overheadExact = Math.Max(0m, collected)",
+                service);
+            Assert.Contains(
+                "decimal overhead = Round2(overheadExact);",
                 service);
             Assert.Contains(
                 "decimal netProfit = Round2(collected - directCosts - overhead);",

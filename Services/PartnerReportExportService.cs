@@ -99,6 +99,8 @@ namespace SimpleAccountingAppNew.Services
                     .ToListAsync();
 
             // أسماء المشاريع المعنية فقط — بلا أي بيانات عميل.
+            // المشروع المؤرشف يظهر باسمه موسومًا «(مؤرشف)» لا
+            // برقمه، والمحذوف/فارغ الاسم باسم احتياطي برقمه.
             var projectIds = distributions
                 .Where(d => d.SiteProjectId.HasValue)
                 .Select(d => d.SiteProjectId!.Value)
@@ -106,10 +108,15 @@ namespace SimpleAccountingAppNew.Services
                 .ToList();
             var projectNames = projectIds.Count == 0
                 ? new Dictionary<int, string>()
-                : await _context.SiteProjects
+                : (await _context.SiteProjects
                     .AsNoTracking()
                     .Where(p => projectIds.Contains(p.Id))
-                    .ToDictionaryAsync(p => p.Id, p => p.ProjectName);
+                    .Select(p => new { p.Id, p.ProjectName, p.IsArchived })
+                    .ToListAsync())
+                    .ToDictionary(
+                        p => p.Id,
+                        p => ProjectDisplayName(
+                            p.Id, p.ProjectName, p.IsArchived));
 
             // قيود الجاري حتى نهاية الفترة: رصيد أول الفترة من
             // قيود ما قبلها، وحركة الفترة، والرصيد الجاري الختامي.
@@ -124,7 +131,6 @@ namespace SimpleAccountingAppNew.Services
             {
                 if (d.SiteProjectId.HasValue)
                     return projectNames.TryGetValue(d.SiteProjectId.Value, out var name)
-                           && !string.IsNullOrWhiteSpace(name)
                         ? name
                         : $"مشروع #{d.SiteProjectId.Value}";
                 return $"فترة {d.PeriodFrom:yyyy-MM-dd} إلى {d.PeriodTo:yyyy-MM-dd}";
@@ -560,5 +566,55 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>النسب مخزنة نقاطًا مئوية (40 = 40%) — لصيغة الكسر.</summary>
         internal static decimal NormalizePercent(decimal percentagePoints)
             => percentagePoints / 100m;
+
+        /// <summary>
+        /// اسم مشروع للعرض في التوزيعات والتقارير: اسمه كما هو،
+        /// موسومًا «(مؤرشف)» إن كان مؤرشفًا، واسم احتياطي برقمه
+        /// إن كان الاسم فارغًا — فلا يظهر مشروع برقم مجرد ما
+        /// دام له اسم، ولا يختلط مؤرشف بقائم يحمل الاسم نفسه.
+        /// </summary>
+        internal static string ProjectDisplayName(
+            int projectId, string? projectName, bool isArchived)
+        {
+            var name = string.IsNullOrWhiteSpace(projectName)
+                ? $"مشروع #{projectId}" : projectName.Trim();
+            return isArchived ? $"{name} (مؤرشف)" : name;
+        }
+
+        /// <summary>تجميع أنصبة موضوع توزيع لشريك — بهوية الموضوع لا باسمه.</summary>
+        internal sealed record PartnerSubjectAggregate(
+            PartnerDistributionScope Scope, int? SiteProjectId,
+            int PartnerId, decimal Amount, decimal SubjectNetProfit);
+
+        /// <summary>
+        /// تجميع أسطر الأنصبة لكل شريك لكل موضوع بهوية الموضوع
+        /// (النطاق + رقم المشروع) لا باسم عرضه: مشروعان بالاسم
+        /// نفسه، أو مشروع اسمه «فترة عامة»، لا يندمجان في سطر
+        /// واحد ولا تختلط نسبتهما الموزونة. صافي الموضوع مجموع
+        /// صافي توزيعاته نفسها. أسطر بلا توزيع معروف تُستبعد.
+        /// </summary>
+        internal static List<PartnerSubjectAggregate>
+            AggregateLinesBySubjectIdentity(
+                IReadOnlyList<PartnerDistribution> distributions,
+                IReadOnlyList<PartnerDistributionLine> lines)
+        {
+            var byId = distributions.ToDictionary(d => d.Id);
+            var subjectNetProfit = distributions
+                .GroupBy(d => (d.Scope, d.SiteProjectId))
+                .ToDictionary(g => g.Key, g => g.Sum(d => d.NetProfit));
+            return lines
+                .Where(l => byId.ContainsKey(l.DistributionId))
+                .GroupBy(l =>
+                {
+                    var d = byId[l.DistributionId];
+                    return (d.Scope, d.SiteProjectId, l.PartnerId);
+                })
+                .Select(g => new PartnerSubjectAggregate(
+                    g.Key.Scope, g.Key.SiteProjectId, g.Key.PartnerId,
+                    g.Sum(l => l.Amount),
+                    subjectNetProfit.GetValueOrDefault(
+                        (g.Key.Scope, g.Key.SiteProjectId))))
+                .ToList();
+        }
     }
 }
