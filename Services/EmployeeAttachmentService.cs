@@ -184,8 +184,7 @@ namespace SimpleAccountingAppNew.Services
             if (!IsAllowedAttachment(safeName))
                 throw new EmployeeAttachmentException(
                     DisallowedAttachmentMessage(safeName));
-            if (safeName.Length > 255)
-                safeName = safeName[..255];
+            safeName = TruncateFileName(safeName);
 
             byte[] content = bytes;
             string contentType = ContentTypeFor(safeName);
@@ -219,6 +218,9 @@ namespace SimpleAccountingAppNew.Services
                     "الصورة الشخصية يجب أن تكون ملف صورة (JPG أو PNG).");
             }
 
+            // تغيير الامتداد إلى .jpg قد يطيل الاسم فوق الحد
+            safeName = TruncateFileName(safeName);
+
             if (content.Length > MaxStoredBytes)
                 throw new EmployeeAttachmentException(
                     $"حجم الملف «{safeName}» بعد الضغط ({FormatSize(content.Length)}) " +
@@ -229,6 +231,45 @@ namespace SimpleAccountingAppNew.Services
             return new PreparedAttachment(
                 safeName, content, contentType, bytes.Length,
                 ComputeSha256(content), compressed);
+        }
+
+        /// <summary>
+        /// قص اسم ملف طويل لحد 255 حرفًا مع حفظ الامتداد كاملًا
+        /// (القص الأعمى كان يقطع الامتداد فيصبح المرفق بلا نوع
+        /// معروف عند الفتح/التنزيل).
+        /// </summary>
+        public static string TruncateFileName(string fileName, int maxLength = 255)
+        {
+            if (fileName.Length <= maxLength)
+                return fileName;
+            string ext = Path.GetExtension(fileName);
+            if (ext.Length >= maxLength)
+                return fileName[..maxLength];
+            string stem = Path.GetFileNameWithoutExtension(fileName);
+            return stem[..(maxLength - ext.Length)] + ext;
+        }
+
+        /// <summary>
+        /// رفض ملف أكبر من حد الإدخال من حجمه على القرص قبل
+        /// قراءته في الذاكرة أصلًا (Prepare يفحص بعد القراءة،
+        /// فملف ضخم كان يُسحب كاملًا قبل الرفض). يعيد الحجم.
+        /// </summary>
+        public static long EnsureInputFileSize(string path)
+        {
+            long length = new FileInfo(path).Length;
+            if (length > MaxInputBytes)
+                throw new EmployeeAttachmentException(
+                    $"حجم الملف «{Path.GetFileName(path)}» ({FormatSize(length)}) " +
+                    $"أكبر من الحد الأقصى المقبول {FormatSize(MaxInputBytes)}. " +
+                    "صغّر الملف أو امسحه ضوئيًا بجودة أقل ثم حاول مرة أخرى.");
+            return length;
+        }
+
+        /// <summary>قراءة ملف مرفق بعد فحص حجمه على القرص أولًا.</summary>
+        public static byte[] ReadInputFile(string path)
+        {
+            EnsureInputFileSize(path);
+            return File.ReadAllBytes(path);
         }
 
         public static string ComputeSha256(byte[] bytes) =>
@@ -594,7 +635,7 @@ namespace SimpleAccountingAppNew.Services
                 .FirstOrDefault();
             if (!string.IsNullOrEmpty(photoPath) && File.Exists(photoPath))
             {
-                try { return File.ReadAllBytes(photoPath); }
+                try { return ReadInputFile(photoPath); }
                 catch { return null; }
             }
             return null;
@@ -628,7 +669,7 @@ namespace SimpleAccountingAppNew.Services
                 return new EmployeeAttachmentContent(
                     row.FileName,
                     row.ContentType ?? ContentTypeFor(row.FileName),
-                    File.ReadAllBytes(row.FilePath), true);
+                    ReadInputFile(row.FilePath), true);
 
             throw new EmployeeAttachmentException(
                 $"المرفق «{row.FileName}» قديم ومحفوظ بمسار على جهاز آخر فقط، " +
@@ -715,7 +756,7 @@ namespace SimpleAccountingAppNew.Services
                     {
                         var prepared = Prepare(
                             Path.GetFileName(employee.PhotoPath!),
-                            File.ReadAllBytes(employee.PhotoPath!),
+                            ReadInputFile(employee.PhotoPath!),
                             EmployeeAttachmentType.PersonalPhoto);
                         context.EmployeeFiles.Add(new EmployeeFile
                         {
@@ -758,7 +799,7 @@ namespace SimpleAccountingAppNew.Services
                             ? row.AttachmentType
                             : EmployeeFile.TypeFromLegacyCategory(row.Category);
                         var prepared = Prepare(
-                            row.FileName, File.ReadAllBytes(row.FilePath!), type);
+                            row.FileName, ReadInputFile(row.FilePath!), type);
                         row.AttachmentType = type;
                         row.FileName = prepared.FileName;
                         row.Category = EmployeeFile.DisplayName(type);

@@ -148,6 +148,33 @@ namespace SimpleAccountingAppNew
             return null;
         }
 
+        /// <summary>
+        /// عرض الأرض الفعّال: المحسوب من المساحة÷الطول إن توفرا،
+        /// وإلا المحفوظ كما هو (لا يُمسح عرض قائم لمجرد نقص
+        /// المساحة/الطول في سجل قديم).
+        /// </summary>
+        public decimal? EffectiveLandWidth =>
+            CalculateLandWidth(LandArea, LandLength) ?? LandWidth;
+
+        /// <summary>
+        /// تعبئة رجعية لعرض الأرض عند التحميل/الحفظ/الاستيراد:
+        /// سجلات قديمة حُفظت بلا عرض (الحفظ كان لا يكتبه أصلًا)
+        /// تأخذ المحسوب من مساحتها وطولها، والعرض المحفوظ
+        /// الصحيح لا يُستبدل. بلا ترحيل بيانات شامل: التعبئة
+        /// تحدث للسجل المعروض/المحفوظ فقط وتُحفظ مع حفظه.
+        /// يعيد true إن تغيّرت القيمة.
+        /// </summary>
+        public bool BackfillLandWidth()
+        {
+            if (LandWidth is > 0)
+                return false;
+            decimal? calculated = CalculateLandWidth(LandArea, LandLength);
+            if (!calculated.HasValue)
+                return false;
+            LandWidth = calculated;
+            return true;
+        }
+
         public static int? CalculateRepeatedFloors(int? basementCount, int groundFloor, int? roofRooms, bool hasWaterTank, bool hasMezzanineFloor)
         {
             int totalFloors = (basementCount ?? 0) + groundFloor + (roofRooms ?? 0);

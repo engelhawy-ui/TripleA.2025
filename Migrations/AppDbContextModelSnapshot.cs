@@ -4833,7 +4833,7 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
                     b.HasOne("SimpleAccountingAppNew.Client", "Client")
                         .WithMany()
                         .HasForeignKey("ClientId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("SimpleAccountingAppNew.Models.NewContract", "Contract")
@@ -4875,7 +4875,7 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
                     b.HasOne("SimpleAccountingAppNew.Client", "Client")
                         .WithMany()
                         .HasForeignKey("ClientId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("SimpleAccountingAppNew.Models.NewContract", "Contract")
@@ -5010,7 +5010,7 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
                     b.HasOne("SimpleAccountingAppNew.Client", "Client")
                         .WithMany()
                         .HasForeignKey("ClientId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("SimpleAccountingAppNew.Engineer", "Engineer")
@@ -5029,7 +5029,7 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
                     b.HasOne("SimpleAccountingAppNew.Client", "Client")
                         .WithMany()
                         .HasForeignKey("ClientId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("SimpleAccountingAppNew.Engineer", "Engineer")
@@ -5301,7 +5301,7 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
                     b.HasOne("SimpleAccountingAppNew.Client", "Client")
                         .WithMany()
                         .HasForeignKey("ClientId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("SimpleAccountingAppNew.Models.NewContract", "Contract")

@@ -761,7 +761,7 @@ namespace SimpleAccountingAppNew
                 },
                 title: built.Value.Title,
                 initialSaveDirectory: ClientContractFileService.EnsureClientFolder(
-                    built.Value.ClientName),
+                    built.Value.ClientName, built.Value.ClientCode),
                 suggestedSaveBaseName: Path.GetFileNameWithoutExtension(
                     ClientContractFileService.ContractFileName(
                         built.Value.ContractNumber, built.Value.ContractType,
@@ -787,7 +787,8 @@ namespace SimpleAccountingAppNew
             {
                 savePath = ClientContractFileService.ResolveContractSavePath(
                     built.Value.ClientName, built.Value.ContractNumber,
-                    built.Value.ContractType, built.Value.ContractDate, "docx");
+                    built.Value.ContractType, built.Value.ContractDate, "docx",
+                    built.Value.ClientCode);
             }
             catch (Exception ex)
             {
@@ -833,7 +834,8 @@ namespace SimpleAccountingAppNew
             {
                 savePath = ClientContractFileService.ResolveContractSavePath(
                     built.Value.ClientName, built.Value.ContractNumber,
-                    built.Value.ContractType, built.Value.ContractDate, "pdf");
+                    built.Value.ContractType, built.Value.ContractDate, "pdf",
+                    built.Value.ClientCode);
             }
             catch (Exception ex)
             {
@@ -871,7 +873,7 @@ namespace SimpleAccountingAppNew
         /// غياب التحديد/العقد أو نقص حقول جوهرية — فلا يصل أي مخرَج
         /// (طباعة أو Word أو PDF) بنص ناقص صامتًا.
         /// </summary>
-        private async Task<(IReadOnlyList<ContractParagraph> Paragraphs, string ContractNumber, string Title, string ClientName, string ContractType, DateTime ContractDate)?>
+        private async Task<(IReadOnlyList<ContractParagraph> Paragraphs, string ContractNumber, string Title, string ClientName, string ContractType, DateTime ContractDate, string ClientCode)?>
             BuildSelectedContractAsync(string action)
         {
             if (ContractsDataGrid.SelectedItem is not ProfessionalContractRow selectedContract)
@@ -913,7 +915,8 @@ namespace SimpleAccountingAppNew
                             $"معاينة عقد إشراف {contract.ContractNumber}",
                             contract.Client?.OwnerName ?? string.Empty,
                             "عقد إشراف هندسي",
-                            contract.ContractDate);
+                            contract.ContractDate,
+                            contract.Client?.ClientCode ?? string.Empty);
                 }
 
                 if (selectedContract.ContractType == "عقد تراخيص ورسومات")
@@ -938,7 +941,8 @@ namespace SimpleAccountingAppNew
                             $"معاينة عقد تراخيص {contract.ContractNumber}",
                             contract.Client?.OwnerName ?? string.Empty,
                             "عقد تراخيص ورسومات",
-                            contract.ContractDate);
+                            contract.ContractDate,
+                            contract.Client?.ClientCode ?? string.Empty);
                 }
 
                 MessageBox.Show("نوع العقد غير معروف.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);

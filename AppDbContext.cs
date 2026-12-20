@@ -645,6 +645,33 @@ namespace SimpleAccountingAppNew
                 .HasForeignKey(sp => sp.PurchaseInvoiceId)
                 .OnDelete(DeleteBehavior.SetNull);
 
+            // عقود العميل ودفعاتها لا تُحذف تبعًا لحذف العميل
+            // (كانت Cascade بالاتفاقية لعلاقات مطلوبة): الحذف
+            // ممنوع ما دام عقد/دفعة قائمًا، وحارس صفحة العملاء
+            // يعدّها ويشرح قبل الوصول إلى القيد أصلًا. ترحيل
+            // RestrictContractClientDelete يغيّر سلوك الحذف فقط
+            // ولا يمس أي صف قائم.
+            modelBuilder.Entity<ProfessionalLicenseContract>()
+                .HasOne(c => c.Client).WithMany()
+                .HasForeignKey(c => c.ClientId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<ProfessionalSupervisionContract>()
+                .HasOne(c => c.Client).WithMany()
+                .HasForeignKey(c => c.ClientId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<LandLicenseContract>()
+                .HasOne(c => c.Client).WithMany()
+                .HasForeignKey(c => c.ClientId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<SupervisionContract>()
+                .HasOne(c => c.Client).WithMany()
+                .HasForeignKey(c => c.ClientId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<ContractPayment>()
+                .HasOne(p => p.Client).WithMany()
+                .HasForeignKey(p => p.ClientId)
+                .OnDelete(DeleteBehavior.Restrict);
+
             // تطبيق تكوينات العقود الجديدة
             modelBuilder.ApplyConfiguration(new NewContractConfiguration());
             modelBuilder.ApplyConfiguration(new LandLicenseContractConfiguration());

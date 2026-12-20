@@ -133,8 +133,31 @@ namespace SimpleAccountingAppNew
 
         private void SearchTextBox_TextChanged(object sender, TextChangedEventArgs e)
         {
+            // بحث أثناء إضافة/تعديل كان يعيد بناء القائمة فيتغير
+            // التحديد ويُسترجع التعديل غير المحفوظ صامتًا — الخانة
+            // معطلة أصلًا في هذا الوضع، وهذا حارس ثانٍ برمجي
+            if (_isEditingOrAdding)
+                return;
             var searchTextBox = sender as TextBox;
             LoadSuppliers(searchTextBox?.Text);
+        }
+
+        // إعادة تحديد المورد المحفوظ في القائمة بعد إعادة تحميلها
+        // (كان الحفظ يترك الواجهة بلا تحديد أو على كائن منفصل).
+        // إن أخفاه بحث قائم (تغيّر اسمه) يُمسح البحث حتى يظهر.
+        private void ReselectSupplier(int supplierId)
+        {
+            var saved = Suppliers.FirstOrDefault(s => s.ID == supplierId);
+            if (saved == null && !string.IsNullOrEmpty(SearchTextBox.Text))
+            {
+                SearchTextBox.Text = string.Empty; // يعيد التحميل بلا فلتر
+                saved = Suppliers.FirstOrDefault(s => s.ID == supplierId);
+            }
+            if (saved == null)
+                return;
+            SuppliersDataGrid.SelectedItem = saved;
+            SelectedSupplier = saved;
+            SuppliersDataGrid.ScrollIntoView(saved);
         }
 
         // استرجاع أي تعديلات غير محفوظة على الكيان المتتبَّع، حتى لا تُحفظ
@@ -191,13 +214,16 @@ namespace SimpleAccountingAppNew
                 return;
             if (SelectedSupplier != null && SelectedSupplier.ID != 0)
             {
-                int invoiceCount = _context.PurchaseInvoices.Count(pi => pi.SupplierOrContractorId == SelectedSupplier.ID);
-                int paymentCount = _context.SupplierPayments.Count(sp => sp.SupplierOrContractorId == SelectedSupplier.ID);
-                if (invoiceCount > 0 || paymentCount > 0)
+                // كل الارتباطات بما فيها مشاريع المواقع المسندة
+                // إليه كمقاول (كانت لا تُعدّ فيُحذف المقاول
+                // تاركًا مشاريعه بلا مقاول معروف)
+                var links = PeopleDeletionGuard.SupplierLinks(_context, SelectedSupplier.ID);
+                if (links.Any)
                 {
                     MessageBox.Show(
-                        $"لا يمكن حذف المورد {SelectedSupplier.Name} لأنه مرتبط بـ {invoiceCount} فاتورة مشتريات و {paymentCount} دفعة.\n" +
-                        "حذفه سيترك سجلات مالية يتيمة. احذف أو انقل السجلات المرتبطة أولاً، أو اترك المورد كما هو.",
+                        $"لا يمكن حذف المورد {SelectedSupplier.Name} لوجود سجلات مرتبطة به:\n" +
+                        links.Describe() + "\n" +
+                        "حذفه سيترك سجلات يتيمة. احذف أو انقل السجلات المرتبطة أولاً، أو اترك المورد كما هو.",
                         "حذف مورد", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
@@ -209,7 +235,7 @@ namespace SimpleAccountingAppNew
                         _context.SuppliersOrContractors.Remove(SelectedSupplier);
                         _context.SaveChanges();
                         _dirty.Disarm();
-                        LoadSuppliers();
+                        LoadSuppliers(SearchTextBox.Text);
                         SelectedSupplier = new SupplierOrContractor(); // إعادة تهيئة
                         _isEditingOrAdding = false;
                         SetInputFieldsReadOnly(true);
@@ -271,11 +297,13 @@ namespace SimpleAccountingAppNew
                 }
 
                 _context.SaveChanges();
+                int savedSupplierId = SelectedSupplier.ID;
                 _editingSupplier = null;
                 _dirty.Disarm();
-                LoadSuppliers();
                 _isEditingOrAdding = false;
+                LoadSuppliers(SearchTextBox.Text);
                 SetInputFieldsReadOnly(true);
+                ReselectSupplier(savedSupplierId);
                 MessageBox.Show("تم حفظ بيانات المورد بنجاح.", "حفظ", MessageBoxButton.OK, MessageBoxImage.Information);
                 return true;
             }
@@ -291,7 +319,7 @@ namespace SimpleAccountingAppNew
             _dirty.Disarm();
             RevertPendingEdits();
             _isEditingOrAdding = false;
-            LoadSuppliers(); // إعادة تحميل البيانات الأصلية
+            LoadSuppliers(SearchTextBox.Text); // إعادة تحميل البيانات الأصلية بنفس البحث
             SelectedSupplier = new SupplierOrContractor();
             SetInputFieldsReadOnly(true);
         }
@@ -313,6 +341,11 @@ namespace SimpleAccountingAppNew
             AddNewSupplierButton.IsEnabled = isReadOnly;
             EditSupplierButton.IsEnabled = isReadOnly && SelectedSupplier?.ID != 0;
             DeleteSupplierButton.IsEnabled = isReadOnly && SelectedSupplier?.ID != 0;
+
+            // البحث والجدول معطلان أثناء الإضافة/التعديل حتى لا
+            // يغيّرا التحديد فيضيع تعديل غير محفوظ
+            SearchTextBox.IsEnabled = isReadOnly;
+            SuppliersDataGrid.IsEnabled = isReadOnly;
         }
 
         private void UpdateSupplierDetailsUI()

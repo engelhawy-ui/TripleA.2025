@@ -97,6 +97,13 @@ namespace SimpleAccountingAppNew
         private bool _isEditMode = false;
         private bool _isAddingNewClient = false;
 
+        // قيمتا المهندس/استشاري التربة قبل التعديل: القائمتان
+        // مربوطتان TwoWay بالعميل نفسه، فاختيار «بدون» أو غيره
+        // يعدّل الكائن فورًا — الإلغاء يسترجع هاتين القيمتين
+        // حتى لا يبقى المسح/التغيير رغم الإلغاء.
+        private int? _engineerIdBeforeEdit;
+        private int? _soilConsultantIdBeforeEdit;
+
         // كلمة مرور بوابة العميل: مخفية افتراضياً، تُفك عند العرض المصرّح
         // وتُشفَّر عند الحفظ (ClientSecretProtector).
         private bool _urbanPasswordVisible = false;
@@ -352,6 +359,9 @@ namespace SimpleAccountingAppNew
                 // تضمين بيانات المهندس عند تحميل العملاء
                 foreach (var client in dbContext.Clients.Include(c => c.Engineer).Include(c => c.SoilConsultantEngineer).Include(c => c.LicenseCity).Include(c => c.LicenseActivity).OrderBy(c => c.OwnerName).ToList())
                 {
+                    // تعبئة رجعية في الذاكرة لعرض أرض قديم بلا
+                    // عرض محفوظ؛ تُحفظ مع أول حفظ للعميل
+                    client.BackfillLandWidth();
                     _allClients.Add(client);
                 }
             }
@@ -363,6 +373,10 @@ namespace SimpleAccountingAppNew
             using (var dbContext = new AppDbContext())
             {
                 Engineers.Clear();
+                // عنصر «بدون» صريح لمسح المهندس/استشاري التربة:
+                // بلا عنصر فارغ لم يكن المسح ممكنًا من القائمة،
+                // ومعرّفه 0 يُترجم null عند الحفظ ولا يصل القاعدة
+                Engineers.Add(new Engineer { Id = 0, Name = "— بدون —" });
                 foreach (var engineer in dbContext.Engineers.OrderBy(e => e.Name).ToList())
                 {
                     Engineers.Add(engineer);
@@ -372,6 +386,11 @@ namespace SimpleAccountingAppNew
 
         private void PieceNumberSearch_SearchChanged(object sender, EventArgs e)
         {
+            // بحث أثناء إضافة/تعديل كان يعيد بناء القائمة فيتغير
+            // التحديد ويضيع التعديل غير المحفوظ — الخانة معطلة
+            // أصلًا في هذا الوضع، وهذا حارس ثانٍ لأي مسار برمجي
+            if (_isAddingNewClient || _isEditMode)
+                return;
             try
             {
                 using (var dbContext = new AppDbContext())
@@ -602,6 +621,8 @@ namespace SimpleAccountingAppNew
             if (IsViewerBlocked("لتعديل العملاء")) return;
             if (CurrentClient != null)
             {
+                _engineerIdBeforeEdit = CurrentClient.EngineerId;
+                _soilConsultantIdBeforeEdit = CurrentClient.SoilConsultantEngineerId;
                 SetInputFieldsReadOnly(false);
                 _isEditMode = true;
                 _isAddingNewClient = false;
@@ -628,25 +649,30 @@ namespace SimpleAccountingAppNew
             {
                 using (var dbContext = new AppDbContext())
                 {
-                    // لا حذف لعميل له سجلات مرتبطة: الحذف المتسلسل كان سيترك
-                    // مرايا خزينة يتيمة أو يفشل بخطأ قيد مرجعي غير معالج.
-                    int txCount = dbContext.Transactions.Count(t => t.ClientId == CurrentClient.ID);
-                    int contractCount = dbContext.ProfessionalLicenseContracts.Count(c => c.ClientId == CurrentClient.ID)
-                        + dbContext.SupervisionContracts.Count(c => c.ClientId == CurrentClient.ID);
-                    int workflowCount = dbContext.Workflows.Count(w => w.ClientId == CurrentClient.ID);
-                    int siteCount = dbContext.SiteProjects.Count(p => p.ClientId == CurrentClient.ID);
-                    if (txCount + contractCount + workflowCount + siteCount > 0)
+                    // لا حذف لعميل له أي سجل مرتبط: كل الارتباطات
+                    // تُعدّ (عقود إشراف/ترخيص حالية وقديمة، دفعات
+                    // عقود، فواتير، دفعات موردين، لقطات تكاليف...)
+                    // حتى لا يترك الحذف يتامى أو يفشل بقيد مرجعي.
+                    var links = PeopleDeletionGuard.ClientLinks(dbContext, CurrentClient.ID);
+                    if (links.Any)
                     {
                         MessageBox.Show(
                             $"لا يمكن حذف العميل {CurrentClient.OwnerName} لوجود سجلات مرتبطة به:\n" +
-                            $"معاملات: {txCount} — عقود: {contractCount} — إجراءات: {workflowCount} — مشاريع مواقع: {siteCount}\n" +
+                            links.Describe() + "\n" +
                             "احذف السجلات المرتبطة أولًا أو أبقِ العميل كما هو حفاظًا على سلامة الحسابات.",
                             "حذف غير مسموح", MessageBoxButton.OK, MessageBoxImage.Warning);
                         return;
                     }
                 }
 
-                if (SimpleAccountingAppNew.Services.SafeConfirm.Ask($"هل أنت متأكد أنك تريد حذف العميل {CurrentClient.OwnerName}؟", "تأكيد الحذف", yesText: "نعم، احذف"))
+                // مجلد ملفات العميل على القرص لا يُحذف مع السجل:
+                // تنبيه صريح حتى لا يُظن أن أوراقه حُذفت أو العكس
+                string clientFolder = Services.ClientContractFileService.ResolveClientFolderPath(
+                    BaseClientFilesPath, CurrentClient.OwnerName, CurrentClient.ClientCode);
+                string folderNote = Directory.Exists(clientFolder)
+                    ? $"\n\nتنبيه: مجلد ملفاته على الجهاز لن يُحذف وسيبقى كما هو:\n{clientFolder}"
+                    : string.Empty;
+                if (SimpleAccountingAppNew.Services.SafeConfirm.Ask($"هل أنت متأكد أنك تريد حذف العميل {CurrentClient.OwnerName}؟{folderNote}", "تأكيد الحذف", yesText: "نعم، احذف"))
                 {
                     try
                     {
@@ -702,7 +728,8 @@ namespace SimpleAccountingAppNew
             CurrentClient.Profession = ProfessionTextBox.Text;
 
             // حفظ EngineerId من الكومبوبوكس
-            CurrentClient.EngineerId = EngineerComboBox.SelectedValue != null ? (int?)EngineerComboBox.SelectedValue : null;
+            CurrentClient.EngineerId = EngineerComboBox.SelectedValue is int engineerId && engineerId > 0
+                ? engineerId : null; // «بدون» (0) تعني مسح المهندس
 
             CurrentClient.PieceNumber = PieceNumberTextBox.Text;
             CurrentClient.NeighborhoodNumber = NeighborhoodNumberTextBox.Text;
@@ -726,6 +753,13 @@ namespace SimpleAccountingAppNew
             CurrentClient.HasMezzanineFloor = HasMezzanineFloorCheckBox.IsChecked ?? false;
             CurrentClient.LandArea = decimal.TryParse(LandAreaTextBox.Text, out decimal la) ? la : (decimal?)null;
             CurrentClient.LandLength = decimal.TryParse(LandLengthTextBox.Text, out decimal ll) ? ll : (decimal?)null;
+            // عرض الأرض يُحفظ فعلًا (كان يُعرض محسوبًا ولا يُكتب):
+            // المحسوب من المساحة÷الطول، وإلا المعروض/المحفوظ
+            CurrentClient.LandWidth =
+                Client.CalculateLandWidth(CurrentClient.LandArea, CurrentClient.LandLength)
+                ?? (decimal.TryParse(LandWidthTextBox.Text, out decimal lw) && lw > 0
+                    ? lw : CurrentClient.LandWidth);
+            CurrentClient.BackfillLandWidth();
 
             // حدود القطعة ومحضر الاستلام واستشاري التربة (اختيارية)
             CurrentClient.NorthBoundary = NullIfBlank(NorthBoundaryTextBox.Text);
@@ -734,7 +768,8 @@ namespace SimpleAccountingAppNew
             CurrentClient.WestBoundary = NullIfBlank(WestBoundaryTextBox.Text);
             CurrentClient.HandoverReportNumber = NullIfBlank(HandoverReportNumberTextBox.Text);
             CurrentClient.HandoverReportDate = HandoverReportDatePicker.SelectedDate?.Date;
-            CurrentClient.SoilConsultantEngineerId = SoilConsultantComboBox.SelectedValue != null ? (int?)SoilConsultantComboBox.SelectedValue : null;
+            CurrentClient.SoilConsultantEngineerId = SoilConsultantComboBox.SelectedValue is int soilId && soilId > 0
+                ? soilId : null; // «بدون» (0) تعني مسح استشاري التربة
 
             // حفظ بيانات موقع هيئة المجتمعات العمرانية
             CurrentClient.UrbanUsername = UrbanUsernameTextBox.Text;
@@ -1040,7 +1075,8 @@ namespace SimpleAccountingAppNew
             decimal? area = decimal.TryParse(LandAreaTextBox.Text, out decimal a) ? a : (decimal?)null;
             decimal? length = decimal.TryParse(LandLengthTextBox.Text, out decimal l) ? l : (decimal?)null;
 
-            decimal? calculatedWidth = Client.CalculateLandWidth(area, length);
+            decimal? calculatedWidth = Client.CalculateLandWidth(area, length)
+                ?? CurrentClient?.LandWidth;
             LandWidthTextBox.Text = calculatedWidth?.ToString("N2") ?? string.Empty;
         }
 
@@ -1066,7 +1102,7 @@ namespace SimpleAccountingAppNew
             ProfessionTextBox.Text = client.Profession;
 
             // عرض المهندس المحدد
-            EngineerComboBox.SelectedValue = client.EngineerId;
+            EngineerComboBox.SelectedValue = client.EngineerId ?? 0; // 0 = «بدون»
 
             PieceNumberTextBox.Text = client.PieceNumber;
             NeighborhoodNumberTextBox.Text = client.NeighborhoodNumber;
@@ -1085,14 +1121,15 @@ namespace SimpleAccountingAppNew
             HasMezzanineFloorCheckBox.IsChecked = client.HasMezzanineFloor;
             LandAreaTextBox.Text = client.LandArea?.ToString("N2");
             LandLengthTextBox.Text = client.LandLength?.ToString("N2");
-            LandWidthTextBox.Text = client.LandWidth?.ToString("N2");
+            client.BackfillLandWidth();
+            LandWidthTextBox.Text = client.EffectiveLandWidth?.ToString("N2");
             NorthBoundaryTextBox.Text = client.NorthBoundary;
             SouthBoundaryTextBox.Text = client.SouthBoundary;
             EastBoundaryTextBox.Text = client.EastBoundary;
             WestBoundaryTextBox.Text = client.WestBoundary;
             HandoverReportNumberTextBox.Text = client.HandoverReportNumber;
             HandoverReportDatePicker.SelectedDate = client.HandoverReportDate;
-            SoilConsultantComboBox.SelectedValue = client.SoilConsultantEngineerId;
+            SoilConsultantComboBox.SelectedValue = client.SoilConsultantEngineerId ?? 0; // 0 = «بدون»
             SelectLicensePricing(client);
 
             // عرض بيانات موقع هيئة المجتمعات العمرانية
@@ -1125,8 +1162,8 @@ namespace SimpleAccountingAppNew
             UrbanMotherNameTextBox.Text = client.UrbanMotherName;
             UrbanEmailTextBox.Text = client.UrbanEmail;
             UrbanLandCodeTextBox.Text = client.UrbanLandCode;
-
-            CalculateLandWidth_LostFocus(null, null);
+            // لا إعادة حساب هنا: كانت تمسح عرضًا محفوظًا عند نقص
+            // المساحة/الطول؛ العرض الفعّال عُرض أعلاه كما هو
         }
 
         private void ClearClientData()
@@ -1140,7 +1177,7 @@ namespace SimpleAccountingAppNew
             CityAndGovernorateTextBox.Clear();
             ProfessionTextBox.Clear();
 
-            EngineerComboBox.SelectedItem = null; // مسح اختيار المهندس
+            EngineerComboBox.SelectedValue = 0; // «بدون»
 
             PieceNumberTextBox.Clear();
             NeighborhoodNumberTextBox.Clear();
@@ -1165,7 +1202,7 @@ namespace SimpleAccountingAppNew
             WestBoundaryTextBox.Clear();
             HandoverReportNumberTextBox.Clear();
             HandoverReportDatePicker.SelectedDate = null;
-            SoilConsultantComboBox.SelectedItem = null;
+            SoilConsultantComboBox.SelectedValue = 0; // «بدون»
             _loadingLicensePricing = true;
             LicenseCityComboBox.SelectedItem = null;
             LicenseActivityComboBox.ItemsSource = null;
@@ -1356,6 +1393,8 @@ namespace SimpleAccountingAppNew
             CancelButton.IsEnabled = isAddingOrEditing;
 
             ClientsListBox.IsEnabled = !isAddingOrEditing;
+            // البحث يعيد بناء القائمة فيدمر تعديلًا جاريًا
+            PieceNumberSearch.IsEnabled = !isAddingOrEditing;
         }
 
         private void CancelButton_Click(object sender, RoutedEventArgs e)
@@ -1368,7 +1407,11 @@ namespace SimpleAccountingAppNew
             }
             else if (_isEditMode && CurrentClient != null)
             {
-                // إعادة عرض بيانات العميل الأصلية دون إعادة تحميل من قاعدة البيانات
+                // استرجاع المهندس/استشاري التربة قبل إعادة العرض:
+                // ربطهما TwoWay عدّل الكائن أثناء التحرير، فإلغاء
+                // مسحهما بـ«بدون» يجب أن يعيدهما كما كانا
+                CurrentClient.EngineerId = _engineerIdBeforeEdit;
+                CurrentClient.SoilConsultantEngineerId = _soilConsultantIdBeforeEdit;
                 DisplayClientData(CurrentClient);
             }
             SetInputFieldsReadOnly(true);
@@ -1395,8 +1438,8 @@ namespace SimpleAccountingAppNew
                 return;
             }
 
-            string clientFolderPath = Services.ClientContractFileService.ClientFolderPath(
-                BaseClientFilesPath, CurrentClient.OwnerName);
+            string clientFolderPath = Services.ClientContractFileService.ResolveClientFolderPath(
+                BaseClientFilesPath, CurrentClient.OwnerName, CurrentClient.ClientCode);
 
             try
             {
@@ -1604,6 +1647,8 @@ namespace SimpleAccountingAppNew
                             client.LandArea = 209;
                             client.LandLength = 19;
                         }
+                        // عرض الأرض المستورد يُحسب ويُحفظ معه
+                        client.BackfillLandWidth();
                     }
 
                     clientsToImport.Add(client);

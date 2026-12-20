@@ -35,9 +35,53 @@ namespace SimpleAccountingAppNew.Services
             return cleaned.Length == 0 ? fallback : cleaned;
         }
 
-        /// <summary>مجلد ملف العميل: الأساسي + اسم العميل منظفًا.</summary>
+        /// <summary>مجلد ملف العميل بالاسم وحده (الصيغة القديمة).</summary>
         public static string ClientFolderPath(string basePath, string? clientName) =>
             Path.Combine(basePath, SanitizeName(clientName, "عميل"));
+
+        /// <summary>
+        /// مجلد ملف عميل بكوده واسمه دون نقل أي مجلد قائم صامتًا:
+        /// مجلد مبدوء بكود العميل («C-180 - الاسم») يُستخدم كما
+        /// هو ولو تغيّر اسم العميل بعد إنشائه (لا إعادة تسمية)،
+        /// وإلا مجلد قديم بالاسم وحده يُربط كما هو (لا نقل ولا
+        /// إعادة تسمية)، وإلا فالمجلد الجديد وحده يأخذ الكود
+        /// حتى لا يشارك عميلان بنفس الاسم مجلدًا واحدًا. بلا كود
+        /// يبقى السلوك القديم بالاسم وحده. لا يُنشئ شيئًا.
+        /// </summary>
+        public static string ResolveClientFolderPath(
+            string basePath, string? clientName, string? clientCode)
+        {
+            string legacy = ClientFolderPath(basePath, clientName);
+            string code = SanitizeName(clientCode, string.Empty);
+            if (code.Length == 0)
+                return legacy;
+
+            string coded = Path.Combine(basePath,
+                $"{code} - {SanitizeName(clientName, "عميل")}");
+            if (Directory.Exists(coded))
+                return coded;
+
+            // مجلد مرمّز باسم سابق للعميل نفسه: يُربط كما هو
+            try
+            {
+                if (Directory.Exists(basePath))
+                {
+                    string prefix = code + " - ";
+                    foreach (string dir in Directory.GetDirectories(basePath))
+                    {
+                        if (Path.GetFileName(dir).StartsWith(
+                                prefix, StringComparison.OrdinalIgnoreCase))
+                            return dir;
+                    }
+                }
+            }
+            catch
+            {
+                // تعذر المسح (صلاحيات/مسار شبكة): نكمل بالفحص المباشر
+            }
+
+            return Directory.Exists(legacy) ? legacy : coded;
+        }
 
         /// <summary>اسم ملف العقد: «رقم العقد - نوع العقد - التاريخ.امتداد».</summary>
         public static string ContractFileName(string? contractNumber,
@@ -72,9 +116,11 @@ namespace SimpleAccountingAppNew.Services
         /// لم يوجد ويعيد مسارًا حرًا بالاسم الواضح.</summary>
         public static string ResolveContractSavePath(string? clientName,
             string? contractNumber, string? contractType,
-            DateTime contractDate, string extension)
+            DateTime contractDate, string extension,
+            string? clientCode = null)
         {
-            string folder = ClientFolderPath(BaseClientFilesPath, clientName);
+            string folder = ResolveClientFolderPath(
+                BaseClientFilesPath, clientName, clientCode);
             Directory.CreateDirectory(folder);
             return UniquePath(folder,
                 ContractFileName(contractNumber, contractType, contractDate, extension));
@@ -82,9 +128,11 @@ namespace SimpleAccountingAppNew.Services
 
         /// <summary>مجلد العميل منشأً جاهزًا (لحوار حفظ المعاينة
         /// فيفتح داخل ملف العميل بدل المستندات).</summary>
-        public static string EnsureClientFolder(string? clientName)
+        public static string EnsureClientFolder(
+            string? clientName, string? clientCode = null)
         {
-            string folder = ClientFolderPath(BaseClientFilesPath, clientName);
+            string folder = ResolveClientFolderPath(
+                BaseClientFilesPath, clientName, clientCode);
             Directory.CreateDirectory(folder);
             return folder;
         }

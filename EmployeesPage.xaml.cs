@@ -12,8 +12,40 @@ using SimpleAccountingAppNew.Models;
 
 namespace SimpleAccountingAppNew
 {
-    public partial class EmployeesPage : Window
+    public partial class EmployeesPage : Window, IUnsavedChangesSource
     {
+        // حارس التغييرات غير المحفوظة: مسلَّح في وضع الإضافة/
+        // التعديل فقط، ويُصفَّر بعد الحفظ/التجاهل/تغيير التحديد
+        private readonly DirtyTracker _dirty = new();
+        private bool _isEditingOrAdding;
+        public bool HasUnsavedChanges => _dirty.IsDirty;
+        public string UnsavedChangesTitle => "بيانات الموظف";
+        public System.Threading.Tasks.Task<bool> SaveUnsavedChangesAsync() =>
+            System.Threading.Tasks.Task.FromResult(SaveEmployee());
+        public void DiscardUnsavedChanges()
+        {
+            _dirty.Disarm();
+            _isEditingOrAdding = false;
+            // موظف محفوظ: إعادة عرضه كما في القائمة؛ جديد: مسح النموذج
+            var saved = _currentEmployee is { Id: > 0 }
+                ? _allEmployees.FirstOrDefault(e => e.Id == _currentEmployee.Id)
+                : null;
+            if (saved != null)
+            {
+                EmployeesListBox.SelectedItem = saved;
+                if (!ReferenceEquals(EmployeesListBox.SelectedItem, saved))
+                {
+                    ClearForm();
+                    EnableForm(false);
+                }
+            }
+            else
+            {
+                ClearForm();
+                EnableForm(false);
+            }
+        }
+
         private readonly AppDbContext _dbContext;
         private Employee? _currentEmployee;
         // كل موظفي فلتر الحالة الحالي قبل بحث القائمة — البحث
@@ -56,6 +88,8 @@ namespace SimpleAccountingAppNew
                 SelectEmployeeById(preselectedEmployeeId.Value);
             LoadCompanyLogo();
             EnableForm(false);
+            DirtyTracking.Attach(this, _dirty);
+            UnsavedChangesGuard.Register(this, this);
         }
 
         private void SelectEmployeeById(int employeeId)
@@ -302,6 +336,23 @@ namespace SimpleAccountingAppNew
 
         private void EnableForm(bool enable)
         {
+            _isEditingOrAdding = enable;
+            // القائمة والبحث والفلتر وأزرار الإجراءات معطلة أثناء
+            // الإضافة/التعديل حتى لا تغيّر التحديد فتدمر تعديلًا
+            // غير محفوظ؛ الحفظ وحده مفعّل في هذا الوضع
+            if (EmployeesListBox != null)
+                EmployeesListBox.IsEnabled = !enable;
+            if (SearchEmployeesTextBox != null)
+                SearchEmployeesTextBox.IsEnabled = !enable;
+            if (EmployeeFilterComboBox != null)
+                EmployeeFilterComboBox.IsEnabled = !enable;
+            AddEmployeeButton.IsEnabled = _canManageEmployees && !enable;
+            EditEmployeeButton.IsEnabled = _canManageEmployees && !enable;
+            EndServiceButton.IsEnabled = _canManageEmployees && !enable;
+            ReactivateButton.IsEnabled = _canManageEmployees && !enable;
+            DeleteEmployeeButton.IsEnabled = _canManageEmployees && !enable;
+            SaveButton.IsEnabled = _canManageEmployees && enable;
+            RefreshButton.IsEnabled = !enable;
             NameTextBox.IsEnabled = enable;
             JobTitleTextBox.IsEnabled = enable;
             BaseSalaryTextBox.IsEnabled = enable;
@@ -351,6 +402,7 @@ namespace SimpleAccountingAppNew
         private void EmployeesListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (_suppressEmployeeSelectionChanged) return;
+            _dirty.Disarm();
             if (EmployeesListBox.SelectedItem is Employee selectedEmployee)
             {
                 _currentEmployee = selectedEmployee;
@@ -401,6 +453,8 @@ namespace SimpleAccountingAppNew
             ClearForm();
             EnableForm(true);
             _currentEmployee = new Employee();
+            _dirty.Arm();
+            NameTextBox.Focus();
         }
 
         private void EditEmployee_Click(object sender, RoutedEventArgs e)
@@ -410,6 +464,8 @@ namespace SimpleAccountingAppNew
             {
                 _currentEmployee = selectedEmployee;
                 EnableForm(true);
+                _dirty.Arm();
+                NameTextBox.Focus();
             }
             else
             {
@@ -417,137 +473,174 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private void Save_Click(object sender, RoutedEventArgs e)
+        private void Save_Click(object sender, RoutedEventArgs e) =>
+            SaveEmployee();
+
+        /// <summary>
+        /// حفظ بمسار الزر نفسه؛ true فقط إن حُفظ فعلًا. كل التحقق
+        /// (الاسم/البريد/الراتبان/تاريخ التعيين) يتم على قيم
+        /// محلية قبل إسناد أي حقل للموظف، ففشل تحقق لا يترك
+        /// كائن القائمة معدّلًا جزئيًا يظهر ببيانات لم تُحفظ.
+        /// </summary>
+        private bool SaveEmployee()
         {
-            if (!RequireManageEmployees()) return;
+            if (!RequireManageEmployees()) return false;
             if (_currentEmployee is null)
             {
                 MessageBox.Show("الرجاء الضغط على 'إضافة موظف' أو تحديد موظف لتعديله أولًا.", "تحذير", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                return false;
             }
 
-            if (string.IsNullOrWhiteSpace(NameTextBox.Text))
+            string name = NameTextBox.Text.Trim();
+            if (name.Length == 0)
             {
                 MessageBox.Show("الرجاء إدخال اسم الموظف.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                return false;
             }
+            string email = EmailTextBox.Text.Trim();
+            if (email.Length > 0 &&
+                !System.Text.RegularExpressions.Regex.IsMatch(email, @"^[^@\s]+@[^@\s]+\.[^@\s]+$"))
+            {
+                MessageBox.Show("البريد الإلكتروني غير صحيح.", "بيانات غير صحيحة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
+            }
+            if (!decimal.TryParse(BaseSalaryTextBox.Text.Trim(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out decimal baseSalary) || baseSalary < 0)
+            {
+                MessageBox.Show("الرجاء إدخال قيمة صحيحة للراتب الأساسي.", "خطأ في البيانات", MessageBoxButton.OK, MessageBoxImage.Error);
+                return false;
+            }
+            if (!decimal.TryParse(NetSalaryTextBox.Text.Trim(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out decimal netSalary) || netSalary < 0)
+            {
+                MessageBox.Show("الرجاء إدخال قيمة صحيحة للراتب الصافي.", "خطأ في البيانات", MessageBoxButton.OK, MessageBoxImage.Error);
+                return false;
+            }
+            if (!DateTime.TryParse(HireDateTextBox.Text, out DateTime hireDate) || hireDate.Date > DateTime.Today)
+            {
+                MessageBox.Show("الرجاء إدخال تاريخ تعيين صحيح لا يتجاوز اليوم (مثال: 2023-10-26).", "خطأ في البيانات", MessageBoxButton.OK, MessageBoxImage.Error);
+                return false;
+            }
+            if (netSalary > baseSalary &&
+                !SimpleAccountingAppNew.Services.SafeConfirm.Ask("الراتب الصافي أكبر من الراتب الأساسي. هل تريد المتابعة؟", "تأكيد"))
+            {
+                return false;
+            }
+
+            // التحقق اكتمل: الآن فقط تُسند القيم للموظف
+            _currentEmployee.Name = name;
+            _currentEmployee.JobTitle = JobTitleTextBox.Text;
+            _currentEmployee.PhoneNumber = PhoneNumberTextBox.Text;
+            _currentEmployee.Email = email;
+            _currentEmployee.InsuranceNumber = InsuranceNumberTextBox.Text;
+            _currentEmployee.BankAccountNumber = BankAccountNumberTextBox.Text;
+            _currentEmployee.IdCardNumber = IdCardNumberTextBox.Text;
+            _currentEmployee.Address = AddressTextBox.Text;
+            _currentEmployee.Notes = NotesTextBox.Text;
+            _currentEmployee.OrganizationalStructure = OrganizationalStructureTextBox.Text;
+            _currentEmployee.Permissions = PermissionsTextBox.Text;
+            _currentEmployee.BaseSalary = baseSalary;
+            _currentEmployee.NetSalary = netSalary;
+            _currentEmployee.HireDate = hireDate;
 
             try
             {
-                _currentEmployee.Name = NameTextBox.Text.Trim();
-                _currentEmployee.JobTitle = JobTitleTextBox.Text;
-                _currentEmployee.PhoneNumber = PhoneNumberTextBox.Text;
-                _currentEmployee.Email = EmailTextBox.Text;
-                _currentEmployee.InsuranceNumber = InsuranceNumberTextBox.Text;
-                _currentEmployee.BankAccountNumber = BankAccountNumberTextBox.Text;
-                _currentEmployee.IdCardNumber = IdCardNumberTextBox.Text;
-                _currentEmployee.Address = AddressTextBox.Text;
-                _currentEmployee.Notes = NotesTextBox.Text;
-                _currentEmployee.OrganizationalStructure = OrganizationalStructureTextBox.Text;
-                _currentEmployee.Permissions = PermissionsTextBox.Text;
-
-                // هنا تم التعديل باستخدام TryParse للتحقق من صحة المدخلات
-                if (decimal.TryParse(BaseSalaryTextBox.Text.Trim(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out decimal baseSalary) && baseSalary >= 0)
-                {
-                    _currentEmployee.BaseSalary = baseSalary;
-                }
-                else
-                {
-                    MessageBox.Show("الرجاء إدخال قيمة صحيحة للراتب الأساسي.", "خطأ في البيانات", MessageBoxButton.OK, MessageBoxImage.Error);
-                    return;
-                }
-
-                if (decimal.TryParse(NetSalaryTextBox.Text.Trim(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out decimal netSalary) && netSalary >= 0)
-                {
-                    _currentEmployee.NetSalary = netSalary;
-                }
-                else
-                {
-                    MessageBox.Show("الرجاء إدخال قيمة صحيحة للراتب الصافي.", "خطأ في البيانات", MessageBoxButton.OK, MessageBoxImage.Error);
-                    return;
-                }
-
-                if (DateTime.TryParse(HireDateTextBox.Text, out DateTime hireDate) && hireDate.Date <= DateTime.Today)
-                {
-                    _currentEmployee.HireDate = hireDate;
-                }
-                else
-                {
-                    MessageBox.Show("الرجاء إدخال تاريخ تعيين صحيح لا يتجاوز اليوم (مثال: 2023-10-26).", "خطأ في البيانات", MessageBoxButton.OK, MessageBoxImage.Error);
-                    return;
-                }
-
-                if (netSalary > baseSalary &&
-                    !SimpleAccountingAppNew.Services.SafeConfirm.Ask("الراتب الصافي أكبر من الراتب الأساسي. هل تريد المتابعة؟", "تأكيد"))
-                {
-                    return;
-                }
-
                 bool isNewEmployee = _currentEmployee.Id <= 0;
-                // استخدام DbContext جديد لتجنب مشكلة tracking
                 using (var context = new AppDbContext())
                 {
                     if (_currentEmployee.Id > 0)
                     {
-                        // تحديث موظف موجود
                         var existingEmployee = context.Employees.Find(_currentEmployee.Id);
-                        if (existingEmployee != null)
+                        if (existingEmployee == null)
                         {
-                            existingEmployee.Name = _currentEmployee.Name;
-                            existingEmployee.JobTitle = _currentEmployee.JobTitle;
-                            existingEmployee.PhoneNumber = _currentEmployee.PhoneNumber;
-                            existingEmployee.Email = _currentEmployee.Email;
-                            existingEmployee.InsuranceNumber = _currentEmployee.InsuranceNumber;
-                            existingEmployee.BankAccountNumber = _currentEmployee.BankAccountNumber;
-                            existingEmployee.IdCardNumber = _currentEmployee.IdCardNumber;
-                            existingEmployee.Address = _currentEmployee.Address;
-                            existingEmployee.Notes = _currentEmployee.Notes;
-                            existingEmployee.OrganizationalStructure = _currentEmployee.OrganizationalStructure;
-                            existingEmployee.Permissions = _currentEmployee.Permissions;
-                            existingEmployee.BaseSalary = _currentEmployee.BaseSalary;
-                            existingEmployee.NetSalary = _currentEmployee.NetSalary;
-                            existingEmployee.HireDate = _currentEmployee.HireDate;
-
-                            context.Employees.Update(existingEmployee);
+                            MessageBox.Show("لم يتم العثور على الموظف في قاعدة البيانات.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                            return false;
                         }
+                        existingEmployee.Name = _currentEmployee.Name;
+                        existingEmployee.JobTitle = _currentEmployee.JobTitle;
+                        existingEmployee.PhoneNumber = _currentEmployee.PhoneNumber;
+                        existingEmployee.Email = _currentEmployee.Email;
+                        existingEmployee.InsuranceNumber = _currentEmployee.InsuranceNumber;
+                        existingEmployee.BankAccountNumber = _currentEmployee.BankAccountNumber;
+                        existingEmployee.IdCardNumber = _currentEmployee.IdCardNumber;
+                        existingEmployee.Address = _currentEmployee.Address;
+                        existingEmployee.Notes = _currentEmployee.Notes;
+                        existingEmployee.OrganizationalStructure = _currentEmployee.OrganizationalStructure;
+                        existingEmployee.Permissions = _currentEmployee.Permissions;
+                        existingEmployee.BaseSalary = _currentEmployee.BaseSalary;
+                        existingEmployee.NetSalary = _currentEmployee.NetSalary;
+                        existingEmployee.HireDate = _currentEmployee.HireDate;
+                        context.Employees.Update(existingEmployee);
                     }
                     else
                     {
-                        // إضافة موظف جديد
                         context.Employees.Add(_currentEmployee);
                     }
-
                     context.SaveChanges();
                 }
+                int savedEmployeeId = _currentEmployee.Id;
 
-                // صورة مختارة قبل حفظ موظف جديد: تدخل القاعدة الآن
-                if (_pendingPhoto is { } pending && _currentEmployee.Id > 0)
+                // صورة مختارة قبل حفظ موظف جديد: تدخل القاعدة الآن.
+                // فشلها لا يمسحها: تبقى معلقة ويبقى النموذج في وضع
+                // التعديل حتى يعيد الحفظ محاولتها بدل ضياعها صامتًا
+                bool photoFailed = false;
+                if (_pendingPhoto is { } pending && savedEmployeeId > 0)
                 {
                     try
                     {
                         using var photoContext = new AppDbContext();
                         EmployeeAttachmentService.SetPersonalPhoto(
-                            photoContext, _currentEmployee.Id,
+                            photoContext, savedEmployeeId,
                             pending.FileName, pending.Bytes);
+                        _pendingPhoto = null;
                     }
                     catch (Exception photoEx)
                     {
+                        photoFailed = true;
                         MessageBox.Show(
-                            $"حُفظت بيانات الموظف لكن تعذر حفظ الصورة داخل القاعدة: {photoEx.Message}",
+                            $"حُفظت بيانات الموظف لكن تعذر حفظ الصورة داخل القاعدة: {photoEx.Message}\n" +
+                            "الصورة ما زالت مختارة؛ اضغط «حفظ البيانات» مرة أخرى لإعادة محاولة حفظها، أو غيّرها من «تغيير الصورة».",
                             "الصورة", MessageBoxButton.OK, MessageBoxImage.Warning);
                     }
-                    _pendingPhoto = null;
                 }
 
-                MessageBox.Show(isNewEmployee ? "تم حفظ الموظف الجديد بنجاح." : "تم تعديل بيانات الموظف بنجاح.",
-                    "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                if (!photoFailed)
+                    MessageBox.Show(isNewEmployee ? "تم حفظ الموظف الجديد بنجاح." : "تم تعديل بيانات الموظف بنجاح.",
+                        "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+
+                var pendingPhoto = _pendingPhoto;
+                _dirty.Disarm();
                 LoadEmployees();
-                ClearForm();
+                // إعادة تحديد الموظف المحفوظ حتى لا تبقى الواجهة
+                // بلا تحديد أو على كائن قديم منفصل؛ بحث قائم يخفيه
+                // يُمسح حتى يظهر ويُحدَّد
+                SelectEmployeeById(savedEmployeeId);
+                if (EmployeesListBox.SelectedItem is not Employee selected
+                    || selected.Id != savedEmployeeId)
+                {
+                    if (!string.IsNullOrEmpty(SearchEmployeesTextBox.Text))
+                    {
+                        SearchEmployeesTextBox.Text = string.Empty;
+                        SelectEmployeeById(savedEmployeeId);
+                    }
+                }
+                if (photoFailed)
+                {
+                    // الصورة المعلقة نجت من إعادة التحميل/التحديد،
+                    // والنموذج يعود لوضع التعديل لإعادة المحاولة
+                    _pendingPhoto = pendingPhoto;
+                    if (_pendingPhoto is { } kept)
+                        ShowPhotoBytes(kept.Bytes);
+                    EnableForm(true);
+                    _dirty.Arm();
+                    _dirty.MarkDirty();
+                    return false;
+                }
                 EnableForm(false);
+                return true;
             }
             catch (Exception ex)
             {
                 MessageBox.Show($"حدث خطأ أثناء حفظ البيانات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                return false;
             }
         }
 
@@ -765,7 +858,7 @@ namespace SimpleAccountingAppNew
 
             try
             {
-                byte[] bytes = File.ReadAllBytes(openFileDialog.FileName);
+                byte[] bytes = EmployeeAttachmentService.ReadInputFile(openFileDialog.FileName);
                 string fileName = Path.GetFileName(openFileDialog.FileName);
                 // تحقق وضغط مبكر حتى يظهر أي رفض قبل الحفظ
                 EmployeeAttachmentService.Prepare(
@@ -785,6 +878,7 @@ namespace SimpleAccountingAppNew
                 else
                 {
                     _pendingPhoto = (fileName, bytes);
+                    _dirty.MarkDirty();
                     ShowPhotoBytes(bytes);
                 }
             }
@@ -930,7 +1024,7 @@ namespace SimpleAccountingAppNew
 
             try
             {
-                byte[] bytes = File.ReadAllBytes(openFileDialog.FileName);
+                byte[] bytes = EmployeeAttachmentService.ReadInputFile(openFileDialog.FileName);
                 using var context = new AppDbContext();
                 var added = EmployeeAttachmentService.Add(
                     context, _currentEmployee.Id, type,
