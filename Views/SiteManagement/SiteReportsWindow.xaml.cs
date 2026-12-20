@@ -33,6 +33,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         private readonly AppDbContext _context;
         private readonly int? _preselectedProjectId;
         private bool _exportOrPrintInProgress;
+        private bool _closed;
+        private bool _contextDisposed;
         private int _lastBuiltProjectId;
 
         public SiteReportsWindow() : this((int?)null)
@@ -60,7 +62,24 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 ReportTypeComboBox.SelectedIndex = 0;
             ReportTypeComboBox.SelectionChanged += (_, _) => UpdateOptionsRelevance();
             UpdateOptionsRelevance();
-            Closing += (_, _) => _context.Dispose();
+            Closing += (_, _) =>
+            {
+                _closed = true;
+                // التصدير غير متزامن: إغلاق النافذة أثناءه لا
+                // يحرّر السياق من تحت العملية الجارية، وإلا ظهر
+                // «خطأ في التصدير» بعد نجاح حفظ الملف فعلًا.
+                // التحرير المؤجل في finally التصدير نفسه.
+                if (!_exportOrPrintInProgress)
+                    DisposeContext();
+            };
+        }
+
+        private void DisposeContext()
+        {
+            if (_contextDisposed)
+                return;
+            _contextDisposed = true;
+            _context.Dispose();
         }
 
         // خيارات التضمين تخص تقرير العميل فقط — تعطيلها لبقية الأنواع
@@ -193,14 +212,29 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     ? new[] { ExportFormat.Excel, ExportFormat.Html, ExportFormat.Pdf, ExportFormat.Word }
                     : new[] { ExportFormat.Excel, ExportFormat.Html, ExportFormat.Pdf };
 
+                int builtProjectId = _lastBuiltProjectId;
                 var result = await CreateExportService().ShowSaveDialogAndExportAsync(
                     document, formats, owner: this);
                 // تاريخ آخر إصدار يُحفظ بعد تصدير ناجح فقط، حتى تكون
-                // فترة التقرير التالي ومقارنته صادقتين.
+                // فترة التقرير التالي ومقارنته صادقتين. بسياق جديد
+                // مستقل عن عمر النافذة: إغلاقها أثناء التصدير كان
+                // يحرّر _context فيرمي ObjectDisposedException
+                // ويظهر «خطأ في التصدير» رغم حفظ الملف بنجاح.
                 if (result.Success && kind == SiteReportKind.Client)
                 {
-                    new SiteReportService(_context)
-                        .MarkClientReportIssued(_lastBuiltProjectId, DateTime.Now);
+                    try
+                    {
+                        using var markContext = new AppDbContext();
+                        new SiteReportService(markContext)
+                            .MarkClientReportIssued(builtProjectId, DateTime.Now);
+                    }
+                    catch (Exception markEx)
+                    {
+                        // التصدير نجح والملف محفوظ؛ فشل تسجيل
+                        // التاريخ وحده لا يُعرض كفشل تصدير.
+                        ArabicError.Show(this, "تسجيل تاريخ إصدار التقرير",
+                            markEx, "تم التصدير — تعذّر تسجيل تاريخ الإصدار");
+                    }
                 }
             }
             catch (Exception ex)
@@ -210,6 +244,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             finally
             {
                 _exportOrPrintInProgress = false;
+                if (_closed)
+                    DisposeContext();
             }
         }
 

@@ -56,13 +56,24 @@ namespace SimpleAccountingAppNew.Services.Export
                 metaLines.Count, landscape, compact,
                 !string.IsNullOrWhiteSpace(document.Header.OfficeName),
                 !string.IsNullOrWhiteSpace(document.Header.Title));
+            // تقرير صور مراحل مضغوطة (تقرير العميل): المعاينة
+            // بلا ترويسة جارية مكررة فصفحتها أطول، وبقاء هوامش
+            // PDF العامة ينزلق بصورة أخيرة وحدها لصفحة زائدة
+            // (278 حيًا: معاينة 9 وPDF ‏10). تقليص فاصل
+            // الترويسة والهامش السفلي — دون تصغير الصور —
+            // يعيد التطابق، والتذييل عند 26 فيبقى فوقه فراغ.
+            bool compactPhotos = HasCompactPhotos(document);
+            if (compactPhotos)
+                topMargin -= 8;
             using var builder = new ITextPdfBuilder(stream,
                 landscape: landscape,
                 footerText: document.FooterText,
                 fontFilePath: _options.FontFilePath,
                 topMargin: topMargin,
                 grayscale: _options.Grayscale,
-                compactPortrait: compact);
+                compactPortrait: compact,
+                bottomMargin: compactPhotos ? 44 : null,
+                compactPhotoDocument: compactPhotos);
             builder.SetRunningHeader(document.Header.OfficeName,
                 document.Header.Title, metaLines);
             foreach (var section in document.Sections)
@@ -87,6 +98,17 @@ namespace SimpleAccountingAppNew.Services.Export
                 yield return filter;
             yield return "تاريخ الإصدار: " + h.IssuedAt.ToString(ReportTheme.DateTimeFormat) +
                 (string.IsNullOrWhiteSpace(h.UserName) ? "" : $" — المستخدم: {h.UserName}");
+        }
+
+        private static bool HasCompactPhotos(ReportDocument document)
+        {
+            bool Visit(ReportSection section) => section switch
+            {
+                ImageSection image => image.TitleFontSizePt.HasValue,
+                GroupSection group => group.Children.Any(Visit),
+                _ => false
+            };
+            return document.Sections.Any(Visit);
         }
 
         private static int MaxColumns(ReportDocument document)

@@ -883,6 +883,101 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
+        public void ClientReportPhotos_Actual278Groups_AfterTables_NoOrphanPage()
+        {
+            // مكافئ حي لقطعة 278 بعد v02.18.46: معاينة 9
+            // صفحات وPDF ‏10 والصورة الأخيرة وحدها، لأن
+            // عنوان الصورة كرر المرحلة والتاريخ (الوصف يحملهما)
+            // فالتف سطرين، وجداول ما قبل الصور أطول من
+            // المعاينة. التوزيع الفعلي 24 صورة في 12 مرحلة
+            // بعناوين بلا تكرار، وقبلها ملخص وجدول مراحل:
+            // صفحة محتوى + 6 صفحات صور بلا صفحة يتيمة.
+            var png = Convert.FromBase64String(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=");
+            var document = new ReportDocument
+            {
+                Header = new ReportHeader
+                {
+                    OfficeName = "مكتب تريبل إيه للاستشارات الهندسية",
+                    Title = "تقرير متابعة مشروع",
+                    EntityName = "مشروع قطعة 278 — مجاورة 1 — حي 33",
+                    OfficeWhatsApp = "01000843041"
+                }
+            };
+            var summary = new SummarySection { Title = "ملخص تنفيذي" };
+            for (int i = 0; i < 8; i++)
+                summary.Metrics.Add(new SummaryMetric(
+                    $"بند ملخص رقم {i + 1} في تقرير قطعة 278",
+                    ReportValue.FromText("قيمة البند كما في التقرير")));
+            document.Sections.Add(summary);
+            var table = new TableSection { Title = "الجدول الزمني للمراحل" };
+            table.Columns.Add(new ReportColumn { Key = "a", Title = "المرحلة", Width = 30 });
+            table.Columns.Add(new ReportColumn { Key = "b", Title = "الحالة", Width = 16 });
+            table.Columns.Add(new ReportColumn { Key = "c", Title = "النسبة", Width = 12 });
+            table.Columns.Add(new ReportColumn { Key = "d", Title = "التاريخ", Width = 16 });
+            for (int i = 0; i < 18; i++)
+                table.Rows.Add(new ReportRow(ReportRowKind.Data,
+                    ReportValue.FromText($"مرحلة تنفيذ رقم {i + 1} من مراحل المشروع"),
+                    ReportValue.FromText("مكتملة"),
+                    ReportValue.FromText("100%"),
+                    ReportValue.FromText("2026-01-01")));
+            document.Sections.Add(table);
+
+            var groups = new (string Stage, int Count, string Date)[]
+            {
+                ("الحفر وتمهيد الموقع", 3, "2019-06-19"),
+                ("القواعد العادية", 2, "2025-04-03"),
+                ("القواعد المسلحة", 5, "2025-04-03"),
+                ("أعمدة وحوائط البدروم", 1, "2025-04-03"),
+                ("سقف البدروم والردود", 1, "2025-07-07"),
+                ("أعمدة الأرضي وجزء من أعمدة السور", 2, "2026-03-02"),
+                ("سقف الأرضي", 1, "2026-03-11"),
+                ("مباني البدروم والسور", 2, "2026-04-11"),
+                ("أعمدة الأول علوي", 2, "2026-03-12"),
+                ("سقف الأول علوي", 3, "2026-03-29"),
+                ("عزل القواعد المسلحة", 1, "2026-04-11"),
+                ("سقف الثاني علوي", 1, "2026-05-10"),
+            };
+            var photosGroup = new GroupSection
+            {
+                Title = "صور مراحل المشروع",
+                Subtitle = "صور مختارة: 24 صورة في 12 مرحلة — كل الصور المرفقة المختارة",
+                KeepWithNext = true
+            };
+            int photoCount = 0;
+            foreach (var (stage, count, date) in groups)
+            {
+                var stageGroup = new GroupSection
+                {
+                    Title = $"صور مرحلة: {stage} ({count})",
+                    KeepWithNext = true
+                };
+                for (int i = 0; i < count; i++)
+                {
+                    photoCount++;
+                    var label = count > 1 && i == 0 ? "قبل — "
+                        : count > 1 && i == count - 1 ? "بعد — " : string.Empty;
+                    stageGroup.Children.Add(new ImageSection
+                    {
+                        Title = $"{label}صورة موقع قطعة 278 — مرحلة {stage} — تاريخ الصورة {date}",
+                        KeepWithNext = true,
+                        MaxHeightPt = 115,
+                        TitleFontSizePt = 9,
+                        PngBytes = png
+                    });
+                }
+                photosGroup.Children.Add(stageGroup);
+            }
+            Assert.Equal(24, photoCount);
+            document.Sections.Add(photosGroup);
+
+            using var stream = new System.IO.MemoryStream();
+            new PdfReportWriter().Write(document, stream);
+            using var reader = new iTextSharp.text.pdf.PdfReader(stream.ToArray());
+            Assert.Equal(7, reader.NumberOfPages);
+        }
+
+        [Fact]
         public void ExtractCaptureDate_JpegExifOriginal_AndAbsentIsNull()
         {
             // JPEG ‏APP1 ‏Exif: ‏TIFF صغير النهاية، IFD0 فيه مؤشر

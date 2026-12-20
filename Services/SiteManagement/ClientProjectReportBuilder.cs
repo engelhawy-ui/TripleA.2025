@@ -1255,10 +1255,21 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         : $"تاريخ الرفع: {SiteTimelineAnalyzer.Fmt(photo.UploadedAt)}";
                     // الوصف نص حر قد يحمل ملاحظة داخلية: لا يظهر إلا
                     // لصورة اختيرت صراحة لتقرير العميل، لا للتلقائية.
-                    var caption = $"{label}{stageGroup.Key} — {dateText}" +
-                                  (photo.ShowInClientReport == true
-                                   && !string.IsNullOrWhiteSpace(photo.Description)
-                                      ? $" — {photo.Description.Trim()}" : string.Empty);
+                    // وإن كان الوصف نفسه يحمل المرحلة والتاريخ
+                    // (كصور 278) فلا تكرارهما قبله: التكرار كان
+                    // يلف العنوان سطرين في PDF فينزلق بصورة أخيرة
+                    // لصفحة زائدة عن المعاينة، وكل معلومة محفوظة.
+                    var description = photo.ShowInClientReport == true
+                        && !string.IsNullOrWhiteSpace(photo.Description)
+                        ? photo.Description.Trim() : null;
+                    var dateValue = SiteTimelineAnalyzer.Fmt(
+                        photo.CapturedAt ?? photo.UploadedAt);
+                    var caption = description != null
+                        && description.Contains(stageGroup.Key)
+                        && description.Contains(dateValue)
+                        ? $"{label}{description}"
+                        : $"{label}{stageGroup.Key} — {dateText}" +
+                          (description != null ? $" — {description}" : string.Empty);
                     stageSection.Children.Add(new ImageSection
                     {
                         // العنوان وحده بلا تعليق مكرر أسفل الصورة،

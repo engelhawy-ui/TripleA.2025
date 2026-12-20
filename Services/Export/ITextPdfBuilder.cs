@@ -48,15 +48,22 @@ namespace SimpleAccountingAppNew.Services.Export
         // مقروءة حتى يسع المستند المعتاد صفحة A4 عمودية واحدة؛
         // لا يمس الإيصالات المعتمدة ولا التقارير العادية.
         private readonly bool _compactPortrait;
+        // مستند صور مراحل مضغوطة (تقرير العميل): حشوة وتباعد
+        // خلايا الجداول والعناوين على قدر معاينة WPF، وإلا
+        // تمدد المحتوى قبل الصور وانزلقت صورة أخيرة لصفحة
+        // زائدة عن المعاينة (278: معاينة 9 وPDF ‏10).
+        private readonly bool _compactPhotoDocument;
 
         public ITextPdfBuilder(Stream stream, bool landscape = false,
             string? footerText = null, string? fontFilePath = null, float topMargin = 92,
             bool pageFrame = false, bool preserveReceiptLayout = false,
-            bool grayscale = false, bool compactPortrait = false)
+            bool grayscale = false, bool compactPortrait = false,
+            float? bottomMargin = null, bool compactPhotoDocument = false)
         {
             _preserveReceiptLayout = preserveReceiptLayout;
             _grayscale = grayscale;
             _compactPortrait = compactPortrait && !preserveReceiptLayout;
+            _compactPhotoDocument = compactPhotoDocument && !preserveReceiptLayout;
             (_regular, _bold) = LoadFonts(fontFilePath, preserveReceiptLayout);
             var pageSize = landscape ? PageSize.A4.Rotate() : PageSize.A4;
             // الهامش يُضبط قبل الفتح؛ تغييره بعده لا يؤثر في الصفحة الأولى.
@@ -65,7 +72,7 @@ namespace SimpleAccountingAppNew.Services.Export
             _document = _compactPortrait
                 ? new Document(pageSize, 28, 28, topMargin, 38)
                 : new Document(pageSize, 36, 36, topMargin,
-                    preserveReceiptLayout ? 48 : 58);
+                    bottomMargin ?? (preserveReceiptLayout ? 48 : 58));
             _writer = PdfWriter.GetInstance(_document, stream);
             _writer.RunDirection = PdfWriter.RUN_DIRECTION_RTL;
             _writer.PageEvent = new HeaderFooterEvent(_regular, _bold,
@@ -441,7 +448,8 @@ namespace SimpleAccountingAppNew.Services.Export
                 SpacingBefore = titleFontSize.HasValue ? 3 : 8,
                 SpacingAfter = titleFontSize.HasValue ? 1 : 4
             };
-            void AddTextCell(string text, Font font, string? fill, int alignment)
+            void AddTextCell(string text, Font font, string? fill, int alignment,
+                bool noVerticalPadding = false)
             {
                 // كتلة صورة مرحلة مضغوطة (خط عنوان مضبوط): حشوة
                 // وتباعد سطر على قدر معاينة WPF، لا حشوة خلايا
@@ -451,6 +459,13 @@ namespace SimpleAccountingAppNew.Services.Export
                 // عدد صفحات 278: معاينة 9 وPDF ‏11.
                 var cell = MakeCell(text, font, fill, alignment,
                     compactPhoto: titleFontSize.HasValue);
+                if (noVerticalPadding)
+                {
+                    // عنوان فرعي بلا حشوة رأسية كما في المعاينة
+                    // (فقرة بهامش صفر)، لا حشوة خلية إضافية.
+                    cell.PaddingTop = 0;
+                    cell.PaddingBottom = 0;
+                }
                 if (fill == null)
                     cell.Border = Rectangle.NO_BORDER;
                 table.AddCell(cell);
@@ -465,7 +480,7 @@ namespace SimpleAccountingAppNew.Services.Export
                 if (!string.IsNullOrWhiteSpace(outerGroupSubtitle))
                     AddTextCell(outerGroupSubtitle,
                         Font(9, colorHex: ReportTheme.MutedTextHex),
-                        null, Element.ALIGN_RIGHT);
+                        null, Element.ALIGN_RIGHT, noVerticalPadding: true);
             }
             if (!string.IsNullOrWhiteSpace(groupTitle))
             {
@@ -475,7 +490,7 @@ namespace SimpleAccountingAppNew.Services.Export
                     ReportTheme.GroupFillHex, Element.ALIGN_RIGHT);
                 if (!string.IsNullOrWhiteSpace(groupSubtitle))
                     AddTextCell(groupSubtitle, Font(9, colorHex: ReportTheme.MutedTextHex),
-                        null, Element.ALIGN_RIGHT);
+                        null, Element.ALIGN_RIGHT, noVerticalPadding: true);
             }
             if (!string.IsNullOrWhiteSpace(title))
             {
@@ -514,8 +529,12 @@ namespace SimpleAccountingAppNew.Services.Export
                     RunDirection = PdfWriter.RUN_DIRECTION_RTL,
                     HorizontalAlignment = Element.ALIGN_CENTER,
                     Border = Rectangle.NO_BORDER,
-                    PaddingTop = 2,
-                    PaddingBottom = 2,
+                    // كتلة صورة مرحلة مضغوطة: الصورة ملاصقة
+                    // لعنوانها وهامش سفلي نقطة واحدة كما في
+                    // المعاينة، لا حشوة نقطتين فوقها وتحتها
+                    // تنزلق بها صورة أخيرة لصفحة زائدة.
+                    PaddingTop = titleFontSize.HasValue ? 0 : 2,
+                    PaddingBottom = titleFontSize.HasValue ? 1 : 2,
                     PaddingLeft = 6,
                     PaddingRight = 6
                 };
@@ -566,7 +585,10 @@ namespace SimpleAccountingAppNew.Services.Export
             // حتى تسع الصفحة أربع صور كما في المعاينة.
             var phrase = new Phrase(FixBidi(text), font)
             {
+                // مستند صور العميل: تباعد 1.46 = ارتفاع سطر
+                // خلية المعاينة (خط+6 DIP) على قدر خط PDF.
                 Leading = font.Size * (compactPhoto ? 1.35f
+                    : _compactPhotoDocument ? 1.46f
                     : _preserveReceiptLayout ? 1.65f
                     : _compactPortrait ? (font.IsBold() ? 1.45f : 1.4f)
                     : font.IsBold() ? 1.95f : 1.7f)
@@ -587,9 +609,15 @@ namespace SimpleAccountingAppNew.Services.Export
                         _ => alignment
                     },
                 VerticalAlignment = Element.ALIGN_MIDDLE,
-                PaddingTop = compactPhoto ? 2
+                // حشوة عنوان الصورة المضغوطة 1.5 نقطة = حشوة
+                // فقرة العنوان في المعاينة (2 DIP) تمامًا.
+                // حشوة خلية مستند صور العميل 3.75 نقطة = حشوة
+                // خلية المعاينة الرأسية (5 DIP) تمامًا.
+                PaddingTop = compactPhoto ? 1.5f
+                    : _compactPhotoDocument ? 3.75f
                     : _preserveReceiptLayout ? 6 : _compactPortrait ? 3.5f : 7,
-                PaddingBottom = compactPhoto ? 2
+                PaddingBottom = compactPhoto ? 1.5f
+                    : _compactPhotoDocument ? 3.75f
                     : _preserveReceiptLayout ? 6 : _compactPortrait ? 3.5f : 7,
                 PaddingLeft = _compactPortrait ? 4.5f : 6,
                 PaddingRight = _compactPortrait ? 4.5f : 6,
