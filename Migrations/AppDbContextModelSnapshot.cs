@@ -921,6 +921,68 @@ namespace SimpleAccountingAppNew.Migrations
                 });
 
 
+
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.MaterialMovement", b =>
+                {
+                    b.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
+                    b.Property<string>("ClientOperationId").HasMaxLength(100).HasColumnType("TEXT");
+                    b.Property<DateTime>("Date").HasColumnType("TEXT");
+                    b.Property<int>("MaterialReservationId").HasColumnType("INTEGER");
+                    b.Property<string>("Notes").HasMaxLength(1000).HasColumnType("TEXT");
+                    b.Property<decimal>("Quantity").HasColumnType("decimal(18, 4)");
+                    b.Property<string>("ReceiptPhotoPath").HasMaxLength(1000).HasColumnType("TEXT");
+                    b.Property<int?>("SiteProjectExpenseId").HasColumnType("INTEGER");
+                    b.Property<int?>("StageId").HasColumnType("INTEGER");
+                    b.Property<string>("SyncId").IsRequired().HasMaxLength(64).HasColumnType("TEXT");
+                    b.Property<int>("Type").HasColumnType("INTEGER");
+                    b.Property<decimal>("UnitPrice").HasColumnType("decimal(18, 4)");
+                    b.Property<DateTime>("UpdatedAtUtc").HasColumnType("TEXT");
+                    b.HasKey("Id");
+                    b.HasIndex("ClientOperationId").IsUnique().HasFilter("\"ClientOperationId\" IS NOT NULL");
+                    b.HasIndex("StageId");
+                    b.HasIndex("MaterialReservationId", "Type");
+                    b.ToTable("MaterialMovements");
+                });
+
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.MaterialReservation", b =>
+                {
+                    b.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
+                    b.Property<DateTime>("Date").HasColumnType("TEXT");
+                    b.Property<int?>("FeeItemId").HasColumnType("INTEGER");
+                    b.Property<bool>("IsClosed").HasColumnType("INTEGER");
+                    b.Property<string>("MaterialName").IsRequired().HasMaxLength(150).HasColumnType("TEXT");
+                    b.Property<string>("Notes").HasMaxLength(1000).HasColumnType("TEXT");
+                    b.Property<decimal>("ReservedQuantity").HasColumnType("decimal(18, 4)");
+                    b.Property<int>("SiteProjectId").HasColumnType("INTEGER");
+                    b.Property<int>("SupplierId").HasColumnType("INTEGER");
+                    b.Property<string>("SyncId").IsRequired().HasMaxLength(64).HasColumnType("TEXT");
+                    b.Property<string>("Unit").IsRequired().HasMaxLength(50).HasColumnType("TEXT");
+                    b.Property<decimal>("UnitPrice").HasColumnType("decimal(18, 4)");
+                    b.Property<DateTime>("UpdatedAtUtc").HasColumnType("TEXT");
+                    b.HasKey("Id");
+                    b.HasIndex("FeeItemId");
+                    b.HasIndex("SiteProjectId", "SupplierId");
+                    b.ToTable("MaterialReservations");
+                });
+
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.MaterialReservationPayment", b =>
+                {
+                    b.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
+                    b.Property<decimal>("Amount").HasColumnType("decimal(18, 2)");
+                    b.Property<string>("ClientOperationId").HasMaxLength(100).HasColumnType("TEXT");
+                    b.Property<DateTime>("Date").HasColumnType("TEXT");
+                    b.Property<int>("MaterialReservationId").HasColumnType("INTEGER");
+                    b.Property<string>("Notes").HasMaxLength(1000).HasColumnType("TEXT");
+                    b.Property<int>("Payer").HasColumnType("INTEGER");
+                    b.Property<string>("PaymentMethod").IsRequired().HasMaxLength(50).HasColumnType("TEXT");
+                    b.Property<string>("SyncId").IsRequired().HasMaxLength(64).HasColumnType("TEXT");
+                    b.Property<DateTime>("UpdatedAtUtc").HasColumnType("TEXT");
+                    b.HasKey("Id");
+                    b.HasIndex("ClientOperationId").IsUnique().HasFilter("\"ClientOperationId\" IS NOT NULL");
+                    b.HasIndex("MaterialReservationId");
+                    b.ToTable("MaterialReservationPayments");
+                });
+
             modelBuilder.Entity("SimpleAccountingAppNew.Models.NotificationDismissal", b =>
                 {
                     b.Property<int>("Id")
@@ -5955,6 +6017,45 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
 
                     b.Navigation("Workflows");
                 });
+
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.MaterialMovement", b =>
+                {
+                    b.HasOne("SimpleAccountingAppNew.Models.SiteManagement.MaterialReservation", "MaterialReservation")
+                        .WithMany("Movements").HasForeignKey("MaterialReservationId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("SimpleAccountingAppNew.Models.SiteManagement.SiteProjectStage", "Stage")
+                        .WithMany().HasForeignKey("StageId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                    b.Navigation("MaterialReservation");
+                    b.Navigation("Stage");
+                });
+
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.MaterialReservation", b =>
+                {
+                    b.HasOne("SimpleAccountingAppNew.Models.SiteManagement.SupervisionFeeItem", "FeeItem")
+                        .WithMany().HasForeignKey("FeeItemId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("SimpleAccountingAppNew.Models.SiteManagement.SiteProject", "SiteProject")
+                        .WithMany().HasForeignKey("SiteProjectId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("SimpleAccountingAppNew.SupplierOrContractor", "Supplier")
+                        .WithMany().HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.Navigation("FeeItem");
+                    b.Navigation("Movements");
+                    b.Navigation("Payments");
+                    b.Navigation("SiteProject");
+                    b.Navigation("Supplier");
+                });
+
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.MaterialReservationPayment", b =>
+                {
+                    b.HasOne("SimpleAccountingAppNew.Models.SiteManagement.MaterialReservation", "MaterialReservation")
+                        .WithMany("Payments").HasForeignKey("MaterialReservationId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.Navigation("MaterialReservation");
+                });
+
 #pragma warning restore 612, 618
         }
     }

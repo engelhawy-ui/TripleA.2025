@@ -243,6 +243,10 @@ namespace SimpleAccountingAppNew
         public DbSet<SupervisionFeeCollection> SupervisionFeeCollections { get; set; }
         public DbSet<SupervisionFeeTermsHistory> SupervisionFeeTermsHistory { get; set; }
         public DbSet<SupervisionFeeItem> SupervisionFeeItems { get; set; }
+        // حجوزات الخامات ومخزون الموقع (المرحلة الأولى)
+        public DbSet<MaterialReservation> MaterialReservations { get; set; }
+        public DbSet<MaterialReservationPayment> MaterialReservationPayments { get; set; }
+        public DbSet<MaterialMovement> MaterialMovements { get; set; }
 
         // To-Do List System
         public DbSet<TodoItem> TodoItems { get; set; }
@@ -420,6 +424,47 @@ namespace SimpleAccountingAppNew
             modelBuilder.Entity<PurchaseInvoice>()
                 .HasOne(pi => pi.FeeItem).WithMany()
                 .HasForeignKey(pi => pi.FeeItemId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // حجوزات الخامات: لا حذف متسلسل يضيع حركات أو دفعات؛
+            // مفتاح عملية العميل فريد عند وجوده لمنع التكرار.
+            modelBuilder.Entity<MaterialReservation>()
+                .HasIndex(r => new { r.SiteProjectId, r.SupplierId });
+            modelBuilder.Entity<MaterialReservation>()
+                .HasOne(r => r.SiteProject).WithMany()
+                .HasForeignKey(r => r.SiteProjectId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<MaterialReservation>()
+                .HasOne(r => r.Supplier).WithMany()
+                .HasForeignKey(r => r.SupplierId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<MaterialReservation>()
+                .HasOne(r => r.FeeItem).WithMany()
+                .HasForeignKey(r => r.FeeItemId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<MaterialReservationPayment>()
+                .HasIndex(p => p.MaterialReservationId);
+            modelBuilder.Entity<MaterialReservationPayment>()
+                .HasIndex(p => p.ClientOperationId).IsUnique()
+                .HasFilter("\"ClientOperationId\" IS NOT NULL");
+            modelBuilder.Entity<MaterialReservationPayment>()
+                .HasOne(p => p.MaterialReservation).WithMany(r => r.Payments)
+                .HasForeignKey(p => p.MaterialReservationId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<MaterialMovement>()
+                .HasIndex(m => new { m.MaterialReservationId, m.Type });
+            modelBuilder.Entity<MaterialMovement>()
+                .HasIndex(m => m.StageId);
+            modelBuilder.Entity<MaterialMovement>()
+                .HasIndex(m => m.ClientOperationId).IsUnique()
+                .HasFilter("\"ClientOperationId\" IS NOT NULL");
+            modelBuilder.Entity<MaterialMovement>()
+                .HasOne(m => m.MaterialReservation).WithMany(r => r.Movements)
+                .HasForeignKey(m => m.MaterialReservationId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<MaterialMovement>()
+                .HasOne(m => m.Stage).WithMany()
+                .HasForeignKey(m => m.StageId)
                 .OnDelete(DeleteBehavior.Restrict);
 
             // مرايا أتعاب مصروف الموقع وتسوية التقريب (روابط ناعمة

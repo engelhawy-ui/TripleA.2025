@@ -264,6 +264,47 @@
                 </Grid>
             </TabItem>
 
+            <TabItem Header="حجوزات الخامات ومخزون الموقع" FontSize="14">
+                <Grid Margin="20">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <Border Grid.Row="0" Background="#F8F9FA" CornerRadius="10" Padding="15" Margin="0,0,0,10" BorderBrush="#E0E0E0" BorderThickness="1">
+                        <TextBlock Text="الحجز والاستلام لا ينشئان أتعابًا؛ التنفيذ في مرحلة وحده يدخل التكلفة والأتعاب. دفع العميل مباشرة خارج خزينة المكتب، ودفع المكتب نيابة مستحق حتى التنفيذ/التسوية، والهالك بلا أتعاب افتراضيًا."
+                                   FontSize="13" Foreground="#34495E" TextWrapping="Wrap"/>
+                    </Border>
+                    <WrapPanel Grid.Row="1" Margin="0,0,0,10">
+                        <Button Content="+ حجز خامة" Height="35" Padding="14,0" Margin="0,0,8,8" Background="#27AE60" Foreground="White" FontSize="14" Click="AddMaterialReservationButton_Click"/>
+                        <Button Content="دفعة حجز" Height="35" Padding="14,0" Margin="0,0,8,8" Background="#3498DB" Foreground="White" FontSize="14" Click="MaterialPaymentButton_Click"/>
+                        <Button Content="استلام للموقع" Height="35" Padding="14,0" Margin="0,0,8,8" Background="#2980B9" Foreground="White" FontSize="14" Click="MaterialReceiptButton_Click"/>
+                        <Button Content="تنفيذ من مخزون الموقع" Height="35" Padding="14,0" Margin="0,0,8,8" Background="#8E44AD" Foreground="White" FontSize="14" Click="MaterialConsumeButton_Click"/>
+                        <Button Content="استلام وصب مباشر" Height="35" Padding="14,0" Margin="0,0,8,8" Background="#16A085" Foreground="White" FontSize="14" Click="MaterialReceiveConsumeButton_Click"/>
+                        <Button Content="هالك" Height="35" Padding="14,0" Margin="0,0,8,8" Background="#E67E22" Foreground="White" FontSize="14" Click="MaterialWasteButton_Click"/>
+                        <Button Content="مرتجع للحجز" Height="35" Padding="14,0" Margin="0,0,8,8" Background="#7F8C8D" Foreground="White" FontSize="14" Click="MaterialReturnButton_Click"/>
+                        <Button Content="تقرير العميل/المورد/الموقع" Height="35" Padding="14,0" Margin="0,0,8,8" Background="#1F3864" Foreground="White" FontSize="14" Click="MaterialReportButton_Click"/>
+                    </WrapPanel>
+                    <DataGrid Grid.Row="2" x:Name="MaterialsDataGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                              SelectionMode="Single" Background="White" BorderBrush="#E0E0E0" BorderThickness="1"
+                              GridLinesVisibility="Horizontal" HeadersVisibility="Column" RowBackground="White" AlternatingRowBackground="#F9FAFB">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="الخامة" Binding="{Binding MaterialName}" Width="140"/>
+                            <DataGridTextColumn Header="المورد" Binding="{Binding SupplierName}" Width="150"/>
+                            <DataGridTextColumn Header="الوحدة" Binding="{Binding Unit}" Width="70"/>
+                            <DataGridTextColumn Header="باقي عند المورد" Binding="{Binding ReservedRemaining, StringFormat=0.####}" Width="120"/>
+                            <DataGridTextColumn Header="بالموقع" Binding="{Binding SiteStock, StringFormat=0.####}" Width="100"/>
+                            <DataGridTextColumn Header="منفذ" Binding="{Binding Consumed, StringFormat=0.####}" Width="100"/>
+                            <DataGridTextColumn Header="هالك" Binding="{Binding Waste, StringFormat=0.####}" Width="90"/>
+                            <DataGridTextColumn Header="دفع العميل" Binding="{Binding PaidByClient, StringFormat=N2}" Width="120"/>
+                            <DataGridTextColumn Header="دفع المكتب نيابة" Binding="{Binding PaidByOffice, StringFormat=N2}" Width="140"/>
+                            <DataGridTextColumn Header="باقي فلوس الحجز" Binding="{Binding MoneyRemaining, StringFormat=N2}" Width="140"/>
+                            <DataGridTextColumn Header="قيمة المنفذ" Binding="{Binding ExecutedValue, StringFormat=N2}" Width="120"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+
             <TabItem Header="يوميات الموقع" FontSize="14">
                 <Grid Margin="20">
                     <Grid.RowDefinitions>

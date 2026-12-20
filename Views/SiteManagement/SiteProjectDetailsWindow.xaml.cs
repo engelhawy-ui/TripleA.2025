@@ -21,6 +21,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         private readonly AppDbContext _tabContext;
         private readonly SiteProjectExpenseService _expenseService;
         private readonly SupervisionFeeService _feeService;
+        private readonly MaterialReservationService _materialService;
         private bool _isSavingStageFee;
         // مغادرة أثناء التحميل: النتيجة تُهمَل بلا لمس واجهة مغلقة
         private bool _closed;
@@ -38,6 +39,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             _tabContext = new AppDbContext();
             _expenseService = new SiteProjectExpenseService(_tabContext);
             _feeService = new SupervisionFeeService(_tabContext);
+            _materialService = new MaterialReservationService(_tabContext);
             _projectId = projectId;
 
             ImportScheduleButton.IsEnabled =
@@ -179,6 +181,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
                 // تحميل تبويب مصروفات المشروع والأتعاب
                 await LoadExpensesAndFeesAsync();
+                MaterialsDataGrid.ItemsSource =
+                    await _materialService.GetProjectBalancesAsync(_projectId);
             }
             catch (Exception ex)
             {
@@ -741,6 +745,51 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             catch (Exception ex)
             {
                 ArabicError.Show(this, "تحميل مصروفات المشروع", ex.InnerException ?? ex);
+            }
+        }
+
+        private async void OpenMaterialWindowAsync(MaterialWindowMode mode)
+        {
+            int? reservationId = null;
+            if (mode != MaterialWindowMode.Create)
+            {
+                if (MaterialsDataGrid.SelectedItem is not MaterialReservationBalance selected)
+                {
+                    MessageBox.Show("اختر حجز خامة أولًا", "تنبيه",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                reservationId = selected.ReservationId;
+            }
+            var window = new MaterialReservationWindow(_projectId, mode, reservationId)
+                { Owner = this };
+            if (window.ShowDialog() == true)
+                await LoadProjectAsync();
+        }
+        private void AddMaterialReservationButton_Click(object sender, RoutedEventArgs e)
+            => OpenMaterialWindowAsync(MaterialWindowMode.Create);
+        private void MaterialPaymentButton_Click(object sender, RoutedEventArgs e)
+            => OpenMaterialWindowAsync(MaterialWindowMode.Payment);
+        private void MaterialReceiptButton_Click(object sender, RoutedEventArgs e)
+            => OpenMaterialWindowAsync(MaterialWindowMode.Receipt);
+        private void MaterialConsumeButton_Click(object sender, RoutedEventArgs e)
+            => OpenMaterialWindowAsync(MaterialWindowMode.Consume);
+        private void MaterialReceiveConsumeButton_Click(object sender, RoutedEventArgs e)
+            => OpenMaterialWindowAsync(MaterialWindowMode.ReceiveAndConsume);
+        private void MaterialWasteButton_Click(object sender, RoutedEventArgs e)
+            => OpenMaterialWindowAsync(MaterialWindowMode.Waste);
+        private void MaterialReturnButton_Click(object sender, RoutedEventArgs e)
+            => OpenMaterialWindowAsync(MaterialWindowMode.Return);
+        private async void MaterialReportButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var report = await _materialService.BuildProjectReportAsync(_projectId);
+                new MaterialReportWindow(report) { Owner = this }.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                ArabicError.Show(this, "تقرير حجوزات الخامات", ex.InnerException ?? ex);
             }
         }
 
