@@ -666,7 +666,7 @@ namespace SimpleAccountingAppNew
                 return;
             // تأكيد حذف خطر: الافتراضي «لا» وEnter لا يعني نعم
             bool result = SafeConfirm.Ask(Window.GetWindow(this),
-                $"هل أنت متأكد من حذف جميع الإشعارات ({_totalVisibleCount} إشعار معروض، والمخفي المكرر أيضًا)؟ لا يمكن التراجع.",
+                $"هل أنت متأكد من حذف جميع الإشعارات ({_totalVisibleCount} إشعار معروض، والمخفي المكرر أيضًا)؟ لا يمكن التراجع. إشعار المبلغ التلقائي لن يعود بنفس المبلغ، وسيظهر من جديد إذا تغيّر المبلغ.",
                 "تأكيد الحذف", yesText: "نعم، احذف الكل", noText: "لا، إلغاء");
             if (result)
             {
@@ -675,9 +675,10 @@ namespace SimpleAccountingAppNew
                     await Task.Run(() =>
                     {
                         using var context = new AppDbContext();
-                        // حذف SQL واحد (بند 20) بعد حارس Delete
-                        // والتأكيد الآمن أعلاه — لا تحميل لكل الصفوف.
-                        context.Notifications.ExecuteDelete();
+                        // عبر الخدمة حتى يُسجَّل إخفاء أسباب
+                        // إشعارات المبلغ بنفس مبالغها فلا تعود
+                        // في الفحص الدوري التالي.
+                        new NotificationService(context).DeleteAllNotifications();
                     });
 
                     // تصفير محلي؛ التنبيهات الحية تبقى (تُحسب من البيانات)
@@ -1053,7 +1054,7 @@ namespace SimpleAccountingAppNew
                 if (!PermissionService.RequireOrWarn(AppPermission.Delete, Window.GetWindow(this)))
                     return;
                 bool result = SafeConfirm.Ask(Window.GetWindow(this),
-                    "هل أنت متأكد من حذف هذا الإشعار؟", "تأكيد الحذف",
+                    "هل أنت متأكد من حذف هذا الإشعار؟ إشعار المبلغ التلقائي لن يعود بنفس المبلغ، وسيظهر من جديد إذا تغيّر المبلغ.", "تأكيد الحذف",
                     yesText: "نعم، احذف", noText: "لا، إلغاء");
                 if (result)
                 {
@@ -1061,12 +1062,10 @@ namespace SimpleAccountingAppNew
                     {
                         using (var context = new AppDbContext())
                         {
-                            var notification = context.Notifications.FirstOrDefault(n => n.Id == viewModel.Id);
-                            if (notification != null)
-                            {
-                                context.Notifications.Remove(notification);
-                                context.SaveChanges();
-                            }
+                            // عبر الخدمة حتى يُخفى سبب إشعار
+                            // المبلغ بنفس مبلغه حتى يتغيّر.
+                            new NotificationService(context)
+                                .DeleteNotification(viewModel.Id);
                         }
 
                         // إزالة محلية وتعديل العدّادات، بلا إعادة تحميل

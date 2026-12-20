@@ -5,7 +5,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Reflection;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -44,7 +47,8 @@ namespace SimpleAccountingAppNew.Services
             string? relatedEntityType = null,
             string? actionUrl = null,
             string? actionButtonText = null,
-            string? targetUser = null)
+            string? targetUser = null,
+            string? additionalData = null)
         {
             var notification = new Notification
             {
@@ -57,7 +61,8 @@ namespace SimpleAccountingAppNew.Services
                 RelatedEntityType = relatedEntityType,
                 ActionUrl = actionUrl,
                 ActionButtonText = actionButtonText,
-                TargetUser = targetUser
+                TargetUser = targetUser,
+                AdditionalData = additionalData
             };
 
             _context.Notifications.Add(notification);
@@ -276,40 +281,179 @@ namespace SimpleAccountingAppNew.Services
                     .SetProperty(n => n.ReadAt, now));
         }
 
+        // إشعارات المبلغ التلقائية التي يُحدَّث مبلغها في مكانه
+        // ويُخفى سببها بعد الحذف حتى يتغيّر المبلغ: رصيد عميل
+        // سالب، مستحق مورد، وعجز خزينة. بقية الأنواع التلقائية
+        // بلا مبلغ واحد حاكم فتبقى على منع التكرار الزمني.
+        private static bool IsAmountNotification(NotificationType type) =>
+            type == NotificationType.BalanceExhausted ||
+            type == NotificationType.SupplierOverdue ||
+            type == NotificationType.TreasuryShortage;
+
+        // المقارنة بالمبلغ المعروض (خانتان عشريتان) حتى لا
+        // يُبعث الإشعار المحذوف لفرق كسور لا يراه المستخدم.
+        private static decimal NormalizeAmount(decimal amount) =>
+            decimal.Round(amount, 2);
+
+        private static string EncodeAmountData(decimal amount) =>
+            JsonSerializer.Serialize(new Dictionary<string, decimal>
+            {
+                ["autoAmount"] = NormalizeAmount(amount)
+            });
+
         /// <summary>
-        /// حذف إشعار
+        /// مبلغ إشعار قائم: من AdditionalData إن كتبه الفحص،
+        /// وإلا من نص الرسالة (صفوف قبل هذا الإصلاح تحمل
+        /// المبلغ في النص وحده قبل «ج.م»).
+        /// </summary>
+        private static decimal? TryParseNotificationAmount(Notification notification)
+        {
+            if (!string.IsNullOrWhiteSpace(notification.AdditionalData))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(notification.AdditionalData);
+                    if (doc.RootElement.ValueKind == JsonValueKind.Object &&
+                        doc.RootElement.TryGetProperty("autoAmount", out var value) &&
+                        value.TryGetDecimal(out var stored))
+                        return NormalizeAmount(stored);
+                }
+                catch (JsonException)
+                {
+                    // بيانات إضافية ليست JSON المبلغ: نكمل من النص
+                }
+            }
+
+            var matches = Regex.Matches(notification.Message ?? string.Empty,
+                @"-?\d{1,3}(?:,\d{3})*(?:\.\d+)?|-?\d+(?:\.\d+)?");
+            decimal? last = null;
+            foreach (Match match in matches)
+            {
+                var text = match.Value.Replace(",", string.Empty);
+                if (decimal.TryParse(text, NumberStyles.Number,
+                        CultureInfo.InvariantCulture, out var parsed))
+                    last = parsed;
+            }
+            return last.HasValue ? NormalizeAmount(last.Value) : null;
+        }
+
+        /// <summary>
+        /// تسجيل إخفاء سبب إشعار مبلغ محذوف قبل حذفه فعليًا،
+        /// حتى لا يولّده الفحص الدوري بنفس المبلغ من جديد.
+        /// لا حفظ هنا: الحفظ مع الحذف نفسه في حركة واحدة.
+        /// </summary>
+        private void RecordDismissals(IEnumerable<Notification> notifications)
+        {
+            foreach (var notification in notifications)
+            {
+                if (!IsAmountNotification(notification.Type))
+                    continue;
+                var amount = TryParseNotificationAmount(notification);
+                if (!amount.HasValue)
+                    continue;
+
+                var existing = _context.NotificationDismissals
+                    .Where(d => d.Type == notification.Type &&
+                                d.RelatedEntityId == notification.RelatedEntityId &&
+                                d.RelatedEntityType == notification.RelatedEntityType)
+                    .ToList();
+                if (existing.Count == 0)
+                {
+                    _context.NotificationDismissals.Add(new NotificationDismissal
+                    {
+                        Type = notification.Type,
+                        RelatedEntityId = notification.RelatedEntityId,
+                        RelatedEntityType = notification.RelatedEntityType,
+                        Amount = amount.Value,
+                        DismissedAt = DateTime.Now
+                    });
+                }
+                else
+                {
+                    existing[0].Amount = amount.Value;
+                    existing[0].DismissedAt = DateTime.Now;
+                    // دمج مزامنة قديم قد يترك مكررًا (خزينة بلا
+                    // كيان): يُبقى سجل إخفاء واحد فقط.
+                    foreach (var duplicate in existing.Skip(1))
+                        _context.NotificationDismissals.Remove(duplicate);
+                }
+            }
+        }
+
+        private List<NotificationDismissal> LoadDismissals(
+            NotificationType type, int? relatedEntityId, string? relatedEntityType) =>
+            _context.NotificationDismissals
+                .Where(d => d.Type == type &&
+                            d.RelatedEntityId == relatedEntityId &&
+                            d.RelatedEntityType == relatedEntityType)
+                .ToList();
+
+        /// <summary>
+        /// حذف إشعار. إشعار المبلغ التلقائي المحذوف يبقى سببه
+        /// مخفيًا بنفس المبلغ حتى يتغيّر المبلغ أو يزول السبب.
         /// </summary>
         public void DeleteNotification(int notificationId)
         {
             var notification = _context.Notifications.Find(notificationId);
             if (notification != null)
             {
+                RecordDismissals(new[] { notification });
                 _context.Notifications.Remove(notification);
                 _context.SaveChanges();
             }
         }
 
-        /// <summary>
-        /// حذف جميع الإشعارات المقروءة
-        /// </summary>
-        public void DeleteAllRead()
+        private void RequireDeletePermission()
         {
-            // حذف SQL واحد بدل تحميل كل المقروء؛ الصلاحية صريحة
-            // هنا لأن ExecuteDelete يتجاوز حارس SaveChanges.
             if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Delete))
                 throw new PermissionDeniedException(AppPermission.Delete,
                     PermissionService.DeniedMessage(
                         PermissionService.CurrentRole, AppPermission.Delete));
+        }
+
+        /// <summary>
+        /// حذف جميع الإشعارات المقروءة، مع إخفاء أسباب إشعارات
+        /// المبلغ المحذوفة بنفس مبالغها حتى تتغيّر.
+        /// </summary>
+        public void DeleteAllRead()
+        {
+            RequireDeletePermission();
             // التذكير المستقبلي غير المرسل مقروء شكليًا حتى
             // موعده (لا يظهر في الشارة)، فلا يحذفه «حذف
             // المقروء» قبل أن يحلّ ويُرسل.
             var now = DateTime.Now;
+            var amountRows = _context.Notifications
+                .Where(n => n.IsRead &&
+                            (n.Type == NotificationType.BalanceExhausted ||
+                             n.Type == NotificationType.SupplierOverdue ||
+                             n.Type == NotificationType.TreasuryShortage))
+                .ToList();
+            RecordDismissals(amountRows);
             _context.Notifications
                 .Where(n => n.IsRead &&
                             !(n.ReminderDate.HasValue &&
                               n.ReminderDate.Value > now &&
                               !n.IsReminderSent))
                 .ExecuteDelete();
+            _context.SaveChanges();
+        }
+
+        /// <summary>
+        /// حذف كل الإشعارات (زر الصفحة)، مع إخفاء أسباب
+        /// إشعارات المبلغ التلقائية بنفس مبالغها حتى تتغيّر،
+        /// فلا تعود كلها في الفحص الدوري التالي.
+        /// </summary>
+        public void DeleteAllNotifications()
+        {
+            RequireDeletePermission();
+            var amountRows = _context.Notifications
+                .Where(n => n.Type == NotificationType.BalanceExhausted ||
+                            n.Type == NotificationType.SupplierOverdue ||
+                            n.Type == NotificationType.TreasuryShortage)
+                .ToList();
+            RecordDismissals(amountRows);
+            _context.Notifications.ExecuteDelete();
+            _context.SaveChanges();
         }
 
         /// <summary>
@@ -338,6 +482,11 @@ namespace SimpleAccountingAppNew.Services
 
         /// <summary>
         /// إنشاء إشعار تلقائي بعد فحص منع التكرار.
+        /// إشعار المبلغ القائم غير المقروء يُحدَّث نصه ومبلغه
+        /// وأولويته في مكانه (نفس الصف وتاريخ الإنشاء وحالة
+        /// القراءة) بدل بقاء رقم قديم أو إنشاء مكرر. وسبب
+        /// حُذف إشعاره يبقى مخفيًا بنفس المبلغ؛ فإذا تغيّر
+        /// المبلغ ظهر إشعار جديد بالمبلغ الجديد فورًا.
         /// تخفيف إغراق أول تشغيل (خطة §B.3): إن كان تاريخ الحالة المُطلِقة للإشعار
         /// أقدم من ٣٠ يومًا، يُنشأ الإشعار مقروءًا من البداية حتى لا يدفن المستخدم.
         /// </summary>
@@ -351,10 +500,54 @@ namespace SimpleAccountingAppNew.Services
             int renotifyWindowDays,
             string? actionUrl = null,
             string? actionButtonText = null,
-            DateTime? conditionDate = null)
+            DateTime? conditionDate = null,
+            decimal? amount = null)
         {
-            if (!ShouldCreateNotification(type, relatedEntityId, relatedEntityType, renotifyWindowDays))
+            var amountChangedAfterDismissal = false;
+            if (amount.HasValue && IsAmountNotification(type))
+            {
+                var currentAmount = NormalizeAmount(amount.Value);
+                var dismissals = LoadDismissals(type, relatedEntityId, relatedEntityType);
+                if (dismissals.Any(d => NormalizeAmount(d.Amount) == currentAmount))
+                    return;
+                if (dismissals.Count > 0)
+                {
+                    // تغيّر المبلغ بعد الحذف: الإخفاء انتهى
+                    // ويظهر إشعار جديد، بلا انتظار نافذة إعادة
+                    // التنبيه الزمنية.
+                    amountChangedAfterDismissal = true;
+                    _context.NotificationDismissals.RemoveRange(dismissals);
+                }
+
+                var unread = _context.Notifications
+                    .Where(n => n.Type == type &&
+                                n.RelatedEntityId == relatedEntityId &&
+                                n.RelatedEntityType == relatedEntityType &&
+                                !n.IsRead)
+                    .ToList();
+                if (unread.Count > 0)
+                {
+                    foreach (var existing in unread)
+                    {
+                        existing.Title = title;
+                        existing.Message = message;
+                        existing.Priority = priority;
+                        existing.ActionUrl = actionUrl;
+                        existing.ActionButtonText = actionButtonText;
+                        existing.AdditionalData = EncodeAmountData(currentAmount);
+                    }
+                    _context.SaveChanges();
+                    return;
+                }
+            }
+
+            if (!amountChangedAfterDismissal &&
+                !ShouldCreateNotification(type, relatedEntityId, relatedEntityType, renotifyWindowDays))
+            {
+                // قد يكون إخفاء منتهيًا حُذف أعلاه وينتظر الحفظ
+                _context.SaveChanges();
                 return;
+            }
 
             var notification = CreateNotification(
                 title: title,
@@ -364,7 +557,10 @@ namespace SimpleAccountingAppNew.Services
                 relatedEntityId: relatedEntityId,
                 relatedEntityType: relatedEntityType,
                 actionUrl: actionUrl,
-                actionButtonText: actionButtonText);
+                actionButtonText: actionButtonText,
+                additionalData: amount.HasValue && IsAmountNotification(type)
+                    ? EncodeAmountData(amount.Value)
+                    : null);
 
             if (conditionDate.HasValue && conditionDate.Value < DateTime.Now.AddDays(-30))
             {
@@ -372,6 +568,25 @@ namespace SimpleAccountingAppNew.Services
                 notification.ReadAt = DateTime.Now;
                 _context.SaveChanges();
             }
+        }
+
+        /// <summary>
+        /// زوال سبب إشعار مبلغ محذوف ينهي إخفاءه، حتى إذا عاد
+        /// السبب لاحقًا بنفس المبلغ ظهر إشعاره من جديد كحالة
+        /// جديدة لا كتكرار لما حذفه المستخدم.
+        /// </summary>
+        private void ClearDismissalsForResolved(
+            NotificationType type, IReadOnlyCollection<int?> stillActiveEntityIds)
+        {
+            var stale = _context.NotificationDismissals
+                .Where(d => d.Type == type)
+                .ToList()
+                .Where(d => !stillActiveEntityIds.Contains(d.RelatedEntityId))
+                .ToList();
+            if (stale.Count == 0)
+                return;
+            _context.NotificationDismissals.RemoveRange(stale);
+            _context.SaveChanges();
         }
 
         /// <summary>
@@ -487,6 +702,17 @@ namespace SimpleAccountingAppNew.Services
             var clients = _context.Clients
                 .Select(c => new { c.ID, c.OwnerName })
                 .ToList();
+            ClearDismissalsForResolved(
+                NotificationType.BalanceExhausted,
+                clients
+                    .Where(c =>
+                    {
+                        var entry = balances.TryGetValue(c.ID, out var value)
+                            ? value : (0m, 0m, (DateTime?)null);
+                        return entry.Item1 - entry.Item2 < 0;
+                    })
+                    .Select(c => (int?)c.ID)
+                    .ToList());
 
             foreach (var client in clients)
             {
@@ -512,7 +738,8 @@ namespace SimpleAccountingAppNew.Services
                     renotifyWindowDays: 7,
                     actionUrl: $"ClientDetails?id={client.ID}",
                     actionButtonText: "رؤية العميل",
-                    conditionDate: lastActivity);
+                    conditionDate: lastActivity,
+                    amount: balance);
             }
         }
 
@@ -591,7 +818,14 @@ namespace SimpleAccountingAppNew.Services
                     priority: NotificationPriority.Critical,
                     relatedEntityId: null,
                     relatedEntityType: null,
-                    renotifyWindowDays: 1);
+                    renotifyWindowDays: 1,
+                    amount: treasuryBalance);
+            }
+            else
+            {
+                ClearDismissalsForResolved(
+                    NotificationType.TreasuryShortage,
+                    Array.Empty<int?>());
             }
         }
 
@@ -652,6 +886,11 @@ namespace SimpleAccountingAppNew.Services
             var suppliersWithBalance = LoadSupplierBalances()
                 .Where(kvp => kvp.Value.Balance > SupplierOverdueThreshold)
                 .ToList();
+            ClearDismissalsForResolved(
+                NotificationType.SupplierOverdue,
+                suppliersWithBalance
+                    .Select(kvp => (int?)kvp.Key)
+                    .ToList());
 
             // أسماء الموردين فوق الحد بإسقاط واحد، لا Find لكل مورد
             var supplierIdsWithBalance = suppliersWithBalance.Select(kvp => kvp.Key).ToList();
@@ -681,7 +920,8 @@ namespace SimpleAccountingAppNew.Services
                     renotifyWindowDays: 7,
                     actionUrl: null,
                     actionButtonText: null,
-                    conditionDate: kvp.Value.LastInvoiceDate);
+                    conditionDate: kvp.Value.LastInvoiceDate,
+                    amount: balance);
             }
         }
 
@@ -1158,13 +1398,17 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public void DeleteAllAutoNotifications()
         {
-            if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Delete))
-                throw new PermissionDeniedException(AppPermission.Delete,
-                    PermissionService.DeniedMessage(
-                        PermissionService.CurrentRole, AppPermission.Delete));
+            RequireDeletePermission();
+            var amountRows = _context.Notifications
+                .Where(n => n.Type == NotificationType.BalanceExhausted ||
+                            n.Type == NotificationType.SupplierOverdue ||
+                            n.Type == NotificationType.TreasuryShortage)
+                .ToList();
+            RecordDismissals(amountRows);
             _context.Notifications
                 .Where(n => n.Type != NotificationType.General)
                 .ExecuteDelete();
+            _context.SaveChanges();
         }
 
         /// <summary>

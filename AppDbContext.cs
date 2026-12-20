@@ -179,6 +179,7 @@ namespace SimpleAccountingAppNew
         }
 
         public DbSet<Notification> Notifications { get; set; }
+        public DbSet<NotificationDismissal> NotificationDismissals { get; set; }
         public DbSet<Client> Clients { get; set; }
         public DbSet<Transaction> Transactions { get; set; }
         public DbSet<OfficeExpense> OfficeExpenses { get; set; }
@@ -312,6 +313,13 @@ namespace SimpleAccountingAppNew
         {
             modelBuilder.Entity<User>()
                 .HasIndex(u => u.Username)
+                .IsUnique();
+
+            // حذف إشعار مبلغ تلقائي: سجل إخفاء واحد لكل
+            // (نوع + كيان) حتى لا يولّد الفحص الدوري نفس
+            // السبب بنفس المبلغ بعد حذفه.
+            modelBuilder.Entity<NotificationDismissal>()
+                .HasIndex(d => new { d.Type, d.RelatedEntityId, d.RelatedEntityType })
                 .IsUnique();
 
             // عناصر القوالب: كل نص في القالب يقابله صف واحد فقط —

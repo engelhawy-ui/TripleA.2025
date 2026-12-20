@@ -920,6 +920,37 @@ namespace SimpleAccountingAppNew.Migrations
                     b.ToTable("Notifications");
                 });
 
+
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.NotificationDismissal", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("DismissedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("RelatedEntityId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("RelatedEntityType")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Type", "RelatedEntityId", "RelatedEntityType")
+                        .IsUnique();
+
+                    b.ToTable("NotificationDismissals");
+                });
+
             modelBuilder.Entity("SimpleAccountingAppNew.Models.Partner", b =>
                 {
                     b.Property<decimal>("CapitalAmount")
