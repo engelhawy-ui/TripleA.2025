@@ -58,9 +58,14 @@ namespace SimpleAccountingAppNew.Services
         public decimal SupplierDueTotal { get; init; }
         public int SupplierDueCount { get; init; }
 
-        /// <summary>عهد مفتوحة: حسابات عهدة رصيدها غير صفر — تفصيل من
-        /// رصيد الخزينة الرسمي لا مبلغ فوقه.</summary>
+        /// <summary>عهد مفتوحة: صفوف CustodyAging نفسها التي
+        /// تُصدَّر جدولًا (مصدر واحد للعدّ والتصدير، مربوطة
+        /// بالموظف/الحساب) — تفصيل من رصيد الخزينة لا فوقه.</summary>
         public int OpenCustodyCount { get; init; }
+
+        /// <summary>منها أرصدة عهدة سالبة (صرف زائد/مستحق
+        /// للشخص) — تُسمّى سالبة لا «عهدة مفتوحة» عادية.</summary>
+        public int NegativeCustodyCount { get; init; }
         public IReadOnlyList<KeyValuePair<string, decimal>> OpenCustodyByPerson { get; init; } =
             Array.Empty<KeyValuePair<string, decimal>>();
 
@@ -94,11 +99,27 @@ namespace SimpleAccountingAppNew.Services
               $"أقدم من 60 يوم {DebtAging.Over60.Amount:N2} ج.م"
             : "لا مديونية موردين قائمة";
 
-        /// <summary>سطر أقدم عهدة مفتوحة لبطاقة العهد (بند 19).</summary>
-        public string OldestCustodyText => OldestOpenCustody == null
+        /// <summary>سطر أقدم عهدة مفتوحة لبطاقة العهد (بند 19)،
+        /// مع تسمية السالب باسمه إن وُجد.</summary>
+        public string OldestCustodyText =>
+            (OldestOpenCustody == null
+                ? NegativeCustodyCount > 0
+                    ? "لا عهد موجبة مفتوحة"
+                    : "لا عهد مفتوحة"
+                : $"أقدم عهدة مفتوحة: {OldestOpenCustody.AccountName} " +
+                  $"({OldestOpenCustody.Balance:N2} ج.م) منذ {OldestOpenCustody.OldestAgeDays} يوم")
+            + (NegativeCustodyCount > 0
+                ? $"\nمنها {NegativeCustodyCount} رصيد عهدة سالب (صرف زائد عن العهدة — مستحق للشخص لا عليه)"
+                : string.Empty);
+
+        /// <summary>سطر عدّ العهد لبطاقة اللوحة/الرئيسية.</summary>
+        public string CustodyCountText => OpenCustodyCount == 0
             ? "لا عهد مفتوحة"
-            : $"أقدم عهدة مفتوحة: {OldestOpenCustody.AccountName} " +
-              $"({OldestOpenCustody.Balance:N2} ج.م) منذ {OldestOpenCustody.OldestAgeDays} يوم";
+            : $"{OpenCustodyCount} عهدة غير مصفاة لدى أفراد" +
+              (NegativeCustodyCount > 0
+                  ? $" (منها {NegativeCustodyCount} سالبة)"
+                  : string.Empty) +
+              " — داخلة في رصيد الخزينة لا فوقه";
     }
 
     /// <summary>بناء اللقطة من مدخلات نقية — قابل للاختبار بلا قاعدة.</summary>
@@ -152,9 +173,15 @@ namespace SimpleAccountingAppNew.Services
                 }
             }
 
-            var openCustody = treasury.CustodyByPerson
-                .Where(kv => kv.Value != 0)
-                .OrderByDescending(kv => Math.Abs(kv.Value))
+            // مصدر واحد للعدّ والتصدير: صفوف CustodyAging
+            // (بالموظف/الحساب) هي جدول التصدير نفسه، فلا يختلف
+            // عدّ البطاقة عن صفوف الجدول عند حساب «عهدة» عام
+            // لموظفين أو حسابين لموظف واحد. CustodyByPerson
+            // بالاسم وحده كان يدمج/يفصل بخلاف الجدول.
+            var openCustody = custodyAging
+                .OrderByDescending(c => Math.Abs(c.Balance))
+                .Select(c => new KeyValuePair<string, decimal>(
+                    c.AccountName, c.Balance))
                 .ToList();
 
             var stalled = alerts
@@ -170,7 +197,8 @@ namespace SimpleAccountingAppNew.Services
                 ClientReceivablesCount = receivablesCount,
                 SupplierDueTotal = supplierDueTotal,
                 SupplierDueCount = supplierDueCount,
-                OpenCustodyCount = openCustody.Count,
+                OpenCustodyCount = custodyAging.Count,
+                NegativeCustodyCount = custodyAging.Count(c => c.Balance < 0),
                 OpenCustodyByPerson = openCustody,
                 StalledLicensesCount = stalled.Count,
                 UrgentStalledLicensesCount = stalled.Count(a =>
@@ -285,7 +313,11 @@ namespace SimpleAccountingAppNew.Services
                     new("منه: كاش", ReportValue.FromMoney(t.Cash)),
                     new("منه: حساب بنكي", ReportValue.FromMoney(t.Bank)),
                     new("منه: محفظة", ReportValue.FromMoney(t.Wallet)),
-                    new($"منه: عهد لدى الأفراد ({snapshot.OpenCustodyCount} عهدة مفتوحة — داخلة في الرصيد لا فوقه)",
+                    new($"منه: عهد لدى الأفراد ({snapshot.OpenCustodyCount} عهدة غير مصفاة" +
+                        (snapshot.NegativeCustodyCount > 0
+                            ? $"، منها {snapshot.NegativeCustodyCount} رصيد سالب (مستحق للشخص)"
+                            : string.Empty) +
+                        " — داخلة في الرصيد لا فوقه)",
                         ReportValue.FromMoney(t.Custody)),
                     new($"مستحقات العملاء ({snapshot.ClientReceivablesCount} عميل برصيد سالب)",
                         ReportValue.FromMoney(snapshot.ClientReceivablesTotal),
@@ -329,6 +361,8 @@ namespace SimpleAccountingAppNew.Services
                     new("oldest", "أقدم مبلغ مفتوح", ReportValueKind.Date, 16,
                         ReportAlignment.Center),
                     new("age", "عمره (يوم)", ReportValueKind.Number, 14,
+                        ReportAlignment.Center),
+                    new("status", "الحالة", ReportValueKind.Text, 26,
                         ReportAlignment.Center)
                 }
             };
@@ -342,12 +376,20 @@ namespace SimpleAccountingAppNew.Services
                         : ReportValue.Empty,
                     open.OldestOpenDate.HasValue
                         ? ReportValue.FromNumber(open.OldestAgeDays)
-                        : ReportValue.Empty));
+                        : ReportValue.Empty,
+                    ReportValue.FromText(open.Balance < 0
+                        ? "رصيد سالب — صرف زائد (مستحق للشخص لا عليه)"
+                        : "عهدة مفتوحة")));
             }
             if (snapshot.CustodyAging.Count > 0)
                 custody.Rows.Add(ReportRow.Total(
-                    ReportValue.FromText("إجمالي العهد"), ReportValue.Empty,
-                    ReportValue.Empty, ReportValue.Empty));
+                    ReportValue.FromText(
+                        $"إجمالي العهد ({snapshot.OpenCustodyCount} عهدة" +
+                        (snapshot.NegativeCustodyCount > 0
+                            ? $"، منها {snapshot.NegativeCustodyCount} سالبة"
+                            : string.Empty) + ")"),
+                    ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
+                    ReportValue.Empty));
             document.Sections.Add(custody);
 
             var alerts = new TableSection

@@ -255,7 +255,7 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0" HorizontalAlignment="Center">
-                            <TextBlock Text="الرصيد الافتتاحي" FontSize="12" Foreground="#2C3E50" FontWeight="Bold"/>
+                            <TextBlock x:Name="OpeningBalanceLabel" Text="الرصيد الافتتاحي (حسب النوع وبنفس الفلاتر)" TextWrapping="Wrap" TextAlignment="Center" FontSize="12" Foreground="#2C3E50" FontWeight="Bold"/>
                             <TextBlock x:Name="OpeningBalanceText" Text="0.00 ج.م" FontSize="18" FontWeight="Bold" Foreground="#2C3E50"/>
                         </StackPanel>
 
@@ -275,7 +275,7 @@
                         </StackPanel>
 
                         <StackPanel Grid.Column="4" HorizontalAlignment="Center">
-                            <TextBlock Text="الرصيد الختامي" FontSize="12" Foreground="#2C3E50" FontWeight="Bold"/>
+                            <TextBlock x:Name="ClosingBalanceLabel" Text="الرصيد الختامي (حسب النوع وبنفس الفلاتر)" TextWrapping="Wrap" TextAlignment="Center" FontSize="12" Foreground="#2C3E50" FontWeight="Bold"/>
                             <TextBlock x:Name="ClosingBalanceText" Text="0.00 ج.م" FontSize="18" FontWeight="Bold" Foreground="#2C3E50"/>
                         </StackPanel>
 
@@ -322,7 +322,7 @@
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
-                        <DataGridTextColumn Header="الرصيد الجاري" Binding="{Binding Balance, StringFormat=N2}" Width="120">
+                        <DataGridTextColumn x:Name="BalanceColumn" Header="الرصيد الجاري (حسب النوع وبنفس الفلاتر)" Binding="{Binding Balance, StringFormat=N2}" Width="120">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="HorizontalAlignment" Value="Left"/>

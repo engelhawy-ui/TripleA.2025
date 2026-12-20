@@ -96,7 +96,7 @@
                         <StackPanel Grid.Column="0">
                             <TextBlock Text="التقارير المتقدمة" Style="{StaticResource CardTitleStyle}"/>
                             <TextBlock Style="{StaticResource CardDescStyle}"
-                                       Text="نظرة عامة وتحليل مالي شهري ورسوم بيانية وأهم العملاء والموردين. تعريف الملخص: حركات الخزينة في الفترة؛ والتحليل الشهري مبني على معاملات العملاء. فواتير المشتريات لا تُضاف فوق مدفوعاتها حتى لا تُحسب مرتين."/>
+                                       Text="نظرة عامة من حركات الخزينة بمصروفات تشغيلية وصادر غير تشغيلي (شخصي/مسحوبات شركاء) بسطر مستقل، وتحليل شهري وفئات ورسوم من المعاملات، وأهم العملاء والموردين. فواتير المشتريات للعلم ولا تُضاف فوق مدفوعاتها حتى لا تُحسب مرتين. تصدير Excel/HTML/PDF/CSV وطباعة."/>
                         </StackPanel>
                         <Button Grid.Column="1" Content="فتح" Style="{StaticResource ReportOpenButtonStyle}"
                                 VerticalAlignment="Center" Click="AdvancedReports_Click"/>
@@ -111,7 +111,7 @@
                         <StackPanel Grid.Column="0">
                             <TextBlock Text="التقرير المخصص" Style="{StaticResource CardTitleStyle}"/>
                             <TextBlock Style="{StaticResource CardDescStyle}"
-                                       Text="تقرير معاملات حسب النوع والفترة والحساب والفئة، مع الإجماليات والطباعة والتصدير إلى Excel."/>
+                                       Text="كشف حركات خزينة حسب نوع التقرير والفترة والحساب والتصنيف، برصيد افتتاحي/جاري/ختامي: رصيد الحساب الحقيقي عند اختيار حساب بعينه، أو حسب نوع الحركة وبنفس الفلاتر عند جميع الحسابات. «تقرير ملخص» تجميع بالتصنيف بلا تفصيل حركات. تصدير Excel/HTML/PDF/CSV وطباعة، وقوالب فلاتر محفوظة."/>
                         </StackPanel>
                         <Button Grid.Column="1" Content="فتح" Style="{StaticResource ReportOpenButtonStyle}"
                                 VerticalAlignment="Center" Click="CustomReport_Click"/>
@@ -144,7 +144,7 @@
                         <StackPanel Grid.Column="0">
                             <TextBlock Text="سجل حركة الخزينة" Style="{StaticResource CardTitleStyle}"/>
                             <TextBlock Style="{StaticResource CardDescStyle}"
-                                       Text="السجل الكامل لحركات الخزينة مع تصدير إلى Excel."/>
+                                       Text="السجل الكامل لحركات الخزينة بفلاتره، مع تصدير Excel/HTML/PDF/CSV وطباعة."/>
                         </StackPanel>
                         <Button Grid.Column="1" Content="فتح" Style="{StaticResource ReportOpenButtonStyle}"
                                 VerticalAlignment="Center" Click="TreasuryHistory_Click"/>
@@ -162,7 +162,7 @@
                         <StackPanel Grid.Column="0">
                             <TextBlock Text="ملخص أرصدة العملاء" Style="{StaticResource CardTitleStyle}"/>
                             <TextBlock Style="{StaticResource CardDescStyle}"
-                                       Text="أرصدة جميع العملاء محسوبة من مجموع معاملات كل عميل."/>
+                                       Text="أرصدة جميع العملاء بتعريف ملخص الأرصدة (وارد − (مصروف + تكلفة مشتريات + أتعاب إشراف مستحقة مرآة))، مع بحث وتصدير Excel/HTML/PDF/CSV وطباعة."/>
                         </StackPanel>
                         <Button Grid.Column="1" Content="فتح" Style="{StaticResource ReportOpenButtonStyle}"
                                 VerticalAlignment="Center" Click="ClientsSummary_Click"/>
@@ -177,7 +177,7 @@
                         <StackPanel Grid.Column="0">
                             <TextBlock Text="كشف حساب مورد" Style="{StaticResource CardTitleStyle}"/>
                             <TextBlock Style="{StaticResource CardDescStyle}"
-                                       Text="كشف حساب تفصيلي لمورد/مقاول، يُطبع عبر ملف HTML في المتصفح كما هو معتاد."/>
+                                       Text="كشف حساب تفصيلي لمورد/مقاول: فواتير دفعها المكتب ناقص دفعات رصيد المورد (فواتير العميل المباشرة توثيقية خارج الرصيد)، مع مستخلص وتصدير Excel/HTML/PDF/CSV وطباعة."/>
                         </StackPanel>
                         <Button Grid.Column="1" Content="فتح" Style="{StaticResource ReportOpenButtonStyle}"
                                 VerticalAlignment="Center" Click="SupplierStatement_Click"/>

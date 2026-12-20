@@ -28,7 +28,8 @@
 
         // صيغ الأرقام والتواريخ
         public const string MoneyFormat = "#,##0.00";
-        public const string NumberFormat = "#,##0.##";
+        // عدد/كمية صحيحة بلا كسور في PDF وغيره؛ الكسور للكمية Quantity
+        public const string NumberFormat = "#,##0";
         public const string QuantityFormat = "#,##0.###";
         public const string PercentFormat = "0.00%";
         public const string DateFormat = "yyyy-MM-dd";

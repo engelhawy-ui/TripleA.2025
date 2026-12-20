@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -204,13 +204,14 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void AccountAndCategoryFiltersApplyToOpeningAndRows()
         {
-            // عهدة تطابق حسابات العهد: صندوق عهدة + إصدار التزام فقط
+            // عهدة تطابق حسابات العهد: صندوق عهدة + إصدار التزام فقط،
+            // ورصيدها الحقيقي داخل إليها موجب (لا حسب نوع الحركة)
             var custody = CustomReportExportBuilder.Compute(
                 Snapshot(), Filters(account: "عهدة"));
             Assert.Equal(2, custody.Rows.Count);
             Assert.Equal(0m, custody.OpeningBalance);
             Assert.Equal(1200m, custody.TotalExpense);
-            Assert.Equal(-1200m, custody.ClosingBalance);
+            Assert.Equal(1200m, custody.ClosingBalance);
 
             // كاش بمطابقة اسم كاملة: كل الفترة عدا دفع المورد البنكي،
             // والافتتاحي بنفس الفلتر

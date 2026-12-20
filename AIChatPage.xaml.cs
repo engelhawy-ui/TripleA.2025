@@ -235,6 +235,7 @@ namespace SimpleAccountingAppNew
 
         private void ShowSuggestions(string text)
         {
+            if (_isBusy) { SuggestionsPopup.IsOpen = false; return; }
             if (SuggestionsPopup == null || SuggestionsPanel == null) return;
             if (text.Length < 2)
             {
@@ -290,11 +291,29 @@ namespace SimpleAccountingAppNew
 
         private void QuickQuestion_Click(object sender, RoutedEventArgs e)
         {
+            // أثناء تنفيذ سؤال: لا مسح لنص مكتوب ولا إرسال صامت
+            // يضيع — الأزرار معطلة أصلًا في SetBusyUi وهذا حارسها.
+            if (_isBusy) return;
             if (sender is Button button && button.Tag is string question)
             {
                 QuestionTextBox.Text = question;
                 _ = SendCurrentAsync();
             }
+        }
+
+        /// <summary>
+        /// حالة قيد التنفيذ ظاهرة ومانعة: زر الإرسال والأسئلة
+        /// السريعة والاقتراحات تُعطَّل حتى تصل الإجابة أو
+        /// يُلغى الطلب، فلا ضغط مزدوج ولا سؤال يضيع صامتًا.
+        /// </summary>
+        private void SetBusyUi(bool busy)
+        {
+            SendButton.IsEnabled = !busy;
+            SendButton.Content = busy ? "قيد التنفيذ…" : "إرسال ➤";
+            CancelButton.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+            QuickQuestionsBar.IsEnabled = !busy;
+            QuickQuestionsButton.IsEnabled = !busy;
+            if (busy) SuggestionsPopup.IsOpen = false;
         }
 
         private void QuestionTextBox_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -436,7 +455,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"تعذر لصق الصورة: {ex.Message}", "تنبيه",
+                MessageBox.Show(ArabicError.Format("لصق الصورة", ex), "تنبيه",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
@@ -579,7 +598,7 @@ namespace SimpleAccountingAppNew
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"تعذر فتح الملف: {ex.Message}", "تنبيه",
+                    MessageBox.Show(ArabicError.Format("فتح الملف", ex), "تنبيه",
                         MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
             };
@@ -722,9 +741,7 @@ namespace SimpleAccountingAppNew
                 question = "حلّل المرفقات المرسلة واشرح لي محتواها وأهم ما فيها.";
 
             _isBusy = true;
-            SendButton.IsEnabled = false;
-            CancelButton.Visibility = Visibility.Visible;
-            SuggestionsPopup.IsOpen = false;
+            SetBusyUi(true);
 
             AddMessage(question, true, null, null, null, null, attachments);
             QuestionTextBox.Text = string.Empty;
@@ -754,7 +771,7 @@ namespace SimpleAccountingAppNew
                             }
                             catch (Exception ex)
                             {
-                                sb.AppendLine($"(تعذر استخراج نص هذا الملف: {ex.Message})");
+                                sb.AppendLine("(تعذر استخراج نص هذا الملف.)");
                             }
                             sb.AppendLine($"===== نهاية محتوى الملف: {doc.FileName} =====");
                             sb.AppendLine();
@@ -816,13 +833,12 @@ namespace SimpleAccountingAppNew
             {
                 StopLoadingAnimation(loadingBorder);
                 RemoveLoadingMessage(loadingBorder);
-                AddMessage($"حدث خطأ: {ex.Message}", false);
+                AddMessage(ArabicError.Format("معالجة سؤالك", ex), false);
             }
             finally
             {
                 _isBusy = false;
-                SendButton.IsEnabled = true;
-                CancelButton.Visibility = Visibility.Collapsed;
+                SetBusyUi(false);
                 UpdateConnectionStatus();
                 QuestionTextBox.Focus();
             }
@@ -994,7 +1010,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                AddMessage($"خطأ في معالجة البيانات: {ex.Message}", false);
+                AddMessage(ArabicError.Format("معالجة البيانات", ex), false);
             }
         }
 
@@ -1322,7 +1338,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء تصدير الجدول: {ex.Message}", "خطأ في التصدير",
+                MessageBox.Show(ArabicError.Format("تصدير الجدول", ex), "خطأ في التصدير",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
             finally
@@ -1443,7 +1459,7 @@ namespace SimpleAccountingAppNew
                     {
                         if (_historySaveErrorShown) return;
                         _historySaveErrorShown = true;
-                        MessageBox.Show($"تعذر حفظ سجل المحادثة: {ex.Message}", "تنبيه",
+                        MessageBox.Show(ArabicError.Format("حفظ سجل المحادثة", ex), "تنبيه",
                             MessageBoxButton.OK, MessageBoxImage.Warning);
                     });
                 }
@@ -1500,7 +1516,8 @@ namespace SimpleAccountingAppNew
                 {
                     _corruptHistoryWarned = true;
                     MessageBox.Show(
-                        $"تعذر قراءة سجل هذه المحادثة ({ex.Message}).\nتم الاحتفاظ بنسخة من الملف التالف وبدء محادثة فارغة.",
+                        "تعذر قراءة سجل هذه المحادثة.\nتم الاحتفاظ بنسخة من الملف التالف وبدء محادثة فارغة.\n\n" +
+                        ArabicError.Format("قراءة سجل المحادثة", ex),
                         "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
             }
@@ -1674,7 +1691,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show("تعذر حفظ الملف: " + ex.Message, "خطأ",
+                MessageBox.Show(ArabicError.Format("حفظ الملف", ex), "خطأ",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
             finally

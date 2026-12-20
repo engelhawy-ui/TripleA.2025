@@ -250,14 +250,26 @@ namespace SimpleAccountingAppNew.Views
                 return false;
             }
 
+            string reportType = (ReportTypeComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString()
+                             ?? CustomReportExportBuilder.GeneralReportType;
+            string account = (AccountComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString()
+                          ?? CustomReportExportBuilder.AllAccounts;
+            if (reportType == CustomReportExportBuilder.AccountMovementsReportType
+                && account == CustomReportExportBuilder.AllAccounts)
+            {
+                MessageBox.Show(
+                    "«تقرير حركات حساب» يحتاج اختيار حساب بعينه من قائمة الحساب، " +
+                    "وإلا كان كشفًا عامًا باسم آخر. اختر الحساب أو غيّر نوع التقرير.",
+                    "اختر حسابًا", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
+            }
+
             filters = new CustomReportFilters
             {
                 FromDate = from,
                 ToDate = to,
-                ReportType = (ReportTypeComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString()
-                             ?? CustomReportExportBuilder.GeneralReportType,
-                Account = (AccountComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString()
-                          ?? CustomReportExportBuilder.AllAccounts,
+                ReportType = reportType,
+                Account = account,
                 Category = (CategoryComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString()
                            ?? CustomReportExportBuilder.AllCategories
             };
@@ -304,8 +316,14 @@ namespace SimpleAccountingAppNew.Views
                     });
                 }
 
+                // ملخص فعلي: بطاقات الإجماليات فقط بلا تفصيل
+                // حركات على الشاشة (التجميع بالتصنيف في
+                // التصدير/الطباعة)، لا كشف عام باسم ملخص.
+                bool isSummary = CustomReportExportBuilder.IsSummaryReportType(filters);
+                if (isSummary)
+                    ReportData.Clear();
                 ReportDataGrid.ItemsSource = ReportData;
-                UpdateSummary(result);
+                UpdateSummary(result, filters);
 
                 if (showMessage)
                 {
@@ -313,7 +331,10 @@ namespace SimpleAccountingAppNew.Views
                             ? "لا توجد حركات مطابقة للفترة والفلاتر المختارة.\n" +
                               $"الرصيد الافتتاحي قبل الفترة: {result.OpeningBalance:N2} ج.م، " +
                               "وهو نفسه الرصيد الختامي لعدم وجود حركة."
-                            : $"تم إنشاء التقرير بنجاح!\nعدد السجلات: {result.Rows.Count}",
+                            : isSummary
+                                ? $"تم إنشاء التقرير الملخص: إجماليات {result.Rows.Count} حركة " +
+                                  "في البطاقات أعلاه بلا تفصيل حركات، والتجميع بالتصنيف في التصدير/الطباعة."
+                                : $"تم إنشاء التقرير بنجاح!\nعدد السجلات: {result.Rows.Count}",
                         result.Rows.Count == 0 ? "لا توجد بيانات" : "نجاح",
                         MessageBoxButton.OK,
                         result.Rows.Count == 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
@@ -325,8 +346,12 @@ namespace SimpleAccountingAppNew.Views
             }
         }
 
-        private void UpdateSummary(CustomReportResult result)
+        private void UpdateSummary(CustomReportResult result, CustomReportFilters filters)
         {
+            string balanceLabel = CustomReportExportBuilder.BalanceLabel(filters);
+            OpeningBalanceLabel.Text = $"الرصيد الافتتاحي — {balanceLabel}";
+            ClosingBalanceLabel.Text = $"الرصيد الختامي — {balanceLabel}";
+            BalanceColumn.Header = $"الرصيد الجاري — {balanceLabel}";
             OpeningBalanceText.Text = $"{result.OpeningBalance:N2} ج.م";
             TotalIncomeText.Text = $"{result.TotalIncome:N2} ج.م";
             TotalExpenseText.Text = $"{result.TotalExpense:N2} ج.م";
@@ -345,7 +370,8 @@ namespace SimpleAccountingAppNew.Views
                 return false;
 
             document = CustomReportExportBuilder.BuildDocument(
-                LoadSnapshot(), filters, DateTime.Now, CompanyInfoService.CompanyName);
+                LoadSnapshot(), filters, DateTime.Now, CompanyInfoService.CompanyName,
+                CompanyInfoService.HasLogo ? CompanyInfoService.LogoPath : null);
 
             var rowCount = document.Sections.OfType<TableSection>().First()
                 .Rows.Count(r => r.Kind == ReportRowKind.Data);
@@ -459,8 +485,10 @@ namespace SimpleAccountingAppNew.Views
         public decimal TotalExpense { get; init; }
         public decimal TotalTransfers { get; init; }
         public int TransferCount { get; init; }
-        public decimal NetMovement => TotalIncome - TotalExpense;
-        public decimal ClosingBalance => OpeningBalance + NetMovement;
+        /// <summary>صافي الحركة = الختامي − الافتتاحي بنفس
+        /// تعريف الرصيد (حساب حقيقي أو حسب النوع).</summary>
+        public decimal NetMovement { get; init; }
+        public decimal ClosingBalance { get; init; }
 
         // مصدر الفرق الوحيد عن تعريف التقارير المتقدمة (النظرة
         // العامة) داخل الصفوف المعروضة، بمبلغيه صراحة.
@@ -494,6 +522,28 @@ namespace SimpleAccountingAppNew.Views
         public const string AllAccounts = "جميع الحسابات";
         public const string AllCategories = "جميع التصنيفات";
         public const string GeneralReportType = "كشف حساب عام";
+        public const string AccountMovementsReportType = "تقرير حركات حساب";
+        public const string SummaryReportType = "تقرير ملخص";
+
+        public static bool IsSummaryReportType(CustomReportFilters filters) =>
+            filters.ReportType == SummaryReportType;
+
+        /// <summary>
+        /// تسمية الرصيد صادقة بتعريفه: حساب بعينه = رصيده
+        /// الحقيقي (داخل − خارج الحساب)، وجميع الحسابات =
+        /// رصيد حسب نوع الحركة وبنفس الفلاتر لا رصيد خزينة.
+        /// </summary>
+        public static string BalanceLabel(CustomReportFilters filters)
+        {
+            if (string.IsNullOrWhiteSpace(filters.Account)
+                || filters.Account == AllAccounts)
+                return "حسب نوع الحركة وبنفس الفلاتر — ليس رصيد الخزينة الرسمي ولا حساب بعينه";
+            bool filtered = filters.Category != AllCategories
+                || filters.ReportType.Contains("إيرادات")
+                || filters.ReportType.Contains("مصروفات");
+            return $"رصيد حساب «{filters.Account}» الحقيقي (داخل − خارج الحساب" +
+                   (filtered ? "، ضمن فلاتر التقرير" : string.Empty) + ")";
+        }
         public const string IncomeLabel = "إيراد";
         public const string ExpenseLabel = "مصروف";
         public const string TransferLabel = "تحويل";
@@ -580,13 +630,30 @@ namespace SimpleAccountingAppNew.Views
             return TouchesAccount(transaction, filters.Account);
         }
 
-        private static decimal SignedDelta(TreasuryTransaction transaction) =>
-            DirectionOf(transaction.Type) switch
+        private static decimal SignedDelta(
+            TreasuryTransaction transaction, CustomReportFilters filters)
+        {
+            // حساب بعينه: الرصيد الحقيقي للحساب — داخل إليه
+            // موجب وخارج منه سالب أيًا كان نوع الحركة (التحويل
+            // بين حسابين ينقص المرسل ويزيد المستقبل)، وداخل
+            // وخارج معًا (عهدة لعهدة) صافيه صفر.
+            if (!string.IsNullOrWhiteSpace(filters.Account)
+                && filters.Account != AllAccounts)
+            {
+                decimal delta = 0;
+                if (AccountMatches(transaction.ToAccount, filters.Account))
+                    delta += Math.Abs(transaction.Amount);
+                if (AccountMatches(transaction.FromAccount, filters.Account))
+                    delta -= Math.Abs(transaction.Amount);
+                return delta;
+            }
+            return DirectionOf(transaction.Type) switch
             {
                 IncomeLabel => Math.Abs(transaction.Amount),
                 ExpenseLabel => -Math.Abs(transaction.Amount),
                 _ => 0m
             };
+        }
 
         /// <summary>
         /// حساب التقرير من لقطة واحدة: افتتاحي حقيقي قبل الفترة
@@ -612,7 +679,8 @@ namespace SimpleAccountingAppNew.Views
                 .Where(t => !IsMirrorType(t.Type) && PassesFilters(t, filters))
                 .ToList();
 
-            var opening = matching.Where(t => t.Date.Date < from).Sum(SignedDelta);
+            var opening = matching.Where(t => t.Date.Date < from)
+                .Sum(t => SignedDelta(t, filters));
 
             var rows = new List<CustomReportRow>();
             decimal running = opening;
@@ -624,7 +692,7 @@ namespace SimpleAccountingAppNew.Views
             {
                 var direction = DirectionOf(transaction.Type);
                 var amount = Math.Abs(transaction.Amount);
-                running += SignedDelta(transaction);
+                running += SignedDelta(transaction, filters);
 
                 if (direction == IncomeLabel)
                     totalIncome += amount;
@@ -655,6 +723,8 @@ namespace SimpleAccountingAppNew.Views
             {
                 Rows = rows,
                 OpeningBalance = opening,
+                ClosingBalance = running,
+                NetMovement = running - opening,
                 TotalIncome = totalIncome,
                 TotalExpense = totalExpense,
                 TotalTransfers = totalTransfers,
@@ -679,7 +749,7 @@ namespace SimpleAccountingAppNew.Views
         /// </summary>
         public static ReportDocument BuildDocument(
             IReadOnlyList<TreasuryTransaction> snapshot, CustomReportFilters filters,
-            DateTime issuedAt, string? officeName = null)
+            DateTime issuedAt, string? officeName = null, string? logoPath = null)
         {
             var result = Compute(snapshot, filters);
             var from = filters.FromDate.Date;
@@ -708,7 +778,8 @@ namespace SimpleAccountingAppNew.Views
                     new("income", "وارد", ReportValueKind.Money, 15, ReportAlignment.Center, isSummable: true),
                     new("expense", "صادر", ReportValueKind.Money, 15, ReportAlignment.Center, isSummable: true),
                     new("transfer", "تحويلات", ReportValueKind.Money, 15, ReportAlignment.Center, isSummable: true),
-                    new("balance", "الرصيد الجاري", ReportValueKind.Money, 16, ReportAlignment.Center)
+                    new("balance", $"الرصيد الجاري — {BalanceLabel(filters)}",
+                        ReportValueKind.Money, 16, ReportAlignment.Center)
                 }
             };
 
@@ -743,6 +814,7 @@ namespace SimpleAccountingAppNew.Views
                 Header = new ReportHeader
                 {
                     OfficeName = officeName ?? string.Empty,
+                    LogoPath = string.IsNullOrWhiteSpace(logoPath) ? null : logoPath,
                     // نوع التقرير والجهة والفترة تدخل اسم الملف عبر
                     // النواة، فتُحمل الفلاتر وعدد الصفوف فيه صراحة.
                     ReportType = $"تقرير_مخصص_{filters.ReportType}",
@@ -766,7 +838,7 @@ namespace SimpleAccountingAppNew.Views
                 Title = "ملخص الفترة",
                 Metrics = new List<SummaryMetric>
                 {
-                    new("الرصيد الافتتاحي قبل الفترة (حسب النوع، بنفس الفلاتر)",
+                    new($"الرصيد الافتتاحي قبل الفترة — {BalanceLabel(filters)}",
                         ReportValue.FromMoney(result.OpeningBalance)),
                     new("إجمالي الإيرادات", ReportValue.FromMoney(result.TotalIncome),
                         SummaryEmphasis.Income),
@@ -774,19 +846,70 @@ namespace SimpleAccountingAppNew.Views
                         SummaryEmphasis.Expense),
                     new($"تحويلات ({result.TransferCount} حركة) — لا تدخل في الصافي",
                         ReportValue.FromMoney(result.TotalTransfers)),
-                    new("صافي حركة الفترة", ReportValue.FromMoney(result.NetMovement)),
-                    new("الرصيد الختامي (حسب النوع، بنفس الفلاتر)",
+                    new("صافي حركة الفترة (الختامي − الافتتاحي بنفس تعريف الرصيد)",
+                        ReportValue.FromMoney(result.NetMovement)),
+                    new($"الرصيد الختامي — {BalanceLabel(filters)}",
                         ReportValue.FromMoney(result.ClosingBalance), SummaryEmphasis.Total),
                     new("عدد العمليات", ReportValue.FromNumber(result.Rows.Count))
                 }
             });
-            doc.Sections.Add(table);
+            // ملخص فعلي: جدول تجميعي بالتصنيف والاتجاه بدل
+            // تفصيل الحركات، والإجماليات في الملخص أعلاه.
+            doc.Sections.Add(IsSummaryReportType(filters)
+                ? BuildSummaryBreakdownTable(result)
+                : table);
             doc.Sections.Add(new TextSection
             {
                 Title = "تعريف الأرقام والمطابقة مع التقارير المتقدمة",
                 Paragraphs = DefinitionParagraphs(result, filters, isUnfiltered, from)
             });
             return doc;
+        }
+
+        private static TableSection BuildSummaryBreakdownTable(CustomReportResult result)
+        {
+            var table = new TableSection
+            {
+                Title = "تجميع الفترة بالتصنيف والاتجاه (ملخص بلا تفصيل حركات)",
+                SheetName = "تقرير مخصص",
+                EmptyText = "لا توجد حركات مطابقة للفترة والفلاتر المختارة — " +
+                            "الرصيد الافتتاحي في الملخص هو نفسه الختامي لعدم وجود حركة.",
+                Columns = new List<ReportColumn>
+                {
+                    new("category", "التصنيف", ReportValueKind.Text, 24),
+                    new("direction", "الاتجاه", ReportValueKind.Text, 14, ReportAlignment.Center),
+                    new("count", "عدد الحركات", ReportValueKind.Number, 16,
+                        ReportAlignment.Center, isSummable: true),
+                    new("income", "وارد", ReportValueKind.Money, 16,
+                        ReportAlignment.Center, isSummable: true),
+                    new("expense", "صادر", ReportValueKind.Money, 16,
+                        ReportAlignment.Center, isSummable: true),
+                    new("transfer", "تحويلات", ReportValueKind.Money, 16,
+                        ReportAlignment.Center, isSummable: true)
+                }
+            };
+            foreach (var group in result.Rows
+                         .GroupBy(r => (r.Category, r.Direction))
+                         .OrderBy(g => g.Key.Direction).ThenBy(g => g.Key.Category))
+            {
+                decimal total = group.Sum(r => r.Amount);
+                table.Rows.Add(ReportRow.Data(
+                    ReportValue.FromText(group.Key.Category),
+                    ReportValue.FromText(group.Key.Direction),
+                    ReportValue.FromNumber(group.Count()),
+                    group.Key.Direction == IncomeLabel
+                        ? ReportValue.FromMoney(total) : ReportValue.Empty,
+                    group.Key.Direction == ExpenseLabel
+                        ? ReportValue.FromMoney(total) : ReportValue.Empty,
+                    group.Key.Direction == TransferLabel
+                        ? ReportValue.FromMoney(total) : ReportValue.Empty));
+            }
+            if (result.Rows.Count > 0)
+                table.Rows.Add(ReportRow.Total(
+                    ReportValue.FromText("الإجمالي"),
+                    ReportValue.Empty, ReportValue.Empty,
+                    ReportValue.Empty, ReportValue.Empty, ReportValue.Empty));
+            return table;
         }
 
         private static List<string> DefinitionParagraphs(
@@ -800,10 +923,10 @@ namespace SimpleAccountingAppNew.Views
                 "وتظهر بمبلغها وحسابَي من/إلى ولا تدخل في الإيرادات ولا المصروفات ولا صافي الحركة " +
                 "ولا تغيّر الرصيد الجاري. مرآة أتعاب الإشراف المستحقة قيد على العميل وليست حركة " +
                 "خزينة، فلا تظهر في هذا الكشف ولا تدخل أي إجمالي فيه.",
-                $"الرصيد الافتتاحي هو مجموع (إيرادات − مصروفات) كل الحركات المطابقة لنفس الفلاتر " +
-                $"قبل {DateText(from)}، والرصيد الجاري يبدأ منه ويتحرك باتجاه كل حركة. هذا رصيد " +
-                "حسب نوع الحركة وبنفس فلاتر التقرير، وليس رصيد الخزينة الرسمي " +
-                "(كاش+بنك+محفظة+عهد) ولا رصيد حساب بعينه، فقد يختلف عنهما باختلاف التعريف."
+                $"الرصيد الافتتاحي والجاري والختامي بتعريف: {BalanceLabel(filters)}. " +
+                $"الافتتاحي من كل الحركات المطابقة لنفس الفلاتر قبل {DateText(from)}، " +
+                "والجاري يبدأ منه ويتحرك مع كل حركة؛ وعند اختيار حساب بعينه فهو رصيد " +
+                "ذلك الحساب الحقيقي (داخل − خارج) لا مجموع حسب نوع الحركة."
             };
 
             var difference = result.IssueCommitmentTotal + result.OtherTotal;

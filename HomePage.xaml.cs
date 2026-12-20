@@ -392,7 +392,7 @@ namespace SimpleAccountingAppNew
                     : "لا مستحق للموردين";
                 MorningCustodyTotalText.Text = Money(t.Custody);
                 MorningCustodyDetailText.Text = board.OpenCustodyCount > 0
-                    ? $"{board.OpenCustodyCount} عهدة مفتوحة — داخلة في رصيد الخزينة\n{board.OldestCustodyText}"
+                    ? $"{board.CustodyCountText}\n{board.OldestCustodyText}"
                     : "لا عهد مفتوحة";
                 MorningLicensesTotalText.Text = board.StalledLicensesCount.ToString();
                 MorningLicensesDetailText.Text = board.StalledLicensesCount > 0

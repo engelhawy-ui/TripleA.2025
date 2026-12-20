@@ -12,8 +12,11 @@
 // لقطة لحظة الضغط نفسها المعروضة على الشاشة.
 using System;
 using System.Windows;
+using System.Windows.Controls;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Export;
+using SimpleAccountingAppNew.Views;
+using SimpleAccountingAppNew.Views.SiteManagement;
 using SimpleAccountingAppNew.Views.Workflow;
 
 namespace SimpleAccountingAppNew
@@ -45,8 +48,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تحميل لوحة صباح المكتب: {ex.Message}",
-                    "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "تحميل لوحة صباح المكتب", ex);
             }
         }
 
@@ -70,7 +72,7 @@ namespace SimpleAccountingAppNew
                 : "لا مستحق للموردين";
             CustodyTotalText.Text = Money(t.Custody);
             CustodyDetailText.Text = board.OpenCustodyCount > 0
-                ? $"{board.OpenCustodyCount} عهدة مفتوحة لدى أفراد — داخلة في رصيد الخزينة لا فوقه\n{board.OldestCustodyText}"
+                ? $"{board.CustodyCountText}\n{board.OldestCustodyText}"
                 : "لا عهد مفتوحة";
             LicensesTotalText.Text = board.StalledLicensesCount.ToString();
             LicensesDetailText.Text = board.StalledLicensesCount > 0
@@ -84,6 +86,64 @@ namespace SimpleAccountingAppNew
             AlertsItemsControl.ItemsSource = board.Alerts;
             NoAlertsText.Visibility = board.Alerts.Count == 0
                 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        /// <summary>
+        /// فتح العنصر المرتبط بالتنبيه الحي من اللوحة نفسها،
+        /// بنفس وجهات وصلاحيات صفحة الإشعارات (بند 17): تفاصيل
+        /// المشروع/المعاملة حوار فوق اللوحة ثم تحديثها، وباقي
+        /// الوجهات صفحات تحل محل اللوحة.
+        /// </summary>
+        private void OpenAlertButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button { Tag: SmartAlert alert } || alert.Target == null)
+                return;
+            var target = alert.Target;
+            bool allowed = target.Kind == NotificationTargetKind.Employee
+                ? PermissionService.CanCurrentUser(AppPermission.ManageEmployees)
+                  || PermissionService.CanCurrentUser(AppPermission.ViewEmployeeAttachments)
+                : PermissionService.CanCurrentUser(target.RequiredPermission);
+            if (!allowed)
+            {
+                PermissionService.RequireOrWarn(
+                    target.Kind == NotificationTargetKind.Employee
+                        ? AppPermission.ManageEmployees
+                        : target.RequiredPermission, this);
+                return;
+            }
+            try
+            {
+                switch (target.Kind)
+                {
+                    case NotificationTargetKind.SiteProject when target.Id.HasValue:
+                        new SiteProjectDetailsWindow(target.Id.Value) { Owner = this }.ShowDialog();
+                        LoadBoard();
+                        return;
+                    case NotificationTargetKind.LicenseWorkflow when target.Id.HasValue:
+                        new WorkflowDetailsWindow(target.Id.Value) { Owner = this }.ShowDialog();
+                        LoadBoard();
+                        return;
+                }
+                Window destination = target.Kind switch
+                {
+                    NotificationTargetKind.Client => new AccountsForm(target.Id),
+                    NotificationTargetKind.LicenseContract =>
+                        new ProfessionalContractsWindow(target.Id, GlobalSearchContractSource.License),
+                    NotificationTargetKind.SupervisionContract =>
+                        new ProfessionalContractsWindow(target.Id, GlobalSearchContractSource.Supervision),
+                    NotificationTargetKind.LegacyContract => new ProfessionalContractsWindow(),
+                    NotificationTargetKind.Employee => new EmployeesPage(target.Id),
+                    NotificationTargetKind.Supplier => new SuppliersPage(target.Id),
+                    NotificationTargetKind.Treasury => new TreasuryWindow(),
+                    NotificationTargetKind.WorkflowDashboard => new WorkflowDashboard(),
+                    _ => new HomePage()
+                };
+                WindowStateService.Navigate(this, destination);
+            }
+            catch (Exception ex)
+            {
+                ArabicError.Show(this, "فتح العنصر المرتبط بالتنبيه", ex);
+            }
         }
 
         private void RefreshButton_Click(object sender, RoutedEventArgs e) => LoadBoard();
@@ -162,8 +222,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء الطباعة: {ex.Message}",
-                    "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "طباعة اللوحة", ex, "خطأ في الطباعة");
             }
             finally
             {
@@ -185,8 +244,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء التصدير: {ex.Message}",
-                    "خطأ في التصدير", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "تصدير اللوحة", ex, "خطأ في التصدير");
             }
             finally
             {

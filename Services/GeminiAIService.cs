@@ -389,6 +389,117 @@ namespace SimpleAccountingAppNew.Services
             return System.Text.RegularExpressions.Regex.Replace(sb.ToString(), @"\s+", " ");
         }
 
+        private static string TypeList(IEnumerable<TransactionType> types) =>
+            string.Join(",", types.Select(t => ((int)t).ToString(CultureInfo.InvariantCulture)));
+
+        // عدد العقود من جداولها الثلاثة الحقيقية (المؤرشف خارج).
+        internal static string ContractsCountSql =>
+            "SELECT (SELECT COUNT(*) FROM ProfessionalLicenseContracts WHERE IsArchived = 0) " +
+            "+ (SELECT COUNT(*) FROM ProfessionalSupervisionContracts WHERE IsArchived = 0) " +
+            "+ (SELECT COUNT(*) FROM NewContracts) AS \"عدد العقود غير المؤرشفة\"";
+
+        // مستحقات العملاء بتعريف ملخص الأرصدة/لوحة الصباح:
+        // رصيد سالب لكل عميل (وارد − (مصروف + تكلفة مشتريات +
+        // مرآة أتعاب إشراف))، يُجمع سالب كل عميل على حدة.
+        internal static string ClientReceivablesSql =>
+            "SELECT COUNT(*) AS \"عدد العملاء برصيد سالب (مستحق عليهم)\", " +
+            "ROUND(COALESCE(SUM(-Balance),0),2) AS \"إجمالي مستحقات العملاء\" FROM (" +
+            "SELECT ClientId, SUM(CASE WHEN Type IN (" +
+            TypeList(FinancialSummaryService.ClientBalanceCreditTypes) +
+            ") THEN CAST(Amount AS REAL) ELSE -CAST(Amount AS REAL) END) AS Balance " +
+            "FROM Transactions WHERE ClientId IS NOT NULL AND Type IN (" +
+            TypeList(FinancialSummaryService.ClientBalanceCreditTypes
+                .Concat(FinancialSummaryService.ClientBalanceDebitTypes)) +
+            ") GROUP BY ClientId HAVING Balance < 0)";
+
+        // المستحق للموردين بتعريف كشف المورد/لوحة الصباح:
+        // فواتير دافعها المكتب فقط ناقص دفعات رصيد المورد
+        // (بلا فاتورة أو مرتبطة بفاتورة مكتب)، موجب كل مورد.
+        internal static string SuppliersDueSql =>
+            "SELECT s.Name AS \"المورد\", ROUND(" +
+            "COALESCE((SELECT SUM(CAST(i.TotalAmount AS REAL)) FROM PurchaseInvoices i " +
+            "WHERE i.SupplierOrContractorId = s.ID AND i.Payer = " +
+            ((int)FinancialSummaryService.SupplierDebtPayer).ToString(CultureInfo.InvariantCulture) +
+            "),0) - COALESCE((SELECT SUM(CAST(p.Amount AS REAL)) FROM SupplierPayments p " +
+            "LEFT JOIN PurchaseInvoices pi ON pi.ID = p.PurchaseInvoiceId " +
+            "WHERE p.SupplierOrContractorId = s.ID AND (p.PurchaseInvoiceId IS NULL OR pi.Payer = " +
+            ((int)FinancialSummaryService.SupplierDebtPayer).ToString(CultureInfo.InvariantCulture) +
+            ")),0),2) AS \"المستحق للمورد\" " +
+            "FROM SuppliersOrContractors s WHERE \"المستحق للمورد\" > 0 " +
+            "ORDER BY \"المستحق للمورد\" DESC";
+
+        // عقود تنتهي خلال 3 أشهر من تاريخ نهاية حقيقي في
+        // جداولها الثلاثة، والمؤرشف خارج.
+        internal static string ContractsExpiringSql =>
+            "SELECT \"النوع\", \"رقم العقد\", \"العميل\", \"تاريخ الانتهاء\" FROM (" +
+            "SELECT 'عقد ترخيص' AS \"النوع\", c.ContractNumber AS \"رقم العقد\", " +
+            "cl.OwnerName AS \"العميل\", date(c.EndDate) AS \"تاريخ الانتهاء\" " +
+            "FROM ProfessionalLicenseContracts c LEFT JOIN Clients cl ON cl.ID = c.ClientId " +
+            "WHERE c.IsArchived = 0 AND c.EndDate IS NOT NULL " +
+            "AND date(c.EndDate) BETWEEN date('now','localtime') AND date('now','localtime','+3 months') " +
+            "UNION ALL " +
+            "SELECT 'عقد إشراف', c.ContractNumber, cl.OwnerName, date(c.EndDate) " +
+            "FROM ProfessionalSupervisionContracts c LEFT JOIN Clients cl ON cl.ID = c.ClientId " +
+            "WHERE c.IsArchived = 0 AND c.EndDate IS NOT NULL " +
+            "AND date(c.EndDate) BETWEEN date('now','localtime') AND date('now','localtime','+3 months') " +
+            "UNION ALL " +
+            "SELECT 'عقد قديم', c.ContractNumber, cl.OwnerName, date(c.EndDate) " +
+            "FROM NewContracts c LEFT JOIN Clients cl ON cl.ID = c.ClientId " +
+            "WHERE c.EndDate IS NOT NULL " +
+            "AND date(c.EndDate) BETWEEN date('now','localtime') AND date('now','localtime','+3 months')" +
+            ") ORDER BY \"تاريخ الانتهاء\"";
+
+        // إيرادات/مصروفات الشهر من حركات الخزينة بتعريف
+        // التقارير المتقدمة: دخل موحّد، ومصروفات تشغيلية
+        // بلا شخصي/مسحوبات شركاء (غير التشغيلي خارج).
+        private static string MonthFlowSql(bool income)
+        {
+            string types = TypeList(income
+                ? FinancialSummaryService.IncomeTypes
+                : FinancialSummaryService.OperatingExpenseTypes);
+            string nonOperating = income ? string.Empty :
+                " AND NOT ((Type = " +
+                ((int)TransactionType.OfficeExpense).ToString(CultureInfo.InvariantCulture) +
+                " AND RelatedAccountId IN (SELECT ID FROM OfficeExpenses WHERE ExpenseType = 'شخصي')) " +
+                "OR (Type = " +
+                ((int)TransactionType.Withdrawal).ToString(CultureInfo.InvariantCulture) +
+                " AND (ToAccount LIKE '" +
+                FinancialSummaryService.PartnerWithdrawalAccountPrefix + "%' " +
+                "OR Id IN (SELECT TreasuryTransactionId FROM PartnerCurrentEntries " +
+                "WHERE Kind = " +
+                ((int)PartnerCurrentEntryKind.Withdrawal).ToString(CultureInfo.InvariantCulture) +
+                " AND TreasuryTransactionId IS NOT NULL))))";
+            string label = income
+                ? "إجمالي إيرادات هذا الشهر (حركات الخزينة)"
+                : "إجمالي المصروفات التشغيلية هذا الشهر (حركات الخزينة، بلا شخصي/مسحوبات شركاء)";
+            return $"SELECT ROUND(COALESCE(SUM(CAST(Amount AS REAL)),0),2) AS \"{label}\" " +
+                   "FROM TreasuryTransactions " +
+                   "WHERE strftime('%Y-%m', Date) = strftime('%Y-%m','now','localtime') " +
+                   $"AND Type IN ({types}){nonOperating}";
+        }
+
+        internal static string ClientsFirstMovementThisMonthSql =>
+            "SELECT COUNT(*) AS \"عملاء أول حركة مسجلة لهم هذا الشهر (لا تاريخ إنشاء للعميل)\" " +
+            "FROM (SELECT ClientId, MIN(date(Date)) AS FirstDate FROM Transactions " +
+            "WHERE ClientId IS NOT NULL GROUP BY ClientId) " +
+            "WHERE strftime('%Y-%m', FirstDate) = strftime('%Y-%m','now','localtime')";
+
+        /// <summary>SQL السؤال الجاهز إن وُجد — للاختبار والواجهة.</summary>
+        internal static string? ReadySqlFor(string? question) =>
+            question != null && ReadyQuestions.TryGetValue(NormalizeQ(question), out var sql)
+                ? sql : null;
+
+        /// <summary>كل الأسئلة الجاهزة بمفاتيحها المطبّعة — للاختبار.</summary>
+        internal static IReadOnlyDictionary<string, string> ReadyQuestionSql => ReadyQuestions;
+
+        /// <summary>
+        /// رسالة خطأ عربية موحدة لتنفيذ سؤال جاهز: التفاصيل
+        /// التقنية (إنجليزية SQLite) للسجل فقط لا للمستخدم.
+        /// </summary>
+        internal const string ReadyQuestionErrorMessage =
+            "تعذّر تنفيذ هذا السؤال الجاهز على قاعدة البيانات الآن. " +
+            "ما تفعل: حدّث الشاشة وحاول مرة أخرى، وإن تكرر الخطأ أعد تشغيل البرنامج.";
+
         // الأسئلة الجاهزة مع SQL ثابت
         private static readonly Dictionary<string, string> ReadyQuestions = BuildReadyQuestions();
 
@@ -428,13 +539,42 @@ namespace SimpleAccountingAppNew.Services
             Add(FlowSql("منصرف امس", false, "date('now','localtime','-1 day')"),
                 "في فلوس خرجت بالامس", "كم خرج امس", "منصرف امس");
 
-            // أسئلة العدّ الموجودة عندك: انقلها هنا بنفس الأسلوب
+            // أسئلة العدّ والأزرار السريعة: جداول حقيقية فقط
+            // (SuppliersOrContractors لا Suppliers، وعقود
+            // Professional*/NewContracts لا Contracts، ومشاريع
+            // SiteProjects بحالة «قيد التنفيذ» لا Projects/«نشط»).
             Add("SELECT COUNT(*) AS \"عدد العملاء\" FROM Clients", "كم عدد العملاء", "عدد العملاء");
-            Add("SELECT COUNT(*) AS \"عدد الموظفين النشطين\" FROM Employees WHERE Status IN (0, 1)", "كم عدد الموظفين", "عدد الموظفين النشطين");
-            Add("SELECT COUNT(*) AS \"عدد الموردين\" FROM Suppliers", "كم عدد الموردين", "عدد الموردين");
-            Add("SELECT COUNT(*) AS \"عدد العقود\" FROM Contracts", "كم عدد العقود", "عدد العقود");
-            Add("SELECT COUNT(*) AS \"المشاريع النشطة\" FROM Projects WHERE Status = 'نشط'",
-                "كم عدد المشاريع النشطة", "عدد المشاريع النشطة");
+            Add("SELECT COUNT(*) AS \"عدد الموظفين النشطين\" FROM Employees WHERE Status IN (0, 1)",
+                "كم عدد الموظفين", "عدد الموظفين النشطين", "كم عدد الموظفين في المكتب");
+            Add("SELECT COUNT(*) AS \"عدد الموردين\" FROM SuppliersOrContractors",
+                "كم عدد الموردين", "عدد الموردين");
+            Add(ContractsCountSql, "كم عدد العقود", "عدد العقود");
+            Add("SELECT COUNT(*) AS \"المشاريع قيد التنفيذ\" FROM SiteProjects " +
+                "WHERE Status = 'قيد التنفيذ'",
+                "كم عدد المشاريع النشطة", "عدد المشاريع النشطة",
+                "كم عدد المشاريع النشطة حالياً", "كم عدد المشاريع قيد التنفيذ");
+
+            // أزرار الأسئلة السريعة في الواجهة — كل زر له SQL جاهز
+            // بتعريف الشاشات نفسها، لا يذهب للنموذج ليخمّن جدولًا.
+            Add(ClientReceivablesSql, "كم رصيد العملاء", "رصيد العملاء",
+                "كم مستحقات العملاء", "مستحقات العملاء");
+            Add(SuppliersDueSql, "من هم الموردين الذين لهم حسابات مدينة",
+                "من هم الموردين المدينين", "الموردين المدينين",
+                "من هم الموردون المستحق لهم");
+            Add(ContractsExpiringSql, "كم العقد المنتهية في الـ 3 أشهر القادمة",
+                "كم العقد المنتهية", "العقود المنتهية قريباً",
+                "العقود المنتهية في 3 أشهر القادمة");
+            Add(MonthFlowSql(income: true), "ما إجمالي الإيرادات هذا الشهر",
+                "إجمالي الإيرادات هذا الشهر", "إيرادات هذا الشهر");
+            Add(MonthFlowSql(income: false), "ما إجمالي المصاريف هذا الشهر",
+                "إجمالي المصاريف هذا الشهر", "مصاريف هذا الشهر",
+                "ما إجمالي المصروفات هذا الشهر");
+            // لا تاريخ إنشاء للعميل في Clients (UpdatedAtUtc للمزامنة
+            // فقط) فلا «عملاء جدد» صادقة؛ السؤال الجاهز بأول حركة
+            // مسجلة للعميل في الشهر ومسمّى بذلك صراحة.
+            Add(ClientsFirstMovementThisMonthSql,
+                "كم عدد العملاء الجدد هذا الشهر", "كم عدد العملاء الجدد",
+                "عملاء بدأت حركتهم هذا الشهر");
             return d;
         }
 
@@ -503,7 +643,8 @@ namespace SimpleAccountingAppNew.Services
 
                     if (readyDbError != null)
                     {
-                        return ($"حدث خطأ في قاعدة البيانات: {readyDbError}", null, null, null);
+                        LogError($"Ready question failed: {question} | {readyDbError}");
+                        return (ReadyQuestionErrorMessage, null, null, null);
                     }
 
                     // صياغة الإجابة محلياً للنتائج البسيطة
@@ -512,18 +653,14 @@ namespace SimpleAccountingAppNew.Services
                     return (readyAnswer, readyTable, readySql, null);
                 }
 
-                // فحص الـ Cache المحلي مع صلاحية قصيرة للأسئلة المالية
+                // فحص الـ Cache المحلي: صلاحية الأسئلة المالية
+                // والعدد والفترة النسبية دقيقتان ومفتاحها بالتاريخ
+                // — كلها في AIOptimizationService مصدرًا واحدًا.
                 if (!hasAttachments)
                 {
-                    var isFinancialQuestion = ContainsFinancialKeywords(question);
                     if (_optimizationService.TryGetFromCache(question, out var cacheEntry))
                     {
-                        // الأسئلة المالية: صلاحية دقيقتين فقط
-                        if (isFinancialQuestion && (DateTime.Now - cacheEntry.CreatedAt).TotalMinutes > 2)
-                        {
-                            // Cache قديم للأسئلة المالية - تجاهله
-                        }
-                        else if (AiSensitiveDataGuard.SqlMayExposePayroll(
+                        if (AiSensitiveDataGuard.SqlMayExposePayroll(
                                      cacheEntry.Sql, PermissionService.CurrentRole))
                         {
                             // إجابة مخزنة من جلسة مدير قد تحمل رواتب
@@ -938,17 +1075,17 @@ namespace SimpleAccountingAppNew.Services
 
             if (string.IsNullOrWhiteSpace(sql) || !Regex.IsMatch(sql, @"^\s*(SELECT|WITH)\b", RegexOptions.IgnoreCase))
             {
-                reason = "Query must start with SELECT or WITH.";
+                reason = "الاستعلام يجب أن يبدأ بـ SELECT أو WITH.";
                 return false;
             }
             if (sql.Contains(";"))
             {
-                reason = "Only a single statement is allowed (no semicolons).";
+                reason = "يُسمح باستعلام واحد فقط بلا فواصل منقوطة.";
                 return false;
             }
             if (Regex.IsMatch(sql, @"\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|ATTACH|DETACH|PRAGMA|VACUUM|REINDEX)\b", RegexOptions.IgnoreCase))
             {
-                reason = "Only read-only queries are allowed.";
+                reason = "يُسمح بالاستعلامات للقراءة فقط.";
                 return false;
             }
 
@@ -957,7 +1094,7 @@ namespace SimpleAccountingAppNew.Services
             {
                 if (Regex.IsMatch(sql, $@"\b{table}\b", RegexOptions.IgnoreCase))
                 {
-                    reason = $"Access to table '{table}' is not allowed.";
+                    reason = $"الوصول إلى جدول '{table}' غير مسموح من المساعد.";
                     return false;
                 }
             }

@@ -229,6 +229,10 @@ namespace SimpleAccountingAppNew.Views
             TotalIncomeText.Text = $"{analytics.SummaryIncome:N2} ج.م";
             TotalExpenseText.Text = $"{analytics.SummaryExpense:N2} ج.م";
             NetProfitText.Text = $"{analytics.SummaryNet:N2} ج.م";
+            NonOperatingOutflowText.Text =
+                $"صادر غير تشغيلي (شخصي + مسحوبات شركاء): " +
+                $"{analytics.SummaryNonOperatingOutflow:N2} ج.م — نقدي خارج " +
+                "المصروفات التشغيلية والصافي التشغيلي أعلاه، وداخل رصيد الخزينة الرسمي";
             TotalTransactionsText.Text = analytics.SummaryTransactionCount.ToString();
 
             MonthlyData.Clear();
@@ -738,7 +742,7 @@ namespace SimpleAccountingAppNew.Views
             };
             var expenseSeries = new LineSeries
             {
-                Title = "المصروفات",
+                Title = "المصروفات التشغيلية",
                 Color = OxyColors.Red,
                 StrokeThickness = 2,
                 MarkerType = MarkerType.Circle,
@@ -759,7 +763,7 @@ namespace SimpleAccountingAppNew.Views
 
         public static PlotModel CreateCategoryPlotModel(IReadOnlyList<CategoryData> categories)
         {
-            var model = new PlotModel { Title = "توزيع المصروفات حسب الفئة (المعاملات)", Background = OxyColors.White };
+            var model = new PlotModel { Title = "توزيع المصروفات التشغيلية حسب الفئة (المعاملات)", Background = OxyColors.White };
             var pieSeries = new PieSeries
             {
                 // وسائط OxyPlot: {0} القيمة، {1} التسمية، {2} النسبة.
@@ -844,13 +848,13 @@ namespace SimpleAccountingAppNew.Views
             document.Sections.Add(BuildMonthlyTable(analytics));
             document.Sections.Add(new ImageSection
             {
-                Title = "رسم توزيع المصروفات حسب الفئة (المعاملات)",
+                Title = "رسم توزيع المصروفات التشغيلية حسب الفئة (المعاملات)",
                 SheetName = "ملخص الفئات",
                 PngBytes = categoryChartPng,
-                Caption = "المصدر: مصروفات المعاملات مصنفة بالنوع؛ النسبة من إجمالي " +
-                          "مصروفات المعاملات. جدول البيانات في قسم «ملخص الفئات».",
-                EmptyText = "لا توجد مصروفات معاملات في الفترة المختارة لرسم توزيع الفئات.",
-                DataTableNote = "رسم توزيع المصروفات حسب الفئة — يظهر صورةً في PDF وHTML؛ " +
+                Caption = "المصدر: مصروفات تشغيلية في المعاملات مصنفة بالنوع؛ النسبة من إجمالي " +
+                          "المصروفات التشغيلية. جدول البيانات في قسم «ملخص الفئات».",
+                EmptyText = "لا توجد مصروفات تشغيلية في المعاملات في الفترة المختارة لرسم توزيع الفئات.",
+                DataTableNote = "رسم توزيع المصروفات التشغيلية حسب الفئة — يظهر صورةً في PDF وHTML؛ " +
                                 "جدول بياناته هو جدول «ملخص الفئات» التالي في هذه الورقة."
             });
             document.Sections.Add(BuildCategoryTable(analytics));
@@ -875,7 +879,7 @@ namespace SimpleAccountingAppNew.Views
                     ReportValue.FromMoney(analytics.SummaryExpense), SummaryEmphasis.Expense),
                 new("صادر غير تشغيلي — حركات الخزينة (شخصي + مسحوبات شركاء، نقدي لا مصروف تشغيل)",
                     ReportValue.FromMoney(analytics.SummaryNonOperatingOutflow)),
-                new("صافي الربح — حركات الخزينة (الإيرادات − المصروفات)",
+                new("صافي الربح التشغيلي — حركات الخزينة (الإيرادات − المصروفات التشغيلية؛ غير التشغيلي خارج)",
                     ReportValue.FromMoney(analytics.SummaryNet), SummaryEmphasis.Total),
                 new("عدد حركات الخزينة في الفترة",
                     ReportValue.FromNumber(analytics.SummaryTransactionCount)),
@@ -899,8 +903,9 @@ namespace SimpleAccountingAppNew.Views
             Paragraphs = new List<string>
             {
                 "بطاقات النظرة العامة من حركات الخزينة في الفترة: " +
-                "الإيرادات أنواع وارد/إيداع/دفع عميل، والمصروفات أنواع مصروف/سحب/دفع مورد/" +
-                "مصروف مكتب/تكلفة مشتريات/صندوق عهدة، والصافي الفرق بينهما.",
+                "الإيرادات أنواع وارد/إيداع/دفع عميل، والمصروفات التشغيلية أنواع مصروف/سحب/دفع مورد/" +
+                "مصروف مكتب/تكلفة مشتريات/صندوق عهدة بعد استبعاد الشخصي ومسحوبات الشركاء " +
+                "(صادر غير تشغيلي بسطر مستقل)، والصافي التشغيلي الفرق بين الإيرادات والمصروفات التشغيلية.",
                 "التحليل الشهري وملخص الفئات والرسوم من المعاملات " +
                 "بنفس مجموعتي الأنواع؛ لذلك قد تختلف إجمالياتها عن " +
                 "بطاقات حركات الخزينة — اختلاف مصدر مُصرَّح به، لا خطأ جمع. " +
@@ -938,8 +943,8 @@ namespace SimpleAccountingAppNew.Views
                 {
                     new("month", "الشهر", ReportValueKind.Text, 20),
                     new("income", "الإيرادات", ReportValueKind.Money, 18, ReportAlignment.Center, isSummable: true),
-                    new("expense", "المصروفات", ReportValueKind.Money, 18, ReportAlignment.Center, isSummable: true),
-                    new("net", "صافي الربح", ReportValueKind.Money, 18, ReportAlignment.Center, isSummable: true),
+                    new("expense", "مصروفات تشغيلية", ReportValueKind.Money, 18, ReportAlignment.Center, isSummable: true),
+                    new("net", "الصافي التشغيلي", ReportValueKind.Money, 18, ReportAlignment.Center, isSummable: true),
                     new("profitPct", "نسبة الربح", ReportValueKind.Percent, 14, ReportAlignment.Center),
                     new("count", "عدد المعاملات", ReportValueKind.Number, 16, ReportAlignment.Center, isSummable: true)
                 }
@@ -971,14 +976,14 @@ namespace SimpleAccountingAppNew.Views
         {
             var table = new TableSection
             {
-                Title = "ملخص الفئات — مصروفات المعاملات — بيانات رسم توزيع المصروفات",
+                Title = "ملخص الفئات — مصروفات تشغيلية (المعاملات) — بيانات رسم توزيع المصروفات التشغيلية",
                 SheetName = "ملخص الفئات",
-                EmptyText = "لا توجد مصروفات معاملات في الفترة المختارة.",
+                EmptyText = "لا توجد مصروفات تشغيلية في المعاملات في الفترة المختارة.",
                 Columns = new List<ReportColumn>
                 {
                     new("category", "الفئة", ReportValueKind.Text, 30),
                     new("amount", "المبلغ", ReportValueKind.Money, 20, ReportAlignment.Center, isSummable: true),
-                    new("pct", "النسبة من مصروفات المعاملات", ReportValueKind.Percent, 24, ReportAlignment.Center)
+                    new("pct", "النسبة من المصروفات التشغيلية (المعاملات)", ReportValueKind.Percent, 24, ReportAlignment.Center)
                 }
             };
             foreach (var category in analytics.Categories)
@@ -1090,9 +1095,11 @@ namespace SimpleAccountingAppNew.Views
                     ReportValue.FromText(
                         FinancialSummaryService.IsSupervisionFeeMirrorType(row.Type)
                             ? "مرآة أتعاب — خارج الدخل والمصروفات والخزينة"
+                            : row.IsNonOperatingOutflow
+                                ? "صادر غير تشغيلي (شخصي/مسحوبات شركاء — خارج المصروفات التشغيلية والصافي)"
                             : IsIncomeType(row.Type) ? "وارد"
-                            : IsExpenseType(row.Type) ? "منصرف"
-                            : "أخرى — خارج مجموعتي الإيرادات والمصروفات"),
+                            : IsExpenseType(row.Type) ? "منصرف تشغيلي"
+                            : "أخرى — خارج مجموعتي الإيرادات والمصروفات التشغيلية"),
                     ReportValue.FromMoney(row.Amount),
                     ReportValue.FromText(row.Description)));
             }

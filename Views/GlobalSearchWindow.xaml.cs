@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -78,7 +78,7 @@ namespace SimpleAccountingAppNew.Views
             {
                 if (sequence != _searchSequence) return;
                 ResultsList.ItemsSource = null;
-                StatusText.Text = $"تعذّر البحث: {ex.Message}";
+                StatusText.Text = ArabicError.Format("البحث الشامل", ex);
             }
         }
 
@@ -154,8 +154,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"تعذّر فتح العنصر:\n{ex.Message}", "بحث شامل",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "فتح العنصر من البحث الشامل", ex, "بحث شامل");
             }
         }
     }

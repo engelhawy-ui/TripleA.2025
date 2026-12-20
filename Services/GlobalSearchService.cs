@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Data.Common;
 using System.Globalization;
@@ -228,6 +228,14 @@ namespace SimpleAccountingAppNew.Services
             string.Join(" • ", parts.Where(p => !string.IsNullOrWhiteSpace(p)));
 
         /// <summary>
+        /// حقل موسوم بنوعه («قطعة 16»، «حي 35»، «هاتف 0100…»،
+        /// «فاتورة INV-1») حتى يطابق بحث المستخدم بصيغته الطبيعية
+        /// الموسومة، لا الرقم وحده. نفس التسميات في SQL والذاكرة.
+        /// </summary>
+        private static string? Labelled(string label, string? value) =>
+            string.IsNullOrWhiteSpace(value) ? null : $"{label} {value}";
+
+        /// <summary>
         /// بحث نقي في بيانات محملة — قابل للاختبار بلا قاعدة بيانات.
         /// <paramref name="role"/> غائب = لا نتائج (لا صلاحية بلا دور).
         /// </summary>
@@ -268,7 +276,9 @@ namespace SimpleAccountingAppNew.Services
             }
 
             AddKind(GlobalSearchKind.Client, data.Clients,
-                c => new[] { c.Name, c.Code, c.Phone, c.Piece, c.Neighborhood, c.District },
+                c => new[] { c.Name, c.Code, c.Phone, c.Piece, c.Neighborhood, c.District,
+                    Labelled("هاتف", c.Phone), Labelled("قطعة", c.Piece),
+                    Labelled("حي", c.District), Labelled("مجاورة", c.Neighborhood) },
                 c => new GlobalSearchHit
                 {
                     Kind = GlobalSearchKind.Client, KindLabel = "عميل", Id = c.Id,
@@ -284,7 +294,7 @@ namespace SimpleAccountingAppNew.Services
                 });
 
             AddKind(GlobalSearchKind.Supplier, data.Suppliers,
-                s => new[] { s.Name, s.Type, s.Phone },
+                s => new[] { s.Name, s.Type, s.Phone, Labelled("هاتف", s.Phone) },
                 s => new GlobalSearchHit
                 {
                     Kind = GlobalSearchKind.Supplier, KindLabel = "مورد", Id = s.Id,
@@ -294,7 +304,7 @@ namespace SimpleAccountingAppNew.Services
                 });
 
             AddKind(GlobalSearchKind.PurchaseInvoice, data.Invoices,
-                v => new[] { v.Number, v.SupplierName, v.ClientName },
+                v => new[] { v.Number, v.SupplierName, v.ClientName, Labelled("فاتورة", v.Number) },
                 v => new GlobalSearchHit
                 {
                     Kind = GlobalSearchKind.PurchaseInvoice, KindLabel = "فاتورة شراء", Id = v.Id,
@@ -309,7 +319,7 @@ namespace SimpleAccountingAppNew.Services
             // أرشفته) لكنه موسوم «مؤرشف» في الملخص حتى لا يُقرأ
             // كعقد قائم؛ فتحه يظهره محددًا في صفحة العقود
             AddKind(GlobalSearchKind.Contract, data.Contracts,
-                c => new[] { c.Number, c.ClientName, c.IsArchived ? "مؤرشف" : null },
+                c => new[] { c.Number, c.ClientName, c.KindLabel, Labelled("عقد", c.Number), c.IsArchived ? "مؤرشف" : null },
                 c => new GlobalSearchHit
                 {
                     Kind = GlobalSearchKind.Contract, KindLabel = "عقد", Id = c.Id,
@@ -331,7 +341,7 @@ namespace SimpleAccountingAppNew.Services
                 });
 
             AddKind(GlobalSearchKind.SiteProject, data.SiteProjects,
-                p => new[] { p.Name, p.Code, p.ClientName, p.Piece, p.City, p.Status },
+                p => new[] { p.Name, p.Code, p.ClientName, p.Piece, p.City, p.Status, Labelled("قطعة", p.Piece) },
                 p => new GlobalSearchHit
                 {
                     Kind = GlobalSearchKind.SiteProject, KindLabel = "مشروع موقع", Id = p.Id,
@@ -449,6 +459,11 @@ namespace SimpleAccountingAppNew.Services
             static string Quote(string identifier) =>
                 "\"" + identifier.Replace("\"", "\"\"") + "\"";
 
+            // حقل موسوم في SQL بنفس تسميات الذاكرة (Labelled):
+            // «قطعة 16»/«حي 35»/«مجاورة 6»/«هاتف …»/«فاتورة …»
+            static string LabelExpr(string label, string expr) =>
+                $"'{label} ' || COALESCE({expr}, '')";
+
             // شرط المطابقة نفسه في Search: كل كلمة محتواة بعد
             // التطبيع في حقل ما، أو أرقامها (لاستعلام رقمي) محتواة
             // في أرقام حقل ما بلا فواصل.
@@ -502,14 +517,35 @@ namespace SimpleAccountingAppNew.Services
                         await countCmd.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
                 }
 
+                // سقف المرشحين لا يخفي تطابقًا تامًا: الترتيب في
+                // SQL نفسه بالتطابق التام ثم البادئة ثم المعرف،
+                // فيصل التام للذاكرة مهما كثرت المطابقات الجزئية
+                // قبله بالمعرف. والإجمالي الدقيق مصرّح به أعلاه.
+                string exactDigits = QueryDigits(normalized);
+                var exactOrs = fieldExprs
+                    .Select(f => $"triplea_ar_norm({f}) = @exact").ToList();
+                if (exactDigits.Length >= 3)
+                    exactOrs.AddRange(fieldExprs.Select(
+                        f => $"triplea_digits({f}) = @exactDigits"));
+                string prefixOrs = string.Join(" OR ", fieldExprs.Select(
+                    f => $"triplea_ar_norm({f}) LIKE @exactPrefix ESCAPE '\\'"));
+                string rank =
+                    $"CASE WHEN ({string.Join(" OR ", exactOrs)}) THEN 0 " +
+                    $"WHEN ({prefixOrs}) THEN 1 ELSE 2 END";
+
                 var rows = new List<T>();
                 await using var cmd = sqlite.CreateCommand();
                 cmd.CommandText =
                     $"SELECT {selectColumns} FROM {fromAndJoins} WHERE {where} " +
-                    $"ORDER BY {orderBy} LIMIT @cap";
+                    $"ORDER BY {rank}, {orderBy} LIMIT @cap";
                 foreach (var (name, value) in parameters)
                     cmd.Parameters.AddWithValue(name, value);
                 cmd.Parameters.AddWithValue("@cap", cap);
+                cmd.Parameters.AddWithValue("@exact", normalized);
+                cmd.Parameters.AddWithValue("@exactPrefix",
+                    EscapeLike(normalized) + "%");
+                if (exactDigits.Length >= 3)
+                    cmd.Parameters.AddWithValue("@exactDigits", exactDigits);
                 await using var reader = await cmd.ExecuteReaderAsync();
                 while (await reader.ReadAsync())
                     rows.Add(map(reader));
@@ -535,7 +571,14 @@ namespace SimpleAccountingAppNew.Services
                 clients = await QueryAsync(
                     string.Join(", ", cols.Select(c => Col(typeof(Client), c))),
                     t, Col(typeof(Client), "ID"),
-                    cols.Skip(1).Select(c => Col(typeof(Client), c)).ToList(),
+                    cols.Skip(1).Select(c => Col(typeof(Client), c))
+                        .Concat(new[]
+                        {
+                            LabelExpr("هاتف", Col(typeof(Client), "PhoneNumber")),
+                            LabelExpr("قطعة", Col(typeof(Client), "PieceNumber")),
+                            LabelExpr("حي", Col(typeof(Client), "DistrictNumber")),
+                            LabelExpr("مجاورة", Col(typeof(Client), "NeighborhoodNumber"))
+                        }).ToList(),
                     r => new ClientSearchEntry(Int(r, 0), Text(r, 1) ?? "",
                         Text(r, 2) ?? "", Text(r, 3), Text(r, 4), Text(r, 5), Text(r, 6)));
             }
@@ -547,7 +590,9 @@ namespace SimpleAccountingAppNew.Services
                 suppliers = await QueryAsync(
                     string.Join(", ", cols.Select(c => Col(typeof(SupplierOrContractor), c))),
                     Table(typeof(SupplierOrContractor)), Col(typeof(SupplierOrContractor), "ID"),
-                    cols.Skip(1).Select(c => Col(typeof(SupplierOrContractor), c)).ToList(),
+                    cols.Skip(1).Select(c => Col(typeof(SupplierOrContractor), c))
+                        .Append(LabelExpr("هاتف",
+                            Col(typeof(SupplierOrContractor), "PhoneNumber"))).ToList(),
                     r => new SupplierSearchEntry(Int(r, 0), Text(r, 1) ?? "",
                         Text(r, 2), Text(r, 3)));
             }
@@ -569,7 +614,9 @@ namespace SimpleAccountingAppNew.Services
                     {
                         $"{v}.{Col(typeof(PurchaseInvoice), "InvoiceNumber")}",
                         $"{s}.{Col(typeof(SupplierOrContractor), "Name")}",
-                        $"{c}.{Col(typeof(Client), "OwnerName")}"
+                        $"{c}.{Col(typeof(Client), "OwnerName")}",
+                        LabelExpr("فاتورة",
+                            $"{v}.{Col(typeof(PurchaseInvoice), "InvoiceNumber")}")
                     },
                     r => new InvoiceSearchEntry(Int(r, 0), Text(r, 1) ?? "",
                         Text(r, 2), Text(r, 3), Date(r, 4), Money(r, 5)));
@@ -597,7 +644,13 @@ namespace SimpleAccountingAppNew.Services
                         new[]
                         {
                             $"{t}.{Col(entity, "ContractNumber")}",
-                            $"{c}.{Col(typeof(Client), "OwnerName")}"
+                            $"{c}.{Col(typeof(Client), "OwnerName")}",
+                            // «عقد ترخيص»/«عقد إشراف»/«مؤرشف» قابلة
+                            // للبحث في SQL كما في الذاكرة تمامًا
+                            $"'{kindLabel}'",
+                            LabelExpr("عقد",
+                                $"{t}.{Col(entity, "ContractNumber")}"),
+                            $"CASE WHEN {archivedExpr} <> 0 THEN 'مؤرشف' ELSE '' END"
                         },
                         r => new ContractSearchEntry(Int(r, 0), Text(r, 1) ?? "",
                             Text(r, 2), kindLabel, Date(r, 3), source,
@@ -657,7 +710,9 @@ namespace SimpleAccountingAppNew.Services
                         $"{c}.{Col(typeof(Client), "OwnerName")}",
                         $"{p}.{Col(typeof(SiteProject), "PieceNumber")}",
                         $"{p}.{Col(typeof(SiteProject), "City")}",
-                        $"{p}.{Col(typeof(SiteProject), "Status")}"
+                        $"{p}.{Col(typeof(SiteProject), "Status")}",
+                        LabelExpr("قطعة",
+                            $"{p}.{Col(typeof(SiteProject), "PieceNumber")}")
                     },
                     r => new SiteProjectSearchEntry(Int(r, 0), Text(r, 1) ?? "",
                         Text(r, 2) ?? "", Text(r, 3), Text(r, 4), Text(r, 5), Text(r, 6)));
@@ -751,9 +806,12 @@ namespace SimpleAccountingAppNew.Services
 
         /// <summary>
         /// مسار مزوّد غير SQLite (InMemory في الاختبارات): بثّ
-        /// متدفق بإسقاط حقول البحث فقط مع إيقاف عند حدّ المرشحين
-        /// لكل جدول — لا تُجمع كل الصفوف في قائمة أبدًا — ثم
-        /// المطابقة الدقيقة نفسها في الذاكرة. الإنتاج SQLite
+        /// متدفق بإسقاط حقول البحث فقط، والمطابقة الدقيقة نفسها
+        /// (بالتسميات: قطعة/حي/مجاورة/هاتف/فاتورة/عقد/مؤرشف)
+        /// أثناء البث، مع عدّ دقيق للإجمالي. سقف المرشحين
+        /// للجزئي فقط: التطابق التام يُحتفظ به دائمًا (حتى حد
+        /// العرض لكل نوع) فلا يحجبه جزئيّون قبله، والزائد
+        /// مصرّح به في TotalMatches/Truncated. الإنتاج SQLite
         /// دائمًا فيمر بالمسار المفلتر في SQL أعلاه.
         /// </summary>
         private static async Task<GlobalSearchResult> SearchViaLinqPrefilterAsync(
@@ -761,26 +819,34 @@ namespace SimpleAccountingAppNew.Services
             UserRole effectiveRole, Func<GlobalSearchKind, bool> can,
             bool canSeePersonal, bool canSeeSalaries, int cap)
         {
-            // مرشح أولي واسع: أطول كلمة بعد التطبيع؛ المطابقة
-            // النهائية في Search دقيقة كالمعتاد
-            string anchor = normalized.Split(' ')
-                .OrderByDescending(t => t.Length).First();
-            string anchorDigits = QueryDigits(anchor);
-            bool AnchorHit(params string?[] fields) => fields.Any(f =>
-                f != null && (Normalize(f).Contains(anchor, StringComparison.Ordinal)
-                    || (anchorDigits.Length >= 3
-                        && DigitsOnly(Normalize(f)).Contains(
-                            anchorDigits, StringComparison.Ordinal))));
+            string[] tokens = normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            int totalMatches = 0;
 
             async Task<List<T>> CollectAsync<T>(
-                IQueryable<T> source, Func<T, bool> keep)
+                IQueryable<T> source, Func<T, IEnumerable<string?>> fields,
+                Func<T, bool>? keep = null)
             {
                 var rows = new List<T>();
+                int exactKept = 0, partialKept = 0;
                 await foreach (var row in source.AsAsyncEnumerable())
                 {
-                    if (!keep(row)) continue;
-                    rows.Add(row);
-                    if (rows.Count >= cap) break;
+                    if (keep != null && !keep(row)) continue;
+                    int score = MatchScore(fields(row), normalized, tokens);
+                    if (score < 0) continue;
+                    totalMatches++;
+                    if (score == 0)
+                    {
+                        if (exactKept < Math.Max(perKindLimit, 1))
+                        {
+                            rows.Add(row);
+                            exactKept++;
+                        }
+                    }
+                    else if (partialKept < cap)
+                    {
+                        rows.Add(row);
+                        partialKept++;
+                    }
                 }
                 return rows;
             }
@@ -789,13 +855,16 @@ namespace SimpleAccountingAppNew.Services
                 ? await CollectAsync(db.Clients.AsNoTracking()
                     .Select(c => new ClientSearchEntry(c.ID, c.ClientCode, c.OwnerName,
                         c.PhoneNumber, c.PieceNumber, c.NeighborhoodNumber, c.DistrictNumber)),
-                    c => AnchorHit(c.Name, c.Code, c.Phone, c.Piece,
-                        c.Neighborhood, c.District))
+                    c => new[] { c.Name, c.Code, c.Phone, c.Piece,
+                        c.Neighborhood, c.District,
+                        Labelled("هاتف", c.Phone), Labelled("قطعة", c.Piece),
+                        Labelled("حي", c.District),
+                        Labelled("مجاورة", c.Neighborhood) })
                 : new List<ClientSearchEntry>();
             var suppliers = can(GlobalSearchKind.Supplier)
                 ? await CollectAsync(db.SuppliersOrContractors.AsNoTracking()
                     .Select(s => new SupplierSearchEntry(s.ID, s.Name, s.Type, s.PhoneNumber)),
-                    s => AnchorHit(s.Name, s.Type, s.Phone))
+                    s => new[] { s.Name, s.Type, s.Phone, Labelled("هاتف", s.Phone) })
                 : new List<SupplierSearchEntry>();
             var invoices = can(GlobalSearchKind.PurchaseInvoice)
                 ? await CollectAsync(db.PurchaseInvoices.AsNoTracking()
@@ -803,7 +872,8 @@ namespace SimpleAccountingAppNew.Services
                         v.SupplierOrContractor != null ? v.SupplierOrContractor.Name : null,
                         v.Client != null ? v.Client.OwnerName : null,
                         v.InvoiceDate, v.TotalAmount)),
-                    v => AnchorHit(v.Number, v.SupplierName, v.ClientName))
+                    v => new[] { v.Number, v.SupplierName, v.ClientName,
+                        Labelled("فاتورة", v.Number) })
                 : new List<InvoiceSearchEntry>();
             var licenseRequests = can(GlobalSearchKind.LicenseRequest)
                 ? await CollectAsync(db.Workflows.AsNoTracking()
@@ -812,8 +882,8 @@ namespace SimpleAccountingAppNew.Services
                         w.Status,
                         w.LicenseDetail != null ? w.LicenseDetail.LicenseNumber : null,
                         w.WorkflowType != null ? w.WorkflowType.Name : null)),
-                    w => AnchorHit(w.Title, w.ClientName, w.LicenseNumber,
-                        w.TypeName, w.Status))
+                    w => new[] { w.Title, w.ClientName, w.LicenseNumber,
+                        w.TypeName, w.Status })
                 : new List<LicenseSearchEntry>();
             var siteProjects = can(GlobalSearchKind.SiteProject)
                 ? await CollectAsync(db.SiteProjects.AsNoTracking()
@@ -821,8 +891,8 @@ namespace SimpleAccountingAppNew.Services
                         p.ProjectName,
                         p.Client != null ? p.Client.OwnerName : null,
                         p.Status, p.PieceNumber, p.City)),
-                    p => AnchorHit(p.Name, p.Code, p.ClientName, p.Piece,
-                        p.City, p.Status))
+                    p => new[] { p.Name, p.Code, p.ClientName, p.Piece,
+                        p.City, p.Status, Labelled("قطعة", p.Piece) })
                 : new List<SiteProjectSearchEntry>();
             var employees = can(GlobalSearchKind.Employee)
                 ? await CollectAsync(db.Employees.AsNoTracking()
@@ -832,42 +902,48 @@ namespace SimpleAccountingAppNew.Services
                         : e.Status == EmployeeStatus.Resigned ? "مستقيل"
                         : e.Status == EmployeeStatus.Terminated ? "منتهي خدمته"
                         : "متقاعد")),
-                    e => AnchorHit(e.Name, e.JobTitle))
+                    e => new[] { e.Name, e.JobTitle })
                 : new List<EmployeeSearchEntry>();
             var expenses = can(GlobalSearchKind.OfficeExpense)
                 ? await CollectAsync(db.OfficeExpenses.AsNoTracking()
                     .Where(x => canSeePersonal || x.ExpenseType != "شخصي")
                     .Select(x => new ExpenseSearchEntry(x.ID, x.Description,
                         x.Category, x.Receiver, x.Date, x.Amount, x.ExpenseType)),
-                    x => (canSeeSalaries
-                            || !MonthlyDraftService.IsSalaryCategory(x.Category))
-                        && AnchorHit(x.Description, x.Category, x.Receiver))
+                    x => new[] { x.Description, x.Category, x.Receiver },
+                    x => canSeeSalaries
+                        || !MonthlyDraftService.IsSalaryCategory(x.Category))
                 : new List<ExpenseSearchEntry>();
 
             var contracts = new List<ContractSearchEntry>();
             if (can(GlobalSearchKind.Contract))
             {
+                string?[] ContractFields(ContractSearchEntry c) => new[]
+                {
+                    c.Number, c.ClientName, c.KindLabel,
+                    Labelled("عقد", c.Number),
+                    c.IsArchived ? "مؤرشف" : null
+                };
                 contracts.AddRange(await CollectAsync(
                     db.ProfessionalLicenseContracts.AsNoTracking()
                         .Select(c => new ContractSearchEntry(c.ID, c.ContractNumber,
                             c.Client != null ? c.Client.OwnerName : null, "عقد ترخيص",
                             c.ContractDate, GlobalSearchContractSource.License,
                             c.IsArchived)),
-                    c => AnchorHit(c.Number, c.ClientName)));
+                    ContractFields));
                 contracts.AddRange(await CollectAsync(
                     db.ProfessionalSupervisionContracts.AsNoTracking()
                         .Select(c => new ContractSearchEntry(c.ID, c.ContractNumber,
                             c.Client != null ? c.Client.OwnerName : null, "عقد إشراف",
                             c.ContractDate, GlobalSearchContractSource.Supervision,
                             c.IsArchived)),
-                    c => AnchorHit(c.Number, c.ClientName)));
+                    ContractFields));
                 contracts.AddRange(await CollectAsync(
                     db.NewContracts.AsNoTracking()
                         .Select(c => new ContractSearchEntry(c.ID, c.ContractNumber ?? string.Empty,
                             c.Client != null ? c.Client.OwnerName : null, "عقد قديم",
                             c.ContractDate, GlobalSearchContractSource.Legacy,
                             false)),
-                    c => AnchorHit(c.Number, c.ClientName)));
+                    ContractFields));
             }
 
             var data = new GlobalSearchData
@@ -881,7 +957,14 @@ namespace SimpleAccountingAppNew.Services
                 Employees = employees,
                 Expenses = expenses
             };
-            return Search(data, query, perKindLimit, effectiveRole);
+            var result = Search(data, query, perKindLimit, effectiveRole);
+            return new GlobalSearchResult
+            {
+                Query = result.Query,
+                Hits = result.Hits,
+                TotalMatches = Math.Max(totalMatches, result.TotalMatches),
+                PerKindLimit = result.PerKindLimit
+            };
         }
     }
 }

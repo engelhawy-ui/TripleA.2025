@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Data;
 using System.IO;
@@ -43,8 +43,61 @@ namespace SimpleAccountingAppNew.Services
         // مفتاح الكاش مربوط بالدور: إجابة خُزّنت في جلسة مدير
         // لا تُخدم أبدًا لدور آخر على الجهاز نفسه، ولو تشابه
         // السؤال حرفيًا. غياب الجلسة مفتاحه مستقل أيضًا.
+        // وسؤال الفترة النسبية (اليوم/أمس/هذا الشهر/القادمة)
+        // مفتاحه يحمل تاريخ اليوم، فإجابة أمس لا تُخدم اليوم
+        // ولو لم تنتهِ صلاحيتها الزمنية بعد.
         private static string CacheKey(string question, UserRole? role) =>
-            $"{role?.ToString() ?? "NoSession"}|{NormalizeQuestion(question)}";
+            CacheKey(question, role, DateTime.Today);
+
+        internal static string CacheKey(string question, UserRole? role, DateTime today) =>
+            $"{role?.ToString() ?? "NoSession"}|" +
+            (IsRelativePeriodQuestion(question)
+                ? today.ToString("yyyy-MM-dd",
+                    System.Globalization.CultureInfo.InvariantCulture) + "|"
+                : string.Empty) +
+            NormalizeQuestion(question);
+
+        /// <summary>سؤال فترة نسبية تتغير إجابته بتغير اليوم/الشهر.</summary>
+        internal static bool IsRelativePeriodQuestion(string? question)
+        {
+            if (string.IsNullOrWhiteSpace(question)) return false;
+            string q = ArabicTextNormalizer.NormalizeForSearch(question);
+            string[] markers =
+            {
+                "اليوم", "امس", "بالامس", "هذا الشهر", "الشهر ده",
+                "الشهر الحالي", "هذا الاسبوع", "الاسبوع ده",
+                "القادمه", "القادم", "الجايه", "الجاي", "قريبا",
+                "حاليا", "الان", "دلوقتي", "هذا العام", "السنه دي"
+            };
+            return markers.Any(m => q.Contains(
+                ArabicTextNormalizer.NormalizeForSearch(m),
+                StringComparison.Ordinal));
+        }
+
+        /// <summary>
+        /// سؤال متقلب الإجابة: مالي أو عدد أو فترة نسبية —
+        /// صلاحية كاشه دقيقتان فقط لا 24 ساعة، فلا يخدم عدد
+        /// عملاء أو إجمالي شهر قديمًا بعد تغير البيانات.
+        /// </summary>
+        internal static bool IsVolatileQuestion(string? question)
+        {
+            if (string.IsNullOrWhiteSpace(question)) return false;
+            if (IsRelativePeriodQuestion(question)) return true;
+            string q = ArabicTextNormalizer.NormalizeForSearch(question);
+            string[] markers =
+            {
+                "كم", "عدد", "اجمالي", "مجموع", "رصيد", "مبلغ",
+                "مصروف", "مصاريف", "ايراد", "دفع", "سداد", "فلوس",
+                "جنيه", "كاش", "بنك", "حساب", "فاتوره", "مستحقات",
+                "ديون", "خزين", "وارد", "منصرف", "مدين", "مستحق"
+            };
+            return markers.Any(m => q.Contains(
+                ArabicTextNormalizer.NormalizeForSearch(m),
+                StringComparison.Ordinal));
+        }
+
+        /// <summary>صلاحية الكاش بالدقائق: دقيقتان للمتقلب.</summary>
+        internal const int VolatileCacheMinutes = 2;
 
         private static UserRole? EffectiveRole(UserRole? role) =>
             role ?? PermissionService.CurrentRole;
@@ -241,9 +294,16 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>
         /// التحقق من انتهاء صلاحية الـ Cache
         /// </summary>
-        private bool IsCacheExpired(CacheEntry entry)
+        private bool IsCacheExpired(CacheEntry entry) =>
+            IsCacheExpired(entry, DateTime.Now);
+
+        internal static bool IsCacheExpired(CacheEntry entry, DateTime now)
         {
-            return (DateTime.Now - entry.CreatedAt).TotalHours > CacheExpiryHours;
+            double ageMinutes = (now - entry.CreatedAt).TotalMinutes;
+            if (ageMinutes < 0) return true; // ساعة رجعت للخلف: لا ثقة
+            return IsVolatileQuestion(entry.Question)
+                ? ageMinutes > VolatileCacheMinutes
+                : ageMinutes > CacheExpiryHours * 60;
         }
 
         /// <summary>
@@ -415,7 +475,15 @@ namespace SimpleAccountingAppNew.Services
                             // الدور، وأي إدخال قد يحمل رواتب سؤالًا أو
                             // إجابة أو SQL، تُحذف ولا تُخدم لأحد
                             bool legacyKey = !kvp.Key.Contains('|')
-                                || string.IsNullOrEmpty(kvp.Value.RoleBucket);
+                                || string.IsNullOrEmpty(kvp.Value.RoleBucket)
+                                // مفتاح فترة نسبية بتاريخ غير اليوم
+                                // (أو بلا تاريخ من نسخة أقدم): لا يُخدم
+                                || (IsRelativePeriodQuestion(kvp.Value.Question)
+                                    && !kvp.Key.Contains(
+                                        "|" + DateTime.Today.ToString(
+                                            "yyyy-MM-dd",
+                                            System.Globalization.CultureInfo.InvariantCulture)
+                                        + "|"));
                             bool sensitive =
                                 AiSensitiveDataGuard.QuestionMayExposePayroll(kvp.Value.Question)
                                 || AiSensitiveDataGuard.TextMayExposePayroll(kvp.Value.Answer)
