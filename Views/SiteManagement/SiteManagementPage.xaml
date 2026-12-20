@@ -25,11 +25,13 @@
             <RowDefinition Height="Auto"/>
             <!-- 1: شريط الأدوات والبحث -->
             <RowDefinition Height="Auto"/>
-            <!-- 2: مؤشرات الملخص (القوائم الملونة) -->
-            <RowDefinition Height="*"/>
-            <!-- 3: قائمة المواقع -->
+            <!-- 2: مؤشر فلتر المتأخرة (يظهر فقط عند تفعيله) -->
             <RowDefinition Height="Auto"/>
-            <!-- 4: الفوتر -->
+            <!-- 3: مؤشرات الملخص (القوائم الملونة) -->
+            <RowDefinition Height="*"/>
+            <!-- 4: قائمة المواقع -->
+            <RowDefinition Height="Auto"/>
+            <!-- 5: الفوتر -->
         </Grid.RowDefinitions>
 
         <!-- الرأس: العنوان والأزرار -->
@@ -118,8 +120,15 @@
             </Grid>
         </Border>
 
+        <!-- مؤشر فلتر المتأخرة: ظاهر قابل للإلغاء، لا فلتر خفي -->
+        <Button Grid.Row="2" x:Name="DelayedFilterChip" Visibility="Collapsed"
+                Content="عرض المتأخرة فقط — اضغط هنا لإلغاء هذا الفلتر"
+                HorizontalAlignment="Right" Margin="15,0,15,10" Padding="14,6"
+                Background="#C0392B" Foreground="White" FontSize="13" FontWeight="Bold"
+                Click="DelayedFilterChip_Click"/>
+
         <!-- مؤشرات الملخص (القوائم الملونة) -->
-        <Border Grid.Row="2" Background="White" Padding="15" Margin="0,0,0,10">
+        <Border Grid.Row="3" Background="White" Padding="15" Margin="0,0,0,10">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -172,7 +181,7 @@
         </Border>
 
         <!-- قائمة المواقع -->
-        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" Margin="0,20,0,10">
+        <ScrollViewer Grid.Row="4" VerticalScrollBarVisibility="Auto" Margin="0,20,0,10">
             <ItemsControl x:Name="ProjectsItemsControl">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
@@ -261,7 +270,7 @@
         </ScrollViewer>
 
         <!-- Footer -->
-        <Border Grid.Row="4" Background="#F1F5F9" Padding="20,15">
+        <Border Grid.Row="5" Background="#F1F5F9" Padding="20,15">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>

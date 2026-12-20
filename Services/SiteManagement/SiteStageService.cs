@@ -404,9 +404,10 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         }
 
         // إعادة حساب نسبة إنجاز المشروع وحالته المخزنة من
-        // المراحل النهائية فقط (بنود 3 و5) بالمنطق الموحد:
-        // لا إكمال عند 100٪ بلا إنهاء كل النهائية، وCompletedAt
-        // عند الانتقال فقط ويُمسح عند الخروج.
+        // المراحل النهائية فقط (بنود 3 و5) بالمنطق الموحد
+        // الوحيد نفسه للنسخ والاستيراد وإضافة مرحلة: لا إكمال
+        // عند 100٪ بلا إنهاء كل النهائية، وCompletedAt عند
+        // الانتقال فقط ويُمسح عند الخروج.
         private async Task RecalculateProjectProgressAsync(
             int projectId, bool suppressInProgress = false)
         {

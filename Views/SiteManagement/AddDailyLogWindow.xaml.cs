@@ -12,6 +12,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         private readonly AppDbContext _context;
         private readonly SiteDailyLogService _dailyLogService;
         private readonly int _projectId;
+        private bool _isSaving;
 
         public AddDailyLogWindow(int projectId)
         {
@@ -41,6 +42,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private async void SaveButton_Click(object sender, RoutedEventArgs e)
         {
+            if (_isSaving) return;
+            _isSaving = true;
             try
             {
                 // التحقق من التاريخ
@@ -91,6 +94,10 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             catch (Exception ex)
             {
                 MessageBox.Show($"خطأ في إضافة اليومية: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                _isSaving = false;
             }
         }
 

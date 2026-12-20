@@ -12,6 +12,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         private readonly AppDbContext _context;
         private readonly SiteStageService _stageService;
         private readonly int _projectId;
+        private bool _isSaving;
 
         public AddStageWindow(int projectId)
         {
@@ -34,6 +35,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private async void SaveButton_Click(object sender, RoutedEventArgs e)
         {
+            if (_isSaving) return;
+            _isSaving = true;
             try
             {
                 // التحقق من الحقول المطلوبة
@@ -76,14 +79,13 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     }
                     duration = d;
                 }
-                decimal weight = 10m;
-                if (!string.IsNullOrWhiteSpace(WeightTextBox.Text))
+                // مسح الوزن خطأ صريح — لا رجوع صامت لوزن افتراضي
+                if (string.IsNullOrWhiteSpace(WeightTextBox.Text)
+                    || !decimal.TryParse(WeightTextBox.Text, out decimal weight)
+                    || weight <= 0)
                 {
-                    if (!decimal.TryParse(WeightTextBox.Text, out weight) || weight <= 0)
-                    {
-                        MessageBox.Show("وزن المرحلة يجب أن يكون رقمًا موجبًا", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
-                        return;
-                    }
+                    MessageBox.Show("وزن المرحلة مطلوب ويجب أن يكون رقمًا موجبًا — اكتب الوزن صراحة", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
                 }
                 if (sortOrder == null)
                 {
@@ -118,8 +120,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
                 // مرحلة جديدة بنسبة 0% تخفّض نسبة إنجاز المشروع —
                 // تُعاد حسابها فورًا من المراحل النهائية فقط
-                // بالمنطق الموحد (بندا 3 و5): إضافة مرحلة لمشروع
-                // مكتمل تخرجه من الإكمال وتمسح CompletedAt.
+                // بالمنطق الموحد الوحيد (بندا 3 و5): إضافة مرحلة
+                // لمشروع مكتمل تخرجه من الإكمال وتمسح CompletedAt.
                 var project = await _context.SiteProjects
                     .Include(p => p.Stages)
                     .FirstOrDefaultAsync(p => p.Id == _projectId);
@@ -138,6 +140,10 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             catch (Exception ex)
             {
                 MessageBox.Show($"خطأ في إضافة المرحلة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                _isSaving = false;
             }
         }
 

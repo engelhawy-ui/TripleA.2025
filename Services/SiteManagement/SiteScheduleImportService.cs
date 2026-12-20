@@ -83,8 +83,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         public int Updated { get; set; }
         public int Skipped { get; set; }
         public List<string> SkippedDetails { get; set; } = new();
+        /// <summary>إعلانات صريحة لما غيّره الاستيراد في الحالات (رجوع مرحلة 0% إلى «لم تبدأ»، حالة المشروع).</summary>
+        public List<string> Notices { get; set; } = new();
         public string SummaryText =>
             $"أُضيف {Added} مرحلة، وحُدّث {Updated} مرحلة، وتُرك {Skipped} صفًا." +
+            (Notices.Count > 0 ? "\n" + string.Join("\n", Notices) : string.Empty) +
             (SkippedDetails.Count > 0 ? "\n" + string.Join("\n", SkippedDetails) : string.Empty);
     }
 
@@ -1032,6 +1035,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         stage.PredecessorCodes = row.Predecessor.Trim();
                     stage.LastUpdatedAt = DateTime.UtcNow;
 
+                    if (options.ApplyActualDates)
+                    {
+                        if (row.ActualStart.HasValue) stage.ActualStartDate = row.ActualStart;
+                        if (row.ActualEnd.HasValue) stage.ActualEndDate = row.ActualEnd;
+                    }
+
                     if (options.ApplyProgressAndStatus && row.Progress.HasValue)
                     {
                         stage.ProgressPercentage = row.Progress.Value;
@@ -1041,13 +1050,17 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         else if (row.Progress.Value > 0 && stage.Status != "متوقفة")
                             stage.Status = "قيد التنفيذ";
                         else if (row.Progress.Value <= 0
-                                 && stage.Status == "مكتملة")
+                                 && stage.Status != "لم تبدأ")
+                        {
+                            // نسبة 0% على مرحلة جارية/متوقفة/مكتملة
+                            // ترجع بها إلى «لم تبدأ» مع إعلان صريح
+                            // في ملخص الاستيراد — لا بقاء صامت
+                            // لحالة تناقض النسبة.
+                            result.Notices.Add(
+                                $"صف {row.RowNumber} «{stage.StageName}»: نسبة الإنجاز 0٪ — رجعت حالة المرحلة من «{stage.Status}» إلى «لم تبدأ»");
                             stage.Status = "لم تبدأ";
-                    }
-                    if (options.ApplyActualDates)
-                    {
-                        if (row.ActualStart.HasValue) stage.ActualStartDate = row.ActualStart;
-                        if (row.ActualEnd.HasValue) stage.ActualEndDate = row.ActualEnd;
+                            stage.ActualEndDate = null;
+                        }
                     }
 
                     if (isNew)
@@ -1060,12 +1073,18 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 }
 
                 // نسبة إنجاز المشروع وحالته من المراحل النهائية
-                // فقط بالمنطق الموحد (بندا 3 و5): استيراد يُكمل
-                // كل النهائية يُكمل المشروع ويكتب CompletedAt،
-                // واستيراد يضيف/يخفّض يخرجه من الإكمال ويمسحه.
+                // فقط بالمنطق الموحد الوحيد (بندا 3 و5): استيراد
+                // يُكمل كل النهائية يُكمل المشروع ويكتب
+                // CompletedAt، واستيراد يضيف/يخفّض يخرجه من
+                // الإكمال ويمسحه — وتغيّر الحالة يُعلَن صراحة
+                // في ملخص الاستيراد لا يمر صامتًا.
+                string statusBefore = project.Status;
                 SiteProjectService.ApplyLeafProgressAndStatus(
                     project, existing, DateTime.UtcNow);
                 project.UpdatedAt = DateTime.UtcNow;
+                if (project.Status != statusBefore)
+                    result.Notices.Add(
+                        $"حالة المشروع أصبحت «{project.Status}» بنسبة إنجاز {project.ProgressPercentage:0.##}٪");
 
                 _context.SiteAuditLogs.Add(new SiteAuditLog
                 {

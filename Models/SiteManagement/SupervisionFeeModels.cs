@@ -154,6 +154,17 @@ namespace SimpleAccountingAppNew.Models.SiteManagement
         [ForeignKey("FeeItemId")]
         public virtual SupervisionFeeItem? FeeItem { get; set; }
 
+        /// <summary>
+        /// قصد صريح من المستخدم: «بدون بند أتعاب» — يمنع الإسناد
+        /// التلقائي لبند التشطيب عند إنشاء مصروف جديد، فلا يستحق
+        /// المصروف أتعابًا. يميّز الاختيار الصريح عن FeeItemId
+        /// الفارغ غير المحدد (مسارات قديمة/برمجية تأخذ الافتراضي).
+        /// لا يُحفظ في القاعدة: أثره الدائم هو FeeItemId=null مع
+        /// IncludeInFeeBase=false.
+        /// </summary>
+        [NotMapped]
+        public bool ExplicitlyNoFeeItem { get; set; }
+
         /// <summary>هل يدخل في أساس أتعاب بنده؟ الاستبعاد اليدوي يصفّر الاستحقاق.</summary>
         public bool IncludeInFeeBase { get; set; } = true;
 

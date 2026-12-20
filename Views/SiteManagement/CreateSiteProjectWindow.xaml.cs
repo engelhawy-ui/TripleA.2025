@@ -108,8 +108,12 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             var clients = await _context.Clients.ToListAsync();
             ClientComboBox.ItemsSource = clients;
 
-            // تحميل أنواع المشاريع
-            var projectTypes = await _context.SiteProjectTypes.Where(t => t.IsActive).ToListAsync();
+            // تحميل أنواع المشاريع: النشطة + نوع المشروع الحالي
+            // عند التعديل إن عُطّل، حتى لا يختفي من القائمة ويُفقد
+            int? existingTypeId = _existingProject?.ProjectTypeId;
+            var projectTypes = await _context.SiteProjectTypes
+                .Where(t => t.IsActive || t.Id == existingTypeId)
+                .ToListAsync();
             ProjectTypeComboBox.ItemsSource = projectTypes;
             ProjectTypeComboBox.DisplayMemberPath = "TypeName";
             ProjectTypeComboBox.SelectedValuePath = "Id";
@@ -261,6 +265,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private async void SaveButton_Click(object sender, RoutedEventArgs e)
         {
+            if (_isSaving) return;
+            _isSaving = true;
             try
             {
                 // التحقق من الحقول المطلوبة
@@ -295,8 +301,31 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     return;
                 }
 
-                if (_isSaving) return;
-                _isSaving = true;
+                // عميل عقد الإشراف يجب أن يكون عميل المشروع نفسه
+                if (SupervisionContractComboBox.SelectedItem is ProfessionalSupervisionContract chosenContract
+                    && ClientComboBox.SelectedValue is int chosenClientId
+                    && chosenContract.ClientId != chosenClientId)
+                {
+                    MessageBox.Show("عقد الإشراف المختار يخص عميلًا آخر — اختر عقدًا لعميل المشروع نفسه أو غيّر العميل", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
+                // مصدر مراحل مختار بلا اختيار: تنبيه ومنع قبل أي
+                // إنشاء، بدل مشروع صامت بلا مراحل
+                if (_existingProject == null
+                    && FromTemplateRadio.IsChecked == true
+                    && TemplateComboBox.SelectedItem == null)
+                {
+                    MessageBox.Show("اختر القالب الذي ستُنسخ منه المراحل، أو اختر «إنشاء يدويًا»", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                if (_existingProject == null
+                    && FromProjectRadio.IsChecked == true
+                    && ExistingProjectComboBox.SelectedItem == null)
+                {
+                    MessageBox.Show("اختر المشروع السابق الذي ستُنسخ منه المراحل، أو اختر «إنشاء يدويًا»", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
 
                 if (_existingProject != null)
                 {
@@ -396,8 +425,13 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                _isSaving = false;
                 MessageBox.Show($"خطأ: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                // كل رجوع مبكر (منه «المشروع غير موجود» عند
+                // التعديل) يصفّر الحارس فلا يتعطل الحفظ بعده
+                _isSaving = false;
             }
         }
 

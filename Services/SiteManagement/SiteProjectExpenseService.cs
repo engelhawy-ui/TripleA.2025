@@ -55,6 +55,17 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 && !expense.FeeItemId.HasValue)
                 expense.IncludeInFeeBase = false;
 
+            // قصد «بدون بند أتعاب» الصريح (إنشاءً وتعديلًا على
+            // السواء): لا بند ولا دخول في أي أساس أتعاب.
+            if (expense.ExplicitlyNoFeeItem)
+            {
+                expense.FeeItemId = null;
+                expense.IncludeInFeeBase = false;
+            }
+
+            if (expense.Date == default)
+                throw new Exception("تاريخ المصروف مطلوب");
+
             bool hasProject = expense.SiteProjectId.HasValue;
             bool hasLicense = expense.LicenseContractId.HasValue;
             if (hasProject == hasLicense)
@@ -137,9 +148,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         public async Task<SiteProjectExpense> CreateExpenseAsync(SiteProjectExpense expense)
         {
             // افتراضيًا مصروف الموقع الجديد على بند التشطيب (أو بند
-            // العقد القائم) ما لم يختر المستخدم بندًا أو يستبعده
-            // صراحة بإلغاء IncludeInFeeBase. التعديل لا يُسند رجعيًا.
-            if (!expense.FeeItemId.HasValue && expense.SiteProjectId.HasValue
+            // العقد القائم) ما لم يختر المستخدم بندًا، أو يختار
+            // صراحة «بدون بند أتعاب» (ExplicitlyNoFeeItem)، أو
+            // يستبعده بإلغاء IncludeInFeeBase. التعديل لا يُسند
+            // رجعيًا، و«بدون بند» فيه يصفّر البند والأساس معًا.
+            if (!expense.FeeItemId.HasValue && !expense.ExplicitlyNoFeeItem
+                && expense.SiteProjectId.HasValue
                 && expense.IncludeInFeeBase
                 && expense.ExpenseKind == SiteExpenseKind.ProjectCost)
             {

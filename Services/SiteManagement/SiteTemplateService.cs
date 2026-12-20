@@ -66,12 +66,65 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             return template;
         }
 
+        /// <summary>
+        /// نسخ مراحل بكل مستوياتها (رئيسية وفرعية وفرعية الفرعية…)
+        /// بترتيب الأب قبل الابن مهما كان عمق الشجرة — كان النسخ
+        /// القديم يقف عند مستويين فيُسقط الأحفاد بصمت. سلسلة أب
+        /// منقطعة أو دائرية ترفض النسخ كله برسالة صريحة قبل أي
+        /// حفظ، فلا نسخ جزئي صامت ولا مراحل متخطاة بلا تنبيه.
+        /// </summary>
+        private async Task<List<SiteProjectStage>> CopyStagesAllLevelsAsync<TSource>(
+            IReadOnlyCollection<TSource> sources,
+            Func<TSource, int> idOf,
+            Func<TSource, int?> parentIdOf,
+            Func<TSource, string> nameOf,
+            Func<TSource, int> sortOrderOf,
+            Func<TSource, int?, SiteProjectStage> createStage)
+        {
+            var sourceIds = new HashSet<int>(sources.Select(idOf));
+            var broken = sources
+                .Where(s => parentIdOf(s).HasValue
+                            && !sourceIds.Contains(parentIdOf(s)!.Value))
+                .Select(nameOf).ToList();
+            if (broken.Count > 0)
+                throw new Exception(
+                    "لا يمكن نسخ المراحل: مراحل تشير إلى مرحلة أم غير موجودة في المصدر: "
+                    + string.Join("، ", broken));
+
+            var stages = new List<SiteProjectStage>();
+            var stageMapping = new Dictionary<int, int>();
+            var remaining = sources.OrderBy(sortOrderOf).ToList();
+            while (remaining.Count > 0)
+            {
+                var ready = remaining
+                    .Where(s => !parentIdOf(s).HasValue
+                                || stageMapping.ContainsKey(parentIdOf(s)!.Value))
+                    .ToList();
+                if (ready.Count == 0)
+                    throw new Exception(
+                        "لا يمكن نسخ المراحل: علاقة أب دائرية بين المراحل: "
+                        + string.Join("، ", remaining.Select(nameOf)));
+                foreach (var source in ready)
+                {
+                    int? newParentId = parentIdOf(source).HasValue
+                        ? stageMapping[parentIdOf(source)!.Value]
+                        : null;
+                    var newStage = createStage(source, newParentId);
+                    _context.SiteProjectStages.Add(newStage);
+                    await _context.SaveChangesAsync();
+                    stages.Add(newStage);
+                    stageMapping[idOf(source)] = newStage.Id;
+                    remaining.Remove(source);
+                }
+            }
+            return stages;
+        }
+
         // نسخ مراحل من قالب إلى مشروع
         public async Task<List<SiteProjectStage>> CopyTemplateStagesToProjectAsync(int templateId, int projectId)
         {
             var template = await _context.SiteWorkflowTemplates
                 .Include(t => t.Stages)
-                    .ThenInclude(s => s.SubStages)
                 .FirstOrDefaultAsync(t => t.Id == templateId);
 
             if (template == null)
@@ -81,55 +134,24 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             if (project == null)
                 throw new Exception("المشروع غير موجود");
 
-            var stages = new List<SiteProjectStage>();
-            var stageMapping = new Dictionary<int, int>(); // ربط المراحل بالمراحل الفرعية
-
-            // نسخ المراحل الرئيسية أولاً
-            foreach (var templateStage in template.Stages.Where(s => s.ParentStageId == null).OrderBy(s => s.SortOrder))
-            {
-                var newStage = new SiteProjectStage
+            var stages = await CopyStagesAllLevelsAsync(
+                template.Stages.ToList(),
+                s => s.Id,
+                s => s.ParentStageId,
+                s => s.StageName,
+                s => s.SortOrder,
+                (templateStage, newParentId) => new SiteProjectStage
                 {
                     ProjectId = projectId,
                     StageName = templateStage.StageName,
                     Description = templateStage.Description,
                     SortOrder = templateStage.SortOrder,
+                    ParentStageId = newParentId,
                     PlannedDurationDays = templateStage.PlannedDurationDays,
                     Weight = templateStage.DefaultWeight,
                     Status = "لم تبدأ",
                     ProgressPercentage = 0m
-                };
-
-                _context.SiteProjectStages.Add(newStage);
-                await _context.SaveChangesAsync();
-
-                stages.Add(newStage);
-                stageMapping[templateStage.Id] = newStage.Id;
-            }
-
-            // نسخ المراحل الفرعية
-            foreach (var templateStage in template.Stages.Where(s => s.ParentStageId != null).OrderBy(s => s.SortOrder))
-            {
-                if (stageMapping.ContainsKey(templateStage.ParentStageId.Value))
-                {
-                    var newStage = new SiteProjectStage
-                    {
-                        ProjectId = projectId,
-                        StageName = templateStage.StageName,
-                        Description = templateStage.Description,
-                        SortOrder = templateStage.SortOrder,
-                        ParentStageId = stageMapping[templateStage.ParentStageId.Value],
-                        PlannedDurationDays = templateStage.PlannedDurationDays,
-                        Weight = templateStage.DefaultWeight,
-                        Status = "لم تبدأ",
-                        ProgressPercentage = 0m
-                    };
-
-                    _context.SiteProjectStages.Add(newStage);
-                    await _context.SaveChangesAsync();
-
-                    stages.Add(newStage);
-                }
-            }
+                });
 
             // تسجيل سجل التدقيق
             var log = new SiteAuditLog
@@ -167,7 +189,6 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         {
             var sourceProject = await _context.SiteProjects
                 .Include(p => p.Stages)
-                    .ThenInclude(s => s.SubStages)
                 .FirstOrDefaultAsync(p => p.Id == sourceProjectId);
 
             if (sourceProject == null)
@@ -177,59 +198,29 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             if (targetProject == null)
                 throw new Exception("المشروع الهدف غير موجود");
 
-            var stages = new List<SiteProjectStage>();
-            var stageMapping = new Dictionary<int, int>();
-
-            // نسخ المراحل الرئيسية
-            foreach (var sourceStage in sourceProject.Stages.Where(s => s.ParentStageId == null).OrderBy(s => s.SortOrder))
-            {
-                var newStage = new SiteProjectStage
+            // نصيب الأتعاب اليدوي (FixedFeeShareOverride) قرار
+            // خاص بعقد المشروع المصدر فلا يُنسخ أبدًا — مراحل
+            // الهدف تبدأ بالتوزيع بالوزن حتى يقرر المستخدم.
+            var stages = await CopyStagesAllLevelsAsync(
+                sourceProject.Stages.ToList(),
+                s => s.Id,
+                s => s.ParentStageId,
+                s => s.StageName,
+                s => s.SortOrder,
+                (sourceStage, newParentId) => new SiteProjectStage
                 {
                     ProjectId = targetProjectId,
                     StageName = sourceStage.StageName,
                     Description = sourceStage.Description,
                     SortOrder = sourceStage.SortOrder,
+                    ParentStageId = newParentId,
                     PlannedDurationDays = sourceStage.PlannedDurationDays,
                     Weight = sourceStage.Weight,
                     IsInContractScope = sourceStage.IsInContractScope,
-                    FixedFeeShareOverride = sourceStage.FixedFeeShareOverride,
+                    FixedFeeShareOverride = null,
                     Status = "لم تبدأ",
                     ProgressPercentage = 0m
-                };
-
-                _context.SiteProjectStages.Add(newStage);
-                await _context.SaveChangesAsync();
-
-                stages.Add(newStage);
-                stageMapping[sourceStage.Id] = newStage.Id;
-            }
-
-            // نسخ المراحل الفرعية
-            foreach (var sourceStage in sourceProject.Stages.Where(s => s.ParentStageId != null).OrderBy(s => s.SortOrder))
-            {
-                if (stageMapping.ContainsKey(sourceStage.ParentStageId.Value))
-                {
-                    var newStage = new SiteProjectStage
-                    {
-                        ProjectId = targetProjectId,
-                        StageName = sourceStage.StageName,
-                        Description = sourceStage.Description,
-                        SortOrder = sourceStage.SortOrder,
-                        ParentStageId = stageMapping[sourceStage.ParentStageId.Value],
-                        PlannedDurationDays = sourceStage.PlannedDurationDays,
-                        Weight = sourceStage.Weight,
-                        IsInContractScope = sourceStage.IsInContractScope,
-                        FixedFeeShareOverride = sourceStage.FixedFeeShareOverride,
-                        Status = "لم تبدأ",
-                        ProgressPercentage = 0m
-                    };
-
-                    _context.SiteProjectStages.Add(newStage);
-                    await _context.SaveChangesAsync();
-
-                    stages.Add(newStage);
-                }
-            }
+                });
 
             // تسجيل سجل التدقيق
             var log = new SiteAuditLog

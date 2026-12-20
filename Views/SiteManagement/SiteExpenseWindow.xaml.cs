@@ -97,7 +97,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     }
                 }
 
-                DatePicker.SelectedDate = DateTime.Today;
+                // تاريخ المصروف مطلوب ويختاره المستخدم صراحة —
+                // لا تعبئة صامتة بتاريخ اليوم (التعديل يعرض تاريخه)
                 KindComboBox.SelectedIndex = 0;
                 PaidByComboBox.SelectedIndex = 0;
 
@@ -128,8 +129,10 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             if (IncludeInFeeBaseCheckBox == null) return;
             // الافتراضي: تكلفة المشروع تدخل أساس بندها؛ النيابة تدخل
             // فقط إن اختير لها بند أتعاب (فرش نيابة عن العميل مثلًا)
-            IncludeInFeeBaseCheckBox.IsChecked = KindComboBox.SelectedIndex == 0
-                || (FeeItemComboBox?.SelectedValue is int id && id > 0);
+            bool explicitNone = FeeItemComboBox?.SelectedValue is int sel && sel == 0;
+            IncludeInFeeBaseCheckBox.IsChecked = !explicitNone
+                && (KindComboBox.SelectedIndex == 0
+                    || (FeeItemComboBox?.SelectedValue is int id && id > 0));
         }
 
         private void FeeItemComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -138,14 +141,27 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             var item = FeeItemComboBox.SelectedItem as SupervisionFeeItem;
             FeeItemBasisText.Visibility = item?.Kind == SupervisionFeeItemKind.Furnishing
                 ? Visibility.Visible : Visibility.Collapsed;
-            if (item != null && item.Id > 0 && IncludeInFeeBaseCheckBox != null)
-                IncludeInFeeBaseCheckBox.IsChecked = true;
+            if (IncludeInFeeBaseCheckBox != null && item != null)
+            {
+                // «بدون بند أتعاب» قصد صريح: لا أساس أتعاب،
+                // وخانة الأساس معطلة حتى لا تناقض الاختيار
+                bool explicitNone = item.Id == 0;
+                IncludeInFeeBaseCheckBox.IsEnabled = !explicitNone;
+                IncludeInFeeBaseCheckBox.IsChecked = !explicitNone;
+            }
         }
 
         private async void SaveButton_Click(object sender, RoutedEventArgs e)
         {
+            if (_isSaving) return;
+            _isSaving = true;
             try
             {
+                if (!DatePicker.SelectedDate.HasValue)
+                {
+                    MessageBox.Show("تاريخ المصروف مطلوب — اختر التاريخ صراحة", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
                 if (string.IsNullOrWhiteSpace(DescriptionTextBox.Text))
                 {
                     MessageBox.Show("البيان مطلوب", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -168,13 +184,17 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     SiteProjectId = _projectId,
                     LicenseContractId = _licenseContractId,
                     StageId = _projectId.HasValue ? StageComboBox.SelectedValue as int? : null,
-                    Date = DatePicker.SelectedDate ?? DateTime.Today,
+                    Date = DatePicker.SelectedDate.Value,
                     Description = DescriptionTextBox.Text.Trim(),
                     Category = CategoryComboBox.Text?.Trim() ?? string.Empty,
                     ExpenseKind = KindComboBox.SelectedIndex == 1 ? SiteExpenseKind.PassThrough : SiteExpenseKind.ProjectCost,
                     FeeItemId = FeeItemComboBox.SelectedValue is int feeItemId && feeItemId > 0
                         ? feeItemId : null,
-                    IncludeInFeeBase = IncludeInFeeBaseCheckBox.IsChecked ?? false,
+                    // اختيار «بدون بند أتعاب» (القيمة 0 في القائمة)
+                    // قصد صريح يمنع الإسناد التلقائي لبند التشطيب
+                    ExplicitlyNoFeeItem = FeeItemComboBox.SelectedValue is int chosen && chosen == 0,
+                    IncludeInFeeBase = !(FeeItemComboBox.SelectedValue is int chosenItem && chosenItem == 0)
+                        && (IncludeInFeeBaseCheckBox.IsChecked ?? false),
                     PaidBy = PaidByComboBox.SelectedIndex == 1 ? SiteExpensePaidBy.ClientDirect : SiteExpensePaidBy.Office,
                     Amount = amount,
                     PaymentMethod = PaymentMethodComboBox.Text?.Trim() ?? string.Empty,
@@ -204,8 +224,6 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     }
                 }
 
-                if (_isSaving) return;
-                _isSaving = true;
                 if (_editing == null)
                     await _expenseService.CreateExpenseAsync(expense);
                 else
@@ -216,8 +234,11 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                _isSaving = false;
                 MessageBox.Show($"خطأ في حفظ المصروف: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                _isSaving = false;
             }
         }
 

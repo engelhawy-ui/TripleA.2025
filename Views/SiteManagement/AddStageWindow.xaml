@@ -29,17 +29,17 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0">
-                        <TextBlock Text="الترتيب" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,5"/>
-                        <TextBox x:Name="SortOrderTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="#BDC3C7" Text="1"/>
+                        <TextBlock Text="الترتيب (فارغ = في النهاية)" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,5"/>
+                        <TextBox x:Name="SortOrderTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="#BDC3C7"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Margin="20,0,0,0">
                         <TextBlock Text="المدة المخططة (أيام)" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,5"/>
-                        <TextBox x:Name="PlannedDurationTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="#BDC3C7" Text="1"/>
+                        <TextBox x:Name="PlannedDurationTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="#BDC3C7"/>
                     </StackPanel>
                 </Grid>
 
-                <TextBlock Text="الوزن النسبي" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
+                <TextBlock Text="الوزن النسبي *" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
                 <TextBox x:Name="WeightTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="#BDC3C7" Text="10"/>
 
                 <CheckBox x:Name="InContractScopeCheckBox" Content="داخل نطاق عقد الإشراف (تستحق أتعابًا وتدخل في توزيع المبلغ الثابت)" FontSize="13" Foreground="#2C3E50" Margin="0,15,0,0" IsChecked="True"/>

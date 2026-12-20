@@ -5,6 +5,7 @@ using SimpleAccountingAppNew.Services.SiteManagement;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -20,6 +21,14 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         private DispatcherTimer _dateTimeTimer;
         private bool _filtersLoaded;
         private bool _delayedOnly;
+        // تغييرات فلاتر برمجية (بطاقات ملخص/تحميل/تصفير الكل)
+        // لا تُعامل كتغيير يدوي يلغي فلتر المتأخرة
+        private bool _suppressFilterEvents;
+        // جيل الفلترة: كل طلب جديد يبطل نتائج الطلبات الأقدم،
+        // وبوابة واحدة تسلسل كل عمل على DbContext فلا عمليات
+        // متزامنة عليه ولا نتيجة قديمة تكتب فوق الأحدث
+        private int _filterGeneration;
+        private readonly SemaphoreSlim _contextGate = new SemaphoreSlim(1, 1);
         // مغادرة الصفحة أثناء تحميل/فلترة: النتيجة تُهمَل ولا
         // تلمس واجهة مغلقة ولا تطارد المستخدم برسالة خطأ
         private bool _closed;
@@ -51,6 +60,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private async System.Threading.Tasks.Task LoadDataAsync()
         {
+            int generation = Interlocked.Increment(ref _filterGeneration);
+            await _contextGate.WaitAsync();
             try
             {
                 // تحميل الإحصائيات
@@ -65,19 +76,26 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 // تحميل الفلاتر مرة واحدة فقط حتى لا تُصفَّر اختيارات المستخدم عند كل تحديث
                 if (!_filtersLoaded)
                 {
-                    await LoadFiltersAsync();
+                    _suppressFilterEvents = true;
+                    try { await LoadFiltersAsync(); }
+                    finally { _suppressFilterEvents = false; }
                     _filtersLoaded = true;
                 }
+                if (_closed) return;
 
-                // إعادة تطبيق الفلاتر الحالية (بحث/حالة/مؤرشفة) بدل عرض الكل
-                await ApplyFiltersAsync();
+                // إعادة تطبيق الفلاتر الحالية (بحث/حالة/مؤرشفة/متأخرة) بدل عرض الكل
+                await ApplyFiltersCoreAsync(generation);
             }
             catch (Exception ex)
             {
-                if (_closed)
+                if (_closed || generation != Volatile.Read(ref _filterGeneration))
                     App.LogException(ex, "SiteManagementPage.Load");
                 else
                     MessageBox.Show($"خطأ في تحميل البيانات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                _contextGate.Release();
             }
         }
 
@@ -138,87 +156,138 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             ClientFilterComboBox.SelectedIndex = 0;
         }
 
+        // أي تغيير فلتر يدوي يلغي فلتر «المتأخرة فقط» فلا
+        // يلتصق خفيًا بعد بطاقة المتأخرة، والمؤشر الظاهر
+        // يتيح إلغاءه صراحة أيضًا
+        private void ClearDelayedOnly()
+        {
+            _delayedOnly = false;
+            UpdateDelayedIndicator();
+        }
+
+        private void UpdateDelayedIndicator()
+        {
+            if (DelayedFilterChip != null)
+                DelayedFilterChip.Visibility = _delayedOnly
+                    ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private async void DelayedFilterChip_Click(object sender, RoutedEventArgs e)
+        {
+            ClearDelayedOnly();
+            await ApplyFiltersAsync();
+        }
+
         private async void SearchTextBox_TextChanged(object sender, TextChangedEventArgs e)
         {
+            if (_suppressFilterEvents) return;
+            ClearDelayedOnly();
             await ApplyFiltersAsync();
         }
 
         private async void SearchTextBox_KeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.Enter)
+            if (e.Key == Key.Enter && !_suppressFilterEvents)
             {
+                ClearDelayedOnly();
                 await ApplyFiltersAsync();
             }
         }
 
         private async void FilterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (_suppressFilterEvents) return;
+            ClearDelayedOnly();
             await ApplyFiltersAsync();
         }
 
         private async void ShowArchivedCheckBox_Changed(object sender, RoutedEventArgs e)
         {
+            if (_suppressFilterEvents) return;
+            ClearDelayedOnly();
             await ApplyFiltersAsync();
         }
 
         private async System.Threading.Tasks.Task ApplyFiltersAsync()
         {
+            int generation = Interlocked.Increment(ref _filterGeneration);
+            await _contextGate.WaitAsync();
             try
             {
-                var searchTerm = SearchTextBox.Text;
-                int? projectTypeId = null;
-                int? engineerId = null;
-                int? clientId = null;
-                string? status = null;
-
-                // الحصول على قيم الفلاتر
-                if (ProjectTypeFilterComboBox.SelectedItem is ComboBoxItem typeItem && typeItem.Tag != null && typeItem.Tag.ToString() != "")
-                    projectTypeId = Convert.ToInt32(typeItem.Tag);
-
-                if (EngineerFilterComboBox.SelectedItem is ComboBoxItem engineerItem && engineerItem.Tag != null && engineerItem.Tag.ToString() != "")
-                    engineerId = Convert.ToInt32(engineerItem.Tag);
-
-                if (ClientFilterComboBox.SelectedItem is ComboBoxItem clientItem && clientItem.Tag != null && clientItem.Tag.ToString() != "")
-                    clientId = Convert.ToInt32(clientItem.Tag);
-
-                if (StatusFilterComboBox.SelectedItem is ComboBoxItem statusItem && statusItem.Tag != null && statusItem.Tag.ToString() != "")
-                    status = statusItem.Tag.ToString();
-
-                // تطبيق الفلاتر: «إظهار المؤرشفة» يُدخل المؤرشفة في
-                // نفس البحث (بحث/نوع/مهندس/عميل) ثم تسري عليها
-                // فلاتر الحالة والمتأخرة أدناه كبقية الصفوف، بدل
-                // إلحاق كل المؤرشفة بلا أي فلتر.
-                var filteredProjects = await _projectService.SearchProjectsAsync(
-                    searchTerm, projectTypeId, engineerId, clientId,
-                    includeArchived: ShowArchivedCheckBox.IsChecked == true);
-
-                if (!string.IsNullOrEmpty(status))
-                {
-                    filteredProjects = filteredProjects.Where(p => p.Status == status).ToList();
-                }
-
-                if (_delayedOnly)
-                {
-                    // تعريف المتأخرة الوحيد نفسه كبطاقة الإحصاء:
-                    // تاريخ محلي PlannedEnd < Today، غير مؤرشف،
-                    // وحالة العرض المشتقة ليست مكتملة (بنود 2/12/16)
-                    var today = DateTime.Today;
-                    filteredProjects = filteredProjects
-                        .Where(p => SiteProjectService.IsDelayedProject(p, today))
-                        .ToList();
-                }
-
-                if (_closed) return;
-                _allProjects = filteredProjects;
-                ProjectsItemsControl.ItemsSource = filteredProjects;
+                // طلب أحدث وصل أثناء الانتظار: هذا الطلب مهمل،
+                // والأحدث المنتظر سيطبق بقيم الفلاتر الأخيرة
+                if (_closed || generation != Volatile.Read(ref _filterGeneration))
+                    return;
+                await ApplyFiltersCoreAsync(generation);
             }
             catch (Exception ex)
             {
-                if (_closed)
+                if (_closed || generation != Volatile.Read(ref _filterGeneration))
                     App.LogException(ex, "SiteManagementPage.Filters");
                 else
                     MessageBox.Show($"خطأ في تطبيق الفلاتر: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
+            finally
+            {
+                _contextGate.Release();
+            }
+        }
+
+        // يُستدعى وبوابة DbContext محجوزة فقط (من ApplyFiltersAsync
+        // أو LoadDataAsync) فلا تتزامن استعلامات على السياق نفسه
+        private async System.Threading.Tasks.Task ApplyFiltersCoreAsync(int generation)
+        {
+            var searchTerm = SearchTextBox.Text;
+            bool delayedOnly = _delayedOnly;
+            int? projectTypeId = null;
+            int? engineerId = null;
+            int? clientId = null;
+            string? status = null;
+
+            // الحصول على قيم الفلاتر
+            if (ProjectTypeFilterComboBox.SelectedItem is ComboBoxItem typeItem && typeItem.Tag != null && typeItem.Tag.ToString() != "")
+                projectTypeId = Convert.ToInt32(typeItem.Tag);
+
+            if (EngineerFilterComboBox.SelectedItem is ComboBoxItem engineerItem && engineerItem.Tag != null && engineerItem.Tag.ToString() != "")
+                engineerId = Convert.ToInt32(engineerItem.Tag);
+
+            if (ClientFilterComboBox.SelectedItem is ComboBoxItem clientItem && clientItem.Tag != null && clientItem.Tag.ToString() != "")
+                clientId = Convert.ToInt32(clientItem.Tag);
+
+            if (StatusFilterComboBox.SelectedItem is ComboBoxItem statusItem && statusItem.Tag != null && statusItem.Tag.ToString() != "")
+                status = statusItem.Tag.ToString();
+
+            // تطبيق الفلاتر: «إظهار المؤرشفة» يُدخل المؤرشفة في
+            // نفس البحث (بحث/نوع/مهندس/عميل) ثم تسري عليها
+            // فلاتر الحالة والمتأخرة أدناه كبقية الصفوف، بدل
+            // إلحاق كل المؤرشفة بلا أي فلتر.
+            var filteredProjects = await _projectService.SearchProjectsAsync(
+                searchTerm, projectTypeId, engineerId, clientId,
+                includeArchived: ShowArchivedCheckBox.IsChecked == true);
+
+            // نتيجة قديمة: طلب فلترة أحدث تجاوز هذا الجيل أثناء
+            // الاستعلام — تُهمل ولا تكتب فوق ما سيعرضه الأحدث
+            if (_closed || generation != Volatile.Read(ref _filterGeneration))
+                return;
+
+            if (!string.IsNullOrEmpty(status))
+            {
+                filteredProjects = filteredProjects.Where(p => p.Status == status).ToList();
+            }
+
+            if (delayedOnly)
+            {
+                // تعريف المتأخرة الوحيد نفسه كبطاقة الإحصاء:
+                // تاريخ محلي PlannedEnd < Today، غير مؤرشف،
+                // وحالة العرض المشتقة ليست مكتملة (بنود 2/12/16)
+                var today = DateTime.Today;
+                filteredProjects = filteredProjects
+                    .Where(p => SiteProjectService.IsDelayedProject(p, today))
+                    .ToList();
+            }
+
+            _allProjects = filteredProjects;
+            ProjectsItemsControl.ItemsSource = filteredProjects;
         }
 
         private async void SummaryCard_Click(object sender, MouseButtonEventArgs e)
@@ -227,28 +296,48 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             {
                 var filterType = border.Tag.ToString();
 
-                switch (filterType)
+                _suppressFilterEvents = true;
+                try
                 {
-                    case "Total":
-                        _delayedOnly = false;
-                        StatusFilterComboBox.SelectedIndex = 0;
-                        break;
-                    case "InProgress":
-                        _delayedOnly = false;
-                        StatusFilterComboBox.SelectedIndex = 2; // قيد التنفيذ
-                        break;
-                    case "Stopped":
-                        _delayedOnly = false;
-                        StatusFilterComboBox.SelectedIndex = 3; // متوقفة
-                        break;
-                    case "Delayed":
-                        _delayedOnly = true;
-                        StatusFilterComboBox.SelectedIndex = 0;
-                        break;
-                    case "Completed":
-                        _delayedOnly = false;
-                        StatusFilterComboBox.SelectedIndex = 4; // مكتملة
-                        break;
+                    switch (filterType)
+                    {
+                        case "Total":
+                            // بطاقة الإجمالي تصفّر كل الفلاتر:
+                            // بحث وحالة ونوع ومهندس وعميل
+                            // ومؤرشفة ومتأخرة
+                            ClearDelayedOnly();
+                            SearchTextBox.Text = string.Empty;
+                            StatusFilterComboBox.SelectedIndex = 0;
+                            if (ProjectTypeFilterComboBox.Items.Count > 0)
+                                ProjectTypeFilterComboBox.SelectedIndex = 0;
+                            if (EngineerFilterComboBox.Items.Count > 0)
+                                EngineerFilterComboBox.SelectedIndex = 0;
+                            if (ClientFilterComboBox.Items.Count > 0)
+                                ClientFilterComboBox.SelectedIndex = 0;
+                            ShowArchivedCheckBox.IsChecked = false;
+                            break;
+                        case "InProgress":
+                            ClearDelayedOnly();
+                            StatusFilterComboBox.SelectedIndex = 2; // قيد التنفيذ
+                            break;
+                        case "Stopped":
+                            ClearDelayedOnly();
+                            StatusFilterComboBox.SelectedIndex = 3; // متوقفة
+                            break;
+                        case "Delayed":
+                            _delayedOnly = true;
+                            UpdateDelayedIndicator();
+                            StatusFilterComboBox.SelectedIndex = 0;
+                            break;
+                        case "Completed":
+                            ClearDelayedOnly();
+                            StatusFilterComboBox.SelectedIndex = 4; // مكتملة
+                            break;
+                    }
+                }
+                finally
+                {
+                    _suppressFilterEvents = false;
                 }
 
                 await ApplyFiltersAsync();
@@ -318,6 +407,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 return; // أُلغي الإغلاق: الصفحة حية كما هي
             // من لحظة اعتماد الإغلاق لا نتيجة خلفية تلمس الواجهة
             _closed = true;
+            Interlocked.Increment(ref _filterGeneration);
             _dateTimeTimer?.Stop();
         }
 

@@ -287,9 +287,22 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 .FirstOrDefaultAsync(p => p.Id == id);
         }
 
+        /// <summary>عقد إشراف المشروع يجب أن يخص عميل المشروع نفسه.</summary>
+        private async Task ValidateSupervisionContractClientAsync(SiteProject project)
+        {
+            if (!project.SupervisionContractId.HasValue) return;
+            var contract = await _context.ProfessionalSupervisionContracts
+                .FirstOrDefaultAsync(c => c.ID == project.SupervisionContractId.Value)
+                ?? throw new Exception("عقد الإشراف المختار غير موجود");
+            if (contract.ClientId != project.ClientId)
+                throw new Exception(
+                    "عقد الإشراف المختار يخص عميلًا آخر — اختر عقدًا لعميل المشروع نفسه");
+        }
+
         // إنشاء موقع جديد
         public async Task<SiteProject> CreateProjectAsync(SiteProject project)
         {
+            await ValidateSupervisionContractClientAsync(project);
             // إنشاء كود المشروع
             project.ProjectCode = await GenerateProjectCodeAsync();
             project.CreatedAt = DateTime.UtcNow;
@@ -308,6 +321,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         // تحديث موقع
         public async Task<SiteProject> UpdateProjectAsync(SiteProject project)
         {
+            await ValidateSupervisionContractClientAsync(project);
             var existing = await _context.SiteProjects.FindAsync(project.Id);
             if (existing == null)
                 throw new Exception("الموقع غير موجود");
