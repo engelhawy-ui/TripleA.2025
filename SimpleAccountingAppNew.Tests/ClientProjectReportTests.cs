@@ -261,7 +261,7 @@ namespace SimpleAccountingAppNew.Tests
             var document = Build();
             var excelSections = document.Sections.Where(s => s.IncludeInExcel).ToList();
             Assert.Contains(excelSections, s => s.Title == "الجدول الزمني للمراحل");
-            Assert.Contains(excelSections, s => s.Title == "رصيد العميل");
+            Assert.Contains(excelSections, s => s.Title == "حسابات المشروع");
             Assert.DoesNotContain(excelSections, s => s.Title == "الملخص التنفيذي");
             Assert.DoesNotContain(excelSections, s => s.Title == "صور مراحل المشروع");
         }
@@ -686,28 +686,19 @@ namespace SimpleAccountingAppNew.Tests
 
             var document = Build(data);
             var balance = document.Sections
-                .OfType<SummarySection>().Single(x => x.Title == "رصيد العميل");
+                .OfType<SummarySection>().Single(x => x.Title == "حسابات المشروع");
             decimal Metric(string part) => balance.Metrics
                 .Single(m => m.Label.Contains(part)).Value.Number!.Value;
             Assert.Equal(750016m, Metric("مقبوضات العميل"));
-            Assert.Equal(750016m, Metric("رصيد حساب العميل"));
-            Assert.Equal(-803000m, Metric("تكاليف هذا المشروع"));
-            Assert.Equal(-80300m, Metric("أتعاب إشراف مستحقة لهذا المشروع"));
-            // الصافي بتعريف السطر نفسه: 750,016 − 803,000 − 80,300
-            Assert.Equal(-133284m, Metric("الصافي"));
+            Assert.Equal(-803000m, Metric("تكاليف المشروع"));
+            Assert.Equal(-80300m, Metric("أتعاب الإشراف"));
+            Assert.Equal(-133284m, Metric("الرصيد"));
             Assert.Contains(balance.Metrics,
                 m => m.Label.Contains("مستحق على العميل"));
 
             var text = Flatten(document);
-            // تحصيل صفر مشروح بالمقبوضات العامة، لا متناقض معها
-            Assert.Contains("لماذا المحصّل صفر؟", text);
-            Assert.Contains("750,016.00", text);
-            Assert.Contains("لم تُخصَّص منها دفعة مقابل أتعاب", text);
-            // بند فرش بلا حركة لا يظهر؛ والمستحق فعليًا يظهر باسمه
+            Assert.DoesNotContain("لماذا المحصّل صفر؟", text);
             Assert.DoesNotContain("فرش ومشتريات", text);
-            Assert.Contains("تشطيب", text);
-            // تكاليف بلا فئة: تُقال صراحة لا جدول «أخرى» موهم
-            Assert.Contains("دون تصنيف فئة", text);
         }
 
         [Fact]
@@ -729,11 +720,9 @@ namespace SimpleAccountingAppNew.Tests
             var balance = ClientProjectReportBuilder.ClientBalanceSection(data);
             decimal Metric(string part) => balance.Metrics
                 .Single(m => m.Label.Contains(part)).Value.Number!.Value;
-            Assert.Equal(-5000m, Metric("مسجلة على حساب العميل (مخصومة أصلًا)"));
-            // الباقي من الأتعاب فقط: 8,000 − 5,000
-            Assert.Equal(-3000m, Metric("غير مسجلة على حساب العميل بعد"));
-            // 95,000 + 10,000 مباشرة − 50,000 − 3,000
-            Assert.Equal(52000m, Metric("الصافي"));
+            Assert.Equal(-50000m, Metric("تكاليف المشروع"));
+            Assert.Equal(-8000m, Metric("أتعاب الإشراف"));
+            Assert.Equal(52000m, Metric("الرصيد"));
         }
 
         [Fact]
@@ -755,12 +744,8 @@ namespace SimpleAccountingAppNew.Tests
             var balance = ClientProjectReportBuilder.ClientBalanceSection(data);
             decimal Metric(string part) => balance.Metrics
                 .Single(m => m.Label.Contains(part)).Value.Number!.Value;
-            Assert.Equal(-100000m, Metric("دفعها المكتب نيابةً"));
-            Assert.Equal(-15000m, Metric("الصافي"));
-            Assert.Contains(balance.Metrics, m =>
-                m.Label == "تعريف الصافي"
-                && m.Value.Text!.Contains("مشاريع أخرى")
-                && m.Value.Text.Contains("رصيد حسابه العام"));
+            Assert.Equal(-110000m, Metric("تكاليف المشروع"));
+            Assert.Equal(-15000m, Metric("الرصيد"));
         }
 
         [Fact]
@@ -777,10 +762,8 @@ namespace SimpleAccountingAppNew.Tests
             };
             var balance = ClientProjectReportBuilder.ClientBalanceSection(data);
             Assert.Contains(balance.Metrics, m =>
-                m.Label == "الصافي"
-                && m.Value.Text!.Contains("لا يُحسب صافي نهائي"));
-            Assert.DoesNotContain(balance.Metrics, m =>
-                m.Label.StartsWith("الصافي ("));
+                m.Label == "أتعاب الإشراف"
+                && m.Value.Text!.Contains("تعذّر تحميلها"));
         }
 
         [Fact]

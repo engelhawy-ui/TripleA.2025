@@ -81,7 +81,7 @@ namespace SimpleAccountingAppNew.Tests
 
         private static decimal Net(SummarySection balance)
             => balance.Metrics.Single(
-                    m => m.Label.StartsWith("الصافي ("))
+                    m => m.Label.StartsWith("الرصيد"))
                 .Value.Number!.Value;
 
         private static string Flatten(ReportDocument document)
@@ -118,80 +118,34 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
-        public void OwnerReport_RemainingFeesAndRecoverable_InsideNetNotAddedAgain()
+        public void OwnerReport_AccountsOnceConcise_NoRepeatedFeesOrRecoverable()
         {
             var document = Build(Sample());
             var text = Flatten(document);
-
-            // الصافي كما كان قبل الفصل: 100,000 + 10,000 مدفوعة
-            // + 20,000 غير مسددة مقابلةً − 100,000 تكاليف
-            // − 30,000 نيابة هذا المشروع − 8,000 أتعاب = −8,000
-            var balance = Section(document, "رصيد العميل");
-            Assert.Equal(-8000m, Net(balance));
-
-            // متبقي الأتعاب: داخل الصافي صراحة فلا يُضاف إليه
-            var fees = Section(document, "أتعاب الإشراف");
-            Assert.Equal(5000m, Metric(fees, "المتبقي"));
-            Assert.Contains(fees.Metrics, m =>
-                m.Label == "المتبقي والصافي"
-                && m.Value.Text!.Contains("داخل تسوية «الصافي»")
-                && m.Value.Text.Contains("فلا يُضاف المتبقي إلى الصافي"));
-
-            // النيابة: نطاقها إجمالي العقد موسوم في العنوان
-            // والأسطر، مقابل نيابة هذا المشروع وحدها في الصافي
-            var recoverable = Section(document, "مدفوعة نيابةً");
-            Assert.Contains("إجمالي عقد الإشراف", recoverable.Title);
-            Assert.Equal(80000m, Metric(recoverable, "المتبقي (إجمالي العقد)"));
-            Assert.Contains(recoverable.Metrics, m =>
-                m.Label == "نطاق هذا القسم والصافي"
-                && m.Value.Text!.Contains("إجمالي عقد الإشراف كله")
-                && m.Value.Text.Contains("يحتسب نيابة هذا المشروع فقط")
-                && m.Value.Text.Contains("فلا يُضاف «المتبقي» هنا إلى الصافي"));
-            Assert.Contains("نيابة هذا المشروع", text);
-        }
-
-        [Fact]
-        public void OwnerReport_TotalClientBorne_IncludesThisProjectPassThrough()
-        {
-            var document = Build(Sample());
-            var costs = Section(document, "تكاليف المشروع وتحمل العميل");
-
-            Assert.Equal(10000m, Metric(costs, "منها دفعها العميل مباشرة"));
-            Assert.Equal(20000m,
-                Metric(costs, "منها سيدفعها العميل مباشرة للمورد"));
-            Assert.Equal(30000m,
-                Metric(costs, "دفعها المكتب نيابةً عن العميل في هذا المشروع"));
-            // 100,000 تكاليف + 30,000 نيابة هذا المشروع + 8,000 أتعاب
-            var total = costs.Metrics.Single(
-                m => m.Label.StartsWith("إجمالي تحمل العميل"));
-            Assert.Equal(138000m, total.Value.Number!.Value);
-            Assert.Contains("تكاليف المشروع", total.Label);
-            Assert.Contains("نيابةً عنه في هذا المشروع", total.Label);
-            Assert.Contains("الأتعاب المستحقة", total.Label);
+            var accounts = Section(document, "حسابات المشروع");
+            Assert.Equal(100000m, Metric(accounts, "مقبوضات العميل"));
+            Assert.Equal(-130000m, accounts.Metrics.Single(
+                m => m.Label == "تكاليف المشروع").Value.Number!.Value);
+            Assert.Equal(-8000m, Metric(accounts, "أتعاب الإشراف"));
+            Assert.Equal(-8000m, Net(accounts));
+            Assert.DoesNotContain("المتبقي", text);
+            Assert.DoesNotContain("المحصّل", text);
+            Assert.DoesNotContain("إجمالي تحمل العميل", text);
+            Assert.DoesNotContain(document.Sections.OfType<SummarySection>(),
+                x => x.Title.Contains("تحمل العميل") || x.Title == "أتعاب الإشراف");
         }
 
         [Fact]
         public void OwnerReport_ClientDirectPayable_NotShownAsPaid_NetNeutral()
         {
             var document = Build(Sample());
-            var balance = Section(document, "رصيد العميل");
-
-            // المدفوعة فعلًا وحدها «دفعها»؛ غير المسددة باسمها
-            Assert.Equal(10000m,
-                Metric(balance, "دفعها العميل مباشرة ضمن تكاليف المشروع"));
-            var payable = balance.Metrics.Single(
+            var accounts = Section(document, "حسابات المشروع");
+            Assert.Equal(10000m, Metric(accounts, "منها دفعها العميل مباشرة"));
+            var payable = accounts.Metrics.Single(
                 m => m.Label.Contains("سيدفعها العميل مباشرة للمورد"));
             Assert.Equal(20000m, payable.Value.Number!.Value);
             Assert.Contains("غير مسددة بعد", payable.Label);
-            Assert.Contains("لا تظهر مستحقة للمكتب", payable.Label);
-            Assert.DoesNotContain(balance.Metrics, m =>
-                m.Label.StartsWith("دفعها العميل مباشرة")
-                && m.Value.Number == 20000m);
-            // تعريف الصافي يشرح مقابلتها، والصافي محايد كما أعلاه
-            Assert.Contains(balance.Metrics, m =>
-                m.Label == "تعريف الصافي"
-                && m.Value.Text!.Contains("ما سيدفعه مباشرة للمورد غير المسدد"));
-            Assert.Equal(-8000m, Net(balance));
+            Assert.Equal(-8000m, Net(accounts));
         }
 
         [Fact]
@@ -275,21 +229,17 @@ namespace SimpleAccountingAppNew.Tests
                     new SiteReportOptions { IncludeFinancial = true });
                 var text = Flatten(document);
 
-                var costs = Section(document, "تكاليف المشروع وتحمل العميل");
-                Assert.Equal(80000m, costs.Metrics.Single(
+                var costs = Section(document, "حسابات المشروع");
+                Assert.Equal(-80000m, costs.Metrics.Single(
                     m => m.Label == "تكاليف المشروع").Value.Number!.Value);
                 Assert.Equal(30000m,
                     Metric(costs, "منها دفعها العميل مباشرة"));
                 Assert.Equal(50000m,
                     Metric(costs, "منها سيدفعها العميل مباشرة للمورد"));
-                // تفصيل الفئة يفصلهما أيضًا
-                Assert.Contains("خامات دفعها العميل مباشرة", text);
-                Assert.Contains(
-                    "خامات سيدفعها العميل مباشرة (غير مسددة بعد)", text);
 
                 // الصافي محايد: 0 + 30,000 + 50,000 مقابلةً
                 // − 80,000 تكاليف = 0، وغير المسددة ليست للمكتب
-                var balance = Section(document, "رصيد العميل");
+                var balance = Section(document, "حسابات المشروع");
                 Assert.Equal(0m, Net(balance));
                 Assert.DoesNotContain(balance.Metrics, m =>
                     m.Label.StartsWith("دفعها العميل مباشرة")

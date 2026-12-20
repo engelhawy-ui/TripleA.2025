@@ -283,7 +283,7 @@ namespace SimpleAccountingAppNew.Tests
             Assert.DoesNotContain("صور مرحلة: الخرسانات", none);
             Assert.DoesNotContain("ملاحظة عميل رقم 1", none);
             Assert.DoesNotContain(LongLogText, none);
-            Assert.DoesNotContain("رصيد العميل", none);
+            Assert.DoesNotContain("حسابات المشروع", none);
 
             var all = Flatten(Build(SiteReportKind.Client, AllOptions()));
             Assert.Contains("صور مرحلة: الخرسانات", all);
@@ -292,8 +292,8 @@ namespace SimpleAccountingAppNew.Tests
             Assert.DoesNotContain("مشكلة داخلية سرية", all);
             Assert.DoesNotContain("ملاحظة فنية سرية", all);
             Assert.DoesNotContain("إجراء داخلي سري", all);
-            Assert.Contains("رصيد العميل", all);
-            Assert.Contains("إجمالي الأتعاب المستحقة", all);
+            Assert.Contains("حسابات المشروع", all);
+            Assert.Contains("أتعاب الإشراف", all);
         }
 
         [Fact]
@@ -352,7 +352,7 @@ namespace SimpleAccountingAppNew.Tests
                         .ToList();
                     // Excel: جداول المراحل والحسابات فقط، بلا سرد ولا صور.
                     Assert.Contains(cells, c => c.Contains("الخرسانات"));
-                    Assert.Contains(cells, c => c.Contains("رصيد العميل"));
+                    Assert.Contains(cells, c => c.Contains("حسابات المشروع"));
                     Assert.DoesNotContain(cells, c => c.Contains("ملاحظة عميل رقم 8"));
                     Assert.DoesNotContain(cells, c => c.Contains("photo-7.png"));
                     Assert.DoesNotContain(cells, c => c.Contains(InternalNoteTitle));

@@ -1201,7 +1201,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     Model = clientData.Model,
                     LandArea = clientData.LandArea,
                     PhoneNumber = clientData.PhoneNumber,
-                    FloorsText = BuildFloorsText(clientData)
+                    FloorsText = BuildFloorsText(clientData, stages, project.WorkNature)
                 },
                 Contract = contractData == null ? null : new SiteReportContractInfo
                 {
@@ -1380,7 +1380,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         StageStatus = stage?.Status,
                         ShowInClientReport = a.ShowInClientReport
                     };
-                    photoPaths[photo] = a.FilePath;
+                    photoPaths[photo] = ResolvePhotoPath(
+                        a.FilePath, a.ThumbnailPath, a.FileName,
+                        clientData?.OwnerName, clientData?.ClientCode);
                     return photo;
                 }).ToList();
                 foreach (var selected in
@@ -1464,14 +1466,33 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             return key;
         }
 
-        private static string? BuildFloorsText(Client client)
+        internal static string? BuildFloorsText(
+            Client client, List<SiteProjectStage>? stages = null,
+            string? workNature = null)
         {
             var parts = new List<string>();
-            if (client.BasementCount is > 0) parts.Add($"بدروم ×{client.BasementCount}");
-            if (client.GroundFloor > 0) parts.Add("أرضي");
-            if (client.RepeatedFloors is > 0) parts.Add($"متكرر ×{client.RepeatedFloors}");
-            if (client.RoofRooms is > 0) parts.Add($"غرف سطح ×{client.RoofRooms}");
-            if (client.HasMezzanineFloor) parts.Add("ميزانين");
+            if (client.BasementCount is > 0)
+                parts.Add(client.BasementCount == 1
+                    ? "البدروم" : $"{client.BasementCount} بدروم");
+            if (client.GroundFloor > 0) parts.Add("الدور الأرضي");
+            if (client.RepeatedFloors is > 0)
+                parts.Add(client.RepeatedFloors switch
+                {
+                    1 => "دور متكرر",
+                    2 => "دوران متكرران",
+                    3 => "ثلاثة أدوار متكررة",
+                    _ => $"{client.RepeatedFloors} أدوار متكررة"
+                });
+            if (client.RoofRooms is > 0) parts.Add("غرف السطح");
+
+            string scope = string.Join(" ", stages?.Select(x => x.StageName)
+                ?? Enumerable.Empty<string>()) + " " + (workNature ?? string.Empty);
+            bool hasSetbacks = scope.Contains("ردود");
+            bool explicitMezzanine = scope.Contains("ميزانين");
+            if (hasSetbacks) parts.Add("الردود");
+            else if (client.HasMezzanineFloor || explicitMezzanine)
+                parts.Add("ميزانين");
+            if (scope.Contains("سور")) parts.Add("السور");
             if (client.HasWaterTank) parts.Add("خزان مياه");
             return parts.Count == 0 ? null : string.Join(" + ", parts);
         }
@@ -1482,6 +1503,43 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 return attachment.FileType.Contains("image", StringComparison.OrdinalIgnoreCase);
             var extension = Path.GetExtension(attachment.FileName ?? string.Empty).ToLowerInvariant();
             return extension is ".jpg" or ".jpeg" or ".png" or ".gif" or ".bmp";
+        }
+
+        /// <summary>
+        /// مسار الصورة الفعلي: المسجل إن وُجد، وإلا المصغرة، وإلا
+        /// بحث بالاسم نفسه داخل ملف العميل (مسارات 278 اليدوية
+        /// ومجلدات المراحل) حتى لا تختفي صورة موجودة لمجرد تغير
+        /// جذر أو نقل مجلد. لا بحث خارج ملف العميل.
+        /// </summary>
+        internal static string? ResolvePhotoPath(
+            string? filePath, string? thumbnailPath, string? fileName,
+            string? clientName, string? clientCode,
+            string? clientFilesRootOverride = null)
+        {
+            if (!string.IsNullOrWhiteSpace(filePath) && File.Exists(filePath))
+                return filePath;
+            if (!string.IsNullOrWhiteSpace(thumbnailPath)
+                && File.Exists(thumbnailPath))
+                return thumbnailPath;
+            if (string.IsNullOrWhiteSpace(fileName))
+                return filePath;
+            try
+            {
+                string root = clientFilesRootOverride
+                    ?? ClientContractFileService.BaseClientFilesPath;
+                string clientFolder = ClientContractFileService
+                    .ResolveClientFolderPath(root, clientName, clientCode);
+                if (!Directory.Exists(clientFolder))
+                    return filePath;
+                return Directory.EnumerateFiles(
+                        clientFolder, Path.GetFileName(fileName),
+                        SearchOption.AllDirectories)
+                    .FirstOrDefault() ?? filePath;
+            }
+            catch
+            {
+                return filePath;
+            }
         }
 
         private static byte[]? TryReadPhotoBytes(string? filePath)
@@ -2148,36 +2206,65 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 total += entry.Amount;
             }
 
-            // ثم المطابقة بالتاريخ والمبلغ باستهلاك واحد لواحد:
-            // لكل (تاريخ، مبلغ) يُحتسب الأقل من عدد المصروفات
-            // وعدد القيود، فلا يتضاعف ائتمان قيد واحد.
+            // ثم المطابقة بالتاريخ والمبلغ باستهلاك واحد لواحد.
             var unlinkedEntries = expenseEntries
                 .Where(t => !t.SiteProjectExpenseId.HasValue)
                 .ToList();
-            var expenseGroups = remainingExpenses
-                .GroupBy(e => (e.Date.Date, e.Amount))
-                .ToDictionary(g => g.Key, g => g.Count());
-            var entryGroups = unlinkedEntries
-                .GroupBy(t => (t.Date.Date, t.Amount))
-                .ToDictionary(g => g.Key, g => g.Count());
-            foreach (var (key, expenseCount) in expenseGroups)
+            foreach (var expense in remainingExpenses.ToList())
             {
-                if (!entryGroups.TryGetValue(key, out var entryCount))
-                    continue; // بلا مرآة: يبقى مخصومًا في الصافي
-                var matched = Math.Min(expenseCount, entryCount);
-                total += matched * key.Amount;
-                if (expenseCount != entryCount)
-                {
-                    warnings.Add(
-                        $"تنبيه مطابقة غامضة: {expenseCount} مصروف موقع " +
-                        $"في هذا المشروع بتاريخ {key.Date:yyyy-MM-dd} " +
-                        $"وبمبلغ {key.Amount:N2} ج.م يقابلها " +
-                        $"{entryCount} قيد مصروف على حساب العميل — " +
-                        $"حُسبت {matched} مطابقة فقط في تسوية الصافي؛ " +
-                        "اربط القيود بمصروفاتها صراحة لرفع الغموض.");
-                }
+                var entry = unlinkedEntries.FirstOrDefault(t =>
+                    t.Date.Date == expense.Date.Date && t.Amount == expense.Amount);
+                if (entry == null) continue;
+                unlinkedEntries.Remove(entry);
+                remainingExpenses.Remove(expense);
+                total += entry.Amount;
+            }
+
+            // مصروف واحد قد يقابله أكثر من قيد على حساب العميل
+            // بتاريخ مختلف (جواب التعدين 4,000 = 2,500+500+1,000).
+            // لا نطابق إلا مجموعة جزئية وحيدة بمجموع المصروف تمامًا
+            // من القيود المتبقية، فلا نخترع مقابلة غامضة.
+            foreach (var expense in remainingExpenses.ToList())
+            {
+                var subset = UniqueSubsetSum(unlinkedEntries, expense.Amount);
+                if (subset == null) continue;
+                foreach (var entry in subset)
+                    unlinkedEntries.Remove(entry);
+                remainingExpenses.Remove(expense);
+                total += expense.Amount;
             }
             return total;
+        }
+
+        /// <summary>
+        /// مجموعة جزئية وحيدة من قيود موجبة مجموعها الهدف تمامًا،
+        /// أو null عند الغياب/الغموض. بحث محدود العدد حتى لا
+        /// يتحول تقرير كبير لبحث أسي.
+        /// </summary>
+        internal static List<Transaction>? UniqueSubsetSum(
+            List<Transaction> entries, decimal target)
+        {
+            var candidates = entries.Where(t => t.Amount > 0m && t.Amount <= target)
+                .Take(28).ToList();
+            List<Transaction>? found = null;
+            var current = new List<Transaction>();
+            bool Search(int index, decimal sum)
+            {
+                if (sum == target && current.Count > 1)
+                {
+                    if (found != null) return true; // غامض
+                    found = current.ToList();
+                    return false;
+                }
+                if (index >= candidates.Count || sum >= target)
+                    return false;
+                current.Add(candidates[index]);
+                if (Search(index + 1, sum + candidates[index].Amount))
+                    return true;
+                current.RemoveAt(current.Count - 1);
+                return Search(index + 1, sum);
+            }
+            return Search(0, 0m) ? null : found;
         }
 
         /// <summary>

@@ -42,7 +42,7 @@ namespace SimpleAccountingAppNew.Tests
 
         private static decimal Net(SummarySection balance)
             => balance.Metrics.Single(
-                    m => m.Label.StartsWith("الصافي ("))
+                    m => m.Label.StartsWith("الرصيد"))
                 .Value.Number!.Value;
 
         private static string Flatten(ReportDocument document)
@@ -294,40 +294,22 @@ namespace SimpleAccountingAppNew.Tests
             var document = fx.Build();
             var text = Flatten(document);
 
-            var costs = Section(document, "تكاليف المشروع وتحمل العميل");
-            Assert.Equal(104000m, costs.Metrics.Single(
+            var accounts = Section(document, "حسابات المشروع");
+            Assert.Equal(115510m, Metric(accounts, "مقبوضات العميل"));
+            Assert.Equal(-110000m, accounts.Metrics.Single(
                 m => m.Label == "تكاليف المشروع").Value.Number!.Value);
-            Assert.Equal(100000m,
-                Metric(costs, "منها مشتريات مكتب نيابةً عن العميل"));
-            Assert.Equal(6000m, Metric(costs,
-                "دفعها المكتب نيابةً عن العميل في هذا المشروع"));
-            var borne = costs.Metrics.Single(
-                m => m.Label.StartsWith("إجمالي تحمل العميل"));
-            Assert.Equal(115510m, borne.Value.Number!.Value);
-
-            // تفصيل الفئة: مشتريات المكتب بفئتها ومصروف الموقع بفئته
-            Assert.Contains("مشتريات مكتب نيابةً عن العميل", text);
-            var category = document.Sections.OfType<TableSection>()
-                .Single(t => t.Title.Contains("بالفئة"));
-            Assert.Contains(category.Rows, r =>
-                r.Cells[0].Text == "مشتريات مكتب نيابةً عن العميل"
-                && r.Cells[1].Number == 100000m);
-            Assert.Contains(category.Rows, r =>
-                r.Cells[0].Text == "خامات" && r.Cells[1].Number == 4000m);
+            Assert.Equal(-5510m, Metric(accounts, "أتعاب الإشراف"));
+            Assert.DoesNotContain(document.Sections.OfType<SummarySection>(),
+                x => x.Title.Contains("تحمل العميل") || x.Title == "أتعاب الإشراف");
 
             // رصيد الحساب صفر (وارد − قيود تكلفة ومصروف ومرايا)،
             // والمقابل المسجل على الحساب 110,000 يرد في التسوية
             // فلا تُخصم التكاليف مرتين، والأتعاب كلها مسجلة فلا
             // باقي غير مسجل، والصافي صفر تمامًا
-            var balance = Section(document, "رصيد العميل");
-            Assert.Equal(110000m,
-                Metric(balance, "تكاليف مسجلة على حساب العميل أصلًا"));
-            Assert.DoesNotContain(balance.Metrics, m =>
-                m.Label.Contains("غير مسجلة على حساب العميل بعد"));
+            var balance = Section(document, "حسابات المشروع");
             Assert.Equal(0m, Net(balance));
             Assert.Contains(balance.Metrics, m =>
-                m.Label == "تعريف الصافي"
-                && m.Value.Text!.Contains("المسجلة على حسابه أصلًا بقيود"));
+                m.Label == "حالة الحساب");
         }
 
         // ===== ضوابط سلبية =====
@@ -341,10 +323,8 @@ namespace SimpleAccountingAppNew.Tests
             fx.AddSiteExpense(SiteExpenseKind.PassThrough, 6000m,
                 new DateTime(2026, 12, 3), category: "رسوم");
 
-            var balance = Section(fx.Build(), "رصيد العميل");
-            Assert.Equal(-6000m, Metric(balance, "دفعها المكتب نيابةً"));
-            Assert.DoesNotContain(balance.Metrics, m =>
-                m.Label.Contains("تكاليف مسجلة على حساب العميل أصلًا"));
+            var balance = Section(fx.Build(), "حسابات المشروع");
+            Assert.Equal(-6000m, Metric(balance, "تكاليف المشروع"));
             Assert.Equal(-6000m, Net(balance));
         }
 
@@ -358,15 +338,9 @@ namespace SimpleAccountingAppNew.Tests
             fx.AddOfficeInvoice(100000m, new DateTime(2026, 12, 1));
 
             var document = fx.Build();
-            var costs = Section(document, "تكاليف المشروع وتحمل العميل");
-            Assert.Equal(100000m, costs.Metrics.Single(
+            var balance = Section(document, "حسابات المشروع");
+            Assert.Equal(-100000m, balance.Metrics.Single(
                 m => m.Label == "تكاليف المشروع").Value.Number!.Value);
-            Assert.Equal(100000m,
-                Metric(costs, "منها مشتريات مكتب نيابةً عن العميل"));
-
-            var balance = Section(document, "رصيد العميل");
-            Assert.DoesNotContain(balance.Metrics, m =>
-                m.Label.Contains("تكاليف مسجلة على حساب العميل أصلًا"));
             Assert.Equal(-100000m, Net(balance));
         }
 
@@ -403,9 +377,7 @@ namespace SimpleAccountingAppNew.Tests
             fx.AddTx(TransactionType.Expense, 1000m, date);
 
             var document = fx.Build();
-            var balance = Section(document, "رصيد العميل");
-            Assert.Equal(1000m,
-                Metric(balance, "تكاليف مسجلة على حساب العميل أصلًا"));
+            var balance = Section(document, "حسابات المشروع");
             // رصيد الحساب −1,000 + مقابل 1,000 − نيابة 2,000
             Assert.Equal(-2000m, Net(balance));
             Assert.Contains("متطابقة التاريخ والمبلغ قيد مراجعة المكتب",
@@ -427,10 +399,7 @@ namespace SimpleAccountingAppNew.Tests
             fx.AddTx(TransactionType.SupervisionFeeAccrual, 500m, date);
             fx.AddTx(TransactionType.Income, 500m, date);
 
-            var balance = Section(fx.Build(), "رصيد العميل");
-            Assert.DoesNotContain(balance.Metrics, m =>
-                m.Label.Contains("غير مسجلة على حساب العميل بعد")
-                || m.Label.Contains("تزيد عن مستحق هذا المشروع"));
+            var balance = Section(fx.Build(), "حسابات المشروع");
             Assert.Equal(0m, Net(balance));
         }
 

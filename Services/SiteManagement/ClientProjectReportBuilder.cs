@@ -40,6 +40,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         public int PauseDays { get; set; }
         public DateTime? PlannedDelivery { get; set; }
         public DateTime? ExpectedDelivery { get; set; }
+        /// <summary>كل مراحل النطاق المسجل مكتملة، ولو كان المشروع متوقفًا بعده.</summary>
+        public bool ScopeCompleted { get; set; }
         public SiteReportStage? CurrentStage { get; set; }
         public SiteReportStage? NextStage { get; set; }
         public bool IsPaused { get; set; }
@@ -56,13 +58,21 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
             result.ActualProgress = Weighted(stages, s =>
                 s.Status == "مكتملة" ? 100m : Clamp(s.ProgressPercentage));
+            result.ScopeCompleted = stages.Count > 0
+                && stages.All(s => s.Status == "مكتملة");
             // الخطة تواريخ مسجلة لا استنتاج من الإنجاز: مرحلة مكتملة
             // بلا تواريخ مخططة لا تصنع نسبة مخططة تساوي الفعلية.
             var plannedStages = stages.Where(s =>
                 PlannedStart(s).HasValue && PlannedEnd(s).HasValue).ToList();
             result.HasPlannedSchedule = plannedStages.Count > 0
                 || (data.PlannedStartDate.HasValue && data.PlannedEndDate.HasValue);
-            if (plannedStages.Count > 0)
+            if (result.ScopeCompleted)
+            {
+                // اكتمل النطاق المسجل كله؛ مقارنة تقويمية لاحقة
+                // (مثل 14/18 مرحلة حلّ موعدها) توهم بعمل متبقٍ.
+                result.PlannedProgress = 100m;
+            }
+            else if (plannedStages.Count > 0)
             {
                 // النسبة المخططة على المراحل المخططة وحدها بأوزانها،
                 // حتى لا تُخفَّض بمراحل لا خطة لها ولا تُرفع بها.
@@ -91,8 +101,10 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             result.PauseDays = PauseUnionDays(data.Pauses, today);
             var stageEnds = stages.Where(s => PlannedEnd(s).HasValue)
                 .Select(s => PlannedEnd(s)!.Value).ToList();
-            result.PlannedDelivery = data.PlannedEndDate
-                                     ?? (stageEnds.Count > 0 ? stageEnds.Max() : (DateTime?)null);
+            result.PlannedDelivery = result.ScopeCompleted
+                ? null
+                : data.PlannedEndDate
+                  ?? (stageEnds.Count > 0 ? stageEnds.Max() : (DateTime?)null);
 
             // التأخير الحالي: أكبر تجاوز لنهاية مخططة لمرحلة غير منتهية،
             // أو تجاوز التسليم المخطط للمشروع كله.
@@ -137,6 +149,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                                              || s.ProgressPercentage > 0m
                                              || s.ActualStartDate.HasValue);
             result.StatusText = completed ? "مكتمل"
+                : result.IsPaused && allStagesCompleted
+                    ? "متوقف — النطاق المسجل مكتمل"
                 : result.IsPaused ? "متوقف"
                 : stages.Any(s => s.Status == "قيد التنفيذ") || started ? "جارٍ"
                 : string.IsNullOrWhiteSpace(data.Status) ? "غير محدد" : data.Status;
@@ -164,8 +178,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     // التوقف يفسر الجدول بنفسه: لا فروع تأخير
                     // فوقه توحي بأن العمل جارٍ ومتأخر.
                     ? (allStagesCompleted
-                          ? "مراحل المشروع المسجلة مكتملة، لكن حالة " +
-                            "المشروع متوقفة حاليًا"
+                          ? "اكتمل نطاق العمل المسجل كله، والعمل متوقف بعده؛ " +
+                            "لا أعمال متبقية ضمن هذا النطاق ولا تسليم مستقبلي له"
                           : "العمل متوقف حاليًا") +
                       (result.PauseDays > 0
                           ? $"، والتوقفات المسجلة {result.PauseDays} يومًا."
@@ -495,7 +509,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 new("الإنجاز الفعلي",
                     ReportValue.FromPercent(a.ActualProgress / 100m), SummaryEmphasis.Total)
             };
-            if (a.HasPlannedSchedule)
+            if (a.ScopeCompleted)
+            {
+                metrics.Add(Text("نطاق العمل", "مكتمل بالكامل"));
+            }
+            else if (a.HasPlannedSchedule)
             {
                 metrics.Add(new SummaryMetric("الإنجاز المخطط حتى اليوم",
                     ReportValue.FromPercent(a.PlannedProgress / 100m)));
@@ -528,7 +546,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         ? $" — قبل {SiteTimelineAnalyzer.Fmt(decisions[0].DueDate.Value)}"
                         : string.Empty)));
             }
-            metrics.Add(Text("موعد التقرير التالي", NextReportText(data, issuedAt)));
+            if (!a.ScopeCompleted)
+                metrics.Add(Text("موعد التقرير التالي", NextReportText(data, issuedAt)));
             if (a.DelayDays > 0)
             {
                 metrics.Add(Text("خطة معالجة التأخير",
@@ -559,7 +578,6 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             var metrics = new List<SummaryMetric>();
             AddText(metrics, "نوع المشروع", data.ProjectTypeName);
             AddText(metrics, "طبيعة العمل", data.WorkNature);
-            AddText(metrics, "عنوان الموقع", data.SiteAddress);
             AddText(metrics, "المدينة", data.City ?? data.Client?.PieceCity);
             AddText(metrics, "النموذج", data.Client?.Model);
             AddText(metrics, "الأدوار", data.Client?.FloorsText);
@@ -570,7 +588,6 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             }
             AddText(metrics, "عقد الإشراف",
                 data.Contract?.ContractNumber ?? data.Fees?.ContractNumber);
-            AddText(metrics, "نوع الأتعاب", data.Fees?.KindText);
             AddText(metrics, "المهندس المسؤول",
                 data.ResponsibleEngineerName ?? data.Contract?.EngineerName);
             AddText(metrics, "المقاول الحالي",
@@ -624,7 +641,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         ? ReportValue.FromNumber(deviation.Value)
                         : ReportValue.Empty));
             }
-            table.Rows.Add(ReportRow.Note(a.HasPlannedSchedule
+            table.Rows.Add(ReportRow.Note(a.ScopeCompleted
+                ? "كل مراحل النطاق المسجل مكتملة؛ لا عمل متبقٍ ضمنه."
+                : a.HasPlannedSchedule
                 ? $"أيام التوقف الإجمالية المسجلة: {a.PauseDays} يومًا. " +
                   $"التأخير الحالي: {a.DelayDays} يومًا. " +
                   (a.ExpectedDelivery.HasValue
@@ -642,31 +661,6 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             SiteReportData data, SiteReportOptions options, DateTime periodStart)
         {
             var group = NoExcel(new GroupSection { Title = "ما تم إنجازه" });
-            var done = data.Stages.Where(s => s.Status == "مكتملة").ToList();
-            var table = new TableSection
-            {
-                Title = "المراحل المنتهية",
-                IncludeInExcel = false,
-                EmptyText = "لا توجد مراحل منتهية بعد.",
-                Columns = new List<ReportColumn>
-                {
-                    new("stage", "المرحلة", ReportValueKind.Text, 34),
-                    new("actualStart", "بدء فعلي", ReportValueKind.Date, 15, ReportAlignment.Center),
-                    new("actualEnd", "انتهاء فعلي", ReportValueKind.Date, 15, ReportAlignment.Center),
-                    new("plannedEnd", "انتهاء مخطط", ReportValueKind.Date, 15, ReportAlignment.Center)
-                }
-            };
-            foreach (var s in done)
-            {
-                table.Rows.Add(ReportRow.Data(
-                    ReportValue.FromText(s.StageName),
-                    DateValue(s.ActualStartDate),
-                    DateValue(s.ActualEndDate),
-                    DateValue(SiteTimelineAnalyzer.PlannedEnd(s))));
-            }
-            if (done.Count > 0)
-                group.Children.Add(table);
-
             // أعمال الفترة: منجزة وجارية فقط من يوميات معتمدة — المشاكل
             // والملاحظات الفنية والإجراءات لا تخرج هنا أبدًا.
             var works = new List<string>();
@@ -781,6 +775,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         private static GroupSection? CurrentAndLookAhead(
             SiteReportData data, SiteTimelineAnalytics a, DateTime today)
         {
+            if (a.ScopeCompleted)
+                return null;
             var group = NoExcel(new GroupSection { Title = "الوضع الحالي والنظرة القادمة" });
             var current = new List<string>();
             if (a.CurrentStage != null)
@@ -1046,160 +1042,74 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             var client = data.Client!;
             var costs = data.ProjectCosts;
             var metrics = new List<SummaryMetric>();
-            var hasBreakdown = client.IncomeTotal != 0m
-                               || client.ExpenseTotal != 0m
-                               || client.FeeAccrualMirrorTotal != 0m;
-            if (hasBreakdown)
-            {
-                metrics.Add(new SummaryMetric("مقبوضات العميل (وارد حسابه)",
+
+            // تقرير العميل مختصر: المقبوضات والتكاليف والأتعاب
+            // والرصيد مرة واحدة فقط، بلا إعادة في أقسام لاحقة.
+            if (client.IncomeTotal != 0m)
+                metrics.Add(new SummaryMetric("مقبوضات العميل",
                     ReportValue.FromMoney(client.IncomeTotal),
                     SummaryEmphasis.Income));
-                if (client.ExpenseTotal != 0m)
-                {
-                    metrics.Add(new SummaryMetric(
-                        "مصروفات ومشتريات مسجلة على حساب العميل",
-                        ReportValue.FromMoney(-client.ExpenseTotal),
-                        SummaryEmphasis.Expense));
-                }
-                if (client.FeeAccrualMirrorTotal != 0m)
-                {
-                    metrics.Add(new SummaryMetric(
-                        "أتعاب إشراف مسجلة على حساب العميل (مخصومة أصلًا)",
-                        ReportValue.FromMoney(-client.FeeAccrualMirrorTotal),
-                        SummaryEmphasis.Expense));
-                }
-            }
-            metrics.Add(client.Balance == 0m && !hasBreakdown
-                ? Text("رصيد حساب العميل",
-                    "لا رصيد قائم للعميل أو عليه حتى تاريخ التقرير")
-                : new SummaryMetric(
-                    "رصيد حساب العميل (قبل تكاليف هذا المشروع وأتعابه غير المسجلة عليه)",
-                    ReportValue.FromMoney(client.Balance),
-                    SummaryEmphasis.Total));
 
-            if (costs != null
-                && (costs.ProjectCosts != 0m || costs.AccruedFees != 0m
-                    || costs.PassThroughPaidByOffice != 0m
-                    || costs.ClientDirectCosts != 0m
-                    || costs.ClientDirectPayableCosts != 0m
-                    || costs.CostsOnClientAccount != 0m
-                    || costs.FeesLoadFailed))
+            if (costs != null)
             {
+                var projectCosts = costs.ProjectCosts + costs.PassThroughPaidByOffice;
+                if (projectCosts != 0m)
+                    metrics.Add(new SummaryMetric("تكاليف المشروع",
+                        ReportValue.FromMoney(-projectCosts),
+                        SummaryEmphasis.Expense));
                 if (costs.ClientDirectCosts != 0m)
-                {
-                    metrics.Add(new SummaryMetric(
-                        "دفعها العميل مباشرة ضمن تكاليف المشروع (تُضاف لمقبوضاته)",
-                        ReportValue.FromMoney(costs.ClientDirectCosts),
-                        SummaryEmphasis.Income));
-                }
+                    metrics.Add(new SummaryMetric("منها دفعها العميل مباشرة",
+                        ReportValue.FromMoney(costs.ClientDirectCosts)));
                 if (costs.ClientDirectPayableCosts != 0m)
-                {
-                    // غير مسددة بعد: ليست مقبوضات ولا «دفعها»،
-                    // لكنها داخل تكاليف المشروع أدناه فتُقابل هنا
-                    // حتى لا تظهر مستحقة للمكتب وهي للمورد.
                     metrics.Add(new SummaryMetric(
-                        "سيدفعها العميل مباشرة للمورد — غير مسددة بعد " +
-                        "(ضمن تكاليف المشروع؛ تُقابل في التسوية فلا " +
-                        "تظهر مستحقة للمكتب)",
+                        "منها سيدفعها العميل مباشرة للمورد — غير مسددة بعد",
                         ReportValue.FromMoney(costs.ClientDirectPayableCosts)));
-                }
-                if (costs.ProjectCosts != 0m)
-                {
-                    metrics.Add(new SummaryMetric("تكاليف هذا المشروع",
-                        ReportValue.FromMoney(-costs.ProjectCosts),
-                        SummaryEmphasis.Expense));
-                }
-                if (costs.PassThroughPaidByOffice != 0m)
-                {
-                    metrics.Add(new SummaryMetric(
-                        "دفعها المكتب نيابةً عن العميل في هذا المشروع (قابلة للاسترداد)",
-                        ReportValue.FromMoney(-costs.PassThroughPaidByOffice),
-                        SummaryEmphasis.Expense));
-                }
-                if (costs.CostsOnClientAccount != 0m)
-                {
-                    // مسجلة بقيود على حسابه فخصمت رصيده أصلًا:
-                    // تُرد هنا مقابلةً لخصم التكاليف والنيابة
-                    // أعلاه حتى لا تُخصم التكلفة مرتين.
-                    metrics.Add(new SummaryMetric(
-                        "تكاليف مسجلة على حساب العميل أصلًا (مقابلةً " +
-                        "لخصمها في رصيد حسابه حتى لا تُخصم مرتين)",
-                        ReportValue.FromMoney(costs.CostsOnClientAccount),
-                        SummaryEmphasis.Income));
-                }
                 if (costs.FeesLoadFailed)
                 {
-                    metrics.Add(Text("الصافي",
-                        "لا يُحسب صافي نهائي في هذا التقرير لأن أتعاب " +
-                        "الإشراف تعذّر تحميلها؛ راجع عقد الإشراف وأعد إصدار التقرير."));
+                    metrics.Add(Text("أتعاب الإشراف",
+                        "تعذّر تحميلها — راجع عقد الإشراف"));
                 }
-                else
+                else if (costs.AccruedFees != 0m)
                 {
-                    var unrecordedFees = costs.AccruedFees - costs.FeesOnClientAccount;
-                    if (unrecordedFees > 0m)
-                    {
-                        metrics.Add(new SummaryMetric(
-                            costs.FeesOnClientAccount != 0m
-                                ? "أتعاب إشراف مستحقة غير مسجلة على حساب العميل بعد (الباقي من إجمالي الأتعاب)"
-                                : "أتعاب إشراف مستحقة لهذا المشروع",
-                            ReportValue.FromMoney(-unrecordedFees),
-                            SummaryEmphasis.Expense));
-                    }
-                    else if (unrecordedFees < 0m)
-                    {
-                        metrics.Add(new SummaryMetric(
-                            "أتعاب مسجلة على حساب العميل تزيد عن مستحق هذا المشروع (تُرد للصافي)",
-                            ReportValue.FromMoney(-unrecordedFees),
-                            SummaryEmphasis.Income));
-                    }
-                    // غير المسددة تُضاف مقابلةً لدخولها في تكاليف
-                    // المشروع: أثرها محايد والصافي كما كان قبل
-                    // فصلها عن المدفوعة فعلًا. والمسجل على حساب
-                    // العميل بقيود يُضاف مقابلةً لخصمه في رصيد
-                    // حسابه أصلًا حتى لا تُخصم التكلفة مرتين.
-                    var net = client.Balance + costs.ClientDirectCosts
-                              + costs.ClientDirectPayableCosts
-                              + costs.CostsOnClientAccount
-                              - costs.ProjectCosts
-                              - costs.PassThroughPaidByOffice
-                              - unrecordedFees;
-                    metrics.Add(new SummaryMetric(
-                        net >= 0m
-                            ? "الصافي (لصالح العميل بعد تكاليف المشروع وأتعابه)"
-                            : "الصافي (مستحق على العميل بعد تكاليف المشروع وأتعابه)",
-                        ReportValue.FromMoney(net),
-                        SummaryEmphasis.Total));
-                    metrics.Add(Text("تعريف الصافي",
-                        "رصيد حساب العميل العام + ما دفعه مباشرة ضمن تكاليف " +
-                        "المشروع" +
-                        (costs.ClientDirectPayableCosts != 0m
-                            ? " + ما سيدفعه مباشرة للمورد غير المسدد بعد " +
-                              "(مقابلةً لدخوله في تكاليف المشروع حتى لا " +
-                              "يظهر مستحقًا للمكتب)"
-                            : string.Empty) +
-                        (costs.CostsOnClientAccount != 0m
-                            ? " + تكاليف المشروع والنيابة المسجلة على " +
-                              "حسابه أصلًا بقيود (مقابلةً لخصمها في " +
-                              "رصيد حسابه حتى لا تُخصم مرتين)"
-                            : string.Empty) +
-                        " − تكاليف المشروع − ما دفعه المكتب نيابةً عنه " +
-                        "فيه − أتعاب الإشراف المستحقة غير المسجلة على حسابه؛ " +
-                        "الأتعاب المسجلة على حسابه أصلًا لا تُخصم مرتين، " +
-                        "والمسترد من المدفوع نيابةً وارد في حسابه أصلًا." +
-                        (client.HasOtherSiteProjects
-                            ? " تنبيه: للعميل مشاريع أخرى، ورصيد حسابه العام " +
-                              "يشمل قيودها كلها لا هذا المشروع وحده، فالصافي " +
-                              "تسوية حساب عام مقابل تكاليف هذا المشروع."
-                            : string.Empty) +
-                        (data.Fees?.SharedContract == true
-                            ? " وعقد الإشراف مشترك بين أكثر من مشروع، فالأتعاب " +
-                              "المخصومة هنا إجمالي العقد كله لا هذا المشروع وحده."
-                            : string.Empty)));
+                    string feeLabel = string.IsNullOrWhiteSpace(data.Fees?.KindText)
+                        ? "أتعاب الإشراف"
+                        : $"أتعاب الإشراف ({data.Fees.KindText.Trim()})";
+                    metrics.Add(new SummaryMetric(feeLabel,
+                        ReportValue.FromMoney(-costs.AccruedFees),
+                        SummaryEmphasis.Expense));
                 }
             }
+
+            if (costs == null || costs.FeesLoadFailed)
+            {
+                metrics.Add(new SummaryMetric("رصيد حساب العميل",
+                    ReportValue.FromMoney(client.Balance),
+                    SummaryEmphasis.Total));
+            }
+            else
+            {
+                var unrecordedFees = costs.AccruedFees - costs.FeesOnClientAccount;
+                var net = client.Balance + costs.ClientDirectCosts
+                          + costs.ClientDirectPayableCosts
+                          + costs.CostsOnClientAccount
+                          - costs.ProjectCosts
+                          - costs.PassThroughPaidByOffice
+                          - unrecordedFees;
+                metrics.Add(new SummaryMetric(
+                    net > 0.005m
+                        ? "الرصيد لصالح العميل"
+                        : net < -0.005m
+                            ? "الرصيد مستحق على العميل"
+                            : "الرصيد",
+                    ReportValue.FromMoney(net),
+                    SummaryEmphasis.Total));
+                if (Math.Abs(net) <= 0.005m && metrics.Count > 1)
+                    metrics.Add(Text("حالة الحساب", "الحساب مسدد عمليًا"));
+            }
+
             return new SummarySection
             {
-                Title = "رصيد العميل",
+                Title = "حسابات المشروع",
                 SheetName = "الحسابات",
                 Metrics = metrics
             };
@@ -1209,288 +1119,14 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         {
             if (data.Client != null)
                 document.Sections.Add(ClientBalanceSection(data));
-
-            if (data.ProjectCosts != null)
-            {
-                var costs = data.ProjectCosts;
-                var metrics = new List<SummaryMetric>();
-                if (!costs.FeesLoadFailed
-                    && costs.ProjectCosts == 0m && costs.ClientDirectCosts == 0m
-                    && costs.ClientDirectPayableCosts == 0m
-                    && costs.PassThroughPaidByOffice == 0m
-                    && costs.AccruedFees == 0m)
-                {
-                    metrics.Add(Text("تكاليف المشروع وأتعاب الإشراف",
-                        "لا توجد تكاليف مشروع أو مبالغ مدفوعة نيابةً أو " +
-                        "أتعاب إشراف مستحقة مسجلة حتى تاريخ التقرير، " +
-                        "فلا إجمالي لتحمل العميل بعد."));
-                }
-                else
-                {
-                    if (costs.ProjectCosts != 0m)
-                    {
-                        metrics.Add(new SummaryMetric("تكاليف المشروع",
-                            ReportValue.FromMoney(costs.ProjectCosts),
-                            SummaryEmphasis.Expense));
-                    }
-                    else
-                    {
-                        metrics.Add(Text("تكاليف المشروع",
-                            "لا تكاليف مشروع مسجلة حتى تاريخ التقرير"));
-                    }
-                    if (costs.ClientDirectCosts != 0m)
-                    {
-                        metrics.Add(new SummaryMetric("منها دفعها العميل مباشرة",
-                            ReportValue.FromMoney(costs.ClientDirectCosts)));
-                    }
-                    if (costs.ClientDirectPayableCosts != 0m)
-                    {
-                        metrics.Add(new SummaryMetric(
-                            "منها سيدفعها العميل مباشرة للمورد — غير مسددة بعد",
-                            ReportValue.FromMoney(costs.ClientDirectPayableCosts)));
-                    }
-                    if (costs.OfficePurchaseCosts != 0m)
-                    {
-                        metrics.Add(new SummaryMetric(
-                            "منها مشتريات مكتب نيابةً عن العميل",
-                            ReportValue.FromMoney(costs.OfficePurchaseCosts)));
-                    }
-                    if (costs.PassThroughPaidByOffice != 0m)
-                    {
-                        // خارج تكاليف المشروع لا «منها»: يتحملها
-                        // العميل استردادًا فتدخل إجمالي تحمله.
-                        metrics.Add(new SummaryMetric(
-                            "دفعها المكتب نيابةً عن العميل في هذا المشروع " +
-                            "(خارج تكاليف المشروع، قابلة للاسترداد)",
-                            ReportValue.FromMoney(costs.PassThroughPaidByOffice)));
-                    }
-                    if (costs.FeesLoadFailed)
-                    {
-                        metrics.Add(new SummaryMetric("أتعاب إشراف مستحقة",
-                            ReportValue.FromText("تعذّر تحميلها — راجع عقد الإشراف")));
-                    }
-                    else if (costs.AccruedFees != 0m)
-                    {
-                        metrics.Add(new SummaryMetric("أتعاب إشراف مستحقة",
-                            ReportValue.FromMoney(costs.AccruedFees)));
-                        metrics.Add(new SummaryMetric(
-                            TotalClientBorneLabel(costs),
-                            ReportValue.FromMoney(costs.TotalClientBorne),
-                            SummaryEmphasis.Total));
-                    }
-                    else
-                    {
-                        metrics.Add(Text("أتعاب إشراف مستحقة",
-                            "لا أتعاب إشراف مستحقة مسجلة حتى تاريخ التقرير"));
-                        metrics.Add(new SummaryMetric(
-                            TotalClientBorneLabel(costs),
-                            ReportValue.FromMoney(costs.TotalClientBorne),
-                            SummaryEmphasis.Total));
-                    }
-                }
-                document.Sections.Add(new SummarySection
-                {
-                    Title = "تكاليف المشروع وتحمل العميل",
-                    SheetName = "الحسابات",
-                    Metrics = metrics
-                });
-
-                AddBreakdown(document, "تكاليف المشروع بالفئة", costs.ByCategory);
-                // كل التكاليف بلا فئة مسجلة: يُقال ذلك صراحة بدل
-                // جدول «أخرى» واحد يوهم بتصنيف، والتفصيل المتاح
-                // فعلًا هو بالمرحلة أدناه.
-                var categoryRows = costs.ByCategory.Where(r => r.Amount != 0m).ToList();
-                if (categoryRows.Count > 0
-                    && categoryRows.All(r => r.Label is "أخرى" or "غير مصنفة"))
-                {
-                    document.Sections.Add(new TextSection
-                    {
-                        Title = "تصنيف تكاليف المشروع",
-                        SheetName = "الحسابات",
-                        Paragraphs = new List<string>
-                        {
-                            "تكاليف المشروع مسجلة دون تصنيف فئة (خامات/مصنعيات/…)، " +
-                            "فتظهر مجمعة في جدول الفئة؛ التفصيل المتاح من البيانات " +
-                            "المسجلة هو جدول التكاليف بالمرحلة التالي."
-                        }
-                    });
-                }
-                AddBreakdown(document, "تكاليف المشروع بالمرحلة", costs.ByStage);
-                if (costs.Warnings.Count > 0)
-                {
-                    document.Sections.Add(new TextSection
-                    {
-                        Title = "تنبيهات تكاليف المشروع",
-                        SheetName = "الحسابات",
-                        Paragraphs = costs.Warnings.Select(ClientSafeWarning).Distinct().ToList()
-                    });
-                }
-            }
-
-            if (data.Fees != null)
-            {
-                var fees = data.Fees;
-                var metrics = new List<SummaryMetric>();
-                AddText(metrics, "عقد الإشراف", fees.ContractNumber);
-                AddText(metrics, "نوع الأتعاب", fees.KindText);
-                if (fees.AccruedFees == 0m && fees.CollectedFees == 0m
-                    && fees.RemainingFees == 0m)
-                {
-                    metrics.Add(Text("أتعاب الإشراف",
-                        "لا أتعاب إشراف مستحقة أو محصّلة مسجلة حتى تاريخ التقرير."));
-                }
-                else
-                {
-                    metrics.Add(new SummaryMetric("إجمالي الأتعاب المستحقة",
-                        ReportValue.FromMoney(fees.AccruedFees), SummaryEmphasis.Total));
-                    if (fees.CollectedFees != 0m)
-                    {
-                        metrics.Add(new SummaryMetric("المحصّل",
-                            ReportValue.FromMoney(fees.CollectedFees),
-                            SummaryEmphasis.Income));
-                    }
-                    else
-                    {
-                        metrics.Add(Text("المحصّل",
-                            "لا أتعاب محصّلة مسجلة حتى تاريخ التقرير"));
-                    }
-                    metrics.Add(new SummaryMetric("المتبقي",
-                        ReportValue.FromMoney(fees.RemainingFees),
-                        SummaryEmphasis.Total));
-                    metrics.Add(RemainingFeesNote(NetIsComputed(data)));
-                    // تحصيل صفر مع مقبوضات قائمة لا يعني أن العميل
-                    // لم يدفع: دفعاته على حسابه العام ولم تُخصَّص
-                    // مقابل أتعاب هذا العقد، فالمتبقي قبل التخصيص
-                    // والصافي أعلاه يحتسب مقبوضاته كلها. لا تخصيص
-                    // يُنشأ من التقرير.
-                    var income = data.Client?.IncomeTotal ?? 0m;
-                    if (fees.CollectedFees == 0m && fees.AccruedFees != 0m
-                        && income != 0m)
-                    {
-                        metrics.Add(Text("لماذا المحصّل صفر؟",
-                            $"مقبوضات العميل المسجلة على حسابه العام " +
-                            $"{income:N2} ج.م ولم تُخصَّص منها دفعة مقابل " +
-                            "أتعاب عقد الإشراف، فالمحصّل هنا صفر والمتبقي " +
-                            "قبل أي تخصيص؛ صافي قسم «رصيد العميل» يحتسب " +
-                            "المقبوضات كلها مقابل التكاليف والأتعاب."));
-                    }
-                    else if (fees.CollectedFees != 0m && income != 0m
-                             && income != fees.CollectedFees)
-                    {
-                        metrics.Add(Text("المحصّل والمقبوضات",
-                            $"المحصّل أعلاه هو المخصَّص مقابل أتعاب هذا " +
-                            $"العقد فقط؛ إجمالي مقبوضات العميل على حسابه " +
-                            $"العام {income:N2} ج.م وتسويتها في قسم «رصيد العميل»."));
-                    }
-                }
-                if (fees.SharedContract)
-                {
-                    metrics.Add(Text("تنبيه",
-                        "عقد الإشراف مشترك بين أكثر من مشروع؛ أرقام الأتعاب أعلاه إجمالي العقد كله لا هذا المشروع وحده."));
-                }
-                document.Sections.Add(new SummarySection
-                {
-                    Title = "أتعاب الإشراف",
-                    SheetName = "الحسابات",
-                    Metrics = metrics
-                });
-
-                var stageRows = fees.StageRows.Where(r => r.Accrued != 0m).ToList();
-                if (stageRows.Count > 0)
-                {
-                    var table = new TableSection
-                    {
-                        Title = "الأتعاب المستحقة لكل مرحلة",
-                        SheetName = "الحسابات",
-                        EmptyText = "لا توجد أتعاب مستحقة لمراحل بعد.",
-                        Columns = new List<ReportColumn>
-                        {
-                            new("stage", "المرحلة", ReportValueKind.Text, 38),
-                            new("accrued", "أتعاب مستحقة", ReportValueKind.Money, 22,
-                                ReportAlignment.Center, isSummable: true)
-                        }
-                    };
-                    foreach (var row in stageRows)
-                    {
-                        table.Rows.Add(ReportRow.Data(
-                            ReportValue.FromText(row.StageName),
-                            ReportValue.FromMoney(row.Accrued)));
-                    }
-                    table.Rows.Add(ReportRow.Total(
-                        ReportValue.FromText("إجمالي الأتعاب المستحقة"),
-                        ReportValue.Empty));
-                    document.Sections.Add(table);
-                }
-                var itemRows = fees.ItemRows.Where(r =>
-                    r.Accrued != 0m || r.Collected != 0m || r.Remaining != 0m).ToList();
-                if (itemRows.Count > 0)
-                {
-                    var itemTable = new TableSection
-                    {
-                        Title = "الأتعاب مفصّلة ببنودها",
-                        SheetName = "الحسابات",
-                        EmptyText = "لا بنود أتعاب بعد.",
-                        Columns = new List<ReportColumn>
-                        {
-                            new("item", "بند الأتعاب", ReportValueKind.Text, 30),
-                            new("pct", "النسبة %", ReportValueKind.Number, 16,
-                                ReportAlignment.Center),
-                            new("accrued", "مستحق", ReportValueKind.Money, 20,
-                                ReportAlignment.Center, isSummable: true),
-                            new("collected", "محصّل", ReportValueKind.Money, 20,
-                                ReportAlignment.Center, isSummable: true),
-                            new("remaining", "متبقٍّ", ReportValueKind.Money, 20,
-                                ReportAlignment.Center, isSummable: true)
-                        }
-                    };
-                    foreach (var row in itemRows)
-                    {
-                        itemTable.Rows.Add(ReportRow.Data(
-                            ReportValue.FromText(row.Name),
-                            ReportValue.FromNumber(row.Percentage),
-                            ReportValue.FromMoney(row.Accrued),
-                            ReportValue.FromMoney(row.Collected),
-                            ReportValue.FromMoney(row.Remaining)));
-                    }
-                    itemTable.Rows.Add(ReportRow.Total(
-                        ReportValue.FromText("إجمالي الأتعاب المستحقة"),
-                        ReportValue.Empty, ReportValue.Empty,
-                        ReportValue.Empty, ReportValue.Empty));
-                    document.Sections.Add(itemTable);
-                }
-                if (fees.HasRecoverable
-                    && (fees.RecoverablePaid != 0m
-                        || fees.RecoverableCollected != 0m
-                        || fees.RecoverableRemaining != 0m))
-                {
-                    document.Sections.Add(new SummarySection
-                    {
-                        Title = "مبالغ مدفوعة نيابةً عن العميل (إجمالي عقد الإشراف)",
-                        SheetName = "الحسابات",
-                        Metrics = new List<SummaryMetric>
-                        {
-                            new("مدفوع نيابةً عن العميل (إجمالي العقد)",
-                                ReportValue.FromMoney(fees.RecoverablePaid)),
-                            new("المسترد", ReportValue.FromMoney(fees.RecoverableCollected),
-                                SummaryEmphasis.Income),
-                            new("المتبقي (إجمالي العقد)",
-                                ReportValue.FromMoney(fees.RecoverableRemaining),
-                                SummaryEmphasis.Total),
-                            RecoverableScopeNote(NetIsComputed(data))
-                        }
-                    });
-                }
-            }
-            else if (data.FeesLoadFailed)
+            if (data.ProjectCosts?.Warnings.Count > 0)
             {
                 document.Sections.Add(new TextSection
                 {
-                    Title = "أتعاب الإشراف",
+                    Title = "تنبيهات الحسابات",
                     SheetName = "الحسابات",
-                    Paragraphs = new List<string>
-                    {
-                        "تعذّر تحميل بيانات أتعاب الإشراف لهذا التقرير — راجع عقد الإشراف وحاول مجددًا."
-                    }
+                    Paragraphs = data.ProjectCosts.Warnings
+                        .Select(ClientSafeWarning).Distinct().ToList()
                 });
             }
         }
