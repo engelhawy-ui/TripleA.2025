@@ -2,11 +2,13 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Reflection;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services.SiteManagement;
+using SimpleAccountingAppNew.Migrations;
 using Xunit;
 
 namespace SimpleAccountingAppNew.Tests
@@ -189,5 +191,21 @@ namespace SimpleAccountingAppNew.Tests
             await Assert.ThrowsAsync<Exception>(() =>
                 fx.Service.ConsumeAsync(reservation.Id, fx.Footings.Id, 6m, DateTime.Today));
         }
+        [Fact]
+        public void MaterialReservationsMigration_TargetModelBuilds()
+        {
+            // Regression: navigation configuration order in the hand-written
+            // snapshot made EF fail before applying the migration.
+            var migration = new AddMaterialReservations();
+            var build = typeof(AddMaterialReservations).GetMethod(
+                "BuildTargetModel", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var builder = new ModelBuilder();
+            build.Invoke(migration, new object[] { builder });
+            var model = builder.FinalizeModel();
+            var reservation = model.FindEntityType(typeof(MaterialReservation))!;
+            Assert.NotNull(reservation.FindNavigation(nameof(MaterialReservation.Payments)));
+            Assert.NotNull(reservation.FindNavigation(nameof(MaterialReservation.Movements)));
+        }
+
     }
 }

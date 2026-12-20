@@ -6033,6 +6033,14 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
                     b.Navigation("Stage");
                 });
 
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.MaterialReservationPayment", b =>
+                {
+                    b.HasOne("SimpleAccountingAppNew.Models.SiteManagement.MaterialReservation", "MaterialReservation")
+                        .WithMany("Payments").HasForeignKey("MaterialReservationId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.Navigation("MaterialReservation");
+                });
+
             modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.MaterialReservation", b =>
                 {
                     b.HasOne("SimpleAccountingAppNew.Models.SiteManagement.SupervisionFeeItem", "FeeItem")
@@ -6049,14 +6057,6 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
                     b.Navigation("Payments");
                     b.Navigation("SiteProject");
                     b.Navigation("Supplier");
-                });
-
-            modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.MaterialReservationPayment", b =>
-                {
-                    b.HasOne("SimpleAccountingAppNew.Models.SiteManagement.MaterialReservation", "MaterialReservation")
-                        .WithMany("Payments").HasForeignKey("MaterialReservationId")
-                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
-                    b.Navigation("MaterialReservation");
                 });
 
 #pragma warning restore 612, 618
