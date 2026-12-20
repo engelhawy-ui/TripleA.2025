@@ -745,14 +745,18 @@ namespace SimpleAccountingAppNew.Services
         // طلبات الترخيص: Workflow نوعه «ترخيص» أو له LicenseDetail، غير
         // مؤرشف. آخر حركة = أحدث (سجل التاريخ، الحركات، بدء الخطوة
         // الحالية، إنشاء الطلب) — لا حقل UpdatedAt على Workflow نفسه.
+        // الخطوة الحالية بالاشتقاق المشترك من المراحل/الخطوات، لا
+        // CurrentStepId المخزّن الفارغ عمليًا: به يذكر التنبيه
+        // المرحلة/الخطوة فعلًا ويطلق عند تجاوز استحقاقها أو
+        // «مطلوب استيفاء» ولو كانت الحركة حديثة.
         private static List<LicenseWorkflowInput> LoadLicenseWorkflows(AppDbContext context)
         {
             var workflows = context.Workflows
                 .Include(w => w.Client)
                 .Include(w => w.WorkflowType)
                 .Include(w => w.LicenseDetail)
-                .Include(w => w.CurrentStep)
-                .ThenInclude(s => s!.Stage)
+                .Include(w => w.Stages)
+                .ThenInclude(s => s.Steps)
                 .Where(w => !w.IsArchived && w.Status == "نشطة" && w.ProgressPercentage < 100m)
                 .ToList()
                 .Where(w => w.WorkflowType?.Name == "ترخيص" || w.LicenseDetail != null)
@@ -774,17 +778,19 @@ namespace SimpleAccountingAppNew.Services
 
             return workflows.Select(w =>
             {
+                var currentStep =
+                    WorkflowCurrentStepLogic.DeriveCurrentStep(w);
                 var last = w.CreatedAt;
                 if (lastHistory.TryGetValue(w.Id, out var h) && h > last) last = h;
                 if (lastMovement.TryGetValue(w.Id, out var m) && m > last) last = m;
-                if (w.CurrentStep?.StartDate is { } started && started > last) last = started;
+                if (currentStep?.StartDate is { } started && started > last) last = started;
                 return new LicenseWorkflowInput(
                     w.Id, w.Title, w.Client?.OwnerName ?? "العميل", w.Status,
                     w.ProgressPercentage,
-                    w.CurrentStep?.Stage?.Name,
-                    w.CurrentStep?.Name,
-                    w.CurrentStep?.Status,
-                    w.CurrentStep?.DueDate,
+                    currentStep?.Stage?.Name,
+                    currentStep?.Name,
+                    currentStep?.Status,
+                    currentStep?.DueDate,
                     last);
             }).ToList();
         }

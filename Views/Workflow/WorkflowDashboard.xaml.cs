@@ -55,6 +55,14 @@ namespace SimpleAccountingAppNew.Views.Workflow
                 // فتتبع «عرض المؤرشفة» وبقية الفلاتر مع الجدول.
                 if (_closed) return;
 
+                // حفظ فلتري النوع/الحالة قبل استبدال مصدريهما:
+                // إعادة التحميل بعد إضافة/تعديل/أرشفة لا تُسقط
+                // اختيار المستخدم وترجع به إلى «الكل».
+                int? selectedTypeId =
+                    (WorkflowTypeFilter.SelectedItem as WorkflowType)?.Id;
+                string? selectedStatus =
+                    StatusFilter.SelectedItem as string;
+
                 // تحميل أنواع المعاملات
                 var workflowTypes = await _context.WorkflowTypes.Where(wt => wt.IsActive).ToListAsync();
                 var workflowTypeList = workflowTypes.ToList();
@@ -67,12 +75,20 @@ namespace SimpleAccountingAppNew.Views.Workflow
                 var statusList = new List<string> { "جميع الحالات", "نشطة", "مكتملة", "متوقفة", "ملغاة" };
                 StatusFilter.ItemsSource = statusList;
 
+                // استعادة الفلترين المحفوظين قبل جلب المعاملات
+                // حتى تُطبَّق التصفية بهما؛ ما اختفى من القائمة
+                // (نوع أُلغي تفعيله) يرجع إلى «الكل» وحده.
+                WorkflowTypeFilter.SelectedItem =
+                    workflowTypeList.FirstOrDefault(
+                        t => t.Id == (selectedTypeId ?? 0))
+                    ?? workflowTypeList[0];
+                StatusFilter.SelectedItem =
+                    selectedStatus != null && statusList.Contains(selectedStatus)
+                        ? selectedStatus
+                        : statusList[0];
+
                 // تحميل المعاملات
                 await LoadWorkflowsAsync();
-
-                // تعيين القيم الأولية بعد تحميل البيانات
-                WorkflowTypeFilter.SelectedIndex = 0;
-                StatusFilter.SelectedIndex = 0;
 
                 _isLoading = false;
             }
@@ -183,7 +199,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
         {
             if (sender is Button button && button.DataContext is WorkflowEntity workflow)
             {
-                var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask(_showArchived ? $"هل تريد استعادة المعاملة من الأرشيف: {workflow.Title}؟" : $"هل تريد أرشفة المعاملة: {workflow.Title}؟", _showArchived ? "تأكيد الاستعادة" : "تأكيد الأرشفة", yesText: "نعم، استعد");
+                var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask(_showArchived ? $"هل تريد استعادة المعاملة من الأرشيف: {workflow.Title}؟" : $"هل تريد أرشفة المعاملة: {workflow.Title}؟", _showArchived ? "تأكيد الاستعادة" : "تأكيد الأرشفة", yesText: _showArchived ? "نعم، استعد" : "نعم، أرشف");
 
                 if (result)
                 {

@@ -30,28 +30,13 @@ namespace SimpleAccountingAppNew.Services
                 .OrderByDescending(w => w.CreatedAt)
                 .ToListAsync();
 
-            // لكل معاملة، أضف الخاصية LastActiveStep (آخر خطوة تم العمل فيها)
+            // الخطوة الحالية للعرض بالاشتقاق المشترك وحده: أول
+            // خطوة نشطة بترتيب مرحلة ثم خطوة، وإلا لا شيء —
+            // لا «آخر خطوة بدأت/اكتملت» ولا أول خطوة لم تبدأ،
+            // وCurrentStepId المخزّن فارغ عمليًا فلا يُعتمد عليه.
             foreach (var workflow in workflows)
-            {
-                // البحث عن آخر خطوة بدأت أو تمت
-                var lastActiveStep = workflow.Stages
-                    .SelectMany(s => s.Steps)
-                    .Where(s => s.StartDate.HasValue || s.Status == "مكتملة")
-                    .OrderByDescending(s => s.StartDate)
-                    .FirstOrDefault();
-
-                // إذا لم يوجد خطوة بدأت، اختر أول خطوة في المشروع
-                if (lastActiveStep == null)
-                {
-                    lastActiveStep = workflow.Stages
-                        .SelectMany(s => s.Steps)
-                        .OrderBy(s => s.SortOrder)
-                        .FirstOrDefault();
-                }
-
-                // تعيين الخطوة كـ CurrentStep للعرض فقط
-                workflow.CurrentStep = lastActiveStep;
-            }
+                workflow.CurrentStep =
+                    WorkflowCurrentStepLogic.DeriveCurrentStep(workflow);
 
             return workflows;
         }
@@ -131,6 +116,8 @@ namespace SimpleAccountingAppNew.Services
             if (step == null)
                 throw new Exception("الخطوة غير موجودة");
 
+            int workflowId = step.WorkflowId;
+
             // التحقق من وجود حركات أو بيانات (تجاهل سجل الإنشاء فقط)
             var hasMovements = step.Movements.Any();
             var hasAttachments = step.Attachments.Any();
@@ -152,6 +139,11 @@ namespace SimpleAccountingAppNew.Services
                 _context.WorkflowSteps.Remove(step);
                 await _context.SaveChangesAsync();
             }
+
+            // إلغاء/حذف خطوة يغيّر مقام النسبة: تحديثها من
+            // مصدرها الوحيد وإلا بقيت النسبة القديمة معروضة.
+            await _workflowProgressService
+                .UpdateWorkflowProgressAsync(workflowId);
         }
 
         public async Task<Workflow> CreateWorkflowAsync(Workflow workflow)
@@ -280,38 +272,16 @@ namespace SimpleAccountingAppNew.Services
             if (!string.IsNullOrEmpty(notes))
                 step.Notes = notes;
 
-            // إعادة حساب النسبة
-            await _workflowProgressService.RecalculateAllWorkflowsProgressAsync();
+            await _context.SaveChangesAsync();
 
-            // تحديث نسبة الإنجاز
-            await UpdateWorkflowProgressAsync(step.WorkflowId);
+            // نسبة الإنجاز من مصدرها الوحيد WorkflowProgressService
+            // (الموزونة بحالة كل خطوة) — لا دهس خاص هنا بنسبة
+            // «مكتملة/إلزامية» مختلفة كان يطغى عليها فور حسابها.
+            await _workflowProgressService
+                .UpdateWorkflowProgressAsync(step.WorkflowId);
 
             // تسجيل في السجل
             await AddHistoryAsync(step.WorkflowId, stepId, "تحديث حالة الخطوة", $"تغيير الحالة من {oldStatus} إلى {status}", null);
-
-            await _context.SaveChangesAsync();
-        }
-
-        public async Task UpdateWorkflowProgressAsync(int workflowId)
-        {
-            var workflow = await _context.Workflows
-                .Include(w => w.Steps)
-                .FirstOrDefaultAsync(w => w.Id == workflowId);
-
-            if (workflow == null)
-                return;
-
-            var totalSteps = workflow.Steps.Count(s => s.IsRequired);
-            var completedSteps = workflow.Steps.Count(s => s.IsRequired && s.Status == "مكتملة");
-
-            if (totalSteps > 0)
-            {
-                workflow.ProgressPercentage = (decimal)completedSteps / totalSteps * 100;
-            }
-            else
-            {
-                workflow.ProgressPercentage = 0;
-            }
 
             await _context.SaveChangesAsync();
         }
@@ -403,6 +373,8 @@ namespace SimpleAccountingAppNew.Services
             if (stage == null)
                 throw new Exception("المرحلة غير موجودة");
 
+            int workflowId = stage.WorkflowId;
+
             // حذف جميع الخطوات المرتبطة بالمرحلة
             if (stage.Steps.Any())
             {
@@ -412,6 +384,11 @@ namespace SimpleAccountingAppNew.Services
             // حذف المرحلة
             _context.WorkflowStages.Remove(stage);
             await _context.SaveChangesAsync();
+
+            // حذف مرحلة بخطواتها يغيّر مقام النسبة: تحديثها من
+            // مصدرها الوحيد وإلا بقيت النسبة القديمة معروضة.
+            await _workflowProgressService
+                .UpdateWorkflowProgressAsync(workflowId);
         }
     }
 }
