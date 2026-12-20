@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using Xunit;
 
@@ -43,7 +43,7 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
-        public void ConstantTextBox_EditableWhileEditing_AndFocusSelectsConstant()
+        public void ConstantTextBox_EditableWhileEditing_TypingSelectsConstantNotFocus()
         {
             string root = RepoRoot();
             string code = File.ReadAllText(
@@ -54,8 +54,10 @@ namespace SimpleAccountingAppNew.Tests
             // خانة النص الثابت ليست محبوسة خلف اختيار «نص ثابت»
             Assert.Contains("ConstantTextBox.IsReadOnly = !editing;", code);
             Assert.DoesNotContain("ConstantTextBox.IsReadOnly = !editing || !constant;", code);
-            // والتركيز عليها يختار «نص ثابت» تلقائيًا
-            Assert.Contains("GotFocus=\"ConstantTextBox_GotFocus\"", xaml);
+            // والكتابة فيها تختار «نص ثابت» تلقائيًا — مجرد
+            // التركيز عليها لا يبدّل الربط
+            Assert.Contains("TextChanged=\"ConstantTextBox_TextChanged\"", xaml);
+            Assert.DoesNotContain("GotFocus=\"ConstantTextBox_GotFocus\"", xaml);
             Assert.Contains("ConstantFieldKey", code);
         }
 

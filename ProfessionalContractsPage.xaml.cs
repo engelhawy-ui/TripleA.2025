@@ -1,5 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
+using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Export;
 using SimpleAccountingAppNew.Views.SiteManagement;
@@ -650,68 +651,20 @@ namespace SimpleAccountingAppNew
                 {
                     using (var context = new AppDbContext())
                     {
-                        // حماية سجل الاستحقاق (Append-only) والدفعات المرتبطة: لا حذف لعقد له حركة مالية
-                        if (selectedContract.ContractType == "عقد إشراف هندسي")
+                        // قواعد الحذف موحدة في الخدمة: إشراف بلا
+                        // حركة يُحذف نظيفًا بشروطه وبنوده بمعاملة
+                        // واحدة، وترخيص بدفعات مرتبطة يُمنع برسالة
+                        var deletion = selectedContract.Source == GlobalSearchContractSource.Supervision
+                            ? await ContractDeletionService.DeleteSupervisionContractAsync(
+                                context, selectedContract.ID)
+                            : await ContractDeletionService.DeleteLicenseContractAsync(
+                                context, selectedContract.ID);
+                        if (!deletion.Deleted)
                         {
-                            int accrualCount = await context.SupervisionFeeAccruals
-                                .CountAsync(a => a.SupervisionContractId == selectedContract.ID);
-                            int collectionCount = await context.SupervisionFeeCollections
-                                .CountAsync(c => c.SupervisionContractId == selectedContract.ID);
-                            if (accrualCount > 0 || collectionCount > 0)
-                            {
-                                MessageBox.Show(
-                                    $"لا يمكن حذف العقد {selectedContract.ContractNumber} لأنه مرتبط بسجل أتعاب " +
-                                    $"({accrualCount} قيد استحقاق، {collectionCount} دفعة مرتبطة).\n" +
-                                    "سجل الاستحقاق لا يُحذف أبدًا — أرشف العقد من زر «أرشفة» أعلى القائمة أو عدّل شروطه بدل الحذف.",
-                                    "الحذف ممنوع", MessageBoxButton.OK, MessageBoxImage.Warning);
-                                return;
-                            }
+                            MessageBox.Show(deletion.BlockedMessage,
+                                "الحذف ممنوع", MessageBoxButton.OK, MessageBoxImage.Warning);
+                            return;
                         }
-                        else if (selectedContract.ContractType == "عقد تراخيص ورسومات")
-                        {
-                            int expenseCount = await context.SiteProjectExpenses
-                                .CountAsync(e => e.LicenseContractId == selectedContract.ID);
-                            if (expenseCount > 0)
-                            {
-                                MessageBox.Show(
-                                    $"لا يمكن حذف العقد {selectedContract.ContractNumber} لأنه مرتبط بـ {expenseCount} مصروف خدمة مسجل.\n" +
-                                    "احذف أو انقل مصروفات الخدمة أولاً، أو أرشف العقد من زر «أرشفة» أعلى القائمة بدل الحذف.",
-                                    "الحذف ممنوع", MessageBoxButton.OK, MessageBoxImage.Warning);
-                                return;
-                            }
-                            // الدفعة الأولى المسجلة في الخزينة حركة مالية حقيقية — لا حذف للعقد وهي قائمة
-                            var licenseContract = await context.ProfessionalLicenseContracts
-                                .FirstOrDefaultAsync(c => c.ID == selectedContract.ID);
-                            if (licenseContract?.DownPaymentTransactionId.HasValue == true)
-                            {
-                                MessageBox.Show(
-                                    $"لا يمكن حذف العقد {selectedContract.ContractNumber} لأن دفعته الأولى مسجلة في حسابات العميل والخزينة.\n" +
-                                    "صفِّر قيمة الدفعة المقدمة من تعديل العقد أولاً (سيُحذف قيدها)، أو أرشف العقد من زر «أرشفة» أعلى القائمة بدل الحذف.",
-                                    "الحذف ممنوع", MessageBoxButton.OK, MessageBoxImage.Warning);
-                                return;
-                            }
-                        }
-
-                        if (selectedContract.ContractType == "عقد إشراف هندسي")
-                        {
-                            var contract = await context.ProfessionalSupervisionContracts
-                                .FirstOrDefaultAsync(c => c.ID == selectedContract.ID);
-                            if (contract != null)
-                            {
-                                context.ProfessionalSupervisionContracts.Remove(contract);
-                            }
-                        }
-                        else if (selectedContract.ContractType == "عقد تراخيص ورسومات")
-                        {
-                            var contract = await context.ProfessionalLicenseContracts
-                                .FirstOrDefaultAsync(c => c.ID == selectedContract.ID);
-                            if (contract != null)
-                            {
-                                context.ProfessionalLicenseContracts.Remove(contract);
-                            }
-                        }
-
-                        await context.SaveChangesAsync();
                     }
 
                     MessageBox.Show("تم حذف العقد بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -946,7 +899,16 @@ namespace SimpleAccountingAppNew
                     if (!EnsureComplete(ProfessionalContractDocumentBuilder.MissingSupervisionFields(contract)))
                         return null;
 
-                    return (ProfessionalContractDocumentBuilder.BuildSupervision(contract),
+                    // بنود أتعاب النسبة النشطة تُذكر في بند الأتعاب
+                    // بنسبها وأسسها كما هي محفوظة — لا النسبة
+                    // العامة وحدها
+                    var feeItems = await context.SupervisionFeeItems
+                        .AsNoTracking()
+                        .Where(i => i.SupervisionContractId == contract.ID && i.IsActive)
+                        .OrderBy(i => i.SortOrder).ThenBy(i => i.Id)
+                        .ToListAsync();
+
+                    return (ProfessionalContractDocumentBuilder.BuildSupervision(contract, feeItems),
                             contract.ContractNumber,
                             $"معاينة عقد إشراف {contract.ContractNumber}",
                             contract.Client?.OwnerName ?? string.Empty,
@@ -1132,7 +1094,9 @@ namespace SimpleAccountingAppNew
 
         // ===================== بناء عقد الإشراف =====================
 
-        public static IReadOnlyList<ContractParagraph> BuildSupervision(ProfessionalSupervisionContract contract)
+        public static IReadOnlyList<ContractParagraph> BuildSupervision(
+            ProfessionalSupervisionContract contract,
+            IReadOnlyList<SupervisionFeeItem>? feeItems = null)
         {
             var p = new List<ContractParagraph>();
             void Add(string text, ContractParagraphKind kind = ContractParagraphKind.Body)
@@ -1193,9 +1157,31 @@ namespace SimpleAccountingAppNew
             Add("أو حتى الانتهاء من الأعمال محل الإشراف، أيهما أقرب، ما لم يتفق الطرفان كتابةً على خلاف ذلك.");
 
             Add("البند السابع – الأتعاب", ContractParagraphKind.Heading);
-            Add(contract.FeesType == "نسبة مئوية"
-                ? $"اتفق الطرفان على أن إجمالي أتعاب الطرف الثاني عن أعمال الإشراف محل هذا العقد بنسبة {Ltr(contract.FeesPercentage.ToString("N2", Invariant))}% من {contract.FeeBasisDescription.Trim()}."
-                : $"اتفق الطرفان على أن إجمالي أتعاب الطرف الثاني عن أعمال الإشراف محل هذا العقد مبلغ وقدره {Ltr((contract.TotalFees ?? 0m).ToString("N2", Invariant))} جنيه مصري ({AmountInWords(contract.TotalFees ?? 0m)}) فقط لا غير.");
+            var activeFeeItems = (feeItems ?? Array.Empty<SupervisionFeeItem>())
+                .Where(i => i.IsActive)
+                .OrderBy(i => i.SortOrder).ThenBy(i => i.Id)
+                .ToList();
+            if (contract.FeesType == "نسبة مئوية" && activeFeeItems.Count > 0)
+            {
+                // بنود النسبة النشطة بنسبها وأسسها كما اتُّفق عليها:
+                // أساس البند الخاص (الفرش: إجمالي الفاتورة) يعلو،
+                // وغيره على أساس العقد العام المكتوب
+                Add("اتفق الطرفان على أن أتعاب الطرف الثاني عن أعمال الإشراف محل هذا العقد بنسب بنود الأتعاب الآتية:");
+                foreach (var item in activeFeeItems)
+                {
+                    string basis = !string.IsNullOrWhiteSpace(item.BasisNote)
+                        ? item.BasisNote.Trim().TrimEnd('.')
+                        : $"من {contract.FeeBasisDescription.Trim().TrimEnd('.')}";
+                    Add($"- بند «{item.Name.Trim()}»: {Ltr(item.Percentage.ToString("N2", Invariant))}% {basis}.",
+                        ContractParagraphKind.ListItem);
+                }
+            }
+            else
+            {
+                Add(contract.FeesType == "نسبة مئوية"
+                    ? $"اتفق الطرفان على أن إجمالي أتعاب الطرف الثاني عن أعمال الإشراف محل هذا العقد بنسبة {Ltr(contract.FeesPercentage.ToString("N2", Invariant))}% من {contract.FeeBasisDescription.Trim()}."
+                    : $"اتفق الطرفان على أن إجمالي أتعاب الطرف الثاني عن أعمال الإشراف محل هذا العقد مبلغ وقدره {Ltr((contract.TotalFees ?? 0m).ToString("N2", Invariant))} جنيه مصري ({AmountInWords(contract.TotalFees ?? 0m)}) فقط لا غير.");
+            }
             AddIfPresent(p, LabeledSentence("طريقة الدفع", contract.PaymentMethod));
             AddIfPresent(p, LabeledSentence("جدول السداد", contract.PaymentSchedule));
             Add("وأي أعمال إضافية خارج نطاق هذا العقد يتم الاتفاق على أتعابها بشكل مستقل.");

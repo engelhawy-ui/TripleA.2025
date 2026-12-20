@@ -662,7 +662,7 @@ namespace SimpleAccountingAppNew
         }
 
         /// <summary>
-        /// التوافق التاريخي: الخريطة الافتراضية الـ43 كما كانت قبل
+        /// التوافق التاريخي: الخريطة الافتراضية الـ52 كما هي الآن
         /// v02.17.00. مسار الإخراج الفعلي يقرأ خريطة قاعدة البيانات.
         /// </summary>
         internal static Dictionary<string, string> BuildReplacements(
@@ -749,6 +749,7 @@ namespace SimpleAccountingAppNew
         {
             try
             {
+                ThrowIfUnsupportedPlaceholders(File.ReadAllBytes(filePath), isExcel: true);
                 using var workbook = new XLWorkbook(filePath, new LoadOptions { RecalculateAllFormulas = false });
                 var originalPlaceholders = CollectPlaceholders(ExtractExcelTexts(workbook));
 
@@ -830,6 +831,124 @@ namespace SimpleAccountingAppNew
             return texts;
         }
 
+        /// <summary>عنصر نائب في موضع لا تشمله التعبئة، مع تسمية موضعه عربيًا.</summary>
+        internal sealed record UnsupportedPlaceholder(string Placeholder, string Location);
+
+        /// <summary>
+        /// كشف العناصر النائبة في مواضع لا تُعبَّأ أصلًا: صيغ خلايا
+        /// Excel وتعليقاته وأشكاله ومخططاته، ومخططات Word
+        /// (Chart/SmartArt). وجود عنصر هناك كان يمر صامتًا ويخرج
+        /// في المستند كما هو؛ الآن يُكشف ويُمنع الإخراج برسالة
+        /// تسمي العنصر وموضعه (لا تعبئة لهذه المواضع قصدًا حتى لا
+        /// يُكسر تنسيق القالب الأصلي).
+        /// </summary>
+        internal static List<UnsupportedPlaceholder> FindUnsupportedPlaceholders(
+            byte[] fileBytes, bool isExcel)
+        {
+            var found = new List<UnsupportedPlaceholder>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            using var archive = new ZipArchive(
+                new MemoryStream(fileBytes), ZipArchiveMode.Read);
+            foreach (var entry in archive.Entries)
+            {
+                string? location = UnsupportedPartLocation(entry.FullName, isExcel);
+                if (location == null) continue;
+
+                string xml;
+                using (var reader = new StreamReader(entry.Open()))
+                    xml = reader.ReadToEnd();
+
+                IEnumerable<string> texts;
+                if (location == FormulaLocation)
+                {
+                    // صيغ الخلايا فقط: نص الخلية العادي يُعبَّأ،
+                    // وداخل الصيغة لا يُستبدل أبدًا
+                    texts = Regex.Matches(xml, @"<f(?:\s[^>]*)?>(.*?)</f>",
+                            RegexOptions.Singleline)
+                        .Select(m => DecodeXmlText(m.Groups[1].Value));
+                }
+                else
+                {
+                    // عقد النص منفردة + متصلة (عنصر مقسم على Runs)
+                    var nodes = Regex.Matches(xml,
+                            @"<(?:[A-Za-z0-9]+:)?t(?:\s[^>]*)?>(.*?)</(?:[A-Za-z0-9]+:)?t>",
+                            RegexOptions.Singleline)
+                        .Select(m => DecodeXmlText(m.Groups[1].Value))
+                        .ToList();
+                    if (nodes.Count == 0)
+                        nodes.Add(DecodeXmlText(Regex.Replace(xml, "<[^>]+>", " ")));
+                    else
+                        nodes.Add(string.Concat(nodes));
+                    texts = nodes;
+                }
+
+                foreach (string placeholder in CollectPlaceholders(texts)
+                             .OrderBy(x => x, StringComparer.Ordinal))
+                {
+                    if (seen.Add(placeholder + "|" + location))
+                        found.Add(new UnsupportedPlaceholder(placeholder, location));
+                }
+            }
+            return found
+                .OrderBy(f => f.Placeholder, StringComparer.Ordinal)
+                .ThenBy(f => f.Location, StringComparer.Ordinal)
+                .ToList();
+        }
+
+        private const string FormulaLocation = "صيغة خلية في Excel";
+
+        private static string? UnsupportedPartLocation(string entryName, bool isExcel)
+        {
+            string name = entryName.Replace('\\', '/');
+            if (isExcel)
+            {
+                if (Regex.IsMatch(name, @"^xl/worksheets/[^/]+\.xml$",
+                        RegexOptions.IgnoreCase))
+                    return FormulaLocation;
+                if (Regex.IsMatch(name, @"^xl/comments\d*\.xml$",
+                        RegexOptions.IgnoreCase)
+                    || Regex.IsMatch(name, @"^xl/threadedComments/[^/]+\.xml$",
+                        RegexOptions.IgnoreCase))
+                    return "تعليق في Excel";
+                if (Regex.IsMatch(name, @"^xl/drawings/[^/]+\.(xml|vml)$",
+                        RegexOptions.IgnoreCase))
+                    return "شكل في Excel";
+                if (Regex.IsMatch(name, @"^xl/charts/[^/]+\.xml$",
+                        RegexOptions.IgnoreCase))
+                    return "مخطط في Excel";
+                return null;
+            }
+            if (Regex.IsMatch(name, @"^word/charts/[^/]+\.xml$",
+                    RegexOptions.IgnoreCase))
+                return "مخطط في Word";
+            if (Regex.IsMatch(name, @"^word/diagrams/[^/]+\.xml$",
+                    RegexOptions.IgnoreCase))
+                return "مخطط SmartArt في Word";
+            return null;
+        }
+
+        private static string DecodeXmlText(string text) =>
+            System.Net.WebUtility.HtmlDecode(
+                Regex.Replace(text, "<[^>]+>", string.Empty));
+
+        /// <summary>منع الإخراج إن وُجد عنصر نائب في موضع لا يُعبَّأ، برسالة تسميه وموضعه.</summary>
+        internal static void ThrowIfUnsupportedPlaceholders(
+            byte[] fileBytes, bool isExcel)
+        {
+            var unsupported = FindUnsupportedPlaceholders(fileBytes, isExcel);
+            if (unsupported.Count == 0) return;
+
+            string listed = string.Join("\n", unsupported.Take(10)
+                .Select(f => $"• {f.Placeholder} — في {f.Location}"));
+            if (unsupported.Count > 10)
+                listed += $"\n• … و{unsupported.Count - 10} عناصر أخرى";
+            throw new InvalidOperationException(
+                "يوجد عناصر نائبة في مواضع لا تشملها التعبئة:\n" + listed +
+                "\n\nانقل العنصر إلى خلية أو متن المستند حيث يُعبَّأ، " +
+                "أو استبدله بقيمة حقيقية، أو احذفه من ذلك الموضع، ثم أعد المحاولة. " +
+                "لم يُعبَّأ القالب ولم يخرج أي ملف.");
+        }
+
         /// <summary>
         /// تعبئة قالب Word عبر OpenXml (المتن والجداول والرأس والتذييل والحواشي
         /// والتعليقات)، ثم التحقق أن لا عنصر نائب بقي قبل أي إخراج.
@@ -839,6 +958,7 @@ namespace SimpleAccountingAppNew
         {
             try
             {
+                ThrowIfUnsupportedPlaceholders(File.ReadAllBytes(filePath), isExcel: false);
                 var originalPlaceholders = CollectPlaceholders(
                     ExtractWordPartTexts(File.ReadAllBytes(filePath)));
 
@@ -892,12 +1012,17 @@ namespace SimpleAccountingAppNew
                 "ملفات PDF لا تُمسح ولا تُعبَّأ.");
         }
 
-        /// <summary>نتيجة مسح قالب: عناصره مصنفة معروفًا مفعَّلًا/معروفًا معطَّلًا/مجهولًا.</summary>
+        /// <summary>
+        /// نتيجة مسح قالب: عناصره مصنفة معروفًا مفعَّلًا/معروفًا
+        /// معطَّلًا/مجهولًا، وعناصر في مواضع لا تُعبَّأ (صيغ/
+        /// تعليقات/أشكال Excel ومخططات Word) تمنع الإخراج.
+        /// </summary>
         internal sealed record TemplateScanResult(
             string FilePath,
             IReadOnlyList<string> KnownPlaceholders,
             IReadOnlyList<string> DisabledPlaceholders,
-            IReadOnlyList<string> UnknownPlaceholders);
+            IReadOnlyList<string> UnknownPlaceholders,
+            IReadOnlyList<UnsupportedPlaceholder> UnsupportedPlaceholders);
 
         /// <summary>
         /// مسح قالب xlsx/docx وتصنيف عناصره النائبة مقابل خريطة
@@ -930,7 +1055,79 @@ namespace SimpleAccountingAppNew
                 else
                     disabled.Add(placeholder);
             }
-            return new TemplateScanResult(filePath, known, disabled, unknown);
+            return new TemplateScanResult(filePath, known, disabled, unknown,
+                FindUnsupportedPlaceholders(filePath));
+        }
+
+        /// <summary>
+        /// عناصر في مواضع لا تُعبَّأ داخل ملف على القرص (مسح
+        /// القالب وفحص المعاينة قبل الطباعة/الحفظ).
+        /// </summary>
+        internal static List<UnsupportedPlaceholder> FindUnsupportedPlaceholders(
+            string filePath)
+        {
+            byte[] bytes;
+            using (var stream = new FileStream(
+                       filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            using (var memory = new MemoryStream())
+            {
+                stream.CopyTo(memory);
+                bytes = memory.ToArray();
+            }
+            if (Path.GetExtension(filePath).Equals(".docx", StringComparison.OrdinalIgnoreCase))
+                return FindUnsupportedPlaceholders(bytes, isExcel: false);
+            if (Path.GetExtension(filePath).Equals(".xlsx", StringComparison.OrdinalIgnoreCase))
+                return FindUnsupportedPlaceholders(bytes, isExcel: true);
+            throw new InvalidOperationException(
+                $"صيغة الملف غير مدعومة للمسح أو التعبئة: «{Path.GetFileName(filePath)}». " +
+                "المدعوم قوالب Excel بصيغة .xlsx وWord بصيغة .docx فقط؛ " +
+                "ملفات PDF لا تُمسح ولا تُعبَّأ.");
+        }
+
+        /// <summary>
+        /// عناصر موجودة فعلًا في القالب وقيمتها المحسوبة فارغة:
+        /// إخراجها يترك فراغًا في المستند، فيُحذَّر المستخدم قبل
+        /// الإخراج ويقرر المتابعة أو إكمال البيانات أولًا.
+        /// </summary>
+        internal static List<string> FindEmptyValuedPlaceholders(
+            IEnumerable<string> presentPlaceholders,
+            IReadOnlyDictionary<string, string> replacements) =>
+            presentPlaceholders
+                .Distinct(StringComparer.Ordinal)
+                .Where(p => replacements.TryGetValue(p, out string? value)
+                            && string.IsNullOrWhiteSpace(value))
+                .OrderBy(p => p, StringComparer.Ordinal)
+                .ToList();
+
+        /// <summary>
+        /// هل وجهة الحفظ محمية (قالب أصلي مضبوط في الإعدادات أو
+        /// الملف المؤقت نفسه)؟ الكتابة فوقها تدمر القالب أو
+        /// المؤقت الجاري، فتُمنع. المقارنة بمسار كامل مطبّع
+        /// وبلا حساسية لحالة الحروف كما في Windows.
+        /// </summary>
+        internal static bool IsProtectedSaveDestination(
+            string? destination, IEnumerable<string?> protectedPaths)
+        {
+            string? normalizedDestination = NormalizePath(destination);
+            if (normalizedDestination == null) return false;
+            return protectedPaths.Any(path =>
+                string.Equals(NormalizePath(path), normalizedDestination,
+                    StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static string? NormalizePath(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return null;
+            try
+            {
+                return Path.GetFullPath(path.Trim())
+                    .TrimEnd(Path.DirectorySeparatorChar,
+                        Path.AltDirectorySeparatorChar);
+            }
+            catch (Exception)
+            {
+                return path.Trim();
+            }
         }
 
         internal static List<string> FindKnownPlaceholders(
@@ -943,7 +1140,11 @@ namespace SimpleAccountingAppNew
             if (known.Count == 0) return new List<string>();
 
             string corpus = string.Join("\n", ExtractTemplateTexts(filePath));
+            var unsupportedKnown = FindUnsupportedPlaceholders(filePath)
+                .Select(f => f.Placeholder)
+                .Where(p => known.Contains(p));
             return known.Where(p => corpus.Contains(p))
+                .Union(unsupportedKnown)
                 .OrderBy(p => p, StringComparer.Ordinal)
                 .ToList();
         }
@@ -1150,6 +1351,23 @@ namespace SimpleAccountingAppNew
             }
         }
 
+        /// <summary>كل مسارات القوالب المضبوطة في الإعدادات (Excel وWord) لحمايتها من الكتابة فوقها.</summary>
+        private static List<string> AllConfiguredTemplatePaths()
+        {
+            var paths = new List<string>();
+            for (int i = 1; i <= 12; i++)
+            {
+                string? path = GetTemplatePathFromSettings($"ExcelFile{i}Path");
+                if (!string.IsNullOrWhiteSpace(path)) paths.Add(path);
+            }
+            for (int i = 1; i <= 3; i++)
+            {
+                string? path = GetTemplatePathFromSettings($"WordFile{i}Path");
+                if (!string.IsNullOrWhiteSpace(path)) paths.Add(path);
+            }
+            return paths;
+        }
+
         /// <summary>
         /// المسار الموحّد الوحيد لإعداد مخرج قالب (Excel أو Word) للمعاينة أو
         /// الطباعة المباشرة: التحقق من القالب وصيغته، جلب العميل، بناء
@@ -1163,11 +1381,13 @@ namespace SimpleAccountingAppNew
             string failureConsequence,
             out string tempFilePath,
             out string displayName,
-            out List<string> knownPlaceholders)
+            out List<string> knownPlaceholders,
+            out List<string> protectedSavePaths)
         {
             tempFilePath = string.Empty;
             displayName = string.Empty;
             knownPlaceholders = new List<string>();
+            protectedSavePaths = new List<string>();
 
             string kindArabic = kind == TemplateKind.Excel ? "الإكسل" : "الوورد";
             string appName = kind == TemplateKind.Excel ? "Excel" : "Word";
@@ -1232,10 +1452,54 @@ namespace SimpleAccountingAppNew
                 .Select(m => m.PlaceholderText)
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
+            // تحذير قيم فارغة قبل أي إخراج: عنصر في القالب قيمته
+            // فارغة سيترك فراغًا في المستند — المستخدم يقرر
+            // المتابعة أو إكمال البيانات أولًا
+            try
+            {
+                var scan = ClientTemplateFiles.ScanTemplateFile(
+                    filePath, placeholderMappings);
+                if (scan.UnsupportedPlaceholders.Count > 0)
+                {
+                    // منع صريح قبل أي تحذير آخر: عنصر في صيغة/
+                    // تعليق/شكل/مخطط لا يُعبَّأ أبدًا
+                    ClientTemplateFiles.ThrowIfUnsupportedPlaceholders(
+                        File.ReadAllBytes(filePath),
+                        isExcel: kind == TemplateKind.Excel);
+                }
+                var emptyValued = ClientTemplateFiles.FindEmptyValuedPlaceholders(
+                    scan.KnownPlaceholders, replacements);
+                if (emptyValued.Count > 0)
+                {
+                    string listed = string.Join("\n",
+                        emptyValued.Take(10).Select(p => $"• {p}"));
+                    if (emptyValued.Count > 10)
+                        listed += $"\n• … و{emptyValued.Count - 10} عناصر أخرى";
+                    if (!SafeConfirm.Ask(
+                            "قيم العناصر الآتية في هذا القالب فارغة، وستخرج فراغات في المستند:\n" +
+                            listed +
+                            "\n\nأكمل بيانات العميل/المكتب أولًا إن أردتها ممتلئة. متابعة الإخراج كما هي؟",
+                            "قيم فارغة في القالب", yesText: "نعم، أكمل الإخراج"))
+                        return false;
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    $"تعذّر مسح قالب {kindArabic} قبل تعبئته، لذلك {failureConsequence}:\n\n{ex.Message}",
+                    "توقفت تعبئة القالب", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
+            }
+
             displayName = ClientTemplateFiles.BuildDisplayName(filePath, selectedClient.OwnerName);
             tempFilePath = Path.Combine(
                 Path.GetTempPath(),
                 ClientTemplateFiles.BuildOutputFileName(filePath, selectedClient.OwnerName, extension));
+            // حفظ المعاينة لا يكتب فوق أي قالب أصلي مضبوط في
+            // الإعدادات ولا فوق الملف المؤقت نفسه
+            protectedSavePaths = AllConfiguredTemplatePaths()
+                .Append(tempFilePath)
+                .ToList();
 
             try
             {
@@ -1279,14 +1543,15 @@ namespace SimpleAccountingAppNew
             if (!TryPrepareFilledTemplate(
                     settingName, kind,
                     "لم تُفتح المعاينة ولم يُطبع أي ملف",
-                    out string tempFilePath, out string displayName, out var knownPlaceholders))
+                    out string tempFilePath, out string displayName, out var knownPlaceholders,
+                    out var protectedSavePaths))
                 return;
 
             try
             {
                 var previewWindow = new PreviewWindow(
                     tempFilePath, displayName, knownPlaceholders,
-                    SelectedPrinterName);
+                    SelectedPrinterName, protectedSavePaths);
                 previewWindow.ShowDialog();
             }
             catch (Exception ex)
@@ -1320,7 +1585,7 @@ namespace SimpleAccountingAppNew
             if (!TryPrepareFilledTemplate(
                     settingName, kind,
                     "لم تتم الطباعة",
-                    out string tempFilePath, out _, out _))
+                    out string tempFilePath, out _, out _, out _))
                 return;
 
             string appName = kind == TemplateKind.Excel ? "Excel" : "Word";

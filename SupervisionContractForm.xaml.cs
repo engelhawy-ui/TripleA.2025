@@ -38,6 +38,13 @@ namespace SimpleAccountingAppNew
 
         private readonly AppDbContext _context;
         private ProfessionalSupervisionContract? _editingContract;
+        // حارس حفظ مزدوج: نقر مزدوج أو Enter متكرر أثناء حفظ
+        // جارٍ لا ينشئ عقدًا ثانيًا؛ الحارس داخل مسار الحفظ نفسه
+        // فيغطي الزر وEnter وCtrl+S وحارس التغييرات غير المحفوظة.
+        private bool _isSaving;
+        // قيم نوع الأتعاب الآخر محفوظة عند التبديل فلا تُمسح
+        private readonly SupervisionFeesTypeStash _feesStash = new();
+        private string? _currentFeesType;
 
         /// <summary>صف بند أتعاب في شبكة الشاشة قبل الحفظ.</summary>
         public sealed class FeeItemRow
@@ -95,6 +102,11 @@ namespace SimpleAccountingAppNew
             if (ClientComboBox.SelectedItem is Client client)
                 ApplyAutoFills(ContractAutoFillLogic.ClientFills(client),
                     ClientAutoFillNoticeText, "العميل", force: false);
+            else
+                // إلغاء الاختيار يمسح ما عبّأه النظام وحده؛
+                // المعدّل يدويًا/القائم يبقى
+                ApplyAutoFills(ContractAutoFillLogic.EmptyClientFills(),
+                    ClientAutoFillNoticeText, "العميل", force: false, clearing: true);
         }
 
         private void EngineerComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -103,6 +115,9 @@ namespace SimpleAccountingAppNew
             if (EngineerComboBox.SelectedItem is Engineer engineer)
                 ApplyAutoFills(ContractAutoFillLogic.EngineerFills(engineer, false),
                     EngineerAutoFillNoticeText, "المهندس", force: false);
+            else
+                ApplyAutoFills(ContractAutoFillLogic.EmptyEngineerFills(false),
+                    EngineerAutoFillNoticeText, "المهندس", force: false, clearing: true);
         }
 
         /// <summary>
@@ -111,7 +126,7 @@ namespace SimpleAccountingAppNew
         /// التحديث الصريح (force) يطلب تأكيدًا واحدًا قبل أي طغيان.
         /// </summary>
         private void ApplyAutoFills(IReadOnlyList<ContractFieldFill> fills,
-            TextBlock notice, string sourceLabel, bool force)
+            TextBlock notice, string sourceLabel, bool force, bool clearing = false)
         {
             var applicable = fills.Where(f => _autoFillFields.ContainsKey(f.Key)).ToList();
             if (force)
@@ -140,14 +155,19 @@ namespace SimpleAccountingAppNew
                 r.Outcome is ContractFillOutcome.Filled or ContractFillOutcome.Cleared);
             if (kept.Count > 0)
             {
-                notice.Text = $"احتُفظ بقيم معدّلة يدويًا أو من العقد القائم: {string.Join("، ", kept)} — " +
-                              $"زر «تحديث من {sourceLabel}» يستبدلها بعد تأكيدك.";
+                notice.Text = clearing
+                    ? $"مُسحت البيانات المعبأة تلقائيًا من {sourceLabel} بعد إلغاء الاختيار، " +
+                      $"واحتُفظ بقيم معدّلة يدويًا أو من العقد القائم: {string.Join("، ", kept)}."
+                    : $"احتُفظ بقيم معدّلة يدويًا أو من العقد القائم: {string.Join("، ", kept)} — " +
+                      $"زر «تحديث من {sourceLabel}» يستبدلها بعد تأكيدك.";
                 notice.Visibility = Visibility.Visible;
             }
             else if (changed)
             {
-                notice.Text = $"عُبّئت البيانات تلقائيًا من {sourceLabel} — يمكنك تعديلها، " +
-                              "ولن تُستبدل تعديلاتك عند تغيير الاختيار.";
+                notice.Text = clearing
+                    ? $"مُسحت البيانات المعبأة تلقائيًا من {sourceLabel} بعد إلغاء الاختيار."
+                    : $"عُبّئت البيانات تلقائيًا من {sourceLabel} — يمكنك تعديلها، " +
+                      "ولن تُستبدل تعديلاتك عند تغيير الاختيار.";
                 notice.Visibility = Visibility.Visible;
             }
             else
@@ -417,7 +437,7 @@ namespace SimpleAccountingAppNew
         private void LoadDefaultObligations_Click(object sender, RoutedEventArgs e)
         {
             // التزامات المهندس الافتراضية
-            if (string.IsNullOrWhiteSpace(EngineerObligationsTextBox.Text))
+            if (ContractAutoFillLogic.ShouldFillDefaultText(EngineerObligationsTextBox.Text))
             {
                 EngineerObligationsTextBox.Text = @"يلتزم المهندس بما يلي:
 - متابعة الأعمال محل الإشراف ومراجعة تنفيذها طبقًا للرسومات والمواصفات المتفق عليها.
@@ -428,7 +448,7 @@ namespace SimpleAccountingAppNew
             }
 
             // التزامات المالك الافتراضية
-            if (string.IsNullOrWhiteSpace(OwnerObligationsTextBox.Text))
+            if (ContractAutoFillLogic.ShouldFillDefaultText(OwnerObligationsTextBox.Text))
             {
                 OwnerObligationsTextBox.Text = @"يلتزم المالك بما يلي:
 - توفير الرسومات والمستندات اللازمة للتنفيذ.
@@ -445,14 +465,30 @@ namespace SimpleAccountingAppNew
 
             var selectedType = ((ComboBoxItem)FeesTypeComboBox.SelectedItem).Content.ToString();
 
+            // تبديل نوع الأتعاب يعطّل خانات النوع الآخر ولا يمسح
+            // قيمها: تُحفظ عند المغادرة وتعود عند الرجوع كما تركها
+            if (_currentFeesType == "نسبة مئوية" && selectedType != "نسبة مئوية")
+                _feesStash.CapturePercentage(FeesPercentageTextBox.Text, FeeBasisTextBox.Text);
+            else if ((_currentFeesType == "مبلغ ثابت" || _currentFeesType == "خدمة")
+                     && selectedType == "نسبة مئوية")
+                _feesStash.CaptureTotalFees(TotalFeesTextBox.Text);
+            _currentFeesType = selectedType;
+
             FeeItemsPanel.Visibility = selectedType == "نسبة مئوية"
                 ? Visibility.Visible : Visibility.Collapsed;
             if (selectedType == "نسبة مئوية")
             {
                 FeesPercentageTextBox.IsEnabled = true;
                 FeeBasisTextBox.IsEnabled = true;
+                // استعادة ما تركه المستخدم إن كانت الخانة فارغة
+                // (فتح عقد قائم يعبئها بعده فلا تُطغى)
+                var (percentage, feeBasis) = _feesStash.PercentageValues;
+                if (string.IsNullOrEmpty(FeesPercentageTextBox.Text))
+                    FeesPercentageTextBox.Text = percentage;
+                if (string.IsNullOrEmpty(FeeBasisTextBox.Text))
+                    FeeBasisTextBox.Text = feeBasis;
                 TotalFeesTextBox.IsEnabled = false;
-                TotalFeesTextBox.Text = "يحدد المبلغ حسب أساس النسبة المتفق عليه";
+                TotalFeesTextBox.Text = SupervisionFeesTypeStash.PercentageTotalFeesPlaceholder;
             }
             else if (selectedType == "مبلغ ثابت" || selectedType == "خدمة")
             {
@@ -461,7 +497,9 @@ namespace SimpleAccountingAppNew
                 FeeBasisTextBox.IsEnabled = false;
                 FeeBasisTextBox.Text = "";
                 TotalFeesTextBox.IsEnabled = true;
-                TotalFeesTextBox.Text = "";
+                if (string.IsNullOrEmpty(TotalFeesTextBox.Text)
+                    || TotalFeesTextBox.Text == SupervisionFeesTypeStash.PercentageTotalFeesPlaceholder)
+                    TotalFeesTextBox.Text = _feesStash.TotalFeesValue;
             }
         }
 
@@ -475,6 +513,22 @@ namespace SimpleAccountingAppNew
         }
 
         private async System.Threading.Tasks.Task<bool> SaveContractAsync()
+        {
+            if (_isSaving) return false;
+            _isSaving = true;
+            SaveContractButton.IsEnabled = false;
+            try
+            {
+                return await SaveContractCoreAsync();
+            }
+            finally
+            {
+                _isSaving = false;
+                SaveContractButton.IsEnabled = true;
+            }
+        }
+
+        private async System.Threading.Tasks.Task<bool> SaveContractCoreAsync()
         {
             // صلاحية الإضافة/التعديل بحسب وضع النموذج (مصفوفة v02.15.01)
             if (!PermissionService.RequireOrWarn(
@@ -568,6 +622,37 @@ namespace SimpleAccountingAppNew
                     return false;
                 }
 
+                // بنود الأتعاب تُبنى وتُتحقق قبل حفظ أي شيء:
+                // نسبة صفر في بند تأخذ العامة، وكلها معطلة أو
+                // مكررة أو بلا اسم/نسبة توقف الحفظ برسالة عربية
+                // قبل أن يُكتب العقد نفسه
+                List<SupervisionFeeItemEdit>? feeItemRows = null;
+                if (feesType == "نسبة مئوية")
+                {
+                    feeItemRows = _feeItemRows
+                        .Select(r => new SupervisionFeeItemEdit(
+                            r.Id, r.Name, r.Kind,
+                            r.Percentage == 0m ? feesPercentage : r.Percentage,
+                            r.IsActive))
+                        .ToList();
+                    if (feeItemRows.Count == 0)
+                    {
+                        feeItemRows = SupervisionFeeService
+                            .CreateDefaultItems(0, feesPercentage)
+                            .Select(i => new SupervisionFeeItemEdit(
+                                null, i.Name, i.Kind, i.Percentage, true))
+                            .ToList();
+                    }
+                    string? feeItemsError =
+                        SupervisionFeeService.ValidateFeeItemEdits(feeItemRows);
+                    if (feeItemsError != null)
+                    {
+                        MessageBox.Show(feeItemsError,
+                            "بنود الأتعاب", MessageBoxButton.OK, MessageBoxImage.Error);
+                        return false;
+                    }
+                }
+
                 // Create contract
                 var contract = new ProfessionalSupervisionContract
                 {
@@ -620,6 +705,10 @@ namespace SimpleAccountingAppNew
                     CreatedAt = _editingContract?.CreatedAt ?? DateTime.Now
                 };
 
+                // معاملة واحدة للعقد وبنود أتعابه وتوثيق شروطه:
+                // أي فشل يرجع بالكل فلا عقد بلا بنود ولا شروط
+                // موثقة لعقد لم يُحفظ
+                using var dbTransaction = await _context.Database.BeginTransactionAsync();
                 if (_editingContract == null)
                 {
                     _context.ProfessionalSupervisionContracts.Add(contract);
@@ -642,45 +731,21 @@ namespace SimpleAccountingAppNew
 
                 await _context.SaveChangesAsync();
 
-                // بنود الأتعاب بنسبتيها: نسبة صفر تأخذ العامة،
-                // والحفظ يوثّق تغييرات البنود ويسري للأمام فقط.
-                if (feesType == "نسبة مئوية")
+                // بنود الأتعاب المتحقق منها أعلاه، داخل نفس المعاملة
+                if (feeItemRows != null)
                 {
                     var savedForItems = _editingContract ?? contract;
-                    var rows = _feeItemRows
-                        .Select(r => new SupervisionFeeItemEdit(
-                            r.Id, r.Name, r.Kind,
-                            r.Percentage == 0m ? feesPercentage : r.Percentage,
-                            r.IsActive))
-                        .ToList();
-                    if (rows.Count == 0)
-                    {
-                        rows = SupervisionFeeService
-                            .CreateDefaultItems(savedForItems.ID, feesPercentage)
-                            .Select(i => new SupervisionFeeItemEdit(
-                                null, i.Name, i.Kind, i.Percentage, true))
-                            .ToList();
-                    }
                     await new SupervisionFeeService(_context)
-                        .SaveFeeItemsAsync(savedForItems, rows, App.CurrentUsername);
+                        .SaveFeeItemsAsync(savedForItems, feeItemRows, App.CurrentUsername);
                 }
 
-                // توثيق شروط الأتعاب (v1.3.00): أول صف عند الإنشاء، وصف جديد عند أي تعديل لاحق — التطبيق للأمام فقط
-                try
-                {
-                    var savedContract = _editingContract ?? contract;
-                    var feeService = new SupervisionFeeService(_context);
-                    await feeService.RecordTermsIfChangedAsync(savedContract, App.CurrentUsername,
+                // توثيق شروط الأتعاب (v1.3.00) داخل نفس المعاملة:
+                // فشله يُسقط الحفظ كله بدل عقد محفوظ بلا توثيق
+                var savedContract = _editingContract ?? contract;
+                await new SupervisionFeeService(_context)
+                    .RecordTermsIfChangedAsync(savedContract, App.CurrentUsername,
                         _editingContract == null ? "إنشاء العقد" : "تعديل شروط العقد — يسري من اليوم");
-                }
-                catch (Exception termsEx)
-                {
-                    // فشل توثيق الشروط لا يُسقط حفظ العقد نفسه — لكن نُعلم المستخدم
-                    MessageBox.Show(
-                        $"حُفظ العقد، لكن تعذّر توثيق شروط الأتعاب في السجل: {termsEx.Message}\n" +
-                        "افتح العقد واحفظه مرة أخرى لتوثيق الشروط.",
-                        "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
-                }
+                await dbTransaction.CommitAsync();
 
                 _dirty.MarkClean();
                 MessageBox.Show("تم حفظ العقد بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);

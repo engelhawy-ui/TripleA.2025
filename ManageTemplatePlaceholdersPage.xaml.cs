@@ -30,6 +30,8 @@ namespace SimpleAccountingAppNew
         private List<MappingRow> _allRows = new();
         private string? _lastScanPath;
         private bool _suppressSelectionChange;
+        // كتم تبديل الربط أثناء تعبئة المحرر برمجيًا
+        private bool _suppressConstantSwitch;
 
         private enum EditorMode { None, Adding, Editing }
         private EditorMode _editorMode = EditorMode.None;
@@ -145,7 +147,7 @@ namespace SimpleAccountingAppNew
             FieldComboBox.SelectedItem = row == null
                 ? null
                 : TemplatePlaceholderCatalog.Find(row.Mapping.FieldKey);
-            ConstantTextBox.Text = row?.Mapping.ConstantValue ?? string.Empty;
+            SetConstantText(row?.Mapping.ConstantValue);
             EnabledCheckBox.IsChecked = row?.Mapping.IsEnabled ?? true;
             UpdateEditorEnabled();
             UpdateFieldDescription();
@@ -158,9 +160,9 @@ namespace SimpleAccountingAppNew
             FieldComboBox.IsEnabled = editing;
             EnabledCheckBox.IsEnabled = editing;
             // خانة النص الثابت قابلة للكتابة في أي وضع تحرير:
-            // الكتابة فيها تعني اختيار «نص ثابت» تلقائيًا
-            // (ConstantTextBox_GotFocus)، فلا تُحبس خلف اختيار
-            // من القائمة كما بدت معطلة في تجربة v02.18.03.
+            // الكتابة الفعلية فيها تعني اختيار «نص ثابت»
+            // (ConstantTextBox_TextChanged) — مجرد التركيز عليها
+            // لا يبدّل الربط — فلا تُحبس خلف اختيار من القائمة.
             ConstantTextBox.IsReadOnly = !editing;
             ConstantLabel.IsEnabled = editing;
             SaveButton.IsEnabled = editing;
@@ -192,19 +194,29 @@ namespace SimpleAccountingAppNew
             UpdateFieldDescription();
 
         /// <summary>
-        /// التركيز على خانة النص الثابت أثناء الإضافة/التعديل
-        /// يعني أن المستخدم يريد قيمة ثابتة: يُختار «نص ثابت»
-        /// في القائمة تلقائيًا حتى يُحفظ ما يكتبه فعلًا.
+        /// الكتابة الفعلية في خانة النص الثابت أثناء الإضافة/
+        /// التعديل تعني أن المستخدم يريد قيمة ثابتة: يُختار
+        /// «نص ثابت» في القائمة حتى يُحفظ ما يكتبه. مجرد التركيز
+        /// على الخانة أو تعبئتها برمجيًا عند عرض صف لا يبدّل
+        /// الربط أبدًا.
         /// </summary>
-        private void ConstantTextBox_GotFocus(object sender, RoutedEventArgs e)
+        private void ConstantTextBox_TextChanged(object sender, TextChangedEventArgs e)
         {
-            if (_editorMode == EditorMode.None) return;
+            if (_suppressConstantSwitch || _editorMode == EditorMode.None) return;
             if ((FieldComboBox.SelectedItem as TemplateFieldDefinition)?.Key
                 != TemplatePlaceholderCatalog.ConstantFieldKey)
             {
                 FieldComboBox.SelectedItem = TemplatePlaceholderCatalog.Find(
                     TemplatePlaceholderCatalog.ConstantFieldKey);
             }
+        }
+
+        /// <summary>تعبئة خانة النص الثابت برمجيًا دون تبديل الربط.</summary>
+        private void SetConstantText(string? value)
+        {
+            _suppressConstantSwitch = true;
+            try { ConstantTextBox.Text = value ?? string.Empty; }
+            finally { _suppressConstantSwitch = false; }
         }
 
         private (string, string?, string, bool) EditorValues() => (
@@ -236,7 +248,7 @@ namespace SimpleAccountingAppNew
             EditorTitleTextBlock.Text = "إضافة عنصر جديد";
             PlaceholderTextBox.Text = prefillPlaceholder ?? string.Empty;
             FieldComboBox.SelectedItem = null;
-            ConstantTextBox.Text = string.Empty;
+            SetConstantText(string.Empty);
             EnabledCheckBox.IsChecked = true;
             _editorSnapshot = EditorValues();
             UpdateFieldDescription();
@@ -261,7 +273,7 @@ namespace SimpleAccountingAppNew
             PlaceholderTextBox.Text = row.PlaceholderText;
             FieldComboBox.SelectedItem =
                 TemplatePlaceholderCatalog.Find(row.Mapping.FieldKey);
-            ConstantTextBox.Text = row.Mapping.ConstantValue ?? string.Empty;
+            SetConstantText(row.Mapping.ConstantValue);
             EnabledCheckBox.IsChecked = row.Mapping.IsEnabled;
             _editorSnapshot = EditorValues();
             UpdateFieldDescription();
@@ -469,7 +481,7 @@ namespace SimpleAccountingAppNew
                 return;
             if (!ConfirmDiscardIfDirty()) return;
             if (!SafeConfirm.Ask(
-                    "استعادة العناصر الافتراضية الـ43 كما كانت؟\n\n" +
+                    $"استعادة العناصر الافتراضية الـ{TemplatePlaceholderCatalog.DefaultMappings().Count} كما كانت؟\n\n" +
                     "المحذوف منها سيعود، والمعدَّل أو المعطَّل منها سيرجع لحقله الأصلي مفعَّلًا. " +
                     "العناصر التي أضفتها بنفسك لن تُمس.",
                     "استعادة الافتراضية", yesText: "نعم، استعد الافتراضية"))
@@ -618,14 +630,22 @@ namespace SimpleAccountingAppNew
                     $"القالب: {Path.GetFileName(filePath)} — {total} عنصرًا نائبًا " +
                     $"({result.KnownPlaceholders.Count} معروف مفعَّل، " +
                     $"{result.DisabledPlaceholders.Count} معروف معطَّل، " +
-                    $"{result.UnknownPlaceholders.Count} مجهول).\n{filePath}";
+                    $"{result.UnknownPlaceholders.Count} مجهول)." +
+                    (result.UnsupportedPlaceholders.Count == 0
+                        ? string.Empty
+                        : "\nعناصر في مواضع لا تُعبَّأ وتمنع الإخراج: " +
+                          string.Join("، ", result.UnsupportedPlaceholders
+                              .Select(f => $"{f.Placeholder} (في {f.Location})")) +
+                          " — انقلها لخلية/متن أو احذفها من موضعها.") +
+                    $"\n{filePath}";
                 if (announce)
-                    SetStatus(total == 0
+                    SetStatus(total == 0 && result.UnsupportedPlaceholders.Count == 0
                         ? "المسح اكتمل: لا عناصر نائبة في هذا القالب."
                         : result.UnknownPlaceholders.Count == 0
                             && result.DisabledPlaceholders.Count == 0
+                            && result.UnsupportedPlaceholders.Count == 0
                             ? "المسح اكتمل: كل عناصر القالب معروفة ومفعَّلة."
-                            : "المسح اكتمل: عالج العناصر المعطَّلة والمجهولة قبل تعبئة هذا القالب.");
+                            : "المسح اكتمل: عالج العناصر المعطَّلة والمجهولة وفي المواضع غير القابلة للتعبئة قبل تعبئة هذا القالب.");
             }
             catch (Exception ex)
             {

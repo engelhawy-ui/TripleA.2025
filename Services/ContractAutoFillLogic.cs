@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -254,6 +254,61 @@ namespace SimpleAccountingAppNew.Services
         }
 
         /// <summary>
+        /// تعبئات فارغة بمفاتيح/تسميات العميل نفسها: إلغاء اختيار
+        /// العميل يمررها على المتتبع فيمسح ما عبّأه النظام وحده،
+        /// ويبقي ما عدّله المستخدم يدويًا أو ما بُذر من عقد قائم.
+        /// </summary>
+        public static IReadOnlyList<ContractFieldFill> EmptyClientFills() =>
+            ClientFills(new Client())
+                .Select(f => f with { Value = string.Empty }).ToList();
+
+        /// <summary>مثل <see cref="EmptyClientFills"/> لخانات المهندس عند إلغاء اختياره.</summary>
+        public static IReadOnlyList<ContractFieldFill> EmptyEngineerFills(
+            bool useEngineeringRegistry) =>
+            EngineerFills(new Engineer(), useEngineeringRegistry)
+                .Select(f => f with { Value = string.Empty }).ToList();
+
+        /// <summary>
+        /// مدة عقد الترخيص من خانة النموذج: المكتوب يُتحقق منه،
+        /// والفارغ عند تعديل عقد قائم يبقي مدته المحفوظة كما هي
+        /// (لا 30 صامتة تطغى على مدة قائمة)، وفارغ بلا مدة قائمة
+        /// خطأ يطلب الإدخال. الافتراضي 30 لعقد جديد فقط.
+        /// يعيد رسالة خطأ عربية أو null ويضع المدة في الناتج.
+        /// </summary>
+        public static string? ResolveLicenseDurationDays(
+            string? text, int existingDays, bool isEditing, out int durationDays)
+        {
+            durationDays = 0;
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                if (!int.TryParse(text.Trim(), out int parsed) || parsed <= 0)
+                    return "المدة المتوقعة يجب أن تكون عدد أيام صحيحًا أكبر من صفر.";
+                durationDays = parsed;
+                return null;
+            }
+            if (!isEditing)
+            {
+                durationDays = 30;
+                return null;
+            }
+            if (existingDays > 0)
+            {
+                durationDays = existingDays;
+                return null;
+            }
+            return "المدة المتوقعة فارغة ولا مدة محفوظة لهذا العقد — " +
+                   "اكتب عدد أيام المدة قبل الحفظ.";
+        }
+
+        /// <summary>
+        /// هل يُكتب النص الافتراضي (التزامات/شروط) في خانة؟ فقط إن
+        /// كانت فارغة — زر «النص الافتراضي» لا يمسح ما عدّله
+        /// المستخدم يدويًا أبدًا.
+        /// </summary>
+        public static bool ShouldFillDefaultText(string? currentText) =>
+            string.IsNullOrWhiteSpace(currentText);
+
+        /// <summary>
         /// افتراضيات المكتب من الإعدادات الموحدة (CompanyName/
         /// CompanyAddress/CompanyPhone في الملف المعتمد). القيم
         /// المؤقتة المزروعة في الإعدادات نفسها لا تُنسخ لعقد أبدًا.
@@ -406,5 +461,53 @@ namespace SimpleAccountingAppNew.Services
         }
 
         private static string Clean(string? value) => value?.Trim() ?? string.Empty;
+    }
+
+    /// <summary>
+    /// حفظ قيم أتعاب عقد الإشراف عند تبديل نوعها في النموذج:
+    /// التبديل بين «نسبة مئوية» و«مبلغ ثابت/خدمة» يعطّل خانات
+    /// النوع الآخر، لكنه لا يمسح ما كتبه المستخدم — عند الرجوع
+    /// لنوعه تعود قيمه كما تركها. نص التوضيح الذي يظهر مكان
+    /// المبلغ في وضع النسبة ليس قيمة ولا يُحفظ أبدًا.
+    /// منطق نقي بلا واجهة — النموذج يمرر نصوص خاناته ويعرض الناتج.
+    /// </summary>
+    public sealed class SupervisionFeesTypeStash
+    {
+        /// <summary>نص مكان المبلغ في وضع النسبة (توضيح لا قيمة).</summary>
+        public const string PercentageTotalFeesPlaceholder =
+            "يحدد المبلغ حسب أساس النسبة المتفق عليه";
+
+        private string _percentage = string.Empty;
+        private string _feeBasis = string.Empty;
+        private string _totalFees = string.Empty;
+
+        /// <summary>
+        /// التقاط قيم وضع النسبة عند مغادرته لنوع آخر — خانات
+        /// النوع الآخر فارغة/معطلة حينها فلا تُلتقط حتى لا تطغى
+        /// على قيمها المحفوظة.
+        /// </summary>
+        public void CapturePercentage(string? percentage, string? feeBasis)
+        {
+            _percentage = percentage ?? string.Empty;
+            _feeBasis = feeBasis ?? string.Empty;
+        }
+
+        /// <summary>
+        /// التقاط مبلغ وضع المبلغ الثابت عند مغادرته؛ نص التوضيح
+        /// ليس مبلغًا فلا يطغى على مبلغ محفوظ أبدًا.
+        /// </summary>
+        public void CaptureTotalFees(string? totalFees)
+        {
+            if (!string.Equals((totalFees ?? string.Empty).Trim(),
+                    PercentageTotalFeesPlaceholder, StringComparison.Ordinal))
+                _totalFees = totalFees ?? string.Empty;
+        }
+
+        /// <summary>قيم وضع النسبة كما تركها المستخدم (نسبة + أساس).</summary>
+        public (string Percentage, string FeeBasis) PercentageValues =>
+            (_percentage, _feeBasis);
+
+        /// <summary>مبلغ وضع المبلغ الثابت/الخدمة كما تركه المستخدم.</summary>
+        public string TotalFeesValue => _totalFees;
     }
 }

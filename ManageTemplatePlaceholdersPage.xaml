@@ -122,7 +122,7 @@
                                 <Button x:Name="RestoreDefaultsButton" Content="استعادة الافتراضية"
                                         Height="36" MinWidth="160" Margin="4"
                                         Style="{StaticResource SecondaryButtonStyle}"
-                                        ToolTip="إعادة العناصر الافتراضية الـ43 كما كانت وإرجاع المحذوف منها، دون مساس بالعناصر التي أضفتها بنفسك"
+                                        ToolTip="إعادة العناصر الافتراضية الـ52 كما كانت وإرجاع المحذوف منها، دون مساس بالعناصر التي أضفتها بنفسك"
                                         Click="RestoreDefaultsButton_Click"/>
                             </WrapPanel>
                         </StackPanel>
@@ -229,7 +229,7 @@
                                     <TextBox Grid.Row="3" Grid.Column="1" x:Name="ConstantTextBox"
                                              Height="32" Margin="5" Style="{StaticResource TextBoxStyle}"
                                              VerticalContentAlignment="Center" MaxLength="1000"
-                                             GotFocus="ConstantTextBox_GotFocus"
+                                             TextChanged="ConstantTextBox_TextChanged"
                                              ToolTip="اكتب هنا مباشرة أثناء الإضافة أو التعديل وسيُختار «نص ثابت» تلقائيًا؛ يظهر حرفيًا في كل قالب يستخدم هذا العنصر، واتركه فارغًا لحذف العنصر من المخرج"/>
 
                                     <CheckBox Grid.Row="4" Grid.Column="1" x:Name="EnabledCheckBox"

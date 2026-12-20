@@ -183,6 +183,54 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         /// ويُوثَّق في سجل الشروط. نسبة العقد العامة تبقى مرآة بند
         /// التشطيب (أو البند القائم) لعروض ونصوص العقد التاريخية.
         /// </summary>
+        /// <summary>
+        /// تحقق بنود الأتعاب قبل أي حفظ (يستدعيه نموذج العقد قبل
+        /// فتح معاملة الحفظ، ويعيد <see cref="SaveFeeItemsAsync"/>
+        /// استدعاءه دفاعًا): بند واحد على الأقل وبند نشط واحد على
+        /// الأقل (كلها معطلة = عقد نسبة بلا أتعاب)، اسم لكل بند،
+        /// نسبة البند النشط أكبر من صفر ولا تتجاوز 100%، ولا
+        /// تكرار لاسم بند ولا لنوع وظيفي واحد (تشطيب/فرش/قائم —
+        /// المخصص وحده يتعدد بأسماء مختلفة)، ولا تكرار لمعرف بند
+        /// قائم في الصفوف. يعيد رسالة عربية أو null عند السلامة.
+        /// </summary>
+        public static string? ValidateFeeItemEdits(
+            IReadOnlyList<SupervisionFeeItemEdit> rows)
+        {
+            if (rows == null || rows.Count == 0)
+                return "أضف بند أتعاب واحدًا على الأقل لعقد النسبة المئوية.";
+            if (!rows.Any(r => r.IsActive))
+                return "كل بنود الأتعاب معطلة — فعّل بندًا واحدًا على الأقل " +
+                       "حتى يكون لعقد النسبة أتعاب تُحتسب.";
+
+            var seenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seenKinds = new HashSet<SupervisionFeeItemKind>();
+            var seenIds = new HashSet<int>();
+            foreach (var row in rows)
+            {
+                string name = (row.Name ?? string.Empty).Trim();
+                if (name.Length == 0)
+                    return "اسم بند الأتعاب مطلوب لكل بند.";
+                if (name.Length > 100)
+                    return $"اسم بند «{name}» طويل جدًا: الحد الأقصى 100 حرف.";
+                if (row.Percentage < 0m || row.Percentage > 100m)
+                    return $"نسبة بند «{name}» يجب أن تكون بين صفر و100%.";
+                if (row.IsActive && row.Percentage <= 0m)
+                    return $"نسبة بند «{name}» النشط يجب أن تكون أكبر من صفر.";
+                if (!seenNames.Add(name))
+                    return $"بند الأتعاب «{name}» مكرر — لكل بند اسم مختلف " +
+                           "حتى لا تختلط نسبه في الحساب والطباعة.";
+                if (row.Kind != SupervisionFeeItemKind.Custom
+                    && !seenKinds.Add(row.Kind))
+                    return $"يوجد أكثر من بند أتعاب من النوع نفسه («{name}») — " +
+                           "بند واحد لكل نوع (تشطيب/فرش)، والبنود الإضافية " +
+                           "تكون «مخصصة» بأسماء مختلفة.";
+                if (row.Id.HasValue && !seenIds.Add(row.Id.Value))
+                    return $"بند الأتعاب «{name}» مكرر في الصفوف — " +
+                           "احذف الصف المكرر قبل الحفظ.";
+            }
+            return null;
+        }
+
         public async Task<List<SupervisionFeeItem>> SaveFeeItemsAsync(
             ProfessionalSupervisionContract contract,
             IReadOnlyList<SupervisionFeeItemEdit> rows,
@@ -190,13 +238,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         {
             if (contract.EffectiveKind != SupervisionContractKind.Percentage)
                 throw new Exception("بنود الأتعاب لعقود النسبة المئوية فقط");
-            foreach (var row in rows)
-            {
-                if (string.IsNullOrWhiteSpace(row.Name))
-                    throw new Exception("اسم بند الأتعاب مطلوب");
-                if (row.Percentage < 0m || row.Percentage > 100m)
-                    throw new Exception($"نسبة بند «{row.Name.Trim()}» يجب أن تكون بين صفر و100%");
-            }
+            string? validationError = ValidateFeeItemEdits(rows);
+            if (validationError != null)
+                throw new Exception(validationError);
 
             var existing = await GetFeeItemsAsync(contract.ID);
             var byId = existing.ToDictionary(i => i.Id);

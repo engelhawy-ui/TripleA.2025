@@ -39,6 +39,10 @@ namespace SimpleAccountingAppNew
         // الطباعة/الحفظ حتى لا يخرج ملف أعاد إليه التعديل عنصرًا غير مستبدل
         private readonly IReadOnlyCollection<string>? _knownPlaceholders;
 
+        // مسارات لا يجوز الحفظ فوقها: القوالب الأصلية المضبوطة
+        // في الإعدادات والملف المؤقت نفسه
+        private readonly IReadOnlyCollection<string> _protectedSavePaths;
+
         // بصمة الملف المؤقت عند فتح المعاينة، لمعرفة إن عدّله المستخدم في Word/Excel
         private readonly string? _initialFingerprint;
         private volatile bool _windowClosed;
@@ -52,12 +56,15 @@ namespace SimpleAccountingAppNew
             string filePath,
             string? displayName = null,
             IReadOnlyCollection<string>? knownPlaceholders = null,
-            string? printerName = null)
+            string? printerName = null,
+            IReadOnlyCollection<string>? protectedSavePaths = null)
         {
             InitializeComponent();
             _filePath = filePath;
             _knownPlaceholders = knownPlaceholders;
             _initialPrinterName = printerName;
+            _protectedSavePaths = (protectedSavePaths ?? Array.Empty<string>())
+                .Append(filePath).ToList();
 
             // اسم القالب والعميل ظاهران في عنوان المعاينة وترويستها
             if (!string.IsNullOrWhiteSpace(displayName))
@@ -455,13 +462,16 @@ namespace SimpleAccountingAppNew
         /// </summary>
         private bool EnsureNoKnownPlaceholders(string actionArabic)
         {
-            if (_knownPlaceholders == null || _knownPlaceholders.Count == 0)
-                return true;
-
             List<string> remaining;
+            List<ClientTemplateFiles.UnsupportedPlaceholder> unsupported;
             try
             {
-                remaining = ClientTemplateFiles.FindKnownPlaceholders(_filePath, _knownPlaceholders);
+                remaining = _knownPlaceholders == null || _knownPlaceholders.Count == 0
+                    ? new List<string>()
+                    : ClientTemplateFiles.FindKnownPlaceholders(_filePath, _knownPlaceholders);
+                // عنصر في موضع لا يُعبَّأ (صيغة/تعليق/شكل/مخطط)
+                // يمنع الإخراج ولو لم يكن معروفًا في الخريطة
+                unsupported = ClientTemplateFiles.FindUnsupportedPlaceholders(_filePath);
             }
             catch (Exception ex)
             {
@@ -473,11 +483,12 @@ namespace SimpleAccountingAppNew
                 return false;
             }
 
-            if (remaining.Count == 0) return true;
+            if (remaining.Count == 0 && unsupported.Count == 0) return true;
 
-            string listed = string.Join("\n", remaining.Take(10).Select(p => $"• {p}"));
-            if (remaining.Count > 10)
-                listed += $"\n• … و{remaining.Count - 10} عناصر أخرى";
+            var lines = remaining.Take(10).Select(p => $"• {p}").ToList();
+            lines.AddRange(unsupported.Take(10)
+                .Select(f => $"• {f.Placeholder} — في {f.Location}"));
+            string listed = string.Join("\n", lines);
             MessageBox.Show(
                 $"الملف يحتوي عناصر نائبة غير مستبدلة:\n{listed}\n\n" +
                 $"استبدلها بقيم حقيقية في Word/Excel أو احذفها، ثم أعد {actionArabic}. " +
@@ -600,6 +611,20 @@ namespace SimpleAccountingAppNew
                     string destination = saveFileDialog.FileName;
                     if (!Path.GetExtension(destination).Equals(extension, StringComparison.OrdinalIgnoreCase))
                         destination = Path.ChangeExtension(destination, extension);
+
+                    // لا كتابة فوق قالب أصلي مضبوط في الإعدادات
+                    // ولا فوق الملف المؤقت نفسه — ذلك يدمر القالب
+                    // لكل العملاء أو ملف المعاينة الجاري
+                    if (ClientTemplateFiles.IsProtectedSaveDestination(
+                            destination, _protectedSavePaths))
+                    {
+                        MessageBox.Show(
+                            "لا يمكن الحفظ فوق هذا المسار لأنه قالب أصلي مضبوط في الإعدادات " +
+                            "أو الملف المؤقت نفسه.\n\nاختر اسمًا أو مكانًا آخر لنسخة العميل، " +
+                            "ثم أعد الحفظ. لم يُحفظ أي ملف ولم يتغير القالب الأصلي.",
+                            "مسار محمي", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
 
                     // نسخ الملف المؤقت إلى المسار الذي يختاره المستخدم
                     File.Copy(_filePath, destination, true);

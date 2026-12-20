@@ -37,6 +37,11 @@ namespace SimpleAccountingAppNew
 
         private readonly AppDbContext _context;
         private ProfessionalLicenseContract? _editingContract;
+        // حارس حفظ/تسجيل دفعة مزدوج: نقر مزدوج أو Enter متكرر
+        // أثناء حفظ جارٍ لا ينشئ عقدًا أو قيد دفعة ثانيًا؛ الحارس
+        // داخل مسار الحفظ نفسه فيغطي الزر وEnter وCtrl+S وحارس
+        // التغييرات غير المحفوظة وزر تسجيل الدفعة معًا.
+        private bool _isSaving;
         // قيمة الدفعة الأولى كما كانت محفوظة عند فتح النموذج — للتمييز بين
         // دفعة قديمة غير مسجلة في الخزينة (لا تُسجَّل تلقائيًا) ودفعة جديدة
         private decimal _originalDownPaymentAmount;
@@ -86,6 +91,11 @@ namespace SimpleAccountingAppNew
             if (ClientComboBox.SelectedItem is Client client)
                 ApplyAutoFills(ContractAutoFillLogic.ClientFills(client),
                     ClientAutoFillNoticeText, "العميل", force: false);
+            else
+                // إلغاء الاختيار يمسح ما عبّأه النظام من العميل
+                // السابق وحده؛ المعدّل يدويًا/القائم يبقى
+                ApplyAutoFills(ContractAutoFillLogic.EmptyClientFills(),
+                    ClientAutoFillNoticeText, "العميل", force: false, clearing: true);
         }
 
         private void EngineerComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -94,6 +104,9 @@ namespace SimpleAccountingAppNew
             if (EngineerComboBox.SelectedItem is Engineer engineer)
                 ApplyAutoFills(ContractAutoFillLogic.EngineerFills(engineer, true),
                     EngineerAutoFillNoticeText, "المهندس", force: false);
+            else
+                ApplyAutoFills(ContractAutoFillLogic.EmptyEngineerFills(true),
+                    EngineerAutoFillNoticeText, "المهندس", force: false, clearing: true);
         }
 
         /// <summary>
@@ -102,7 +115,7 @@ namespace SimpleAccountingAppNew
         /// التحديث الصريح (force) يطلب تأكيدًا واحدًا قبل أي طغيان.
         /// </summary>
         private void ApplyAutoFills(IReadOnlyList<ContractFieldFill> fills,
-            TextBlock notice, string sourceLabel, bool force)
+            TextBlock notice, string sourceLabel, bool force, bool clearing = false)
         {
             var applicable = fills.Where(f => _autoFillFields.ContainsKey(f.Key)).ToList();
             if (force)
@@ -131,14 +144,19 @@ namespace SimpleAccountingAppNew
                 r.Outcome is ContractFillOutcome.Filled or ContractFillOutcome.Cleared);
             if (kept.Count > 0)
             {
-                notice.Text = $"احتُفظ بقيم معدّلة يدويًا أو من العقد القائم: {string.Join("، ", kept)} — " +
-                              $"زر «تحديث من {sourceLabel}» يستبدلها بعد تأكيدك.";
+                notice.Text = clearing
+                    ? $"مُسحت البيانات المعبأة تلقائيًا من {sourceLabel} بعد إلغاء الاختيار، " +
+                      $"واحتُفظ بقيم معدّلة يدويًا أو من العقد القائم: {string.Join("، ", kept)}."
+                    : $"احتُفظ بقيم معدّلة يدويًا أو من العقد القائم: {string.Join("، ", kept)} — " +
+                      $"زر «تحديث من {sourceLabel}» يستبدلها بعد تأكيدك.";
                 notice.Visibility = Visibility.Visible;
             }
             else if (changed)
             {
-                notice.Text = $"عُبّئت البيانات تلقائيًا من {sourceLabel} — يمكنك تعديلها، " +
-                              "ولن تُستبدل تعديلاتك عند تغيير الاختيار.";
+                notice.Text = clearing
+                    ? $"مُسحت البيانات المعبأة تلقائيًا من {sourceLabel} بعد إلغاء الاختيار."
+                    : $"عُبّئت البيانات تلقائيًا من {sourceLabel} — يمكنك تعديلها، " +
+                      "ولن تُستبدل تعديلاتك عند تغيير الاختيار.";
                 notice.Visibility = Visibility.Visible;
             }
             else
@@ -336,7 +354,9 @@ namespace SimpleAccountingAppNew
 
         private void LoadDefaultObligations()
         {
-            // Office responsibilities default text
+            // النص الافتراضي يملأ الفارغ فقط — لا يمسح ما عدّله
+            // المستخدم يدويًا أبدًا (زر «النص الافتراضي» أيضًا)
+            if (ContractAutoFillLogic.ShouldFillDefaultText(OfficeResponsibilitiesTextBox.Text))
             OfficeResponsibilitiesTextBox.Text = @"يلتزم المكتب الهندسي بما يلي:
 - إعداد وتقديم المستندات المطلوبة للحصول على التراخيص.
 - إعداد الرسومات الهندسية طبقًا للمعايير والاشتراطات.
@@ -344,7 +364,7 @@ namespace SimpleAccountingAppNew
 - متابعة إجراءات استخراج التراخيص.
 - تقديم الاستشارات الفنية اللازمة للعميل.";
 
-            // Client responsibilities default text
+            if (ContractAutoFillLogic.ShouldFillDefaultText(ClientResponsibilitiesTextBox.Text))
             ClientResponsibilitiesTextBox.Text = @"يلتزم العميل بما يلي:
 - توفير المستندات والمعلومات المطلوبة لإتمام الخدمة.
 - سداد الأتعاب وفق الجدول المتفق عليه.
@@ -455,27 +475,8 @@ namespace SimpleAccountingAppNew
 
         private void LoadDefaultObligations_Click(object sender, RoutedEventArgs e)
         {
-            // Office responsibilities default text
-            if (string.IsNullOrWhiteSpace(OfficeResponsibilitiesTextBox.Text))
-            {
-                OfficeResponsibilitiesTextBox.Text = @"يلتزم المكتب الهندسي بما يلي:
-- إعداد وتقديم المستندات المطلوبة للحصول على التراخيص.
-- إعداد الرسومات الهندسية طبقًا للمعايير والاشتراطات.
-- مراجعة وتعديل الرسومات وفق متطلبات الجهات المختصة.
-- متابعة إجراءات استخراج التراخيص.
-- تقديم الاستشارات الفنية اللازمة للعميل.";
-            }
-
-            // Client responsibilities default text
-            if (string.IsNullOrWhiteSpace(ClientResponsibilitiesTextBox.Text))
-            {
-                ClientResponsibilitiesTextBox.Text = @"يلتزم العميل بما يلي:
-- توفير المستندات والمعلومات المطلوبة لإتمام الخدمة.
-- سداد الأتعاب وفق الجدول المتفق عليه.
-- مراجعة الرسومات والموافقة عليها في الوقت المناسب.
-- تقديم المعلومات اللازمة للجهات المختصة.
-- الالتزام بالتعليمات الفنية للمكتب الهندسي.";
-            }
+            // يملأ الفارغ فقط؛ المعدّل يدويًا لا يُمسح
+            LoadDefaultObligations();
         }
 
         private async void SaveButton_Click(object sender, RoutedEventArgs e)
@@ -488,6 +489,22 @@ namespace SimpleAccountingAppNew
         }
 
         private async System.Threading.Tasks.Task<bool> SaveContractAsync()
+        {
+            if (_isSaving) return false;
+            _isSaving = true;
+            SaveContractButton.IsEnabled = false;
+            try
+            {
+                return await SaveContractCoreAsync();
+            }
+            finally
+            {
+                _isSaving = false;
+                SaveContractButton.IsEnabled = true;
+            }
+        }
+
+        private async System.Threading.Tasks.Task<bool> SaveContractCoreAsync()
         {
             // صلاحية الإضافة/التعديل بحسب وضع النموذج (مصفوفة v02.15.01)
             if (!PermissionService.RequireOrWarn(
@@ -575,27 +592,25 @@ namespace SimpleAccountingAppNew
                 //     return;
                 // }
 
-                // Get engineer data if selected
-                var selectedEngineer = EngineerComboBox.SelectedItem as Engineer;
-                // ما كتبه المستخدم في الخانات يعلو على بيانات القائمة — لا نمسح تعديله اليدوي
-                string engineerPhone = !string.IsNullOrWhiteSpace(EngineerPhoneTextBox.Text)
-                    ? EngineerPhoneTextBox.Text.Trim() : selectedEngineer?.PhoneNumber ?? "";
-                string engineerTaxId = !string.IsNullOrWhiteSpace(EngineerTaxIdTextBox.Text)
-                    ? EngineerTaxIdTextBox.Text.Trim() : selectedEngineer?.TaxCardNumber ?? "";
-                string engineerLicenseNumber = !string.IsNullOrWhiteSpace(EngineerLicenseNumberTextBox.Text)
-                    ? EngineerLicenseNumberTextBox.Text.Trim() : selectedEngineer?.EngineeringRegistry ?? "";
+                // خانات المهندس كما هي في الشاشة حرفيًا: مسح خانة
+                // يثبت فارغًا ولا يعود من بيانات القائمة صامتًا —
+                // التعبئة الذاتية ملأتها عند الاختيار أصلًا
+                string engineerPhone = EngineerPhoneTextBox.Text.Trim();
+                string engineerTaxId = EngineerTaxIdTextBox.Text.Trim();
+                string engineerLicenseNumber = EngineerLicenseNumberTextBox.Text.Trim();
 
-                // Parse duration
-                int duration = 30; // default
-                if (!string.IsNullOrWhiteSpace(EstimatedDurationTextBox.Text))
+                // المدة: فارغة عند التعديل تبقي مدة العقد القائمة
+                // (لا 30 صامتة)، والافتراضي 30 لعقد جديد فقط
+                string? durationError = ContractAutoFillLogic.ResolveLicenseDurationDays(
+                    EstimatedDurationTextBox.Text,
+                    _editingContract?.EstimatedDurationDays ?? 0,
+                    isEditing: _editingContract != null,
+                    out int duration);
+                if (durationError != null)
                 {
-                    if (!int.TryParse(EstimatedDurationTextBox.Text.Trim(), out int parsedDuration) || parsedDuration <= 0)
-                    {
-                        MessageBox.Show("المدة المتوقعة يجب أن تكون عدد أيام صحيحًا أكبر من صفر.",
-                            "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                        return false;
-                    }
-                    duration = parsedDuration;
+                    MessageBox.Show(durationError,
+                        "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return false;
                 }
 
                 // Create contract
@@ -890,8 +905,14 @@ namespace SimpleAccountingAppNew
         /// <summary>تسجيل دفعة عقد قديم في الخزينة بطلب صريح — لا تسجيل تلقائي بأثر رجعي.</summary>
         private async void RegisterDownPaymentButton_Click(object sender, RoutedEventArgs e)
         {
+            // نفس حارس الحفظ: لا تسجيل دفعة مزدوج بنقر متكرر،
+            // ولا تسجيل أثناء حفظ جارٍ (والعكس)
+            if (_isSaving) return;
             if (!PermissionService.RequireOrWarn(AppPermission.Edit, this))
                 return;
+            _isSaving = true;
+            RegisterDownPaymentButton.IsEnabled = false;
+            SaveContractButton.IsEnabled = false;
             try
             {
                 if (_editingContract == null || _editingContract.DownPaymentTransactionId.HasValue)
@@ -946,6 +967,12 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 MessageBox.Show($"خطأ في تسجيل الدفعة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                _isSaving = false;
+                RegisterDownPaymentButton.IsEnabled = true;
+                SaveContractButton.IsEnabled = true;
             }
         }
 
