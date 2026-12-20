@@ -223,7 +223,7 @@ footer {{ margin-top: 28px; color: {ReportTheme.MutedTextHex}; font-size: 12px; 
                     break;
 
                 case ImageSection image:
-                    WriteTitle(sb, image.Title, level);
+                    WriteTitle(sb, image.Title, level, image.TitleFontSizePt);
                     if (image.HasImage)
                     {
                         var data = Convert.ToBase64String(image.PngBytes!);
@@ -267,12 +267,16 @@ footer {{ margin-top: 28px; color: {ReportTheme.MutedTextHex}; font-size: 12px; 
             }
         }
 
-        private static void WriteTitle(StringBuilder sb, string title, int level)
+        private static void WriteTitle(StringBuilder sb, string title, int level,
+            double? fontSizePt = null)
         {
             if (string.IsNullOrWhiteSpace(title)) return;
             var tag = level <= 2 ? "h2" : "h3";
             var cls = level <= 2 ? "section" : "group";
-            sb.AppendLine($"<{tag} class=\"{cls}\">{Esc(title)}</{tag}>");
+            var style = fontSizePt.HasValue
+                ? $" style=\"font-size:{fontSizePt.Value * 96.0 / 72.0:0}px;margin:4px 0 2px;padding:3px 8px\""
+                : string.Empty;
+            sb.AppendLine($"<{tag} class=\"{cls}\"{style}>{Esc(title)}</{tag}>");
         }
 
         private static string AlignClass(ReportColumn column) =>

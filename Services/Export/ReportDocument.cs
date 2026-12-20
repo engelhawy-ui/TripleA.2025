@@ -323,6 +323,12 @@ namespace SimpleAccountingAppNew.Services.Export
         /// </summary>
         public double? MaxHeightPt { get; set; }
 
+        /// <summary>
+        /// حجم خط عنوان/وصف الصورة بالنقطة. null = عنوان القسم
+        /// الافتراضي؛ صور المراحل تُضبط أصغر بدرجتين.
+        /// </summary>
+        public double? TitleFontSizePt { get; set; }
+
         public bool HasImage => PngBytes is { Length: > 0 };
     }
 

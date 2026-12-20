@@ -1262,12 +1262,14 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     stageSection.Children.Add(new ImageSection
                     {
                         // العنوان وحده بلا تعليق مكرر أسفل الصورة،
-                        // ومرتبط بها عند كسر الصفحة فلا يتيتم،
-                        // وارتفاع أقصى أصغر فلا نصف صفحة لكل صورة.
+                        // ومرتبط بها عند كسر الصفحة فلا يتيتم.
+                        // ارتفاع 115 وخط وصف 9 (بدل 240 و11) حتى
+                        // تسع الصفحة أربع صور بعناوينها.
                         Title = caption,
                         IncludeInExcel = false,
                         KeepWithNext = true,
-                        MaxHeightPt = 240,
+                        MaxHeightPt = 115,
+                        TitleFontSizePt = 9,
                         PngBytes = photo.ImageBytes is { Length: > 0 }
                             ? photo.ImageBytes : null,
                         Caption = null,

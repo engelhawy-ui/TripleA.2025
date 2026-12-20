@@ -170,25 +170,30 @@ namespace SimpleAccountingAppNew.Services.Export
             _document.Add(table);
         }
 
-        public void AddSectionTitle(string title, int level = 2)
+        public void AddSectionTitle(string title, int level = 2,
+            float? fontSize = null)
         {
             if (string.IsNullOrWhiteSpace(title)) return;
             if (level <= 2)
             {
                 var table = SingleCellTable(title, ReportTheme.NavyLightHex,
                     ReportTheme.HeaderTextHex, bold: true,
-                    size: _compactPortrait ? 10.5f
-                        : _preserveReceiptLayout ? 11.5f : 11f);
-                table.SpacingBefore = _compactPortrait ? 6 : 10;
-                table.SpacingAfter = _compactPortrait ? 3 : 6;
+                    size: fontSize ?? (_compactPortrait ? 10.5f
+                        : _preserveReceiptLayout ? 11.5f : 11f));
+                table.SpacingBefore = fontSize.HasValue ? 3
+                    : _compactPortrait ? 6 : 10;
+                table.SpacingAfter = fontSize.HasValue ? 1
+                    : _compactPortrait ? 3 : 6;
                 _document.Add(table);
             }
             else
             {
                 AddParagraph(title,
-                    _compactPortrait ? 10f : _preserveReceiptLayout ? 11.5f : 11f,
+                    fontSize ?? (_compactPortrait ? 10f
+                        : _preserveReceiptLayout ? 11.5f : 11f),
                     bold: true, colorHex: ReportTheme.NavyHex,
-                    spaceAfter: _compactPortrait ? 2 : 4);
+                    spaceAfter: fontSize.HasValue ? 1
+                        : _compactPortrait ? 2 : 4);
             }
         }
 
@@ -423,15 +428,18 @@ namespace SimpleAccountingAppNew.Services.Export
             string title, int level, byte[]? pngBytes, string? caption,
             string emptyText, float maxHeight = 320,
             string? groupTitle = null, string? groupSubtitle = null,
-            string? outerGroupTitle = null, string? outerGroupSubtitle = null)
+            string? outerGroupTitle = null, string? outerGroupSubtitle = null,
+            float? titleFontSize = null)
         {
             var table = new PdfPTable(1)
             {
                 RunDirection = PdfWriter.RUN_DIRECTION_RTL,
                 WidthPercentage = 100,
                 KeepTogether = true,
-                SpacingBefore = 8,
-                SpacingAfter = 4
+                // كتل صور المراحل المضغوطة: فراغات أصغر حتى
+                // تسع الصفحة أربع صور بعناوينها.
+                SpacingBefore = titleFontSize.HasValue ? 3 : 8,
+                SpacingAfter = titleFontSize.HasValue ? 1 : 4
             };
             void AddTextCell(string text, Font font, string? fill, int alignment)
             {
@@ -466,12 +474,12 @@ namespace SimpleAccountingAppNew.Services.Export
             {
                 if (level <= 2)
                 {
-                    AddTextCell(title, Font(11f, bold: true, ReportTheme.HeaderTextHex),
+                    AddTextCell(title, Font(titleFontSize ?? 11f, bold: true, ReportTheme.HeaderTextHex),
                         ReportTheme.NavyLightHex, Element.ALIGN_RIGHT);
                 }
                 else
                 {
-                    AddTextCell(title, Font(11f, bold: true, ReportTheme.NavyHex),
+                    AddTextCell(title, Font(titleFontSize ?? 11f, bold: true, ReportTheme.NavyHex),
                         null, Element.ALIGN_RIGHT);
                 }
             }

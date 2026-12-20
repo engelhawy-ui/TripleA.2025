@@ -367,7 +367,10 @@ namespace SimpleAccountingAppNew.Services.Export
                     break;
 
                 case ImageSection image:
-                    var imageTitle = SectionTitle(palette, image.Title, compact);
+                    var imageTitle = SectionTitle(palette, image.Title, compact,
+                        image.TitleFontSizePt.HasValue
+                            ? image.TitleFontSizePt.Value * 96.0 / 72.0
+                            : null);
                     // عنوان لا يتيتم أسفل صفحة وصورته في التالية
                     imageTitle.KeepWithNext = image.KeepWithNext;
                     blocks.Add(imageTitle);
@@ -509,15 +512,20 @@ namespace SimpleAccountingAppNew.Services.Export
 
         /// <summary>شريط عنوان قسم: خلفية كحلية فاتحة ونص أبيض عريض كما في PDF.</summary>
         private static Paragraph SectionTitle(Palette palette, string title,
-            bool compact = false)
+            bool compact = false, double? fontSize = null)
         {
-            var paragraph = Para(title ?? string.Empty, compact ? 12.5 : 14, bold: true,
+            var paragraph = Para(title ?? string.Empty,
+                fontSize ?? (compact ? 12.5 : 14), bold: true,
                 color: palette.Brush(ReportTheme.HeaderTextHex),
-                margin: new Thickness(0, compact ? 8 : 14, 0, compact ? 4 : 6));
+                margin: fontSize.HasValue
+                    ? new Thickness(0, 3, 0, 1)
+                    : new Thickness(0, compact ? 8 : 14, 0, compact ? 4 : 6));
             paragraph.Background = palette.Brush(ReportTheme.NavyLightHex);
-            paragraph.Padding = compact
-                ? new Thickness(7, 3.5, 7, 3.5)
-                : new Thickness(8, 5, 8, 5);
+            paragraph.Padding = fontSize.HasValue
+                ? new Thickness(6, 2, 6, 2)
+                : compact
+                    ? new Thickness(7, 3.5, 7, 3.5)
+                    : new Thickness(8, 5, 8, 5);
             return paragraph;
         }
 

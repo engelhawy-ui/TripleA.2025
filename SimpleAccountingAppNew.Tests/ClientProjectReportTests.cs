@@ -805,11 +805,12 @@ namespace SimpleAccountingAppNew.Tests
                     foreach (var child in group.Children) Walk(child);
             }
             foreach (var section in document.Sections) Walk(section);
-            var photos = images.Where(i => i.MaxHeightPt == 240).ToList();
+            var photos = images.Where(i => i.MaxHeightPt == 115).ToList();
             Assert.Equal(24, photos.Count);
             Assert.All(photos, i =>
             {
                 Assert.True(i.KeepWithNext);
+                Assert.Equal(9, i.TitleFontSizePt);
                 Assert.Null(i.Caption); // لا تعليق مكرر تحت الصورة
             });
             var text = Flatten(document);

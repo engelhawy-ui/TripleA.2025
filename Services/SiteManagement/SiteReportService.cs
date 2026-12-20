@@ -2607,7 +2607,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     break;
 
                 case ImageSection image:
-                    body.AppendChild(Heading(image.Title, level, image.KeepWithNext));
+                    // عنوان Word كان 12، فيصغر درجتين إلى 10
+                    // (قيمة PDF الأساسية 9 بعد أن كانت 11).
+                    body.AppendChild(Heading(image.Title, level, image.KeepWithNext,
+                        image.TitleFontSizePt.HasValue
+                            ? image.TitleFontSizePt.Value + 1 : null));
                     if (image.HasImage && TryAppendImage(body, mainPart, image.PngBytes!,
                             image.MaxHeightPt))
                     {
@@ -2639,8 +2643,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             _ => ReportValue.FromNumber(sum).FormatForDisplay()
         };
 
-        private static Paragraph Heading(string text, int level, bool keepNext = false)
-            => Paragraph(text, size: level <= 1 ? 14 : 12, bold: true,
+        private static Paragraph Heading(string text, int level, bool keepNext = false,
+            double? size = null)
+            => Paragraph(text, size: size ?? (level <= 1 ? 14 : 12), bold: true,
                 keepNext: keepNext);
 
         private static Paragraph Paragraph(

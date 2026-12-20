@@ -185,11 +185,13 @@ namespace SimpleAccountingAppNew.Services.Export
                         builder.AddTitledImageKeepTogether(
                             image.Title, level, image.PngBytes, image.Caption,
                             image.EmptyText,
-                            (float)(image.MaxHeightPt ?? 320));
+                            (float)(image.MaxHeightPt ?? 320),
+                            titleFontSize: (float?)image.TitleFontSizePt);
                     }
                     else
                     {
-                        builder.AddSectionTitle(image.Title, level);
+                        builder.AddSectionTitle(image.Title, level,
+                            (float?)image.TitleFontSizePt);
                         builder.AddImageBytes(image.PngBytes, image.Caption,
                             image.EmptyText, (float)(image.MaxHeightPt ?? 320));
                     }
@@ -205,6 +207,7 @@ namespace SimpleAccountingAppNew.Services.Export
                             firstImage.Title, level + 1, firstImage.PngBytes,
                             firstImage.Caption, firstImage.EmptyText,
                             (float)(firstImage.MaxHeightPt ?? 320),
+                            titleFontSize: (float?)firstImage.TitleFontSizePt,
                             groupTitle: group.Title,
                             groupSubtitle: group.Subtitle);
                         foreach (var child in group.Children.Skip(1))
@@ -220,6 +223,7 @@ namespace SimpleAccountingAppNew.Services.Export
                             nestedImage.Title, level + 2, nestedImage.PngBytes,
                             nestedImage.Caption, nestedImage.EmptyText,
                             (float)(nestedImage.MaxHeightPt ?? 320),
+                            titleFontSize: (float?)nestedImage.TitleFontSizePt,
                             groupTitle: firstGroup.Title,
                             groupSubtitle: firstGroup.Subtitle,
                             outerGroupTitle: group.Title,
