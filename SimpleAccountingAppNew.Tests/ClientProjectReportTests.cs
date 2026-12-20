@@ -832,6 +832,57 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
+        public void ClientReportPhotos_PdfFitsFourPerPage_24PhotosSixPages()
+        {
+            // مكافئ صور 278: 24 صورة في 8 مراحل، ارتفاع 115
+            // وخط وصف 9. بحشوة خلايا PDF العامة كانت الصفحة
+            // تسع 3 صور (8 صفحات) بينما المعاينة تسع 4
+            // (6 صفحات)، فاختلف الإجمالي 9 مقابل 11.
+            var png = Convert.FromBase64String(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=");
+            var document = new ReportDocument
+            {
+                Header = new ReportHeader
+                {
+                    OfficeName = "مكتب تجريبي",
+                    Title = "تقرير عميل",
+                    EntityName = "مشروع قطعة 278",
+                    OfficeWhatsApp = "01000000000"
+                }
+            };
+            var photosGroup = new GroupSection
+            {
+                Title = "صور مراحل المشروع",
+                Subtitle = "صور مختارة: 24 صورة في 8 مرحلة",
+                KeepWithNext = true
+            };
+            for (int stage = 1; stage <= 8; stage++)
+            {
+                var stageGroup = new GroupSection
+                {
+                    Title = $"صور مرحلة: مرحلة {stage} (3)",
+                    KeepWithNext = true
+                };
+                for (int i = 1; i <= 3; i++)
+                    stageGroup.Children.Add(new ImageSection
+                    {
+                        Title = $"مرحلة {stage} — تاريخ الالتقاط: 2026-01-0{i}",
+                        KeepWithNext = true,
+                        MaxHeightPt = 115,
+                        TitleFontSizePt = 9,
+                        PngBytes = png
+                    });
+                photosGroup.Children.Add(stageGroup);
+            }
+            document.Sections.Add(photosGroup);
+
+            using var stream = new System.IO.MemoryStream();
+            new PdfReportWriter().Write(document, stream);
+            using var reader = new iTextSharp.text.pdf.PdfReader(stream.ToArray());
+            Assert.Equal(6, reader.NumberOfPages);
+        }
+
+        [Fact]
         public void ExtractCaptureDate_JpegExifOriginal_AndAbsentIsNull()
         {
             // JPEG ‏APP1 ‏Exif: ‏TIFF صغير النهاية، IFD0 فيه مؤشر

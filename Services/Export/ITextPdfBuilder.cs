@@ -443,7 +443,14 @@ namespace SimpleAccountingAppNew.Services.Export
             };
             void AddTextCell(string text, Font font, string? fill, int alignment)
             {
-                var cell = MakeCell(text, font, fill, alignment);
+                // كتلة صورة مرحلة مضغوطة (خط عنوان مضبوط): حشوة
+                // وتباعد سطر على قدر معاينة WPF، لا حشوة خلايا
+                // الجداول العامة. بالحشوة العامة (7+7 وLeading
+                // ‏1.95×الخط) كانت كتلة الصورة 154.5 نقطة فتسع
+                // الصفحة 3 صور، بينما المعاينة تسع 4، فاختلف
+                // عدد صفحات 278: معاينة 9 وPDF ‏11.
+                var cell = MakeCell(text, font, fill, alignment,
+                    compactPhoto: titleFontSize.HasValue);
                 if (fill == null)
                     cell.Border = Rectangle.NO_BORDER;
                 table.AddCell(cell);
@@ -549,13 +556,18 @@ namespace SimpleAccountingAppNew.Services.Export
             return table;
         }
 
-        private PdfPCell MakeCell(string text, Font font, string? fillHex, int alignment)
+        private PdfPCell MakeCell(string text, Font font, string? fillHex, int alignment,
+            bool compactPhoto = false)
         {
             // Leading صريح واسع: بدونه تتداخل سطور الرأس الملفوفة
             // وتُقصّ في الخلية (ملاحظة بصرية 2026-12-13).
+            // كتلة صورة المرحلة المضغوطة استثناء محسوب: سطر واحد
+            // قصير بتباعد 1.35 وحشوة 2، على قدر عنوان المعاينة،
+            // حتى تسع الصفحة أربع صور كما في المعاينة.
             var phrase = new Phrase(FixBidi(text), font)
             {
-                Leading = font.Size * (_preserveReceiptLayout ? 1.65f
+                Leading = font.Size * (compactPhoto ? 1.35f
+                    : _preserveReceiptLayout ? 1.65f
                     : _compactPortrait ? (font.IsBold() ? 1.45f : 1.4f)
                     : font.IsBold() ? 1.95f : 1.7f)
             };
@@ -575,8 +587,10 @@ namespace SimpleAccountingAppNew.Services.Export
                         _ => alignment
                     },
                 VerticalAlignment = Element.ALIGN_MIDDLE,
-                PaddingTop = _preserveReceiptLayout ? 6 : _compactPortrait ? 3.5f : 7,
-                PaddingBottom = _preserveReceiptLayout ? 6 : _compactPortrait ? 3.5f : 7,
+                PaddingTop = compactPhoto ? 2
+                    : _preserveReceiptLayout ? 6 : _compactPortrait ? 3.5f : 7,
+                PaddingBottom = compactPhoto ? 2
+                    : _preserveReceiptLayout ? 6 : _compactPortrait ? 3.5f : 7,
                 PaddingLeft = _compactPortrait ? 4.5f : 6,
                 PaddingRight = _compactPortrait ? 4.5f : 6,
                 BorderColor = ThemedColor(ReportTheme.BorderHex),

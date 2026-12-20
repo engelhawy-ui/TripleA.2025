@@ -369,8 +369,17 @@ namespace SimpleAccountingAppNew.Services.Export
                 case ImageSection image:
                     var imageTitle = SectionTitle(palette, image.Title, compact,
                         image.TitleFontSizePt.HasValue
-                            ? image.TitleFontSizePt.Value * 96.0 / 72.0
+                            ? PtToDip(image.TitleFontSizePt.Value)
                             : null);
+                    if (image.TitleFontSizePt.HasValue)
+                    {
+                        // نفس كتلة PDF المضغوطة: تباعد سطر 1.35×
+                        // الخط وفراغ قبل/بعد 3/1 نقطة، حتى لا
+                        // تختلف صفحات المعاينة عن PDF.
+                        imageTitle.LineHeight =
+                            PtToDip(image.TitleFontSizePt.Value * 1.35);
+                        imageTitle.Margin = new Thickness(0, PtToDip(3), 0, 0);
+                    }
                     // عنوان لا يتيتم أسفل صفحة وصورته في التالية
                     imageTitle.KeepWithNext = image.KeepWithNext;
                     blocks.Add(imageTitle);
@@ -394,20 +403,35 @@ namespace SimpleAccountingAppNew.Services.Export
                     break;
 
                 case GroupSection group:
+                    // مجموعة صور مراحل: عنوانها داخل كتلة الصورة
+                    // المضغوطة في PDF، فتُضغط مقاساته هنا بالمثل
+                    // (خط 10.5 نقطة وتباعد 1.35 وحشوة نقطتين).
+                    bool photoGroup = group.Children.Any(child =>
+                        child is ImageSection { TitleFontSizePt: not null }
+                        || child is GroupSection nested && nested.Children.Any(
+                            c => c is ImageSection { TitleFontSizePt: not null }));
                     var groupTitle = Para(group.Title, compact ? 12.5 : 14, bold: true,
                         color: palette.Brush(ReportTheme.NavyHex),
-                        margin: new Thickness(0, compact ? 8 : 14, 0, compact ? 3 : 4));
+                        margin: photoGroup
+                            ? new Thickness(0, PtToDip(3), 0, 0)
+                            : new Thickness(0, compact ? 8 : 14, 0, compact ? 3 : 4),
+                        lineHeight: photoGroup ? PtToDip(10.5 * 1.35) : 0);
                     groupTitle.Background = palette.Brush(ReportTheme.GroupFillHex);
-                    groupTitle.Padding = compact
-                        ? new Thickness(7, 3.5, 7, 3.5)
-                        : new Thickness(8, 5, 8, 5);
+                    groupTitle.Padding = photoGroup
+                        ? new Thickness(8, PtToDip(2), 8, PtToDip(2))
+                        : compact
+                            ? new Thickness(7, 3.5, 7, 3.5)
+                            : new Thickness(8, 5, 8, 5);
                     groupTitle.KeepWithNext = group.KeepWithNext;
                     blocks.Add(groupTitle);
                     if (!string.IsNullOrWhiteSpace(group.Subtitle))
                     {
                         var subtitle = Para(group.Subtitle.Trim(), compact ? 11 : 12,
                             color: palette.Brush(ReportTheme.MutedTextHex),
-                            margin: new Thickness(0, 0, 0, compact ? 2 : 4));
+                            margin: photoGroup
+                                ? new Thickness(0)
+                                : new Thickness(0, 0, 0, compact ? 2 : 4),
+                            lineHeight: photoGroup ? PtToDip(9 * 1.35) : 0);
                         subtitle.KeepWithNext = group.KeepWithNext;
                         blocks.Add(subtitle);
                     }
@@ -770,7 +794,11 @@ namespace SimpleAccountingAppNew.Services.Export
                 // بلا تحويل كانت صورة 115 نقطة تظهر 115 DIP
                 // أي 86 نقطة فقط، فتقل صفحات المعاينة عن PDF.
                 return ImageBlock(bitmap, colorMode,
-                    maxHeight: PtToDip(maxHeightPt ?? 320));
+                    maxHeight: PtToDip(maxHeightPt ?? 320),
+                    // عرض PDF المتاح للصورة: A4 ‏595 − هامشين 36
+                    // − حشوة خليتين 6 = 511 نقطة.
+                    maxWidth: PtToDip(511),
+                    marginBottom: PtToDip(1));
             }
             catch
             {
@@ -782,7 +810,7 @@ namespace SimpleAccountingAppNew.Services.Export
         internal static double PtToDip(double points) => points * 96.0 / 72.0;
 
         private static Block ImageBlock(BitmapSource source, PrintColorMode colorMode,
-            double maxHeight)
+            double maxHeight, double maxWidth = 640, double marginBottom = 6)
         {
             BitmapSource image = source;
             if (colorMode == PrintColorMode.Grayscale)
@@ -800,12 +828,12 @@ namespace SimpleAccountingAppNew.Services.Export
                 Source = image,
                 Stretch = Stretch.Uniform,
                 MaxHeight = maxHeight,
-                MaxWidth = 640,
+                MaxWidth = maxWidth,
                 HorizontalAlignment = HorizontalAlignment.Right
             };
             return new BlockUIContainer(control)
             {
-                Margin = new Thickness(0, 0, 0, 6),
+                Margin = new Thickness(0, 0, 0, marginBottom),
                 FlowDirection = FlowDirection.RightToLeft
             };
         }
