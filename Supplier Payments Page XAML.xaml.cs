@@ -605,6 +605,15 @@ namespace SimpleAccountingAppNew
                 return;
             }
 
+            // تاريخ مستقبلي تأكيد لا منع، بصياغة نوافذ الخزينة
+            // نفسها؛ قبل ربط العميل/الفاتورة وتأكيد تجاوز
+            // المتبقي فلا أثر عند الرفض.
+            if (SelectedSupplierPayment.PaymentDate.Date > DateTime.Today &&
+                !SimpleAccountingAppNew.Services.SafeConfirm.Ask("التاريخ المختار في المستقبل. هل تريد المتابعة؟", "تأكيد التاريخ"))
+            {
+                return;
+            }
+
             // دفعة غير عهدة لا تحمل موظفًا: اختيار سابق من طريقة
             // عهدة لا يلتصق بدفعة كاش/محفظة/بنك عند الحفظ
             if (SelectedSupplierPayment.PaymentMethod != "عهدة")

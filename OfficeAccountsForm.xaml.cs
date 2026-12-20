@@ -551,7 +551,16 @@ namespace SimpleAccountingAppNew
             // قراءة القيم والتحقق منها قبل لمس الكائن المتتبَّع، حتى لا يبقى
             // معدّلًا في الذاكرة إذا توقف الحفظ (رصيد غير كافٍ مثلًا).
             string description = DescriptionTextBox.Text.Trim();
-            decimal amount = decimal.Parse(AmountTextBox.Text);
+            // نفس قارئ مبلغ معاملة العميل: فاصلة عشرية أو نقطة
+            // وأرقام عربية، بلا اعتماد على ثقافة الجهاز — فلا
+            // تتحول «100,50» إلى 10050 على جهاز en-US.
+            decimal? parsedAmount = MoneyTextParser.TryParse(AmountTextBox.Text);
+            if (!parsedAmount.HasValue || parsedAmount.Value <= 0)
+            {
+                MessageBox.Show("المبلغ غير صحيح", "تنبيه");
+                return false;
+            }
+            decimal amount = parsedAmount.Value;
             DateTime date = DatePicker.SelectedDate ?? DateTime.Today;
             string expenseType = ExpenseTypeComboBox.SelectedItem?.ToString() ?? "مكتب";
             if (expenseType == "شخصي" && !CanSeePersonal)
@@ -606,6 +615,13 @@ namespace SimpleAccountingAppNew
                     return false;
                 }
             }
+
+            // تاريخ مستقبلي تأكيد لا منع، بصياغة نوافذ الخزينة
+            // نفسها؛ ويُسأل قبل فحص الرصيد وقبل لمس المصروف
+            // المتتبَّع فلا أثر عند الرفض.
+            if (date.Date > DateTime.Today &&
+                !SimpleAccountingAppNew.Services.SafeConfirm.Ask("التاريخ المختار في المستقبل. هل تريد المتابعة؟", "تأكيد التاريخ"))
+                return false;
 
             // فحص الرصيد مع إضافة مبلغ المرآة القديمة عند التعديل من الحساب نفسه
             decimal balance = _dbContext.TreasuryTransactions
@@ -1149,7 +1165,8 @@ namespace SimpleAccountingAppNew
                 MessageBox.Show("الوصف مطلوب", "تنبيه");
                 return false;
             }
-            if (!decimal.TryParse(AmountTextBox.Text, out decimal amt) || amt <= 0)
+            decimal? amt = MoneyTextParser.TryParse(AmountTextBox.Text);
+            if (!amt.HasValue || amt.Value <= 0)
             {
                 MessageBox.Show("المبلغ غير صحيح", "تنبيه");
                 return false;
@@ -1302,7 +1319,63 @@ namespace SimpleAccountingAppNew
 
         private void AmountTextBox_PreviewTextInput(object sender, TextCompositionEventArgs e)
         {
-            e.Handled = !decimal.TryParse((sender as TextBox)?.Text + e.Text, out _);
+            var box = sender as TextBox;
+            e.Handled = box == null || !IsAmountTextInputAllowed(
+                box.Text, e.Text, box.SelectionStart, box.SelectionLength);
+        }
+
+        /// <summary>
+        /// فلتر خانة مبلغ المصروف بنفس قارئ الحفظ
+        /// (MoneyTextParser): أرقام عربية/غربية وفاصلة أو نقطة
+        /// عشرية بلا اعتماد على ثقافة الجهاز. يُفحص النص
+        /// المقترح بعد استبدال التحديد لا الإلحاق الأعمى،
+        /// وتُمنع علامة عشرية ثانية تعيد تفسير الأولى
+        /// («100,50» ثم نقطة تصبح 10050 عند القراءة).
+        /// فواصل آلاف قائمة من تعبئة التعديل (N2) تبقى قابلة
+        /// للكتابة حولها ما لم تُضف علامة عشرية جديدة.
+        /// </summary>
+        internal static bool IsAmountTextInputAllowed(
+            string? current, string? input,
+            int selectionStart, int selectionLength)
+        {
+            current ??= string.Empty;
+            if (string.IsNullOrEmpty(input))
+                return false;
+            int start = Math.Clamp(selectionStart, 0, current.Length);
+            int length = Math.Clamp(
+                selectionLength, 0, current.Length - start);
+            string proposed = current.Remove(start, length)
+                .Insert(start, input);
+
+            bool addsDecimalPoint = input.Any(
+                c => c == '.' || c == '٫');
+            bool addsComma = input.Contains(',');
+            int decimalPoints = proposed.Count(
+                c => c == '.' || c == '٫');
+            int commas = proposed.Count(c => c == ',');
+            if (decimalPoints > 1)
+                return false;
+            // نقطة/علامة عربية مع فاصلة قائمة: القراءة عندئذ
+            // تعامل الفاصلة آلافًا فيتضخم المبلغ صامتًا.
+            if ((addsDecimalPoint && commas > 0)
+                || (addsComma && decimalPoints > 0))
+                return false;
+            // فواصل متعددة لا تُقبل إلا تجميع آلاف سليمًا
+            // (1,234,567): فاصلة ثانية بعد فاصلة عشرية
+            // («100,5,») تحوّلها القراءة إلى آلاف فيتضخم
+            // المبلغ، والتجميع السليم وحده معناه آلاف فعلًا.
+            if (addsComma && commas > 1)
+            {
+                string[] groups = proposed.Split(',');
+                bool grouping = groups[0].Length is >= 1 and <= 3
+                    && groups.All(g => g.All(char.IsDigit))
+                    && groups.Skip(1).Take(groups.Length - 2)
+                        .All(g => g.Length == 3)
+                    && groups[^1].Length <= 3;
+                if (!grouping)
+                    return false;
+            }
+            return MoneyTextParser.TryParse(proposed).HasValue;
         }
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)

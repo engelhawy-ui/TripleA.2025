@@ -1464,6 +1464,14 @@ namespace SimpleAccountingAppNew
                 MessageBox.Show($"رقم الفاتورة {invoiceNumber} مستخدم بالفعل في فاتورة أخرى.", "رقم مكرر", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
+            // تاريخ مستقبلي تأكيد لا منع، بصياغة نوافذ الخزينة
+            // نفسها؛ بعد تحققات البنود والإجمالي ورقم الفاتورة
+            // وقبل تعديل الكائن أو روابطه فلا أثر عند الرفض.
+            if (SelectedPurchaseInvoice.InvoiceDate.Date > DateTime.Today &&
+                !SimpleAccountingAppNew.Services.SafeConfirm.Ask("التاريخ المختار في المستقبل. هل تريد المتابعة؟", "تأكيد التاريخ"))
+            {
+                return false;
+            }
             SelectedPurchaseInvoice.InvoiceNumber = invoiceNumber;
 
             bool isClientDirect = SelectedPurchaseInvoice.Payer != PurchaseInvoicePayer.Office;

@@ -347,6 +347,12 @@ namespace SimpleAccountingAppNew
                     return;
                 }
             }
+            // تاريخ مستقبلي تأكيد لا منع، بصياغة نوافذ الخزينة
+            // نفسها؛ قبل اقتراح ربط العقد وقبل أي حفظ فلا أثر
+            // عند الرفض.
+            if (DatePicker.SelectedDate.Value.Date > DateTime.Today &&
+                !SimpleAccountingAppNew.Services.SafeConfirm.Ask("التاريخ المختار في المستقبل. هل تريد المتابعة؟", "تأكيد التاريخ"))
+                return;
             // اقتراح ربط الوارد بعقد ترخيص مفتوح (بند 18): يُقترح
             // فقط ولا يُربط إلا بتأكيد المستخدم، والافتراضي «لا».
             int? licenseContractId = typeEnum == TransactionType.Income
