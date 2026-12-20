@@ -165,7 +165,7 @@ namespace SimpleAccountingAppNew
 
         private void LoginButton_Click(object sender, RoutedEventArgs e)
         {
-            string username = UsernameTextBox.Text.Trim();
+            string username = UsernameRules.Normalize(UsernameTextBox.Text);
             string password = PasswordBox.Password.Trim();
 
             if (string.IsNullOrEmpty(username) || string.IsNullOrEmpty(password))
@@ -189,7 +189,11 @@ namespace SimpleAccountingAppNew
             {
                 using (var dbContext = new AppDbContext())
                 {
-                    var user = dbContext.Users.FirstOrDefault(u => u.Username == username);
+                    // مقارنة بمفتاح موحد بلا حساسية لحالة الحروف
+                    // كقاعدة منع التكرار نفسها؛ جدول المستخدمين
+                    // صغير فالمقارنة في الذاكرة مقصودة وآمنة
+                    var user = dbContext.Users.AsEnumerable()
+                        .FirstOrDefault(u => UsernameRules.Equals(u.Username, username));
 
                     if (user != null)
                     {
@@ -201,8 +205,7 @@ namespace SimpleAccountingAppNew
                                 // نفسه؛ دخول غيره هنا لا يُحسب فشلًا
                                 // ولا يفتح نوافذ عمل غيره.
                                 if (_idleLock &&
-                                    !string.Equals(username, _lockedUsername,
-                                        StringComparison.OrdinalIgnoreCase))
+                                    !UsernameRules.Equals(username, _lockedUsername))
                                 {
                                     ShowError("الجلسة المقفلة تخص مستخدمًا آخر. يجب أن يدخل صاحب الجلسة نفسه لفتحها، أو اخرج من البرنامج.");
                                     PasswordBox.Clear();
@@ -274,7 +277,7 @@ namespace SimpleAccountingAppNew
 
                                 // Set current user
                                 CurrentUser.LoggedInUser = user;
-                                App.CurrentUsername = username;
+                                App.CurrentUsername = user.Username;
 
                                 // Save login credentials if "Remember Me" is checked
                                 if (RememberMeCheckBox.IsChecked == true)

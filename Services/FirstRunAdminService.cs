@@ -31,9 +31,8 @@ namespace SimpleAccountingAppNew.Services
         public static FirstRunAdminResult ApplyFirstRunAdmin(
             AppDbContext context, string? username, string? passwordHash)
         {
-            var name = username?.Trim();
-            if (string.IsNullOrEmpty(name) || name.Length < 3 || name.Length > 50
-                || name.Any(char.IsWhiteSpace))
+            string name = UsernameRules.Normalize(username);
+            if (!UsernameRules.IsValidNew(name))
             {
                 return FirstRunAdminResult.InvalidUsername;
             }

@@ -492,7 +492,9 @@ namespace SimpleAccountingAppNew.Views
         private SqliteConnection OpenConnection(bool readOnly)
         {
             var connection = new SqliteConnection(
-                $"Data Source={_dbPath};Pooling=False" + (readOnly ? ";Mode=ReadOnly" : string.Empty));
+                readOnly
+                    ? SqliteConnectionStrings.ReadOnlyNoPooling(_dbPath)
+                    : SqliteConnectionStrings.ReadWriteNoPooling(_dbPath));
             connection.Open();
             return connection;
         }

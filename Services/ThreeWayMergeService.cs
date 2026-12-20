@@ -2240,14 +2240,14 @@ namespace SimpleAccountingAppNew.Services
 
         private static SqliteConnection OpenReadOnly(string path)
         {
-            var con = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+            var con = new SqliteConnection(SqliteConnectionStrings.ReadOnlyNoPooling(path));
             con.Open();
             return con;
         }
 
         private static SqliteConnection OpenReadWrite(string path)
         {
-            var con = new SqliteConnection($"Data Source={path};Pooling=False");
+            var con = new SqliteConnection(SqliteConnectionStrings.ReadWriteNoPooling(path));
             con.Open();
             return con;
         }

@@ -670,6 +670,58 @@ namespace SimpleAccountingAppNew
             return true;
         }
 
+        /// <summary>
+        /// تحقق إعدادات النسخ قبل أي تعديل في الذاكرة: مجلد النسخ
+        /// ووجهة الشاملة المجدولة (المكتوبة يدويًا أيضًا، لا
+        /// المختارة بالحوار فقط) مساران صالحان قابلان للإنشاء
+        /// ولا يطابقان ملفًا، والوجهة خارج مجلدات المرفقات.
+        /// فراغ مجلد النسخ يعني الافتراضي، وفراغ الوجهة يبقى
+        /// حالة تحذير الجدولة القائمة لا خطأ حفظ.
+        /// </summary>
+        private bool ValidateBackupSettingsBeforeSave(
+            out string backupPath, out string fullBackupDestination)
+        {
+            backupPath = BackupPathTextBox.Text.Trim();
+            fullBackupDestination = FullBackupDestinationTextBox.Text.Trim();
+            try
+            {
+                if (backupPath.Length > 0)
+                {
+                    backupPath = System.IO.Path.GetFullPath(backupPath);
+                    if (System.IO.File.Exists(backupPath))
+                        throw new ArgumentException(
+                            "مجلد النسخ الاحتياطي يجب أن يكون مجلدًا لا ملفًا: " + backupPath);
+                    System.IO.Directory.CreateDirectory(backupPath);
+                }
+                if (fullBackupDestination.Length > 0)
+                {
+                    fullBackupDestination =
+                        System.IO.Path.GetFullPath(fullBackupDestination);
+                    new BackupService(null)
+                        .ValidateFullBackupDestination(fullBackupDestination);
+                    System.IO.Directory.CreateDirectory(fullBackupDestination);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "إعدادات النسخ غير صالحة فلم يُحفظ شيء: " + ex.Message,
+                    "إعدادات النسخ الاحتياطي",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
+            }
+            if (FullBackupIntervalComboBox.SelectedIndex < 0
+                || FullBackupIntervalComboBox.SelectedIndex > 2)
+            {
+                MessageBox.Show(
+                    "اختر فترة النسخة الشاملة المجدولة (يوميًا/أسبوعيًا/شهريًا) فلم يُحفظ شيء.",
+                    "إعدادات النسخ الاحتياطي",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
+            }
+            return true;
+        }
+
         private void SaveSettingsButton_Click(object sender, RoutedEventArgs e)
         {
             if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings,
@@ -677,6 +729,10 @@ namespace SimpleAccountingAppNew
                 return;
             if (SettingsManager.CurrentSettings == null) return;
             if (!ValidateTemplatePathsBeforeSave()) return;
+            if (!ValidateBackupSettingsBeforeSave(
+                    out string validatedBackupPath,
+                    out string validatedFullBackupDestination))
+                return;
             if (!ValidateSecuritySettingsBeforeSave(
                     out int maxLoginAttempts, out int idleLockMinutes,
                     out string? newEncryptionPassword))
@@ -757,11 +813,22 @@ namespace SimpleAccountingAppNew
             SettingsManager.CurrentSettings.CompanyEmail = CompanyEmailTextBox.Text.Trim();
             SettingsManager.CurrentSettings.OfficeWhatsApp = OfficeWhatsAppTextBox.Text.Trim();
             SettingsManager.CurrentSettings.OfficeWebsite = OfficeWebsiteTextBox.Text.Trim();
+            // لقطة إعدادات النسخ قبل التعديل: فشل الحفظ يرجع
+            // بها في الذاكرة والواجهة، فلا تثبت صامتًا في أول
+            // حفظ لاحق ناجح رغم رسالة فشل هذا الحفظ
+            var backupSettingsSnapshot = (
+                BackupPath: SettingsManager.CurrentSettings.BackupPath,
+                AutoBackup: SettingsManager.CurrentSettings.AutoBackup,
+                FullDestination: SettingsManager.CurrentSettings.FullBackupDestinationPath,
+                ScheduleEnabled: SettingsManager.CurrentSettings.FullBackupScheduleEnabled,
+                IntervalDays: SettingsManager.CurrentSettings.FullBackupIntervalDays,
+                EncryptionEnabled: SettingsManager.CurrentSettings.BackupEncryptionEnabled);
+
             SettingsManager.CurrentSettings.ContractsPath = ContractsPathTextBox.Text;
-            SettingsManager.CurrentSettings.BackupPath = BackupPathTextBox.Text;
+            SettingsManager.CurrentSettings.BackupPath = validatedBackupPath;
             SettingsManager.CurrentSettings.AutoBackup = AutoBackupCheckBox.IsChecked ?? true;
             SettingsManager.CurrentSettings.FullBackupDestinationPath =
-                FullBackupDestinationTextBox.Text.Trim();
+                validatedFullBackupDestination;
             SettingsManager.CurrentSettings.FullBackupScheduleEnabled =
                 FullBackupScheduleCheckBox.IsChecked ?? true;
             SettingsManager.CurrentSettings.FullBackupIntervalDays =
@@ -817,6 +884,26 @@ namespace SimpleAccountingAppNew
             // في أول حفظ لاحق ناجح.
             if (!SettingsManager.TrySaveSettings(out string? saveError))
             {
+                SettingsManager.CurrentSettings.BackupPath =
+                    backupSettingsSnapshot.BackupPath;
+                SettingsManager.CurrentSettings.AutoBackup =
+                    backupSettingsSnapshot.AutoBackup;
+                SettingsManager.CurrentSettings.FullBackupDestinationPath =
+                    backupSettingsSnapshot.FullDestination;
+                SettingsManager.CurrentSettings.FullBackupScheduleEnabled =
+                    backupSettingsSnapshot.ScheduleEnabled;
+                SettingsManager.CurrentSettings.FullBackupIntervalDays =
+                    backupSettingsSnapshot.IntervalDays;
+                SettingsManager.CurrentSettings.BackupEncryptionEnabled =
+                    backupSettingsSnapshot.EncryptionEnabled;
+                BackupPathTextBox.Text = backupSettingsSnapshot.BackupPath ?? string.Empty;
+                AutoBackupCheckBox.IsChecked = backupSettingsSnapshot.AutoBackup;
+                FullBackupDestinationTextBox.Text =
+                    backupSettingsSnapshot.FullDestination ?? string.Empty;
+                FullBackupScheduleCheckBox.IsChecked =
+                    backupSettingsSnapshot.ScheduleEnabled;
+                BackupEncryptionCheckBox.IsChecked =
+                    backupSettingsSnapshot.EncryptionEnabled;
                 SettingsManager.CurrentSettings.AllowCustomDatabasePath =
                     previousAllowCustomDatabasePath;
                 AllowCustomDatabasePathCheckBox.IsChecked =
@@ -993,11 +1080,23 @@ namespace SimpleAccountingAppNew
 
             try
             {
-                var release = await updateService.CheckForUpdatesAsync();
+                var checkResult =
+                    await updateService.CheckForUpdatesDetailedAsync();
+                var release = checkResult.Release;
 
                 checkingWindow.Close();
 
-                if (release != null)
+                if (checkResult.Outcome ==
+                    Services.UpdateService.UpdateCheckOutcome.Failed)
+                {
+                    // فشل الفحص لا يُعرض «محدث» أبدًا
+                    MessageBox.Show(
+                        checkResult.Error ?? "تعذر فحص التحديثات.",
+                        "تعذر فحص التحديثات",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                }
+                else if (release != null)
                 {
                     var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask($"يوجد إصدار جديد متاح: {release.TagName}\n\nهل تريد تحديث البرنامج الآن؟", "تحديث متاح");
 

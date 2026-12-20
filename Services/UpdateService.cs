@@ -60,6 +60,12 @@ namespace SimpleAccountingAppNew.Services
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "TripleA_UserData", "Updates");
 
+        // سقوف تنزيل: أصل معلن الحجم لا يُبث فوق حجمه بايتًا
+        // واحدًا، وبلا حجم معلن سقف مطلق، ونصوص البصمة/البيان
+        // بسقف صغير — خادم/رابط مخترق لا يملأ القرص أو الذاكرة
+        internal const long MaxDownloadBytes = 2L * 1024 * 1024 * 1024;
+        internal const long MaxTextDownloadBytes = 16L * 1024 * 1024;
+
         private readonly HttpClient _httpClient;
         private readonly string _currentVersion;
 
@@ -90,70 +96,137 @@ namespace SimpleAccountingAppNew.Services
             return "1.0.0";
         }
 
+        /// <summary>نتيجة فحص تحديث بثلاث حالات لا تختلط: متاح/محدّث/فشل الفحص.</summary>
+        public enum UpdateCheckOutcome { UpdateAvailable, UpToDate, Failed }
+
+        public sealed record UpdateCheckResult(
+            UpdateCheckOutcome Outcome, GitHubRelease? Release, string? Error);
+
+        /// <summary>
+        /// توافق للمستدعين القائمين (إشعار بدء التشغيل): يعيد
+        /// الإصدار عند توفره فقط، وLastError يفرّق الفشل عن
+        /// «محدّث» (null عندها). من يعرض نتيجة للمستخدم
+        /// يستخدم CheckForUpdatesDetailedAsync صراحة.
+        /// </summary>
         public async Task<GitHubRelease?> CheckForUpdatesAsync()
         {
+            UpdateCheckResult result = await CheckForUpdatesDetailedAsync();
+            return result.Outcome == UpdateCheckOutcome.UpdateAvailable
+                ? result.Release
+                : null;
+        }
+
+        /// <summary>
+        /// فحص تحديث صادق النتيجة: خطأ شبكة/HTTP/تحليل أو وسم
+        /// نسخة غير مفهوم = Failed برسالة عربية، ولا يُعرض
+        /// أبدًا كـ«البرنامج محدث» كما كان null الواحد يفعل.
+        /// </summary>
+        public async Task<UpdateCheckResult> CheckForUpdatesDetailedAsync()
+        {
+            LastError = null;
             try
             {
                 CleanupStaleUpdateArtifacts();
                 Log("Checking for updates...");
-                var response = await _httpClient.GetAsync(
-                    "https://api.github.com/repos/ahmedalhawy3/TripleA-Releases/releases/latest");
+                using var response = await _httpClient.GetAsync(
+                    "https://api.github.com/repos/ahmedalhawy3/TripleA-Releases/releases/latest",
+                    HttpCompletionOption.ResponseHeadersRead);
 
                 if (!response.IsSuccessStatusCode)
                 {
                     Log($"GitHub API error: {response.StatusCode}");
-                    return null;
+                    LastError = $"تعذر فحص التحديثات: رد خادم GitHub بـ{(int)response.StatusCode} " +
+                                $"({response.StatusCode}). لم يتأكد البرنامج من وجود تحديث أو عدمه؛ " +
+                                "تحقق من الاتصال وحاول مرة أخرى.";
+                    return new UpdateCheckResult(
+                        UpdateCheckOutcome.Failed, null, LastError);
                 }
 
-                var content = await response.Content.ReadAsStringAsync();
+                string content = await ReadContentCappedAsync(
+                    response.Content, MaxTextDownloadBytes);
                 var release = JsonSerializer.Deserialize<GitHubRelease>(content, new JsonSerializerOptions
                 {
                     PropertyNameCaseInsensitive = true
                 });
 
-                if (release == null)
+                if (release == null || string.IsNullOrWhiteSpace(release.TagName))
                 {
                     Log("Failed to parse release data");
-                    return null;
+                    LastError = "تعذر فحص التحديثات: رد GitHub بلا بيانات إصدار مفهومة. " +
+                                "لم يتأكد البرنامج من وجود تحديث أو عدمه؛ حاول مرة أخرى لاحقًا.";
+                    return new UpdateCheckResult(
+                        UpdateCheckOutcome.Failed, null, LastError);
                 }
 
                 Log($"Latest version: {release.TagName}, Current version: {_currentVersion}");
 
-                if (IsNewerVersion(release.TagName, _currentVersion))
+                bool? newer = IsNewerVersion(release.TagName, _currentVersion);
+                if (newer == null)
+                {
+                    LastError = $"تعذر فحص التحديثات: وسم أحدث إصدار منشور ({release.TagName}) " +
+                                "غير مفهوم كرقم نسخة، فلم يتأكد البرنامج إن كان أحدث من نسختك.";
+                    return new UpdateCheckResult(
+                        UpdateCheckOutcome.Failed, null, LastError);
+                }
+                if (newer.Value)
                 {
                     Log($"Update available: {release.TagName}");
-                    return release;
+                    return new UpdateCheckResult(
+                        UpdateCheckOutcome.UpdateAvailable, release, null);
                 }
-                else
-                {
-                    Log("No updates available");
-                    return null;
-                }
+
+                Log("No updates available");
+                return new UpdateCheckResult(
+                    UpdateCheckOutcome.UpToDate, null, null);
             }
             catch (Exception ex)
             {
                 Log($"Update check failed: {ex.Message}");
-                return null;
+                LastError = "تعذر فحص التحديثات: " + ex.Message +
+                            "\nلم يتأكد البرنامج من وجود تحديث أو عدمه؛ " +
+                            "تحقق من الاتصال بالإنترنت وحاول مرة أخرى.";
+                return new UpdateCheckResult(
+                    UpdateCheckOutcome.Failed, null, LastError);
             }
         }
 
-        private bool IsNewerVersion(string latest, string current)
+        /// <summary>أحدث؟ null إن تعذّر فهم أيٍّ من النسختين (فشل لا «محدّث»).</summary>
+        internal static bool? IsNewerVersion(string latest, string current)
         {
             try
             {
-                // Remove 'v' prefix if present
-                var latestClean = latest.TrimStart('v');
-                var currentClean = current.TrimStart('v');
-
+                var latestClean = latest.Trim().TrimStart('v', 'V');
+                var currentClean = current.Trim().TrimStart('v', 'V');
                 var latestVer = new Version(latestClean);
                 var currentVer = new Version(currentClean);
-
                 return latestVer > currentVer;
             }
             catch
             {
-                return false;
+                return null;
             }
+        }
+
+        /// <summary>قراءة محتوى HTTP بثًا بسقف بايتات صارم.</summary>
+        internal static async Task<string> ReadContentCappedAsync(
+            HttpContent content, long maxBytes)
+        {
+            if (content.Headers.ContentLength is long declared
+                && declared > maxBytes)
+                throw new InvalidDataException(
+                    $"حجم الرد المعلن ({declared:N0} بايت) يتجاوز الحد المسموح ({maxBytes:N0} بايت).");
+            using var stream = await content.ReadAsStreamAsync();
+            using var memory = new MemoryStream();
+            byte[] buffer = new byte[81920];
+            int read;
+            while ((read = await stream.ReadAsync(buffer, 0, buffer.Length)) > 0)
+            {
+                if (memory.Length + read > maxBytes)
+                    throw new InvalidDataException(
+                        $"حجم الرد تجاوز الحد المسموح ({maxBytes:N0} بايت) أثناء القراءة.");
+                memory.Write(buffer, 0, read);
+            }
+            return System.Text.Encoding.UTF8.GetString(memory.ToArray());
         }
 
         // ---------- اختيار الأصول والتحقق من البصمة (منطق نقي للاختبار) ----------
@@ -765,9 +838,11 @@ namespace SimpleAccountingAppNew.Services
 
         private async Task<string> DownloadTextAsync(string url)
         {
-            using var response = await _httpClient.GetAsync(url);
+            using var response = await _httpClient.GetAsync(
+                url, HttpCompletionOption.ResponseHeadersRead);
             response.EnsureSuccessStatusCode();
-            return await response.Content.ReadAsStringAsync();
+            return await ReadContentCappedAsync(
+                response.Content, MaxTextDownloadBytes);
         }
 
         private async Task DownloadFileAsync(string url, string destination, long totalBytes, Action<double, long, long, string> progressCallback, string statusText = "جاري تنزيل التحديث...")
@@ -776,26 +851,55 @@ namespace SimpleAccountingAppNew.Services
             downloadClient.DefaultRequestHeaders.UserAgent.ParseAdd("TRIPLE.A-Updater/1.0");
             downloadClient.Timeout = TimeSpan.FromMinutes(10);
 
+            // سقف البث: الحجم المعلن للأصل إن وُجد (لا بايت فوقه)،
+            // وإلا سقف مطلق — رد أطول من المعلن يُوقف ويُحذف
+            // جزئيّه بدل ملء القرص ثم اكتشاف عدم المطابقة أخيرًا
+            long cap = totalBytes > 0
+                ? Math.Min(totalBytes, MaxDownloadBytes)
+                : MaxDownloadBytes;
+            if (totalBytes > MaxDownloadBytes)
+                throw new InvalidDataException(
+                    $"حجم أصل التحديث المعلن ({totalBytes:N0} بايت) يتجاوز الحد المسموح " +
+                    $"({MaxDownloadBytes:N0} بايت)، فلم يُنزَّل شيء.");
+
             using var response = await downloadClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
             response.EnsureSuccessStatusCode();
+            if (response.Content.Headers.ContentLength is long declaredLength
+                && declaredLength > cap)
+                throw new InvalidDataException(
+                    $"حجم رد التنزيل المعلن ({declaredLength:N0} بايت) أكبر من حجم الأصل " +
+                    $"المتوقع ({cap:N0} بايت)، فأُلغي التنزيل ولم يُكتب شيء.");
 
-            var buffer = new byte[8192];
+            var buffer = new byte[81920];
             long bytesRead = 0;
 
-            using var contentStream = await response.Content.ReadAsStreamAsync();
-            using var fileStream = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None);
-
-            int read;
-            while ((read = await contentStream.ReadAsync(buffer, 0, buffer.Length)) > 0)
+            try
             {
-                await fileStream.WriteAsync(buffer, 0, read);
-                bytesRead += read;
+                using var contentStream = await response.Content.ReadAsStreamAsync();
+                using var fileStream = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None);
 
-                if (totalBytes > 0)
+                int read;
+                while ((read = await contentStream.ReadAsync(buffer, 0, buffer.Length)) > 0)
                 {
-                    var progress = (bytesRead * 100.0) / totalBytes;
-                    progressCallback?.Invoke(progress, bytesRead, totalBytes, statusText);
+                    if (bytesRead + read > cap)
+                        throw new InvalidDataException(
+                            $"تجاوز التنزيل حجم الأصل المتوقع ({cap:N0} بايت) أثناء البث، " +
+                            "فأُلغي وحُذف الجزئي.");
+                    await fileStream.WriteAsync(buffer, 0, read);
+                    bytesRead += read;
+
+                    if (totalBytes > 0)
+                    {
+                        var progress = (bytesRead * 100.0) / totalBytes;
+                        progressCallback?.Invoke(progress, bytesRead, totalBytes, statusText);
+                    }
                 }
+            }
+            catch
+            {
+                try { if (File.Exists(destination)) File.Delete(destination); }
+                catch { }
+                throw;
             }
         }
 

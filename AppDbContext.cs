@@ -272,7 +272,7 @@ namespace SimpleAccountingAppNew
                     Directory.CreateDirectory(directory);
                 }
 
-                optionsBuilder.UseSqlite($"Data Source={databasePath}");
+                optionsBuilder.UseSqlite(SqliteConnectionStrings.ForPath(databasePath));
             }
         }
 
@@ -285,7 +285,7 @@ namespace SimpleAccountingAppNew
             try
             {
                 string databasePath = GetDatabasePath();
-                var connectionString = $"Data Source={databasePath}";
+                var connectionString = SqliteConnectionStrings.ForPath(databasePath);
                 var connection = new SqliteConnection(connectionString);
                 connection.Open();
                 var command = connection.CreateCommand();

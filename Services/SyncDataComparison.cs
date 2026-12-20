@@ -103,7 +103,7 @@ namespace SimpleAccountingAppNew.Services
         private static SqliteConnection OpenReadOnly(string path)
         {
             var connection = new SqliteConnection(
-                $"Data Source={path};Mode=ReadOnly;Pooling=False");
+                SqliteConnectionStrings.ReadOnlyNoPooling(path));
             connection.Open();
             return connection;
         }

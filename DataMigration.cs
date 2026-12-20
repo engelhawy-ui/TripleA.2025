@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using SimpleAccountingAppNew.Models;
+using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew
 {
@@ -259,9 +260,9 @@ namespace SimpleAccountingAppNew
             try
             {
                 using (var source = new Microsoft.Data.Sqlite.SqliteConnection(
-                           $"Data Source={sourcePath};Pooling=False"))
+                           SqliteConnectionStrings.ReadWriteNoPooling(sourcePath)))
                 using (var backup = new Microsoft.Data.Sqlite.SqliteConnection(
-                           $"Data Source={staged};Pooling=False"))
+                           SqliteConnectionStrings.ReadWriteNoPooling(staged)))
                 {
                     source.Open();
                     backup.Open();
@@ -269,7 +270,7 @@ namespace SimpleAccountingAppNew
                 }
 
                 using (var check = new Microsoft.Data.Sqlite.SqliteConnection(
-                           $"Data Source={staged};Mode=ReadOnly;Pooling=False"))
+                           SqliteConnectionStrings.ReadOnlyNoPooling(staged)))
                 {
                     check.Open();
                     using var cmd = check.CreateCommand();

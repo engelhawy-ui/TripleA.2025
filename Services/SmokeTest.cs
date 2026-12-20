@@ -59,7 +59,7 @@ namespace SimpleAccountingAppNew.Services
                 if (File.Exists(dbPath)) File.Delete(dbPath);
 
                 var options = new DbContextOptionsBuilder<AppDbContext>()
-                    .UseSqlite($"Data Source={dbPath};Pooling=False")
+                    .UseSqlite(SqliteConnectionStrings.ReadWriteNoPooling(dbPath))
                     .Options;
                 using (var context = new AppDbContext(options))
                 {

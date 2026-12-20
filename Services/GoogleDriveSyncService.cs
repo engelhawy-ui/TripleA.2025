@@ -409,6 +409,58 @@ namespace SimpleAccountingAppNew.Services
         // بوابة ثابتة عبر كل نسخ الخدمة: تمنع تزامن مزامنتين معاً (التلقائية عند بدء
         // التشغيل واليدوية من الزر) لأنهما تستخدمان ملف اللقطة نفسه فيتقاتلان عليه
         private static readonly SemaphoreSlim SyncGate = new SemaphoreSlim(1, 1);
+
+        /// <summary>رسالة رفض الانشغال الموحدة لعمليات لا تنتظر بوابة المزامنة.</summary>
+        internal const string SyncBusyMessage =
+            "توجد عملية مزامنة تعمل الآن، فلم يتم تنفيذ هذا الإجراء حتى لا يتصادم معها. " +
+            "انتظر حتى تنتهي المزامنة ثم حاول مرة أخرى — لم يتم تغيير أي نسخة.";
+
+        /// <summary>
+        /// احتجاز بوابة المزامنة وقفل العملية فورًا أو رفض الانشغال:
+        /// قطع الاتصال ومصالحة الاستعادة يمسّان حالة المزامنة
+        /// والرمز والجيل، فتشغيلهما أثناء مزامنة جارية (تلقائية
+        /// بدء/إغلاق أو يدوية، أو من نسخة برنامج أخرى) كان يحذف
+        /// الحالة تحت قدميها أو يختم جيلًا وهي تقرأه. لا انتظار
+        /// صامت هنا: رفض فوري برسالة عربية يقرر بعده المستخدم.
+        /// يعيد مقبض تحرير، أو null عند الانشغال.
+        /// </summary>
+        private static IDisposable? TryEnterSyncGateBusyReject()
+        {
+            if (!SyncGate.Wait(0))
+                return null;
+            IDisposable? processLock;
+            try
+            {
+                string lockPath = Path.Combine(TripleAFolder, "sync-process.lock");
+                processLock = SyncProcessLock.TryAcquire(lockPath);
+            }
+            catch
+            {
+                SyncGate.Release();
+                throw;
+            }
+            if (processLock == null)
+            {
+                SyncGate.Release();
+                return null;
+            }
+            return new SyncGateHandle(processLock);
+        }
+
+        private sealed class SyncGateHandle : IDisposable
+        {
+            private IDisposable? _processLock;
+            public SyncGateHandle(IDisposable processLock) => _processLock = processLock;
+            public void Dispose()
+            {
+                IDisposable? processLock =
+                    System.Threading.Interlocked.Exchange(ref _processLock, null);
+                if (processLock == null)
+                    return;
+                processLock.Dispose();
+                SyncGate.Release();
+            }
+        }
         private static string DownloadTempPath => Path.Combine(TripleAFolder, "download-temp.db");
 
         /// <summary>
@@ -662,6 +714,10 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public async Task DisconnectAsync()
         {
+            using IDisposable? gate = TryEnterSyncGateBusyReject();
+            if (gate == null)
+                throw new InvalidOperationException(SyncBusyMessage);
+
             // 1) إبطال الرمز لدى جوجل — أفضل جهد فقط، الفشل هنا لا يمنع قطع الاتصال المحلي
             try
             {
@@ -1119,7 +1175,7 @@ namespace SimpleAccountingAppNew.Services
                     return null;
                 }
 
-                using var connection = new SqliteConnection($"Data Source={dbPath};Mode=ReadOnly;Pooling=False");
+                using var connection = new SqliteConnection(SqliteConnectionStrings.ReadOnlyNoPooling(dbPath));
                 connection.Open();
 
                 using (var check = connection.CreateCommand())
@@ -1154,7 +1210,7 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>كتابة قيمة في _SyncMeta لملف قاعدة (إنشاء الجدول عند الحاجة) — للقطات والنسخ المرحّلة والحي بعد اتفاق فقط.</summary>
         private static void WriteSyncMetaValue(string dbPath, string key, string value)
         {
-            using var connection = new SqliteConnection($"Data Source={dbPath};Pooling=False");
+            using var connection = new SqliteConnection(SqliteConnectionStrings.ReadWriteNoPooling(dbPath));
             connection.Open();
 
             using (var pragma = connection.CreateCommand())
@@ -2233,7 +2289,7 @@ namespace SimpleAccountingAppNew.Services
                 return null;
             }
 
-            using var connection = new SqliteConnection($"Data Source={dbPath};Mode=ReadOnly;Pooling=False");
+            using var connection = new SqliteConnection(SqliteConnectionStrings.ReadOnlyNoPooling(dbPath));
             connection.Open();
 
             using (var check = connection.CreateCommand())
@@ -2259,7 +2315,7 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         private static string CreateDatabaseIdentity(string dbPath)
         {
-            using var connection = new SqliteConnection($"Data Source={dbPath};Pooling=False");
+            using var connection = new SqliteConnection(SqliteConnectionStrings.ReadWriteNoPooling(dbPath));
             connection.Open();
 
             using (var pragma = connection.CreateCommand())
@@ -2302,7 +2358,7 @@ namespace SimpleAccountingAppNew.Services
                     return 0;
                 }
 
-                using var connection = new SqliteConnection($"Data Source={dbPath};Mode=ReadOnly;Pooling=False");
+                using var connection = new SqliteConnection(SqliteConnectionStrings.ReadOnlyNoPooling(dbPath));
                 connection.Open();
 
                 using (var check = connection.CreateCommand())
@@ -2627,6 +2683,10 @@ namespace SimpleAccountingAppNew.Services
                     PermissionService.DeniedMessage(
                         PermissionService.CurrentRole, AppPermission.Restore));
             }
+
+            using IDisposable? gate = TryEnterSyncGateBusyReject();
+            if (gate == null)
+                return new RestoreReconciliationResult(false, SyncBusyMessage, null);
 
             var state = LoadState() ?? new CloudSyncState();
             RestoreReconciliationResult result = ReconcileRestoredAsBaselineCore(
@@ -3591,8 +3651,8 @@ namespace SimpleAccountingAppNew.Services
             {
                 // Pooling=False ضروري: بدونه يبقى اتصال النسخة مجمّعاً ويمسك مقبض الملف
                 // حتى بعد إغلاقه، فيفشل أي فتح لاحق للملف (حساب البصمة أو الرفع) داخل نفس العملية
-                using (var sourceConnection = new SqliteConnection($"Data Source={sourceDbPath};Pooling=False"))
-                using (var backupConnection = new SqliteConnection($"Data Source={tempSnapshot};Pooling=False"))
+                using (var sourceConnection = new SqliteConnection(SqliteConnectionStrings.ReadWriteNoPooling(sourceDbPath)))
+                using (var backupConnection = new SqliteConnection(SqliteConnectionStrings.ReadWriteNoPooling(tempSnapshot)))
                 {
                     sourceConnection.Open();
                     backupConnection.Open();
@@ -3648,7 +3708,7 @@ namespace SimpleAccountingAppNew.Services
 
             void AppendText(string text) => AppendBytes(Encoding.UTF8.GetBytes(text));
 
-            using var connection = new SqliteConnection($"Data Source={dbFilePath};Mode=ReadOnly;Pooling=False");
+            using var connection = new SqliteConnection(SqliteConnectionStrings.ReadOnlyNoPooling(dbFilePath));
             connection.Open();
 
             var tables = new List<string>();
@@ -3755,7 +3815,7 @@ namespace SimpleAccountingAppNew.Services
                     return false;
                 }
 
-                using var connection = new SqliteConnection($"Data Source={filePath};Mode=ReadOnly;Pooling=False");
+                using var connection = new SqliteConnection(SqliteConnectionStrings.ReadOnlyNoPooling(filePath));
                 connection.Open();
                 using var command = connection.CreateCommand();
                 command.CommandText = "PRAGMA integrity_check;";

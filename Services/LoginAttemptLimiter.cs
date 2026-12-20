@@ -145,7 +145,7 @@ namespace SimpleAccountingAppNew.Services
         private static string KeyFor(string username)
         {
             byte[] hash = SHA256.HashData(
-                Encoding.UTF8.GetBytes(username.Trim().ToLowerInvariant()));
+                Encoding.UTF8.GetBytes(UsernameRules.Key(username)));
             return Convert.ToHexString(hash).ToLowerInvariant();
         }
 

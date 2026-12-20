@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace SimpleAccountingAppNew.Services
@@ -26,6 +27,31 @@ namespace SimpleAccountingAppNew.Services
         private string _backupPath;
         private readonly string? _liveDbPathOverride;
         private readonly IReadOnlyList<BackupFileStore.AttachmentRoot>? _attachmentRootsOverride;
+
+        // بوابة ثابتة عبر كل نسخ الخدمة: نسخ واستعادة لا يتزامنان
+        // أبدًا (مؤقت يومي + يدوي + إغلاق + استعادة من نافذة
+        // أخرى كانوا يتقاتلون على القاعدة الحية ومجلد النسخ
+        // والتدوير). العمليات تُسلسَل بالانتظار لا تُرفض، فلا
+        // يضيع طلب مستخدم ولا تُستبدل قاعدة أثناء نسخها.
+        private static readonly SemaphoreSlim BackupGate = new(1, 1);
+
+        /// <summary>هل عملية نسخ/استعادة جارية الآن؟ (للاختبار والتشخيص)</summary>
+        internal static bool IsBackupOperationRunning =>
+            BackupGate.CurrentCount == 0;
+
+        private static async Task<T> WithBackupGateAsync<T>(
+            Func<Task<T>> operation)
+        {
+            await BackupGate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                return await operation().ConfigureAwait(false);
+            }
+            finally
+            {
+                BackupGate.Release();
+            }
+        }
 
         public BackupService(AppDbContext? context)
             : this(context, ResolveBackupPath(), null)
@@ -272,12 +298,25 @@ namespace SimpleAccountingAppNew.Services
                 throw new PermissionDeniedException(AppPermission.Backup,
                     PermissionService.DeniedMessage(
                         PermissionService.CurrentRole, AppPermission.Backup));
-            _backupPath = backupPath;
-            Directory.CreateDirectory(_backupPath);
+            if (!BackupGate.Wait(0))
+                throw new InvalidOperationException(
+                    "توجد عملية نسخ أو استعادة تعمل الآن؛ انتظر حتى تنتهي ثم غيّر مجلد النسخ.");
+            try
+            {
+                _backupPath = backupPath;
+                Directory.CreateDirectory(_backupPath);
+            }
+            finally
+            {
+                BackupGate.Release();
+            }
         }
 
         /// <summary>نسخة تلقائية AutoBackup_*.db؛ يُحتفظ بأحدث 7 منها فقط.</summary>
-        public async Task<bool> CreateBackupAsync()
+        public Task<bool> CreateBackupAsync() =>
+            WithBackupGateAsync(CreateBackupCoreAsync);
+
+        private async Task<bool> CreateBackupCoreAsync()
         {
             // مستخدم مسجل بلا صلاحية نسخ لا ينشئ نسخًا؛ غياب الجلسة
             // (نسخ يومي/تلقائي قبل الدخول) يمر — انظر PermissionService
@@ -311,7 +350,10 @@ namespace SimpleAccountingAppNew.Services
         /// كالمباشرة لكن تعيد المسار الفعلي المكتوب (يلحق .enc عند
         /// تفعيل التشفير) أو null عند الفشل مع LastError.
         /// </summary>
-        public async Task<string?> CreateDirectBackupWithPathAsync(string destinationPath)
+        public Task<string?> CreateDirectBackupWithPathAsync(string destinationPath) =>
+            WithBackupGateAsync(() => CreateDirectBackupWithPathCoreAsync(destinationPath));
+
+        private async Task<string?> CreateDirectBackupWithPathCoreAsync(string destinationPath)
         {
             if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Backup))
                 return null;
@@ -335,7 +377,10 @@ namespace SimpleAccountingAppNew.Services
         /// نسخة يومية واحدة DailyBackup_yyyyMMdd.db؛ يُحتفظ بأحدث 14 يومية.
         /// اليدوية والتلقائية لا تُمس هنا أبدًا.
         /// </summary>
-        public async Task<bool> EnsureDailyBackupAsync()
+        public Task<bool> EnsureDailyBackupAsync() =>
+            WithBackupGateAsync(EnsureDailyBackupCoreAsync);
+
+        private async Task<bool> EnsureDailyBackupCoreAsync()
         {
             if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Backup))
                 return false;
@@ -382,7 +427,11 @@ namespace SimpleAccountingAppNew.Services
         /// SQLite سليم يُستعاد، وغيره (ومنها .abk النصية القديمة) يُرفض
         /// دون مساس بالحالية.
         /// </summary>
-        public async Task<bool> RestoreBackupAsync(
+        public Task<bool> RestoreBackupAsync(
+            string backupFilePath, string? password = null) =>
+            WithBackupGateAsync(() => RestoreBackupCoreAsync(backupFilePath, password));
+
+        private async Task<bool> RestoreBackupCoreAsync(
             string backupFilePath, string? password = null)
         {
             if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Restore))
@@ -402,7 +451,7 @@ namespace SimpleAccountingAppNew.Services
                     if (!BackupFileStore.IsFullBackupArchive(plainPath, out string zipError))
                         throw new InvalidDataException(
                             "الملف ليس نسخة شاملة من TRIPLE.A، ولم يتم استبدال أي شيء: " + zipError);
-                    await RestoreFullBackupAsync(plainPath, password);
+                    await RestoreFullBackupCoreAsync(plainPath, password);
                     return true;
                 }
 
@@ -433,7 +482,12 @@ namespace SimpleAccountingAppNew.Services
         }
 
         /// <summary>استعادة إلى مسار مخصص واعتماده مسارًا حيًا في الإعدادات الموحدة.</summary>
-        public async Task<bool> RestoreFromDbFileToCustomPathAsync(
+        public Task<bool> RestoreFromDbFileToCustomPathAsync(
+            string dbFilePath, string targetPath, string? password = null) =>
+            WithBackupGateAsync(() =>
+                RestoreFromDbFileToCustomPathCoreAsync(dbFilePath, targetPath, password));
+
+        private async Task<bool> RestoreFromDbFileToCustomPathCoreAsync(
             string dbFilePath, string targetPath, string? password = null)
         {
             if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Restore))
@@ -592,7 +646,10 @@ namespace SimpleAccountingAppNew.Services
         /// مجلد النسخ نفسه مستثنى إن وقع داخل جذر مرفقات حتى لا تنسخ
         /// النسخُ نفسَها.
         /// </summary>
-        public async Task<BackupFileStore.FullBackupInfo> CreateFullBackupAsync(string destinationZipPath)
+        public Task<BackupFileStore.FullBackupInfo> CreateFullBackupAsync(string destinationZipPath) =>
+            WithBackupGateAsync(() => CreateFullBackupCoreAsync(destinationZipPath));
+
+        private async Task<BackupFileStore.FullBackupInfo> CreateFullBackupCoreAsync(string destinationZipPath)
         {
             if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Backup))
                 throw new PermissionDeniedException(AppPermission.Backup,
@@ -726,7 +783,12 @@ namespace SimpleAccountingAppNew.Services
         }
 
         /// <summary>نسخة قابلة للاختبار بإعدادات اصطناعية وحفظ اصطناعي.</summary>
-        public async Task<ScheduledFullBackupResult> EnsureScheduledFullBackupAsync(
+        public Task<ScheduledFullBackupResult> EnsureScheduledFullBackupAsync(
+            AppSettings settings, Action? saveSettings, DateTime nowUtc) =>
+            WithBackupGateAsync(() =>
+                EnsureScheduledFullBackupCoreAsync(settings, saveSettings, nowUtc));
+
+        private async Task<ScheduledFullBackupResult> EnsureScheduledFullBackupCoreAsync(
             AppSettings settings, Action? saveSettings, DateTime nowUtc)
         {
             FullBackupScheduleDecision decision = BackupSchedulerService.Evaluate(
@@ -832,7 +894,11 @@ namespace SimpleAccountingAppNew.Services
         /// استعادة نسخة شاملة فوق القاعدة الحية وجذور المرفقات الحالية،
         /// بنفس إغلاق السياق قبل الاستبدال كاستعادة القاعدة فقط.
         /// </summary>
-        public async Task<BackupFileStore.FullRestoreInfo> RestoreFullBackupAsync(
+        public Task<BackupFileStore.FullRestoreInfo> RestoreFullBackupAsync(
+            string archivePath, string? password = null) =>
+            WithBackupGateAsync(() => RestoreFullBackupCoreAsync(archivePath, password));
+
+        private async Task<BackupFileStore.FullRestoreInfo> RestoreFullBackupCoreAsync(
             string archivePath, string? password = null)
         {
             if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Restore))

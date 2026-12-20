@@ -1040,8 +1040,8 @@ namespace SimpleAccountingAppNew
                         // Create backup using SQLite backup API (not File.Copy for WAL databases)
                         try
                         {
-                            using (var sourceConnection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={dbPath};Pooling=False"))
-                            using (var backupConnection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={backupPath};Pooling=False"))
+                            using (var sourceConnection = new Microsoft.Data.Sqlite.SqliteConnection(SqliteConnectionStrings.ReadWriteNoPooling(dbPath)))
+                            using (var backupConnection = new Microsoft.Data.Sqlite.SqliteConnection(SqliteConnectionStrings.ReadWriteNoPooling(backupPath)))
                             {
                                 sourceConnection.Open();
                                 backupConnection.Open();
@@ -1216,8 +1216,8 @@ namespace SimpleAccountingAppNew
                         {
                             dbContext.Dispose();
                             Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-                            using (var sourceConnection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={restoreCandidate};Pooling=False"))
-                            using (var targetConnection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={dbPath};Pooling=False"))
+                            using (var sourceConnection = new Microsoft.Data.Sqlite.SqliteConnection(SqliteConnectionStrings.ReadWriteNoPooling(restoreCandidate)))
+                            using (var targetConnection = new Microsoft.Data.Sqlite.SqliteConnection(SqliteConnectionStrings.ReadWriteNoPooling(dbPath)))
                             {
                                 sourceConnection.Open();
                                 targetConnection.Open();
@@ -1738,16 +1738,21 @@ namespace SimpleAccountingAppNew
                         using (var ctx = new AppDbContext())
                         {
                             var backupService = new BackupService(ctx);
+                            // مجلد الخدمة المحلّل (افتراضي عند فراغ
+                            // الإعداد) لا خام الإعدادات: فراغه كان
+                            // يجعل المسار نسبيًا لمجلد التشغيل
+                            string exitBackupDir = backupService.GetBackupPath();
+                            Directory.CreateDirectory(exitBackupDir);
                             // صيغة ExitBackup_ المدوّرة: الاسم القديم
                             // backup_* كان خارج كل تدوير فيتراكم بلا حد
-                            string backupFile = Path.Combine(settings.BackupPath,
+                            string backupFile = Path.Combine(exitBackupDir,
                                 BackupFileStore.ExitPrefix +
                                 $"{DateTime.Now:yyyyMMdd_HHmmss}.db");
                             if (backupService.CreateDirectBackupAsync(backupFile)
                                     .GetAwaiter().GetResult())
                             {
                                 BackupFileStore.CleanupExitBackups(
-                                    settings.BackupPath, keep: 7);
+                                    exitBackupDir, keep: 7);
                                 // حد «آخر 10 نسخ تلقائية» على المجموع
                                 // بعد تدوير الإغلاق أيضًا: كانت نسخة
                                 // الإغلاق وحدها خارج التنفيذ فيتجاوز

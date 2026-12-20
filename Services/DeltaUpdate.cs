@@ -133,6 +133,11 @@ namespace SimpleAccountingAppNew.Services
                 error = "بيان التحديث الجزئي فارغ.";
                 return false;
             }
+            if (json.Length > 16 * 1024 * 1024)
+            {
+                error = "بيان التحديث الجزئي أكبر من الحد المسموح.";
+                return false;
+            }
 
             UpdateManifest? parsed;
             try
@@ -169,6 +174,20 @@ namespace SimpleAccountingAppNew.Services
             {
                 error = "قائمة ملفات بيان التحديث الجزئي فارغة أو غير معقولة الحجم.";
                 return false;
+            }
+
+            // مجموع أحجام البيان بسقف قبل أي استخراج: ملفات
+            // كثيرة كلٌّ منها تحت سقفه الفردي لا تصنع قنبلة مجموع
+            long totalManifestBytes = 0;
+            foreach (ManifestFile f in parsed.Files)
+            {
+                if (f.Size > 0 && totalManifestBytes > 4L * 1024 * 1024 * 1024 - f.Size)
+                {
+                    error = "مجموع أحجام ملفات بيان التحديث الجزئي يتجاوز الحد المسموح.";
+                    return false;
+                }
+                if (f.Size > 0)
+                    totalManifestBytes += f.Size;
             }
 
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -389,6 +408,11 @@ namespace SimpleAccountingAppNew.Services
             {
                 Directory.CreateDirectory(extractedDir);
                 using var archive = ZipFile.OpenRead(zipPath);
+                if (archive.Entries.Count > needed.Count + 1024)
+                {
+                    error = "عدد مداخل الحزمة الجزئية أكبر بكثير من ملفاتها اللازمة.";
+                    return false;
+                }
                 foreach (ZipArchiveEntry entry in archive.Entries)
                 {
                     string name = entry.FullName;

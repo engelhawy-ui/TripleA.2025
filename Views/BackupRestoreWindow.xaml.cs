@@ -20,6 +20,9 @@ namespace SimpleAccountingAppNew.Views
         private readonly string _backupPath;
         private DispatcherTimer? _autoBackupTimer;
         private string _selectedBackupPath;
+        // أثناء التهيئة تُضبط القيم من الإعدادات: معالجات
+        // التغيير لا تحفظ ولا تطلب صلاحية ولا تحذف عندها
+        private bool _initializing = true;
 
         public string BackupPath
         {
@@ -75,6 +78,7 @@ namespace SimpleAccountingAppNew.Views
 
             // النسخ والاستعادة Admin/Manager فقط مهما كان مسار الفتح
             PermissionService.GuardWindowOnLoad(this, AppPermission.Backup);
+            _initializing = false;
         }
 
         /// <summary>حالة النسخة الشاملة: آخر نسخة وتنبيه القدم إن مرت الفترة بلا نسخة.</summary>
@@ -826,15 +830,50 @@ namespace SimpleAccountingAppNew.Views
                     string? selectedPath = System.IO.Path.GetDirectoryName(openFolderDialog.FileName);
                     if (!string.IsNullOrEmpty(selectedPath))
                     {
-                        _selectedBackupPath = selectedPath;
-                        BackupPathTextBox.Text = _selectedBackupPath;
-                        OnPropertyChanged(nameof(BackupPath));
-                        _backupService.SetBackupPath(selectedPath);
+                        selectedPath = Path.GetFullPath(selectedPath);
+                        if (File.Exists(selectedPath))
+                            throw new ArgumentException(
+                                "مجلد النسخ يجب أن يكون مجلدًا لا ملفًا: " + selectedPath);
+                        Directory.CreateDirectory(selectedPath);
+
+                        // الحفظ المتحقَّق أولًا ثم اعتماد المسار في
+                        // الخدمة والواجهة: فشل الحفظ يرجع بكل شيء
+                        // للمسار السابق فلا تعمل الجلسة على مجلد
+                        // لم يثبت في الإعدادات
+                        string previousPath = _selectedBackupPath;
+                        string? previousSetting =
+                            SettingsManager.CurrentSettings?.BackupPath;
                         if (SettingsManager.CurrentSettings != null)
                         {
                             SettingsManager.CurrentSettings.BackupPath = selectedPath;
-                            SettingsManager.SaveSettings();
+                            if (!SettingsManager.TrySaveSettings(out string? saveError))
+                            {
+                                SettingsManager.CurrentSettings.BackupPath =
+                                    previousSetting;
+                                MessageBox.Show(
+                                    "تعذر حفظ مجلد النسخ في الإعدادات، فبقي المجلد السابق: "
+                                    + saveError,
+                                    "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                                return;
+                            }
                         }
+                        try
+                        {
+                            _backupService.SetBackupPath(selectedPath);
+                        }
+                        catch
+                        {
+                            if (SettingsManager.CurrentSettings != null)
+                            {
+                                SettingsManager.CurrentSettings.BackupPath =
+                                    previousSetting;
+                                SettingsManager.TrySaveSettings(out _);
+                            }
+                            throw;
+                        }
+                        _selectedBackupPath = selectedPath;
+                        BackupPathTextBox.Text = _selectedBackupPath;
+                        OnPropertyChanged(nameof(BackupPath));
 
                         // Reload backup files from new location
                         LoadBackupFiles();
@@ -954,16 +993,36 @@ namespace SimpleAccountingAppNew.Views
 
         private void KeepLast10BackupsCheckBox_Changed(object sender, RoutedEventArgs e)
         {
-            if (_backupService == null)
+            if (_backupService == null || _initializing)
                 return;
+            // التفعيل يحذف نسخًا بالتدوير: صلاحية نسخ صراحة،
+            // وحفظ متحقَّق قبل أي حذف، وتراجع عند فشله
+            if (!PermissionService.RequireOrWarn(AppPermission.Backup, this))
+            {
+                KeepLast10BackupsCheckBox.IsChecked =
+                    SettingsManager.CurrentSettings?.KeepLast10AutomaticBackups ?? true;
+                return;
+            }
+            bool wanted = KeepLast10BackupsCheckBox.IsChecked == true;
+            bool previous =
+                SettingsManager.CurrentSettings?.KeepLast10AutomaticBackups ?? true;
             if (SettingsManager.CurrentSettings != null)
             {
-                SettingsManager.CurrentSettings.KeepLast10AutomaticBackups =
-                    KeepLast10BackupsCheckBox.IsChecked == true;
-                SettingsManager.SaveSettings();
+                SettingsManager.CurrentSettings.KeepLast10AutomaticBackups = wanted;
+                if (!SettingsManager.TrySaveSettings(out string? saveError))
+                {
+                    SettingsManager.CurrentSettings.KeepLast10AutomaticBackups =
+                        previous;
+                    KeepLast10BackupsCheckBox.IsChecked = previous;
+                    MessageBox.Show(
+                        "تعذر حفظ خيار الاحتفاظ بالنسخ، فلم يتغير ولم يُحذف شيء: "
+                        + saveError,
+                        "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
             }
             // التفعيل ينفّذ الحد فورًا ويحدّث القائمة المعروضة
-            if (KeepLast10BackupsCheckBox.IsChecked == true)
+            if (wanted)
             {
                 CleanupOldBackups();
                 LoadBackupFiles();
@@ -972,42 +1031,71 @@ namespace SimpleAccountingAppNew.Views
 
         private void BackupRestoreWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
         {
-            // مؤقت النسخ التلقائي لا يعمل بعد إغلاق النافذة
+            // مسار إغلاق موحد: نسخة «عند الخروج» مسؤولية إغلاق
+            // البرنامج وحده (App.OnExit بصيغة ExitBackup_ وتدويرها).
+            // إغلاق هذه النافذة كان يصنع نسخة ثانية بصيغة
+            // AutoBackup_ وبحظر متزامن على خيط الواجهة، فيتضاعف
+            // النسخ وتختلف الصيغة والتدوير بين مسارين.
             _autoBackupTimer?.Stop();
-            // Create backup on exit if enabled
-            if (AutoBackupCheckBox.IsChecked == true && BackupIntervalComboBox.SelectedIndex == 3)
-            {
-                try
-                {
-                    var backupSuccess = _backupService.CreateBackupAsync().GetAwaiter().GetResult();
-                    if (backupSuccess && KeepLast10BackupsCheckBox.IsChecked == true)
-                    {
-                        CleanupOldBackups();
-                    }
-                }
-                catch (Exception ex)
-                {
-                    System.Diagnostics.Debug.WriteLine($"Error creating exit backup: {ex.Message}");
-                }
-            }
         }
 
         private void AutoBackupCheckBox_CheckedChanged(object sender, RoutedEventArgs e)
         {
+            if (_backupService == null || _initializing)
+                return;
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings, this))
+            {
+                AutoBackupCheckBox.IsChecked =
+                    SettingsManager.CurrentSettings?.AutoBackup ?? true;
+                return;
+            }
+            bool wanted = AutoBackupCheckBox.IsChecked == true;
+            bool previous = SettingsManager.CurrentSettings?.AutoBackup ?? true;
             if (SettingsManager.CurrentSettings != null)
             {
-                SettingsManager.CurrentSettings.AutoBackup = AutoBackupCheckBox.IsChecked == true;
-                SettingsManager.SaveSettings();
+                SettingsManager.CurrentSettings.AutoBackup = wanted;
+                if (!SettingsManager.TrySaveSettings(out string? saveError))
+                {
+                    SettingsManager.CurrentSettings.AutoBackup = previous;
+                    AutoBackupCheckBox.IsChecked = previous;
+                    MessageBox.Show(
+                        "تعذر حفظ خيار النسخ التلقائي، فبقي على قيمته السابقة: "
+                        + saveError,
+                        "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
             }
             UpdateTimerInterval();
         }
 
         private void BackupIntervalComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (SettingsManager.CurrentSettings != null && BackupIntervalComboBox.SelectedIndex >= 0)
+            if (_backupService == null || _initializing
+                || BackupIntervalComboBox.SelectedIndex < 0
+                || BackupIntervalComboBox.SelectedIndex > 3)
+                return;
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings, this))
             {
-                SettingsManager.CurrentSettings.BackupIntervalIndex = BackupIntervalComboBox.SelectedIndex;
-                SettingsManager.SaveSettings();
+                BackupIntervalComboBox.SelectedIndex = Math.Clamp(
+                    SettingsManager.CurrentSettings?.BackupIntervalIndex ?? 0, 0, 3);
+                return;
+            }
+            int wanted = BackupIntervalComboBox.SelectedIndex;
+            int previous = SettingsManager.CurrentSettings?.BackupIntervalIndex ?? 0;
+            if (SettingsManager.CurrentSettings != null)
+            {
+                SettingsManager.CurrentSettings.BackupIntervalIndex = wanted;
+                if (!SettingsManager.TrySaveSettings(out string? saveError))
+                {
+                    SettingsManager.CurrentSettings.BackupIntervalIndex = previous;
+                    BackupIntervalComboBox.SelectedIndex =
+                        Math.Clamp(previous, 0, 3);
+                    MessageBox.Show(
+                        "تعذر حفظ فترة النسخ، فبقيت على قيمتها السابقة: "
+                        + saveError,
+                        "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
             }
             UpdateTimerInterval();
         }

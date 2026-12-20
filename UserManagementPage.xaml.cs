@@ -140,13 +140,23 @@ namespace SimpleAccountingAppNew
         {
             if (!PermissionService.RequireOrWarn(AppPermission.ManageUsers, this))
                 return;
-            string username = UsernameTextBox.Text.Trim();
+            string username = UsernameRules.Normalize(UsernameTextBox.Text);
             string password = PasswordBox.Password.Trim();
             string confirmPassword = ConfirmPasswordBox.Password.Trim();
 
             if (string.IsNullOrWhiteSpace(username))
             {
                 MessageBox.Show("الرجاء إدخال اسم المستخدم.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            // قاعدة الاسم الجديد الواحدة (كأول تشغيل): تحكم
+            // الإنشاء وإعادة التسمية، لا حسابًا قائمًا لم يتغير اسمه
+            bool usernameChanged = _isAddingNewUser
+                || !UsernameRules.Equals(SelectedUser?.Username, username);
+            if (usernameChanged && !UsernameRules.IsValidNew(username))
+            {
+                MessageBox.Show(UsernameRules.InvalidNewMessage, "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
@@ -175,7 +185,7 @@ namespace SimpleAccountingAppNew
             {
                 if (_isAddingNewUser)
                 {
-                    if (_context.Users.Any(u => u.Username.ToLower() == username.ToLower()))
+                    if (_context.Users.AsEnumerable().Any(u => UsernameRules.Equals(u.Username, username)))
                     {
                         MessageBox.Show("اسم المستخدم هذا موجود بالفعل.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                         return;
@@ -208,7 +218,7 @@ namespace SimpleAccountingAppNew
                             return;
                         }
 
-                        if (userToUpdate.Username != username && _context.Users.Any(u => u.Username.ToLower() == username.ToLower() && u.Id != userToUpdate.Id))
+                        if (!UsernameRules.Equals(userToUpdate.Username, username) && _context.Users.AsEnumerable().Any(u => UsernameRules.Equals(u.Username, username) && u.Id != userToUpdate.Id))
                         {
                             MessageBox.Show("اسم المستخدم هذا موجود بالفعل لمستخدم آخر.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                             return;
@@ -320,6 +330,11 @@ namespace SimpleAccountingAppNew
 
         private void ToggleActiveUser_Click(object sender, RoutedEventArgs e)
         {
+            // ككل أزرار الإدارة: صلاحية ManageUsers صراحة، لا
+            // الاكتفاء بحارس فتح النافذة (جلسة تبدّلت صلاحيتها
+            // أو نافذة باقية بعد قفل الخمول لا تعيد الفحص)
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageUsers, this))
+                return;
             if (sender is Button rowButton && rowButton.DataContext is User rowUser)
                 SelectedUser = rowUser;
 

@@ -67,12 +67,34 @@ namespace SimpleAccountingAppNew.Services
         /// سيترك أحدث النسخ خارج المجلد بصمت بعد تفعيل التشفير.
         /// المحتوى يُنسخ كما هو؛ الفك عند الاستعادة فقط.
         /// </summary>
+        /// <summary>
+        /// هل الاسم نسخة مكتملة قابلة للنسخ للوسيط؟ الشاملة
+        /// الصريحة .zip كانت مستبعدة وحدها فلا تصل الوسيط أبدًا
+        /// رغم أن المشفرة .zip.enc تصل. والملفات الوسيطة
+        /// المؤقتة أثناء الإنشاء/الاستعادة (.tmp-/.plain-/
+        /// .restore-) تنتهي بـ.db أحيانًا فكانت تُنسخ ناقصة
+        /// باسم يبدو نسخة؛ تُستبعد صراحة.
+        /// </summary>
+        internal static bool IsCopyableBackupFileName(string fileName)
+        {
+            string name = Path.GetFileName(fileName);
+            if (name.Contains(".tmp-", StringComparison.OrdinalIgnoreCase)
+                || name.Contains(".plain-", StringComparison.OrdinalIgnoreCase)
+                || name.Contains(".restore-", StringComparison.OrdinalIgnoreCase)
+                || name.Contains(".pre-restore-", StringComparison.OrdinalIgnoreCase)
+                || name.EndsWith("-wal", StringComparison.OrdinalIgnoreCase)
+                || name.EndsWith("-shm", StringComparison.OrdinalIgnoreCase))
+                return false;
+            return name.EndsWith(".db", StringComparison.OrdinalIgnoreCase)
+                   || name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+                   || name.EndsWith(".db.enc", StringComparison.OrdinalIgnoreCase)
+                   || name.EndsWith(".zip.enc", StringComparison.OrdinalIgnoreCase);
+        }
+
         private static string[] BackupFilesIn(string directory) =>
             Directory.Exists(directory)
                 ? Directory.GetFiles(directory)
-                    .Where(f => f.EndsWith(".db", StringComparison.OrdinalIgnoreCase) ||
-                                f.EndsWith(".db.enc", StringComparison.OrdinalIgnoreCase) ||
-                                f.EndsWith(".zip.enc", StringComparison.OrdinalIgnoreCase))
+                    .Where(IsCopyableBackupFileName)
                     .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
                     .ToArray()
                 : Array.Empty<string>();

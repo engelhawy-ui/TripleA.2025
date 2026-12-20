@@ -1586,7 +1586,7 @@ namespace SimpleAccountingAppNew.Services
                     return path;
                 },
                 () => new SqliteConnection(
-                    $"Data Source={DataMigration.GetDatabasePath()};Foreign Keys=True"),
+                    SqliteConnectionStrings.ForPath(DataMigration.GetDatabasePath())),
                 AppendAiWriteAudit);
             return (result.Success, result.Message);
         }

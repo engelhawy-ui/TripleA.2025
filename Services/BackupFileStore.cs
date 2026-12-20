@@ -55,8 +55,8 @@ namespace SimpleAccountingAppNew.Services
             string tempPath = destinationDbPath + ".tmp-" + Guid.NewGuid().ToString("N") + ".db";
             try
             {
-                using (var source = new SqliteConnection($"Data Source={sourceDbPath};Mode=ReadOnly;Pooling=False"))
-                using (var dest = new SqliteConnection($"Data Source={tempPath};Pooling=False"))
+                using (var source = new SqliteConnection(SqliteConnectionStrings.ReadOnlyNoPooling(sourceDbPath)))
+                using (var dest = new SqliteConnection(SqliteConnectionStrings.ReadWriteNoPooling(tempPath)))
                 {
                     source.Open();
                     dest.Open();
@@ -108,7 +108,7 @@ namespace SimpleAccountingAppNew.Services
                     return false;
                 }
 
-                using var connection = new SqliteConnection($"Data Source={filePath};Mode=ReadOnly;Pooling=False");
+                using var connection = new SqliteConnection(SqliteConnectionStrings.ReadOnlyNoPooling(filePath));
                 connection.Open();
                 using var command = connection.CreateCommand();
                 command.CommandText = "PRAGMA integrity_check;";
@@ -213,10 +213,13 @@ namespace SimpleAccountingAppNew.Services
             // النسخ المشفرة (.db.enc/.zip.enc) تدور مع نمطها نفسه
             // وبنفس عدد الاحتفاظ، حتى لا تتراكم عند تفعيل التشفير
             // ولا تُحذف نسخ ما قبل التفعيل خارج العدد.
+            // صارم: بادئة + طابع زمني صالح التاريخ فعلًا + امتداد
+            // فقط — ملف مستخدم سمّاه AutoBackup_ملاحظات.db أو
+            // AutoBackup_99999999_999999.db في المجلد نفسه ليس
+            // نسخة تلقائية ولا يحذفه التدوير أبدًا
             var files = Directory.GetFiles(backupDirectory, prefix + "*")
-                .Where(f => f.EndsWith(extension, StringComparison.OrdinalIgnoreCase) ||
-                            f.EndsWith(extension + BackupFileEncryption.EncryptedExtension,
-                                StringComparison.OrdinalIgnoreCase))
+                .Where(f => IsStrictRotationFileName(
+                    Path.GetFileName(f), prefix, extension))
                 .Select(f => new FileInfo(f))
                 // الأحدث أولًا، وعند تساوي الوقت الاسم الأحدث
                 // (أسماء النسخ تحمل طابعها الزمني) — لا ترتيب
@@ -253,12 +256,37 @@ namespace SimpleAccountingAppNew.Services
         public static bool IsAutomaticBackupFileName(string fileName)
         {
             string name = Path.GetFileName(fileName);
-            return Regex.IsMatch(name,
-                @"^((AutoBackup|ExitBackup)_\d{8}_\d{6}\.db" +
-                @"|DailyBackup_\d{8}\.db" +
-                @"|FullAutoBackup_\d{8}_\d{6}\.zip" +
-                @"|backup_\d{8}_\d{6}\.db)(\.enc)?$",
-                RegexOptions.CultureInvariant);
+            return IsStrictRotationFileName(name, AutoPrefix, ".db")
+                   || IsStrictRotationFileName(name, ExitPrefix, ".db")
+                   || IsStrictRotationFileName(name, DailyPrefix, ".db")
+                   || IsStrictRotationFileName(name, FullAutoPrefix, ".zip")
+                   || IsStrictRotationFileName(name, "backup_", ".db");
+        }
+
+        /// <summary>
+        /// اسم تدوير صارم: بادئة حرفية الحالة + طابع زمني بتاريخ
+        /// ووقت صالحين فعلًا (لا 99999999_999999 ولا 20260230)
+        /// + امتداد حرفي و.enc اختيارية. اليومية وحدها بتاريخ
+        /// بلا وقت، ونسخ أمان AI بميلي ثانية اختيارية. أي اسم
+        /// آخر — ولو بدأ بالبادئة — ملف مستخدم لا يُحذف.
+        /// </summary>
+        internal static bool IsStrictRotationFileName(
+            string fileName, string prefix, string extension)
+        {
+            string name = Path.GetFileName(fileName);
+            if (name.EndsWith(BackupFileEncryption.EncryptedExtension,
+                    StringComparison.Ordinal))
+                name = name[..^BackupFileEncryption.EncryptedExtension.Length];
+            if (!name.StartsWith(prefix, StringComparison.Ordinal)
+                || !name.EndsWith(extension, StringComparison.Ordinal))
+                return false;
+            string stamp = name.Substring(
+                prefix.Length, name.Length - prefix.Length - extension.Length);
+            string[] formats = prefix == DailyPrefix
+                ? new[] { "yyyyMMdd" }
+                : new[] { "yyyyMMdd_HHmmss", "yyyyMMdd_HHmmss_fff" };
+            return DateTime.TryParseExact(stamp, formats,
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
         }
 
         /// <summary>
@@ -308,14 +336,8 @@ namespace SimpleAccountingAppNew.Services
         public static bool IsExitBackupFileName(string fileName)
         {
             string name = Path.GetFileName(fileName);
-            if (name.StartsWith(ExitPrefix, StringComparison.Ordinal)
-                && (name.EndsWith(".db", StringComparison.OrdinalIgnoreCase)
-                    || name.EndsWith(".db" + BackupFileEncryption.EncryptedExtension,
-                        StringComparison.OrdinalIgnoreCase)))
-                return true;
-            return Regex.IsMatch(name,
-                @"^backup_\d{8}_\d{6}\.db(\.enc)?$",
-                RegexOptions.CultureInvariant);
+            return IsStrictRotationFileName(name, ExitPrefix, ".db")
+                   || IsStrictRotationFileName(name, "backup_", ".db");
         }
 
         /// <summary>
@@ -332,6 +354,7 @@ namespace SimpleAccountingAppNew.Services
                 .Where(f => IsExitBackupFileName(f))
                 .Select(f => new FileInfo(f))
                 .OrderByDescending(f => f.LastWriteTime)
+                .ThenByDescending(f => f.Name, StringComparer.OrdinalIgnoreCase)
                 .Skip(keep)
                 .ToList();
             int deleted = 0;
@@ -470,6 +493,15 @@ namespace SimpleAccountingAppNew.Services
         private const string ManifestEntryName = "manifest.json";
         private const string DatabaseEntryName = "database/database.db";
         private const string AttachmentsPrefix = "attachments/";
+
+        // سقوف استخراج أرشيف شامل قبل أي كتابة (قنبلة zip):
+        // بيان لا يتجاوز 64MB، مداخل/ملفات/مجلدات بعدد محدود،
+        // وحجم مفكوك معلن في البيان يطابق طول كل مدخل في
+        // الأرشيف نفسه ولا يتجاوز مساحة قرص المرحّلة الحرة —
+        // كل ذلك يُفحص من الدليل والبيان قبل كتابة أول بايت،
+        // وأثناء البث يُوقف أي مدخل يتجاوز حجمه المعلن.
+        internal const long MaxManifestBytes = 64L * 1024 * 1024;
+        internal const int MaxArchiveEntries = 200_000;
 
         /// <summary>
         /// جذر مرفقات: اسم ثابت داخل الأرشيف ومساره الفعلي على القرص.
@@ -818,7 +850,7 @@ namespace SimpleAccountingAppNew.Services
             long bytes = 0;
 
             using var connection = new SqliteConnection(
-                $"Data Source={stagedDbPath};Mode=ReadOnly;Pooling=False");
+                SqliteConnectionStrings.ReadOnlyNoPooling(stagedDbPath));
             connection.Open();
 
             foreach ((string table, string column, string rootName) in specs)
@@ -1064,10 +1096,9 @@ namespace SimpleAccountingAppNew.Services
                     error = "لا يوجد manifest.json داخل الأرشيف.";
                     return false;
                 }
-                using Stream stream = entry.Open();
-                using var reader = new StreamReader(stream, Encoding.UTF8);
                 FullBackupManifest? manifest =
-                    JsonSerializer.Deserialize<FullBackupManifest>(reader.ReadToEnd(), ManifestJsonOptions);
+                    JsonSerializer.Deserialize<FullBackupManifest>(
+                        ReadManifestTextCapped(entry), ManifestJsonOptions);
                 if (manifest == null || manifest.Format != FullBackupFormat)
                 {
                     error = "بيان الأرشيف ليس بيان نسخة شاملة من TRIPLE.A.";
@@ -1286,6 +1317,10 @@ namespace SimpleAccountingAppNew.Services
 
             using (zip)
             {
+                if (zip.Entries.Count > MaxArchiveEntries)
+                    throw new InvalidDataException(
+                        $"عدد مداخل الأرشيف ({zip.Entries.Count}) يتجاوز الحد المسموح " +
+                        $"({MaxArchiveEntries})، ولم يتم استبدال أي شيء.");
                 var entries = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
                 foreach (ZipArchiveEntry entry in zip.Entries)
                 {
@@ -1308,10 +1343,8 @@ namespace SimpleAccountingAppNew.Services
                 FullBackupManifest manifest;
                 try
                 {
-                    using Stream stream = manifestEntry.Open();
-                    using var reader = new StreamReader(stream, Encoding.UTF8);
                     manifest = JsonSerializer.Deserialize<FullBackupManifest>(
-                        reader.ReadToEnd(), ManifestJsonOptions)
+                        ReadManifestTextCapped(manifestEntry), ManifestJsonOptions)
                         ?? throw new InvalidDataException("بيان فارغ");
                 }
                 catch (Exception ex) when (ex is JsonException or InvalidDataException)
@@ -1327,6 +1360,21 @@ namespace SimpleAccountingAppNew.Services
                 if (manifest.Database == null || manifest.Database.Path != DatabaseEntryName)
                     throw new InvalidDataException(
                         "بيان الأرشيف بلا قاعدة بيانات معرّفة، ولم يتم استبدال أي شيء.");
+                if (manifest.Database.Size < 0
+                    || !Regex.IsMatch(manifest.Database.Sha256 ?? string.Empty,
+                        "^[0-9a-fA-F]{64}$"))
+                    throw new InvalidDataException(
+                        "حجم أو بصمة قاعدة البيانات في البيان غير صالحة، ولم يتم استبدال أي شيء.");
+                manifest.Roots ??= new List<ManifestRoot>();
+                manifest.Directories ??= new List<string>();
+                manifest.Files ??= new List<ManifestFile>();
+                manifest.Skipped ??= new List<string>();
+                if (manifest.Files.Count > MaxArchiveEntries
+                    || manifest.Directories.Count > MaxArchiveEntries
+                    || manifest.Roots.Count > 1024
+                    || (manifest.ReferencedFiles?.Count ?? 0) > MaxArchiveEntries)
+                    throw new InvalidDataException(
+                        "بيان الأرشيف يعلن عناصر أكثر من الحد المسموح، ولم يتم استبدال أي شيء.");
 
                 var rootNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (ManifestRoot root in manifest.Roots)
@@ -1393,6 +1441,32 @@ namespace SimpleAccountingAppNew.Services
                         throw new InvalidDataException(
                             $"مدخل ناقص مذكور في البيان وغير موجود بالأرشيف ({name})، ولم يتم استبدال أي شيء.");
 
+                // قبل كتابة أي بايت: طول كل مدخل مفكوكًا في دليل
+                // الأرشيف يطابق حجمه المعلن في البيان، والمجموع
+                // المعلن لا يتجاوز مساحة قرص المجلد المرحلي الحرة
+                long declaredTotal = 0;
+                foreach ((string name, ManifestFile? file) in expected)
+                {
+                    if (name == ManifestEntryName)
+                        continue;
+                    if (entries[name].Length != file!.Size)
+                        throw new InvalidDataException(
+                            $"حجم مدخل في الأرشيف لا يطابق بيانه قبل الاستخراج ({name})، " +
+                            "ولم يتم استبدال أي شيء.");
+                    try { declaredTotal = checked(declaredTotal + file.Size); }
+                    catch (OverflowException)
+                    {
+                        throw new InvalidDataException(
+                            "مجموع أحجام ملفات البيان يتجاوز الحد الممكن، ولم يتم استبدال أي شيء.");
+                    }
+                }
+                long freeSpace = AvailableFreeSpace(stagingDir);
+                if (freeSpace >= 0 && declaredTotal > freeSpace)
+                    throw new InvalidDataException(
+                        $"الحجم المفكوك المعلن في بيان الأرشيف ({declaredTotal:N0} بايت) " +
+                        $"أكبر من المساحة الحرة على قرص الاستخراج ({freeSpace:N0} بايت)، " +
+                        "ولم يتم استبدال أي شيء.");
+
                 // استخراج مع تحقق الحجم والبصمة لكل ملف
                 foreach ((string name, ManifestFile? file) in expected)
                 {
@@ -1415,6 +1489,12 @@ namespace SimpleAccountingAppNew.Services
                     {
                         while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
                         {
+                            // مدخل يكذب دليله: لا يُكتب بايت فوق
+                            // الحجم المعلن في البيان أبدًا
+                            if (total + read > file!.Size)
+                                throw new InvalidDataException(
+                                    $"مدخل يتجاوز حجمه المعلن أثناء الاستخراج ({name})، " +
+                                    "ولم يتم استبدال أي شيء.");
                             output.Write(buffer, 0, read);
                             sha.TransformBlock(buffer, 0, read, null, 0);
                             total += read;
@@ -1438,6 +1518,46 @@ namespace SimpleAccountingAppNew.Services
                         dir.Replace('/', Path.DirectorySeparatorChar)));
 
                 return manifest;
+            }
+        }
+
+        /// <summary>
+        /// قراءة بيان الأرشيف بسقف حجم: طول المدخل المعلن يُفحص
+        /// قبل القراءة، والبث نفسه يُوقف عند السقف فلا يُحمَّل
+        /// بيان قنبلة كاملًا في الذاكرة أبدًا.
+        /// </summary>
+        private static string ReadManifestTextCapped(ZipArchiveEntry entry)
+        {
+            if (entry.Length > MaxManifestBytes)
+                throw new InvalidDataException(
+                    $"بيان الأرشيف أكبر من الحد المسموح ({MaxManifestBytes:N0} بايت).");
+            using Stream stream = entry.Open();
+            using var memory = new MemoryStream();
+            byte[] buffer = new byte[81920];
+            int read;
+            while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                if (memory.Length + read > MaxManifestBytes)
+                    throw new InvalidDataException(
+                        $"بيان الأرشيف أكبر من الحد المسموح ({MaxManifestBytes:N0} بايت).");
+                memory.Write(buffer, 0, read);
+            }
+            return Encoding.UTF8.GetString(memory.ToArray());
+        }
+
+        /// <summary>مساحة القرص الحرة لمجلد، أو -1 إن تعذّر تحديدها.</summary>
+        private static long AvailableFreeSpace(string directory)
+        {
+            try
+            {
+                string? root = Path.GetPathRoot(Path.GetFullPath(directory));
+                return string.IsNullOrEmpty(root)
+                    ? -1
+                    : new DriveInfo(root).AvailableFreeSpace;
+            }
+            catch
+            {
+                return -1;
             }
         }
 
@@ -1746,7 +1866,7 @@ namespace SimpleAccountingAppNew.Services
 
             int changed = 0;
             using var connection = new SqliteConnection(
-                $"Data Source={stagedDbPath};Pooling=False");
+                SqliteConnectionStrings.ReadWriteNoPooling(stagedDbPath));
             connection.Open();
             using var transaction = connection.BeginTransaction();
             foreach ((string oldRoot, string newRoot, var columns) in rewrites)

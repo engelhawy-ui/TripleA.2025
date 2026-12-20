@@ -15,6 +15,17 @@ namespace SimpleAccountingAppNew.Services
         // عدد الجولات الحالي للهاشات الجديدة (وفق توصيات OWASP لـ PBKDF2-SHA256)
         private const int CurrentIterations = 600000;
 
+        // حدود قبول هاش مخزّن عند التحقق: هاش معدّل في القاعدة
+        // بجولات فلكية كان يعلّق تسجيل الدخول دقائق (DoS)،
+        // ومفتاح فارغ/قصير كان يجعل المقارنة تنجح لأي كلمة سر
+        // (GetBytes(0) يساوي مفتاحًا فارغًا دائمًا). خارج
+        // الحدود = هاش تالف يرجع false ولا يُحسب أصلًا.
+        internal const int MaxIterations = 5_000_000;
+        internal const int MinSaltSize = 8;
+        internal const int MaxSaltSize = 128;
+        internal const int MinKeySize = 16;
+        internal const int MaxKeySize = 128;
+
         // بادئة التنسيق الجديد: v2:{iterations}:{saltBase64}:{keyBase64}
         // ملحوظة: علامة ":" لا تظهر أبداً في نصوص Base64، لذلك يمكن تمييز التنسيقين بأمان
         private const string CurrentFormatPrefix = "v2";
@@ -57,7 +68,8 @@ namespace SimpleAccountingAppNew.Services
             if (hashedPassword.StartsWith(CurrentFormatPrefix + ":", StringComparison.Ordinal))
             {
                 var parts = hashedPassword.Split(':');
-                if (parts.Length != 4 || !int.TryParse(parts[1], out int iterations) || iterations <= 0)
+                if (parts.Length != 4 || !int.TryParse(parts[1], out int iterations)
+                    || iterations <= 0 || iterations > MaxIterations)
                 {
                     return false;
                 }
@@ -71,6 +83,12 @@ namespace SimpleAccountingAppNew.Services
                     expectedKey = Convert.FromBase64String(parts[3]);
                 }
                 catch (FormatException)
+                {
+                    return false;
+                }
+                if (salt.Length < MinSaltSize || salt.Length > MaxSaltSize
+                    || expectedKey.Length < MinKeySize
+                    || expectedKey.Length > MaxKeySize)
                 {
                     return false;
                 }
@@ -164,8 +182,12 @@ namespace SimpleAccountingAppNew.Services
             uint prf = ReadUInt32BE(1);
             uint iterations = ReadUInt32BE(5);
             uint saltLength = ReadUInt32BE(9);
-            if (iterations == 0 || iterations > 10_000_000) return false;
-            if (saltLength == 0 || 13 + saltLength >= bytes.Length) return false;
+            if (iterations == 0 || iterations > MaxIterations) return false;
+            if (saltLength < MinSaltSize || saltLength > MaxSaltSize
+                || 13 + saltLength >= bytes.Length) return false;
+            int identityKeyLength = bytes.Length - 13 - (int)saltLength;
+            if (identityKeyLength < MinKeySize
+                || identityKeyLength > MaxKeySize) return false;
 
             var algorithm = prf switch
             {
@@ -208,7 +230,7 @@ namespace SimpleAccountingAppNew.Services
                 return true;
             }
 
-            return iterations < CurrentIterations;
+            return iterations < CurrentIterations || iterations > MaxIterations;
         }
     }
 }
