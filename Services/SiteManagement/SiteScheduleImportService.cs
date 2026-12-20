@@ -1022,7 +1022,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         stage.StageCode = row.StageCode.Trim();
                     stage.PlannedStartDate = row.PlannedStart;
                     stage.PlannedEndDate = row.PlannedEnd;
-                    stage.PlannedDurationDays = row.DurationDays;
+                    // مسح التاريخين المخططين يصفّر المدة المخططة
+                    // (بند 16) ولا يبقي مدة قديمة بلا تاريخين
+                    stage.PlannedDurationDays =
+                        !row.PlannedStart.HasValue && !row.PlannedEnd.HasValue
+                            ? 0 : row.DurationDays;
                     if (row.Weight.HasValue) stage.Weight = row.Weight.Value;
                     if (!string.IsNullOrWhiteSpace(row.Predecessor))
                         stage.PredecessorCodes = row.Predecessor.Trim();
@@ -1055,15 +1059,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     else result.Updated++;
                 }
 
-                // نسبة إنجاز المشروع بنفس معادلة باقي الشاشات (موزونة)
-                var allStages = existing;
-                if (allStages.Count > 0)
-                {
-                    var totalWeight = allStages.Sum(s => s.Weight);
-                    project.ProgressPercentage = totalWeight > 0
-                        ? allStages.Sum(s => s.Weight * s.ProgressPercentage) / totalWeight
-                        : allStages.Average(s => s.ProgressPercentage);
-                }
+                // نسبة إنجاز المشروع وحالته من المراحل النهائية
+                // فقط بالمنطق الموحد (بندا 3 و5): استيراد يُكمل
+                // كل النهائية يُكمل المشروع ويكتب CompletedAt،
+                // واستيراد يضيف/يخفّض يخرجه من الإكمال ويمسحه.
+                SiteProjectService.ApplyLeafProgressAndStatus(
+                    project, existing, DateTime.UtcNow);
                 project.UpdatedAt = DateTime.UtcNow;
 
                 _context.SiteAuditLogs.Add(new SiteAuditLog

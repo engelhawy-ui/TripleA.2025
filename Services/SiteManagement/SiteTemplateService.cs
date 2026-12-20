@@ -142,8 +142,24 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
             _context.SiteAuditLogs.Add(log);
             await _context.SaveChangesAsync();
+            await SyncProjectAfterAddingStagesAsync(projectId);
 
             return stages;
+        }
+
+        // إضافة مراحل (قالب/نسخ) تعيد حساب نسبة المشروع
+        // وحالته من النهائية فقط (بندا 3 و5): مشروع مكتمل
+        // أُضيفت له مراحل يخرج من الإكمال ويُمسح CompletedAt.
+        private async Task SyncProjectAfterAddingStagesAsync(int projectId)
+        {
+            var project = await _context.SiteProjects
+                .Include(p => p.Stages)
+                .FirstOrDefaultAsync(p => p.Id == projectId);
+            if (project == null) return;
+            SiteProjectService.ApplyLeafProgressAndStatus(
+                project, project.Stages, DateTime.UtcNow);
+            project.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
         }
 
         // نسخ مراحل من مشروع آخر
@@ -226,6 +242,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
             _context.SiteAuditLogs.Add(log);
             await _context.SaveChangesAsync();
+            await SyncProjectAfterAddingStagesAsync(targetProjectId);
 
             return stages;
         }

@@ -199,9 +199,12 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
                 if (_delayedOnly)
                 {
+                    // تعريف المتأخرة الوحيد نفسه كبطاقة الإحصاء:
+                    // تاريخ محلي PlannedEnd < Today، غير مؤرشف،
+                    // وحالة العرض المشتقة ليست مكتملة (بنود 2/12/16)
+                    var today = DateTime.Today;
                     filteredProjects = filteredProjects
-                        .Where(p => p.PlannedEndDate.HasValue && p.Status != "مكتملة"
-                                    && DateTime.UtcNow > p.PlannedEndDate.Value)
+                        .Where(p => SiteProjectService.IsDelayedProject(p, today))
                         .ToList();
                 }
 

@@ -33,17 +33,25 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             stage.ActualStartDate = DateTime.UtcNow;
             stage.LastUpdatedAt = DateTime.UtcNow;
 
-            // تحديث حالة المشروع إذا كان لم يبدأ
-            if (stage.Project.Status == "لم تبدأ")
+            // بدء مرحلة يجعل مخزن المشروع «قيد التنفيذ» (بند 4)
+            // ولو كان مخزنًا «متوقفة»/«مكتملة» قديمة، ما لم
+            // مؤرشفًا أو مكتملًا فعلًا بكل مراحله النهائية.
+            var projectStages = await _context.SiteProjectStages
+                .Where(s => s.ProjectId == stage.ProjectId)
+                .ToListAsync();
+            if (!stage.Project.IsArchived
+                && !SiteProjectService.AllLeafStagesCompleted(projectStages))
             {
                 stage.Project.Status = "قيد التنفيذ";
+                stage.Project.CompletedAt = null;
                 stage.Project.UpdatedAt = DateTime.UtcNow;
             }
 
             await _context.SaveChangesAsync();
 
-            // تحديث نسبة إنجاز المشروع
-            await RecalculateProjectProgressAsync(stage.ProjectId);
+            // تحديث نسبة إنجاز المشروع (المؤرشف لا يُدفع لقيد التنفيذ)
+            await RecalculateProjectProgressAsync(stage.ProjectId,
+                suppressInProgress: stage.Project.IsArchived);
 
             // تسجيل سجل التدقيق
             await AddAuditLogAsync(stage.ProjectId, "StageStarted", $"بدء المرحلة: {stage.StageName}", null, null, stageId);
@@ -74,21 +82,10 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
             await _context.SaveChangesAsync();
 
-            // تحديث نسبة إنجاز المشروع
+            // نسبة المشروع وحالته: الإكمال من اكتمال كل المراحل
+            // النهائية فقط داخل إعادة الحساب (بندا 3 و5) — مرحلة
+            // أب غير مكتملة لا تمنع، وCompletedAt عند الانتقال فقط.
             await RecalculateProjectProgressAsync(stage.ProjectId);
-
-            // تحديث حالة المشروع إذا جميع المراحل مكتملة
-            var allStages = await _context.SiteProjectStages
-                .Where(s => s.ProjectId == stage.ProjectId)
-                .ToListAsync();
-
-            if (allStages.All(s => s.Status == "مكتملة"))
-            {
-                stage.Project.Status = "مكتملة";
-                stage.Project.CompletedAt = DateTime.UtcNow;
-                stage.Project.UpdatedAt = DateTime.UtcNow;
-                await _context.SaveChangesAsync();
-            }
 
             // تسجيل سجل التدقيق
             await AddAuditLogAsync(stage.ProjectId, "StageCompleted", $"إنهاء المرحلة: {stage.StageName}", null, null, stageId);
@@ -115,6 +112,17 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             var oldProgress = stage.ProgressPercentage;
             stage.ProgressPercentage = progress;
             stage.LastUpdatedAt = DateTime.UtcNow;
+
+            // نزول مرحلة مكتملة تحت 100٪ يخرجها من الإكمال
+            // (بند 3): قيد التنفيذ إن بقي تقدم، ولم تبدأ عند
+            // صفر، وتاريخ الانتهاء الفعلي يُمسح. ورفع جارية
+            // إلى 100٪ بلا إنهاء يبقيها قيد التنفيذ فلا يُكمل
+            // المشروع.
+            if (stage.Status == "مكتملة" && progress < 100m)
+            {
+                stage.Status = progress > 0m ? "قيد التنفيذ" : "لم تبدأ";
+                stage.ActualEndDate = null;
+            }
 
             await _context.SaveChangesAsync();
 
@@ -158,10 +166,13 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             stage.Status = "متوقفة";
             stage.LastUpdatedAt = DateTime.UtcNow;
 
-            // تحديث حالة المشروع إذا كانت المرحلة الوحيدة قيد التنفيذ
-            var inProgressStages = await _context.SiteProjectStages
-                .Where(s => s.ProjectId == stage.ProjectId && s.Status == "قيد التنفيذ" && s.Id != stageId)
-                .CountAsync();
+            // تحديث حالة المشروع إذا لم تبق مرحلة نهائية قيد
+            // التنفيذ (الأب الجاري لا يُحسب، بند 5)
+            var projectStages = await _context.SiteProjectStages
+                .Where(s => s.ProjectId == stage.ProjectId)
+                .ToListAsync();
+            var inProgressStages = SiteProjectService.LeafStages(projectStages)
+                .Count(s => s.Status == "قيد التنفيذ" && s.Id != stageId);
 
             if (inProgressStages == 0)
             {
@@ -214,6 +225,21 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             stage.LastUpdatedAt = DateTime.UtcNow;
             pause.ResumeTime = DateTime.UtcNow;
 
+            // استئناف مرحلة يجعل مخزن المشروع «قيد التنفيذ»
+            // (بند 4) ما لم مؤرشفًا أو مكتملًا فعلًا بكل
+            // مراحله النهائية — كان الاستئناف يترك المخزن
+            // «متوقفة» رغم مرحلة جارية.
+            var projectStages = await _context.SiteProjectStages
+                .Where(s => s.ProjectId == stage.ProjectId)
+                .ToListAsync();
+            if (!stage.Project.IsArchived
+                && !SiteProjectService.AllLeafStagesCompleted(projectStages))
+            {
+                stage.Project.Status = "قيد التنفيذ";
+                stage.Project.CompletedAt = null;
+                stage.Project.UpdatedAt = DateTime.UtcNow;
+            }
+
             await _context.SaveChangesAsync();
 
             // تسجيل سجل التدقيق
@@ -258,51 +284,104 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             return stage;
         }
 
-        // حساب تأخير المرحلة (بالأيام)
-        public int? CalculateStageDelay(SiteProjectStage stage)
+        // حساب تأخير المرحلة (بالأيام) بتاريخ محلي (بند 12):
+        // مرحلة لم تبدأ تتأخر من تاريخها المخطط كالجارية،
+        // والمكتملة يقف تأخيرها عند انتهائها الفعلي (بند 16).
+        public int? CalculateStageDelay(SiteProjectStage stage) =>
+            CalculateStageDelay(stage, DateTime.Today);
+
+        /// <param name="localToday">
+        /// اليوم المحلي الذي يُقاس عنده التأخير؛ تفاصيل مشروع
+        /// مؤرشف تمرّر تاريخ الأرشفة المحلي فيقف التأخير عنده.
+        /// </param>
+        public static int? CalculateStageDelay(
+            SiteProjectStage stage, DateTime localToday)
         {
-            if (stage.Status == "لم تبدأ")
+            if (!stage.PlannedEndDate.HasValue)
                 return null;
+            var plannedEnd = stage.PlannedEndDate.Value.Date;
 
             if (stage.Status == "مكتملة")
             {
-                if (stage.ActualEndDate.HasValue && stage.PlannedEndDate.HasValue)
-                {
-                    return (int)(stage.ActualEndDate.Value - stage.PlannedEndDate.Value).TotalDays;
-                }
-                return null;
+                if (!stage.ActualEndDate.HasValue)
+                    return null; // مكتملة بلا انتهاء فعلي: لا تأخير نامٍ
+                return (stage.ActualEndDate.Value.ToLocalTime().Date
+                    - plannedEnd).Days;
             }
 
-            // قيد التنفيذ أو متوقفة
-            if (stage.PlannedEndDate.HasValue)
-            {
-                return (int)(DateTime.UtcNow - stage.PlannedEndDate.Value).TotalDays;
-            }
-
-            return null;
+            // لم تبدأ / قيد التنفيذ / متوقفة: PlannedEnd < Today
+            // المحلي يعني متأخرة بعدد الأيام الفرق.
+            return (localToday.Date - plannedEnd).Days;
         }
 
-        // حساب المدة الفعلية للمرحلة
+        /// <summary>
+        /// أيام التوقف بدمج الفترات المتداخلة وبتواريخ محلية
+        /// (بند 16): توقفا مرحلتين في الأيام نفسها لا يُحسبان
+        /// مرتين، والتوقف المفتوح يقف عند اليوم المحلي أو عند
+        /// stopAtUtc (إكمال/أرشفة المشروع) أيهما أسبق.
+        /// أوقات التوقف مخزنة UTC فتُحوَّل محليًا قبل أخذ التاريخ.
+        /// </summary>
+        public static int MergedPauseDays(
+            IEnumerable<SiteStagePause> pauses, DateTime localToday,
+            DateTime? stopAtUtc = null)
+        {
+            var stopLocal = stopAtUtc?.ToLocalTime().Date;
+            var intervals = new List<(DateTime Start, DateTime End)>();
+            foreach (var pause in pauses)
+            {
+                var start = pause.PauseStartTime.ToLocalTime().Date;
+                var end = pause.ResumeTime.HasValue
+                    ? pause.ResumeTime.Value.ToLocalTime().Date
+                    : localToday.Date;
+                if (stopLocal.HasValue && end > stopLocal.Value)
+                    end = stopLocal.Value;
+                if (end > start)
+                    intervals.Add((start, end));
+            }
+
+            int total = 0;
+            DateTime? mergedStart = null, mergedEnd = null;
+            foreach (var (start, end) in intervals.OrderBy(i => i.Start))
+            {
+                if (mergedStart == null)
+                {
+                    mergedStart = start;
+                    mergedEnd = end;
+                }
+                else if (start <= mergedEnd!.Value)
+                {
+                    if (end > mergedEnd.Value) mergedEnd = end;
+                }
+                else
+                {
+                    total += (mergedEnd.Value - mergedStart.Value).Days;
+                    mergedStart = start;
+                    mergedEnd = end;
+                }
+            }
+            if (mergedStart != null)
+                total += (mergedEnd!.Value - mergedStart.Value).Days;
+            return total;
+        }
+
+        // حساب المدة الفعلية للمرحلة: تواريخ محلية، وفترات
+        // التوقف المستبعدة مدموجة المتداخل لا تُطرح مرتين.
         public int? CalculateActualDuration(SiteProjectStage stage)
         {
             if (!stage.ActualStartDate.HasValue)
                 return null;
 
-            var endDate = stage.ActualEndDate ?? DateTime.UtcNow;
-            var duration = (int)(endDate - stage.ActualStartDate.Value).TotalDays;
+            var start = stage.ActualStartDate.Value.ToLocalTime().Date;
+            var end = stage.ActualEndDate.HasValue
+                ? stage.ActualEndDate.Value.ToLocalTime().Date
+                : DateTime.Today;
+            var duration = (end - start).Days;
 
-            // استبعاد فترات التوقف
             var pauses = _context.SiteStagePauses
-                .Where(p => p.StageId == stage.Id && p.IsExcludedFromDuration && p.ResumeTime.HasValue)
+                .Where(p => p.StageId == stage.Id && p.IsExcludedFromDuration)
                 .ToList();
-
-            foreach (var pause in pauses)
-            {
-                if (pause.ResumeTime.HasValue)
-                {
-                    duration -= (int)(pause.ResumeTime.Value - pause.PauseStartTime).TotalDays;
-                }
-            }
+            duration -= MergedPauseDays(pauses, DateTime.Today,
+                stage.ActualEndDate);
 
             return duration > 0 ? duration : 0;
         }
@@ -324,8 +403,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             }
         }
 
-        // إعادة حساب نسبة إنجاز المشروع
-        private async Task RecalculateProjectProgressAsync(int projectId)
+        // إعادة حساب نسبة إنجاز المشروع وحالته المخزنة من
+        // المراحل النهائية فقط (بنود 3 و5) بالمنطق الموحد:
+        // لا إكمال عند 100٪ بلا إنهاء كل النهائية، وCompletedAt
+        // عند الانتقال فقط ويُمسح عند الخروج.
+        private async Task RecalculateProjectProgressAsync(
+            int projectId, bool suppressInProgress = false)
         {
             var project = await _context.SiteProjects
                 .Include(p => p.Stages)
@@ -334,37 +417,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             if (project == null)
                 return;
 
-            if (!project.Stages.Any())
-            {
-                project.ProgressPercentage = 0m;
-            }
-            else
-            {
-                // حساب بناءً على الأوزان
-                var totalWeight = project.Stages.Sum(s => s.Weight);
-                if (totalWeight > 0)
-                {
-                    var weightedProgress = project.Stages.Sum(s => s.Weight * s.ProgressPercentage);
-                    project.ProgressPercentage = weightedProgress / totalWeight;
-                }
-                else
-                {
-                    // إذا لم تكن هناك أوزان، استخدم المتوسط البسيط
-                    project.ProgressPercentage = project.Stages.Average(s => s.ProgressPercentage);
-                }
-            }
-
-            // تحديث حالة المشروع
-            if (project.ProgressPercentage >= 100m)
-            {
-                project.Status = "مكتملة";
-                project.CompletedAt = DateTime.UtcNow;
-            }
-            else if (project.ProgressPercentage > 0)
-            {
-                project.Status = "قيد التنفيذ";
-            }
-
+            SiteProjectService.ApplyLeafProgressAndStatus(
+                project, project.Stages, DateTime.UtcNow,
+                suppressInProgress);
             project.UpdatedAt = DateTime.UtcNow;
             await _context.SaveChangesAsync();
         }

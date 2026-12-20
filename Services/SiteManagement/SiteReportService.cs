@@ -1115,12 +1115,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 // المشاريع، لا الحالة المخزنة وحدها: مشروع اكتملت
                 // مراحله أو بعضها لا يُعرض «لم تبدأ» في التقرير
                 // و«جارٍ» في القائمة.
+                // من المراحل النهائية فقط كالقائمة والإحصائيات
                 Status = SiteProjectService.DeriveDisplayStatus(
-                    stages.Count,
-                    stages.Count(s => s.Status == "قيد التنفيذ"),
-                    stages.Count(s => s.Status == "متوقفة"),
-                    stages.Count(s => s.Status == "مكتملة"),
-                    project.Status),
+                    stages, project.Status),
                 ProgressPercentage = project.ProgressPercentage,
                 ProjectTypeName = project.ProjectType?.TypeName,
                 SiteAddress = project.SiteAddress,

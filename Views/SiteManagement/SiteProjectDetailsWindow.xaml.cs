@@ -82,33 +82,50 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 ProjectNameText.Text = _project.ProjectName;
                 ProjectCodeText.Text = _project.ProjectCode;
                 ClientNameText.Text = _project.Client.OwnerName;
-                // حالة العرض مشتقة من المراحل كالقائمة، لا الحالة
-                // المخزنة الخام: مشروع 92.8% بمراحل جارية/منتهية
-                // كان يظهر «لم تبدأ» هنا و«قيد التنفيذ» في القائمة
-                // والتقرير. عرض فقط — لا تغيير في البيانات.
-                StatusText.Text = SiteProjectService.DeriveDisplayStatus(
-                    _project.Stages.Count,
-                    _project.Stages.Count(s => s.Status == "قيد التنفيذ"),
-                    _project.Stages.Count(s => s.Status == "متوقفة"),
-                    _project.Stages.Count(s => s.Status == "مكتملة"),
-                    _project.Status);
-                ProgressText.Text = $"{_project.ProgressPercentage:F1}%";
+                // حالة العرض والنسبة وعدّادات المراحل من المراحل
+                // النهائية (Leaf) فقط كالقائمة والإحصائيات (بند 5):
+                // مرحلة أب لا تُحسب في النسبة ولا العدّادات ولا
+                // تخفي حالة فروعها. عرض فقط — لا تغيير في البيانات.
+                var leafStages = SiteProjectService.LeafStages(_project.Stages);
+                var displayStatus = SiteProjectService.DeriveDisplayStatus(
+                    _project.Stages, _project.Status);
+                StatusText.Text = displayStatus;
+                var leafProgress = SiteProjectService.CalculateLeafProgress(
+                    _project.Stages);
+                ProgressText.Text = $"{leafProgress:F1}%";
                 EngineerText.Text = _project.ResponsibleEngineer?.Name ?? "غير محدد";
 
                 // تحديث ملخص المشروع
-                SummaryProgressText.Text = $"{_project.ProgressPercentage:F1}%";
-                SummaryProgressBar.Value = (double)_project.ProgressPercentage;
+                SummaryProgressText.Text = $"{leafProgress:F1}%";
+                SummaryProgressBar.Value = (double)leafProgress;
 
-                if (_project.PlannedStartDate.HasValue && _project.PlannedEndDate.HasValue)
-                {
-                    var plannedDuration = (_project.PlannedEndDate.Value - _project.PlannedStartDate.Value).Days;
-                    PlannedDurationText.Text = $"{plannedDuration} يوم";
-                }
+                // المدة المخططة تصفر عند مسح التاريخين (بند 16)
+                // ولا تبقى قيمة قديمة من تحميل سابق.
+                PlannedDurationText.Text =
+                    $"{SiteProjectService.PlannedDurationDays(_project.PlannedStartDate, _project.PlannedEndDate)} يوم";
 
-                // تحديث إحصائيات المراحل
-                var completedStages = _project.Stages.Count(s => s.Status == "مكتملة");
-                var inProgressStages = _project.Stages.Count(s => s.Status == "قيد التنفيذ");
-                var delayedStages = _project.Stages.Count(s => _stageService.CalculateStageDelay(s) > 0);
+                // نقطة وقوف التأخير والتوقف: الإكمال أو الأرشفة
+                // أيهما أسبق (بند 16)، بتواريخ محلية (بند 12).
+                DateTime? stopAtUtc = new[] { _project.CompletedAt, _project.ArchivedAt }
+                    .Where(d => d.HasValue).Select(d => d!.Value)
+                    .OrderBy(d => d).Cast<DateTime?>().FirstOrDefault();
+                // مكتمل العرض بلا CompletedAt (بيانات قديمة): يقف
+                // التأخير عند آخر انتهاء فعلي لمرحلة نهائية
+                if (stopAtUtc == null && displayStatus == "مكتملة")
+                    stopAtUtc = leafStages
+                        .Where(st => st.ActualEndDate.HasValue)
+                        .Select(st => st.ActualEndDate)
+                        .OrderByDescending(d => d).FirstOrDefault();
+                var stopLocalDate = stopAtUtc?.ToLocalTime().Date;
+                var delayAsOf = stopLocalDate.HasValue
+                    && stopLocalDate.Value < DateTime.Today
+                        ? stopLocalDate.Value : DateTime.Today;
+
+                // تحديث إحصائيات المراحل النهائية
+                var completedStages = leafStages.Count(s => s.Status == "مكتملة");
+                var inProgressStages = leafStages.Count(s => s.Status == "قيد التنفيذ");
+                var delayedStages = leafStages.Count(
+                    s => SiteStageService.CalculateStageDelay(s, delayAsOf) > 0);
 
                 CompletedStagesText.Text = completedStages.ToString();
                 InProgressStagesText.Text = inProgressStages.ToString();
@@ -118,23 +135,26 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 // غياب تاريخ بدء مرحلة مع تقدم فعلي (87.5% مثلًا)
                 // لا يعني «لم يبدأ بعد» — المنطق النقي يشتق النص
                 // من النسبة وحالة المشروع والمراحل.
-                var actualEnd = _project.CompletedAt ?? DateTime.UtcNow;
                 ActualDurationText.Text =
                     SiteProjectDurationLogic.ActualDurationText(
-                        _project.ProgressPercentage,
-                        _project.Status,
+                        leafProgress,
+                        displayStatus,
                         _project.Stages,
                         _project.CompletedAt,
                         DateTime.UtcNow);
-                var pauses = _project.Stages.SelectMany(st => st.Pauses).ToList();
-                PausedDaysText.Text = $"{pauses.Sum(p => Math.Max(0, ((p.ResumeTime ?? DateTime.UtcNow).Date - p.PauseStartTime.Date).Days))} يوم";
+                // أيام التوقف مدموجة المتداخل وبتواريخ محلية،
+                // وتقف عند الإكمال/الأرشفة (بند 16)
+                var pauses = leafStages.SelectMany(st => st.Pauses).ToList();
+                PausedDaysText.Text =
+                    $"{SiteStageService.MergedPauseDays(pauses, DateTime.Today, stopAtUtc)} يوم";
                 DelayedDaysText.Text = _project.PlannedEndDate.HasValue
-                    ? $"{Math.Max(0, (actualEnd.Date - _project.PlannedEndDate.Value.Date).Days)} يوم"
+                    ? $"{Math.Max(0, (delayAsOf - _project.PlannedEndDate.Value.Date).Days)} يوم"
                     : "—";
                 ArchiveButton.Content = _project.IsArchived ? "إلغاء الأرشفة" : "أرشفة";
 
                 PlannedEndDateText.Text = _project.PlannedEndDate?.ToString("yyyy-MM-dd") ?? "—";
-                LastUpdatedText.Text = _project.UpdatedAt?.ToString("yyyy-MM-dd HH:mm") ?? "—";
+                // آخر تحديث مخزن UTC ويُعرض بالتوقيت المحلي (بند 12)
+                LastUpdatedText.Text = _project.UpdatedAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "—";
 
                 // تحميل المراحل
                 StagesItemsControl.ItemsSource = _project.Stages.OrderBy(s => s.SortOrder).ToList();

@@ -63,17 +63,62 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             });
         }
 
-        // الحصول على جميع المواقع (إسقاط قائمة)
-        public async Task<List<SiteProject>> GetAllProjectsAsync() =>
-            await ProjectListQuery(archived: false)
+        // الحصول على جميع المواقع (إسقاط قائمة) بحالة عرض مشتقة
+        // من المراحل النهائية كالبحث، لا الحالة المخزنة الخام.
+        public async Task<List<SiteProject>> GetAllProjectsAsync()
+        {
+            var projects = await ProjectListQuery(archived: false)
                 .OrderByDescending(p => p.CreatedAt)
                 .ToListAsync();
+            await ApplyDisplayStatusesAsync(projects);
+            return projects;
+        }
 
-        /// <summary>المشروعات المؤرشفة بنفس إسقاط القائمة الخفيف.</summary>
-        public async Task<List<SiteProject>> GetArchivedProjectsAsync() =>
-            await ProjectListQuery(archived: true)
+        /// <summary>المشروعات المؤرشفة بنفس إسقاط القائمة الخفيف وحالة العرض المشتقة.</summary>
+        public async Task<List<SiteProject>> GetArchivedProjectsAsync()
+        {
+            var projects = await ProjectListQuery(archived: true)
                 .OrderByDescending(p => p.ArchivedAt)
                 .ToListAsync();
+            await ApplyDisplayStatusesAsync(projects);
+            return projects;
+        }
+
+        /// <summary>
+        /// حالة عرض كل مشروع من عدّادات مراحله النهائية (Leaf)
+        /// فقط — مرحلة أب لها فروع لا تُحسب ولا تُخفي حالة
+        /// فروعها. إسقاط خفيف لصفوف المراحل (معرّف/أب/حالة).
+        /// </summary>
+        private async Task ApplyDisplayStatusesAsync(List<SiteProject> projects)
+        {
+            if (projects.Count == 0) return;
+            var ids = projects.Select(p => p.Id).ToList();
+            var stageRows = await _context.SiteProjectStages
+                .AsNoTracking()
+                .Where(stage => ids.Contains(stage.ProjectId))
+                .Select(stage => new
+                {
+                    stage.Id, stage.ProjectId, stage.ParentStageId, stage.Status
+                })
+                .ToListAsync();
+            var byProject = stageRows.GroupBy(r => r.ProjectId)
+                .ToDictionary(g => g.Key, g => g.ToList());
+            foreach (var project in projects)
+            {
+                if (!byProject.TryGetValue(project.Id, out var rows))
+                    continue;
+                var parentIds = new HashSet<int>(rows
+                    .Where(r => r.ParentStageId.HasValue)
+                    .Select(r => r.ParentStageId!.Value));
+                var leaves = rows.Where(r => !parentIds.Contains(r.Id)).ToList();
+                project.Status = DeriveDisplayStatus(
+                    leaves.Count,
+                    leaves.Count(r => r.Status == "قيد التنفيذ"),
+                    leaves.Count(r => r.Status == "متوقفة"),
+                    leaves.Count(r => r.Status == "مكتملة"),
+                    project.Status);
+            }
+        }
 
         /// <summary>
         /// حالة العرض المشتقة من عدّادات حالات المراحل: قيد
@@ -93,6 +138,137 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             if (completed > 0) return "قيد التنفيذ";
             return storedStatus == "متوقفة" ? "متوقفة" : "لم تبدأ";
         }
+
+        /// <summary>المراحل النهائية (Leaf) فقط: لا مرحلة أخرى تشير إليها كأب.</summary>
+        public static List<SiteProjectStage> LeafStages(
+            IEnumerable<SiteProjectStage> stages) =>
+            SupervisionFeeService.GetLeafStages(stages);
+
+        /// <summary>حالة العرض من المراحل النهائية فقط (بند 5).</summary>
+        public static string DeriveDisplayStatus(
+            IEnumerable<SiteProjectStage> stages, string storedStatus)
+        {
+            var leaves = LeafStages(stages);
+            return DeriveDisplayStatus(
+                leaves.Count,
+                leaves.Count(s => s.Status == "قيد التنفيذ"),
+                leaves.Count(s => s.Status == "متوقفة"),
+                leaves.Count(s => s.Status == "مكتملة"),
+                storedStatus);
+        }
+
+        /// <summary>
+        /// نسبة إنجاز المشروع من المراحل النهائية فقط: موزونة
+        /// بالأوزان إن وُجدت، وإلا متوسط بسيط؛ بلا مراحل نهائية صفر.
+        /// </summary>
+        public static decimal CalculateLeafProgress(
+            IEnumerable<SiteProjectStage> stages)
+        {
+            var leaves = LeafStages(stages);
+            if (leaves.Count == 0) return 0m;
+            var totalWeight = leaves.Sum(s => s.Weight);
+            return totalWeight > 0
+                ? leaves.Sum(s => s.Weight * s.ProgressPercentage) / totalWeight
+                : leaves.Average(s => s.ProgressPercentage);
+        }
+
+        /// <summary>اكتمل المشروع فعلًا: توجد مرحلة نهائية وكل النهائية مكتملة.</summary>
+        public static bool AllLeafStagesCompleted(
+            IEnumerable<SiteProjectStage> stages)
+        {
+            var leaves = LeafStages(stages);
+            return leaves.Count > 0
+                && leaves.All(s => s.Status == "مكتملة");
+        }
+
+        /// <summary>
+        /// تعريف «متأخر» الوحيد للمشروع (بندا 2 و12): غير مؤرشف،
+        /// حالة عرضه ليست مكتملة، وتاريخه المخطط للانتهاء قبل
+        /// اليوم المحلي (PlannedEnd &lt; Today بتاريخ محلي، لا UTC
+        /// ولا لحظة الآن). بطاقات الإحصاء وفلتر القائمة معًا.
+        /// </summary>
+        public static bool IsDelayedProject(
+            string displayStatus, DateTime? plannedEndDate,
+            bool isArchived, DateTime localToday) =>
+            !isArchived
+            && displayStatus != "مكتملة"
+            && plannedEndDate.HasValue
+            && plannedEndDate.Value.Date < localToday.Date;
+
+        /// <summary>نفس التعريف على مشروع حالته المعروضة مشتقة أصلًا.</summary>
+        public static bool IsDelayedProject(
+            SiteProject project, DateTime localToday) =>
+            IsDelayedProject(project.Status, project.PlannedEndDate,
+                project.IsArchived, localToday);
+
+        /// <summary>
+        /// مزامنة نسبة المشروع وحالته المخزنة مع مراحله النهائية
+        /// (بنود 3 و4 و5): الإكمال من اكتمال كل النهائية فقط —
+        /// رفع النسبة إلى 100٪ بلا إنهاء المراحل لا يُكمل —
+        /// وCompletedAt يُكتب عند الانتقال للإكمال فقط (لا يُجدَّد
+        /// كل إعادة حساب) ويُمسح عند الخروج منه، والنزول عن
+        /// الإكمال يعيد «قيد التنفيذ» ما دام التقدم موجبًا أو
+        /// توجد مرحلة جارية/منتهية، و«متوقفة» إن توقفت النهائية
+        /// بلا جارية، و«لم تبدأ» عند صفر بلا أي بدء.
+        /// suppressInProgress (بدء/استئناف في مشروع مؤرشف، بند 4):
+        /// لا يُدفع المخزن إلى «قيد التنفيذ» وتبقى حالته كما هي.
+        /// لا حفظ هنا — الحفظ على المستدعي.
+        /// </summary>
+        public static void ApplyLeafProgressAndStatus(
+            SiteProject project, IEnumerable<SiteProjectStage> stages,
+            DateTime utcNow, bool suppressInProgress = false)
+        {
+            var stageList = stages.ToList();
+            var leaves = LeafStages(stageList);
+            project.ProgressPercentage = CalculateLeafProgress(stageList);
+
+            if (leaves.Count > 0 && leaves.All(s => s.Status == "مكتملة"))
+            {
+                if (project.Status != "مكتملة" || !project.CompletedAt.HasValue)
+                    project.CompletedAt = utcNow;
+                project.Status = "مكتملة";
+                return;
+            }
+
+            bool wasCompleted = project.Status == "مكتملة"
+                || project.CompletedAt.HasValue;
+            project.CompletedAt = null;
+
+            string? derived = null;
+            if (leaves.Any(s => s.Status == "قيد التنفيذ"))
+                derived = "قيد التنفيذ";
+            else if (leaves.Any(s => s.Status == "متوقفة"))
+                derived = "متوقفة";
+            else if (project.ProgressPercentage > 0m
+                     || leaves.Any(s => s.Status == "مكتملة"))
+                derived = "قيد التنفيذ";
+            else if (stageList.Any(s => s.Status == "قيد التنفيذ"))
+                // مرحلة أب بدأت وفروعها لم تبدأ بعد: بدء أي مرحلة
+                // يجعل المخزن قيد التنفيذ (بند 4) ولا تُسقطه
+                // إعادة الحساب إلى «لم تبدأ»
+                derived = "قيد التنفيذ";
+
+            if (derived != null)
+            {
+                if (!(suppressInProgress && derived == "قيد التنفيذ"))
+                    project.Status = derived;
+            }
+            else if (wasCompleted || leaves.Count > 0)
+                project.Status = project.Status == "متوقفة" && !wasCompleted
+                    ? "متوقفة" : "لم تبدأ";
+            // بلا مراحل ولم يكن مكتملًا: تبقى الحالة المخزنة
+        }
+
+        /// <summary>
+        /// المدة المخططة بالأيام (بند 16): مسح أحد التاريخين أو
+        /// كليهما يصفّرها، لا تبقى قيمة قديمة معروضة.
+        /// </summary>
+        public static int PlannedDurationDays(
+            DateTime? plannedStart, DateTime? plannedEnd) =>
+            plannedStart.HasValue && plannedEnd.HasValue
+                ? Math.Max(0, (plannedEnd.Value.Date
+                    - plannedStart.Value.Date).Days)
+                : 0;
 
         // الحصول على موقع بالمعرف
         public async Task<SiteProject?> GetProjectByIdAsync(int id)
@@ -160,32 +336,38 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             await AddAuditLogAsync(projectId, "ProjectArchived", "أرشفة المشروع", null, null);
         }
 
-        // الحصول على إحصائيات المواقع: عدّادات SQL مجمعة (بند 20)
-        // بدل تحميل كل المشروعات لحساب خمسة أرقام.
+        // إحصائيات بطاقات القائمة (بند 2): تُشتق حالة كل مشروع
+        // بـDeriveDisplayStatus من مراحله النهائية كالبحث/الفلتر
+        // تمامًا، لا من الحالة المخزنة — مشروع مخزن «لم تبدأ»
+        // ومراحله جارية كان يُحسب خارج «قيد التنفيذ» بينما
+        // الفلتر يعرضه فيها. والمتأخرة بتعريف IsDelayedProject
+        // الوحيد (تاريخ محلي، غير مؤرشف، غير مكتمل العرض).
+        // الأساس غير المؤرشفة كما كانت البطاقات.
         public async Task<Dictionary<string, int>> GetProjectStatisticsAsync()
         {
-            var byStatus = await _context.SiteProjects
+            var projects = await _context.SiteProjects
                 .AsNoTracking()
                 .Where(p => !p.IsArchived)
-                .GroupBy(p => p.Status)
-                .Select(g => new { Status = g.Key, Count = g.Count() })
+                .Select(p => new SiteProject
+                {
+                    Id = p.Id,
+                    Status = p.Status,
+                    PlannedEndDate = p.PlannedEndDate,
+                    IsArchived = p.IsArchived
+                })
                 .ToListAsync();
+            await ApplyDisplayStatusesAsync(projects);
+            var today = DateTime.Today;
             int CountOf(string status) =>
-                byStatus.FirstOrDefault(x => x.Status == status)?.Count ?? 0;
-            var now = DateTime.UtcNow;
-            int delayed = await _context.SiteProjects
-                .AsNoTracking()
-                .CountAsync(p => !p.IsArchived
-                                 && p.PlannedEndDate.HasValue
-                                 && p.PlannedEndDate.Value < now
-                                 && p.Status != "مكتملة");
+                projects.Count(p => p.Status == status);
 
             return new Dictionary<string, int>
             {
-                ["Total"] = byStatus.Sum(x => x.Count),
+                ["Total"] = projects.Count,
                 ["InProgress"] = CountOf("قيد التنفيذ"),
                 ["Stopped"] = CountOf("متوقفة"),
-                ["Delayed"] = delayed,
+                ["Delayed"] = projects.Count(
+                    p => IsDelayedProject(p, today)),
                 ["Completed"] = CountOf("مكتملة")
             };
         }
@@ -241,27 +423,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 .OrderByDescending(p => p.CreatedAt)
                 .ToListAsync();
 
-            var stageCounts = await _context.SiteProjectStages
-                .AsNoTracking()
-                .Where(stage => ids.Contains(stage.ProjectId))
-                .GroupBy(stage => stage.ProjectId)
-                .Select(g => new
-                {
-                    ProjectId = g.Key,
-                    Total = g.Count(),
-                    InProgress = g.Count(stage => stage.Status == "قيد التنفيذ"),
-                    Stopped = g.Count(stage => stage.Status == "متوقفة"),
-                    Completed = g.Count(stage => stage.Status == "مكتملة")
-                })
-                .ToDictionaryAsync(x => x.ProjectId);
-
-            foreach (var project in projects)
-            {
-                if (stageCounts.TryGetValue(project.Id, out var counts))
-                    project.Status = DeriveDisplayStatus(
-                        counts.Total, counts.InProgress, counts.Stopped,
-                        counts.Completed, project.Status);
-            }
+            // حالة العرض من المراحل النهائية فقط كالإحصائيات
+            await ApplyDisplayStatusesAsync(projects);
 
             return projects;
         }

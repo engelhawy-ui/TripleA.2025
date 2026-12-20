@@ -116,16 +116,17 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 _context.SiteProjectStages.Add(stage);
                 await _context.SaveChangesAsync();
 
-                // مرحلة جديدة بنسبة 0% تخفّض نسبة إنجاز المشروع — تُعاد حسابها فورًا بنفس معادلة الخدمة
+                // مرحلة جديدة بنسبة 0% تخفّض نسبة إنجاز المشروع —
+                // تُعاد حسابها فورًا من المراحل النهائية فقط
+                // بالمنطق الموحد (بندا 3 و5): إضافة مرحلة لمشروع
+                // مكتمل تخرجه من الإكمال وتمسح CompletedAt.
                 var project = await _context.SiteProjects
                     .Include(p => p.Stages)
                     .FirstOrDefaultAsync(p => p.Id == _projectId);
-                if (project != null && project.Stages.Any())
+                if (project != null)
                 {
-                    var totalWeight = project.Stages.Sum(st => st.Weight);
-                    project.ProgressPercentage = totalWeight > 0
-                        ? project.Stages.Sum(st => st.Weight * st.ProgressPercentage) / totalWeight
-                        : project.Stages.Average(st => st.ProgressPercentage);
+                    SiteProjectService.ApplyLeafProgressAndStatus(
+                        project, project.Stages, DateTime.UtcNow);
                     project.UpdatedAt = DateTime.UtcNow;
                     await _context.SaveChangesAsync();
                 }
