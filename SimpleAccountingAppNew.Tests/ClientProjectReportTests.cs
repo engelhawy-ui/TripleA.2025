@@ -823,6 +823,15 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
+        public void PreviewPhotoHeight_ConvertsPointsToDip()
+        {
+            // 115 نقطة في PDF = 153.33 DIP في معاينة WPF؛ بلا
+            // تحويل كانت المعاينة 8 صفحات وPDF ‏11 لقطعة 278.
+            Assert.Equal(115 * 96.0 / 72.0,
+                ReceiptFlowDocumentBuilder.PtToDip(115), precision: 10);
+        }
+
+        [Fact]
         public void ExtractCaptureDate_JpegExifOriginal_AndAbsentIsNull()
         {
             // JPEG ‏APP1 ‏Exif: ‏TIFF صغير النهاية، IFD0 فيه مؤشر

@@ -476,10 +476,15 @@ namespace SimpleAccountingAppNew.Services.Export
             {
                 PageWidth = A4WidthDip,
                 PageHeight = A4HeightDip,
+                // هوامش المعاينة بوحدات WPF على قدر هوامش PDF
+                // بالنقاط (36 جانبًا و58 أسفل لغير المضغوط)، حتى
+                // لا تسع المعاينة محتوى أكثر من PDF فتختلف
+                // الصفحات. العلوي أقل من هامش ترويسة PDF الجارية
+                // لأن ترويسة المعاينة كتل في أول صفحة لا هامش مكرر.
                 PagePadding = compact
-                    ? new Thickness(28, 26, 28, 26)
-                    : new Thickness(40, 36, 40, 36),
-                ColumnWidth = A4WidthDip - (compact ? 56 : 80),
+                    ? new Thickness(37, 52, 37, 51)
+                    : new Thickness(48, 72, 48, 77),
+                ColumnWidth = A4WidthDip - (compact ? 74 : 96),
                 IsColumnWidthFlexible = false,
                 ColumnGap = 0,
                 FlowDirection = FlowDirection.RightToLeft,
@@ -760,15 +765,21 @@ namespace SimpleAccountingAppNew.Services.Export
                 bitmap.CacheOption = BitmapCacheOption.OnLoad;
                 bitmap.EndInit();
                 bitmap.Freeze();
-                // النقطة = وحدة FlowDocument نفسها (1/72 بوصة)
+                // MaxHeightPt بالنقاط (1/72 بوصة) كما في PDF،
+                // بينما وحدة FlowDocument هي DIP (1/96 بوصة):
+                // بلا تحويل كانت صورة 115 نقطة تظهر 115 DIP
+                // أي 86 نقطة فقط، فتقل صفحات المعاينة عن PDF.
                 return ImageBlock(bitmap, colorMode,
-                    maxHeight: maxHeightPt ?? 420);
+                    maxHeight: PtToDip(maxHeightPt ?? 320));
             }
             catch
             {
                 return null;
             }
         }
+
+        /// <summary>تحويل نقاط PDF (1/72 بوصة) إلى DIP ‏(1/96 بوصة).</summary>
+        internal static double PtToDip(double points) => points * 96.0 / 72.0;
 
         private static Block ImageBlock(BitmapSource source, PrintColorMode colorMode,
             double maxHeight)

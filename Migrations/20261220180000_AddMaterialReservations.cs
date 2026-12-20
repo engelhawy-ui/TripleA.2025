@@ -104,6 +104,8 @@ namespace SimpleAccountingAppNew.Migrations
                 "MaterialReservations", new[] { "SiteProjectId", "SupplierId" });
             migrationBuilder.CreateIndex("IX_MaterialReservations_FeeItemId",
                 "MaterialReservations", "FeeItemId");
+            migrationBuilder.CreateIndex("IX_MaterialReservations_SupplierId",
+                "MaterialReservations", "SupplierId");
             migrationBuilder.CreateIndex("IX_MaterialReservationPayments_MaterialReservationId",
                 "MaterialReservationPayments", "MaterialReservationId");
             migrationBuilder.CreateIndex("IX_MaterialReservationPayments_ClientOperationId",

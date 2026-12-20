@@ -5,6 +5,8 @@ using System.Threading.Tasks;
 using System.Reflection;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services.SiteManagement;
@@ -205,6 +207,22 @@ namespace SimpleAccountingAppNew.Tests
             var reservation = model.FindEntityType(typeof(MaterialReservation))!;
             Assert.NotNull(reservation.FindNavigation(nameof(MaterialReservation.Payments)));
             Assert.NotNull(reservation.FindNavigation(nameof(MaterialReservation.Movements)));
+        }
+
+        [Fact]
+        public void Model_MatchesMigrationSnapshot_NoPendingChanges()
+        {
+            // Regression v02.18.43/44: the hand-written snapshot missed
+            // the convention index on MaterialReservations.SupplierId,
+            // so EF refused to migrate (PendingModelChangesWarning).
+            using var fx = new Fixture();
+            var differ = fx.Context.GetService<IMigrationsModelDiffer>();
+            var snapshot = fx.Context.GetService<IMigrationsAssembly>()
+                .ModelSnapshot!.Model;
+            var designTime = fx.Context.Model;
+            var differences = differ.GetDifferences(
+                snapshot.GetRelationalModel(), designTime.GetRelationalModel());
+            Assert.Empty(differences);
         }
 
     }

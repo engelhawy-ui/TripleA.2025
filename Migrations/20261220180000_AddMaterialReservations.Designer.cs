@@ -964,6 +964,7 @@ namespace SimpleAccountingAppNew.Migrations
                     b.Property<DateTime>("UpdatedAtUtc").HasColumnType("TEXT");
                     b.HasKey("Id");
                     b.HasIndex("FeeItemId");
+                    b.HasIndex("SupplierId");
                     b.HasIndex("SiteProjectId", "SupplierId");
                     b.ToTable("MaterialReservations");
                 });
