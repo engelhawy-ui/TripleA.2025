@@ -289,7 +289,7 @@ namespace SimpleAccountingAppNew.Services.Export
                     RunDirection = PdfWriter.RUN_DIRECTION_RTL,
                     BorderColor = ThemedColor(ReportTheme.BorderHex),
                     BorderWidth = 0.8f,
-                    MinimumHeight = 68,
+                    MinimumHeight = 92,
                     PaddingTop = 8,
                     PaddingLeft = 10,
                     PaddingRight = 10
@@ -567,6 +567,77 @@ namespace SimpleAccountingAppNew.Services.Export
             if (!string.IsNullOrWhiteSpace(caption))
                 AddTextCell(caption, Font(9, colorHex: ReportTheme.MutedTextHex),
                     null, Element.ALIGN_CENTER);
+            _document.Add(table);
+        }
+
+        /// <summary>
+        /// شبكة صور بعمودين: كل خلية تعليق قصير فوق صورتها،
+        /// والصف لا ينكسر عبر الصفحات. الصورة أكبر من العرض
+        /// الرأسي المضغوط وتسع الصفحة ست صور.
+        /// </summary>
+        public void AddPhotoGrid(
+            IReadOnlyList<(string Title, byte[]? Bytes, string EmptyText, float MaxHeight, float TitleSize)> photos,
+            int columns = 2)
+        {
+            columns = Math.Clamp(columns, 1, 3);
+            var table = new PdfPTable(columns)
+            {
+                RunDirection = PdfWriter.RUN_DIRECTION_RTL,
+                WidthPercentage = 100,
+                SpacingBefore = 2,
+                SpacingAfter = 4
+            };
+            table.SetWidths(Enumerable.Repeat(1f, columns).ToArray());
+            var cellWidth = (_document.PageSize.Width
+                - _document.LeftMargin - _document.RightMargin) / columns - 12;
+            foreach (var photo in photos)
+            {
+                var cell = new PdfPCell
+                {
+                    RunDirection = PdfWriter.RUN_DIRECTION_RTL,
+                    Border = Rectangle.NO_BORDER,
+                    PaddingTop = 3,
+                    PaddingBottom = 3,
+                    PaddingLeft = 4,
+                    PaddingRight = 4,
+                    HorizontalAlignment = Element.ALIGN_CENTER
+                };
+                cell.AddElement(new Paragraph(FixBidi(photo.Title),
+                    Font(photo.TitleSize, bold: true, ReportTheme.NavyHex))
+                {
+                    Alignment = Element.ALIGN_CENTER,
+                    Leading = photo.TitleSize * 1.35f,
+                    SpacingAfter = 2
+                });
+                Image? image = null;
+                if (photo.Bytes is { Length: > 0 })
+                {
+                    try
+                    {
+                        image = Image.GetInstance(photo.Bytes);
+                        image.ScaleToFit(cellWidth, photo.MaxHeight);
+                        image.Alignment = Element.ALIGN_CENTER;
+                    }
+                    catch { image = null; }
+                }
+                if (image != null)
+                    cell.AddElement(image);
+                else
+                    cell.AddElement(new Paragraph(FixBidi(photo.EmptyText),
+                        Font(9, colorHex: ReportTheme.MutedTextHex))
+                    { Alignment = Element.ALIGN_CENTER, Leading = 13 });
+                table.AddCell(cell);
+            }
+            var remainder = photos.Count % columns;
+            if (remainder != 0)
+            {
+                for (var i = remainder; i < columns; i++)
+                    table.AddCell(new PdfPCell
+                    {
+                        Border = Rectangle.NO_BORDER,
+                        Padding = 0
+                    });
+            }
             _document.Add(table);
         }
 

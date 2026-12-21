@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -219,6 +219,17 @@ namespace SimpleAccountingAppNew.Services.Export
                     break;
                 case TextSection text:
                     WriteText(state, text);
+                    break;
+                case SignatureSection signature:
+                    WriteText(state, new TextSection
+                    {
+                        Title = signature.Title,
+                        Paragraphs = new List<string>
+                        {
+                            signature.SignatureLabel,
+                            signature.StampLabel
+                        }
+                    });
                     break;
                 case ImageSection image:
                     WriteImageNote(state, image);

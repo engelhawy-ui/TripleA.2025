@@ -82,7 +82,15 @@ namespace SimpleAccountingAppNew.Services.Export
                 // ما بعد مجموعة الصور المضغوطة (قرارات/مقارنة/
                 // ختام وتوقيع) بفراغات مضغوطة، وإلا انزلق آخر
                 // سطرين لصفحة أخيرة شبه فارغة (278: ‏9 مقابل 10).
-                if (afterCompactPhotos)
+                if (section.PageBreakBefore)
+                {
+                    // كسر صريح يبدأ صفحة مستقلة؛ ضغط ما بعد الصور
+                    // كان لإنقاذ صفحة أخيرة قبل هيكل الصفحات
+                    // الصريح، وبقاؤه يلصق عناوين الصفحة الجديدة.
+                    afterCompactPhotos = false;
+                    builder.CompactTrailingSections = false;
+                }
+                else if (afterCompactPhotos)
                     builder.CompactTrailingSections = true;
                 ComposeSection(builder, section, level: 2, compact);
                 if (HasCompactPhotos(section))
@@ -212,6 +220,11 @@ namespace SimpleAccountingAppNew.Services.Export
                             spaceAfter: compact ? 2 : 4);
                     break;
 
+                case SignatureSection signature:
+                    builder.AddSignatureStampBoxes(
+                        signature.SignatureLabel, signature.StampLabel);
+                    break;
+
                 case ImageSection image:
                     if (image.KeepWithNext)
                     {
@@ -228,6 +241,17 @@ namespace SimpleAccountingAppNew.Services.Export
                         builder.AddImageBytes(image.PngBytes, image.Caption,
                             image.EmptyText, (float)(image.MaxHeightPt ?? 320));
                     }
+                    break;
+
+                case GroupSection group when group.Columns > 1
+                    && group.Children.All(c => c is ImageSection):
+                    builder.AddGroupTitle(group.Title, group.Subtitle);
+                    builder.AddPhotoGrid(
+                        group.Children.OfType<ImageSection>()
+                            .Select(i => (i.Title, i.PngBytes, i.EmptyText,
+                                (float)(i.MaxHeightPt ?? 150),
+                                (float)(i.TitleFontSizePt ?? 9))).ToList(),
+                        group.Columns);
                     break;
 
                 case GroupSection group:

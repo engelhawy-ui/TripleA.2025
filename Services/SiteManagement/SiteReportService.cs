@@ -1,4 +1,4 @@
-// SiteReportService.cs
+﻿// SiteReportService.cs
 // مرحلة 4 — توحيد تصدير تقارير الموقع (صفوف التدقيق 18-21):
 // مصدر واحد لبناء مستند التقرير لكل الأنواع الأربعة (عميل/مشروع/مراحل/يوميات).
 //   SiteReportData            لقطة بيانات نقية (بلا EF/WPF) قابلة للاختبار.
@@ -2715,6 +2715,10 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         body.AppendChild(Paragraph(paragraph, size: 11));
                     break;
 
+                case SignatureSection signature:
+                    body.AppendChild(BuildSignatureTable(signature));
+                    break;
+
                 case ImageSection image:
                     // عنوان Word كان 12، فيصغر درجتين إلى 10
                     // (قيمة PDF الأساسية 9 بعد أن كانت 11).
@@ -2731,6 +2735,15 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     {
                         body.AppendChild(Paragraph(image.EmptyText, size: 11, centered: true, muted: true));
                     }
+                    break;
+
+                case GroupSection group when group.Columns > 1
+                    && group.Children.All(c => c is ImageSection):
+                    body.AppendChild(Heading(group.Title, level, group.KeepWithNext));
+                    if (!string.IsNullOrWhiteSpace(group.Subtitle))
+                        body.AppendChild(Paragraph(group.Subtitle!, size: 11, muted: true,
+                            keepNext: group.KeepWithNext));
+                    body.AppendChild(BuildPhotoGridTable(mainPart, group));
                     break;
 
                 case GroupSection group:
@@ -2881,10 +2894,75 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             return new TableCell(properties, paragraph);
         }
 
+        /// <summary>مكانا توقيع وختم فارغان بإطار في Word.</summary>
+        private static Table BuildSignatureTable(SignatureSection signature)
+        {
+            var table = new Table();
+            table.AppendChild(new TableProperties(
+                new BiDiVisual(),
+                new TableWidth { Width = "5000", Type = TableWidthUnitValues.Pct },
+                new TableBorders(
+                    new TopBorder { Val = BorderValues.Single, Size = 4, Color = "B4C2D1" },
+                    new LeftBorder { Val = BorderValues.Single, Size = 4, Color = "B4C2D1" },
+                    new BottomBorder { Val = BorderValues.Single, Size = 4, Color = "B4C2D1" },
+                    new RightBorder { Val = BorderValues.Single, Size = 4, Color = "B4C2D1" },
+                    new InsideHorizontalBorder { Val = BorderValues.Single, Size = 4, Color = "B4C2D1" },
+                    new InsideVerticalBorder { Val = BorderValues.Single, Size = 4, Color = "B4C2D1" })));
+            var row = new TableRow();
+            foreach (var label in new[] { signature.SignatureLabel, signature.StampLabel })
+            {
+                var cell = new TableCell();
+                cell.AppendChild(Paragraph(label, size: 11, bold: true));
+                cell.AppendChild(Paragraph("\u00A0", size: 28));
+                row.AppendChild(cell);
+            }
+            table.AppendChild(row);
+            return table;
+        }
+
+        /// <summary>جدول صور بعمودين في Word على قدر PDF.</summary>
+        private Table BuildPhotoGridTable(MainDocumentPart mainPart, GroupSection group)
+        {
+            var columns = Math.Clamp(group.Columns, 1, 3);
+            var table = new Table();
+            table.AppendChild(new TableProperties(
+                new BiDiVisual(),
+                new TableWidth { Width = "5000", Type = TableWidthUnitValues.Pct },
+                new TableBorders(
+                    new TopBorder { Val = BorderValues.Nil },
+                    new LeftBorder { Val = BorderValues.Nil },
+                    new BottomBorder { Val = BorderValues.Nil },
+                    new RightBorder { Val = BorderValues.Nil },
+                    new InsideHorizontalBorder { Val = BorderValues.Nil },
+                    new InsideVerticalBorder { Val = BorderValues.Nil })));
+            var images = group.Children.OfType<ImageSection>().ToList();
+            for (var start = 0; start < images.Count; start += columns)
+            {
+                var row = new TableRow();
+                foreach (var image in images.Skip(start).Take(columns))
+                {
+                    var cell = new TableCell();
+                    cell.AppendChild(Paragraph(image.Title, size: 10, bold: true,
+                        centered: true, keepNext: true));
+                    if (!image.HasImage || !TryAppendImage(cell, mainPart,
+                            image.PngBytes!, image.MaxHeightPt,
+                            maxWidthCm: 15.5 / columns))
+                        cell.AppendChild(Paragraph(image.EmptyText, size: 10,
+                            centered: true, muted: true));
+                    row.AppendChild(cell);
+                }
+                while (row.ChildElements.OfType<TableCell>().Count() < columns)
+                    row.AppendChild(new TableCell(Paragraph(string.Empty, size: 10)));
+                table.AppendChild(row);
+            }
+            return table;
+        }
+
         // ----- تضمين الصور -----
 
-        private bool TryAppendImage(Body body, MainDocumentPart mainPart, byte[] bytes,
-            double? maxHeightPt = null)
+        private bool TryAppendImage(OpenXmlCompositeElement body,
+            MainDocumentPart mainPart, byte[] bytes,
+            double? maxHeightPt = null, double maxWidthCm = 15.5)
         {
             var partType = DetectImagePartType(bytes);
             if (partType == null)
@@ -2898,7 +2976,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
                 var (widthPx, heightPx) = ReadImageSize(bytes);
                 // عرض أقصى 15.5سم وارتفاع أقصى 20سم مع حفظ النسبة (EMU: 360000/سم).
-                const long maxWidthEmu = 5580000;
+                long maxWidthEmu = (long)(maxWidthCm * 360000);
                 // ارتفاع الصورة المضبوط بالنقطة (EMU: 12700/نقطة)
                 long maxHeightEmu = maxHeightPt.HasValue
                     ? (long)(maxHeightPt.Value * 12700)

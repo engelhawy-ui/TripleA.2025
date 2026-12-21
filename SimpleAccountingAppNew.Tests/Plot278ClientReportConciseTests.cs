@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -68,7 +68,7 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Equal(100m, a.PlannedProgress);
             Assert.Null(a.PlannedDelivery);
             Assert.Null(a.ExpectedDelivery);
-            Assert.Contains("النطاق المسجل مكتمل", a.StatusText);
+            Assert.Contains("مكتمل النطاق المسجل", a.StatusText);
             Assert.Contains("لا أعمال متبقية", a.ScheduleSentence);
         }
 
@@ -92,8 +92,11 @@ namespace SimpleAccountingAppNew.Tests
                 m => m.Label == "مقبوضات العميل").Value.Number);
             Assert.Equal(-4628551.80m, accounts.Metrics.Single(
                 m => m.Label == "تكاليف المشروع").Value.Number);
-            Assert.Equal(-208284.82m, accounts.Metrics.Single(
-                m => m.Label.Contains("أتعاب الإشراف")).Value.Number);
+            var feeMetric = accounts.Metrics.Single(
+                m => m.Label.Contains("أتعاب الإشراف"));
+            Assert.Equal("أتعاب الإشراف والتنفيذ (4.5% من إجمالي التكلفة)",
+                feeMetric.Label);
+            Assert.Equal(-208284.82m, feeMetric.Value.Number);
             Assert.Equal(0.01m, accounts.Metrics.Single(
                 m => m.Label.StartsWith("الرصيد")).Value.Number);
         }

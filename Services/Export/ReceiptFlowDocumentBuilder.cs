@@ -367,6 +367,11 @@ namespace SimpleAccountingAppNew.Services.Export
                             lineHeight: compact ? 17 : 19));
                     break;
 
+                case SignatureSection signature:
+                    blocks.Add(SignatureStampTable(palette,
+                        signature.SignatureLabel, signature.StampLabel));
+                    break;
+
                 case ImageSection image:
                     var imageTitle = SectionTitle(palette, image.Title, compact,
                         image.TitleFontSizePt.HasValue
@@ -401,6 +406,20 @@ namespace SimpleAccountingAppNew.Services.Export
                             color: palette.Brush(ReportTheme.MutedTextHex),
                             margin: new Thickness(0, 2, 0, 6)));
                     }
+                    break;
+
+                case GroupSection group when group.Columns > 1
+                    && group.Children.All(c => c is ImageSection):
+                    blocks.Add(Para(group.Title, compact ? 12.5 : 14, bold: true,
+                        color: palette.Brush(ReportTheme.NavyHex),
+                        margin: new Thickness(0, PtToDip(3), 0, 0),
+                        lineHeight: PtToDip(10.5 * 1.35)));
+                    if (!string.IsNullOrWhiteSpace(group.Subtitle))
+                        blocks.Add(Para(group.Subtitle.Trim(), compact ? 11 : 12,
+                            color: palette.Brush(ReportTheme.MutedTextHex),
+                            margin: new Thickness(0),
+                            lineHeight: PtToDip(9 * 1.35)));
+                    blocks.Add(PhotoGridTable(palette, group));
                     break;
 
                 case GroupSection group:
@@ -756,6 +775,55 @@ namespace SimpleAccountingAppNew.Services.Export
             return table;
         }
 
+        /// <summary>شبكة صور بعمودين في المعاينة/الطباعة على قدر PDF.</summary>
+        private static Table PhotoGridTable(Palette palette, GroupSection group)
+        {
+            var columns = Math.Clamp(group.Columns, 1, 3);
+            var table = new Table
+            {
+                CellSpacing = 0,
+                FlowDirection = FlowDirection.RightToLeft,
+                Margin = new Thickness(0, 0, 0, 4)
+            };
+            for (var i = 0; i < columns; i++)
+                table.Columns.Add(new TableColumn
+                    { Width = new GridLength(1, GridUnitType.Star) });
+            var images = group.Children.OfType<ImageSection>().ToList();
+            for (var start = 0; start < images.Count; start += columns)
+            {
+                var row = new TableRow();
+                foreach (var image in images.Skip(start).Take(columns))
+                {
+                    var cell = new TableCell
+                    {
+                        BorderThickness = new Thickness(0),
+                        Padding = new Thickness(4, 3, 4, 3),
+                        FlowDirection = FlowDirection.RightToLeft
+                    };
+                    cell.Blocks.Add(Para(image.Title, PtToDip(image.TitleFontSizePt ?? 9), bold: true,
+                        color: palette.Brush(ReportTheme.NavyHex),
+                        align: TextAlignment.Center,
+                        margin: new Thickness(0, 0, 0, 2),
+                        lineHeight: PtToDip((image.TitleFontSizePt ?? 9) * 1.35)));
+                    var block = PngBlock(image.PngBytes, colorModeOf(palette),
+                        image.MaxHeightPt, maxWidthPt: 511.0 / columns - 12);
+                    if (block != null)
+                        cell.Blocks.Add(block);
+                    else
+                        cell.Blocks.Add(Para(image.EmptyText, 11.5,
+                            color: palette.Brush(ReportTheme.MutedTextHex),
+                            align: TextAlignment.Center));
+                    row.Cells.Add(cell);
+                }
+                while (row.Cells.Count < columns)
+                    row.Cells.Add(new TableCell { BorderThickness = new Thickness(0) });
+                var rowGroup = new TableRowGroup();
+                rowGroup.Rows.Add(row);
+                table.RowGroups.Add(rowGroup);
+            }
+            return table;
+        }
+
         /// <summary>شعار صغير أعلى المستند من اليمين؛ غيابه/فساده لا يُسقط المعاينة.</summary>
         private static Block? LogoBlock(string? logoPath, PrintColorMode colorMode,
             double maxHeight = 58)
@@ -781,7 +849,7 @@ namespace SimpleAccountingAppNew.Services.Export
         }
 
         private static Block? PngBlock(byte[]? pngBytes, PrintColorMode colorMode,
-            double? maxHeightPt = null)
+            double? maxHeightPt = null, double? maxWidthPt = null)
         {
             if (pngBytes is not { Length: > 0 })
                 return null;
@@ -802,7 +870,7 @@ namespace SimpleAccountingAppNew.Services.Export
                     maxHeight: PtToDip(maxHeightPt ?? 320),
                     // عرض PDF المتاح للصورة: A4 ‏595 − هامشين 36
                     // − حشوة خليتين 6 = 511 نقطة.
-                    maxWidth: PtToDip(511),
+                    maxWidth: PtToDip(maxWidthPt ?? 511),
                     marginBottom: PtToDip(1));
             }
             catch

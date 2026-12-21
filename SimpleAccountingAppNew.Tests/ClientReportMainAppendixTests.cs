@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -9,9 +9,10 @@ using Xunit;
 namespace SimpleAccountingAppNew.Tests
 {
     /// <summary>
-    /// تقرير العميل الأساسي المختصر + الملحق الفني والتوثيقي
-    /// بمكافئ قطعة 278: 18 مرحلة، 24 صورة مصنفة منها 3 حفر
-    /// تاريخية 2019 مؤكدة، مقبوضات 4,836,784 وتكاليف
+    /// تقرير العميل الأساسي (7 صفحات) + الملحق الفني والتوثيقي
+    /// بمكافئ قطعة 278: 18 مرحلة، 24 صورة مصنفة منها 12
+    /// تاريخية قبل الفترة (2019 و2025) و12 داخلها، مقبوضات
+    /// 4,836,784 وتكاليف
     /// 4,628,551.80 وأتعاب 208,284.82 ورصيد -52.62 مستحق
     /// على العميل.
     /// </summary>
@@ -46,32 +47,29 @@ namespace SimpleAccountingAppNew.Tests
             }).ToList();
 
             var photos = new List<SiteReportPhoto>();
-            for (int i = 0; i < 3; i++)
-                photos.Add(new SiteReportPhoto
+            void AddPhoto(string stage, DateTime captured, string? description = null)
+                => photos.Add(new SiteReportPhoto
                 {
-                    FileName = $"excavation-{i}.jpg",
+                    FileName = $"photo-{photos.Count}.jpg",
                     UploadedAt = new DateTime(2026, 12, 20),
-                    CapturedAt = new DateTime(2019, 6, 19),
-                    StageName = stageNames[0],
+                    CapturedAt = captured,
+                    StageName = stage,
                     StageStatus = "مكتملة",
                     ShowInClientReport = true,
                     ImageBytes = Png,
-                    Description =
-                        "الحفر وتمهيد الموقع — 2019-06-19 — أكد المهندس أنها قطعة 278"
+                    Description = description
                 });
-            for (int i = 0; i < 21; i++)
+            for (int i = 0; i < 3; i++)
+                AddPhoto(stageNames[0], new DateTime(2019, 6, 19),
+                    "الحفر وتمهيد الموقع — 2019-06-19 — أكد المالك أنها قطعة 278");
+            for (int i = 0; i < 6; i++)
+                AddPhoto(stageNames[1 + i % 4], new DateTime(2025, 4, 3));
+            for (int i = 0; i < 3; i++)
+                AddPhoto(stageNames[2 + i], new DateTime(2025, 7, 7));
+            for (int i = 0; i < 12; i++)
             {
-                var stage = stages[1 + i % 17];
-                photos.Add(new SiteReportPhoto
-                {
-                    FileName = $"photo-{i}.jpg",
-                    UploadedAt = new DateTime(2026, 12, 20),
-                    CapturedAt = stage.ActualStartDate,
-                    StageName = stage.StageName,
-                    StageStatus = "مكتملة",
-                    ShowInClientReport = true,
-                    ImageBytes = Png
-                });
+                var stage = stages[5 + i];
+                AddPhoto(stage.StageName, stage.ActualStartDate!.Value);
             }
 
             return new SiteReportData
@@ -108,8 +106,14 @@ namespace SimpleAccountingAppNew.Tests
                     FeesOnClientAccount = 208284.82m,
                     CostsOnClientAccount = 4628551.80m,
                     HasSupervisionContract = true,
-                    ByCategory = new() { ("خامات", 3000000m), ("مصنعيات", 1628551.80m) },
-                    ByStage = new() { ("الحفر وتمهيد الموقع", 100000m) }
+                    ByCategory = new()
+                    {
+                        ("فواتير شراء المكتب", 4561034.58m),
+                        ("مصروفات موقع دفعها المكتب نيابة عن العميل", 63517.22m),
+                        ("رسوم خطاب التعدين", 4000m)
+                    },
+                    ByStage = stageNames.Select((name, i) =>
+                        (name, i == 0 ? 4628551.80m : 0m)).ToList()
                 },
                 Stages = stages,
                 Photos = photos
@@ -151,48 +155,91 @@ namespace SimpleAccountingAppNew.Tests
             Assert.True(appendix > 0);
             Assert.True(document.Sections[appendix].PageBreakBefore);
 
-            // الأساسي: محطات وحسابات وصور ممثلة وبنود مفتوحة وختام
+            // الأساسي سبع صفحات: غلاف وملخص وموقف وحسابات
+            // وسجل صور أول/ثانٍ وملاحظات واعتماد، كلها بكسر صفحة.
             var main = titles.Take(appendix).ToList();
+            Assert.Contains("غلاف التقرير", main);
+            Assert.Contains("صورة المشروع", main);
+            Assert.Contains("الملخص التنفيذي", main);
             Assert.Contains("الموقف التنفيذي والزمني — أهم المحطات", main);
             Assert.Contains("حسابات المشروع", main);
-            Assert.Contains("سجل مصور مختصر — صور ممثلة للمراحل", main);
+            Assert.Contains("شريط توزيع المقبوضات", main);
+            Assert.Contains("سجل الصور — الأول", main);
+            Assert.Contains("سجل الصور — الثاني", main);
             Assert.Contains("بنود مفتوحة وملاحظات فنية", main);
-            Assert.Contains("ملاحظات ختامية وتوقيع", main);
+            Assert.Contains("ملاحظات ختامية واعتماد", main);
             Assert.DoesNotContain("الجدول الزمني للمراحل", main);
-            Assert.DoesNotContain("صور مراحل المشروع", main);
+            Assert.Equal("أُنشئ بواسطة TRIPLE.A", document.FooterText);
+            foreach (var title in new[]
+                     {
+                         "الملخص التنفيذي",
+                         "الموقف التنفيذي والزمني — أهم المحطات",
+                         "حسابات المشروع", "سجل الصور — الأول",
+                         "سجل الصور — الثاني",
+                         "بنود مفتوحة وملاحظات فنية"
+                     })
+                Assert.True(document.Sections.Single(s => s.Title == title)
+                    .PageBreakBefore, title);
 
             var milestones = document.Sections.OfType<TableSection>()
                 .Single(t => t.Title.StartsWith("الموقف التنفيذي"));
             Assert.Equal(8, milestones.Rows.Count(r => r.Kind == ReportRowKind.Data));
 
             var representative = document.Sections
-                .Single(s => s.Title.StartsWith("سجل مصور مختصر"));
-            Assert.Equal(8, Images(representative).Count);
-            Assert.All(Images(representative),
-                i => Assert.DoesNotContain("2019", i.Title));
+                .Where(s => s.Title.StartsWith("سجل الصور —")).ToList();
+            Assert.Equal(2, representative.Count);
+            Assert.All(representative, s =>
+                Assert.Equal(2, ((GroupSection)s).Columns));
+            var representativeImages = representative.SelectMany(Images).ToList();
+            Assert.Equal(12, representativeImages.Count);
+            Assert.All(representativeImages, i =>
+            {
+                Assert.DoesNotContain("2019", i.Title);
+                Assert.DoesNotContain("2025-04-03", i.Title);
+                Assert.DoesNotContain("2025-07-07", i.Title);
+            });
 
             // الملحق: مراحل كاملة وشريط وصور كاملة وتفصيل تكاليف
             var tail = titles.Skip(appendix).ToList();
             Assert.Contains("الجدول الزمني للمراحل", tail);
             Assert.Contains("الشريط الزمني: مخطط مقابل فعلي", tail);
-            Assert.Contains("صور مراحل المشروع", tail);
+            Assert.Contains("السجل التاريخي للموقع — صور سابقة لفترة التقرير", tail);
+            Assert.Contains("صور مراحل المشروع — فترة التقرير", tail);
             Assert.Contains("تفصيل تكاليف المشروع بالفئة", tail);
             Assert.Contains("تفصيل تكاليف المشروع بالمرحلة", tail);
 
             var timeline = document.Sections.OfType<TableSection>()
                 .Single(t => t.Title == "الجدول الزمني للمراحل");
             Assert.Equal(18, timeline.Rows.Count(r => r.Kind == ReportRowKind.Data));
+            Assert.DoesNotContain(timeline.Columns,
+                c => c.Title.Contains("الانحراف"));
+            Assert.Contains(timeline.Rows, r =>
+                r.Kind == ReportRowKind.Note
+                && r.Cells[0].FormatForDisplay().Contains("مطابقة للفعلية"));
 
-            var allPhotos = document.Sections
-                .Single(s => s.Title == "صور مراحل المشروع");
-            Assert.Equal(24, Images(allPhotos).Count);
-            var firstGroup = ((GroupSection)allPhotos).Children
-                .OfType<GroupSection>().First();
-            Assert.StartsWith("توثيق تاريخي للموقع", firstGroup.Title);
-            Assert.Contains("أكد المهندس", firstGroup.Title);
-            Assert.Equal(3, Images(firstGroup).Count);
-            Assert.All(Images(firstGroup),
-                i => Assert.Contains("2019-06-19", i.Title));
+            var historical = document.Sections.Single(s =>
+                s.Title.StartsWith("السجل التاريخي للموقع"));
+            Assert.Equal(12, Images(historical).Count);
+            Assert.All(Images(historical),
+                i => Assert.StartsWith("تاريخي —", i.Title));
+            Assert.Equal(3, Images(historical).Count(
+                i => i.Title.Contains("2019-06-19")));
+            Assert.Equal(6, Images(historical).Count(
+                i => i.Title.Contains("2025-04-03")));
+            Assert.Equal(3, Images(historical).Count(
+                i => i.Title.Contains("2025-07-07")));
+            var current = document.Sections.Single(s =>
+                s.Title == "صور مراحل المشروع — فترة التقرير");
+            Assert.Equal(12, Images(current).Count);
+            Assert.Equal(24,
+                Images(historical).Count + Images(current).Count);
+
+            var closing = document.Sections.Single(s =>
+                s.Title == "ملاحظات ختامية واعتماد");
+            var signature = ((GroupSection)closing).Children
+                .OfType<SignatureSection>().Single();
+            Assert.Contains("توقيع المهندس المسؤول", signature.SignatureLabel);
+            Assert.Equal("ختم المكتب", signature.StampLabel);
         }
 
         [Fact]
@@ -205,8 +252,11 @@ namespace SimpleAccountingAppNew.Tests
                 .Single(m => m.Label == label).Value.Number!.Value;
             Assert.Equal(4836784m, Metric("مقبوضات العميل"));
             Assert.Equal(-4628551.80m, Metric("تكاليف المشروع"));
-            Assert.Equal(-208284.82m, accounts.Metrics
-                .Single(m => m.Label.Contains("أتعاب الإشراف")).Value.Number);
+            var feeMetric = accounts.Metrics
+                .Single(m => m.Label.Contains("أتعاب الإشراف"));
+            Assert.Equal("أتعاب الإشراف والتنفيذ (4.5% من إجمالي التكلفة)",
+                feeMetric.Label);
+            Assert.Equal(-208284.82m, feeMetric.Value.Number);
             Assert.Equal(-4836836.62m, Metric("إجمالي التكاليف والأتعاب"));
             Assert.Equal(-52.62m, Metric("الرصيد مستحق على العميل"));
             Assert.Equal(Issued, accounts.Metrics
@@ -214,6 +264,11 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("تكاليف تنفيذ",
                 accounts.Metrics.Single(m => m.Label == "توزيع المقبوضات")
                     .Value.FormatForDisplay());
+            var bar = document.Sections.OfType<ImageSection>()
+                .Single(s => s.Title == "شريط توزيع المقبوضات");
+            Assert.True(bar.HasImage);
+            Assert.Contains("95.7%", bar.Caption);
+            Assert.Contains("4.3%", bar.Caption);
         }
 
         [Fact]
@@ -235,23 +290,26 @@ namespace SimpleAccountingAppNew.Tests
                 .OfType<TextSection>().SelectMany(t => t.Paragraphs);
             Assert.Contains(texts, t => t.Contains("لا بنود مفتوحة مسجلة"));
 
-            var closing = document.Sections.OfType<TextSection>()
-                .Single(s => s.Title == "ملاحظات ختامية وتوقيع");
-            Assert.Contains("خلاصة المهندس المسؤول", closing.Paragraphs[0]);
-            Assert.Contains("18 من 18", closing.Paragraphs[0]);
+            var closing = document.Sections.Single(s =>
+                s.Title == "ملاحظات ختامية واعتماد");
+            var closingText = ((GroupSection)closing).Children
+                .OfType<TextSection>().Single();
+            Assert.Contains("خلاصة المهندس المسؤول", closingText.Paragraphs[0]);
+            Assert.Contains("18 من 18", closingText.Paragraphs[0]);
+            Assert.Contains("مكتمل النطاق المسجل", closingText.Paragraphs[0]);
         }
 
         [Fact]
-        public void Pdf_MainAboutFivePages_AppendixAfterBreak()
+        public void Pdf_MainSevenPages_AppendixAfterBreak()
         {
             var document = Build();
             using var stream = new MemoryStream();
             new PdfReportWriter().Write(document, stream);
             using var reader = new iTextSharp.text.pdf.PdfReader(stream.ToArray());
-            // أساسي نحو 5 صفحات + ملحق مراحل/شريط/24 صورة بأربع
-            // في الصفحة وتفصيل تكاليف: الإجمالي في نطاق معقول
+            // أساسي 7 صفحات + ملحق مراحل/شريط/24 صورة بشبكة
+            // عمودين وتفصيل تكاليف: الإجمالي في نطاق معقول
             // بلا صفحة فارغة زائدة من كسر الملحق.
-            Assert.InRange(reader.NumberOfPages, 11, 16);
+            Assert.InRange(reader.NumberOfPages, 13, 19);
         }
     }
 }

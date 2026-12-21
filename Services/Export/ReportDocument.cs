@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -348,6 +348,22 @@ namespace SimpleAccountingAppNew.Services.Export
     {
         public string? Subtitle { get; set; }
         public List<ReportSection> Children { get; set; } = new();
+
+        /// <summary>
+        /// أعمدة عرض أبناء المجموعة إن كانوا صورًا (سجل مصور
+        /// بعمودين مثلًا حتى تكبر الصورة وتسع الصفحة ست صور).
+        /// 1 = العرض الرأسي القائم بلا أي تغيير في التقارير
+        /// الحالية؛ يحترمه PDF والمعاينة/الطباعة وHTML وWord،
+        /// ويُتجاهل في Excel/CSV.
+        /// </summary>
+        public int Columns { get; set; } = 1;
+    }
+
+    /// <summary>مكانا توقيع وختم فارغان ومسمّيان أسفل التقرير.</summary>
+    public sealed class SignatureSection : ReportSection
+    {
+        public string SignatureLabel { get; set; } = "توقيع المهندس المسؤول";
+        public string StampLabel { get; set; } = "ختم المكتب";
     }
 
     /// <summary>

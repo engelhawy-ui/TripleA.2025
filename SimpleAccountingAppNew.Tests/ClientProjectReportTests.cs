@@ -1062,14 +1062,10 @@ namespace SimpleAccountingAppNew.Tests
                 },
                 TimelinePng.AxisTickDates(
                     new DateTime(2026, 1, 15), new DateTime(2026, 4, 20)));
-            // مدى سنة: ربع سنوية محاذاة على يناير
+            // مدى سنة: شهرية مقروءة على عرض الرسم
             Assert.Equal(
-                new[]
-                {
-                    new DateTime(2026, 1, 1), new DateTime(2026, 4, 1),
-                    new DateTime(2026, 7, 1), new DateTime(2026, 10, 1),
-                    new DateTime(2027, 1, 1)
-                },
+                Enumerable.Range(0, 13)
+                    .Select(i => new DateTime(2026, 1, 1).AddMonths(i)).ToArray(),
                 TimelinePng.AxisTickDates(
                     new DateTime(2026, 1, 1), new DateTime(2027, 1, 15)));
 
@@ -1084,8 +1080,8 @@ namespace SimpleAccountingAppNew.Tests
             int BigEndian(int offset) => (png[offset] << 24) | (png[offset + 1] << 16)
                                          | (png[offset + 2] << 8) | png[offset + 3];
             Assert.Equal(1200, BigEndian(16));
-            // محور علوي 46 + سفلي 18 + 3 صفوف × 34
-            Assert.Equal(166, BigEndian(20));
+            // محور علوي 46 + سفلي 18 + 3 صفوف × 44
+            Assert.Equal(196, BigEndian(20));
         }
 
         [Fact]

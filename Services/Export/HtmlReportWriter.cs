@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -76,6 +76,12 @@ figure.chart {{ margin: 6px 0 14px; text-align: center; }}
 figure.chart img {{ max-width: 100%; height: auto; }}
 figure.chart figcaption {{ color: {ReportTheme.MutedTextHex}; font-size: 12px; margin-top: 4px; }}
 .page-break {{ break-before: page; page-break-before: always; }}
+.photo-grid {{ display: grid; gap: 10px; margin: 6px 0 14px; }}
+.photo-grid figure {{ margin: 0; text-align: center; break-inside: avoid; }}
+.photo-grid img {{ max-width: 100%; height: auto; }}
+.photo-grid figcaption {{ color: {ReportTheme.NavyHex}; font-size: 12px; font-weight: bold; margin-bottom: 3px; }}
+.signature-stamp {{ display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 18px 0 8px; }}
+.signature-stamp div {{ border: 1px solid {ReportTheme.BorderHex}; min-height: 88px; padding: 10px; color: {ReportTheme.NavyHex}; font-weight: bold; }}
 footer {{ margin-top: 28px; color: {ReportTheme.MutedTextHex}; font-size: 12px; text-align: center; }}
 @page {{ size: A4; margin: 14mm 10mm 16mm;
   @bottom-center {{ content: ""{ReportTheme.FooterText} — صفحة "" counter(page) "" من "" counter(pages); font-size: 11px; color: {ReportTheme.MutedTextHex}; }} }}
@@ -225,6 +231,13 @@ footer {{ margin-top: 28px; color: {ReportTheme.MutedTextHex}; font-size: 12px; 
                         sb.AppendLine($"<p class=\"body\">{Esc(paragraph)}</p>");
                     break;
 
+                case SignatureSection signature:
+                    sb.AppendLine("<div class=\"signature-stamp\">");
+                    sb.AppendLine($"<div>{Esc(signature.SignatureLabel)}</div>");
+                    sb.AppendLine($"<div>{Esc(signature.StampLabel)}</div>");
+                    sb.AppendLine("</div>");
+                    break;
+
                 case ImageSection image:
                     WriteTitle(sb, image.Title, level, image.TitleFontSizePt);
                     if (image.HasImage)
@@ -243,6 +256,31 @@ footer {{ margin-top: 28px; color: {ReportTheme.MutedTextHex}; font-size: 12px; 
                     {
                         sb.AppendLine($"<p class=\"empty\">{Esc(image.EmptyText)}</p>");
                     }
+                    break;
+
+                case GroupSection group when group.Columns > 1
+                    && group.Children.All(c => c is ImageSection):
+                    sb.AppendLine($"<h3 class=\"group\">{Esc(group.Title)}</h3>");
+                    if (!string.IsNullOrWhiteSpace(group.Subtitle))
+                        sb.AppendLine($"<p class=\"subtitle\">{Esc(group.Subtitle)}</p>");
+                    sb.AppendLine($"<div class=\"photo-grid\" style=\"grid-template-columns:repeat({Math.Clamp(group.Columns, 1, 3)},1fr)\">");
+                    foreach (var image in group.Children.OfType<ImageSection>())
+                    {
+                        sb.AppendLine("<figure>");
+                        sb.AppendLine($"<figcaption>{Esc(image.Title)}</figcaption>");
+                        if (image.HasImage)
+                        {
+                            var data = Convert.ToBase64String(image.PngBytes!);
+                            var style = image.MaxHeightPt.HasValue
+                                ? $" style=\"max-height:{image.MaxHeightPt.Value:0}pt;width:auto\""
+                                : string.Empty;
+                            sb.AppendLine($"<img alt=\"{Esc(image.Title)}\"{style} src=\"data:{SniffMime(image.PngBytes)};base64,{data}\">");
+                        }
+                        else
+                            sb.AppendLine($"<p class=\"empty\">{Esc(image.EmptyText)}</p>");
+                        sb.AppendLine("</figure>");
+                    }
+                    sb.AppendLine("</div>");
                     break;
 
                 case GroupSection group:

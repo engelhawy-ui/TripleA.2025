@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -89,6 +89,12 @@ namespace SimpleAccountingAppNew.Services.Export
                     if (!string.IsNullOrWhiteSpace(text.Title)) Row(sb, text.Title);
                     foreach (var paragraph in text.Paragraphs)
                         Row(sb, paragraph);
+                    sb.AppendLine();
+                    break;
+
+                case SignatureSection signature:
+                    Row(sb, signature.SignatureLabel);
+                    Row(sb, signature.StampLabel);
                     sb.AppendLine();
                     break;
 
