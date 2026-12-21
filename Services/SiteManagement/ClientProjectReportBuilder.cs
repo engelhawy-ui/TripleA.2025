@@ -1634,33 +1634,71 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         }
 
         /// <summary>
-        /// صور الأساسي الممثلة: 10–14 صورة من فترة التقرير
-        /// موزعة على مراحل التنفيذ، والسجل الكامل بالملحق فلا
-        /// يضيع دليل. التاريخية لا تدخل الأساسي.
+        /// صور الأساسي الممثلة: بحد أقصى صورتين لكل مرحلة
+        /// (واحدة إن لم توجد إلا واحدة) وبحد أقصى <paramref
+        /// name="max"/> صورة إجمالًا حتى يبقى السجل الأساسي
+        /// صفحتين خفيفتين على العميل، والسجل الكامل بالملحق
+        /// فلا يضيع دليل. الاختيار متوازن: صورة أولى لكل مرحلة
+        /// قبل أي صورة ثانية، والثانية موزعة على امتداد
+        /// المراحل لا مكدسة في أولها، ومن المرحلة الواحدة
+        /// أبكر صورة وأحدثها فيظهر تقدمها. إن زادت المراحل عن
+        /// السقف اختيرت مراحل موزعة على الخط الزمني كله
+        /// (الأولى والأخيرة ضمنها) بصورة واحدة لكل منها.
+        /// التاريخية لا تدخل الأساسي؛ مكانها قسمها المنفصل
+        /// بالملحق.
         /// </summary>
         internal static List<SiteReportPhoto> SelectRepresentativePhotos(
             SiteReportData data, DateTime? periodStart = null, int max = 12)
         {
             var selected = SelectPhotos(data)
                 .Where(ph => !IsHistoricalPhoto(data, ph, periodStart)).ToList();
-            if (selected.Count <= max)
-                return selected;
+            if (selected.Count == 0 || max <= 0)
+                return new List<SiteReportPhoto>();
+            // المجموعات بترتيب المراحل، وداخلها بترتيب التاريخ
+            // كما رتبتها SelectPhotos.
             var groups = selected
-                .GroupBy(ph => ph.StageName ?? "صور عامة").ToList();
+                .GroupBy(ph => ph.StageName ?? "صور عامة")
+                .Select(g => g.ToList()).ToList();
             var picks = new List<SiteReportPhoto>();
-            for (var i = 0; i < max && i < groups.Count; i++)
+
+            // مؤشرات موزعة بالتساوي على قائمة، شاملة الطرفين
+            // عند الإمكان، بلا تكرار.
+            static List<int> EvenlySpaced(int count, int take)
             {
-                var index = groups.Count <= max ? i
-                    : (int)Math.Round(i * (groups.Count - 1) / (double)(max - 1));
-                var first = groups[index].First();
-                if (!picks.Contains(first))
-                    picks.Add(first);
+                if (take >= count)
+                    return Enumerable.Range(0, count).ToList();
+                var indexes = new List<int>();
+                for (var i = 0; i < take; i++)
+                {
+                    var index = take == 1 ? count - 1
+                        : (int)Math.Round(
+                            i * (count - 1) / (double)(take - 1));
+                    if (!indexes.Contains(index))
+                        indexes.Add(index);
+                }
+                return indexes;
             }
-            foreach (var photo in selected)
+
+            // الجولة الأولى: أبكر صورة من كل مرحلة مختارة.
+            var firstRound = EvenlySpaced(groups.Count, max);
+            foreach (var index in firstRound)
+                picks.Add(groups[index][0]);
+
+            // الجولة الثانية: أحدث صورة من مراحل لها أكثر من
+            // صورة، موزعة على امتدادها، حتى يمتلئ السقف.
+            // لا جولة ثالثة أبدًا: صورتان للمرحلة حد أقصى.
+            var remaining = max - picks.Count;
+            if (remaining > 0)
             {
-                if (picks.Count >= max) break;
-                if (!picks.Contains(photo))
-                    picks.Add(photo);
+                var eligible = firstRound
+                    .Where(index => groups[index].Count > 1).ToList();
+                foreach (var slot in EvenlySpaced(eligible.Count, remaining))
+                {
+                    var group = groups[eligible[slot]];
+                    var latest = group[group.Count - 1];
+                    if (!picks.Contains(latest))
+                        picks.Add(latest);
+                }
             }
             return selected.Where(picks.Contains).ToList();
         }
@@ -1721,6 +1759,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             var first = PhotoGrid(
                 "سجل الصور — الأول",
                 $"{picks.Count} صورة ممثلة لمراحل التنفيذ داخل فترة التقرير" +
+                "، بحد أقصى صورتين لكل مرحلة" +
                 (all > picks.Count
                     ? $"، والسجل المصور الكامل ({all} صورة مصنفة) في الملحق."
                     : "."),

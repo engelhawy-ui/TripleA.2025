@@ -299,6 +299,120 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("مكتمل النطاق المسجل", closingText.Paragraphs[0]);
         }
 
+        private static SiteReportData PhotosData(
+            params (string Stage, int Count)[] stagePhotos)
+        {
+            var start = new DateTime(2026, 1, 1);
+            var stages = stagePhotos.Select((sp, i) => new SiteReportStage
+            {
+                Id = i + 1,
+                StageName = sp.Stage,
+                Status = "مكتملة",
+                ProgressPercentage = 100m,
+                Weight = 1m,
+                PlannedStartDate = start.AddDays(i * 30),
+                PlannedEndDate = start.AddDays(i * 30 + 20),
+                ActualStartDate = start.AddDays(i * 30),
+                ActualEndDate = start.AddDays(i * 30 + 20)
+            }).ToList();
+            var photos = new List<SiteReportPhoto>();
+            foreach (var (stage, count) in stagePhotos)
+                for (int i = 0; i < count; i++)
+                    photos.Add(new SiteReportPhoto
+                    {
+                        FileName = $"{stage}-{i}.jpg",
+                        UploadedAt = Issued,
+                        CapturedAt = start.AddDays(
+                            stages.FindIndex(s => s.StageName == stage) * 30 + i),
+                        StageName = stage,
+                        StageStatus = "مكتملة",
+                        ShowInClientReport = true,
+                        ImageBytes = Png
+                    });
+            return new SiteReportData
+            {
+                ProjectName = "مشروع اختبار الصور",
+                ProjectCode = "SP-TEST",
+                Status = "متوقفة",
+                ProgressPercentage = 100m,
+                PlannedStartDate = start,
+                PlannedEndDate = start.AddDays(300),
+                Stages = stages,
+                Photos = photos
+            };
+        }
+
+        [Fact]
+        public void Representative_MaxTwoPerStage_EarliestAndLatest()
+        {
+            // كمكافئ 278 داخل الفترة: مراحل بصورة وصورتين
+            // وثلاث؛ الأساسي صورتان كحد أقصى لكل مرحلة.
+            var data = PhotosData(
+                ("أعمدة الأرضي", 2), ("سقف الأرضي", 1),
+                ("مباني البدروم والسور", 2), ("أعمدة الأول علوي", 2),
+                ("سقف الأول علوي", 3), ("عزل القواعد", 1),
+                ("سقف الثاني علوي", 1));
+            var picks = ClientProjectReportBuilder
+                .SelectRepresentativePhotos(data, new DateTime(2025, 12, 1));
+            Assert.Equal(11, picks.Count);
+            Assert.All(picks.GroupBy(p => p.StageName),
+                g => Assert.InRange(g.Count(), 1, 2));
+            // من سقف الأول علوي أبكر صورة وأحدثها، لا الوسطى.
+            var slab = picks.Where(p => p.StageName == "سقف الأول علوي")
+                .Select(p => p.FileName).ToList();
+            Assert.Equal(
+                new[] { "سقف الأول علوي-0.jpg", "سقف الأول علوي-2.jpg" },
+                slab);
+        }
+
+        [Fact]
+        public void Representative_FewStagesManyPhotos_StaysLight()
+        {
+            var data = PhotosData(("أ", 10), ("ب", 10), ("ج", 10));
+            var picks = ClientProjectReportBuilder
+                .SelectRepresentativePhotos(data, new DateTime(2025, 12, 1));
+            // صورتان لكل مرحلة فقط، لا ملء السقف من مرحلة واحدة.
+            Assert.Equal(6, picks.Count);
+            Assert.All(picks.GroupBy(p => p.StageName),
+                g => Assert.Equal(2, g.Count()));
+        }
+
+        [Fact]
+        public void Representative_ManyStages_OneEachSpreadAppendixComplete()
+        {
+            var stagePhotos = Enumerable.Range(1, 18)
+                .Select(i => ($"مرحلة {i}", 2)).ToArray();
+            var data = PhotosData(stagePhotos);
+            var picks = ClientProjectReportBuilder
+                .SelectRepresentativePhotos(data, new DateTime(2025, 12, 1));
+            // سقف الأساسي 12 صورة (صفحتان)، واحدة لكل مرحلة
+            // مختارة موزعة حتى آخر مرحلة، بلا تكديس ثوانٍ.
+            Assert.Equal(12, picks.Count);
+            Assert.All(picks.GroupBy(p => p.StageName),
+                g => Assert.Single(g));
+            Assert.Contains(picks, p => p.StageName == "مرحلة 1");
+            Assert.Contains(picks, p => p.StageName == "مرحلة 18");
+
+            // الملحق يبقى كاملًا: كل الصور المصنفة المفعّلة.
+            var document = SiteReportDocumentBuilder.Build(
+                SiteReportKind.Client, data,
+                new SiteReportOptions
+                {
+                    IncludeAttachments = true,
+                    IncludeNotes = true,
+                    IncludeFinancial = true
+                },
+                officeName: "مكتب تريبل إيه للاستشارات الهندسية",
+                issuedAt: Issued);
+            var appendixCurrent = document.Sections.Single(s =>
+                s.Title == "صور مراحل المشروع — فترة التقرير");
+            Assert.Equal(36, Images(appendixCurrent).Count);
+            var mainPhotos = document.Sections
+                .Where(s => s.Title.StartsWith("سجل الصور —"))
+                .SelectMany(Images).ToList();
+            Assert.Equal(12, mainPhotos.Count);
+        }
+
         [Fact]
         public void Pdf_MainSevenPages_AppendixAfterBreak()
         {
