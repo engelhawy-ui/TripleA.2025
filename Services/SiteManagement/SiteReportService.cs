@@ -1924,11 +1924,18 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             costs.PassThroughPaidByOffice =
                 passThroughExpenses.Sum(e => e.Amount);
 
-            // تفصيل بالفئة وبالمرحلة من مصروفات الموقع؛ فواتير العميل
-            // المباشرة المضافة لاحقًا تُلحق بفئة «خامات دفعها
-            // العميل مباشرة» أو «خامات سيدفعها… (غير مسددة بعد)»
-            // بحسب حالتها، فلا تختلط المدفوعة بغير المسددة.
-            costs.ByCategory = expenses
+            // تفصيل بالفئة وبالمرحلة من مصروفات الموقع كلها الداخلة
+            // في إجمالي التكاليف المعروض: تكاليف المشروع ومصروفات
+            // النيابة التي دفعها المكتب (PassThrough) بفئتها
+            // ومرحلتها كما هي مسجلة — استبعاد النيابة من التفصيل
+            // كان يجعل مجموعه أقل من الإجمالي بمقدارها (عيب تقرير
+            // 278: فرق 67,517.22). فواتير العميل المباشرة المضافة
+            // لاحقًا تُلحق بفئة «خامات دفعها العميل مباشرة» أو
+            // «خامات سيدفعها… (غير مسددة بعد)» بحسب حالتها، فلا
+            // تختلط المدفوعة بغير المسددة.
+            var breakdownExpenses = expenses
+                .Concat(passThroughExpenses).ToList();
+            costs.ByCategory = breakdownExpenses
                 // الفئة الفارغة «غير مصنفة» بصراحة، لا «أخرى» توحي
                 // بتصنيف مقصود؛ والفئة المسجلة فعلًا تظهر كما هي.
                 .GroupBy(e => string.IsNullOrWhiteSpace(e.Category)
@@ -1939,7 +1946,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             var stageNames = _context.SiteProjectStages
                 .Where(s => s.ProjectId == project.Id)
                 .ToDictionary(s => s.Id, s => s.StageName);
-            costs.ByStage = expenses
+            costs.ByStage = breakdownExpenses
                 .GroupBy(e => e.StageId.HasValue
                               && stageNames.TryGetValue(e.StageId.Value, out var stageName)
                     ? stageName : "غير مرتبطة بمرحلة")
@@ -1991,6 +1998,33 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 .ToList();
             var includedOfficeInvoices = new List<PurchaseInvoice>();
             var includedInvoiceIds = new List<int>();
+
+            // توزيع الفواتير على المراحل من تخصيصات موجودة أصلًا:
+            // أساس استحقاقات أتعاب كل فاتورة (BasisAmount) مربوط
+            // بمرحلته، فالفاتورة الواحدة قد تتوزع على أكثر من
+            // مرحلة. لا إعادة تصنيف ولا تغيير حسابات — قراءة
+            // التخصيص المسجل كما هو لعرض التفصيل بالمرحلة.
+            var candidateInvoiceIds = candidateInvoices
+                .Select(pi => pi.ID).ToList();
+            var invoiceStageAllocations = candidateInvoiceIds.Count == 0
+                ? new Dictionary<int, List<(int StageId, decimal Basis)>>()
+                : _context.SupervisionFeeAccruals
+                    .Where(a => a.SourceType
+                                    == SupervisionAccrualSource
+                                        .PurchaseInvoicePercentage
+                                && a.SourceId.HasValue
+                                && candidateInvoiceIds.Contains(a.SourceId.Value)
+                                && a.StageId.HasValue
+                                && a.BasisAmount.HasValue)
+                    .ToList()
+                    .GroupBy(a => a.SourceId!.Value)
+                    .ToDictionary(
+                        g => g.Key,
+                        g => g.GroupBy(a => a.StageId!.Value)
+                            .Select(sg => (sg.Key,
+                                sg.Sum(a => a.BasisAmount!.Value)))
+                            .Where(x => x.Item2 != 0m)
+                            .ToList());
 
             // مصروفات ClientDirect القابلة للمطابقة، تُستهلك واحدة لواحدة
             var matchableExpenses = expenses
@@ -2070,15 +2104,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 costs.ProjectCosts += invoice.TotalAmount;
                 includedInvoiceIds.Add(invoice.ID);
                 string categoryLabel;
-                string stageLabel;
                 if (officePurchase)
                 {
                     costs.OfficePurchaseCosts += invoice.TotalAmount;
                     includedOfficeInvoices.Add(invoice);
                     categoryLabel = "مشتريات مكتب نيابةً عن العميل";
-                    // لا مرحلة على الفاتورة أصلًا: «غير مرتبطة
-                    // بمرحلة» بصراحة، لا نسبة لمرحلة مخترعة.
-                    stageLabel = "غير مرتبطة بمرحلة";
                 }
                 else
                 {
@@ -2089,11 +2119,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     categoryLabel = payable
                         ? "خامات سيدفعها العميل مباشرة (غير مسددة بعد)"
                         : "خامات دفعها العميل مباشرة";
-                    stageLabel = invoice.SiteProjectId == project.Id
-                        ? categoryLabel : "غير مرتبطة بمرحلة";
                 }
                 AddToBreakdown(costs.ByCategory, categoryLabel, invoice.TotalAmount);
-                AddToBreakdown(costs.ByStage, stageLabel, invoice.TotalAmount);
+                AddInvoiceToStageBreakdown(
+                    costs.ByStage, invoice, invoiceStageAllocations,
+                    stageNames);
                 if (costs.CostsSinceLastReport.HasValue
                     && project.LastClientReportIssuedAt.HasValue
                     && invoice.InvoiceDate > project.LastClientReportIssuedAt.Value)
@@ -2121,6 +2151,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
             costs.ByCategory = costs.ByCategory.OrderByDescending(x => x.Amount).ToList();
             costs.ByStage = costs.ByStage.OrderByDescending(x => x.Amount).ToList();
+            ValidateCostBreakdownTotals(costs);
             return costs;
         }
 
@@ -2364,6 +2395,78 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 breakdown[index] = (label, breakdown[index].Amount + amount);
             else
                 breakdown.Add((label, amount));
+        }
+
+        /// <summary>
+        /// توزيع فاتورة شراء على المراحل في تفصيل التكاليف من
+        /// تخصيصات استحقاقات أتعابها المسجلة (أساس كل مرحلة):
+        /// الأساس الكامل يوزَّع كما هو، والأساس الجزئي يوزَّع
+        /// وباقي الفاتورة «غير مرتبطة بمرحلة» بصراحة، والأساس
+        /// الزائد عن قيمة الفاتورة (تخصيص قديم) يوزَّع بنفس
+        /// نسب مراحله على قيمة الفاتورة. بلا تخصيص مسجل تبقى
+        /// الفاتورة كلها «غير مرتبطة بمرحلة» — لا مرحلة مخترعة.
+        /// مجموع ما يُضاف يساوي قيمة الفاتورة دائمًا.
+        /// </summary>
+        private static void AddInvoiceToStageBreakdown(
+            List<(string Label, decimal Amount)> byStage,
+            PurchaseInvoice invoice,
+            Dictionary<int, List<(int StageId, decimal Basis)>> allocations,
+            Dictionary<int, string> stageNames)
+        {
+            const string unlinked = "غير مرتبطة بمرحلة";
+            if (!allocations.TryGetValue(invoice.ID, out var parts)
+                || parts.Count == 0)
+            {
+                AddToBreakdown(byStage, unlinked, invoice.TotalAmount);
+                return;
+            }
+
+            var basisTotal = parts.Sum(p => p.Basis);
+            if (basisTotal <= 0m)
+            {
+                AddToBreakdown(byStage, unlinked, invoice.TotalAmount);
+                return;
+            }
+
+            // أساس زائد عن الفاتورة: نفس نسب المراحل على قيمتها.
+            var scale = basisTotal > invoice.TotalAmount
+                ? invoice.TotalAmount / basisTotal : 1m;
+            var allocated = 0m;
+            foreach (var (stageId, basis) in parts)
+            {
+                var amount = basis * scale;
+                allocated += amount;
+                var label = stageNames.TryGetValue(stageId, out var name)
+                    ? name : unlinked;
+                AddToBreakdown(byStage, label, amount);
+            }
+            var remainder = invoice.TotalAmount - allocated;
+            if (Math.Abs(remainder) > 0.005m)
+                AddToBreakdown(byStage, unlinked, remainder);
+        }
+
+        /// <summary>
+        /// حارس تساوي المجاميع قبل إصدار التقرير: مجموع تفصيل
+        /// التكاليف بالفئة ومجموعه بالمرحلة يجب أن يساوي كلٌّ
+        /// منهما إجمالي التكاليف المعروض (تكاليف المشروع + ما
+        /// دفعه المكتب نيابةً عن العميل في هذا المشروع). عدم
+        /// التساوي عيب عرض يوقف الإصدار برسالة عربية بسيطة بدل
+        /// تقرير يصل العميل بأرقام متناقضة.
+        /// </summary>
+        internal static void ValidateCostBreakdownTotals(
+            SiteReportProjectCosts costs)
+        {
+            var total = costs.ProjectCosts + costs.PassThroughPaidByOffice;
+            var byCategory = costs.ByCategory.Sum(x => x.Amount);
+            var byStage = costs.ByStage.Sum(x => x.Amount);
+            if (Math.Abs(byCategory - total) > 0.01m
+                || Math.Abs(byStage - total) > 0.01m)
+            {
+                throw new InvalidOperationException(
+                    "تعذّر إصدار التقرير: مجموع تفصيل التكاليف " +
+                    "لا يساوي إجمالي تكاليف المشروع. " +
+                    "راجع تكاليف المشروع ثم حاول مرة أخرى.");
+            }
         }
 
         /// <summary>
