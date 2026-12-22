@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -2926,6 +2926,42 @@ namespace SimpleAccountingAppNew.Services
         // ---------------------------------------------------------------
         // OAuth + إنشاء خدمة درايف
         // ---------------------------------------------------------------
+
+        /// <summary>
+        /// رفع صفحة HTML كشف حساب إلى Drive المستخدم نفسه ومشاركتها
+        /// «أي شخص لديه الرابط — للعرض فقط». الاسم عشوائي من
+        /// المستدعي، ولا يُرسل شيء لأي عميل هنا.
+        /// </summary>
+        public async Task<(string FileId, string Url)> UploadSharedHtmlAsync(
+            string fileName, string html, CancellationToken cancellationToken = default)
+        {
+            var service = await GetDriveServiceAsync(cancellationToken);
+            var metadata = new DriveFile { Name = fileName, MimeType = "text/html" };
+            using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(html));
+            var create = service.Files.Create(metadata, stream, "text/html");
+            create.Fields = "id,webViewLink";
+            var file = await create.UploadAsync(cancellationToken);
+            if (file.Status != Google.Apis.Upload.UploadStatus.Completed || create.ResponseBody?.Id == null)
+                throw new InvalidOperationException("تعذّر رفع كشف الحساب إلى Google Drive.");
+            string fileId = create.ResponseBody.Id;
+            var permission = new Google.Apis.Drive.v3.Data.Permission
+                { Type = "anyone", Role = "reader" };
+            await service.Permissions.Create(permission, fileId).ExecuteAsync(cancellationToken);
+            var get = service.Files.Get(fileId);
+            get.Fields = "id,webViewLink";
+            var shared = await get.ExecuteAsync(cancellationToken);
+            string url = shared.WebViewLink
+                ?? $"https://drive.google.com/file/d/{fileId}/view?usp=sharing";
+            return (fileId, url);
+        }
+
+        /// <summary>حذف ملف كشف حساب مشارك من Drive نهائيًا (إلغاء الرابط).</summary>
+        public async Task DeleteSharedFileAsync(
+            string fileId, CancellationToken cancellationToken = default)
+        {
+            var service = await GetDriveServiceAsync(cancellationToken);
+            await service.Files.Delete(fileId).ExecuteAsync(cancellationToken);
+        }
 
         private async Task<DriveService> GetDriveServiceAsync(CancellationToken cancellationToken)
         {
