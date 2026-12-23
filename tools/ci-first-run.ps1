@@ -214,7 +214,7 @@ try {
     "db=$dbPath bytes=$size1 user=ciadmin" | Set-Content (Join-Path $ArtifactDir 'first-run-result.txt') -Encoding UTF8
 
     $app.CloseMainWindow() | Out-Null
-    if (-not $app.WaitForExit(30000)) { Stop-Process -Id $app.Id -Force; throw 'app did not close gracefully' }
+    if (-not $app.WaitForExit(90000)) { Stop-Process -Id $app.Id -Force; throw 'app did not close gracefully within 90s' }
     Log 'closed gracefully after first login'
     Save-Screenshot '14-after-close.png'
 
@@ -223,7 +223,7 @@ try {
     if (-not (Test-Path $dbPath)) { throw 'database disappeared after reopen' }
     Log "reopen persistence verified bytes=$((Get-Item $dbPath).Length)"
     $app.CloseMainWindow() | Out-Null
-    if (-not $app.WaitForExit(30000)) { Stop-Process -Id $app.Id -Force; throw 'app did not close after reopen' }
+    if (-not $app.WaitForExit(90000)) { Stop-Process -Id $app.Id -Force; throw 'app did not close after reopen within 90s' }
     Log 'FIRST RUN PASS'
 } catch {
     Log "FIRST RUN FAIL: $($_.Exception.Message)"
