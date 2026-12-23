@@ -672,7 +672,7 @@
                             </StackPanel>
                         </Border>
 
-                        <Border x:Name="SiteManagementButton"
+                        <Border x:Name="SiteManagementButton" AutomationProperties.AutomationId="SiteManagementButton"
                                 Background="White"
                                 BorderBrush="#E5E7EB"
                                 BorderThickness="1"

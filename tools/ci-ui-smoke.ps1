@@ -400,8 +400,8 @@ try {
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
 
     Activate-Window $homeWin 'home-sites'
-    for ($i = 0; $i -lt 4; $i++) { [CiMouse]::Wheel(960, 540, -1200); Start-Sleep -Milliseconds 400 }
-    Click-Element (Find-ByName $homeWin 'متابعة المواقع' 45) 'SiteManagementButton'
+    for ($i = 0; $i -lt 4; $i++) { [CiMouse]::Wheel(960, 820, -1200); Start-Sleep -Milliseconds 400 }
+    Click-Element (Find-ById $homeWin 'SiteManagementButton' 45) 'SiteManagementButton'
     $sites = Wait-Window $app.Id 'متابعة المواقع' 60
     Start-Sleep -Seconds 3
     Save-Screenshot '06d-site-management-stage-budget.png'
