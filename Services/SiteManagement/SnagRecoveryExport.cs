@@ -141,7 +141,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         private static SqliteConnection OpenReadOnly(string dbPath)
         {
             var connection = new SqliteConnection(
-                $"Data Source={dbPath};Mode=ReadOnly;Pooling=False");
+                new SqliteConnectionStringBuilder
+                {
+                    DataSource = dbPath,
+                    Mode = SqliteOpenMode.ReadOnly,
+                    Pooling = false
+                }.ToString());
             connection.Open();
             return connection;
         }
