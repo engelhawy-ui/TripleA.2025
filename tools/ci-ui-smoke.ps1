@@ -1,0 +1,203 @@
+# TRIPLE.A Windows CI UI smoke: isolated trial DB only.
+# Logs in with the smoke admin created by --smoke-test, opens core
+# pages, captures screenshots, and opens a trial attachment. It never
+# uses live data or credentials.
+param(
+    [Parameter(Mandatory = $true)][string]$ExePath,
+    [Parameter(Mandatory = $true)][string]$ArtifactDir
+)
+
+$ErrorActionPreference = 'Stop'
+New-Item -ItemType Directory -Force -Path $ArtifactDir | Out-Null
+$logPath = Join-Path $ArtifactDir 'ui-smoke.log'
+function Log([string]$message) {
+    $line = "$(Get-Date -Format o) $message"
+    Write-Host $line
+    Add-Content -LiteralPath $logPath -Value $line -Encoding UTF8
+}
+
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+Add-Type -AssemblyName System.Drawing
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class CiMouse {
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
+    public static void Click(int x, int y) {
+        SetCursorPos(x, y);
+        System.Threading.Thread.Sleep(250);
+        mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
+        System.Threading.Thread.Sleep(120);
+        mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+    }
+}
+'@
+
+function Save-Screenshot([string]$name) {
+    $bounds = [System.Windows.Forms.SystemInformation]::VirtualScreen
+    $bitmap = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+    $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+    try {
+        $graphics.CopyFromScreen($bounds.Left, $bounds.Top, 0, 0, $bounds.Size)
+        $path = Join-Path $ArtifactDir $name
+        $bitmap.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+        Log "screenshot $name $($bounds.Width)x$($bounds.Height)"
+    } finally {
+        $graphics.Dispose()
+        $bitmap.Dispose()
+    }
+}
+
+function Get-ProcessWindows([int]$processId) {
+    $condition = New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $processId)
+    return [System.Windows.Automation.AutomationElement]::RootElement.FindAll(
+        [System.Windows.Automation.TreeScope]::Children, $condition)
+}
+
+function Wait-Window([int]$processId, [string]$titlePart, [int]$seconds = 90) {
+    $deadline = (Get-Date).AddSeconds($seconds)
+    while ((Get-Date) -lt $deadline) {
+        foreach ($window in Get-ProcessWindows $processId) {
+            if ($window.Current.Name -like "*$titlePart*") {
+                Log "window found: $($window.Current.Name)"
+                return $window
+            }
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    $titles = @()
+    foreach ($window in Get-ProcessWindows $processId) { $titles += $window.Current.Name }
+    throw "Window containing '$titlePart' not found. Visible: $($titles -join ' | ')"
+}
+
+function Find-ById($root, [string]$automationId, [int]$seconds = 30) {
+    $condition = New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::AutomationIdProperty, $automationId)
+    $deadline = (Get-Date).AddSeconds($seconds)
+    while ((Get-Date) -lt $deadline) {
+        $element = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+        if ($null -ne $element -and -not $element.Current.IsOffscreen) { return $element }
+        if ($null -ne $element) {
+            try {
+                $scroll = $element.GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern)
+                $scroll.ScrollIntoView()
+                Start-Sleep -Milliseconds 500
+                if (-not $element.Current.IsOffscreen) { return $element }
+            } catch { }
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    throw "Element AutomationId '$automationId' not found or offscreen"
+}
+
+function Find-ByName($root, [string]$name, [int]$seconds = 30) {
+    $deadline = (Get-Date).AddSeconds($seconds)
+    while ((Get-Date) -lt $deadline) {
+        $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+            [System.Windows.Automation.Condition]::TrueCondition)
+        foreach ($element in $all) {
+            if ($element.Current.Name -eq $name -and -not $element.Current.IsOffscreen) {
+                return $element
+            }
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    throw "Element named '$name' not found"
+}
+
+function Click-Element($element, [string]$label) {
+    try {
+        $invoke = $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+        $invoke.Invoke()
+        Log "invoked $label"
+        return
+    } catch { }
+    $rect = $element.Current.BoundingRectangle
+    if ($rect.Width -le 0 -or $rect.Height -le 0) { throw "Element '$label' has empty bounds" }
+    $x = [int]($rect.Left + $rect.Width / 2)
+    $y = [int]($rect.Top + $rect.Height / 2)
+    [CiMouse]::Click($x, $y)
+    Log "clicked $label at $x,$y"
+}
+
+$app = $null
+$notepad = $null
+try {
+    Log "launching $ExePath"
+    $app = Start-Process -FilePath $ExePath -PassThru
+    $login = Wait-Window $app.Id 'تسجيل الدخول' 120
+    Start-Sleep -Seconds 2
+    Save-Screenshot '01-login.png'
+
+    $username = Find-ById $login 'UsernameTextBox'
+    $username.SetFocus()
+    [System.Windows.Forms.SendKeys]::SendWait('smokeadmin')
+    $password = Find-ById $login 'PasswordBox'
+    $password.SetFocus()
+    [System.Windows.Forms.SendKeys]::SendWait('Smoke-Test-123')
+    Click-Element (Find-ById $login 'LoginButton') 'LoginButton'
+
+    $home = Wait-Window $app.Id 'الصفحة الرئيسية' 90
+    try {
+        $windowPattern = $home.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
+        $windowPattern.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Maximized)
+    } catch { Log "maximize skipped: $($_.Exception.Message)" }
+    Start-Sleep -Seconds 3
+    Save-Screenshot '02-home.png'
+
+    Click-Element (Find-ById $home 'SettingsButton' 45) 'SettingsButton'
+    Start-Sleep -Seconds 4
+    Save-Screenshot '03-settings.png'
+    Click-Element (Find-ByName $home 'الرئيسية' 30) 'Settings home'
+    Start-Sleep -Seconds 2
+    $home = Wait-Window $app.Id 'الصفحة الرئيسية' 30
+
+    Click-Element (Find-ById $home 'ClientsButton' 45) 'ClientsButton'
+    $clients = Wait-Window $app.Id 'إدارة العملاء' 60
+    Start-Sleep -Seconds 3
+    Save-Screenshot '04-clients.png'
+    Click-Element (Find-ByName $clients 'الرئيسية' 30) 'Clients home'
+    Start-Sleep -Seconds 2
+    $home = Wait-Window $app.Id 'الصفحة الرئيسية' 60
+
+    Click-Element (Find-ById $home 'SuppliersButton' 45) 'SuppliersButton'
+    $suppliers = Wait-Window $app.Id 'إدارة الموردين' 60
+    Start-Sleep -Seconds 3
+    Save-Screenshot '05-suppliers.png'
+    Click-Element (Find-ByName $suppliers 'الرئيسية' 30) 'Suppliers home'
+    Start-Sleep -Seconds 2
+    $null = Wait-Window $app.Id 'الصفحة الرئيسية' 60
+    Save-Screenshot '06-home-return.png'
+
+    $trialDir = Join-Path $ArtifactDir 'trial-attachment'
+    New-Item -ItemType Directory -Force -Path $trialDir | Out-Null
+    $txt = Join-Path $trialDir 'trial-attachment.txt'
+    Set-Content -LiteralPath $txt -Value 'TRIPLE.A CI trial attachment - no live data.' -Encoding UTF8
+    $dxf = Join-Path $trialDir 'trial-drawing.dxf'
+    Set-Content -LiteralPath $dxf -Encoding ASCII -Value @(
+        '0','SECTION','2','ENTITIES','0','LINE','8','CI','10','0','20','0','11','10','21','10','0','ENDSEC','0','EOF')
+    Log "trial attachment bytes=$((Get-Item $txt).Length); trial DXF bytes=$((Get-Item $dxf).Length)"
+    $notepad = Start-Process -FilePath 'notepad.exe' -ArgumentList "`"$txt`"" -PassThru
+    Start-Sleep -Seconds 3
+    Save-Screenshot '07-trial-attachment-open.png'
+    if ($notepad.HasExited) { throw 'Trial attachment viewer exited immediately' }
+    Log 'trial attachment opened in Notepad; DXF generated but no AutoCAD association is assumed on the runner'
+    Log 'UI SMOKE OK'
+} catch {
+    Log "UI SMOKE FAILED: $($_.Exception.Message)"
+    try { Save-Screenshot '99-failure.png' } catch { }
+    throw
+} finally {
+    if ($null -ne $notepad -and -not $notepad.HasExited) {
+        try { $null = $notepad.CloseMainWindow(); Start-Sleep -Seconds 1 } catch { }
+        if (-not $notepad.HasExited) { $notepad.Kill() }
+    }
+    if ($null -ne $app -and -not $app.HasExited) {
+        try { $null = $app.CloseMainWindow(); Start-Sleep -Seconds 3 } catch { }
+        if (-not $app.HasExited) { $app.Kill() }
+    }
+}
