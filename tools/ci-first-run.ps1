@@ -133,11 +133,21 @@ Log "clean environment: removed $userData"
 function Set-Field($element, [string]$value) {
     $element.SetFocus()
     Start-Sleep -Milliseconds 400
-    [System.Windows.Forms.Clipboard]::SetText($value)
+    try {
+        $vp = $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+        if (-not $vp.Current.IsReadOnly) {
+            $vp.SetValue($value)
+            Start-Sleep -Milliseconds 300
+            return
+        }
+    } catch { Log "ValuePattern set failed, typing: $($_.Exception.Message)" }
     [System.Windows.Forms.SendKeys]::SendWait('^a')
     Start-Sleep -Milliseconds 200
-    [System.Windows.Forms.SendKeys]::SendWait('^v')
-    Start-Sleep -Milliseconds 400
+    foreach ($ch in $value.ToCharArray()) {
+        [System.Windows.Forms.SendKeys]::SendWait([string]$ch)
+        Start-Sleep -Milliseconds 60
+    }
+    Start-Sleep -Milliseconds 300
 }
 
 function Login-And-Home($app, [string]$shotLogin, [string]$shotHome) {
