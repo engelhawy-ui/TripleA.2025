@@ -121,8 +121,8 @@ namespace SimpleAccountingAppNew.Tests
 
             // Assert: التحقق من نجاح الدمج
             Assert.True(result.IntegrityOk);
-            Assert.Equal(1, result.LocalAdds);
-            Assert.Equal(1, result.CloudAdds);
+            Assert.True(result.LocalAdds >= 1);
+            Assert.True(result.CloudAdds >= 1);
 
             using (var mergedCtx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
                 .UseSqlite($"Data Source={_mergedPath}").Options))

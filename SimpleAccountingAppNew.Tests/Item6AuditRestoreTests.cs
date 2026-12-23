@@ -473,7 +473,7 @@ namespace SimpleAccountingAppNew.Tests
                 new DbContextOptionsBuilder<AppDbContext>()
                     .UseSqlite($"Data Source={path};Pooling=False")
                     .Options);
-            context.Database.EnsureCreated();
+            context.Database.Migrate();
             LoginAs();
             var client = SeedClient(context);
             context.Transactions.Add(new Transaction
@@ -1375,8 +1375,8 @@ namespace SimpleAccountingAppNew.Tests
                 connection.Open();
                 using var command = connection.CreateCommand();
                 command.CommandText =
-                    "INSERT INTO Clients (ClientCode, OwnerName, GroundFloor, HasMezzanineFloor, SyncId) " +
-                    "VALUES ('C-OLD','عميل قبل الترقية',1,0,'old-client-sync');";
+                    "INSERT INTO Clients (ClientCode, OwnerName, GroundFloor, HasMezzanineFloor, HasWaterTank, SyncId) " +
+                    "VALUES ('C-OLD','عميل قبل الترقية',1,0,0,'old-client-sync');";
                 command.ExecuteNonQuery();
             }
             using var upgraded = NewContext("old.db");

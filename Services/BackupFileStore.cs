@@ -93,7 +93,7 @@ namespace SimpleAccountingAppNew.Services
                 }
 
                 byte[] header = new byte[16];
-                using (var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                using (var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                 {
                     if (fs.Read(header, 0, header.Length) < header.Length)
                     {

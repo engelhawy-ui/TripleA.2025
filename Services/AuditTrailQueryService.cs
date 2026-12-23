@@ -125,7 +125,7 @@ namespace SimpleAccountingAppNew.Services
                                     CategoryData, a.ActorUsername,
                                     a.ActorRole, a.Reason, a.Summary,
                                     a.EntityType, a.EntityKey,
-                                    a.ActionText, a.MachineName,
+                                    a.ActionText, a.MachineName, a.ChangesJson,
                                     a.Sequence.ToString()
                                 },
                                 search))
