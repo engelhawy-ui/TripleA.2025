@@ -185,6 +185,17 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("settings.BackupIntervalIndex", app);
         }
 
+        [Fact]
+        public void App_FirstRunTempSettings_ParsedAsJsonDocumentNotDynamic()
+        {
+            // مثبت على Windows نظيف (Actions Run #4): Deserialize<dynamic>
+            // يعيد JsonElement ومقارنته بـ null ترمي RuntimeBinderException
+            // فلا يُنشأ مدير أول تشغيل وتتكرر شاشة الإعداد بلا دخول.
+            string app = Read("App.xaml.cs");
+            Assert.DoesNotContain("Deserialize<dynamic>", app);
+            Assert.Contains("JsonDocument.Parse(settingsJson)", app);
+        }
+
         // ---------- نسخة الإغلاق وحد آخر 10 ----------
 
         [Fact]

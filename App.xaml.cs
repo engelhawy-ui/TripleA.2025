@@ -1281,12 +1281,17 @@ namespace SimpleAccountingAppNew
                         try
                         {
                             var settingsJson = File.ReadAllText(tempSettingsPath);
-                            var firstrunSettings = System.Text.Json.JsonSerializer.Deserialize<dynamic>(settingsJson);
+                            // Deserialize<dynamic> يعيد JsonElement ومقارنته
+                            // بـ null ترمي RuntimeBinderException فلا يُنشأ
+                            // المدير أبدًا وتتكرر شاشة أول تشغيل (مثبت على
+                            // Windows نظيف في Actions Run #4) — تحليل صريح.
+                            using var firstrunDoc = System.Text.Json.JsonDocument.Parse(settingsJson);
+                            var firstrunSettings = firstrunDoc.RootElement;
 
-                            if (firstrunSettings != null && firstrunSettings.GetProperty("Mode").GetString() == "NewDatabase")
+                            if (firstrunSettings.GetProperty("Mode").GetString() == "NewDatabase")
                             {
-                                string username = firstrunSettings.GetProperty("Username").GetString();
-                                string passwordHash = firstrunSettings.GetProperty("Password").GetString();
+                                string username = firstrunSettings.GetProperty("Username").GetString() ?? string.Empty;
+                                string passwordHash = firstrunSettings.GetProperty("Password").GetString() ?? string.Empty;
                                 var applied = FirstRunAdminService.ApplyFirstRunAdmin(
                                     dbContext, username, passwordHash);
                                 if (applied != FirstRunAdminResult.Created)
@@ -1369,8 +1374,9 @@ namespace SimpleAccountingAppNew
                             try
                             {
                                 var settingsJson = File.ReadAllText(tempSettingsPath);
-                                var firstrunSettings = System.Text.Json.JsonSerializer.Deserialize<dynamic>(settingsJson);
-                                if (firstrunSettings != null && firstrunSettings.GetProperty("Mode").GetString() == "NewDatabase")
+                                using var firstrunDoc = System.Text.Json.JsonDocument.Parse(settingsJson);
+                                var firstrunSettings = firstrunDoc.RootElement;
+                                if (firstrunSettings.GetProperty("Mode").GetString() == "NewDatabase")
                                 {
                                     FirstRunAdminService.ApplyFirstRunAdmin(
                                         dbContext,
