@@ -343,7 +343,7 @@ try {
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
 
     Click-Element (Find-ByName $homeWin 'ملخص أرصدة العملاء' 45) 'ClientsSummaryButton'
-    $summary = Wait-Window $app.Id 'ملخص أرصدة العملاء' 60
+    $summary = Wait-Window $app.Id 'ملخص العملاء' 60
     Start-Sleep -Seconds 3
     Save-Screenshot '06e-clients-summary-statement-link.png'
     Click-Element (Find-ByName $summary 'الرئيسية' 30) 'Summary home'
