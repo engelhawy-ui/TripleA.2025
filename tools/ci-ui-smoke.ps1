@@ -312,7 +312,7 @@ try {
     Save-Screenshot '06-home-return.png'
 
     # v53-v56 additions on isolated trial DB (no live data, no sending):
-    try { $homeWin.SetFocus() } catch { }; [System.Windows.Forms.SendKeys]::SendWait('{END}'); Start-Sleep -Seconds 1
+    $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 30
     Click-Element (Find-ByName $homeWin 'فواتير المشتريات' 45) 'PurchaseInvoicesButton'
     $invoices = Wait-Window $app.Id 'إدارة فواتير المشتريات' 60
     $null = Find-ByName $invoices 'فاتورة من صورة (قراءة محلية)' 30
