@@ -176,6 +176,10 @@ try {
     [System.Windows.Forms.SendKeys]::SendWait('Smoke-Test-123')
     Click-Element (Find-ById $login 'LoginButton') 'LoginButton'
 
+    try {
+        $welcome = Wait-Window $app.Id 'تسجيل دخول ناجح' 15
+        Click-Element (Find-ByName $welcome 'OK' 10) 'Welcome OK'
+    } catch { Log "welcome dialog not shown: $($_.Exception.Message)" }
     $home = Wait-Window $app.Id 'الصفحة الرئيسية' 90
     try {
         $windowPattern = $home.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)

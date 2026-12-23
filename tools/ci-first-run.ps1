@@ -147,6 +147,10 @@ function Login-And-Home($app, [string]$shotLogin, [string]$shotHome) {
     Set-Field (Find-ById $login 'UsernameTextBox') 'ciadmin'
     Set-Field (Find-ById $login 'PasswordBox') 'Ci-First-Run-123'
     Click-Element (Find-ById $login 'LoginButton') 'LoginButton'
+    try {
+        $welcome = Wait-Window $app.Id 'تسجيل دخول ناجح' 15
+        Click-Element (Find-ByName $welcome 'OK' 10) 'Welcome OK'
+    } catch { Log "welcome dialog not shown: $($_.Exception.Message)" }
     $home = Wait-Window $app.Id 'الصفحة الرئيسية' 90
     Start-Sleep -Seconds 3
     Save-Screenshot $shotHome

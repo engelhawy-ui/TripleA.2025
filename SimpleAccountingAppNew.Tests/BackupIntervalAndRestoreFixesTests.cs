@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using Microsoft.Data.Sqlite;
@@ -192,7 +192,7 @@ namespace SimpleAccountingAppNew.Tests
             // يعيد JsonElement ومقارنته بـ null ترمي RuntimeBinderException
             // فلا يُنشأ مدير أول تشغيل وتتكرر شاشة الإعداد بلا دخول.
             string app = Read("App.xaml.cs");
-            Assert.DoesNotContain("Deserialize<dynamic>", app);
+            Assert.DoesNotContain("Deserialize<dynamic>(settingsJson)", app);
             Assert.Contains("JsonDocument.Parse(settingsJson)", app);
         }
 

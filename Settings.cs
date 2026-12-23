@@ -10,7 +10,7 @@ namespace SimpleAccountingAppNew
         private static readonly string UserDataPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TripleA_UserData");
 
         // nombre del taller/empresa
-        public string CompanyName { get; set; } = "nombre del taller predeterminado";
+        public string CompanyName { get; set; } = "اسم المكتب الافتراضي";
 
         // ruta del logotipo del taller/empresa (se guardará la ruta, no la imagen)
         // يُنسخ تلقائياً إلى مجلد البيانات
