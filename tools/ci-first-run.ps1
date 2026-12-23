@@ -33,6 +33,12 @@ public static class CiMouse {
         System.Threading.Thread.Sleep(120);
         mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
     }
+    public static void Wheel(int x, int y, int delta) {
+        SetCursorPos(x, y);
+        System.Threading.Thread.Sleep(200);
+        mouse_event(0x0800, 0, 0, unchecked((uint)delta), UIntPtr.Zero);
+        System.Threading.Thread.Sleep(300);
+    }
 }
 '@
 
@@ -115,6 +121,12 @@ function Click-Element($element, [string]$label) {
         $scroll.ScrollIntoView()
         Start-Sleep -Milliseconds 600
     } catch { }
+    for ($i = 0; $i -lt 8; $i++) {
+        $r = $element.Current.BoundingRectangle
+        $screen = [System.Windows.Forms.SystemInformation]::VirtualScreen
+        if ($r.Top -ge $screen.Top -and ($r.Top + $r.Height) -le ($screen.Top + $screen.Height)) { break }
+        [CiMouse]::Wheel([int]($screen.Left + $screen.Width / 2), [int]($screen.Top + $screen.Height / 2), -1200)
+    }
     try {
         $invoke = $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
         $invoke.Invoke()
