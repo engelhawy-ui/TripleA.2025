@@ -209,7 +209,12 @@ try {
     } catch { Log "maximize skipped: $($_.Exception.Message)" }
     Start-Sleep -Seconds 3
     Save-Screenshot '02-home.png'
+    $homeWin.SetFocus()
+    [System.Windows.Forms.SendKeys]::SendWait('{END}')
+    Start-Sleep -Seconds 2
+    Save-Screenshot '02b-home-scrolled.png'
 
+    $homeWin.SetFocus(); [System.Windows.Forms.SendKeys]::SendWait('{END}'); Start-Sleep -Seconds 1
     Click-Element (Find-ById $homeWin 'SettingsButton' 45) 'SettingsButton'
     Start-Sleep -Seconds 4
     Save-Screenshot '03-settings.png'
@@ -217,6 +222,7 @@ try {
     Start-Sleep -Seconds 2
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 30
 
+    $homeWin.SetFocus(); [System.Windows.Forms.SendKeys]::SendWait('{END}'); Start-Sleep -Seconds 1
     Click-Element (Find-ById $homeWin 'ClientsButton' 45) 'ClientsButton'
     $clients = Wait-Window $app.Id 'إدارة العملاء' 60
     Start-Sleep -Seconds 3
@@ -225,6 +231,7 @@ try {
     Start-Sleep -Seconds 2
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
 
+    $homeWin.SetFocus(); [System.Windows.Forms.SendKeys]::SendWait('{END}'); Start-Sleep -Seconds 1
     Click-Element (Find-ById $homeWin 'SuppliersButton' 45) 'SuppliersButton'
     $suppliers = Wait-Window $app.Id 'إدارة الموردين' 60
     Start-Sleep -Seconds 3
@@ -235,6 +242,7 @@ try {
     Save-Screenshot '06-home-return.png'
 
     # v53-v56 additions on isolated trial DB (no live data, no sending):
+    $homeWin.SetFocus(); [System.Windows.Forms.SendKeys]::SendWait('{END}'); Start-Sleep -Seconds 1
     Click-Element (Find-ById $homeWin 'PurchaseInvoicesButton' 45) 'PurchaseInvoicesButton'
     $invoices = Wait-Window $app.Id 'إدارة فواتير المشتريات' 60
     $null = Find-ByName $invoices 'فاتورة من صورة (قراءة محلية)' 30
@@ -244,6 +252,7 @@ try {
     Start-Sleep -Seconds 2
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
 
+    $homeWin.SetFocus(); [System.Windows.Forms.SendKeys]::SendWait('{END}'); Start-Sleep -Seconds 1
     Click-Element (Find-ById $homeWin 'SettingsButton' 45) 'SettingsButton material prices'
     Start-Sleep -Seconds 3
     Click-Element (Find-ByName $homeWin 'أسعار الخامات والتسعير' 45) 'MaterialPricesButton'
@@ -253,6 +262,7 @@ try {
     Start-Sleep -Seconds 2
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
 
+    $homeWin.SetFocus(); [System.Windows.Forms.SendKeys]::SendWait('{END}'); Start-Sleep -Seconds 1
     Click-Element (Find-ById $homeWin 'SiteManagementButton' 45) 'SiteManagementButton'
     $sites = Wait-Window $app.Id 'متابعة المواقع' 60
     Start-Sleep -Seconds 3
@@ -261,6 +271,7 @@ try {
     Start-Sleep -Seconds 2
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
 
+    $homeWin.SetFocus(); [System.Windows.Forms.SendKeys]::SendWait('{END}'); Start-Sleep -Seconds 1
     Click-Element (Find-ById $homeWin 'ClientsSummaryButton' 45) 'ClientsSummaryButton'
     $summary = Wait-Window $app.Id 'ملخص أرصدة العملاء' 60
     Start-Sleep -Seconds 3
