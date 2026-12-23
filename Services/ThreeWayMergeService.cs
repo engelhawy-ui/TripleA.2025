@@ -124,6 +124,16 @@ namespace SimpleAccountingAppNew.Services
 
         private const string SyncMetaTable = "_SyncMeta";
         public const string AuditEntriesTable = "AuditEntries";
+        // جداول إلحاقية بمفتاح GUID تُدمج اتحادًا كسجل التدقيق
+        // (بند 10 قيد سند الثالث): أحداث بند التسليم وتقاريره
+        // المحفوظة ومسح توقيعه — لا دمج حقول ولا حذف ولا تعديل
+        // صف بنفس GUID يمر صامتًا، والحالة تُشتق من الأحداث.
+        public static readonly HashSet<string> AppendOnlyGuidTables =
+            new(StringComparer.OrdinalIgnoreCase)
+            {
+                AuditEntriesTable, "SiteNoteEvents",
+                "SnagReports", "SnagReportSignatures"
+            };
         private const string MigrationsHistoryTable = "__EFMigrationsHistory";
         private const string MigrationsLockTable = "__EFMigrationsLock";
 
@@ -152,6 +162,14 @@ namespace SimpleAccountingAppNew.Services
                 ["WorkflowSteps.SourceTemplateStepId"] = "WorkflowTemplateSteps",
                 // مسؤول معيّن (مهندس) بلا FK معلن
                 ["Workflows.AssignedTo"] = "Engineers",
+                // بند تسليم (10): مسؤول مقاول ودليل مرفق وتقرير
+                // مشروع ومسح توقيع — روابط بلا FK معلن تُصلَح
+                // بعد إعادة الترقيم حتى لا تشير لصف آخر بصمت
+                ["SiteNotes.ResponsibleContractorId"] = "SuppliersOrContractors",
+                ["SiteNoteEvents.EvidenceAttachmentId"] = "SiteAttachments",
+                ["SiteNoteEvents.ProjectId"] = "SiteProjects",
+                ["SnagReports.ProjectId"] = "SiteProjects",
+                ["SnagReportSignatures.ProjectId"] = "SiteProjects",
                 ["WorkflowSteps.AssignedTo"] = "Engineers",
             };
 
@@ -217,7 +235,15 @@ namespace SimpleAccountingAppNew.Services
 
         /// <summary>أعمدة ‎*Id ليست روابط صفوف فلا تُفحص كروابط مجهولة.</summary>
         private static readonly HashSet<string> NonLinkIdColumns =
-            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "SyncId", "EngineerTaxId" };
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "SyncId", "EngineerTaxId",
+                // مفاتيح مستخدمين لقطات تاريخية في بند 10 لا روابط حية
+                "ActorUserKey", "CreatedByUserKey",
+                "LastVerificationRequestedByUserKey",
+                "ClosureApprovedByUserKey", "GeneratedByUserKey",
+                "UploadedByUserKey"
+            };
 
         private sealed class ColumnMeta
         {
@@ -363,10 +389,9 @@ namespace SimpleAccountingAppNew.Services
                     // سجل تدقيق البيانات إلحاقي صراحة (بند 6):
                     // اتحاد بالـ GUID لا دمج حقول، فلا حذف ولا
                     // تعديل سطر تدقيق يمر عبر المزامنة صامتًا
-                    if (string.Equals(table.Name, AuditEntriesTable,
-                            StringComparison.OrdinalIgnoreCase))
+                    if (AppendOnlyGuidTables.Contains(table.Name))
                     {
-                        mergedAll[table.Name] = MergeAuditEntries(
+                        mergedAll[table.Name] = MergeAppendOnlyGuidTable(
                             table,
                             LoadRows(baseCon, table, table.Base, "الأصل"),
                             LoadRows(localCon, table, table.Local, "المحلية"),
@@ -1284,7 +1309,7 @@ namespace SimpleAccountingAppNew.Services
         /// - غياب الجدول في نسخة (إصدار أقدم) = لا أسطر منها،
         ///   مع تحذير، لا حذف لأسطر النسخ الأخرى.
         /// </summary>
-        private static List<MergedRow> MergeAuditEntries(
+        private static List<MergedRow> MergeAppendOnlyGuidTable(
             UnionTable table,
             Dictionary<string, List<Dictionary<string, object?>>>? baseRowsOrNull,
             Dictionary<string, List<Dictionary<string, object?>>>? localRowsOrNull,
@@ -1292,21 +1317,24 @@ namespace SimpleAccountingAppNew.Services
             List<string> warnings,
             ref TableStats stats)
         {
-            string[] required =
-                { "Id", "DeviceId", "SegmentId", "Sequence", "PrevHash", "Hash" };
+            bool isAudit = string.Equals(table.Name, AuditEntriesTable,
+                StringComparison.OrdinalIgnoreCase);
+            string[] required = isAudit
+                ? new[] { "Id", "DeviceId", "SegmentId", "Sequence", "PrevHash", "Hash" }
+                : new[] { "Id" };
             foreach (string column in required)
             {
                 if (table.FindColumn(column) == null)
                     throw new MergeRefusedException(
                         "تعذّر الدمج الثلاثي بأمان ولم تُستبدل أي نسخة: " +
-                        $"جدول سجل التدقيق «{table.Name}» ينقصه عمود " +
+                        $"جدول إلحاقي «{table.Name}» ينقصه عمود " +
                         $"«{column}» اللازم لدمج إلحاقي موثوق (بوابة مخطط). " +
                         "حدّث البرنامج على الجهازين إلى نفس الإصدار ثم أعد المزامنة.");
             }
             if (baseRowsOrNull == null || localRowsOrNull == null
                 || cloudRowsOrNull == null)
                 warnings.Add(
-                    "جدول سجل التدقيق غائب في إحدى النسخ (إصدار أقدم غالبًا)؛ " +
+                    $"جدول «{table.Name}» الإلحاقي غائب في إحدى النسخ (إصدار أقدم غالبًا)؛ " +
                     "دُمجت أسطر النسخ الموجودة اتحادًا ولم يُحذف أي سطر.");
 
             int localAdds = 0, cloudAdds = 0;
@@ -1326,7 +1354,7 @@ namespace SimpleAccountingAppNew.Services
                         if (string.IsNullOrWhiteSpace(id))
                             throw new MergeRefusedException(
                                 "تعذّر الدمج الثلاثي بأمان ولم تُستبدل أي نسخة: " +
-                                "سطر سجل تدقيق بلا معرّف GUID، فلا يمكن دمجه " +
+                                $"سطر في «{table.Name}» بلا معرّف GUID، فلا يمكن دمجه " +
                                 "إلحاقيًا بيقين.");
                         if (!byId.TryGetValue(id, out var existing))
                         {
@@ -1344,7 +1372,7 @@ namespace SimpleAccountingAppNew.Services
                             if (!ValuesEqual(existing.Row[col.Name], row[col.Name]))
                                 throw new MergeRefusedException(
                                     "تعذّر الدمج الثلاثي بأمان ولم تُستبدل أي نسخة: " +
-                                    $"سطر سجل التدقيق {id} موجود بمحتوى مختلف " +
+                                    $"سطر «{table.Name}» {id} موجود بمحتوى مختلف " +
                                     $"في عمود «{col.Name}» بين النسخ — سطر تدقيق " +
                                     "عُدّل بعد تسجيله، ولا يُختار أي محتوى صامتًا. " +
                                     "راجع النسختين يدويًا.");
@@ -1360,7 +1388,9 @@ namespace SimpleAccountingAppNew.Services
             stats.LocalAdds += localAdds;
             stats.CloudAdds += cloudAdds;
 
-            // تفرع سلسلة: نفس جهاز/مقطع/تسلسل بسطرين مختلفين
+            // تفرع سلسلة التدقيق فقط: نفس جهاز/مقطع/تسلسل بسطرين مختلفين
+            if (isAudit)
+            {
             var sequenceOwners = new Dictionary<string, string>(
                 StringComparer.OrdinalIgnoreCase);
             foreach (var (id, (row, _)) in byId)
@@ -1380,6 +1410,7 @@ namespace SimpleAccountingAppNew.Services
                 sequenceOwners[slot] = id;
             }
 
+            }
             return byId.Values
                 .Select(v =>
                 {

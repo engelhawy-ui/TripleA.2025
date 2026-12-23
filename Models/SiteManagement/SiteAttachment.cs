@@ -51,6 +51,17 @@ namespace SimpleAccountingAppNew.Models.SiteManagement
         public bool? ShowInClientReport { get; set; }
 
         /// <summary>
+        /// دور المرفق في بند تسليم (بند 10): قبل/بعد/مستند/عام.
+        /// فارغ للمرفقات القائمة وغير التسليمية — لا تصنيف تخميني.
+        /// </summary>
+        [MaxLength(20)]
+        public string? SnagPhotoRole { get; set; }
+
+        /// <summary>بصمة SHA-256 للمحتوى عند ربطه دليلَ تسليم.</summary>
+        [MaxLength(64)]
+        public string? ContentHash { get; set; }
+
+        /// <summary>
         /// صورة قابلة للمعاينة فعلًا في البطاقة؟ الحاكم هو مسار
         /// المعاينة نفسه (المصغرة إن وُجدت وإلا الأصل) وامتداده
         /// ضمن ما يفكّه WPF (ImagePreviewSupport — نفس قائمة

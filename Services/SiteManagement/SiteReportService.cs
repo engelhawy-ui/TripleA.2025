@@ -1,4 +1,4 @@
-﻿// SiteReportService.cs
+// SiteReportService.cs
 // مرحلة 4 — توحيد تصدير تقارير الموقع (صفوف التدقيق 18-21):
 // مصدر واحد لبناء مستند التقرير لكل الأنواع الأربعة (عميل/مشروع/مراحل/يوميات).
 //   SiteReportData            لقطة بيانات نقية (بلا EF/WPF) قابلة للاختبار.
@@ -108,6 +108,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
         /// <summary>تقرير العميل يعرض الظاهرة للعميل فقط — يفلترها الباني نفسه.</summary>
         public bool IsClientVisible { get; set; }
+        /// <summary>بند تسليم Snag: تقريره مستقل، لا يدخل تقرير المتابعة الدوري.</summary>
+        public bool IsSnag { get; set; }
         public string Category { get; set; } = SiteNoteCategories.General;
         public string? Priority { get; set; }
         public DateTime? DueDate { get; set; }
@@ -1316,7 +1318,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             {
                 // الظاهرة للعميل فقط من الاستعلام، والباني يفلتر مجددًا.
                 data.Notes = _context.SiteNotes
-                    .Where(n => n.ProjectId == projectId && n.IsClientVisible)
+                    .Where(n => n.ProjectId == projectId && n.IsClientVisible
+                                && !n.IsSnag)
                     .OrderByDescending(n => n.CreatedAt)
                     .ToList()
                     .Select(n => new SiteReportNote
@@ -1326,6 +1329,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         CreatedAt = n.CreatedAt,
                         Status = n.Status,
                         IsClientVisible = n.IsClientVisible,
+                        IsSnag = n.IsSnag,
                         Category = string.IsNullOrWhiteSpace(n.Category)
                             ? SiteNoteCategories.General : n.Category,
                         Priority = n.Priority,
@@ -1344,7 +1348,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 // كل الصور بلا قصّ. مرفق قديم بلا FileType يُعرَف بامتداده
                 // (بدل تعديل قاعدة البيانات من مسار تقرير كما كان يحدث).
                 var visibleNoteIds = _context.SiteNotes
-                    .Where(n => n.ProjectId == projectId && n.IsClientVisible)
+                    .Where(n => n.ProjectId == projectId && n.IsClientVisible
+                                && !n.IsSnag)
                     .Select(n => n.Id).ToList();
                 // صورة مرفقة بيومية غير معتمدة لا تصل للعميل تلقائيًا؛
                 // اختيار صريح بالإظهار وحده يتجاوز ذلك.

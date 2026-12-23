@@ -1,4 +1,4 @@
-﻿// ClientProjectReportBuilder.cs
+// ClientProjectReportBuilder.cs
 // v02.15.00 — تقرير متابعة مشروع كامل للعميل بمراحله الثلاث:
 // غلاف وملخص تنفيذي بمؤشر حالة مكتوب وإنجاز فعلي مقابل مخطط،
 // جدول زمني بشريط بصري وانحرافات وتسليم متوقع، ما تم إنجازه من
@@ -155,7 +155,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 : stages.Any(s => s.Status == "قيد التنفيذ") || started ? "جارٍ"
                 : string.IsNullOrWhiteSpace(data.Status) ? "غير محدد" : data.Status;
 
-            var openUrgent = data.Notes.Any(n => n.IsClientVisible
+            var openUrgent = data.Notes.Any(n => n.IsClientVisible && !n.IsSnag
                 && n.Status != "مغلقة"
                 && (n.Priority == "عالية" || n.Priority == "عاجلة")
                 && n.Category != SiteNoteCategories.General);
@@ -386,7 +386,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             // بلا تضمين لا تصل ملاحظة لأي قسم (معوقات/قرارات/
             // مخاطر/جودة/أوامر تغيير) حتى لو حملتها اللقطة.
             var visibleNotes = options.IncludeNotes
-                ? data.Notes.Where(n => n.IsClientVisible).ToList()
+                ? data.Notes.Where(n => n.IsClientVisible && !n.IsSnag).ToList()
                 : new List<SiteReportNote>();
             var decisions = visibleNotes
                 .Where(n => n.Category == SiteNoteCategories.ClientDecision
@@ -478,7 +478,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         {
             var analytics = SiteTimelineAnalyzer.Analyze(data, issuedAt.Date);
             var decision = data.Notes
-                .Where(n => n.IsClientVisible
+                .Where(n => n.IsClientVisible && !n.IsSnag
                             && n.Category == SiteNoteCategories.ClientDecision
                             && n.Status != "مغلقة")
                 .OrderBy(n => n.DueDate ?? DateTime.MaxValue)

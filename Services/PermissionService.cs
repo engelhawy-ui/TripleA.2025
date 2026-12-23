@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Windows;
@@ -47,7 +47,9 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>عرض سجل تدقيق التصدير والطباعة.</summary>
         ViewExportAudit,
         /// <summary>الشركاء وتوزيع الأرباح — مدير فقط (أرقام حساسة).</summary>
-        ManagePartners
+        ManagePartners,
+        /// <summary>اعتماد إغلاق بند تسليم Snag — مسؤول ومدير فقط (بند 10).</summary>
+        ApproveSnagClosure
     }
 
     /// <summary>
@@ -172,6 +174,7 @@ namespace SimpleAccountingAppNew.Services
             AppPermission.Restore => "استعادة النسخ الاحتياطية",
             AppPermission.ViewExportAudit => "عرض سجل تدقيق التصدير والطباعة",
             AppPermission.ManagePartners => "الشركاء وتوزيع الأرباح",
+            AppPermission.ApproveSnagClosure => "اعتماد إغلاق بنود التسليم",
             _ => "هذا الإجراء"
         };
 

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -6,6 +6,7 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Models.SiteManagement;
+using SimpleAccountingAppNew.Services.SiteManagement;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -25,7 +26,9 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>أقدم عهدة مفتوحة تجاوزت المدة المسموحة (بند 19).</summary>
         CustodyOverdue = 6,
         /// <summary>مديونية موردين تجاوز عمرها 60 يومًا (بند 19).</summary>
-        SupplierDebtAged = 7
+        SupplierDebtAged = 7,
+        /// <summary>بند تسليم مانع مفتوح أو متأخر (بند 10) — لوحة صباح فقط، بلا مهمة تلقائية.</summary>
+        Snag = 8
     }
 
     /// <summary>
@@ -67,6 +70,7 @@ namespace SimpleAccountingAppNew.Services
             SmartAlertKind.LicenseFeesDue => "أتعاب ترخيص",
             SmartAlertKind.CustodyOverdue => "عهدة قديمة",
             SmartAlertKind.SupplierDebtAged => "مديونية قديمة",
+            SmartAlertKind.Snag => "ملاحظة تسليم",
             _ => "تنبيه"
         };
 
@@ -114,6 +118,12 @@ namespace SimpleAccountingAppNew.Services
         int ContractId, string ContractNumber, string ClientName,
         decimal TotalFees, decimal Collected, decimal Remaining);
 
+    /// <summary>بند تسليم مفتوح بحالته المشتقة من أحداثه (بند 10).</summary>
+    public sealed record SnagAlertInput(
+        int ProjectId, string ProjectName, int? SnagNumber, string Title,
+        string? Location, string? Severity, string State,
+        DateTime? DueDate, string? Responsible);
+
     /// <summary>عهدة مفتوحة تجاوزت المدة (بند 19) — الاسم للعرض، والربط بالمعرف.</summary>
     public sealed record CustodyOverdueInput(
         int? EmployeeId, string HolderName, decimal Balance,
@@ -148,7 +158,8 @@ namespace SimpleAccountingAppNew.Services
             IEnumerable<IssuedLicenseInput>? issuedLicenses = null,
             IEnumerable<LicenseFeesDueInput>? licenseFees = null,
             IEnumerable<CustodyOverdueInput>? overdueCustodies = null,
-            DebtAgingResult? debtAging = null)
+            DebtAgingResult? debtAging = null,
+            IEnumerable<SnagAlertInput>? snags = null)
         {
             var alerts = new List<SmartAlert>();
             var day = today.Date;
@@ -376,6 +387,37 @@ namespace SimpleAccountingAppNew.Services
                 });
             }
 
+            // 9) بنود تسليم مانعة مفتوحة أو متأخرة (بند 10):
+            //    تنبيه لوحة صباح فقط كما حسم سند، بلا مهمة تلقائية.
+            //    المانع المفتوح يظهر ولو لم يتأخر بعد لأنه يمنع
+            //    التسليم؛ وغير المانع يظهر عند تأخره عن موعده اليدوي.
+            foreach (var snag in snags ?? Enumerable.Empty<SnagAlertInput>())
+            {
+                bool blocker = snag.Severity == SnagSeverities.Blocker;
+                bool overdue = SnagLogic.IsOverdue(snag.State, snag.DueDate, day);
+                if (!SnagStates.IsStillOpen(snag.State) || (!blocker && !overdue))
+                    continue;
+                string number = snag.SnagNumber.HasValue
+                    ? $"S-{snag.SnagNumber.Value:000}" : "بند تسليم";
+                alerts.Add(new SmartAlert(
+                    SmartAlertKind.Snag,
+                    blocker ? NotificationPriority.Critical
+                        : NotificationPriority.High,
+                    blocker
+                        ? $"بند تسليم مانع مفتوح {number} — {snag.ProjectName}"
+                        : $"بند تسليم متأخر {number} — {snag.ProjectName}",
+                    $"{snag.Title} | {snag.Location} | الحالة: {snag.State}" +
+                    (string.IsNullOrWhiteSpace(snag.Responsible)
+                        ? string.Empty : $" | المسؤول: {snag.Responsible}") +
+                    (overdue ? " | متأخر عن موعده" : string.Empty),
+                    null, snag.DueDate, "موعد الإصلاح")
+                {
+                    Target = new NotificationTarget(
+                        NotificationTargetKind.SiteProject, snag.ProjectId,
+                        "فتح المشروع")
+                });
+            }
+
             // ترتيب العرض: الأولوية أولًا، ثم الأقرب تاريخًا (بلا تاريخ أخيرًا)، ثم الأكبر مبلغًا.
             return alerts
                 .OrderByDescending(a => a.Priority)
@@ -432,6 +474,7 @@ namespace SimpleAccountingAppNew.Services
             AppendGroup(sb, alerts, SmartAlertKind.LicenseStalled, "تراخيص واقفة", today);
             AppendGroup(sb, alerts, SmartAlertKind.CustodyOverdue, "عهد مفتوحة قديمة", today);
             AppendGroup(sb, alerts, SmartAlertKind.SupplierDebtAged, "مديونية موردين قديمة", today);
+            AppendGroup(sb, alerts, SmartAlertKind.Snag, "ملاحظات تسليم مانعة/متأخرة", today);
             return sb.ToString().TrimEnd();
         }
 
@@ -522,7 +565,8 @@ namespace SimpleAccountingAppNew.Services
                 LoadIssuedLicenses(context, validityMonths),
                 LoadLicenseFeesDue(context),
                 LoadOverdueCustodies(context, today, maxCustodyDays),
-                LoadDebtAging(context, today));
+                LoadDebtAging(context, today),
+                LoadSnags(context));
         }
 
         // رخص صادرة (بند 18): كل LicenseDetail له انتهاء مكتوب أو
@@ -613,6 +657,32 @@ namespace SimpleAccountingAppNew.Services
                     : c.AccountName,
                 c.Balance, c.OldestOpenDate!.Value, c.OldestAgeDays, maxAgeDays))
                 .ToList();
+        }
+
+        // بنود تسليم مفتوحة (بند 10): الحالة مشتقة من الأحداث
+        // لا من ذاكرة العمود، حتى يظهر تنبيه ما بعد دمج جهازين
+        // صحيحًا قبل أي مصالحة كتابية.
+        private static List<SnagAlertInput> LoadSnags(AppDbContext context)
+        {
+            var notes = context.SiteNotes.AsNoTracking()
+                .Where(n => n.IsSnag)
+                .ToList();
+            if (notes.Count == 0)
+                return new List<SnagAlertInput>();
+            var noteIds = notes.Select(n => n.Id).ToList();
+            var events = context.SiteNoteEvents.AsNoTracking()
+                .Where(e => noteIds.Contains(e.NoteId)).ToList();
+            var projectNames = context.SiteProjects.AsNoTracking()
+                .Select(p => new { p.Id, p.ProjectName }).ToList()
+                .ToDictionary(p => p.Id, p => p.ProjectName);
+            return notes.Select(n => new SnagAlertInput(
+                n.ProjectId,
+                projectNames.TryGetValue(n.ProjectId, out var name)
+                    ? name : "مشروع",
+                n.SnagNumber, n.Title, n.SnagLocation, n.SnagSeverity,
+                SnagLogic.Derive(
+                    events.Where(e => e.NoteId == n.Id), n.SnagState).State,
+                n.DueDate, n.AssignedTo)).ToList();
         }
 
         // أعمار مديونية الموردين (بند 19) بنفس تعريف مستحق

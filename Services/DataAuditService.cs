@@ -83,7 +83,13 @@ namespace SimpleAccountingAppNew.Services
             typeof(MaterialMovement),
             // تخطيط تدفق نقدي (بند 9): ضبط تاريخ/يقين/استبعاد
             // وبنود يدوية أحداث تخطيط حساسة تُدقَّق كغيرها
-            typeof(CashFlowPlanItem)
+            typeof(CashFlowPlanItem),
+            // ملاحظات التسليم (بند 10، ثغرة سند 2): الملاحظة
+            // وأحداثها وتقريرها المولّد ومسح توقيعه تدخل سجل
+            // بند 6 — انتقالات البند واعتماده الاستثنائي وتجاوز
+            // تحذير المانع كلها ظاهرة في التدقيق لا في شاشتها فقط
+            typeof(SiteNote), typeof(SiteNoteEvent),
+            typeof(SnagReport), typeof(SnagReportSignature)
         };
 
         private static readonly Dictionary<Type, string> EntityLabels = new()
@@ -125,7 +131,11 @@ namespace SimpleAccountingAppNew.Services
             [typeof(MaterialReservation)] = "حجز خامات",
             [typeof(MaterialReservationPayment)] = "دفعة حجز خامات",
             [typeof(MaterialMovement)] = "حركة خامات",
-            [typeof(CashFlowPlanItem)] = "بند تدفق نقدي متوقع"
+            [typeof(CashFlowPlanItem)] = "بند تدفق نقدي متوقع",
+            [typeof(SiteNote)] = "ملاحظة موقع/بند تسليم",
+            [typeof(SiteNoteEvent)] = "حدث بند تسليم",
+            [typeof(SnagReport)] = "تقرير قائمة تسليم",
+            [typeof(SnagReportSignature)] = "مسح توقيع تقرير تسليم"
         };
 
         public static bool IsAudited(Type type) => AuditedTypes.Contains(type);

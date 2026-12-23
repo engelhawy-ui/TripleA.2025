@@ -49,6 +49,17 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 {
                     var note = await _context.SiteNotes
                         .FirstOrDefaultAsync(n => n.Id == _noteId.Value);
+                    if (note != null && note.IsSnag)
+                    {
+                        // بند التسليم له نافذته وانتقالاته الموثقة؛
+                        // تحريره من هنا كان سيغيّر حالته/ظهوره بلا حدث
+                        MessageBox.Show(this,
+                            "هذه ملاحظة تسليم (Snag) تُحرَّر من قسم «ملاحظات التسليم» في تفاصيل المشروع، لا من نافذة الملاحظة العامة.",
+                            "ملاحظة تسليم", MessageBoxButton.OK,
+                            MessageBoxImage.Information);
+                        Close();
+                        return;
+                    }
                     if (note != null)
                     {
                         TitleTextBox.Text = note.Title;
@@ -105,6 +116,12 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 {
                     var existing = await _context.SiteNotes
                         .FirstOrDefaultAsync(n => n.Id == _noteId.Value);
+                    if (existing != null && existing.IsSnag)
+                    {
+                        MessageBox.Show("ملاحظة التسليم تُحرَّر من قسمها المخصص.", "خطأ",
+                            MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
                     if (existing == null)
                     {
                         MessageBox.Show("الملاحظة لم تعد موجودة", "خطأ",

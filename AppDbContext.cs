@@ -161,6 +161,31 @@ namespace SimpleAccountingAppNew
             }
         }
 
+
+        // ---------- أحداث وتقارير التسليم إلحاقية فقط (بند 10) ----------
+        // حدث بند أو تقرير مولّد أو مسح توقيع لا يُعدَّل ولا يُحذف
+        // بعد تسجيله؛ التصحيح حدث جديد. الدمج بـSQL صريح لا يمر
+        // من هنا، واتحاده بالـGUID يرفض المحتوى المختلف أصلًا.
+        private void GuardSnagAppendOnly()
+        {
+            foreach (var entry in ChangeTracker.Entries()
+                         .Where(e => e.State is EntityState.Modified
+                             or EntityState.Deleted))
+            {
+                string? what = entry.Entity switch
+                {
+                    SiteNoteEvent => "حدث بند تسليم",
+                    SnagReport => "تقرير تسليم مولّد",
+                    SnagReportSignature => "مسح توقيع تقرير تسليم",
+                    _ => null
+                };
+                if (what != null)
+                    throw new InvalidOperationException(
+                        $"{what} سجل إلحاقي لا يُعدَّل ولا يُحذف بعد تسجيله؛ " +
+                        "سجّل حدثًا جديدًا بدل تعديل التاريخ. لم يُحفظ أي تغيير.");
+            }
+        }
+
         // ---------- سجل تدقيق تغييرات البيانات (بند 6) ----------
         // الالتقاط قبل الحفظ (قيم قديمة)، والكتابة في معاملة
         // الحفظ نفسها بعد توليد مفاتيح الصفوف: لا تغيير مالي
@@ -263,6 +288,7 @@ namespace SimpleAccountingAppNew
         public override int SaveChanges(bool acceptAllChangesOnSuccess)
         {
             GuardSavePermissions();
+            GuardSnagAppendOnly();
             GuardContractArchiveState();
             if (!DataAuditService.HasAuditedChanges(this))
                 return base.SaveChanges(acceptAllChangesOnSuccess);
@@ -334,6 +360,7 @@ namespace SimpleAccountingAppNew
             CancellationToken cancellationToken = default)
         {
             GuardSavePermissions();
+            GuardSnagAppendOnly();
             await GuardContractArchiveStateAsync(cancellationToken)
                 .ConfigureAwait(false);
             if (!DataAuditService.HasAuditedChanges(this))
@@ -462,6 +489,11 @@ namespace SimpleAccountingAppNew
         public DbSet<SiteDailyLog> SiteDailyLogs { get; set; }
         public DbSet<SiteAttachment> SiteAttachments { get; set; }
         public DbSet<SiteNote> SiteNotes { get; set; }
+        // ملاحظات التسليم Snag (بند 10): أحداث إلحاقية GUID،
+        // وتقارير PDF محفوظة داخل القاعدة، ومسح توقيع العميل
+        public DbSet<SiteNoteEvent> SiteNoteEvents { get; set; }
+        public DbSet<SnagReport> SnagReports { get; set; }
+        public DbSet<SnagReportSignature> SnagReportSignatures { get; set; }
         public DbSet<SiteAuditLog> SiteAuditLogs { get; set; }
 
         // سجل تدقيق تغييرات البيانات العام (بند 6)
@@ -572,6 +604,24 @@ namespace SimpleAccountingAppNew
                 .HasFilter("\"SourceKind\" <> 'Manual' AND \"SourceKey\" IS NOT NULL");
             modelBuilder.Entity<CashFlowPlanItem>()
                 .HasIndex(i => i.ExpectedDate);
+
+            // ملاحظات التسليم (بند 10): حدث البند لا يُحذف تبعًا
+            // لملاحظته (Restrict) حتى لا يضيع التاريخ بحذف صف،
+            // وفهارس قائمة المشروع وحالته وجولته.
+            modelBuilder.Entity<SiteNote>()
+                .HasIndex(n => new { n.ProjectId, n.IsSnag });
+            modelBuilder.Entity<SiteNoteEvent>()
+                .HasIndex(e => new { e.NoteId, e.OccurredAtUtc });
+            modelBuilder.Entity<SiteNoteEvent>()
+                .HasIndex(e => new { e.ProjectId, e.OccurredAtUtc });
+            modelBuilder.Entity<SiteNoteEvent>()
+                .HasOne(e => e.Note).WithMany()
+                .HasForeignKey(e => e.NoteId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<SnagReport>()
+                .HasIndex(r => new { r.ProjectId, r.GeneratedAtUtc });
+            modelBuilder.Entity<SnagReportSignature>()
+                .HasIndex(x => x.ReportId);
 
             modelBuilder.Entity<User>()
                 .HasIndex(u => u.Username)

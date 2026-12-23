@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.SiteManagement;
@@ -171,8 +171,11 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 var attachments = await _attachmentService.GetProjectAttachmentsAsync(_projectId);
                 AttachmentsItemsControl.ItemsSource = attachments;
 
-                // تحميل الملاحظات
-                NotesItemsControl.ItemsSource = _project.Notes.OrderByDescending(n => n.CreatedAt).ToList();
+                // تحميل الملاحظات العامة (بنود التسليم في قسمها أعلاه)
+                NotesItemsControl.ItemsSource = _project.Notes
+                    .Where(n => !n.IsSnag)
+                    .OrderByDescending(n => n.CreatedAt).ToList();
+                await LoadSnagsAsync();
 
                 // تحميل سجل التعديلات (استعلام مباشر: الخدمة لا تُضمّن AuditLogs ولا يوجد تحميل كسول)
                 AuditLogsItemsControl.ItemsSource = await _context.SiteAuditLogs
@@ -465,6 +468,151 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             {
                 await LoadProjectAsync();
             }
+        }
+
+
+        // ---------- ملاحظات التسليم Snag (بند 10) ----------
+
+        private System.Collections.Generic.List<SnagListItem> _snagItems =
+            new();
+
+        private async Task LoadSnagsAsync()
+        {
+            try
+            {
+                if (SnagStateFilterComboBox.Items.Count == 0)
+                {
+                    SnagStateFilterComboBox.ItemsSource =
+                        new[] { "كل الحالات" }.Concat(SnagStates.All).ToList();
+                    SnagStateFilterComboBox.SelectedIndex = 0;
+                }
+                using var snagContext = new AppDbContext();
+                var service = new SnagService(snagContext);
+                _snagItems = await service.ListAsync(_projectId);
+                var summary = SnagLogic.Summarize(
+                    _snagItems.Select(i => (i.Derived.State,
+                        i.Note.SnagSeverity, i.Note.DueDate)).ToList(),
+                    DateTime.Today);
+                SnagSummaryText.Text = summary.Total == 0
+                    ? "لا بنود تسليم بعد. ارصد جولة داخلية أولًا بصور «قبل» ومسؤول وموعد، ثم جولة العميل ببنود ظاهرة له."
+                    : $"إجمالي {summary.Total} — مفتوح {summary.Open} " +
+                      $"(مانع {summary.BlockersOpen}، متأخر {summary.Overdue}، " +
+                      $"بانتظار التحقق {summary.AwaitingVerification}، " +
+                      $"مؤجل باتفاق {summary.Deferred}) — " +
+                      $"مغلق معتمد {summary.ClosedApproved} — " +
+                      $"نسبة الإغلاق {summary.ClosurePercent:0.#}٪" +
+                      (summary.BlockersOpen > 0
+                          ? "\n⚠ " + SnagLogic.BlockerWarning(summary.BlockersOpen)
+                          : string.Empty);
+                ApplySnagFilter();
+            }
+            catch (Exception ex)
+            {
+                SnagSummaryText.Text =
+                    "تعذر تحميل بنود التسليم: " + ex.Message;
+            }
+        }
+
+        private void ApplySnagFilter()
+        {
+            string? filter =
+                SnagStateFilterComboBox.SelectedItem as string;
+            string search = SnagSearchTextBox?.Text?.Trim() ?? string.Empty;
+            SnagItemsControl.ItemsSource = _snagItems
+                .Where(i => string.IsNullOrWhiteSpace(filter)
+                            || filter == "كل الحالات"
+                            || i.Derived.State == filter)
+                .Where(i => search.Length == 0
+                            || i.SummaryLine.Contains(search)
+                            || (i.Note.SnagTrade?.Contains(search) ?? false)
+                            || (i.Note.SnagRoundType?.Contains(search) ?? false)
+                            || i.ResponsibleText.Contains(search)
+                            || i.VisibilityText.Contains(search))
+                .ToList();
+        }
+
+        private void SnagStateFilter_SelectionChanged(
+            object sender, SelectionChangedEventArgs e) => ApplySnagFilter();
+
+        private void SnagSearch_TextChanged(
+            object sender, TextChangedEventArgs e) => ApplySnagFilter();
+
+        private async void AddSnagButton_Click(object sender, RoutedEventArgs e)
+        {
+            var window = new SnagWindow(_projectId) { Owner = this };
+            if (window.ShowDialog() == true)
+                await LoadProjectAsync();
+        }
+
+        private async void OpenSnagButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button button && button.Tag is int noteId)
+            {
+                var window = new SnagWindow(_projectId, noteId)
+                    { Owner = this };
+                if (window.ShowDialog() == true)
+                    await LoadProjectAsync();
+            }
+        }
+
+        private async void SnagClientReportButton_Click(
+            object sender, RoutedEventArgs e) =>
+            await GenerateSnagReportAsync(forClient: true);
+
+        private async void SnagInternalReportButton_Click(
+            object sender, RoutedEventArgs e) =>
+            await GenerateSnagReportAsync(forClient: false);
+
+        private async Task GenerateSnagReportAsync(bool forClient)
+        {
+            try
+            {
+                using var snagContext = new AppDbContext();
+                var service = new SnagService(snagContext);
+                SnagReport report;
+                try
+                {
+                    report = await service.GenerateReportAsync(
+                        _projectId, forClient, roundType: null,
+                        includePhotos: true, blockerOverrideReason: null,
+                        SnagActor.FromSession());
+                }
+                catch (SnagBlockerOverrideRequiredException ex)
+                {
+                    // مانع مفتوح: تحذير بتجاوز موثق لا منع صلب
+                    string? reason = SnagPrompt.Ask(this,
+                        "تحذير بنود مانعة مفتوحة",
+                        ex.Message + "\n\nسبب التجاوز الموثق (يُحفظ في التقرير والتدقيق):",
+                        required: true);
+                    if (reason == null)
+                        return;
+                    report = await service.GenerateReportAsync(
+                        _projectId, forClient, roundType: null,
+                        includePhotos: true, blockerOverrideReason: reason,
+                        SnagActor.FromSession());
+                }
+                MessageBox.Show(this,
+                    $"وُلّد تقرير التسليم وحُفظ داخل قاعدة البيانات " +
+                    $"(يسافر مع المزامنة): {report.ItemCount} بند، " +
+                    $"مفتوح {report.OpenCount}، مانع مفتوح " +
+                    $"{report.BlockerOpenCount}.\n" +
+                    "من «التقارير المحفوظة والتوقيع» صدّر نسخته للطباعة " +
+                    "واحفظ مسح توقيع العميل عليه.",
+                    "قائمة التسليم", MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                await LoadSnagsAsync();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, ex.Message, "قائمة التسليم",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void SnagReportsButton_Click(object sender, RoutedEventArgs e)
+        {
+            new SnagReportsWindow(_projectId) { Owner = this }
+                .ShowDialog();
         }
 
         private async void EditNoteButton_Click(object sender, RoutedEventArgs e)
