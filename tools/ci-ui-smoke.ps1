@@ -328,11 +328,12 @@ try {
     Click-Element (Find-ByName $homeWin 'أسعار الخامات والتسعير' 45) 'MaterialPricesButton'
     Start-Sleep -Seconds 3
     Save-Screenshot '06c-material-prices.png'
+    Click-Element (Find-ByName $homeWin '⬅ رجوع للإعدادات' 30) 'Back to settings'
+    Start-Sleep -Seconds 2
     Click-Element (Find-ByName $homeWin 'الرئيسية' 30) 'Material prices home'
     Start-Sleep -Seconds 2
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
 
-    try { $homeWin.SetFocus() } catch { }; [System.Windows.Forms.SendKeys]::SendWait('{END}'); Start-Sleep -Seconds 1
     Click-Element (Find-ByName $homeWin 'متابعة المواقع' 45) 'SiteManagementButton'
     $sites = Wait-Window $app.Id 'متابعة المواقع' 60
     Start-Sleep -Seconds 3
@@ -341,7 +342,6 @@ try {
     Start-Sleep -Seconds 2
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
 
-    try { $homeWin.SetFocus() } catch { }; [System.Windows.Forms.SendKeys]::SendWait('{END}'); Start-Sleep -Seconds 1
     Click-Element (Find-ByName $homeWin 'ملخص أرصدة العملاء' 45) 'ClientsSummaryButton'
     $summary = Wait-Window $app.Id 'ملخص أرصدة العملاء' 60
     Start-Sleep -Seconds 3
