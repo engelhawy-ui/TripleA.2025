@@ -66,6 +66,18 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     fixedFeeShareOverride = shareOverride;
                 }
 
+                // ميزانية تقديرية مكتوبة بقيمة غير رقمية لا تُبتلع بصمت كفارغة
+                decimal? estimatedBudget = null;
+                if (!string.IsNullOrWhiteSpace(EstimatedBudgetTextBox.Text))
+                {
+                    if (!decimal.TryParse(EstimatedBudgetTextBox.Text, out decimal budget) || budget < 0)
+                    {
+                        MessageBox.Show("الميزانية التقديرية يجب أن تكون رقمًا صحيحًا غير سالب (أو اتركها فارغة بلا ميزانية)", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                    estimatedBudget = budget;
+                }
+
                 // أرقام مكتوبة بشكل خاطئ لا تُستبدل بقيم افتراضية بصمت
                 int? sortOrder = null;
                 if (!string.IsNullOrWhiteSpace(SortOrderTextBox.Text))
@@ -115,6 +127,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     Weight = weight,
                     IsInContractScope = InContractScopeCheckBox.IsChecked ?? true,
                     FixedFeeShareOverride = fixedFeeShareOverride,
+                    EstimatedBudget = estimatedBudget,
                     ResponsibleEngineerId = EngineerComboBox.SelectedValue as int?,
                     Contractor = ContractorTextBox.Text,
                     Notes = NotesTextBox.Text,

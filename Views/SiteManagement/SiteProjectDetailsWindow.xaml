@@ -159,6 +159,7 @@
                                             <StackPanel Grid.Column="1">
                                                 <TextBlock Text="{Binding StageName}" FontSize="16" FontWeight="Bold" Foreground="#2C3E50"/>
                                                 <TextBlock Text="{Binding Description}" FontSize="12" Foreground="#566573" Margin="0,2,0,0"/>
+                                                <TextBlock Text="{Binding EstimatedBudget, StringFormat=الميزانية التقديرية: {0:N2}, TargetNullValue=بلا ميزانية تقديرية — تُحدَّد من تبويب مصروفات المشروع والأتعاب}" FontSize="12" Foreground="#1F618D" Margin="0,2,0,0"/>
 
                                                 <Grid Margin="0,10,0,0">
                                                     <Grid.ColumnDefinitions>
@@ -205,6 +206,8 @@
                 <Grid Margin="20">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
@@ -259,6 +262,43 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                             <DataGridTextColumn Header="نصيب يدوي" Binding="{Binding FixedFeeShareOverrideText}" Width="120" IsReadOnly="False"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <!-- مقارنة التقديري بالفعلي لكل مرحلة (بند 3) -->
+                    <StackPanel Grid.Row="5" Margin="0,15,0,10">
+                        <TextBlock Text="الميزانية التقديرية مقابل الفعلي لكل مرحلة — عدّل خانة «الميزانية التقديرية» وسيُحفظ التعديل فورًا (فارغة = بلا ميزانية)، والفعلي من مصروفات المرحلة المرتبطة، والتنبيه عند بلوغ 80% والتجاوز فوق 100%"
+                                   FontSize="13" FontWeight="Bold" Foreground="#2C3E50" TextWrapping="Wrap"/>
+                        <Border x:Name="StageBudgetAlertBorder" Background="#F8F9FA" CornerRadius="8" Padding="12" Margin="0,8,0,0" BorderBrush="#E0E0E0" BorderThickness="1">
+                            <TextBlock x:Name="StageBudgetAlertText" Text="—" FontSize="13" FontWeight="Bold" Foreground="#2C3E50" TextWrapping="Wrap"/>
+                        </Border>
+                    </StackPanel>
+
+                    <DataGrid Grid.Row="6" x:Name="StageBudgetDataGrid" AutoGenerateColumns="False" IsReadOnly="False"
+                              SelectionMode="Single" Background="White" BorderBrush="#E0E0E0" BorderThickness="1"
+                              GridLinesVisibility="Horizontal" HeadersVisibility="Column" RowBackground="White" AlternatingRowBackground="#F9FAFB"
+                              CellEditEnding="StageBudgetDataGrid_CellEditEnding">
+                        <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding StatusKey}" Value="OverBudget">
+                                        <Setter Property="Background" Value="#FDECEA"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding StatusKey}" Value="NearLimit">
+                                        <Setter Property="Background" Value="#FFF4E0"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGrid.RowStyle>
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="المرحلة" Binding="{Binding DisplayName}" Width="*" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="الميزانية التقديرية" Binding="{Binding OwnEstimatedBudgetText}" Width="160" IsReadOnly="False"/>
+                            <DataGridTextColumn Header="التقديري للمقارنة" Binding="{Binding EstimatedDisplay}" Width="170" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="الفعلي" Binding="{Binding ActualCost, StringFormat=N2}" Width="130" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="المتبقي / التجاوز" Binding="{Binding RemainingDisplay}" Width="140" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="المستهلك" Binding="{Binding UsedPercentDisplay}" Width="100" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="الانحراف" Binding="{Binding DeviationDisplay}" Width="100" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="الحالة" Binding="{Binding StatusDisplay}" Width="260" IsReadOnly="True"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </Grid>

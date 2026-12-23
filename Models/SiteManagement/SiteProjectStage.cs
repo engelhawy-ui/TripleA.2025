@@ -61,6 +61,16 @@ namespace SimpleAccountingAppNew.Models.SiteManagement
         /// <summary>نصيب أتعاب يدوي لمرحلة في عقد مبلغ ثابت — عند وجوده يُستخدم بدل التوزيع بالوزن لهذه المرحلة.</summary>
         public decimal? FixedFeeShareOverride { get; set; }
 
+        // الميزانية التقديرية (بند 3)
+        /// <summary>
+        /// الميزانية التقديرية لتكلفة المرحلة — اختيارية وقابلة
+        /// للتعديل في أي وقت. الفارغ = لا ميزانية محددة (لا مقارنة
+        /// ولا تنبيه)، ولا تُخترع قيمة للمراحل القائمة عند الهجرة.
+        /// تُقارن بالفعلي من مصروفات المشروع المرتبطة بالمرحلة
+        /// (وفروعها للمرحلة الأم) في StageBudgetLogic.
+        /// </summary>
+        public decimal? EstimatedBudget { get; set; }
+
         // المسؤولين
         public int? ResponsibleEngineerId { get; set; }
 

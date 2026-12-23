@@ -2489,6 +2489,9 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.SiteProjectSta
                         .HasMaxLength(1000)
                         .HasColumnType("TEXT");
 
+                    b.Property<decimal?>("EstimatedBudget")
+                        .HasColumnType("TEXT");
+
                     b.Property<decimal?>("FixedFeeShareOverride")
                         .HasColumnType("TEXT");
 

@@ -23,6 +23,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         private readonly SupervisionFeeService _feeService;
         private readonly MaterialReservationService _materialService;
         private bool _isSavingStageFee;
+        private bool _isSavingStageBudget;
         // مغادرة أثناء التحميل: النتيجة تُهمَل بلا لمس واجهة مغلقة
         private bool _closed;
         private SiteProject _project = null!;
@@ -741,6 +742,25 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     IsInContractScope = s.IsInContractScope,
                     FixedFeeShareOverrideText = s.FixedFeeShareOverride?.ToString(System.Globalization.CultureInfo.CurrentCulture) ?? string.Empty
                 }).ToList();
+
+                // مقارنة التقديري بالفعلي لكل مرحلة (بند 3): الفعلي
+                // من مصروفات المشروع المرتبطة بالمراحل كما هي، بلا
+                // أي تغيير في البيانات، وتنبيه واضح عند الاقتراب/التجاوز.
+                var budget = StageBudgetLogic.Build(_project.Stages, expenses);
+                StageBudgetDataGrid.ItemsSource = budget.Rows;
+                StageBudgetAlertText.Text = budget.AlertText;
+                StageBudgetAlertBorder.Background = new System.Windows.Media.SolidColorBrush(
+                    budget.OverBudgetCount > 0
+                        ? System.Windows.Media.Color.FromRgb(0xFD, 0xEC, 0xEA)
+                        : budget.NearLimitCount > 0
+                            ? System.Windows.Media.Color.FromRgb(0xFF, 0xF4, 0xE0)
+                            : System.Windows.Media.Color.FromRgb(0xF8, 0xF9, 0xFA));
+                StageBudgetAlertBorder.BorderBrush = new System.Windows.Media.SolidColorBrush(
+                    budget.OverBudgetCount > 0
+                        ? System.Windows.Media.Color.FromRgb(0xE7, 0x4C, 0x3C)
+                        : budget.NearLimitCount > 0
+                            ? System.Windows.Media.Color.FromRgb(0xF3, 0x9C, 0x12)
+                            : System.Windows.Media.Color.FromRgb(0xE0, 0xE0, 0xE0));
             }
             catch (Exception ex)
             {
@@ -914,6 +934,50 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             finally
             {
                 _isSavingStageFee = false;
+            }
+        }
+
+        private async void StageBudgetDataGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
+        {
+            if (_isSavingStageBudget) return;
+            if (e.Column.Header?.ToString() != "الميزانية التقديرية") return;
+            if (e.Row.Item is not StageBudgetRow row) return;
+            if (e.EditingElement is not TextBox textBox) return;
+
+            string text = textBox.Text?.Trim() ?? string.Empty;
+            decimal? newBudget = null;
+            if (!string.IsNullOrEmpty(text))
+            {
+                if (!decimal.TryParse(text, out decimal parsed) || parsed < 0)
+                {
+                    MessageBox.Show("الميزانية التقديرية يجب أن تكون رقمًا صحيحًا غير سالب (أو فارغة لإلغائها)", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    e.Cancel = true;
+                    return;
+                }
+                newBudget = parsed;
+            }
+
+            _isSavingStageBudget = true;
+            try
+            {
+                var stage = await _tabContext.SiteProjectStages.FirstOrDefaultAsync(s => s.Id == row.StageId);
+                if (stage != null && stage.EstimatedBudget != newBudget)
+                {
+                    stage.EstimatedBudget = newBudget;
+                    stage.LastUpdatedAt = DateTime.UtcNow;
+                    await _tabContext.SaveChangesAsync();
+                }
+                // إعادة التحميل تعيد حساب الفعلي والانحراف والتنبيه فورًا
+                await LoadProjectAsync();
+            }
+            catch (Exception ex)
+            {
+                ArabicError.Show(this, "حفظ الميزانية التقديرية", ex.InnerException ?? ex);
+                await LoadProjectAsync();
+            }
+            finally
+            {
+                _isSavingStageBudget = false;
             }
         }
     }

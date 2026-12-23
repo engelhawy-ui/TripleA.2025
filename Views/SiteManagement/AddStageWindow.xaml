@@ -47,6 +47,9 @@
                 <TextBlock Text="نصيب أتعاب يدوي (اختياري — لعقود المبلغ الثابت بدل التوزيع بالوزن)" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
                 <TextBox x:Name="FixedFeeShareTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="#BDC3C7"/>
 
+                <TextBlock Text="الميزانية التقديرية لتكلفة المرحلة (اختيارية — تُقارن بالفعلي مع تنبيه عند الاقتراب أو التجاوز، وقابلة للتعديل لاحقًا من تفاصيل المشروع)" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5" TextWrapping="Wrap"/>
+                <TextBox x:Name="EstimatedBudgetTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="#BDC3C7"/>
+
                 <TextBlock Text="المهندس المسؤول" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
                 <ComboBox x:Name="EngineerComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7" Style="{StaticResource ComboBoxStyle}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة"/>
 
