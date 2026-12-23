@@ -227,7 +227,8 @@ namespace SimpleAccountingAppNew
 
             if (PriceBook.SetPrice(suggestion.Key,
                     (double)suggestion.InvoicePrice,
-                    suggestion.NameAr, suggestion.UnitAr))
+                    suggestion.NameAr, suggestion.UnitAr,
+                    suggestion.SourceText))
             {
                 RefreshPriceGrid();
                 if (_recCalcResult != null) RecCalcIsCurrent();

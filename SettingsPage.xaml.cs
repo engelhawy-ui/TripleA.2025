@@ -948,6 +948,16 @@ namespace SimpleAccountingAppNew
             BackToSettingsButton.Visibility = Visibility.Visible;
         }
 
+        private void MaterialPricesButton_Click(object sender, RoutedEventArgs e)
+        {
+            SettingsTitleTextBlock.Visibility = Visibility.Collapsed;
+            SettingsScrollViewer.Visibility = Visibility.Collapsed;
+            SettingsActionButtonsPanel.Visibility = Visibility.Collapsed;
+            SettingsFrame.Visibility = Visibility.Visible;
+            SettingsFrame.Navigate(new MaterialPricesPage());
+            BackToSettingsButton.Visibility = Visibility.Visible;
+        }
+
         private void ManageClientModelsButton_Click(object sender, RoutedEventArgs e)
         {
             // إخفاء المحتوى الأصلي وإظهار Frame

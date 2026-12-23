@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -30,7 +30,14 @@ namespace SimpleAccountingAppNew.Services
         int InvoiceId,
         string InvoiceNumber,
         DateTime InvoiceDate,
-        string? SupplierName);
+        string? SupplierName)
+    {
+        /// <summary>مصدر السعر للحفظ في الدفتر عند قبول الاقتراح.</summary>
+        public string SourceText =>
+            $"فاتورة {InvoiceNumber} بتاريخ {InvoiceDate:yyyy/MM/dd}" +
+            (string.IsNullOrWhiteSpace(SupplierName)
+                ? "" : $" — {SupplierName.Trim()}");
+    }
 
     /// <summary>
     /// ربط دفتر الأسعار بالفواتير (بند 21) في الاتجاهين:

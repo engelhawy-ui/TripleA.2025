@@ -2425,7 +2425,8 @@ namespace SimpleAccountingAppNew
                 {
                     if (PriceBook.SetPrice(suggestion.Key,
                             (double)suggestion.InvoicePrice,
-                            suggestion.NameAr, suggestion.UnitAr))
+                            suggestion.NameAr, suggestion.UnitAr,
+                            suggestion.SourceText))
                         updated++;
                 }
                 _pendingBookUpdates.Clear();

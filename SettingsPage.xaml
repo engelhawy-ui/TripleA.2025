@@ -344,6 +344,11 @@
                                     Width="180" Height="40" Margin="5"
                                     Click="ManageLicenseCostsButton_Click"
                                     Style="{StaticResource PrimaryButtonStyle}" Padding="15,8"/>
+                            <Button x:Name="MaterialPricesButton" Content="أسعار الخامات والتسعير"
+                                    Width="210" Height="40" Margin="5"
+                                    Click="MaterialPricesButton_Click"
+                                    ToolTip="أسعار خامات يدخلها المكتب بمصدرها وتاريخ تحديثها، وحاسبة تسعير استرشادي لقطعة/مرحلة — ليست عرض سعر"
+                                    Style="{StaticResource PrimaryButtonStyle}" Padding="15,8"/>
                             <Button x:Name="ManageClientModelsButton" Content="نماذج العملاء"
                                     Width="180" Height="40" Margin="5"
                                     Click="ManageClientModelsButton_Click"
