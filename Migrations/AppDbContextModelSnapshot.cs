@@ -2527,7 +2527,6 @@ namespace SimpleAccountingAppNew.Migrations
             modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.SiteNoteEvent", b =>
                 {
                     b.Property<string>("Id")
-                        .IsRequired()
                         .HasMaxLength(36)
                         .HasColumnType("TEXT");
 
@@ -2598,7 +2597,6 @@ namespace SimpleAccountingAppNew.Migrations
             modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.SnagReport", b =>
                 {
                     b.Property<string>("Id")
-                        .IsRequired()
                         .HasMaxLength(36)
                         .HasColumnType("TEXT");
 
@@ -2672,7 +2670,6 @@ namespace SimpleAccountingAppNew.Migrations
             modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.SnagReportSignature", b =>
                 {
                     b.Property<string>("Id")
-                        .IsRequired()
                         .HasMaxLength(36)
                         .HasColumnType("TEXT");
 

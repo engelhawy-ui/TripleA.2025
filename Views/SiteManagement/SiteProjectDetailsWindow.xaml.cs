@@ -508,8 +508,9 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                SnagSummaryText.Text =
-                    "تعذر تحميل بنود التسليم: " + ex.Message;
+                SnagSummaryText.Text = "تعذر تحميل بنود التسليم: " +
+                    ArabicError.Format("تحميل بنود التسليم",
+                        ex.InnerException ?? ex);
             }
         }
 
@@ -582,7 +583,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     // مانع مفتوح: تحذير بتجاوز موثق لا منع صلب
                     string? reason = SnagPrompt.Ask(this,
                         "تحذير بنود مانعة مفتوحة",
-                        ex.Message + "\n\nسبب التجاوز الموثق (يُحفظ في التقرير والتدقيق):",
+                        SnagLogic.BlockerWarning(ex.BlockersOpen) + "\n\nسبب التجاوز الموثق (يُحفظ في التقرير والتدقيق):",
                         required: true);
                     if (reason == null)
                         return;
@@ -604,8 +605,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, ex.Message, "قائمة التسليم",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                ArabicError.Show(this, "توليد تقرير قائمة التسليم",
+                    ex.InnerException ?? ex);
             }
         }
 

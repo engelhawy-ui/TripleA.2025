@@ -635,7 +635,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                            $"{DateTime.Now:yyyyMMdd-HHmm}.pdf",
                 PdfBytes = pdf,
                 PdfSha256 = Sha256Hex(pdf),
-                SnapshotJson = JsonSerializer.Serialize(snapshot),
+                SnapshotJson = JsonSerializer.Serialize(snapshot,
+                    new JsonSerializerOptions
+                    {
+                        Encoder = System.Text.Encodings.Web
+                            .JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+                    }),
                 ItemCount = summary.Total,
                 OpenCount = summary.Open,
                 BlockerOpenCount = summary.BlockersOpen,
