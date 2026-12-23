@@ -72,8 +72,17 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         public IReadOnlyList<SiteAttachment> Attachments { get; init; } =
             Array.Empty<SiteAttachment>();
 
-        public string NumberText => Note.SnagNumber.HasValue
-            ? $"S-{Note.SnagNumber.Value:000}" : "S-؟";
+        /// <summary>
+        /// رقم العرض: لاحقة عند تكرار الرقم بعد مزامنة جهازين
+        /// رصدا معًا (S-001 ثم S-001/2) — بلا قيد فريد وبلا
+        /// رفض مزامنة، والهوية الحاكمة تبقى صف البند وأحداثه.
+        /// </summary>
+        public string DisplayNumber { get; init; } = string.Empty;
+        public bool IsDuplicateNumber { get; init; }
+        public string NumberText => DisplayNumber.Length > 0
+            ? DisplayNumber
+            : Note.SnagNumber.HasValue
+                ? $"S-{Note.SnagNumber.Value:000}" : "S-؟";
         public string State => Derived.State;
         public bool IsOverdue => SnagLogic.IsOverdue(
             Derived.State, Note.DueDate, DateTime.Today);
@@ -85,6 +94,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             $"{NumberText} — {Note.Title} | {Note.SnagLocation} | " +
             $"{Note.SnagTrade} | {Note.SnagSeverity} | {State}" +
             (IsOverdue ? " | متأخر" : string.Empty) +
+            (IsDuplicateNumber
+                ? " | ⚠ رقم مكرر بعد المزامنة" : string.Empty) +
             (Derived.ClosureWasExceptional
                 ? " | اعتماد إغلاق استثنائي" : string.Empty);
     }
@@ -397,10 +408,13 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             int projectId, bool? clientVisibleOnly = null,
             string? roundType = null)
         {
-            var notes = await _context.SiteNotes
+            var allNotes = await _context.SiteNotes
                 .Where(n => n.ProjectId == projectId && n.IsSnag)
                 .OrderBy(n => n.SnagNumber)
+                .ThenBy(n => n.CreatedAt).ThenBy(n => n.Id)
                 .ToListAsync();
+            var display = DisplayNumbers(allNotes);
+            var notes = allNotes;
             if (clientVisibleOnly.HasValue)
                 notes = notes
                     .Where(n => n.IsClientVisible == clientVisibleOnly.Value)
@@ -408,7 +422,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             if (!string.IsNullOrWhiteSpace(roundType))
                 notes = notes
                     .Where(n => n.SnagRoundType == roundType).ToList();
-            return await BuildItemsAsync(notes);
+            return await BuildItemsAsync(notes, display);
         }
 
         /// <summary>كل بنود المشروع الظاهرة للعميل فقط — فلتر خدمة لا إخفاء عرض.</summary>
@@ -446,8 +460,34 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             return (blockers, SnagLogic.BlockerWarning(blockers));
         }
 
+        /// <summary>
+        /// أرقام عرض المشروع كلها: الأول بلا لاحقة، والمكرر
+        /// بلاحقة /2 /3 بترتيب ثابت (الإنشاء ثم الرقم)، حتى لا
+        /// يظهر الرقم نفسه مرتين في تقرير العميل.
+        /// </summary>
+        internal static Dictionary<int, (string Display, bool Duplicate)>
+            DisplayNumbers(IReadOnlyList<SiteNote> projectSnags)
+        {
+            var result = new Dictionary<int, (string, bool)>();
+            foreach (var group in projectSnags
+                         .Where(n => n.SnagNumber.HasValue)
+                         .GroupBy(n => n.SnagNumber!.Value))
+            {
+                var ordered = group
+                    .OrderBy(n => n.CreatedAt).ThenBy(n => n.Id).ToList();
+                for (int i = 0; i < ordered.Count; i++)
+                    result[ordered[i].Id] = (
+                        i == 0
+                            ? $"S-{group.Key:000}"
+                            : $"S-{group.Key:000}/{i + 1}",
+                        ordered.Count > 1);
+            }
+            return result;
+        }
+
         private async Task<List<SnagListItem>> BuildItemsAsync(
-            List<SiteNote> notes)
+            List<SiteNote> notes,
+            Dictionary<int, (string Display, bool Duplicate)>? display = null)
         {
             if (notes.Count == 0)
                 return new List<SnagListItem>();
@@ -502,7 +542,13 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                             note.ResponsibleContractorId.Value, out var name)
                         ? name : null,
                     Attachments = attachments
-                        .Where(a => a.NoteId == note.Id).ToList()
+                        .Where(a => a.NoteId == note.Id).ToList(),
+                    DisplayNumber = display != null
+                        && display.TryGetValue(note.Id, out var d)
+                        ? d.Display : string.Empty,
+                    IsDuplicateNumber = display != null
+                        && display.TryGetValue(note.Id, out var d2)
+                        && d2.Duplicate
                 });
             }
             if (cacheDirty
@@ -591,21 +637,6 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 items.Select(i => (i.Derived.State, i.Note.SnagSeverity,
                     i.Note.DueDate)).ToList(),
                 DateTime.Today);
-            if (forClient && summary.BlockersOpen > 0
-                && string.IsNullOrWhiteSpace(blockerOverrideReason))
-                throw new SnagBlockerOverrideRequiredException(
-                    summary.BlockersOpen);
-
-            var document = BuildReportDocument(
-                project, items, summary, forClient, roundType,
-                includePhotos, blockerOverrideReason, actor, officeName);
-            byte[] pdf;
-            using (var stream = new MemoryStream())
-            {
-                new PdfReportWriter().Write(document, stream);
-                pdf = stream.ToArray();
-            }
-
             var snapshot = items.Select(i => new
             {
                 i.Note.Id,
@@ -622,6 +653,46 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 ExceptionalClosure = i.Derived.ClosureWasExceptional,
                 ReopenCount = i.Derived.ReopenCount
             }).ToList();
+            string snapshotJson = JsonSerializer.Serialize(
+                new { IncludePhotos = includePhotos, Items = snapshot },
+                new JsonSerializerOptions
+                {
+                    Encoder = System.Text.Encodings.Web
+                        .JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+                });
+
+            // لا تقرير جديد للقطة مطابقة لآخر تقرير نفس الجمهور
+            // والجولة: يُرجَع الموجود حتى لا تتضخم القاعدة
+            // والمزامنة بنسخ مكررة من التقرير نفسه.
+            string audience = forClient ? "عميل" : "داخلي";
+            string? round = TrimOrNull(roundType);
+            var latest = await _context.SnagReports
+                .Where(r => r.ProjectId == projectId
+                            && r.Audience == audience
+                            && r.RoundType == round)
+                .OrderByDescending(r => r.GeneratedAtUtc)
+                .FirstOrDefaultAsync();
+            if (latest != null && latest.SnapshotJson == snapshotJson
+                && (string.IsNullOrWhiteSpace(blockerOverrideReason)
+                    || latest.BlockerOverrideReason
+                        == TrimOrNull(blockerOverrideReason)))
+                return latest;
+
+            if (forClient && summary.BlockersOpen > 0
+                && string.IsNullOrWhiteSpace(blockerOverrideReason))
+                throw new SnagBlockerOverrideRequiredException(
+                    summary.BlockersOpen);
+
+            var document = BuildReportDocument(
+                project, items, summary, forClient, roundType,
+                includePhotos, blockerOverrideReason, actor, officeName);
+            byte[] pdf;
+            using (var stream = new MemoryStream())
+            {
+                new PdfReportWriter().Write(document, stream);
+                pdf = stream.ToArray();
+            }
+            EnsureReportSize(pdf);
 
             var report = new SnagReport
             {
@@ -635,12 +706,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                            $"{DateTime.Now:yyyyMMdd-HHmm}.pdf",
                 PdfBytes = pdf,
                 PdfSha256 = Sha256Hex(pdf),
-                SnapshotJson = JsonSerializer.Serialize(snapshot,
-                    new JsonSerializerOptions
-                    {
-                        Encoder = System.Text.Encodings.Web
-                            .JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-                    }),
+                SnapshotJson = snapshotJson,
                 ItemCount = summary.Total,
                 OpenCount = summary.Open,
                 BlockerOpenCount = summary.BlockersOpen,
@@ -691,14 +757,34 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             if (!File.Exists(filePath))
                 throw new SnagException("ملف المسح غير موجود على القرص.");
             byte[] bytes = await File.ReadAllBytesAsync(filePath);
-            if (bytes.Length > 20 * 1024 * 1024)
-                throw new SnagException(
-                    "مسح التوقيع أكبر من 20 ميجابايت؛ صغّره قبل الحفظ داخل القاعدة.");
+            if (ext == ".pdf")
+            {
+                if (bytes.Length > MaxReportPdfBytes)
+                    throw new SnagException(
+                        "مسح التوقيع PDF أكبر من 5 ميجابايت؛ " +
+                        "صغّره قبل الحفظ داخل القاعدة حتى لا تتضخم المزامنة.");
+            }
+            else
+            {
+                // صورة المسح تُصغَّر لأكبر بُعد 1600 بكسل بدل
+                // سقف حجم خام: توقيع مقروء وحجم قاعدة محتمل
+                byte[]? shrunk = EmployeeAttachmentService
+                    .CreateThumbnailBytes(bytes, 1600);
+                if (shrunk == null || shrunk.Length == 0)
+                    throw new SnagException(
+                        "تعذر قراءة صورة مسح التوقيع؛ اختر JPG أو PNG صحيحة.");
+                if (shrunk.Length < bytes.Length)
+                {
+                    bytes = shrunk;
+                    ext = ".jpg";
+                }
+            }
             var signature = new SnagReportSignature
             {
                 ReportId = report.Id,
                 ProjectId = report.ProjectId,
-                FileName = Path.GetFileName(filePath),
+                FileName = Path.ChangeExtension(
+                    Path.GetFileName(filePath), ext),
                 FileBytes = bytes,
                 FileSha256 = Sha256Hex(bytes),
                 UploadedAtUtc = DateTime.UtcNow,
@@ -866,7 +952,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                             .Where(a => a.SnagPhotoRole == role).ToList();
                         foreach (var file in files)
                         {
-                            byte[]? bytes = ReadReportImageBytes(file);
+                            var (bytes, tooLarge) =
+                                ReadReportImageBytes(file);
                             if (bytes == null)
                             {
                                 document.Sections.Add(new TextSection
@@ -874,9 +961,14 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                                     Title = $"{item.NumberText} — {role}",
                                     Paragraphs = new List<string>
                                     {
-                                        $"⚠ صورة ناقصة: ملف «{file.FileName}» " +
-                                        "غير موجود على قرص هذا الجهاز، فلم يدخل التقرير. " +
-                                        "التقرير المحفوظ داخل القاعدة يبقى كما وُلّد."
+                                        tooLarge
+                                            ? $"⚠ صورة كبيرة: ملف «{file.FileName}» " +
+                                              "تجاوز 60 كيلوبايت حتى بعد التصغير، " +
+                                              "فلم يُضمَّن في التقرير المحفوظ داخل " +
+                                              "القاعدة؛ الأصل باقٍ على هذا الجهاز."
+                                            : $"⚠ صورة ناقصة: ملف «{file.FileName}» " +
+                                              "غير موجود على قرص هذا الجهاز، فلم يدخل التقرير. " +
+                                              "التقرير المحفوظ داخل القاعدة يبقى كما وُلّد."
                                     }
                                 });
                             }
@@ -949,16 +1041,53 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 : "صورة ناقصة: " + string.Join("، ", missing);
         }
 
-        private static byte[]? ReadReportImageBytes(SiteAttachment file)
+        /// <summary>سقف صورة التقرير الواحدة: 60 كيلوبايت.</summary>
+        internal const int MaxReportImageBytes = 60 * 1024;
+        /// <summary>سقف التقرير المحفوظ كله: 5 ميجابايت.</summary>
+        internal const int MaxReportPdfBytes = 5 * 1024 * 1024;
+
+        internal static void EnsureReportSize(byte[] pdf)
+        {
+            if (pdf.Length > MaxReportPdfBytes)
+                throw new SnagException(
+                    $"حجم تقرير قائمة التسليم ({pdf.Length / 1024.0 / 1024.0:0.0} " +
+                    "ميجابايت) أكبر من سقف 5 ميجابايت للحفظ داخل " +
+                    "القاعدة والمزامنة — لم يُحفظ. ولّد التقرير لجولة " +
+                    "واحدة أو بلا صور، أو قسّم القائمة.");
+        }
+
+        /// <summary>
+        /// تصغير صورة التقرير لسقف 60 كيلوبايت: أبعاد متناقصة
+        /// حتى تدخل السقف، وإلا تُعلَّم كبيرة ولا تُضمَّن أصلًا
+        /// حتى لا يبتلع أصل كاميرا القاعدة والمزامنة.
+        /// </summary>
+        internal static byte[]? CapReportImageBytes(byte[] bytes)
+        {
+            if (bytes.Length <= MaxReportImageBytes)
+                return bytes;
+            foreach (int dimension in new[] { 640, 480, 360, 260, 180 })
+            {
+                byte[]? shrunk = EmployeeAttachmentService
+                    .CreateThumbnailBytes(bytes, dimension);
+                if (shrunk is { Length: > 0 }
+                    && shrunk.Length <= MaxReportImageBytes)
+                    return shrunk;
+            }
+            return null;
+        }
+
+        private static (byte[]? Bytes, bool TooLarge)
+            ReadReportImageBytes(SiteAttachment file)
         {
             // المصغرة أولًا حتى لا يتضخم التقرير المحفوظ داخل
-            // القاعدة؛ الأصل إن غابت المصغرة وكان حجمه معقولًا.
+            // القاعدة؛ الأصل إن غابت المصغرة، وبسقف 60 كيلوبايت
+            // بعد التصغير في الحالتين.
             string? path = !string.IsNullOrWhiteSpace(file.ThumbnailPath)
                            && File.Exists(file.ThumbnailPath)
                 ? file.ThumbnailPath
                 : File.Exists(file.FilePath) ? file.FilePath : null;
             if (path == null)
-                return null;
+                return (null, false);
             try
             {
                 byte[] bytes = File.ReadAllBytes(path);
@@ -966,12 +1095,13 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 // وعلامة النقص لا تدّعي غيابه وهو موجود.
                 string ext = Path.GetExtension(path).ToLowerInvariant();
                 if (ext is ".pdf" or ".dwg" or ".dxf")
-                    return null;
-                return bytes;
+                    return (null, false);
+                byte[]? capped = CapReportImageBytes(bytes);
+                return (capped, capped == null);
             }
             catch
             {
-                return null;
+                return (null, false);
             }
         }
 

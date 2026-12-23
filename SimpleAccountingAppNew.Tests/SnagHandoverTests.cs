@@ -716,5 +716,152 @@ namespace SimpleAccountingAppNew.Tests
                 new ThreeWayMergeService().Merge(basePath, localPath,
                     cloudPath, Path.Combine(_dir, "merged2.db")));
         }
+        // ---------- إصلاحات مراجعة سند البعدية 2138-2139 ----------
+
+        private static byte[] NoisePng(int width, int height)
+        {
+            var random = new Random(42);
+            int stride = width * 4;
+            var pixels = new byte[stride * height];
+            random.NextBytes(pixels);
+            for (int i = 3; i < pixels.Length; i += 4) pixels[i] = 255;
+            var bitmap = System.Windows.Media.Imaging.BitmapSource.Create(
+                width, height, 96, 96,
+                System.Windows.Media.PixelFormats.Bgra32, null,
+                pixels, stride);
+            var encoder =
+                new System.Windows.Media.Imaging.PngBitmapEncoder();
+            encoder.Frames.Add(
+                System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+            using var stream = new MemoryStream();
+            encoder.Save(stream);
+            return stream.ToArray();
+        }
+
+        [Fact]
+        public void ReportImage_CappedAt60Kb_ReportCappedAt5Mb()
+        {
+            byte[] noise = NoisePng(1200, 900);
+            Assert.True(noise.Length > SnagService.MaxReportImageBytes);
+            byte[]? capped = SnagService.CapReportImageBytes(noise);
+            Assert.NotNull(capped);
+            Assert.True(capped!.Length <= SnagService.MaxReportImageBytes);
+            Assert.Throws<SnagException>(() => SnagService.EnsureReportSize(
+                new byte[SnagService.MaxReportPdfBytes + 1]));
+            SnagService.EnsureReportSize(
+                new byte[SnagService.MaxReportPdfBytes]);
+        }
+
+        [Fact]
+        public async Task Report_SameSnapshotSameRound_ReturnsExisting()
+        {
+            var (context, projectId) = Seed();
+            using var _ = context;
+            var service = new SnagService(context);
+            await service.CreateAsync(Input(projectId), Admin);
+            var first = await service.GenerateReportAsync(
+                projectId, true, null, false, null, Admin);
+            var second = await service.GenerateReportAsync(
+                projectId, true, null, false, null, Admin);
+            Assert.Equal(first.Id, second.Id);
+            Assert.Single(context.SnagReports.AsNoTracking().ToList());
+            // تغيير حقيقي في اللقطة يولّد تقريرًا جديدًا
+            await service.CreateAsync(
+                Input(projectId, title: "بند إضافي"), Admin);
+            var third = await service.GenerateReportAsync(
+                projectId, true, null, false, null, Admin);
+            Assert.NotEqual(first.Id, third.Id);
+        }
+
+        [Fact]
+        public async Task DuplicateNumber_DisplaySuffixAndInternalMark()
+        {
+            var (context, projectId) = Seed();
+            using var _ = context;
+            var service = new SnagService(context);
+            var first = await service.CreateAsync(Input(projectId), Admin);
+            var second = await service.CreateAsync(
+                Input(projectId, title: "بند جهاز آخر"), Admin);
+            // محاكاة رصد جهازين معًا قبل المزامنة: الرقم نفسه
+            second.SnagNumber = first.SnagNumber;
+            await context.SaveChangesAsync();
+            var items = await service.ListAsync(projectId);
+            Assert.Equal(2, items.Count);
+            Assert.All(items, i => Assert.True(i.IsDuplicateNumber));
+            Assert.Equal(
+                new[] { "S-001", "S-001/2" },
+                items.Select(i => i.NumberText).OrderBy(x => x).ToArray());
+            Assert.All(items, i =>
+                Assert.Contains("رقم مكرر بعد المزامنة", i.SummaryLine));
+            var report = await service.GenerateReportAsync(
+                projectId, true, null, false, null, Admin);
+            Assert.Contains("S-001/2", report.SnapshotJson);
+        }
+
+        [Fact]
+        public async Task SignedScan_ImageDownscaledTo1600()
+        {
+            var (context, projectId) = Seed();
+            using var _ = context;
+            var service = new SnagService(context);
+            await service.CreateAsync(Input(projectId), Admin);
+            var report = await service.GenerateReportAsync(
+                projectId, true, null, false, null, Admin);
+            string scanPath = Path.Combine(_dir, "scan.png");
+            await File.WriteAllBytesAsync(scanPath, NoisePng(3200, 2400));
+            var signature = await service.AttachSignedScanAsync(
+                report.Id, scanPath, Admin);
+            var image = new System.Windows.Media.Imaging.BitmapImage();
+            using (var stream = new MemoryStream(signature.FileBytes))
+            {
+                image.BeginInit();
+                image.CacheOption =
+                    System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                image.StreamSource = stream;
+                image.EndInit();
+            }
+            Assert.True(Math.Max(image.PixelWidth, image.PixelHeight)
+                        <= 1600);
+            Assert.EndsWith(".jpg", signature.FileName);
+        }
+
+        [Fact]
+        public async Task RecoveryExport_LocalOnlyRowsCountedAndWritten()
+        {
+            var (local, projectId) = Seed("local-rec.db");
+            using var _l = local;
+            var service = new SnagService(local);
+            var note = await service.CreateAsync(Input(projectId), Admin);
+            var report = await service.GenerateReportAsync(
+                projectId, true, null, false, null, Admin);
+            string localPath = Path.Combine(_dir, "local-rec.db");
+
+            var (cloud, _) = Seed("cloud-rec.db");
+            using var _c = cloud;
+            string cloudPath = Path.Combine(_dir, "cloud-rec.db");
+            cloud.Dispose();
+            local.Dispose();
+
+            var counts = SnagRecoveryExport.Compare(localPath, cloudPath);
+            Assert.Equal(1, counts.Events);
+            Assert.Equal(1, counts.Reports);
+            Assert.Equal(0, counts.Signatures);
+
+            string outPath = Path.Combine(_dir, "recovery.json");
+            var written = SnagRecoveryExport.WriteRecoveryFile(
+                localPath, cloudPath, outPath);
+            Assert.Equal(counts, written);
+            string json = await File.ReadAllTextAsync(outPath);
+            Assert.Contains(report.Id, json);
+            Assert.Contains("لا استيراد تلقائي", json);
+            // بلا غائب: لا ملف جديد
+            string nonePath = Path.Combine(_dir, "recovery-none.json");
+            var none = SnagRecoveryExport.WriteRecoveryFile(
+                cloudPath, cloudPath, nonePath);
+            Assert.Equal(0, none.Total);
+            Assert.False(File.Exists(nonePath));
+            _ = note;
+        }
+
     }
 }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
@@ -1416,8 +1416,34 @@ namespace SimpleAccountingAppNew
             if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings,
                     Window.GetWindow(this)))
                 return;
+            string snagRecoveryText = string.Empty;
+            if (adoptRemote)
+            {
+                // عدّ تسليم هذا الجهاز الغائب عن السحابة ظاهر
+                // في التأكيد قبل التنفيذ، وملف استرجاعه يُحفظ
+                // بجانب نسخة الأمان بلا استيراد تلقائي
+                CloudSyncStatusText.Text =
+                    "جاري فحص نسخة السحابة قبل الاعتماد...";
+                var preview = await new GoogleDriveSyncService()
+                    .PreviewAdoptRemoteSnagRecoveryAsync(
+                        CancellationToken.None);
+                if (!preview.Ok)
+                {
+                    CloudSyncStatusText.Text = preview.Message;
+                    MessageBox.Show(preview.Message, "اعتماد نسخة السحابة",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                if (preview.Counts is { Total: > 0 } counts)
+                    snagRecoveryText =
+                        $"\n\nتنبيه ملاحظات التسليم: على هذا الجهاز " +
+                        $"{counts.ArabicText} غير موجودة في نسخة السحابة. " +
+                        "قبل الاستبدال سيُحفظ ملف استرجاع بها بجانب " +
+                        "نسخة الأمان، ولن تُستورد تلقائيًا بعد الاعتماد.";
+            }
             string confirmMessage = adoptRemote
-                ? "اعتماد نسخة جوجل درايف؟\n\nستُؤخذ نسخة أمان من قاعدة هذا الجهاز أولاً، ثم تُنزَّل نسخة السحابة وتُطبَّق عند إعادة تشغيل البرنامج، وتحل محل قاعدة هذا الجهاز.\n\nهل تريد المتابعة؟"
+                ? "اعتماد نسخة جوجل درايف؟\n\nستُؤخذ نسخة أمان من قاعدة هذا الجهاز أولاً، ثم تُنزَّل نسخة السحابة وتُطبَّق عند إعادة تشغيل البرنامج، وتحل محل قاعدة هذا الجهاز."
+                    + snagRecoveryText + "\n\nهل تريد المتابعة؟"
                 : "اعتماد نسخة هذا الجهاز؟\n\nستُؤخذ نسخة أمان من نسخة جوجل درايف الحالية أولاً، ثم تُرفع قاعدة هذا الجهاز فوقها وتحل محلها.\n\nهل تريد المتابعة؟";
             if (!SimpleAccountingAppNew.Services.SafeConfirm.Ask(confirmMessage,
                     adoptRemote ? "اعتماد نسخة السحابة" : "اعتماد النسخة المحلية",
