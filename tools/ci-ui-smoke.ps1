@@ -134,7 +134,8 @@ function Click-Element($element, [string]$label) {
         return
     } catch { }
     try {
-        $legacy = $element.GetCurrentPattern([System.Windows.Automation.LegacyIAccessiblePattern]::Pattern)
+        $legacyPattern = [System.Windows.Automation.AutomationPattern]::LookupById(10018)
+        $legacy = $element.GetCurrentPattern($legacyPattern)
         $legacy.DoDefaultAction()
         Log "legacy-activated $label"
         return
