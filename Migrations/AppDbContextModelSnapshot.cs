@@ -2942,8 +2942,9 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
                     b.Property<string>("FeeDescription")
                         .HasColumnType("TEXT");
 
-                    b.Property<int>("FeeType")
-                        .HasColumnType("INTEGER");
+                    b.Property<string>("FeeType")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("FullContractText")
                         .IsRequired()

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -19,6 +20,7 @@ namespace SimpleAccountingAppNew.Tests
     /// إعادة التحميل، ونص زر تأكيد الأرشفة/الاستعادة الشرطي.
     /// كل البيانات اصطناعية مؤقتة.
     /// </summary>
+    [Collection("PermissionService")]
     public class WorkflowCurrentStepAndProgressTests : IDisposable
     {
         private readonly string _dir = Path.Combine(
@@ -364,7 +366,7 @@ namespace SimpleAccountingAppNew.Tests
         public void Dashboard_PreservesTypeAndStatusFilters_AndConditionalConfirmText()
         {
             string dashboard = File.ReadAllText(Path.Combine(RepoRoot(),
-                "Views", "Workflow", "WorkflowDashboard.xaml.cs"));
+                "Views", "Workflow", "WorkflowDashboard.xaml.cs")).Replace("\r\n", "\n");
 
             // الفلتران يُحفظان قبل استبدال مصدريهما ويُستعادان
             // قبل جلب المعاملات، بلا تصفير إلى «الكل» بعد التحميل
@@ -398,22 +400,23 @@ namespace SimpleAccountingAppNew.Tests
         public void WorkflowService_NoPrivateProgressFormulaLeft()
         {
             string service = File.ReadAllText(Path.Combine(RepoRoot(),
-                "Services", "WorkflowService.cs"));
+                "Services", "WorkflowService.cs")).Replace("\r\n", "\n");
             string alerts = File.ReadAllText(Path.Combine(RepoRoot(),
-                "Services", "SmartAlertsService.cs"));
+                "Services", "SmartAlertsService.cs")).Replace("\r\n", "\n");
 
             // لا نسبة خاصة ولا إعادة حساب لكل المعاملات عند خطوة واحدة
             Assert.DoesNotContain("completedSteps", service);
             Assert.DoesNotContain("RecalculateAllWorkflowsProgressAsync",
                 service);
             // الاشتقاق المشترك في اللوحة (عبر GetAllWorkflowsAsync)
-            // وفي تنبيه الترخيص، لا CurrentStep المخزّن
+            // وفي تنبيه الترخيص، لا CurrentStep المخزّن وحده —
+            // CurrentStepName/Status المشتقتان مسموحتان
             Assert.Contains(
                 "WorkflowCurrentStepLogic.DeriveCurrentStep(workflow)",
                 service);
             Assert.Contains(
                 "WorkflowCurrentStepLogic.DeriveCurrentStep(w)", alerts);
-            Assert.DoesNotContain("w.CurrentStep", alerts);
+            Assert.DoesNotMatch(@"w\.CurrentStep(?![A-Za-z])", alerts);
         }
 
         private static string RepoRoot()

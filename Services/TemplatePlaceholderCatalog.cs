@@ -265,8 +265,12 @@ namespace SimpleAccountingAppNew.Services
                 && (mapping.ConstantValue?.Length ?? 0) > 1000)
                 return "النص الثابت طويل جدًا: الحد الأقصى 1000 حرف.";
 
+            // الاستثناء لنفس الصف فقط: نفس الكائن، أو نفس Id
+            // غير صفري (صف محفوظ يُعدَّل). صفان جديدان Id=0
+            // كليهما ليسا نفس الصف، فتكرار النص بينهما مرفوض.
             bool duplicate = existing.Any(other =>
-                other.Id != mapping.Id
+                !ReferenceEquals(other, mapping)
+                && !(mapping.Id != 0 && other.Id == mapping.Id)
                 && string.Equals(other.PlaceholderText, normalized, StringComparison.Ordinal));
             if (duplicate)
                 return $"العنصر «{normalized}» موجود بالفعل في الخريطة؛ كل نص في " +

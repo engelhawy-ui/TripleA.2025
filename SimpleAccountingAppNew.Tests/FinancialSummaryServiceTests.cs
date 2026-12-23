@@ -17,6 +17,7 @@ namespace SimpleAccountingAppNew.Tests
     /// الأرقام بصيغ التعريفات القديمة (قبل التوحيد) رقمًا برقم —
     /// المطلوب صفر تغيير في أي رقم معروض.
     /// </summary>
+    [Collection("PermissionService")]
     public class FinancialSummaryServiceTests
     {
         // مبلغ مميز لكل نوع (قوى الاثنين ×10) حتى يُعرف مصدر أي فرق

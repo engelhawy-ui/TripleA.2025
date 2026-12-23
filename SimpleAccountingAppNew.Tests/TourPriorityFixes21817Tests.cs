@@ -94,8 +94,10 @@ namespace SimpleAccountingAppNew.Tests
                     invoices, paid, payments,
                     supplierId: 7, clientId: 3,
                     fromDate: Today.AddDays(-30), toDate: Today));
-            // بلا فلاتر: كل دفعات على الحساب تخصم
-            Assert.Equal(2_000m,
+            // بلا فلاتر: دفعات كل مورد تخصم من مستحقه وحده،
+            // ففائض مورد آخر (1,000) لا يخفي مستحق هذا المورد:
+            // 10,000 - 7,000 = 3,000
+            Assert.Equal(3_000m,
                 FinancialSummaryService.SupplierFilteredOutstandingTotal(
                     invoices, paid, payments,
                     supplierId: null, clientId: null,

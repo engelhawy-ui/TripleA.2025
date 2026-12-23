@@ -17,6 +17,7 @@ namespace SimpleAccountingAppNew.Tests
     /// بيانات اصطناعية + مثال قاعدة محلية + هجرة آمنة تحفظ
     /// المراحل القائمة بميزانية فارغة. لا بيانات حية تُمس.
     /// </summary>
+    [Collection("PermissionService")]
     public class StageBudgetTests
     {
         private static SiteProjectStage Stage(
@@ -35,14 +36,22 @@ namespace SimpleAccountingAppNew.Tests
                 Date = new DateTime(2026, 12, 23), Description = "مصروف تجريبي"
             };
 
+        // MemberData لا InlineData: قيم decimal لا تمرّ في سمات
+        // InlineData (ثوابتها double/int) فتُبنى الحالات هنا
+        // بنفس القيم السبع حرفيًا.
+        public static IEnumerable<object[]> ClassifyCases => new[]
+        {
+            new object[] { null!, 500m, StageBudgetStatus.NoBudget },
+            new object[] { 1000m, 799.99m, StageBudgetStatus.WithinBudget },
+            new object[] { 1000m, 800m, StageBudgetStatus.NearLimit },
+            new object[] { 1000m, 1000m, StageBudgetStatus.NearLimit },
+            new object[] { 1000m, 1000.01m, StageBudgetStatus.OverBudget },
+            new object[] { 0m, 0m, StageBudgetStatus.WithinBudget },
+            new object[] { 0m, 1m, StageBudgetStatus.OverBudget }
+        };
+
         [Theory]
-        [InlineData(null, 500, StageBudgetStatus.NoBudget)]
-        [InlineData(1000, 799.99, StageBudgetStatus.WithinBudget)]
-        [InlineData(1000, 800, StageBudgetStatus.NearLimit)]
-        [InlineData(1000, 1000, StageBudgetStatus.NearLimit)]
-        [InlineData(1000, 1000.01, StageBudgetStatus.OverBudget)]
-        [InlineData(0, 0, StageBudgetStatus.WithinBudget)]
-        [InlineData(0, 1, StageBudgetStatus.OverBudget)]
+        [MemberData(nameof(ClassifyCases))]
         public void Classify_Thresholds(
             decimal? estimated, decimal actual, StageBudgetStatus expected)
             => Assert.Equal(expected, StageBudgetLogic.Classify(estimated, actual));
@@ -259,8 +268,22 @@ namespace SimpleAccountingAppNew.Tests
                     .ToList();
                 Assert.DoesNotContain("EstimatedBudget", before);
 
-                // مرحلة قائمة قبل الهجرة (بلا مفاتيح خارجية في هذا المثال)
-                ctx.Database.ExecuteSqlRaw("PRAGMA foreign_keys=OFF");
+                // مرحلة قائمة قبل الهجرة بآباء حقيقيين (عميل ونوع
+                // ومشروع) فلا تعطيل لمفاتيح خارجية ولا يتيم يفشل
+                // عنده فحص الهجرات التالية
+                ctx.Database.ExecuteSqlRaw(@"
+INSERT INTO Clients
+    (ID, ClientCode, OwnerName, GroundFloor, HasWaterTank,
+     HasMezzanineFloor, UpdatedAtUtc, SyncId)
+VALUES (1, 'C-LEGACY', 'عميل قائم', 1, 0, 0,
+        '2026-01-01', 'legacy-stage-budget-client-1');
+INSERT INTO SiteProjectTypes (Id, TypeName, IsActive, SortOrder)
+VALUES (1, 'سكني', 1, 0);
+INSERT INTO SiteProjects
+    (Id, ProjectCode, ProjectName, ClientId, SiteAddress,
+     ProjectTypeId, Status, ProgressPercentage, CreatedAt, IsArchived)
+VALUES (1, 'PRJ-LEGACY', 'مشروع قائم', 1, 'عنوان', 1,
+        'قيد التنفيذ', '0', '2026-01-01', 0);");
                 ctx.Database.ExecuteSqlRaw(
                     "INSERT INTO SiteProjectStages " +
                     "(ProjectId, StageName, SortOrder, Status, ProgressPercentage, Weight, IsInContractScope) " +

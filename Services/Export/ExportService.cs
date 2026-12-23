@@ -285,6 +285,12 @@ namespace SimpleAccountingAppNew.Services.Export
 
         private static string FriendlyReason(Exception ex) => ex switch
         {
+            // رسالة تحقق المستند العربية الجاهزة للعرض
+            // («لا يمكن تصدير التقرير: ...» من ThrowIfInvalid)
+            // تصل المستخدم كما هي بدل خطأ عام يخفي سبب الرفض.
+            InvalidOperationException
+                when ex.Message.Contains("لا يمكن تصدير التقرير")
+                => ex.Message,
             IOException => "قد يكون الملف مفتوحًا في برنامج آخر أو المجلد غير قابل للكتابة — أغلق الملف وحاول مجددًا.",
             UnauthorizedAccessException => "لا توجد صلاحية كتابة في المجلد المختار — اختر مجلدًا آخر.",
             // InvalidOperationException وغيرها: عربي عام، لا نص

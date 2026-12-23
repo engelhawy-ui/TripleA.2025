@@ -248,7 +248,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     }
                     return false;
                 }
+                // الأم المجمَّعة من فروعها (IsRolledUpBudget) لا
+                // تُعدّ أبدًا: حالتها انعكاس حسابي لفروعها لا
+                // ميزانية مستقلة، فعدّها ازدواج (أم «اقتربت»
+                // لمجرد تجاوز فرعها مثلًا)
                 return allRows.Count(r => r.Status == status
+                    && !r.IsRolledUpBudget
                     && !HasDescendantWithStatus(r.StageId, new HashSet<int>()));
             }
 

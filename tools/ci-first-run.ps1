@@ -1,0 +1,186 @@
+# TRIPLE.A Windows CI UI smoke: isolated trial DB only.
+# Logs in with the smoke admin created by --smoke-test, opens core
+# pages, captures screenshots, and opens a trial attachment. It never
+# uses live data or credentials.
+param(
+    [Parameter(Mandatory = $true)][string]$ExePath,
+    [Parameter(Mandatory = $true)][string]$ArtifactDir
+)
+
+$ErrorActionPreference = 'Stop'
+New-Item -ItemType Directory -Force -Path $ArtifactDir | Out-Null
+$logPath = Join-Path $ArtifactDir 'first-run.log'
+function Log([string]$message) {
+    $line = "$(Get-Date -Format o) $message"
+    Write-Host $line
+    Add-Content -LiteralPath $logPath -Value $line -Encoding UTF8
+}
+
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+Add-Type -AssemblyName System.Drawing
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class CiMouse {
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
+    public static void Click(int x, int y) {
+        SetCursorPos(x, y);
+        System.Threading.Thread.Sleep(250);
+        mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
+        System.Threading.Thread.Sleep(120);
+        mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+    }
+}
+'@
+
+function Save-Screenshot([string]$name) {
+    $bounds = [System.Windows.Forms.SystemInformation]::VirtualScreen
+    $bitmap = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+    $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+    try {
+        $graphics.CopyFromScreen($bounds.Left, $bounds.Top, 0, 0, $bounds.Size)
+        $path = Join-Path $ArtifactDir $name
+        $bitmap.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+        Log "screenshot $name $($bounds.Width)x$($bounds.Height)"
+    } finally {
+        $graphics.Dispose()
+        $bitmap.Dispose()
+    }
+}
+
+function Get-ProcessWindows([int]$processId) {
+    $condition = New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $processId)
+    return [System.Windows.Automation.AutomationElement]::RootElement.FindAll(
+        [System.Windows.Automation.TreeScope]::Children, $condition)
+}
+
+function Wait-Window([int]$processId, [string]$titlePart, [int]$seconds = 90) {
+    $deadline = (Get-Date).AddSeconds($seconds)
+    while ((Get-Date) -lt $deadline) {
+        foreach ($window in Get-ProcessWindows $processId) {
+            if ($window.Current.Name -like "*$titlePart*") {
+                Log "window found: $($window.Current.Name)"
+                return $window
+            }
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    $titles = @()
+    foreach ($window in Get-ProcessWindows $processId) { $titles += $window.Current.Name }
+    throw "Window containing '$titlePart' not found. Visible: $($titles -join ' | ')"
+}
+
+function Find-ById($root, [string]$automationId, [int]$seconds = 30) {
+    $condition = New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::AutomationIdProperty, $automationId)
+    $deadline = (Get-Date).AddSeconds($seconds)
+    while ((Get-Date) -lt $deadline) {
+        $element = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+        if ($null -ne $element -and -not $element.Current.IsOffscreen) { return $element }
+        if ($null -ne $element) {
+            try {
+                $scroll = $element.GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern)
+                $scroll.ScrollIntoView()
+                Start-Sleep -Milliseconds 500
+                if (-not $element.Current.IsOffscreen) { return $element }
+            } catch { }
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    throw "Element AutomationId '$automationId' not found or offscreen"
+}
+
+function Find-ByName($root, [string]$name, [int]$seconds = 30) {
+    $deadline = (Get-Date).AddSeconds($seconds)
+    while ((Get-Date) -lt $deadline) {
+        $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+            [System.Windows.Automation.Condition]::TrueCondition)
+        foreach ($element in $all) {
+            if ($element.Current.Name -eq $name -and -not $element.Current.IsOffscreen) {
+                return $element
+            }
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    throw "Element named '$name' not found"
+}
+
+function Click-Element($element, [string]$label) {
+    try {
+        $invoke = $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+        $invoke.Invoke()
+        Log "invoked $label"
+        return
+    } catch { }
+    $rect = $element.Current.BoundingRectangle
+    if ($rect.Width -le 0 -or $rect.Height -le 0) { throw "Element '$label' has empty bounds" }
+    $x = [int]($rect.Left + $rect.Width / 2)
+    $y = [int]($rect.Top + $rect.Height / 2)
+    [CiMouse]::Click($x, $y)
+    Log "clicked $label at $x,$y"
+}
+
+
+$userData = Join-Path $env:LOCALAPPDATA 'TripleA_UserData'
+$dbPath = Join-Path $userData 'database.db'
+if (Test-Path $userData) { Remove-Item $userData -Recurse -Force }
+Log "clean environment: removed $userData"
+
+function Login-And-Home($app, [string]$shotLogin, [string]$shotHome) {
+    $login = Wait-Window $app.Id 'تسجيل الدخول' 120
+    Start-Sleep -Seconds 2
+    Save-Screenshot $shotLogin
+    $username = Find-ById $login 'UsernameTextBox'
+    $username.SetFocus()
+    [System.Windows.Forms.SendKeys]::SendWait('ciadmin')
+    $password = Find-ById $login 'PasswordBox'
+    $password.SetFocus()
+    [System.Windows.Forms.SendKeys]::SendWait('Ci-First-Run-123')
+    Click-Element (Find-ById $login 'LoginButton') 'LoginButton'
+    $home = Wait-Window $app.Id 'الصفحة الرئيسية' 90
+    Start-Sleep -Seconds 3
+    Save-Screenshot $shotHome
+    return $home
+}
+
+$app = $null
+try {
+    Log "first launch installed $ExePath"
+    $app = Start-Process -FilePath $ExePath -PassThru
+    $setup = Wait-Window $app.Id 'إعداد أول تشغيل' 120
+    Start-Sleep -Seconds 2
+    Save-Screenshot '10-first-run-setup.png'
+    $u = Find-ById $setup 'txtUsername'; $u.SetFocus(); [System.Windows.Forms.SendKeys]::SendWait('ciadmin')
+    $p = Find-ById $setup 'txtPassword'; $p.SetFocus(); [System.Windows.Forms.SendKeys]::SendWait('Ci-First-Run-123')
+    $c = Find-ById $setup 'txtConfirmPassword'; $c.SetFocus(); [System.Windows.Forms.SendKeys]::SendWait('Ci-First-Run-123')
+    Save-Screenshot '11-first-run-filled.png'
+    Click-Element (Find-ById $setup 'btnOK') 'FirstRunContinue'
+    $null = Login-And-Home $app '12-login-after-create.png' '13-home-first-login.png'
+    if (-not (Test-Path $dbPath)) { throw "database.db not created at $dbPath" }
+    $size1 = (Get-Item $dbPath).Length
+    Log "new database created bytes=$size1"
+    "db=$dbPath bytes=$size1 user=ciadmin" | Set-Content (Join-Path $ArtifactDir 'first-run-result.txt') -Encoding UTF8
+
+    $app.CloseMainWindow() | Out-Null
+    if (-not $app.WaitForExit(30000)) { Stop-Process -Id $app.Id -Force; throw 'app did not close gracefully' }
+    Log 'closed gracefully after first login'
+    Save-Screenshot '14-after-close.png'
+
+    $app = Start-Process -FilePath $ExePath -PassThru
+    $null = Login-And-Home $app '15-login-reopen.png' '16-home-reopen.png'
+    if (-not (Test-Path $dbPath)) { throw 'database disappeared after reopen' }
+    Log "reopen persistence verified bytes=$((Get-Item $dbPath).Length)"
+    $app.CloseMainWindow() | Out-Null
+    if (-not $app.WaitForExit(30000)) { Stop-Process -Id $app.Id -Force; throw 'app did not close after reopen' }
+    Log 'FIRST RUN PASS'
+} catch {
+    Log "FIRST RUN FAIL: $($_.Exception.Message)"
+    try { Save-Screenshot '19-first-run-failure.png' } catch { }
+    throw
+} finally {
+    if ($null -ne $app -and -not $app.HasExited) { Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue }
+}

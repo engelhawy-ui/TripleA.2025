@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Resources;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 
@@ -84,10 +85,7 @@ namespace SimpleAccountingAppNew.Services
                         && !PasswordHasher.VerifyPassword("wrong-password", admin.PasswordHash));
                 }
 
-                var resources = typeof(SmokeTest).Assembly
-                    .GetManifestResourceNames()
-                    .Select(n => n.ToLowerInvariant())
-                    .ToList();
+                var resources = GetEmbeddedResourceKeys();
                 foreach (string page in CorePageResources)
                 {
                     Check("core page resource present: " + page,
@@ -108,6 +106,23 @@ namespace SimpleAccountingAppNew.Services
             }
             catch { /* كود الخروج هو الحكم إن تعذرت الكتابة */ }
             return ok ? 0 : 1;
+        }
+
+        internal static List<string> GetEmbeddedResourceKeys()
+        {
+            var assembly = typeof(SmokeTest).Assembly;
+            var keys = new List<string>();
+            foreach (string name in assembly.GetManifestResourceNames())
+            {
+                keys.Add(name.Replace('\\', '/').ToLowerInvariant());
+                if (!name.EndsWith(".g.resources", StringComparison.OrdinalIgnoreCase)) continue;
+                using var stream = assembly.GetManifestResourceStream(name);
+                if (stream == null) continue;
+                using var reader = new ResourceReader(stream);
+                foreach (System.Collections.DictionaryEntry entry in reader)
+                    if (entry.Key is string key) keys.Add(key.Replace('\\', '/').ToLowerInvariant());
+            }
+            return keys;
         }
     }
 }

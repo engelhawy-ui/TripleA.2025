@@ -18,6 +18,7 @@ namespace SimpleAccountingAppNew.Tests
     /// تسمية تاريخ ملخص واتساب حسب النوع، ووقت تذكير غير صالح.
     /// بيانات اصطناعية فقط، قاعدة SQLite مؤقتة.
     /// </summary>
+    [Collection("PermissionService")]
     public class NotificationTodoReminderFixesTests
     {
         private sealed class Fixture : IDisposable
@@ -377,7 +378,7 @@ namespace SimpleAccountingAppNew.Tests
             using var fx = new Fixture();
             var unsentTask = await fx.AddTaskWithReminderAsync();
             var sentTask = await fx.AddTaskWithReminderAsync();
-            var sent = fx.Context.Notifications.Single(n =>
+            var sent = fx.Context.Notifications.AsEnumerable().Single(n =>
                 TodoReminderLogic.TryParseTodoItemId(n.AdditionalData) == sentTask.Id);
             sent.IsReminderSent = true;
             sent.IsRead = false;

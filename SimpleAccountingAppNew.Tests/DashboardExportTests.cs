@@ -78,7 +78,7 @@ namespace SimpleAccountingAppNew.Tests
                  Metric(doc, "رصيد الخزينة الرسمي (كاش + بنك + محفظة + عهد)").Number));
             Assert.Equal(4400m, Metric(doc, "منه: كاش").Number);
             Assert.Equal(600m,
-                Metric(doc, "منه: عهد لدى الأفراد (1 عهدة مفتوحة — داخلة في الرصيد لا فوقه)").Number);
+                Metric(doc, "منه: عهد لدى الأفراد (1 عهدة غير مصفاة — داخلة في الرصيد لا فوقه)").Number);
             Assert.Equal(1200m,
                 Metric(doc, "مستحقات العملاء (1 عميل برصيد سالب)").Number);
             Assert.Equal(6500m,

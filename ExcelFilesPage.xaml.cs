@@ -321,7 +321,7 @@ namespace SimpleAccountingAppNew
                         ambiguousCosts.Add(
                             $"• بند '{slotLabel}': المرشحون " +
                             string.Join("، ", match.Candidates.Select(c =>
-                                $"'{c.ItemName}' ({c.UnitPrice.ToString("G", new CultureInfo("ar-EG"))} ج.م)")));
+                                $"'{c.ItemName}' ({c.UnitPrice.ToString("G", CultureInfo.InvariantCulture)} ج.م)")));
                         break;
                     default:
                         if (flexiblePricing)
@@ -386,13 +386,13 @@ namespace SimpleAccountingAppNew
             {
                 projectType = "مشروع الاسكان المتميز";
                 decimal landArea = (selectedClient.LandLength ?? 0) * (selectedClient.LandWidth ?? 0);
-                modelDetails = $"{landArea.ToString("G", new CultureInfo("ar-EG"))} م2";
+                modelDetails = $"{landArea.ToString("G", CultureInfo.InvariantCulture)} م2";
             }
             else if (selectedClient.Model == "صناعي")
             {
                 projectType = "مشروع صناعي";
                 decimal landArea = (selectedClient.LandLength ?? 0) * (selectedClient.LandWidth ?? 0);
-                modelDetails = $"{landArea.ToString("G", new CultureInfo("ar-EG"))} م2";
+                modelDetails = $"{landArea.ToString("G", CultureInfo.InvariantCulture)} م2";
             }
 
             string basementDepth = "";
@@ -514,10 +514,13 @@ namespace SimpleAccountingAppNew
             // تحويل تكلفة الترخيص إلى نص عربي لفظي
             string totalCostInWords = ConvertToArabicWords(totalCost);
 
-            var ar = new CultureInfo("ar-EG");
+            // أرقام وتواريخ المستند الرسمي بصيغة ثابتة لاتينية
+            // (InvariantCulture) مهما كانت لغة ويندوز/أرقامها،
+            // فلا تخرج أرقام عربية مشرقية أو فواصل محلية مختلفة.
+            var invariant = CultureInfo.InvariantCulture;
             settings ??= SettingsManager.CurrentSettings;
             DateTime todayValue = (today ?? DateTime.Today).Date;
-            string Count(int? value) => value?.ToString(ar) ?? string.Empty;
+            string Count(int? value) => value?.ToString(invariant) ?? string.Empty;
 
             // قيم الكتالوج كلها بمفاتيحها الثابتة — الربط بالنصوص
             // يأتي من خريطة قاعدة البيانات في BuildReplacements.
@@ -544,7 +547,7 @@ namespace SimpleAccountingAppNew
                 { "engineer.officeAddress", selectedClient.Engineer?.OfficeAddress ?? "" },
                 { "license.description", licenseDescription },
                 { "land.address", landAddress },
-                { "license.totalCost", totalCost.ToString("N2", ar) },
+                { "license.totalCost", totalCost.ToString("N2", invariant) },
                 { "license.totalCostInWords", totalCostInWords },
                 { "project.type", projectType },
                 { "project.modelDetails", modelDetails },
@@ -554,45 +557,45 @@ namespace SimpleAccountingAppNew
                 { "land.districtNumber", selectedClient.DistrictNumber ?? "" },
                 { "land.city", selectedClient.PieceCity ?? "" },
                 { "land.governorate", selectedClient.PieceGovernorate ?? "" },
-                { "land.areaComputed", landAreaTotal.HasValue ? landAreaTotal.Value.ToString("G", ar) + " م2" : "" },
-                { "land.storedArea", selectedClient.LandArea.HasValue ? selectedClient.LandArea.Value.ToString("G", ar) + " م2" : "" },
-                { "land.length", selectedClient.LandLength.HasValue ? selectedClient.LandLength.Value.ToString("G", ar) + " م" : "" },
-                { "land.width", selectedClient.LandWidth.HasValue ? selectedClient.LandWidth.Value.ToString("G", ar) + " م" : "" },
+                { "land.areaComputed", landAreaTotal.HasValue ? landAreaTotal.Value.ToString("G", invariant) + " م2" : "" },
+                { "land.storedArea", selectedClient.LandArea.HasValue ? selectedClient.LandArea.Value.ToString("G", invariant) + " م2" : "" },
+                { "land.length", selectedClient.LandLength.HasValue ? selectedClient.LandLength.Value.ToString("G", invariant) + " م" : "" },
+                { "land.width", selectedClient.LandWidth.HasValue ? selectedClient.LandWidth.Value.ToString("G", invariant) + " م" : "" },
                 { "land.northBoundary", selectedClient.NorthBoundary ?? "" },
                 { "land.southBoundary", selectedClient.SouthBoundary ?? "" },
                 { "land.eastBoundary", selectedClient.EastBoundary ?? "" },
                 { "land.westBoundary", selectedClient.WestBoundary ?? "" },
                 { "land.handoverReportNumber", selectedClient.HandoverReportNumber ?? "" },
-                { "land.handoverReportDate", selectedClient.HandoverReportDate.HasValue ? selectedClient.HandoverReportDate.Value.ToString("d/M/yyyy", ar) : "" },
+                { "land.handoverReportDate", selectedClient.HandoverReportDate.HasValue ? selectedClient.HandoverReportDate.Value.ToString("d/M/yyyy", invariant) : "" },
                 { "soilConsultant.name", selectedClient.SoilConsultantEngineer?.Name ?? "" },
                 { "soilConsultant.syndicateRegistration", selectedClient.SoilConsultantEngineer?.SyndicateRegistration ?? "" },
                 { "soilConsultant.consultantNumber", selectedClient.SoilConsultantEngineer?.ConsultantNumber ?? "" },
-                { "model.groundFloorArea", modelConfiguration != null ? modelConfiguration.DefaultGroundFloorArea.ToString("G", ar) + " م2" : "" },
+                { "model.groundFloorArea", modelConfiguration != null ? modelConfiguration.DefaultGroundFloorArea.ToString("G", invariant) + " م2" : "" },
                 { "building.basementDepth", basementDepth },
                 { "building.foundationLevel", foundationLevel },
                 { "building.constructionHeight", constructionHeight },
-                { "model.fenceLength", modelConfiguration != null ? modelConfiguration.DefaultFenceLength.ToString("G", ar) + " م" : "" },
-                { "model.basementAreaWithMezzanine", modelConfiguration != null ? (selectedClient.HasMezzanineFloor ? (modelConfiguration.DefaultBasementArea + modelConfiguration.DefaultMezzanineArea).ToString("G", ar) + " م2" : modelConfiguration.DefaultBasementArea.ToString("G", ar) + " م2") : "" },
-                { "model.repeatedFloorArea", modelConfiguration != null ? modelConfiguration.DefaultRepeatedFloorArea.ToString("G", ar) + " م2" : "" },
-                { "model.roofRoomsArea", modelConfiguration != null ? modelConfiguration.DefaultRoofRoomsArea.ToString("G", ar) + " م2" : "" },
+                { "model.fenceLength", modelConfiguration != null ? modelConfiguration.DefaultFenceLength.ToString("G", invariant) + " م" : "" },
+                { "model.basementAreaWithMezzanine", modelConfiguration != null ? (selectedClient.HasMezzanineFloor ? (modelConfiguration.DefaultBasementArea + modelConfiguration.DefaultMezzanineArea).ToString("G", invariant) + " م2" : modelConfiguration.DefaultBasementArea.ToString("G", invariant) + " م2") : "" },
+                { "model.repeatedFloorArea", modelConfiguration != null ? modelConfiguration.DefaultRepeatedFloorArea.ToString("G", invariant) + " م2" : "" },
+                { "model.roofRoomsArea", modelConfiguration != null ? modelConfiguration.DefaultRoofRoomsArea.ToString("G", invariant) + " م2" : "" },
                 { "building.basementCount", Count(selectedClient.BasementCount) },
-                { "building.groundFloorCount", selectedClient.GroundFloor.ToString(ar) },
+                { "building.groundFloorCount", selectedClient.GroundFloor.ToString(invariant) },
                 { "building.repeatedFloorsCount", Count(selectedClient.RepeatedFloors) },
                 { "building.roofRoomsCount", Count(selectedClient.RoofRooms) },
-                { "cost.fenceUnitPrice", fenceCost.ToString("G", ar) + " ج.م" },
-                { "cost.basementUnitPrice", basementCost.ToString("G", ar) + " ج.م" },
-                { "cost.groundFloorUnitPrice", groundFloorCost.ToString("G", ar) + " ج.م" },
-                { "cost.repeatedFloorUnitPrice", repeatedFloorCost.ToString("G", ar) + " ج.م" },
-                { "cost.roofRoomsUnitPrice", roofRoomsCost.ToString("G", ar) + " ج.م" },
-                { "cost.fenceTotal", totalFenceCost.ToString("G", ar) + " ج.م" },
-                { "cost.basementTotal", totalBasementCost.ToString("G", ar) + " ج.م" },
-                { "cost.groundFloorTotal", totalGroundFloorCost.ToString("G", ar) + " ج.م" },
-                { "cost.repeatedFloorTotal", totalRepeatedFloorCost.ToString("G", ar) + " ج.م" },
-                { "cost.roofRoomsTotal", totalRoofRoomsCost.ToString("G", ar) + " ج.م" },
-                { "cost.mezzanineUnitPrice", mezzanineCost.ToString("G", ar) + " ج.م" },
-                { "cost.mezzanineTotal", totalMezzanineCost.ToString("G", ar) + " ج.م" },
-                { "cost.waterTankUnitPrice", waterTankCost.ToString("G", ar) + " ج.م" },
-                { "cost.waterTankTotal", totalWaterTankCost.ToString("G", ar) + " ج.م" },
+                { "cost.fenceUnitPrice", fenceCost.ToString("G", invariant) + " ج.م" },
+                { "cost.basementUnitPrice", basementCost.ToString("G", invariant) + " ج.م" },
+                { "cost.groundFloorUnitPrice", groundFloorCost.ToString("G", invariant) + " ج.م" },
+                { "cost.repeatedFloorUnitPrice", repeatedFloorCost.ToString("G", invariant) + " ج.م" },
+                { "cost.roofRoomsUnitPrice", roofRoomsCost.ToString("G", invariant) + " ج.م" },
+                { "cost.fenceTotal", totalFenceCost.ToString("G", invariant) + " ج.م" },
+                { "cost.basementTotal", totalBasementCost.ToString("G", invariant) + " ج.م" },
+                { "cost.groundFloorTotal", totalGroundFloorCost.ToString("G", invariant) + " ج.م" },
+                { "cost.repeatedFloorTotal", totalRepeatedFloorCost.ToString("G", invariant) + " ج.م" },
+                { "cost.roofRoomsTotal", totalRoofRoomsCost.ToString("G", invariant) + " ج.م" },
+                { "cost.mezzanineUnitPrice", mezzanineCost.ToString("G", invariant) + " ج.م" },
+                { "cost.mezzanineTotal", totalMezzanineCost.ToString("G", invariant) + " ج.م" },
+                { "cost.waterTankUnitPrice", waterTankCost.ToString("G", invariant) + " ج.م" },
+                { "cost.waterTankTotal", totalWaterTankCost.ToString("G", invariant) + " ج.م" },
                 // بيانات المكتب من الإعدادات: القيم المؤقتة المزروعة
                 // (اسم/عنوان افتراضي) تخرج فارغة لا كما هي في المستند
                 { "office.name", ContractAutoFillLogic.CleanOfficeValue(settings?.CompanyName) },
@@ -601,7 +604,7 @@ namespace SimpleAccountingAppNew
                 { "office.whatsApp", ContractAutoFillLogic.CleanOfficeValue(settings?.OfficeWhatsApp) },
                 { "office.website", ContractAutoFillLogic.CleanOfficeValue(settings?.OfficeWebsite) },
                 { "office.email", ContractAutoFillLogic.CleanOfficeValue(settings?.CompanyEmail) },
-                { "date.today", todayValue.ToString("yyyy/MM/dd", ar) },
+                { "date.today", todayValue.ToString("yyyy/MM/dd", invariant) },
             };
         }
 
@@ -686,7 +689,8 @@ namespace SimpleAccountingAppNew
             var parts = new List<string>();
             if (client.BasementCount > 0) parts.Add("البدروم السفلي");
             if (client.GroundFloor > 0) parts.Add("الدور الارضي");
-            if (client.RepeatedFloors > 0) parts.Add($"{client.RepeatedFloors} أدوار متكررة");
+            if (client.RepeatedFloors > 0) parts.Add(string.Create(CultureInfo.InvariantCulture,
+                $"{client.RepeatedFloors} أدوار متكررة"));
             if (client.RoofRooms > 0) parts.Add("غرف السطح");
             if (modelConfiguration?.DefaultFenceLength > 0) parts.Add("السور");
             if (client.HasWaterTank) parts.Add("خزان مياه");
@@ -752,6 +756,7 @@ namespace SimpleAccountingAppNew
         internal static void FillExcelTemplate(
             string filePath, IReadOnlyDictionary<string, string> replacements)
         {
+            ThrowIfPdfTemplate(filePath);
             try
             {
                 ThrowIfUnsupportedPlaceholders(File.ReadAllBytes(filePath), isExcel: true);
@@ -972,7 +977,7 @@ namespace SimpleAccountingAppNew
                 {
                     // صيغ الخلايا فقط: نص الخلية العادي يُعبَّأ،
                     // وداخل الصيغة لا يُستبدل أبدًا
-                    texts = Regex.Matches(xml, @"<f(?:\s[^>]*)?>(.*?)</f>",
+                    texts = Regex.Matches(xml, @"<(?:[A-Za-z0-9]+:)?f(?:\s[^>]*)?>(.*?)</(?:[A-Za-z0-9]+:)?f>",
                             RegexOptions.Singleline)
                         .Select(m => DecodeXmlText(m.Groups[1].Value));
                 }
@@ -1066,6 +1071,7 @@ namespace SimpleAccountingAppNew
         internal static void FillWordTemplate(
             string filePath, IReadOnlyDictionary<string, string> replacements)
         {
+            ThrowIfPdfTemplate(filePath);
             try
             {
                 ThrowIfUnsupportedPlaceholders(File.ReadAllBytes(filePath), isExcel: false);
@@ -1091,6 +1097,21 @@ namespace SimpleAccountingAppNew
         }
 
         /// <summary>
+        /// فحص امتداد PDF قبل فتح الملف أصلًا: قالب PDF مرفوض
+        /// برسالة الصيغة غير المدعومة نفسها، لا بخطأ قراءة/فك
+        /// أرشيف خام ولا بلمس ملف مقفل/غير موجود.
+        /// </summary>
+        private static void ThrowIfPdfTemplate(string filePath)
+        {
+            if (Path.GetExtension(filePath)
+                    .Equals(".pdf", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException(
+                    $"صيغة الملف غير مدعومة للمسح أو التعبئة: «{Path.GetFileName(filePath)}». " +
+                    "المدعوم قوالب Excel بصيغة .xlsx وWord بصيغة .docx فقط؛ " +
+                    "ملفات PDF لا تُمسح ولا تُعبَّأ.");
+        }
+
+        /// <summary>
         /// العناصر النائبة المعروفة الموجودة فعلًا في ملف مُعبَّأ (بعد تعديل محتمل
         /// من المستخدم في Word/Excel). تُستخدم قبل الطباعة/الحفظ من المعاينة حتى
         /// لا يخرج ملف عاد إليه عنصر نائب غير مستبدل. يرمي استثناءً عند تعذّر
@@ -1099,6 +1120,7 @@ namespace SimpleAccountingAppNew
         /// <summary>نصوص قالب xlsx/docx القابلة للطباعة من ملف على القرص (قراءة مشتركة).</summary>
         private static List<string> ExtractTemplateTexts(string filePath)
         {
+            ThrowIfPdfTemplate(filePath);
             byte[] bytes;
             using (var stream = new FileStream(
                        filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
@@ -1191,6 +1213,7 @@ namespace SimpleAccountingAppNew
         internal static List<UnsupportedPlaceholder> FindUnsupportedPlaceholders(
             string filePath)
         {
+            ThrowIfPdfTemplate(filePath);
             byte[] bytes;
             using (var stream = new FileStream(
                        filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))

@@ -18,6 +18,7 @@ namespace SimpleAccountingAppNew.Tests
     /// بصمة المحتوى كسجل الترحيلات، واستعادة نسخة تأخذ بوابة المزامنة
     /// برفض انشغال فوري. كلها قواعد اصطناعية مؤقتة.
     /// </summary>
+    [Collection("PermissionService")]
     public class SyncMergeFkFixesTests : IDisposable
     {
         private readonly string _dir =
@@ -450,7 +451,7 @@ namespace SimpleAccountingAppNew.Tests
                         dir.FullName, "SimpleAccountingAppNew.csproj")))
                 {
                     return File.ReadAllText(Path.Combine(
-                        new[] { dir.FullName }.Concat(parts).ToArray()));
+                        new[] { dir.FullName }.Concat(parts).ToArray())).Replace("\r\n", "\n");
                 }
             }
             throw new InvalidOperationException("لم يُعثر على جذر المشروع");

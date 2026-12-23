@@ -15,6 +15,7 @@ namespace SimpleAccountingAppNew.Tests
     /// للمهندس، وعناصر قالب تسعة تملأ طلب الترخيص أوتوماتيك.
     /// بيانات اصطناعية فقط.
     /// </summary>
+    [Collection("PermissionService")]
     public class PlotBoundariesSoilConsultant21806Tests
     {
         private static Client SyntheticClient() => new()

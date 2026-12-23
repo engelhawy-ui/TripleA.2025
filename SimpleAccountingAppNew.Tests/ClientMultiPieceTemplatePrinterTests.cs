@@ -41,7 +41,7 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         private static string ReadRepo(params string[] parts) =>
-            File.ReadAllText(Path.Combine(RepoRoot(), Path.Combine(parts)));
+            File.ReadAllText(Path.Combine(RepoRoot(), Path.Combine(parts))).Replace("\r\n", "\n");
 
         private static Client SampleClient() => new()
         {

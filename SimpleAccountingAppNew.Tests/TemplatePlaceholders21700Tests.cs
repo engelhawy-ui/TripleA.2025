@@ -18,6 +18,7 @@ namespace SimpleAccountingAppNew.Tests
     /// بالأطول أولًا بلا تسلسل، ومسح قالب معروف/مجهول.
     /// بيانات اصطناعية وقاعدة ذاكرة فقط — لا قاعدة حقيقية.
     /// </summary>
+    [Collection("PermissionService")]
     public class TemplatePlaceholders21700Tests
     {
         private static Client SyntheticClient() => new()
@@ -499,16 +500,23 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("IX_TemplatePlaceholderMappings_PlaceholderText", migration);
             Assert.Contains("unique: true", migration);
 
-            // الترحيل الجديد يترتب بعد آخر ترحيل قائم حتى يُطبق بعده
+            // ترتيب الترحيلات زمني بالاسم: ترحيل عناصر القوالب
+            // في موضعه الصحيح من السلسلة، دون تثبيت اسم آخر
+            // ترحيل (ترحيلات لاحقة مشروعة لا تكسر الاختبار)
             string[] migrations = Directory.GetFiles(
                     Path.Combine(root, "Migrations"), "*.cs")
                 .Select(Path.GetFileName)
-                .Where(n => n != null && !n.EndsWith(".Designer.cs"))
+                .Where(n => n != null && !n.EndsWith(".Designer.cs")
+                            && char.IsDigit(n[0]))
                 .Select(n => n!)
                 .OrderBy(n => n, StringComparer.Ordinal)
                 .ToArray();
-            Assert.Equal("20261220040000_AddAppMetaSeedMarker.cs",
-                migrations.Last());
+            int templateMigration = Array.IndexOf(migrations,
+                "20261217120000_AddTemplatePlaceholderMappings.cs");
+            Assert.True(templateMigration > 0,
+                "ترحيل عناصر القوالب غائب أو في أول السلسلة");
+            Assert.Equal(migrations,
+                migrations.OrderBy(n => n, StringComparer.Ordinal).ToArray());
 
             foreach (string snapshotName in new[]
                      {

@@ -18,6 +18,7 @@ namespace SimpleAccountingAppNew.Tests
     /// نسخة يمنع حذف المجموعة كلها، التشغيل الثاني بلا أثر، والتحويل
     /// لا ينشئ عقدًا موجودًا برقمه ولو تكرر الصف القديم في الدفعة نفسها.
     /// </summary>
+    [Collection("PermissionService")]
     public class ContractDeduplicationTests
     {
         private const string Marker = ContractDeduplicationService.LegacyConversionNoteMarker;

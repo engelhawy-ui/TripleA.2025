@@ -392,7 +392,7 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Equal(2, xaml.Split(
                 "Style=\"{StaticResource ComboBoxStyle}\"").Length - 1);
             Assert.Contains("TextSearch.TextPath=\"Name\"", xaml);
-            Assert.Contains("TextSearch.TextPath=\"OwnerName\"", xaml);
+            Assert.Contains("TextSearch.TextPath=\"DisplayName\"", xaml);
             // استعادة اسم المطبق عند مغادرة الخانة/إغلاق القائمة:
             // لم تعد منطقًا محليًا في الصفحة، بل سلوك
             // SearchableComboBox الموحد (بند 12) المفعَّل على

@@ -124,6 +124,38 @@ function Click-Element($element, [string]$label) {
     Log "clicked $label at $x,$y"
 }
 
+# Clean-install + first-run verification (workflow token lacks workflow
+# scope, so this runs inside the existing UI-smoke step): publish
+# self-contained, build the custom installer, install on this clean
+# runner, create a brand-new database + first admin, reopen, then
+# continue below with the isolated smoke DB on the installed exe.
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$artifactsRoot = Split-Path -Parent $ArtifactDir
+$publishDir = Join-Path $artifactsRoot 'publish'
+Log 'publishing self-contained app for installer'
+& dotnet publish (Join-Path $repoRoot 'SimpleAccountingAppNew.csproj') -c Release -r win-x64 --self-contained true -o $publishDir --nologo
+if ($LASTEXITCODE -ne 0) { throw "dotnet publish app failed $LASTEXITCODE" }
+Copy-Item (Join-Path $repoRoot 'version.json') $publishDir -Force
+$payload = Join-Path $repoRoot 'Installer/payload.zip'
+if (Test-Path $payload) { Remove-Item $payload -Force }
+Compress-Archive -Path (Join-Path $publishDir '*') -DestinationPath $payload -CompressionLevel Optimal
+$setupOut = Join-Path $artifactsRoot 'setup'
+& dotnet publish (Join-Path $repoRoot 'Installer/TRIPLE.A-Setup.csproj') -c Release -r win-x64 --self-contained true -o $setupOut --nologo
+if ($LASTEXITCODE -ne 0) { throw "dotnet publish installer failed $LASTEXITCODE" }
+$setup = Get-ChildItem $setupOut -Filter 'TRIPLE.A-Setup-*.exe' | Select-Object -First 1
+if (-not $setup) { throw 'Installer exe was not produced' }
+Log "installer $($setup.FullName) bytes=$($setup.Length)"
+& (Join-Path $PSScriptRoot 'ci-installer-smoke.ps1') -SetupExe $setup.FullName -ArtifactDir (Join-Path $artifactsRoot 'installer')
+$installedExe = (Get-Content (Join-Path $artifactsRoot 'installer/installed-path.txt') -Raw).Trim()
+Log "installed exe $installedExe"
+& (Join-Path $PSScriptRoot 'ci-first-run.ps1') -ExePath $installedExe -ArtifactDir (Join-Path $artifactsRoot 'first-run')
+# Restore isolated smoke DB for additions/core-pages exercise below.
+$userData = Join-Path $env:LOCALAPPDATA 'TripleA_UserData'
+New-Item -ItemType Directory -Force -Path $userData | Out-Null
+Copy-Item (Join-Path $artifactsRoot 'smoke/smoke.db') (Join-Path $userData 'database.db') -Force
+$ExePath = $installedExe
+Log 'reseeded isolated smoke DB; continuing UI smoke on installed exe'
+
 $app = $null
 $notepad = $null
 try {
@@ -172,6 +204,42 @@ try {
     Start-Sleep -Seconds 2
     $null = Wait-Window $app.Id 'الصفحة الرئيسية' 60
     Save-Screenshot '06-home-return.png'
+
+    # v53-v56 additions on isolated trial DB (no live data, no sending):
+    Click-Element (Find-ById $home 'PurchaseInvoicesButton' 45) 'PurchaseInvoicesButton'
+    $invoices = Wait-Window $app.Id 'إدارة فواتير المشتريات' 60
+    $null = Find-ByName $invoices 'فاتورة من صورة (قراءة محلية)' 30
+    Start-Sleep -Seconds 2
+    Save-Screenshot '06b-purchase-invoices-ocr.png'
+    Click-Element (Find-ByName $invoices 'الرئيسية' 30) 'Invoices home'
+    Start-Sleep -Seconds 2
+    $home = Wait-Window $app.Id 'الصفحة الرئيسية' 60
+
+    Click-Element (Find-ById $home 'SettingsButton' 45) 'SettingsButton material prices'
+    Start-Sleep -Seconds 3
+    Click-Element (Find-ByName $home 'أسعار الخامات والتسعير' 45) 'MaterialPricesButton'
+    Start-Sleep -Seconds 3
+    Save-Screenshot '06c-material-prices.png'
+    Click-Element (Find-ByName $home 'الرئيسية' 30) 'Material prices home'
+    Start-Sleep -Seconds 2
+    $home = Wait-Window $app.Id 'الصفحة الرئيسية' 60
+
+    Click-Element (Find-ById $home 'SiteManagementButton' 45) 'SiteManagementButton'
+    $sites = Wait-Window $app.Id 'متابعة المواقع' 60
+    Start-Sleep -Seconds 3
+    Save-Screenshot '06d-site-management-stage-budget.png'
+    Click-Element (Find-ByName $sites 'الرئيسية' 30) 'Sites home'
+    Start-Sleep -Seconds 2
+    $home = Wait-Window $app.Id 'الصفحة الرئيسية' 60
+
+    Click-Element (Find-ById $home 'ClientsSummaryButton' 45) 'ClientsSummaryButton'
+    $summary = Wait-Window $app.Id 'ملخص أرصدة العملاء' 60
+    Start-Sleep -Seconds 3
+    Save-Screenshot '06e-clients-summary-statement-link.png'
+    Click-Element (Find-ByName $summary 'الرئيسية' 30) 'Summary home'
+    Start-Sleep -Seconds 2
+    $null = Wait-Window $app.Id 'الصفحة الرئيسية' 60
+    Log 'v53-v56 additions pages opened: OCR, material prices, site/stage budget, clients summary'
 
     $trialDir = Join-Path $ArtifactDir 'trial-attachment'
     New-Item -ItemType Directory -Force -Path $trialDir | Out-Null

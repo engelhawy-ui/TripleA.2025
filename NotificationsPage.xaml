@@ -15,19 +15,19 @@
             </ResourceDictionary.MergedDictionaries>
 
             <!-- Colors -->
-        <SolidColorBrush x:Key="PrimaryColor" Color="#3498DB"/>
+        <SolidColorBrush x:Key="NotificationsPrimaryBrush" Color="#3498DB"/>
         <SolidColorBrush x:Key="SecondaryColor" Color="#2C3E50"/>
         <SolidColorBrush x:Key="AccentColor" Color="#E74C3C"/>
-        <SolidColorBrush x:Key="SuccessColor" Color="#2ECC71"/>
-        <SolidColorBrush x:Key="WarningColor" Color="#F39C12"/>
-        <SolidColorBrush x:Key="BackgroundColor" Color="#ECF0F1"/>
+        <SolidColorBrush x:Key="NotificationsSuccessBrush" Color="#2ECC71"/>
+        <SolidColorBrush x:Key="NotificationsWarningBrush" Color="#F39C12"/>
+        <SolidColorBrush x:Key="NotificationsBackgroundBrush" Color="#ECF0F1"/>
         <SolidColorBrush x:Key="CardBackground" Color="#FFFFFF"/>
         <SolidColorBrush x:Key="TextPrimary" Color="#2C3E50"/>
         <SolidColorBrush x:Key="TextSecondary" Color="#566573"/>
 
         <!-- Button Style -->
         <Style x:Key="ModernButton" TargetType="Button">
-            <Setter Property="Background" Value="{StaticResource PrimaryColor}"/>
+            <Setter Property="Background" Value="{StaticResource NotificationsPrimaryBrush}"/>
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="15,8"/>
@@ -130,7 +130,7 @@
         </ResourceDictionary>
     </Page.Resources>
 
-    <Grid Background="{StaticResource BackgroundColor}">
+    <Grid Background="{StaticResource NotificationsBackgroundBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
@@ -178,7 +178,7 @@
                             Click="CheckNow_Click"/>
                     <Button Content="تحديث الآن"
                             Style="{StaticResource ModernButton}"
-                            Background="{StaticResource SuccessColor}"
+                            Background="{StaticResource NotificationsSuccessBrush}"
                             Margin="0,0,10,0"
                             Click="RefreshNow_Click"/>
                     <Button x:Name="MarkAllAsReadButton" Content="تحديد الكل كمقروء"
@@ -192,7 +192,7 @@
                             Click="DeleteAll_Click"/>
                     <Button x:Name="SendCustomButton" Content="إرسال إشعار"
                             Style="{StaticResource ModernButton}"
-                            Background="{StaticResource WarningColor}"
+                            Background="{StaticResource NotificationsWarningBrush}"
                             Margin="0,0,10,0"
                             Click="SendCustomNotification_Click"/>
                     <Button x:Name="ExportButton" Content="تصدير"
@@ -271,7 +271,7 @@
                                                                    FontSize="12"
                                                                    FontWeight="Bold"
                                                                    Foreground="White"
-                                                                   Background="{StaticResource PrimaryColor}"
+                                                                   Background="{StaticResource NotificationsPrimaryBrush}"
                                                                    Padding="6,1"/>
                                                         <TextBlock Text="{Binding Title}"
                                                                    FontSize="15"
@@ -444,7 +444,7 @@
                                                            Visibility="{Binding TypeNameVisibility}"
                                                            FontSize="12"
                                                            FontWeight="SemiBold"
-                                                           Foreground="{StaticResource PrimaryColor}"
+                                                           Foreground="{StaticResource NotificationsPrimaryBrush}"
                                                            Margin="0,3,0,0"/>
                                                 <TextBlock Text="{Binding Message}"
                                                            FontSize="14"

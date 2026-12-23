@@ -216,7 +216,7 @@ namespace SimpleAccountingAppNew.Tests
             string window = Read("Views", "BackupRestoreWindow.xaml.cs");
             Assert.Contains("KeepLast10AutomaticBackups", window);
             Assert.Contains("CleanupAutomaticBackups", window);
-            Assert.Contains("SettingsManager.SaveSettings()", window);
+            Assert.Contains("SettingsManager.TrySaveSettings(", window);
             string service = Read("Services", "BackupService.cs");
             Assert.Contains("EnforceAutomaticBackupRetention()", service);
             string xaml = Read("Views", "BackupRestoreWindow.xaml");
@@ -301,7 +301,7 @@ namespace SimpleAccountingAppNew.Tests
 
         private static string Read(params string[] parts)
             => File.ReadAllText(Path.Combine(
-                new[] { RepoRoot() }.Concat(parts).ToArray()));
+                new[] { RepoRoot() }.Concat(parts).ToArray())).Replace("\r\n", "\n");
 
         private static string ExtractMethod(string code, string name)
         {

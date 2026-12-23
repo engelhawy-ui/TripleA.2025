@@ -21,6 +21,7 @@ namespace SimpleAccountingAppNew.Tests
     /// يعيده. الترحيل على قاعدة قديمة يضيف العمودين بقيم
     /// افتراضية لا تغيّر عقدًا قائمًا. بيانات اصطناعية فقط.
     /// </summary>
+    [Collection("PermissionService")]
     public class ContractArchiveTests : IDisposable
     {
         private readonly string _dir = Path.Combine(
@@ -258,8 +259,18 @@ namespace SimpleAccountingAppNew.Tests
                 var migrator = context.Database.GetService<IMigrator>();
                 await migrator.MigrateAsync("20261219170000_AddSupervisionFeeItems");
 
+                // عميل ومهندس حقيقيان أولًا فلا تعطيل لمفاتيح
+                // خارجية ولا عقد يتيم يفشل عنده فحص الهجرات
+                // التالية (إعادة بناء جدولي العقود)
                 await context.Database.ExecuteSqlRawAsync(@"
-PRAGMA foreign_keys=OFF;
+INSERT INTO Clients
+    (ID, ClientCode, OwnerName, GroundFloor, HasWaterTank,
+     HasMezzanineFloor, UpdatedAtUtc, SyncId)
+VALUES (1, 'C-LEGACY', 'عميل قائم', 1, 0, 0,
+        '2026-01-01', 'legacy-contract-archive-client-1');
+INSERT INTO Engineers
+    (Id, Name, EngineeringRegistry, SyndicateRegistration)
+VALUES (1, 'مهندس قائم', '', '');
 INSERT INTO ProfessionalSupervisionContracts
     (ID, ClientId, EngineerId, ContractDate, ContractNumber, FeesType,
      FeesPercentage, ContractKind, BuildingLicenseNumber, BuildingModel,
@@ -297,8 +308,7 @@ INSERT INTO SupervisionFeeAccruals
     (Id, SupervisionContractId, SiteProjectId, StageId, SourceType, SourceId,
      Amount, BasisAmount, AppliedPercentage, CreatedAt, UpdatedAtUtc, SyncId)
 VALUES (1, 1, NULL, NULL, 3, NULL, '5000', NULL, NULL,
-        '2026-01-10', '2026-01-10', 'legacy-archive-accrual-1');
-PRAGMA foreign_keys=ON;");
+        '2026-01-10', '2026-01-10', 'legacy-archive-accrual-1');");
 
                 await migrator.MigrateAsync();
                 // تشغيل الترحيلات مرة أخرى لا يعيد تطبيقها ولا يرمي
@@ -689,8 +699,12 @@ PRAGMA foreign_keys=ON;");
             Assert.Contains("إظهار المؤرشفة", xaml);
             Assert.Contains("ContractArchiveService.SetArchivedAsync", code);
             Assert.Contains("إلغاء الأرشفة", code);
-            // رسالة منع الحذف تشير لزر موجود فعلًا الآن
-            Assert.Contains("أرشف العقد من زر «أرشفة»", code);
+            // رسالة منع الحذف تشير لزر موجود فعلًا الآن: نصها في
+            // خدمة الحذف (BlockedMessage) والصفحة تعرضه كما هو
+            string deletionService = File.ReadAllText(Path.Combine(
+                root, "Services", "ContractDeletionService.cs"));
+            Assert.Contains("أرشف العقد من زر «أرشفة»", deletionService);
+            Assert.Contains("deletion.BlockedMessage", code);
         }
 
         private static string RepoRoot()

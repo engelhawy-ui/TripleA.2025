@@ -199,7 +199,8 @@ namespace SimpleAccountingAppNew.Tests
                 UserRole.Employee, "الكل"));
             Assert.Equal("شخصي", OfficeAccountsForm.EffectiveExpenseTypeFilter(
                 UserRole.Accountant, "شخصي"));
-            Assert.Equal("الكل", OfficeAccountsForm.EffectiveExpenseTypeFilter(
+            // بلا اختيار صريح الافتراضي «مكتب» حتى للمدير
+            Assert.Equal("مكتب", OfficeAccountsForm.EffectiveExpenseTypeFilter(
                 UserRole.Manager, null));
         }
 

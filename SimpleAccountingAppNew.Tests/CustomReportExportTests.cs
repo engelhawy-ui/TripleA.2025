@@ -245,6 +245,9 @@ namespace SimpleAccountingAppNew.Tests
 
             var table = Table(doc);
             Assert.DoesNotContain(table.Rows, r => r.Kind == ReportRowKind.Data);
+            // فترة فارغة بلا صف إجمالي وحيد يوهم بحركة
+            Assert.DoesNotContain(table.Rows, r => r.Kind == ReportRowKind.Total);
+            Assert.Empty(table.Rows);
             Assert.Contains("لا توجد حركات مطابقة", table.EmptyText);
 
             foreach (var writer in new IReportWriter[]

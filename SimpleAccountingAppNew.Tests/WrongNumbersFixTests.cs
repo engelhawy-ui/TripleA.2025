@@ -26,6 +26,7 @@ namespace SimpleAccountingAppNew.Tests
     ///     وأرقام التعدادات عبر AiAccountingNotes.
     /// بيانات اصطناعية فقط، قاعدة SQLite مؤقتة لكل سيناريو.
     /// </summary>
+    [Collection("PermissionService")]
     public class WrongNumbersFixTests
     {
         private sealed class Fixture : IDisposable

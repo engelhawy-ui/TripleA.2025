@@ -7,6 +7,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Metadata;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services.SiteManagement;
@@ -217,9 +218,10 @@ namespace SimpleAccountingAppNew.Tests
             // so EF refused to migrate (PendingModelChangesWarning).
             using var fx = new Fixture();
             var differ = fx.Context.GetService<IMigrationsModelDiffer>();
-            var snapshot = fx.Context.GetService<IMigrationsAssembly>()
-                .ModelSnapshot!.Model;
-            var designTime = fx.Context.Model;
+            var snapshot = fx.Context.GetService<IModelRuntimeInitializer>()
+                .Initialize(fx.Context.GetService<IMigrationsAssembly>()
+                    .ModelSnapshot!.Model, designTime: true);
+            var designTime = fx.Context.GetService<IDesignTimeModel>().Model;
             var differences = differ.GetDifferences(
                 snapshot.GetRelationalModel(), designTime.GetRelationalModel());
             Assert.Empty(differences);

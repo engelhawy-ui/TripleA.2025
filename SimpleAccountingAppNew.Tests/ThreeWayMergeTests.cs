@@ -9,6 +9,7 @@ using Xunit;
 
 namespace SimpleAccountingAppNew.Tests
 {
+    [Collection("PermissionService")]
     public class ThreeWayMergeTests : IDisposable
     {
         private readonly string _testDir;

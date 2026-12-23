@@ -26,6 +26,7 @@ namespace SimpleAccountingAppNew.Tests
     /// قيم فارغة وحماية حفظ المعاينة وتركيز نص ثابت ورسالة 52.
     /// بيانات اصطناعية فقط — لا قاعدة حقيقية ولا قوالب أصلية.
     /// </summary>
+    [Collection("PermissionService")]
     public class ContractTemplateFixesTests : IDisposable
     {
         private readonly string _dir = Path.Combine(
@@ -63,7 +64,7 @@ namespace SimpleAccountingAppNew.Tests
 
         private static string Read(params string[] parts) =>
             File.ReadAllText(Path.Combine(
-                new[] { RepoRoot() }.Concat(parts).ToArray()));
+                new[] { RepoRoot() }.Concat(parts).ToArray())).Replace("\r\n", "\n");
 
         private static string Slice(string source, string start, string end)
         {

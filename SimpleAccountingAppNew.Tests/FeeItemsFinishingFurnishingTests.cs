@@ -378,7 +378,15 @@ namespace SimpleAccountingAppNew.Tests
             };
             var document = SiteReportDocumentBuilder.Build(SiteReportKind.Client, data,
                 new SiteReportOptions { IncludeFinancial = true });
-            var table = document.Sections.OfType<TableSection>()
+            // تفصيل التشطيب والفرش في الملحق الكامل فقط،
+            // بلا تكرار في التقرير الأساسي قبل عنوان الملحق
+            var appendixIndex = document.Sections
+                .FindIndex(s => s.Title == "الملحق الفني والتوثيقي");
+            Assert.True(appendixIndex >= 0);
+            Assert.DoesNotContain(document.Sections.Take(appendixIndex),
+                s => s.Title == "الأتعاب مفصّلة ببنودها");
+            var table = document.Sections.Skip(appendixIndex)
+                .OfType<TableSection>()
                 .Single(t => t.Title == "الأتعاب مفصّلة ببنودها");
             var names = table.Rows.Select(r => r.Cells[0].Text).ToList();
             Assert.Contains("تشطيب", names);
@@ -471,9 +479,31 @@ namespace SimpleAccountingAppNew.Tests
                     await migrator.MigrateAsync(
                         "20261218020000_SeedOfficialLicenseCityPrices");
 
-                    // عقد نسبة قائم 10% بأرقام قائمة قبل بنود الأتعاب
+                    // عقد نسبة قائم 10% بأرقام قائمة قبل بنود
+                    // الأتعاب، بآباء حقيقيين مزروعين أولًا (عميل
+                    // ومهندس ونوع مشروع ومورد وقيد تحصيل) فلا
+                    // حاجة لإطفاء المفاتيح الخارجية.
                     await ctx.Database.ExecuteSqlRawAsync(@"
-PRAGMA foreign_keys=OFF;
+INSERT INTO Clients
+    (ID, ClientCode, OwnerName, GroundFloor, HasMezzanineFloor,
+     HasWaterTank, SyncId, UpdatedAtUtc)
+VALUES (1, 'C-LEGACY', 'عميل قائم تجريبي', 0, 0, 0,
+        'legacy-client-1', '2026-01-01');
+INSERT INTO Engineers
+    (Id, Name, EngineeringRegistry, SyndicateRegistration)
+VALUES (1, 'مهندس قائم تجريبي', '5/1', '50/1');
+INSERT INTO SiteProjectTypes (Id, TypeName, IsActive, SortOrder)
+VALUES (1, 'سكني', 1, 1);
+INSERT INTO SuppliersOrContractors
+    (ID, Name, Type, CreatedDate, LastModifiedDate)
+VALUES (1, 'مورد قائم تجريبي', 'مورد', '2026-01-01', '2026-01-01');
+INSERT INTO Transactions
+    (ID, PaymentCode, Item, Amount, Date, Type, ClientId,
+     FromAccount, ToAccount, Operation, IsArchived, SyncId,
+     UpdatedAtUtc)
+VALUES (1, 'PAY-LEGACY-1', 'دفعة أتعاب قائمة', '5000',
+        '2026-01-15', 0, 1, 'خارجي', 'كاش', 'وارد', 0,
+        'legacy-tx-1', '2026-01-15');
 INSERT INTO ProfessionalSupervisionContracts
     (ID, ClientId, EngineerId, ContractDate, ContractNumber, FeesType,
      FeesPercentage, ContractKind, BuildingLicenseNumber, BuildingModel,
@@ -495,6 +525,10 @@ INSERT INTO SiteProjects
      SupervisionContractId, Status, ProgressPercentage, CreatedAt, IsArchived)
 VALUES (1, 'PRJ-LEGACY', 'مشروع قائم', 1, 'عنوان', 1, 1, 'جارٍ', '0',
         '2026-01-01', 0);
+INSERT INTO SiteProjectStages
+    (Id, ProjectId, StageName, Status, ProgressPercentage, Weight,
+     SortOrder, IsInContractScope)
+VALUES (1, 1, 'هيكل قائم', 'جارٍ', '0', '100', 1, 1);
 INSERT INTO SiteProjectExpenses
     (Id, SiteProjectId, StageId, Date, Description, Category, ExpenseKind,
      IncludeInFeeBase, PaidBy, Amount, PaymentMethod, UpdatedAtUtc, SyncId)
@@ -520,8 +554,7 @@ VALUES (1, 1, 1, 1, 1, 1, '10000', '100000', '10',
 INSERT INTO SupervisionFeeCollections
     (Id, SupervisionContractId, TransactionId, AllocatedTo, Amount,
      UpdatedAtUtc, SyncId)
-VALUES (1, 1, 1, 0, '5000', '2026-01-15', 'legacy-collection-1');
-PRAGMA foreign_keys=ON;");
+VALUES (1, 1, 1, 0, '5000', '2026-01-15', 'legacy-collection-1');");
 
                     await migrator.MigrateAsync();
                 }

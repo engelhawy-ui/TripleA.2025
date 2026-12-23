@@ -802,12 +802,16 @@ namespace SimpleAccountingAppNew.Views
             // وارد/صادر/تحويلات فارغة في صف الإجمالي لتبني Excel
             // صيغ SUM حية، وباقي الصيغ تعرض مجموع الصفوف نفسه؛
             // والختامي صريح لأنه افتتاحي + صافي لا مجموع عمود.
-            table.Rows.Add(ReportRow.Total(
-                ReportValue.Empty,
-                ReportValue.FromText("الإجمالي"),
-                ReportValue.Empty, ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
-                ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
-                ReportValue.FromMoney(result.ClosingBalance)));
+            // فترة فارغة بلا صف إجمالي: نص الفراغ والملخص
+            // (افتتاحي = ختامي) يكفيان، وصف إجمالي وحيد في
+            // جدول فارغ يوهم بحركة.
+            if (result.Rows.Count > 0)
+                table.Rows.Add(ReportRow.Total(
+                    ReportValue.Empty,
+                    ReportValue.FromText("الإجمالي"),
+                    ReportValue.Empty, ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
+                    ReportValue.Empty, ReportValue.Empty, ReportValue.Empty,
+                    ReportValue.FromMoney(result.ClosingBalance)));
 
             var doc = new ReportDocument
             {

@@ -2442,21 +2442,17 @@ namespace SimpleAccountingAppNew.Services
                 && state!.LastConflictUtc.HasValue && state.LastWarningUtc.HasValue
                 && Math.Abs((state.LastWarningUtc.Value - state.LastConflictUtc.Value).TotalMinutes) < 1;
 
-            if (hasWarning && (warningKind == WarningKindConflict
-                || warningKind == WarningKindBlockedRemoteNewer || legacyConflict))
+            bool conflictWarning = hasWarning && (warningKind == WarningKindConflict
+                || warningKind == WarningKindBlockedRemoteNewer || legacyConflict);
+            if (conflictWarning)
             {
                 Consider(SyncBadgeSeverity.Conflict,
                     "⚠ تعارض مزامنة يحتاج مراجعة",
                     "تعارض مزامنة: " + warning);
             }
-            else if (hasWarning && warningKind != WarningKindRestore
-                && warningKind != WarningKindMergeConflicts
-                && warningKind != WarningKindMergeWarnings)
-            {
-                Consider(SyncBadgeSeverity.Warning,
-                    "⚠ تحذير مزامنة",
-                    "تحذير مزامنة محفوظ: " + warning);
-            }
+            // التحذير العام مؤجل لما بعد «بيانات محتاجة اختيارك»
+            // (انظر أسفل): بنفس الخطورة كان يسبقها فيفوز بنص
+            // الشارة ويخفي أن الحسم المطلوب اختيار قيم بعينها.
 
             // تكرار ملفات/مجلدات درايف: تحذير قائم حتى يزول التكرار فعلًا
             foreach (string? duplicateWarning in new[]
@@ -2478,14 +2474,8 @@ namespace SimpleAccountingAppNew.Services
                     "من الإعدادات اختر «اعتبار المستعادة هي الأساس» أو زامِن يدوياً. " +
                     "المزامنة التلقائية متوقفة حتى تقرر.");
             }
-            else if (hasWarning && warningKind == WarningKindRestore)
-            {
-                // تحذير استعادة بلا علامة (حُلّت العلامة وبقي النص): يظهر
-                // تحذيراً عادياً حتى تمسحه مزامنة نظيفة
-                Consider(SyncBadgeSeverity.Warning,
-                    "⚠ تحذير مزامنة",
-                    "تحذير مزامنة محفوظ: " + warning);
-            }
+            // بقايا تحذير الاستعادة (بلا علامة مصالحة) مؤجلة
+            // هي الأخرى لما بعد «بيانات محتاجة اختيارك».
 
             if (unresolvedMergeConflicts > 0)
             {
@@ -2496,6 +2486,25 @@ namespace SimpleAccountingAppNew.Services
             }
             // تحذير دمج محفوظ بلا بيانات معلّقة فعلياً: إما حُسمت أو
             // تقني بحت — لا يظهر للمستخدم.
+
+            if (!restoreReconciliationPending && hasWarning
+                && warningKind == WarningKindRestore)
+            {
+                // تحذير استعادة بلا علامة (حُلّت العلامة وبقي النص): يظهر
+                // تحذيراً عادياً حتى تمسحه مزامنة نظيفة
+                Consider(SyncBadgeSeverity.Warning,
+                    "⚠ تحذير مزامنة",
+                    "تحذير مزامنة محفوظ: " + warning);
+            }
+            else if (!conflictWarning && hasWarning
+                && warningKind != WarningKindRestore
+                && warningKind != WarningKindMergeConflicts
+                && warningKind != WarningKindMergeWarnings)
+            {
+                Consider(SyncBadgeSeverity.Warning,
+                    "⚠ تحذير مزامنة",
+                    "تحذير مزامنة محفوظ: " + warning);
+            }
 
             if (hasPendingDownload)
             {
@@ -2865,14 +2874,15 @@ namespace SimpleAccountingAppNew.Services
             }
 
             Task completed = await Task.WhenAny(
-                operationTask, Task.Delay(timeout + gracePeriod));
+                operationTask, Task.Delay(timeout + gracePeriod))
+                .ConfigureAwait(false);
 
             if (completed == operationTask)
             {
                 CloudSyncResult result;
                 try
                 {
-                    result = await operationTask;
+                    result = await operationTask.ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (!externalToken.IsCancellationRequested)
                 {

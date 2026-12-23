@@ -283,7 +283,7 @@ namespace SimpleAccountingAppNew.Tests
                 }
 
                 var html = await File.ReadAllTextAsync(htmlPath!);
-                Assert.Contains("لا توجد مصروفات معاملات", html);
+                Assert.Contains("لا توجد مصروفات تشغيلية في المعاملات في الفترة المختارة", html);
                 Assert.Contains("لا يوجد عملاء بإيراد محصّل", html);
                 // بعد فصل فواتير العميل المباشرة (حزمة العميل المباشر)
                 // قسم التفاصيل لفواتير المكتب وحدها ونص فراغه باسمه.

@@ -696,9 +696,27 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains(balance.Metrics,
                 m => m.Label.Contains("مستحق على العميل"));
 
-            var text = Flatten(document);
-            Assert.DoesNotContain("لماذا المحصّل صفر؟", text);
-            Assert.DoesNotContain("فرش ومشتريات", text);
+            // تفصيل بنود الأتعاب في الملحق الكامل فقط: الأساسي
+            // قبل عنوان الملحق بلا جدول بنود ولا شرح تحصيل،
+            // والملحق يفصّل بند التشطيب ذا الحركة وحده وبند
+            // الفرش الصفري غائب كليًا.
+            var appendixIndex = document.Sections
+                .FindIndex(s => s.Title == "الملحق الفني والتوثيقي");
+            Assert.True(appendixIndex >= 0);
+            var basic = new ReportDocument();
+            basic.Sections.AddRange(
+                document.Sections.Take(appendixIndex));
+            var basicText = Flatten(basic);
+            Assert.DoesNotContain("الأتعاب مفصّلة ببنودها", basicText);
+            Assert.DoesNotContain("لماذا المحصّل صفر؟", basicText);
+            var appendix = new ReportDocument();
+            appendix.Sections.AddRange(
+                document.Sections.Skip(appendixIndex));
+            var appendixText = Flatten(appendix);
+            Assert.Contains("الأتعاب مفصّلة ببنودها", appendixText);
+            Assert.Contains("تشطيب", appendixText);
+            Assert.Contains("لماذا المحصّل صفر؟", appendixText);
+            Assert.DoesNotContain("فرش ومشتريات", Flatten(document));
         }
 
         [Fact]
@@ -767,9 +785,12 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
-        public void Photos_All24Across8Stages_CaptureDateLabelled_KeepTogether()
+        public void Photos_BasicMax2PerStageCap12_FullAppendixAll24()
         {
             var data = Sample();
+            // بداية فترة قبل الصور كلها حتى لا تُصنف تاريخية:
+            // الأساسي ممثل والملحق كامل داخل الفترة.
+            data.LastClientReportIssuedAt = new DateTime(2025, 12, 1);
             data.Stages = Enumerable.Range(1, 8).Select(i => new SiteReportStage
             {
                 Id = i,
@@ -797,29 +818,39 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains(selected, p => p.StageName == "الأسقف الجارية");
 
             var document = Build(data);
-            var images = new List<ImageSection>();
-            void Walk(ReportSection section)
-            {
-                if (section is ImageSection image) images.Add(image);
-                if (section is GroupSection group)
-                    foreach (var child in group.Children) Walk(child);
-            }
-            foreach (var section in document.Sections) Walk(section);
-            var photos = images.Where(i => i.MaxHeightPt == 115).ToList();
-            Assert.Equal(24, photos.Count);
-            Assert.All(photos, i =>
+
+            // الأساسي: صورتان كحد أقصى لكل مرحلة وبسقف 12
+            // إجمالًا (8 مراحل × 3 صور = 12 ممثلة)، والملحق
+            // الكامل: الصور الأربع والعشرون كلها بلا حذف.
+            var basicGroups = document.Sections.OfType<GroupSection>()
+                .Where(g => g.Title.StartsWith("سجل الصور")).ToList();
+            var basicPhotos = basicGroups
+                .SelectMany(g => g.Children.OfType<ImageSection>()).ToList();
+            Assert.Equal(12, basicPhotos.Count);
+            Assert.All(basicPhotos.GroupBy(i => i.Title.Split(" — ")[0]),
+                stage => Assert.True(stage.Count() <= 2,
+                    $"مرحلة {stage.Key} لها {stage.Count()} صور في الأساسي"));
+            var appendixGroup = document.Sections.OfType<GroupSection>()
+                .Single(g => g.Title == "صور مراحل المشروع — فترة التقرير");
+            var appendixPhotos = appendixGroup.Children
+                .OfType<ImageSection>().ToList();
+            Assert.Equal(24, appendixPhotos.Count);
+            Assert.All(appendixPhotos, i =>
             {
                 Assert.True(i.KeepWithNext);
-                Assert.Equal(9, i.TitleFontSizePt);
-                Assert.Null(i.Caption); // لا تعليق مكرر تحت الصورة
+                Assert.Equal(150, i.MaxHeightPt);
+                Assert.Equal(8.5, i.TitleFontSizePt);
+                // صور تلقائية بلا وصف: لا تعليق تحت الصورة
+                Assert.Null(i.Caption);
             });
             var text = Flatten(document);
-            Assert.Contains("صور مختارة: 24 صورة في 8 مرحلة", text);
-            Assert.Contains("صور مرحلة: الأسقف الجارية (3)", text);
-            Assert.Contains("تاريخ الالتقاط: 2026-07-05", text);
-            Assert.Contains("تاريخ الرفع: 2026-12-14", text);
-            Assert.Contains("قبل — مرحلة 1", text);
-            Assert.Contains("بعد — الأسقف الجارية", text);
+            Assert.Contains("12 صورة ممثلة لمراحل التنفيذ", text);
+            Assert.Contains("بحد أقصى صورتين لكل مرحلة", text);
+            Assert.Contains("السجل المصور الكامل (24 صورة مصنفة) في الملحق", text);
+            Assert.Contains("السجل المصور الكامل داخل الفترة: 24 صورة", text);
+            Assert.Contains("الأسقف الجارية — 2026-08-10", text);
+            // صورة بلا تاريخ التقاط تُوسم بتاريخ رفعها صراحة
+            Assert.Contains("الأسقف الجارية — 2026-12-14 (رفع)", text);
         }
 
         [Fact]

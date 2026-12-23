@@ -18,6 +18,7 @@ namespace SimpleAccountingAppNew.Tests
     /// دائنة في كشفَي أ وب معًا (دائن مجموع 800 ورصيد مجموع 200 بدل
     /// 400/600). القاعدة الآن: عميل الفاتورة مرجع، وإلا عميل الدفعة.
     /// </summary>
+    [Collection("PermissionService")]
     public class SupplierPaymentClientAttributionTests
     {
         private static readonly Client ClientA = new() { ID = 1, OwnerName = "عميل أ التجريبي" };

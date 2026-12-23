@@ -20,6 +20,7 @@ namespace SimpleAccountingAppNew.Tests
     /// وإعادة تحديد بعد الحفظ، ومجلد عميل مرمّز للجديد فقط.
     /// كل البيانات اصطناعية مؤقتة.
     /// </summary>
+    [Collection("PermissionService")]
     public class PeopleFixesTests : IDisposable
     {
         private readonly string _dir = Path.Combine(
@@ -49,7 +50,7 @@ namespace SimpleAccountingAppNew.Tests
             while (dir != null && !File.Exists(Path.Combine(dir.FullName, relative)))
                 dir = dir.Parent;
             Assert.NotNull(dir);
-            return File.ReadAllText(Path.Combine(dir!.FullName, relative));
+            return File.ReadAllText(Path.Combine(dir!.FullName, relative)).Replace("\r\n", "\n");
         }
 
         [Fact]

@@ -28,7 +28,7 @@ namespace SimpleAccountingAppNew.Tests
 
         private static string Read(params string[] parts) =>
             File.ReadAllText(Path.Combine(
-                new[] { RepoRoot() }.Concat(parts).ToArray()));
+                new[] { RepoRoot() }.Concat(parts).ToArray())).Replace("\r\n", "\n");
 
         private static string Slice(string source, string start, string end)
         {

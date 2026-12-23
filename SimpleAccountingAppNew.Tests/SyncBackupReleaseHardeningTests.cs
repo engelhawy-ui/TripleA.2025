@@ -17,6 +17,7 @@ namespace SimpleAccountingAppNew.Tests
     /// بلا نجاح كاذب، وصيغ إصدار متسقة ومسارات نسبية. بيانات
     /// اصطناعية في مجلدات مؤقتة فقط — لا Drive ولا قاعدة حقيقية.
     /// </summary>
+    [Collection("PermissionService")]
     public class SyncBackupReleaseHardeningTests : IDisposable
     {
         private readonly string _dir =
@@ -314,10 +315,15 @@ namespace SimpleAccountingAppNew.Tests
             }
 
             string release = File.ReadAllText(Path.Combine(root, "release.ps1"));
+            // مجلد النشر بالنسخة المبطّنة، وأسماء الأصول بـ
+            // DisplayVersion (v + المبطّنة) لا بصيغة خام
+            Assert.Contains("$DisplayVersion = \"v$PaddedVersion\"", release);
             Assert.Contains("publish_v$PaddedVersion", release);
-            Assert.Contains("triplea.v$PaddedVersion.exe", release);
+            Assert.Contains("triplea.$DisplayVersion.exe", release);
+            Assert.Contains("triplea.$DisplayVersion.delta.zip", release);
             Assert.DoesNotContain("publish_v$Version", release);
             Assert.DoesNotContain("triplea.v$Version", release);
+            Assert.DoesNotContain("triplea.$Version", release);
 
             string setup = File.ReadAllText(Path.Combine(root, "Setup.iss"));
             Assert.Contains(@"Source: ""publish_v{#MyAppVersion}\*""", setup);

@@ -671,7 +671,10 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
             await ReconcileExpenseAccrualAsync(expense, contractId.Value, 0m, appliedPct, null, "عكس استحقاق مصروف محذوف");
             await ReconcileExpenseMirrorAsync(expense, 0m, null, null, null);
-            await ReconcileRoundingAdjustmentsAsync(contractId.Value);
+            // المصروف ما زال في القاعدة لحظة الاستدعاء (قبل الحذف
+            // الفعلي) فلا يدخل أساس تسوية التقريب
+            await ReconcileRoundingAdjustmentsAsync(contractId.Value,
+                excludeExpenseId: expense.Id);
         }
 
         /// <summary>يصفّر استحقاقات مصروف لم يعد مشروعُه مرتبطًا بأي عقد، باستخدام عقد الصفوف القائمة نفسها. يعيد عقد الصفوف إن وُجد.</summary>
@@ -875,7 +878,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         /// العقود القائمة لا تتغير إلا باستدعاء صريح أو أول تعديل
         /// مصدر لاحق — لا مسح ترحيلي صامت.
         /// </summary>
-        public async Task<decimal> ReconcileRoundingAdjustmentsAsync(int contractId)
+        public async Task<decimal> ReconcileRoundingAdjustmentsAsync(int contractId,
+            int? excludeExpenseId = null)
         {
             var contract = await _context.ProfessionalSupervisionContracts
                 .FirstOrDefaultAsync(c => c.ID == contractId);
@@ -911,7 +915,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 .Select(p => p.Id)
                 .ToListAsync();
             var expenses = await _context.SiteProjectExpenses
-                .Where(e => e.SiteProjectId.HasValue
+                .Where(e => (excludeExpenseId == null
+                             || e.Id != excludeExpenseId.Value)
+                            && e.SiteProjectId.HasValue
                             && projectIds.Contains(e.SiteProjectId.Value)
                             && e.IncludeInFeeBase
                             && (e.FeeItemId.HasValue

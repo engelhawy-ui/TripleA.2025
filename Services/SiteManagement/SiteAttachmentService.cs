@@ -77,6 +77,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
         private readonly AppDbContext _context;
         private readonly string _baseAttachmentsPath;
+        // قاعدة صريحة من المنشئ الداخلي (اختبارات/توجيه مقصود):
+        // تلغي المسار الموحد داخل ملف العميل كتابةً وحذفًا،
+        // فلا تُكتب ملفات خارج القاعدة المعطاة ولا يُحذف منها
+        // ما هو داخل ملف العميل. المنشئ العام وحده يستخدم
+        // المسار الموحد ثم قاعدة البرنامج احتياطيًا.
+        private readonly bool _hasExplicitBasePath;
         // منفذ اختبار فقط: محاكاة فشل حذف ملف بعد اجتياز فحص
         // القفل (سباق/مضاد فيروسات) دون قفل حقيقي.
         private readonly Func<string, bool>? _deleteFileOverride;
@@ -85,7 +91,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             : this(context, Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                 "SimpleAccountingApp",
-                "Attachments"))
+                "Attachments"), null, hasExplicitBasePath: false)
         {
         }
 
@@ -94,10 +100,21 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             AppDbContext context,
             string baseAttachmentsPath,
             Func<string, bool>? deleteFileOverride = null)
+            : this(context, baseAttachmentsPath, deleteFileOverride,
+                hasExplicitBasePath: true)
+        {
+        }
+
+        private SiteAttachmentService(
+            AppDbContext context,
+            string baseAttachmentsPath,
+            Func<string, bool>? deleteFileOverride,
+            bool hasExplicitBasePath)
         {
             _context = context;
             _baseAttachmentsPath = baseAttachmentsPath;
             _deleteFileOverride = deleteFileOverride;
+            _hasExplicitBasePath = hasExplicitBasePath;
         }
 
         // إضافة مرفق
@@ -141,9 +158,18 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
             // مسار موحد داخل ملف العميل؛ عند تعذر الوصول للجذر
             // نرجع لمجلد مرفقات البرنامج القديم بدل فقدان الصورة.
+            // قاعدة صريحة بالمنشئ الداخلي تلغي الموحد أصلًا:
+            // الكتابة داخلها وحدها (Site_{ProjectCode}).
             string projectFolder;
             string? unifiedPath = null;
-            try
+            if (_hasExplicitBasePath)
+            {
+                if (!TryGetProjectFolder(project.ProjectCode, out projectFolder))
+                    throw new SiteAttachmentException(
+                        "كود المشروع غير صالح لحفظ المرفقات بأمان؛ صحّح كود المشروع أولًا.");
+                Directory.CreateDirectory(projectFolder);
+            }
+            else try
             {
                 string photosFolder = SitePhotoStorageService.ProjectPhotosFolder(
                     ClientContractFileService.BaseClientFilesPath,
@@ -280,7 +306,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             // للحذف أيضًا، والقديمة (ومنها 278 اليدوية) تبقى محمية
             // إن كانت خارج المجلدين المُدارين.
             string? unifiedRoot = null;
-            if (project != null)
+            if (project != null && !_hasExplicitBasePath)
             {
                 try
                 {

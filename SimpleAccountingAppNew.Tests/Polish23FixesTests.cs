@@ -23,6 +23,7 @@ namespace SimpleAccountingAppNew.Tests
     /// وشريط زمني لا يرسم مرحلة نهايتها قبل بدايتها. بيانات
     /// اصطناعية وقواعد/مجلدات مؤقتة فقط.
     /// </summary>
+    [Collection("PermissionService")]
     public class Polish23FixesTests : IDisposable
     {
         private readonly string _dir = Path.Combine(
@@ -244,12 +245,13 @@ namespace SimpleAccountingAppNew.Tests
             byte[] png = Convert.FromBase64String(
                 "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=");
 
-            // StageId غير موجود: الملف والمصغرة يُكتبان ثم يفشل
+            // DailyLogId غير موجود (لا فحص مسبق له كالمرحلة):
+            // الملف والمصغرة يُكتبان ثم يفشل
             // حفظ الصف بالمفتاح الخارجي، فلا يتيم صامت على القرص
             var attachment = new SiteAttachment
             {
                 ProjectId = project.Id,
-                StageId = 999999,
+                DailyLogId = 999999,
                 FileName = "واجهة.png"
             };
             await Assert.ThrowsAnyAsync<Exception>(() =>
@@ -274,7 +276,7 @@ namespace SimpleAccountingAppNew.Tests
             var attachment = new SiteAttachment
             {
                 ProjectId = project.Id,
-                StageId = 999999,
+                DailyLogId = 999999,
                 FileName = "محضر.pdf"
             };
             await Assert.ThrowsAnyAsync<Exception>(() =>
@@ -358,19 +360,20 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("3", caption);
 
             var rendered = TimelinePng.RenderPixels(data, today)!.Value;
-            // صفوف: أعلى 46 وارتفاع صف 34؛ المخطط الرمادي في
-            // الشريط العلوي من الصف والفعلي الأخضر في السفلي
-            int RowTop(int row) => 46 + row * 34;
+            // صفوف: أعلى 46 وارتفاع صف 44؛ المخطط الرمادي في
+            // الشريط العلوي من الصف (y+6..18) والفعلي الأخضر
+            // في السفلي (y+22..34)
+            int RowTop(int row) => 46 + row * 44;
             Assert.True(CountColor(rendered.Pixels, rendered.Width,
-                RowTop(0) + 4, RowTop(0) + 13, 189, 195, 199) > 0);
+                RowTop(0) + 8, RowTop(0) + 16, 189, 195, 199) > 0);
             // الصف الثاني المعكوس مخططًا: لا شريط رمادي مضلل
             Assert.Equal(0, CountColor(rendered.Pixels, rendered.Width,
-                RowTop(1) + 4, RowTop(1) + 13, 189, 195, 199));
+                RowTop(1) + 8, RowTop(1) + 16, 189, 195, 199));
             // الصف الثالث مخططه سليم فيُرسم، وفعليه المعكوس لا يُرسم
             Assert.True(CountColor(rendered.Pixels, rendered.Width,
-                RowTop(2) + 4, RowTop(2) + 13, 189, 195, 199) > 0);
+                RowTop(2) + 8, RowTop(2) + 16, 189, 195, 199) > 0);
             Assert.Equal(0, CountColor(rendered.Pixels, rendered.Width,
-                RowTop(2) + 16, RowTop(2) + 26, 39, 174, 96));
+                RowTop(2) + 24, RowTop(2) + 32, 39, 174, 96));
         }
 
         [Fact]

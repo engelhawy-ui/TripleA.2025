@@ -24,6 +24,7 @@ namespace SimpleAccountingAppNew.Tests
     /// فاتورة)، «كل العملاء» أولًا، بلا فترة تاريخ، وبقاء العميل
     /// المختار إن ظل صالحًا بعد تبديل المورد.
     /// </summary>
+    [Collection("PermissionService")]
     public class SupplierPaymentsSelectionAndStatementClientsTests
     {
         private static string RepoRoot()
@@ -38,7 +39,7 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         private static string ReadSource(string fileName)
-            => File.ReadAllText(Path.Combine(RepoRoot(), fileName));
+            => File.ReadAllText(Path.Combine(RepoRoot(), fileName)).Replace("\r\n", "\n");
 
         // جسم دالة من توقيعها حتى الدالة التالية على نفس المستوى
         private static string MethodBody(string source, string signature)
@@ -167,7 +168,7 @@ namespace SimpleAccountingAppNew.Tests
         public void PaymentsPage_SaveRejectsInvoiceOfAnotherSupplier_BeforeWriting()
         {
             string page = ReadSource("Supplier Payments Page XAML.xaml.cs");
-            string save = MethodBody(page, "private async Task SavePaymentCoreAsync");
+            string save = MethodBody(page, "private async Task SavePaymentCoreInnerAsync");
 
             Assert.Contains(
                 "linkedInvoice.SupplierOrContractorId", save);

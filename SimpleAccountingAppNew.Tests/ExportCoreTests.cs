@@ -439,7 +439,9 @@ namespace SimpleAccountingAppNew.Tests
             var dir = Path.Combine(Path.GetTempPath(), "TripleA_ExportTests_" + Guid.NewGuid().ToString("N"));
             var result = await service.GenerateAsync(empty, ExportFormat.Html, Path.Combine(dir, "x.html"));
             Assert.False(result.Success);
-            Assert.Contains("لا يمكن تصدير التقرير", result.ErrorMessage);
+            // رسالة التحقق العربية تمر كما هي لا خطأ عامًا
+            Assert.Contains("لا يمكن تصدير التقرير:", result.ErrorMessage);
+            Assert.DoesNotContain("حدث خطأ غير متوقع", result.ErrorMessage);
         }
 
         [Fact]

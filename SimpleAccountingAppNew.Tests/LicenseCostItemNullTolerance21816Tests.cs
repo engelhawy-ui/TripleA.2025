@@ -23,6 +23,7 @@ namespace SimpleAccountingAppNew.Tests
     /// EffectiveFromOrDefault/IsActiveOrDefault، بلا تعديل بيانات.
     /// بيانات اصطناعية فقط وبمخطط القاعدة الحية نفسه.
     /// </summary>
+    [Collection("PermissionService")]
     public class LicenseCostItemNullTolerance21816Tests
     {
         private static string CreateLiveLikeDb()

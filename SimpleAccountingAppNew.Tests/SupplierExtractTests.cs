@@ -130,7 +130,7 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         private static string ReadSource(params string[] parts)
-            => File.ReadAllText(Path.Combine(new[] { RepoRoot() }.Concat(parts).ToArray()));
+            => File.ReadAllText(Path.Combine(new[] { RepoRoot() }.Concat(parts).ToArray())).Replace("\r\n", "\n");
 
         // ---------- المدفوع/المتبقي لكل بند ----------
 

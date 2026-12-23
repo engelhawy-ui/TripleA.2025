@@ -40,6 +40,7 @@ namespace SimpleAccountingAppNew.Tests
         }
     }
 
+    [Collection("PermissionService")]
     public class FirstRunSetupTests : IDisposable
     {
         private readonly string _testDir;

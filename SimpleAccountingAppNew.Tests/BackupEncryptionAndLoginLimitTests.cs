@@ -17,6 +17,7 @@ namespace SimpleAccountingAppNew.Tests
     /// جولات PBKDF2 في اختبارات الصيغة عند الحد الأدنى المقبول
     /// (100 ألف) لسرعة التشغيل؛ الإنتاج 600 ألف.
     /// </summary>
+    [Collection("PermissionService")]
     public class BackupEncryptionAndLoginLimitTests : IDisposable
     {
         private const int TestIterations = 100_000;

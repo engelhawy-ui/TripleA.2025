@@ -146,6 +146,46 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
+        public async Task ExplicitBase_AddThenDelete_ConsistentProjectFolderPaths()
+        {
+            // قاعدة صريحة بالمنشئ الداخلي تلغي المسار الموحد:
+            // الكتابة داخل Site_{ProjectCode} تحت القاعدة نفسها،
+            // والحذف من المجلد نفسه فيكتمل بلا بقايا — لا كتابة
+            // في ملف العميل وحذف يبحث في قاعدة المرفقات أو العكس.
+            using var db = new TempDb();
+            string missing = Path.Combine(db.ProjectFolder, "guid_seed.png");
+            var (projectId, _) = await SeedAsync(db, missing, null);
+
+            int addedId;
+            string addedPath;
+            using (var ctx = db.Create())
+            {
+                var service = new SiteAttachmentService(ctx, db.AttachmentsBase);
+                var added = await service.AddAttachmentAsync(
+                    new SiteAttachment
+                    {
+                        ProjectId = projectId, FileName = "محضر.pdf"
+                    },
+                    new byte[] { 1, 2, 3 });
+                addedId = added.Id;
+                addedPath = added.FilePath;
+            }
+            Assert.Equal(db.ProjectFolder, Path.GetDirectoryName(addedPath));
+            Assert.True(File.Exists(addedPath));
+
+            using (AsManager())
+            using (var ctx = db.Create())
+            {
+                var deletion = await new SiteAttachmentService(
+                        ctx, db.AttachmentsBase)
+                    .DeleteAttachmentAsync(addedId);
+                Assert.True(deletion.FullyDeleted);
+                Assert.Equal(new[] { addedPath }, deletion.DeletedFiles);
+            }
+            Assert.False(File.Exists(addedPath));
+        }
+
+        [Fact]
         public async Task Delete_LockedFile_AbortsBeforeTouchingRowOrFiles()
         {
             using var db = new TempDb();

@@ -12,6 +12,7 @@ using Xunit;
 namespace SimpleAccountingAppNew.Tests
 {
     /// <summary>اختبارات البحث الشامل (بند 11) — بيانات اصطناعية فقط، قراءة فقط.</summary>
+    [Collection("PermissionService")]
     public class GlobalSearchTests
     {
         // اختصار: البحث بدور مدير ما لم يُذكر دور آخر صراحة في الاختبار
@@ -24,8 +25,9 @@ namespace SimpleAccountingAppNew.Tests
         {
             Clients = new[]
             {
-                new ClientSearchEntry(1, "C-58", "أحمد إبراهيم الشاذلي", "0100 084-3041", "297", "33", "1"),
-                new ClientSearchEntry(2, "C-59", "فاطمة الزهراء", "01112223334", "12", "33", "2"),
+                // ترتيب السجل: قطعة، مجاورة، حي — حي 33 مجاورة 1/2
+                new ClientSearchEntry(1, "C-58", "أحمد إبراهيم الشاذلي", "0100 084-3041", "297", "1", "33"),
+                new ClientSearchEntry(2, "C-59", "فاطمة الزهراء", "01112223334", "12", "2", "33"),
             },
             Suppliers = new[]
             {
@@ -283,7 +285,8 @@ namespace SimpleAccountingAppNew.Tests
             var client = new Client
             {
                 ID = 1, ClientCode = "C-58", OwnerName = "أحمد إبراهيم",
-                PhoneNumber = "01000843041", PieceNumber = "297", NeighborhoodNumber = "33"
+                PhoneNumber = "01000843041", PieceNumber = "297",
+                NeighborhoodNumber = "1", DistrictNumber = "33"
             };
             var supplier = new SupplierOrContractor
             { ID = 7, Name = "شركة النور", Type = "مورد", PhoneNumber = "01223334445" };

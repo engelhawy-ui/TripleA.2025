@@ -21,6 +21,7 @@ namespace SimpleAccountingAppNew.Tests
     /// بسقف بث، حدود هاش، اسم مستخدم موحد، نسخ وسيط يشمل
     /// .zip، وسلاسل اتصال SQLite بالبانِي.
     /// </summary>
+    [Collection("PermissionService")]
     public class SyncBackupUsersUpdateFixesTests : IDisposable
     {
         private readonly string _dir;
@@ -53,7 +54,7 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         private static string Read(params string[] parts) =>
-            File.ReadAllText(Path.Combine(new[] { RepoRoot() }.Concat(parts).ToArray()));
+            File.ReadAllText(Path.Combine(new[] { RepoRoot() }.Concat(parts).ToArray())).Replace("\r\n", "\n");
 
         private void CreateSqlite(string path, string marker = "x")
         {

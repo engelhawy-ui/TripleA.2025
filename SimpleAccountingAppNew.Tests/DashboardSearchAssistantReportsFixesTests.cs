@@ -22,6 +22,7 @@ namespace SimpleAccountingAppNew.Tests
     /// عدد/فترة نسبية، تشغيلي/غير تشغيلي، رصيد حساب حقيقي،
     /// ملخص فعلي وشعار، وعدد بلا كسور. بيانات اصطناعية فقط.
     /// </summary>
+    [Collection("PermissionService")]
     public class DashboardSearchAssistantReportsFixesTests : IDisposable
     {
         private readonly string _dir = Path.Combine(
@@ -131,14 +132,16 @@ namespace SimpleAccountingAppNew.Tests
                 PaymentDate = today, PaymentMethod = "كاش"
             });
             // عقد ترخيص ينتهي خلال شهر + مؤرشف ينتهي قريبًا (خارج)
+            // بمهندس حقيقي مزروع فلا مفتاح خارجي يتيم
+            db.Engineers.Add(new Engineer { Id = 1, Name = "مهندس تجريبي" });
             db.ProfessionalLicenseContracts.Add(new ProfessionalLicenseContract
             {
-                ID = 7, ContractNumber = "LIC-1", ClientId = 1,
+                ID = 7, ContractNumber = "LIC-1", ClientId = 1, EngineerId = 1,
                 ContractDate = today.AddMonths(-2), EndDate = today.AddMonths(1)
             });
             db.ProfessionalLicenseContracts.Add(new ProfessionalLicenseContract
             {
-                ID = 8, ContractNumber = "LIC-OLD", ClientId = 1,
+                ID = 8, ContractNumber = "LIC-OLD", ClientId = 1, EngineerId = 1,
                 ContractDate = today.AddMonths(-2), EndDate = today.AddDays(5),
                 IsArchived = true
             });
@@ -347,14 +350,15 @@ namespace SimpleAccountingAppNew.Tests
                 ClientId = 1, TotalAmount = 5000m,
                 InvoiceDate = new DateTime(2026, 1, 5)
             });
+            db.Engineers.Add(new Engineer { Id = 1, Name = "مهندس تجريبي" });
             db.ProfessionalLicenseContracts.Add(new ProfessionalLicenseContract
             {
-                ID = 7, ContractNumber = "LIC-1", ClientId = 1,
+                ID = 7, ContractNumber = "LIC-1", ClientId = 1, EngineerId = 1,
                 ContractDate = new DateTime(2026, 1, 1)
             });
             db.ProfessionalLicenseContracts.Add(new ProfessionalLicenseContract
             {
-                ID = 8, ContractNumber = "LIC-OLD", ClientId = 1,
+                ID = 8, ContractNumber = "LIC-OLD", ClientId = 1, EngineerId = 1,
                 ContractDate = new DateTime(2026, 1, 1), IsArchived = true
             });
             db.SiteProjectTypes.Add(new SiteProjectType { Id = 1, TypeName = "سكني" });

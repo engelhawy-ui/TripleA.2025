@@ -2241,6 +2241,35 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             var unlinkedEntries = expenseEntries
                 .Where(t => !t.SiteProjectExpenseId.HasValue)
                 .ToList();
+
+            // مطابقة غامضة: لتاريخ ومبلغ واحد أعداد مصروفات
+            // الموقع المتبقية وقيود Expense غير المربوطة غير
+            // متساوية (وكلاهما موجود) — المقابل المؤكد العدد
+            // وحده يُحتسب بالمطابقة أدناه، والفارق يُحذَّر منه
+            // صراحة بدل صمت يوهم بمقابلة كاملة أو غياب كامل.
+            var expenseGroups = remainingExpenses
+                .GroupBy(e => (e.Date.Date, e.Amount))
+                .ToDictionary(g => g.Key, g => g.Count());
+            foreach (var entryGroup in unlinkedEntries
+                         .GroupBy(t => (t.Date.Date, t.Amount)))
+            {
+                if (!expenseGroups.TryGetValue(
+                        entryGroup.Key, out var expenseCount))
+                    continue;
+                var entryCount = entryGroup.Count();
+                if (expenseCount == entryCount)
+                    continue;
+                warnings.Add(
+                    $"تنبيه مطابقة غامضة: مصروفات موقع مدفوعة من " +
+                    $"المكتب بتاريخ {entryGroup.Key.Date:yyyy-MM-dd} " +
+                    $"وبمبلغ {entryGroup.Key.Amount:N2} ج.م عددها " +
+                    $"{expenseCount}، وقيود Expense على حساب العميل " +
+                    $"المطابقة لها بالتاريخ والمبلغ عددها {entryCount} " +
+                    $"— حُسب المقابل المؤكد العدد فقط " +
+                    $"({Math.Min(expenseCount, entryCount)}) في " +
+                    "تكاليف هذا المشروع المسجلة على حساب العميل، " +
+                    "واربط الباقي صراحة بالمصروف لرفع الغموض.");
+            }
             foreach (var expense in remainingExpenses.ToList())
             {
                 var entry = unlinkedEntries.FirstOrDefault(t =>

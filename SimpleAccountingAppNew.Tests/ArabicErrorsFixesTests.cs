@@ -23,7 +23,7 @@ namespace SimpleAccountingAppNew.Tests
                 if (File.Exists(Path.Combine(dir.FullName,
                         "SimpleAccountingAppNew.csproj")))
                     return File.ReadAllText(
-                        Path.Combine(dir.FullName, Path.Combine(parts)));
+                        Path.Combine(dir.FullName, Path.Combine(parts))).Replace("\r\n", "\n");
             }
             throw new InvalidOperationException("لم يُعثر على جذر المشروع");
         }
@@ -51,7 +51,7 @@ namespace SimpleAccountingAppNew.Tests
         // ---------- ملفات الكثافة: صفر .Message خام ----------
 
         [Theory]
-        [InlineData("Views/SiteManagement/SiteProjectDetailsWindow.xaml.cs", 18)]
+        [InlineData("Views/SiteManagement/SiteProjectDetailsWindow.xaml.cs", 20)]
         [InlineData("Views/Workflow/WorkflowDetailsWindow.xaml.cs", 19)]
         [InlineData("Views/BackupRestoreWindow.xaml.cs", 17)]
         [InlineData("Views/Workflow/CreateWorkflowWindow.xaml.cs", 3)]

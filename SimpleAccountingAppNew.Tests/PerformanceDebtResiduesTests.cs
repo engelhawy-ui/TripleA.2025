@@ -21,6 +21,7 @@ namespace SimpleAccountingAppNew.Tests
     /// صور تقرير العميل بلا قراءة بايتات الأرشيف كله، وتطبيع
     /// عربي بمصدر واحد. بيانات اصطناعية وقواعد مؤقتة فقط.
     /// </summary>
+    [Collection("PermissionService")]
     public class PerformanceDebtResiduesTests : IDisposable
     {
         private readonly string _dir = Path.Combine(
@@ -325,7 +326,10 @@ namespace SimpleAccountingAppNew.Tests
             db.SiteProjects.Add(new SiteProject
             {
                 Id = 1, ProjectCode = "PRJ-1", ProjectName = "مشروع تجريبي",
-                ClientId = 1, ProjectTypeId = 1, Status = "قيد التنفيذ"
+                ClientId = 1, ProjectTypeId = 1, Status = "قيد التنفيذ",
+                // فترة تقرير تبدأ قبل الصور حتى لا تتحول
+                // تاريخية بتقدم تاريخ تشغيل الاختبار
+                LastClientReportIssuedAt = new DateTime(2026, 11, 1)
             });
             for (int i = 1; i <= 20; i++)
             {
@@ -345,21 +349,29 @@ namespace SimpleAccountingAppNew.Tests
             db.SaveChanges();
 
             var document = new SiteReportService(db)
-                .BuildReport(1, SiteReportKind.Client);
+                .BuildReport(1, SiteReportKind.Client,
+                    new SiteReportOptions { IncludeAttachments = true });
 
-            var images = new List<ImageSection>();
-            void Walk(IEnumerable<ReportSection> sections)
-            {
-                foreach (var section in sections)
-                {
-                    if (section is ImageSection image) images.Add(image);
-                    if (section is GroupSection group) Walk(group.Children);
-                }
-            }
-            Walk(document.Sections);
-            var photos = images
+            // الأساسي ممثل: بلا مراحل كلها «صور عامة» واحدة
+            // فصورتان كحد أقصى لمرحلتها (وبسقف 12 إجمالًا)،
+            // والملحق الكامل يحفظ العشرين كلها، وفوقهما صورة
+            // غلاف واحدة — لا قصّ صامت لأي صورة مختارة.
+            var basicPhotos = document.Sections.OfType<GroupSection>()
+                .Where(g => g.Title.StartsWith("سجل الصور"))
+                .SelectMany(g => g.Children.OfType<ImageSection>())
                 .Where(i => i.PngBytes is { Length: > 0 }).ToList();
-            Assert.Equal(12, photos.Count);
+            Assert.Equal(2, basicPhotos.Count);
+            Assert.True(basicPhotos.Count <= 12);
+            var appendixPhotos = document.Sections.OfType<GroupSection>()
+                .Where(g => g.Title.Contains("صور مراحل المشروع")
+                            || g.Title.Contains("السجل التاريخي"))
+                .SelectMany(g => g.Children.OfType<ImageSection>())
+                .Where(i => i.PngBytes is { Length: > 0 }).ToList();
+            Assert.Equal(20, appendixPhotos.Count);
+            var coverPhotos = document.Sections.OfType<ImageSection>()
+                .Where(i => i.Title == "صورة المشروع"
+                            && i.PngBytes is { Length: > 0 }).ToList();
+            Assert.Single(coverPhotos);
         }
     }
 }

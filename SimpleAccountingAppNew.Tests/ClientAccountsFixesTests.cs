@@ -19,6 +19,7 @@ namespace SimpleAccountingAppNew.Tests
     /// الدفع المباشر، بلا خزينة ولا مديونية مورد ولا CostOfPurchase،
     /// ومورد نظامي واحد «غير معروف» للاسم الحر/غير المعروف.
     /// </summary>
+    [Collection("PermissionService")]
     public class ClientAccountsFixesTests
     {
         // ---------------- واتساب: تطبيع ورابط ----------------

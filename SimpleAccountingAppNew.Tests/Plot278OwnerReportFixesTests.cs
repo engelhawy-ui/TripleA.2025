@@ -20,7 +20,8 @@ namespace SimpleAccountingAppNew.Tests
     /// أصلًا على حساب العميل تُقابل في الصافي فلا تُخصم مرتين،
     /// ومرايا أتعاب مصروفات الموقع والتسوية وغير المربوطة (بسقف
     /// الباقي) تدخل FeesOnClientAccount، ومشروع متوقف مراحله
-    /// مكتملة يُعرض متوقفًا لا مكتملًا. بيانات اصطناعية فقط
+    /// مكتملة يُعرض «مكتمل النطاق المسجل — العمل متوقف بعده».
+    /// بيانات اصطناعية فقط
     /// وقاعدة SQLite مؤقتة لكل اختبار كنمط Review22FixesTests.
     /// </summary>
     [Collection("PermissionService")]
@@ -301,6 +302,15 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Equal(-5510m, Metric(accounts, "أتعاب الإشراف"));
             Assert.DoesNotContain(document.Sections.OfType<SummarySection>(),
                 x => x.Title.Contains("تحمل العميل") || x.Title == "أتعاب الإشراف");
+            // تفصيل بند الفرش في الملحق الكامل فقط، لا في الأساسي
+            var appendixIndex = document.Sections
+                .FindIndex(s => s.Title == "الملحق الفني والتوثيقي");
+            Assert.True(appendixIndex >= 0);
+            Assert.DoesNotContain(document.Sections.Take(appendixIndex),
+                s => s.Title == "الأتعاب مفصّلة ببنودها");
+            Assert.Contains(document.Sections.Skip(appendixIndex),
+                s => s.Title == "الأتعاب مفصّلة ببنودها");
+            Assert.Contains("فرش ومشتريات", text);
 
             // رصيد الحساب صفر (وارد − قيود تكلفة ومصروف ومرايا)،
             // والمقابل المسجل على الحساب 110,000 يرد في التسوية
@@ -406,7 +416,7 @@ namespace SimpleAccountingAppNew.Tests
         // ===== حالة التوقف مع اكتمال المراحل =====
 
         [Fact]
-        public void PausedProject_AllStagesCompleted_ShownPausedNotCompleted()
+        public void PausedProject_AllStagesCompleted_ShownCompletedScopePausedAfter()
         {
             // تحليل الجدول الزمني ببيانات اصطناعية: تواريخ مخططة
             // ماضية كانت ستخرج فرع تأخير لولا فرع التوقف الصريح
@@ -438,9 +448,15 @@ namespace SimpleAccountingAppNew.Tests
             };
             var analytics = SiteTimelineAnalyzer.Analyze(data, Today);
             Assert.True(analytics.IsPaused);
-            Assert.Equal("متوقف", analytics.StatusText);
-            Assert.Equal("● متوقف", analytics.StatusIndicator);
-            Assert.Contains("متوقفة حاليًا", analytics.ScheduleSentence);
+            Assert.True(analytics.ScopeCompleted);
+            // حالة مكتمل النطاق: اكتمال المسجل لا يُلغى،
+            // والتوقف بعده مذكور صراحة لا «مكتمل» مطلقًا.
+            Assert.Equal("مكتمل النطاق المسجل — العمل متوقف بعده",
+                analytics.StatusText);
+            Assert.Equal("● مكتمل النطاق المسجل",
+                analytics.StatusIndicator);
+            Assert.Contains("اكتمل نطاق العمل المسجل كله، والعمل متوقف بعده",
+                analytics.ScheduleSentence);
             Assert.DoesNotContain("متأخرون", analytics.ScheduleSentence);
 
             // حالة تقرير المشروع المشتقة (DeriveStatus) متوقفة

@@ -54,7 +54,7 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         private static string ReadSource(string fileName)
-            => File.ReadAllText(Path.Combine(RepoRoot(), fileName));
+            => File.ReadAllText(Path.Combine(RepoRoot(), fileName)).Replace("\r\n", "\n");
 
         // جسم دالة من توقيعها حتى الدالة التالية على نفس المستوى
         private static string MethodBody(string source, string signature)

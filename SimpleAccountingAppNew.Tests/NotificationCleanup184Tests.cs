@@ -18,6 +18,7 @@ namespace SimpleAccountingAppNew.Tests
     /// (Virtualization + تحميل تدريجي + بحث مؤجل + حساب خارج
     /// خيط الواجهة). بيانات اصطناعية فقط، قاعدة SQLite مؤقتة.
     /// </summary>
+    [Collection("PermissionService")]
     public class NotificationCleanup184Tests
     {
         private sealed class Fixture : IDisposable

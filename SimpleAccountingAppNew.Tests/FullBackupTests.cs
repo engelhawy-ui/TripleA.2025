@@ -17,6 +17,7 @@ namespace SimpleAccountingAppNew.Tests
     /// إنشاء واستعادة على مجلدات مؤقتة اصطناعية، ورفض الأرشيف
     /// التالف/الناقص/الهارب المسار دون مساس بالحالي.
     /// </summary>
+    [Collection("PermissionService")]
     public class FullBackupTests : IDisposable
     {
         private readonly string _dir =
@@ -518,7 +519,7 @@ namespace SimpleAccountingAppNew.Tests
             for (int i = 0; i < 3; i++)
             {
                 string old = Path.Combine(destination,
-                    BackupFileStore.FullAutoPrefix + $"2026010{i}_000000.zip");
+                    BackupFileStore.FullAutoPrefix + $"2026010{i + 1}_000000.zip");
                 File.WriteAllText(old, "old");
                 File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-30 + i));
             }

@@ -13,6 +13,7 @@ namespace SimpleAccountingAppNew.Tests
     /// بندا 14 و16 — لوحة صباح المكتب والمسودات الشهرية.
     /// بيانات اصطناعية فقط، بلا قاعدة حقيقية ولا Drive.
     /// </summary>
+    [Collection("PermissionService")]
     public class MorningBoardMonthlyDraftTests
     {
         private static readonly DateTime Today = new(2026, 12, 14);

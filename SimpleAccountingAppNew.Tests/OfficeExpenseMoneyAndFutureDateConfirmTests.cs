@@ -38,7 +38,7 @@ namespace SimpleAccountingAppNew.Tests
 
         private static string Read(params string[] parts) =>
             File.ReadAllText(Path.Combine(
-                new[] { RepoRoot() }.Concat(parts).ToArray()));
+                new[] { RepoRoot() }.Concat(parts).ToArray())).Replace("\r\n", "\n");
 
         // ---------- (3) قراءة مبلغ مصروف المكتب ----------
 

@@ -69,7 +69,6 @@ namespace SimpleAccountingAppNew.Models
             builder.HasKey(sc => sc.ID);
 
             builder.Property(sc => sc.FeeType)
-                .HasConversion<int>()
                 .IsRequired();
         }
     }

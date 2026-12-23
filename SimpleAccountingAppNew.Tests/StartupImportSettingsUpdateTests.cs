@@ -18,6 +18,7 @@ namespace SimpleAccountingAppNew.Tests
     /// افتراضي يُعطَّل بوجود Manager صالح، وإعدادات استعادة شاملة
     /// لا تكتبها ذاكرة بائتة. كلها على ملفات اصطناعية مؤقتة.
     /// </summary>
+    [Collection("PermissionService")]
     public class StartupImportSettingsUpdateTests : IDisposable
     {
         private readonly string _dir = Path.Combine(Path.GetTempPath(),

@@ -26,7 +26,7 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         private static string Read(params string[] parts) =>
-            File.ReadAllText(Path.Combine(new[] { RepoRoot() }.Concat(parts).ToArray()));
+            File.ReadAllText(Path.Combine(new[] { RepoRoot() }.Concat(parts).ToArray())).Replace("\r\n", "\n");
 
         [Fact]
         public void NoComboBox_CombinesDisplayMemberPathWithItemTemplate()
@@ -84,19 +84,41 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("UnifiedSettingsStore.Save", code);
         }
 
+        // زر «الرئيسية» نفسه من XML لا من جوار نصي: تعليق أو
+        // عنوان يحمل الكلمة قبل الزر كان يضلل البحث النصي.
+        private static XElement HomeButton(params string[] parts)
+        {
+            var doc = XDocument.Parse(Read(parts));
+            var button = doc.Descendants()
+                .Where(e => e.Name.LocalName == "Button")
+                .FirstOrDefault(e =>
+                    (e.Attribute("Content")?.Value ?? string.Empty)
+                        .Contains("الرئيسية")
+                    || e.DescendantsAndSelf().Any(d =>
+                        (d.Attribute("Text")?.Value ?? string.Empty)
+                            .Contains("الرئيسية")));
+            Assert.NotNull(button);
+            return button!;
+        }
+
+        // الزر وأسلافه من الأقرب للأبعد: موضعه الفعلي يحدده
+        // أقرب سلف/ذات يحمل الخاصية المطلوبة.
+        private static string? NearestAttribute(
+            XElement element, string attributeName) =>
+            element.AncestorsAndSelf()
+                .Select(e => e.Attribute(attributeName)?.Value)
+                .FirstOrDefault(v => v != null);
+
         [Theory]
         [InlineData("TodoPage.xaml")]
         [InlineData("Views", "Workflow", "WorkflowDashboard.xaml")]
         [InlineData("PartnersPage.xaml")]
         public void NavButtons_InRightmostRtlColumn(params string[] parts)
         {
-            // في RTL العمود 0 هو الأيمن؛ أزرار التنقل يجب أن تكون فيه
-            string xaml = Read(parts);
-            Assert.Contains("Grid.Column=\"0\"", xaml);
-            int home = xaml.IndexOf("الرئيسية", StringComparison.Ordinal);
-            Assert.True(home > 0);
-            string before = xaml.Substring(Math.Max(0, home - 400), Math.Min(400, home));
-            Assert.Contains("Grid.Column=\"0\"", before);
+            // في RTL العمود 0 هو الأيمن؛ أزرار التنقل يجب أن تكون فيه:
+            // أقرب Grid.Column على الزر أو أحد أسلافه هو 0
+            var home = HomeButton(parts);
+            Assert.Equal("0", NearestAttribute(home, "Grid.Column"));
         }
 
         [Theory]
@@ -107,13 +129,11 @@ namespace SimpleAccountingAppNew.Tests
         [InlineData("SupervisionContractForm.xaml")]
         public void NavButtons_NotAlignedLeft(params string[] parts)
         {
-            string xaml = Read(parts);
-            int home = xaml.IndexOf("الرئيسية", StringComparison.Ordinal);
-            Assert.True(home > 0);
-            string around = xaml.Substring(
-                Math.Max(0, home - 300),
-                Math.Min(700, xaml.Length - Math.Max(0, home - 300)));
-            Assert.DoesNotContain("HorizontalAlignment=\"Left\"", around);
+            // لا الزر ولا أي سلف له محاذى لليسار
+            var home = HomeButton(parts);
+            Assert.All(home.AncestorsAndSelf(), e =>
+                Assert.NotEqual("Left",
+                    e.Attribute("HorizontalAlignment")?.Value));
         }
     }
 }

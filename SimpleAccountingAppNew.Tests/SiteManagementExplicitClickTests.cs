@@ -48,7 +48,7 @@ namespace SimpleAccountingAppNew.Tests
                 if (File.Exists(Path.Combine(dir.FullName,
                         "SimpleAccountingAppNew.csproj")))
                     return File.ReadAllText(
-                        Path.Combine(dir.FullName, Path.Combine(parts)));
+                        Path.Combine(dir.FullName, Path.Combine(parts))).Replace("\r\n", "\n");
             }
             throw new InvalidOperationException("لم يُعثر على جذر المشروع");
         }

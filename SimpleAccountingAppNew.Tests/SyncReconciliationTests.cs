@@ -19,6 +19,13 @@ namespace SimpleAccountingAppNew.Tests
     /// إعادة التشغيل، إعادة التشغيل الفعلية بقفل النسخة الواحدة،
     /// ومزامنة الإغلاق ضد درايف فعلي — انظر تقرير البند.
     /// </summary>
+    // مجموعة بلا توازٍ: مهلات المزامنة حساسة لحمل الجهاز،
+    // وClearAllPools عند التخلص يمس تجميعات اتصالات اختبارات
+    // متوازية — التسلسل يمنع تعثرًا متقطعًا لا علاقة له بالكود.
+    [CollectionDefinition("SyncReconciliation", DisableParallelization = true)]
+    public sealed class SyncReconciliationCollection { }
+
+    [Collection("SyncReconciliation")]
     public class SyncReconciliationTests : IDisposable
     {
         private readonly string _dir =

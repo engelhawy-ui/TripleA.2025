@@ -21,6 +21,7 @@ namespace SimpleAccountingAppNew.Tests
     ///    المعروضة نفسه (مؤرشفة أو غيرها)، لا شاملة للمؤرشفة وحدها.
     /// كل البيانات اصطناعية مؤقتة.
     /// </summary>
+    [Collection("PermissionService")]
     public class ArchivedFilterConsistencyTests : IDisposable
     {
         private readonly string _dir = Path.Combine(

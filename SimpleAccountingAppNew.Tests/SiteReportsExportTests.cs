@@ -256,15 +256,24 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
-        public void ClientReport_KeepsAllPhotosBeyondFour()
+        public void ClientReport_BasicPhotosCapped_AppendixKeepsAllBeyondFour()
         {
             var document = Build(SiteReportKind.Client, AllOptions());
             var text = Flatten(document);
 
-            // الصور السبع مختارة ومجموعة بمرحلتها، واسم الملف
-            // الداخلي لا يظهر في تقرير العميل
-            Assert.Contains("صور مختارة: 7", text);
-            Assert.Contains("صور مرحلة: الخرسانات", text);
+            // الأساسي ممثل: مرحلة واحدة بسبع صور = صورتان كحد
+            // أقصى (وبسقف 12 إجمالًا)، والملحق الكامل يحفظ
+            // السبع كلها؛ واسم الملف الداخلي لا يظهر للعميل.
+            var basicPhotos = document.Sections.OfType<GroupSection>()
+                .Where(g => g.Title.StartsWith("سجل الصور"))
+                .SelectMany(g => g.Children.OfType<ImageSection>())
+                .ToList();
+            Assert.Equal(2, basicPhotos.Count);
+            var appendixPhotos = document.Sections.OfType<GroupSection>()
+                .Single(g => g.Title == "صور مراحل المشروع — فترة التقرير")
+                .Children.OfType<ImageSection>().ToList();
+            Assert.Equal(7, appendixPhotos.Count);
+            Assert.Contains("السجل المصور الكامل (7 صورة مصنفة) في الملحق", text);
             Assert.DoesNotContain("photo-7.png", text);
             // صورة ملفها غائب تُصرَّح ولا تختفي صامتًا.
             Assert.Contains("غير متوفرة على هذا الجهاز", text);
@@ -280,13 +289,16 @@ namespace SimpleAccountingAppNew.Tests
                 IncludeDailyLogs = false,
                 IncludeFinancial = false
             }));
-            Assert.DoesNotContain("صور مرحلة: الخرسانات", none);
+            Assert.DoesNotContain("صور مراحل المشروع — فترة التقرير", none);
+            Assert.DoesNotContain("سجل الصور", none);
+            // إطفاء الصور يطفئ صورة الغلاف أيضًا
+            Assert.DoesNotContain("صورة المشروع", none);
             Assert.DoesNotContain("ملاحظة عميل رقم 1", none);
             Assert.DoesNotContain(LongLogText, none);
             Assert.DoesNotContain("حسابات المشروع", none);
 
             var all = Flatten(Build(SiteReportKind.Client, AllOptions()));
-            Assert.Contains("صور مرحلة: الخرسانات", all);
+            Assert.Contains("صور مراحل المشروع — فترة التقرير", all);
             Assert.Contains("ملاحظة عميل رقم 1", all);
             Assert.Contains(LongLogText, all); // أعمال منجزة ملخصة من يوميات معتمدة
             Assert.DoesNotContain("مشكلة داخلية سرية", all);
@@ -334,7 +346,7 @@ namespace SimpleAccountingAppNew.Tests
                 Assert.True(html.Success, html.ErrorMessage);
                 var htmlText = await File.ReadAllTextAsync(html.FilePath!);
                 Assert.Contains("ملاحظة عميل رقم 8", htmlText);
-                Assert.Contains("صور مرحلة: الخرسانات", htmlText);
+                Assert.Contains("صور مراحل المشروع — فترة التقرير", htmlText);
                 Assert.DoesNotContain("photo-7.png", htmlText);
                 Assert.Contains(LongLogText, htmlText);
                 Assert.DoesNotContain("مشكلة داخلية سرية", htmlText);
@@ -365,7 +377,7 @@ namespace SimpleAccountingAppNew.Tests
                 var wordXml = ReadDocxDocumentXml(word.FilePath!);
                 Assert.Contains("<w:tbl>", wordXml);
                 Assert.Contains("ملاحظة عميل رقم 8", wordXml);
-                Assert.Contains("صور مرحلة: الخرسانات", wordXml);
+                Assert.Contains("صور مراحل المشروع — فترة التقرير", wordXml);
                 Assert.DoesNotContain("photo-7.png", wordXml);
                 Assert.Contains("الخرسانات", wordXml);
                 Assert.DoesNotContain(InternalNoteTitle, wordXml);

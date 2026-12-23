@@ -411,10 +411,15 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             // 5 و6 سجل صور، 7 ملاحظات واعتماد. كسر الصفحة قبل
             // كل صفحة أساسية حتى لا تنزلق الأقسام وتختلط؛ قسم
             // غائب لخيار إخفاء لا يصنع صفحة فارغة.
-            document.Sections.Add(Cover(data, issuedAt, periodStart, periodEnd));
-            var coverPhoto = CoverPhoto(data, periodStart);
-            if (coverPhoto != null)
-                document.Sections.Add(coverPhoto);
+            document.Sections.Add(Cover(data, issuedAt));
+            // إطفاء الصور/المرفقات يطفئ صورة الغلاف أيضًا: لا
+            // صورة تتسلل من الغلاف وخيار الصور مطفأ.
+            if (options.IncludeAttachments)
+            {
+                var coverPhoto = CoverPhoto(data, periodStart);
+                if (coverPhoto != null)
+                    document.Sections.Add(coverPhoto);
+            }
 
             var executive = ExecutiveSummary(
                 data, analytics, decisions, issuedAt, options.IncludeFinancial);
@@ -509,14 +514,13 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         // ----- الأقسام -----
 
         private static SummarySection Cover(
-            SiteReportData data, DateTime issuedAt,
-            DateTime periodStart, DateTime periodEnd)
+            SiteReportData data, DateTime issuedAt)
         {
             // معنى الحقول كما في شاشة إدخال العميل (ClientPieceLogic):
             // خانة «رقم الحي» DistrictNumber وخانة «رقم المجاور»
             // NeighborhoodNumber — لا يُقلب أيٌّ منهما هنا.
-            // الفترة وتاريخ الإصدار في ترويسة المخرَج مرة واحدة،
-            // فلا يُكرَّران في الغلاف، والفارغ يُحذف لا «غير محدد».
+            // فترة التقرير في ترويسة المخرَج مرة واحدة فلا
+            // تُكرَّر في الغلاف، والفارغ يُحذف لا «غير محدد».
             var metrics = new List<SummaryMetric>();
             AddText(metrics, "المشروع", data.ProjectName);
             AddText(metrics, "العميل", data.Client?.OwnerName);
@@ -525,8 +529,6 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             AddText(metrics, "الحي", data.Client?.DistrictNumber);
             AddText(metrics, "المجاورة", data.Client?.NeighborhoodNumber);
             AddText(metrics, "رقم التقرير", ReportNumber(data, issuedAt));
-            AddText(metrics, "فترة التقرير",
-                $"{SiteTimelineAnalyzer.Fmt(periodStart)} إلى {SiteTimelineAnalyzer.Fmt(periodEnd)}");
             metrics.Add(new SummaryMetric("تاريخ إصدار التقرير",
                 ReportValue.FromDate(issuedAt.Date)));
             AddText(metrics, "المهندس المسؤول",
@@ -575,7 +577,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 Caption = $"{photo.StageName ?? data.ProjectName} — " +
                           $"{SiteTimelineAnalyzer.Fmt(captured)}" +
                           (IsHistoricalPhoto(data, photo, periodStart)
-                              ? " — توثيق تاريخي للموقع" : string.Empty),
+                              ? " — توثيق تاريخي للموقع" : string.Empty) +
+                          // وصف المختارة صراحة فقط؛ التلقائية مخفي
+                          (photo.ShowInClientReport == true
+                           && !string.IsNullOrWhiteSpace(photo.Description)
+                              ? $" — {photo.Description.Trim()}"
+                              : string.Empty),
                 EmptyText = "صورة المشروع غير متوفرة على هذا الجهاز.",
                 DataTableNote = "صورة غلاف — تظهر في PDF وHTML وWord فقط.",
                 MaxHeightPt = 300
@@ -1707,8 +1714,10 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             SiteReportPhoto photo, bool historical, double maxHeightPt)
         {
             var captured = photo.CapturedAt ?? photo.UploadedAt;
-            // تعليق قصير واحد: مرحلة وتاريخ فقط، بلا وصف طويل
-            // يتكسر ويتداخل؛ التأكيد التاريخي في عنوان القسم.
+            // عنوان قصير واحد: مرحلة وتاريخ فقط؛ التأكيد
+            // التاريخي في عنوان القسم. وصف الصورة يظهر تعليقًا
+            // فقط إن اختيرت صراحة للإظهار للعميل — وصف
+            // التلقائية قد يحمل ملاحظة داخلية فلا يُطبع أبدًا.
             var caption = $"{photo.StageName ?? "صور عامة"} — " +
                           SiteTimelineAnalyzer.Fmt(captured) +
                           (photo.CapturedAt.HasValue ? string.Empty : " (رفع)");
@@ -1723,7 +1732,10 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 TitleFontSizePt = 8.5,
                 PngBytes = photo.ImageBytes is { Length: > 0 }
                     ? photo.ImageBytes : null,
-                Caption = null,
+                Caption = photo.ShowInClientReport == true
+                          && !string.IsNullOrWhiteSpace(photo.Description)
+                    ? photo.Description.Trim()
+                    : null,
                 EmptyText = "صورة مختارة غير متوفرة على هذا الجهاز (ملفها غير موجود).",
                 DataTableNote = "صورة مرحلة — تظهر مضمّنة في PDF وHTML وWord فقط."
             };
@@ -2000,10 +2012,193 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         }
 
         /// <summary>
+        /// تفصيل أتعاب الإشراف الكامل في الملحق فقط: ملخص
+        /// المستحق والمحصّل والمتبقي، والأتعاب لكل مرحلة،
+        /// وبنودها (تشطيب/فرش ومشتريات) بنسبها ومستحقها
+        /// ومحصّلها ومتبقيها، ونيابة إجمالي العقد بنطاقها.
+        /// الأساسي يعرض إجمالي الأتعاب المستحقة مرة واحدة في
+        /// «حسابات المشروع» فلا يتكرر التفصيل فيه؛ وبند بلا
+        /// حركة (فرش في مشروع هيكل مثلًا) لا يُعرض كأنه جزء
+        /// من حساب العميل، وغياب أي حركة يعني لا أقسام أصلًا
+        /// (فراغ الأتعاب مشروح في الأساسي).
+        /// </summary>
+        internal static List<ReportSection> AppendixFeesSections(
+            SiteReportData data)
+        {
+            var sections = new List<ReportSection>();
+            var fees = data.Fees;
+            if (fees == null)
+                return sections;
+            var itemRows = fees.ItemRows.Where(r =>
+                r.Accrued != 0m || r.Collected != 0m
+                || r.Remaining != 0m).ToList();
+            var stageRows = fees.StageRows
+                .Where(r => r.Accrued != 0m).ToList();
+            var hasRecoverable = fees.HasRecoverable
+                && (fees.RecoverablePaid != 0m
+                    || fees.RecoverableCollected != 0m
+                    || fees.RecoverableRemaining != 0m);
+            var hasFees = fees.AccruedFees != 0m
+                          || fees.CollectedFees != 0m
+                          || fees.RemainingFees != 0m
+                          || itemRows.Count > 0 || stageRows.Count > 0;
+            if (!hasFees && !hasRecoverable)
+                return sections;
+
+            if (hasFees)
+            {
+                var metrics = new List<SummaryMetric>();
+                AddText(metrics, "عقد الإشراف", fees.ContractNumber);
+                AddText(metrics, "نوع الأتعاب", fees.KindText);
+                metrics.Add(new SummaryMetric("إجمالي الأتعاب المستحقة",
+                    ReportValue.FromMoney(fees.AccruedFees),
+                    SummaryEmphasis.Total));
+                if (fees.CollectedFees != 0m)
+                {
+                    metrics.Add(new SummaryMetric("المحصّل",
+                        ReportValue.FromMoney(fees.CollectedFees),
+                        SummaryEmphasis.Income));
+                }
+                else
+                {
+                    metrics.Add(Text("المحصّل",
+                        "لا أتعاب محصّلة مسجلة حتى تاريخ التقرير"));
+                }
+                metrics.Add(new SummaryMetric("المتبقي",
+                    ReportValue.FromMoney(fees.RemainingFees),
+                    SummaryEmphasis.Total));
+                // تحصيل صفر مع مقبوضات قائمة لا يعني أن العميل
+                // لم يدفع: دفعاته على حسابه العام ولم تُخصَّص
+                // مقابل أتعاب هذا العقد، فالمتبقي قبل التخصيص
+                // وصافي الأساسي يحتسب مقبوضاته كلها. لا تخصيص
+                // يُنشأ من التقرير.
+                var income = data.Client?.IncomeTotal ?? 0m;
+                if (fees.CollectedFees == 0m && fees.AccruedFees != 0m
+                    && income != 0m)
+                {
+                    metrics.Add(Text("لماذا المحصّل صفر؟",
+                        $"مقبوضات العميل المسجلة على حسابه العام " +
+                        $"{income:N2} ج.م ولم تُخصَّص منها دفعة مقابل " +
+                        "أتعاب عقد الإشراف، فالمحصّل هنا صفر والمتبقي " +
+                        "قبل أي تخصيص؛ صافي قسم «حسابات المشروع» " +
+                        "يحتسب المقبوضات كلها مقابل التكاليف والأتعاب."));
+                }
+                else if (fees.CollectedFees != 0m && income != 0m
+                         && income != fees.CollectedFees)
+                {
+                    metrics.Add(Text("المحصّل والمقبوضات",
+                        $"المحصّل أعلاه هو المخصَّص مقابل أتعاب هذا " +
+                        $"العقد فقط؛ إجمالي مقبوضات العميل على حسابه " +
+                        $"العام {income:N2} ج.م وتسويتها في قسم " +
+                        "«حسابات المشروع»."));
+                }
+                metrics.Add(RemainingFeesNote(NetIsComputed(data)));
+                if (fees.SharedContract)
+                {
+                    metrics.Add(Text("تنبيه",
+                        "عقد الإشراف مشترك بين أكثر من مشروع؛ أرقام " +
+                        "الأتعاب أعلاه إجمالي العقد كله لا هذا " +
+                        "المشروع وحده."));
+                }
+                sections.Add(new SummarySection
+                {
+                    Title = "تفصيل أتعاب الإشراف",
+                    SheetName = "الحسابات",
+                    Metrics = metrics
+                });
+            }
+
+            if (stageRows.Count > 0)
+            {
+                var table = new TableSection
+                {
+                    Title = "الأتعاب المستحقة لكل مرحلة",
+                    SheetName = "الحسابات",
+                    EmptyText = "لا توجد أتعاب مستحقة لمراحل بعد.",
+                    Columns = new List<ReportColumn>
+                    {
+                        new("stage", "المرحلة", ReportValueKind.Text, 38),
+                        new("accrued", "أتعاب مستحقة", ReportValueKind.Money, 22,
+                            ReportAlignment.Center, isSummable: true)
+                    }
+                };
+                foreach (var row in stageRows)
+                {
+                    table.Rows.Add(ReportRow.Data(
+                        ReportValue.FromText(row.StageName),
+                        ReportValue.FromMoney(row.Accrued)));
+                }
+                table.Rows.Add(ReportRow.Total(
+                    ReportValue.FromText("إجمالي الأتعاب المستحقة"),
+                    ReportValue.Empty));
+                sections.Add(table);
+            }
+
+            if (itemRows.Count > 0)
+            {
+                var itemTable = new TableSection
+                {
+                    Title = "الأتعاب مفصّلة ببنودها",
+                    SheetName = "الحسابات",
+                    EmptyText = "لا بنود أتعاب بعد.",
+                    Columns = new List<ReportColumn>
+                    {
+                        new("item", "بند الأتعاب", ReportValueKind.Text, 30),
+                        new("pct", "النسبة %", ReportValueKind.Number, 16,
+                            ReportAlignment.Center),
+                        new("accrued", "مستحق", ReportValueKind.Money, 20,
+                            ReportAlignment.Center, isSummable: true),
+                        new("collected", "محصّل", ReportValueKind.Money, 20,
+                            ReportAlignment.Center, isSummable: true),
+                        new("remaining", "متبقٍّ", ReportValueKind.Money, 20,
+                            ReportAlignment.Center, isSummable: true)
+                    }
+                };
+                foreach (var row in itemRows)
+                {
+                    itemTable.Rows.Add(ReportRow.Data(
+                        ReportValue.FromText(row.Name),
+                        ReportValue.FromNumber(row.Percentage),
+                        ReportValue.FromMoney(row.Accrued),
+                        ReportValue.FromMoney(row.Collected),
+                        ReportValue.FromMoney(row.Remaining)));
+                }
+                itemTable.Rows.Add(ReportRow.Total(
+                    ReportValue.FromText("إجمالي الأتعاب المستحقة"),
+                    ReportValue.Empty, ReportValue.Empty,
+                    ReportValue.Empty, ReportValue.Empty));
+                sections.Add(itemTable);
+            }
+
+            if (hasRecoverable)
+            {
+                sections.Add(new SummarySection
+                {
+                    Title = "مبالغ مدفوعة نيابةً عن العميل (إجمالي عقد الإشراف)",
+                    SheetName = "الحسابات",
+                    Metrics = new List<SummaryMetric>
+                    {
+                        new("مدفوع نيابةً عن العميل (إجمالي العقد)",
+                            ReportValue.FromMoney(fees.RecoverablePaid)),
+                        new("المسترد",
+                            ReportValue.FromMoney(fees.RecoverableCollected),
+                            SummaryEmphasis.Income),
+                        new("المتبقي (إجمالي العقد)",
+                            ReportValue.FromMoney(fees.RecoverableRemaining),
+                            SummaryEmphasis.Total),
+                        RecoverableScopeNote(NetIsComputed(data))
+                    }
+                });
+            }
+            return sections;
+        }
+
+        /// <summary>
         /// الملحق الفني والتوثيقي بعد الأساسي بصفحة جديدة:
         /// المراحل كلها، الشريط الزمني، الصور المصنفة كلها
         /// بشبكة عمودين (التاريخية منفصلة أولًا)، وتفصيل
-        /// التكاليف بالفئة والمرحلة. لا ملحق فارغًا.
+        /// التكاليف بالفئة والمرحلة والأتعاب ببنودها. لا
+        /// ملحق فارغًا.
         /// </summary>
         private static void AddAppendix(
             ReportDocument document, SiteReportData data,
@@ -2040,6 +2235,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 AddBreakdownTo(appendix, "تفصيل تكاليف المشروع بالمرحلة",
                     data.ProjectCosts.ByStage);
             }
+            if (options.IncludeFinancial)
+            {
+                foreach (var section in AppendixFeesSections(data))
+                    appendix.Add(section);
+            }
             if (appendix.Count == 0)
                 return;
             document.Sections.Add(NoExcel(new TextSection
@@ -2052,7 +2252,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     "أ — المراحل كلها بتواريخها المخططة والفعلية، " +
                     "ب — الشريط الزمني، ج — السجل المصور الكامل " +
                     "مرتبطًا بالمراحل وتواريخ الالتقاط، " +
-                    "د — تفصيل التكاليف بالفئة والمرحلة عند توفره. " +
+                    "د — تفصيل التكاليف بالفئة والمرحلة والأتعاب " +
+                    "ببنودها عند توفرها. " +
                     "لا معلومة مؤثرة في فهم الموقف المالي أو " +
                     "التنفيذي محجوبة هنا عن التقرير الأساسي."
                 }

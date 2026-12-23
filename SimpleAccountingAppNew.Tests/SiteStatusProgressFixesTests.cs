@@ -21,12 +21,26 @@ namespace SimpleAccountingAppNew.Tests
     /// وأيام التوقف مدموجة محليًا والتأخير يقف عند الإكمال/الأرشفة.
     /// كل البيانات اصطناعية في الذاكرة.
     /// </summary>
+    [Collection("PermissionService")]
     public class SiteStatusProgressFixesTests
     {
-        private static AppDbContext NewContext() => new(
-            new DbContextOptionsBuilder<AppDbContext>()
-                .UseInMemoryDatabase(Guid.NewGuid().ToString())
-                .Options);
+        private static AppDbContext NewContext()
+        {
+            var ctx = new AppDbContext(
+                new DbContextOptionsBuilder<AppDbContext>()
+                    .UseInMemoryDatabase(Guid.NewGuid().ToString())
+                    .Options);
+            // عميل ونوع حقيقيان بمعرف 1 كما تشير إليهما كل
+            // المشاريع التجريبية (ClientId/ProjectTypeId)
+            ctx.Clients.Add(new Client
+            {
+                ID = 1, ClientCode = "C-SITE", OwnerName = "عميل تجريبي"
+            });
+            ctx.SiteProjectTypes.Add(new SiteProjectType
+            { Id = 1, TypeName = "سكني" });
+            ctx.SaveChanges();
+            return ctx;
+        }
 
         private static SiteProject Project(
             string code, string storedStatus, bool archived = false,
@@ -131,10 +145,15 @@ namespace SimpleAccountingAppNew.Tests
             ctx.SiteProjects.Add(project);
             ctx.SaveChanges();
             // أب بوزن ضخم لم يبدأ: لا يدخل النسبة ولا يمنع الإكمال
+            // والنهائيتان فرعيتان تحته فعلًا لا جذريتان بجانبه
             var parent = Stage(project.Id, "هيكل", "لم تبدأ", 0m, 90m);
-            var leaf1 = Stage(project.Id, "قواعد", "لم تبدأ");
-            var leaf2 = Stage(project.Id, "أعمدة", "لم تبدأ");
-            ctx.SiteProjectStages.AddRange(parent, leaf1, leaf2);
+            ctx.SiteProjectStages.Add(parent);
+            ctx.SaveChanges();
+            var leaf1 = Stage(project.Id, "قواعد", "لم تبدأ",
+                parentId: parent.Id);
+            var leaf2 = Stage(project.Id, "أعمدة", "لم تبدأ",
+                parentId: parent.Id);
+            ctx.SiteProjectStages.AddRange(leaf1, leaf2);
             ctx.SaveChanges();
             var service = new SiteStageService(ctx);
 
@@ -289,8 +308,11 @@ namespace SimpleAccountingAppNew.Tests
             ctx.SiteProjects.Add(p1);
             ctx.SaveChanges();
             var parent = Stage(p1.Id, "هيكل", "لم تبدأ", 0m, 90m);
-            var leaf = Stage(p1.Id, "قواعد", "قيد التنفيذ", 50m);
-            ctx.SiteProjectStages.AddRange(parent, leaf);
+            ctx.SiteProjectStages.Add(parent);
+            ctx.SaveChanges();
+            var leaf = Stage(p1.Id, "قواعد", "قيد التنفيذ", 50m,
+                parentId: parent.Id);
+            ctx.SiteProjectStages.Add(leaf);
             ctx.SaveChanges();
 
             await service.ApplyAsync(p1.Id, new List<ScheduleImportRow>

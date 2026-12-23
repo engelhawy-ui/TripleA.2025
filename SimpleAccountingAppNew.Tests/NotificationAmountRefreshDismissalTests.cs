@@ -13,6 +13,7 @@ namespace SimpleAccountingAppNew.Tests
     /// يُحدَّث في مكانه، وحذف إشعار مبلغ يخفي سببه بنفس
     /// المبلغ حتى يتغيّر أو يزول. بيانات اصطناعية فقط.
     /// </summary>
+    [Collection("PermissionService")]
     public class NotificationAmountRefreshDismissalTests
     {
         private sealed class Fixture : IDisposable

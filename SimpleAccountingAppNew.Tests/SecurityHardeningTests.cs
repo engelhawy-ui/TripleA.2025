@@ -18,6 +18,7 @@ namespace SimpleAccountingAppNew.Tests
     /// البيانات الحساسة للذكاء الاصطناعي. لا تحتوي أي قيم سرية: الهاش
     /// الافتراضي التاريخي يُقرأ وقت التشغيل من ملف ترحيل قديم إن وُجد.
     /// </summary>
+    [Collection("PermissionService")]
     public class SecurityHardeningTests : IDisposable
     {
         private readonly SqliteConnection _connection;

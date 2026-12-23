@@ -248,7 +248,7 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("<ComboBoxItem Content=\"عهدة\"/>", incomeCombo);
 
             string code = File.ReadAllText(
-                Path.Combine(root, "AccountsForm.xaml.cs"));
+                Path.Combine(root, "AccountsForm.xaml.cs")).Replace("\r\n", "\n");
             // اختيار العهدة واردًا يظهر قائمة الموظف كالمصروف
             Assert.Contains(
                 "UpdateEmployeeVisibilityForPaymentMethod(\n                IncomePaymentMethodComboBox)",
@@ -425,6 +425,7 @@ namespace SimpleAccountingAppNew.Tests
 
         private static string ExtractMethod(string code, string name)
         {
+            code = code.Replace("\r\n", "\n");
             int start = code.IndexOf(name, StringComparison.Ordinal);
             Assert.True(start >= 0, $"لم يُعثر على {name}");
             int end = code.Length;
