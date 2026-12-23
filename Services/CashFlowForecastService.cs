@@ -328,15 +328,24 @@ namespace SimpleAccountingAppNew.Services
             // تغيير اليقين وحده لا يؤكد تاريخًا لم يبص عليه
             // المستخدم؛ تسقط بتغيير التاريخ فعلًا أو بتأكيد
             // صريح (سند 2111)
-            bool sameDate = existing.ExpectedDate?.Date
+            // القيم الأصلية من القاعدة لا الكائن المتعقَّب:
+            // الواجهة قد تعدّل الكائن نفسه قبل الحفظ
+            var original = context.Entry(existing).OriginalValues;
+            bool wasSuggested = original
+                .GetValue<bool>(nameof(CashFlowPlanItem.IsSuggestedDate));
+            DateTime? originalDate = original
+                .GetValue<DateTime?>(nameof(CashFlowPlanItem.ExpectedDate));
+            string? originalBasis = original
+                .GetValue<string?>(nameof(CashFlowPlanItem.SuggestionBasis));
+            bool sameDate = originalDate?.Date
                 == item.ExpectedDate?.Date;
-            if (existing.IsSuggestedDate && sameDate
+            if (wasSuggested && sameDate
                 && !item.ConfirmSuggestedDate)
             {
                 item.IsSuggestedDate = true;
-                item.SuggestionBasis = existing.SuggestionBasis;
+                item.SuggestionBasis = originalBasis;
             }
-            else if (existing.IsSuggestedDate)
+            else if (wasSuggested)
             {
                 item.IsSuggestedDate = false;
                 item.SuggestionBasis = null;
