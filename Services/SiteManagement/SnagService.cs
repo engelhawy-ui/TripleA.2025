@@ -651,7 +651,23 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 Responsible = i.ResponsibleText,
                 DueDate = i.Note.DueDate?.ToString("yyyy-MM-dd"),
                 ExceptionalClosure = i.Derived.ClosureWasExceptional,
-                ReopenCount = i.Derived.ReopenCount
+                ReopenCount = i.Derived.ReopenCount,
+                // مرفقات البند في اللقطة: إضافة أو استبدال صورة
+                // «بعد» بعد التوليد يغيّر اللقطة فيولّد تقريرًا
+                // جديدًا يدخلها، بدل رجوع القديم بلا الصورة أبدًا
+                AttachmentCount = i.Attachments.Count,
+                Attachments = i.Attachments
+                    .OrderBy(a => a.Id)
+                    .Select(a => new
+                    {
+                        a.Id,
+                        Role = a.SnagPhotoRole,
+                        a.FileName,
+                        ContentHash = a.ContentHash
+                            ?? (File.Exists(a.FilePath)
+                                ? Sha256Hex(File.ReadAllBytes(a.FilePath))
+                                : null)
+                    }).ToList()
             }).ToList();
             string snapshotJson = JsonSerializer.Serialize(
                 new { IncludePhotos = includePhotos, Items = snapshot },

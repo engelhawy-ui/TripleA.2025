@@ -863,5 +863,56 @@ namespace SimpleAccountingAppNew.Tests
             _ = note;
         }
 
+        [Fact]
+        public async Task Report_AttachmentAddedAfterGeneration_NewReport()
+        {
+            var (context, projectId) = Seed();
+            using var _ = context;
+            var service = new SnagService(context);
+            var note = await service.CreateAsync(Input(projectId), Admin);
+            var first = await service.GenerateReportAsync(
+                projectId, true, null, false, null, Admin);
+            Assert.Contains("\"AttachmentCount\":0", first.SnapshotJson);
+            AddEvidence(context, note, SnagAttachmentRoles.After);
+            var second = await service.GenerateReportAsync(
+                projectId, true, null, false, null, Admin);
+            Assert.NotEqual(first.Id, second.Id);
+            Assert.Contains("\"AttachmentCount\":1", second.SnapshotJson);
+            Assert.Contains("\"ContentHash\"", second.SnapshotJson);
+        }
+
+        [Fact]
+        public async Task RecoveryExport_OverCap_SummaryWithoutBase64()
+        {
+            var (local, projectId) = Seed("local-big.db");
+            using var _l = local;
+            local.SnagReports.Add(new SnagReport
+            {
+                ProjectId = projectId,
+                Audience = "عميل",
+                GeneratedAtUtc = DateTime.UtcNow,
+                FileName = "big.pdf",
+                PdfBytes = new byte[8 * 1024 * 1024],
+                PdfSha256 = "x",
+                SnapshotJson = "{}"
+            });
+            await local.SaveChangesAsync();
+            string localPath = Path.Combine(_dir, "local-big.db");
+            var (cloud, _) = Seed("cloud-big.db");
+            string cloudPath = Path.Combine(_dir, "cloud-big.db");
+            cloud.Dispose();
+            local.Dispose();
+
+            string outPath = Path.Combine(_dir, "recovery-big.json");
+            var counts = SnagRecoveryExport.WriteRecoveryFile(
+                localPath, cloudPath, outPath);
+            Assert.Equal(1, counts.Reports);
+            string json = await File.ReadAllTextAsync(outPath);
+            Assert.Contains("\"SummaryOnly\": true", json);
+            Assert.Contains("المحتوى الكامل في نسخة الأمان", json);
+            Assert.True(new FileInfo(outPath).Length
+                        < SnagRecoveryExport.MaxRecoveryFileBytes);
+        }
+
     }
 }

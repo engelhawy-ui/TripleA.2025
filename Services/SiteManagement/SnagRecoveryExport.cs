@@ -28,6 +28,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
     /// </summary>
     public static class SnagRecoveryExport
     {
+        /// <summary>سقف ملف الاسترجاع الكامل: 10 ميجابايت.</summary>
+        internal const int MaxRecoveryFileBytes = 10 * 1024 * 1024;
+
         private static readonly string[] Tables =
             { "SiteNoteEvents", "SnagReports", "SnagReportSignatures" };
 
@@ -105,13 +108,41 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             {
                 Directory.CreateDirectory(
                     Path.GetDirectoryName(outputPath)!);
-                File.WriteAllText(outputPath, JsonSerializer.Serialize(
-                    payload, new JsonSerializerOptions
-                    {
-                        WriteIndented = true,
-                        Encoder = System.Text.Encodings.Web
-                            .JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-                    }));
+                var options = new JsonSerializerOptions
+                {
+                    WriteIndented = true,
+                    Encoder = System.Text.Encodings.Web
+                        .JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+                };
+                string json = JsonSerializer.Serialize(payload, options);
+                // سقف ملف الاسترجاع 10 ميجابايت: فوقه ملخص بلا
+                // Base64 (عدّ وبيانات أحداث وتقارير) والمحتوى
+                // الكامل في نسخة الأمان، حتى لا يتعطل مخرج
+                // الطوارئ وقت الحاجة؛ لا يتوقف الاعتماد إلا لو
+                // فشلت كتابة الملخص نفسه.
+                if (System.Text.Encoding.UTF8.GetByteCount(json)
+                    > MaxRecoveryFileBytes)
+                {
+                    foreach (string table in Tables)
+                        if (payload[table] is
+                            List<Dictionary<string, object?>> rows)
+                            foreach (var row in rows)
+                                foreach (string blob in
+                                         new[] { "PdfBytes", "FileBytes" })
+                                    if (row.TryGetValue(blob, out var v)
+                                        && v is string base64)
+                                        row[blob] =
+                                            $"[محذوف من الملخص: {base64.Length} " +
+                                            "حرف Base64 — المحتوى الكامل " +
+                                            "في نسخة الأمان قبل الاعتماد]";
+                    payload["SummaryOnly"] = true;
+                    payload["Note"] =
+                        "ملخص بلا محتوى Base64 لتجاوز سقف 10 ميجابايت؛ " +
+                        "المحتوى الكامل في نسخة الأمان قبل الاعتماد. " +
+                        "استرجاع يدوي فقط — لا استيراد تلقائي.";
+                    json = JsonSerializer.Serialize(payload, options);
+                }
+                File.WriteAllText(outputPath, json);
             }
             return result;
         }
