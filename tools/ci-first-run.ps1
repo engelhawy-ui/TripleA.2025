@@ -147,10 +147,26 @@ function Login-And-Home($app, [string]$shotLogin, [string]$shotHome) {
     Set-Field (Find-ById $login 'UsernameTextBox') 'ciadmin'
     Set-Field (Find-ById $login 'PasswordBox') 'Ci-First-Run-123'
     Click-Element (Find-ById $login 'LoginButton') 'LoginButton'
-    try {
-        $welcome = Wait-Window $app.Id 'تسجيل دخول ناجح' 15
-        Click-Element (Find-ByName $welcome 'OK' 10) 'Welcome OK'
-    } catch { Log "welcome dialog not shown: $($_.Exception.Message)" }
+    # Welcome MessageBox is an owned dialog, not a top-level window:
+    # search the whole desktop tree for its OK button.
+    $welcomeDeadline = (Get-Date).AddSeconds(20)
+    $welcomeClicked = $false
+    while ((Get-Date) -lt $welcomeDeadline -and -not $welcomeClicked) {
+        $all = [System.Windows.Automation.AutomationElement]::RootElement.FindAll(
+            [System.Windows.Automation.TreeScope]::Descendants,
+            [System.Windows.Automation.Condition]::TrueCondition)
+        foreach ($el in $all) {
+            try {
+                if ($el.Current.Name -eq 'OK' -and $el.Current.ProcessId -eq $app.Id) {
+                    Click-Element $el 'Welcome OK'
+                    $welcomeClicked = $true
+                    break
+                }
+            } catch { }
+        }
+        if (-not $welcomeClicked) { Start-Sleep -Milliseconds 500 }
+    }
+    Log "welcome dialog clicked: $welcomeClicked"
     $home = Wait-Window $app.Id 'الصفحة الرئيسية' 90
     Start-Sleep -Seconds 3
     Save-Screenshot $shotHome
