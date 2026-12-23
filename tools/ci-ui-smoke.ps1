@@ -159,6 +159,41 @@ function Click-Element($element, [string]$label) {
     Log "clicked $label at $x,$y"
 }
 
+# Runner default 1024x768 leaves home section buttons offscreen;
+# raise resolution so the whole home grid is reachable.
+try {
+    Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class CiDisplay {
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
+    public struct DEVMODE {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+        public short dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra;
+        public int dmFields, dmPositionX, dmPositionY, dmDisplayOrientation, dmDisplayFixedOutput;
+        public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+        public short dmLogPixels;
+        public int dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency;
+        public int dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2, dmPanningWidth, dmPanningHeight;
+    }
+    [DllImport("user32.dll")] public static extern int EnumDisplaySettings(string device, int mode, ref DEVMODE devMode);
+    [DllImport("user32.dll")] public static extern int ChangeDisplaySettings(ref DEVMODE devMode, int flags);
+    public static int Set(int width, int height) {
+        var dm = new DEVMODE();
+        dm.dmSize = (short)Marshal.SizeOf(dm);
+        if (EnumDisplaySettings(null, -1, ref dm) == 0) return -1;
+        dm.dmPelsWidth = width; dm.dmPelsHeight = height;
+        dm.dmFields = 0x80000 | 0x100000;
+        return ChangeDisplaySettings(ref dm, 0);
+    }
+}
+'@
+    $rc = [CiDisplay]::Set(1920, 1080)
+    Log "display set 1920x1080 rc=$rc screen=$([System.Windows.Forms.SystemInformation]::VirtualScreen)"
+    Start-Sleep -Seconds 2
+} catch { Log "display set failed: $($_.Exception.Message)" }
+
 # Clean-install + first-run verification (workflow token lacks workflow
 # scope, so this runs inside the existing UI-smoke step): publish
 # self-contained, build the custom installer, install on this clean
