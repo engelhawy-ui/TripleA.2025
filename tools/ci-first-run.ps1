@@ -168,6 +168,9 @@ try {
     Start-Sleep -Seconds 8
     Save-Screenshot '11b-after-continue.png'
     foreach ($w in Get-ProcessWindows $app.Id) { Log "after continue window: $($w.Current.Name)" }
+    Get-ChildItem $userData -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { Log "userdata $($_.FullName) bytes=$($_.Length)" }
+    $appLog = Join-Path $userData 'Logs/app.log'
+    if (Test-Path $appLog) { Copy-Item $appLog (Join-Path $ArtifactDir 'app-after-continue.log') -Force; Get-Content $appLog -Tail 40 | ForEach-Object { Log "app.log: $_" } }
     $null = Login-And-Home $app '12-login-after-create.png' '13-home-first-login.png'
     if (-not (Test-Path $dbPath)) { throw "database.db not created at $dbPath" }
     $size1 = (Get-Item $dbPath).Length
@@ -189,6 +192,7 @@ try {
 } catch {
     Log "FIRST RUN FAIL: $($_.Exception.Message)"
     try { Save-Screenshot '19-first-run-failure.png' } catch { }
+    try { Copy-Item (Join-Path $userData 'Logs/app.log') (Join-Path $ArtifactDir 'app-failure.log') -Force } catch { }
     throw
 } finally {
     if ($null -ne $app -and -not $app.HasExited) { Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue }
