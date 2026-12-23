@@ -642,12 +642,16 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                         i.Derived.State, i.Totals.Net,
                         i.Order.DurationEffectDays,
                         i.Derived.HasConflictingApprovals)).ToList());
+                int totalDurationDays = _changeOrderItems
+                    .Sum(i => i.Order.DurationEffectDays ?? 0);
                 ChangeOrderSummaryText.Text = summary.Total == 0
                     ? "لا أوامر تغيير بعد. أي عمل إضافي أو معدّل يُوثّق هنا بسعر ومدة وأتعاب ويُعتمد من العميل كتابةً قبل التنفيذ."
-                    : $"إجمالي {summary.Total} — معلّق بانتظار الاعتماد {summary.Pending} " +
-                      $"(صافي {summary.PendingNet:N2} ج.م) — معتمد صافي " +
-                      $"{summary.ApprovedNet:N2} ج.م وأثر مدته التراكمي " +
-                      $"{summary.ApprovedDurationDays} يوم" +
+                    : $"إجمالي الأوامر {summary.Total} | " +
+                      $"معلّق بانتظار الاعتماد {summary.Pending} " +
+                      $"(صافي {summary.PendingNet:N2} ج.م) | " +
+                      $"صافي المعتمد {summary.ApprovedNet:N2} ج.م | " +
+                      $"أثر المدة الكلي {totalDurationDays} يوم | " +
+                      $"أثر مدة المعتمد {summary.ApprovedDurationDays} يوم" +
                       (summary.ConflictCount > 0
                           ? $"\n⚠ {summary.ConflictCount} أمر باعتمادين متزامنين يحتاج حسمًا"
                           : string.Empty);

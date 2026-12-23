@@ -702,9 +702,13 @@
                                         AutomationProperties.AutomationId="AddChangeOrderButton" Height="34"
                                         Padding="14,0" Margin="4" Background="#B7950B" Foreground="White"
                                         FontSize="14" FontWeight="Bold" Click="AddChangeOrderButton_Click"/>
+                                <TextBlock Text="فلتر الحالة:" VerticalAlignment="Center"
+                                           FontSize="13" Foreground="#2C3E50" Margin="8,4,0,4"/>
                                 <ComboBox x:Name="ChangeOrderStateFilterComboBox" Height="34" Width="220"
                                           Margin="4" FontSize="13" Style="{StaticResource ComboBoxStyle}"
                                           SelectionChanged="ChangeOrderStateFilter_SelectionChanged"/>
+                                <TextBlock Text="بحث:" VerticalAlignment="Center"
+                                           FontSize="13" Foreground="#2C3E50" Margin="8,4,0,4"/>
                                 <TextBox x:Name="ChangeOrderSearchTextBox" Height="34" Width="210" Margin="4"
                                          Padding="8" FontSize="13" TextChanged="ChangeOrderSearch_TextChanged"/>
                             </WrapPanel>
