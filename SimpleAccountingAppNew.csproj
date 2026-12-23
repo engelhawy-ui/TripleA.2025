@@ -2,14 +2,15 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <!-- 10.0.17763: للوصول إلى Windows.Media.Ocr المدمج في ويندوز (قراءة فواتير الموردين محليًا، بلا مكتبة خارجية وبلا إرسال الصورة لأي خدمة) -->
+    <TargetFramework>net8.0-windows10.0.17763.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <ApplicationIcon>RIPLE A.ico</ApplicationIcon>
     <AssemblyName>TRIPLE.A</AssemblyName>
     <ProductName>TRIPLE.A</ProductName>
-    <Version>2.18.53</Version>
+    <Version>2.18.54</Version>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
   </PropertyGroup>

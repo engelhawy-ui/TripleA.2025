@@ -91,6 +91,8 @@ namespace SimpleAccountingAppNew
         // حارس انشغال الحفظ: يُضبط عند دخول الحفظ ويُصفَّر في
         // finally، فلا تُحفظ الفاتورة مرتين بضغط/اختصار متكرر
         private bool _isSaving;
+        // حارس انشغال قراءة صورة فاتورة (OCR محلي) ضد الضغط المتكرر
+        private bool _ocrBusy;
         private bool _isEditMode = false;
         // ملاحظات الربط الخلفي التلقائي أثناء التحرير؛ تُعرض في رسالة
         // نجاح الحفظ حتى لا يحدث أي ربط/فكّ صامتًا.
@@ -1741,6 +1743,7 @@ namespace SimpleAccountingAppNew
             UpdateControlStates(false);
             InvoiceImage.Source = null;
             InvoiceImage.Visibility = Visibility.Collapsed;
+            HideOcrReview();
         }
 
         private void UpdateControlStates(bool isEditing)
@@ -1817,6 +1820,274 @@ namespace SimpleAccountingAppNew
             {
                 MessageBox.Show($"فشل إرفاق الملف:\n{ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
+        }
+
+
+        // ───────────────────────────────────────────────
+        //  قراءة فاتورة مورد من صورة (OCR محلي بويندوز)
+        //  الصورة لا تغادر الجهاز، والاقتراحات تُعبَّأ في النموذج
+        //  الحالي فقط مع تحذيرات عدم اليقين؛ الحفظ بيد المستخدم.
+        // ───────────────────────────────────────────────
+
+        private void HideOcrReview()
+        {
+            if (OcrReviewBorder != null)
+                OcrReviewBorder.Visibility = Visibility.Collapsed;
+        }
+
+        private void DismissOcrReview_Click(object sender, RoutedEventArgs e) =>
+            HideOcrReview();
+
+        private async void OcrInvoice_Click(object sender, RoutedEventArgs e)
+        {
+            if (_ocrBusy) return;
+            if (IsEditable)
+            {
+                MessageBox.Show("أنت في وضع إضافة/تعديل فاتورة حاليًا. احفظها أو ألغِها أولًا، أو استخدم زر «قراءة صورة فاتورة» داخل النموذج الحالي.",
+                    "قراءة صورة فاتورة", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            var picked = PickInvoiceImage();
+            if (picked == null) return;
+            AddNewInvoice_Click(this, new RoutedEventArgs());
+            await ProcessOcrImageAsync(picked.Value.Path, picked.Value.Bytes);
+        }
+
+        private async void OcrCurrentInvoice_Click(object sender, RoutedEventArgs e)
+        {
+            if (_ocrBusy) return;
+            if (!IsEditable || SelectedPurchaseInvoice == null)
+            {
+                MessageBox.Show("ادخل وضع إضافة/تعديل فاتورة أولًا، أو استخدم زر «فاتورة من صورة» أعلى القائمة.",
+                    "قراءة صورة فاتورة", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            bool hasItems = SelectedPurchaseInvoice.Items != null
+                && SelectedPurchaseInvoice.Items.Any(i =>
+                    !string.IsNullOrWhiteSpace(i.ItemDescription)
+                    || (i.Quantity ?? 0m) != 0m || (i.UnitPrice ?? 0m) != 0m);
+            if (hasItems)
+            {
+                bool persisted = SelectedPurchaseInvoice.Items.Any(i => i.ID > 0);
+                string message = persisted
+                    ? "هذه فاتورة محفوظة وبنودها الحالية لن تُحذف؛ ستُضاف البنود المقترحة من الصورة أسفلها لتراجعها وتحذف ما لا يلزم بنفسك، وسيُستبدل المرفق الحالي بصورة الفاتورة. متابعة؟"
+                    : "ستُستبدل بنود النموذج الحالية بالبنود المقترحة من الصورة، وسيُستبدل المرفق الحالي بصورة الفاتورة. لن يُحفظ شيء إلا بضغطك «حفظ الفاتورة». متابعة؟";
+                if (!SafeConfirm.Ask(this, message, "قراءة صورة فاتورة",
+                        "نعم، اقرأ الصورة", "لا، إلغاء"))
+                    return;
+            }
+            var picked = PickInvoiceImage();
+            if (picked == null) return;
+            await ProcessOcrImageAsync(picked.Value.Path, picked.Value.Bytes);
+        }
+
+        private (string Path, byte[] Bytes)? PickInvoiceImage()
+        {
+            var ofd = new OpenFileDialog
+            {
+                Filter = "صور الفواتير (*.png;*.jpg;*.jpeg;*.bmp;*.tif;*.tiff)|*.png;*.jpg;*.jpeg;*.bmp;*.tif;*.tiff",
+                Title = "اختر صورة فاتورة المورد (مصوّرة بالهاتف أو ممسوحة)"
+            };
+            if (ofd.ShowDialog() != true) return null;
+            try
+            {
+                var fileInfo = new FileInfo(ofd.FileName);
+                if (fileInfo.Length > 10 * 1024 * 1024)
+                {
+                    MessageBox.Show("حجم الصورة أكبر من 10 ميجابايت. الصورة تُرفق بالفاتورة داخل قاعدة البيانات وتؤثر على المزامنة، فاختر نسخة أصغر.",
+                        "صورة كبيرة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return null;
+                }
+                return (ofd.FileName, File.ReadAllBytes(ofd.FileName));
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"تعذّرت قراءة ملف الصورة:\n{ex.Message}",
+                    "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                return null;
+            }
+        }
+
+        private async System.Threading.Tasks.Task ProcessOcrImageAsync(
+            string path, byte[] bytes)
+        {
+            var invoiceAtStart = SelectedPurchaseInvoice;
+            _ocrBusy = true;
+            OcrInvoiceButton.IsEnabled = false;
+            OcrCurrentInvoiceButton.IsEnabled = false;
+            try
+            {
+                // الصورة تُرفق بالنموذج أولًا حتى لو فشلت القراءة،
+                // فيملأ المستخدم يدويًا وهي أمامه.
+                SelectedPurchaseInvoice.AttachmentData = bytes;
+                SelectedPurchaseInvoice.AttachmentFilename = Path.GetFileName(path);
+                SelectedPurchaseInvoice.AttachmentType = "Image";
+                _dirty.MarkDirty();
+                try
+                {
+                    using var ms = new MemoryStream(bytes);
+                    var bitmap = new BitmapImage();
+                    bitmap.BeginInit();
+                    bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                    bitmap.StreamSource = ms;
+                    bitmap.EndInit();
+                    InvoiceImage.Source = bitmap;
+                    InvoiceImage.Visibility = Visibility.Visible;
+                }
+                catch
+                {
+                    InvoiceImage.Source = null;
+                    InvoiceImage.Visibility = Visibility.Collapsed;
+                }
+                OnPropertyChanged(nameof(SelectedPurchaseInvoice));
+
+                OcrReviewText.Text = "جارٍ قراءة الصورة محليًا على هذا الجهاز…";
+                OcrRawTextBox.Text = string.Empty;
+                OcrReviewBorder.Visibility = Visibility.Visible;
+
+                var outcome = await WindowsOcrService.RecognizeAsync(bytes);
+                if (!ReferenceEquals(SelectedPurchaseInvoice, invoiceAtStart)
+                    || !IsEditable)
+                {
+                    // حُفظ النموذج أو أُلغي أثناء القراءة: لا نعبّئ
+                    // نموذجًا آخر غير الذي اختار المستخدم صورته.
+                    HideOcrReview();
+                    MessageBox.Show("تغيّر النموذج أثناء قراءة الصورة (حفظ أو إلغاء)، فلم تُعبَّأ أي اقتراحات. أعد قراءة الصورة في النموذج الحالي إن أردت.",
+                        "قراءة صورة فاتورة", MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+                var suppliers = SuppliersList
+                    .Select(s => (s.ID, s.Name))
+                    .ToList();
+                var suggestion = SupplierInvoiceOcrLogic.Parse(
+                    outcome.Text, suppliers);
+
+                var filled = new List<string>();
+                var extraWarnings = new List<string>();
+                if (outcome.Success)
+                    ApplyOcrSuggestion(suggestion, filled, extraWarnings);
+
+                var lines = new List<string>();
+                if (!string.IsNullOrWhiteSpace(outcome.MessageArabic))
+                    lines.Add(outcome.MessageArabic);
+                if (outcome.Success)
+                {
+                    lines.Add(filled.Count > 0
+                        ? "عُبّئت الاقتراحات التالية في النموذج: " + string.Join("؛ ", filled) + "."
+                        : "قُرئ نص من الصورة لكن لم تُعبَّأ خانات مؤكدة؛ راجع النص المقروء أسفل وأدخل البيانات يدويًا.");
+                    lines.AddRange(suggestion.Warnings.Select(w => "⚠ " + w));
+                    lines.AddRange(extraWarnings.Select(w => "⚠ " + w));
+                }
+                lines.Add("راجع كل خانة وقارنها بصورة الفاتورة المرفقة، ثم اضغط «حفظ الفاتورة». لم يُحفظ أي شيء تلقائيًا.");
+                OcrReviewText.Text = string.Join("\n", lines);
+                OcrRawTextBox.Text = outcome.Text;
+                OcrReviewBorder.Visibility = Visibility.Visible;
+                OcrReviewBorder.BringIntoView();
+            }
+            finally
+            {
+                _ocrBusy = false;
+                OcrInvoiceButton.IsEnabled = true;
+                OcrCurrentInvoiceButton.SetCurrentValue(
+                    IsEnabledProperty, IsEditable);
+            }
+        }
+
+        private void ApplyOcrSuggestion(
+            OcrInvoiceSuggestion suggestion,
+            List<string> filled,
+            List<string> extraWarnings)
+        {
+            var invoice = SelectedPurchaseInvoice;
+
+            if (suggestion.MatchedSupplierId.HasValue)
+            {
+                invoice.SupplierOrContractorId = suggestion.MatchedSupplierId.Value;
+                filled.Add($"المورد «{suggestion.MatchedSupplierName}»");
+            }
+            if (suggestion.InvoiceDate.HasValue)
+            {
+                invoice.InvoiceDate = suggestion.InvoiceDate.Value;
+                filled.Add($"التاريخ {suggestion.InvoiceDate.Value:yyyy-MM-dd}");
+            }
+            if (!string.IsNullOrWhiteSpace(suggestion.SupplierInvoiceNumber))
+            {
+                string noteLine =
+                    $"رقم فاتورة المورد (من قراءة الصورة): {suggestion.SupplierInvoiceNumber}";
+                if (string.IsNullOrWhiteSpace(invoice.Notes))
+                    invoice.Notes = noteLine;
+                else if (!invoice.Notes.Contains(noteLine))
+                    invoice.Notes = invoice.Notes.TrimEnd() + "\n" + noteLine;
+                filled.Add("رقم فاتورة المورد في الملاحظات (رقم الفاتورة الداخلي لم يتغير)");
+            }
+
+            var itemsToAdd = suggestion.Items.ToList();
+            if (itemsToAdd.Count == 0 && suggestion.TotalAmount.HasValue
+                && suggestion.TotalAmount.Value > 0)
+            {
+                itemsToAdd.Add(new OcrItemSuggestion
+                {
+                    Description = "بنود فاتورة المورد — راجع الوصف والتفصيل",
+                    Quantity = 1m,
+                    UnitPrice = suggestion.TotalAmount.Value,
+                    LineTotal = suggestion.TotalAmount.Value,
+                    Uncertain = true
+                });
+                extraWarnings.Add(
+                    "لم تُقرأ بنود، فأضفنا بندًا واحدًا بإجمالي الفاتورة المقروء حتى لا يضيع المبلغ — فصّله أو صحّح وصفه قبل الحفظ.");
+            }
+
+            if (itemsToAdd.Count > 0)
+            {
+                if (invoice.Items is not ObservableCollection<PurchaseInvoiceItem> obs)
+                {
+                    obs = new ObservableCollection<PurchaseInvoiceItem>(
+                        invoice.Items ?? new List<PurchaseInvoiceItem>());
+                    invoice.Items = obs;
+                }
+                bool hasPersisted = obs.Any(i => i.ID > 0);
+                if (!hasPersisted)
+                {
+                    foreach (var old in obs.ToList())
+                        old.PropertyChanged -= PurchaseInvoiceItem_PropertyChanged;
+                    obs.Clear();
+                }
+                else
+                {
+                    extraWarnings.Add(
+                        "أُضيفت البنود المقترحة أسفل بنود الفاتورة المحفوظة الحالية ولم يُحذف منها شيء — احذف المكرر/القديم بنفسك قبل الحفظ.");
+                }
+                foreach (var s in itemsToAdd)
+                {
+                    decimal? qty = s.Quantity;
+                    decimal? price = s.UnitPrice;
+                    if ((!qty.HasValue || !price.HasValue)
+                        && s.LineTotal.HasValue && s.LineTotal.Value > 0)
+                    {
+                        qty = 1m;
+                        price = s.LineTotal.Value;
+                    }
+                    var item = new PurchaseInvoiceItem
+                    {
+                        PurchaseInvoiceId = invoice.ID,
+                        ItemDescription = s.Description.Length > 255
+                            ? s.Description.Substring(0, 255)
+                            : s.Description,
+                        Unit = s.Unit,
+                        Quantity = qty,
+                        UnitPrice = price
+                    };
+                    item.PropertyChanged += PurchaseInvoiceItem_PropertyChanged;
+                    obs.Add(item);
+                }
+                filled.Add($"{itemsToAdd.Count} بندًا مقترحًا");
+            }
+
+            CalculateTotalAmount();
+            if (suggestion.TotalAmount.HasValue)
+                filled.Add($"إجمالي مقروء {suggestion.TotalAmount.Value:N2} (إجمالي النموذج محسوب من البنود: {invoice.TotalAmount:N2})");
+            _dirty.MarkDirty();
+            OnPropertyChanged(nameof(SelectedPurchaseInvoice));
         }
 
         private void ViewImage_Click(object sender, RoutedEventArgs e)
