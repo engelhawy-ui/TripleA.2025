@@ -399,7 +399,8 @@ try {
     Start-Sleep -Seconds 2
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
 
-    try { $homeWin.SetFocus() } catch { }; [System.Windows.Forms.SendKeys]::SendWait('{END}'); Start-Sleep -Seconds 1
+    Activate-Window $homeWin 'home-sites'
+    for ($i = 0; $i -lt 4; $i++) { [CiMouse]::Wheel(960, 540, -1200); Start-Sleep -Milliseconds 400 }
     Click-Element (Find-ByName $homeWin 'متابعة المواقع' 45) 'SiteManagementButton'
     $sites = Wait-Window $app.Id 'متابعة المواقع' 60
     Start-Sleep -Seconds 3
