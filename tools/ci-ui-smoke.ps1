@@ -313,7 +313,7 @@ try {
 
     # v53-v56 additions on isolated trial DB (no live data, no sending):
     try { $homeWin.SetFocus() } catch { }; [System.Windows.Forms.SendKeys]::SendWait('{END}'); Start-Sleep -Seconds 1
-    Click-Element (Find-ById $homeWin 'PurchaseInvoicesButton' 45) 'PurchaseInvoicesButton'
+    Click-Element (Find-ByName $homeWin 'فواتير المشتريات' 45) 'PurchaseInvoicesButton'
     $invoices = Wait-Window $app.Id 'إدارة فواتير المشتريات' 60
     $null = Find-ByName $invoices 'فاتورة من صورة (قراءة محلية)' 30
     Start-Sleep -Seconds 2
@@ -333,7 +333,7 @@ try {
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
 
     try { $homeWin.SetFocus() } catch { }; [System.Windows.Forms.SendKeys]::SendWait('{END}'); Start-Sleep -Seconds 1
-    Click-Element (Find-ById $homeWin 'SiteManagementButton' 45) 'SiteManagementButton'
+    Click-Element (Find-ByName $homeWin 'متابعة المواقع' 45) 'SiteManagementButton'
     $sites = Wait-Window $app.Id 'متابعة المواقع' 60
     Start-Sleep -Seconds 3
     Save-Screenshot '06d-site-management-stage-budget.png'
@@ -342,7 +342,7 @@ try {
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
 
     try { $homeWin.SetFocus() } catch { }; [System.Windows.Forms.SendKeys]::SendWait('{END}'); Start-Sleep -Seconds 1
-    Click-Element (Find-ById $homeWin 'ClientsSummaryButton' 45) 'ClientsSummaryButton'
+    Click-Element (Find-ByName $homeWin 'ملخص أرصدة العملاء' 45) 'ClientsSummaryButton'
     $summary = Wait-Window $app.Id 'ملخص أرصدة العملاء' 60
     Start-Sleep -Seconds 3
     Save-Screenshot '06e-clients-summary-statement-link.png'
