@@ -202,6 +202,26 @@
                     </Grid>
                 </Border>
 
+                <!-- تدفق نقدي متوقع (صلاحية مالية + تقارير معًا) -->
+                <StackPanel x:Name="CashFlowSection" Visibility="Collapsed">
+                    <TextBlock Text="💧 السيولة" Style="{StaticResource SectionTitleStyle}"/>
+                    <Border Style="{StaticResource ReportCardStyle}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="التدفق النقدي المتوقع 30/60/90" Style="{StaticResource CardTitleStyle}"/>
+                                <TextBlock Style="{StaticResource CardDescStyle}"
+                                           Text="وارد وصادر متوقعان بتواريخ تضبطها بنفسك وسيناريوهان (مؤكد فقط / مؤكد+متوقع)، وغير المؤرخ ظاهر بسطر مستقل، وتنبيه جودة بيانات عند افتتاحي سالب. تخطيط وقراءة فقط، ولا يظهر إلا لمن له صلاحية السجلات المالية والتقارير معًا."/>
+                            </StackPanel>
+                            <Button Grid.Column="1" Content="فتح" Style="{StaticResource ReportOpenButtonStyle}"
+                                    VerticalAlignment="Center" Click="CashFlow_Click"/>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+
                 <!-- تدقيق (للمسؤول والمدير فقط) -->
                 <StackPanel x:Name="AuditSection" Visibility="Collapsed">
                     <TextBlock Text="🧾 التدقيق" Style="{StaticResource SectionTitleStyle}"/>

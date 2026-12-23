@@ -1650,6 +1650,27 @@ namespace SimpleAccountingAppNew.Services
                 };
             }
 
+            // حارس مخطط (شرط سند 2069): جهاز أقدم لا يزامن ضد
+            // سحابة بمخطط أحدث — لا رفع ولا تنزيل ولا دمج — حتى
+            // لا يعدّل بلا تدقيق ولا يمحو جداول لا يعرفها إصداره.
+            // المحلي الأحدث مخططًا مسار ترقية مسموح.
+            var schemaGuard = SyncSchemaGuard.EvaluateFiles(
+                SnapshotPath, DownloadTempPath);
+            if (!schemaGuard.Allowed)
+            {
+                TryDeleteFile(DownloadTempPath);
+                TryDeleteFile(SnapshotPath);
+                LogError("SyncAsync: refused to sync — remote schema is newer " +
+                         $"than local ({string.Join(",", schemaGuard.RemoteOnlyMigrations)}).");
+                SetSyncWarning(state, schemaGuard.Message, WarningKindUnrecognized);
+                SaveState(state);
+                return new CloudSyncResult
+                {
+                    Status = CloudSyncStatus.UnrecognizedLocalDatabase,
+                    Message = schemaGuard.Message
+                };
+            }
+
             // تغيّر بصمة المحلي عن الأصل قد يكون ترحيل مخطط عند أول فتح
             // بعد تحديث البرنامج لا تغيير بيانات: المقارنة الدلالية تميّز،
             // فلا يبدو الطرفان متغيرين كلما تقدّمت السحابة بقيود خارجية.

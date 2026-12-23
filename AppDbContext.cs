@@ -467,6 +467,10 @@ namespace SimpleAccountingAppNew
         // سجل تدقيق تغييرات البيانات العام (بند 6)
         public DbSet<AuditEntry> AuditEntries { get; set; }
 
+        // طبقة تخطيط التدفق النقدي 30/60/90 (بند 9) — تخطيط
+        // وقراءة فقط، لا قيود ولا أرصدة
+        public DbSet<CashFlowPlanItem> CashFlowPlanItems { get; set; }
+
         // Supervision Fee Automation (v1.3.00)
         public DbSet<SiteProjectExpense> SiteProjectExpenses { get; set; }
         public DbSet<SupervisionFeeAccrual> SupervisionFeeAccruals { get; set; }
@@ -558,6 +562,14 @@ namespace SimpleAccountingAppNew
                 .HasIndex(a => new { a.EntityType, a.EntityKey });
             modelBuilder.Entity<AuditEntry>()
                 .HasIndex(a => a.CorrelationId);
+
+            // تخطيط التدفق النقدي (بند 9): فهرس مصدر لمنع بندي
+            // تخطيط لنفس المرشح، وفهرس تاريخ للفترات. لا مفاتيح
+            // خارجية: مصدر حُذف يظهر «منتهيًا» لا شبحًا ولا كسرًا.
+            modelBuilder.Entity<CashFlowPlanItem>()
+                .HasIndex(i => new { i.SourceKind, i.SourceId });
+            modelBuilder.Entity<CashFlowPlanItem>()
+                .HasIndex(i => i.ExpectedDate);
 
             modelBuilder.Entity<User>()
                 .HasIndex(u => u.Username)

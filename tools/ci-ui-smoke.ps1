@@ -42,6 +42,65 @@ public static class CiMouse {
 }
 '@
 
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class CiWindow {
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);
+}
+'@
+
+# Sanad 2078: SendKeys goes to the foreground window, so activate
+# the target window first and verify typed text by reading the
+# field back; refuse to continue on an empty/mismatched field.
+# One documented retry, then fail with screenshot + log (catch).
+function Activate-Window($window, [string]$label) {
+    try {
+        $handle = [IntPtr]$window.Current.NativeWindowHandle
+        if ($handle -ne [IntPtr]::Zero) {
+            [void][CiWindow]::BringWindowToTop($handle)
+            [void][CiWindow]::SetForegroundWindow($handle)
+        }
+    } catch { Log "activate $label foreground failed: $($_.Exception.Message)" }
+    try { $window.SetFocus() } catch { }
+    Start-Sleep -Milliseconds 600
+    Log "activated window $label"
+}
+
+function Read-FieldValue($element) {
+    try {
+        $vp = $element.GetCurrentPattern(
+            [System.Windows.Automation.ValuePattern]::Pattern)
+        return [string]$vp.Current.Value
+    } catch { return $null }
+}
+
+function Type-Verified($window, $element, [string]$text, [string]$label) {
+    for ($attempt = 1; $attempt -le 2; $attempt++) {
+        Activate-Window $window $label
+        $element.SetFocus()
+        Start-Sleep -Milliseconds 400
+        [System.Windows.Forms.SendKeys]::SendWait('^a')
+        foreach ($ch in $text.ToCharArray()) {
+            [System.Windows.Forms.SendKeys]::SendWait([string]$ch)
+            Start-Sleep -Milliseconds 60
+        }
+        Start-Sleep -Milliseconds 400
+        $value = Read-FieldValue $element
+        if ($value -eq $text) {
+            Log "typed+verified $label attempt=$attempt"
+            return
+        }
+        Log "typed $label attempt=$attempt readback='$value' expected='$text'"
+        if ($attempt -eq 1) {
+            Log "retrying $label once (documented retry, Sanad 2078)"
+            try { Save-Screenshot "retry-$label.png" } catch { }
+        }
+    }
+    throw "Field '$label' is empty or mismatched after typing and one retry; refusing to continue"
+}
+
 function Save-Screenshot([string]$name) {
     $bounds = [System.Windows.Forms.SystemInformation]::VirtualScreen
     $bitmap = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
@@ -238,12 +297,18 @@ try {
     Start-Sleep -Seconds 2
     Save-Screenshot '01-login.png'
 
+    Activate-Window $login 'login'
     $username = Find-ById $login 'UsernameTextBox'
-    $username.SetFocus()
-    [System.Windows.Forms.SendKeys]::SendWait('smokeadmin')
+    Type-Verified $login $username 'smokeadmin' 'username'
     $password = Find-ById $login 'PasswordBox'
+    Activate-Window $login 'login-password'
     $password.SetFocus()
-    [System.Windows.Forms.SendKeys]::SendWait('Smoke-Test-123')
+    Start-Sleep -Milliseconds 400
+    foreach ($ch in 'Smoke-Test-123'.ToCharArray()) {
+        [System.Windows.Forms.SendKeys]::SendWait([string]$ch)
+        Start-Sleep -Milliseconds 60
+    }
+    Log 'typed password char-by-char after activating login window'
     Click-Element (Find-ById $login 'LoginButton') 'LoginButton'
 
     # Welcome MessageBox is an owned dialog, not a top-level window:

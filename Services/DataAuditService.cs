@@ -80,7 +80,10 @@ namespace SimpleAccountingAppNew.Services
             typeof(SiteProject), typeof(SiteProjectExpense),
             typeof(SupervisionFeeAccrual), typeof(SupervisionFeeCollection),
             typeof(MaterialReservation), typeof(MaterialReservationPayment),
-            typeof(MaterialMovement)
+            typeof(MaterialMovement),
+            // تخطيط تدفق نقدي (بند 9): ضبط تاريخ/يقين/استبعاد
+            // وبنود يدوية أحداث تخطيط حساسة تُدقَّق كغيرها
+            typeof(CashFlowPlanItem)
         };
 
         private static readonly Dictionary<Type, string> EntityLabels = new()
@@ -121,7 +124,8 @@ namespace SimpleAccountingAppNew.Services
             [typeof(SupervisionFeeCollection)] = "تحصيل أتعاب إشراف",
             [typeof(MaterialReservation)] = "حجز خامات",
             [typeof(MaterialReservationPayment)] = "دفعة حجز خامات",
-            [typeof(MaterialMovement)] = "حركة خامات"
+            [typeof(MaterialMovement)] = "حركة خامات",
+            [typeof(CashFlowPlanItem)] = "بند تدفق نقدي متوقع"
         };
 
         public static bool IsAudited(Type type) => AuditedTypes.Contains(type);

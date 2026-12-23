@@ -1,0 +1,253 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.EntityFrameworkCore;
+using SimpleAccountingAppNew.Models;
+
+namespace SimpleAccountingAppNew.Services
+{
+    /// <summary>
+    /// خدمة توقع التدفق النقدي 30/60/90 (بند 9) بشروط سند 2070:
+    /// - الصلاحية في الخدمة لا النافذة: العرض بصلاحيتي
+    ///   ViewFinancialRecords + ViewReports معًا (المشاهد عنده
+    ///   الثانية فقط فلا يرى سيولة المكتب أصلًا)، والضبط بصلاحية
+    ///   Edit المالية فوقهما. الشاشة تُخفى عمن لا يملكهما.
+    /// - الشاشة شبه فارغة أولًا: مرشحات من مستحقات قائمة بلا
+    ///   تواريخ استحقاق في مصادرها، فتظهر غير مؤرخة حتى يضبطها
+    ///   المستخدم؛ أي تاريخ مقترح يُعلَّم مقترحًا غير مثبت.
+    /// - الافتتاحي من خزينة البرنامج بتعريفها القائم (كاش+بنك+
+    ///   محفظة)، والعهد منفصلة لا نقد حر، وتنبيه جودة بيانات
+    ///   عند افتتاحي سالب/متداخل في منطق البناء.
+    /// - مبلغ المرشح يُقرأ حيًا من مصدره عند كل توليد؛ طبقة
+    ///   التخطيط تحفظ التاريخ واليقين والاستبعاد فقط. مصدر
+    ///   سُدد/حُذف يختفي مرشحه ولا يبقى مبلغ شبح.
+    /// قراءة وتخطيط فقط: لا قيود ولا دفعات ولا تعديل أرصدة.
+    /// </summary>
+    public static class CashFlowForecastService
+    {
+        public const string SourceClientReceivable = "ClientReceivable";
+        public const string SourceSupplierDue = "SupplierDue";
+        public const string SourceManual = "Manual";
+
+        /// <summary>هل للدور رؤية التوقع؟ صلاحيتان معًا.</summary>
+        public static bool CanView(UserRole? role) =>
+            PermissionService.Can(role, AppPermission.ViewFinancialRecords)
+            && PermissionService.Can(role, AppPermission.ViewReports);
+
+        /// <summary>هل للدور ضبط بنود التوقع؟ رؤية + تعديل.</summary>
+        public static bool CanEdit(UserRole? role) =>
+            CanView(role)
+            && PermissionService.Can(role, AppPermission.Edit);
+
+        public static void RequireView(UserRole? role)
+        {
+            if (!CanView(role))
+                throw new PermissionDeniedException(
+                    AppPermission.ViewFinancialRecords,
+                    "التدفق النقدي المتوقع صورة سيولة حساسة، " +
+                    "ولا يظهر إلا لمن له صلاحية السجلات المالية " +
+                    "والتقارير معًا.");
+        }
+
+        public static void RequireEdit(UserRole? role)
+        {
+            RequireView(role);
+            if (!PermissionService.Can(role, AppPermission.Edit))
+                throw new PermissionDeniedException(
+                    AppPermission.Edit,
+                    "ضبط بنود التدفق النقدي يحتاج صلاحية التعديل.");
+        }
+
+        /// <summary>
+        /// بنود التوقع الحالية: مرشحات حية مدمجة بطبقة التخطيط
+        /// + بنود يدوية. مرشح بلا بند تخطيط يظهر غير مؤرخ
+        /// بيقين «متوقع» افتراضيًا.
+        /// </summary>
+        public static List<CashFlowPlanItem> LoadItems(AppDbContext context)
+        {
+            RequireView(PermissionService.CurrentRole);
+            var plan = context.CashFlowPlanItems
+                .AsNoTracking()
+                .ToList();
+            var bySource = plan
+                .Where(p => p.SourceKind != SourceManual
+                            && p.SourceId != null)
+                .GroupBy(p => (p.SourceKind, p.SourceId!))
+                .ToDictionary(g => g.Key, g => g.First());
+
+            var items = new List<CashFlowPlanItem>();
+            foreach (var candidate in LoadCandidates(context))
+            {
+                if (bySource.TryGetValue(
+                        (candidate.SourceKind, candidate.SourceId!),
+                        out var overlay))
+                {
+                    // المبلغ والعنوان حيان من المصدر، والتاريخ
+                    // واليقين والاستبعاد من طبقة التخطيط
+                    overlay.Amount = candidate.Amount;
+                    overlay.Title = candidate.Title;
+                    overlay.Direction = candidate.Direction;
+                    items.Add(overlay);
+                }
+                else
+                {
+                    items.Add(candidate);
+                }
+            }
+            items.AddRange(plan.Where(p => p.SourceKind == SourceManual));
+            return items;
+        }
+
+        /// <summary>مرشحات من مصادر قائمة بتعريفاتها، غير مؤرخة.</summary>
+        public static List<CashFlowPlanItem> LoadCandidates(
+            AppDbContext context)
+        {
+            var items = new List<CashFlowPlanItem>();
+
+            var clientTypes = FinancialSummaryService.ClientBalanceCreditTypes
+                .Concat(FinancialSummaryService.ClientBalanceDebitTypes)
+                .ToArray();
+            var clientTransactions = context.Transactions
+                .AsNoTracking()
+                .Where(t => t.ClientId != null
+                            && clientTypes.Contains(t.Type))
+                .ToList();
+            var clientNames = context.Clients
+                .AsNoTracking()
+                .ToDictionary(c => c.ID, c => c.DisplayName);
+            foreach (var group in clientTransactions
+                         .GroupBy(t => t.ClientId!.Value))
+            {
+                decimal balance = 0;
+                foreach (var t in group)
+                {
+                    if (FinancialSummaryService
+                            .IsClientBalanceCreditType(t.Type))
+                        balance += t.Amount;
+                    else if (FinancialSummaryService
+                                 .IsClientBalanceDebitType(t.Type))
+                        balance -= t.Amount;
+                }
+                if (balance >= 0)
+                    continue;
+                string name = clientNames.TryGetValue(group.Key, out var n)
+                    ? n : $"عميل {group.Key}";
+                items.Add(new CashFlowPlanItem
+                {
+                    SourceKind = SourceClientReceivable,
+                    SourceId = group.Key.ToString(),
+                    Title = $"مستحق عميل: {name}",
+                    Direction = CashFlowDirection.Inflow,
+                    Amount = -balance,
+                    Certainty = CashFlowCertainty.Expected
+                });
+            }
+
+            var invoiceTotals = context.PurchaseInvoices
+                .AsNoTracking()
+                .Where(i => i.Payer
+                            == FinancialSummaryService.SupplierDebtPayer)
+                .GroupBy(i => i.SupplierOrContractorId)
+                .Select(g => new
+                {
+                    SupplierId = g.Key,
+                    Total = g.Sum(i => i.TotalAmount)
+                })
+                .ToList()
+                .ToDictionary(x => x.SupplierId, x => x.Total);
+            var paymentTotals = context.SupplierPayments
+                .AsNoTracking()
+                .Where(FinancialSummaryService.SupplierBalancePaymentFilter)
+                .GroupBy(p => p.SupplierOrContractorId)
+                .Select(g => new
+                {
+                    SupplierId = g.Key,
+                    Total = g.Sum(p => p.Amount)
+                })
+                .ToList()
+                .ToDictionary(x => x.SupplierId, x => x.Total);
+            var supplierNames = context.SuppliersOrContractors
+                .AsNoTracking()
+                .ToDictionary(s => s.ID, s => s.Name);
+            foreach (int id in invoiceTotals.Keys.Union(paymentTotals.Keys))
+            {
+                decimal due =
+                    (invoiceTotals.TryGetValue(id, out var inv) ? inv : 0m)
+                    - (paymentTotals.TryGetValue(id, out var pay) ? pay : 0m);
+                if (due <= 0)
+                    continue;
+                string name = supplierNames.TryGetValue(id, out var n)
+                    ? n : $"مورد {id}";
+                items.Add(new CashFlowPlanItem
+                {
+                    SourceKind = SourceSupplierDue,
+                    SourceId = id.ToString(),
+                    Title = $"مستحق مورد: {name}",
+                    Direction = CashFlowDirection.Outflow,
+                    Amount = due,
+                    Certainty = CashFlowCertainty.Expected
+                });
+            }
+            return items;
+        }
+
+        /// <summary>
+        /// الافتتاحي الرسمي (كاش+بنك+محفظة) والعهد منفصلة،
+        /// بتعريف TreasuryBalanceService القائم.
+        /// </summary>
+        public static (decimal Opening, decimal Custody) LoadOpening(
+            AppDbContext context)
+        {
+            RequireView(PermissionService.CurrentRole);
+            var breakdown = TreasuryBalanceService.GetBreakdown(
+                context.TreasuryTransactions.AsNoTracking().ToList());
+            return (breakdown.Cash + breakdown.Bank + breakdown.Wallet,
+                    breakdown.Custody);
+        }
+
+        /// <summary>حفظ ضبط بند (تاريخ/يقين/استبعاد/يدوي) ببوابة خدمة.</summary>
+        public static CashFlowPlanItem SaveItem(
+            AppDbContext context, CashFlowPlanItem item)
+        {
+            RequireEdit(PermissionService.CurrentRole);
+            if (item.Amount < 0)
+                throw new ArgumentException(
+                    "مبلغ بند التوقع موجب، والاتجاه وارد/صادر.");
+            if (item.IsExcluded
+                && string.IsNullOrWhiteSpace(item.ExcludeReason))
+                throw new ArgumentException(
+                    "استبعاد بند من التوقع يحتاج سببًا ظاهرًا.");
+            item.UpdatedAtUtc = DateTime.UtcNow;
+            var existing = context.CashFlowPlanItems
+                .FirstOrDefault(p => p.Id == item.Id);
+            if (existing == null
+                && item.SourceKind != SourceManual
+                && item.SourceId != null)
+            {
+                existing = context.CashFlowPlanItems.FirstOrDefault(p =>
+                    p.SourceKind == item.SourceKind
+                    && p.SourceId == item.SourceId);
+            }
+            if (existing == null)
+            {
+                item.CreatedByUsername ??=
+                    CurrentUser.LoggedInUser?.Username;
+                context.CashFlowPlanItems.Add(item);
+                context.SaveChanges();
+                return item;
+            }
+            existing.Title = item.Title;
+            existing.Direction = item.Direction;
+            existing.Amount = item.Amount;
+            existing.ExpectedDate = item.ExpectedDate;
+            existing.IsSuggestedDate = item.IsSuggestedDate;
+            existing.Certainty = item.Certainty;
+            existing.IsExcluded = item.IsExcluded;
+            existing.ExcludeReason = item.ExcludeReason;
+            existing.RecurrenceMonths = item.RecurrenceMonths;
+            existing.UpdatedAtUtc = item.UpdatedAtUtc;
+            context.SaveChanges();
+            return existing;
+        }
+    }
+}

@@ -31,6 +31,12 @@ namespace SimpleAccountingAppNew.Views
                 ExportAuditWindow.CanViewAuditLog(CurrentUser.LoggedInUser?.Role)
                     ? Visibility.Visible
                     : Visibility.Collapsed;
+            // سيولة المكتب: لا شاشة أصلًا لمن لا صلاحية مالية له
+            // (شرط سند 2070) — والخدمة ترفض أيضًا لا الإخفاء وحده.
+            CashFlowSection.Visibility =
+                CashFlowForecastService.CanView(CurrentUser.LoggedInUser?.Role)
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
         }
 
         private void OpenWindow(Window window)
@@ -82,6 +88,12 @@ namespace SimpleAccountingAppNew.Views
         private void SiteReports_Click(object sender, RoutedEventArgs e)
         {
             OpenWindow(new SiteReportsWindow());
+        }
+
+        // سيولة
+        private void CashFlow_Click(object sender, RoutedEventArgs e)
+        {
+            OpenWindow(new CashFlowForecastWindow());
         }
 
         // تدقيق
