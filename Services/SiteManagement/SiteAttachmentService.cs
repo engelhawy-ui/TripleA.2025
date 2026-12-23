@@ -219,6 +219,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 attachment.FilePath = filePath;
                 attachment.ThumbnailPath = thumbnailPath;
                 attachment.FileSizeBytes = fileData.Length;
+                // بصمة المحتوى وقت الرفع: لقطة تقرير التسليم
+                // تقرأها جاهزة بدل حسابها من الملف كل توليد
+                attachment.ContentHash = Convert.ToHexString(
+                    System.Security.Cryptography.SHA256.HashData(fileData))
+                    .ToLowerInvariant();
                 attachment.UploadedAt = DateTime.UtcNow;
 
                 _context.SiteAttachments.Add(attachment);

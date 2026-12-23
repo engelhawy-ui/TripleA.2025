@@ -89,12 +89,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         for (int i = 0; i < reader.FieldCount; i++)
                         {
                             object value = reader.GetValue(i);
-                            row[reader.GetName(i)] = value switch
-                            {
-                                DBNull => null,
-                                byte[] bytes => Convert.ToBase64String(bytes),
-                                _ => value
-                            };
+                            // البايتات تبقى بايتات حتى قرار السقف:
+                            // لا يُبنى نص Base64 كامل في الذاكرة
+                            // قبل معرفة أنه فوق الحد أصلًا
+                            row[reader.GetName(i)] =
+                                value is DBNull ? null : value;
                         }
                         rows.Add(row);
                     }
@@ -114,35 +113,48 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     Encoder = System.Text.Encodings.Web
                         .JavaScriptEncoder.UnsafeRelaxedJsonEscaping
                 };
-                string json = JsonSerializer.Serialize(payload, options);
-                // سقف ملف الاسترجاع 10 ميجابايت: فوقه ملخص بلا
+                // سقف ملف الاسترجاع 10 ميجابايت يُقاس من أطوال
+                // Base64 المحسوبة قبل أي تسلسل: فوقه ملخص بلا
                 // Base64 (عدّ وبيانات أحداث وتقارير) والمحتوى
                 // الكامل في نسخة الأمان، حتى لا يتعطل مخرج
                 // الطوارئ وقت الحاجة؛ لا يتوقف الاعتماد إلا لو
-                // فشلت كتابة الملخص نفسه.
-                if (System.Text.Encoding.UTF8.GetByteCount(json)
-                    > MaxRecoveryFileBytes)
+                // فشلت كتابة الملخص نفسه. التسلسل مرة واحدة.
+                long base64Length = 0;
+                foreach (string table in Tables)
+                    if (payload[table] is
+                        List<Dictionary<string, object?>> rows)
+                        foreach (var row in rows)
+                            foreach (string blob in
+                                     new[] { "PdfBytes", "FileBytes" })
+                                if (row.TryGetValue(blob, out var v)
+                                    && v is byte[] bytes)
+                                    base64Length +=
+                                        4L * ((bytes.Length + 2) / 3);
+                bool summaryOnly = base64Length > MaxRecoveryFileBytes;
+                foreach (string table in Tables)
+                    if (payload[table] is
+                        List<Dictionary<string, object?>> rows)
+                        foreach (var row in rows)
+                            foreach (string blob in
+                                     new[] { "PdfBytes", "FileBytes" })
+                                if (row.TryGetValue(blob, out var v)
+                                    && v is byte[] bytes)
+                                    row[blob] = summaryOnly
+                                        ? $"[محذوف من الملخص: " +
+                                          $"{4L * ((bytes.Length + 2) / 3)} " +
+                                          "حرف Base64 — المحتوى الكامل " +
+                                          "في نسخة الأمان قبل الاعتماد]"
+                                        : Convert.ToBase64String(bytes);
+                if (summaryOnly)
                 {
-                    foreach (string table in Tables)
-                        if (payload[table] is
-                            List<Dictionary<string, object?>> rows)
-                            foreach (var row in rows)
-                                foreach (string blob in
-                                         new[] { "PdfBytes", "FileBytes" })
-                                    if (row.TryGetValue(blob, out var v)
-                                        && v is string base64)
-                                        row[blob] =
-                                            $"[محذوف من الملخص: {base64.Length} " +
-                                            "حرف Base64 — المحتوى الكامل " +
-                                            "في نسخة الأمان قبل الاعتماد]";
                     payload["SummaryOnly"] = true;
                     payload["Note"] =
                         "ملخص بلا محتوى Base64 لتجاوز سقف 10 ميجابايت؛ " +
                         "المحتوى الكامل في نسخة الأمان قبل الاعتماد. " +
                         "استرجاع يدوي فقط — لا استيراد تلقائي.";
-                    json = JsonSerializer.Serialize(payload, options);
                 }
-                File.WriteAllText(outputPath, json);
+                File.WriteAllText(outputPath,
+                    JsonSerializer.Serialize(payload, options));
             }
             return result;
         }
