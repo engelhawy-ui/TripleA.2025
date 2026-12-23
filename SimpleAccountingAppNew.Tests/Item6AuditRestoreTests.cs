@@ -1375,8 +1375,8 @@ namespace SimpleAccountingAppNew.Tests
                 connection.Open();
                 using var command = connection.CreateCommand();
                 command.CommandText =
-                    "INSERT INTO Clients (ClientCode, OwnerName, GroundFloor, HasMezzanineFloor, HasWaterTank, SyncId) " +
-                    "VALUES ('C-OLD','عميل قبل الترقية',1,0,0,'old-client-sync');";
+                    "INSERT INTO Clients (ClientCode, OwnerName, GroundFloor, HasMezzanineFloor, HasWaterTank, UpdatedAtUtc, SyncId) " +
+                    "VALUES ('C-OLD','عميل قبل الترقية',1,0,0,'2026-01-01 00:00:00','old-client-sync');";
                 command.ExecuteNonQuery();
             }
             using var upgraded = NewContext("old.db");

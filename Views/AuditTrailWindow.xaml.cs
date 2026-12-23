@@ -140,6 +140,19 @@ namespace SimpleAccountingAppNew.Views
         private void AcknowledgeBaselineButton_Click(
             object sender, RoutedEventArgs e)
         {
+            if (CurrentUser.LoggedInUser?.Role != UserRole.Admin)
+            {
+                MessageBox.Show(
+                    "اعتراف الاستعادة وضبط خط الأساس للأدمن فقط.",
+                    "اعتراف موثق وضبط خط الأساس",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            string reason = Microsoft.VisualBasic.Interaction.InputBox(
+                "سبب الاعتراف بالاستعادة (إلزامي):",
+                "اعتراف موثق وضبط خط الأساس", "");
+            if (string.IsNullOrWhiteSpace(reason))
+                return;
             var answer = MessageBox.Show(
                 "هذا يعيد ضبط خط أساس رأس سلسلة تدقيق البيانات " +
                 "بعد تسجيل حدث اعتراف موثق يذكر الرؤوس السابقة.\n\n" +
@@ -153,7 +166,7 @@ namespace SimpleAccountingAppNew.Views
                 return;
             bool done = DeviceAudit.AcknowledgeHeadBaselineReset(
                 "اعتراف موثق يدوي من شاشة سجل التدقيق وإعادة " +
-                "ضبط خط أساس رأس السلسلة");
+                "ضبط خط أساس رأس السلسلة — السبب: " + reason.Trim());
             MessageBox.Show(
                 done
                     ? "سُجل حدث الاعتراف وأُعيد ضبط خط الأساس. " +

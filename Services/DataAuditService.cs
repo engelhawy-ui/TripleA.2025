@@ -530,7 +530,7 @@ namespace SimpleAccountingAppNew.Services
                 "Deleted" => "حذف",
                 _ => "تعديل"
             };
-            if (action != "Updated" || changes.Count == 0)
+            if (changes.Count == 0)
                 return $"{verb} {label}";
             var parts = changes.Take(4).Select(c =>
                 $"{c.Field}: {c.Old ?? "—"} ← {c.New ?? "—"}");
