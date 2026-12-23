@@ -532,7 +532,13 @@ namespace SimpleAccountingAppNew.Services
             };
             if (changes.Count == 0)
                 return $"{verb} {label}";
-            var parts = changes.Take(4).Select(c =>
+            var ordered = changes
+                .OrderBy(c => c.Field.Contains("Name")
+                    || c.Field.Contains("Code")
+                    || c.Field.Contains("Amount")
+                    || c.Field.Contains("Total") ? 0 : 1)
+                .ToList();
+            var parts = ordered.Take(4).Select(c =>
                 $"{c.Field}: {c.Old ?? "—"} ← {c.New ?? "—"}");
             string more = changes.Count > 4
                 ? $" (+{changes.Count - 4} حقول أخرى)"
