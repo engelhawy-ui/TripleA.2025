@@ -416,12 +416,12 @@ try {
     $null = Find-ById $details 'AddChangeOrderButton' 30
     Save-Screenshot '06h-change-orders-tab.png'
     Click-Element (Find-ById $details 'OpenChangeOrderButton' 45) 'OpenChangeOrderButton'
-    $orderWin = Wait-Window $app.Id 'CO-001' 60
-    Start-Sleep -Seconds 3
+    Start-Sleep -Seconds 4
+    $desktop = [System.Windows.Automation.AutomationElement]::RootElement
+    $null = Find-ByName $desktop 'بنود التغيير المسعّرة (إضافة/خصم ومصدر كل سعر)' 45
     Save-Screenshot '06i-change-order-window.png'
     Log 'item7 change orders tab and order window opened on trial data'
-    $orderPattern = $orderWin.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
-    $orderPattern.Close()
+    Click-Element (Find-ByName $desktop 'إغلاق' 30) 'CloseChangeOrderWindow'
     Start-Sleep -Seconds 2
     $detailsPattern = $details.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
     $detailsPattern.Close()

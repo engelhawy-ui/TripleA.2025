@@ -419,7 +419,7 @@ namespace SimpleAccountingAppNew.Tests
             // موظف لا يصدر مقترحًا للاعتماد
             int okId = (await Svc(context).CreateDraftAsync(
                 Input(seed), Admin)).Id;
-            await Assert.ThrowsAsync<ChangeOrderException>(() =>
+            await Assert.ThrowsAsync<PermissionDeniedException>(() =>
                 Svc(context).IssueAsync(okId, Employee));
         }
 
@@ -476,9 +476,9 @@ namespace SimpleAccountingAppNew.Tests
             var seed = SeedProject(context);
             int id = await IssuedOrder(context, seed);
 
-            await Assert.ThrowsAsync<ChangeOrderException>(() =>
+            await Assert.ThrowsAsync<PermissionDeniedException>(() =>
                 Approve(context, id, Approval(), Employee, "مكتب"));
-            await Assert.ThrowsAsync<ChangeOrderException>(() =>
+            await Assert.ThrowsAsync<PermissionDeniedException>(() =>
                 Approve(context, id, Approval(), Viewer, "مكتب"));
             var noSigner = Approval();
             noSigner.SignerName = " ";
@@ -918,6 +918,7 @@ namespace SimpleAccountingAppNew.Tests
             await context.Database.ExecuteSqlRawAsync(
                 "UPDATE ChangeOrderLines SET UnitPrice = '9999' " +
                 "WHERE ChangeOrderId = {0}", id);
+            context.ChangeTracker.Clear();
             var problems = await Svc(context)
                 .VerifyIntegrityAsync(id);
             Assert.NotEmpty(problems);
