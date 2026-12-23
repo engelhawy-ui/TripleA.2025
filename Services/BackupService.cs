@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -355,6 +356,10 @@ namespace SimpleAccountingAppNew.Services
                 BackupFileStore.CleanupPattern(_backupPath, BackupFileStore.AutoPrefix, keep: 7);
                 EnforceAutomaticBackupRetention();
                 LastError = null;
+                DeviceAudit.TryRecord(DeviceAuditCategory.Backup,
+                    "AutoBackupCreated",
+                    $"أُنشئت نسخة تلقائية «{Path.GetFileName(actual)}»",
+                    reference: actual);
                 return true;
             }
             catch (Exception ex)
@@ -386,6 +391,10 @@ namespace SimpleAccountingAppNew.Services
                 string live = LiveDbPath;
                 await Task.Run(() => CreateDbBackupMaybeEncrypted(live, actual, password));
                 LastError = null;
+                DeviceAudit.TryRecord(DeviceAuditCategory.Backup,
+                    "DirectBackupCreated",
+                    $"أُنشئت نسخة قاعدة يدوية «{Path.GetFileName(actual)}»",
+                    reference: actual);
                 return actual;
             }
             catch (Exception ex)
@@ -435,6 +444,10 @@ namespace SimpleAccountingAppNew.Services
                 BackupFileStore.CleanupPattern(_backupPath, BackupFileStore.DailyPrefix, keep: 14);
                 EnforceAutomaticBackupRetention();
                 LastError = null;
+                DeviceAudit.TryRecord(DeviceAuditCategory.Backup,
+                    "DailyBackupCreated",
+                    $"أُنشئت نسخة يومية «{Path.GetFileName(actual)}»",
+                    reference: actual);
                 return true;
             }
             catch (Exception ex)
@@ -494,9 +507,19 @@ namespace SimpleAccountingAppNew.Services
                 _context?.Dispose();
                 await Task.Delay(500).ConfigureAwait(false);
 
-                await Task.Run(() =>
+                string? safetyPath = await Task.Run(() =>
                     BackupFileStore.RestoreSqliteBackup(
                         plainPath, currentDbPath, _backupPath, safetyPassword));
+                // استعادة ناجحة: حدث جهاز + مقطع سجل جديد حتى
+                // لا تُقرأ أحداث ما بعدها فجوة في مقطع ما قبلها
+                DeviceAudit.TryRecord(DeviceAuditCategory.Restore,
+                    "DatabaseRestored",
+                    $"استُعيدت قاعدة من «{Path.GetFileName(backupFilePath)}»",
+                    reference: safetyPath == null
+                        ? backupFilePath
+                        : $"{backupFilePath} | نسخة أمان: {safetyPath}");
+                DeviceAudit.StartNewSegmentAfterRestore(
+                    "بدأ مقطع سجل تدقيق جديد بعد استعادة قاعدة");
                 return true;
             }
             finally
@@ -538,7 +561,7 @@ namespace SimpleAccountingAppNew.Services
 
                 // الهدف مسار قاعدة حية جديدة: يُكتب صريحًا دائمًا،
                 // التشفير للنسخ لا للقاعدة الحية أبدًا.
-                await Task.Run(() =>
+                string? customSafetyPath = await Task.Run(() =>
                     BackupFileStore.RestoreSqliteBackup(
                         plainPath, targetPath, _backupPath, safetyPassword));
 
@@ -562,6 +585,15 @@ namespace SimpleAccountingAppNew.Services
                         "استُعيدت القاعدة إلى المسار المخصص لكن تعذر اعتماد المسار " +
                         "في الإعدادات، فلم يتغير المسار الحي: " + saveError);
                 }
+                DeviceAudit.TryRecord(DeviceAuditCategory.Restore,
+                    "DatabaseRestoredToCustomPath",
+                    $"استُعيدت قاعدة من «{Path.GetFileName(dbFilePath)}» " +
+                    "إلى مسار مخصص واعتُمد مسارًا حيًا",
+                    reference: customSafetyPath == null
+                        ? targetPath
+                        : $"{targetPath} | نسخة أمان: {customSafetyPath}");
+                DeviceAudit.StartNewSegmentAfterRestore(
+                    "بدأ مقطع سجل تدقيق جديد بعد استعادة لمسار مخصص");
                 return true;
             }
             finally
@@ -573,7 +605,11 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>كل النسخ المرئية (.db و.zip الشاملة)، الأحدث أولًا.</summary>
         public List<string> GetBackupFiles() => BackupFileStore.ListBackupFiles(_backupPath);
 
-        /// <summary>كل النسخ مميزة النوع للعرض: قاعدة فقط / شامل بالمرفقات.</summary>
+        /// <summary>
+        /// كل النسخ مميزة النوع للعرض: قاعدة فقط / شامل
+        /// بالمرفقات، الأحدث إنشاءً أولًا (طابع الاسم ثم
+        /// وقت الملف) فيأخذ زر تجربة الاستعادة الأحدث فعلًا.
+        /// </summary>
         public List<BackupFileStore.BackupListEntry> GetBackupEntries() =>
             BackupFileStore.ListBackupEntries(_backupPath);
 
@@ -695,6 +731,15 @@ namespace SimpleAccountingAppNew.Services
             // والأرشيف نفسه يبقى للمستخدم مع قائمة المتخطى
             if (info.IsComplete)
                 RecordLastFullBackup(info);
+            DeviceAudit.TryRecord(DeviceAuditCategory.Backup,
+                info.IsComplete ? "FullBackupCreated" : "FullBackupIncomplete",
+                info.IsComplete
+                    ? $"أُنشئت نسخة شاملة «{Path.GetFileName(info.ArchivePath)}» " +
+                      $"بـ{info.AttachmentFileCount} ملف مرفقات"
+                    : $"أُنشئت نسخة شاملة ناقصة «{Path.GetFileName(info.ArchivePath)}» " +
+                      $"({info.IncompleteSkipped.Count} عنصر متخطى)",
+                outcome: info.IsComplete ? "Success" : "Failure",
+                reference: info.ArchivePath);
             return info;
         }
 
@@ -907,6 +952,10 @@ namespace SimpleAccountingAppNew.Services
                 BackupFileStore.CleanupPattern(
                     destinationDir, BackupFileStore.FullAutoPrefix, keep, ".zip");
 
+                DeviceAudit.TryRecord(DeviceAuditCategory.Backup,
+                    "ScheduledFullBackupCreated",
+                    $"أُنشئت نسخة شاملة مجدولة «{Path.GetFileName(info.ArchivePath)}»",
+                    reference: info.ArchivePath);
                 return new ScheduledFullBackupResult(
                     ScheduledFullBackupOutcome.Created, decision,
                     info.ArchivePath, null);
@@ -972,6 +1021,15 @@ namespace SimpleAccountingAppNew.Services
                     SettingsManager.ReloadSettingsFromDisk();
                     FixLogoPathAfterRestore(roots);
                 }
+                DeviceAudit.TryRecord(DeviceAuditCategory.Restore,
+                    "FullBackupRestored",
+                    $"استُعيدت نسخة شاملة «{Path.GetFileName(archivePath)}» " +
+                    $"بـ{info.AttachmentFileCount} ملف مرفقات",
+                    reference: info.SafetyArchivePath == null
+                        ? archivePath
+                        : $"{archivePath} | نسخة أمان: {info.SafetyArchivePath}");
+                DeviceAudit.StartNewSegmentAfterRestore(
+                    "بدأ مقطع سجل تدقيق جديد بعد استعادة شاملة");
                 return info;
             }
             finally
@@ -1022,5 +1080,124 @@ namespace SimpleAccountingAppNew.Services
                 // إصلاح الشعار تحسيني؛ فشله لا يبطل استعادة ناجحة
             }
         }
+        /// <summary>
+        /// تجربة استعادة معزولة لنسخة مختارة (بند 6): لا تمس
+        /// البيانات الحية، وتُسجَّل نتيجتها حدث جهاز وفي
+        /// الإعدادات (آخر تجربة/آخر ناجحة) لتنبيه القدم.
+        /// صلاحية الاستعادة نفسها: التجربة تقرأ نسخة كاملة
+        /// ببيانات العملاء فليست عملية خفيفة الصلاحية.
+        /// تحت بوابة النسخ حتى لا تتزامن مع نسخ/استعادة جارية.
+        /// </summary>
+        public Task<RestoreTrialReport> TrialRestoreAsync(
+            string backupPath, string? password = null) =>
+            WithBackupGateAsync(async () =>
+            {
+                if (PermissionService.IsDeniedForLoggedInUser(
+                        AppPermission.Restore))
+                    throw new PermissionDeniedException(
+                        AppPermission.Restore,
+                        PermissionService.DeniedMessage(
+                            PermissionService.CurrentRole,
+                            AppPermission.Restore));
+                IReadOnlyCollection<string>? knownMigrations = null;
+                try
+                {
+                    // بلا سياق محقون: سياق مؤقت لقراءة ترحيلات
+                    // هذا الإصدار من التجميع فقط (لا يفتح قاعدة)
+                    // حتى تُجرى مقارنة المخطط فعلًا؛ تعذّرها
+                    // يبقى null فتفشل التجربة صراحة في فحص
+                    // التوافق (إصلاح مراجعة سند 8) لا تنجح بلا حكم
+                    if (_context != null)
+                    {
+                        knownMigrations = _context.Database
+                            .GetMigrations().ToList();
+                    }
+                    else
+                    {
+                        using var migrationContext = new AppDbContext();
+                        knownMigrations = migrationContext.Database
+                            .GetMigrations().ToList();
+                    }
+                }
+                catch
+                {
+                    knownMigrations = null;
+                }
+                RestoreTrialReport report = await Task.Run(() =>
+                    RestoreTrialService.TrialRestore(
+                        backupPath, password, knownMigrations));
+                RecordRestoreTrial(report);
+                DeviceAudit.TryRecord(
+                    DeviceAuditCategory.RestoreTrial,
+                    report.Success
+                        ? "RestoreTrialSucceeded"
+                        : "RestoreTrialFailed",
+                    report.SummaryText,
+                    outcome: report.Success ? "Success" : "Failure",
+                    reference: $"{report.BackupPath} | SHA-256: {report.FileSha256}");
+                return report;
+            });
+
+        private static void RecordRestoreTrial(RestoreTrialReport report)
+        {
+            var settings = SettingsManager.CurrentSettings;
+            if (settings == null)
+                return;
+            var previousTrial = settings.LastRestoreTrialUtc;
+            var previousSuccess = settings.LastSuccessfulRestoreTrialUtc;
+            var previousName = settings.LastRestoreTrialBackupName;
+            var previousFlag = settings.LastRestoreTrialSuccess;
+            settings.LastRestoreTrialUtc = report.TriedAtUtc;
+            if (report.Success)
+                settings.LastSuccessfulRestoreTrialUtc = report.TriedAtUtc;
+            settings.LastRestoreTrialBackupName = report.BackupFileName;
+            settings.LastRestoreTrialSuccess = report.Success;
+            if (!SettingsManager.TrySaveSettings(out string? error))
+            {
+                settings.LastRestoreTrialUtc = previousTrial;
+                settings.LastSuccessfulRestoreTrialUtc = previousSuccess;
+                settings.LastRestoreTrialBackupName = previousName;
+                settings.LastRestoreTrialSuccess = previousFlag;
+                // نتيجة التجربة نفسها لا تُخفى لفشل حفظ تاريخها
+                DeviceAudit.TryRecord(
+                    DeviceAuditCategory.RestoreTrial,
+                    "RestoreTrialRecordSaveFailed",
+                    "تعذر حفظ تاريخ تجربة الاستعادة في الإعدادات: "
+                    + error,
+                    outcome: "Failure",
+                    reference: report.BackupPath);
+            }
+        }
+
+        /// <summary>
+        /// حالة حماية النسخ الصادقة من المواضع المعروفة للبرنامج:
+        /// مجلد النسخ + وجهة الشاملة المجدولة إن وُجدت.
+        /// </summary>
+        public BackupProtectionStatus.Report GetProtectionStatus()
+        {
+            var entries = new List<BackupFileStore.BackupListEntry>();
+            try { entries.AddRange(GetBackupEntries()); } catch { }
+            string? fullDestination =
+                SettingsManager.CurrentSettings?.FullBackupDestinationPath;
+            if (!string.IsNullOrWhiteSpace(fullDestination)
+                && Directory.Exists(fullDestination)
+                && !string.Equals(
+                    Path.GetFullPath(fullDestination),
+                    Path.GetFullPath(_backupPath),
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    entries.AddRange(
+                        BackupFileStore.ListBackupEntries(fullDestination));
+                }
+                catch { }
+            }
+            return BackupProtectionStatus.Evaluate(
+                LiveDbPath,
+                entries.Select(e => e.FullPath),
+                entries.Select(e => e.IsEncrypted));
+        }
+
     }
 }

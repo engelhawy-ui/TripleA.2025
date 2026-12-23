@@ -96,6 +96,9 @@ namespace SimpleAccountingAppNew.Controls
             public bool SessionActive;
             public bool SuppressDirtyEvents;
             public bool Picked;
+            // اختيار تلقائي لأن البحث ضاق لتطابق وحيد: يُلغى إن
+            // اتسع البحث مجددًا، بخلاف اختيار المستخدم الصريح
+            public bool AutoUnique;
             public object? Committed;
             public object? Pending;
             public object? Pinned;
@@ -186,6 +189,13 @@ namespace SimpleAccountingAppNew.Controls
                 case Key.Delete:
                     BeginSession(combo, state);
                     break;
+                case Key.Enter when state.SessionActive:
+                    // Enter يثبّت المختار/التطابق الوحيد الآن بدل
+                    // انتظار مغادرة الخانة
+                    Commit(combo, state,
+                        state.Picked ? state.Pending : state.Committed);
+                    e.Handled = true;
+                    break;
                 case Key.Escape when state.SessionActive:
                     // إلغاء البحث: استعادة الاختيار المطبق واسمه
                     Commit(combo, state, state.Committed);
@@ -225,6 +235,7 @@ namespace SimpleAccountingAppNew.Controls
                 // يُثبَّت عند إغلاق القائمة أو مغادرة الخانة
                 state.Pending = e.AddedItems[0];
                 state.Picked = true;
+                state.AutoUnique = false;
             }
         }
 
@@ -284,6 +295,7 @@ namespace SimpleAccountingAppNew.Controls
             state.Committed = combo.SelectedItem;
             state.Pending = null;
             state.Picked = false;
+            state.AutoUnique = false;
             state.OriginalItemsSource = combo.ItemsSource;
             state.Snapshot = combo.ItemsSource.Cast<object>().ToList();
             state.Pinned = GetPinFirstItem(combo)
@@ -330,6 +342,33 @@ namespace SimpleAccountingAppNew.Controls
                 as TextBox;
             int caret = editBox?.CaretIndex ?? rawText.Length;
 
+            // تطابق وحيد يثبّت الاختيار المعروض نفسه (عيب حسابات
+            // العملاء: رصيد وحركات معروضة وزر الكشف يقول اختر
+            // العميل أولًا). اختيار صريح سابق لا يُستبدل تلقائيًا،
+            // واتساع البحث بعد ضيقه يلغي التلقائي ويستعيد المطبق
+            // حتى لا يبقى عرض عميل لا يطابق نص البحث الحالي.
+            if (!state.Picked || state.AutoUnique)
+            {
+                var unique = SearchableComboLogic.UniqueMatch(
+                    state.Snapshot, query,
+                    item => SearchFields(combo, item),
+                    item => DisplayText(combo, item),
+                    pinned);
+                if (unique != null)
+                {
+                    state.Pending = unique;
+                    state.Picked = true;
+                    state.AutoUnique = true;
+                }
+                else if (state.AutoUnique)
+                {
+                    state.Pending = null;
+                    state.Picked = false;
+                    state.AutoUnique = false;
+                }
+            }
+            keep = state.Picked ? state.Pending : state.Committed;
+
             state.Guard = true;
             try
             {
@@ -338,7 +377,18 @@ namespace SimpleAccountingAppNew.Controls
                     || ReferenceEquals(item, keep)
                     || SearchableComboLogic.Matches(query, SearchFields(combo, item));
                 state.View.Refresh();
-                // تحديث العرض قد يمس نص الخانة؛ أعده كما كُتب تمامًا
+                // لا نضبط SelectedItem أثناء الكتابة: اقتران
+                // Text/SelectedItem في ComboBox القابل للتحرير
+                // كان سيستبدل نص البحث باسم العرض الكامل أو
+                // يصفّر الاختيار عند إعادة النص. التطابق الوحيد
+                // محجوز Pending ويُثبَّت عند مغادرة الخانة/Enter/
+                // إغلاق القائمة، وصفحة الحسابات تحسمه أيضًا قبل
+                // أي إجراء إن وصلها الضغط قبل التثبيت.
+                if (!state.Picked && state.Committed == null
+                         && combo.SelectedItem != null
+                         && !ReferenceEquals(combo.SelectedItem, pinned))
+                    combo.SelectedItem = null;
+                // تحديث العرض/الاختيار قد يمس نص الخانة؛ أعده كما كُتب
                 if (!string.Equals(combo.Text, rawText, StringComparison.Ordinal))
                     combo.Text = rawText;
                 bool anyMatch = state.Snapshot.Any(item =>
@@ -404,6 +454,7 @@ namespace SimpleAccountingAppNew.Controls
                 state.Guard = false;
                 state.SuppressDirtyEvents = false;
                 state.Picked = false;
+                state.AutoUnique = false;
                 state.Pending = null;
                 state.Committed = null;
                 state.Pinned = null;

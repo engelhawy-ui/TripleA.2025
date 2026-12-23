@@ -182,8 +182,70 @@ namespace SimpleAccountingAppNew
             return settings;
         }
 
-        /// <summary>حفظ ذري في الملف المعتمد فقط (مؤقت ثم نقل فوقه).</summary>
-        public static void Save(AppSettings settings) => SaveTo(settings, CanonicalPath);
+        /// <summary>
+        /// حفظ ذري في الملف المعتمد فقط (مؤقت ثم نقل فوقه)، مع
+        /// حدث جهاز عند تغير إعداد حساس فعلًا (بند 6): وجهات
+        /// النسخ/التشفير/المسارات/بيانات المكتب. حفظ تاريخ آخر
+        /// نسخة/تجربة وحالة النافذة لا يصنع حدثًا.
+        /// </summary>
+        public static void Save(AppSettings settings)
+        {
+            AppSettings? previous = null;
+            try
+            {
+                if (File.Exists(CanonicalPath))
+                    previous = TryDeserialize(
+                        File.ReadAllText(CanonicalPath), out _);
+            }
+            catch
+            {
+                previous = null;
+            }
+            SaveTo(settings, CanonicalPath);
+            if (previous == null)
+                return;
+            var changed = SensitiveSettingsChanged(previous, settings);
+            if (changed.Count > 0)
+            {
+                Services.DeviceAudit.TryRecord(
+                    Services.DeviceAuditCategory.Settings,
+                    "SensitiveSettingsChanged",
+                    "تغيّرت إعدادات حساسة: " + string.Join("، ", changed));
+            }
+        }
+
+        private static System.Collections.Generic.List<string>
+            SensitiveSettingsChanged(AppSettings before, AppSettings after)
+        {
+            var changed = new System.Collections.Generic.List<string>();
+            void Check(string label, object? a, object? b)
+            {
+                if (!Equals(a, b))
+                    changed.Add(label);
+            }
+            Check("اسم المكتب", before.CompanyName, after.CompanyName);
+            Check("مسار قاعدة البيانات", before.DatabasePath, after.DatabasePath);
+            Check("السماح بمسار قاعدة مخصص",
+                before.AllowCustomDatabasePath, after.AllowCustomDatabasePath);
+            Check("مجلد النسخ الاحتياطي", before.BackupPath, after.BackupPath);
+            Check("وجهة النسخة الشاملة المجدولة",
+                before.FullBackupDestinationPath,
+                after.FullBackupDestinationPath);
+            Check("جدولة النسخة الشاملة",
+                before.FullBackupScheduleEnabled,
+                after.FullBackupScheduleEnabled);
+            Check("تشفير النسخ",
+                before.BackupEncryptionEnabled,
+                after.BackupEncryptionEnabled);
+            Check("حد محاولات الدخول",
+                before.MaxFailedLoginAttempts, after.MaxFailedLoginAttempts);
+            Check("قفل خمول الجلسة",
+                before.IdleSessionLockMinutes, after.IdleSessionLockMinutes);
+            Check("مجلد ملفات العملاء",
+                before.ClientFilesSavePath, after.ClientFilesSavePath);
+            Check("مجلد العقود", before.ContractsPath, after.ContractsPath);
+            return changed;
+        }
 
         public static void SaveTo(AppSettings settings, string canonicalPath)
         {

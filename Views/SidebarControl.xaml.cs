@@ -485,6 +485,9 @@ namespace SimpleAccountingAppNew.Views
                     "هل أنت متأكد أنك تريد تسجيل الخروج؟", "تأكيد تسجيل الخروج",
                     yesText: "نعم، تسجيل الخروج", noText: "لا، البقاء"))
             {
+                DeviceAudit.TryRecord(
+                    SimpleAccountingAppNew.Services.DeviceAuditCategory.Login,
+                    "Logout", "سجّل المستخدم الخروج");
                 CurrentUser.LoggedInUser = null;
                 // تُلتقط حالة النافذة وتُحفظ لما بعد الدخول التالي،
                 // ولا تُفرض على شاشة الدخول ثابتة الحجم

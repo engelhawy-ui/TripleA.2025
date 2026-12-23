@@ -633,6 +633,9 @@ namespace SimpleAccountingAppNew
             {
                 // تسجيل خروج فعلي: مسح المستخدم الحالي والعودة لشاشة الدخول
                 // (كان الزر يغلق البرنامج كله رغم اسمه)
+                SimpleAccountingAppNew.Services.DeviceAudit.TryRecord(
+                    SimpleAccountingAppNew.Services.DeviceAuditCategory.Login,
+                    "Logout", "سجّل المستخدم الخروج");
                 CurrentUser.LoggedInUser = null;
                 // تُلتقط الحالة وتُحفظ لما بعد الدخول التالي، ولا تُفرض
                 // على شاشة الدخول ثابتة الحجم

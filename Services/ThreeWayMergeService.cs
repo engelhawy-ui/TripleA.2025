@@ -123,6 +123,7 @@ namespace SimpleAccountingAppNew.Services
         public const string DeletedMarker = "DELETED";
 
         private const string SyncMetaTable = "_SyncMeta";
+        public const string AuditEntriesTable = "AuditEntries";
         private const string MigrationsHistoryTable = "__EFMigrationsHistory";
         private const string MigrationsLockTable = "__EFMigrationsLock";
 
@@ -359,6 +360,24 @@ namespace SimpleAccountingAppNew.Services
                 foreach (var table in tables)
                 {
                     var stats = new TableStats();
+                    // سجل تدقيق البيانات إلحاقي صراحة (بند 6):
+                    // اتحاد بالـ GUID لا دمج حقول، فلا حذف ولا
+                    // تعديل سطر تدقيق يمر عبر المزامنة صامتًا
+                    if (string.Equals(table.Name, AuditEntriesTable,
+                            StringComparison.OrdinalIgnoreCase))
+                    {
+                        mergedAll[table.Name] = MergeAuditEntries(
+                            table,
+                            LoadRows(baseCon, table, table.Base, "الأصل"),
+                            LoadRows(localCon, table, table.Local, "المحلية"),
+                            LoadRows(cloudCon, table, table.Cloud, "السحابية"),
+                            result.Warnings, ref stats);
+                        remaps[table.Name] =
+                            new Dictionary<long, long>();
+                        result.LocalAdds += stats.LocalAdds;
+                        result.CloudAdds += stats.CloudAdds;
+                        continue;
+                    }
                     mergedAll[table.Name] = MergeTable(
                         table,
                         LoadRows(baseCon, table, table.Base, "الأصل"),
@@ -390,7 +409,18 @@ namespace SimpleAccountingAppNew.Services
                 if (File.Exists(outputPath)) File.Delete(outputPath);
                 TryDeleteQuiet(outputPath + "-wal");
                 TryDeleteQuiet(outputPath + "-shm");
-                File.Copy(basePath, outputPath);
+                // مراجعة سند الثانية (5): ناتج الدمج يبدأ من
+                // الأصل بواجهة SQLite Backup API لا File.Copy،
+                // فلو رافق الأصل WAL غير مفرّغ لم يضع ما فيه
+                using (var baseBackupSource = new SqliteConnection(
+                           SqliteConnectionStrings.ReadWriteNoPooling(basePath)))
+                using (var outputBackup = new SqliteConnection(
+                           SqliteConnectionStrings.ReadWriteNoPooling(outputPath)))
+                {
+                    baseBackupSource.Open();
+                    outputBackup.Open();
+                    baseBackupSource.BackupDatabase(outputBackup);
+                }
 
                 using (var outCon = OpenReadWrite(outputPath))
                 {
@@ -1235,6 +1265,136 @@ namespace SimpleAccountingAppNew.Services
             }
 
             return mergedByKey.Values
+                .OrderBy(r => r.KeyText, StringComparer.Ordinal)
+                .ToList();
+        }
+
+        /// <summary>
+        /// دمج سجل تدقيق البيانات إلحاقيًا صريحًا (بند 6،
+        /// توصية سند: GUID وحده لا يكفي):
+        /// - بوابة مخطط: جدول موجود بلا أعمدة السلسلة المطلوبة
+        ///   (Id/DeviceId/SegmentId/Sequence/PrevHash/Hash)
+        ///   يرفض الدمج كله صراحة بدل اتحاد أعمى.
+        /// - الاتحاد بالـ GUID من النسخ الثلاث: سطر في أي نسخة
+        ///   يبقى، وحذفه من نسخة (استعادة قديمة/عبث) لا يمحوه.
+        /// - نفس GUID بمحتوى مختلف في نسختين = تعديل سطر
+        ///   تدقيق: رفض صريح، لا اختيار صامت لأي نسخة.
+        /// - نفس جهاز/مقطع/تسلسل بـ GUIDين مختلفين = تفرع
+        ///   سلسلة: رفض صريح.
+        /// - غياب الجدول في نسخة (إصدار أقدم) = لا أسطر منها،
+        ///   مع تحذير، لا حذف لأسطر النسخ الأخرى.
+        /// </summary>
+        private static List<MergedRow> MergeAuditEntries(
+            UnionTable table,
+            Dictionary<string, List<Dictionary<string, object?>>>? baseRowsOrNull,
+            Dictionary<string, List<Dictionary<string, object?>>>? localRowsOrNull,
+            Dictionary<string, List<Dictionary<string, object?>>>? cloudRowsOrNull,
+            List<string> warnings,
+            ref TableStats stats)
+        {
+            string[] required =
+                { "Id", "DeviceId", "SegmentId", "Sequence", "PrevHash", "Hash" };
+            foreach (string column in required)
+            {
+                if (table.FindColumn(column) == null)
+                    throw new MergeRefusedException(
+                        "تعذّر الدمج الثلاثي بأمان ولم تُستبدل أي نسخة: " +
+                        $"جدول سجل التدقيق «{table.Name}» ينقصه عمود " +
+                        $"«{column}» اللازم لدمج إلحاقي موثوق (بوابة مخطط). " +
+                        "حدّث البرنامج على الجهازين إلى نفس الإصدار ثم أعد المزامنة.");
+            }
+            if (baseRowsOrNull == null || localRowsOrNull == null
+                || cloudRowsOrNull == null)
+                warnings.Add(
+                    "جدول سجل التدقيق غائب في إحدى النسخ (إصدار أقدم غالبًا)؛ " +
+                    "دُمجت أسطر النسخ الموجودة اتحادًا ولم يُحذف أي سطر.");
+
+            int localAdds = 0, cloudAdds = 0;
+            var byId = new Dictionary<string, (Dictionary<string, object?> Row, string Source)>(
+                StringComparer.OrdinalIgnoreCase);
+            void Absorb(
+                Dictionary<string, List<Dictionary<string, object?>>>? rows,
+                string source, bool countAdds)
+            {
+                if (rows == null)
+                    return;
+                foreach (var bucket in rows.Values)
+                {
+                    foreach (var row in bucket)
+                    {
+                        string id = ValueToText(row["Id"]) ?? string.Empty;
+                        if (string.IsNullOrWhiteSpace(id))
+                            throw new MergeRefusedException(
+                                "تعذّر الدمج الثلاثي بأمان ولم تُستبدل أي نسخة: " +
+                                "سطر سجل تدقيق بلا معرّف GUID، فلا يمكن دمجه " +
+                                "إلحاقيًا بيقين.");
+                        if (!byId.TryGetValue(id, out var existing))
+                        {
+                            byId[id] = (row, source);
+                            if (countAdds && source == "local")
+                                localAdds++;
+                            if (countAdds && source == "cloud")
+                                cloudAdds++;
+                            continue;
+                        }
+                        foreach (var col in table.Cols)
+                        {
+                            if (col.Generated)
+                                continue;
+                            if (!ValuesEqual(existing.Row[col.Name], row[col.Name]))
+                                throw new MergeRefusedException(
+                                    "تعذّر الدمج الثلاثي بأمان ولم تُستبدل أي نسخة: " +
+                                    $"سطر سجل التدقيق {id} موجود بمحتوى مختلف " +
+                                    $"في عمود «{col.Name}» بين النسخ — سطر تدقيق " +
+                                    "عُدّل بعد تسجيله، ولا يُختار أي محتوى صامتًا. " +
+                                    "راجع النسختين يدويًا.");
+                        }
+                    }
+                }
+            }
+            Absorb(baseRowsOrNull, "base", countAdds: false);
+            int baseCount = byId.Count;
+            Absorb(localRowsOrNull, "local", countAdds: true);
+            Absorb(cloudRowsOrNull, "cloud", countAdds: true);
+            _ = baseCount;
+            stats.LocalAdds += localAdds;
+            stats.CloudAdds += cloudAdds;
+
+            // تفرع سلسلة: نفس جهاز/مقطع/تسلسل بسطرين مختلفين
+            var sequenceOwners = new Dictionary<string, string>(
+                StringComparer.OrdinalIgnoreCase);
+            foreach (var (id, (row, _)) in byId)
+            {
+                string slot = string.Join("|",
+                    ValueToText(row["DeviceId"]) ?? string.Empty,
+                    ValueToText(row["SegmentId"]) ?? string.Empty,
+                    ValueToText(row["Sequence"]) ?? string.Empty);
+                if (sequenceOwners.TryGetValue(slot, out string? owner)
+                    && !string.Equals(owner, id,
+                        StringComparison.OrdinalIgnoreCase))
+                    throw new MergeRefusedException(
+                        "تعذّر الدمج الثلاثي بأمان ولم تُستبدل أي نسخة: " +
+                        "تفرّعت سلسلة سجل تدقيق جهاز واحد عند التسلسل " +
+                        $"{ValueToText(row["Sequence"])} بسطرين مختلفين " +
+                        $"({owner} و{id})، فلا يمكن اعتماد أي فرع صامتًا.");
+                sequenceOwners[slot] = id;
+            }
+
+            return byId.Values
+                .Select(v =>
+                {
+                    var merged = new MergedRow
+                    {
+                        KeyText = ValueToText(v.Row["Id"]) ?? string.Empty
+                    };
+                    foreach (var col in table.Cols)
+                        merged.Cells[col.Name] = new Cell
+                        {
+                            Value = v.Row[col.Name],
+                            Source = v.Source
+                        };
+                    return merged;
+                })
                 .OrderBy(r => r.KeyText, StringComparer.Ordinal)
                 .ToList();
         }

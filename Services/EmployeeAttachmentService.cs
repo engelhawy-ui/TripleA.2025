@@ -733,7 +733,7 @@ namespace SimpleAccountingAppNew.Services
             AppDbContext context)
         {
             int photos = 0, files = 0, missing = 0, failed = 0;
-            using (PermissionService.BeginSystemSaveScope())
+            using (PermissionService.BeginSystemSaveScope("حذف مرفقات موظف تبعًا لحذف بياناته"))
             {
                 var employeesWithPhotoPath = context.Employees
                     .Where(e => e.PhotoPath != null && e.PhotoPath != "")

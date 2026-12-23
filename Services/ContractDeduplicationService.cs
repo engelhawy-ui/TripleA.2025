@@ -69,7 +69,7 @@ namespace SimpleAccountingAppNew.Services
             // Transaction واحدة لكل الحذف؛ إن كان المستدعي داخل Transaction
             // قائمة نعمل ضمنها ولا نلتزم/نتراجع نيابة عنه.
             // تنظيف نظامي عند بدء التشغيل، لا حذف يباشره المستخدم.
-            using var systemScope = PermissionService.BeginSystemSaveScope();
+            using var systemScope = PermissionService.BeginSystemSaveScope("تنظيف عقود مكررة عند بدء التشغيل");
             using var transaction = context.Database.CurrentTransaction == null
                 ? context.Database.BeginTransaction()
                 : null;

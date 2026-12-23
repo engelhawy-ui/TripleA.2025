@@ -90,7 +90,7 @@
                             </Grid.RowDefinitions>
                             <Label Content="اسم العميل:" Grid.Row="0" Grid.Column="0" VerticalAlignment="Center"/>
                             <ComboBox x:Name="ClientComboBox" Grid.Row="0" Grid.Column="1" Margin="5" Height="40"
-                                     DisplayMemberPath="DisplayName" SelectedValuePath="Id"
+                                     DisplayMemberPath="DisplayName" SelectedValuePath="ID"
                                      ToolTip="اكتب للبحث بالاسم أو الكود أو رقم القطعة أو التليفون"
                                      SelectionChanged="ClientComboBox_SelectionChanged" Style="{StaticResource ComboBoxStyle}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="ClientCode,PieceNumber,PhoneNumber"/>
                             <StackPanel Orientation="Horizontal" Grid.Row="0" Grid.Column="2" Grid.ColumnSpan="4" Margin="10,0,0,0">

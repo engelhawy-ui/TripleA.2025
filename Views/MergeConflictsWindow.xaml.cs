@@ -314,6 +314,17 @@ namespace SimpleAccountingAppNew.Views
                 }
 
                 transaction.Commit();
+                // حسم تعارض بـSQL صريح خارج SaveChanges: حدث
+                // جهاز صريح بمن حسم وماذا اختار (بند 6)، بلا
+                // قيم مالية في ملخص الحدث
+                SimpleAccountingAppNew.Services.DeviceAudit.TryRecord(
+                    SimpleAccountingAppNew.Services.DeviceAuditCategory.Sync,
+                    "MergeConflictResolved",
+                    $"حُسم تعارض دمج في جدول {conflict.TableName} " +
+                    $"صف {conflict.RowKey} باختيار الجانب {sideText}",
+                    reference: conflict.IsRowConflict
+                        ? "تعارض صف كامل"
+                        : $"حقل: {conflict.FieldName}");
             }
             catch (Exception ex)
             {

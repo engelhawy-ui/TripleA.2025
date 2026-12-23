@@ -145,6 +145,22 @@ namespace SimpleAccountingAppNew.Services
                             continue;
                         }
 
+                        // مراجعة سند الثانية (5): .db يرافقه
+                        // WAL غير فارغ ليست نسخة مكتملة؛ نسخ
+                        // الملف وحده يفقد معاملات الـWAL بصمت.
+                        // تُرفض صراحة ولا تُعدّل (لا فتح يفرّغ
+                        // WAL في نسخة المستخدم من هنا)
+                        if (fileName.EndsWith(".db",
+                                StringComparison.OrdinalIgnoreCase)
+                            && File.Exists(sourceFile + "-wal")
+                            && new FileInfo(sourceFile + "-wal").Length > 0)
+                        {
+                            failures.Add(
+                                $"{fileName} (يرافقه WAL غير مفرّغ؛ " +
+                                "ليست نسخة مكتملة ولم تُنسخ)");
+                            continue;
+                        }
+
                         // وجهة بنفس الحجم وأحدث/مساوية زمنيًا: محدّثة،
                         // ولا تُكتب فوقها نسخة أقدم بالاسم نفسه أبدًا
                         var destInfo = new FileInfo(destinationFile);

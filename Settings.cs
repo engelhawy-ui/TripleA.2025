@@ -79,6 +79,15 @@ namespace SimpleAccountingAppNew
         // آخر نسخة شاملة ناجحة (مجدولة أو يدوية) — أساس تنبيه القدم
         public DateTime? LastFullBackupUtc { get; set; }
 
+        // تجربة الاستعادة المعزولة (بند 6): آخر تجربة وآخر
+        // ناجحة واسم النسخة المجرَّبة — أساس تنبيه قدم التجربة
+        // (شهري افتراضيًا). غيابها من ملف قديم = لم تُجرَّب بعد.
+        public DateTime? LastRestoreTrialUtc { get; set; }
+        public DateTime? LastSuccessfulRestoreTrialUtc { get; set; }
+        public string LastRestoreTrialBackupName { get; set; } = string.Empty;
+        public bool LastRestoreTrialSuccess { get; set; } = false;
+        public int RestoreTrialIntervalDays { get; set; } = 30;
+
         // أمان النسخ والمزامنة (بند 22): تشفير اختياري للنسخ الاحتياطية
         // وملف Google Drive بكلمة سر المستخدم. كلمة السر نفسها لا تُحفظ
         // هنا أبدًا (هذا الملف يدخل النسخة الشاملة) بل في مخزن DPAPI

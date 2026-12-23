@@ -262,6 +262,18 @@
                                     Click="RestoreFromFileButton_Click" Style="{StaticResource PrimaryButtonStyle}"
                                     Height="38" Margin="0,8"/>
 
+                            <!-- تجربة استعادة معزولة (بند 6): إثبات أن
+                                 النسخة المختارة تُستعاد فعلًا دون مساس
+                                 بالبيانات الحالية -->
+                            <Button x:Name="TrialRestoreButton" Content="تجربة استعادة (لا تمس بياناتك)"
+                                    Click="TrialRestoreButton_Click" Style="{StaticResource InfoButtonStyle}"
+                                    Height="38" Margin="0,8"
+                                    ToolTip="يجرّب استعادة النسخة المختارة في بيئة معزولة: سلامة القاعدة ومفاتيحها ومخططها وعدّاداتها وبصمات مرفقاتها، ويسجل النتيجة وتاريخها"/>
+                            <TextBlock x:Name="RestoreTrialStatusTextBlock"
+                                       Foreground="#566573" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,4"/>
+                            <TextBlock x:Name="ProtectionStatusTextBlock"
+                                       Foreground="#566573" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,4"/>
+
                             <Button x:Name="OpenBackupFolderButton" Content="فتح مجلد النسخ الاحتياطي"
                                     Click="OpenBackupFolderButton_Click" Style="{StaticResource InfoButtonStyle}"
                                     Height="38" Margin="0,8"/>

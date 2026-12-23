@@ -135,6 +135,10 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public static DefaultAccountAuditResult AuditAndSecure(AppDbContext context)
         {
+            // مسار نظامي معرّف بسبب لسجل التدقيق (بند 6): تأمين
+            // حسابات افتراضية عند بدء التشغيل بلا جلسة بعد
+            using var systemScope = PermissionService.BeginSystemSaveScope(
+                "تدقيق وتأمين الحسابات الافتراضية عند بدء التشغيل");
             var users = context.Users.ToList();
             var defaults = users.Where(u => IsKnownDefaultHash(u.PasswordHash)).ToList();
 

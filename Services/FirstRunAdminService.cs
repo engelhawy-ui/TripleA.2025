@@ -50,6 +50,8 @@ namespace SimpleAccountingAppNew.Services
             if (context.Users.Any())
                 return FirstRunAdminResult.AlreadyHasUsers;
 
+            using var systemScope = PermissionService.BeginSystemSaveScope(
+                "إنشاء مدير أول تشغيل");
             context.Users.Add(new User
             {
                 Username = name,

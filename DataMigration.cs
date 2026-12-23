@@ -296,6 +296,14 @@ namespace SimpleAccountingAppNew
             }
         }
 
+        /// <summary>
+        /// مراجعة سند الثانية (5) — حدود موثقة: نسخ خام
+        /// للثلاثي (قاعدة+WAL+SHM) ببصمة تحقق لكل ملف،
+        /// وشرطه ألا كاتب متزامن على المصدر (ترحيل بدء
+        /// تشغيل/تغيير مسار مؤكد)؛ لقاعدة قد تكون مفتوحة
+        /// في الجلسة يُستخدم CopyDatabaseConsistent
+        /// بواجهة SQLite Backup API بدلًا منه.
+        /// </summary>
         private static void StageVerifyAndCommit(
             string sourcePath, string targetPath, bool replaceTargetDatabase)
         {

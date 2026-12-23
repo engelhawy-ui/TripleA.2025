@@ -65,6 +65,13 @@ namespace SimpleAccountingAppNew
         private void RegisterLoginFailure(string username)
         {
             LoginLockState state = _attemptLimiter.RecordFailure(username, MaxLoginAttempts);
+            // حدث جهاز (بند 6): فشل/قفل دخول بلا كلمة مرور أبدًا
+            DeviceAudit.TryRecord(DeviceAuditCategory.Login,
+                state.IsLocked ? "LoginLocked" : "LoginFailed",
+                state.IsLocked
+                    ? $"قُفل حساب «{username}» مؤقتًا بعد محاولات دخول فاشلة"
+                    : $"محاولة دخول فاشلة للحساب «{username}»",
+                outcome: "Failure", username: username);
             string message = "اسم المستخدم أو كلمة المرور غير صحيحة.";
             if (state.IsLocked)
                 message += $" قُفل هذا الحساب مؤقتًا بعد محاولات فاشلة متكررة — حاول بعد {FormatLockRemaining(state.RemainingLock)}.";
@@ -178,6 +185,10 @@ namespace SimpleAccountingAppNew
             LoginLockState lockState = _attemptLimiter.Check(username, MaxLoginAttempts);
             if (lockState.IsLocked)
             {
+                DeviceAudit.TryRecord(DeviceAuditCategory.Login,
+                    "LoginBlockedWhileLocked",
+                    $"محاولة دخول لحساب مقفل مؤقتًا «{username}»",
+                    outcome: "Failure", username: username);
                 ShowError("هذا الحساب مقفل مؤقتًا بعد محاولات دخول فاشلة متكررة. " +
                           $"حاول بعد {FormatLockRemaining(lockState.RemainingLock)}.");
                 PasswordBox.Clear();
@@ -221,6 +232,13 @@ namespace SimpleAccountingAppNew
                                 // يُكشف التعطيل بعد نجاح التحقق فقط.
                                 if (!user.IsActive)
                                 {
+                                    DeviceAudit.TryRecord(
+                                        DeviceAuditCategory.Login,
+                                        "LoginDisabledAccount",
+                                        $"محاولة دخول لحساب معطَّل «{username}»",
+                                        outcome: "Failure",
+                                        username: username,
+                                        userRole: user.Role.ToString());
                                     ShowError("هذا الحساب معطَّل. اطلب من المدير تعيين كلمة مرور جديدة له من صفحة إدارة المستخدمين.");
                                     PasswordBox.Clear();
                                     PasswordBox.Focus();
@@ -261,7 +279,15 @@ namespace SimpleAccountingAppNew
                                     user.PasswordHash = PasswordHasher.HashPassword(newPassword);
                                     user.MustChangePassword = false;
                                     user.IsActive = true;
-                                    dbContext.SaveChanges();
+                                    using (PermissionService.BeginSystemSaveScope(
+                                        "تغيير كلمة مرور مفروض عند الدخول"))
+                                        dbContext.SaveChanges();
+                                    DeviceAudit.TryRecord(
+                                        DeviceAuditCategory.Login,
+                                        "ForcedPasswordChanged",
+                                        $"غيّر «{username}» كلمة مروره المفروضة عند الدخول",
+                                        username: username,
+                                        userRole: user.Role.ToString());
                                     password = newPassword;
 
                                     // بعد تأمين هذا الحساب قد يصبح تعطيل باقي
@@ -272,12 +298,23 @@ namespace SimpleAccountingAppNew
                                 {
                                     // ترقية شفافة للهاشات القديمة (تنسيق قديم أو عدد جولات أقل) بعد دخول ناجح
                                     user.PasswordHash = PasswordHasher.HashPassword(password);
-                                    dbContext.SaveChanges();
+                                    using (PermissionService.BeginSystemSaveScope(
+                                        "ترقية بصمة كلمة المرور بعد دخول ناجح"))
+                                        dbContext.SaveChanges();
                                 }
 
                                 // Set current user
                                 CurrentUser.LoggedInUser = user;
                                 App.CurrentUsername = user.Username;
+                                PermissionService.MarkSessionEstablished();
+                                DeviceAudit.TryRecord(
+                                    DeviceAuditCategory.Login,
+                                    _idleLock ? "IdleLockUnlocked" : "LoginSucceeded",
+                                    _idleLock
+                                        ? $"فتح «{user.Username}» قفل خمول الجلسة"
+                                        : $"سجّل «{user.Username}» الدخول",
+                                    username: user.Username,
+                                    userRole: user.Role.ToString());
 
                                 // Save login credentials if "Remember Me" is checked
                                 if (RememberMeCheckBox.IsChecked == true)

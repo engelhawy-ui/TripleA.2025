@@ -166,7 +166,11 @@ namespace SimpleAccountingAppNew.Services
             string tempPath = targetDbPath + ".restore-" + Guid.NewGuid().ToString("N") + ".db";
             try
             {
-                File.Copy(backupDbPath, tempPath, overwrite: false);
+                // مراجعة سند الثانية (5): لا File.Copy لقاعدة
+                // قد يرافقها WAL غير مفرّغ (نسخة اختارها
+                // المستخدم من مجلد حي مثلًا) فيضيع ما في
+                // الـWAL بصمت؛ Backup API تشمله في ملف واحد
+                CreateSqliteBackup(backupDbPath, tempPath);
                 if (!ValidateSqliteFile(tempPath, out error))
                     throw new InvalidDataException("نسخة الاستعادة المؤقتة غير سليمة: " + error);
 
@@ -1083,6 +1087,45 @@ namespace SimpleAccountingAppNew.Services
             }
         }
 
+        /// <summary>نتيجة استخراج أرشيف شامل لتجربة استعادة معزولة.</summary>
+        public sealed class FullBackupTrialExtraction
+        {
+            public string DatabasePath { get; init; } = string.Empty;
+            public int AttachmentFileCount { get; init; }
+            public long AttachmentBytes { get; init; }
+            public string AppVersion { get; init; } = string.Empty;
+            public DateTime CreatedUtc { get; init; }
+            public IReadOnlyList<string> Skipped { get; init; }
+                = Array.Empty<string>();
+            public IReadOnlyList<string> RootNames { get; init; }
+                = Array.Empty<string>();
+        }
+
+        /// <summary>
+        /// استخراج أرشيف شامل إلى مجلد معزول مع التحقق الكامل
+        /// من بصمات كل ملفات البيان (نفس تحقق الاستعادة
+        /// الحقيقية) دون لمس أي بيانات حية — أساس تجربة
+        /// الاستعادة (بند 6). المستدعي يملك المجلد وينظفه.
+        /// </summary>
+        public static FullBackupTrialExtraction ExtractFullBackupForTrial(
+            string archivePath, string stagingDirectory)
+        {
+            Directory.CreateDirectory(stagingDirectory);
+            FullBackupManifest manifest =
+                ExtractAndVerifyArchive(archivePath, stagingDirectory);
+            return new FullBackupTrialExtraction
+            {
+                DatabasePath = Path.Combine(
+                    stagingDirectory, "database", "database.db"),
+                AttachmentFileCount = manifest.Files.Count,
+                AttachmentBytes = manifest.Files.Sum(f => f.Size),
+                AppVersion = manifest.AppVersion,
+                CreatedUtc = manifest.CreatedUtc,
+                Skipped = manifest.Skipped,
+                RootNames = manifest.Roots.Select(r => r.Name).ToList()
+            };
+        }
+
         /// <summary>هل الملف أرشيف شامل صالح البنية (بيان معروف)؟ قراءة دليل فقط.</summary>
         public static bool IsFullBackupArchive(string path, out string error)
         {
@@ -1157,7 +1200,41 @@ namespace SimpleAccountingAppNew.Services
                     LastWriteTime = info.LastWriteTime
                 });
             }
-            return entries.OrderByDescending(e => e.LastWriteTime).ToList();
+            // مراجعة سند الثانية (4): «الأحدث» الذي يأخذه زر
+            // تجربة الاستعادة (أول القائمة) يجب أن يكون
+            // الأحدث إنشاءً فعلًا. وقت تعديل الملف وحده
+            // يضلّل: نسخ/تنزيل قد يجدّده لنسخة قديمة أو
+            // يحفظه قديمًا لنسخة جديدة، والتساوي يترك
+            // الترتيب لنظام الملفات. أسماء نسخ البرنامج
+            // تحمل طابع إنشائها yyyyMMdd_HHmmss فيُقدَّم،
+            // وإلا وقت الملف، والحسم عند التساوي بالاسم
+            // تنازليًا حتميًا.
+            return entries
+                .OrderByDescending(e =>
+                    EmbeddedBackupTimestamp(e.Name) ?? e.LastWriteTime)
+                .ThenByDescending(e => e.LastWriteTime)
+                .ThenByDescending(e => e.Name,
+                    StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        /// <summary>
+        /// طابع الإنشاء المضمّن في اسم نسخة البرنامج
+        /// (…_yyyyMMdd_HHmmss…) إن كان تاريخًا صالحًا فعلًا.
+        /// </summary>
+        internal static DateTime? EmbeddedBackupTimestamp(string name)
+        {
+            var match = Regex.Match(name ?? string.Empty,
+                @"_(\d{8})_(\d{6})(?:_|\.|$)");
+            if (!match.Success)
+                return null;
+            return DateTime.TryParseExact(
+                match.Groups[1].Value + match.Groups[2].Value,
+                "yyyyMMddHHmmss",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var parsed)
+                ? parsed
+                : null;
         }
 
         // ---------------- داخليات الأرشيف الشامل ----------------
@@ -1800,6 +1877,9 @@ namespace SimpleAccountingAppNew.Services
             }
         }
 
+        // نسخ مجلدات مرفقات/جذور ملفات فقط — قاعدة البيانات
+        // لا تمر هنا أبدًا (لها CreateSqliteBackup بواجهة
+        // Backup API)، فلا خطر WAL في هذا المسار
         private static void CopyDirectory(string source, string destination)
         {
             Directory.CreateDirectory(destination);

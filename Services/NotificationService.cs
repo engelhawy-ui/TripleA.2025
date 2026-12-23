@@ -613,7 +613,7 @@ namespace SimpleAccountingAppNew.Services
         {
             // توليد تلقائي نظامي: لا يباشره المستخدم، فلا يوقفه
             // حارس الصلاحيات المركزي مهما كان دور الجلسة الحالية.
-            using var systemScope = PermissionService.BeginSystemSaveScope();
+            using var systemScope = PermissionService.BeginSystemSaveScope("توليد/تنظيف إشعارات تلقائي");
             // التنظيف أولًا: منتهي السبب يُعلَّم مقروءًا قبل أي توليد،
             // فلا يبقى وهمي قديم بجانب حقيقي جديد لنفس الكيان.
             // يعمل عند بدء التشغيل (المجدول) وكل فحص دوري و«فحص
@@ -1106,7 +1106,7 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public int CleanupExpiredNotifications()
         {
-            using var systemScope = PermissionService.BeginSystemSaveScope();
+            using var systemScope = PermissionService.BeginSystemSaveScope("توليد/تنظيف إشعارات تلقائي");
 
             var candidates = _context.Notifications
                 .AsNoTracking()

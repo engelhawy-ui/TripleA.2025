@@ -89,5 +89,10 @@ namespace SimpleAccountingAppNew.Views
         {
             OpenWindow(new ExportAuditWindow());
         }
+
+        private void AuditTrail_Click(object sender, RoutedEventArgs e)
+        {
+            OpenWindow(new AuditTrailWindow());
+        }
     }
 }

@@ -50,6 +50,8 @@ namespace SimpleAccountingAppNew.Services
             AppDbContext db, bool isNewDatabase)
         {
             if (!isNewDatabase) return 0;
+            using var systemScope = PermissionService.BeginSystemSaveScope(
+                "زرع بيانات أول تشغيل");
             int added = 0;
 
             // النماذج: قاعدة جديدة تحمل زرع الترحيلات العام

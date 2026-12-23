@@ -73,7 +73,7 @@ namespace SimpleAccountingAppNew.Services
             if (latest != null && SameCalculation(latest, snapshot))
                 return false;
 
-            using (PermissionService.BeginSystemSaveScope())
+            using (PermissionService.BeginSystemSaveScope("حفظ لقطة تكاليف ترخيص محسوبة"))
             {
                 db.LicenseCostCalculationSnapshots.Add(snapshot);
                 SaveFailureCleanup.SaveChangesOrClear(db);

@@ -90,6 +90,48 @@ namespace SimpleAccountingAppNew
                 : trimmed;
         }
 
+        /// <summary>
+        /// حسم عميل البحث قبل أي إجراء (كشف/رابط/إضافة): اختيار
+        /// مثبّت يكسب، وإلا التطابق الوحيد لنص الخانة يثبّت نفسه
+        /// — عيب حي: كتابة الاسم عرضت الرصيد والحركات لكن زر
+        /// رابط الكشف قال «اختر العميل أولًا» لأن الاختيار لم
+        /// يثبت. تعدد/انعدام التطابق يعيد null فلا إجراء على
+        /// عميل غير مؤكد. منطق نقي قابل للاختبار.
+        /// </summary>
+        internal static Client? ResolveClientSelection(
+            IReadOnlyList<Client> clients, Client? selected, string? text)
+        {
+            if (selected != null
+                && (string.IsNullOrWhiteSpace(text)
+                    || string.Equals(text.Trim(), ChooseClientPrompt,
+                        StringComparison.Ordinal)))
+                return selected;
+            return SearchableComboLogic.ResolveSelection(
+                clients, selected, text,
+                c => new string?[]
+                {
+                    c.DisplayName, c.OwnerName, c.ClientCode,
+                    c.PieceNumber, c.PhoneNumber
+                },
+                c => c.DisplayName);
+        }
+
+        /// <summary>
+        /// تثبيت العميل المحسوم في القائمة نفسها قبل الإجراء،
+        /// فيتطابق المعروض والمختار والمنفَّذ عليه.
+        /// </summary>
+        private Client? EnsureClientSelected()
+        {
+            var resolved = ResolveClientSelection(
+                _allClients,
+                ClientComboBox.SelectedItem as Client,
+                ClientComboBox.Text);
+            if (resolved != null
+                && !ReferenceEquals(ClientComboBox.SelectedItem, resolved))
+                ClientComboBox.SelectedItem = resolved;
+            return resolved;
+        }
+
         /// <param name="preselectedClientId">
         /// عميل يُختار عند الفتح (الرجوع من صفحة المشتريات بعد فاتورة
         /// خامات دفعها العميل)؛ غيابه أو عدم وجوده يترك الصفحة بلا
@@ -307,7 +349,7 @@ namespace SimpleAccountingAppNew
             if (!PermissionService.RequireOrWarn(AppPermission.Create, this))
                 return;
             decimal? parsedAmount = MoneyTextParser.TryParse(AmountTextBox.Text);
-            if (ClientComboBox.SelectedItem == null)
+            if (EnsureClientSelected() == null)
             {
                 MessageBox.Show("اختر العميل أولًا قبل إضافة معاملة.",
                     "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Error);
@@ -720,7 +762,7 @@ namespace SimpleAccountingAppNew
         // الوجهة تُفتح قبل إغلاق المشتريات في نمط WindowStateService.
         private void ClientDirectInvoiceButton_Click(object sender, RoutedEventArgs e)
         {
-            if (ClientComboBox.SelectedItem is not Client selectedClient)
+            if (EnsureClientSelected() is not Client selectedClient)
             {
                 MessageBox.Show("يرجى اختيار العميل أولاً لإنشاء فاتورة خامات دفعها مباشرة.",
                     "فاتورة خامات دفعها العميل", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -758,7 +800,7 @@ namespace SimpleAccountingAppNew
         // الحركات والإجماليات فيظهر مستحق الأتعاب فورًا. الإلغاء بلا أثر.
         private void QuickClientDirectButton_Click(object sender, RoutedEventArgs e)
         {
-            if (ClientComboBox.SelectedItem is not Client selectedClient)
+            if (EnsureClientSelected() is not Client selectedClient)
             {
                 MessageBox.Show("يرجى اختيار العميل أولاً لإضافة خامات دفعها مباشرة.",
                     "إضافة سريعة — خامات دفعها العميل",
@@ -1176,7 +1218,7 @@ namespace SimpleAccountingAppNew
 
         private ClientStatementSnapshot? LoadStatementSnapshot()
         {
-            if (ClientComboBox.SelectedItem is not Client selected)
+            if (EnsureClientSelected() is not Client selected)
             {
                 MessageBox.Show("يرجى اختيار العميل أولاً لإنشاء كشف الحساب.", "خطأ",
                     MessageBoxButton.OK, MessageBoxImage.Error);
@@ -1530,7 +1572,7 @@ namespace SimpleAccountingAppNew
         private async void RevokeStatementLinksButton_Click(object sender, RoutedEventArgs e)
         {
             if (_statementExportBusy) return;
-            if (ClientComboBox.SelectedItem is not Client selected)
+            if (EnsureClientSelected() is not Client selected)
             {
                 MessageBox.Show("يرجى اختيار العميل أولاً.", "إلغاء روابط الكشف",
                     MessageBoxButton.OK, MessageBoxImage.Warning);

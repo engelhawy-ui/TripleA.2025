@@ -864,7 +864,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             {
                 // كتابة نظامية: محرّر بلا صلاحية إنشاء يعدّل مصروفًا
                 // قديمًا بلا مرآة لا يجب أن يفشل إنشاء مرآته.
-                using var systemScope = PermissionService.BeginSystemSaveScope();
+                using var systemScope = PermissionService.BeginSystemSaveScope("تسوية مرايا أتعاب إشراف أثناء تعديل مشروع");
                 await _context.SaveChangesAsync();
             }
         }
@@ -1089,7 +1089,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
             if (changed)
             {
-                using var systemScope = PermissionService.BeginSystemSaveScope();
+                using var systemScope = PermissionService.BeginSystemSaveScope("تسوية مرايا أتعاب إشراف أثناء تعديل مشروع");
                 await _context.SaveChangesAsync();
             }
             return roundingMirrorTarget;

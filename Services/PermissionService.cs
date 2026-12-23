@@ -217,6 +217,26 @@ namespace SimpleAccountingAppNew.Services
         // ---------- نطاق الحفظ النظامي الداخلي ----------
 
         private static readonly AsyncLocal<int> SystemSaveDepth = new();
+        private static readonly AsyncLocal<string?> SystemSaveReason = new();
+
+        /// <summary>
+        /// هل قامت جلسة مستخدم في هذه العملية من قبل (بند 6)؟
+        /// قبل أول دخول توجد مسارات تهيئة/بذر مشروعة بلا جلسة؛
+        /// بعده أي تعديل مالي بلا مستخدم وبلا نطاق نظامي مسبب
+        /// يُرفض، فلا يمر تعديل بعد خروج المستخدم بلا صاحب.
+        /// </summary>
+        public static bool SessionEstablishedInProcess { get; private set; }
+
+        /// <summary>يُستدعى عند نجاح تسجيل الدخول.</summary>
+        public static void MarkSessionEstablished() =>
+            SessionEstablishedInProcess = true;
+
+        internal static void ResetSessionEstablishedForTests() =>
+            SessionEstablishedInProcess = false;
+
+        /// <summary>سبب النطاق النظامي الحالي إن وُجد (لسجل التدقيق).</summary>
+        public static string? CurrentSystemSaveReason =>
+            SystemSaveDepth.Value > 0 ? SystemSaveReason.Value : null;
 
         /// <summary>
         /// هل الحفظ الحالي داخل نطاق نظامي داخلي (توليد إشعارات
@@ -228,20 +248,35 @@ namespace SimpleAccountingAppNew.Services
         public static bool IsSystemSaveScope => SystemSaveDepth.Value > 0;
 
         /// <summary>يفتح نطاق حفظ نظامي داخلي حتى التخلص منه.</summary>
-        public static IDisposable BeginSystemSaveScope()
+        public static IDisposable BeginSystemSaveScope() =>
+            BeginSystemSaveScope(null);
+
+        /// <summary>
+        /// نطاق نظامي بسبب معلن يدخل سجل التدقيق (بند 6: رفض
+        /// تعديل مالي بلا مستخدم أو مسار نظامي معرّف بسبب).
+        /// غياب السبب يُسجَّل «مسار نظامي داخلي» صراحة لا فراغًا.
+        /// </summary>
+        public static IDisposable BeginSystemSaveScope(string? reason)
         {
+            string? previousReason = SystemSaveReason.Value;
             SystemSaveDepth.Value++;
-            return new SystemSaveScope();
+            if (!string.IsNullOrWhiteSpace(reason))
+                SystemSaveReason.Value = reason.Trim();
+            return new SystemSaveScope(previousReason);
         }
 
         private sealed class SystemSaveScope : IDisposable
         {
+            private readonly string? _previousReason;
             private bool _disposed;
+            public SystemSaveScope(string? previousReason) =>
+                _previousReason = previousReason;
             public void Dispose()
             {
                 if (_disposed) return;
                 _disposed = true;
                 SystemSaveDepth.Value = Math.Max(0, SystemSaveDepth.Value - 1);
+                SystemSaveReason.Value = _previousReason;
             }
         }
 

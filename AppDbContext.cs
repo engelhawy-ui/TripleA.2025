@@ -161,11 +161,172 @@ namespace SimpleAccountingAppNew
             }
         }
 
+        // ---------- سجل تدقيق تغييرات البيانات (بند 6) ----------
+        // الالتقاط قبل الحفظ (قيم قديمة)، والكتابة في معاملة
+        // الحفظ نفسها بعد توليد مفاتيح الصفوف: لا تغيير مالي
+        // بلا سطر تدقيق، وفشل السطر يراجع التغيير كله.
+        //
+        // إصلاحا مراجعة سند (2026-12-23):
+        // (3) الحفظ على مرحلتين بـacceptAllChangesOnSuccess:false
+        //     وحده كان يعيد إدراج الصفوف في المرحلة الثانية
+        //     (الكيان يبقى Added ومفتاحه المولّد لا يصل إليه قبل
+        //     AcceptAllChanges). الآن: لقطة حالات قبل الحفظ، ثم
+        //     قبول داخلي بعد مرحلة البيانات (تنتشر المفاتيح
+        //     الحقيقية لسطر التدقيق ولا تُدرج الصفوف ثانية)، ثم
+        //     مرحلة أسطر التدقيق. إن طلب المستدعي false تُستعاد
+        //     حالات ما قبل الحفظ (Added/Modified بقيمها الأصلية/
+        //     Deleted) بعد الالتزام فيبقى عقده مع EF كما هو:
+        //     عليه AcceptAllChanges بنفسه، وحفظ ثانٍ قبل القبول
+        //     خطأ مفتاح مكرر صريح كما في EF الأصلي لا إدراج صامت
+        //     مكرر. الاستعادة نفسها عند الفشل/التراجع حتى تبقى
+        //     التغييرات قابلة لإعادة المحاولة.
+        // (4) قفل عملية واحد (SemaphoreSlim) للمسارين المتزامن
+        //     وغير المتزامن معًا — قفلان منفصلان كانا يسمحان
+        //     لحفظ متزامن وآخر غير متزامن بحساب التسلسل نفسه.
+        //     التداخل المسموح لنفس السياق فقط (مالك القفل في
+        //     AsyncLocal)؛ سياق آخر متداخل داخل حفظ جارٍ على
+        //     الخيط نفسه سينتظر — لا مسار قائم يفعل ذلك.
+        //     الانتظارات الداخلية ConfigureAwait(false) حتى لا
+        //     يتعطل المسار غير المتزامن على خيط واجهة ينتظر
+        //     القفل في حفظ متزامن.
+        private static readonly System.Threading.SemaphoreSlim
+            AuditSaveGate = new(1, 1);
+        private static readonly System.Threading.AsyncLocal<AppDbContext?>
+            AuditSaveOwner = new();
+
+        /// <summary>لقطة حالة كيان قبل الحفظ لاستعادتها عند false/الفشل.</summary>
+        private sealed class EntryStateSnapshot
+        {
+            public EntityEntry Entry = null!;
+            public EntityState State;
+            public PropertyValues OriginalValues = null!;
+            public bool[] ModifiedFlags = Array.Empty<bool>();
+        }
+
+        private System.Collections.Generic.List<EntryStateSnapshot>
+            SnapshotEntryStates() =>
+            ChangeTracker.Entries()
+                .Where(e => e.State is EntityState.Added
+                    or EntityState.Modified or EntityState.Deleted)
+                .Select(e => new EntryStateSnapshot
+                {
+                    Entry = e,
+                    State = e.State,
+                    OriginalValues = e.OriginalValues.Clone(),
+                    ModifiedFlags = e.Properties
+                        .Select(p => p.IsModified).ToArray()
+                })
+                .ToList();
+
+        private static void RestoreEntryStates(
+            System.Collections.Generic.List<EntryStateSnapshot> snapshots)
+        {
+            foreach (var snapshot in snapshots)
+            {
+                var entry = snapshot.Entry;
+                switch (snapshot.State)
+                {
+                    case EntityState.Added:
+                        // المفتاح المولّد الحقيقي باقٍ في الكيان؛
+                        // قبول المستدعي يحوّله Unchanged
+                        entry.State = EntityState.Added;
+                        break;
+                    case EntityState.Deleted:
+                        entry.State = EntityState.Deleted;
+                        break;
+                    case EntityState.Modified:
+                        entry.State = EntityState.Modified;
+                        entry.OriginalValues
+                            .SetValues(snapshot.OriginalValues);
+                        var properties = entry.Properties.ToList();
+                        for (int i = 0;
+                             i < properties.Count
+                             && i < snapshot.ModifiedFlags.Length;
+                             i++)
+                            properties[i].IsModified =
+                                snapshot.ModifiedFlags[i];
+                        break;
+                }
+            }
+        }
+
+        private void DetachUnsavedAuditDrafts(
+            System.Collections.Generic.List<DataAuditService.Draft> drafts)
+        {
+            // أسطر تدقيق لم تُحفظ لا تبقى معلقة لتُكتب في
+            // حفظ لاحق بلا تغييرها
+            foreach (var draft in drafts)
+                if (Entry(draft.Audit).State == EntityState.Added)
+                    Entry(draft.Audit).State = EntityState.Detached;
+        }
+
         public override int SaveChanges(bool acceptAllChangesOnSuccess)
         {
             GuardSavePermissions();
             GuardContractArchiveState();
-            return base.SaveChanges(acceptAllChangesOnSuccess);
+            if (!DataAuditService.HasAuditedChanges(this))
+                return base.SaveChanges(acceptAllChangesOnSuccess);
+            bool nested = ReferenceEquals(AuditSaveOwner.Value, this);
+            if (!nested)
+                AuditSaveGate.Wait();
+            var previousOwner = AuditSaveOwner.Value;
+            AuditSaveOwner.Value = this;
+            try
+            {
+                var drafts = DataAuditService.Capture(this);
+                if (drafts.Count == 0)
+                    return base.SaveChanges(acceptAllChangesOnSuccess);
+                var snapshots = SnapshotEntryStates();
+                bool ownTransaction = Database.IsRelational()
+                    && Database.CurrentTransaction == null;
+                using var transaction = ownTransaction
+                    ? Database.BeginTransaction()
+                    : null;
+                try
+                {
+                    int written = base.SaveChanges(
+                        acceptAllChangesOnSuccess: false);
+                    // قبول داخلي: تنتشر المفاتيح المولّدة ولا
+                    // تُدرج الصفوف ثانية في مرحلة التدقيق
+                    ChangeTracker.AcceptAllChanges();
+                    DataAuditService.CompleteAndAttach(this, drafts);
+                    // مراجعة سند الثانية (3): أسطر التدقيق
+                    // تفصيل داخلي لا يدخل قيمة الإرجاع؛ العقد
+                    // قبل بند 6 أن الإرجاع عدد تغييرات
+                    // المستدعي، ومستدعٍ يقارن العدد (لا يوجد
+                    // حاليًا — فُحصت كل المواضع) لا ينكسر
+                    base.SaveChanges(
+                        acceptAllChangesOnSuccess: false);
+                    transaction?.Commit();
+                    if (acceptAllChangesOnSuccess)
+                        ChangeTracker.AcceptAllChanges();
+                    else
+                    {
+                        foreach (var draft in drafts)
+                            Entry(draft.Audit).State = EntityState.Unchanged;
+                        RestoreEntryStates(snapshots);
+                    }
+                    // مرجع رأس السلسلة خارج القاعدة بعد الالتزام
+                    // (إصلاح 6)؛ مع معاملة خارجية ينتظر التزام
+                    // المستدعي ويُصلحه التحقق بالتقدم للأمام
+                    if (ownTransaction || !Database.IsRelational())
+                        DataAuditService.RecordChainHeadReference(drafts);
+                    return written;
+                }
+                catch
+                {
+                    transaction?.Rollback();
+                    DetachUnsavedAuditDrafts(drafts);
+                    RestoreEntryStates(snapshots);
+                    throw;
+                }
+            }
+            finally
+            {
+                AuditSaveOwner.Value = previousOwner;
+                if (!nested)
+                    AuditSaveGate.Release();
+            }
         }
 
         public override async Task<int> SaveChangesAsync(
@@ -173,9 +334,75 @@ namespace SimpleAccountingAppNew
             CancellationToken cancellationToken = default)
         {
             GuardSavePermissions();
-            await GuardContractArchiveStateAsync(cancellationToken);
-            return await base.SaveChangesAsync(
-                acceptAllChangesOnSuccess, cancellationToken);
+            await GuardContractArchiveStateAsync(cancellationToken)
+                .ConfigureAwait(false);
+            if (!DataAuditService.HasAuditedChanges(this))
+                return await base.SaveChangesAsync(
+                    acceptAllChangesOnSuccess, cancellationToken)
+                    .ConfigureAwait(false);
+            bool nested = ReferenceEquals(AuditSaveOwner.Value, this);
+            if (!nested)
+                await AuditSaveGate.WaitAsync(cancellationToken)
+                    .ConfigureAwait(false);
+            var previousOwner = AuditSaveOwner.Value;
+            AuditSaveOwner.Value = this;
+            try
+            {
+                var drafts = await DataAuditService.CaptureAsync(
+                    this, cancellationToken).ConfigureAwait(false);
+                if (drafts.Count == 0)
+                    return await base.SaveChangesAsync(
+                        acceptAllChangesOnSuccess, cancellationToken)
+                        .ConfigureAwait(false);
+                var snapshots = SnapshotEntryStates();
+                bool ownTransaction = Database.IsRelational()
+                    && Database.CurrentTransaction == null;
+                await using var transaction = ownTransaction
+                    ? await Database.BeginTransactionAsync(cancellationToken)
+                        .ConfigureAwait(false)
+                    : null;
+                try
+                {
+                    int written = await base.SaveChangesAsync(
+                        acceptAllChangesOnSuccess: false, cancellationToken)
+                        .ConfigureAwait(false);
+                    ChangeTracker.AcceptAllChanges();
+                    DataAuditService.CompleteAndAttach(this, drafts);
+                    // كالمزامن: أسطر التدقيق لا تدخل الإرجاع
+                    await base.SaveChangesAsync(
+                        acceptAllChangesOnSuccess: false, cancellationToken)
+                        .ConfigureAwait(false);
+                    if (transaction != null)
+                        await transaction.CommitAsync(cancellationToken)
+                            .ConfigureAwait(false);
+                    if (acceptAllChangesOnSuccess)
+                        ChangeTracker.AcceptAllChanges();
+                    else
+                    {
+                        foreach (var draft in drafts)
+                            Entry(draft.Audit).State = EntityState.Unchanged;
+                        RestoreEntryStates(snapshots);
+                    }
+                    if (ownTransaction || !Database.IsRelational())
+                        DataAuditService.RecordChainHeadReference(drafts);
+                    return written;
+                }
+                catch
+                {
+                    if (transaction != null)
+                        await transaction.RollbackAsync(cancellationToken)
+                            .ConfigureAwait(false);
+                    DetachUnsavedAuditDrafts(drafts);
+                    RestoreEntryStates(snapshots);
+                    throw;
+                }
+            }
+            finally
+            {
+                AuditSaveOwner.Value = previousOwner;
+                if (!nested)
+                    AuditSaveGate.Release();
+            }
         }
 
         public DbSet<Notification> Notifications { get; set; }
@@ -236,6 +463,9 @@ namespace SimpleAccountingAppNew
         public DbSet<SiteAttachment> SiteAttachments { get; set; }
         public DbSet<SiteNote> SiteNotes { get; set; }
         public DbSet<SiteAuditLog> SiteAuditLogs { get; set; }
+
+        // سجل تدقيق تغييرات البيانات العام (بند 6)
+        public DbSet<AuditEntry> AuditEntries { get; set; }
 
         // Supervision Fee Automation (v1.3.00)
         public DbSet<SiteProjectExpense> SiteProjectExpenses { get; set; }
@@ -315,6 +545,20 @@ namespace SimpleAccountingAppNew
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
+            // سجل التدقيق (بند 6): فهرس فريد لسلسلة الجهاز/المقطع
+            // يمنع تسلسلين بنفس الرقم، وفهارس بحث الشاشة. لا
+            // مفاتيح خارجية: السطر لقطة تاريخية لا يتبع حذف كيان
+            // ولا يُعاد توجيهه بإعادة ترقيم.
+            modelBuilder.Entity<AuditEntry>()
+                .HasIndex(a => new { a.DeviceId, a.SegmentId, a.Sequence })
+                .IsUnique();
+            modelBuilder.Entity<AuditEntry>()
+                .HasIndex(a => a.OccurredAtUtc);
+            modelBuilder.Entity<AuditEntry>()
+                .HasIndex(a => new { a.EntityType, a.EntityKey });
+            modelBuilder.Entity<AuditEntry>()
+                .HasIndex(a => a.CorrelationId);
+
             modelBuilder.Entity<User>()
                 .HasIndex(u => u.Username)
                 .IsUnique();

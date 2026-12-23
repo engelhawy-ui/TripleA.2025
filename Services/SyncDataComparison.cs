@@ -26,7 +26,7 @@ namespace SimpleAccountingAppNew.Services
             new(StringComparer.OrdinalIgnoreCase)
             {
                 "__EFMigrationsHistory", "__EFMigrationsLock", "Notifications",
-                "SiteAuditLogs", "_SyncMeta", "_MergeConflicts",
+                "SiteAuditLogs", "AuditEntries", "_SyncMeta", "_MergeConflicts",
                 // علامات حالة داخلية يزرعها البرنامج/الترحيل نفسه (علامة
                 // زرع القوالب الافتراضية) — كسجل الترحيلات: ظهورها أو
                 // تغيّرها وحده ليس تغيير بيانات مستخدم، وإلا بدا الجهاز

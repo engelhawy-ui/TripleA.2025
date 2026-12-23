@@ -93,6 +93,77 @@ namespace SimpleAccountingAppNew.Services
         }
 
         /// <summary>
+        /// التطابق الوحيد لنص بحث غير فارغ، أو null إن لم يوجد أو
+        /// وُجد أكثر من واحد. عيب حسابات العملاء: كتابة الاسم حتى
+        /// بقى عميل واحد معروضًا برصيده وحركاته، لكن الاختيار لم
+        /// يثبت فقال زر رابط الكشف «اختر العميل أولًا». التطابق
+        /// الوحيد يجب أن يثبّت الاختيار نفسه الذي يعرضه، لا أن
+        /// يبقى عرضًا بلا اختيار. العنصر المثبّت (pinned «الكل»)
+        /// لا يُحسب تطابقًا ولا يُختار تلقائيًا أبدًا.
+        /// تطابق تام لاسم العرض (بعد التطبيع) يكسب وحده ولو طابق
+        /// البحث الجزئي عناصر أخرى، لأنه اختيار مقصود لا تخمين.
+        /// </summary>
+        public static T? UniqueMatch<T>(
+            IEnumerable<T> items,
+            string? query,
+            Func<T, string?[]> fieldsOf,
+            Func<T, string?>? displayOf = null,
+            T? pinned = null) where T : class
+        {
+            if (string.IsNullOrWhiteSpace(query))
+                return null;
+            var candidates = items
+                .Where(item => !ReferenceEquals(item, pinned))
+                .ToList();
+            if (displayOf != null)
+            {
+                var exact = candidates
+                    .Where(item => IsDisplayText(query, displayOf(item)))
+                    .ToList();
+                if (exact.Count == 1)
+                    return exact[0];
+                if (exact.Count > 1)
+                    return null;
+            }
+            var matches = candidates
+                .Where(item => Matches(query, fieldsOf(item)))
+                .Take(2)
+                .ToList();
+            return matches.Count == 1 ? matches[0] : null;
+        }
+
+        /// <summary>
+        /// حسم اختيار قائمة بحث قبل إجراء يعتمد عليه (كشف/إضافة):
+        /// اختيار مثبّت قائم يكسب ما لم يكن نص الخانة بحثًا لا
+        /// يطابقه ويطابق عنصرًا واحدًا غيره وحده — عندها الوحيد
+        /// هو المقصود المعروض. بلا اختيار مثبّت: التطابق الوحيد
+        /// وحده يثبّت، وتعدد/انعدام التطابق يعيد null فلا يُنفَّذ
+        /// الإجراء على عميل لم يُختر بيقين.
+        /// </summary>
+        public static T? ResolveSelection<T>(
+            IEnumerable<T> items,
+            T? selected,
+            string? text,
+            Func<T, string?[]> fieldsOf,
+            Func<T, string?>? displayOf = null,
+            T? pinned = null) where T : class
+        {
+            var list = items as IReadOnlyCollection<T> ?? items.ToList();
+            if (selected != null)
+            {
+                if (string.IsNullOrWhiteSpace(text)
+                    || Matches(text, fieldsOf(selected))
+                    || (displayOf != null
+                        && IsDisplayText(text, displayOf(selected))))
+                    return selected;
+                // نص بحث لا يطابق المثبّت ولا وحيدًا غيره: لا
+                // يُنفَّذ الإجراء على اختيار بائت يخالف ما كُتب
+                return UniqueMatch(list, text, fieldsOf, displayOf, pinned);
+            }
+            return UniqueMatch(list, text, fieldsOf, displayOf, pinned);
+        }
+
+        /// <summary>
         /// هل النص المكتوب هو اسم العرض نفسه بعد التطبيع؟ (حدث اختيار
         /// كتب الاسم في الخانة، لا بحث جديد — فلا تُفلتر القائمة به.)
         /// </summary>

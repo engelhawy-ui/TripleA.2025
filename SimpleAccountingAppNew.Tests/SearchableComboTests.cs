@@ -173,5 +173,74 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Equal("احمد الشاذلي 33",
                 SearchableComboLogic.Normalize("أحمد الشاذلى ٣٣"));
         }
+        [Fact]
+        public void UniqueMatch_SingleTypedName_CommitsThatClient()
+        {
+            // عيب حسابات العملاء: كتابة الاسم حتى بقى عميل واحد
+            // معروضًا، لكن الاختيار لم يثبت فرفض زر رابط الكشف
+            var found = SearchableComboLogic.UniqueMatch(
+                Clients, "فاطمه", Fields, r => r.Name, pinned: Clients[0]);
+            Assert.Same(Clients[2], found);
+            // بحث يطابق أكثر من واحد أو لا أحد: لا تثبيت تخميني
+            Assert.Null(SearchableComboLogic.UniqueMatch(
+                Clients, "ا", Fields, r => r.Name, pinned: Clients[0]));
+            Assert.Null(SearchableComboLogic.UniqueMatch(
+                Clients, "خالد", Fields, r => r.Name, pinned: Clients[0]));
+            Assert.Null(SearchableComboLogic.UniqueMatch(
+                Clients, "  ", Fields, r => r.Name, pinned: Clients[0]));
+            // المثبّت «كل العملاء» لا يُختار تلقائيًا أبدًا
+            Assert.Null(SearchableComboLogic.UniqueMatch(
+                Clients, "كل العملاء", Fields, r => r.Name,
+                pinned: Clients[0]));
+        }
+
+        [Fact]
+        public void ResolveSelection_UniqueTypedName_BeatsMissingSelection()
+        {
+            // لا اختيار مثبّت + اسم وحيد مكتوب = ذلك العميل،
+            // فيعمل الكشف/الرابط على المعروض نفسه
+            var resolved = SearchableComboLogic.ResolveSelection(
+                Clients, null, "الزهراء", Fields, r => r.Name,
+                pinned: Clients[0]);
+            Assert.Same(Clients[2], resolved);
+            // نص غامض بلا اختيار: null لا عميل عشوائي
+            Assert.Null(SearchableComboLogic.ResolveSelection(
+                Clients, null, "ا", Fields, r => r.Name,
+                pinned: Clients[0]));
+        }
+
+        [Fact]
+        public void ResolveClientSelection_AccountsForm_UniqueNameAndStaleGuard()
+        {
+            var clients = new[]
+            {
+                new Client
+                {
+                    ID = 10, ClientCode = "C-10",
+                    OwnerName = "سميره تجريبية", PieceNumber = "278"
+                },
+                new Client
+                {
+                    ID = 11, ClientCode = "C-11",
+                    OwnerName = "سمير تجريبي", PieceNumber = "100"
+                }
+            };
+            // كتابة «سميره 278» تطابق واحدة وحدها رغم تشابه الاسمين
+            Assert.Same(clients[0], AccountsForm.ResolveClientSelection(
+                clients, null, "سميره 278"));
+            // اختيار مثبّت ونصه اسم عرضه: يبقى
+            Assert.Same(clients[1], AccountsForm.ResolveClientSelection(
+                clients, clients[1], clients[1].DisplayName));
+            // نص بحث وحيد لغير المثبّت: الوحيد هو المقصود
+            Assert.Same(clients[0], AccountsForm.ResolveClientSelection(
+                clients, clients[1], "C-10"));
+            // نص لا يطابق أحدًا: لا إجراء على اختيار بائت
+            Assert.Null(AccountsForm.ResolveClientSelection(
+                clients, clients[1], "اسم غير موجود"));
+            // نص الإرشاد قبل الاختيار لا يلغي اختيارًا مثبّتًا
+            Assert.Same(clients[1], AccountsForm.ResolveClientSelection(
+                clients, clients[1], AccountsForm.ChooseClientPrompt));
+        }
+
     }
 }

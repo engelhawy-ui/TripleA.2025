@@ -101,6 +101,26 @@ namespace SimpleAccountingAppNew.Views
                 FullBackupStatusTextBlock.Foreground = decision.WarningMessage != null
                     ? System.Windows.Media.Brushes.DarkOrange
                     : System.Windows.Media.Brushes.Gray;
+                // تجربة الاستعادة وحالة الحماية الصادقة (بند 6)
+                string trialText = RestoreTrialService.TrialStalenessText(
+                    settings?.LastSuccessfulRestoreTrialUtc,
+                    DateTime.UtcNow,
+                    settings?.RestoreTrialIntervalDays ?? 30);
+                if (!string.IsNullOrWhiteSpace(
+                        settings?.LastRestoreTrialBackupName))
+                    trialText += $" آخر نسخة مجرَّبة: {settings!.LastRestoreTrialBackupName}" +
+                        (settings.LastRestoreTrialSuccess
+                            ? " (ناجحة)." : " (فاشلة).");
+                RestoreTrialStatusTextBlock.Text = trialText;
+                RestoreTrialStatusTextBlock.Foreground =
+                    RestoreTrialService.IsTrialStale(
+                        settings?.LastSuccessfulRestoreTrialUtc,
+                        DateTime.UtcNow,
+                        settings?.RestoreTrialIntervalDays ?? 30)
+                        ? System.Windows.Media.Brushes.DarkOrange
+                        : System.Windows.Media.Brushes.Gray;
+                ProtectionStatusTextBlock.Text =
+                    _backupService.GetProtectionStatus().SummaryText;
             }
             catch
             {
@@ -166,6 +186,71 @@ namespace SimpleAccountingAppNew.Views
                 $"النسخة «{Path.GetFileName(path)}» مشفرة بكلمة سر.\n" +
                 "أدخل كلمة سر التشفير لفكها واستعادتها. كلمة خاطئة أو إلغاء " +
                 "يعني عدم استبدال أي شيء.");
+        }
+
+        /// <summary>
+        /// تجربة استعادة النسخة المختارة من القائمة (أو أحدث
+        /// نسخة إن لم تُختر) في بيئة معزولة لا تمس الحية، مع
+        /// تقرير عربي مفصل وتسجيل النتيجة وتاريخها.
+        /// </summary>
+        private async void TrialRestoreButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!PermissionService.RequireOrWarn(AppPermission.Restore, this))
+                return;
+            try
+            {
+                var selected = BackupFilesListBox.SelectedItem
+                    as BackupFileStore.BackupListEntry;
+                selected ??= _backupService.GetBackupEntries()
+                    .FirstOrDefault();
+                if (selected == null)
+                {
+                    MessageBox.Show(
+                        "لا توجد نسخة احتياطية لتجربة استعادتها بعد. " +
+                        "أنشئ نسخة أولًا ثم جرّب استعادتها.",
+                        "تجربة استعادة", MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                    return;
+                }
+                string? password = AskBackupPasswordIfEncrypted(
+                    selected.FullPath);
+                if (password == null)
+                {
+                    UpdateStatus(
+                        "أُلغيت تجربة الاستعادة — لم تُدخل كلمة سر النسخة المشفرة",
+                        false);
+                    return;
+                }
+                UpdateStatus(
+                    $"جاري تجربة استعادة «{selected.Name}» في بيئة معزولة...",
+                    true);
+                TrialRestoreButton.IsEnabled = false;
+                try
+                {
+                    var report = await _backupService.TrialRestoreAsync(
+                        selected.FullPath,
+                        string.IsNullOrEmpty(password) ? null : password);
+                    UpdateStatus(report.Success
+                        ? "نجحت تجربة الاستعادة — النسخة سليمة"
+                        : "فشلت تجربة الاستعادة — راجع التقرير", false);
+                    MessageBox.Show(report.ToDetailedText(),
+                        "تقرير تجربة الاستعادة", MessageBoxButton.OK,
+                        report.Success
+                            ? MessageBoxImage.Information
+                            : MessageBoxImage.Warning);
+                }
+                finally
+                {
+                    TrialRestoreButton.IsEnabled = true;
+                    RefreshFullBackupStatus();
+                }
+            }
+            catch (Exception ex)
+            {
+                UpdateStatus("خطأ في تجربة الاستعادة", false);
+                ArabicError.Show(this, "تجربة الاستعادة",
+                    ex.InnerException ?? ex);
+            }
         }
 
         private async void CreateBackupButton_Click(object sender, RoutedEventArgs e)

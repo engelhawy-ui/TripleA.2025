@@ -47,6 +47,7 @@ namespace SimpleAccountingAppNew.Services
         private static Timer? _timer;
         private static bool _started;
         private static bool _warningShown;
+        private static bool _restoreTrialWarningShown;
         private static readonly object Gate = new();
 
         /// <summary>تطبيع الفترة: قيمة تالفة/صفرية تعود للأسبوع الافتراضي.</summary>
@@ -149,11 +150,53 @@ namespace SimpleAccountingAppNew.Services
                 };
                 if (!string.IsNullOrEmpty(warning))
                     ShowWarningOnce(warning);
+                CheckRestoreTrialStalenessOnce();
             }
             catch
             {
                 // فحص الجدولة لا يعطل البرنامج؛ القدم يظهر في
                 // الإعدادات ونافذة النسخ عند فتحهما
+            }
+        }
+
+        /// <summary>
+        /// تنبيه قدم تجربة الاستعادة مرة واحدة في التشغيل (بند 6):
+        /// النسخة التي لم تُجرَّب استعادتها منذ الفترة (شهريًا
+        /// افتراضيًا) أو لم تُجرَّب قط لا تُعد حماية مثبتة. التنبيه
+        /// إرشادي فقط ولا يشغّل تجربة تلقائية ولا يمس بيانات.
+        /// </summary>
+        private static void CheckRestoreTrialStalenessOnce()
+        {
+            try
+            {
+                var settings = UnifiedSettingsStore.Load();
+                if (!RestoreTrialService.IsTrialStale(
+                        settings.LastSuccessfulRestoreTrialUtc,
+                        DateTime.UtcNow,
+                        settings.RestoreTrialIntervalDays))
+                    return;
+                lock (Gate)
+                {
+                    if (_restoreTrialWarningShown)
+                        return;
+                    _restoreTrialWarningShown = true;
+                }
+                string message =
+                    RestoreTrialService.TrialStalenessText(
+                        settings.LastSuccessfulRestoreTrialUtc,
+                        DateTime.UtcNow,
+                        settings.RestoreTrialIntervalDays) +
+                    "\nافتح نافذة النسخ الاحتياطي واضغط «تجربة استعادة " +
+                    "(لا تمس بياناتك)» على أحدث نسخة لإثبات أنها قابلة " +
+                    "للاستعادة فعلًا.";
+                Application.Current?.Dispatcher.BeginInvoke(() =>
+                    MessageBox.Show(message, "تنبيه تجربة الاستعادة",
+                        MessageBoxButton.OK, MessageBoxImage.Warning));
+            }
+            catch
+            {
+                // فشل قراءة الإعدادات هنا لا يعطل التشغيل؛ حالة
+                // التجربة ظاهرة أيضًا في نافذة النسخ الاحتياطي
             }
         }
 
