@@ -1,6 +1,8 @@
 using System;
 using System.Linq;
 using SimpleAccountingAppNew.Models;
+using Microsoft.EntityFrameworkCore;
+using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 using Xunit;
 

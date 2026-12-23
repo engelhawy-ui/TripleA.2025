@@ -416,6 +416,22 @@ try {
     $null = Wait-Window $app.Id 'الصفحة الرئيسية' 60
     Log 'v53-v56 additions pages opened: OCR, material prices, site/stage budget, clients summary'
 
+    # Item 9: reports center -> cash flow forecast (Sanad review)
+    $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 30
+    Activate-Window $homeWin 'home-reports'
+    Click-Element (Find-ByName $homeWin '📑 التقارير المتقدمة والتحليل ← مركز التقارير' 45) 'ReportsCenterButton'
+    $reports = Wait-Window $app.Id 'مركز التقارير' 60
+    Start-Sleep -Seconds 2
+    Save-Screenshot '06f-reports-center.png'
+    Click-Element (Find-ById $reports 'CashFlowOpenButton' 45) 'CashFlowOpenButton'
+    $cashflow = Wait-Window $app.Id 'التدفق النقدي المتوقع' 60
+    Start-Sleep -Seconds 3
+    Save-Screenshot '06g-cashflow-forecast.png'
+    Log 'item9 cash flow forecast opened from reports center'
+    $cashflowPattern = $cashflow.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
+    $cashflowPattern.Close()
+    Start-Sleep -Seconds 2
+
     $trialDir = Join-Path $ArtifactDir 'trial-attachment'
     New-Item -ItemType Directory -Force -Path $trialDir | Out-Null
     $txt = Join-Path $trialDir 'trial-attachment.txt'

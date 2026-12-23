@@ -39,7 +39,12 @@
                     <CheckBox x:Name="ConfirmedOnlyCheck" Content="مؤكد فقط (بدون متوقع)"
                               VerticalAlignment="Center" Margin="0,0,18,0"
                               Checked="Scenario_Changed" Unchecked="Scenario_Changed"/>
-                    <Button Content="تحديث" Width="90" Height="34" Click="Refresh_Click"/>
+                    <TextBlock Text="حد أمان نقدي:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox x:Name="SafetyFloorBox" Width="110" Height="34"
+                             VerticalContentAlignment="Center" Padding="8,0"
+                             ToolTip="فارغ = بلا حد أمان؛ لا حد افتراضي من البرنامج"/>
+                    <Button Content="تحديث" Width="90" Height="34" Margin="14,0,0,0" Click="Refresh_Click"/>
+                    <Button Content="تصدير تقرير" Width="110" Height="34" Margin="10,0,0,0" Click="Export_Click"/>
                 </WrapPanel>
                 <TextBlock x:Name="WarningsText" Foreground="#7D6608" FontSize="12"
                            TextWrapping="Wrap" Margin="0,8,0,0"/>

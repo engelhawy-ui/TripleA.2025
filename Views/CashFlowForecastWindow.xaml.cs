@@ -35,12 +35,15 @@ namespace SimpleAccountingAppNew.Views
             };
             public string StateText => Item.IsExcluded
                 ? $"مستبعد: {Item.ExcludeReason}"
-                : Item.SourceKind == CashFlowForecastService.SourceManual
-                    ? "يدوي"
-                    : "مرشح من مصدر قائم";
+                : Item.IsSuggestedDate
+                    ? $"مقترح غير مثبت: {Item.SuggestionBasis}"
+                    : Item.SourceKind == CashFlowForecastService.SourceManual
+                        ? "يدوي"
+                        : "مرشح من مصدر قائم";
         }
 
         private List<CashFlowPlanItem> _items = new();
+        private CashFlowForecastResult? _lastResult;
 
         public CashFlowForecastWindow()
         {
@@ -54,13 +57,18 @@ namespace SimpleAccountingAppNew.Views
             {
                 using var context = new AppDbContext();
                 _items = CashFlowForecastService.LoadItems(context);
-                var (opening, custody) =
+                var (opening, custody, official) =
                     CashFlowForecastService.LoadOpening(context);
+                decimal? safetyFloor = decimal.TryParse(
+                    SafetyFloorBox.Text, out decimal floor)
+                    ? floor : null;
                 var result = CashFlowForecastLogic.Build(
                     _items, opening, custody, DateTime.Today,
-                    ConfirmedOnlyCheck.IsChecked == true);
+                    ConfirmedOnlyCheck.IsChecked == true, safetyFloor);
+                _lastResult = result;
                 OpeningText.Text =
-                    $"الافتتاحي اليوم: {opening:N2} ج.م " +
+                    $"رصيد الخزينة الرسمي: {official:N2} ج.م — " +
+                    $"نقد حر افتتاحي: {opening:N2} " +
                     $"(عهد منفصلة: {custody:N2}) — " +
                     $"أدنى رصيد: {result.LowestClosingBalance:N2} " +
                     $"في «{result.LowestBucketLabel}»";
@@ -160,6 +168,47 @@ namespace SimpleAccountingAppNew.Views
 
         private void Refresh_Click(object sender, RoutedEventArgs e) =>
             Refresh();
+
+        private void Export_Click(object sender, RoutedEventArgs e)
+        {
+            if (_lastResult == null)
+                Refresh();
+            if (_lastResult == null)
+                return;
+            var dialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Filter = "نص (*.txt)|*.txt",
+                FileName = $"تدفق-نقدي-{DateTime.Today:yyyy-MM-dd}.txt"
+            };
+            if (dialog.ShowDialog() != true)
+                return;
+            var lines = new List<string>
+            {
+                "التدفق النقدي المتوقع 30/60/90 — TRIPLE.A",
+                $"تاريخ التوليد: {_lastResult.GeneratedAt:yyyy-MM-dd}",
+                $"نقد حر افتتاحي: {_lastResult.OpeningBalance:N2} — عهد منفصلة: {_lastResult.CustodyBalance:N2}",
+                ""
+            };
+            foreach (var bucket in _lastResult.Buckets)
+                lines.Add(
+                    $"{bucket.Label}: وارد {bucket.Inflow:N2}، " +
+                    $"صادر {bucket.Outflow:N2}، صافي {bucket.Net:N2}، " +
+                    $"ختامي {bucket.ClosingBalance:N2}");
+            lines.Add("");
+            lines.Add($"غير مؤرخ/مقترح غير مثبت: {_lastResult.Undated.Count} بندًا");
+            foreach (var item in _lastResult.Undated)
+                lines.Add($"- {item.Title}: {item.Amount:N2}" +
+                    (item.IsSuggestedDate
+                        ? $" (مقترح {item.ExpectedDate:yyyy-MM-dd} — {item.SuggestionBasis})"
+                        : ""));
+            lines.Add($"فات تاريخه: {_lastResult.Overdue.Count} بندًا");
+            lines.Add("");
+            lines.AddRange(_lastResult.DataQualityWarnings);
+            System.IO.File.WriteAllLines(
+                dialog.FileName, lines, System.Text.Encoding.UTF8);
+            MessageBox.Show("اتصدّر التقرير.", "التدفق النقدي المتوقع",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+        }
 
         private void Scenario_Changed(object sender, RoutedEventArgs e)
         {

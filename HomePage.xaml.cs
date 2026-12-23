@@ -399,6 +399,30 @@ namespace SimpleAccountingAppNew
                     ? $"منها {board.UrgentStalledLicensesCount} عاجلة (تنبيهات ذكية)"
                     : "لا تراخيص واقفة";
                 MorningContractsTotalText.Text = board.ExpiringContractsCount.ToString();
+                // سيولة متوقعة بمدى سيناريوهين، لصلاحية مالية+تقارير
+                // فقط (المشاهد يرى اللوحة ولا يرى السيولة)
+                if (Services.CashFlowForecastService.CanView(
+                        CurrentUser.LoggedInUser?.Role))
+                {
+                    var cfItems = Services.CashFlowForecastService
+                        .LoadItems(context);
+                    var (cfOpening, cfCustody, _) =
+                        Services.CashFlowForecastService.LoadOpening(context);
+                    var confirmed = Services.CashFlowForecastLogic.Build(
+                        cfItems, cfOpening, cfCustody, DateTime.Today, true);
+                    var expected = Services.CashFlowForecastLogic.Build(
+                        cfItems, cfOpening, cfCustody, DateTime.Today, false);
+                    MorningCashFlowText.Visibility = Visibility.Visible;
+                    MorningCashFlowText.Text =
+                        $"💧 تدفق نقدي 90 يومًا (ختامي): مؤكد فقط " +
+                        $"{confirmed.Buckets[2].ClosingBalance:N2} — " +
+                        $"مؤكد+متوقع {expected.Buckets[2].ClosingBalance:N2} ج.م؛ " +
+                        $"أدنى فترة {expected.LowestClosingBalance:N2} " +
+                        $"في «{expected.LowestBucketLabel}»" +
+                        (expected.Undated.Count > 0
+                            ? $"؛ {expected.Undated.Count} بندًا غير مؤرخ/مقترح خارج الفترات"
+                            : "");
+                }
                 MorningContractsDetailText.Text = board.ExpiringContractsCount > 0
                     ? $"منتهية حديثًا {board.ExpiredContractsCount} • تنتهي خلال 30 يومًا {board.UpcomingContractsCount}"
                     : "لا عقود تنتهي قريبًا";

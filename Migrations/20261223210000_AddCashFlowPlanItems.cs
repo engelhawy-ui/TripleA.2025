@@ -28,6 +28,7 @@ namespace SimpleAccountingAppNew.Migrations
                     Amount = table.Column<decimal>(type: "TEXT", nullable: false),
                     ExpectedDate = table.Column<DateTime>(type: "TEXT", nullable: true),
                     IsSuggestedDate = table.Column<bool>(type: "INTEGER", nullable: false),
+                    SuggestionBasis = table.Column<string>(type: "TEXT", maxLength: 300, nullable: true),
                     Certainty = table.Column<int>(type: "INTEGER", nullable: false),
                     IsExcluded = table.Column<bool>(type: "INTEGER", nullable: false),
                     ExcludeReason = table.Column<string>(type: "TEXT", maxLength: 500, nullable: true),
@@ -49,7 +50,9 @@ namespace SimpleAccountingAppNew.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_CashFlowPlanItems_SourceKind_SourceKey",
                 table: "CashFlowPlanItems",
-                columns: new[] { "SourceKind", "SourceKey" });
+                columns: new[] { "SourceKind", "SourceKey" },
+                unique: true,
+                filter: "\"SourceKind\" <> 'Manual' AND \"SourceKey\" IS NOT NULL");
         }
 
         /// <inheritdoc />

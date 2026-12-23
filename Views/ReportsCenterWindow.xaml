@@ -216,7 +216,9 @@
                                 <TextBlock Style="{StaticResource CardDescStyle}"
                                            Text="وارد وصادر متوقعان بتواريخ تضبطها بنفسك وسيناريوهان (مؤكد فقط / مؤكد+متوقع)، وغير المؤرخ ظاهر بسطر مستقل، وتنبيه جودة بيانات عند افتتاحي سالب. تخطيط وقراءة فقط، ولا يظهر إلا لمن له صلاحية السجلات المالية والتقارير معًا."/>
                             </StackPanel>
-                            <Button Grid.Column="1" Content="فتح" Style="{StaticResource ReportOpenButtonStyle}"
+                            <Button Grid.Column="1" Content="فتح" x:Name="CashFlowOpenButton"
+                                    AutomationProperties.AutomationId="CashFlowOpenButton"
+                                    Style="{StaticResource ReportOpenButtonStyle}"
                                     VerticalAlignment="Center" Click="CashFlow_Click"/>
                         </Grid>
                     </Border>

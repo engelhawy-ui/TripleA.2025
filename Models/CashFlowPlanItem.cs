@@ -69,6 +69,10 @@ namespace SimpleAccountingAppNew.Models
         /// <summary>التاريخ مقترح من البرنامج ولم يؤكده المستخدم بعد.</summary>
         public bool IsSuggestedDate { get; set; }
 
+        /// <summary>أساس اقتراح التاريخ ظاهرًا للمستخدم.</summary>
+        [MaxLength(300)]
+        public string? SuggestionBasis { get; set; }
+
         public CashFlowCertainty Certainty { get; set; }
             = CashFlowCertainty.Expected;
 

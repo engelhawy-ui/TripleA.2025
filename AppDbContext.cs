@@ -567,7 +567,9 @@ namespace SimpleAccountingAppNew
             // تخطيط لنفس المرشح، وفهرس تاريخ للفترات. لا مفاتيح
             // خارجية: مصدر حُذف يظهر «منتهيًا» لا شبحًا ولا كسرًا.
             modelBuilder.Entity<CashFlowPlanItem>()
-                .HasIndex(i => new { i.SourceKind, i.SourceKey });
+                .HasIndex(i => new { i.SourceKind, i.SourceKey })
+                .IsUnique()
+                .HasFilter("\"SourceKind\" <> 'Manual' AND \"SourceKey\" IS NOT NULL");
             modelBuilder.Entity<CashFlowPlanItem>()
                 .HasIndex(i => i.ExpectedDate);
 

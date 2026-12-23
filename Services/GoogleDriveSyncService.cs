@@ -989,14 +989,10 @@ namespace SimpleAccountingAppNew.Services
                         // حارس مخطط: اعتماد محلي صريح لا يمحو
                         // سحابة أحدث مخططًا بجداول لا يعرفها هذا
                         // الإصدار — حدّث البرنامج أولًا.
-                        var adoptGuard = SyncSchemaGuard.EvaluateFiles(
+                        var adoptRefusal = SchemaGuardRefusal(
                             localDbPath, DownloadTempPath);
-                        if (!adoptGuard.Allowed)
-                            return new CloudSyncResult
-                            {
-                                Status = CloudSyncStatus.UnrecognizedLocalDatabase,
-                                Message = adoptGuard.Message
-                            };
+                        if (adoptRefusal != null)
+                            return adoptRefusal;
                         remoteGeneration = TryReadSyncGeneration(DownloadTempPath);
                     }
                     finally { TryDeleteFile(DownloadTempPath); }
@@ -2080,6 +2076,22 @@ namespace SimpleAccountingAppNew.Services
             };
         }
 
+        /// <summary>
+        /// قرار حارس المخطط لمساري الاعتماد اليدوي (محلي/سحابة)
+        /// وكل تنزيل مرحّل: null = مسموح، غيره رفض صريح.
+        /// </summary>
+        internal static CloudSyncResult? SchemaGuardRefusal(
+            string localDbPath, string remoteDbPath)
+        {
+            var guard = SyncSchemaGuard.EvaluateFiles(
+                localDbPath, remoteDbPath);
+            return guard.Allowed ? null : new CloudSyncResult
+            {
+                Status = CloudSyncStatus.UnrecognizedLocalDatabase,
+                Message = guard.Message
+            };
+        }
+
         private async Task<CloudSyncResult> DownloadAndStageAsync(
             DriveService service, CloudSyncState state, DriveFile remoteFile,
             IProgress<string>? progress, CancellationToken cancellationToken,
@@ -2137,19 +2149,15 @@ namespace SimpleAccountingAppNew.Services
             string liveDbPath = ResolveLiveDbPath();
             if (File.Exists(liveDbPath))
             {
-                var stageGuard = SyncSchemaGuard.EvaluateFiles(
+                var stageRefusal = SchemaGuardRefusal(
                     liveDbPath, DownloadTempPath);
-                if (!stageGuard.Allowed)
+                if (stageRefusal != null)
                 {
                     TryDeleteFile(DownloadTempPath);
-                    SetSyncWarning(state, stageGuard.Message,
+                    SetSyncWarning(state, stageRefusal.Message,
                         WarningKindUnrecognized);
                     SaveState(state);
-                    return new CloudSyncResult
-                    {
-                        Status = CloudSyncStatus.UnrecognizedLocalDatabase,
-                        Message = stageGuard.Message
-                    };
+                    return stageRefusal;
                 }
             }
 

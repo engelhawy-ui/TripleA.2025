@@ -132,6 +132,9 @@ namespace SimpleAccountingAppNew.Services
                     continue;
                 string name = clientNames.TryGetValue(group.Key, out var n)
                     ? n : $"عميل {group.Key}";
+                var (suggested, basis) = SuggestDate(
+                    group.Max(t => t.Date),
+                    "آخر حركة عميل + 30 يومًا");
                 items.Add(new CashFlowPlanItem
                 {
                     SourceKind = SourceClientReceivable,
@@ -139,6 +142,9 @@ namespace SimpleAccountingAppNew.Services
                     Title = $"مستحق عميل: {name}",
                     Direction = CashFlowDirection.Inflow,
                     Amount = -balance,
+                    ExpectedDate = suggested,
+                    IsSuggestedDate = true,
+                    SuggestionBasis = basis,
                     Certainty = CashFlowCertainty.Expected
                 });
             }
@@ -166,6 +172,18 @@ namespace SimpleAccountingAppNew.Services
                 })
                 .ToList()
                 .ToDictionary(x => x.SupplierId, x => x.Total);
+            var oldestInvoice = context.PurchaseInvoices
+                .AsNoTracking()
+                .Where(i => i.Payer
+                            == FinancialSummaryService.SupplierDebtPayer)
+                .GroupBy(i => i.SupplierOrContractorId)
+                .Select(g => new
+                {
+                    SupplierId = g.Key,
+                    Oldest = g.Min(i => i.InvoiceDate)
+                })
+                .ToList()
+                .ToDictionary(x => x.SupplierId, x => x.Oldest);
             var supplierNames = context.SuppliersOrContractors
                 .AsNoTracking()
                 .ToDictionary(s => s.ID, s => s.Name);
@@ -178,6 +196,10 @@ namespace SimpleAccountingAppNew.Services
                     continue;
                 string name = supplierNames.TryGetValue(id, out var n)
                     ? n : $"مورد {id}";
+                var (suggested, basis) = SuggestDate(
+                    oldestInvoice.TryGetValue(id, out var oldest)
+                        ? oldest : DateTime.Today,
+                    "أقدم فاتورة مكتب + 30 يومًا");
                 items.Add(new CashFlowPlanItem
                 {
                     SourceKind = SourceSupplierDue,
@@ -185,6 +207,9 @@ namespace SimpleAccountingAppNew.Services
                     Title = $"مستحق مورد: {name}",
                     Direction = CashFlowDirection.Outflow,
                     Amount = due,
+                    ExpectedDate = suggested,
+                    IsSuggestedDate = true,
+                    SuggestionBasis = basis,
                     Certainty = CashFlowCertainty.Expected
                 });
             }
@@ -192,17 +217,35 @@ namespace SimpleAccountingAppNew.Services
         }
 
         /// <summary>
+        /// مولد تاريخ مقترح مصرح بأساسه: مرجع + 30 يومًا، وإن
+        /// فات فأسبوع من اليوم. المقترح لا يدخل فترة حتى يؤكده
+        /// المستخدم (منطق البناء يعامله كغير مؤرخ).
+        /// </summary>
+        public static (DateTime Date, string Basis) SuggestDate(
+            DateTime reference, string basis)
+        {
+            var suggested = reference.Date.AddDays(30);
+            if (suggested <= DateTime.Today)
+                return (DateTime.Today.AddDays(7),
+                    basis + " — فات موعده فاقترحنا أسبوعًا من اليوم");
+            return (suggested, basis);
+        }
+
+        /// <summary>
         /// الافتتاحي الرسمي (كاش+بنك+محفظة) والعهد منفصلة،
         /// بتعريف TreasuryBalanceService القائم.
         /// </summary>
-        public static (decimal Opening, decimal Custody) LoadOpening(
-            AppDbContext context)
+        public static (decimal Opening, decimal Custody, decimal Official)
+            LoadOpening(AppDbContext context)
         {
             RequireView(PermissionService.CurrentRole);
             var breakdown = TreasuryBalanceService.GetBreakdown(
                 context.TreasuryTransactions.AsNoTracking().ToList());
+            // الرسمي يشمل العهد بتعريف الخزينة القائم؛ الافتتاحي
+            // النقدي الحر كاش+بنك+محفظة، والعهد سطر منفصل
             return (breakdown.Cash + breakdown.Bank + breakdown.Wallet,
-                    breakdown.Custody);
+                    breakdown.Custody,
+                    breakdown.Total);
         }
 
         /// <summary>حفظ ضبط بند (تاريخ/يقين/استبعاد/يدوي) ببوابة خدمة.</summary>
@@ -241,6 +284,7 @@ namespace SimpleAccountingAppNew.Services
             existing.Amount = item.Amount;
             existing.ExpectedDate = item.ExpectedDate;
             existing.IsSuggestedDate = item.IsSuggestedDate;
+            existing.SuggestionBasis = item.SuggestionBasis;
             existing.Certainty = item.Certainty;
             existing.IsExcluded = item.IsExcluded;
             existing.ExcludeReason = item.ExcludeReason;

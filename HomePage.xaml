@@ -413,6 +413,10 @@
                             </StackPanel>
                         </Button>
                     </UniformGrid>
+                    <TextBlock x:Name="MorningCashFlowText" Visibility="Collapsed"
+                               FontSize="12" Foreground="#1A5276" Margin="5,8,5,0"
+                               TextWrapping="Wrap"
+                               ToolTip="مدى سيناريوهين لا رقم واحد؛ التفصيل في مركز التقارير — التدفق النقدي المتوقع"/>
                 </StackPanel>
             </Border>
 

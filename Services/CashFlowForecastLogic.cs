@@ -98,7 +98,10 @@ namespace SimpleAccountingAppNew.Services
             bool confirmedOnly,
             decimal? safetyFloor = null)
         {
-            var list = items
+            var allItems = items.ToList();
+            int possibleCount = allItems.Count(i => !i.IsExcluded
+                && i.Certainty == CashFlowCertainty.Possible);
+            var list = allItems
                 .Where(i => !i.IsExcluded
                             && IncludedInScenario(i.Certainty, confirmedOnly))
                 .ToList();
@@ -179,6 +182,11 @@ namespace SimpleAccountingAppNew.Services
                 warnings.Add(
                     "بعض التواريخ مقترحة من البرنامج وغير مثبتة؛ " +
                     "راجعها وأكّدها قبل الاعتماد على فترتها.");
+            if (possibleCount > 0)
+                warnings.Add(
+                    $"يوجد {possibleCount} بندًا بيقين «محتمل» خارج " +
+                    "السيناريوهين معًا؛ لا يدخل التوقع حتى ترفع يقينه " +
+                    "إلى متوقع أو مؤكد.");
             if (safetyFloor.HasValue
                 && lowest.ClosingBalance < safetyFloor.Value)
                 warnings.Add(
