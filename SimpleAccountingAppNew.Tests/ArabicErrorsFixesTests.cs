@@ -51,7 +51,7 @@ namespace SimpleAccountingAppNew.Tests
         // ---------- ملفات الكثافة: صفر .Message خام ----------
 
         [Theory]
-        [InlineData("Views/SiteManagement/SiteProjectDetailsWindow.xaml.cs", 22)]
+        [InlineData("Views/SiteManagement/SiteProjectDetailsWindow.xaml.cs", 23)]
         [InlineData("Views/Workflow/WorkflowDetailsWindow.xaml.cs", 19)]
         [InlineData("Views/BackupRestoreWindow.xaml.cs", 18)]
         [InlineData("Views/Workflow/CreateWorkflowWindow.xaml.cs", 3)]

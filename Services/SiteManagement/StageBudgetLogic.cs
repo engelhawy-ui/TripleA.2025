@@ -88,7 +88,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         public string StatusDisplay => Status switch
         {
             StageBudgetStatus.OverBudget => AdjustedEstimatedBudget is > 0
-                ? $"⚠ تجاوز التقديري المعدل بمقدار {ActualCost - AdjustedEstimatedBudget.Value:N2}"
+                ? $"⚠ تجاوز الميزانية (التقديري المعدل) بمقدار {ActualCost - AdjustedEstimatedBudget.Value:N2}"
                 : $"⚠ تجاوز الميزانية (تقديري معدل صفر وفعلي {ActualCost:N2})",
             StageBudgetStatus.NearLimit => "⚠ اقترب من حد الميزانية",
             StageBudgetStatus.WithinBudget => "داخل الميزانية",

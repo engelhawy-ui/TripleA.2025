@@ -73,6 +73,8 @@ namespace SimpleAccountingAppNew.Tests
             context.Clients.Add(client);
             var type = new SiteProjectType { TypeName = "سكني" };
             context.SiteProjectTypes.Add(type);
+            var engineer = new Engineer { Name = "مهندس تجريبي" };
+            context.Engineers.Add(engineer);
             context.SaveChanges();
             var project = new SiteProject
             {
@@ -95,6 +97,7 @@ namespace SimpleAccountingAppNew.Tests
             var contract = new ProfessionalSupervisionContract
             {
                 ClientId = client.ID,
+                EngineerId = engineer.Id,
                 ContractNumber = "SUP-701",
                 ContractKind = SupervisionContractKind.Percentage,
                 FeesType = "نسبة مئوية",

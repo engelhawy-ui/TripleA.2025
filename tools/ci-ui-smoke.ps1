@@ -416,7 +416,7 @@ try {
     $null = Find-ById $details 'AddChangeOrderButton' 30
     Save-Screenshot '06h-change-orders-tab.png'
     Click-Element (Find-ById $details 'OpenChangeOrderButton' 45) 'OpenChangeOrderButton'
-    $orderWin = Wait-Window $app.Id 'أمر تغيير واعتماد العميل' 60
+    $orderWin = Wait-Window $app.Id 'CO-001' 60
     Start-Sleep -Seconds 3
     Save-Screenshot '06i-change-order-window.png'
     Log 'item7 change orders tab and order window opened on trial data'

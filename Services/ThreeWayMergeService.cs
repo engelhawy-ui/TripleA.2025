@@ -176,6 +176,10 @@ namespace SimpleAccountingAppNew.Services
                 // أمر تغيير (7): روابط بلا FK معلن تُصلَح بعد
                 // إعادة الترقيم — بند مصدر ورسمة مرفقة وأمر سابق
                 // وحدث مشروع واستحقاق أتعاب ومرآة حساب العميل
+                ["ChangeOrders.ProjectId"] = "SiteProjects",
+                ["ChangeOrders.StageId"] = "SiteProjectStages",
+                ["ChangeOrderLines.ChangeOrderId"] = "ChangeOrders",
+                ["ChangeOrderEvents.ChangeOrderId"] = "ChangeOrders",
                 ["ChangeOrders.SourceSnagNoteId"] = "SiteNotes",
                 ["ChangeOrders.DrawingAttachmentId"] = "SiteAttachments",
                 ["ChangeOrders.ReplacesChangeOrderId"] = "ChangeOrders",
