@@ -202,30 +202,30 @@ try {
         Start-Sleep -Milliseconds 500
     }
     Log "welcome dialog clicked: $welcomeClicked okClicks=$okClicks"
-    $home = Wait-Window $app.Id 'الصفحة الرئيسية' 90
+    $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 90
     try {
-        $windowPattern = $home.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
+        $windowPattern = $homeWin.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
         $windowPattern.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Maximized)
     } catch { Log "maximize skipped: $($_.Exception.Message)" }
     Start-Sleep -Seconds 3
     Save-Screenshot '02-home.png'
 
-    Click-Element (Find-ById $home 'SettingsButton' 45) 'SettingsButton'
+    Click-Element (Find-ById $homeWin 'SettingsButton' 45) 'SettingsButton'
     Start-Sleep -Seconds 4
     Save-Screenshot '03-settings.png'
-    Click-Element (Find-ByName $home 'الرئيسية' 30) 'Settings home'
+    Click-Element (Find-ByName $homeWin 'الرئيسية' 30) 'Settings home'
     Start-Sleep -Seconds 2
-    $home = Wait-Window $app.Id 'الصفحة الرئيسية' 30
+    $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 30
 
-    Click-Element (Find-ById $home 'ClientsButton' 45) 'ClientsButton'
+    Click-Element (Find-ById $homeWin 'ClientsButton' 45) 'ClientsButton'
     $clients = Wait-Window $app.Id 'إدارة العملاء' 60
     Start-Sleep -Seconds 3
     Save-Screenshot '04-clients.png'
     Click-Element (Find-ByName $clients 'الرئيسية' 30) 'Clients home'
     Start-Sleep -Seconds 2
-    $home = Wait-Window $app.Id 'الصفحة الرئيسية' 60
+    $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
 
-    Click-Element (Find-ById $home 'SuppliersButton' 45) 'SuppliersButton'
+    Click-Element (Find-ById $homeWin 'SuppliersButton' 45) 'SuppliersButton'
     $suppliers = Wait-Window $app.Id 'إدارة الموردين' 60
     Start-Sleep -Seconds 3
     Save-Screenshot '05-suppliers.png'
@@ -235,33 +235,33 @@ try {
     Save-Screenshot '06-home-return.png'
 
     # v53-v56 additions on isolated trial DB (no live data, no sending):
-    Click-Element (Find-ById $home 'PurchaseInvoicesButton' 45) 'PurchaseInvoicesButton'
+    Click-Element (Find-ById $homeWin 'PurchaseInvoicesButton' 45) 'PurchaseInvoicesButton'
     $invoices = Wait-Window $app.Id 'إدارة فواتير المشتريات' 60
     $null = Find-ByName $invoices 'فاتورة من صورة (قراءة محلية)' 30
     Start-Sleep -Seconds 2
     Save-Screenshot '06b-purchase-invoices-ocr.png'
     Click-Element (Find-ByName $invoices 'الرئيسية' 30) 'Invoices home'
     Start-Sleep -Seconds 2
-    $home = Wait-Window $app.Id 'الصفحة الرئيسية' 60
+    $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
 
-    Click-Element (Find-ById $home 'SettingsButton' 45) 'SettingsButton material prices'
+    Click-Element (Find-ById $homeWin 'SettingsButton' 45) 'SettingsButton material prices'
     Start-Sleep -Seconds 3
-    Click-Element (Find-ByName $home 'أسعار الخامات والتسعير' 45) 'MaterialPricesButton'
+    Click-Element (Find-ByName $homeWin 'أسعار الخامات والتسعير' 45) 'MaterialPricesButton'
     Start-Sleep -Seconds 3
     Save-Screenshot '06c-material-prices.png'
-    Click-Element (Find-ByName $home 'الرئيسية' 30) 'Material prices home'
+    Click-Element (Find-ByName $homeWin 'الرئيسية' 30) 'Material prices home'
     Start-Sleep -Seconds 2
-    $home = Wait-Window $app.Id 'الصفحة الرئيسية' 60
+    $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
 
-    Click-Element (Find-ById $home 'SiteManagementButton' 45) 'SiteManagementButton'
+    Click-Element (Find-ById $homeWin 'SiteManagementButton' 45) 'SiteManagementButton'
     $sites = Wait-Window $app.Id 'متابعة المواقع' 60
     Start-Sleep -Seconds 3
     Save-Screenshot '06d-site-management-stage-budget.png'
     Click-Element (Find-ByName $sites 'الرئيسية' 30) 'Sites home'
     Start-Sleep -Seconds 2
-    $home = Wait-Window $app.Id 'الصفحة الرئيسية' 60
+    $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
 
-    Click-Element (Find-ById $home 'ClientsSummaryButton' 45) 'ClientsSummaryButton'
+    Click-Element (Find-ById $homeWin 'ClientsSummaryButton' 45) 'ClientsSummaryButton'
     $summary = Wait-Window $app.Id 'ملخص أرصدة العملاء' 60
     Start-Sleep -Seconds 3
     Save-Screenshot '06e-clients-summary-statement-link.png'

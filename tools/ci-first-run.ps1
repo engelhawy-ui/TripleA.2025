@@ -173,10 +173,10 @@ function Login-And-Home($app, [string]$shotLogin, [string]$shotHome) {
         Start-Sleep -Milliseconds 500
     }
     Log "welcome dialog clicked: $welcomeClicked okClicks=$okClicks"
-    $home = Wait-Window $app.Id 'الصفحة الرئيسية' 90
+    $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 90
     Start-Sleep -Seconds 3
     Save-Screenshot $shotHome
-    return $home
+    return $homeWin
 }
 
 $app = $null
