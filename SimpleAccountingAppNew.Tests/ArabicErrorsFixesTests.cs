@@ -53,7 +53,7 @@ namespace SimpleAccountingAppNew.Tests
         [Theory]
         [InlineData("Views/SiteManagement/SiteProjectDetailsWindow.xaml.cs", 20)]
         [InlineData("Views/Workflow/WorkflowDetailsWindow.xaml.cs", 19)]
-        [InlineData("Views/BackupRestoreWindow.xaml.cs", 17)]
+        [InlineData("Views/BackupRestoreWindow.xaml.cs", 18)]
         [InlineData("Views/Workflow/CreateWorkflowWindow.xaml.cs", 3)]
         [InlineData("Views/ExportAuditWindow.xaml.cs", 2)]
         public void DenseFiles_NoRawExceptionMessage(

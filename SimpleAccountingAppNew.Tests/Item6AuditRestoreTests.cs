@@ -21,6 +21,10 @@ namespace SimpleAccountingAppNew.Tests
     /// وبوابة مخطط، تجربة استعادة معزولة سليمة/تالفة/مشفرة/
     /// شاملة، وحالة حماية صادقة. لا قاعدة مكتب ولا Drive حي.
     /// </summary>
+    [CollectionDefinition("Item6Audit", DisableParallelization = true)]
+    public class Item6AuditCollection { }
+
+    [Collection("Item6Audit")]
     public class Item6AuditRestoreTests : IDisposable
     {
         private readonly string _dir;
@@ -1371,8 +1375,8 @@ namespace SimpleAccountingAppNew.Tests
                 connection.Open();
                 using var command = connection.CreateCommand();
                 command.CommandText =
-                    "INSERT INTO Clients (ClientCode, OwnerName) " +
-                    "VALUES ('C-OLD','عميل قبل الترقية');";
+                    "INSERT INTO Clients (ClientCode, OwnerName, GroundFloor, SyncId) " +
+                    "VALUES ('C-OLD','عميل قبل الترقية',1,'old-client-sync');";
                 command.ExecuteNonQuery();
             }
             using var upgraded = NewContext("old.db");
