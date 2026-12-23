@@ -22,6 +22,20 @@ namespace SimpleAccountingAppNew.Services
     /// </summary>
     public sealed class RestoreTrialReport
     {
+        /// <summary>
+        /// حدود التجربة مصرحة (شرط سند للنشر 2026-12-23):
+        /// لا تُقرأ «الاستعادة متحققة» على أنها أكثر مما فُحص.
+        /// </summary>
+        public const string LimitsText =
+            "حدود هذه التجربة: تتحقق من سلامة قاعدة البيانات " +
+            "ومفاتيحها ومخططها وعدّاداتها وبصمات ملفات المرفقات، " +
+            "لكنها لا تفتح أي مرفق ببرنامجه القارئ (لا PDF ولا " +
+            "DWG ولا صورة تُفتح فعليًا)، وتجري على نفس الجهاز " +
+            "في مجلد معزول لا في بيئة منفصلة أو جهاز آخر. " +
+            "نجاحها يعني أن النسخة سليمة البنية وقابلة للاستعادة، " +
+            "لا أن كل مرفق فيها يفتح أو أن الاستعادة على جهاز " +
+            "جديد مجرَّبة.";
+
         public bool Success { get; init; }
         public string BackupPath { get; init; } = string.Empty;
         public string BackupFileName => Path.GetFileName(BackupPath);
@@ -75,6 +89,8 @@ namespace SimpleAccountingAppNew.Services
                 $"وقت التجربة (UTC): {TriedAtUtc:yyyy-MM-dd HH:mm:ss}",
                 $"المدة: {Duration.TotalSeconds:0.0} ثانية",
                 $"النتيجة: {(Success ? "ناجحة" : "فاشلة")}",
+                string.Empty,
+                LimitsText,
                 string.Empty,
                 "الفحوص:"
             };

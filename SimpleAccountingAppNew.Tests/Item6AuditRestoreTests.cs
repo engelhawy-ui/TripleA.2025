@@ -610,6 +610,22 @@ namespace SimpleAccountingAppNew.Tests
                 RestoreTrialService.TrialStalenessText(null, now));
         }
 
+        [Fact]
+        public void TrialReport_DisclosesLimits()
+        {
+            // شرط سند للنشر: حدود التجربة مصرحة في التقرير —
+            // لا مرفق يُفتح بقارئه، ونفس الجهاز لا بيئة منفصلة
+            var report = new RestoreTrialReport
+            {
+                Success = true,
+                BackupPath = "backup.db"
+            };
+            string text = report.ToDetailedText();
+            Assert.Contains("لا تفتح أي مرفق ببرنامجه القارئ", text);
+            Assert.Contains("نفس الجهاز", text);
+            Assert.Contains("لا في بيئة منفصلة", text);
+        }
+
 
         // ===== إصلاحات مراجعة سند 2026-12-23 (3،4،6،7،8،9) =====
 
