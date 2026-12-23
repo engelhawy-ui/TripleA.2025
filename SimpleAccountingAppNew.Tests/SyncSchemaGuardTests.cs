@@ -150,6 +150,11 @@ namespace SimpleAccountingAppNew.Tests
             string cloudPath = Path.Combine(dir, "cf-cloud.db");
             File.Copy(basePath, localPath);
             File.Copy(basePath, cloudPath);
+            // جهازان مختلفا الهوية حتى لا تتفرع سلسلة تدقيق واحدة
+            Environment.SetEnvironmentVariable(
+                DeviceAuditIdentity.DeviceIdEnvironmentVariable,
+                "cccccccc-cccc-cccc-cccc-cccccccccccc");
+            DeviceAuditIdentity.ResetCacheForTests();
             using (var ctx = NewContext(localPath))
             {
                 ctx.CashFlowPlanItems.Add(new CashFlowPlanItem
@@ -161,6 +166,10 @@ namespace SimpleAccountingAppNew.Tests
                 });
                 ctx.SaveChanges();
             }
+            Environment.SetEnvironmentVariable(
+                DeviceAuditIdentity.DeviceIdEnvironmentVariable,
+                "dddddddd-dddd-dddd-dddd-dddddddddddd");
+            DeviceAuditIdentity.ResetCacheForTests();
             using (var ctx = NewContext(cloudPath))
             {
                 ctx.CashFlowPlanItems.Add(new CashFlowPlanItem

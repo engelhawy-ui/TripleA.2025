@@ -399,6 +399,7 @@ try {
     Start-Sleep -Seconds 2
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
 
+    try { $homeWin.SetFocus() } catch { }; [System.Windows.Forms.SendKeys]::SendWait('{END}'); Start-Sleep -Seconds 1
     Click-Element (Find-ByName $homeWin 'متابعة المواقع' 45) 'SiteManagementButton'
     $sites = Wait-Window $app.Id 'متابعة المواقع' 60
     Start-Sleep -Seconds 3
