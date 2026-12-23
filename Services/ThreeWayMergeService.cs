@@ -1372,7 +1372,9 @@ namespace SimpleAccountingAppNew.Services
                             if (!ValuesEqual(existing.Row[col.Name], row[col.Name]))
                                 throw new MergeRefusedException(
                                     "تعذّر الدمج الثلاثي بأمان ولم تُستبدل أي نسخة: " +
-                                    $"سطر «{table.Name}» {id} موجود بمحتوى مختلف " +
+                                    (isAudit
+                                        ? $"سطر سجل التدقيق {id} موجود بمحتوى مختلف "
+                                        : $"سطر «{table.Name}» {id} موجود بمحتوى مختلف ") +
                                     $"في عمود «{col.Name}» بين النسخ — سطر تدقيق " +
                                     "عُدّل بعد تسجيله، ولا يُختار أي محتوى صامتًا. " +
                                     "راجع النسختين يدويًا.");
