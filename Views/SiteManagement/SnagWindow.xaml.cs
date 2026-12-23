@@ -359,13 +359,21 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 required: true);
             if (reason == null)
                 return;
-            string? reference = SnagPrompt.Ask(this, "مرجع أمر التغيير",
-                "مرجع/رقم أمر التغيير إن وُجد (اختياري):", required: false);
-            if (reference == null)
-                return;
             await RunAsync(() => _service.TransitionAsync(
-                _noteId.Value, SnagStates.NotDefect, Actor, reason,
-                changeOrderReference: reference));
+                _noteId.Value, SnagStates.NotDefect, Actor, reason));
+            // عمل إضافي خارج النطاق لا يُنفذ مجانًا صامتًا:
+            // أمر تغيير مرتبط بهذا البند بسعر ومدة واعتماد
+            // عميل قبل التنفيذ (بند 7 بدل المرجع الحر)
+            if (MessageBox.Show(this,
+                    "هل هذا عمل إضافي خارج النطاق؟ افتح أمر تغيير " +
+                    "مرتبطًا بهذا البند لاعتماد العميل قبل التنفيذ.",
+                    "أمر تغيير", MessageBoxButton.YesNo,
+                    MessageBoxImage.Question) == MessageBoxResult.Yes)
+            {
+                new ChangeOrderWindow(
+                    _projectId, sourceSnagNoteId: _noteId.Value)
+                    { Owner = this }.ShowDialog();
+            }
         }
 
         private async void Reopen_Click(object sender, RoutedEventArgs e) =>

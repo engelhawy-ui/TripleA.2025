@@ -1098,6 +1098,320 @@ namespace SimpleAccountingAppNew.Migrations
 
 
 
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.ChangeOrder", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ApprovalMethod")
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("ApprovalRecordedByUserKey")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ApprovalRecordedByUsername")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("ApprovalWasExceptional")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("ApprovedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ApprovedContentHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("CreatedByUserKey")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("CreatedByUsername")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(5000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("DrawingAttachmentId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("DrawingReference")
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("DurationEffectDays")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ExecutionReference")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("FeeConfirmedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("FeeConfirmedByUserKey")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("FeeConfirmedByUsername")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("FeeFixedAmount")
+                        .HasColumnType("decimal(18, 2)");
+
+                    b.Property<string>("FeeKind")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("FeePercentage")
+                        .HasColumnType("decimal(18, 4)");
+
+                    b.Property<decimal?>("FeeSuggestedPercentage")
+                        .HasColumnType("decimal(18, 4)");
+
+                    b.Property<DateTime?>("IssuedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("IssuedByUserKey")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("IssuedByUsername")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Payer")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ProjectId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("ProposalExpiresAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReasonCategory")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReasonDetails")
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("ReplacesChangeOrderId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("ShowInClientReport")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SignerCapacity")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SignerName")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("SourceSnagNoteId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("StageId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SyncId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TermsText")
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectId", "Number");
+
+                    b.HasIndex("ProjectId", "State");
+
+                    b.HasIndex("StageId");
+
+                    b.ToTable("ChangeOrders");
+                });
+
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.ChangeOrderEvent", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(36)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ActorRole")
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("ActorUserKey")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ActorUsername")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ApprovalMethod")
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ChangeOrderId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ContentHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<byte[]>("DocumentPdfBytes")
+                        .HasColumnType("BLOB");
+
+                    b.Property<string>("DocumentPdfHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<byte[]>("EvidenceBytes")
+                        .HasColumnType("BLOB");
+
+                    b.Property<string>("EvidenceFileName")
+                        .HasMaxLength(255)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EvidenceHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("FeeAccrualId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal?>("FeeAmount")
+                        .HasColumnType("decimal(18, 2)");
+
+                    b.Property<string>("FromState")
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsExceptionalApproval")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("MachineName")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ProjectId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SignerCapacity")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SignerName")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ToState")
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChangeOrderId", "OccurredAtUtc");
+
+                    b.HasIndex("ProjectId", "OccurredAtUtc");
+
+                    b.ToTable("ChangeOrderEvents");
+                });
+
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.ChangeOrderLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ChangeOrderId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LineKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PriceSource")
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("Quantity")
+                        .HasColumnType("decimal(18, 4)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SyncId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Unit")
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasColumnType("decimal(18, 2)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChangeOrderId", "SortOrder");
+
+                    b.ToTable("ChangeOrderLines");
+                });
+
             modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.MaterialMovement", b =>
                 {
                     b.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
@@ -2451,9 +2765,8 @@ namespace SimpleAccountingAppNew.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("ChangeOrderReference")
-                        .HasMaxLength(200)
-                        .HasColumnType("TEXT");
+                    b.Property<int?>("ChangeOrderId")
+                        .HasColumnType("INTEGER");
 
                     b.Property<int?>("ClosureApprovedByUserKey")
                         .HasColumnType("INTEGER");
@@ -5266,6 +5579,9 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
                     b.Property<decimal>("Amount")
                         .HasColumnType("decimal(18, 2)");
 
+                    b.Property<int?>("ChangeOrderId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int?>("ClientId")
                         .HasColumnType("INTEGER");
 
@@ -6472,6 +6788,46 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
                     b.Navigation("Workflows");
                 });
 
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.ChangeOrder", b =>
+                {
+                    b.HasOne("SimpleAccountingAppNew.Models.SiteManagement.SiteProject", "Project")
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SimpleAccountingAppNew.Models.SiteManagement.SiteProjectStage", "Stage")
+                        .WithMany()
+                        .HasForeignKey("StageId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Project");
+
+                    b.Navigation("Stage");
+                });
+
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.ChangeOrderEvent", b =>
+                {
+                    b.HasOne("SimpleAccountingAppNew.Models.SiteManagement.ChangeOrder", "ChangeOrder")
+                        .WithMany()
+                        .HasForeignKey("ChangeOrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ChangeOrder");
+                });
+
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.ChangeOrderLine", b =>
+                {
+                    b.HasOne("SimpleAccountingAppNew.Models.SiteManagement.ChangeOrder", "ChangeOrder")
+                        .WithMany("Lines")
+                        .HasForeignKey("ChangeOrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ChangeOrder");
+                });
+
             modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.MaterialMovement", b =>
                 {
                     b.HasOne("SimpleAccountingAppNew.Models.SiteManagement.MaterialReservation", "MaterialReservation")
@@ -6508,6 +6864,11 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
                     b.Navigation("Payments");
                     b.Navigation("SiteProject");
                     b.Navigation("Supplier");
+                });
+
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.ChangeOrder", b =>
+                {
+                    b.Navigation("Lines");
                 });
 
 #pragma warning restore 612, 618

@@ -89,7 +89,12 @@ namespace SimpleAccountingAppNew.Services
             // بند 6 — انتقالات البند واعتماده الاستثنائي وتجاوز
             // تحذير المانع كلها ظاهرة في التدقيق لا في شاشتها فقط
             typeof(SiteNote), typeof(SiteNoteEvent),
-            typeof(SnagReport), typeof(SnagReportSignature)
+            typeof(SnagReport), typeof(SnagReportSignature),
+            // أوامر التغيير (بند 7، مراجعة سند): الأمر وبنوده
+            // وأحداثه باعتمادها الاستثنائي وتأكيد أتعابها في
+            // سجل بند 6 — الثنائيات بحجمها لا بمحتواها أصلًا
+            typeof(ChangeOrder), typeof(ChangeOrderLine),
+            typeof(ChangeOrderEvent)
         };
 
         private static readonly Dictionary<Type, string> EntityLabels = new()
@@ -135,7 +140,10 @@ namespace SimpleAccountingAppNew.Services
             [typeof(SiteNote)] = "ملاحظة موقع/بند تسليم",
             [typeof(SiteNoteEvent)] = "حدث بند تسليم",
             [typeof(SnagReport)] = "تقرير قائمة تسليم",
-            [typeof(SnagReportSignature)] = "مسح توقيع تقرير تسليم"
+            [typeof(SnagReportSignature)] = "مسح توقيع تقرير تسليم",
+            [typeof(ChangeOrder)] = "أمر تغيير",
+            [typeof(ChangeOrderLine)] = "بند أمر تغيير",
+            [typeof(ChangeOrderEvent)] = "حدث أمر تغيير"
         };
 
         public static bool IsAudited(Type type) => AuditedTypes.Contains(type);

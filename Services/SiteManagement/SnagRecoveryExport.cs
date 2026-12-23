@@ -9,17 +9,22 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 {
     /// <summary>عدّ ما على هذا الجهاز من تسليم ليس في نسخة السحابة.</summary>
     public sealed record SnagRecoveryCounts(
-        int Events, int Reports, int Signatures)
+        int Events, int Reports, int Signatures,
+        int ChangeOrderEvents = 0)
     {
-        public int Total => Events + Reports + Signatures;
+        public int Total =>
+            Events + Reports + Signatures + ChangeOrderEvents;
         public string ArabicText =>
             $"{Events} حدث تسليم، {Reports} تقرير تسليم محفوظ، " +
-            $"{Signatures} مسح توقيع";
+            $"{Signatures} مسح توقيع، " +
+            $"{ChangeOrderEvents} حدث أمر تغيير";
     }
 
     /// <summary>
-    /// ملف استرجاع تسليم قبل اعتماد نسخة السحابة صراحةً:
-    /// أحداث وتقارير ومسوح هذا الجهاز غير الموجودة في السحابة
+    /// ملف استرجاع تسليم وأوامر تغيير قبل اعتماد نسخة
+    /// السحابة صراحةً: أحداث وتقارير ومسوح هذا الجهاز
+    /// وأحداث أوامر تغييره بمستنداتها المجمّدة غير الموجودة
+    /// في السحابة
     /// تُحفظ ملف JSON بجانب نسخة الأمان، وعدّها ظاهر في تأكيد
     /// المستخدم قبل التنفيذ. بلا أي استيراد: رقم البند عدد
     /// صحيح يتغير بعد الدمج، فإلصاق حدث محلي ببند سحابة قد
@@ -32,7 +37,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         internal const int MaxRecoveryFileBytes = 10 * 1024 * 1024;
 
         private static readonly string[] Tables =
-            { "SiteNoteEvents", "SnagReports", "SnagReportSignatures" };
+            { "SiteNoteEvents", "SnagReports", "SnagReportSignatures",
+              "ChangeOrderEvents" };
 
         public static SnagRecoveryCounts Compare(
             string localDbPath, string cloudDbPath)
@@ -42,7 +48,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             return new SnagRecoveryCounts(
                 CountMissing(local, cloud, Tables[0]),
                 CountMissing(local, cloud, Tables[1]),
-                CountMissing(local, cloud, Tables[2]));
+                CountMissing(local, cloud, Tables[2]),
+                CountMissing(local, cloud, Tables[3]));
         }
 
         private static int CountMissing(
@@ -102,7 +109,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 payload[Tables[t]] = rows;
             }
             var result = new SnagRecoveryCounts(
-                counts[0], counts[1], counts[2]);
+                counts[0], counts[1], counts[2], counts[3]);
             if (result.Total > 0)
             {
                 Directory.CreateDirectory(
@@ -125,7 +132,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         List<Dictionary<string, object?>> rows)
                         foreach (var row in rows)
                             foreach (string blob in
-                                     new[] { "PdfBytes", "FileBytes" })
+                                     new[] { "PdfBytes", "FileBytes",
+                                     "EvidenceBytes",
+                                     "DocumentPdfBytes" })
                                 if (row.TryGetValue(blob, out var v)
                                     && v is byte[] bytes)
                                     base64Length +=
@@ -136,7 +145,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         List<Dictionary<string, object?>> rows)
                         foreach (var row in rows)
                             foreach (string blob in
-                                     new[] { "PdfBytes", "FileBytes" })
+                                     new[] { "PdfBytes", "FileBytes",
+                                     "EvidenceBytes",
+                                     "DocumentPdfBytes" })
                                 if (row.TryGetValue(blob, out var v)
                                     && v is byte[] bytes)
                                     row[blob] = summaryOnly

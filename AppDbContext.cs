@@ -162,11 +162,12 @@ namespace SimpleAccountingAppNew
         }
 
 
-        // ---------- أحداث وتقارير التسليم إلحاقية فقط (بند 10) ----------
-        // حدث بند أو تقرير مولّد أو مسح توقيع لا يُعدَّل ولا يُحذف
-        // بعد تسجيله؛ التصحيح حدث جديد. الدمج بـSQL صريح لا يمر
+        // ---------- سجلات إلحاقية فقط (بندا 10 و7) ----------
+        // حدث بند تسليم أو تقريره أو مسح توقيعه، وحدث أمر تغيير
+        // بمستنده المجمّد ودليل توقيعه: لا تعديل ولا حذف بعد
+        // التسجيل؛ التصحيح حدث جديد. الدمج بـSQL صريح لا يمر
         // من هنا، واتحاده بالـGUID يرفض المحتوى المختلف أصلًا.
-        private void GuardSnagAppendOnly()
+        private void GuardAppendOnlyRecords()
         {
             foreach (var entry in ChangeTracker.Entries()
                          .Where(e => e.State is EntityState.Modified
@@ -177,6 +178,7 @@ namespace SimpleAccountingAppNew
                     SiteNoteEvent => "حدث بند تسليم",
                     SnagReport => "تقرير تسليم مولّد",
                     SnagReportSignature => "مسح توقيع تقرير تسليم",
+                    ChangeOrderEvent => "حدث أمر تغيير",
                     _ => null
                 };
                 if (what != null)
@@ -288,7 +290,7 @@ namespace SimpleAccountingAppNew
         public override int SaveChanges(bool acceptAllChangesOnSuccess)
         {
             GuardSavePermissions();
-            GuardSnagAppendOnly();
+            GuardAppendOnlyRecords();
             GuardContractArchiveState();
             if (!DataAuditService.HasAuditedChanges(this))
                 return base.SaveChanges(acceptAllChangesOnSuccess);
@@ -360,7 +362,7 @@ namespace SimpleAccountingAppNew
             CancellationToken cancellationToken = default)
         {
             GuardSavePermissions();
-            GuardSnagAppendOnly();
+            GuardAppendOnlyRecords();
             await GuardContractArchiveStateAsync(cancellationToken)
                 .ConfigureAwait(false);
             if (!DataAuditService.HasAuditedChanges(this))
@@ -494,6 +496,11 @@ namespace SimpleAccountingAppNew
         public DbSet<SiteNoteEvent> SiteNoteEvents { get; set; }
         public DbSet<SnagReport> SnagReports { get; set; }
         public DbSet<SnagReportSignature> SnagReportSignatures { get; set; }
+        // أوامر التغيير واعتماد العميل (بند 7): أمر وبنوده
+        // وأحداث GUID إلحاقية بمستند مجمّد ودليل توقيع
+        public DbSet<ChangeOrder> ChangeOrders { get; set; }
+        public DbSet<ChangeOrderLine> ChangeOrderLines { get; set; }
+        public DbSet<ChangeOrderEvent> ChangeOrderEvents { get; set; }
         public DbSet<SiteAuditLog> SiteAuditLogs { get; set; }
 
         // سجل تدقيق تغييرات البيانات العام (بند 6)
@@ -622,6 +629,37 @@ namespace SimpleAccountingAppNew
                 .HasIndex(r => new { r.ProjectId, r.GeneratedAtUtc });
             modelBuilder.Entity<SnagReportSignature>()
                 .HasIndex(x => x.ReportId);
+
+            // أوامر التغيير (بند 7): لا قيد فريد على الرقم
+            // (جهازان رقّما معًا = لاحقة عرض لا رفض مزامنة)،
+            // وحذف مشروع/مرحلة/أمر مرتبط مقيد حتى لا يضيع
+            // اعتماد موقّع تبعًا لحذف صف.
+            modelBuilder.Entity<ChangeOrder>()
+                .HasIndex(o => new { o.ProjectId, o.Number });
+            modelBuilder.Entity<ChangeOrder>()
+                .HasIndex(o => new { o.ProjectId, o.State });
+            modelBuilder.Entity<ChangeOrder>()
+                .HasOne(o => o.Project).WithMany()
+                .HasForeignKey(o => o.ProjectId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<ChangeOrder>()
+                .HasOne(o => o.Stage).WithMany()
+                .HasForeignKey(o => o.StageId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<ChangeOrderLine>()
+                .HasIndex(l => new { l.ChangeOrderId, l.SortOrder });
+            modelBuilder.Entity<ChangeOrderLine>()
+                .HasOne(l => l.ChangeOrder).WithMany(o => o.Lines)
+                .HasForeignKey(l => l.ChangeOrderId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<ChangeOrderEvent>()
+                .HasIndex(e => new { e.ChangeOrderId, e.OccurredAtUtc });
+            modelBuilder.Entity<ChangeOrderEvent>()
+                .HasIndex(e => new { e.ProjectId, e.OccurredAtUtc });
+            modelBuilder.Entity<ChangeOrderEvent>()
+                .HasOne(e => e.ChangeOrder).WithMany()
+                .HasForeignKey(e => e.ChangeOrderId)
+                .OnDelete(DeleteBehavior.Restrict);
 
             modelBuilder.Entity<User>()
                 .HasIndex(u => u.Username)

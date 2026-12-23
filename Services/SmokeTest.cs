@@ -5,6 +5,8 @@ using System.Linq;
 using System.Resources;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
+using SimpleAccountingAppNew.Models.SiteManagement;
+using SimpleAccountingAppNew.Services.SiteManagement;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -33,6 +35,7 @@ namespace SimpleAccountingAppNew.Services
             "clientspage.baml",
             "settingspage.baml",
             "views/mergeconflictswindow.baml",
+            "views/sitemanagement/changeorderwindow.baml",
         };
 
         public static bool IsSmokeTest(string[] args) =>
@@ -78,6 +81,79 @@ namespace SimpleAccountingAppNew.Services
 
                     var admin = context.Users.SingleOrDefault(
                         u => u.Username == "smokeadmin");
+                    // بيانات تجريبية معزولة فقط لفتح تبويب أوامر
+                    // التغيير في دخان الواجهة (بند 7): عميل ومشروع
+                    // موقع ومرحلة وأمر مقترح — لا بيانات حية أبدًا،
+                    // والقاعدة كلها داخل مجلد الدخان المعطى.
+                    var trialClient = new Client
+                    {
+                        ClientCode = "C-SMOKE",
+                        OwnerName = "عميل تجريبي للدخان",
+                        PieceNumber = "1",
+                        PhoneNumber = "01000000000"
+                    };
+                    context.Clients.Add(trialClient);
+                    var trialType = new SiteProjectType
+                    {
+                        TypeName = "سكني تجريبي"
+                    };
+                    context.SiteProjectTypes.Add(trialType);
+                    context.SaveChanges();
+                    var trialProject = new SiteProject
+                    {
+                        ProjectCode = "P-SMOKE",
+                        ProjectName = "مشروع تجريبي للدخان",
+                        ClientId = trialClient.ID,
+                        SiteAddress = "عنوان تجريبي",
+                        ProjectTypeId = trialType.Id,
+                        Status = "قيد التنفيذ"
+                    };
+                    context.SiteProjects.Add(trialProject);
+                    context.SaveChanges();
+                    var trialStage = new SiteProjectStage
+                    {
+                        ProjectId = trialProject.Id,
+                        StageName = "الخرسانات",
+                        SortOrder = 1,
+                        Status = "قيد التنفيذ",
+                        EstimatedBudget = 1000000m
+                    };
+                    context.SiteProjectStages.Add(trialStage);
+                    context.SaveChanges();
+                    var trialActor = new ChangeOrderActor(
+                        admin?.Id, "smokeadmin", UserRole.Admin);
+                    var trialService = new ChangeOrderService(context);
+                    var trialOrder = trialService.CreateDraftAsync(
+                        new ChangeOrderInput
+                        {
+                            ProjectId = trialProject.Id,
+                            StageId = trialStage.Id,
+                            Title = "أمر تغيير تجريبي للدخان",
+                            Description = "بيانات تجريبية لفحص الواجهة فقط",
+                            DurationEffectDays = 3,
+                            ProposalExpiresAt =
+                                DateTime.Today.AddDays(14),
+                            FeeKind = ChangeOrderFeeKinds.None,
+                            Lines = new List<ChangeOrderLineInput>
+                            {
+                                new()
+                                {
+                                    Description = "بند تجريبي",
+                                    Unit = "م3",
+                                    Quantity = 2m,
+                                    UnitPrice = 5000m,
+                                    PriceSource = "سعر تجريبي"
+                                }
+                            }
+                        }, trialActor).GetAwaiter().GetResult();
+                    trialService.IssueAsync(
+                        trialOrder.Id, trialActor, "مكتب تجريبي")
+                        .GetAwaiter().GetResult();
+                    Check("trial change order seeded",
+                        context.ChangeOrders.Any(o =>
+                            o.Id == trialOrder.Id
+                            && o.State == ChangeOrderStates.Proposed));
+
                     Check("login credentials verify",
                         admin != null && admin.IsActive
                         && admin.Role == UserRole.Admin

@@ -112,9 +112,12 @@ namespace SimpleAccountingAppNew.Models.SiteManagement
         /// <summary>موعد التأجيل باتفاق إن أُجّل البند.</summary>
         public DateTime? DeferredUntil { get; set; }
 
-        /// <summary>مرجع أمر التغيير إن أُقفل «ليس عيبًا» (بند 7 لاحقًا).</summary>
-        [MaxLength(200)]
-        public string? ChangeOrderReference { get; set; }
+        /// <summary>
+        /// أمر التغيير المرتبط إن أُقفل «ليس عيبًا» لعمل إضافي
+        /// (بند 7، بمراجعة سند: رابط للأمر نفسه بدل مرجع حر).
+        /// رقم ربط بلا FK يصلحه دمج المزامنة عبر SoftLinks.
+        /// </summary>
+        public int? ChangeOrderId { get; set; }
 
         /// <summary>مفتاح مستخدم منشئ البند كلقطة لا رابط حي.</summary>
         public int? CreatedByUserKey { get; set; }

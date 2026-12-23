@@ -247,7 +247,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             bool exceptionalApproval = false,
             string? exceptionalReason = null,
             DateTime? deferredUntil = null,
-            string? changeOrderReference = null)
+            int? changeOrderId = null)
         {
             var note = await LoadSnagAsync(noteId);
             var derived = await DeriveAsync(note);
@@ -270,16 +270,16 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     if (!actor.UserKey.HasValue)
                         throw new SnagException(
                             "اعتماد الإغلاق يحتاج مستخدم جلسة معروفًا بمفتاحه.");
-                    if (SnagLogic.IsSelfApproval(
+                    // مساعد منع الذات المشترك (بندا 10 و7)
+                    if (SelfApprovalGuard.Resolve(
                             derived.VerificationRequestedByUserKey,
-                            actor.UserKey))
+                            actor.UserKey,
+                            exceptionalApproval, exceptionalReason,
+                            "من سجّل الإصلاح وطلب التحقق لا يعتمد إغلاقه بنفسه. " +
+                            "يعتمده مسؤول أو مدير آخر، أو اعتماد استثنائي بسبب " +
+                            "إلزامي يُطبع «استثنائي» في التقرير والتدقيق.",
+                            m => new SnagException(m)))
                     {
-                        if (!exceptionalApproval
-                            || string.IsNullOrWhiteSpace(exceptionalReason))
-                            throw new SnagException(
-                                "من سجّل الإصلاح وطلب التحقق لا يعتمد إغلاقه بنفسه. " +
-                                "يعتمده مسؤول أو مدير آخر، أو اعتماد استثنائي بسبب " +
-                                "إلزامي يُطبع «استثنائي» في التقرير والتدقيق.");
                         isExceptional = true;
                         effectiveReason = "اعتماد إغلاق استثنائي (اعتماد ذات): "
                             + exceptionalReason.Trim()
@@ -368,8 +368,16 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             }
             if (toState == SnagStates.Deferred)
                 note.DeferredUntil = deferredUntil;
-            if (toState == SnagStates.NotDefect)
-                note.ChangeOrderReference = TrimOrNull(changeOrderReference);
+            if (toState == SnagStates.NotDefect && changeOrderId.HasValue)
+            {
+                bool orderOk = await _context.ChangeOrders.AnyAsync(
+                    o => o.Id == changeOrderId.Value
+                         && o.ProjectId == note.ProjectId);
+                if (!orderOk)
+                    throw new SnagException(
+                        "أمر التغيير المختار ليس تابعًا لمشروع هذا البند.");
+                note.ChangeOrderId = changeOrderId;
+            }
             await _context.SaveChangesAsync();
             return ev;
         }
@@ -465,25 +473,13 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         /// بلاحقة /2 /3 بترتيب ثابت (الإنشاء ثم الرقم)، حتى لا
         /// يظهر الرقم نفسه مرتين في تقرير العميل.
         /// </summary>
+        // تعميم سند (بند 7): منطق الترقيم في DisplayNumbers
+        // المشترك يستخدمه بندا 10 و7، لا نسخة ثانية هنا.
         internal static Dictionary<int, (string Display, bool Duplicate)>
-            DisplayNumbers(IReadOnlyList<SiteNote> projectSnags)
-        {
-            var result = new Dictionary<int, (string, bool)>();
-            foreach (var group in projectSnags
-                         .Where(n => n.SnagNumber.HasValue)
-                         .GroupBy(n => n.SnagNumber!.Value))
-            {
-                var ordered = group
-                    .OrderBy(n => n.CreatedAt).ThenBy(n => n.Id).ToList();
-                for (int i = 0; i < ordered.Count; i++)
-                    result[ordered[i].Id] = (
-                        i == 0
-                            ? $"S-{group.Key:000}"
-                            : $"S-{group.Key:000}/{i + 1}",
-                        ordered.Count > 1);
-            }
-            return result;
-        }
+            DisplayNumbers(IReadOnlyList<SiteNote> projectSnags) =>
+            SiteManagement.DisplayNumbers.For(
+                projectSnags, n => n.Id, n => n.SnagNumber,
+                n => n.CreatedAt, "S");
 
         private async Task<List<SnagListItem>> BuildItemsAsync(
             List<SiteNote> notes,
@@ -923,8 +919,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     notes.Add("مؤجل باتفاق حتى " +
                               item.Note.DeferredUntil.Value.ToString("yyyy-MM-dd"));
                 if (item.Derived.State == SnagStates.NotDefect
-                    && !string.IsNullOrWhiteSpace(item.Note.ChangeOrderReference))
-                    notes.Add("أمر تغيير: " + item.Note.ChangeOrderReference);
+                    && item.Note.ChangeOrderId.HasValue)
+                    notes.Add("أمر تغيير مرتبط: CO-" +
+                        (_context.ChangeOrders
+                            .Where(o => o.Id == item.Note.ChangeOrderId.Value)
+                            .Select(o => (int?)o.Number)
+                            .FirstOrDefault()?.ToString("000") ?? "؟"));
                 if (item.IsOverdue)
                     notes.Add("متأخر");
                 string? missing = MissingPhotoMarker(item, includePhotos);

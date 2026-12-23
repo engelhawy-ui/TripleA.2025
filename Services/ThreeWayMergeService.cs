@@ -125,14 +125,17 @@ namespace SimpleAccountingAppNew.Services
         private const string SyncMetaTable = "_SyncMeta";
         public const string AuditEntriesTable = "AuditEntries";
         // جداول إلحاقية بمفتاح GUID تُدمج اتحادًا كسجل التدقيق
-        // (بند 10 قيد سند الثالث): أحداث بند التسليم وتقاريره
-        // المحفوظة ومسح توقيعه — لا دمج حقول ولا حذف ولا تعديل
-        // صف بنفس GUID يمر صامتًا، والحالة تُشتق من الأحداث.
+        // (بند 10 قيد سند الثالث، وبند 7 بمراجعته القبلية):
+        // أحداث بند التسليم وتقاريره ومسح توقيعه، وأحداث أمر
+        // التغيير بمستندها المجمّد ودليل توقيعها — لا دمج حقول
+        // ولا حذف ولا تعديل صف بنفس GUID يمر صامتًا، والحالة
+        // تُشتق من الأحداث واعتمادان متزامنان تعارض ظاهر.
         public static readonly HashSet<string> AppendOnlyGuidTables =
             new(StringComparer.OrdinalIgnoreCase)
             {
                 AuditEntriesTable, "SiteNoteEvents",
-                "SnagReports", "SnagReportSignatures"
+                "SnagReports", "SnagReportSignatures",
+                "ChangeOrderEvents"
             };
         private const string MigrationsHistoryTable = "__EFMigrationsHistory";
         private const string MigrationsLockTable = "__EFMigrationsLock";
@@ -170,6 +173,16 @@ namespace SimpleAccountingAppNew.Services
                 ["SiteNoteEvents.ProjectId"] = "SiteProjects",
                 ["SnagReports.ProjectId"] = "SiteProjects",
                 ["SnagReportSignatures.ProjectId"] = "SiteProjects",
+                // أمر تغيير (7): روابط بلا FK معلن تُصلَح بعد
+                // إعادة الترقيم — بند مصدر ورسمة مرفقة وأمر سابق
+                // وحدث مشروع واستحقاق أتعاب ومرآة حساب العميل
+                ["ChangeOrders.SourceSnagNoteId"] = "SiteNotes",
+                ["ChangeOrders.DrawingAttachmentId"] = "SiteAttachments",
+                ["ChangeOrders.ReplacesChangeOrderId"] = "ChangeOrders",
+                ["ChangeOrderEvents.ProjectId"] = "SiteProjects",
+                ["ChangeOrderEvents.FeeAccrualId"] = "SupervisionFeeAccruals",
+                ["SiteNotes.ChangeOrderId"] = "ChangeOrders",
+                ["Transactions.ChangeOrderId"] = "ChangeOrders",
                 ["WorkflowSteps.AssignedTo"] = "Engineers",
             };
 
@@ -198,6 +211,7 @@ namespace SimpleAccountingAppNew.Services
                     ["1"] = "SiteProjectExpenses", // ExpensePercentage
                     ["2"] = "SiteProjectStages",   // StageProgress
                     ["5"] = "PurchaseInvoices",    // PurchaseInvoicePercentage
+                    ["7"] = "ChangeOrders",        // ChangeOrder (بند 7)
                     // 3 ManualAdjustment و4 Reversal: لا هدف مؤكد من الكود ← رفض آمن عند إعادة الترقيم
                 }),
                 // إشعار مرتبط بكيان بحسب نوعه (NotificationNavigation)
@@ -242,7 +256,10 @@ namespace SimpleAccountingAppNew.Services
                 "ActorUserKey", "CreatedByUserKey",
                 "LastVerificationRequestedByUserKey",
                 "ClosureApprovedByUserKey", "GeneratedByUserKey",
-                "UploadedByUserKey"
+                "UploadedByUserKey",
+                // مفاتيح مستخدمين لقطات تاريخية في بند 7
+                "IssuedByUserKey", "ApprovalRecordedByUserKey",
+                "FeeConfirmedByUserKey"
             };
 
         private sealed class ColumnMeta

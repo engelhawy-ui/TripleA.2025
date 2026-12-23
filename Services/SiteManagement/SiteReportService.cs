@@ -293,6 +293,23 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         public List<string> Warnings { get; set; } = new();
     }
 
+    /// <summary>
+    /// أمر تغيير معتمد اختار المستخدم إظهاره في تقرير العميل
+    /// (بند 7): بلا توقيع ولا دليل أبدًا — الرقم والعنوان
+    /// والصافي وأثر المدة وتاريخ الاعتماد فقط.
+    /// </summary>
+    public sealed class SiteReportChangeOrder
+    {
+        public string NumberText { get; set; } = string.Empty;
+        public string Title { get; set; } = string.Empty;
+        public string State { get; set; } = string.Empty;
+        public decimal NetAmount { get; set; }
+        public int? DurationEffectDays { get; set; }
+        public DateTime? ApprovedAt { get; set; }
+        public string? StageName { get; set; }
+        public bool ShowInClientReport { get; set; }
+    }
+
     /// <summary>لقطة مشروع موقع كاملة كما يراها باني التقرير.</summary>
     public sealed class SiteReportData
     {
@@ -323,6 +340,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         public int DailyLogsCount { get; set; }
         public List<SiteReportPhoto> Photos { get; set; } = new();
         public List<SiteReportPause> Pauses { get; set; } = new();
+        public List<SiteReportChangeOrder> ChangeOrders { get; set; } = new();
         public byte[]? CoverImageBytes { get; set; }
         public string? LicenseStatusText { get; set; }
         public DateTime? LastClientReportIssuedAt { get; set; }
@@ -1341,6 +1359,66 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                             : null
                     })
                     .ToList();
+            }
+
+            if (kind == SiteReportKind.Client)
+            {
+                // أوامر تغيير معتمدة مختارة للظهور لكل أمر
+                // (بند 7): الحالة مشتقة من الأحداث، والتوقيع
+                // ودليله لا يدخلان اللقطة أصلًا.
+                var orders = _context.ChangeOrders
+                    .Where(o => o.ProjectId == projectId)
+                    .OrderBy(o => o.Number).ThenBy(o => o.Id)
+                    .ToList();
+                if (orders.Count > 0)
+                {
+                    var display = DisplayNumbers.For(
+                        orders, o => o.Id, o => (int?)o.Number,
+                        o => o.CreatedAtUtc, "CO");
+                    var orderIds = orders.Select(o => o.Id).ToList();
+                    var orderEvents = _context.ChangeOrderEvents
+                        .Where(e => orderIds.Contains(e.ChangeOrderId))
+                        .ToList();
+                    var orderLines = _context.ChangeOrderLines
+                        .Where(l => orderIds.Contains(l.ChangeOrderId))
+                        .ToList();
+                    data.ChangeOrders = orders
+                        .Select(o => new
+                        {
+                            Order = o,
+                            Derived = ChangeOrderLogic.Derive(
+                                orderEvents.Where(
+                                    e => e.ChangeOrderId == o.Id),
+                                o.State)
+                        })
+                        .Where(x => x.Order.ShowInClientReport
+                            && ChangeOrderStates
+                                .CountsInAdjustedEstimate(
+                                    x.Derived.State))
+                        .Select(x => new SiteReportChangeOrder
+                        {
+                            NumberText = display.TryGetValue(
+                                x.Order.Id, out var d)
+                                ? d.Display
+                                : $"CO-{x.Order.Number:000}",
+                            Title = x.Order.Title,
+                            State = x.Derived.State,
+                            NetAmount = ChangeOrderLogic.Totals(
+                                orderLines.Where(l =>
+                                    l.ChangeOrderId == x.Order.Id)).Net,
+                            DurationEffectDays =
+                                x.Order.DurationEffectDays,
+                            ApprovedAt = x.Derived.ApprovedAtUtc
+                                ?.ToLocalTime(),
+                            StageName = x.Order.StageId.HasValue
+                                ? stages.FirstOrDefault(st =>
+                                    st.Id == x.Order.StageId.Value)
+                                    ?.StageName
+                                : null,
+                            ShowInClientReport = true
+                        })
+                        .ToList();
+                }
             }
 
             if (kind == SiteReportKind.Client && options.IncludeAttachments)
@@ -2391,12 +2469,24 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 Collect(clientMirrors.Where(t =>
                     t.SupervisionContractId == contractId));
             }
+            // مرايا أتعاب أوامر تغيير هذا المشروع (بند 7)
+            var projectChangeOrderIds = _context.ChangeOrders
+                .Where(o => o.ProjectId == project.Id)
+                .Select(o => o.Id).ToList();
+            if (projectChangeOrderIds.Count > 0)
+            {
+                Collect(clientMirrors.Where(t =>
+                    t.ChangeOrderId.HasValue
+                    && projectChangeOrderIds.Contains(
+                        t.ChangeOrderId.Value)));
+            }
             var linkedTotal = linkedMirrors.Values.Sum();
 
             var unlinkedTotal = clientMirrors
                 .Where(t => t.PurchaseInvoiceId == null
                             && t.SiteProjectExpenseId == null
-                            && t.SupervisionContractId == null)
+                            && t.SupervisionContractId == null
+                            && t.ChangeOrderId == null)
                 .Sum(t => (decimal?)t.Amount) ?? 0m;
             // الموجبة بسقف الباقي من المستحق؛ والسالبة (عكس
             // مسجل على الحساب) تُحتسب كما هي حتى لا يبقى أثرها

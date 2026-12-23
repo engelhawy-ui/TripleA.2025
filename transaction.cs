@@ -65,6 +65,11 @@ namespace SimpleAccountingAppNew
         // مفتاح أجنبي، وnull = ليست مرآة تسوية تقريب.
         public int? SupervisionContractId { get; set; }
 
+        // مرآة أتعاب أمر تغيير معتمد (بند 7): رقم ربط فقط بلا
+        // مفتاح أجنبي كنموذج مرآة مصروف الموقع، يصلحه دمج
+        // المزامنة عبر SoftLinks. null = ليست مرآة أمر تغيير.
+        public int? ChangeOrderId { get; set; }
+
         // حالة الدفع: Paid, Unpaid
         public string? PaymentStatus { get; set; }
 

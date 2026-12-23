@@ -405,6 +405,28 @@ try {
     $sites = Wait-Window $app.Id 'متابعة المواقع' 60
     Start-Sleep -Seconds 3
     Save-Screenshot '06d-site-management-stage-budget.png'
+    # Item 7: trial project (seeded in isolated smoke DB only) ->
+    # project details -> change orders tab -> order window.
+    $trialCard = Find-ByName $sites 'مشروع تجريبي للدخان' 45
+    Click-Element $trialCard 'TrialProjectCard'
+    $details = Wait-Window $app.Id 'تفاصيل المشروع' 60
+    Start-Sleep -Seconds 3
+    Click-Element (Find-ById $details 'ChangeOrdersTab' 45) 'ChangeOrdersTab'
+    Start-Sleep -Seconds 3
+    $null = Find-ById $details 'AddChangeOrderButton' 30
+    Save-Screenshot '06h-change-orders-tab.png'
+    Click-Element (Find-ById $details 'OpenChangeOrderButton' 45) 'OpenChangeOrderButton'
+    $orderWin = Wait-Window $app.Id 'أمر تغيير واعتماد العميل' 60
+    Start-Sleep -Seconds 3
+    Save-Screenshot '06i-change-order-window.png'
+    Log 'item7 change orders tab and order window opened on trial data'
+    $orderPattern = $orderWin.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
+    $orderPattern.Close()
+    Start-Sleep -Seconds 2
+    $detailsPattern = $details.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
+    $detailsPattern.Close()
+    Start-Sleep -Seconds 2
+    $sites = Wait-Window $app.Id 'متابعة المواقع' 60
     Click-Element (Find-ByName $sites 'الرئيسية' 30) 'Sites home'
     Start-Sleep -Seconds 2
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60

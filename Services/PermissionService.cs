@@ -49,7 +49,9 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>الشركاء وتوزيع الأرباح — مدير فقط (أرقام حساسة).</summary>
         ManagePartners,
         /// <summary>اعتماد إغلاق بند تسليم Snag — مسؤول ومدير فقط (بند 10).</summary>
-        ApproveSnagClosure
+        ApproveSnagClosure,
+        /// <summary>تسجيل اعتماد أمر تغيير وتأكيد أتعابه — مسؤول ومدير فقط (بند 7).</summary>
+        ApproveChangeOrders
     }
 
     /// <summary>
@@ -175,6 +177,7 @@ namespace SimpleAccountingAppNew.Services
             AppPermission.ViewExportAudit => "عرض سجل تدقيق التصدير والطباعة",
             AppPermission.ManagePartners => "الشركاء وتوزيع الأرباح",
             AppPermission.ApproveSnagClosure => "اعتماد إغلاق بنود التسليم",
+            AppPermission.ApproveChangeOrders => "تسجيل اعتماد أوامر التغيير",
             _ => "هذا الإجراء"
         };
 

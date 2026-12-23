@@ -28,7 +28,9 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>مديونية موردين تجاوز عمرها 60 يومًا (بند 19).</summary>
         SupplierDebtAged = 7,
         /// <summary>بند تسليم مانع مفتوح أو متأخر (بند 10) — لوحة صباح فقط، بلا مهمة تلقائية.</summary>
-        Snag = 8
+        Snag = 8,
+        /// <summary>مقترح أمر تغيير بانتظار اعتماد العميل أو قربت صلاحيته تنتهي (بند 7).</summary>
+        ChangeOrderPending = 9
     }
 
     /// <summary>
@@ -71,6 +73,7 @@ namespace SimpleAccountingAppNew.Services
             SmartAlertKind.CustodyOverdue => "عهدة قديمة",
             SmartAlertKind.SupplierDebtAged => "مديونية قديمة",
             SmartAlertKind.Snag => "ملاحظة تسليم",
+            SmartAlertKind.ChangeOrderPending => "أمر تغيير معلّق",
             _ => "تنبيه"
         };
 
@@ -124,6 +127,12 @@ namespace SimpleAccountingAppNew.Services
         string? Location, string? Severity, string State,
         DateTime? DueDate, string? Responsible);
 
+    /// <summary>مقترح أمر تغيير بانتظار الاعتماد بحالته المشتقة (بند 7).</summary>
+    public sealed record ChangeOrderAlertInput(
+        int ProjectId, string ProjectName, int Number, string Title,
+        string State, decimal Net, DateTime? IssuedAtUtc,
+        DateTime? ProposalExpiresAt, bool HasConflictingApprovals);
+
     /// <summary>عهدة مفتوحة تجاوزت المدة (بند 19) — الاسم للعرض، والربط بالمعرف.</summary>
     public sealed record CustodyOverdueInput(
         int? EmployeeId, string HolderName, decimal Balance,
@@ -159,7 +168,8 @@ namespace SimpleAccountingAppNew.Services
             IEnumerable<LicenseFeesDueInput>? licenseFees = null,
             IEnumerable<CustodyOverdueInput>? overdueCustodies = null,
             DebtAgingResult? debtAging = null,
-            IEnumerable<SnagAlertInput>? snags = null)
+            IEnumerable<SnagAlertInput>? snags = null,
+            IEnumerable<ChangeOrderAlertInput>? changeOrders = null)
         {
             var alerts = new List<SmartAlert>();
             var day = today.Date;
@@ -418,6 +428,65 @@ namespace SimpleAccountingAppNew.Services
                 });
             }
 
+            // 10) مقترحات أوامر تغيير بانتظار اعتماد العميل
+            //     (بند 7): المعلّق يظهر بعمره، وقرب انتهاء
+            //     صلاحيته أو انتهاؤها عاجل، واعتمادان متزامنان
+            //     تعارض عاجل جدًا لا يُخفى. لا تنفيذ ولا مال
+            //     من مقترح — التنبيه للمتابعة فقط.
+            foreach (var order in changeOrders
+                         ?? Enumerable.Empty<ChangeOrderAlertInput>())
+            {
+                if (order.HasConflictingApprovals)
+                {
+                    alerts.Add(new SmartAlert(
+                        SmartAlertKind.ChangeOrderPending,
+                        NotificationPriority.Critical,
+                        $"⚠ اعتمادان متزامنان لأمر تغيير CO-{order.Number:000} — {order.ProjectName}",
+                        $"{order.Title} | سُجّل اعتمادان من جهازين؛ " +
+                        "راجع تاريخ الأمر واحسم مع العميل قبل التنفيذ.",
+                        order.Net, order.ProposalExpiresAt,
+                        "صلاحية المقترح")
+                    {
+                        Target = new NotificationTarget(
+                            NotificationTargetKind.SiteProject,
+                            order.ProjectId, "فتح المشروع")
+                    });
+                    continue;
+                }
+                if (order.State != ChangeOrderStates.Proposed)
+                    continue;
+                bool expired = ChangeOrderLogic.IsProposalExpired(
+                    order.State, order.ProposalExpiresAt, day);
+                bool expiringSoon = !expired
+                    && order.ProposalExpiresAt.HasValue
+                    && (order.ProposalExpiresAt.Value.Date - day).Days <= 7;
+                int ageDays = order.IssuedAtUtc.HasValue
+                    ? Math.Max(0, (day - order.IssuedAtUtc.Value.Date).Days)
+                    : 0;
+                alerts.Add(new SmartAlert(
+                    SmartAlertKind.ChangeOrderPending,
+                    expired || expiringSoon
+                        ? NotificationPriority.High
+                        : NotificationPriority.Medium,
+                    expired
+                        ? $"انتهت صلاحية مقترح أمر تغيير CO-{order.Number:000} — {order.ProjectName}"
+                        : $"مقترح أمر تغيير بانتظار الاعتماد CO-{order.Number:000} — {order.ProjectName}",
+                    $"{order.Title} | صافي {Money(order.Net)} | " +
+                    $"معلّق منذ {ageDays} يوم" +
+                    (expired
+                        ? " | انتهت صلاحيته: أعد إصداره برقم جديد قبل أي اعتماد"
+                        : expiringSoon
+                            ? " | صلاحيته قربت تنتهي"
+                            : string.Empty),
+                    order.Net, order.ProposalExpiresAt,
+                    "صلاحية المقترح")
+                {
+                    Target = new NotificationTarget(
+                        NotificationTargetKind.SiteProject,
+                        order.ProjectId, "فتح المشروع")
+                });
+            }
+
             // ترتيب العرض: الأولوية أولًا، ثم الأقرب تاريخًا (بلا تاريخ أخيرًا)، ثم الأكبر مبلغًا.
             return alerts
                 .OrderByDescending(a => a.Priority)
@@ -475,6 +544,7 @@ namespace SimpleAccountingAppNew.Services
             AppendGroup(sb, alerts, SmartAlertKind.CustodyOverdue, "عهد مفتوحة قديمة", today);
             AppendGroup(sb, alerts, SmartAlertKind.SupplierDebtAged, "مديونية موردين قديمة", today);
             AppendGroup(sb, alerts, SmartAlertKind.Snag, "ملاحظات تسليم مانعة/متأخرة", today);
+            AppendGroup(sb, alerts, SmartAlertKind.ChangeOrderPending, "مقترحات أوامر تغيير بانتظار الاعتماد", today);
             return sb.ToString().TrimEnd();
         }
 
@@ -566,7 +636,8 @@ namespace SimpleAccountingAppNew.Services
                 LoadLicenseFeesDue(context),
                 LoadOverdueCustodies(context, today, maxCustodyDays),
                 LoadDebtAging(context, today),
-                LoadSnags(context));
+                LoadSnags(context),
+                LoadChangeOrders(context));
         }
 
         // رخص صادرة (بند 18): كل LicenseDetail له انتهاء مكتوب أو
@@ -657,6 +728,38 @@ namespace SimpleAccountingAppNew.Services
                     : c.AccountName,
                 c.Balance, c.OldestOpenDate!.Value, c.OldestAgeDays, maxAgeDays))
                 .ToList();
+        }
+
+        // مقترحات أوامر تغيير معلقة (بند 7): الحالة مشتقة من
+        // الأحداث لا ذاكرة العمود، كتنبيه التسليم.
+        private static List<ChangeOrderAlertInput> LoadChangeOrders(
+            AppDbContext context)
+        {
+            var orders = context.ChangeOrders.AsNoTracking().ToList();
+            if (orders.Count == 0)
+                return new List<ChangeOrderAlertInput>();
+            var orderIds = orders.Select(o => o.Id).ToList();
+            var events = context.ChangeOrderEvents.AsNoTracking()
+                .Where(e => orderIds.Contains(e.ChangeOrderId)).ToList();
+            var lines = context.ChangeOrderLines.AsNoTracking()
+                .Where(l => orderIds.Contains(l.ChangeOrderId)).ToList();
+            var projectNames = context.SiteProjects.AsNoTracking()
+                .Select(p => new { p.Id, p.ProjectName }).ToList()
+                .ToDictionary(p => p.Id, p => p.ProjectName);
+            return orders.Select(o =>
+            {
+                var derived = ChangeOrderLogic.Derive(
+                    events.Where(e => e.ChangeOrderId == o.Id), o.State);
+                return new ChangeOrderAlertInput(
+                    o.ProjectId,
+                    projectNames.TryGetValue(o.ProjectId, out var name)
+                        ? name : "مشروع",
+                    o.Number, o.Title, derived.State,
+                    ChangeOrderLogic.Totals(
+                        lines.Where(l => l.ChangeOrderId == o.Id)).Net,
+                    o.IssuedAtUtc, o.ProposalExpiresAt,
+                    derived.HasConflictingApprovals);
+            }).ToList();
         }
 
         // بنود تسليم مفتوحة (بند 10): الحالة مشتقة من الأحداث

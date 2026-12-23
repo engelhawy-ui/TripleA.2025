@@ -115,9 +115,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         /// </summary>
         public static bool IsSelfApproval(
             int? verificationRequestedByUserKey, int? approverUserKey) =>
-            verificationRequestedByUserKey.HasValue
-            && approverUserKey.HasValue
-            && verificationRequestedByUserKey.Value == approverUserKey.Value;
+            SelfApprovalGuard.IsSelfApproval(
+                verificationRequestedByUserKey, approverUserKey);
 
         /// <summary>
         /// الحالة الحاكمة مشتقة من الأحداث مرتبة بوقتها ثم

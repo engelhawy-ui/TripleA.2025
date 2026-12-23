@@ -176,6 +176,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     .Where(n => !n.IsSnag)
                     .OrderByDescending(n => n.CreatedAt).ToList();
                 await LoadSnagsAsync();
+                await LoadChangeOrdersAsync();
 
                 // تحميل سجل التعديلات (استعلام مباشر: الخدمة لا تُضمّن AuditLogs ولا يوجد تحميل كسول)
                 AuditLogsItemsControl.ItemsSource = await _context.SiteAuditLogs
@@ -602,6 +603,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     "قائمة التسليم", MessageBoxButton.OK,
                     MessageBoxImage.Information);
                 await LoadSnagsAsync();
+                await LoadChangeOrdersAsync();
             }
             catch (Exception ex)
             {
@@ -614,6 +616,95 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         {
             new SnagReportsWindow(_projectId) { Owner = this }
                 .ShowDialog();
+        }
+
+        // ---------- أوامر التغيير (بند 7) ----------
+
+        private System.Collections.Generic.List<ChangeOrderListItem>
+            _changeOrderItems = new();
+
+        private async Task LoadChangeOrdersAsync()
+        {
+            try
+            {
+                if (ChangeOrderStateFilterComboBox.Items.Count == 0)
+                {
+                    ChangeOrderStateFilterComboBox.ItemsSource =
+                        new[] { "كل الحالات" }
+                            .Concat(ChangeOrderStates.All).ToList();
+                    ChangeOrderStateFilterComboBox.SelectedIndex = 0;
+                }
+                using var coContext = new AppDbContext();
+                var service = new ChangeOrderService(coContext);
+                _changeOrderItems = await service.ListAsync(_projectId);
+                var summary = ChangeOrderLogic.Summarize(
+                    _changeOrderItems.Select(i => (
+                        i.Derived.State, i.Totals.Net,
+                        i.Order.DurationEffectDays,
+                        i.Derived.HasConflictingApprovals)).ToList());
+                ChangeOrderSummaryText.Text = summary.Total == 0
+                    ? "لا أوامر تغيير بعد. أي عمل إضافي أو معدّل يُوثّق هنا بسعر ومدة وأتعاب ويُعتمد من العميل كتابةً قبل التنفيذ."
+                    : $"إجمالي {summary.Total} — معلّق بانتظار الاعتماد {summary.Pending} " +
+                      $"(صافي {summary.PendingNet:N2} ج.م) — معتمد صافي " +
+                      $"{summary.ApprovedNet:N2} ج.م وأثر مدته التراكمي " +
+                      $"{summary.ApprovedDurationDays} يوم" +
+                      (summary.ConflictCount > 0
+                          ? $"\n⚠ {summary.ConflictCount} أمر باعتمادين متزامنين يحتاج حسمًا"
+                          : string.Empty);
+                ApplyChangeOrderFilter();
+            }
+            catch (Exception ex)
+            {
+                ChangeOrderSummaryText.Text =
+                    "تعذر تحميل أوامر التغيير: " +
+                    ArabicError.Format("تحميل أوامر التغيير",
+                        ex.InnerException ?? ex);
+            }
+        }
+
+        private void ApplyChangeOrderFilter()
+        {
+            string? filter =
+                ChangeOrderStateFilterComboBox.SelectedItem as string;
+            string search =
+                ChangeOrderSearchTextBox?.Text?.Trim() ?? string.Empty;
+            ChangeOrderItemsControl.ItemsSource = _changeOrderItems
+                .Where(i => string.IsNullOrWhiteSpace(filter)
+                            || filter == "كل الحالات"
+                            || i.Derived.State == filter)
+                .Where(i => search.Length == 0
+                            || i.SummaryLine.Contains(search)
+                            || i.Order.Title.Contains(search))
+                .ToList();
+        }
+
+        private void ChangeOrderStateFilter_SelectionChanged(
+            object sender, SelectionChangedEventArgs e) =>
+            ApplyChangeOrderFilter();
+
+        private void ChangeOrderSearch_TextChanged(
+            object sender, TextChangedEventArgs e) =>
+            ApplyChangeOrderFilter();
+
+        private async void AddChangeOrderButton_Click(
+            object sender, RoutedEventArgs e)
+        {
+            var window = new ChangeOrderWindow(_projectId)
+                { Owner = this };
+            window.ShowDialog();
+            await LoadProjectAsync();
+        }
+
+        private async void OpenChangeOrderButton_Click(
+            object sender, RoutedEventArgs e)
+        {
+            if (sender is Button button && button.Tag is int orderId)
+            {
+                var window = new ChangeOrderWindow(
+                    _projectId, orderId) { Owner = this };
+                window.ShowDialog();
+                await LoadProjectAsync();
+            }
         }
 
         private async void EditNoteButton_Click(object sender, RoutedEventArgs e)
@@ -895,7 +986,16 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 // مقارنة التقديري بالفعلي لكل مرحلة (بند 3): الفعلي
                 // من مصروفات المشروع المرتبطة بالمراحل كما هي، بلا
                 // أي تغيير في البيانات، وتنبيه واضح عند الاقتراب/التجاوز.
-                var budget = StageBudgetLogic.Build(_project.Stages, expenses);
+                // التقديري المعدل بأوامر التغيير المعتمدة فقط (بند 7)
+                System.Collections.Generic.Dictionary<int, decimal>
+                    approvedChangeOrders;
+                using (var coContext = new AppDbContext())
+                {
+                    approvedChangeOrders = await new ChangeOrderService(
+                        coContext).ApprovedNetByStageAsync(_projectId);
+                }
+                var budget = StageBudgetLogic.Build(
+                    _project.Stages, expenses, approvedChangeOrders);
                 StageBudgetDataGrid.ItemsSource = budget.Rows;
                 StageBudgetAlertText.Text = budget.AlertText;
                 StageBudgetAlertBorder.Background = new System.Windows.Media.SolidColorBrush(

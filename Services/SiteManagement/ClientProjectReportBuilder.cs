@@ -438,11 +438,16 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             AddIfPresent(document, CurrentAndLookAhead(data, analytics, today));
             AddIfPresent(document, PausesAndObstacles(data, visibleNotes, today));
 
-            var changeOrders = visibleNotes.Where(n =>
-                (n.Title?.Contains("أمر تغيير") ?? false)
-                || (n.Details?.Contains("أمر تغيير") ?? false)).ToList();
+            // أوامر التغيير المعتمدة المختارة للظهور لكل أمر
+            // (بند 7 بمراجعة سند): استبدال قسم الملاحظات النصي
+            // القديم لا إضافة بجانبه، والتوقيع لا يظهر أبدًا.
+            var changeOrders = data.ChangeOrders
+                .Where(o => o.ShowInClientReport
+                    && ChangeOrderStates.CountsInAdjustedEstimate(
+                        o.State))
+                .ToList();
             if (changeOrders.Count > 0)
-                document.Sections.Add(ChangeOrders(changeOrders));
+                document.Sections.Add(ChangeOrdersTable(changeOrders));
 
             // خيار عدم التضمين يعني غياب القسم، لا قسمًا يشرح غيابه.
             if (options.IncludeFinancial)
@@ -1212,8 +1217,47 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             _ => "قد يؤثر على الجدول الزمني إن لم يُغلق بموعدِه."
         };
 
-        private static TableSection ChangeOrders(List<SiteReportNote> notes)
-            => ObstaclesTable("تغييرات وأوامر تغيير", notes);
+        private static TableSection ChangeOrdersTable(
+            List<SiteReportChangeOrder> orders)
+        {
+            var table = new TableSection
+            {
+                Title = "أوامر تغيير معتمدة",
+                IncludeInExcel = false,
+                EmptyText = "لا أوامر تغيير معتمدة مختارة للظهور.",
+                Columns = new List<ReportColumn>
+                {
+                    new("number", "رقم الأمر", ReportValueKind.Text, 14,
+                        ReportAlignment.Center),
+                    new("title", "التغيير المعتمد", ReportValueKind.Text, 40),
+                    new("stage", "المرحلة", ReportValueKind.Text, 18),
+                    new("net", "صافي القيمة", ReportValueKind.Money, 16),
+                    new("duration", "أثر المدة", ReportValueKind.Text, 16,
+                        ReportAlignment.Center),
+                    new("approved", "تاريخ الاعتماد", ReportValueKind.Date,
+                        16, ReportAlignment.Center),
+                    new("state", "الحالة", ReportValueKind.Text, 18,
+                        ReportAlignment.Center)
+                }
+            };
+            foreach (var order in orders)
+                table.Rows.Add(ReportRow.Data(
+                    ReportValue.FromText(order.NumberText),
+                    ReportValue.FromText(order.Title),
+                    ReportValue.FromText(order.StageName ?? "المشروع كله"),
+                    ReportValue.FromMoney(order.NetAmount),
+                    ReportValue.FromText(
+                        order.DurationEffectDays.HasValue
+                            ? order.DurationEffectDays.Value == 0
+                                ? "لا أثر"
+                                : $"{order.DurationEffectDays.Value:+#;-#;0} يوم"
+                            : "—"),
+                    order.ApprovedAt.HasValue
+                        ? ReportValue.FromDate(order.ApprovedAt.Value.Date)
+                        : ReportValue.Empty,
+                    ReportValue.FromText(order.State)));
+            return table;
+        }
 
         // القسم المالي عرضٌ فقط بلا أي تغيير محاسبي: الصفر الذي
         // يعني «لا شيء مسجل بعد» يُشرح بجملة أو يُحذف سطره، ولا

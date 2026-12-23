@@ -43,23 +43,39 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         }
         /// <summary>التقديري المستخدم في المقارنة (خاص أو مجمَّع من الفروع).</summary>
         public decimal? EstimatedBudget { get; set; }
+        /// <summary>صافي أوامر التغيير المعتمدة المرتبطة بالمرحلة وفروعها (بند 7).</summary>
+        public decimal ApprovedChangeOrdersNet { get; set; }
+        /// <summary>التقديري المعدل = الأصلي + أوامر معتمدة فقط؛ الأصلي باقٍ ظاهرًا.</summary>
+        public decimal? AdjustedEstimatedBudget =>
+            ChangeOrderLogic.AdjustedEstimate(
+                EstimatedBudget,
+                new[] { (ChangeOrderStates.Approved,
+                    ApprovedChangeOrdersNet) });
         public bool IsRolledUpBudget { get; set; }
         /// <summary>الفعلي: مجموع مصروفات المشروع المرتبطة بالمرحلة وفروعها.</summary>
         public decimal ActualCost { get; set; }
-        /// <summary>المتبقي من الميزانية (سالب = مقدار التجاوز). فارغ بلا ميزانية.</summary>
-        public decimal? Remaining => EstimatedBudget.HasValue
-            ? EstimatedBudget.Value - ActualCost : null;
-        /// <summary>نسبة المستهلك من الميزانية %. فارغة بلا ميزانية أو بميزانية صفر.</summary>
-        public decimal? UsedPercent => EstimatedBudget is > 0
-            ? ActualCost / EstimatedBudget.Value * 100m : null;
-        /// <summary>نسبة الانحراف % = (الفعلي − التقديري) ÷ التقديري × 100. سالبة = تحت الميزانية.</summary>
-        public decimal? DeviationPercent => EstimatedBudget is > 0
-            ? (ActualCost - EstimatedBudget.Value) / EstimatedBudget.Value * 100m : null;
+        /// <summary>المتبقي من التقديري المعدل (سالب = مقدار التجاوز). فارغ بلا تقديري.</summary>
+        public decimal? Remaining => AdjustedEstimatedBudget.HasValue
+            ? AdjustedEstimatedBudget.Value - ActualCost : null;
+        /// <summary>نسبة المستهلك من التقديري المعدل %. فارغة بلا تقديري أو بتقديري صفر.</summary>
+        public decimal? UsedPercent => AdjustedEstimatedBudget is > 0
+            ? ActualCost / AdjustedEstimatedBudget.Value * 100m : null;
+        /// <summary>نسبة الانحراف % = (الفعلي − التقديري المعدل) ÷ المعدل × 100. سالبة = تحت الميزانية.</summary>
+        public decimal? DeviationPercent => AdjustedEstimatedBudget is > 0
+            ? (ActualCost - AdjustedEstimatedBudget.Value) / AdjustedEstimatedBudget.Value * 100m : null;
         public StageBudgetStatus Status { get; set; }
 
         public string EstimatedDisplay => EstimatedBudget.HasValue
             ? EstimatedBudget.Value.ToString("N2") + (IsRolledUpBudget ? " (مجموع الفروع)" : "")
             : "—";
+        public string ChangeOrdersDisplay =>
+            ApprovedChangeOrdersNet == 0m
+                ? "—"
+                : ApprovedChangeOrdersNet.ToString("+N2;-N2;0.00");
+        public string AdjustedEstimatedDisplay =>
+            AdjustedEstimatedBudget.HasValue
+                ? AdjustedEstimatedBudget.Value.ToString("N2")
+                : "—";
         public string RemainingDisplay => Remaining.HasValue
             ? Remaining.Value.ToString("N2") : "—";
         public string UsedPercentDisplay => UsedPercent.HasValue
@@ -71,9 +87,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         public string StatusKey => Status.ToString();
         public string StatusDisplay => Status switch
         {
-            StageBudgetStatus.OverBudget => EstimatedBudget is > 0
-                ? $"⚠ تجاوز الميزانية بمقدار {ActualCost - EstimatedBudget.Value:N2}"
-                : $"⚠ تجاوز الميزانية (تقديري صفر وفعلي {ActualCost:N2})",
+            StageBudgetStatus.OverBudget => AdjustedEstimatedBudget is > 0
+                ? $"⚠ تجاوز التقديري المعدل بمقدار {ActualCost - AdjustedEstimatedBudget.Value:N2}"
+                : $"⚠ تجاوز الميزانية (تقديري معدل صفر وفعلي {ActualCost:N2})",
             StageBudgetStatus.NearLimit => "⚠ اقترب من حد الميزانية",
             StageBudgetStatus.WithinBudget => "داخل الميزانية",
             _ => "بلا ميزانية تقديرية"
@@ -86,6 +102,10 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         public List<StageBudgetRow> Rows { get; set; } = new();
         /// <summary>مجموع تقديري المراحل الجذرية ذات الميزانية فقط.</summary>
         public decimal TotalEstimated { get; set; }
+        /// <summary>مجموع التقديري المعدل للجذور (أصلي + أوامر معتمدة).</summary>
+        public decimal TotalAdjustedEstimated { get; set; }
+        /// <summary>صافي أوامر التغيير المعتمدة في المشروع.</summary>
+        public decimal TotalApprovedChangeOrders { get; set; }
         /// <summary>كل مصروفات المشروع المرتبطة بمراحل (بلا ازدواج أب/فرع).</summary>
         public decimal TotalActual { get; set; }
         /// <summary>هل توجد مرحلة نهائية بلا ميزانية؟ عندها الإجمالي التقديري ناقص.</summary>
@@ -111,7 +131,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 if (parts.Count == 0)
                     parts.Add("كل المراحل ذات الميزانية داخل حدودها التقديرية");
                 string text = string.Join("  |  ", parts)
-                    + $"  |  إجمالي التقديري: {TotalEstimated:N2}  |  إجمالي الفعلي: {TotalActual:N2}";
+                    + $"  |  إجمالي التقديري: {TotalEstimated:N2}"
+                    + (TotalApprovedChangeOrders != 0m
+                        ? $"  |  أوامر تغيير معتمدة: {TotalApprovedChangeOrders:+N2;-N2;0.00}" +
+                          $"  |  التقديري المعدل: {TotalAdjustedEstimated:N2}"
+                        : string.Empty)
+                    + $"  |  إجمالي الفعلي: {TotalActual:N2}";
                 if (HasStageWithoutBudget)
                     text += "  |  تنبيه: توجد مراحل نهائية بلا ميزانية فالإجمالي التقديري لا يشملها";
                 return text;
@@ -148,7 +173,19 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
         public static StageBudgetSummary Build(
             IEnumerable<SiteProjectStage> stages,
-            IEnumerable<SiteProjectExpense> expenses)
+            IEnumerable<SiteProjectExpense> expenses) =>
+            Build(stages, expenses, null);
+
+        /// <param name="approvedChangeOrderNetByStage">
+        /// صافي أوامر تغيير معتمدة لكل مرحلة (بند 7) — المعتمد
+        /// فقط يدخل التقديري المعدل، والمقارنة والانحراف منه
+        /// مع بقاء الأصلي ظاهرًا.
+        /// </param>
+        public static StageBudgetSummary Build(
+            IEnumerable<SiteProjectStage> stages,
+            IEnumerable<SiteProjectExpense> expenses,
+            IReadOnlyDictionary<int, decimal>?
+                approvedChangeOrderNetByStage)
         {
             var stageList = stages.ToList();
             var expenseList = expenses.ToList();
@@ -164,30 +201,35 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
             // تجميع صاعد: فعلي الأم = فعليها المباشر + فروعها،
             // وتقديريها = ميزانيتها الخاصة أو مجموع تقديري فروعها.
-            var memo = new Dictionary<int, (decimal Actual, decimal? Estimated, bool RolledUp)>();
-            (decimal, decimal?, bool) Aggregate(SiteProjectStage stage, HashSet<int> path)
+            var memo = new Dictionary<int, (decimal Actual, decimal? Estimated, bool RolledUp, decimal ChangeOrders)>();
+            (decimal, decimal?, bool, decimal) Aggregate(SiteProjectStage stage, HashSet<int> path)
             {
                 if (memo.TryGetValue(stage.Id, out var cached))
                     return cached;
+                decimal ownChangeOrders =
+                    approvedChangeOrderNetByStage?
+                        .GetValueOrDefault(stage.Id) ?? 0m;
                 // حماية من دورة أبوة في بيانات قديمة: لا تعليق ولا انهيار
                 if (!path.Add(stage.Id))
-                    return (actualByStage.GetValueOrDefault(stage.Id), stage.EstimatedBudget, false);
+                    return (actualByStage.GetValueOrDefault(stage.Id), stage.EstimatedBudget, false, ownChangeOrders);
                 decimal actual = actualByStage.GetValueOrDefault(stage.Id);
                 decimal? childEstimated = null;
+                decimal changeOrders = ownChangeOrders;
                 if (children.TryGetValue(stage.Id, out var kids))
                 {
                     foreach (var kid in kids)
                     {
-                        var (kidActual, kidEstimated, _) = Aggregate(kid, path);
+                        var (kidActual, kidEstimated, _, kidChangeOrders) = Aggregate(kid, path);
                         actual += kidActual;
+                        changeOrders += kidChangeOrders;
                         if (kidEstimated.HasValue)
                             childEstimated = (childEstimated ?? 0m) + kidEstimated.Value;
                     }
                 }
                 path.Remove(stage.Id);
                 var result = stage.EstimatedBudget.HasValue
-                    ? (actual, stage.EstimatedBudget, false)
-                    : (actual, childEstimated, childEstimated.HasValue);
+                    ? (actual, stage.EstimatedBudget, false, changeOrders)
+                    : (actual, childEstimated, childEstimated.HasValue, changeOrders);
                 memo[stage.Id] = result;
                 return result;
             }
@@ -197,7 +239,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             {
                 if (!path.Add(stage.Id))
                     return;
-                var (actual, estimated, rolledUp) = Aggregate(stage, new HashSet<int>());
+                var (actual, estimated, rolledUp, changeOrders) = Aggregate(stage, new HashSet<int>());
                 bool isParent = children.ContainsKey(stage.Id);
                 rows.Add(new StageBudgetRow
                 {
@@ -209,8 +251,14 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     OwnEstimatedBudget = stage.EstimatedBudget,
                     EstimatedBudget = estimated,
                     IsRolledUpBudget = rolledUp,
+                    ApprovedChangeOrdersNet = changeOrders,
                     ActualCost = actual,
-                    Status = Classify(estimated, actual)
+                    Status = Classify(
+                        ChangeOrderLogic.AdjustedEstimate(
+                            estimated,
+                            new[] { (ChangeOrderStates.Approved,
+                                changeOrders) }),
+                        actual)
                 });
                 if (children.TryGetValue(stage.Id, out var kids))
                     foreach (var kid in kids)
@@ -264,6 +312,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 TotalEstimated = rootRows
                     .Where(r => r.EstimatedBudget.HasValue)
                     .Sum(r => r.EstimatedBudget!.Value),
+                TotalAdjustedEstimated = rootRows
+                    .Where(r => r.AdjustedEstimatedBudget.HasValue)
+                    .Sum(r => r.AdjustedEstimatedBudget!.Value),
+                TotalApprovedChangeOrders = rootRows
+                    .Sum(r => r.ApprovedChangeOrdersNet),
                 TotalActual = expenseList.Sum(e => e.Amount),
                 HasStageWithoutBudget = rows.Any(r => !r.IsParent
                     && r.Status == StageBudgetStatus.NoBudget),
