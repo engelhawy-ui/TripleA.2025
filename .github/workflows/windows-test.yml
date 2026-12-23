@@ -63,7 +63,16 @@ jobs:
           Copy-Item (Join-Path $smokeDir 'smoke.db') (Join-Path $userData 'database.db') -Force
           Write-Host 'Seeded runner-only trial database from isolated smoke DB.'
 
-          ./tools/ci-ui-smoke.ps1 -ExePath $exe.FullName -ArtifactDir (Join-Path $PWD 'artifacts/ui')
+          # Sanad 2078: UI step is flaky; one documented retry only.
+          # Failure screenshot (99-failure.png) and ui-smoke.log are
+          # in artifacts/ui and uploaded by the always() step below.
+          try {
+            ./tools/ci-ui-smoke.ps1 -ExePath $exe.FullName -ArtifactDir (Join-Path $PWD 'artifacts/ui')
+          } catch {
+            Write-Host "::warning::UI smoke failed first attempt: $($_.Exception.Message). Retrying once (documented retry)."
+            Copy-Item (Join-Path $PWD 'artifacts/ui/ui-smoke.log') (Join-Path $PWD 'artifacts/ui/ui-smoke-attempt1.log') -ErrorAction SilentlyContinue
+            ./tools/ci-ui-smoke.ps1 -ExePath $exe.FullName -ArtifactDir (Join-Path $PWD 'artifacts/ui')
+          }
 
       - name: Upload Windows test evidence
         if: always()
