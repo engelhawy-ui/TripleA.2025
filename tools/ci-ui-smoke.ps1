@@ -178,9 +178,10 @@ try {
 
     # Welcome MessageBox is an owned dialog, not a top-level window:
     # search the whole desktop tree for its OK button.
-    $welcomeDeadline = (Get-Date).AddSeconds(20)
+    $welcomeDeadline = (Get-Date).AddSeconds(60)
     $welcomeClicked = $false
-    while ((Get-Date) -lt $welcomeDeadline -and -not $welcomeClicked) {
+    $okClicks = 0
+    while ((Get-Date) -lt $welcomeDeadline -and $okClicks -lt 6) {
         $all = [System.Windows.Automation.AutomationElement]::RootElement.FindAll(
             [System.Windows.Automation.TreeScope]::Descendants,
             [System.Windows.Automation.Condition]::TrueCondition)
@@ -189,13 +190,18 @@ try {
                 if ($el.Current.Name -eq 'OK' -and $el.Current.ProcessId -eq $app.Id) {
                     Click-Element $el 'Welcome OK'
                     $welcomeClicked = $true
+                    $okClicks++
+                    Start-Sleep -Seconds 2
                     break
                 }
             } catch { }
         }
-        if (-not $welcomeClicked) { Start-Sleep -Milliseconds 500 }
+        $homeNow = $false
+        foreach ($w in Get-ProcessWindows $app.Id) { if ($w.Current.Name -like '*الصفحة الرئيسية*') { $homeNow = $true } }
+        if ($homeNow) { break }
+        Start-Sleep -Milliseconds 500
     }
-    Log "welcome dialog clicked: $welcomeClicked"
+    Log "welcome dialog clicked: $welcomeClicked okClicks=$okClicks"
     $home = Wait-Window $app.Id 'الصفحة الرئيسية' 90
     try {
         $windowPattern = $home.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
