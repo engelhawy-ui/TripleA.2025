@@ -47,6 +47,13 @@ namespace SimpleAccountingAppNew.Tests
             }
         }
 
+        private static void SetDevice(string id)
+        {
+            Environment.SetEnvironmentVariable(
+                DeviceAuditIdentity.DeviceIdEnvironmentVariable, id);
+            DeviceAuditIdentity.ResetCacheForTests();
+        }
+
         private void CreateDb(string dbPath)
         {
             using var ctx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
@@ -65,6 +72,7 @@ namespace SimpleAccountingAppNew.Tests
         {
             // Arrange: إنشاء الأصل مع بيانات
             CreateDb(_ancestorPath);
+            SetDevice("11111111-1111-1111-1111-111111111111");
             using (var ancestorCtx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
                 .UseSqlite($"Data Source={_ancestorPath}").Options))
             {
@@ -80,6 +88,7 @@ namespace SimpleAccountingAppNew.Tests
 
             // Act: إضافة بيانات مختلفة على الجانبين
             CopyDb(_ancestorPath, _localPath);
+            SetDevice("22222222-2222-2222-2222-222222222222");
             using (var localCtx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
                 .UseSqlite($"Data Source={_localPath}").Options))
             {
@@ -93,6 +102,7 @@ namespace SimpleAccountingAppNew.Tests
             }
 
             CopyDb(_ancestorPath, _remotePath);
+            SetDevice("33333333-3333-3333-3333-333333333333");
             using (var remoteCtx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
                 .UseSqlite($"Data Source={_remotePath}").Options))
             {
@@ -131,6 +141,7 @@ namespace SimpleAccountingAppNew.Tests
             // Arrange: إنشاء الأصل مع عميل
             int clientId;
             CreateDb(_ancestorPath);
+            SetDevice("11111111-1111-1111-1111-111111111111");
             using (var ancestorCtx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
                 .UseSqlite($"Data Source={_ancestorPath}").Options))
             {
@@ -147,6 +158,7 @@ namespace SimpleAccountingAppNew.Tests
 
             // Act: حذف على الجانب المحلي وتعديل على الجانب السحابي
             CopyDb(_ancestorPath, _localPath);
+            SetDevice("22222222-2222-2222-2222-222222222222");
             using (var localCtx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
                 .UseSqlite($"Data Source={_localPath}").Options))
             {
@@ -159,6 +171,7 @@ namespace SimpleAccountingAppNew.Tests
             }
 
             CopyDb(_ancestorPath, _remotePath);
+            SetDevice("33333333-3333-3333-3333-333333333333");
             using (var remoteCtx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
                 .UseSqlite($"Data Source={_remotePath}").Options))
             {
@@ -193,6 +206,7 @@ namespace SimpleAccountingAppNew.Tests
             // Arrange: إنشاء الأصل مع عميل ومعاملة
             CreateDb(_ancestorPath);
             int clientId;
+            SetDevice("11111111-1111-1111-1111-111111111111");
             using (var ancestorCtx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
                 .UseSqlite($"Data Source={_ancestorPath}").Options))
             {
@@ -222,6 +236,7 @@ namespace SimpleAccountingAppNew.Tests
             // Act: إضافة عميل ومعاملة على الجانبين (سيحدث تصادم معرفات)
             CopyDb(_ancestorPath, _localPath);
             int localClientId;
+            SetDevice("22222222-2222-2222-2222-222222222222");
             using (var localCtx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
                 .UseSqlite($"Data Source={_localPath}").Options))
             {
@@ -250,6 +265,7 @@ namespace SimpleAccountingAppNew.Tests
 
             CopyDb(_ancestorPath, _remotePath);
             int remoteClientId;
+            SetDevice("33333333-3333-3333-3333-333333333333");
             using (var remoteCtx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
                 .UseSqlite($"Data Source={_remotePath}").Options))
             {
@@ -308,6 +324,7 @@ namespace SimpleAccountingAppNew.Tests
             // Arrange: إنشاء الأصل مع عميل
             int clientId;
             CreateDb(_ancestorPath);
+            SetDevice("11111111-1111-1111-1111-111111111111");
             using (var ancestorCtx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
                 .UseSqlite($"Data Source={_ancestorPath}").Options))
             {
@@ -324,6 +341,7 @@ namespace SimpleAccountingAppNew.Tests
 
             // Act: تعديل نفس الحقل بقيمتين مختلفتين
             CopyDb(_ancestorPath, _localPath);
+            SetDevice("22222222-2222-2222-2222-222222222222");
             using (var localCtx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
                 .UseSqlite($"Data Source={_localPath}").Options))
             {
@@ -336,6 +354,7 @@ namespace SimpleAccountingAppNew.Tests
             }
 
             CopyDb(_ancestorPath, _remotePath);
+            SetDevice("33333333-3333-3333-3333-333333333333");
             using (var remoteCtx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
                 .UseSqlite($"Data Source={_remotePath}").Options))
             {
@@ -374,6 +393,7 @@ namespace SimpleAccountingAppNew.Tests
             // Arrange: إنشاء الأصل مع عميل
             int clientId;
             CreateDb(_ancestorPath);
+            SetDevice("11111111-1111-1111-1111-111111111111");
             using (var ancestorCtx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
                 .UseSqlite($"Data Source={_ancestorPath}").Options))
             {
@@ -390,6 +410,7 @@ namespace SimpleAccountingAppNew.Tests
 
             // Act: تعديل من جانب واحد فقط
             CopyDb(_ancestorPath, _localPath);
+            SetDevice("22222222-2222-2222-2222-222222222222");
             using (var localCtx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
                 .UseSqlite($"Data Source={_localPath}").Options))
             {
@@ -427,6 +448,7 @@ namespace SimpleAccountingAppNew.Tests
             // Arrange: إنشاء الأصل مع عميل
             int clientId;
             CreateDb(_ancestorPath);
+            SetDevice("11111111-1111-1111-1111-111111111111");
             using (var ancestorCtx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
                 .UseSqlite($"Data Source={_ancestorPath}").Options))
             {
@@ -443,6 +465,7 @@ namespace SimpleAccountingAppNew.Tests
 
             // Act: حذف من جانب واحد فقط
             CopyDb(_ancestorPath, _localPath);
+            SetDevice("22222222-2222-2222-2222-222222222222");
             using (var localCtx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
                 .UseSqlite($"Data Source={_localPath}").Options))
             {
@@ -479,6 +502,7 @@ namespace SimpleAccountingAppNew.Tests
         {
             // Arrange: إنشاء الأصل مع بيانات
             CreateDb(_ancestorPath);
+            SetDevice("11111111-1111-1111-1111-111111111111");
             using (var ancestorCtx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
                 .UseSqlite($"Data Source={_ancestorPath}").Options))
             {
@@ -494,6 +518,7 @@ namespace SimpleAccountingAppNew.Tests
 
             // Act: إضافة بيانات على الجانبين
             CopyDb(_ancestorPath, _localPath);
+            SetDevice("22222222-2222-2222-2222-222222222222");
             using (var localCtx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
                 .UseSqlite($"Data Source={_localPath}").Options))
             {
@@ -507,6 +532,7 @@ namespace SimpleAccountingAppNew.Tests
             }
 
             CopyDb(_ancestorPath, _remotePath);
+            SetDevice("33333333-3333-3333-3333-333333333333");
             using (var remoteCtx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
                 .UseSqlite($"Data Source={_remotePath}").Options))
             {

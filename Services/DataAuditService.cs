@@ -591,7 +591,7 @@ namespace SimpleAccountingAppNew.Services
             var canonical = string.Join("\u001f",
                 entry.PrevHash, entry.Id, entry.DeviceId, entry.SegmentId,
                 entry.Sequence.ToString(CultureInfo.InvariantCulture),
-                entry.OccurredAtUtc.ToString("o", CultureInfo.InvariantCulture),
+                DateTime.SpecifyKind(entry.OccurredAtUtc, DateTimeKind.Utc).ToString("o", CultureInfo.InvariantCulture),
                 entry.LocalOffsetMinutes.ToString(CultureInfo.InvariantCulture),
                 entry.CorrelationId,
                 entry.ActorUsername ?? string.Empty,

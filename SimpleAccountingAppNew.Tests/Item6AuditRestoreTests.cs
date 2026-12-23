@@ -1375,8 +1375,8 @@ namespace SimpleAccountingAppNew.Tests
                 connection.Open();
                 using var command = connection.CreateCommand();
                 command.CommandText =
-                    "INSERT INTO Clients (ClientCode, OwnerName, GroundFloor, SyncId) " +
-                    "VALUES ('C-OLD','عميل قبل الترقية',1,'old-client-sync');";
+                    "INSERT INTO Clients (ClientCode, OwnerName, GroundFloor, HasMezzanineFloor, SyncId) " +
+                    "VALUES ('C-OLD','عميل قبل الترقية',1,0,'old-client-sync');";
                 command.ExecuteNonQuery();
             }
             using var upgraded = NewContext("old.db");
@@ -1407,9 +1407,7 @@ namespace SimpleAccountingAppNew.Tests
                 connection.Open();
                 using var command = connection.CreateCommand();
                 command.CommandText =
-                    "DROP TABLE AuditEntries;" +
-                    "DELETE FROM __EFMigrationsHistory " +
-                    "WHERE MigrationId LIKE '%AddAuditEntries';";
+"DROP TABLE AuditEntries;";
                 command.ExecuteNonQuery();
             }
             foreach (var (local, cloud, output) in new[]
