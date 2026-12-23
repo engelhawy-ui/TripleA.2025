@@ -194,6 +194,7 @@ namespace SimpleAccountingAppNew.Tests
             string app = Read("App.xaml.cs");
             Assert.DoesNotContain("Deserialize<dynamic>(settingsJson)", app);
             Assert.Contains("JsonDocument.Parse(settingsJson)", app);
+            Assert.Contains("Any(win => win.IsVisible)", app);
         }
 
         // ---------- نسخة الإغلاق وحد آخر 10 ----------

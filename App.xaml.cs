@@ -864,7 +864,12 @@ namespace SimpleAccountingAppNew
                             // واجهة. أثناء البدء الطبيعي توجد دائمًا
                             // نافذة أخرى (حالة مخفية/حوار) فلا يبلغ
                             // العدد صفرًا إلا بقصد الإغلاق فعلًا.
-                            if (!_shuttingDown && !_transitioningWindows && Current.Windows.Count == 0)
+                            // نافذة دخول مخفية تبقى في Windows بعد فتح الرئيسية،
+                            // فإغلاق الرئيسية كان يترك العملية حية بلا واجهة
+                            // (مثبت على Windows نظيف Actions Run #11: لا OnExit
+                            // بعد 90 ثانية) — العبرة بآخر نافذة ظاهرة لا بالعدد.
+                            if (!_shuttingDown && !_transitioningWindows
+                                && !Current.Windows.Cast<Window>().Any(win => win.IsVisible))
                             {
                                 ShutdownApplication();
                             }
