@@ -121,18 +121,39 @@ namespace SimpleAccountingAppNew.Tests
         public void OwnerReport_AccountsOnceConcise_NoRepeatedFeesOrRecoverable()
         {
             var document = Build(Sample());
-            var text = Flatten(document);
             var accounts = Section(document, "حسابات المشروع");
             Assert.Equal(100000m, Metric(accounts, "مقبوضات العميل"));
             Assert.Equal(-130000m, accounts.Metrics.Single(
                 m => m.Label == "تكاليف المشروع").Value.Number!.Value);
             Assert.Equal(-8000m, Metric(accounts, "أتعاب الإشراف"));
             Assert.Equal(-8000m, Net(accounts));
-            Assert.DoesNotContain("المتبقي", text);
-            Assert.DoesNotContain("المحصّل", text);
-            Assert.DoesNotContain("إجمالي تحمل العميل", text);
-            Assert.DoesNotContain(document.Sections.OfType<SummarySection>(),
+            // قرار النطاق: قصد Review22 أن الأساسي موجز بلا
+            // تكرار أتعاب/نيابة، والملحق كامل بتفصيل بنودها
+            // (AppendixFeesSections: «في الملحق فقط»). فمنع
+            // «المتبقي/المحصّل» على الأساسي قبل عنوان الملحق
+            // وحده، مع إثبات أن التفصيل موجود في الملحق فعلًا
+            // لا محذوفًا لإرضاء التأكيد.
+            int appendixIndex = document.Sections.FindIndex(
+                s => s.Title == "الملحق الفني والتوثيقي");
+            Assert.True(appendixIndex > 0, "الملحق غائب من المستند");
+            var mainText = Flatten(new ReportDocument
+            {
+                Sections = document.Sections.Take(appendixIndex).ToList()
+            });
+            Assert.DoesNotContain("المتبقي", mainText);
+            Assert.DoesNotContain("المحصّل", mainText);
+            Assert.DoesNotContain("إجمالي تحمل العميل", mainText);
+            Assert.DoesNotContain(
+                document.Sections.Take(appendixIndex)
+                    .OfType<SummarySection>(),
                 x => x.Title.Contains("تحمل العميل") || x.Title == "أتعاب الإشراف");
+            var appendixText = Flatten(new ReportDocument
+            {
+                Sections = document.Sections.Skip(appendixIndex).ToList()
+            });
+            Assert.Contains("تفصيل أتعاب الإشراف", appendixText);
+            Assert.Contains("المحصّل", appendixText);
+            Assert.Contains("المتبقي", appendixText);
         }
 
         [Fact]

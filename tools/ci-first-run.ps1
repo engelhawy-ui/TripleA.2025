@@ -130,16 +130,22 @@ $dbPath = Join-Path $userData 'database.db'
 if (Test-Path $userData) { Remove-Item $userData -Recurse -Force }
 Log "clean environment: removed $userData"
 
+function Set-Field($element, [string]$value) {
+    $element.SetFocus()
+    Start-Sleep -Milliseconds 400
+    [System.Windows.Forms.Clipboard]::SetText($value)
+    [System.Windows.Forms.SendKeys]::SendWait('^a')
+    Start-Sleep -Milliseconds 200
+    [System.Windows.Forms.SendKeys]::SendWait('^v')
+    Start-Sleep -Milliseconds 400
+}
+
 function Login-And-Home($app, [string]$shotLogin, [string]$shotHome) {
     $login = Wait-Window $app.Id 'تسجيل الدخول' 120
     Start-Sleep -Seconds 2
     Save-Screenshot $shotLogin
-    $username = Find-ById $login 'UsernameTextBox'
-    $username.SetFocus()
-    [System.Windows.Forms.SendKeys]::SendWait('ciadmin')
-    $password = Find-ById $login 'PasswordBox'
-    $password.SetFocus()
-    [System.Windows.Forms.SendKeys]::SendWait('Ci-First-Run-123')
+    Set-Field (Find-ById $login 'UsernameTextBox') 'ciadmin'
+    Set-Field (Find-ById $login 'PasswordBox') 'Ci-First-Run-123'
     Click-Element (Find-ById $login 'LoginButton') 'LoginButton'
     $home = Wait-Window $app.Id 'الصفحة الرئيسية' 90
     Start-Sleep -Seconds 3
@@ -154,11 +160,14 @@ try {
     $setup = Wait-Window $app.Id 'إعداد أول تشغيل' 120
     Start-Sleep -Seconds 2
     Save-Screenshot '10-first-run-setup.png'
-    $u = Find-ById $setup 'txtUsername'; $u.SetFocus(); [System.Windows.Forms.SendKeys]::SendWait('ciadmin')
-    $p = Find-ById $setup 'txtPassword'; $p.SetFocus(); [System.Windows.Forms.SendKeys]::SendWait('Ci-First-Run-123')
-    $c = Find-ById $setup 'txtConfirmPassword'; $c.SetFocus(); [System.Windows.Forms.SendKeys]::SendWait('Ci-First-Run-123')
+    Set-Field (Find-ById $setup 'txtUsername') 'ciadmin'
+    Set-Field (Find-ById $setup 'txtPassword') 'Ci-First-Run-123'
+    Set-Field (Find-ById $setup 'txtConfirmPassword') 'Ci-First-Run-123'
     Save-Screenshot '11-first-run-filled.png'
     Click-Element (Find-ById $setup 'btnOK') 'FirstRunContinue'
+    Start-Sleep -Seconds 8
+    Save-Screenshot '11b-after-continue.png'
+    foreach ($w in Get-ProcessWindows $app.Id) { Log "after continue window: $($w.Current.Name)" }
     $null = Login-And-Home $app '12-login-after-create.png' '13-home-first-login.png'
     if (-not (Test-Path $dbPath)) { throw "database.db not created at $dbPath" }
     $size1 = (Get-Item $dbPath).Length

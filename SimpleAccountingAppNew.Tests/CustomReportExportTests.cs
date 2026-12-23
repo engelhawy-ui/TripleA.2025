@@ -238,9 +238,14 @@ namespace SimpleAccountingAppNew.Tests
                 Snapshot(), Filters(fromDay: 20, toDay: 31), IssuedAt, "مكتب تجريبي");
 
             Assert.Empty(doc.Validate());
-            // افتتاحي الفترة الفارغة هو ختامي ما قبلها: 7000 + 850
-            Assert.Equal(7850m, Metric(doc, "الافتتاحي"));
-            Assert.Equal(Metric(doc, "الافتتاحي"), Metric(doc, "الختامي"));
+            // افتتاحي الفترة الفارغة هو ختامي ما قبلها: 7000 + 850.
+            // البحث بالوسم الكامل «الرصيد الافتتاحي/الختامي» لا
+            // بـ«الختامي» وحده: سطر «صافي حركة الفترة (الختامي −
+            // الافتتاحي...)» يسبق سطر الرصيد الختامي وقيمته صفر
+            // لفراغ الفترة، فكان يُقرأ خطأً على أنه الختامي.
+            Assert.Equal(7850m, Metric(doc, "الرصيد الافتتاحي"));
+            Assert.Equal(7850m, Metric(doc, "الرصيد الختامي"));
+            Assert.Equal(0m, Metric(doc, "صافي حركة الفترة"));
             Assert.Equal(0m, Metric(doc, "عدد العمليات"));
 
             var table = Table(doc);
@@ -259,9 +264,53 @@ namespace SimpleAccountingAppNew.Tests
                 Assert.True(stream.Length > 0, writer.DisplayName);
             }
 
+            // الافتتاحي = الختامي يصل الصيغ نفسها لا المستند
+            // فقط، مع رسالة الفراغ الصريحة وعدد صفوف صفر.
             using (var stream = new MemoryStream())
             {
                 new CsvReportWriter().Write(doc, stream);
+                var csv = Encoding.UTF8.GetString(stream.ToArray());
+                Assert.Contains("لا توجد حركات مطابقة", csv);
+                Assert.Contains("عدد الصفوف: 0", csv);
+                Assert.Contains("7850.00", csv);
+            }
+
+            using (var stream = new MemoryStream())
+            {
+                new HtmlReportWriter().Write(doc, stream);
+                var html = Encoding.UTF8.GetString(stream.ToArray());
+                Assert.Contains("لا توجد حركات مطابقة", html);
+                Assert.Contains("7,850.00", html);
+            }
+
+            using (var stream = new MemoryStream())
+            {
+                new ExcelReportWriter().Write(doc, stream);
+                stream.Position = 0;
+                using var workbook = new XLWorkbook(stream);
+                var cells = workbook.Worksheets
+                    .SelectMany(s => s.CellsUsed()).ToList();
+                Assert.Contains(cells,
+                    c => c.DataType == XLDataType.Number
+                         && c.GetValue<decimal>() == 7850m);
+                Assert.Contains(cells,
+                    c => c.GetString().Contains("لا توجد حركات مطابقة"));
+            }
+
+            // بلا أي رصيد افتتاحي أصلًا: صفر = صفر ورسالة
+            // الفراغ الصريحة حاضرة، لا جدول صامت ولا رقم مخترع.
+            var emptyDoc = CustomReportExportBuilder.BuildDocument(
+                new List<TreasuryTransaction>(),
+                Filters(fromDay: 20, toDay: 31), IssuedAt, "مكتب تجريبي");
+            Assert.Empty(emptyDoc.Validate());
+            Assert.Equal(0m, Metric(emptyDoc, "الرصيد الافتتاحي"));
+            Assert.Equal(0m, Metric(emptyDoc, "الرصيد الختامي"));
+            Assert.Empty(Table(emptyDoc).Rows);
+            Assert.Contains("لا توجد حركات مطابقة",
+                Table(emptyDoc).EmptyText);
+            using (var stream = new MemoryStream())
+            {
+                new CsvReportWriter().Write(emptyDoc, stream);
                 var csv = Encoding.UTF8.GetString(stream.ToArray());
                 Assert.Contains("لا توجد حركات مطابقة", csv);
                 Assert.Contains("عدد الصفوف: 0", csv);

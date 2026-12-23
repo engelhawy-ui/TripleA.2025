@@ -148,6 +148,9 @@ Log "installer $($setup.FullName) bytes=$($setup.Length)"
 & (Join-Path $PSScriptRoot 'ci-installer-smoke.ps1') -SetupExe $setup.FullName -ArtifactDir (Join-Path $artifactsRoot 'installer')
 $installedExe = (Get-Content (Join-Path $artifactsRoot 'installer/installed-path.txt') -Raw).Trim()
 Log "installed exe $installedExe"
+# Keep evidence artifact small: publish/setup payloads are not evidence.
+Remove-Item $publishDir -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item $setupOut -Recurse -Force -ErrorAction SilentlyContinue
 & (Join-Path $PSScriptRoot 'ci-first-run.ps1') -ExePath $installedExe -ArtifactDir (Join-Path $artifactsRoot 'first-run')
 # Restore isolated smoke DB for additions/core-pages exercise below.
 $userData = Join-Path $env:LOCALAPPDATA 'TripleA_UserData'

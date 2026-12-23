@@ -493,14 +493,28 @@ namespace SimpleAccountingAppNew.Tests
             await File.WriteAllBytesAsync(thumbPath, Png1x1);
             Assert.Equal(thumbPath, attachment.PreviewPath);
 
+            // مستند PDF بمساره الحقيقي .pdf لا بمسار الصورة
+            // أعلاه: IsImage يحكمه امتداد مسار المعاينة نفسه
+            // (المصغرة إن وُجدت وإلا الأصل) لا FileType وحده،
+            // فإسناد مسار .png لمرفق PDF كان يجعله صورة بحق.
+            string pdfPath = Path.Combine(db.ProjectFolder, "guid_contract.pdf");
+            await File.WriteAllBytesAsync(pdfPath,
+                System.Text.Encoding.ASCII.GetBytes("%PDF-1.4"));
             var document = new SiteAttachment
             {
-                FileName = "contract.pdf", FilePath = filePath,
+                FileName = "contract.pdf", FilePath = pdfPath,
                 FileType = "pdf"
             };
+            Assert.Equal(pdfPath, document.PreviewPath);
             Assert.False(document.IsImage);
-            // مرفق قديم بلا تصنيف: الامتداد يحسم
-            var legacy = new SiteAttachment { FileName = "old.JPG", FilePath = filePath };
+            // مرفق قديم بلا تصنيف وبلا مصغرة: امتداد مسار
+            // المعاينة (الأصل .JPG) يحسم
+            string legacyPath = Path.Combine(db.ProjectFolder, "guid_old.JPG");
+            await File.WriteAllBytesAsync(legacyPath, Png1x1);
+            var legacy = new SiteAttachment
+            {
+                FileName = "old.JPG", FilePath = legacyPath
+            };
             Assert.True(legacy.IsImage);
         }
 

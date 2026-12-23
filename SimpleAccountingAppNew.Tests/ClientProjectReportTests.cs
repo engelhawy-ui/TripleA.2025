@@ -500,7 +500,19 @@ namespace SimpleAccountingAppNew.Tests
             // لا أسطر ترويسة مكررة ولا خيارات تضمين داخلية
             Assert.Empty(document.Header.AppliedFilters);
             Assert.Contains("إلى", document.Header.PeriodText);
-            Assert.DoesNotContain("فترة التقرير", text);
+            // لا سطر ترويسة فترة مكرر في الغلاف ولا في الجسم
+            // بصيغة «فترة التقرير: ...»؛ عبارة «نهاية فترة
+            // التقرير هي تاريخ إصداره» في ملاحظة آخر مرحلة
+            // منفذة شرح مشروع لا ترويسة، وتظهر مرة واحدة فقط.
+            var cover = document.Sections.OfType<SummarySection>()
+                .Single(s => s.Title == "غلاف التقرير");
+            Assert.DoesNotContain(cover.Metrics,
+                m => m.Label.Contains("فترة")
+                     || m.Value.FormatForDisplay()
+                         .Contains(document.Header.PeriodText!));
+            Assert.DoesNotContain("فترة التقرير:", text);
+            Assert.Equal(1, text.Split(
+                "نهاية فترة التقرير هي تاريخ إصداره").Length - 1);
             Assert.Equal(1, text.Split("PRJ-1-20261214").Length - 1);
 
             var project = Flatten(SiteReportDocumentBuilder.Build(

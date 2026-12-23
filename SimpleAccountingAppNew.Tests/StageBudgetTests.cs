@@ -277,7 +277,10 @@ INSERT INTO Clients
      HasMezzanineFloor, UpdatedAtUtc, SyncId)
 VALUES (1, 'C-LEGACY', 'عميل قائم', 1, 0, 0,
         '2026-01-01', 'legacy-stage-budget-client-1');
-INSERT INTO SiteProjectTypes (Id, TypeName, IsActive, SortOrder)
+-- نوع المشروع Id=1 مزروع أصلًا بهجرة SeedSiteProjectTypes
+-- قبل هذه النقطة، فـOR IGNORE يبقي المزروع ولا يكسر UNIQUE،
+-- والمشروع أدناه يشير إلى Id=1 القائم فعلًا.
+INSERT OR IGNORE INTO SiteProjectTypes (Id, TypeName, IsActive, SortOrder)
 VALUES (1, 'سكني', 1, 0);
 INSERT INTO SiteProjects
     (Id, ProjectCode, ProjectName, ClientId, SiteAddress,

@@ -492,7 +492,10 @@ VALUES (1, 'C-LEGACY', 'عميل قائم تجريبي', 0, 0, 0,
 INSERT INTO Engineers
     (Id, Name, EngineeringRegistry, SyndicateRegistration)
 VALUES (1, 'مهندس قائم تجريبي', '5/1', '50/1');
-INSERT INTO SiteProjectTypes (Id, TypeName, IsActive, SortOrder)
+-- نوع المشروع Id=1 مزروع أصلًا بهجرة SeedSiteProjectTypes
+-- قبل هذه النقطة، فـOR IGNORE يبقي المزروع ولا يكسر UNIQUE،
+-- والمشروع أدناه يشير إلى Id=1 القائم فعلًا.
+INSERT OR IGNORE INTO SiteProjectTypes (Id, TypeName, IsActive, SortOrder)
 VALUES (1, 'سكني', 1, 1);
 INSERT INTO SuppliersOrContractors
     (ID, Name, Type, CreatedDate, LastModifiedDate)
