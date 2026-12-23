@@ -111,15 +111,31 @@ function Find-ByName($root, [string]$name, [int]$seconds = 30) {
 
 function Click-Element($element, [string]$label) {
     try {
+        $scroll = $element.GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern)
+        $scroll.ScrollIntoView()
+        Start-Sleep -Milliseconds 600
+    } catch { }
+    try {
         $invoke = $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
         $invoke.Invoke()
         Log "invoked $label"
+        return
+    } catch { }
+    try {
+        $element.SetFocus()
+        Start-Sleep -Milliseconds 300
+        [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+        Log "enter-activated $label"
         return
     } catch { }
     $rect = $element.Current.BoundingRectangle
     if ($rect.Width -le 0 -or $rect.Height -le 0) { throw "Element '$label' has empty bounds" }
     $x = [int]($rect.Left + $rect.Width / 2)
     $y = [int]($rect.Top + $rect.Height / 2)
+    $screen = [System.Windows.Forms.SystemInformation]::VirtualScreen
+    if ($x -lt $screen.Left -or $x -ge ($screen.Left + $screen.Width) -or $y -lt $screen.Top -or $y -ge ($screen.Top + $screen.Height)) {
+        throw "Element '$label' offscreen at $x,$y"
+    }
     [CiMouse]::Click($x, $y)
     Log "clicked $label at $x,$y"
 }
