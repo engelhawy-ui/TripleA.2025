@@ -72,7 +72,7 @@ namespace SimpleAccountingAppNew.Views
                     $"نقد حر افتتاحي: {opening:N2} " +
                     $"(عهد منفصلة: {custody:N2}) — " +
                     $"أدنى رصيد: {result.LowestClosingBalance:N2} " +
-                    $"في «{result.LowestBucketLabel}»";
+                    $"في الفترة {result.LowestBucketLabel}";
                 WarningsText.Text = string.Join(
                     Environment.NewLine, result.DataQualityWarnings);
                 BucketsGrid.ItemsSource = result.Buckets;

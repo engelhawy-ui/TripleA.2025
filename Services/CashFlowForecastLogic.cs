@@ -191,7 +191,7 @@ namespace SimpleAccountingAppNew.Services
                 && lowest.ClosingBalance < safetyFloor.Value)
                 warnings.Add(
                     $"فجوة: أدنى رصيد متوقع ({lowest.ClosingBalance:N2}) " +
-                    $"في فترة «{lowest.Label}» دون حد الأمان " +
+                    $"في الفترة {lowest.Label} دون حد الأمان " +
                     $"({safetyFloor.Value:N2}).");
 
             return new CashFlowForecastResult
