@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using SimpleAccountingAppNew.Models;
 using Microsoft.EntityFrameworkCore;
@@ -161,6 +162,69 @@ namespace SimpleAccountingAppNew.Tests
             Assert.False(CashFlowForecastService.CanView(null));
             Assert.Throws<PermissionDeniedException>(
                 () => CashFlowForecastService.RequireView(UserRole.Viewer));
+        }
+
+        [Fact]
+        public void DeterministicId_SameSourceSameRow()
+        {
+            string a = CashFlowForecastService.DeterministicId(
+                "ClientReceivable", "42");
+            string b = CashFlowForecastService.DeterministicId(
+                "ClientReceivable", "42");
+            Assert.Equal(a, b);
+            Assert.NotEqual(a, CashFlowForecastService
+                .DeterministicId("SupplierDue", "42"));
+            Assert.Equal(36, a.Length);
+        }
+
+        [Fact]
+        public void SuggestedFlag_SurvivesCertaintyOnlySave()
+        {
+            string dir = Directory.CreateDirectory(Path.Combine(
+                Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
+            var previous = CurrentUser.LoggedInUser;
+            try
+            {
+                CurrentUser.LoggedInUser = new User
+                {
+                    Id = 7, Username = "مدير تجريبي",
+                    Role = UserRole.Manager, PasswordHash = "x"
+                };
+                PermissionService.MarkSessionEstablished();
+                string path = Path.Combine(dir, "cf.db");
+                var options = new DbContextOptionsBuilder<AppDbContext>()
+                    .UseSqlite($"Data Source={path};Pooling=False")
+                    .Options;
+                using var ctx = new AppDbContext(options);
+                ctx.Database.EnsureCreated();
+                var item = new CashFlowPlanItem
+                {
+                    SourceKind = "ClientReceivable", SourceKey = "42",
+                    Title = "مستحق", Amount = 100,
+                    ExpectedDate = Today.AddDays(10),
+                    IsSuggestedDate = true,
+                    SuggestionBasis = "آخر حركة + 30",
+                    Certainty = CashFlowCertainty.Expected
+                };
+                CashFlowForecastService.SaveItem(ctx, item);
+                // تغيير يقين وحده مع إسقاط العلامة من الواجهة:
+                // العلامة تبقى لأن التاريخ لم يتغير
+                item.Certainty = CashFlowCertainty.Confirmed;
+                item.IsSuggestedDate = false;
+                var saved = CashFlowForecastService.SaveItem(ctx, item);
+                Assert.True(saved.IsSuggestedDate);
+                Assert.Equal("آخر حركة + 30", saved.SuggestionBasis);
+                // تأكيد صريح يسقطها
+                item.ConfirmSuggestedDate = true;
+                saved = CashFlowForecastService.SaveItem(ctx, item);
+                Assert.False(saved.IsSuggestedDate);
+            }
+            finally
+            {
+                CurrentUser.LoggedInUser = previous;
+                PermissionService.ResetSessionEstablishedForTests();
+                try { Directory.Delete(dir, true); } catch { }
+            }
         }
     }
 }

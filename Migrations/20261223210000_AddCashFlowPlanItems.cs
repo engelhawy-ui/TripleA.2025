@@ -22,13 +22,12 @@ namespace SimpleAccountingAppNew.Migrations
                 {
                     Id = table.Column<string>(type: "TEXT", maxLength: 36, nullable: false),
                     SourceKind = table.Column<string>(type: "TEXT", maxLength: 50, nullable: false),
-                    SourceKey = table.Column<string>(type: "TEXT", maxLength: 100, nullable: true),
+                    SourceId = table.Column<string>(type: "TEXT", maxLength: 100, nullable: true),
                     Title = table.Column<string>(type: "TEXT", maxLength: 300, nullable: false),
                     Direction = table.Column<int>(type: "INTEGER", nullable: false),
                     Amount = table.Column<decimal>(type: "TEXT", nullable: false),
                     ExpectedDate = table.Column<DateTime>(type: "TEXT", nullable: true),
                     IsSuggestedDate = table.Column<bool>(type: "INTEGER", nullable: false),
-                    SuggestionBasis = table.Column<string>(type: "TEXT", maxLength: 300, nullable: true),
                     Certainty = table.Column<int>(type: "INTEGER", nullable: false),
                     IsExcluded = table.Column<bool>(type: "INTEGER", nullable: false),
                     ExcludeReason = table.Column<string>(type: "TEXT", maxLength: 500, nullable: true),
@@ -48,11 +47,9 @@ namespace SimpleAccountingAppNew.Migrations
                 column: "ExpectedDate");
 
             migrationBuilder.CreateIndex(
-                name: "IX_CashFlowPlanItems_SourceKind_SourceKey",
+                name: "IX_CashFlowPlanItems_SourceKind_SourceId",
                 table: "CashFlowPlanItems",
-                columns: new[] { "SourceKind", "SourceKey" },
-                unique: true,
-                filter: "\"SourceKind\" <> 'Manual' AND \"SourceKey\" IS NOT NULL");
+                columns: new[] { "SourceKind", "SourceId" });
         }
 
         /// <inheritdoc />

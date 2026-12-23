@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Services.Export;
 
 namespace SimpleAccountingAppNew.Views
 {
@@ -105,6 +106,8 @@ namespace SimpleAccountingAppNew.Views
             if (item == null)
                 return;
             DatePickerBox.SelectedDate = item.ExpectedDate;
+            ConfirmSuggestedCheck.IsChecked = false;
+            ConfirmSuggestedCheck.IsEnabled = item.IsSuggestedDate;
             CertaintyCombo.SelectedIndex = (int)item.Certainty;
             ExcludeReasonBox.Text = item.ExcludeReason ?? string.Empty;
         }
@@ -121,9 +124,16 @@ namespace SimpleAccountingAppNew.Views
             }
             try
             {
+                bool dateChanged = item.ExpectedDate?.Date
+                    != DatePickerBox.SelectedDate?.Date;
                 item.ExpectedDate = DatePickerBox.SelectedDate;
-                // تاريخ يضبطه المستخدم بنفسه مثبت لا مقترح
-                item.IsSuggestedDate = false;
+                item.ConfirmSuggestedDate =
+                    ConfirmSuggestedCheck.IsChecked == true;
+                // علامة «مقترح» تسقط بتغيير التاريخ فعلًا أو
+                // بتأكيد صريح فقط — تغيير اليقين وحده لا
+                // يؤكد تاريخًا لم يبص عليه المستخدم (سند 2111)
+                if (dateChanged || item.ConfirmSuggestedDate)
+                    item.IsSuggestedDate = false;
                 item.Certainty = (CashFlowCertainty)Math.Max(
                     0, CertaintyCombo.SelectedIndex);
                 item.IsExcluded = exclude;
@@ -171,6 +181,11 @@ namespace SimpleAccountingAppNew.Views
 
         private void Export_Click(object sender, RoutedEventArgs e)
         {
+            // صلاحية تصدير صريحة وحدث في سجل التصدير، لا
+            // كتابة ملف مباشرة (سند 2111)
+            if (!PermissionService.RequireOrWarn(
+                    AppPermission.Export, this))
+                return;
             if (_lastResult == null)
                 Refresh();
             if (_lastResult == null)
@@ -180,8 +195,15 @@ namespace SimpleAccountingAppNew.Views
                 Filter = "نص (*.txt)|*.txt",
                 FileName = $"تدفق-نقدي-{DateTime.Today:yyyy-MM-dd}.txt"
             };
+            var auditContext = new ExportAuditContext(
+                ExportAuditAction.Export,
+                "تقرير تدفق نقدي", "التدفق النقدي المتوقع 30/60/90");
             if (dialog.ShowDialog() != true)
+            {
+                ExportAuditRecorder.TryRecord(auditContext,
+                    ExportAuditOutcome.Cancelled, "Txt", string.Empty);
                 return;
+            }
             var lines = new List<string>
             {
                 "التدفق النقدي المتوقع 30/60/90 — TRIPLE.A",
@@ -204,8 +226,23 @@ namespace SimpleAccountingAppNew.Views
             lines.Add($"فات تاريخه: {_lastResult.Overdue.Count} بندًا");
             lines.Add("");
             lines.AddRange(_lastResult.DataQualityWarnings);
-            System.IO.File.WriteAllLines(
-                dialog.FileName, lines, System.Text.Encoding.UTF8);
+            try
+            {
+                System.IO.File.WriteAllLines(
+                    dialog.FileName, lines, System.Text.Encoding.UTF8);
+            }
+            catch (Exception ex)
+            {
+                ExportAuditRecorder.TryRecord(auditContext,
+                    ExportAuditOutcome.Failure, "Txt",
+                    dialog.FileName, error: ex.Message);
+                MessageBox.Show("تعذر تصدير التقرير: " + ex.Message,
+                    "التدفق النقدي المتوقع",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            ExportAuditRecorder.TryRecord(auditContext,
+                ExportAuditOutcome.Success, "Txt", dialog.FileName);
             MessageBox.Show("اتصدّر التقرير.", "التدفق النقدي المتوقع",
                 MessageBoxButton.OK, MessageBoxImage.Information);
         }

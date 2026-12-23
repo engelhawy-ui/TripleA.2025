@@ -88,6 +88,11 @@
                     <ComboBoxItem Content="متوقع"/>
                     <ComboBoxItem Content="محتمل"/>
                 </ComboBox>
+                <CheckBox x:Name="ConfirmSuggestedCheck"
+                          Content="أؤكد التاريخ المقترح كما هو"
+                          VerticalAlignment="Center" Margin="14,0,0,0"
+                          IsEnabled="False"
+                          ToolTip="بدون هذا التأكيد يبقى التاريخ «مقترح غير مثبت» ولو غيّرت اليقين وحده"/>
                 <Button Content="حفظ ضبط البند" Width="130" Height="34" Margin="14,0,0,0"
                         Click="SaveItem_Click"/>
                 <TextBlock Text="سبب الاستبعاد:" VerticalAlignment="Center" Margin="18,0,6,0"/>

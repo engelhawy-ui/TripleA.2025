@@ -35,7 +35,9 @@ namespace SimpleAccountingAppNew.Models
     /// حتى يؤكده المستخدم — لا تاريخ مخترع يبدو مثبتًا
     /// (شرط سند 2070).
     ///
-    /// يسافر بالدمج الثلاثي كمفتاح GUID نصي، وحارس مخطط
+    /// يسافر بالدمج الثلاثي: البند غير اليدوي مفتاحه حتمي من
+    /// نوع مصدره ومفتاحه فالجهازان يصنعان الصف نفسه والخلاف
+    /// تعارض تاريخ/يقين لا رفض مزامنة (سند 2110)، وحارس مخطط
     /// المزامنة يمنع جهازًا أقدم من محو صفوفه.
     /// </summary>
     [Table("CashFlowPlanItems")]
@@ -87,6 +89,14 @@ namespace SimpleAccountingAppNew.Models
 
         [MaxLength(100)]
         public string? CreatedByUsername { get; set; }
+
+        /// <summary>
+        /// تأكيد صريح من المستخدم للتاريخ المقترح كما هو،
+        /// لا يُحفظ: بدونه لا تسقط علامة «مقترح» عند أي حفظ
+        /// لم يغيّر التاريخ (ملحوظة سند 2111).
+        /// </summary>
+        [NotMapped]
+        public bool ConfirmSuggestedDate { get; set; }
 
         public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
         public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
@@ -199,6 +200,151 @@ namespace SimpleAccountingAppNew.Tests
                 Assert.Contains("بند جهاز أول", titles);
                 Assert.Contains("مستحق جهاز ثانٍ", titles);
             }
+        }
+
+
+        [Fact]
+        public void AdoptPaths_GuardInvokedFromBothPaths()
+        {
+            // الحارس من مسارَي الاعتماد أنفسهما لا الدالة وحدها
+            string dir = Directory.CreateDirectory(Path.Combine(
+                Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
+            string local = CreateDb(dir, "p-local.db", "m1");
+            string cloud = CreateDb(dir, "p-cloud.db", "m1", "m2");
+            Assert.NotNull(GoogleDriveSyncService
+                .AdoptLocalSchemaRefusal(local, cloud));
+            Assert.NotNull(GoogleDriveSyncService
+                .DownloadStageSchemaRefusal(local, cloud));
+            Assert.Null(GoogleDriveSyncService
+                .AdoptLocalSchemaRefusal(cloud, local));
+            Assert.Null(GoogleDriveSyncService
+                .DownloadStageSchemaRefusal(cloud, local));
+        }
+
+        [Fact]
+        public void DuplicateSource_RejectedByUniqueIndex()
+        {
+            string dir = Directory.CreateDirectory(Path.Combine(
+                Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
+            string path = Path.Combine(dir, "dup.db");
+            using var ctx = NewContext(path);
+            ctx.Database.EnsureCreated();
+            ctx.CashFlowPlanItems.Add(new CashFlowPlanItem
+            {
+                SourceKind = "ClientReceivable", SourceKey = "42",
+                Title = "أول", Amount = 100
+            });
+            ctx.SaveChanges();
+            ctx.CashFlowPlanItems.Add(new CashFlowPlanItem
+            {
+                SourceKind = "ClientReceivable", SourceKey = "42",
+                Title = "مكرر", Amount = 100
+            });
+            Assert.Throws<DbUpdateException>(() => ctx.SaveChanges());
+        }
+
+        [Fact]
+        public void Merge_SameSourceTwoDevices_ConflictNotRefusal()
+        {
+            // نفس المستحق ضُبط على جهازين قبل مزامنة: مفتاح
+            // حتمي واحد، فالدمج تعارض تاريخ/يقين لا رفض مزامنة
+            string dir = Directory.CreateDirectory(Path.Combine(
+                Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
+            string basePath = Path.Combine(dir, "s-base.db");
+            using (var ctx = NewContext(basePath))
+                ctx.Database.EnsureCreated();
+            string localPath = Path.Combine(dir, "s-local.db");
+            string cloudPath = Path.Combine(dir, "s-cloud.db");
+            File.Copy(basePath, localPath);
+            File.Copy(basePath, cloudPath);
+            string id = CashFlowForecastService.DeterministicId(
+                "ClientReceivable", "42");
+            Environment.SetEnvironmentVariable(
+                DeviceAuditIdentity.DeviceIdEnvironmentVariable,
+                "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee");
+            DeviceAuditIdentity.ResetCacheForTests();
+            using (var ctx = NewContext(localPath))
+            {
+                ctx.CashFlowPlanItems.Add(new CashFlowPlanItem
+                {
+                    Id = id, SourceKind = "ClientReceivable",
+                    SourceKey = "42", Title = "مستحق عميل",
+                    Amount = 2000,
+                    ExpectedDate = DateTime.Today.AddDays(5),
+                    Certainty = CashFlowCertainty.Confirmed
+                });
+                ctx.SaveChanges();
+            }
+            Environment.SetEnvironmentVariable(
+                DeviceAuditIdentity.DeviceIdEnvironmentVariable,
+                "ffffffff-ffff-ffff-ffff-ffffffffffff");
+            DeviceAuditIdentity.ResetCacheForTests();
+            using (var ctx = NewContext(cloudPath))
+            {
+                ctx.CashFlowPlanItems.Add(new CashFlowPlanItem
+                {
+                    Id = id, SourceKind = "ClientReceivable",
+                    SourceKey = "42", Title = "مستحق عميل",
+                    Amount = 2000,
+                    ExpectedDate = DateTime.Today.AddDays(20),
+                    Certainty = CashFlowCertainty.Expected
+                });
+                ctx.SaveChanges();
+            }
+            string output = Path.Combine(dir, "s-merged.db");
+            var result = new ThreeWayMergeService()
+                .Merge(basePath, localPath, cloudPath, output);
+            Assert.True(result.IntegrityOk);
+            using var merged = NewContext(output);
+            Assert.Single(merged.CashFlowPlanItems.AsNoTracking().ToList());
+            Assert.Contains(result.Conflicts,
+                c => c.TableName == "CashFlowPlanItems");
+        }
+
+
+        [Fact]
+        public void Migration_OldCashFlowShape_CorrectivePreservesRow()
+        {
+            // قاعدة طبّقت شكل b21780d الأول (SourceId بلا
+            // SuggestionBasis وفهرس غير فريد): الترحيل
+            // التصحيحي ينقلها للنهائي دون فقد الصف (سند 2110)
+            string dir = Directory.CreateDirectory(Path.Combine(
+                Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
+            string path = Path.Combine(dir, "old-cf.db");
+            using (var old = NewContext(path))
+            {
+                old.Database.Migrate(
+                    "20261223210000_AddCashFlowPlanItems");
+                using var connection = new SqliteConnection(
+                    $"Data Source={path};Pooling=False");
+                connection.Open();
+                using var insert = connection.CreateCommand();
+                insert.CommandText =
+                    "INSERT INTO CashFlowPlanItems " +
+                    "(Id, SourceKind, SourceId, Title, Direction, Amount, " +
+                    "ExpectedDate, IsSuggestedDate, Certainty, IsExcluded, " +
+                    "CreatedAtUtc, UpdatedAtUtc) VALUES " +
+                    "('old-row', 'ClientReceivable', '42', 'مستحق قديم', " +
+                    "0, '2000', '2027-01-10 00:00:00', 1, 1, 0, " +
+                    "'2026-12-23 00:00:00', '2026-12-23 00:00:00')";
+                insert.ExecuteNonQuery();
+            }
+            using var upgraded = NewContext(path);
+            upgraded.Database.Migrate();
+            Assert.Contains(upgraded.Database.GetAppliedMigrations(),
+                m => m.EndsWith("CashFlowPlanItemsSourceKeyUnique"));
+            var row = Assert.Single(
+                upgraded.CashFlowPlanItems.AsNoTracking().ToList());
+            Assert.Equal("42", row.SourceKey);
+            Assert.True(row.IsSuggestedDate);
+            Assert.Null(row.SuggestionBasis);
+            upgraded.CashFlowPlanItems.Add(new CashFlowPlanItem
+            {
+                SourceKind = "ClientReceivable", SourceKey = "42",
+                Title = "مكرر", Amount = 1
+            });
+            Assert.Throws<DbUpdateException>(
+                () => upgraded.SaveChanges());
         }
 
         private static AppDbContext NewContext(string path) =>

@@ -989,7 +989,7 @@ namespace SimpleAccountingAppNew.Services
                         // حارس مخطط: اعتماد محلي صريح لا يمحو
                         // سحابة أحدث مخططًا بجداول لا يعرفها هذا
                         // الإصدار — حدّث البرنامج أولًا.
-                        var adoptRefusal = SchemaGuardRefusal(
+                        var adoptRefusal = AdoptLocalSchemaRefusal(
                             localDbPath, DownloadTempPath);
                         if (adoptRefusal != null)
                             return adoptRefusal;
@@ -2092,6 +2092,16 @@ namespace SimpleAccountingAppNew.Services
             };
         }
 
+        /// <summary>حارس اعتماد النسخة المحلية فوق السحابة.</summary>
+        internal static CloudSyncResult? AdoptLocalSchemaRefusal(
+            string localDbPath, string cloudDbPath) =>
+            SchemaGuardRefusal(localDbPath, cloudDbPath);
+
+        /// <summary>حارس اعتماد/ترحيل نسخة سحابة منزّلة.</summary>
+        internal static CloudSyncResult? DownloadStageSchemaRefusal(
+            string localDbPath, string downloadedDbPath) =>
+            SchemaGuardRefusal(localDbPath, downloadedDbPath);
+
         private async Task<CloudSyncResult> DownloadAndStageAsync(
             DriveService service, CloudSyncState state, DriveFile remoteFile,
             IProgress<string>? progress, CancellationToken cancellationToken,
@@ -2149,7 +2159,7 @@ namespace SimpleAccountingAppNew.Services
             string liveDbPath = ResolveLiveDbPath();
             if (File.Exists(liveDbPath))
             {
-                var stageRefusal = SchemaGuardRefusal(
+                var stageRefusal = DownloadStageSchemaRefusal(
                     liveDbPath, DownloadTempPath);
                 if (stageRefusal != null)
                 {

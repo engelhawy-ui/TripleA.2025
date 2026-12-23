@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 
@@ -28,6 +30,24 @@ namespace SimpleAccountingAppNew.Services
         public const string SourceClientReceivable = "ClientReceivable";
         public const string SourceSupplierDue = "SupplierDue";
         public const string SourceManual = "Manual";
+
+        /// <summary>
+        /// مفتاح حتمي لبند غير يدوي من نوع المصدر ومفتاحه
+        /// (سند 2110): الجهازان اللذان يضبطان نفس المستحق قبل
+        /// أي مزامنة يصنعان الصف نفسه، فيصير الخلاف تعارض
+        /// تاريخ/يقين يحسمه المستخدم، لا صفين يصطدمان بالفهرس
+        /// الفريد فيوقفان المزامنة. اليدوي يبقى GUID عشوائيًا.
+        /// </summary>
+        public static string DeterministicId(
+            string sourceKind, string sourceKey)
+        {
+            byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(
+                "CashFlowPlanItem|" + sourceKind + "|" + sourceKey));
+            byte[] bytes = hash.Take(16).ToArray();
+            bytes[6] = (byte)((bytes[6] & 0x0F) | 0x50);
+            bytes[8] = (byte)((bytes[8] & 0x3F) | 0x80);
+            return new Guid(bytes).ToString();
+        }
 
         /// <summary>هل للدور رؤية التوقع؟ صلاحيتان معًا.</summary>
         public static bool CanView(UserRole? role) =>
@@ -137,6 +157,8 @@ namespace SimpleAccountingAppNew.Services
                     "آخر حركة عميل + 30 يومًا");
                 items.Add(new CashFlowPlanItem
                 {
+                    Id = DeterministicId(
+                        SourceClientReceivable, group.Key.ToString()),
                     SourceKind = SourceClientReceivable,
                     SourceKey = group.Key.ToString(),
                     Title = $"مستحق عميل: {name}",
@@ -202,6 +224,8 @@ namespace SimpleAccountingAppNew.Services
                     "أقدم فاتورة مكتب + 30 يومًا");
                 items.Add(new CashFlowPlanItem
                 {
+                    Id = DeterministicId(
+                        SourceSupplierDue, id.ToString()),
                     SourceKind = SourceSupplierDue,
                     SourceKey = id.ToString(),
                     Title = $"مستحق مورد: {name}",
@@ -261,6 +285,10 @@ namespace SimpleAccountingAppNew.Services
                 throw new ArgumentException(
                     "استبعاد بند من التوقع يحتاج سببًا ظاهرًا.");
             item.UpdatedAtUtc = DateTime.UtcNow;
+            if (item.SourceKind != SourceManual
+                && item.SourceKey != null)
+                item.Id = DeterministicId(
+                    item.SourceKind, item.SourceKey);
             var existing = context.CashFlowPlanItems
                 .FirstOrDefault(p => p.Id == item.Id);
             if (existing == null
@@ -273,11 +301,45 @@ namespace SimpleAccountingAppNew.Services
             }
             if (existing == null)
             {
+                if (item.ConfirmSuggestedDate)
+                {
+                    item.IsSuggestedDate = false;
+                    item.SuggestionBasis = null;
+                }
                 item.CreatedByUsername ??=
                     CurrentUser.LoggedInUser?.Username;
                 context.CashFlowPlanItems.Add(item);
                 context.SaveChanges();
                 return item;
+            }
+            if (existing.Id != item.Id)
+            {
+                // صف قديم بمفتاح عشوائي لنفس المصدر: تطبيع
+                // هويته للحتمي حتى لا يصطدم بجهاز آخر
+                string oldId = existing.Id;
+                context.Entry(existing).State = EntityState.Detached;
+                context.Database.ExecuteSqlRaw(
+                    "UPDATE \"CashFlowPlanItems\" SET \"Id\" = {0} " +
+                    "WHERE \"Id\" = {1}", item.Id, oldId);
+                existing = context.CashFlowPlanItems
+                    .First(p => p.Id == item.Id);
+            }
+            // علامة «مقترح» لا تسقط بحفظ لم يغيّر التاريخ:
+            // تغيير اليقين وحده لا يؤكد تاريخًا لم يبص عليه
+            // المستخدم؛ تسقط بتغيير التاريخ فعلًا أو بتأكيد
+            // صريح (سند 2111)
+            bool sameDate = existing.ExpectedDate?.Date
+                == item.ExpectedDate?.Date;
+            if (existing.IsSuggestedDate && sameDate
+                && !item.ConfirmSuggestedDate)
+            {
+                item.IsSuggestedDate = true;
+                item.SuggestionBasis = existing.SuggestionBasis;
+            }
+            else if (existing.IsSuggestedDate)
+            {
+                item.IsSuggestedDate = false;
+                item.SuggestionBasis = null;
             }
             existing.Title = item.Title;
             existing.Direction = item.Direction;

@@ -196,11 +196,7 @@ namespace SimpleAccountingAppNew.Migrations
                     b.Property<int?>("RecurrenceMonths")
                         .HasColumnType("INTEGER");
 
-                    b.Property<string>("SuggestionBasis")
-                        .HasMaxLength(300)
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("SourceKey")
+                    b.Property<string>("SourceId")
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
@@ -221,9 +217,7 @@ namespace SimpleAccountingAppNew.Migrations
 
                     b.HasIndex("ExpectedDate");
 
-                    b.HasIndex("SourceKind", "SourceKey")
-                        .IsUnique()
-                        .HasFilter("\"SourceKind\" <> 'Manual' AND \"SourceKey\" IS NOT NULL");
+                    b.HasIndex("SourceKind", "SourceId");
 
                     b.ToTable("CashFlowPlanItems");
                 });
