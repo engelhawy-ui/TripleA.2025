@@ -134,6 +134,12 @@ function Click-Element($element, [string]$label) {
         return
     } catch { }
     try {
+        $legacy = $element.GetCurrentPattern([System.Windows.Automation.LegacyIAccessiblePattern]::Pattern)
+        $legacy.DoDefaultAction()
+        Log "legacy-activated $label"
+        return
+    } catch { Log "legacy failed $label`: $($_.Exception.Message)" }
+    try {
         $element.SetFocus()
         Start-Sleep -Milliseconds 300
         [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
