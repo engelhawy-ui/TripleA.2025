@@ -189,6 +189,19 @@ function Login-And-Home($app, [string]$shotLogin, [string]$shotHome) {
     return $homeWin
 }
 
+function Close-App($app) {
+    foreach ($w in Get-ProcessWindows $app.Id) { Log "close: window $($w.Current.Name)" }
+    try {
+        $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 10
+        $wp = $homeWin.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
+        $wp.Close()
+        Log 'close: home WindowPattern.Close invoked'
+    } catch {
+        Log "close: WindowPattern failed $($_.Exception.Message); CloseMainWindow"
+        $app.CloseMainWindow() | Out-Null
+    }
+}
+
 $app = $null
 try {
     Log "first launch installed $ExePath"
@@ -213,7 +226,7 @@ try {
     Log "new database created bytes=$size1"
     "db=$dbPath bytes=$size1 user=ciadmin" | Set-Content (Join-Path $ArtifactDir 'first-run-result.txt') -Encoding UTF8
 
-    $app.CloseMainWindow() | Out-Null
+    Close-App $app
     if (-not $app.WaitForExit(90000)) { Stop-Process -Id $app.Id -Force; throw 'app did not close gracefully within 90s' }
     Log 'closed gracefully after first login'
     Save-Screenshot '14-after-close.png'
@@ -222,7 +235,7 @@ try {
     $null = Login-And-Home $app '15-login-reopen.png' '16-home-reopen.png'
     if (-not (Test-Path $dbPath)) { throw 'database disappeared after reopen' }
     Log "reopen persistence verified bytes=$((Get-Item $dbPath).Length)"
-    $app.CloseMainWindow() | Out-Null
+    Close-App $app
     if (-not $app.WaitForExit(90000)) { Stop-Process -Id $app.Id -Force; throw 'app did not close after reopen within 90s' }
     Log 'FIRST RUN PASS'
 } catch {
