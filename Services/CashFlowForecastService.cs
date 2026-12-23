@@ -71,15 +71,15 @@ namespace SimpleAccountingAppNew.Services
                 .ToList();
             var bySource = plan
                 .Where(p => p.SourceKind != SourceManual
-                            && p.SourceId != null)
-                .GroupBy(p => (p.SourceKind, p.SourceId!))
+                            && p.SourceKey != null)
+                .GroupBy(p => (p.SourceKind, p.SourceKey!))
                 .ToDictionary(g => g.Key, g => g.First());
 
             var items = new List<CashFlowPlanItem>();
             foreach (var candidate in LoadCandidates(context))
             {
                 if (bySource.TryGetValue(
-                        (candidate.SourceKind, candidate.SourceId!),
+                        (candidate.SourceKind, candidate.SourceKey!),
                         out var overlay))
                 {
                     // المبلغ والعنوان حيان من المصدر، والتاريخ
@@ -135,7 +135,7 @@ namespace SimpleAccountingAppNew.Services
                 items.Add(new CashFlowPlanItem
                 {
                     SourceKind = SourceClientReceivable,
-                    SourceId = group.Key.ToString(),
+                    SourceKey = group.Key.ToString(),
                     Title = $"مستحق عميل: {name}",
                     Direction = CashFlowDirection.Inflow,
                     Amount = -balance,
@@ -181,7 +181,7 @@ namespace SimpleAccountingAppNew.Services
                 items.Add(new CashFlowPlanItem
                 {
                     SourceKind = SourceSupplierDue,
-                    SourceId = id.ToString(),
+                    SourceKey = id.ToString(),
                     Title = $"مستحق مورد: {name}",
                     Direction = CashFlowDirection.Outflow,
                     Amount = due,
@@ -222,11 +222,11 @@ namespace SimpleAccountingAppNew.Services
                 .FirstOrDefault(p => p.Id == item.Id);
             if (existing == null
                 && item.SourceKind != SourceManual
-                && item.SourceId != null)
+                && item.SourceKey != null)
             {
                 existing = context.CashFlowPlanItems.FirstOrDefault(p =>
                     p.SourceKind == item.SourceKind
-                    && p.SourceId == item.SourceId);
+                    && p.SourceKey == item.SourceKey);
             }
             if (existing == null)
             {

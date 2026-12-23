@@ -986,6 +986,17 @@ namespace SimpleAccountingAppNew.Services
                             && !string.Equals(remoteIdentity, localIdentity, StringComparison.Ordinal))
                             return new CloudSyncResult { Status = CloudSyncStatus.UnrecognizedLocalDatabase,
                                 Message = "قاعدة هذا الجهاز ليست من سلالة نسخة جوجل درايف، فرفضت اعتمادها فوقها حتى لا تُمحى قاعدة أخرى." };
+                        // حارس مخطط: اعتماد محلي صريح لا يمحو
+                        // سحابة أحدث مخططًا بجداول لا يعرفها هذا
+                        // الإصدار — حدّث البرنامج أولًا.
+                        var adoptGuard = SyncSchemaGuard.EvaluateFiles(
+                            localDbPath, DownloadTempPath);
+                        if (!adoptGuard.Allowed)
+                            return new CloudSyncResult
+                            {
+                                Status = CloudSyncStatus.UnrecognizedLocalDatabase,
+                                Message = adoptGuard.Message
+                            };
                         remoteGeneration = TryReadSyncGeneration(DownloadTempPath);
                     }
                     finally { TryDeleteFile(DownloadTempPath); }
@@ -2117,6 +2128,29 @@ namespace SimpleAccountingAppNew.Services
                     Status = CloudSyncStatus.Error,
                     Message = "النسخة التي تم تنزيلها من السحابة غير سليمة، ولم يتم تغيير قاعدة البيانات المحلية."
                 };
+            }
+
+            // حارس مخطط: لا تُرحَّل سحابة أحدث مخططًا من قاعدة
+            // هذا الجهاز حتى باعتماد يدوي صريح — حدّث البرنامج
+            // أولًا. (المسار العادي يفحص أبكر؛ هذا سدّ لاعتماد
+            // السحابة وكل تنزيل مرحّل.)
+            string liveDbPath = ResolveLiveDbPath();
+            if (File.Exists(liveDbPath))
+            {
+                var stageGuard = SyncSchemaGuard.EvaluateFiles(
+                    liveDbPath, DownloadTempPath);
+                if (!stageGuard.Allowed)
+                {
+                    TryDeleteFile(DownloadTempPath);
+                    SetSyncWarning(state, stageGuard.Message,
+                        WarningKindUnrecognized);
+                    SaveState(state);
+                    return new CloudSyncResult
+                    {
+                        Status = CloudSyncStatus.UnrecognizedLocalDatabase,
+                        Message = stageGuard.Message
+                    };
+                }
             }
 
             // الترحيل فقط — الاستبدال الفعلي عند بدء التشغيل التالي (قبل فتح أي DbContext)،

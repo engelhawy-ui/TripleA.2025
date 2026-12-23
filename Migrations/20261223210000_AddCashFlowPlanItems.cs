@@ -22,7 +22,7 @@ namespace SimpleAccountingAppNew.Migrations
                 {
                     Id = table.Column<string>(type: "TEXT", maxLength: 36, nullable: false),
                     SourceKind = table.Column<string>(type: "TEXT", maxLength: 50, nullable: false),
-                    SourceId = table.Column<string>(type: "TEXT", maxLength: 100, nullable: true),
+                    SourceKey = table.Column<string>(type: "TEXT", maxLength: 100, nullable: true),
                     Title = table.Column<string>(type: "TEXT", maxLength: 300, nullable: false),
                     Direction = table.Column<int>(type: "INTEGER", nullable: false),
                     Amount = table.Column<decimal>(type: "TEXT", nullable: false),
@@ -47,9 +47,9 @@ namespace SimpleAccountingAppNew.Migrations
                 column: "ExpectedDate");
 
             migrationBuilder.CreateIndex(
-                name: "IX_CashFlowPlanItems_SourceKind_SourceId",
+                name: "IX_CashFlowPlanItems_SourceKind_SourceKey",
                 table: "CashFlowPlanItems",
-                columns: new[] { "SourceKind", "SourceId" });
+                columns: new[] { "SourceKind", "SourceKey" });
         }
 
         /// <inheritdoc />

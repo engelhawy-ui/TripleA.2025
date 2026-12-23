@@ -127,6 +127,9 @@ namespace SimpleAccountingAppNew.Tests
                 0, 0, Today, confirmedOnly: false);
             Assert.Contains(result.DataQualityWarnings,
                 w => w.Contains("مقترحة") && w.Contains("غير مثبتة"));
+            // المقترح لا يدخل أي فترة حتى يؤكده المستخدم
+            Assert.All(result.Buckets, b => Assert.Equal(0, b.Inflow));
+            Assert.Single(result.Undated);
         }
 
         [Fact]

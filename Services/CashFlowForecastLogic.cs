@@ -104,9 +104,12 @@ namespace SimpleAccountingAppNew.Services
                 .ToList();
             var horizonEnd = today.Date.AddDays(HorizonDays);
 
+            // المقترح غير المثبت لا يدخل أي فترة: يعامل كغير
+            // مؤرخ حتى يؤكده المستخدم بنفسه
             var undated = list
-                .Where(i => i.ExpectedDate == null)
+                .Where(i => i.ExpectedDate == null || i.IsSuggestedDate)
                 .ToList();
+            list = list.Where(i => !i.IsSuggestedDate).ToList();
 
             var occurrences = new List<CashFlowOccurrence>();
             var overdue = new List<CashFlowOccurrence>();
@@ -172,7 +175,7 @@ namespace SimpleAccountingAppNew.Services
                 warnings.Add(
                     $"يوجد {overdue.Count} بندًا فات تاريخه المتوقع؛ " +
                     "أعد تأريخه صراحة أو استبعده بسبب.");
-            if (list.Any(i => i.IsSuggestedDate))
+            if (undated.Any(i => i.IsSuggestedDate))
                 warnings.Add(
                     "بعض التواريخ مقترحة من البرنامج وغير مثبتة؛ " +
                     "راجعها وأكّدها قبل الاعتماد على فترتها.");

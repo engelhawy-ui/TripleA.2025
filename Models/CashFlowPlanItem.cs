@@ -52,7 +52,7 @@ namespace SimpleAccountingAppNew.Models
 
         /// <summary>معرف المصدر (عميل/مورد...) كنص، فارغ لليدوي.</summary>
         [MaxLength(100)]
-        public string? SourceId { get; set; }
+        public string? SourceKey { get; set; }
 
         [Required]
         [MaxLength(300)]
