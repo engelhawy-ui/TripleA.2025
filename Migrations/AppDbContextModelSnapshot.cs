@@ -2515,8 +2515,6 @@ namespace SimpleAccountingAppNew.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ProjectId");
-
                     b.HasIndex("ProjectId", "IsSnag");
 
                     b.HasIndex("StageId");

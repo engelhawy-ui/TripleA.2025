@@ -160,6 +160,9 @@ namespace SimpleAccountingAppNew.Migrations
                     table.PrimaryKey("PK_SnagReportSignatures", x => x.Id);
                 });
 
+            // الفهرس المركب يغطي فهرس المشروع المفرد فيسقط الزائد
+            migrationBuilder.DropIndex(
+                name: "IX_SiteNotes_ProjectId", table: "SiteNotes");
             migrationBuilder.CreateIndex(
                 name: "IX_SiteNotes_ProjectId_IsSnag",
                 table: "SiteNotes",
@@ -190,6 +193,9 @@ namespace SimpleAccountingAppNew.Migrations
             migrationBuilder.DropTable(name: "SnagReports");
             migrationBuilder.DropIndex(
                 name: "IX_SiteNotes_ProjectId_IsSnag", table: "SiteNotes");
+            migrationBuilder.CreateIndex(
+                name: "IX_SiteNotes_ProjectId",
+                table: "SiteNotes", column: "ProjectId");
             foreach (string column in new[]
                      {
                          "IsSnag", "SnagNumber", "SnagState", "SnagKind",
