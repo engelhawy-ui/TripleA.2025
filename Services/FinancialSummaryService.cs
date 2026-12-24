@@ -392,12 +392,14 @@ namespace SimpleAccountingAppNew.Services
         public static List<Transaction> DeduplicateChangeOrderMirrors(
             IEnumerable<Transaction> transactions) =>
             transactions
-                .GroupBy(t => t.ChangeOrderId.HasValue
-                    && t.Type == TransactionType.SupervisionFeeAccrual
-                    ? $"CO:{t.ChangeOrderId.Value}"
-                    : $"T:{t.ID}")
-                .Select(g => g.OrderBy(t => t.Date)
-                    .ThenBy(t => t.ID).First())
+                .Select((t, i) => (t, i))
+                .GroupBy(x => x.t.ChangeOrderId.HasValue
+                    && x.t.Type
+                        == TransactionType.SupervisionFeeAccrual
+                    ? $"CO:{x.t.ChangeOrderId.Value}"
+                    : $"T:{x.i}")
+                .Select(g => g.OrderBy(x => x.t.Date)
+                    .ThenBy(x => x.t.ID).First().t)
                 .ToList();
 
         /// <summary>نفس القاعدة على سجل الاستحقاق نفسه.</summary>
@@ -405,13 +407,14 @@ namespace SimpleAccountingAppNew.Services
             DeduplicateChangeOrderAccruals(
                 IEnumerable<SupervisionFeeAccrual> accruals) =>
             accruals
-                .GroupBy(a => a.SourceType
+                .Select((a, i) => (a, i))
+                .GroupBy(x => x.a.SourceType
                         == SupervisionAccrualSource.ChangeOrder
-                        && a.SourceId.HasValue
-                    ? $"CO:{a.SourceId.Value}"
-                    : $"A:{a.Id}")
-                .Select(g => g.OrderBy(a => a.CreatedAt)
-                    .ThenBy(a => a.Id).First())
+                        && x.a.SourceId.HasValue
+                    ? $"CO:{x.a.SourceId.Value}"
+                    : $"A:{x.i}")
+                .Select(g => g.OrderBy(x => x.a.CreatedAt)
+                    .ThenBy(x => x.a.Id).First().a)
                 .ToList();
 
         /// <summary>هل النوع ينقص رصيد العميل خصمًا (مصروف/مشتريات/مرآة أتعاب)؟</summary>
