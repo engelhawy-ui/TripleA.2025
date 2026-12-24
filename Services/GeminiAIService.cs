@@ -410,7 +410,17 @@ namespace SimpleAccountingAppNew.Services
             "FROM Transactions WHERE ClientId IS NOT NULL AND Type IN (" +
             TypeList(FinancialSummaryService.ClientBalanceCreditTypes
                 .Concat(FinancialSummaryService.ClientBalanceDebitTypes)) +
-            ") GROUP BY ClientId HAVING Balance < 0)";
+            ") AND NOT (Type = " +
+            ((int)TransactionType.SupervisionFeeAccrual)
+                .ToString(CultureInfo.InvariantCulture) +
+            " AND ChangeOrderId IS NOT NULL AND EXISTS (" +
+            "SELECT 1 FROM Transactions d " +
+            "WHERE d.ChangeOrderId = Transactions.ChangeOrderId " +
+            "AND d.Type = Transactions.Type " +
+            "AND (d.Date < Transactions.Date " +
+            "OR (d.Date = Transactions.Date " +
+            "AND d.ID < Transactions.ID)))) " +
+            "GROUP BY ClientId HAVING Balance < 0)";
 
         // المستحق للموردين بتعريف كشف المورد/لوحة الصباح:
         // فواتير دافعها المكتب فقط ناقص دفعات رصيد المورد

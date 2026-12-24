@@ -1059,6 +1059,29 @@ namespace SimpleAccountingAppNew.Tests
                 .Include(c => c.Transactions)
                 .SingleAsync(c => c.ID == seed.ClientId);
             Assert.Equal(-first.Amount, client.Balance);
+            // كشف العميل المطبوع وواتساب: المكرر لا يُحسب
+            var snapshot = new ClientStatementSnapshot(
+                client, client.Transactions.ToList(),
+                DateTime.Now, "مكتب تجريبي");
+            var totals = ClientStatementReportBuilder.Totals(snapshot);
+            Assert.Equal(first.Amount, totals.SupervisionFees);
+            Assert.Equal(-first.Amount, totals.Remaining);
+            Assert.Contains("مكرر — لا يُحسب",
+                ClientStatementReportBuilder
+                    .BuildWhatsAppMessage(snapshot));
+            // استعلام مستحقات الذكاء SQL: لا رقم مضاعف
+            var connection = (SqliteConnection)context.Database
+                .GetDbConnection();
+            if (connection.State != System.Data.ConnectionState.Open)
+                connection.Open();
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = GeminiAIService.ClientReceivablesSql;
+                using var reader = command.ExecuteReader();
+                Assert.True(reader.Read());
+                Assert.Equal(1, reader.GetInt32(0));
+                Assert.Equal((double)first.Amount, reader.GetDouble(1));
+            }
             var stageAccrued = await new SupervisionFeeService(context)
                 .GetStageAccruedAsync(seed.StageId);
             Assert.Equal(first.Amount, stageAccrued);

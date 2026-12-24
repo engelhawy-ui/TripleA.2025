@@ -1151,9 +1151,15 @@ namespace SimpleAccountingAppNew
                 // تزيد المنصرف/المستحق على العميل بقيمة الأتعاب فقط —
                 // قيمة الخامات نفسها لا تدخل وارد/منصرف الحساب إطلاقًا
                 // (فاتورة حديد 100,000 بنسبة 10% تحرّك الرصيد 10,000 لا 100,000).
-                decimal supervisionFees = _context.Transactions
-                                                .Where(t => t.ClientId == selectedClient.ID && t.Type == TransactionType.SupervisionFeeAccrual)
-                                                .Sum(t => t.Amount);
+                // مرآة أتعاب أمر تغيير مكررة من جهازين تُحسب مرة
+                // واحدة بالأقدم (دالة التصفية المشتركة — بند 7)
+                decimal supervisionFees = FinancialSummaryService
+                    .DeduplicateChangeOrderMirrors(_context.Transactions
+                        .AsNoTracking()
+                        .Where(t => t.ClientId == selectedClient.ID
+                            && t.Type == TransactionType.SupervisionFeeAccrual)
+                        .ToList())
+                    .Sum(t => t.Amount);
                 decimal totalExpense = officeExpense + supervisionFees;
                 decimal remainingBalance = totalIncome - totalExpense;
                 TotalIncome.Text = $"{totalIncome:N2}";
@@ -1349,9 +1355,14 @@ namespace SimpleAccountingAppNew
                 return;
             }
 
+            var keptMirrors = new HashSet<Transaction>(
+                FinancialSummaryService.DeduplicateChangeOrderMirrors(
+                    snapshot.Transactions));
             decimal remaining = 0;
             foreach (var t in snapshot.Transactions)
             {
+                if (!keptMirrors.Contains(t))
+                    continue; // مرآة مكررة: الأول يحكم الرصيد الجاري
                 // نفس تعريف رصيد الكشف: الوارد يزيد، والمصروف/تكلفة
                 // المشتريات/أتعاب الإشراف المستحقة تنقص (الأتعاب فقط،
                 // لا قيمة خامات العميل المباشرة)، والأنواع الأخرى لا تؤثر.
@@ -1733,7 +1744,8 @@ namespace SimpleAccountingAppNew
                 .Where(t => t.Type == TransactionType.Expense
                          || t.Type == TransactionType.CostOfPurchase)
                 .Sum(t => t.Amount);
-            decimal supervisionFees = snapshot.Transactions
+            decimal supervisionFees = FinancialSummaryService
+                .DeduplicateChangeOrderMirrors(snapshot.Transactions)
                 .Where(t => t.Type == TransactionType.SupervisionFeeAccrual)
                 .Sum(t => t.Amount);
             return (income, expense, supervisionFees,
@@ -1980,6 +1992,9 @@ namespace SimpleAccountingAppNew
                 }
             };
 
+            var keptMirrors = new HashSet<Transaction>(
+                FinancialSummaryService.DeduplicateChangeOrderMirrors(
+                    transactions));
             decimal running = 0m;
             int seq = 0;
             foreach (var t in transactions)
@@ -1987,7 +2002,8 @@ namespace SimpleAccountingAppNew
                 seq++;
                 bool isIncome = t.Type == TransactionType.Income;
                 bool isFee = IsSupervisionFee(t);
-                bool isOutflow = IsOutflow(t);
+                bool isDuplicateMirror = isFee && !keptMirrors.Contains(t);
+                bool isOutflow = IsOutflow(t) && !isDuplicateMirror;
                 if (isIncome) running += t.Amount;
                 else if (isOutflow) running -= t.Amount;
                 // الأنواع الأخرى تظهر في الدفتر ولا تدخل تعريف رصيد العميل.
@@ -2011,7 +2027,9 @@ namespace SimpleAccountingAppNew
                         ? "أتعاب إشراف مستحقة بلا فاتورة مرتبطة في اللقطة" : null,
                     t.Type == TransactionType.CostOfPurchase && t.PurchaseInvoice == null
                         ? "تكلفة مشتريات بلا فاتورة مرتبطة" : null,
-                    !isIncome && !isOutflow
+                    isDuplicateMirror
+                        ? "تأكيد أتعاب مكرر لأمر التغيير نفسه من جهازين — الأول زمنيًا يحكم، وهذا الصف لا يُحسب في الرصيد"
+                        : !isIncome && !isOutflow
                         ? "نوع غير داخل في تعريف رصيد العميل (وارد/منصرف) — لم يؤثر في الرصيد الجاري" : null);
 
                 ledger.Rows.Add(ReportRow.Data(
@@ -2416,15 +2434,22 @@ namespace SimpleAccountingAppNew
             sb.AppendLine("*تفاصيل الحركات:*");
             if (transactions.Count == 0)
                 sb.AppendLine("لا توجد حركات مسجلة حتى تاريخ الإصدار.");
+            var keptMirrors = new HashSet<Transaction>(
+                FinancialSummaryService.DeduplicateChangeOrderMirrors(
+                    transactions));
             foreach (var t in transactions)
             {
+                bool isDuplicateMirror = IsSupervisionFee(t)
+                    && !keptMirrors.Contains(t);
                 string sign = t.Type == TransactionType.Income ? "+"
-                    : IsOutflow(t) ? "-" : string.Empty;
+                    : IsOutflow(t) && !isDuplicateMirror ? "-" : string.Empty;
                 string invoiceRef = t.PurchaseInvoice == null
                     ? string.Empty : $" | فاتورة {t.PurchaseInvoice.InvoiceNumber}";
                 sb.AppendLine(
                     $"• {t.Date:yyyy-MM-dd} | {TypeLabel(t.Type)} | {t.Item}{invoiceRef} | " +
-                    $"{sign}{Money(t.Amount)} ج.م");
+                    $"{sign}{Money(t.Amount)} ج.م" +
+                    (isDuplicateMirror
+                        ? " (مكرر — لا يُحسب، الأول يحكم)" : string.Empty));
             }
             if (clientDirect.Count > 0)
             {

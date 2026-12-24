@@ -918,13 +918,22 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     && item.Note.DeferredUntil.HasValue)
                     notes.Add("مؤجل باتفاق حتى " +
                               item.Note.DeferredUntil.Value.ToString("yyyy-MM-dd"));
-                if (item.Derived.State == SnagStates.NotDefect
-                    && item.Note.ChangeOrderId.HasValue)
-                    notes.Add("أمر تغيير مرتبط: CO-" +
-                        (_context.ChangeOrders
-                            .Where(o => o.Id == item.Note.ChangeOrderId.Value)
-                            .Select(o => (int?)o.Number)
-                            .FirstOrDefault()?.ToString("000") ?? "؟"));
+                if (item.Derived.State == SnagStates.NotDefect)
+                {
+                    // الرابط العكسي يُكتب عند الإنشاء؛ ولأمر وصل
+                    // بالدمج بلا رابط عكسي يُقرأ الارتباط من
+                    // مصدر الأمر نفسه بلا أي كتابة أثناء العرض
+                    int? linkedNumber = _context.ChangeOrders
+                        .Where(o => (item.Note.ChangeOrderId.HasValue
+                                && o.Id == item.Note.ChangeOrderId.Value)
+                            || o.SourceSnagNoteId == item.Note.Id)
+                        .OrderBy(o => o.CreatedAtUtc).ThenBy(o => o.Id)
+                        .Select(o => (int?)o.Number)
+                        .FirstOrDefault();
+                    if (linkedNumber.HasValue)
+                        notes.Add("أمر تغيير مرتبط: CO-" +
+                            linkedNumber.Value.ToString("000"));
+                }
                 if (item.IsOverdue)
                     notes.Add("متأخر");
                 string? missing = MissingPhotoMarker(item, includePhotos);

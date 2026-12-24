@@ -1362,18 +1362,6 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     == ChangeOrderEventTypes.FeeAccrualConfirmed)
                 .GroupBy(e => e.ChangeOrderId)
                 .ToDictionary(g => g.Key, g => g.Count());
-            // رابط عكسي لبند التسليم المصدر: يُكتب عند الإنشاء
-            // فقط؛ هنا يُستكمل في الذاكرة للعرض لأمر وصل
-            // بالدمج، بلا حفظ أثناء القراءة (مراجعة سند)
-            var sourceNoteIds = orders
-                .Where(o => o.SourceSnagNoteId.HasValue)
-                .Select(o => o.SourceSnagNoteId!.Value)
-                .Distinct().ToList();
-            var sourceNotes = sourceNoteIds.Count == 0
-                ? new List<SiteNote>()
-                : await _context.SiteNotes
-                    .Where(n => sourceNoteIds.Contains(n.Id))
-                    .ToListAsync();
             var stageNames = stageIds.Count == 0
                 ? new Dictionary<int, string>()
                 : await _context.SiteProjectStages
@@ -1408,20 +1396,6 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         approval.IsExceptionalApproval;
                     order.ApprovedContentHash = approval.ContentHash;
                     cacheDirty = true;
-                }
-                if (order.SourceSnagNoteId.HasValue)
-                {
-                    var sourceNote = sourceNotes.FirstOrDefault(
-                        n => n.Id == order.SourceSnagNoteId.Value);
-                    if (sourceNote != null
-                        && sourceNote.ChangeOrderId != order.Id)
-                    {
-                        // عرض فقط: فصل الكيان قبل التعديل حتى لا
-                        // يتسرب حفظ لاحق لصف يتزامن
-                        _context.Entry(sourceNote).State =
-                            EntityState.Detached;
-                        sourceNote.ChangeOrderId = order.Id;
-                    }
                 }
                 items.Add(new ChangeOrderListItem
                 {
