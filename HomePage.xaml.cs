@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -379,6 +379,7 @@ namespace SimpleAccountingAppNew
             Show(AutoCADImportButton, AppPermission.Create);
 
             Show(SettingsButton, AppPermission.ManageSettings);
+            Show(MaterialPricesButton, AppPermission.ManageSettings);
             Show(BackupButton, AppPermission.Backup);
             // المحاسب يدخل صفحة الموظفين لوضع المرفقات فقط (عرض/إضافة/تنزيل)
             if (ManageEmployeesButton != null)
@@ -646,6 +647,20 @@ namespace SimpleAccountingAppNew
 
         public void SettingsButton_Click(object sender, RoutedEventArgs e) =>
             OpenSettings(scrollToCloudSync: false);
+
+        private void MaterialPricesButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings, this))
+                return;
+            DashboardContent.Visibility = Visibility.Visible;
+            ContractsContentHost.Content = null;
+            ContractsContentHost.Visibility = Visibility.Collapsed;
+            WelcomeSection.Visibility = Visibility.Collapsed;
+            MorningBoardSection.Visibility = Visibility.Collapsed;
+            MenuScrollViewer.Visibility = Visibility.Collapsed;
+            MainFrame.Visibility = Visibility.Visible;
+            MainFrame.Navigate(new MaterialPricesPage());
+        }
 
         private void OpenSettings(bool scrollToCloudSync)
         {

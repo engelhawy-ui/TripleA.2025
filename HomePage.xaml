@@ -1,4 +1,4 @@
-﻿<Window x:Class="SimpleAccountingAppNew.HomePage"
+<Window x:Class="SimpleAccountingAppNew.HomePage"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -744,6 +744,24 @@
                                 <TextBlock Text="⚙️" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,10"/>
                                 <TextBlock Text="الإعدادات" FontSize="14" FontWeight="SemiBold" Foreground="#374151" HorizontalAlignment="Center"/>
                                 <TextBlock Text="إعدادات النظام" FontSize="11" Foreground="#6B7280" HorizontalAlignment="Center" Margin="0,5,0,0"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border x:Name="MaterialPricesButton" AutomationProperties.AutomationId="MaterialPricesButton"
+                                Background="White"
+                                BorderBrush="#E5E7EB"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Margin="10"
+                                Cursor="Hand"
+                                MouseDown="MaterialPricesButton_Click">
+                            <Border.Effect>
+                                <DropShadowEffect Color="#000000" Direction="270" ShadowDepth="2" BlurRadius="8" Opacity="0.1"/>
+                            </Border.Effect>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
+                                <TextBlock Text="🧱" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                                <TextBlock Text="أسعار الخامات والتسعير" FontSize="14" FontWeight="SemiBold" Foreground="#374151" HorizontalAlignment="Center"/>
+                                <TextBlock Text="دفتر أسعار وتسعير استرشادي" FontSize="11" Foreground="#6B7280" HorizontalAlignment="Center" Margin="0,5,0,0"/>
                             </StackPanel>
                         </Border>
 

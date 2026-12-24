@@ -18,9 +18,14 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <TextBlock Grid.Row="0" Text="أسعار الخامات والتسعير الاسترشادي"
-                   Style="{StaticResource PageTitleStyle}"
-                   HorizontalAlignment="Center" Margin="0,0,0,10"/>
+        <Grid Grid.Row="0" Margin="0,0,0,10">
+            <TextBlock Text="أسعار الخامات والتسعير الاسترشادي"
+                       Style="{StaticResource PageTitleStyle}"
+                       HorizontalAlignment="Center"/>
+            <Button Content="🏠 الرئيسية" HorizontalAlignment="Left"
+                    Width="130" Height="38" Click="HomeButton_Click"
+                    Style="{StaticResource SecondaryButtonStyle}"/>
+        </Grid>
 
         <Border Grid.Row="1" Background="#FFF8E1" BorderBrush="#F2C94C"
                 BorderThickness="1" CornerRadius="6" Padding="12,8"

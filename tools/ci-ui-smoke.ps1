@@ -388,14 +388,10 @@ try {
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
 
     try { $homeWin.SetFocus() } catch { }; [System.Windows.Forms.SendKeys]::SendWait('{END}'); Start-Sleep -Seconds 1
-    Click-Element (Find-ById $homeWin 'SettingsButton' 45) 'SettingsButton material prices'
-    Start-Sleep -Seconds 3
-    Click-Element (Find-ByName $homeWin 'أسعار الخامات والتسعير' 45) 'MaterialPricesButton'
+    Click-Element (Find-ById $homeWin 'MaterialPricesButton' 45) 'MaterialPricesHomeCard'
     Start-Sleep -Seconds 3
     Save-Screenshot '06c-material-prices.png'
-    Click-Element (Find-ByName $homeWin '⬅ رجوع للإعدادات' 30) 'Back to settings'
-    Start-Sleep -Seconds 2
-    Click-Element (Find-ByName $homeWin 'الرئيسية' 30) 'Material prices home'
+    Click-Element (Find-ByName $homeWin '🏠 الرئيسية' 30) 'Material prices home'
     Start-Sleep -Seconds 2
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
 
@@ -411,6 +407,10 @@ try {
     Click-Element $trialCard 'TrialProjectCard'
     $details = Wait-Window $app.Id 'تفاصيل المشروع' 60
     Start-Sleep -Seconds 3
+    Click-Element (Find-ByName $details 'مصروفات المشروع والأتعاب والتقديري/الفعلي' 45) 'StageBudgetTab'
+    Start-Sleep -Seconds 3
+    $null = Find-ByName $details 'الميزانية التقديرية مقابل الفعلي لكل مرحلة — عدّل خانة «الميزانية التقديرية» وسيُحفظ التعديل فورًا (فارغة = بلا ميزانية)، والفعلي من مصروفات المرحلة المرتبطة، والتنبيه عند بلوغ 80% والتجاوز فوق 100%' 30
+    Save-Screenshot '06d2-stage-budget-top.png'
     Click-Element (Find-ById $details 'ChangeOrdersTab' 45) 'ChangeOrdersTab'
     Start-Sleep -Seconds 3
     $null = Find-ById $details 'AddChangeOrderButton' 30
@@ -434,11 +434,11 @@ try {
     Click-Element (Find-ByName $homeWin 'ملخص أرصدة العملاء' 45) 'ClientsSummaryButton'
     $summary = Wait-Window $app.Id 'ملخص العملاء' 60
     Start-Sleep -Seconds 3
-    Save-Screenshot '06e-clients-summary-statement-link.png'
+    Save-Screenshot '06e-clients-summary.png'
     Click-Element (Find-ByName $summary 'الرئيسية' 30) 'Summary home'
     Start-Sleep -Seconds 2
     $null = Wait-Window $app.Id 'الصفحة الرئيسية' 60
-    Log 'v53-v56 additions pages opened: OCR, material prices, site/stage budget, clients summary'
+    Log 'additions pages opened: OCR, material prices sidebar, site/stage budget top, clients summary; statement link removed'
 
     # Item 9: reports center -> cash flow forecast (Sanad review)
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 30
