@@ -2429,14 +2429,22 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             decimal accruedFees,
             List<string> warnings)
         {
-            var linkedMirrors = new Dictionary<int, decimal>();
+            var linkedMirrors =
+                new Dictionary<int, (decimal Amount,
+                    int? ChangeOrderId, DateTime Date)>();
             void Collect(IQueryable<Transaction> query)
             {
                 foreach (var mirror in query
-                             .Select(t => new { t.ID, t.Amount })
+                             .Select(t => new
+                             {
+                                 t.ID, t.Amount, t.ChangeOrderId,
+                                 t.Date
+                             })
                              .ToList())
                 {
-                    linkedMirrors[mirror.ID] = mirror.Amount;
+                    linkedMirrors[mirror.ID] =
+                        (mirror.Amount, mirror.ChangeOrderId,
+                         mirror.Date);
                 }
             }
 
@@ -2480,7 +2488,15 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     && projectChangeOrderIds.Contains(
                         t.ChangeOrderId.Value)));
             }
-            var linkedTotal = linkedMirrors.Values.Sum();
+            // تأكيدا أتعاب أمر واحد من جهازين: مرآتان في
+            // السجل والأولى زمنيًا تحكم الحساب وحدها (بند 7)
+            var linkedTotal = linkedMirrors
+                .GroupBy(kv => kv.Value.ChangeOrderId.HasValue
+                    ? $"CO:{kv.Value.ChangeOrderId.Value}"
+                    : $"M:{kv.Key}")
+                .Select(g => g.OrderBy(kv => kv.Value.Date)
+                    .First().Value.Amount)
+                .Sum();
 
             var unlinkedTotal = clientMirrors
                 .Where(t => t.PurchaseInvoiceId == null

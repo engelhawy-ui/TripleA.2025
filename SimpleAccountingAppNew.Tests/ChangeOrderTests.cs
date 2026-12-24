@@ -567,11 +567,18 @@ namespace SimpleAccountingAppNew.Tests
             var list = await Svc(context).ListAsync(seed.ProjectId);
             Assert.Contains("استثنائي",
                 list.Single(i => i.Order.Id == id).SummaryLine);
-            var document = await Svc(context)
-                .BuildPrintDocumentAsync(id, Manager, "مكتب تجريبي");
-            string text = Flatten(document);
-            Assert.Contains("استثنائي", text);
-            Assert.Contains("لا يوجد مدير آخر اليوم", text);
+            // الطباعة من المجمّد حرفيًا لا إعادة توليد حية
+            var approvalEvent = await context.ChangeOrderEvents
+                .AsNoTracking().SingleAsync(e =>
+                    e.ChangeOrderId == id
+                    && e.EventType == ChangeOrderEventTypes.Approved);
+            byte[] printable = await Svc(context)
+                .GetPrintablePdfAsync(id, Manager, "مكتب تجريبي");
+            Assert.Equal(approvalEvent.DocumentPdfBytes, printable);
+            Assert.NotNull(approvalEvent.EvidenceHash);
+            await Assert.ThrowsAsync<ChangeOrderException>(() =>
+                Svc(context).BuildPrintDocumentAsync(
+                    id, Manager, "مكتب تجريبي"));
         }
 
         private static string Flatten(ReportDocument document)
@@ -924,6 +931,118 @@ namespace SimpleAccountingAppNew.Tests
             Assert.NotEmpty(problems);
         }
 
+        [Fact]
+        public async Task Print_ApprovedFromFrozen_TamperRefused()
+        {
+            using var context = NewContext();
+            var seed = SeedProject(context);
+            int id = await IssuedOrder(context, seed);
+            var approver = new ChangeOrderActor(
+                9, "admin2", UserRole.Admin);
+            // مقترح: طباعة من مجمّد الإصدار
+            var issued = await context.ChangeOrderEvents
+                .AsNoTracking().SingleAsync(e =>
+                    e.ChangeOrderId == id
+                    && e.EventType == ChangeOrderEventTypes.Issued);
+            Assert.Equal(issued.DocumentPdfBytes,
+                await Svc(context).GetPrintablePdfAsync(
+                    id, Manager, "مكتب"));
+            await Approve(context, id, Approval(), approver, "مكتب");
+            var approved = await context.ChangeOrderEvents
+                .AsNoTracking().SingleAsync(e =>
+                    e.ChangeOrderId == id
+                    && e.EventType == ChangeOrderEventTypes.Approved);
+            Assert.Equal(approved.DocumentPdfBytes,
+                await Svc(context).GetPrintablePdfAsync(
+                    id, Manager, "مكتب"));
+            // عبث بمحتوى حي بعد الاعتماد: الطباعة ترفض
+            await context.Database.ExecuteSqlRawAsync(
+                "UPDATE ChangeOrderLines SET UnitPrice = '9999' " +
+                "WHERE ChangeOrderId = {0}", id);
+            context.ChangeTracker.Clear();
+            await Assert.ThrowsAsync<ChangeOrderException>(() =>
+                Svc(context).GetPrintablePdfAsync(
+                    id, Manager, "مكتب"));
+            await Assert.ThrowsAsync<ChangeOrderException>(() =>
+                Svc(context).ExportExcelAsync(
+                    id, Path.Combine(_dir, "tampered.xlsx"),
+                    Manager, "مكتب"));
+        }
+
+        [Fact]
+        public async Task ConfirmFee_ServiceContractRefused()
+        {
+            using var context = NewContext();
+            var seed = SeedProject(context);
+            var contract = await context
+                .ProfessionalSupervisionContracts
+                .SingleAsync(c => c.ID == seed.ContractId);
+            contract.ContractKind = SupervisionContractKind.Service;
+            contract.TotalFees = 50000m;
+            await context.SaveChangesAsync();
+            context.ChangeTracker.Clear();
+            int id = await IssuedOrder(context, seed);
+            var approver = new ChangeOrderActor(
+                9, "admin2", UserRole.Admin);
+            await Approve(context, id, Approval(), approver, "مكتب");
+            await Assert.ThrowsAsync<ChangeOrderException>(() =>
+                Svc(context).ConfirmFeeAsync(id, Manager));
+            Assert.Empty(await context.SupervisionFeeAccruals
+                .ToListAsync());
+        }
+
+        [Fact]
+        public async Task DuplicateFee_TwoDevices_FirstGovernsWarning()
+        {
+            using var context = NewContext();
+            var seed = SeedProject(context);
+            int id = await IssuedOrder(context, seed);
+            var approver = new ChangeOrderActor(
+                9, "admin2", UserRole.Admin);
+            await Approve(context, id, Approval(), approver, "مكتب");
+            await Svc(context).ConfirmFeeAsync(id, Manager);
+            // محاكاة جهاز ثانٍ أكّد قبل المزامنة: استحقاق
+            // ومرآة وحدث تأكيد ثانٍ يصلون بالدمج
+            var first = await context.SupervisionFeeAccruals
+                .AsNoTracking().SingleAsync();
+            context.SupervisionFeeAccruals.Add(
+                new SupervisionFeeAccrual
+                {
+                    SupervisionContractId = seed.ContractId,
+                    SiteProjectId = seed.ProjectId,
+                    StageId = seed.StageId,
+                    SourceType = SupervisionAccrualSource.ChangeOrder,
+                    SourceId = id,
+                    Amount = first.Amount,
+                    BasisAmount = first.BasisAmount,
+                    CreatedAt = first.CreatedAt.AddMinutes(5),
+                    CreatedByUser = "manager2"
+                });
+            context.ChangeOrderEvents.Add(new ChangeOrderEvent
+            {
+                ChangeOrderId = id,
+                ProjectId = seed.ProjectId,
+                EventType =
+                    ChangeOrderEventTypes.FeeAccrualConfirmed,
+                FromState = ChangeOrderStates.Approved,
+                ToState = ChangeOrderStates.Approved,
+                OccurredAtUtc = DateTime.UtcNow.AddMinutes(5),
+                ActorUsername = "manager2",
+                FeeAmount = first.Amount
+            });
+            await context.SaveChangesAsync();
+            context.ChangeTracker.Clear();
+            // الحساب: الأول زمنيًا يحكم وحده بلا ازدواج
+            var summary = await new SupervisionFeeService(context)
+                .GetContractFeeSummaryAsync(seed.ContractId);
+            Assert.Equal(first.Amount, summary.AccruedFees);
+            // التحذير ظاهر في قائمة الأوامر
+            var list = await Svc(context).ListAsync(seed.ProjectId);
+            var item = list.Single(i => i.Order.Id == id);
+            Assert.True(item.HasDuplicateFeeConfirmation);
+            Assert.Contains("تأكيدا أتعاب", item.SummaryLine);
+        }
+
         // ---------- هجرة قاعدة مكتب تجريبية ----------
 
         [Fact]
@@ -974,11 +1093,16 @@ VALUES (1, 1, 'بند تسليم', 'تفاصيل', 'مفتوحة', 'متوسطة
                 Assert.Contains("ChangeOrderId", noteColumns);
                 Assert.DoesNotContain("ChangeOrderReference",
                     noteColumns);
-                // نص المرجع القديم محفوظ في الإصلاح المطلوب
+                // نص المرجع القديم محفوظ في حدث تعديل حقول
+                // إلحاقي دائم، وحقل الإصلاح المطلوب كما هو
                 var note = await context.SiteNotes.AsNoTracking()
                     .SingleAsync();
-                Assert.Contains("CO-OLD-7", note.RequiredRepair);
-                Assert.Contains("إصلاح مطلوب", note.RequiredRepair);
+                Assert.Equal("إصلاح مطلوب", note.RequiredRepair);
+                var legacyEvent = await context.SiteNoteEvents
+                    .AsNoTracking().SingleAsync();
+                Assert.Equal(SiteNoteEventTypes.FieldsEdited,
+                    legacyEvent.EventType);
+                Assert.Contains("CO-OLD-7", legacyEvent.Reason);
                 Assert.Null(note.ChangeOrderId);
                 // لا قيد فريد على رقم الأمر
                 var indexes = context.Database.SqlQueryRaw<string>(

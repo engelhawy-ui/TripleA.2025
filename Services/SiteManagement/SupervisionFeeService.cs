@@ -891,6 +891,20 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             var accruals = await _context.SupervisionFeeAccruals
                 .Where(a => a.SupervisionContractId == contractId)
                 .ToListAsync();
+            // قاعدة دمج صريحة (بند 7، مراجعة سند): تأكيدا
+            // أتعاب أمر تغيير واحد من جهازين قبل المزامنة
+            // يبقيان في السجل، والأول زمنيًا يحكم الحساب
+            // وحده فلا يُحسب المستحق مرتين؛ التحذير ظاهر في
+            // قائمة أوامر التغيير. لا قيد فريد يرفض الدمج.
+            accruals = accruals
+                .GroupBy(a => a.SourceType
+                        == SupervisionAccrualSource.ChangeOrder
+                        && a.SourceId.HasValue
+                    ? $"CO:{a.SourceId.Value}"
+                    : $"A:{a.Id}")
+                .Select(g => g.OrderBy(a => a.CreatedAt)
+                    .ThenBy(a => a.Id).First())
+                .ToList();
             decimal? FrozenPct(SupervisionAccrualSource type, int sourceId)
                 => accruals
                     .Where(a => a.SourceType == type && a.SourceId == sourceId
@@ -1183,6 +1197,20 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             var accruals = await _context.SupervisionFeeAccruals
                 .Where(a => a.SupervisionContractId == contractId)
                 .ToListAsync();
+            // قاعدة دمج صريحة (بند 7، مراجعة سند): تأكيدا
+            // أتعاب أمر تغيير واحد من جهازين قبل المزامنة
+            // يبقيان في السجل، والأول زمنيًا يحكم الحساب
+            // وحده فلا يُحسب المستحق مرتين؛ التحذير ظاهر في
+            // قائمة أوامر التغيير. لا قيد فريد يرفض الدمج.
+            accruals = accruals
+                .GroupBy(a => a.SourceType
+                        == SupervisionAccrualSource.ChangeOrder
+                        && a.SourceId.HasValue
+                    ? $"CO:{a.SourceId.Value}"
+                    : $"A:{a.Id}")
+                .Select(g => g.OrderBy(a => a.CreatedAt)
+                    .ThenBy(a => a.Id).First())
+                .ToList();
             decimal ledgerTotal = accruals.Sum(a => a.Amount);
             foreach (var group in accruals.Where(a => a.StageId.HasValue).GroupBy(a => a.StageId!.Value))
             {

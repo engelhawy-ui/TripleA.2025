@@ -14,13 +14,22 @@ namespace SimpleAccountingAppNew.Migrations
             // أوامر التغيير واعتماد العميل (بند 7): جداول جديدة
             // فقط + رابط أمر في بند التسليم بدل المرجع الحر
             // (مراجعة سند: استبدال لا إضافة بجانبه — نص المرجع
-            // القديم إن وُجد يُحفظ في الإصلاح المطلوب قبل حذفه)
+            // القديم إن وُجد يُحفظ في حدث تعديل حقول إلحاقي
+            // دائم قبل حذفه، لا في حقل قابل للتحرير)
             // + رابط مرآة أتعاب الأمر في المعاملات. لا قيد فريد
             // على رقم الأمر: جهازان رقّما معًا لاحقة عرض.
             migrationBuilder.Sql(
-                "UPDATE \"SiteNotes\" SET \"RequiredRepair\" = " +
-                "COALESCE(\"RequiredRepair\" || ' — ', '') || " +
-                "'مرجع أمر تغيير سابق: ' || \"ChangeOrderReference\" " +
+                "INSERT OR IGNORE INTO \"SiteNoteEvents\" " +
+                "(\"Id\", \"NoteId\", \"ProjectId\", \"EventType\", " +
+                "\"FromState\", \"ToState\", \"OccurredAtUtc\", " +
+                "\"ActorUsername\", \"Reason\", " +
+                "\"IsExceptionalApproval\") " +
+                "SELECT printf('c07e0000-0000-4000-8000-%012d', " +
+                "\"Id\"), \"Id\", \"ProjectId\", 'FieldsEdited', " +
+                "\"SnagState\", \"SnagState\", " +
+                "strftime('%Y-%m-%d %H:%M:%f', 'now'), 'نظام', " +
+                "'مرجع أمر تغيير سابق (نص حر قبل بند 7): ' || " +
+                "\"ChangeOrderReference\", 0 FROM \"SiteNotes\" " +
                 "WHERE \"ChangeOrderReference\" IS NOT NULL " +
                 "AND TRIM(\"ChangeOrderReference\") <> ''");
             migrationBuilder.DropColumn(

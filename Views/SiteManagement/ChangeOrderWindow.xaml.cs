@@ -534,9 +534,21 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             if (!_orderId.HasValue) return;
             try
             {
-                var document = await _service.BuildPrintDocumentAsync(
+                // المقترح/المعتمد من PDF المجمّد حرفيًا بعد فحص
+                // البصمات في الخدمة — لا إعادة توليد من بيانات
+                // حية (مراجعة سند البعدية)
+                byte[] pdf = await _service.GetPrintablePdfAsync(
                     _orderId.Value, Actor, OfficeName());
-                ReportPrintHelper.ShowPrintWindow(document, this);
+                string path = Path.Combine(
+                    Path.GetTempPath(),
+                    $"triplea-change-order-{_orderId.Value}-" +
+                    $"{Guid.NewGuid():N}.pdf");
+                await File.WriteAllBytesAsync(path, pdf);
+                System.Diagnostics.Process.Start(
+                    new System.Diagnostics.ProcessStartInfo(path)
+                    {
+                        UseShellExecute = true
+                    });
             }
             catch (Exception ex)
             {
