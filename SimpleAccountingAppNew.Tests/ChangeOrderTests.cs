@@ -1036,6 +1036,32 @@ namespace SimpleAccountingAppNew.Tests
             var summary = await new SupervisionFeeService(context)
                 .GetContractFeeSummaryAsync(seed.ContractId);
             Assert.Equal(first.Amount, summary.AccruedFees);
+            // مرآة مكررة من الجهاز الثاني: رصيد العميل يحسب
+            // واحدة فقط عبر دالة التصفية المشتركة
+            var firstMirror = await context.Transactions
+                .AsNoTracking().SingleAsync(
+                    t => t.ChangeOrderId == id);
+            context.Transactions.Add(new Transaction
+            {
+                ClientId = firstMirror.ClientId,
+                Type = firstMirror.Type,
+                Amount = firstMirror.Amount,
+                Date = firstMirror.Date.AddMinutes(5),
+                Item = firstMirror.Item,
+                PaymentCode = firstMirror.PaymentCode + "-2",
+                ChangeOrderId = id,
+                SupervisionContractId =
+                    firstMirror.SupervisionContractId
+            });
+            await context.SaveChangesAsync();
+            context.ChangeTracker.Clear();
+            var client = await context.Clients
+                .Include(c => c.Transactions)
+                .SingleAsync(c => c.ID == seed.ClientId);
+            Assert.Equal(-first.Amount, client.Balance);
+            var stageAccrued = await new SupervisionFeeService(context)
+                .GetStageAccruedAsync(seed.StageId);
+            Assert.Equal(first.Amount, stageAccrued);
             // التحذير ظاهر في قائمة الأوامر
             var list = await Svc(context).ListAsync(seed.ProjectId);
             var item = list.Single(i => i.Order.Id == id);

@@ -42,8 +42,13 @@ namespace SimpleAccountingAppNew
         // قيمة الخامات نفسها لا تدخل الرصيد؛ المستحق على العميل هو الأتعاب فقط.
         [NotMapped]  // لا يتم حفظه في قاعدة البيانات
         public decimal Balance =>
-            Transactions.Where(t => t.Type == Models.TransactionType.Income).Sum(t => t.Amount)
-            - Transactions.Where(t => t.Type == Models.TransactionType.Expense
+            Services.FinancialSummaryService
+                .DeduplicateChangeOrderMirrors(Transactions)
+                .Where(t => t.Type == Models.TransactionType.Income)
+                .Sum(t => t.Amount)
+            - Services.FinancialSummaryService
+                .DeduplicateChangeOrderMirrors(Transactions)
+                .Where(t => t.Type == Models.TransactionType.Expense
                                    || t.Type == Models.TransactionType.CostOfPurchase
                                    || t.Type == Models.TransactionType.SupervisionFeeAccrual).Sum(t => t.Amount);
 

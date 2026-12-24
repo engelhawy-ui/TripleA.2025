@@ -674,14 +674,16 @@ namespace SimpleAccountingAppNew.Services
                          .Select(g => new { ClientId = g.Key, Total = g.Sum(t => t.Amount) })
                          .ToList())
                 result[row.ClientId!.Value] = (row.Total, 0m, null);
-            foreach (var row in expenseQuery
-                         .GroupBy(t => t.ClientId)
-                         .Select(g => new { ClientId = g.Key, Total = g.Sum(t => t.Amount) })
-                         .ToList())
+            foreach (var group in FinancialSummaryService
+                         .DeduplicateChangeOrderMirrors(
+                             expenseQuery.ToList())
+                         .GroupBy(t => t.ClientId))
             {
-                var current = result.TryGetValue(row.ClientId!.Value, out var v)
+                var current = result.TryGetValue(group.Key!.Value, out var v)
                     ? v : (0m, 0m, (DateTime?)null);
-                result[row.ClientId!.Value] = (current.Item1, row.Total, current.Item3);
+                result[group.Key!.Value] =
+                    (current.Item1, group.Sum(t => t.Amount),
+                     current.Item3);
             }
             // آخر حركة لكل عميل — تاريخ حالة حتى تصل التنبيهات القديمة مقروءة
             foreach (var row in activityQuery

@@ -819,11 +819,14 @@ namespace SimpleAccountingAppNew.Services
                 .GroupBy(t => t.ClientId)
                 .Select(g => new { ClientId = g.Key, Total = g.Sum(t => t.Amount) })
                 .ToList().ToDictionary(x => x.ClientId, x => x.Total);
-            var expense = context.Transactions
-                .Where(t => t.ClientId != null && debitTypes.Contains(t.Type))
+            var expense = FinancialSummaryService
+                .DeduplicateChangeOrderMirrors(context.Transactions
+                    .Where(t => t.ClientId != null
+                                && debitTypes.Contains(t.Type))
+                    .ToList())
                 .GroupBy(t => t.ClientId)
-                .Select(g => new { ClientId = g.Key, Total = g.Sum(t => t.Amount) })
-                .ToList().ToDictionary(x => x.ClientId, x => x.Total);
+                .ToDictionary(g => g.Key,
+                    g => g.Sum(t => t.Amount));
             var lastActivity = context.Transactions
                 .Where(t => t.ClientId != null)
                 .GroupBy(t => t.ClientId)
@@ -856,10 +859,12 @@ namespace SimpleAccountingAppNew.Services
             if (contracts.Count == 0)
                 return new List<SupervisionReceivableInput>();
 
-            var accrued = context.SupervisionFeeAccruals
+            var accrued = FinancialSummaryService
+                .DeduplicateChangeOrderAccruals(
+                    context.SupervisionFeeAccruals.ToList())
                 .GroupBy(a => a.SupervisionContractId)
-                .Select(g => new { ContractId = g.Key, Total = g.Sum(a => a.Amount) })
-                .ToList().ToDictionary(x => x.ContractId, x => x.Total);
+                .ToDictionary(g => g.Key,
+                    g => g.Sum(a => a.Amount));
             var collectedFees = context.SupervisionFeeCollections
                 .Where(c => c.AllocatedTo == SupervisionCollectionAllocation.Fees)
                 .GroupBy(c => c.SupervisionContractId)

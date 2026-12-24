@@ -549,6 +549,12 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     {
                         UseShellExecute = true
                     });
+                // حذف المؤقت بعد العرض حتى لا تتراكم نسخ موقعة
+                _ = Task.Run(async () =>
+                {
+                    await Task.Delay(TimeSpan.FromMinutes(2));
+                    try { File.Delete(path); } catch { }
+                });
             }
             catch (Exception ex)
             {

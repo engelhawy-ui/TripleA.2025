@@ -135,7 +135,8 @@ namespace SimpleAccountingAppNew.Services
             var clientNames = context.Clients
                 .AsNoTracking()
                 .ToDictionary(c => c.ID, c => c.DisplayName);
-            foreach (var group in clientTransactions
+            foreach (var group in FinancialSummaryService
+                         .DeduplicateChangeOrderMirrors(clientTransactions)
                          .GroupBy(t => t.ClientId!.Value))
             {
                 decimal balance = 0;

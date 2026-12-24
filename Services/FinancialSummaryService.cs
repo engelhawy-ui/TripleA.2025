@@ -80,6 +80,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Linq.Expressions;
 using SimpleAccountingAppNew.Models;
+using SimpleAccountingAppNew.Models.SiteManagement;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -380,6 +381,38 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>هل النوع يزيد رصيد العميل بتعريف كشفه (وارد فقط)؟</summary>
         public static bool IsClientBalanceCreditType(TransactionType type) =>
             ClientBalanceCreditTypes.Contains(type);
+
+        /// <summary>
+        /// تصفية مكرر تأكيد أتعاب أمر تغيير من جهازين قبل
+        /// المزامنة (بند 7، مراجعة سند): مرآتان/استحقاقان
+        /// لنفس الأمر يبقيان في السجل، والأول زمنيًا يحكم
+        /// أي حساب وحده — دالة واحدة مشتركة قبل أي جمع
+        /// لرصيد عميل أو مستحق، لا قيد فريد يرفض الدمج.
+        /// </summary>
+        public static List<Transaction> DeduplicateChangeOrderMirrors(
+            IEnumerable<Transaction> transactions) =>
+            transactions
+                .GroupBy(t => t.ChangeOrderId.HasValue
+                    && t.Type == TransactionType.SupervisionFeeAccrual
+                    ? $"CO:{t.ChangeOrderId.Value}"
+                    : $"T:{t.ID}")
+                .Select(g => g.OrderBy(t => t.Date)
+                    .ThenBy(t => t.ID).First())
+                .ToList();
+
+        /// <summary>نفس القاعدة على سجل الاستحقاق نفسه.</summary>
+        public static List<SupervisionFeeAccrual>
+            DeduplicateChangeOrderAccruals(
+                IEnumerable<SupervisionFeeAccrual> accruals) =>
+            accruals
+                .GroupBy(a => a.SourceType
+                        == SupervisionAccrualSource.ChangeOrder
+                        && a.SourceId.HasValue
+                    ? $"CO:{a.SourceId.Value}"
+                    : $"A:{a.Id}")
+                .Select(g => g.OrderBy(a => a.CreatedAt)
+                    .ThenBy(a => a.Id).First())
+                .ToList();
 
         /// <summary>هل النوع ينقص رصيد العميل خصمًا (مصروف/مشتريات/مرآة أتعاب)؟</summary>
         public static bool IsClientBalanceDebitType(TransactionType type) =>

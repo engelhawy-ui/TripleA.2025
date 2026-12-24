@@ -514,11 +514,15 @@ namespace SimpleAccountingAppNew.Services
                         c => c.TransactionId, t => t.ID,
                         (c, t) => new { c.Amount, t.Date })
                     .ToListAsync();
-                var accrualRows = await _context.SupervisionFeeAccruals
-                    .Where(a => a.SupervisionContractId == contractId
-                                && a.CreatedAt < endExclusive)
+                var accrualRows = FinancialSummaryService
+                    .DeduplicateChangeOrderAccruals(
+                        await _context.SupervisionFeeAccruals
+                            .Where(a => a.SupervisionContractId
+                                            == contractId
+                                        && a.CreatedAt < endExclusive)
+                            .ToListAsync())
                     .Select(a => new { a.SiteProjectId, a.Amount })
-                    .ToListAsync();
+                    .ToList();
                 decimal accrued = accrualRows.Sum(a => a.Amount);
 
                 // حصة هذا المشروع من تحصيلات العقد: 1 إن لم يكن
@@ -870,9 +874,12 @@ namespace SimpleAccountingAppNew.Services
                     "نسبة مصروفات عامة فوق مصروفات مكتب محسوبة أصلًا في التكاليف — " +
                     "تأكد أنها ليست ازدواجًا، أو اجعل النسبة صفرًا.");
 
-            decimal accrued = await _context.SupervisionFeeAccruals
-                .Where(a => a.CreatedAt < endExclusive)
-                .SumAsync(a => (decimal?)a.Amount) ?? 0m;
+            decimal accrued = FinancialSummaryService
+                .DeduplicateChangeOrderAccruals(
+                    await _context.SupervisionFeeAccruals
+                        .Where(a => a.CreatedAt < endExclusive)
+                        .ToListAsync())
+                .Sum(a => a.Amount);
             decimal collectedFees = await _context.SupervisionFeeCollections
                 .Where(c => c.AllocatedTo == SupervisionCollectionAllocation.Fees)
                 .Join(_context.Transactions,

@@ -143,7 +143,8 @@ namespace SimpleAccountingAppNew.Services
             // دفع عميل/تحويل...) خارج التعريف الضيق كما في الكشف.
             decimal receivablesTotal = 0;
             int receivablesCount = 0;
-            foreach (var group in clientTransactions
+            foreach (var group in FinancialSummaryService
+                         .DeduplicateChangeOrderMirrors(clientTransactions)
                          .Where(t => t.ClientId.HasValue)
                          .GroupBy(t => t.ClientId!.Value))
             {

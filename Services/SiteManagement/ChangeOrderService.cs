@@ -203,12 +203,23 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             {
                 var note = await _context.SiteNotes.FirstAsync(
                     n => n.Id == input.SourceSnagNoteId.Value);
-                // الرابط يُكتب بعد توليد رقم الأمر في الحفظ نفسه
-                // عبر حدث إنشاء يحمل الأمر؛ نربط هنا بالكيان
-                // المتتبع فيُحفظ الرقم بعد إدراجه بمرحلة ثانية
-                await _context.SaveChangesAsync();
-                note.ChangeOrderId = order.Id;
-                await _context.SaveChangesAsync();
+                // إنشاء ذرّي: الأمر وبنوده وحدثه والرابط العكسي
+                // في معاملة واحدة، فلا أمر يتيم بلا رابط عند فشل
+                if (_context.Database.IsRelational())
+                {
+                    await using var tx = await _context.Database
+                        .BeginTransactionAsync();
+                    await _context.SaveChangesAsync();
+                    note.ChangeOrderId = order.Id;
+                    await _context.SaveChangesAsync();
+                    await tx.CommitAsync();
+                }
+                else
+                {
+                    await _context.SaveChangesAsync();
+                    note.ChangeOrderId = order.Id;
+                    await _context.SaveChangesAsync();
+                }
                 return order;
             }
             await _context.SaveChangesAsync();
@@ -1001,61 +1012,24 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             Require(actor, AppPermission.Print);
             var order = await LoadAsync(orderId);
             var derived = await DeriveAsync(order);
-            if (ChangeOrderStates.CountsInAdjustedEstimate(
+            if (derived.State == ChangeOrderStates.Proposed
+                || ChangeOrderStates.CountsInAdjustedEstimate(
                     derived.State))
             {
-                var ev = derived.ApprovalEvent
-                    ?? throw new ChangeOrderException(
-                        "لا حدث اعتماد لهذا الأمر — تعذرت الطباعة.");
-                var lines = await LinesAsync(order.Id);
-                if (ev.ContentHash == null || !string.Equals(
-                        ChangeOrderLogic.ContentHash(order, lines),
-                        ev.ContentHash,
-                        StringComparison.OrdinalIgnoreCase))
+                // فحص السلامة الموحّد نفسه: أي مشكلة بصمة/
+                // محتوى/دليل ترفض الطباعة، وتعارض الاعتمادين
+                // تحذير ظاهر لا يمنع طباعة الحاكم الأول
+                var issues = (await VerifyIntegrityAsync(orderId))
+                    .Where(i => !i.StartsWith("اعتمادان متزامنان"))
+                    .ToList();
+                if (issues.Count > 0)
                     throw new ChangeOrderException(
-                        "محتوى الأمر الحالي لا يطابق بصمة ما اعتُمد — " +
-                        "رُفضت الطباعة حتى يُحسم الاختلاف.");
-                if (ev.DocumentPdfBytes == null || !string.Equals(
-                        ChangeOrderLogic.Sha256Hex(ev.DocumentPdfBytes),
-                        ev.DocumentPdfHash,
-                        StringComparison.OrdinalIgnoreCase))
-                    throw new ChangeOrderException(
-                        "المستند المعتمد المجمّد ناقص أو بصمته لا " +
-                        "تطابق محتواه — رُفضت الطباعة.");
-                if (ev.EvidenceBytes == null
-                    || ev.EvidenceBytes.Length == 0
-                    || !string.Equals(
-                        ChangeOrderLogic.Sha256Hex(ev.EvidenceBytes),
-                        ev.EvidenceHash,
-                        StringComparison.OrdinalIgnoreCase))
-                    throw new ChangeOrderException(
-                        "دليل اعتماد هذا الأمر ناقص أو بصمته لا " +
-                        "تطابق محتواه — رُفضت الطباعة.");
-                return ev.DocumentPdfBytes;
-            }
-            if (derived.State == ChangeOrderStates.Proposed)
-            {
-                var issued = await LatestEventAsync(
-                    order.Id, ChangeOrderEventTypes.Issued)
-                    ?? throw new ChangeOrderException(
-                        "لا حدث إصدار لهذا المقترح — تعذرت الطباعة.");
-                var lines = await LinesAsync(order.Id);
-                if (issued.ContentHash == null || !string.Equals(
-                        ChangeOrderLogic.ContentHash(order, lines),
-                        issued.ContentHash,
-                        StringComparison.OrdinalIgnoreCase))
-                    throw new ChangeOrderException(
-                        "محتوى المقترح الحالي لا يطابق بصمة ما صدر — " +
-                        "رُفضت الطباعة حتى يُحسم الاختلاف.");
-                if (issued.DocumentPdfBytes == null || !string.Equals(
-                        ChangeOrderLogic.Sha256Hex(
-                            issued.DocumentPdfBytes),
-                        issued.DocumentPdfHash,
-                        StringComparison.OrdinalIgnoreCase))
-                    throw new ChangeOrderException(
-                        "مستند المقترح المجمّد ناقص أو بصمته لا " +
-                        "تطابق محتواه — رُفضت الطباعة.");
-                return issued.DocumentPdfBytes;
+                        "رُفضت الطباعة: " + string.Join(" ", issues));
+                return derived.State == ChangeOrderStates.Proposed
+                    ? (await LatestEventAsync(
+                        order.Id, ChangeOrderEventTypes.Issued))!
+                        .DocumentPdfBytes!
+                    : derived.ApprovalEvent!.DocumentPdfBytes!;
             }
             var draftLines = await LinesAsync(order.Id);
             var (project, clientName, stageName) =
@@ -1124,10 +1098,39 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             if (derived.HasConflictingApprovals)
                 issues.Add(
                     "اعتمادان متزامنان مسجلان — تعارض ظاهر يحتاج حسمًا مع العميل.");
+            if (ChangeOrderStates.CountsInAdjustedEstimate(
+                    derived.State)
+                && derived.ApprovalEvent == null)
+                issues.Add("لا حدث اعتماد لهذا الأمر المعتمد.");
+            if (derived.State == ChangeOrderStates.Proposed)
+            {
+                var issued = await LatestEventAsync(
+                    order.Id, ChangeOrderEventTypes.Issued);
+                if (issued == null)
+                    issues.Add("لا حدث إصدار لهذا المقترح.");
+                else
+                {
+                    var lines = await LinesAsync(order.Id);
+                    if (issued.ContentHash == null || !string.Equals(
+                            ChangeOrderLogic.ContentHash(order, lines),
+                            issued.ContentHash,
+                            StringComparison.OrdinalIgnoreCase))
+                        issues.Add(
+                            "محتوى المقترح الحالي لا يطابق بصمة ما صدر.");
+                    if (issued.DocumentPdfBytes == null
+                        || !string.Equals(
+                            ChangeOrderLogic.Sha256Hex(
+                                issued.DocumentPdfBytes),
+                            issued.DocumentPdfHash,
+                            StringComparison.OrdinalIgnoreCase))
+                        issues.Add(
+                            "مستند المقترح المجمّد ناقص أو بصمته لا تطابق محتواه.");
+                }
+            }
             if (derived.ApprovalEvent is { } ev)
             {
                 var lines = await LinesAsync(order.Id);
-                if (ev.ContentHash != null && !string.Equals(
+                if (ev.ContentHash == null || !string.Equals(
                         ChangeOrderLogic.ContentHash(order, lines),
                         ev.ContentHash,
                         StringComparison.OrdinalIgnoreCase))
@@ -1285,8 +1288,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                         "نفسه): " + (approval.ExceptionalReason ?? string.Empty));
                 if (!string.IsNullOrWhiteSpace(approval.EvidenceHash))
                     paragraphs.Add(
-                        "بصمة دليل الاعتماد (SHA-256): " +
-                        approval.EvidenceHash);
+                        "بصمة دليل الاعتماد (SHA-256، مختصرة): " +
+                        approval.EvidenceHash[
+                            ..Math.Min(16,
+                                approval.EvidenceHash.Length)] +
+                        "…");
                 paragraphs.Add(
                     "توقيع بسيط موثّق بالدليل المرفق وبصمة المحتوى، " +
                     "ولا يدّعي البرنامج حجية توقيع إلكتروني معتمد بشهادة.");
@@ -1356,8 +1362,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     == ChangeOrderEventTypes.FeeAccrualConfirmed)
                 .GroupBy(e => e.ChangeOrderId)
                 .ToDictionary(g => g.Key, g => g.Count());
-            // رابط عكسي لبند التسليم المصدر: يُكتب عند الإنشاء،
-            // ويُستكمل هنا لأمر وصل بالدمج من جهاز آخر
+            // رابط عكسي لبند التسليم المصدر: يُكتب عند الإنشاء
+            // فقط؛ هنا يُستكمل في الذاكرة للعرض لأمر وصل
+            // بالدمج، بلا حفظ أثناء القراءة (مراجعة سند)
             var sourceNoteIds = orders
                 .Where(o => o.SourceSnagNoteId.HasValue)
                 .Select(o => o.SourceSnagNoteId!.Value)
@@ -1409,8 +1416,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     if (sourceNote != null
                         && sourceNote.ChangeOrderId != order.Id)
                     {
+                        // عرض فقط: فصل الكيان قبل التعديل حتى لا
+                        // يتسرب حفظ لاحق لصف يتزامن
+                        _context.Entry(sourceNote).State =
+                            EntityState.Detached;
                         sourceNote.ChangeOrderId = order.Id;
-                        cacheDirty = true;
                     }
                 }
                 items.Add(new ChangeOrderListItem

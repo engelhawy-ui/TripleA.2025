@@ -1148,10 +1148,13 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             // مصروفه، والدخل يبقى الأتعاب المحصّلة (وارد) فقط.
             decimal ClientTxSum(params TransactionType[] types)
                 => clientData == null ? 0m
-                    : _context.Transactions
-                        .Where(t => t.ClientId == clientData.ID
-                                    && types.Contains(t.Type))
-                        .Sum(t => (decimal?)t.Amount) ?? 0m;
+                    : FinancialSummaryService
+                        .DeduplicateChangeOrderMirrors(
+                            _context.Transactions
+                                .Where(t => t.ClientId == clientData.ID
+                                            && types.Contains(t.Type))
+                                .ToList())
+                        .Sum(t => t.Amount);
             var clientIncome = ClientTxSum(TransactionType.Income);
             var clientExpenses = ClientTxSum(
                 TransactionType.Expense, TransactionType.CostOfPurchase);

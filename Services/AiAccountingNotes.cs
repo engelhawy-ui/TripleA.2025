@@ -119,7 +119,7 @@ namespace SimpleAccountingAppNew.Services
                     $"مرآة أتعاب الإشراف Type IN ({SqlList(mirror)}) أي {NamedList(mirror)} ليست دخلًا ولا مصروف مكتب ولا حركة خزينة على أي أساس. " +
                     $"- رصيد العميل (تعريف كشف العميل الضيق، ليس دخل التقارير) = مجموع معاملاته في Transactions حيث Type IN ({SqlList(clientCredit)}) أي {NamedList(clientCredit)} " +
                     $"ناقص مجموع Type IN ({SqlList(clientDebit)}) أي {NamedList(clientDebit)} — مرآة أتعاب الإشراف تُخصم من رصيد العميل خصمًا (المستحق عليه الأتعاب فقط، لا قيمة خامات دفعها مباشرة)، " +
-                    "ولا يوجد عمود رصيد جاهز. " +
+                    "ولا يوجد عمود رصيد جاهز. مرآة أتعاب أمر تغيير مكررة من جهازين (نفس ChangeOrderId) تُحسب مرة واحدة بالأقدم تاريخًا. " +
                     $"- قيم PurchaseInvoices.Payer: {Catalogue<PurchaseInvoicePayer>(PayerLabel)}. " +
                     $"- رصيد المورد المستحق على المكتب = مجموع فواتيره في PurchaseInvoices حيث Payer = {PayerNum(officePayer).ToString(CultureInfo.InvariantCulture)} ({PayerLabel(officePayer)}) فقط " +
                     $"ناقص مجموع دفعاته في SupplierPayments حيث PurchaseInvoiceId IS NULL أو الفاتورة المرتبطة بها Payer = {PayerNum(officePayer).ToString(CultureInfo.InvariantCulture)}. " +
