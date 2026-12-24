@@ -32,6 +32,9 @@ namespace SimpleAccountingAppNew
             Reload();
         }
 
+        private void HomeButton_Click(object sender, RoutedEventArgs e)
+            => SettingsHomeNavigation.GoHome(this);
+
         private sealed class PriceRow
         {
             public PriceBookService.PriceBookItem Item { get; init; } = new();

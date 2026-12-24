@@ -2,7 +2,6 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <!-- 10.0.17763: للوصول إلى Windows.Media.Ocr المدمج في ويندوز (قراءة فواتير الموردين محليًا، بلا مكتبة خارجية وبلا إرسال الصورة لأي خدمة) -->
     <TargetFramework>net8.0-windows10.0.17763.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

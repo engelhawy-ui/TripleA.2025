@@ -93,6 +93,8 @@
                     <Button x:Name="UsersSidebarButton" Content="👤 إدارة المستخدمين" Style="{StaticResource SidebarButtonStyle}" Click="Users_Click"/>
                     <Button x:Name="SettingsSidebarButton" Content="⚙️ الإعدادات" Style="{StaticResource SidebarButtonStyle}" Click="Settings_Click"
                             ToolTip="إعدادات البرنامج والمكتب والمزامنة"/>
+                    <Button x:Name="MaterialPricesSidebarButton" Content="🧱 أسعار الخامات والتسعير" Style="{StaticResource SidebarButtonStyle}" Click="MaterialPrices_Click"
+                            ToolTip="أسعار خامات يدخلها المكتب بمصدرها وتاريخ تحديثها، وحاسبة تسعير استرشادي"/>
                     <Button x:Name="AiSidebarButton" Content="🤖 المساعد الذكي" Style="{StaticResource SidebarButtonStyle}" Click="AiChat_Click"
                             ToolTip="مساعد ذكاء اصطناعي لأسئلة الحسابات"/>
                     <Button x:Name="AutoCadSidebarButton" Content="📐 استيراد AutoCAD" Style="{StaticResource SidebarButtonStyle}" Click="AutoCadImport_Click"

@@ -65,6 +65,7 @@ namespace SimpleAccountingAppNew.Views
                 ["BackupSidebarButton"] = AppPermission.Backup,
                 ["UsersSidebarButton"] = AppPermission.ManageUsers,
                 ["SettingsSidebarButton"] = AppPermission.ManageSettings,
+                ["MaterialPricesSidebarButton"] = AppPermission.ManageSettings,
                 ["AiSidebarButton"] = AppPermission.ViewFinancialRecords,
                 ["AutoCadSidebarButton"] = AppPermission.Create,
             };
@@ -129,6 +130,7 @@ namespace SimpleAccountingAppNew.Views
             SystemSectionHeader.Visibility = AnyVisible(
                 nameof(ReportsSidebarButton), nameof(BackupSidebarButton),
                 nameof(UsersSidebarButton), nameof(SettingsSidebarButton),
+                nameof(MaterialPricesSidebarButton),
                 nameof(AiSidebarButton), nameof(AutoCadSidebarButton))
                 ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -182,6 +184,7 @@ namespace SimpleAccountingAppNew.Views
                 "BackupRestoreWindow" => nameof(BackupSidebarButton),
                 "UserManagementPage" => nameof(UsersSidebarButton),
                 "SettingsPage" => nameof(SettingsSidebarButton),
+                "MaterialPricesPage" => nameof(MaterialPricesSidebarButton),
                 "AIChatPage" => nameof(AiSidebarButton),
                 "AutoCADImportPage" => nameof(AutoCadSidebarButton),
                 _ => null
@@ -240,6 +243,7 @@ namespace SimpleAccountingAppNew.Views
             yield return (BackupSidebarButton, nameof(BackupSidebarButton));
             yield return (UsersSidebarButton, nameof(UsersSidebarButton));
             yield return (SettingsSidebarButton, nameof(SettingsSidebarButton));
+            yield return (MaterialPricesSidebarButton, nameof(MaterialPricesSidebarButton));
             yield return (AiSidebarButton, nameof(AiSidebarButton));
             yield return (AutoCadSidebarButton, nameof(AutoCadSidebarButton));
         }
@@ -317,6 +321,12 @@ namespace SimpleAccountingAppNew.Views
         {
             if (!RequireDestination(nameof(SettingsSidebarButton))) return;
             NavigateToHostedPage("الإعدادات", new SettingsPage());
+        }
+
+        private void MaterialPrices_Click(object sender, RoutedEventArgs e)
+        {
+            if (!RequireDestination(nameof(MaterialPricesSidebarButton))) return;
+            NavigateToHostedPage("أسعار الخامات والتسعير الاسترشادي", new MaterialPricesPage());
         }
 
         private void AiChat_Click(object sender, RoutedEventArgs e)

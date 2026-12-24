@@ -73,8 +73,8 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void Sidebar_EveryDestinationHasCentralPermission()
         {
-            // 25 وجهة: لا زر بلا صلاحية مركزية، ولا وجهة مجهولة تمر
-            Assert.Equal(25, SidebarControl.DestinationPermissions.Count);
+            // 26 وجهة: لا زر بلا صلاحية مركزية، ولا وجهة مجهولة تمر
+            Assert.Equal(26, SidebarControl.DestinationPermissions.Count);
             foreach (var (destination, permission) in
                      SidebarControl.DestinationPermissions)
             {
@@ -109,6 +109,7 @@ namespace SimpleAccountingAppNew.Tests
         [InlineData("BackupSidebarButton")]
         [InlineData("UsersSidebarButton")]
         [InlineData("SettingsSidebarButton")]
+        [InlineData("MaterialPricesSidebarButton")]
         public void Sidebar_ViewerSeesNoFinancialOrSensitiveRecords(string destination)
         {
             Assert.False(SidebarControl.CanAccessDestination(
@@ -146,7 +147,8 @@ namespace SimpleAccountingAppNew.Tests
                          "AiSidebarButton", "DashboardSidebarButton",
                          "ReportsSidebarButton", "EmployeesSidebarButton",
                          "PartnersSidebarButton", "BackupSidebarButton",
-                         "UsersSidebarButton", "SettingsSidebarButton"
+                         "UsersSidebarButton", "SettingsSidebarButton",
+                         "MaterialPricesSidebarButton"
                      })
                 Assert.False(SidebarControl.CanAccessDestination(
                     UserRole.Employee, destination), destination);
@@ -175,6 +177,8 @@ namespace SimpleAccountingAppNew.Tests
                     UserRole.Accountant, "PartnersSidebarButton"));
             Assert.False(SidebarControl.CanAccessDestination(
                 UserRole.Accountant, "SettingsSidebarButton"));
+            Assert.False(SidebarControl.CanAccessDestination(
+                UserRole.Accountant, "MaterialPricesSidebarButton"));
             Assert.False(SidebarControl.CanAccessDestination(
                 UserRole.Accountant, "BackupSidebarButton"));
             Assert.False(SidebarControl.CanAccessDestination(

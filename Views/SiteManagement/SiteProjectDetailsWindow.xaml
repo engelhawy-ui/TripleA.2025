@@ -202,7 +202,7 @@
                 </Grid>
             </TabItem>
 
-            <TabItem Header="مصروفات المشروع والأتعاب" FontSize="14">
+            <TabItem Header="مصروفات المشروع والأتعاب والتقديري/الفعلي" FontSize="14">
                 <Grid Margin="20">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -222,51 +222,8 @@
                         </StackPanel>
                     </Border>
 
-                    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,10">
-                        <Button Content="+ إضافة مصروف" Width="130" Height="35" Background="#27AE60" Foreground="White" FontSize="14" Click="AddExpenseButton_Click"/>
-                        <Button Content="تعديل مصروف" Width="120" Height="35" Background="#F39C12" Foreground="White" FontSize="14" Margin="10,0,0,0" Click="EditExpenseButton_Click"/>
-                        <Button Content="حذف مصروف" Width="120" Height="35" Background="#E74C3C" Foreground="White" FontSize="14" Margin="10,0,0,0" Click="DeleteExpenseButton_Click"/>
-                    </StackPanel>
-
-                    <DataGrid Grid.Row="2" x:Name="ExpensesDataGrid" AutoGenerateColumns="False" IsReadOnly="True"
-                              SelectionMode="Single" Background="White" BorderBrush="#E0E0E0" BorderThickness="1"
-                              GridLinesVisibility="Horizontal" HeadersVisibility="Column" RowBackground="White" AlternatingRowBackground="#F9FAFB">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="التاريخ" Binding="{Binding Date, StringFormat=yyyy-MM-dd}" Width="115" MinWidth="110"/>
-                            <DataGridTextColumn Header="البيان" Binding="{Binding Description}" Width="*"/>
-                            <DataGridTextColumn Header="الفئة" Binding="{Binding Category}" Width="110"/>
-                            <DataGridTextColumn Header="النوع" Binding="{Binding KindDisplay}" Width="150"/>
-                            <DataGridTextColumn Header="دفعه" Binding="{Binding PaidByDisplay}" Width="110"/>
-                            <DataGridTextColumn Header="المبلغ" Binding="{Binding Amount, StringFormat=N2}" Width="110"/>
-                            <DataGridTextColumn Header="المرحلة" Binding="{Binding StageName}" Width="150"/>
-                            <DataGridCheckBoxColumn Header="يدخل في أساس الأتعاب" Binding="{Binding IncludeInFeeBase}" Width="130"/>
-                        </DataGrid.Columns>
-                    </DataGrid>
-
-                    <TextBlock Grid.Row="3" Text="الأتعاب المستحقة لكل مرحلة (المراحل النهائية داخل نطاق العقد) — عدّل خانة «داخل النطاق» أو «نصيب يدوي» وسيُحفظ التعديل فورًا" FontSize="13" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,10"/>
-
-                    <DataGrid Grid.Row="4" x:Name="StageFeesDataGrid" AutoGenerateColumns="False" IsReadOnly="False"
-                              SelectionMode="Single" Background="White" BorderBrush="#E0E0E0" BorderThickness="1"
-                              GridLinesVisibility="Horizontal" HeadersVisibility="Column" RowBackground="White" AlternatingRowBackground="#F9FAFB"
-                              CellEditEnding="StageFeesDataGrid_CellEditEnding">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="المرحلة" Binding="{Binding StageName}" Width="*" IsReadOnly="True"/>
-                            <DataGridTextColumn Header="التقدم %" Binding="{Binding ProgressPercentage, StringFormat={}{0:F1}}" Width="90" IsReadOnly="True"/>
-                            <DataGridTextColumn Header="النصيب المحسوب (مبلغ ثابت)" Binding="{Binding FixedShareDisplay}" Width="170" IsReadOnly="True"/>
-                            <DataGridTextColumn Header="المستحق للمرحلة" Binding="{Binding Accrued, StringFormat=N2}" Width="130" IsReadOnly="True"/>
-                            <DataGridTemplateColumn Header="داخل نطاق العقد" Width="120">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <CheckBox IsChecked="{Binding IsInContractScope, Mode=OneWay}" Tag="{Binding StageId}" Click="StageScopeCheckBox_Click" HorizontalAlignment="Center"/>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="نصيب يدوي" Binding="{Binding FixedFeeShareOverrideText}" Width="120" IsReadOnly="False"/>
-                        </DataGrid.Columns>
-                    </DataGrid>
-
                     <!-- مقارنة التقديري بالفعلي لكل مرحلة (بند 3) -->
-                    <StackPanel Grid.Row="5" Margin="0,15,0,10">
+                    <StackPanel Grid.Row="1" Margin="0,15,0,10">
                         <TextBlock Text="الميزانية التقديرية مقابل الفعلي لكل مرحلة — عدّل خانة «الميزانية التقديرية» وسيُحفظ التعديل فورًا (فارغة = بلا ميزانية)، والفعلي من مصروفات المرحلة المرتبطة، والتنبيه عند بلوغ 80% والتجاوز فوق 100%"
                                    FontSize="13" FontWeight="Bold" Foreground="#2C3E50" TextWrapping="Wrap"/>
                         <Border x:Name="StageBudgetAlertBorder" Background="#F8F9FA" CornerRadius="8" Padding="12" Margin="0,8,0,0" BorderBrush="#E0E0E0" BorderThickness="1">
@@ -274,7 +231,7 @@
                         </Border>
                     </StackPanel>
 
-                    <DataGrid Grid.Row="6" x:Name="StageBudgetDataGrid" AutoGenerateColumns="False" IsReadOnly="False"
+                    <DataGrid Grid.Row="2" x:Name="StageBudgetDataGrid" AutoGenerateColumns="False" IsReadOnly="False"
                               SelectionMode="Single" Background="White" BorderBrush="#E0E0E0" BorderThickness="1"
                               GridLinesVisibility="Horizontal" HeadersVisibility="Column" RowBackground="White" AlternatingRowBackground="#F9FAFB"
                               CellEditEnding="StageBudgetDataGrid_CellEditEnding">
@@ -301,6 +258,49 @@
                             <DataGridTextColumn Header="المستهلك" Binding="{Binding UsedPercentDisplay}" Width="100" IsReadOnly="True"/>
                             <DataGridTextColumn Header="الانحراف" Binding="{Binding DeviationDisplay}" Width="100" IsReadOnly="True"/>
                             <DataGridTextColumn Header="الحالة" Binding="{Binding StatusDisplay}" Width="260" IsReadOnly="True"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,0,0,10">
+                        <Button Content="+ إضافة مصروف" Width="130" Height="35" Background="#27AE60" Foreground="White" FontSize="14" Click="AddExpenseButton_Click"/>
+                        <Button Content="تعديل مصروف" Width="120" Height="35" Background="#F39C12" Foreground="White" FontSize="14" Margin="10,0,0,0" Click="EditExpenseButton_Click"/>
+                        <Button Content="حذف مصروف" Width="120" Height="35" Background="#E74C3C" Foreground="White" FontSize="14" Margin="10,0,0,0" Click="DeleteExpenseButton_Click"/>
+                    </StackPanel>
+
+                    <DataGrid Grid.Row="4" x:Name="ExpensesDataGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                              SelectionMode="Single" Background="White" BorderBrush="#E0E0E0" BorderThickness="1"
+                              GridLinesVisibility="Horizontal" HeadersVisibility="Column" RowBackground="White" AlternatingRowBackground="#F9FAFB">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="التاريخ" Binding="{Binding Date, StringFormat=yyyy-MM-dd}" Width="115" MinWidth="110"/>
+                            <DataGridTextColumn Header="البيان" Binding="{Binding Description}" Width="*"/>
+                            <DataGridTextColumn Header="الفئة" Binding="{Binding Category}" Width="110"/>
+                            <DataGridTextColumn Header="النوع" Binding="{Binding KindDisplay}" Width="150"/>
+                            <DataGridTextColumn Header="دفعه" Binding="{Binding PaidByDisplay}" Width="110"/>
+                            <DataGridTextColumn Header="المبلغ" Binding="{Binding Amount, StringFormat=N2}" Width="110"/>
+                            <DataGridTextColumn Header="المرحلة" Binding="{Binding StageName}" Width="150"/>
+                            <DataGridCheckBoxColumn Header="يدخل في أساس الأتعاب" Binding="{Binding IncludeInFeeBase}" Width="130"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <TextBlock Grid.Row="5" Text="الأتعاب المستحقة لكل مرحلة (المراحل النهائية داخل نطاق العقد) — عدّل خانة «داخل النطاق» أو «نصيب يدوي» وسيُحفظ التعديل فورًا" FontSize="13" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,10"/>
+
+                    <DataGrid Grid.Row="6" x:Name="StageFeesDataGrid" AutoGenerateColumns="False" IsReadOnly="False"
+                              SelectionMode="Single" Background="White" BorderBrush="#E0E0E0" BorderThickness="1"
+                              GridLinesVisibility="Horizontal" HeadersVisibility="Column" RowBackground="White" AlternatingRowBackground="#F9FAFB"
+                              CellEditEnding="StageFeesDataGrid_CellEditEnding">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="المرحلة" Binding="{Binding StageName}" Width="*" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="التقدم %" Binding="{Binding ProgressPercentage, StringFormat={}{0:F1}}" Width="90" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="النصيب المحسوب (مبلغ ثابت)" Binding="{Binding FixedShareDisplay}" Width="170" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="المستحق للمرحلة" Binding="{Binding Accrued, StringFormat=N2}" Width="130" IsReadOnly="True"/>
+                            <DataGridTemplateColumn Header="داخل نطاق العقد" Width="120">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <CheckBox IsChecked="{Binding IsInContractScope, Mode=OneWay}" Tag="{Binding StageId}" Click="StageScopeCheckBox_Click" HorizontalAlignment="Center"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="نصيب يدوي" Binding="{Binding FixedFeeShareOverrideText}" Width="120" IsReadOnly="False"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </Grid>
