@@ -174,6 +174,17 @@ function Find-ByName($root, [string]$name, [int]$seconds = 30) {
     throw "Element named '$name' not found"
 }
 
+function Assert-AbsentByName($root, [string]$name) {
+    $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+        [System.Windows.Automation.Condition]::TrueCondition)
+    foreach ($element in $all) {
+        if ($element.Current.Name -eq $name) {
+            throw "Element named '$name' must be absent but was found"
+        }
+    }
+    Log "absent as expected: $name"
+}
+
 function Click-Element($element, [string]$label) {
     try {
         $scroll = $element.GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern)
@@ -381,6 +392,8 @@ try {
     Click-Element (Find-ByName $homeWin 'فواتير المشتريات' 45) 'PurchaseInvoicesButton'
     $invoices = Wait-Window $app.Id 'إدارة فواتير المشتريات' 60
     Start-Sleep -Seconds 2
+    Assert-AbsentByName $invoices 'فاتورة من صورة (قراءة محلية)'
+    Assert-AbsentByName $invoices 'قراءة صورة فاتورة'
     Save-Screenshot '06b-purchase-invoices.png'
     Click-Element (Find-ByName $invoices 'الرئيسية' 30) 'Invoices home'
     Start-Sleep -Seconds 2
@@ -437,7 +450,7 @@ try {
     Click-Element (Find-ByName $summary 'الرئيسية' 30) 'Summary home'
     Start-Sleep -Seconds 2
     $null = Wait-Window $app.Id 'الصفحة الرئيسية' 60
-    Log 'additions pages opened: OCR, material prices sidebar, site/stage budget top, clients summary; statement link kept; invoice OCR removed'
+    Log 'additions pages opened: material prices, site/stage budget top, clients summary; statement link kept; invoice OCR absent'
 
     # Item 9: reports center -> cash flow forecast (Sanad review)
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 30
