@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -40,48 +40,6 @@ namespace SimpleAccountingAppNew
 
             // الاستماع لتغييرات الإعدادات
             SettingsManager.SettingsChanged += OnSettingsChanged;
-            Loaded += async (_, _) => await OfferStatementLinkCleanupAsync();
-        }
-
-        private static bool _statementLinkCleanupOffered;
-
-        /// <summary>
-        /// إلغاء ميزة رابط كشف واتساب (2026-12-24): إن بقيت روابط
-        /// قديمة على Drive يُعرض عددها أولًا (وضع تجريبي) ولا يُحذف
-        /// شيء إلا بموافقة صاحب صلاحية الإعدادات. التأجيل يبقي
-        /// السجل ويعيد العرض في الدخول التالي.
-        /// </summary>
-        private async Task OfferStatementLinkCleanupAsync()
-        {
-            if (_statementLinkCleanupOffered
-                || !PermissionService.CanCurrentUser(AppPermission.ManageSettings))
-                return;
-            _statementLinkCleanupOffered = true;
-            var service = new StatementLinkCleanupService();
-            var preview = service.PreviewCleanup();
-            if (preview.Error != null)
-            {
-                MessageBox.Show(this, preview.Error,
-                    "روابط كشف الحساب القديمة",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-            if (preview.Count == 0)
-                return;
-            bool ok = SafeConfirm.Ask(
-                $"ميزة رابط كشف الحساب أُلغيت، وبقي {preview.Count} ملف كشف قديم على Google Drive برابط مفتوح لمن معه الرابط.\n\nحذفها الآن نهائيًا؟",
-                "روابط كشف الحساب القديمة", yesText: "نعم، احذفها");
-            if (!ok)
-                return;
-            var result = await service.CleanupAsync();
-            MessageBox.Show(this,
-                result.Failed == 0
-                    ? $"حُذف {result.Deleted} ملف كشف قديم من Google Drive وسُجّل التنظيف في سجل التدقيق."
-                    : $"حُذف {result.Deleted} ملف، وتعذّر حذف {result.Failed}؛ بقيت في السجل وسيُعاد عرض التنظيف عند الدخول التالي."
-                      + (result.Error == null ? string.Empty : "\n" + result.Error),
-                "روابط كشف الحساب القديمة",
-                MessageBoxButton.OK,
-                result.Failed == 0 ? MessageBoxImage.Information : MessageBoxImage.Warning);
         }
 
         private void ApplyFullScreenState()

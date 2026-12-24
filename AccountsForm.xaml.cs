@@ -1529,6 +1529,110 @@ namespace SimpleAccountingAppNew
             }
         }
 
+        private async void StatementLinkButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_statementExportBusy) return;
+            if (!PermissionService.RequireOrWarn(AppPermission.Export, this)) return;
+            var snapshot = LoadStatementSnapshot();
+            if (snapshot == null) return;
+            bool ok = SimpleAccountingAppNew.Services.SafeConfirm.Ask(
+                "سيُرفع كشف حساب العميل إلى Google Drive الخاص بك برابط عشوائي صالح 7 أيام.\n" +
+                "من يصله الرابط يستطيع فتح الكشف حتى انتهاء الصلاحية أو إلغائه بزر «إلغاء روابط الكشف».\n" +
+                "لن يُرسل شيء تلقائيًا — ستُفتح محادثة واتساب بالرسالة جاهزة وتراجعها بنفسك.\n\nمتابعة؟",
+                "رابط كشف حساب آمن", yesText: "نعم، إنشاء الرابط");
+            if (!ok) return;
+            _statementExportBusy = true;
+            try
+            {
+                var document = ClientStatementReportBuilder.Build(snapshot);
+                string html = new HtmlReportWriter().BuildHtml(document);
+                html = AppendProjectsSection(html, snapshot.Client.ID);
+                var service = new ClientStatementLinkService();
+                var link = await service.CreateLinkAsync(snapshot.Client.ID, html);
+                string message = ClientStatementReportBuilder.BuildWhatsAppMessage(snapshot)
+                    + "\n\nكشف الحساب كاملًا (رابط صالح حتى "
+                    + link.ExpiresAtUtc.ToLocalTime().ToString("yyyy-MM-dd")
+                    + "):\n" + link.Url;
+                bool copied = TryCopyToClipboard(message);
+                var phone = WhatsAppPhoneNormalizer.Normalize(snapshot.Client.PhoneNumber);
+                if (phone.IsValid)
+                {
+                    Process.Start(new ProcessStartInfo(
+                        WhatsAppPhoneNormalizer.BuildWaMeUrl(phone.InternationalDigits!, message))
+                        { UseShellExecute = true });
+                    MessageBox.Show(
+                        "أُنشئ رابط الكشف وفُتحت محادثة واتساب بالرسالة جاهزة — لم يُرسل شيء تلقائيًا؛ راجع واضغط إرسال بنفسك."
+                        + (copied ? "\nونُسخت الرسالة والرابط في الحافظة احتياطيًا." : ""),
+                        "رابط كشف حساب آمن", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                else
+                {
+                    MessageBox.Show(
+                        "أُنشئ رابط الكشف ونُسخت الرسالة والرابط في الحافظة؛ رقم العميل غير صالح لفتح واتساب تلقائيًا فالصقهما يدويًا.\n" + link.Url,
+                        "رابط كشف حساب آمن", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"تعذّر إنشاء رابط الكشف: {ex.Message}", "رابط كشف حساب آمن",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally { _statementExportBusy = false; }
+        }
+
+        private async void RevokeStatementLinksButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_statementExportBusy) return;
+            if (EnsureClientSelected() is not Client selected)
+            {
+                MessageBox.Show("يرجى اختيار العميل أولاً.", "إلغاء روابط الكشف",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            _statementExportBusy = true;
+            try
+            {
+                int count = await new ClientStatementLinkService()
+                    .RevokeClientLinksAsync(selected.ID);
+                MessageBox.Show(count == 0
+                    ? "لا توجد روابط كشف فعالة لهذا العميل."
+                    : $"أُلغي {count} رابط كشف وحُذفت ملفاتها من Google Drive نهائيًا.",
+                    "إلغاء روابط الكشف", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"تعذّر إلغاء روابط الكشف: {ex.Message}", "إلغاء روابط الكشف",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally { _statementExportBusy = false; }
+        }
+
+        /// <summary>قسم العقود والمشاريع والمراحل يُلحق بصفحة الكشف إن وجدت.</summary>
+        private string AppendProjectsSection(string html, int clientId)
+        {
+            var projects = _context.SiteProjects.AsNoTracking()
+                .Where(sp => sp.ClientId == clientId).ToList();
+            if (projects.Count == 0) return html;
+            var sb = new System.Text.StringBuilder();
+            sb.Append("<section dir='rtl'><h2>المشاريع والمراحل</h2>");
+            foreach (var project in projects)
+            {
+                sb.Append("<h3>").Append(System.Net.WebUtility.HtmlEncode(
+                    $"{project.ProjectCode} — {project.ProjectName}")).Append("</h3><ul>");
+                var stages = _context.SiteProjectStages.AsNoTracking()
+                    .Where(st => st.ProjectId == project.Id)
+                    .OrderBy(st => st.SortOrder).ToList();
+                foreach (var stage in stages)
+                    sb.Append("<li>").Append(System.Net.WebUtility.HtmlEncode(
+                        $"{stage.StageName}: {stage.Status} ({stage.ProgressPercentage:0}%)"))
+                      .Append("</li>");
+                sb.Append("</ul>");
+            }
+            sb.Append("</section>");
+            int bodyEnd = html.LastIndexOf("</body>", StringComparison.OrdinalIgnoreCase);
+            return bodyEnd >= 0 ? html.Insert(bodyEnd, sb.ToString()) : html + sb;
+        }
+
         private static bool TryCopyToClipboard(string text)
         {
             try

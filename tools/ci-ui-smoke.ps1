@@ -380,9 +380,8 @@ try {
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 30
     Click-Element (Find-ByName $homeWin 'فواتير المشتريات' 45) 'PurchaseInvoicesButton'
     $invoices = Wait-Window $app.Id 'إدارة فواتير المشتريات' 60
-    $null = Find-ByName $invoices 'فاتورة من صورة (قراءة محلية)' 30
     Start-Sleep -Seconds 2
-    Save-Screenshot '06b-purchase-invoices-ocr.png'
+    Save-Screenshot '06b-purchase-invoices.png'
     Click-Element (Find-ByName $invoices 'الرئيسية' 30) 'Invoices home'
     Start-Sleep -Seconds 2
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
@@ -438,7 +437,7 @@ try {
     Click-Element (Find-ByName $summary 'الرئيسية' 30) 'Summary home'
     Start-Sleep -Seconds 2
     $null = Wait-Window $app.Id 'الصفحة الرئيسية' 60
-    Log 'additions pages opened: OCR, material prices sidebar, site/stage budget top, clients summary; statement link removed'
+    Log 'additions pages opened: OCR, material prices sidebar, site/stage budget top, clients summary; statement link kept; invoice OCR removed'
 
     # Item 9: reports center -> cash flow forecast (Sanad review)
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 30
