@@ -49,8 +49,13 @@
                         <TextBlock Text="صفر صريح = لا أثر، فارغ = غير محسوم"
                                    FontSize="11" Foreground="#7F8C8D" Margin="0,0,0,10"/>
                         <TextBlock Text="صلاحية المقترح حتى (اختياري)" FontWeight="Bold" Foreground="#2C3E50"/>
-                        <DatePicker x:Name="ExpiryDatePicker" Height="34" FontSize="14" Margin="0,4,0,10"
-                                    Language="ar-EG" SelectedDateFormat="Short"/>
+                        <TextBox x:Name="ExpiryDateTextBox" Height="34" Width="180"
+                                 HorizontalAlignment="Right" Padding="8"
+                                 FontSize="14" Margin="0,4,0,2"
+                                 FlowDirection="LeftToRight"
+                                 ToolTip="بصيغة yyyy-MM-dd كما في باقي البرنامج، فارغ = بلا تاريخ انتهاء"/>
+                        <TextBlock Text="بصيغة yyyy-MM-dd — فارغ = بلا انتهاء"
+                                   FontSize="11" Foreground="#7F8C8D" Margin="0,0,0,10"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Margin="8,0,0,0">
                         <TextBlock Text="من يتحمل القيمة" FontWeight="Bold" Foreground="#2C3E50"/>

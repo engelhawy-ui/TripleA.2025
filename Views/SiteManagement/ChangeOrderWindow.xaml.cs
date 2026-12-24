@@ -169,7 +169,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             DurationTextBox.Text =
                 order.DurationEffectDays?.ToString(
                     CultureInfo.InvariantCulture) ?? "";
-            ExpiryDatePicker.SelectedDate = order.ProposalExpiresAt;
+            ExpiryDateTextBox.Text = order.ProposalExpiresAt?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
             StageComboBox.SelectedIndex = Math.Max(0,
                 _stages.FindIndex(s => s.Id == order.StageId));
             DrawingAttachmentComboBox.SelectedIndex = Math.Max(0,
@@ -222,7 +222,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 TitleTextBox, DescriptionTextBox, ReasonComboBox,
                 ReasonDetailsTextBox, DrawingReferenceTextBox,
                 TermsTextBox, PayerComboBox, DurationTextBox,
-                ExpiryDatePicker, StageComboBox,
+                ExpiryDateTextBox, StageComboBox,
                 DrawingAttachmentComboBox, FeeKindComboBox,
                 FeePercentageTextBox, FeeFixedTextBox,
                 LinesDataGrid, AddLineButton, RemoveLineButton,
@@ -289,7 +289,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     FeePercentageTextBox.Text, "نسبة الأتعاب"),
                 FeeFixedAmount = ParseDecimalOrNull(
                     FeeFixedTextBox.Text, "مبلغ الأتعاب الثابت"),
-                ProposalExpiresAt = ExpiryDatePicker.SelectedDate,
+                ProposalExpiresAt = ParseExpiryDate(),
                 Lines = _lines
                     .Where(l => !string.IsNullOrWhiteSpace(
                         l.Description))
@@ -640,6 +640,21 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 || int.TryParse(text.Trim(), out value))
                 return value;
             throw new ChangeOrderException($"{label} رقم صحيح أو فارغ.");
+        }
+
+        private DateTime? ParseExpiryDate()
+        {
+            string text = ExpiryDateTextBox.Text.Trim();
+            if (text.Length == 0)
+                return null;
+            if (DateTime.TryParseExact(
+                    text, "yyyy-MM-dd",
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out var date))
+                return date;
+            throw new ChangeOrderException(
+                "تاريخ صلاحية المقترح بصيغة yyyy-MM-dd " +
+                "(مثال 2027-01-07) أو اتركه فارغًا.");
         }
 
         private static decimal? ParseDecimalOrNull(
