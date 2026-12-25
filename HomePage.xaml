@@ -268,11 +268,12 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
             <!-- Navigation Frame -->
-            <Frame x:Name="MainFrame" Grid.Row="0" Grid.RowSpan="3" NavigationUIVisibility="Hidden" Background="Transparent" Visibility="Collapsed"/>
+            <Frame x:Name="MainFrame" Grid.Row="0" Grid.RowSpan="4" NavigationUIVisibility="Hidden" Background="Transparent" Visibility="Collapsed"/>
 
             <!-- Welcome Section -->
             <Border x:Name="WelcomeSection" Grid.Row="0" Background="White" CornerRadius="12" Padding="24" Margin="0,0,0,16">
@@ -420,9 +421,49 @@
                 </StackPanel>
             </Border>
 
+            <!-- تبسيط الرئيسية: بحث أدوات ووصول مباشر وطي المتقدم -->
+            <Border x:Name="HomeToolsToolbar" FontFamily="Segoe UI" Grid.Row="2" Background="White"
+                    CornerRadius="12" Padding="14,10" Margin="0,0,0,12"
+                    BorderBrush="#DCE6F1" BorderThickness="1">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="HomeToolSearchBox" Grid.Column="0" Height="38"
+                             FontSize="14" Padding="12,7" Margin="0,0,10,0"
+                             TextChanged="HomeToolSearchBox_TextChanged"
+                             ToolTip="ابحث عن أداة: عميل، موقع، خزينة، تقرير..."/>
+                    <WrapPanel Grid.Column="1" VerticalAlignment="Center">
+                        <Button x:Name="HomeGlobalSearchButton" Content="🔍 بحث شامل"
+                                Height="38" Padding="14,0" Margin="0,0,8,0" Cursor="Hand"
+                                Background="#EBF5FF" Foreground="#1A5276"
+                                BorderBrush="#AED6F1" BorderThickness="1"
+                                Click="HomeGlobalSearchButton_Click"/>
+                        <Button x:Name="HomeHelpButton" Content="؟ المساعدة"
+                                Height="38" Padding="14,0" Margin="0,0,8,0" Cursor="Hand"
+                                Background="#EBF5FF" Foreground="#1A5276"
+                                BorderBrush="#AED6F1" BorderThickness="1"
+                                Click="HomeHelpButton_Click"/>
+                        <ToggleButton x:Name="ShowAdvancedHomeToolsToggle"
+                                      Content="إظهار الأدوات المتقدمة"
+                                      Height="38" Padding="14,0" Margin="0,0,8,0" Cursor="Hand"
+                                      Checked="ShowAdvancedHomeToolsToggle_Changed"
+                                      Unchecked="ShowAdvancedHomeToolsToggle_Changed"/>
+                        <ToggleButton x:Name="ClassicHomeLayoutToggle"
+                                      Content="الشكل الكلاسيكي"
+                                      Height="38" Padding="14,0" Cursor="Hand"
+                                      Checked="ClassicHomeLayoutToggle_Changed"
+                                      Unchecked="ClassicHomeLayoutToggle_Changed"/>
+                    </WrapPanel>
+                </Grid>
+            </Border>
+
             <!-- Menu Grid -->
-            <ScrollViewer x:Name="MenuScrollViewer" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <ItemsControl>
+            <ScrollViewer x:Name="MenuScrollViewer" Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <Grid>
+                <StackPanel x:Name="GroupedHomeToolsPanel"/>
+                <ItemsControl x:Name="ClassicHomeToolsControl">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <UniformGrid Columns="6" Rows="6" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -880,6 +921,7 @@
                         </Border>
                     </ItemsControl.Items>
                 </ItemsControl>
+              </Grid>
             </ScrollViewer>
         </Grid>
 

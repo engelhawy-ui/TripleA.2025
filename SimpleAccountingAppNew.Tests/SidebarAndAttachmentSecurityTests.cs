@@ -74,7 +74,7 @@ namespace SimpleAccountingAppNew.Tests
         public void Sidebar_EveryDestinationHasCentralPermission()
         {
             // 26 وجهة: لا زر بلا صلاحية مركزية، ولا وجهة مجهولة تمر
-            Assert.Equal(26, SidebarControl.DestinationPermissions.Count);
+            Assert.Equal(27, SidebarControl.DestinationPermissions.Count);
             foreach (var (destination, permission) in
                      SidebarControl.DestinationPermissions)
             {

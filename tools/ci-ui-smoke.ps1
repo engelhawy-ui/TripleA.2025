@@ -360,6 +360,24 @@ try {
     Start-Sleep -Seconds 2
     Save-Screenshot '02b-home-scrolled.png'
 
+    # Simplified home: advanced tools are folded until explicitly shown;
+    # search finds them, Help opens, classic layout remains one click away.
+    Click-Element (Find-ById $homeWin 'ShowAdvancedHomeToolsToggle' 30) 'ShowAdvancedHomeToolsToggle'
+    Start-Sleep -Seconds 2
+    Save-Screenshot '02c-home-advanced.png'
+    Click-Element (Find-ById $homeWin 'HomeHelpButton' 30) 'HomeHelpButton'
+    $helpWin = Wait-Window $app.Id 'مساعدة TRIPLE.A' 30
+    Start-Sleep -Seconds 2
+    Save-Screenshot '02d-help.png'
+    try { $helpWin.SetFocus() } catch { }
+    [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+    Start-Sleep -Seconds 1
+    try {
+        $closePattern = $helpWin.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
+        $closePattern.Close()
+    } catch { }
+    Start-Sleep -Seconds 1
+
     try { $homeWin.SetFocus() } catch { }; [System.Windows.Forms.SendKeys]::SendWait('{END}'); Start-Sleep -Seconds 1
     Click-Element (Find-ById $homeWin 'SettingsButton' 45) 'SettingsButton'
     Start-Sleep -Seconds 4

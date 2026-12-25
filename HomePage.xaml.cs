@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Collections.Generic;
+using System.Windows.Controls.Primitives;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -23,6 +25,8 @@ namespace SimpleAccountingAppNew
     public partial class HomePage : Window
     {
         private DispatcherTimer? _dateTimeTimer;
+        private readonly List<UIElement> _classicHomeToolOrder = new();
+        private bool _homeLayoutReady;
 
         public HomePage()
         {
@@ -32,6 +36,7 @@ namespace SimpleAccountingAppNew
             LoadUserStats();
             LoadMorningBoard();
             CheckUserRolePermissions();
+            InitializeHomeToolLayout();
             RefreshSyncBadge();
             LoadVersionInfo();
 
@@ -67,6 +72,11 @@ namespace SimpleAccountingAppNew
             if (e.Key == Key.F11)
             {
                 ToggleFullScreen();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.F1)
+            {
+                HomeHelpButton_Click(this, new RoutedEventArgs());
                 e.Handled = true;
             }
         }
@@ -517,6 +527,208 @@ namespace SimpleAccountingAppNew
             ContractsContentHost.Content = new ProfessionalContractsPage(this);
         }
 
+
+        private void InitializeHomeToolLayout()
+        {
+            foreach (var item in ClassicHomeToolsControl.Items)
+                if (item is UIElement element)
+                    _classicHomeToolOrder.Add(element);
+            try
+            {
+                var settings = UnifiedSettingsStore.Load();
+                ShowAdvancedHomeToolsToggle.IsChecked =
+                    settings.ShowAdvancedHomeTools;
+                ClassicHomeLayoutToggle.IsChecked =
+                    settings.UseClassicHomeLayout;
+            }
+            catch { /* إعدادات غير مقروءة: مبسط ومتقدم مطوي */ }
+            _homeLayoutReady = true;
+            ApplyHomeToolLayout();
+        }
+
+        private void ApplyHomeToolLayout()
+        {
+            if (!_homeLayoutReady) return;
+            bool classic = ClassicHomeLayoutToggle.IsChecked == true;
+            bool showAdvanced =
+                ShowAdvancedHomeToolsToggle.IsChecked == true;
+            var visible = HomeNavigationCatalog.Search(
+                PermissionService.CurrentRole,
+                HomeToolSearchBox.Text,
+                showAdvanced || classic)
+                .Select(d => d.Key)
+                .ToHashSet(StringComparer.Ordinal);
+
+            // فصل كل البطاقات من حاويتها الحالية دون لمس handlers
+            foreach (var element in _classicHomeToolOrder)
+            {
+                if (element is FrameworkElement fe)
+                {
+                    if (fe.Parent is Panel panel)
+                        panel.Children.Remove(fe);
+                    else
+                        ClassicHomeToolsControl.Items.Remove(fe);
+                }
+            }
+            GroupedHomeToolsPanel.Children.Clear();
+            ClassicHomeToolsControl.Items.Clear();
+
+            if (classic)
+            {
+                ClassicHomeToolsControl.Visibility = Visibility.Visible;
+                GroupedHomeToolsPanel.Visibility = Visibility.Collapsed;
+                foreach (var element in _classicHomeToolOrder)
+                {
+                    ClassicHomeToolsControl.Items.Add(element);
+                    element.Visibility = IsHomeToolVisible(element, visible)
+                        ? Visibility.Visible : Visibility.Collapsed;
+                }
+                return;
+            }
+
+            ClassicHomeToolsControl.Visibility = Visibility.Collapsed;
+            GroupedHomeToolsPanel.Visibility = Visibility.Visible;
+            foreach (string group in new[]
+            {
+                HomeNavigationCatalog.DailyGroup,
+                HomeNavigationCatalog.SitesGroup,
+                HomeNavigationCatalog.ReportsGroup,
+                HomeNavigationCatalog.AdminGroup
+            })
+            {
+                var destinations = HomeNavigationCatalog.Search(
+                        PermissionService.CurrentRole,
+                        HomeToolSearchBox.Text, showAdvanced)
+                    .Where(d => d.Group == group)
+                    .ToList();
+                if (destinations.Count == 0) continue;
+                GroupedHomeToolsPanel.Children.Add(new TextBlock
+                {
+                    Text = group,
+                    FontSize = 17,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = new SolidColorBrush(
+                        (Color)ColorConverter.ConvertFromString("#1E3A5F")),
+                    Margin = new Thickness(10, 14, 10, 4)
+                });
+                var grid = new UniformGrid { Columns = 6 };
+                foreach (var destination in destinations)
+                {
+                    if (FindName(destination.Key) is UIElement element)
+                    {
+                        element.Visibility = Visibility.Visible;
+                        grid.Children.Add(element);
+                    }
+                }
+                GroupedHomeToolsPanel.Children.Add(grid);
+            }
+        }
+
+        private static bool IsHomeToolVisible(
+            UIElement element, HashSet<string> visibleKeys) =>
+            element is FrameworkElement fe
+            && visibleKeys.Contains(fe.Name);
+
+        private void SaveHomeToolLayoutSettings()
+        {
+            if (!_homeLayoutReady) return;
+            try
+            {
+                var settings = UnifiedSettingsStore.Load();
+                settings.ShowAdvancedHomeTools =
+                    ShowAdvancedHomeToolsToggle.IsChecked == true;
+                settings.UseClassicHomeLayout =
+                    ClassicHomeLayoutToggle.IsChecked == true;
+                UnifiedSettingsStore.Save(settings);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(
+                    $"Home layout settings save: {ex.Message}");
+            }
+        }
+
+        private void HomeToolSearchBox_TextChanged(
+            object sender, TextChangedEventArgs e) =>
+            ApplyHomeToolLayout();
+
+        private void ShowAdvancedHomeToolsToggle_Changed(
+            object sender, RoutedEventArgs e)
+        {
+            SaveHomeToolLayoutSettings();
+            ApplyHomeToolLayout();
+        }
+
+        private void ClassicHomeLayoutToggle_Changed(
+            object sender, RoutedEventArgs e)
+        {
+            SaveHomeToolLayoutSettings();
+            ApplyHomeToolLayout();
+        }
+
+        private void HomeGlobalSearchButton_Click(
+            object sender, RoutedEventArgs e)
+        {
+            var window = new GlobalSearchWindow { Owner = this };
+            window.ShowDialog();
+        }
+
+        private void HomeHelpButton_Click(
+            object sender, RoutedEventArgs e)
+        {
+            var window = new HelpWindow(OpenHomeScreenByKey)
+            {
+                Owner = this
+            };
+            window.ShowDialog();
+        }
+
+        private void OpenHomeScreenByKey(string key)
+        {
+            if (!HomeNavigationCatalog.CanAccess(
+                    PermissionService.CurrentRole, key))
+            {
+                MessageBox.Show(
+                    HomeNavigationCatalog.DeniedReason(
+                        PermissionService.CurrentRole, key),
+                    "صلاحية غير متاحة",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            var args = new RoutedEventArgs();
+            switch (key)
+            {
+                case "TransactionsButton": TransactionsButton_Click(this, args); break;
+                case "ClientsButton": ClientsButton_Click(this, args); break;
+                case "SuppliersButton": SuppliersButton_Click(this, args); break;
+                case "PurchaseInvoicesButton": PurchaseInvoicesButton_Click(this, args); break;
+                case "SupplierPaymentsButton": SupplierPaymentsButton_Click(this, args); break;
+                case "TreasuryButton": TreasuryButton_Click(this, args); break;
+                case "OfficeExpensesButton": OfficeExpensesButton_Click(this, args); break;
+                case "TodoListButton": TodoListButton_Click(this, args); break;
+                case "NotificationsMenuButton": NotificationsMenuButton_Click(this, args); break;
+                case "SiteManagementButton": SiteManagementButton_Click(this, args); break;
+                case "ContractsButton": ContractsButton_Click(this, args); break;
+                case "WorkflowButton": WorkflowButton_Click(this, args); break;
+                case "MaterialPricesButton": MaterialPricesButton_Click(this, args); break;
+                case "AutoCADImportButton":
+                    AutoCADImportButton_Click(this,
+                        new MouseButtonEventArgs(
+                            Mouse.PrimaryDevice, 0, MouseButton.Left));
+                    break;
+                case "DashboardButton": DashboardButton_Click(this, args); break;
+                case "ClientsSummaryButton": ClientsSummaryButton_Click(this, args); break;
+                case "SupplierAccountStatementButton": SupplierAccountStatementButton_Click(this, args); break;
+                case "ReportsButton": ReportsButton_Click(this, args); break;
+                case "AIChatButton": AIChatButton_Click(this, args); break;
+                case "ManageEmployeesButton": ManageEmployeesButton_Click(this, args); break;
+                case "PartnersButton": PartnersButton_Click(this, args); break;
+                case "SettingsButton": SettingsButton_Click(this, args); break;
+                case "BackupButton": BackupButton_Click(this, args); break;
+                case "UserManagementSection": UserManagementButton_Click(this, args); break;
+            }
+        }
+
         private void TransactionsButton_Click(object sender, RoutedEventArgs e)
         {
             OpenWindowWithFullScreen(new AccountsForm());
@@ -616,6 +828,7 @@ namespace SimpleAccountingAppNew
             WelcomeSection.Visibility = Visibility.Collapsed;
             MorningBoardSection.Visibility = Visibility.Collapsed;
             MenuScrollViewer.Visibility = Visibility.Collapsed;
+            HomeToolsToolbar.Visibility = Visibility.Collapsed;
             MainFrame.Visibility = Visibility.Visible;
             MainFrame.Navigate(new MaterialPricesPage());
         }
@@ -634,6 +847,7 @@ namespace SimpleAccountingAppNew
             WelcomeSection.Visibility = Visibility.Collapsed;
             MorningBoardSection.Visibility = Visibility.Collapsed;
             MenuScrollViewer.Visibility = Visibility.Collapsed;
+            HomeToolsToolbar.Visibility = Visibility.Collapsed;
             MainFrame.Visibility = Visibility.Visible;
             MainFrame.Navigate(new SettingsPage(scrollToCloudSync));
         }
@@ -653,6 +867,7 @@ namespace SimpleAccountingAppNew
                 PermissionService.CanCurrentUser(AppPermission.ViewReports)
                     ? Visibility.Visible : Visibility.Collapsed;
             MenuScrollViewer.Visibility = Visibility.Visible;
+            HomeToolsToolbar.Visibility = Visibility.Visible;
             MainFrame.Visibility = Visibility.Collapsed;
             MainFrame.Navigate(null);
             // العودة من الإعدادات قد تكون بعد مصالحة/مزامنة غيّرت الحالة

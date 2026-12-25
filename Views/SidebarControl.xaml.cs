@@ -44,6 +44,7 @@ namespace SimpleAccountingAppNew.Views
                 ["NotificationsSidebarButton"] = AppPermission.View,
                 ["TodoSidebarButton"] = AppPermission.View,
                 ["GlobalSearchSidebarButton"] = AppPermission.View,
+                ["HelpSidebarButton"] = AppPermission.View,
                 ["ClientsSidebarButton"] = AppPermission.ViewFinancialRecords,
                 ["ManageClientsSidebarButton"] = AppPermission.ViewFinancialRecords,
                 ["ClientBalancesSidebarButton"] = AppPermission.ViewReports,
@@ -225,6 +226,7 @@ namespace SimpleAccountingAppNew.Views
             yield return (NotificationsSidebarButton, nameof(NotificationsSidebarButton));
             yield return (TodoSidebarButton, nameof(TodoSidebarButton));
             yield return (GlobalSearchSidebarButton, nameof(GlobalSearchSidebarButton));
+            yield return (HelpSidebarButton, nameof(HelpSidebarButton));
             yield return (ClientsSidebarButton, nameof(ClientsSidebarButton));
             yield return (ManageClientsSidebarButton, nameof(ManageClientsSidebarButton));
             yield return (ClientBalancesSidebarButton, nameof(ClientBalancesSidebarButton));
@@ -351,6 +353,49 @@ namespace SimpleAccountingAppNew.Views
         {
             var search = new GlobalSearchWindow { Owner = Window.GetWindow(this) };
             search.ShowDialog();
+        }
+
+
+        private void Help_Click(object sender, RoutedEventArgs e)
+        {
+            if (!RequireDestination(nameof(HelpSidebarButton))) return;
+            var help = new HelpWindow(OpenHelpScreen)
+            {
+                Owner = Window.GetWindow(this)
+            };
+            help.ShowDialog();
+        }
+
+        private void OpenHelpScreen(string key)
+        {
+            var args = new RoutedEventArgs();
+            switch (key)
+            {
+                case "TransactionsButton": Clients_Click(this, args); break;
+                case "ClientsButton": ManageClients_Click(this, args); break;
+                case "SuppliersButton": Suppliers_Click(this, args); break;
+                case "PurchaseInvoicesButton": PurchaseInvoices_Click(this, args); break;
+                case "SupplierPaymentsButton": SupplierPayments_Click(this, args); break;
+                case "TreasuryButton": Treasury_Click(this, args); break;
+                case "OfficeExpensesButton": OfficeExpenses_Click(this, args); break;
+                case "TodoListButton": Todo_Click(this, args); break;
+                case "NotificationsMenuButton": Notifications_Click(this, args); break;
+                case "SiteManagementButton": SiteManagement_Click(this, args); break;
+                case "ContractsButton": Contracts_Click(this, args); break;
+                case "WorkflowButton": Workflow_Click(this, args); break;
+                case "MaterialPricesButton": MaterialPrices_Click(this, args); break;
+                case "AutoCADImportButton": AutoCadImport_Click(this, args); break;
+                case "DashboardButton": Dashboard_Click(this, args); break;
+                case "ClientsSummaryButton": ClientBalances_Click(this, args); break;
+                case "SupplierAccountStatementButton": SupplierStatement_Click(this, args); break;
+                case "ReportsButton": Reports_Click(this, args); break;
+                case "AIChatButton": AiChat_Click(this, args); break;
+                case "ManageEmployeesButton": Employees_Click(this, args); break;
+                case "PartnersButton": Partners_Click(this, args); break;
+                case "SettingsButton": Settings_Click(this, args); break;
+                case "BackupButton": Backup_Click(this, args); break;
+                case "UserManagementSection": Users_Click(this, args); break;
+            }
         }
 
         private void ToggleSidebarButton_Click(object sender, RoutedEventArgs e)
