@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.Windows.Controls.Primitives;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -532,7 +533,14 @@ namespace SimpleAccountingAppNew
         {
             foreach (var item in ClassicHomeToolsControl.Items)
                 if (item is UIElement element)
+                {
                     _classicHomeToolOrder.Add(element);
+                    // Reparenting drops the XAML name scope, so pin the
+                    // automation id explicitly for accessibility/smoke.
+                    if (element is FrameworkElement fe &&
+                        !string.IsNullOrEmpty(fe.Name))
+                        AutomationProperties.SetAutomationId(fe, fe.Name);
+                }
             try
             {
                 var settings = UnifiedSettingsStore.Load();
