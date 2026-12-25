@@ -497,7 +497,7 @@ try {
     Start-Sleep -Seconds 2
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
 
-    Click-Element (Find-ByName $homeWin 'ملخص أرصدة العملاء' 45) 'ClientsSummaryButton'
+    Open-HomeTool $homeWin 'ملخص' 'ملخص أرصدة العملاء' 'ClientsSummaryButton'
     $summary = Wait-Window $app.Id 'ملخص العملاء' 60
     Start-Sleep -Seconds 3
     Save-Screenshot '06e-clients-summary.png'
