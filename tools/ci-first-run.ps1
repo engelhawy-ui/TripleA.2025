@@ -163,7 +163,9 @@ function Click-Element($element, [string]$label) {
 $userData = Join-Path $env:LOCALAPPDATA 'TripleA_UserData'
 $dbPath = Join-Path $userData 'database.db'
 if (Test-Path $userData) { Remove-Item $userData -Recurse -Force }
-Log "clean environment: removed $userData"
+$roamingSettings = Join-Path $env:APPDATA 'SimpleAccountingAppNew'
+if (Test-Path $roamingSettings) { Remove-Item $roamingSettings -Recurse -Force }
+Log "clean environment: removed $userData and $roamingSettings"
 
 function Set-Field($element, [string]$value) {
     $element.SetFocus()
