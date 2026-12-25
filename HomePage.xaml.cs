@@ -607,6 +607,9 @@ namespace SimpleAccountingAppNew
                         ClassicHomeToolsControl.Items.Remove(fe);
                 }
             }
+            HomeNoResultsText.Visibility =
+                visible.Count == 0 && !string.IsNullOrWhiteSpace(HomeToolSearchBox.Text)
+                    ? Visibility.Visible : Visibility.Collapsed;
             GroupedHomeToolsPanel.Children.Clear();
             ClassicHomeToolsControl.Items.Clear();
 

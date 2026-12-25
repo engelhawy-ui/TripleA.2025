@@ -40,6 +40,13 @@ namespace SimpleAccountingAppNew.Services
         {
             string root = Path.GetFullPath(rootOverride ?? AppProfile.TrialLocalRoot);
             string marker = Path.Combine(root, MarkerFileName);
+            if (!Directory.Exists(root)
+                && string.Equals(root, Path.GetFullPath(AppProfile.TrialLocalRoot),
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                EnsureTrialRoot();
+                return root;
+            }
             ValidateResetRoot(root, AppProfile.TrialLocalRoot,
                 File.Exists(marker),
                 Directory.Exists(root)
@@ -125,7 +132,7 @@ namespace SimpleAccountingAppNew.Services
                 if (File.Exists(target + suffix)) File.Delete(target + suffix);
             File.Move(staged, target);
             File.WriteAllText(Path.Combine(trialRoot, "snapshot-info.txt"),
-                $"لقطة من قاعدة المكتب بتاريخ {DateTime.Now:yyyy-MM-dd HH:mm}. ليست حية ولا تعود للمكتب.\n");
+                $"لقطة من قاعدة المكتب بتاريخ {DateTime.Now:yyyy-MM-dd HH:mm}. ليست حية ولا تعود للمكتب. تحذير: بيانات مكتب حقيقية خلف كلمة سر التجريبي المعروفة؛ صفّر التجريبي بعد الانتهاء.\n");
             return target;
         }
 
@@ -138,7 +145,9 @@ namespace SimpleAccountingAppNew.Services
             {
                 using var cmd = c.CreateCommand();
                 cmd.CommandText = sql;
-                try { cmd.ExecuteNonQuery(); } catch { /* جدول غائب */ }
+                try { cmd.ExecuteNonQuery(); }
+                catch (SqliteException ex)
+                    when (ex.Message.Contains("no such table")) { }
             }
             // لا حسابات/أسرار/هوية مزامنة من المكتب داخل التجريبي
             Exec("DELETE FROM Users");

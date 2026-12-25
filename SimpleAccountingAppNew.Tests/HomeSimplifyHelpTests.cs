@@ -44,6 +44,13 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Theory]
+        [InlineData("عملاء", "ClientsButton")]
+        [InlineData("موردين", "SuppliersButton")]
+        [InlineData("مشاريع", "SiteManagementButton")]
+        [InlineData("مواقع", "SiteManagementButton")]
+        [InlineData("فواتير", "PurchaseInvoicesButton")]
+        [InlineData("عقود", "ContractsButton")]
+        [InlineData("شركاء", "PartnersButton")]
         [InlineData("مستحقات", "TransactionsButton")]
         [InlineData("المستحقات", "TransactionsButton")]
         [InlineData("كشف", "TransactionsButton")]

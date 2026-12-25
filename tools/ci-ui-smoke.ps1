@@ -392,6 +392,7 @@ try {
     $classicSearch = Find-ById $homeWin 'HomeToolSearchBox' 30
     $classicSearch.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('عملاء')
     Start-Sleep -Seconds 2
+    $null = Find-ByName $homeWin 'إدارة العملاء' 30
     Save-Screenshot '02c6-home-classic-search.png'
     $classicSearch.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('')
     Start-Sleep -Seconds 1
