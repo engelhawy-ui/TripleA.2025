@@ -428,8 +428,8 @@ try {
     Type-Verified $trialLogin (Find-ById $trialLogin 'UsernameTextBox') 'trial' 'trial-username'
     $trialPassword = Find-ById $trialLogin 'PasswordBox'
     Activate-Window $trialLogin 'trial-password'
-    $pr = $trialPassword.Current.BoundingRectangle
-    [CiMouse]::Click([int]($pr.Left + $pr.Width / 2), [int]($pr.Top + $pr.Height / 2))
+    (Find-ById $trialLogin 'UsernameTextBox').SetFocus()
+    [System.Windows.Forms.SendKeys]::SendWait('{TAB}')
     Start-Sleep -Milliseconds 400
     foreach ($ch in 'trial123'.ToCharArray()) { [System.Windows.Forms.SendKeys]::SendWait([string]$ch); Start-Sleep -Milliseconds 60 }
     Click-Element (Find-ById $trialLogin 'LoginButton') 'Trial LoginButton'
