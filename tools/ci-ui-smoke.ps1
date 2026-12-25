@@ -392,13 +392,21 @@ try {
     } catch { }
     Start-Sleep -Seconds 1
 
-    try { $homeWin.SetFocus() } catch { }; [System.Windows.Forms.SendKeys]::SendWait('{END}'); Start-Sleep -Seconds 1
+    # Advanced Settings card sits below the fold in grouped layout:
+    # reach it through the new tool search, as a user would.
+    $toolSearch = Find-ById $homeWin 'HomeToolSearchBox' 30
+    $toolSearch.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('اعدادات')
+    Start-Sleep -Seconds 2
+    Save-Screenshot '02e-search-settings.png'
     Click-Element (Find-ById $homeWin 'SettingsButton' 45) 'SettingsButton'
     Start-Sleep -Seconds 4
     Save-Screenshot '03-settings.png'
     Click-Element (Find-ByName $homeWin 'الرئيسية' 30) 'Settings home'
     Start-Sleep -Seconds 2
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 30
+    $toolSearch = Find-ById $homeWin 'HomeToolSearchBox' 30
+    $toolSearch.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('')
+    Start-Sleep -Seconds 1
 
     try { $homeWin.SetFocus() } catch { }; [System.Windows.Forms.SendKeys]::SendWait('{END}'); Start-Sleep -Seconds 1
     Click-Element (Find-ById $homeWin 'ClientsButton' 45) 'ClientsButton'
