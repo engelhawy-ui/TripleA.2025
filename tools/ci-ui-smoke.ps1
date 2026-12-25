@@ -366,7 +366,21 @@ try {
     Start-Sleep -Seconds 2
     Save-Screenshot '02c-home-advanced.png'
     Click-Element (Find-ById $homeWin 'HomeHelpButton' 30) 'HomeHelpButton'
-    $helpWin = Wait-Window $app.Id 'مساعدة' 30
+    # Help is an owned window: in UIA it sits under the home window, not at root.
+    $helpWin = $null
+    $helpDeadline = (Get-Date).AddSeconds(30)
+    while ((Get-Date) -lt $helpDeadline -and $null -eq $helpWin) {
+        $descendants = $homeWin.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+            [System.Windows.Automation.Condition]::TrueCondition)
+        foreach ($el in $descendants) {
+            if ($el.Current.Name -like '*مساعدة*' -and $el.Current.ControlType -eq [System.Windows.Automation.ControlType]::Window) {
+                $helpWin = $el; break
+            }
+        }
+        if ($null -eq $helpWin) { Start-Sleep -Milliseconds 500 }
+    }
+    if ($null -eq $helpWin) { throw "Owned Help window not found under home window" }
+    Log "window found: $($helpWin.Current.Name)"
     Start-Sleep -Seconds 2
     Save-Screenshot '02d-help.png'
     try { $helpWin.SetFocus() } catch { }

@@ -1,6 +1,7 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew.Views
@@ -15,6 +16,7 @@ namespace SimpleAccountingAppNew.Views
             InitializeComponent();
             RefreshTopics();
             Loaded += (_, _) => SearchBox.Focus();
+            KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
         }
 
         private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) =>
