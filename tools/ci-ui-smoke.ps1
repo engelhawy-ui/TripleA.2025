@@ -437,6 +437,7 @@ try {
     Start-Sleep -Seconds 3
     Save-Screenshot '02c3b-trial-after-login-click.png'
     for ($i = 0; $i -lt 6; $i++) {
+        Activate-Window $trialLogin 'trial-welcome'
         [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
         Start-Sleep -Seconds 2
         try { $trialHome = Wait-Window $trialApp.Id 'نسخة تجريبية' 5; break } catch { }
