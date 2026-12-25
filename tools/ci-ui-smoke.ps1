@@ -398,7 +398,7 @@ try {
     $toolSearch.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('اعدادات')
     Start-Sleep -Seconds 2
     Save-Screenshot '02e-search-settings.png'
-    Click-Element (Find-ById $homeWin 'SettingsButton' 45) 'SettingsButton'
+    Click-Element (Find-ByName $homeWin 'الإعدادات' 45) 'SettingsButton'
     Start-Sleep -Seconds 4
     Save-Screenshot '03-settings.png'
     Click-Element (Find-ByName $homeWin 'الرئيسية' 30) 'Settings home'
