@@ -193,6 +193,8 @@ namespace SimpleAccountingAppNew.Services
                 LogError($"Error loading API key from registry: {ex.Message}");
             }
 
+            // التجريبي لا يقرأ مفتاحًا حقيقيًا من البيئة ولا يرحّل/يحذف ملفًا
+            if (AppProfile.IsTrial) return string.Empty;
             // ثانياً: متغير البيئة
             var envKey = Environment.GetEnvironmentVariable("GEMINI_API_KEY");
             if (!string.IsNullOrWhiteSpace(envKey)) return envKey.Trim();

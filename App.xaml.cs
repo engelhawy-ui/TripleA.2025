@@ -497,7 +497,8 @@ namespace SimpleAccountingAppNew
                     System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
                     {
                         FileName = exePath,
-                        Arguments = $"--restart-wait {Environment.ProcessId}",
+                        Arguments = $"--restart-wait {Environment.ProcessId}"
+                            + (AppProfile.IsTrial ? " --trial" : ""),
                         UseShellExecute = true
                     });
                 }
@@ -1508,6 +1509,8 @@ namespace SimpleAccountingAppNew
                     // idempotent وفشله لا يمنع التشغيل ويُعاد التالي.
                     try
                     {
+                        if (!AppProfile.IsTrial)
+                        {
                         var legacyAttachments =
                             EmployeeAttachmentService.MigrateLegacyAttachments(dbContext);
                         if (legacyAttachments.TotalImported > 0 ||
@@ -1519,6 +1522,7 @@ namespace SimpleAccountingAppNew
                                 $"missing={legacyAttachments.MissingFiles}, " +
                                 $"failed={legacyAttachments.Failed}"),
                                 "MigrateEmployeeAttachments");
+                        }
                     }
                     catch (Exception ex)
                     {

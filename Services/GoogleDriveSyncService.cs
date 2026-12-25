@@ -678,6 +678,7 @@ namespace SimpleAccountingAppNew.Services
         public async Task InitializeCloudSyncStateAsync(string remoteFileId,
             CancellationToken cancellationToken = default, bool? remoteEncrypted = null)
         {
+            AppProfile.ThrowIfTrial("مزامنة Google Drive");
             var service = await GetDriveServiceAsync(cancellationToken);
             var state = LoadState() ?? new CloudSyncState();
 

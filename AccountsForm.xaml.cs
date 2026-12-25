@@ -1475,6 +1475,13 @@ namespace SimpleAccountingAppNew
 
         private void SendWhatsAppButton_Click(object sender, RoutedEventArgs e)
         {
+            if (SimpleAccountingAppNew.Services.AppProfile.IsTrial)
+            {
+                MessageBox.Show("واتساب معطل في النسخة التجريبية.",
+                    "نسخة تجريبية", MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
             // إخراج كشف الحساب لواتساب/الحافظة تصدير فعلي للبيانات
             if (!PermissionService.RequireOrWarn(AppPermission.Export, this))
                 return;

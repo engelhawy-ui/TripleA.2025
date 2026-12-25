@@ -44,12 +44,21 @@ namespace SimpleAccountingAppNew.Services
             string? environmentProfile)
         {
             var list = args.ToList();
+            var namedAll = list.Where(a =>
+                a.StartsWith("--profile=", StringComparison.OrdinalIgnoreCase))
+                .Select(a => a["--profile=".Length..]).ToList();
+            if (namedAll.Count > 1)
+                throw new InvalidOperationException(
+                    "تعارض في بروفايل التشغيل. توقف البرنامج ولم يفتح بيانات المكتب الحقيقية.");
+            string? value = namedAll.FirstOrDefault() ?? environmentProfile;
             if (list.Contains(TrialArgument))
+            {
+                if (!string.IsNullOrWhiteSpace(value)
+                    && !value.Equals("trial", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException(
+                        "تعارض في بروفايل التشغيل. توقف البرنامج ولم يفتح بيانات المكتب الحقيقية.");
                 return AppProfileKind.Trial;
-            string? named = list.FirstOrDefault(a =>
-                a.StartsWith("--profile=", StringComparison.OrdinalIgnoreCase));
-            string? value = named?["--profile=".Length..]
-                ?? environmentProfile;
+            }
             if (string.IsNullOrWhiteSpace(value)
                 || value.Equals("real", StringComparison.OrdinalIgnoreCase))
                 return AppProfileKind.Real;

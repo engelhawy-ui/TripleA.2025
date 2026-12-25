@@ -703,7 +703,7 @@ namespace SimpleAccountingAppNew.Services
             context.EmployeeFiles.Remove(row);
             context.SaveChanges();
 
-            if (!string.IsNullOrEmpty(legacyPath) &&
+            if (!AppProfile.IsTrial && !string.IsNullOrEmpty(legacyPath) &&
                 legacyPath.Contains("SimpleAccountingApp",
                     StringComparison.OrdinalIgnoreCase) &&
                 File.Exists(legacyPath))

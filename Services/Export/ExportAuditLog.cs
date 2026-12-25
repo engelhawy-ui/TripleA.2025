@@ -222,7 +222,7 @@ namespace SimpleAccountingAppNew.Services.Export
         {
             get
             {
-                var overridePath = Environment.GetEnvironmentVariable(PathEnvironmentVariable);
+                var overridePath = AppProfile.IsTrial ? null : Environment.GetEnvironmentVariable(PathEnvironmentVariable);
                 if (!string.IsNullOrWhiteSpace(overridePath))
                     return overridePath;
                 return Path.Combine(

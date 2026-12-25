@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -20,6 +21,11 @@ namespace SimpleAccountingAppNew.Services
         public static void EnsureTrialRoot()
         {
             if (!AppProfile.IsTrial) return;
+            if (Directory.Exists(AppProfile.TrialLocalRoot)
+                && (File.GetAttributes(AppProfile.TrialLocalRoot)
+                    & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidOperationException(
+                    "جذر التجريبي رابط؛ رُفض الفتح.");
             Directory.CreateDirectory(AppProfile.TrialLocalRoot);
             if (!File.Exists(MarkerPath))
                 File.WriteAllText(MarkerPath,
@@ -91,6 +97,11 @@ namespace SimpleAccountingAppNew.Services
                     StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException(
                     "مصدر اللقطة داخل التجريبي؛ الاتجاه العكسي ممنوع.");
+            if (Directory.Exists(trialRoot)
+                && (File.GetAttributes(trialRoot)
+                    & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidOperationException(
+                    "جذر التجريبي رابط؛ رُفض الاستيراد.");
             Directory.CreateDirectory(trialRoot);
             File.WriteAllText(Path.Combine(trialRoot, MarkerFileName),
                 "TRIPLE.A trial root. Safe to reset only this folder.\n");
@@ -109,10 +120,54 @@ namespace SimpleAccountingAppNew.Services
             {
                 src.Open(); dst.Open(); src.BackupDatabase(dst);
             }
+            SanitizeSnapshot(staged);
+            foreach (string suffix in new[] { "-wal", "-shm" })
+                if (File.Exists(target + suffix)) File.Delete(target + suffix);
             File.Move(staged, target);
             File.WriteAllText(Path.Combine(trialRoot, "snapshot-info.txt"),
                 $"لقطة من قاعدة المكتب بتاريخ {DateTime.Now:yyyy-MM-dd HH:mm}. ليست حية ولا تعود للمكتب.\n");
             return target;
+        }
+
+        private static void SanitizeSnapshot(string staged)
+        {
+            using var c = new SqliteConnection(
+                SqliteConnectionStrings.ReadWriteNoPooling(staged));
+            c.Open();
+            void Exec(string sql)
+            {
+                using var cmd = c.CreateCommand();
+                cmd.CommandText = sql;
+                try { cmd.ExecuteNonQuery(); } catch { /* جدول غائب */ }
+            }
+            // لا حسابات/أسرار/هوية مزامنة من المكتب داخل التجريبي
+            Exec("DELETE FROM Users");
+            Exec("DELETE FROM _SyncMeta");
+            Exec("DELETE FROM _MergeConflicts");
+            // مسارات المرفقات تشير لملفات المكتب: تُصفَّر حتى لا
+            // يفتح التجريبي أو يحذف ملفًا حقيقيًا
+            using var tables = c.CreateCommand();
+            tables.CommandText =
+                "SELECT name FROM sqlite_master WHERE type='table'";
+            var names = new List<string>();
+            using (var r = tables.ExecuteReader())
+                while (r.Read()) names.Add(r.GetString(0));
+            foreach (string table in names)
+            {
+                using var cols = c.CreateCommand();
+                cols.CommandText = $"PRAGMA table_info([{table}])";
+                var pathCols = new List<string>();
+                using (var r = cols.ExecuteReader())
+                    while (r.Read())
+                    {
+                        string col = r.GetString(1);
+                        if (col.EndsWith("Path", StringComparison.OrdinalIgnoreCase)
+                            || col.EndsWith("ThumbnailPath", StringComparison.OrdinalIgnoreCase))
+                            pathCols.Add(col);
+                    }
+                foreach (string col in pathCols)
+                    Exec($"UPDATE [{table}] SET [{col}]=NULL");
+            }
         }
 
         public static void SeedTrialAccountAndSample(AppDbContext context)

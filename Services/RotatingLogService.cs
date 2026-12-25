@@ -47,8 +47,8 @@ namespace SimpleAccountingAppNew.Services
         {
             get
             {
-                string? overridePath =
-                    Environment.GetEnvironmentVariable("TRIPLEA_LOG_PATH");
+                string? overridePath = AppProfile.IsTrial ? null
+                    : Environment.GetEnvironmentVariable("TRIPLEA_LOG_PATH");
                 if (!string.IsNullOrWhiteSpace(overridePath))
                     return overridePath;
                 return Path.Combine(

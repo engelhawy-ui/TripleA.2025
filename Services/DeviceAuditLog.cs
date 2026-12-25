@@ -112,8 +112,9 @@ namespace SimpleAccountingAppNew.Services
         {
             get
             {
-                var overrideDir = Environment.GetEnvironmentVariable(
-                    AuditDirectoryEnvironmentVariable);
+                var overrideDir = AppProfile.IsTrial ? null
+                    : Environment.GetEnvironmentVariable(
+                        AuditDirectoryEnvironmentVariable);
                 if (!string.IsNullOrWhiteSpace(overrideDir))
                     return overrideDir;
                 return Path.Combine(
