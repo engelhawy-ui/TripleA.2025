@@ -53,7 +53,7 @@ namespace SimpleAccountingAppNew.Tests
             try
             {
                 string source = Path.Combine(dir, "real.db");
-                using (var c = new SqliteConnection($"Data Source={source}"))
+                using (var c = new SqliteConnection($"Data Source={source};Pooling=False"))
                 {
                     c.Open();
                     using var cmd = c.CreateCommand();

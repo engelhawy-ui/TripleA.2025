@@ -394,6 +394,10 @@ try {
 
     # Phase 2 trial copy beside real: fingerprint real DB+settings+file list
     # (excluding Logs) before/after a full trial session incl. reset launch.
+    function Shared-Hash($path) {
+        $fs = [System.IO.FileStream]::new($path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+        try { $sha = [System.Security.Cryptography.SHA256]::Create(); try { return [Convert]::ToHexString($sha.ComputeHash($fs)) } finally { $sha.Dispose() } } finally { $fs.Dispose() }
+    }
     function Real-Fingerprint {
         $realRoot = Join-Path $env:LOCALAPPDATA 'TripleA_UserData'
         $settingsPath = Join-Path $env:APPDATA 'SimpleAccountingAppNew\\appsettings.json'
@@ -402,11 +406,11 @@ try {
             $items += Get-ChildItem $realRoot -Recurse -File |
                 Where-Object { $_.FullName -notlike '*\\Logs\\*' } |
                 Sort-Object FullName |
-                ForEach-Object { "$($_.FullName)|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)|$((Get-FileHash $_.FullName -Algorithm SHA256).Hash)" }
+                ForEach-Object { "$($_.FullName)|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)|$(Shared-Hash $_.FullName)" }
         }
         if (Test-Path $settingsPath) {
             $f = Get-Item $settingsPath
-            $items += "$($f.FullName)|$($f.Length)|$($f.LastWriteTimeUtc.Ticks)|$((Get-FileHash $f.FullName -Algorithm SHA256).Hash)"
+            $items += "$($f.FullName)|$($f.Length)|$($f.LastWriteTimeUtc.Ticks)|$(Shared-Hash $f.FullName)"
         }
         return ($items -join "`n")
     }
