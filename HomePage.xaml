@@ -422,7 +422,7 @@
             </Border>
 
             <!-- تبسيط الرئيسية: بحث أدوات ووصول مباشر وطي المتقدم -->
-            <Border x:Name="HomeToolsToolbar" FontFamily="Segoe UI" Grid.Row="2" Background="White"
+            <Border x:Name="HomeToolsToolbar" TextElement.FontFamily="Segoe UI" Grid.Row="2" Background="White"
                     CornerRadius="12" Padding="14,10" Margin="0,0,0,12"
                     BorderBrush="#DCE6F1" BorderThickness="1">
                 <Grid>
