@@ -379,8 +379,9 @@ try {
     Save-Screenshot '02b2-home-advanced-hidden-bottom.png'
     Click-Element (Find-ById $homeWin 'ShowAdvancedHomeToolsToggle' 30) 'ShowAdvancedHomeToolsToggle'
     Start-Sleep -Seconds 2
-    try { $homeWin.SetFocus() } catch { }
-    [System.Windows.Forms.SendKeys]::SendWait('{END}')
+    Activate-Window $homeWin 'home-advanced-scroll'
+    [CiMouse]::SetCursorPos(960, 700)
+    for ($i = 0; $i -lt 12; $i++) { [CiMouse]::Wheel(960, 700, -1200); Start-Sleep -Milliseconds 250 }
     Start-Sleep -Seconds 2
     $null = Find-ByName $homeWin 'الإعدادات' 30
     $null = Find-ByName $homeWin 'النسخ الاحتياطي' 30
