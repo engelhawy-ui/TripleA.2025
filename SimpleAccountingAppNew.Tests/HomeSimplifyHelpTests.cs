@@ -144,6 +144,7 @@ namespace SimpleAccountingAppNew.Tests
         public void EveryCatalogKey_HasOpenAction()
         {
             string home = File.ReadAllText(Path.Combine(RepoRoot(), "HomePage.xaml.cs"));
+            home = home.Substring(home.IndexOf("BuildHomeScreenActions", StringComparison.Ordinal));
             var keys = Regex.Matches(home, "\\[\"(?<k>[A-Za-z]+)\"\\]\\s*=")
                 .Select(m => m.Groups["k"].Value).ToHashSet();
             Assert.Equal(HomeNavigationCatalog.All.Select(d => d.Key).OrderBy(k => k),
@@ -155,7 +156,9 @@ namespace SimpleAccountingAppNew.Tests
         {
             string sidebar = File.ReadAllText(Path.Combine(
                 RepoRoot(), "Views", "SidebarControl.xaml.cs"));
-            var keys = Regex.Matches(sidebar, "\\[\"(?<k>[A-Za-z]+)\"\\]\\s*=")
+            string section = sidebar.Substring(
+                sidebar.IndexOf("HelpScreenActions", StringComparison.Ordinal));
+            var keys = Regex.Matches(section, "\\[\"(?<k>[A-Za-z]+)\"\\]\\s*=")
                 .Select(m => m.Groups["k"].Value).ToHashSet();
             Assert.Equal(HomeNavigationCatalog.All.Select(d => d.Key).OrderBy(k => k),
                 keys.OrderBy(k => k));
