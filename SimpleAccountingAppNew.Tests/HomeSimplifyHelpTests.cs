@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Views;
@@ -127,6 +128,37 @@ namespace SimpleAccountingAppNew.Tests
                 RepoRoot(), "HomePage.xaml.cs"));
             Assert.Contains("ClassicHomeLayoutToggle", home);
             Assert.Contains("GroupedHomeToolsPanel", home);
+        }
+
+        [Fact]
+        public void GroupedLayout_UsesElementMapAndCountGuard_NotFindName()
+        {
+            string home = File.ReadAllText(Path.Combine(RepoRoot(), "HomePage.xaml.cs"));
+            Assert.Contains("_homeToolsByKey.TryGetValue", home);
+            Assert.DoesNotContain("FindName(destination.Key)", home);
+            Assert.Contains("grid.Children.Count != destinations.Count", home);
+            Assert.Contains("Columns = 8", home);
+        }
+
+        [Fact]
+        public void EveryCatalogKey_HasOpenAction()
+        {
+            string home = File.ReadAllText(Path.Combine(RepoRoot(), "HomePage.xaml.cs"));
+            var keys = Regex.Matches(home, "\\[\"(?<k>[A-Za-z]+)\"\\] =")
+                .Select(m => m.Groups["k"].Value).ToHashSet();
+            Assert.Equal(HomeNavigationCatalog.All.Select(d => d.Key).OrderBy(k => k),
+                keys.OrderBy(k => k));
+        }
+
+        [Fact]
+        public void HelpWarning_HiddenWhenEmpty_AndTopicsColumnWide()
+        {
+            string code = File.ReadAllText(Path.Combine(RepoRoot(), "Views", "HelpWindow.xaml.cs"));
+            string xaml = File.ReadAllText(Path.Combine(RepoRoot(), "Views", "HelpWindow.xaml"));
+            Assert.Contains("IsNullOrWhiteSpace(topic?.Warning)", code);
+            Assert.Contains("TopicWarningBorder.Visibility", code);
+            Assert.Contains("Width=\"400\"", xaml);
+            Assert.Contains("HorizontalScrollBarVisibility=\"Disabled\"", xaml);
         }
 
         private static string RepoRoot()

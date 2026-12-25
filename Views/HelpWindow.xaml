@@ -1,7 +1,7 @@
 <Window x:Class="SimpleAccountingAppNew.Views.HelpWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="مساعدة TRIPLE.A" Width="980" Height="680"
+        Title="مساعدة TRIPLE.A" Width="1120" Height="680"
         MinWidth="760" MinHeight="520"
         WindowStartupLocation="CenterOwner"
         FlowDirection="RightToLeft" Background="#F6F8FB" FontFamily="Segoe UI">
@@ -22,15 +22,21 @@
                  ToolTip="ابحث في المساعدة"/>
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="320"/>
+                <ColumnDefinition Width="400"/>
                 <ColumnDefinition Width="18"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
             <Border Grid.Column="0" Background="White" CornerRadius="10"
                     BorderBrush="#DCE6F1" BorderThickness="1" Padding="8">
-                <ListBox x:Name="TopicsList" BorderThickness="0"
+                <ListBox x:Name="TopicsList" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          SelectionChanged="TopicsList_SelectionChanged"
-                         DisplayMemberPath="Title" FontSize="14"/>
+                         FontSize="14">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Title}" TextWrapping="Wrap" Padding="6,4"/>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
             </Border>
             <Border Grid.Column="2" Background="White" CornerRadius="10"
                     BorderBrush="#DCE6F1" BorderThickness="1" Padding="22">
@@ -43,7 +49,7 @@
                                Foreground="#1E3A5F" Margin="0,20,0,6"/>
                     <TextBlock x:Name="TopicSteps" FontSize="14" Foreground="#34495E"
                                TextWrapping="Wrap"/>
-                    <Border Background="#FEF9E7" BorderBrush="#F5CBA7" BorderThickness="1"
+                    <Border x:Name="TopicWarningBorder" Background="#FEF9E7" BorderBrush="#F5CBA7" BorderThickness="1"
                             CornerRadius="8" Padding="12" Margin="0,20,0,0">
                         <TextBlock x:Name="TopicWarning" FontSize="14"
                                    Foreground="#7E5109" TextWrapping="Wrap"/>

@@ -43,8 +43,11 @@ namespace SimpleAccountingAppNew.Views
             TopicSummary.Text = topic?.Summary
                 ?? "جرّب كلمة أبسط مثل: عميل، موقع، خزينة، تقرير.";
             TopicSteps.Text = topic?.Steps ?? string.Empty;
-            TopicWarning.Text = topic == null
-                ? string.Empty : "تنبيه: " + topic.Warning;
+            bool hasWarning = !string.IsNullOrWhiteSpace(topic?.Warning);
+            TopicWarning.Text = hasWarning
+                ? "تنبيه: " + topic!.Warning.Trim() : string.Empty;
+            TopicWarningBorder.Visibility = hasWarning
+                ? Visibility.Visible : Visibility.Collapsed;
             OpenScreenButton.IsEnabled = topic != null;
         }
 

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -27,6 +27,8 @@ namespace SimpleAccountingAppNew
     {
         private DispatcherTimer? _dateTimeTimer;
         private readonly List<UIElement> _classicHomeToolOrder = new();
+        private readonly Dictionary<string, UIElement> _homeToolsByKey =
+            new(StringComparer.Ordinal);
         private bool _homeLayoutReady;
 
         public HomePage()
@@ -539,7 +541,12 @@ namespace SimpleAccountingAppNew
                     // automation id explicitly for accessibility/smoke.
                     if (element is FrameworkElement fe &&
                         !string.IsNullOrEmpty(fe.Name))
+                    {
                         AutomationProperties.SetAutomationId(fe, fe.Name);
+                        if (!_homeToolsByKey.TryAdd(fe.Name, element))
+                            throw new InvalidOperationException(
+                                $"بطاقة رئيسية مكررة: {fe.Name}");
+                    }
                 }
             try
             {
@@ -619,15 +626,19 @@ namespace SimpleAccountingAppNew
                         (Color)ColorConverter.ConvertFromString("#1E3A5F")),
                     Margin = new Thickness(10, 14, 10, 4)
                 });
-                var grid = new UniformGrid { Columns = 6 };
+                var grid = new UniformGrid { Columns = 8 };
                 foreach (var destination in destinations)
                 {
-                    if (FindName(destination.Key) is UIElement element)
-                    {
-                        element.Visibility = Visibility.Visible;
-                        grid.Children.Add(element);
-                    }
+                    if (!_homeToolsByKey.TryGetValue(
+                            destination.Key, out var element))
+                        throw new InvalidOperationException(
+                            $"بطاقة رئيسية مفقودة من الخريطة: {destination.Key}");
+                    element.Visibility = Visibility.Visible;
+                    grid.Children.Add(element);
                 }
+                if (grid.Children.Count != destinations.Count)
+                    throw new InvalidOperationException(
+                        $"عدد بطاقات {group} المعروضة {grid.Children.Count} لا يساوي الكتالوج {destinations.Count}");
                 GroupedHomeToolsPanel.Children.Add(grid);
             }
         }
@@ -709,37 +720,44 @@ namespace SimpleAccountingAppNew
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
-            var args = new RoutedEventArgs();
-            switch (key)
+            if (!HomeScreenActions.TryGetValue(key, out var action))
+                throw new InvalidOperationException(
+                    $"لا إجراء فتح لبطاقة الرئيسية: {key}");
+            action();
+        }
+
+        internal IReadOnlyDictionary<string, Action> HomeScreenActions
+        {
+            get
             {
-                case "TransactionsButton": TransactionsButton_Click(this, args); break;
-                case "ClientsButton": ClientsButton_Click(this, args); break;
-                case "SuppliersButton": SuppliersButton_Click(this, args); break;
-                case "PurchaseInvoicesButton": PurchaseInvoicesButton_Click(this, args); break;
-                case "SupplierPaymentsButton": SupplierPaymentsButton_Click(this, args); break;
-                case "TreasuryButton": TreasuryButton_Click(this, args); break;
-                case "OfficeExpensesButton": OfficeExpensesButton_Click(this, args); break;
-                case "TodoListButton": TodoListButton_Click(this, args); break;
-                case "NotificationsMenuButton": NotificationsMenuButton_Click(this, args); break;
-                case "SiteManagementButton": SiteManagementButton_Click(this, args); break;
-                case "ContractsButton": ContractsButton_Click(this, args); break;
-                case "WorkflowButton": WorkflowButton_Click(this, args); break;
-                case "MaterialPricesButton": MaterialPricesButton_Click(this, args); break;
-                case "AutoCADImportButton":
-                    AutoCADImportButton_Click(this,
-                        new MouseButtonEventArgs(
-                            Mouse.PrimaryDevice, 0, MouseButton.Left));
-                    break;
-                case "DashboardButton": DashboardButton_Click(this, args); break;
-                case "ClientsSummaryButton": ClientsSummaryButton_Click(this, args); break;
-                case "SupplierAccountStatementButton": SupplierAccountStatementButton_Click(this, args); break;
-                case "ReportsButton": ReportsButton_Click(this, args); break;
-                case "AIChatButton": AIChatButton_Click(this, args); break;
-                case "ManageEmployeesButton": ManageEmployeesButton_Click(this, args); break;
-                case "PartnersButton": PartnersButton_Click(this, args); break;
-                case "SettingsButton": SettingsButton_Click(this, args); break;
-                case "BackupButton": BackupButton_Click(this, args); break;
-                case "UserManagementSection": UserManagementButton_Click(this, args); break;
+                var args = new RoutedEventArgs();
+                return new Dictionary<string, Action>(StringComparer.Ordinal)
+                {
+                    ["TransactionsButton"] = () => TransactionsButton_Click(this, args),
+                    ["ClientsButton"] = () => ClientsButton_Click(this, args),
+                    ["SuppliersButton"] = () => SuppliersButton_Click(this, args),
+                    ["PurchaseInvoicesButton"] = () => PurchaseInvoicesButton_Click(this, args),
+                    ["SupplierPaymentsButton"] = () => SupplierPaymentsButton_Click(this, args),
+                    ["TreasuryButton"] = () => TreasuryButton_Click(this, args),
+                    ["OfficeExpensesButton"] = () => OfficeExpensesButton_Click(this, args),
+                    ["TodoListButton"] = () => TodoListButton_Click(this, args),
+                    ["NotificationsMenuButton"] = () => NotificationsMenuButton_Click(this, args),
+                    ["SiteManagementButton"] = () => SiteManagementButton_Click(this, args),
+                    ["ContractsButton"] = () => ContractsButton_Click(this, args),
+                    ["WorkflowButton"] = () => WorkflowButton_Click(this, args),
+                    ["MaterialPricesButton"] = () => MaterialPricesButton_Click(this, args),
+                    ["AutoCADImportButton"] = () => AutoCADImportButton_Click(this, new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)),
+                    ["DashboardButton"] = () => DashboardButton_Click(this, args),
+                    ["ClientsSummaryButton"] = () => ClientsSummaryButton_Click(this, args),
+                    ["SupplierAccountStatementButton"] = () => SupplierAccountStatementButton_Click(this, args),
+                    ["ReportsButton"] = () => ReportsButton_Click(this, args),
+                    ["AIChatButton"] = () => AIChatButton_Click(this, args),
+                    ["ManageEmployeesButton"] = () => ManageEmployeesButton_Click(this, args),
+                    ["PartnersButton"] = () => PartnersButton_Click(this, args),
+                    ["SettingsButton"] = () => SettingsButton_Click(this, args),
+                    ["BackupButton"] = () => BackupButton_Click(this, args),
+                    ["UserManagementSection"] = () => UserManagementButton_Click(this, args),
+                };
             }
         }
 

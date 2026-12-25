@@ -376,9 +376,20 @@ try {
 
     # Simplified home: advanced tools are folded until explicitly shown;
     # search finds them, Help opens, classic layout remains one click away.
+    Save-Screenshot '02b2-home-advanced-hidden-bottom.png'
     Click-Element (Find-ById $homeWin 'ShowAdvancedHomeToolsToggle' 30) 'ShowAdvancedHomeToolsToggle'
     Start-Sleep -Seconds 2
+    try { $homeWin.SetFocus() } catch { }
+    [System.Windows.Forms.SendKeys]::SendWait('{END}')
+    Start-Sleep -Seconds 2
+    $null = Find-ByName $homeWin 'الإعدادات' 30
+    $null = Find-ByName $homeWin 'النسخ الاحتياطي' 30
     Save-Screenshot '02c-home-advanced.png'
+    Click-Element (Find-ById $homeWin 'ClassicHomeLayoutToggle' 30) 'ClassicHomeLayoutToggle'
+    Start-Sleep -Seconds 2
+    Save-Screenshot '02c2-home-classic-rollback.png'
+    Click-Element (Find-ById $homeWin 'ClassicHomeLayoutToggle' 30) 'ClassicHomeLayoutToggle off'
+    Start-Sleep -Seconds 1
     Click-Element (Find-ById $homeWin 'HomeHelpButton' 30) 'HomeHelpButton'
     # Help is an owned window: in UIA it sits under the home window, not at root.
     $helpWin = $null
