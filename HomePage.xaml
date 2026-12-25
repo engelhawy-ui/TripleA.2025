@@ -43,7 +43,7 @@
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="19"
                                 Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Top"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -491,7 +491,7 @@
                 <ItemsControl x:Name="ClassicHomeToolsControl">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
-                            <UniformGrid Columns="6" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <UniformGrid Columns="6" HorizontalAlignment="Center" VerticalAlignment="Top"/>
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
 
