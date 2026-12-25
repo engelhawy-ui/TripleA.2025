@@ -65,6 +65,10 @@ namespace SimpleAccountingAppNew.Tests
         private static Seed SeedProject(
             AppDbContext context, decimal feePercentage = 4.5m)
         {
+            // Explicit system actor: seeding must not depend on a
+            // LoggedInUser another parallel test happened to set.
+            using var seedScope = PermissionService.BeginSystemSaveScope(
+                "بذر اختبار أوامر التغيير");
             var client = new Client
             {
                 ClientCode = "C-701", OwnerName = "عميل تجريبي",

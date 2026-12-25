@@ -401,8 +401,14 @@ namespace SimpleAccountingAppNew.Views
         private void OpenHelpScreen(string key)
         {
             if (!HelpScreenActions.TryGetValue(key, out var action))
-                throw new InvalidOperationException(
+            {
+                RotatingLogService.WriteInfo("SidebarHelpGuard",
                     $"لا إجراء فتح لشاشة المساعدة: {key}");
+                MessageBox.Show("تعذر فتح هذه الشاشة من المساعدة.",
+                    "المساعدة", MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
             action();
         }
 
