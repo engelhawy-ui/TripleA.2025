@@ -229,6 +229,20 @@ function Click-Element($element, [string]$label) {
     Log "clicked $label at $x,$y"
 }
 
+function Open-HomeTool($homeWin, [string]$query, [string]$cardName, [string]$label) {
+    # Grouped home cards are Borders without a UIA AutomationId after
+    # reparenting; reach them through tool search + visible name.
+    $search = Find-ById $homeWin 'HomeToolSearchBox' 30
+    $search.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($query)
+    Start-Sleep -Seconds 2
+    Click-Element (Find-ByName $homeWin $cardName 45) $label
+}
+function Clear-HomeToolSearch($homeWin) {
+    $search = Find-ById $homeWin 'HomeToolSearchBox' 30
+    $search.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('')
+    Start-Sleep -Seconds 1
+}
+
 # Runner default 1024x768 leaves home section buttons offscreen;
 # raise resolution so the whole home grid is reachable.
 try {
@@ -409,7 +423,7 @@ try {
     Start-Sleep -Seconds 1
 
     try { $homeWin.SetFocus() } catch { }; [System.Windows.Forms.SendKeys]::SendWait('{END}'); Start-Sleep -Seconds 1
-    Click-Element (Find-ById $homeWin 'ClientsButton' 45) 'ClientsButton'
+    Open-HomeTool $homeWin 'عملاء' 'إدارة العملاء' 'ClientsButton'
     $clients = Wait-Window $app.Id 'إدارة العملاء' 60
     Start-Sleep -Seconds 3
     Save-Screenshot '04-clients.png'
@@ -418,7 +432,7 @@ try {
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
 
     try { $homeWin.SetFocus() } catch { }; [System.Windows.Forms.SendKeys]::SendWait('{END}'); Start-Sleep -Seconds 1
-    Click-Element (Find-ById $homeWin 'SuppliersButton' 45) 'SuppliersButton'
+    Open-HomeTool $homeWin 'موردين' 'إدارة الموردين' 'SuppliersButton'
     $suppliers = Wait-Window $app.Id 'إدارة الموردين' 60
     Start-Sleep -Seconds 3
     Save-Screenshot '05-suppliers.png'
@@ -429,7 +443,7 @@ try {
 
     # v53-v56 additions on isolated trial DB (no live data, no sending):
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 30
-    Click-Element (Find-ByName $homeWin 'فواتير المشتريات' 45) 'PurchaseInvoicesButton'
+    Open-HomeTool $homeWin 'فواتير' 'فواتير المشتريات' 'PurchaseInvoicesButton'
     $invoices = Wait-Window $app.Id 'إدارة فواتير المشتريات' 60
     Start-Sleep -Seconds 2
     Assert-AbsentByName $invoices 'فاتورة من صورة (قراءة محلية)'
@@ -440,7 +454,7 @@ try {
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
 
     try { $homeWin.SetFocus() } catch { }; [System.Windows.Forms.SendKeys]::SendWait('{END}'); Start-Sleep -Seconds 1
-    Click-Element (Find-ById $homeWin 'MaterialPricesButton' 45) 'MaterialPricesHomeCard'
+    Open-HomeTool $homeWin 'خامات' 'أسعار الخامات والتسعير' 'MaterialPricesHomeCard'
     Start-Sleep -Seconds 3
     Save-Screenshot '06c-material-prices.png'
     Click-Element (Find-ByName $homeWin '🏠 الرئيسية' 30) 'Material prices home'
@@ -449,7 +463,7 @@ try {
 
     Activate-Window $homeWin 'home-sites'
     for ($i = 0; $i -lt 4; $i++) { [CiMouse]::Wheel(960, 820, -1200); Start-Sleep -Milliseconds 400 }
-    Click-Element (Find-ById $homeWin 'SiteManagementButton' 45) 'SiteManagementButton'
+    Open-HomeTool $homeWin 'مواقع' 'متابعة المواقع' 'SiteManagementButton'
     $sites = Wait-Window $app.Id 'متابعة المواقع' 60
     Start-Sleep -Seconds 3
     Save-Screenshot '06d-site-management-stage-budget.png'
