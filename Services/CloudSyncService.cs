@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -38,10 +38,8 @@ namespace SimpleAccountingAppNew.Services
                 SettingsManager.CurrentSettings?.BackupPath
                     ?? Path.Combine(Environment.GetFolderPath(
                         Environment.SpecialFolder.LocalApplicationData),
-                        "TripleA_UserData", "Backup"),
-                Path.Combine(Environment.GetFolderPath(
-                    Environment.SpecialFolder.MyDocuments),
-                    "AccountingAppCloudSync"),
+                        AppProfile.LocalRootName, "Backup"),
+                AppProfile.DocumentsPath("AccountingAppCloudSync"),
                 logger)
         {
         }
@@ -110,6 +108,7 @@ namespace SimpleAccountingAppNew.Services
         private bool CopyBackupFiles(string sourceDir, string destinationDir,
             string sourceLabel, string destinationLabel)
         {
+            AppProfile.ThrowIfTrial("SyncToCloudAsync");
             LastError = null;
             try
             {
@@ -230,6 +229,7 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public Task<bool> SetupGoogleDriveSyncAsync()
         {
+            AppProfile.ThrowIfTrial("SetupGoogleDriveSyncAsync");
             LastError =
                 "إعداد Google Drive من هنا معطَّل: نسخ النسخ إلى مجلد محلي " +
                 "لا يعني أن Google Drive يزامنه. استخدم مزامنة Google Drive " +
@@ -241,6 +241,7 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>معطَّل صراحةً — كسابقه لDropbox.</summary>
         public Task<bool> SetupDropboxSyncAsync()
         {
+            AppProfile.ThrowIfTrial("SetupDropboxSyncAsync");
             LastError =
                 "إعداد Dropbox من هنا معطَّل: نسخ النسخ إلى مجلد محلي " +
                 "لا يعني أن Dropbox يزامنه. ضع مجلد النسخ الاحتياطي نفسه " +

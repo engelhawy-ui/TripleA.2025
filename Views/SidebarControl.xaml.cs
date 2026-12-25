@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -85,6 +85,8 @@ namespace SimpleAccountingAppNew.Views
         public SidebarControl()
         {
             InitializeComponent();
+            TrialSidebarBanner.Visibility = AppProfile.IsTrial
+                ? Visibility.Visible : Visibility.Collapsed;
             ApplyRoleVisibility();
             ApplyDestinationTooltips();
             Loaded += (_, _) => HighlightCurrentPage();

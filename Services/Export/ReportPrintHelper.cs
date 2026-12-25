@@ -33,6 +33,7 @@ namespace SimpleAccountingAppNew.Services.Export
             // نافذة المعاينة/الطباعة للطباعة والحفظ معًا؛ من لا يملك
             // صلاحية الطباعة (Viewer/Employee) لا يفتحها أصلًا،
             // وأزرار الحفظ داخلها محروسة بصلاحية التصدير أيضًا.
+            ExportService.ApplyTrialWatermark(document);
             if (!PermissionService.RequireOrWarn(AppPermission.Print, owner))
                 return;
 

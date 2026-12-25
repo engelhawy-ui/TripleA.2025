@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
@@ -659,7 +659,7 @@ namespace SimpleAccountingAppNew.Views
                     !string.IsNullOrWhiteSpace(_initialSaveDirectory) &&
                     Directory.Exists(_initialSaveDirectory)
                         ? _initialSaveDirectory
-                        : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+                        : AppProfile.InitialDirectory
             };
             return dialog.ShowDialog(this) == true ? dialog.FileName : null;
         }

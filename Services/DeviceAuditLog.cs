@@ -119,7 +119,7 @@ namespace SimpleAccountingAppNew.Services
                 return Path.Combine(
                     Environment.GetFolderPath(
                         Environment.SpecialFolder.LocalApplicationData),
-                    "TripleA_UserData", "Audit");
+                    AppProfile.LocalRootName, "Audit");
             }
         }
 

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -286,7 +286,7 @@ namespace SimpleAccountingAppNew.Services.Export
                 return;
             }
 
-            string printDir = Path.Combine(Path.GetTempPath(), "TRIPLE.A", "Print");
+            string printDir = Path.Combine(AppProfile.TempRoot, "TRIPLE.A", "Print");
             Directory.CreateDirectory(printDir);
             string tempPath = Path.Combine(printDir,
                 service.BuildFileName(document, ExportFormat.Pdf));
@@ -545,7 +545,7 @@ namespace SimpleAccountingAppNew.Services.Export
                         0, 0, source.Width, source.Height,
                         System.Drawing.GraphicsUnit.Pixel, attributes);
                 }
-                var tempPath = Path.Combine(Path.GetTempPath(),
+                var tempPath = Path.Combine(AppProfile.TempRoot,
                     $"triplea-logo-gray-{Guid.NewGuid():N}.png");
                 gray.Save(tempPath, System.Drawing.Imaging.ImageFormat.Png);
                 return tempPath;

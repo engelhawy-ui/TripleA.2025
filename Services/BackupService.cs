@@ -108,7 +108,7 @@ namespace SimpleAccountingAppNew.Services
             return !string.IsNullOrWhiteSpace(configured)
                 ? configured
                 : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "TripleA_UserData", "Backup");
+                    AppProfile.LocalRootName, "Backup");
         }
 
         private string LiveDbPath => _liveDbPathOverride ?? DataMigration.GetDatabasePath();
@@ -231,7 +231,7 @@ namespace SimpleAccountingAppNew.Services
             string innerExtension = Path.GetExtension(inner);
             if (string.IsNullOrEmpty(innerExtension))
                 innerExtension = ".db";
-            string tempPath = Path.Combine(Path.GetTempPath(),
+            string tempPath = Path.Combine(AppProfile.TempRoot,
                 "triplea-restore-" + Guid.NewGuid().ToString("N") + innerExtension);
             WrongBackupPasswordException? lastWrong = null;
             foreach (string password in passwords)
@@ -652,36 +652,34 @@ namespace SimpleAccountingAppNew.Services
             if (_attachmentRootsOverride != null)
                 return _attachmentRootsOverride;
 
-            string roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
             string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             var settings = SettingsManager.CurrentSettings;
 
             var candidates = new List<BackupFileStore.AttachmentRoot>
             {
-                new("SiteAttachments", Path.Combine(roaming, "SimpleAccountingApp", "Attachments")),
-                new("EmployeePhotos", Path.Combine(roaming, "SimpleAccountingApp", "EmployeePhotos")),
-                new("EmployeeFiles", Path.Combine(roaming, "SimpleAccountingApp", "EmployeeFiles")),
+                new("SiteAttachments", AppProfile.RoamingPath("SimpleAccountingApp", "Attachments")),
+                new("EmployeePhotos", AppProfile.RoamingPath("SimpleAccountingApp", "EmployeePhotos")),
+                new("EmployeeFiles", AppProfile.RoamingPath("SimpleAccountingApp", "EmployeeFiles")),
                 new("ClientFiles", !string.IsNullOrWhiteSpace(settings?.ClientFilesSavePath)
                     ? settings!.ClientFilesSavePath
-                    : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                        "SimpleAccountingAppClientFiles")),
+                    : AppProfile.DocumentsPath("SimpleAccountingAppClientFiles")),
                 new("Contracts", !string.IsNullOrWhiteSpace(settings?.ContractsPath)
                     ? settings!.ContractsPath
-                    : Path.Combine(local, "TripleA_UserData", "Contracts")),
-                new("Logos", Path.Combine(roaming, "SimpleAccountingAppNew", "Logos")),
-                new("AI", Path.Combine(local, "TripleA_UserData", "AI")),
+                    : Path.Combine(local, AppProfile.LocalRootName, "Contracts")),
+                new("Logos", AppProfile.RoamingPath("SimpleAccountingAppNew", "Logos")),
+                new("AI", Path.Combine(local, AppProfile.LocalRootName, "AI")),
                 // جذرا استعادة الملفات المرجعية الخارجية (سير عمل/أغلفة)
-                new("WorkflowAttachments", Path.Combine(local, "TripleA_UserData", "WorkflowAttachments")),
-                new("ProjectCovers", Path.Combine(local, "TripleA_UserData", "ProjectCovers")),
+                new("WorkflowAttachments", Path.Combine(local, AppProfile.LocalRootName, "WorkflowAttachments")),
+                new("ProjectCovers", Path.Combine(local, AppProfile.LocalRootName, "ProjectCovers")),
                 // دفتر الأسعار ملف منفرد لا مجلد
-                new("PriceBook", Path.Combine(local, "TripleA_UserData", "price-book.json"))
+                new("PriceBook", Path.Combine(local, AppProfile.LocalRootName, "price-book.json"))
                     { IsFile = true },
                 // ملف الإعدادات نفسه حتى لا يفقد النقل لجهاز آخر
                 // إعدادات المكتب ووجهة النسخة الشاملة (v02.15.03)
-                new("AppSettings", Path.Combine(roaming, "SimpleAccountingAppNew", "appsettings.json"))
+                new("AppSettings", AppProfile.RoamingPath("SimpleAccountingAppNew", "appsettings.json"))
                     { IsFile = true },
                 // قوالب التقارير المخصصة ملف منفرد (v02.15.06)
-                new("CustomReportTemplates", Path.Combine(local, "TripleA_UserData", "custom-report-templates.json"))
+                new("CustomReportTemplates", Path.Combine(local, AppProfile.LocalRootName, "custom-report-templates.json"))
                     { IsFile = true }
             };
 

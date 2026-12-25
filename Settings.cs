@@ -1,13 +1,14 @@
-﻿// Settings.cs
+// Settings.cs
 using System;
 using System.IO;
+using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew
 {
     public class AppSettings
     {
         // ثابت لمجلد البيانات الموحد (خارج install root)
-        private static readonly string UserDataPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TripleA_UserData");
+        private static readonly string UserDataPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppProfile.LocalRootName);
 
         // nombre del taller/empresa
         public string CompanyName { get; set; } = "اسم المكتب الافتراضي";

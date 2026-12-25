@@ -1387,7 +1387,7 @@ namespace SimpleAccountingAppNew.Services
         // حفظ تصنيف الطبقات وجلسة التعرف
         // ============================================================
         private static string DataDir => Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TripleA_UserData");
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppProfile.LocalRootName);
 
         public static Dictionary<string, CadCategory> LoadLayerMapping(string? path = null)
         {

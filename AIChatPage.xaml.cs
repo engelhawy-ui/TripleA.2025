@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Diagnostics;
@@ -123,9 +123,8 @@ namespace SimpleAccountingAppNew
         // بيانات المساعد بجانب قاعدة البيانات (LocalAppData) مع ترحيل من Roaming القديم
         private static readonly string AiDataDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "TripleA_UserData", "AI");
-        private static readonly string LegacyDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TripleA");
+            AppProfile.LocalRootName, "AI");
+        private static readonly string LegacyDir = AppProfile.RoamingPath("TripleA");
         private static string ChatsDir => Path.Combine(AiDataDir, "chats");
         private static string ChatsListPath => Path.Combine(AiDataDir, "chats-list.json");
         private static string ThemePath => Path.Combine(AiDataDir, "theme-preference.txt");

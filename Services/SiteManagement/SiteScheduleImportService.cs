@@ -1,4 +1,4 @@
-﻿using ClosedXML.Excel;
+using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using System;
@@ -172,7 +172,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 // بعض مولّدات xlsx (openpyxl مثلًا) تكتب تاريخ خصائص
                 // المستند بصيغة يرفضها ClosedXML رغم سلامة البيانات —
                 // نعيد المحاولة بنسخة مؤقتة بتصحيح تاريخ docProps/core.xml.
-                var temp = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".xlsx");
+                var temp = Path.Combine(AppProfile.TempRoot, Guid.NewGuid() + ".xlsx");
                 try
                 {
                     using (var source = ZipFile.OpenRead(path))

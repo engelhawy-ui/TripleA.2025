@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.Common;
@@ -92,9 +92,8 @@ namespace SimpleAccountingAppNew.Services
         // مع ترحيل لمرة واحدة من مجلد Roaming القديم.
         private static readonly string AppFolder = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "TripleA_UserData", "AI");
-        private static readonly string LegacyAppFolder = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TripleA");
+            AppProfile.LocalRootName, "AI");
+        private static readonly string LegacyAppFolder = AppProfile.RoamingPath("TripleA");
 
         private static string MigrateLegacyFile(string fileName)
         {
@@ -175,7 +174,7 @@ namespace SimpleAccountingAppNew.Services
             // أولاً: قراءة من الإعدادات المشفرة (الأفضل للعملاء)
             try
             {
-                var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\TripleA");
+                var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(AppProfile.RegistryRoot);
                 if (key != null)
                 {
                     var encrypted = key.GetValue("TripleA_GeminiAPI_Key") as byte[];
@@ -233,7 +232,7 @@ namespace SimpleAccountingAppNew.Services
             // رابعاً: Registry (DPAPI) - الطريقة الآمنة الوحيدة
             try
             {
-                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\TripleA\TripleA_GeminiAPI_Key");
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(AppProfile.RegistryRoot + @"\TripleA_GeminiAPI_Key");
                 if (key != null)
                 {
                     var encrypted = key.GetValue("") as byte[];
@@ -253,7 +252,7 @@ namespace SimpleAccountingAppNew.Services
         {
             try
             {
-                using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\TripleA\TripleA_GeminiAPI_Key");
+                using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(AppProfile.RegistryRoot + @"\TripleA_GeminiAPI_Key");
                 if (key != null)
                 {
                     var bytes = System.Text.Encoding.UTF8.GetBytes(keyText);
@@ -268,7 +267,7 @@ namespace SimpleAccountingAppNew.Services
         {
             try
             {
-                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\TripleA\TripleA_GeminiAPI_Key");
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(AppProfile.RegistryRoot + @"\TripleA_GeminiAPI_Key");
                 if (key != null)
                 {
                     var encrypted = key.GetValue("") as byte[];

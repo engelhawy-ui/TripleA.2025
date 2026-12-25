@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using SimpleAccountingAppNew.Services;
 using System.Collections.Generic;
 using System.IO;
@@ -1070,7 +1070,7 @@ namespace SimpleAccountingAppNew
                 // نسخة مؤقتة للفتح بالبرنامج الافتراضي — المحتوى
                 // الأصلي يبقى داخل القاعدة
                 string tempDir = Path.Combine(
-                    Path.GetTempPath(), "TripleA_EmployeeAttachments");
+                    AppProfile.TempRoot, "TripleA_EmployeeAttachments");
                 Directory.CreateDirectory(tempDir);
                 string tempPath = Path.Combine(tempDir,
                     $"{info.Id}_{SanitizeFileName(content.FileName)}");

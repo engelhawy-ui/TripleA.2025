@@ -1,0 +1,164 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using Microsoft.Data.Sqlite;
+
+namespace SimpleAccountingAppNew.Services
+{
+    public static class TrialModeService
+    {
+        public const string MarkerFileName = "TRIAL_ROOT.marker";
+        public const string ResetArgument = "--reset-trial";
+        public const string TrialUsername = "trial";
+        public const string TrialPassword = "trial123";
+        public const string Watermark = "نسخة تجريبية — بيانات وهمية";
+
+        public static string MarkerPath => Path.Combine(
+            AppProfile.TrialLocalRoot, MarkerFileName);
+
+        public static void EnsureTrialRoot()
+        {
+            if (!AppProfile.IsTrial) return;
+            Directory.CreateDirectory(AppProfile.TrialLocalRoot);
+            if (!File.Exists(MarkerPath))
+                File.WriteAllText(MarkerPath,
+                    "TRIPLE.A trial root. Safe to reset only this folder.\n");
+        }
+
+        public static bool IsResetRequested(string[] args) =>
+            AppProfile.IsTrial && args.Contains(ResetArgument);
+
+        /// <summary>مسح آمن قبل فتح أي قاعدة: علامة + اسم جذر مضبوط + rename ثم حذف.</summary>
+        public static string ResetTrialRoot(string? rootOverride = null)
+        {
+            string root = Path.GetFullPath(rootOverride ?? AppProfile.TrialLocalRoot);
+            string marker = Path.Combine(root, MarkerFileName);
+            ValidateResetRoot(root, AppProfile.TrialLocalRoot,
+                File.Exists(marker),
+                Directory.Exists(root)
+                    && (new DirectoryInfo(root).Attributes
+                        & FileAttributes.ReparsePoint) != 0);
+            string renamed = root + "_deleted_"
+                + DateTime.Now.ToString("yyyyMMdd_HHmmss");
+            Directory.Move(root, renamed);
+            try { Directory.Delete(renamed, recursive: true); }
+            catch { /* يبقى المجلد المعاد تسميته نافذة رجوع صريحة */ }
+            Directory.CreateDirectory(root);
+            File.WriteAllText(marker,
+                "TRIPLE.A trial root. Safe to reset only this folder.\n");
+            return renamed;
+        }
+
+        internal static void ValidateResetRoot(
+            string root, string expected, bool markerExists, bool isReparsePoint)
+        {
+            if (!string.Equals(Path.GetFullPath(root), Path.GetFullPath(expected),
+                    StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(Path.GetFileName(Path.GetFullPath(root)),
+                    AppProfile.TrialLocalRootName, StringComparison.Ordinal))
+                throw new InvalidOperationException(
+                    "رفض مسح التجريبي: المسار ليس جذر التجربة المضبوط.");
+            if (!markerExists)
+                throw new InvalidOperationException(
+                    "رفض مسح التجريبي: علامة TRIAL_ROOT.marker غير موجودة.");
+            if (isReparsePoint)
+                throw new InvalidOperationException(
+                    "رفض مسح التجريبي: الجذر رابط/نقطة إعادة توجيه.");
+        }
+
+        /// <summary>
+        /// لقطة باتجاه واحد من قاعدة المكتب إلى التجريبي فقط.
+        /// لا إعدادات ولا أسرار ولا حالة مزامنة تنتقل.
+        /// </summary>
+        public static string ImportRealSnapshotToTrial(string realDbPath)
+        {
+            if (AppProfile.IsTrial)
+                throw new InvalidOperationException(
+                    "استيراد اللقطة يبدأ من النسخة الحقيقية فقط، باتجاه واحد إلى التجريبي.");
+            return ImportSnapshotCore(realDbPath, AppProfile.TrialLocalRoot);
+        }
+
+        internal static string ImportSnapshotCore(string realDbPath, string trialRootPath)
+        {
+            string source = Path.GetFullPath(realDbPath);
+            string trialRoot = Path.GetFullPath(trialRootPath);
+            string target = Path.Combine(trialRoot, "database.db");
+            if (!File.Exists(source))
+                throw new FileNotFoundException(
+                    "قاعدة المكتب غير موجودة؛ لم يُستورد شيء.", source);
+            if (source.StartsWith(trialRoot + Path.DirectorySeparatorChar,
+                    StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException(
+                    "مصدر اللقطة داخل التجريبي؛ الاتجاه العكسي ممنوع.");
+            Directory.CreateDirectory(trialRoot);
+            File.WriteAllText(Path.Combine(trialRoot, MarkerFileName),
+                "TRIPLE.A trial root. Safe to reset only this folder.\n");
+            if (File.Exists(target))
+            {
+                string previous = Path.Combine(trialRoot,
+                    "database-before-snapshot-"
+                    + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".db");
+                File.Move(target, previous);
+            }
+            string staged = target + ".snapshot-" + Guid.NewGuid().ToString("N");
+            using (var src = new SqliteConnection(
+                       SqliteConnectionStrings.ReadOnlyNoPooling(source)))
+            using (var dst = new SqliteConnection(
+                       SqliteConnectionStrings.ReadWriteNoPooling(staged)))
+            {
+                src.Open(); dst.Open(); src.BackupDatabase(dst);
+            }
+            File.Move(staged, target);
+            File.WriteAllText(Path.Combine(trialRoot, "snapshot-info.txt"),
+                $"لقطة من قاعدة المكتب بتاريخ {DateTime.Now:yyyy-MM-dd HH:mm}. ليست حية ولا تعود للمكتب.\n");
+            return target;
+        }
+
+        public static void SeedTrialAccountAndSample(AppDbContext context)
+        {
+            if (!AppProfile.IsTrial) return;
+            if (!context.Users.Any())
+                FirstRunAdminService.ApplyFirstRunAdmin(context,
+                    TrialUsername, PasswordHasher.HashPassword(TrialPassword));
+            if (context.Clients.Any()) return;
+            using var scope = PermissionService.BeginSystemSaveScope(
+                "بيانات تجريبية وهمية");
+            context.Clients.Add(new Client
+            {
+                ClientCode = "TRIAL-1",
+                OwnerName = "عميل تجريبي وهمي",
+                PieceNumber = "999",
+                DistrictNumber = "تجريبي",
+                NeighborhoodNumber = "تجريبي",
+                LandArea = 276
+            });
+            context.SuppliersOrContractors.Add(new SupplierOrContractor
+            {
+                Name = "مورد تجريبي وهمي",
+                Type = "مورد",
+                Notes = Watermark
+            });
+            context.SaveChanges();
+        }
+
+        public static void LaunchTrial(bool reset = false)
+        {
+            string exe = Environment.ProcessPath
+                ?? throw new InvalidOperationException("مسار البرنامج غير معروف.");
+            string args = AppProfile.TrialArgument
+                + (reset ? $" {ResetArgument} --wait-pid={Environment.ProcessId}" : "");
+            Process.Start(new ProcessStartInfo(exe, args)
+                { UseShellExecute = true });
+        }
+
+        public static void WaitForPidIfRequested(string[] args)
+        {
+            string? arg = args.FirstOrDefault(a => a.StartsWith("--wait-pid="));
+            if (arg == null || !int.TryParse(arg["--wait-pid=".Length..], out int pid))
+                return;
+            try { Process.GetProcessById(pid).WaitForExit(30000); }
+            catch { /* العملية انتهت أصلًا */ }
+        }
+    }
+}

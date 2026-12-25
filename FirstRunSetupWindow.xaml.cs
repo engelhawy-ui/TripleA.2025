@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
@@ -144,7 +144,7 @@ namespace SimpleAccountingAppNew
             // سنستخدم ملف مؤقت لتخزين هذه المعلومات
             string tempSettingsPath = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "TripleA_UserData",
+                AppProfile.LocalRootName,
                 "firstrun_temp.json");
 
             Directory.CreateDirectory(Path.GetDirectoryName(tempSettingsPath)!);
@@ -186,7 +186,7 @@ namespace SimpleAccountingAppNew
             // تنزيل قاعدة البيانات
             string tempStagedPath = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "TripleA_UserData",
+                AppProfile.LocalRootName,
                 "database_staged.db");
 
             // نسخة درايف مشفرة (بند 22): تُطلب كلمة سرها من المستخدم
@@ -253,7 +253,7 @@ namespace SimpleAccountingAppNew
                 ?? Path.Combine(
                     Environment.GetFolderPath(
                         Environment.SpecialFolder.LocalApplicationData),
-                    "TripleA_UserData", "Backup");
+                    AppProfile.LocalRootName, "Backup");
             BackupFileStore.RestoreSqliteBackup(
                 tempStagedPath, livePath, safetyDirectory,
                 wasEncrypted ? enteredPassword : null);

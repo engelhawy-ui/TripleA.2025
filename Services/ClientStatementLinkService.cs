@@ -29,9 +29,7 @@ namespace SimpleAccountingAppNew.Services
         public ClientStatementLinkService(GoogleDriveSyncService? drive = null, string? registryPath = null)
         {
             _drive = drive ?? new GoogleDriveSyncService();
-            _registryPath = registryPath ?? Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "TripleA", "statement-links.json");
+            _registryPath = registryPath ?? AppProfile.RoamingPath("TripleA", "statement-links.json");
         }
 
         public sealed class StatementLink
@@ -54,6 +52,7 @@ namespace SimpleAccountingAppNew.Services
             int clientId, string html, TimeSpan? validity = null,
             CancellationToken cancellationToken = default)
         {
+            AppProfile.ThrowIfTrial("CreateLinkAsync");
             await CleanupExpiredAsync(cancellationToken);
             var (fileId, url) = await _drive.UploadSharedHtmlAsync(
                 NewStatementFileName(), html, cancellationToken);
@@ -76,6 +75,7 @@ namespace SimpleAccountingAppNew.Services
         public async Task<int> RevokeClientLinksAsync(
             int clientId, CancellationToken cancellationToken = default)
         {
+            AppProfile.ThrowIfTrial("RevokeClientLinksAsync");
             var links = LoadRegistry();
             var mine = links.Where(l => l.ClientId == clientId).ToList();
             foreach (var link in mine)
@@ -88,6 +88,7 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>حذف الروابط المنتهية من Drive والسجل.</summary>
         public async Task<int> CleanupExpiredAsync(CancellationToken cancellationToken = default)
         {
+            AppProfile.ThrowIfTrial("CleanupExpiredAsync");
             var links = LoadRegistry();
             var expired = links.Where(l => l.ExpiresAtUtc <= DateTime.UtcNow).ToList();
             foreach (var link in expired)

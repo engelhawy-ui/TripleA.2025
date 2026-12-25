@@ -53,7 +53,7 @@ namespace SimpleAccountingAppNew.Services
                     return overridePath;
                 return Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "TripleA_UserData", "Logs", "app.log");
+                    AppProfile.LocalRootName, "Logs", "app.log");
             }
         }
 

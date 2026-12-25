@@ -217,7 +217,7 @@ namespace SimpleAccountingAppNew
             openFileDialog.Filter = "Image files (*.png;*.jpeg;*.jpg;*.bmp)|*.png;*.jpeg;*.jpg;*.bmp|All files (*.*)|*.*";
             if (openFileDialog.ShowDialog() == true)
             {
-                string appDataLogoFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SimpleAccountingAppNew", "Logos");
+                string appDataLogoFolder = AppProfile.RoamingPath("SimpleAccountingAppNew", "Logos");
                 if (!string.IsNullOrEmpty(appDataLogoFolder))
                 {
                     Directory.CreateDirectory(appDataLogoFolder);
@@ -261,7 +261,7 @@ namespace SimpleAccountingAppNew
             var folderDialog = new Microsoft.Win32.OpenFolderDialog
             {
                 Title = "اختر مجلد حفظ العقود",
-                InitialDirectory = SettingsManager.CurrentSettings?.ContractsPath ?? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+                InitialDirectory = SettingsManager.CurrentSettings?.ContractsPath ?? AppProfile.InitialDirectory
             };
             if (folderDialog.ShowDialog() == true)
             {
@@ -274,7 +274,7 @@ namespace SimpleAccountingAppNew
             var folderDialog = new Microsoft.Win32.OpenFolderDialog
             {
                 Title = "اختر مجلد النسخ الاحتياطي",
-                InitialDirectory = SettingsManager.CurrentSettings?.BackupPath ?? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+                InitialDirectory = SettingsManager.CurrentSettings?.BackupPath ?? AppProfile.InitialDirectory
             };
             if (folderDialog.ShowDialog() == true)
             {
@@ -289,7 +289,7 @@ namespace SimpleAccountingAppNew
                 Title = "اختر مجلد وجهة النسخة الشاملة المجدولة (محلي فقط)",
                 InitialDirectory = !string.IsNullOrWhiteSpace(FullBackupDestinationTextBox.Text)
                     ? FullBackupDestinationTextBox.Text
-                    : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+                    : AppProfile.InitialDirectory
             };
             if (folderDialog.ShowDialog() != true)
                 return;
@@ -337,7 +337,7 @@ namespace SimpleAccountingAppNew
         {
             var folderDialog = new Microsoft.Win32.OpenFolderDialog
             {
-                InitialDirectory = SettingsManager.CurrentSettings?.ClientFilesSavePath ?? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+                InitialDirectory = SettingsManager.CurrentSettings?.ClientFilesSavePath ?? AppProfile.InitialDirectory
             };
             if (folderDialog.ShowDialog() == true)
             {

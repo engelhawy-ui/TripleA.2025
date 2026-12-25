@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -63,7 +63,7 @@ namespace SimpleAccountingAppNew.Services
 
         public static string DefaultFilePath => Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "TripleA_UserData", "custom-report-templates.json");
+            AppProfile.LocalRootName, "custom-report-templates.json");
 
         public CustomReportTemplateService(string? path = null)
         {

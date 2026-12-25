@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Media;
 using System.Security.Cryptography;
@@ -451,7 +451,7 @@ namespace SimpleAccountingAppNew
             try
             {
                 // Save to Registry
-                Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\SimpleAccountingApp\Login");
+                Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(AppProfile.LoginRegistryPath);
                 key.SetValue("Username", username);
                 key.SetValue("Password", ProtectPassword(password));
                 key.SetValue("RememberMe", true);
@@ -467,7 +467,7 @@ namespace SimpleAccountingAppNew
         {
             try
             {
-                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\SimpleAccountingApp\Login", writable: true);
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(AppProfile.LoginRegistryPath, writable: true);
                 if (key != null)
                 {
                     key.DeleteValue("Username", throwOnMissingValue: false);
@@ -486,7 +486,7 @@ namespace SimpleAccountingAppNew
             try
             {
                 // Load from Registry
-                Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\SimpleAccountingApp\Login");
+                Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(AppProfile.LoginRegistryPath);
                 if (key != null)
                 {
                     string username = key.GetValue("Username") as string;

@@ -445,6 +445,22 @@
                                 Background="#EBF5FF" Foreground="#1A5276"
                                 BorderBrush="#AED6F1" BorderThickness="1"
                                 Click="HomeGlobalSearchButton_Click"/>
+                        <TextBlock x:Name="TrialBannerText" Visibility="Collapsed"
+                                   Text="🧪 نسخة تجريبية — بيانات وهمية، لا مزامنة ولا تحديث"
+                                   Foreground="#7E5109" Background="#FEF9E7" FontWeight="Bold"
+                                   Padding="12,8" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <Button x:Name="TrialModeButton" Content="🧪 تجربة البرنامج"
+                                Height="38" Padding="14,0" Margin="0,0,8,0" Cursor="Hand"
+                                Background="#FEF9E7" Foreground="#7E5109"
+                                BorderBrush="#F5CBA7" BorderThickness="1"
+                                Click="TrialModeButton_Click"
+                                ToolTip="نسخة معزولة ببيانات وهمية بجانب بيانات المكتب"/>
+                        <Button x:Name="TrialSnapshotButton" Content="لقطة للتجريبي"
+                                Height="38" Padding="14,0" Margin="0,0,8,0" Cursor="Hand"
+                                Background="#FEF9E7" Foreground="#7E5109"
+                                BorderBrush="#F5CBA7" BorderThickness="1"
+                                Click="TrialSnapshotButton_Click"
+                                ToolTip="نسخ لقطة باتجاه واحد من قاعدة المكتب إلى التجريبي فقط"/>
                         <Button x:Name="HomeHelpButton" Content="؟ المساعدة"
                                 Height="38" Padding="14,0" Margin="0,0,8,0" Cursor="Hand"
                                 Background="#EBF5FF" Foreground="#1A5276"

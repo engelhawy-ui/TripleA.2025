@@ -540,7 +540,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 byte[] pdf = await _service.GetPrintablePdfAsync(
                     _orderId.Value, Actor, OfficeName());
                 string path = Path.Combine(
-                    Path.GetTempPath(),
+                    AppProfile.TempRoot,
                     $"triplea-change-order-{_orderId.Value}-" +
                     $"{Guid.NewGuid():N}.pdf");
                 await File.WriteAllBytesAsync(path, pdf);

@@ -189,7 +189,7 @@ namespace SimpleAccountingAppNew.Services
             string? latestMigration = null;
 
             string stagingDir = Path.Combine(
-                stagingRoot ?? Path.GetTempPath(),
+                stagingRoot ?? AppProfile.TempRoot,
                 "triplea-restore-trial-" + Guid.NewGuid().ToString("N"));
             string? decryptedTemp = null;
             bool decryptedIsTemp = false;

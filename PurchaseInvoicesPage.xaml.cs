@@ -1851,7 +1851,7 @@ namespace SimpleAccountingAppNew
 
             try
             {
-                string tempPath = Path.Combine(Path.GetTempPath(), Path.GetFileName(SelectedPurchaseInvoice.AttachmentFilename ?? "tempfile"));
+                string tempPath = Path.Combine(AppProfile.TempRoot, Path.GetFileName(SelectedPurchaseInvoice.AttachmentFilename ?? "tempfile"));
                 File.WriteAllBytes(tempPath, SelectedPurchaseInvoice.AttachmentData);
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(tempPath) { UseShellExecute = true });
             }

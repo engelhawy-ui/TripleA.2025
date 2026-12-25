@@ -80,7 +80,7 @@ namespace SimpleAccountingAppNew.Services
             }
 
             string workDirectory = Path.Combine(
-                Path.GetTempPath(), "TRIPLE.A", "Preview");
+                AppProfile.TempRoot, "TRIPLE.A", "Preview");
             string stamp = Guid.NewGuid().ToString("N");
             string copyPath = Path.Combine(workDirectory,
                 stamp + Path.GetExtension(filePath));

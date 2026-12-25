@@ -58,7 +58,7 @@ namespace SimpleAccountingAppNew.Services
 
         public static string DefaultStatePath => Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "TripleA_UserData", "login-attempts.json");
+            AppProfile.LocalRootName, "login-attempts.json");
 
         /// <summary>تطبيع الحد من الإعدادات: 0 = معطَّل، والسقف 20.</summary>
         public static int NormalizeMaxAttempts(int configured) =>

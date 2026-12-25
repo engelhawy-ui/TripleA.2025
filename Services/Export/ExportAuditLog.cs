@@ -227,7 +227,7 @@ namespace SimpleAccountingAppNew.Services.Export
                     return overridePath;
                 return Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "TripleA_UserData", "Audit", "export-audit.jsonl");
+                    AppProfile.LocalRootName, "Audit", "export-audit.jsonl");
             }
         }
 

@@ -390,6 +390,49 @@ try {
     Save-Screenshot '02c2-home-classic-rollback.png'
     Click-Element (Find-ById $homeWin 'ClassicHomeLayoutToggle' 30) 'ClassicHomeLayoutToggle off'
     Start-Sleep -Seconds 1
+
+    # Phase 2 trial copy beside real: fingerprint real DB+settings+file list
+    # (excluding Logs) before/after a full trial session incl. reset launch.
+    function Real-Fingerprint {
+        $realRoot = Join-Path $env:LOCALAPPDATA 'TripleA_UserData'
+        $settingsPath = Join-Path $env:APPDATA 'SimpleAccountingAppNew\\appsettings.json'
+        $items = @()
+        if (Test-Path $realRoot) {
+            $items += Get-ChildItem $realRoot -Recurse -File |
+                Where-Object { $_.FullName -notlike '*\\Logs\\*' } |
+                Sort-Object FullName |
+                ForEach-Object { "$($_.FullName)|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)|$((Get-FileHash $_.FullName -Algorithm SHA256).Hash)" }
+        }
+        if (Test-Path $settingsPath) {
+            $f = Get-Item $settingsPath
+            $items += "$($f.FullName)|$($f.Length)|$($f.LastWriteTimeUtc.Ticks)|$((Get-FileHash $f.FullName -Algorithm SHA256).Hash)"
+        }
+        return ($items -join "`n")
+    }
+    $realBefore = Real-Fingerprint
+    $trialApp = Start-Process -FilePath $ExePath -ArgumentList '--trial' -PassThru
+    $trialLogin = Wait-Window $trialApp.Id 'تسجيل الدخول' 120
+    Save-Screenshot '02c3-trial-login.png'
+    Activate-Window $trialLogin 'trial-login'
+    Type-Verified $trialLogin (Find-ById $trialLogin 'UsernameTextBox') 'trial' 'trial-username'
+    $trialPassword = Find-ById $trialLogin 'PasswordBox'
+    $trialPassword.SetFocus(); Start-Sleep -Milliseconds 400
+    foreach ($ch in 'trial123'.ToCharArray()) { [System.Windows.Forms.SendKeys]::SendWait([string]$ch); Start-Sleep -Milliseconds 60 }
+    Click-Element (Find-ById $trialLogin 'LoginButton') 'Trial LoginButton'
+    $trialHome = Wait-Window $trialApp.Id 'نسخة تجريبية' 90
+    Start-Sleep -Seconds 3
+    $null = Find-ById $trialHome 'TrialBannerText' 30
+    Save-Screenshot '02c4-trial-home.png'
+    Stop-Process -Id $trialApp.Id -Force
+    Start-Sleep -Seconds 2
+    $resetApp = Start-Process -FilePath $ExePath -ArgumentList '--trial','--reset-trial' -PassThru
+    $resetLogin = Wait-Window $resetApp.Id 'تسجيل الدخول' 120
+    Save-Screenshot '02c5-trial-after-reset-login.png'
+    Stop-Process -Id $resetApp.Id -Force
+    Start-Sleep -Seconds 2
+    $realAfter = Real-Fingerprint
+    if ($realBefore -ne $realAfter) { throw 'Real profile fingerprint changed during trial session/reset' }
+    Log 'trial beside real + reset: real fingerprint unchanged'
     Click-Element (Find-ById $homeWin 'HomeHelpButton' 30) 'HomeHelpButton'
     # Help is an owned window: in UIA it sits under the home window, not at root.
     $helpWin = $null

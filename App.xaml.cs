@@ -1,4 +1,4 @@
-﻿// App.xaml.cs
+// App.xaml.cs
 using System;
 using System.IO;
 using System.Linq;
@@ -77,6 +77,7 @@ namespace SimpleAccountingAppNew
         // حالة Full Screen المشتركة بين جميع الصفحات
         public static bool IsFullScreen { get; set; } = false;
         private static UpdateService? _updateService;
+        private static bool _settingsExistedAtStartup;
         private static bool _shuttingDown = false;
         private static bool _startupComplete = false;
         private static bool _transitioningWindows = false; // علم مؤقت لتعطيل شبكة الأمان أثناء الانتقال
@@ -707,6 +708,23 @@ namespace SimpleAccountingAppNew
             // فقط تنتظر ثم تعيد التحقق من بصمة المثبّت لحظة تشغيله
             // وتمسك ملفه حتى ينتهي (UpdateService).
             string[] startupArgs = Environment.GetCommandLineArgs();
+            try
+            {
+                _ = AppProfile.Current; // فشل مغلق عند بروفايل غير معروف
+                if (TrialModeService.IsResetRequested(startupArgs))
+                {
+                    TrialModeService.WaitForPidIfRequested(startupArgs);
+                    TrialModeService.ResetTrialRoot();
+                }
+                TrialModeService.EnsureTrialRoot();
+                if (AppProfile.IsTrial) Directory.CreateDirectory(AppProfile.TempRoot);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "TRIPLE.A", MessageBoxButton.OK, MessageBoxImage.Error);
+                Shutdown(1);
+                return;
+            }
             // فحص دخان معزول (بوابة جودة): قبل قفل النسخة الواحدة
             // والإعدادات والقاعدة الحقيقية والمزامنة — قاعدة جديدة
             // في مجلد معطى فقط، وكود خروج واضح لسكربت الفحص.
@@ -753,7 +771,7 @@ namespace SimpleAccountingAppNew
             // كانت تمسك ملف القاعدة وتكتب فوق حالة المزامنة فتفسد تطبيق التنزيلات السحابية
             try
             {
-                _singleInstanceMutex = new Mutex(true, "TripleA_SingleInstance", out bool createdNewInstance);
+                _singleInstanceMutex = new Mutex(true, AppProfile.MutexName, out bool createdNewInstance);
                 if (!createdNewInstance)
                 {
                     MessageBox.Show("البرنامج يعمل بالفعل. أغلق النسخة المفتوحة أولاً قبل تشغيل نسخة جديدة.",
@@ -782,6 +800,8 @@ namespace SimpleAccountingAppNew
             // برسالة تسمي مساره، ولا تُستخدم قيم افتراضية تفتح
             // قاعدة افتراضية فارغة تبدو كأن البيانات ضاعت.
             AppSettings startupSettings;
+            _settingsExistedAtStartup = File.Exists(UnifiedSettingsStore.CanonicalPath)
+                || File.Exists(UnifiedSettingsStore.LegacyPath);
             try
             {
                 startupSettings = AppSettings.LoadSettings();
@@ -795,6 +815,18 @@ namespace SimpleAccountingAppNew
                         ? ex.Message
                         : "تعذر تحميل إعدادات البرنامج، وتوقف بدء التشغيل حتى لا يعمل بقيم افتراضية:\n" + ex.Message,
                     "إعدادات البرنامج", MessageBoxButton.OK, MessageBoxImage.Error);
+                Shutdown();
+                return;
+            }
+            if (!AppProfile.IsTrial && _settingsExistedAtStartup
+                && !File.Exists(startupSettings.DatabasePath)
+                && !GoogleDriveSyncService.HasPendingDownload)
+            {
+                CloseStartupStatus();
+                MessageBox.Show(
+                    "قاعدة بيانات المكتب غير موجودة في مسارها المتوقع:\n" + startupSettings.DatabasePath
+                    + "\n\nتوقف البرنامج ولم ينشئ قاعدة فارغة. أعد الملف أو استعد نسخة احتياطية ثم شغّل البرنامج.",
+                    "قاعدة البيانات غير موجودة", MessageBoxButton.OK, MessageBoxImage.Error);
                 Shutdown();
                 return;
             }
@@ -932,7 +964,7 @@ namespace SimpleAccountingAppNew
             // أو إنشاء أي DbContext — الاستبدال أثناء التشغيل غير آمن مع اتصالات مفتوحة
             try
             {
-                if (GoogleDriveSyncService.ApplyPendingDownloadAtStartup())
+                if (!AppProfile.IsTrial && GoogleDriveSyncService.ApplyPendingDownloadAtStartup())
                 {
                     LogException(new Exception("Applied staged cloud download (pending-download) to the local database."), "CloudSyncPendingDownload");
                 }
@@ -947,7 +979,7 @@ namespace SimpleAccountingAppNew
             // الإعدادات، بدل اصطدامها بحارس الرفع برسالة محيّرة.
             try
             {
-                if (GoogleDriveSyncService.DetectAndMarkRestoredDatabase())
+                if (!AppProfile.IsTrial && GoogleDriveSyncService.DetectAndMarkRestoredDatabase())
                 {
                     LogException(new Exception(
                         "Restore reconciliation pending at startup; auto sync paused until user decides."),
@@ -993,7 +1025,7 @@ namespace SimpleAccountingAppNew
             }
 
             // شاشة أول تشغيل للتثبيت الجديد فقط
-            if (isNewInstall)
+            if (isNewInstall && !AppProfile.IsTrial)
             {
                 HideStartupStatus();
                 var firstRunWindow = new FirstRunSetupWindow();
@@ -1023,7 +1055,7 @@ namespace SimpleAccountingAppNew
                     Directory.CreateDirectory(dbDirectory);
 
                 // Create backup directory if it doesn't exist
-                string backupDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TripleA_UserData", "Backup");
+                string backupDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppProfile.LocalRootName, "Backup");
                 Directory.CreateDirectory(backupDir);
 
                 using (var dbContext = new AppDbContext())
@@ -1278,7 +1310,7 @@ namespace SimpleAccountingAppNew
                     // يُنشأ بالاسم المكتوب فعلاً وفقط على قاعدة بلا مستخدمين.
                     string tempSettingsPath = Path.Combine(
                         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                        "TripleA_UserData",
+                        AppProfile.LocalRootName,
                         "firstrun_temp.json");
 
                     if (File.Exists(tempSettingsPath))
@@ -1351,6 +1383,7 @@ namespace SimpleAccountingAppNew
 
                     try
                     {
+                        TrialModeService.SeedTrialAccountAndSample(dbContext);
                         TemplatePlaceholderCatalog.EnsureSeeded(dbContext);
                     }
                     catch (Exception ex)
@@ -1577,6 +1610,8 @@ namespace SimpleAccountingAppNew
             // ثم مؤقّت كل 24 ساعة طالما البرنامج يعمل
             try
             {
+                if (!AppProfile.IsTrial)
+                {
                 LogException(new Exception("Starting daily backup timer"), "DailyBackupTimer");
                 _ = RunDailyBackupAsync();
                 _dailyBackupTimer = new System.Threading.Timer(
@@ -1585,6 +1620,7 @@ namespace SimpleAccountingAppNew
                     TimeSpan.FromHours(24),
                     TimeSpan.FromHours(24));
                 LogException(new Exception("Daily backup timer started"), "DailyBackupTimer");
+                }
             }
             catch (Exception ex)
             {
@@ -1593,7 +1629,7 @@ namespace SimpleAccountingAppNew
 
             // النسخة الشاملة المجدولة بالمرفقات + تنظيف نسخ مرفقات
             // الموظفين المؤقتة + تنبيه القدم (سطر واحد، التفاصيل في الخدمة)
-            BackupSchedulerService.StartShared();
+            if (!AppProfile.IsTrial) BackupSchedulerService.StartShared();
 
             // Open login window (this prevents the app from exiting immediately)
             CloseStartupStatus();
@@ -1618,7 +1654,7 @@ namespace SimpleAccountingAppNew
             // بسبب فشل تهيئة. غير حاجب ولا يعطّل العمل دون اتصال.
             try
             {
-                _ = CheckForUpdatesAsync();
+                if (!AppProfile.IsTrial) _ = CheckForUpdatesAsync();
             }
             catch
             {
@@ -1626,7 +1662,7 @@ namespace SimpleAccountingAppNew
             }
 
             // مزامنة سحابية تلقائية في الخلفية بعد اكتمال بدء التشغيل (لا تعطّل الواجهة أبداً)
-            _ = RunStartupCloudSyncAsync();
+            if (!AppProfile.IsTrial) _ = RunStartupCloudSyncAsync();
         }
 
 
@@ -1795,7 +1831,7 @@ namespace SimpleAccountingAppNew
             // أو غياب اتصال محفوظ.
             try
             {
-                if (_startupComplete && !_restarting)
+                if (_startupComplete && !_restarting && !AppProfile.IsTrial)
                 {
                     LogException(new Exception(
                         $"Starting exit sync (timeout {GoogleDriveSyncService.ExitSyncTimeout.TotalSeconds:0}s)"),

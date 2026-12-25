@@ -426,7 +426,7 @@ namespace SimpleAccountingAppNew.Services
         private const string RemoteDatabaseName = "database.db";
 
         private static string TripleAFolder =>
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TripleA");
+            AppProfile.RoamingPath("TripleA");
 
         private static string TokenFolder => Path.Combine(TripleAFolder, "google-token");
         private static string SyncStatePath => Path.Combine(TripleAFolder, "sync-state.json");
@@ -629,6 +629,7 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public async Task<CloudDatabaseInfo?> FindCloudDatabaseAsync(CancellationToken cancellationToken = default)
         {
+            AppProfile.ThrowIfTrial("FindCloudDatabaseAsync");
             var service = await GetDriveServiceAsync(cancellationToken);
             var state = LoadState() ?? new CloudSyncState();
             string folderId = await EnsureRemoteFolderAsync(service, state, cancellationToken);
@@ -657,6 +658,7 @@ namespace SimpleAccountingAppNew.Services
         public async Task<bool> DownloadDatabaseAsync(string fileId, string destinationPath,
             CancellationToken cancellationToken = default, string? password = null)
         {
+            AppProfile.ThrowIfTrial("DownloadDatabaseAsync");
             var service = await GetDriveServiceAsync(cancellationToken);
             await DownloadFileAsync(service, fileId, destinationPath, cancellationToken);
             return DecryptDownloadedIfEncrypted(destinationPath, password);
@@ -735,6 +737,7 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public async Task ConnectAsync(CancellationToken cancellationToken = default)
         {
+            AppProfile.ThrowIfTrial("مزامنة Google Drive");
             var service = await GetDriveServiceAsync(cancellationToken);
             var state = LoadState() ?? new CloudSyncState();
             await EnsureRemoteFolderAsync(service, state, cancellationToken);
@@ -747,6 +750,7 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public async Task DisconnectAsync()
         {
+            AppProfile.ThrowIfTrial("DisconnectAsync");
             using IDisposable? gate = TryEnterSyncGateBusyReject();
             if (gate == null)
                 throw new InvalidOperationException(SyncBusyMessage);
@@ -796,6 +800,7 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public async Task<CloudSyncResult> SyncAsync(IProgress<string>? progress, CancellationToken cancellationToken)
         {
+            AppProfile.ThrowIfTrial("مزامنة Google Drive");
             try
             {
                 await SyncGate.WaitAsync(cancellationToken);
@@ -943,6 +948,7 @@ namespace SimpleAccountingAppNew.Services
             IProgress<string>? progress, CancellationToken cancellationToken) =>
             WithSyncLockAsync(progress, cancellationToken, async () =>
             {
+            AppProfile.ThrowIfTrial("AdoptRemoteAsync");
                 if (!IsConnected)
                     return new CloudSyncResult { Status = CloudSyncStatus.NotConnected,
                         Message = "غير متصل بحساب جوجل — اضغط «مزامنة الآن» للاتصال أولاً." };
@@ -1044,6 +1050,7 @@ namespace SimpleAccountingAppNew.Services
             IProgress<string>? progress, CancellationToken cancellationToken) =>
             WithSyncLockAsync(progress, cancellationToken, async () =>
             {
+            AppProfile.ThrowIfTrial("AdoptLocalAsync");
                 if (!IsConnected)
                     return new CloudSyncResult { Status = CloudSyncStatus.NotConnected,
                         Message = "غير متصل بحساب جوجل — اضغط «مزامنة الآن» للاتصال أولاً." };
@@ -3084,6 +3091,7 @@ namespace SimpleAccountingAppNew.Services
         public async Task<CloudSyncResult?> SyncOnExitAsync(
             TimeSpan? timeout = null, CancellationToken cancellationToken = default)
         {
+            AppProfile.ThrowIfTrial("مزامنة الإغلاق");
             if (!IsConnected)
             {
                 return null;
@@ -3208,6 +3216,7 @@ namespace SimpleAccountingAppNew.Services
         public async Task<(string FileId, string Url)> UploadSharedHtmlAsync(
             string fileName, string html, CancellationToken cancellationToken = default)
         {
+            AppProfile.ThrowIfTrial("UploadSharedHtmlAsync");
             var service = await GetDriveServiceAsync(cancellationToken);
             var metadata = new DriveFile { Name = fileName, MimeType = "text/html" };
             using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(html));
@@ -3232,6 +3241,7 @@ namespace SimpleAccountingAppNew.Services
         public async Task DeleteSharedFileAsync(
             string fileId, CancellationToken cancellationToken = default)
         {
+            AppProfile.ThrowIfTrial("DeleteSharedFileAsync");
             var service = await GetDriveServiceAsync(cancellationToken);
             await service.Files.Delete(fileId).ExecuteAsync(cancellationToken);
         }
@@ -3584,7 +3594,7 @@ namespace SimpleAccountingAppNew.Services
                 var state = LoadState() ?? new CloudSyncState();
                 string backupDir = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "TripleA_UserData", "Backup");
+                    AppProfile.LocalRootName, "Backup");
                 var result = ApplyPendingDownloadCore(
                     PendingDownloadPath, ResolveLiveDbPath(), AncestorPath,
                     backupDir, ConflictsFolder, state, encryptBackup: true);

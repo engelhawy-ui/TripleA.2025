@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -1307,7 +1307,7 @@ namespace SimpleAccountingAppNew
 
         private static string QuantitySettingsPath =>
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "TripleA_UserData", "quantity-settings.json");
+                AppProfile.LocalRootName, "quantity-settings.json");
 
         private IEnumerable<TextBox> CalculatorTextBoxes()
         {

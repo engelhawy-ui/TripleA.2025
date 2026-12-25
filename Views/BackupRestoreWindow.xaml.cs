@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -781,7 +781,7 @@ namespace SimpleAccountingAppNew.Views
         {
             try
             {
-                string cloudSyncPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "AccountingAppCloudSync");
+                string cloudSyncPath = AppProfile.DocumentsPath("AccountingAppCloudSync");
 
                 if (Directory.Exists(cloudSyncPath))
                 {
@@ -813,7 +813,7 @@ namespace SimpleAccountingAppNew.Views
 
         private void ShowCloudSyncPathButton_Click(object sender, RoutedEventArgs e)
         {
-            string cloudSyncPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "AccountingAppCloudSync");
+            string cloudSyncPath = AppProfile.DocumentsPath("AccountingAppCloudSync");
 
             MessageBox.Show($"مسار مجلد المزامنة السحابية:\n\n{cloudSyncPath}\n\n" +
                           $"يمكنك إعداد هذا المجلد للمزامنة مع:\n" +
@@ -841,7 +841,7 @@ namespace SimpleAccountingAppNew.Views
         {
             try
             {
-                string cloudSyncPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "AccountingAppCloudSync");
+                string cloudSyncPath = AppProfile.DocumentsPath("AccountingAppCloudSync");
                 Clipboard.SetText(cloudSyncPath);
                 MessageBox.Show("تم نسخ مسار المزامنة السحابية إلى الحافظة", "نجاح",
                     MessageBoxButton.OK, MessageBoxImage.Information);

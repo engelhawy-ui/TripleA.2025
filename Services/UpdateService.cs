@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -58,7 +58,7 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>جذر مجلدات التحديث المرحلية داخل ملف تعريف المستخدم.</summary>
         public static string UpdateStagingRoot => Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "TripleA_UserData", "Updates");
+            AppProfile.LocalRootName, "Updates");
 
         // سقوف تنزيل: أصل معلن الحجم لا يُبث فوق حجمه بايتًا
         // واحدًا، وبلا حجم معلن سقف مطلق، ونصوص البصمة/البيان
@@ -110,6 +110,7 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public async Task<GitHubRelease?> CheckForUpdatesAsync()
         {
+            AppProfile.ThrowIfTrial("CheckForUpdatesAsync");
             UpdateCheckResult result = await CheckForUpdatesDetailedAsync();
             return result.Outcome == UpdateCheckOutcome.UpdateAvailable
                 ? result.Release
@@ -123,6 +124,7 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public async Task<UpdateCheckResult> CheckForUpdatesDetailedAsync()
         {
+            AppProfile.ThrowIfTrial("CheckForUpdatesDetailedAsync");
             LastError = null;
             try
             {
@@ -541,6 +543,7 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public async Task<bool> DownloadAndInstallUpdateAsync(GitHubRelease release, Action<double, long, long, string> progressCallback)
         {
+            AppProfile.ThrowIfTrial("DownloadAndInstallUpdateAsync");
             LastError = null;
             (DeltaOutcome outcome, string fallbackReason) =
                 await TryDeltaUpdateAsync(release, progressCallback);

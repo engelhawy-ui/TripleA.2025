@@ -1,13 +1,14 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Text.Json;
 using System.Windows; // لـ MessageBox
+using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew
 {
     public static class SettingsManager
     {
-        private static readonly string SettingsFolderPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SimpleAccountingAppNew");
+        private static readonly string SettingsFolderPath = AppProfile.RoamingPath("SimpleAccountingAppNew");
         private static readonly string SettingsFilePath = Path.Combine(SettingsFolderPath, "appsettings.json");
         private static readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true };
 
@@ -66,7 +67,7 @@ namespace SimpleAccountingAppNew
                 if (string.IsNullOrEmpty(CurrentSettings.CompanyName))
                     CurrentSettings.CompanyName = "اسم المكتب الافتراضي";
                 if (string.IsNullOrEmpty(CurrentSettings.ClientFilesSavePath))
-                    CurrentSettings.ClientFilesSavePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "SimpleAccountingAppClientFiles");
+                    CurrentSettings.ClientFilesSavePath = AppProfile.DocumentsPath("SimpleAccountingAppClientFiles");
 
                 // fix6 (🔴-2): لا يُنسخ أي ملف قاعدة ولا يُعاد كتابة المسار تلقائياً.
                 // المسار المخزن يُستخدم كما هو حتى لو كان خارج LocalAppData؛
@@ -161,7 +162,7 @@ namespace SimpleAccountingAppNew
                 // ⚠️ استخدام LocalAppData بدلاً من ApplicationData
                 // LocalAppData هو المسار الصحيح لأنه لا يتم مزامنته عبر الشبكة
                 string localAppDataPath = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                string appSpecificFolderPath = Path.Combine(localAppDataPath, "TripleA_UserData");
+                string appSpecificFolderPath = Path.Combine(localAppDataPath, AppProfile.LocalRootName);
                 CurrentSettings.DatabasePath = Path.Combine(appSpecificFolderPath, "database.db");
             }
 

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew.Settings
 {
@@ -17,8 +18,8 @@ namespace SimpleAccountingAppNew.Settings
     {
         public class AppSettings
         {
-            public string DatabasePath { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TripleA_UserData", "database.db");
-            public string ContractsPath { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "SimpleAccountingApp", "Contracts");
+            public string DatabasePath { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppProfile.LocalRootName, "database.db");
+            public string ContractsPath { get; set; } = AppProfile.DocumentsPath("SimpleAccountingApp", "Contracts");
             public string CompanyName { get; set; } = "شركة الهندسة المتقدمة";
             public string CompanyLogo { get; set; } = "";
             public string CompanyAddress { get; set; } = "العاشر من رمضان - مكتب Triple A";
@@ -27,7 +28,7 @@ namespace SimpleAccountingAppNew.Settings
             public string OfficeWhatsApp { get; set; } = "";
             public string OfficeWebsite { get; set; } = "";
             public bool AutoBackup { get; set; } = true;
-            public string BackupPath { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TripleA_UserData", "Backup");
+            public string BackupPath { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppProfile.LocalRootName, "Backup");
         }
 
         public static AppSettings LoadSettings()

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -24,7 +24,7 @@ namespace SimpleAccountingAppNew
 
     public static class DataMigration
     {
-        private static readonly string UserDataPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TripleA_UserData");
+        private static readonly string UserDataPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppProfile.LocalRootName);
         private static readonly string OldPath1 = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TRIPLE.A", "database.db");
         private static readonly string OldPath2 = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SimpleAccountingApp", "database.db");
         private static readonly string NewPath = Path.Combine(UserDataPath, "database.db");
@@ -46,7 +46,14 @@ namespace SimpleAccountingAppNew
             // إن وُجد، لأنه قد يعيد الملف نفسه).
             string? customPath = GetCustomDatabasePath();
             if (!string.IsNullOrEmpty(customPath))
+            {
+                if (AppProfile.IsTrial && !IsPathInside(customPath, AppProfile.LocalRoot))
+                    throw new InvalidOperationException(
+                        "مسار قاعدة النسخة التجريبية خارج جذر التجربة؛ توقف البرنامج ولم يفتح قاعدة المكتب.");
                 return customPath;
+            }
+            if (AppProfile.IsTrial)
+                return newPath; // لا ترحيل من أي مسار حقيقي/قديم
 
             // الحالات الأربع: قديم فقط/جديد فقط/الاتنين/لا شيء
             bool newExists = File.Exists(newPath);
@@ -434,6 +441,15 @@ namespace SimpleAccountingAppNew
             }
             catch { }
             return null;
+        }
+
+        internal static bool IsPathInside(string path, string root)
+        {
+            string full = Path.GetFullPath(path);
+            string fullRoot = Path.GetFullPath(root).TrimEnd(
+                Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            return full.StartsWith(fullRoot + Path.DirectorySeparatorChar,
+                StringComparison.OrdinalIgnoreCase);
         }
 
         private static string ComputeFileHash(string path)

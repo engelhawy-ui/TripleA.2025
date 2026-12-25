@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -120,7 +120,7 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>المسار الافتراضي الوحيد لملف دفتر الأسعار.</summary>
         public static string DefaultFilePath => Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "TripleA_UserData", "price-book.json");
+            AppProfile.LocalRootName, "price-book.json");
 
         /// <param name="path">مسار price-book.json — null يعني المسار الافتراضي في LocalAppData.</param>
         /// <param name="seedFromQuantitySettings">

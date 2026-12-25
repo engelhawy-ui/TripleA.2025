@@ -108,6 +108,7 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public static void StartShared()
         {
+            AppProfile.ThrowIfTrial("النسخ المجدول");
             lock (Gate)
             {
                 if (_started)

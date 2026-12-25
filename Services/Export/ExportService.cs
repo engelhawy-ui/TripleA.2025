@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -169,6 +169,7 @@ namespace SimpleAccountingAppNew.Services.Export
                 return ExportResult.Fail(format, denied);
             }
 
+            ApplyTrialWatermark(document);
             ApplyOfficeContact(document);
 
             IReportWriter writer;
@@ -240,6 +241,21 @@ namespace SimpleAccountingAppNew.Services.Export
         /// حتى لا يتكرر سطر التواصل). فارغ في الإعدادات = لا سطر أصلًا،
         /// وفشل القراءة لا يعطّل أي إخراج.
         /// </summary>
+        internal static void ApplyTrialWatermark(ReportDocument document)
+            => ApplyTrialWatermark(document, AppProfile.IsTrial);
+
+        internal static void ApplyTrialWatermark(
+            ReportDocument document, bool isTrial)
+        {
+            if (!isTrial) return;
+            if (!document.Header.Title.Contains(TrialModeService.Watermark))
+                document.Header.Title = TrialModeService.Watermark + " — " + document.Header.Title;
+            if (!document.FooterText.Contains(TrialModeService.Watermark))
+                document.FooterText = TrialModeService.Watermark + " — " + document.FooterText;
+            if (!document.Header.AppliedFilters.Contains(TrialModeService.Watermark))
+                document.Header.AppliedFilters.Add(TrialModeService.Watermark);
+        }
+
         private void ApplyOfficeContact(ReportDocument document)
         {
             var h = document.Header;
@@ -390,7 +406,7 @@ namespace SimpleAccountingAppNew.Services.Export
                 AddExtension = true,
                 OverwritePrompt = true,
                 FileName = BuildFileName(document, formats[0]),
-                InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+                InitialDirectory = AppProfile.InitialDirectory
             };
 
             var confirmed = owner != null ? dialog.ShowDialog(owner) : dialog.ShowDialog();

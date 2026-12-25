@@ -349,7 +349,7 @@ namespace SimpleAccountingAppNew.Services
             try
             {
                 string tempDir = Path.Combine(
-                    tempRootOverride ?? Path.GetTempPath(), TempFolderName);
+                    tempRootOverride ?? AppProfile.TempRoot, TempFolderName);
                 if (!Directory.Exists(tempDir))
                     return 0;
                 foreach (string file in Directory.GetFiles(

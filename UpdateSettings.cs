@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew
 {
@@ -12,9 +13,7 @@ namespace SimpleAccountingAppNew
         public string Channel { get; set; } = "stable"; // "stable" or "beta"
         public string MinimumVersion { get; set; } = ""; // for forced updates
 
-        private static readonly string SettingsPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "TripleA", "update-settings.json");
+        private static readonly string SettingsPath = AppProfile.RoamingPath("TripleA", "update-settings.json");
 
         public static UpdateSettings Load()
         {

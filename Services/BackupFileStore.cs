@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -683,7 +683,7 @@ namespace SimpleAccountingAppNew.Services
             excluded.Add(dbFull + "-wal");
             excluded.Add(dbFull + "-shm");
 
-            string stagingDir = Path.Combine(Path.GetTempPath(),
+            string stagingDir = Path.Combine(AppProfile.TempRoot,
                 "triplea-fullbackup-" + Guid.NewGuid().ToString("N"));
             string tempZip = destFull + ".tmp-" + Guid.NewGuid().ToString("N") + ".zip";
             excluded.Add(tempZip);
@@ -979,7 +979,7 @@ namespace SimpleAccountingAppNew.Services
                         $"قاعدة البيانات داخل مجلد مرفقات سيُستبدل ({rootFull})؛ الاستعادة الشاملة مرفوضة حمايةً لها. لم يتم استبدال أي شيء.");
             }
 
-            string stagingDir = Path.Combine(Path.GetTempPath(),
+            string stagingDir = Path.Combine(AppProfile.TempRoot,
                 "triplea-fullrestore-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(stagingDir);
             var warnings = new List<string>();

@@ -19,9 +19,7 @@ namespace SimpleAccountingAppNew.Services
         public static string BaseClientFilesPath =>
             !string.IsNullOrWhiteSpace(SettingsManager.CurrentSettings?.ClientFilesSavePath)
                 ? SettingsManager.CurrentSettings!.ClientFilesSavePath
-                : Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                    "SimpleAccountingAppClientFiles");
+                : AppProfile.DocumentsPath("SimpleAccountingAppClientFiles");
 
         /// <summary>تنظيف اسم مجلد/ملف من الرموز الممنوعة في ويندوز
         /// بنفس قاعدة زر «فتح ملف العميل» حتى يطابق المجلد نفسه.</summary>

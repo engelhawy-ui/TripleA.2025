@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Data;
 using System.IO;
@@ -25,9 +25,7 @@ namespace SimpleAccountingAppNew.Services
         private readonly Dictionary<string, DateTime> _questionTimestamps;
 
         public AIOptimizationService()
-            : this(Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "TripleA", "ai_cache.json"))
+            : this(AppProfile.RoamingPath("TripleA", "ai_cache.json"))
         {
         }
 

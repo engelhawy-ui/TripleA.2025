@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
@@ -28,7 +28,7 @@ namespace SimpleAccountingAppNew.Views.Settings
         {
             try
             {
-                var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\TripleA");
+                var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(AppProfile.RegistryRoot);
                 if (key != null)
                 {
                     var encrypted = key.GetValue(Key) as byte[];
@@ -64,10 +64,10 @@ namespace SimpleAccountingAppNew.Views.Settings
 
             try
             {
-                var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\TripleA", true);
+                var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(AppProfile.RegistryRoot, true);
                 if (key == null)
                 {
-                    key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\TripleA");
+                    key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(AppProfile.RegistryRoot);
                 }
                 
                 var encrypted = ProtectedData.Protect(

@@ -88,10 +88,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         private readonly Func<string, bool>? _deleteFileOverride;
 
         public SiteAttachmentService(AppDbContext context)
-            : this(context, Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "SimpleAccountingApp",
-                "Attachments"), null, hasExplicitBasePath: false)
+            : this(context, AppProfile.RoamingPath("SimpleAccountingApp", "Attachments"), null, hasExplicitBasePath: false)
         {
         }
 

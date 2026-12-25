@@ -452,7 +452,7 @@ namespace SimpleAccountingAppNew.Services
 
         public static string DefaultPath => Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "TripleA_UserData", "backup-encryption.secret");
+            AppProfile.LocalRootName, "backup-encryption.secret");
 
         public bool HasPassword => TryGetPassword() != null;
 

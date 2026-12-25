@@ -40,6 +40,13 @@ namespace SimpleAccountingAppNew
             LoadMorningBoard();
             CheckUserRolePermissions();
             InitializeHomeToolLayout();
+            Title += AppProfile.WindowSuffix;
+            TrialBannerText.Visibility = AppProfile.IsTrial
+                ? Visibility.Visible : Visibility.Collapsed;
+            TrialModeButton.Content = AppProfile.IsTrial
+                ? "تصفير التجريبي" : "🧪 تجربة البرنامج";
+            TrialSnapshotButton.Visibility = AppProfile.IsTrial
+                ? Visibility.Collapsed : Visibility.Visible;
             RefreshSyncBadge();
             LoadVersionInfo();
 
@@ -696,6 +703,47 @@ namespace SimpleAccountingAppNew
         {
             var window = new GlobalSearchWindow { Owner = this };
             window.ShowDialog();
+        }
+
+        private void TrialModeButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings, this))
+                return;
+            if (!AppProfile.IsTrial)
+            {
+                TrialModeService.LaunchTrial();
+                MessageBox.Show(
+                    $"فتحت النسخة التجريبية المعزولة. الدخول: {TrialModeService.TrialUsername} / {TrialModeService.TrialPassword}",
+                    "النسخة التجريبية", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            string? typed = Microsoft.VisualBasic.Interaction.InputBox(
+                "اكتب: مسح التجريبي\nسيُعاد تسمية مجلد التجربة ثم حذفه وإنشاء بيانات وهمية جديدة. بيانات المكتب لا تتأثر.",
+                "تصفير النسخة التجريبية", "");
+            if (typed?.Trim() != "مسح التجريبي") return;
+            TrialModeService.LaunchTrial(reset: true);
+            Application.Current.Shutdown();
+        }
+
+        private void TrialSnapshotButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings, this))
+                return;
+            if (!SafeConfirm.Ask(this,
+                    "ستُنسخ لقطة من قاعدة المكتب إلى النسخة التجريبية فقط، ولن تعود أي بيانات منها للمكتب. اللقطة ليست حية. متابعة؟",
+                    "لقطة للتجريبي", yesText: "نعم، انسخ اللقطة", noText: "لا"))
+                return;
+            try
+            {
+                TrialModeService.ImportRealSnapshotToTrial(
+                    DataMigration.GetDatabasePath());
+                TrialModeService.LaunchTrial();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "لقطة للتجريبي",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
         private void HomeHelpButton_Click(

@@ -1,8 +1,9 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Text.Json;
+using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew
 {
@@ -56,13 +57,9 @@ namespace SimpleAccountingAppNew
     {
         private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
-        public static string CanonicalPath => Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "SimpleAccountingAppNew", "appsettings.json");
+        public static string CanonicalPath => AppProfile.RoamingPath("SimpleAccountingAppNew", "appsettings.json");
 
-        public static string LegacyPath => Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "SimpleAccountingApp", "settings.json");
+        public static string LegacyPath => AppProfile.RoamingPath("SimpleAccountingApp", "settings.json");
 
         /// <summary>تحميل من المسارين الافتراضيين مع ترحيل عند الحاجة.</summary>
         public static AppSettings Load() => LoadFrom(CanonicalPath, LegacyPath);
@@ -84,6 +81,39 @@ namespace SimpleAccountingAppNew
                 SaveTo(settings, canonicalPath);
             }
 
+            return SanitizeForProfile(settings);
+        }
+
+        internal static AppSettings SanitizeForProfile(AppSettings settings)
+        {
+            if (!AppProfile.IsTrial) return settings;
+            string root = AppProfile.LocalRoot;
+            bool Inside(string? path) => !string.IsNullOrWhiteSpace(path)
+                && DataMigration.IsPathInside(path, root);
+            settings.CompanyName = "مكتب تجريبي وهمي";
+            settings.DatabasePath = Inside(settings.DatabasePath)
+                ? settings.DatabasePath : Path.Combine(root, "database.db");
+            settings.AllowCustomDatabasePath = Inside(settings.DatabasePath)
+                && !string.Equals(Path.GetFullPath(settings.DatabasePath),
+                    Path.Combine(root, "database.db"), StringComparison.OrdinalIgnoreCase);
+            settings.ClientFilesSavePath = Inside(settings.ClientFilesSavePath)
+                ? settings.ClientFilesSavePath : Path.Combine(root, "ClientFiles");
+            settings.ContractsPath = Inside(settings.ContractsPath)
+                ? settings.ContractsPath : Path.Combine(root, "Contracts");
+            settings.BackupPath = Inside(settings.BackupPath)
+                ? settings.BackupPath : Path.Combine(root, "Backup");
+            settings.FullBackupDestinationPath = Inside(settings.FullBackupDestinationPath)
+                ? settings.FullBackupDestinationPath : string.Empty;
+            settings.AutoBackup = false;
+            settings.FullBackupScheduleEnabled = false;
+            settings.BackupEncryptionEnabled = false;
+            if (!Inside(settings.LogoPath)) settings.LogoPath = string.Empty;
+            if (!Inside(settings.CompanyLogo)) settings.CompanyLogo = string.Empty;
+            foreach (var prop in typeof(AppSettings).GetProperties())
+                if ((prop.Name.StartsWith("ExcelFile") || prop.Name.StartsWith("WordFile"))
+                    && prop.PropertyType == typeof(string)
+                    && !Inside(prop.GetValue(settings) as string))
+                    prop.SetValue(settings, string.Empty);
             return settings;
         }
 
@@ -190,6 +220,7 @@ namespace SimpleAccountingAppNew
         /// </summary>
         public static void Save(AppSettings settings)
         {
+            settings = SanitizeForProfile(settings);
             AppSettings? previous = null;
             try
             {

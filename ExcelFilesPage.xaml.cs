@@ -1655,7 +1655,7 @@ namespace SimpleAccountingAppNew
 
             displayName = ClientTemplateFiles.BuildDisplayName(filePath, selectedClient.OwnerName);
             tempFilePath = Path.Combine(
-                Path.GetTempPath(),
+                AppProfile.TempRoot,
                 ClientTemplateFiles.BuildOutputFileName(filePath, selectedClient.OwnerName, extension));
             // حفظ المعاينة لا يكتب فوق أي قالب أصلي مضبوط في
             // الإعدادات ولا فوق الملف المؤقت نفسه
