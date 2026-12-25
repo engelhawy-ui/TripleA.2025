@@ -594,9 +594,11 @@ namespace SimpleAccountingAppNew
                 GroupedHomeToolsPanel.Visibility = Visibility.Collapsed;
                 foreach (var element in _classicHomeToolOrder)
                 {
+                    // Only visible cards enter the grid: collapsed items
+                    // would reserve empty cells during classic search.
+                    if (!IsHomeToolVisible(element, visible)) continue;
+                    element.Visibility = Visibility.Visible;
                     ClassicHomeToolsControl.Items.Add(element);
-                    element.Visibility = IsHomeToolVisible(element, visible)
-                        ? Visibility.Visible : Visibility.Collapsed;
                 }
                 return;
             }
@@ -726,10 +728,12 @@ namespace SimpleAccountingAppNew
             action();
         }
 
-        internal IReadOnlyDictionary<string, Action> HomeScreenActions
+        private IReadOnlyDictionary<string, Action>? _homeScreenActions;
+        internal IReadOnlyDictionary<string, Action> HomeScreenActions =>
+            _homeScreenActions ??= BuildHomeScreenActions();
+
+        private IReadOnlyDictionary<string, Action> BuildHomeScreenActions()
         {
-            get
-            {
                 var args = new RoutedEventArgs();
                 return new Dictionary<string, Action>(StringComparer.Ordinal)
                 {
@@ -758,7 +762,6 @@ namespace SimpleAccountingAppNew
                     ["BackupButton"] = () => BackupButton_Click(this, args),
                     ["UserManagementSection"] = () => UserManagementButton_Click(this, args),
                 };
-            }
         }
 
         private void TransactionsButton_Click(object sender, RoutedEventArgs e)

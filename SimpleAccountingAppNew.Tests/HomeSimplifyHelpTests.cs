@@ -144,10 +144,23 @@ namespace SimpleAccountingAppNew.Tests
         public void EveryCatalogKey_HasOpenAction()
         {
             string home = File.ReadAllText(Path.Combine(RepoRoot(), "HomePage.xaml.cs"));
-            var keys = Regex.Matches(home, "\\[\"(?<k>[A-Za-z]+)\"\\] =")
+            var keys = Regex.Matches(home, "\\[\"(?<k>[A-Za-z]+)\"\\]\\s*=")
                 .Select(m => m.Groups["k"].Value).ToHashSet();
             Assert.Equal(HomeNavigationCatalog.All.Select(d => d.Key).OrderBy(k => k),
                 keys.OrderBy(k => k));
+        }
+
+        [Fact]
+        public void EveryCatalogKey_HasSidebarHelpAction()
+        {
+            string sidebar = File.ReadAllText(Path.Combine(
+                RepoRoot(), "Views", "SidebarControl.xaml.cs"));
+            var keys = Regex.Matches(sidebar, "\\[\"(?<k>[A-Za-z]+)\"\\]\\s*=")
+                .Select(m => m.Groups["k"].Value).ToHashSet();
+            Assert.Equal(HomeNavigationCatalog.All.Select(d => d.Key).OrderBy(k => k),
+                keys.OrderBy(k => k));
+            Assert.Contains("لا إجراء فتح لشاشة المساعدة", sidebar);
+            Assert.DoesNotContain("switch (key)", sidebar);
         }
 
         [Fact]
