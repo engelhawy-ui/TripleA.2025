@@ -563,6 +563,21 @@ namespace SimpleAccountingAppNew
 
         private void ApplyHomeToolLayout()
         {
+            try { ApplyHomeToolLayoutCore(); }
+            catch (InvalidOperationException ex)
+            {
+                // Guard stays loud in tests/CI; in production the boundary
+                // logs and tells the user instead of crashing the office.
+                RotatingLogService.WriteInfo("HomeLayoutGuard", ex.Message);
+                MessageBox.Show(
+                    "تعذر ترتيب أدوات الصفحة الرئيسية. أعد تشغيل البرنامج، وإذا تكرر الأمر أبلغ المسؤول.",
+                    "ترتيب الأدوات", MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+        }
+
+        private void ApplyHomeToolLayoutCore()
+        {
             if (!_homeLayoutReady) return;
             bool classic = ClassicHomeLayoutToggle.IsChecked == true;
             bool showAdvanced =
@@ -723,8 +738,15 @@ namespace SimpleAccountingAppNew
                 return;
             }
             if (!HomeScreenActions.TryGetValue(key, out var action))
-                throw new InvalidOperationException(
+            {
+                var ex = new InvalidOperationException(
                     $"لا إجراء فتح لبطاقة الرئيسية: {key}");
+                RotatingLogService.WriteInfo("HomeHelpGuard", ex.Message);
+                MessageBox.Show("تعذر فتح هذه الشاشة من المساعدة.",
+                    "المساعدة", MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
             action();
         }
 
@@ -734,33 +756,32 @@ namespace SimpleAccountingAppNew
 
         private IReadOnlyDictionary<string, Action> BuildHomeScreenActions()
         {
-                var args = new RoutedEventArgs();
                 return new Dictionary<string, Action>(StringComparer.Ordinal)
                 {
-                    ["TransactionsButton"] = () => TransactionsButton_Click(this, args),
-                    ["ClientsButton"] = () => ClientsButton_Click(this, args),
-                    ["SuppliersButton"] = () => SuppliersButton_Click(this, args),
-                    ["PurchaseInvoicesButton"] = () => PurchaseInvoicesButton_Click(this, args),
-                    ["SupplierPaymentsButton"] = () => SupplierPaymentsButton_Click(this, args),
-                    ["TreasuryButton"] = () => TreasuryButton_Click(this, args),
-                    ["OfficeExpensesButton"] = () => OfficeExpensesButton_Click(this, args),
-                    ["TodoListButton"] = () => TodoListButton_Click(this, args),
-                    ["NotificationsMenuButton"] = () => NotificationsMenuButton_Click(this, args),
-                    ["SiteManagementButton"] = () => SiteManagementButton_Click(this, args),
-                    ["ContractsButton"] = () => ContractsButton_Click(this, args),
-                    ["WorkflowButton"] = () => WorkflowButton_Click(this, args),
-                    ["MaterialPricesButton"] = () => MaterialPricesButton_Click(this, args),
+                    ["TransactionsButton"] = () => TransactionsButton_Click(this, new RoutedEventArgs()),
+                    ["ClientsButton"] = () => ClientsButton_Click(this, new RoutedEventArgs()),
+                    ["SuppliersButton"] = () => SuppliersButton_Click(this, new RoutedEventArgs()),
+                    ["PurchaseInvoicesButton"] = () => PurchaseInvoicesButton_Click(this, new RoutedEventArgs()),
+                    ["SupplierPaymentsButton"] = () => SupplierPaymentsButton_Click(this, new RoutedEventArgs()),
+                    ["TreasuryButton"] = () => TreasuryButton_Click(this, new RoutedEventArgs()),
+                    ["OfficeExpensesButton"] = () => OfficeExpensesButton_Click(this, new RoutedEventArgs()),
+                    ["TodoListButton"] = () => TodoListButton_Click(this, new RoutedEventArgs()),
+                    ["NotificationsMenuButton"] = () => NotificationsMenuButton_Click(this, new RoutedEventArgs()),
+                    ["SiteManagementButton"] = () => SiteManagementButton_Click(this, new RoutedEventArgs()),
+                    ["ContractsButton"] = () => ContractsButton_Click(this, new RoutedEventArgs()),
+                    ["WorkflowButton"] = () => WorkflowButton_Click(this, new RoutedEventArgs()),
+                    ["MaterialPricesButton"] = () => MaterialPricesButton_Click(this, new RoutedEventArgs()),
                     ["AutoCADImportButton"] = () => AutoCADImportButton_Click(this, new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)),
-                    ["DashboardButton"] = () => DashboardButton_Click(this, args),
-                    ["ClientsSummaryButton"] = () => ClientsSummaryButton_Click(this, args),
-                    ["SupplierAccountStatementButton"] = () => SupplierAccountStatementButton_Click(this, args),
-                    ["ReportsButton"] = () => ReportsButton_Click(this, args),
-                    ["AIChatButton"] = () => AIChatButton_Click(this, args),
-                    ["ManageEmployeesButton"] = () => ManageEmployeesButton_Click(this, args),
-                    ["PartnersButton"] = () => PartnersButton_Click(this, args),
-                    ["SettingsButton"] = () => SettingsButton_Click(this, args),
-                    ["BackupButton"] = () => BackupButton_Click(this, args),
-                    ["UserManagementSection"] = () => UserManagementButton_Click(this, args),
+                    ["DashboardButton"] = () => DashboardButton_Click(this, new RoutedEventArgs()),
+                    ["ClientsSummaryButton"] = () => ClientsSummaryButton_Click(this, new RoutedEventArgs()),
+                    ["SupplierAccountStatementButton"] = () => SupplierAccountStatementButton_Click(this, new RoutedEventArgs()),
+                    ["ReportsButton"] = () => ReportsButton_Click(this, new RoutedEventArgs()),
+                    ["AIChatButton"] = () => AIChatButton_Click(this, new RoutedEventArgs()),
+                    ["ManageEmployeesButton"] = () => ManageEmployeesButton_Click(this, new RoutedEventArgs()),
+                    ["PartnersButton"] = () => PartnersButton_Click(this, new RoutedEventArgs()),
+                    ["SettingsButton"] = () => SettingsButton_Click(this, new RoutedEventArgs()),
+                    ["BackupButton"] = () => BackupButton_Click(this, new RoutedEventArgs()),
+                    ["UserManagementSection"] = () => UserManagementButton_Click(this, new RoutedEventArgs()),
                 };
         }
 
@@ -1062,7 +1083,7 @@ namespace SimpleAccountingAppNew
         private void OpenNotifications()
         {
             var window = new NotificationsWindow();
-            window.Closed += (s, args) => RefreshNotificationsBadge();
+            window.Closed += (s, new RoutedEventArgs()) => RefreshNotificationsBadge();
             OpenWindowWithFullScreen(window);
         }
 
