@@ -192,7 +192,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 };
                 if (dialog.ShowDialog() != true) return;
                 string packageFolder = System.IO.Path.Combine(
-                    System.IO.AppProfile.TempRoot, "triplea-mobile-" + Guid.NewGuid().ToString("N"));
+                    SimpleAccountingAppNew.Services.AppProfile.TempRoot, "triplea-mobile-" + Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(packageFolder);
                 System.IO.Compression.ZipFile.ExtractToDirectory(dialog.FileName, packageFolder);
                 string manifestPath = System.IO.Path.Combine(packageFolder, "manifest.json");

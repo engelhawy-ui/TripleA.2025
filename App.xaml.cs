@@ -738,6 +738,14 @@ namespace SimpleAccountingAppNew
             // أدناه، قبل قفل النسخة الواحدة والقاعدة — تنتظر إغلاق
             // النسخة الحالية، تستبدل الملفات المعدّلة المتحقق منها
             // مع نسخة أمان ورجوع عند الفشل، ثم تعيد تشغيل البرنامج.
+            if (AppProfile.IsTrial && startupArgs.Length > 1
+                && (startupArgs[1] == DeltaUpdate.ApplyArgument
+                    || startupArgs[1] == UpdateService.VerifiedInstallerArgument))
+            {
+                MessageBox.Show("التحديث معطل صراحة في النسخة التجريبية.", "TRIPLE.A", MessageBoxButton.OK, MessageBoxImage.Error);
+                Shutdown(1);
+                return;
+            }
             if (startupArgs.Length > 1
                 && startupArgs[1] == DeltaUpdate.ApplyArgument)
             {
