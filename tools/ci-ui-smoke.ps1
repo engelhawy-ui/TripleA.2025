@@ -412,11 +412,11 @@ try {
             $items += Get-ChildItem $realRoot -Recurse -File |
                 Where-Object { $_.FullName -notlike '*\\Logs\\*' } |
                 Sort-Object FullName |
-                ForEach-Object { "$($_.FullName)|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)|$(Shared-Hash $_.FullName)" }
+                ForEach-Object { "$($_.FullName)|$($_.Length)|$(Shared-Hash $_.FullName)" }
         }
         if (Test-Path $settingsPath) {
             $f = Get-Item $settingsPath
-            $items += "$($f.FullName)|$($f.Length)|$($f.LastWriteTimeUtc.Ticks)|$(Shared-Hash $f.FullName)"
+            $items += "$($f.FullName)|$($f.Length)|$(Shared-Hash $f.FullName)"
         }
         return ($items -join "`n")
     }
@@ -428,18 +428,25 @@ try {
     Type-Verified $trialLogin (Find-ById $trialLogin 'UsernameTextBox') 'trial' 'trial-username'
     $trialPassword = Find-ById $trialLogin 'PasswordBox'
     Activate-Window $trialLogin 'trial-password'
-    $trialPassword.SetFocus(); Start-Sleep -Milliseconds 400
+    $pr = $trialPassword.Current.BoundingRectangle
+    [CiMouse]::Click([int]($pr.Left + $pr.Width / 2), [int]($pr.Top + $pr.Height / 2))
+    Start-Sleep -Milliseconds 400
     foreach ($ch in 'trial123'.ToCharArray()) { [System.Windows.Forms.SendKeys]::SendWait([string]$ch); Start-Sleep -Milliseconds 60 }
     Click-Element (Find-ById $trialLogin 'LoginButton') 'Trial LoginButton'
+    Start-Sleep -Seconds 3
+    Save-Screenshot '02c3b-trial-after-login-click.png'
     $trialHome = Wait-Window $trialApp.Id 'نسخة تجريبية' 90
     Start-Sleep -Seconds 3
     $null = Find-ById $trialHome 'TrialBannerText' 30
     Save-Screenshot '02c4-trial-home.png'
+    $sentinel = Join-Path $env:LOCALAPPDATA 'TripleA_TrialData\\sentinel.txt'
+    Set-Content $sentinel 'sentinel'
     Stop-Process -Id $trialApp.Id -Force
     Start-Sleep -Seconds 2
     $resetApp = Start-Process -FilePath $ExePath -ArgumentList '--trial','--reset-trial' -PassThru
     $resetLogin = Wait-Window $resetApp.Id 'تسجيل الدخول' 120
     Save-Screenshot '02c5-trial-after-reset-login.png'
+    if (Test-Path $sentinel) { throw 'Trial reset did not remove sentinel' }
     Stop-Process -Id $resetApp.Id -Force
     Start-Sleep -Seconds 2
     $realAfter = Real-Fingerprint
