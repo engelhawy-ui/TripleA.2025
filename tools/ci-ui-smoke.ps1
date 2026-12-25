@@ -421,6 +421,8 @@ try {
     Activate-Window $trialLogin 'trial-login'
     Type-Verified $trialLogin (Find-ById $trialLogin 'UsernameTextBox') 'trial' 'trial-username'
     $trialPassword = Find-ById $trialLogin 'PasswordBox'
+    Activate-Window $trialLogin 'trial-password'
+    Click-Element $trialPassword 'trial password box'
     $trialPassword.SetFocus(); Start-Sleep -Milliseconds 400
     foreach ($ch in 'trial123'.ToCharArray()) { [System.Windows.Forms.SendKeys]::SendWait([string]$ch); Start-Sleep -Milliseconds 60 }
     Click-Element (Find-ById $trialLogin 'LoginButton') 'Trial LoginButton'
