@@ -368,36 +368,42 @@ namespace SimpleAccountingAppNew.Views
             help.ShowDialog();
         }
 
+        private IReadOnlyDictionary<string, Action>? _helpScreenActions;
+        internal IReadOnlyDictionary<string, Action> HelpScreenActions =>
+            _helpScreenActions ??= new Dictionary<string, Action>
+            {
+            ["TransactionsButton"] = () => Clients_Click(this, new RoutedEventArgs()),
+            ["ClientsButton"] = () => ManageClients_Click(this, new RoutedEventArgs()),
+            ["SuppliersButton"] = () => Suppliers_Click(this, new RoutedEventArgs()),
+            ["PurchaseInvoicesButton"] = () => PurchaseInvoices_Click(this, new RoutedEventArgs()),
+            ["SupplierPaymentsButton"] = () => SupplierPayments_Click(this, new RoutedEventArgs()),
+            ["TreasuryButton"] = () => Treasury_Click(this, new RoutedEventArgs()),
+            ["OfficeExpensesButton"] = () => OfficeExpenses_Click(this, new RoutedEventArgs()),
+            ["TodoListButton"] = () => Todo_Click(this, new RoutedEventArgs()),
+            ["NotificationsMenuButton"] = () => Notifications_Click(this, new RoutedEventArgs()),
+            ["SiteManagementButton"] = () => SiteManagement_Click(this, new RoutedEventArgs()),
+            ["ContractsButton"] = () => Contracts_Click(this, new RoutedEventArgs()),
+            ["WorkflowButton"] = () => Workflow_Click(this, new RoutedEventArgs()),
+            ["MaterialPricesButton"] = () => MaterialPrices_Click(this, new RoutedEventArgs()),
+            ["AutoCADImportButton"] = () => AutoCadImport_Click(this, new RoutedEventArgs()),
+            ["DashboardButton"] = () => Dashboard_Click(this, new RoutedEventArgs()),
+            ["ClientsSummaryButton"] = () => ClientBalances_Click(this, new RoutedEventArgs()),
+            ["SupplierAccountStatementButton"] = () => SupplierStatement_Click(this, new RoutedEventArgs()),
+            ["ReportsButton"] = () => Reports_Click(this, new RoutedEventArgs()),
+            ["AIChatButton"] = () => AiChat_Click(this, new RoutedEventArgs()),
+            ["ManageEmployeesButton"] = () => Employees_Click(this, new RoutedEventArgs()),
+            ["PartnersButton"] = () => Partners_Click(this, new RoutedEventArgs()),
+            ["SettingsButton"] = () => Settings_Click(this, new RoutedEventArgs()),
+            ["BackupButton"] = () => Backup_Click(this, new RoutedEventArgs()),
+            ["UserManagementSection"] = () => Users_Click(this, new RoutedEventArgs())
+            };
+
         private void OpenHelpScreen(string key)
         {
-            var args = new RoutedEventArgs();
-            switch (key)
-            {
-                case "TransactionsButton": Clients_Click(this, args); break;
-                case "ClientsButton": ManageClients_Click(this, args); break;
-                case "SuppliersButton": Suppliers_Click(this, args); break;
-                case "PurchaseInvoicesButton": PurchaseInvoices_Click(this, args); break;
-                case "SupplierPaymentsButton": SupplierPayments_Click(this, args); break;
-                case "TreasuryButton": Treasury_Click(this, args); break;
-                case "OfficeExpensesButton": OfficeExpenses_Click(this, args); break;
-                case "TodoListButton": Todo_Click(this, args); break;
-                case "NotificationsMenuButton": Notifications_Click(this, args); break;
-                case "SiteManagementButton": SiteManagement_Click(this, args); break;
-                case "ContractsButton": Contracts_Click(this, args); break;
-                case "WorkflowButton": Workflow_Click(this, args); break;
-                case "MaterialPricesButton": MaterialPrices_Click(this, args); break;
-                case "AutoCADImportButton": AutoCadImport_Click(this, args); break;
-                case "DashboardButton": Dashboard_Click(this, args); break;
-                case "ClientsSummaryButton": ClientBalances_Click(this, args); break;
-                case "SupplierAccountStatementButton": SupplierStatement_Click(this, args); break;
-                case "ReportsButton": Reports_Click(this, args); break;
-                case "AIChatButton": AiChat_Click(this, args); break;
-                case "ManageEmployeesButton": Employees_Click(this, args); break;
-                case "PartnersButton": Partners_Click(this, args); break;
-                case "SettingsButton": Settings_Click(this, args); break;
-                case "BackupButton": Backup_Click(this, args); break;
-                case "UserManagementSection": Users_Click(this, args); break;
-            }
+            if (!HelpScreenActions.TryGetValue(key, out var action))
+                throw new InvalidOperationException(
+                    $"لا إجراء فتح لشاشة المساعدة: {key}");
+            action();
         }
 
         private void ToggleSidebarButton_Click(object sender, RoutedEventArgs e)
