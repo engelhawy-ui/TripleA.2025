@@ -338,7 +338,8 @@ namespace SimpleAccountingAppNew
                                 }
 
                                 // Show success message briefly
-                                MessageBox.Show($"مرحباً بك، {user.Username}!", "تسجيل دخول ناجح", MessageBoxButton.OK, MessageBoxImage.Information);
+                                if (!SimpleAccountingAppNew.Services.AppProfile.IsTrial)
+                                    MessageBox.Show($"مرحباً بك، {user.Username}!", "تسجيل دخول ناجح", MessageBoxButton.OK, MessageBoxImage.Information);
 
                                 // لا تنبيه منبثق هنا: عُرض مرة واحدة عند
                                 // أول اكتشاف في بدء التشغيل، وبعدها يظهر
@@ -346,7 +347,8 @@ namespace SimpleAccountingAppNew
 
                                 // Check for unread notifications
                                 int unreadCount = dbContext.Notifications.Count(n => !n.IsRead);
-                                if (unreadCount > 0)
+                                if (unreadCount > 0
+                                    && !SimpleAccountingAppNew.Services.AppProfile.IsTrial)
                                 {
                                     SystemSounds.Exclamation.Play();
                                     MessageBox.Show($"لديك {unreadCount} إشعار غير مقروء. اضغط على زر الإشعارات 🔔 لعرضها.", "إشعارات جديدة", MessageBoxButton.OK, MessageBoxImage.Information);
