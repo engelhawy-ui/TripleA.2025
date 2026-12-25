@@ -1131,7 +1131,7 @@ namespace SimpleAccountingAppNew
         private void OpenNotifications()
         {
             var window = new NotificationsWindow();
-            window.Closed += (s, new RoutedEventArgs()) => RefreshNotificationsBadge();
+            window.Closed += (s, args) => RefreshNotificationsBadge();
             OpenWindowWithFullScreen(window);
         }
 
