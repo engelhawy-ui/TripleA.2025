@@ -436,9 +436,12 @@ try {
     Click-Element (Find-ById $trialLogin 'LoginButton') 'Trial LoginButton'
     Start-Sleep -Seconds 3
     Save-Screenshot '02c3b-trial-after-login-click.png'
-    [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
-    Start-Sleep -Seconds 2
-    $trialHome = Wait-Window $trialApp.Id 'نسخة تجريبية' 90
+    for ($i = 0; $i -lt 6; $i++) {
+        [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+        Start-Sleep -Seconds 2
+        try { $trialHome = Wait-Window $trialApp.Id 'نسخة تجريبية' 5; break } catch { }
+    }
+    if (-not $trialHome) { $trialHome = Wait-Window $trialApp.Id 'نسخة تجريبية' 30 }
     Start-Sleep -Seconds 3
     $null = Find-ById $trialHome 'TrialBannerText' 30
     Save-Screenshot '02c4-trial-home.png'
