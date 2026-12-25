@@ -649,8 +649,14 @@ namespace SimpleAccountingAppNew
         }
 
         private void HomeToolSearchBox_TextChanged(
-            object sender, TextChangedEventArgs e) =>
+            object sender, TextChangedEventArgs e)
+        {
+            if (HomeToolSearchPlaceholder != null)
+                HomeToolSearchPlaceholder.Visibility =
+                    string.IsNullOrEmpty(HomeToolSearchBox.Text)
+                        ? Visibility.Visible : Visibility.Collapsed;
             ApplyHomeToolLayout();
+        }
 
         private void ShowAdvancedHomeToolsToggle_Changed(
             object sender, RoutedEventArgs e)

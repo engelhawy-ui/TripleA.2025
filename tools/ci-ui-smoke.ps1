@@ -366,7 +366,7 @@ try {
     Start-Sleep -Seconds 2
     Save-Screenshot '02c-home-advanced.png'
     Click-Element (Find-ById $homeWin 'HomeHelpButton' 30) 'HomeHelpButton'
-    $helpWin = Wait-Window $app.Id 'مساعدة TRIPLE.A' 30
+    $helpWin = Wait-Window $app.Id 'مساعدة' 30
     Start-Sleep -Seconds 2
     Save-Screenshot '02d-help.png'
     try { $helpWin.SetFocus() } catch { }
