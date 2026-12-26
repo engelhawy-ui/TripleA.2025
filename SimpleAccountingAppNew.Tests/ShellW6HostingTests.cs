@@ -63,8 +63,24 @@ namespace SimpleAccountingAppNew.Tests
             string wrapper = Source(
                 PathOf(folder, screen + ".Wrapper.cs").Split('/'));
 
-            // المحتوى UserControl بهوية أتمتة وRTL، بلا كروم نافذة
-            Assert.StartsWith("<UserControl", contentXaml.TrimStart('﻿', ' ', '\n'));
+            // المحتوى بهوية أتمتة وRTL، بلا كروم نافذة. جذر XAML هو
+            // قاعدة الاستضافة نفسها لا UserControl: الجذر يولّد partial
+            // بقاعدته، فلو كان UserControl والكود يرث
+            // ReportsAdminContentBase اختلفت القاعدتان (CS0263، كسر
+            // Windows CI 51878767889 باثني عشر خطأ).
+            Assert.StartsWith("<views:ReportsAdminContentBase",
+                contentXaml.TrimStart('﻿', ' ', '\n'));
+            Assert.Contains(
+                "xmlns:views=\"clr-namespace:SimpleAccountingAppNew.Views\"",
+                contentXaml);
+            Assert.EndsWith("</views:ReportsAdminContentBase>",
+                contentXaml.TrimEnd());
+            Assert.DoesNotContain("<UserControl", contentXaml);
+            Assert.DoesNotContain("</UserControl>", contentXaml);
+            Assert.DoesNotContain("UserControl.Resources", contentXaml);
+            if (contentXaml.Contains(".Resources>"))
+                Assert.Contains("<views:ReportsAdminContentBase.Resources>",
+                    contentXaml);
             Assert.Contains($"AutomationProperties.AutomationId=\"W6.{screen}\"",
                 contentXaml);
             Assert.Contains("FlowDirection=\"RightToLeft\"", contentXaml);
@@ -84,6 +100,48 @@ namespace SimpleAccountingAppNew.Tests
                 code);
             Assert.DoesNotContain(
                 $"public partial class {screen} : Window", code);
+        }
+
+        [Theory]
+        [MemberData(nameof(WindowScreens))]
+        public void ContentXamlRoot_MatchesCodeBehindBase_NoCs0263(
+            string screen, string folder, string wrapperCtor)
+        {
+            // قاعدة الكود وقاعدة الـpartial المولّد من XAML واحدة:
+            // الكود يرث ReportsAdminContentBase، وجذر XAML هو النوع
+            // نفسه بـxmlns يشير لnamespace القاعدة الفعلي، وx:Class
+            // يطابق namespace الكود واسم المحتوى.
+            string contentXaml = Source(
+                PathOf(folder, screen + "Content.xaml").Split('/'));
+            string code = Source(
+                PathOf(folder, screen + ".xaml.cs").Split('/'));
+            string baseCode = Source("Views", "ReportsAdminContentBase.cs");
+
+            Assert.Contains("namespace SimpleAccountingAppNew.Views", baseCode);
+            Assert.Contains(
+                "public abstract class ReportsAdminContentBase : UserControl",
+                baseCode);
+            Assert.Contains(
+                $"public partial class {screen}Content : ReportsAdminContentBase",
+                code);
+
+            Match root = Regex.Match(contentXaml.TrimStart('﻿', ' ', '\n'),
+                @"^<(?<prefix>\w+):(?<type>\w+)\s+x:Class=""(?<cls>[^""]+)""");
+            Assert.True(root.Success, $"{screen}: جذر XAML غير مقروء");
+            Assert.Equal("ReportsAdminContentBase", root.Groups["type"].Value);
+            string prefix = root.Groups["prefix"].Value;
+            Assert.Contains(
+                $"xmlns:{prefix}=\"clr-namespace:SimpleAccountingAppNew.Views\"",
+                contentXaml);
+            Assert.EndsWith($"</{prefix}:ReportsAdminContentBase>",
+                contentXaml.TrimEnd());
+            Assert.DoesNotContain("UserControl", contentXaml);
+
+            Match ns = Regex.Match(code, @"(?m)^namespace\s+(?<ns>[\w.]+)");
+            Assert.True(ns.Success, $"{screen}: namespace الكود غير مقروء");
+            Assert.Equal(ns.Groups["ns"].Value + "." + screen + "Content",
+                root.Groups["cls"].Value);
+            _ = wrapperCtor;
         }
 
         [Theory]
@@ -365,7 +423,22 @@ namespace SimpleAccountingAppNew.Tests
                 Assert.DoesNotContain("GuardPageOnLoad(this,", code);
                 // إغلاق المحتوى يمر بـCloseHost لا Close() للنافذة
                 Assert.DoesNotContain("=> Close();", code);
+                // المحتوى ليس Window: مالك الحوارات وحارس الصلاحية
+                // يأخذان HostWindow لا this (بقايا تحويل ظهرت بعد
+                // إخفاء CS0263 لأخطاء الأعضاء التالية)
+                Assert.DoesNotContain("Owner = this", code);
+                Assert.False(Regex.IsMatch(code,
+                    @"RequireOrWarn\([^;]*?,\s*this\s*\)",
+                    RegexOptions.Singleline),
+                    $"{file}: RequireOrWarn owner must be HostWindow");
             }
+
+            // عنوانا النافذة المستقلة يصلان الـwrapper عند Loaded
+            // ولا يمسان عنوان Shell
+            Assert.Contains("HostWindow.Title = \"مرفقات الموظفين\";",
+                Source("EmployeesPage.xaml.cs"));
+            Assert.Contains("HostWindow.Title = windowTitle;",
+                Source("ExcelFilesPage.xaml.cs"));
         }
 
         [Fact]
