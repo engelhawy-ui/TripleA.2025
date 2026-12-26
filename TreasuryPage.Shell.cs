@@ -123,8 +123,7 @@ namespace SimpleAccountingAppNew.Views
             _timer?.Stop();
             if (_treasuryEventsSubscribed)
             {
-                SharedServices.TreasuryEvents.TransactionUpdated
-                    -= RefreshData;
+                SharedServices.TreasuryEvents.TransactionUpdated -= RefreshData;
                 _treasuryEventsSubscribed = false;
             }
         }
