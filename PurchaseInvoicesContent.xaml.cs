@@ -43,6 +43,10 @@ namespace SimpleAccountingAppNew
 
         // اختصارات لوحة المفاتيح (بند 10): مسارات الأزرار نفسها
         public bool FocusFirstFieldOnOpen => false; // صفحة لا حوار
+        // لا بحث بالاختصار ولا حفظ بـEnter: السلوك الأصلي للصفحة
+        // (افتراض الواجهة) صار صريحًا حتى يمرّره الـwrapper الكلاسيكي
+        public bool TryFocusSearchShortcut() => false;
+        public bool EnterSavesForm => false;
         public bool TrySaveShortcut()
         {
             if (!IsSavable) return false;
@@ -2296,7 +2300,7 @@ namespace SimpleAccountingAppNew
                 await new ExportService().ShowSaveDialogAndExportAsync(
                     document,
                     new[] { ExportFormat.Excel, ExportFormat.Html, ExportFormat.Pdf },
-                    this);
+                    Window.GetWindow(this));
             }
             catch (Exception ex)
             {

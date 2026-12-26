@@ -1024,7 +1024,7 @@ namespace SimpleAccountingAppNew
             {
                 var document = BuildExportDocumentSnapshot();
                 await new ExportService().ShowSaveDialogAndExportAsync(
-                    document, ExportService.TabularFormats, owner: this);
+                    document, ExportService.TabularFormats, owner: Window.GetWindow(this));
             }
             catch (Exception ex)
             {
@@ -1409,7 +1409,7 @@ namespace SimpleAccountingAppNew
         public int Year { get; set; } = DateTime.Now.Year;
         public int MonthIndex { get; set; }
         public string MonthName { get; set; } = "الكل";
-        public string ExpenseTypeFilter { get; set; } = OfficeAccountsForm.DefaultExpenseTypeFilter;
+        public string ExpenseTypeFilter { get; set; } = OfficeAccountsContent.DefaultExpenseTypeFilter;
         public string CategoryFilter { get; set; } = "الكل";
         public string Search { get; set; } = string.Empty;
         /// <summary>

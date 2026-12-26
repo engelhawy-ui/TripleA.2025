@@ -16,7 +16,7 @@ namespace SimpleAccountingAppNew
     public partial class SupplierAccountStatementContent : UserControl, INotifyPropertyChanged
     {
         private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
-            SimpleAccountingAppNew.Views.ReportNavigation.GoHome(this);
+            SimpleAccountingAppNew.Views.ReportNavigation.GoHome(Window.GetWindow(this)!);
 
         private void ExitButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
             SimpleAccountingAppNew.Views.ReportNavigation.ExitApp();
@@ -1245,7 +1245,7 @@ namespace SimpleAccountingAppNew
             {
                 subtitleParts.Add(
                     "دفعها العميل مباشرة — " +
-                    SupplierAccountStatementPage.ClientDirectStatusText(invoice.Payer) +
+                    ClientDirectStatusText(invoice.Payer) +
                     (invoice.IsApproved ? "" : " — غير معتمدة بعد") +
                     " — توثيقية خارج رصيد المكتب");
             }

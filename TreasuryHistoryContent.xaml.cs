@@ -18,10 +18,10 @@ namespace SimpleAccountingAppNew.Views
     public partial class TreasuryHistoryContent : UserControl, INotifyPropertyChanged
     {
         private void BackToReportsCenter_Click(object sender, System.Windows.RoutedEventArgs e) =>
-            SimpleAccountingAppNew.Views.ReportNavigation.GoReportsCenter(this);
+            SimpleAccountingAppNew.Views.ReportNavigation.GoReportsCenter(Window.GetWindow(this)!);
 
         private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
-            SimpleAccountingAppNew.Views.ReportNavigation.GoHome(this);
+            SimpleAccountingAppNew.Views.ReportNavigation.GoHome(Window.GetWindow(this)!);
 
         private void ExitButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
             SimpleAccountingAppNew.Views.ReportNavigation.ExitApp();
@@ -408,7 +408,7 @@ namespace SimpleAccountingAppNew.Views
                     _partnerTreasuryIds);
 
                 await new ExportService().ShowSaveDialogAndExportAsync(
-                    document, ExportService.TabularFormats, owner: this);
+                    document, ExportService.TabularFormats, owner: Window.GetWindow(this));
             }
             catch (Exception ex)
             {
@@ -424,7 +424,7 @@ namespace SimpleAccountingAppNew.Views
         public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
         {
             return value is TransactionType type
-                ? TreasuryHistoryWindow.TypeDisplayName(type)
+                ? TreasuryHistoryContent.TypeDisplayName(type)
                 : value?.ToString() ?? string.Empty;
         }
 

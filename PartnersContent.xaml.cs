@@ -1424,7 +1424,7 @@ namespace SimpleAccountingAppNew
                 var document = await new PartnerReportExportService(context)
                     .BuildPartnerReportDocumentAsync(from, to);
                 await new ExportService().ShowSaveDialogAndExportAsync(
-                    document, ExportService.TabularFormats, owner: this);
+                    document, ExportService.TabularFormats, owner: Window.GetWindow(this));
                 return true;
             });
         }
