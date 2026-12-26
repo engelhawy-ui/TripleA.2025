@@ -179,6 +179,7 @@ namespace SimpleAccountingAppNew.Tests
             public bool AllowLeave = true;
             public int LeaveChecks;
             public readonly List<string> Activated = new();
+            public readonly List<NavigationParameters> ActivatedParams = new();
             public bool FailActivation;
             public ShellNavigationService Service = null!;
 
@@ -197,6 +198,7 @@ namespace SimpleAccountingAppNew.Tests
                         if (FailActivation)
                             throw new InvalidOperationException("boom");
                         Activated.Add(route.Key);
+                        ActivatedParams.Add(parameters);
                         return Task.FromResult<object?>(
                             cached ?? new object());
                     },
@@ -426,6 +428,96 @@ namespace SimpleAccountingAppNew.Tests
                 UserRole.Employee, target.RequiredPermission));
             Assert.True(ShellRouteRegistry.CanAccess(
                 UserRole.Employee, ShellRoutes.SiteProject));
+        }
+
+
+        // ---------- إلزاميات مراجعة المشرف ب ----------
+
+        [Fact]
+        public void GlobalSearch_RouteRequestedSubscribedShellStaysOpen()
+        {
+            // اختيار نتيجة بحث يغلق حوار البحث وحده ويتنقل داخل
+            // Shell؛ الاشتراك موجود في مسار إنشاء الحوار
+            Assert.Contains(
+                "request => _ = NavigateHomeRouteAsync(request)",
+                ShellWindow);
+            Assert.Contains("window.RouteRequested +=", Factory);
+            string search = Read("Views", "GlobalSearchWindow.xaml.cs");
+            int close = search.IndexOf(
+                "Close();", search.IndexOf(
+                    "RouteRequested != null", StringComparison.Ordinal),
+                StringComparison.Ordinal);
+            int invoke = search.IndexOf(
+                "RouteRequested.Invoke", StringComparison.Ordinal);
+            Assert.True(close >= 0 && invoke > close,
+                "يُغلق البحث ثم يُرفع الطلب للهيكل");
+        }
+
+        [Fact]
+        public async Task Navigation_SameDestinationNewParametersReachContent()
+        {
+            var h = new Harness();
+            await h.Service.NavigateAsync(ShellRoutes.Clients,
+                NavigationParameters.Of(ShellParameterKeys.ClientId, 5));
+            NavigationResult again = await h.Service.NavigateAsync(
+                ShellRoutes.Clients,
+                NavigationParameters.Of(ShellParameterKeys.ClientId, 9));
+            Assert.Equal(NavigationOutcome.Navigated, again.Outcome);
+            Assert.Equal(9, h.ActivatedParams[^1]
+                .GetInt(ShellParameterKeys.ClientId));
+            // نفس المعاملات حرفيًا: AlreadyThere بلا إعادة بناء
+            NavigationResult same = await h.Service.NavigateAsync(
+                ShellRoutes.Clients,
+                NavigationParameters.Of(ShellParameterKeys.ClientId, 9));
+            Assert.Equal(NavigationOutcome.AlreadyThere, same.Outcome);
+        }
+
+        [Fact]
+        public async Task Navigation_BackForwardStateTracksHistory()
+        {
+            var h = new Harness();
+            Assert.False(h.Service.CanGoBack);
+            await h.Service.NavigateAsync(ShellRoutes.Home);
+            await h.Service.NavigateAsync(ShellRoutes.Clients);
+            Assert.True(h.Service.CanGoBack);
+            Assert.False(h.Service.CanGoForward);
+            await h.Service.GoBackAsync();
+            Assert.True(h.Service.CanGoForward);
+            // القائمة والأزرار تُحدَّث عند كل تنقل لا عند البناء فقط
+            Assert.Contains("_backMenuItem.IsEnabled", ShellWindow);
+            Assert.Contains("_forwardMenuItem.IsEnabled", ShellWindow);
+        }
+
+        [Fact]
+        public void TrialCopy_RequiresManageSettings()
+        {
+            ShellRoute trial =
+                ShellRouteRegistry.Find(ShellRoutes.TrialCopy)!;
+            Assert.Equal(AppPermission.ManageSettings, trial.Permission);
+            Assert.False(ShellRouteRegistry.CanAccess(
+                UserRole.Employee, trial));
+            Assert.False(ShellRouteRegistry.CanAccess(
+                UserRole.Viewer, trial));
+        }
+
+        [Fact]
+        public void Notifications_FilteredByDestinationPermission()
+        {
+            var financial = new NotificationTarget(
+                NotificationTargetKind.Client, 3, "فتح");
+            Assert.False(financial.IsVisibleTo(UserRole.Employee));
+            Assert.False(financial.IsVisibleTo(UserRole.Viewer));
+            var site = new NotificationTarget(
+                NotificationTargetKind.SiteProject, 3, "فتح");
+            Assert.True(site.IsVisibleTo(UserRole.Employee));
+            var employee = new NotificationTarget(
+                NotificationTargetKind.Employee, 3, "فتح");
+            Assert.False(employee.IsVisibleTo(UserRole.Viewer));
+            // الشارة والعرض يفلتران قبل العدّ/العرض
+            Assert.Contains("GetUnreadCountForRole", ShellWindow);
+            string page = Read("NotificationsPage.xaml.cs");
+            Assert.Contains("VisibleNotificationIds", page);
+            Assert.Contains("IsVisibleTo(role)", page);
         }
 
         private static string ConstantName(string routeKey) =>

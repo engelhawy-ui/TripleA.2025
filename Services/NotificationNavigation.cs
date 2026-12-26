@@ -56,6 +56,18 @@ namespace SimpleAccountingAppNew.Services
         /// القديم احتياطًا. null إن لم يحمل الإشعار ارتباطًا
         /// معروفًا (إشعار عام/تذكير يدوي) فلا زر فتح مضلّل.
         /// </summary>
+        /// <summary>
+        /// هل يرى الدور هذا التنبيه أصلًا؟ بنفس صلاحية وجهته:
+        /// ما لا يملك فتحه لا يظهر له في القائمة ولا الشارة
+        /// (تسريب إشعارات). الموظف يكفيه إدارة أو مرفقات.
+        /// </summary>
+        public bool IsVisibleTo(UserRole? role) =>
+            Kind == NotificationTargetKind.Employee
+                ? PermissionService.Can(role, AppPermission.ManageEmployees)
+                    || PermissionService.Can(
+                        role, AppPermission.ViewEmployeeAttachments)
+                : PermissionService.Can(role, RequiredPermission);
+
         public static NotificationTarget? FromStored(Notification notification)
         {
             if (notification == null)

@@ -175,10 +175,20 @@ namespace SimpleAccountingAppNew
                 }
             }
 
-            var hiddenIds = new NotificationService(context)
-                .HiddenLiveDuplicateNotificationIds();
+            var service = new NotificationService(context);
+            var hiddenIds = service.HiddenLiveDuplicateNotificationIds();
+            // فلترة صلاحية قبل العرض: ما لا يملك الدور فتح
+            // وجهته لا يظهر عنوانه ولا يُحسب في إحصائياته
+            var role = PermissionService.CurrentRole;
+            var allowedIds = service.VisibleNotificationIds(role);
+            if (smartAlerts != null)
+                smartAlerts = smartAlerts
+                    .Where(a => a.Target == null
+                        || a.Target.IsVisibleTo(role))
+                    .ToList();
             var visible = context.Notifications.AsNoTracking()
-                .Where(n => !hiddenIds.Contains(n.Id));
+                .Where(n => !hiddenIds.Contains(n.Id)
+                    && allowedIds.Contains(n.Id));
             var total = visible.Count();
             var unread = visible.Count(n => !n.IsRead);
             var high = visible.Count(n =>
@@ -186,7 +196,8 @@ namespace SimpleAccountingAppNew
                 n.Priority == NotificationPriority.Critical);
 
             var (matching, rows) = QueryViewPage(
-                context, filter, search, sort, hiddenIds, skip, PageSize);
+                context, filter, search, sort, hiddenIds, skip, PageSize,
+                allowedIds);
 
             return new PageData(smartAlerts, smartError, hiddenIds,
                 total, unread, high, matching, rows);
@@ -207,12 +218,18 @@ namespace SimpleAccountingAppNew
             NotificationExportSort sort,
             IReadOnlyCollection<int> hiddenDuplicateIds,
             int skip,
-            int take)
+            int take,
+            IReadOnlyCollection<int>? allowedIds = null)
         {
             var hidden = hiddenDuplicateIds.ToList();
             IQueryable<Notification> query = context.Notifications
                 .AsNoTracking()
                 .Where(n => !hidden.Contains(n.Id));
+            if (allowedIds != null)
+            {
+                var allowed = allowedIds.ToList();
+                query = query.Where(n => allowed.Contains(n.Id));
+            }
 
             query = filter switch
             {
@@ -875,12 +892,15 @@ namespace SimpleAccountingAppNew
             var snapshot = await Task.Run(() =>
             {
                 using var context = new AppDbContext();
-                var hiddenIds = new NotificationService(context)
-                    .HiddenLiveDuplicateNotificationIds();
+                var service = new NotificationService(context);
+                var hiddenIds = service.HiddenLiveDuplicateNotificationIds();
+                var allowedIds = service.VisibleNotificationIds(
+                    PermissionService.CurrentRole);
                 var visible = context.Notifications.AsNoTracking()
-                    .Where(n => !hiddenIds.Contains(n.Id));
+                    .Where(n => !hiddenIds.Contains(n.Id)
+                        && allowedIds.Contains(n.Id));
                 var rows = QueryViewPage(context, filter, searchText, sort,
-                    hiddenIds, skip: 0, take: int.MaxValue).Rows;
+                    hiddenIds, skip: 0, take: int.MaxValue, allowedIds).Rows;
                 return (Rows: rows, HiddenIds: hiddenIds,
                     Total: visible.Count(),
                     Unread: visible.Count(n => !n.IsRead),

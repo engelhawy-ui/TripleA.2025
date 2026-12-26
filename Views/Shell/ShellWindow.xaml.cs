@@ -33,6 +33,8 @@ namespace SimpleAccountingAppNew.Views.Shell
 
         private readonly LegacyWindowAdapter _adapter = new();
         private readonly ShellNavigationService _navigation;
+        private MenuItem? _backMenuItem;
+        private MenuItem? _forwardMenuItem;
         private bool _closingApproved;
         private bool _navigating;
         private bool _closed;
@@ -458,6 +460,10 @@ namespace SimpleAccountingAppNew.Views.Shell
             Sidebar.SetActiveRoute(route.Key);
             BackButton.IsEnabled = _navigation.CanGoBack;
             ForwardButton.IsEnabled = _navigation.CanGoForward;
+            if (_backMenuItem != null)
+                _backMenuItem.IsEnabled = _navigation.CanGoBack;
+            if (_forwardMenuItem != null)
+                _forwardMenuItem.IsEnabled = _navigation.CanGoForward;
             BackButton.ToolTip = _navigation.CanGoBack
                 ? "رجوع للصفحة السابقة"
                 : "لا توجد صفحة سابقة";
@@ -879,9 +885,11 @@ namespace SimpleAccountingAppNew.Views.Shell
             TopMenu.Items.Add(MakeMenu("عرض", new object[]
             {
                 MenuRoute(ShellRoutes.Home),
-                MenuAction("رجوع", () => _ = GoBackAsync(),
+                _backMenuItem = MenuAction("رجوع",
+                    () => _ = GoBackAsync(),
                     () => _navigation.CanGoBack),
-                MenuAction("تقدم", () => _ = GoForwardAsync(),
+                _forwardMenuItem = MenuAction("تقدم",
+                    () => _ = GoForwardAsync(),
                     () => _navigation.CanGoForward),
                 MenuAction("طي القائمة الجانبية أو توسيعها",
                     () => Sidebar.SetCollapsed(!Sidebar.IsCollapsed)),
@@ -1143,8 +1151,11 @@ namespace SimpleAccountingAppNew.Views.Shell
                     if (unreadCount == null)
                     {
                         using var context = new AppDbContext();
+                        // الشارة بعد فلترة صلاحية الدور: ما لا
+                        // يملك فتحه لا يُعدّ له ولا يظهر عنوانه
                         unreadCount = new NotificationService(context)
-                            .GetUnreadCount();
+                            .GetUnreadCountForRole(
+                                PermissionService.CurrentRole);
                     }
                     return (conflictCount, unreadCount);
                 }, token);
