@@ -143,7 +143,8 @@ namespace SimpleAccountingAppNew.Services
                 // مستخلصات BOQ (بند 8): أحداث المستخلص وسجل
                 // الاحتجاز إلحاقية GUID — اعتمادان/إفراجان
                 // متزامنان يبقيان ظاهرين لا يُحسمان صامتًا
-                "CertificateEvents", "RetentionEvents"
+                "CertificateEvents", "RetentionEvents",
+                "CertificatePaymentAllocations"
             };
         private const string MigrationsHistoryTable = "__EFMigrationsHistory";
         private const string MigrationsLockTable = "__EFMigrationsLock";
@@ -231,6 +232,12 @@ namespace SimpleAccountingAppNew.Services
                     "ProgressCertificates",
                 ["CertificateEvents.AgreementId"] =
                     "ContractorAgreements",
+                ["CertificatePaymentAllocations.AgreementId"] =
+                    "ContractorAgreements",
+                ["CertificatePaymentAllocations.CertificateId"] =
+                    "ProgressCertificates",
+                ["CertificatePaymentAllocations.SupplierPaymentId"] =
+                    "SupplierPayments",
                 ["WorkflowSteps.AssignedTo"] = "Engineers",
                 // انتهاء المستندات (11): روابط معلنة FK أصلًا،
                 // وتُسجَّل هنا أيضًا حتى تُصلَح إعادة الترقيم

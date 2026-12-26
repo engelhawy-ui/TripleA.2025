@@ -85,9 +85,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
     /// ملخص اتفاق مقاول تراكمي — مصدر الالتزام الواحد:
     /// فواتير مستخلص وإشعاراتها الدائنة بقيمتها الإجمالية،
     /// والاحتجاز تصنيف محتجَز منها بسجل إفراج لا مبلغ
-    /// إضافي فوقها، فلا عدّ مزدوج. المبالغ قبل أي دفعات:
-    /// ربط الدفعات وكشف رصيد المورد خطوة تكامل لاحقة
-    /// صريحة، لأن تعريفات الأرصدة القائمة لا تُمس هنا.
+    /// إضافي فوقها، فلا عدّ مزدوج. ربط الدفعات تصنيف
+    /// إلحاقي لدفعات مورد قائمة (لا مال جديد): دفعات
+    /// المستخلص تسدد المستحق الآن، والدفعة المقدمة
+    /// المدفوعة منفصلة حتى لا تُخصم مرتين مع استردادها.
+    /// تعريفات رصيد المورد وفواتير الشراء والخزينة القائمة
+    /// لا تُمس هنا ولا تتغير بالتخصيص.
     /// </summary>
     public sealed record ContractorAgreementSummary(
         int AgreementId,
@@ -103,7 +106,60 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         decimal NetPayableApprovedAmount,
         decimal TotalOwedBeforePayments,
         decimal PayableNowBeforePayments,
-        int ApprovedCertificateCount);
+        int ApprovedCertificateCount,
+        decimal CertificatePaymentsAllocatedAmount = 0m,
+        decimal RemainingPayableNowAmount = 0m,
+        decimal AdvancePaidAmount = 0m,
+        decimal AdvanceRemainingToPayAmount = 0m);
+
+    /// <summary>صف اتفاق في قائمة مشروع مع ملخصه التراكمي.</summary>
+    public sealed record BoqAgreementListItem(
+        ContractorAgreement Agreement,
+        string ContractorName,
+        string? StageName,
+        ContractorAgreementSummary Summary,
+        int CertificateCount)
+    {
+        public string SummaryLine =>
+            $"{Agreement.Title} — {ContractorName}" +
+            (StageName == null ? string.Empty : $" — {StageName}") +
+            $" | {Agreement.State} | مستخلصات {CertificateCount}" +
+            $" (معتمد {Summary.ApprovedCertificateCount})" +
+            $" | قيمة الاتفاق {Summary.ContractValue:N2} ج.م" +
+            $" | مستحق الآن {Summary.PayableNowBeforePayments:N2}" +
+            $" | مسدد مربوط {Summary.CertificatePaymentsAllocatedAmount:N2}" +
+            $" | متبقٍّ الآن {Summary.RemainingPayableNowAmount:N2}" +
+            $" | محتجَز باقٍ {Summary.RetentionHeldAmount:N2} ج.م";
+    }
+
+    /// <summary>تفاصيل اتفاق كاملة لشاشة واحدة وطباعة مستخلص.</summary>
+    public sealed record BoqAgreementDetail(
+        ContractorAgreement Agreement,
+        string ProjectName,
+        string? ProjectCode,
+        string ContractorName,
+        string? StageName,
+        IReadOnlyList<BoqLine> Lines,
+        IReadOnlyList<ProgressCertificate> Certificates,
+        IReadOnlyList<ContractorCertificateInvoice> Invoices,
+        IReadOnlyList<RetentionEvent> RetentionEvents,
+        IReadOnlyList<CertificatePaymentAllocation> Allocations,
+        IReadOnlyList<CertificateEvent> Events,
+        ContractorAgreementSummary Summary);
+
+    /// <summary>دفعة مورد قائمة قابلة للربط وباقيها غير المخصص.</summary>
+    public sealed record BoqAllocatablePayment(
+        SupplierPayment Payment,
+        decimal AllocatedAmount,
+        decimal RemainingAmount)
+    {
+        public string DisplayLine =>
+            $"{Payment.TransactionNumber} — " +
+            $"{Payment.PaymentDate:yyyy-MM-dd} — " +
+            $"{Payment.PaymentMethod} — الدفعة {Payment.Amount:N2}" +
+            $" ج.م | مربوط منها {AllocatedAmount:N2}" +
+            $" | متاح للربط {RemainingAmount:N2} ج.م";
+    }
 
     /// <summary>
     /// خدمة مستخلصات مقاولين BOQ (بند 8، قرارات المستخدم
@@ -572,6 +628,20 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             var retentionEvents = await _context.RetentionEvents
                 .Where(e => e.AgreementId == agreementId)
                 .ToListAsync();
+            var allocations = await _context
+                .CertificatePaymentAllocations
+                .Where(a => a.AgreementId == agreementId)
+                .ToListAsync();
+            decimal certificateAllocated = allocations
+                .Where(a => BucketKind(a)
+                    == CertificatePaymentAllocationKinds
+                        .CertificatePayment)
+                .Sum(a => a.Amount);
+            decimal advancePaid = allocations
+                .Where(a => BucketKind(a)
+                    == CertificatePaymentAllocationKinds
+                        .AdvancePayment)
+                .Sum(a => a.Amount);
 
             decimal invoicedGross = invoices.Sum(i => i.GrossAmount);
             decimal retentionHeld = retentionEvents.Sum(e => e.Amount);
@@ -587,6 +657,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             var latest = approved
                 .OrderByDescending(c => c.Number)
                 .FirstOrDefault();
+            decimal payableNow = totalOwed - retentionHeld;
             return new ContractorAgreementSummary(
                 agreementId,
                 boqLines.Sum(l => BoqCertificateLogic.RoundMoney(
@@ -602,8 +673,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 deductions,
                 approved.Sum(c => c.NetPayableAmount),
                 totalOwed,
-                totalOwed - retentionHeld,
-                approved.Count);
+                payableNow,
+                approved.Count,
+                certificateAllocated,
+                payableNow - certificateAllocated,
+                advancePaid,
+                agreement.AdvanceAmount - advancePaid);
         }
 
         /// <summary>ملخصات كل اتفاقات مقاول عبر المشاريع.</summary>
@@ -620,6 +695,319 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 summaries.Add(await GetAgreementSummaryAsync(id));
             return summaries;
         }
+
+        // ---------- القوائم والتفاصيل وربط الدفعات ----------
+
+        /// <summary>اتفاقات مشروع بملخصاتها لتبويب المستخلصات.</summary>
+        public async Task<IReadOnlyList<BoqAgreementListItem>>
+            ListAgreementsAsync(int projectId)
+        {
+            var agreements = await _context.ContractorAgreements
+                .Where(a => a.ProjectId == projectId)
+                .OrderBy(a => a.Id).ToListAsync();
+            var items = new List<BoqAgreementListItem>();
+            foreach (var agreement in agreements)
+            {
+                string? stage = agreement.StageId.HasValue
+                    ? await _context.SiteProjectStages
+                        .Where(s => s.Id == agreement.StageId.Value)
+                        .Select(s => s.StageName)
+                        .FirstOrDefaultAsync() : null;
+                int certificates = await _context.ProgressCertificates
+                    .CountAsync(c => c.AgreementId == agreement.Id);
+                items.Add(new BoqAgreementListItem(
+                    agreement,
+                    await ContractorNameAsync(
+                        agreement.SupplierOrContractorId),
+                    stage,
+                    await GetAgreementSummaryAsync(agreement.Id),
+                    certificates));
+            }
+            return items;
+        }
+
+        /// <summary>تفاصيل اتفاق: بنود ومستخلصات وفواتير واحتجاز ودفعات مربوطة وسجل.</summary>
+        public async Task<BoqAgreementDetail> GetDetailAsync(
+            int agreementId)
+        {
+            var agreement = await LoadAgreementAsync(agreementId);
+            var project = await _context.SiteProjects
+                .FirstOrDefaultAsync(p => p.Id == agreement.ProjectId);
+            string? stage = agreement.StageId.HasValue
+                ? await _context.SiteProjectStages
+                    .Where(s => s.Id == agreement.StageId.Value)
+                    .Select(s => s.StageName)
+                    .FirstOrDefaultAsync() : null;
+            return new BoqAgreementDetail(
+                agreement,
+                project?.ProjectName ?? "مشروع غير موجود",
+                project?.ProjectCode,
+                await ContractorNameAsync(
+                    agreement.SupplierOrContractorId),
+                stage,
+                await _context.BoqLines
+                    .Where(l => l.AgreementId == agreementId && l.IsActive)
+                    .OrderBy(l => l.SortOrder).ThenBy(l => l.Id)
+                    .ToListAsync(),
+                await _context.ProgressCertificates
+                    .Where(c => c.AgreementId == agreementId)
+                    .OrderBy(c => c.Number).ThenBy(c => c.Id)
+                    .ToListAsync(),
+                await _context.ContractorCertificateInvoices
+                    .Where(i => i.AgreementId == agreementId)
+                    .OrderBy(i => i.Id).ToListAsync(),
+                await _context.RetentionEvents
+                    .Where(e => e.AgreementId == agreementId)
+                    .OrderBy(e => e.OccurredAtUtc).ToListAsync(),
+                await _context.CertificatePaymentAllocations
+                    .Where(a => a.AgreementId == agreementId)
+                    .OrderBy(a => a.OccurredAtUtc).ToListAsync(),
+                await _context.CertificateEvents
+                    .Where(e => e.AgreementId == agreementId)
+                    .OrderBy(e => e.OccurredAtUtc).ToListAsync(),
+                await GetAgreementSummaryAsync(agreementId));
+        }
+
+        /// <summary>
+        /// دفعات مقاول قائمة على الحساب (بلا فاتورة شراء
+        /// مرتبطة) وباقي كل منها غير المخصص — مصدر الربط
+        /// الوحيد، فلا نقدية تُصنَّف مرتين.
+        /// </summary>
+        public async Task<IReadOnlyList<BoqAllocatablePayment>>
+            GetAllocatablePaymentsAsync(int supplierOrContractorId)
+        {
+            var payments = await _context.SupplierPayments
+                .Where(p => p.SupplierOrContractorId
+                        == supplierOrContractorId
+                    && p.PurchaseInvoiceId == null && p.Amount > 0m)
+                .OrderByDescending(p => p.PaymentDate)
+                .ThenByDescending(p => p.ID).ToListAsync();
+            var ids = payments.Select(p => p.ID).ToList();
+            var allocations = await _context
+                .CertificatePaymentAllocations
+                .Where(a => ids.Contains(a.SupplierPaymentId))
+                .ToListAsync();
+            return payments.Select(p =>
+            {
+                decimal allocated = allocations
+                    .Where(a => a.SupplierPaymentId == p.ID)
+                    .Sum(a => a.Amount);
+                return new BoqAllocatablePayment(
+                    p, allocated, p.Amount - allocated);
+            }).Where(x => x.RemainingAmount > 0m).ToList();
+        }
+
+        /// <summary>
+        /// ربط جزء من دفعة مورد قائمة باتفاق/مستخلص معتمد:
+        /// تصنيف فقط بسقوف صريحة — باقي الدفعة غير المخصص،
+        /// ومتبقي المستحق الآن (أو صافي المستخلص المحدد)،
+        /// أو متبقي الدفعة المقدمة المتفق عليها لنوعها.
+        /// لا حركة خزينة ولا رصيد مورد يتغير هنا.
+        /// </summary>
+        public async Task<CertificatePaymentAllocation>
+            AllocatePaymentAsync(
+                int agreementId, int? certificateId,
+                int supplierPaymentId, decimal amount, string kind,
+                BoqActor actor, string? reason = null)
+        {
+            Require(actor, AppPermission.Edit);
+            amount = BoqCertificateLogic.RoundMoney(amount);
+            if (amount <= 0m)
+                throw new ContractorBoqException(
+                    "مبلغ ربط الدفعة يجب أن يكون موجبًا.");
+            if (kind != CertificatePaymentAllocationKinds
+                    .CertificatePayment
+                && kind != CertificatePaymentAllocationKinds
+                    .AdvancePayment)
+                throw new ContractorBoqException(
+                    "نوع ربط الدفعة: دفعة مستخلص أو دفعة مقدمة فقط؛ " +
+                    "العكس بإجراء عكس الربط بسبب مكتوب.");
+            var agreement = await LoadAgreementAsync(agreementId);
+            var payment = await _context.SupplierPayments
+                .FirstOrDefaultAsync(p => p.ID == supplierPaymentId)
+                ?? throw new ContractorBoqException(
+                    "الدفعة المختارة غير موجودة في مدفوعات الموردين.");
+            if (payment.SupplierOrContractorId
+                != agreement.SupplierOrContractorId)
+                throw new ContractorBoqException(
+                    "الدفعة لمقاول آخر غير مقاول هذا الاتفاق؛ " +
+                    "لا تُربط نقدية مقاول بمستحق مقاول غيره.");
+            if (payment.PurchaseInvoiceId.HasValue)
+                throw new ContractorBoqException(
+                    "الدفعة مرتبطة بفاتورة شراء أصلًا؛ ربطها بمستخلص " +
+                    "يصنّف النقدية نفسها مرتين. اختر دفعة على الحساب " +
+                    "أو سجّل دفعة جديدة من مدفوعات الموردين أولًا.");
+
+            ProgressCertificate? certificate = null;
+            if (certificateId.HasValue)
+            {
+                if (kind == CertificatePaymentAllocationKinds
+                        .AdvancePayment)
+                    throw new ContractorBoqException(
+                        "الدفعة المقدمة تُربط بالاتفاق لا بمستخلص بعينه؛ " +
+                        "استردادها يظهر في صافي المستخلصات.");
+                certificate = await LoadCertificateAsync(
+                    certificateId.Value);
+                if (certificate.AgreementId != agreementId)
+                    throw new ContractorBoqException(
+                        "المستخلص المختار لا ينتمي لهذا الاتفاق.");
+                if (certificate.State
+                    != ProgressCertificateStates.Approved)
+                    throw new ContractorBoqException(
+                        "لا تُربط دفعة إلا بمستخلص معتمد؛ المسودة " +
+                        "والمعكوس بإشعار دائن لا مستحق لهما الآن.");
+            }
+
+            var paymentAllocations = await _context
+                .CertificatePaymentAllocations
+                .Where(a => a.SupplierPaymentId == supplierPaymentId)
+                .ToListAsync();
+            decimal paymentRemaining = payment.Amount
+                - paymentAllocations.Sum(a => a.Amount);
+            if (amount > paymentRemaining)
+                throw new ContractorBoqException(
+                    $"مبلغ الربط يتجاوز باقي الدفعة غير المربوط " +
+                    $"({paymentRemaining:N2} ج.م من {payment.Amount:N2})؛ " +
+                    "لا تُربط النقدية نفسها مرتين.");
+
+            var summary = await GetAgreementSummaryAsync(agreementId);
+            if (kind == CertificatePaymentAllocationKinds
+                    .AdvancePayment)
+            {
+                if (amount > summary.AdvanceRemainingToPayAmount)
+                    throw new ContractorBoqException(
+                        "مبلغ الربط يتجاوز متبقي الدفعة المقدمة " +
+                        $"المتفق عليها ({summary.AdvanceRemainingToPayAmount:N2} ج.م)؛ " +
+                        "الزائد دفعة مستخلص إن وُجد مستحق معتمد.");
+            }
+            else if (certificate != null)
+            {
+                var certAllocations = await _context
+                    .CertificatePaymentAllocations
+                    .Where(a => a.CertificateId == certificate.Id)
+                    .ToListAsync();
+                decimal certRemaining = certificate.NetPayableAmount
+                    - certAllocations
+                        .Where(a => BucketKind(a)
+                            == CertificatePaymentAllocationKinds
+                                .CertificatePayment)
+                        .Sum(a => a.Amount);
+                if (amount > certRemaining)
+                    throw new ContractorBoqException(
+                        $"مبلغ الربط يتجاوز متبقي صافي المستخلص " +
+                        $"{certificate.Number} ({certRemaining:N2} ج.م)؛ " +
+                        "اربط الباقي بالاتفاق إن كان احتجازًا مفرجًا.");
+            }
+            else if (amount > summary.RemainingPayableNowAmount)
+            {
+                throw new ContractorBoqException(
+                    "مبلغ الربط يتجاوز متبقي المستحق الآن على الاتفاق " +
+                    $"({summary.RemainingPayableNowAmount:N2} ج.م: صافي معتمد " +
+                    "واحتجاز مفرج ناقص المربوط)؛ لا سداد فوق المستحق.");
+            }
+
+            var allocation = new CertificatePaymentAllocation
+            {
+                AgreementId = agreementId,
+                CertificateId = certificateId,
+                SupplierPaymentId = supplierPaymentId,
+                Kind = kind,
+                Amount = amount,
+                Reason = TrimOrNull(reason),
+                ActorUserKey = actor.UserKey,
+                ActorUsername = actor.Username,
+                ActorRole = actor.Role?.ToString()
+            };
+            _context.CertificatePaymentAllocations.Add(allocation);
+            if (certificate != null)
+                _context.CertificateEvents.Add(NewEvent(
+                    certificate, actor,
+                    CertificateEventTypes.PaymentAllocated,
+                    $"{kind} {amount:N2} ج.م من دفعة " +
+                    payment.TransactionNumber, false));
+            await _context.SaveChangesAsync();
+            return allocation;
+        }
+
+        /// <summary>
+        /// عكس ربط دفعة بتخصيص سالب بسبب مكتوب وبصلاحية
+        /// اعتماد المستخلصات — الأصل باقٍ لا يُعدَّل ولا يُحذف.
+        /// </summary>
+        public async Task<CertificatePaymentAllocation>
+            ReversePaymentAllocationAsync(
+                string allocationId, decimal amount,
+                BoqActor actor, string reason)
+        {
+            Require(actor, AppPermission.ApproveCertificates);
+            if (string.IsNullOrWhiteSpace(reason))
+                throw new ContractorBoqException(
+                    "عكس ربط دفعة يتطلب سببًا مكتوبًا.");
+            amount = BoqCertificateLogic.RoundMoney(amount);
+            if (amount <= 0m)
+                throw new ContractorBoqException(
+                    "مبلغ عكس الربط يجب أن يكون موجبًا.");
+            var original = await _context
+                .CertificatePaymentAllocations
+                .FirstOrDefaultAsync(a => a.Id == allocationId)
+                ?? throw new ContractorBoqException(
+                    "ربط الدفعة الأصلي غير موجود.");
+            if (original.Kind
+                == CertificatePaymentAllocationKinds.Reversal)
+                throw new ContractorBoqException(
+                    "صف عكس الربط لا يُعكس؛ اعكس الربط الأصلي إن لزم.");
+            var reversals = await _context
+                .CertificatePaymentAllocations
+                .Where(a => a.ReversesAllocationId == allocationId)
+                .ToListAsync();
+            decimal reversible = original.Amount
+                + reversals.Sum(a => a.Amount);
+            if (amount > reversible)
+                throw new ContractorBoqException(
+                    $"مبلغ العكس يتجاوز باقي الربط القابل للعكس " +
+                    $"({reversible:N2} ج.م).");
+            var reversal = new CertificatePaymentAllocation
+            {
+                AgreementId = original.AgreementId,
+                CertificateId = original.CertificateId,
+                SupplierPaymentId = original.SupplierPaymentId,
+                Kind = CertificatePaymentAllocationKinds.Reversal,
+                ReversedKind = original.Kind,
+                ReversesAllocationId = original.Id,
+                Amount = -amount,
+                Reason = reason.Trim(),
+                ActorUserKey = actor.UserKey,
+                ActorUsername = actor.Username,
+                ActorRole = actor.Role?.ToString()
+            };
+            _context.CertificatePaymentAllocations.Add(reversal);
+            if (original.CertificateId.HasValue)
+            {
+                var certificate = await _context.ProgressCertificates
+                    .FirstOrDefaultAsync(
+                        c => c.Id == original.CertificateId.Value);
+                if (certificate != null)
+                    _context.CertificateEvents.Add(NewEvent(
+                        certificate, actor,
+                        CertificateEventTypes.PaymentAllocationReversed,
+                        reason.Trim(), false));
+            }
+            await _context.SaveChangesAsync();
+            return reversal;
+        }
+
+        /// <summary>نوع التخصيص في الملخص: العكس يتبع نوع أصله.</summary>
+        private static string BucketKind(
+            CertificatePaymentAllocation allocation) =>
+            allocation.Kind
+                == CertificatePaymentAllocationKinds.Reversal
+                ? allocation.ReversedKind ?? string.Empty
+                : allocation.Kind;
+
+        private async Task<string> ContractorNameAsync(int supplierId) =>
+            await _context.SuppliersOrContractors
+                .Where(s => s.ID == supplierId)
+                .Select(s => s.Name)
+                .FirstOrDefaultAsync() ?? "مقاول غير موجود";
 
         // ---------- داخلي ----------
 

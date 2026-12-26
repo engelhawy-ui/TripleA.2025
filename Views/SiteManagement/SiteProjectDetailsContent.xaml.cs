@@ -378,6 +378,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     .OrderByDescending(n => n.CreatedAt).ToList();
                 await LoadSnagsAsync();
                 await LoadChangeOrdersAsync();
+                await LoadBoqAgreementsAsync();
 
                 // تحميل سجل التعديلات (استعلام مباشر: الخدمة لا تُضمّن AuditLogs ولا يوجد تحميل كسول)
                 AuditLogsItemsControl.ItemsSource = await _context.SiteAuditLogs
@@ -972,6 +973,75 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             {
                 var window = new ChangeOrderWindow(
                     _projectId, orderId) { Owner = HostWindow };
+                window.ShowDialog();
+                await LoadProjectAsync();
+            }
+        }
+
+        // ---------- مستخلصات مقاولين BOQ (بند 8) ----------
+
+        private System.Collections.Generic.List<BoqAgreementListItem>
+            _boqAgreementItems = new();
+
+        private async Task LoadBoqAgreementsAsync()
+        {
+            try
+            {
+                using var boqContext = new AppDbContext();
+                var service = new ContractorBoqService(boqContext);
+                _boqAgreementItems =
+                    (await service.ListAgreementsAsync(_projectId))
+                    .ToList();
+                BoqSummaryText.Text = _boqAgreementItems.Count == 0
+                    ? "لا اتفاقات مقاول بجدول كميات بعد. الاتفاق بشروط احتجاز ودفعة صريحة وبنود مسعّرة، والمستخلص قياس تراكمي باعتماد وفاتورة مستقلة بالإجمالي واحتجاز منفصل."
+                    : $"اتفاقات {_boqAgreementItems.Count} | " +
+                      $"مستحق الآن {_boqAgreementItems.Sum(i => i.Summary.PayableNowBeforePayments):N2} ج.م | " +
+                      $"مسدد مربوط {_boqAgreementItems.Sum(i => i.Summary.CertificatePaymentsAllocatedAmount):N2} | " +
+                      $"متبقٍّ الآن {_boqAgreementItems.Sum(i => i.Summary.RemainingPayableNowAmount):N2} | " +
+                      $"محتجَز باقٍ {_boqAgreementItems.Sum(i => i.Summary.RetentionHeldAmount):N2} ج.م";
+                ApplyBoqFilter();
+            }
+            catch (Exception ex)
+            {
+                BoqSummaryText.Text =
+                    "تعذر تحميل مستخلصات المقاولين: " +
+                    ArabicError.Format("تحميل مستخلصات المقاولين",
+                        ex.InnerException ?? ex);
+            }
+        }
+
+        private void ApplyBoqFilter()
+        {
+            string search =
+                BoqSearchTextBox?.Text?.Trim() ?? string.Empty;
+            BoqAgreementItemsControl.ItemsSource = _boqAgreementItems
+                .Where(i => search.Length == 0
+                            || i.SummaryLine.Contains(search)
+                            || i.Agreement.Title.Contains(search)
+                            || i.ContractorName.Contains(search))
+                .ToList();
+        }
+
+        private void BoqSearch_TextChanged(
+            object sender, TextChangedEventArgs e) =>
+            ApplyBoqFilter();
+
+        private async void AddBoqAgreementButton_Click(
+            object sender, RoutedEventArgs e)
+        {
+            var window = new ContractorBoqWindow(_projectId)
+                { Owner = HostWindow };
+            window.ShowDialog();
+            await LoadProjectAsync();
+        }
+
+        private async void OpenBoqAgreementButton_Click(
+            object sender, RoutedEventArgs e)
+        {
+            if (sender is Button button && button.Tag is int agreementId)
+            {
+                var window = new ContractorBoqWindow(
+                    _projectId, agreementId) { Owner = HostWindow };
                 window.ShowDialog();
                 await LoadProjectAsync();
             }

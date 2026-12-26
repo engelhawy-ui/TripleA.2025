@@ -54,6 +54,23 @@ namespace SimpleAccountingAppNew.Models.SiteManagement
             { Withheld, Released, WithholdingReversed };
     }
 
+    /// <summary>
+    /// أنواع تخصيص دفعة قائمة لاتفاق/مستخلص (ربط الدفعات):
+    /// دفعة مستخلص تسدد صافيًا مستحقًا الآن (صافي معتمد +
+    /// احتجاز مفرج)، ودفعة مقدمة تسدد الدفعة المتفق عليها
+    /// نفسها — فصل النوعين يمنع خصم الدفعة المقدمة مرتين
+    /// (استردادها مخصوم من صافي المستخلصات أصلًا). العكس
+    /// تخصيص سالب بسبب لا تعديل ولا حذف.
+    /// </summary>
+    public static class CertificatePaymentAllocationKinds
+    {
+        public const string CertificatePayment = "دفعة مستخلص";
+        public const string AdvancePayment = "دفعة مقدمة";
+        public const string Reversal = "عكس تخصيص دفعة";
+        public static readonly string[] All =
+            { CertificatePayment, AdvancePayment, Reversal };
+    }
+
     /// <summary>أنواع أحداث المستخلص الإلحاقية.</summary>
     public static class CertificateEventTypes
     {
@@ -63,6 +80,9 @@ namespace SimpleAccountingAppNew.Models.SiteManagement
         public const string SelfApproved = "SelfApproved";
         public const string ReversedByCreditNote = "ReversedByCreditNote";
         public const string RetentionReleased = "RetentionReleased";
+        public const string PaymentAllocated = "PaymentAllocated";
+        public const string PaymentAllocationReversed =
+            "PaymentAllocationReversed";
 
         public static string DisplayName(string? type) => type switch
         {
@@ -72,6 +92,8 @@ namespace SimpleAccountingAppNew.Models.SiteManagement
             SelfApproved => "اعتماد ذاتي",
             ReversedByCreditNote => "عكس بإشعار دائن",
             RetentionReleased => "إفراج عن احتجاز",
+            PaymentAllocated => "ربط دفعة",
+            PaymentAllocationReversed => "عكس ربط دفعة",
             _ => type ?? string.Empty
         };
     }
@@ -525,5 +547,64 @@ namespace SimpleAccountingAppNew.Models.SiteManagement
         public bool IsSelfApproval { get; set; }
 
         public virtual ProgressCertificate? Certificate { get; set; }
+    }
+
+    /// <summary>
+    /// تخصيص دفعة مورد قائمة لاتفاق مقاول BOQ (ربط
+    /// الدفعات، بند 8): تصنيف إلحاقي بمفتاح GUID لدفعة
+    /// مسجلة أصلًا في مدفوعات الموردين بحركتها في الخزينة
+    /// — لا مال جديد هنا ولا حركة خزينة ثانية ولا تغيير
+    /// لدلالة رصيد المورد أو فواتير الشراء؛ التخصيص يجيب
+    /// فقط «كم سُدد من مستحق هذا الاتفاق/المستخلص وبأي
+    /// دفعة». المبلغ موقّع: تخصيص موجب وعكسه سالب بسبب
+    /// مكتوب وبمرجع التخصيص الأصلي ونوعه، فلا تعديل ولا
+    /// حذف. دفعة مرتبطة بفاتورة شراء لا تُخصَّص هنا حتى
+    /// لا تُصنَّف النقدية نفسها مرتين.
+    /// </summary>
+    [Table("CertificatePaymentAllocations")]
+    public class CertificatePaymentAllocation
+    {
+        [Key]
+        [MaxLength(36)]
+        public string Id { get; set; } = Guid.NewGuid().ToString();
+
+        [Required]
+        public int AgreementId { get; set; }
+
+        /// <summary>المستخلص المعتمد المسدد إن حُدد؛ فارغ = على الاتفاق (احتجاز مفرج مثلًا).</summary>
+        public int? CertificateId { get; set; }
+
+        /// <summary>دفعة المورد القائمة المصنَّفة — بلا تنقّل حتى لا يُحذف تبعًا.</summary>
+        [Required]
+        public int SupplierPaymentId { get; set; }
+
+        [Required]
+        [MaxLength(50)]
+        public string Kind { get; set; } =
+            CertificatePaymentAllocationKinds.CertificatePayment;
+
+        /// <summary>نوع التخصيص الأصلي عند العكس — به يُصنَّف السالب في الملخص.</summary>
+        [MaxLength(50)]
+        public string? ReversedKind { get; set; }
+
+        /// <summary>التخصيص الأصلي الذي يعكسه هذا الصف إن كان عكسًا.</summary>
+        [MaxLength(36)]
+        public string? ReversesAllocationId { get; set; }
+
+        [Column(TypeName = "decimal(18, 2)")]
+        public decimal Amount { get; set; }
+
+        public DateTime OccurredAtUtc { get; set; } = DateTime.UtcNow;
+
+        [MaxLength(2000)]
+        public string? Reason { get; set; }
+
+        public int? ActorUserKey { get; set; }
+
+        [MaxLength(100)]
+        public string? ActorUsername { get; set; }
+
+        [MaxLength(50)]
+        public string? ActorRole { get; set; }
     }
 }
