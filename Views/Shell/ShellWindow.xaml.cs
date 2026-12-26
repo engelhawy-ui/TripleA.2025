@@ -109,6 +109,7 @@ namespace SimpleAccountingAppNew.Views.Shell
                 : Visibility.Collapsed;
             if (AppProfile.IsTrial)
                 TrialBannerText.Text = TrialModeService.BannerText;
+            ThemeService.LoadAndApply();
             BuildTopMenu();
             RefreshUserAndVersion();
             _ = RefreshHeaderBadgesAsync();
@@ -1080,6 +1081,13 @@ namespace SimpleAccountingAppNew.Views.Shell
                 MenuAction("طي القائمة الجانبية أو توسيعها",
                     () => Sidebar.SetCollapsed(!Sidebar.IsCollapsed)),
                 MenuSeparator(),
+                MenuAction("☀️ الوضع الفاتح",
+                    () => ThemeService.SetMode(AppThemeMode.Light)),
+                MenuAction("🌙 الوضع الداكن",
+                    () => ThemeService.SetMode(AppThemeMode.Dark)),
+                MenuAction("🖥️ المظهر حسب النظام",
+                    () => ThemeService.SetMode(AppThemeMode.System)),
+                MenuSeparator(),
                 MenuRoute(ShellRoutes.Notifications),
                 MenuRoute(ShellRoutes.Todo),
                 MenuRoute(ShellRoutes.Dashboard),
@@ -1119,6 +1127,21 @@ namespace SimpleAccountingAppNew.Views.Shell
                 _syncConflictsMenuItem, "تعارضات المزامنة");
             _syncConflictsMenuItem.Click += SyncConflicts_Click;
             TopMenu.Items.Add(_syncConflictsMenuItem);
+
+            var themeItem = new MenuItem
+            {
+                Header = ThemeService.IsDark ? "☀️ فاتح" : "🌙 داكن",
+                Style = (Style)FindResource("ShellTopMenuItemStyle"),
+                ToolTip = "تبديل الوضع الفاتح والداكن لراحة العين"
+            };
+            AutomationProperties.SetAutomationId(themeItem, "ShellThemeToggle");
+            AutomationProperties.SetName(themeItem, "تبديل المظهر");
+            themeItem.Click += (_, _) =>
+            {
+                ThemeService.Toggle();
+                themeItem.Header = ThemeService.IsDark ? "☀️ فاتح" : "🌙 داكن";
+            };
+            TopMenu.Items.Add(themeItem);
         }
 
         internal static string SyncConflictsMenuHeader(int? conflicts) =>
