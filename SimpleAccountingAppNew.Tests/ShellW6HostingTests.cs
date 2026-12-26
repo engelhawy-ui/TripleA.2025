@@ -252,6 +252,89 @@ namespace SimpleAccountingAppNew.Tests
                 Source("AboutWindow.Wrapper.cs"));
         }
 
+        [Theory]
+        // معالجات الرجوع/الرئيسية في شاشات التقارير: جسم كتلة سليم
+        // (لا expression-bodied يبدأ بـif — كسر بناء Windows CI
+        // 51877798275 بسبعين خطأ)، وبنفس شرط المضيف ووجهة التنقّل.
+        [InlineData("Views/ReportsCenterWindow.xaml.cs",
+            "private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e)",
+            "SimpleAccountingAppNew.Views.ReportNavigation.GoHome(hostWindow)")]
+        [InlineData("Views/CustomReportWindow.xaml.cs",
+            "private void BackToReportsCenter_Click(object sender, System.Windows.RoutedEventArgs e)",
+            "SimpleAccountingAppNew.Views.ReportNavigation.GoReportsCenter(hostWindow)")]
+        [InlineData("Views/CustomReportWindow.xaml.cs",
+            "private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e)",
+            "SimpleAccountingAppNew.Views.ReportNavigation.GoHome(hostWindow)")]
+        [InlineData("Views/AdvancedReportsWindow.xaml.cs",
+            "private void BackToReportsCenter_Click(object sender, RoutedEventArgs e)",
+            "ReportNavigation.GoReportsCenter(hostWindow)")]
+        [InlineData("Views/AdvancedReportsWindow.xaml.cs",
+            "private void HomeButton_Click(object sender, RoutedEventArgs e)",
+            "ReportNavigation.GoHome(hostWindow)")]
+        [InlineData("Views/TreasuryReportsPage.xaml.cs",
+            "private void BackToReportsCenter_Click(object sender, System.Windows.RoutedEventArgs e)",
+            "SimpleAccountingAppNew.Views.ReportNavigation.GoReportsCenter(hostWindow)")]
+        [InlineData("Views/TreasuryReportsPage.xaml.cs",
+            "private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e)",
+            "SimpleAccountingAppNew.Views.ReportNavigation.GoHome(hostWindow)")]
+        public void ReportNavigationHandlers_AreBlockBodiedWithSameBehaviour(
+            string relativePath, string signature, string navigation)
+        {
+            string code = Source(relativePath.Split('/'));
+            string expected =
+                signature + "\n        {\n" +
+                "            if (HostWindow is { } hostWindow) " +
+                navigation + ";\n        }";
+            Assert.Contains(expected, code);
+        }
+
+        [Fact]
+        public void NoW6OwnedSource_UsesExpressionBodiedStatement()
+        {
+            // كل ملفات إنتاج W6 (المحتوى والـwrappers والاستضافة
+            // والقاعدة): لا جسم تعبيري يبدأ بجملة (if/for/try/return…)
+            // فهي صياغة غير صالحة في C#. التعبيرات السليمة
+            // (=> throw/await/new/استدعاء) واللامبدات ذات الكتلة
+            // (() => { … }) لا يمسّها هذا الفحص.
+            string[] codeFiles =
+            {
+                "AIChatPage.Hosting.cs", "AIChatPage.xaml.cs",
+                "AboutWindow.Wrapper.cs", "AboutWindow.xaml.cs",
+                "EmployeesPage.Wrapper.cs", "EmployeesPage.xaml.cs",
+                "ExcelFilesPage.Wrapper.cs", "ExcelFilesPage.xaml.cs",
+                "ManageTemplatePlaceholdersPage.Hosting.cs",
+                "ManageTemplatePlaceholdersPage.xaml.cs",
+                "SettingsPage.Hosting.cs", "SettingsPage.xaml.cs",
+                "UserManagementPage.Wrapper.cs", "UserManagementPage.xaml.cs",
+                "Views/AdvancedReportsWindow.Wrapper.cs",
+                "Views/AdvancedReportsWindow.xaml.cs",
+                "Views/BackupRestoreWindow.Wrapper.cs",
+                "Views/BackupRestoreWindow.xaml.cs",
+                "Views/CustomReportWindow.Wrapper.cs",
+                "Views/CustomReportWindow.xaml.cs",
+                "Views/HelpWindow.Wrapper.cs", "Views/HelpWindow.xaml.cs",
+                "Views/MergeConflictsWindow.Wrapper.cs",
+                "Views/MergeConflictsWindow.xaml.cs",
+                "Views/ReportsAdminContentBase.cs",
+                "Views/ReportsCenterWindow.Wrapper.cs",
+                "Views/ReportsCenterWindow.xaml.cs",
+                "Views/Settings/AISettingsWindow.Wrapper.cs",
+                "Views/Settings/AISettingsWindow.xaml.cs",
+                "Views/TreasuryReportsPage.Wrapper.cs",
+                "Views/TreasuryReportsPage.xaml.cs"
+            };
+            const string invalidPattern =
+                @"=>\s*(if|else|for|foreach|while|do|switch|try|catch|" +
+                @"finally|lock|using|return|var|break|continue|goto|" +
+                @"yield|fixed|unsafe)\b";
+            foreach (string file in codeFiles)
+            {
+                string code = Source(file.Split('/'));
+                Assert.False(Regex.IsMatch(code, invalidPattern),
+                    $"{file}: expression-bodied statement (invalid C#)");
+            }
+        }
+
         [Fact]
         public void NoOwnedScreen_StillClosesOrNavigatesAsWindow()
         {
