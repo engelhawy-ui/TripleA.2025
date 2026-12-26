@@ -119,7 +119,7 @@ namespace SimpleAccountingAppNew.Tests
             var snap = HomeDashboardBuilder.Build(
                 Board(), items, 0, 0, UserRole.Manager, Today);
             Assert.Equal("30,000 ج.م", snap.Kpis[2].ValueText);
-            Assert.Contains("2 دفعة مؤكدة التاريخ", snap.Kpis[2].SupportText);
+            Assert.Contains("2 دفعة صادرة مؤكدة التاريخ خلال 7 أيام", snap.Kpis[2].SupportText);
             Assert.Contains("1 متأخرة", snap.Kpis[2].SupportText);
         }
 
@@ -156,7 +156,7 @@ namespace SimpleAccountingAppNew.Tests
                 UserRole.Manager, Today);
             Assert.Equal("0 ج.م", snap.Kpis[0].ValueText);
             Assert.Contains("لا مستحقات", snap.Kpis[1].SupportText);
-            Assert.Contains("لا دفعات مؤكدة التاريخ", snap.Kpis[2].SupportText);
+            Assert.Contains("لا دفعات صادرة مؤكدة التاريخ خلال 7 أيام", snap.Kpis[2].SupportText);
             Assert.Contains("لا طلبات ترخيص", snap.Kpis[3].SupportText);
             Assert.Equal(0, snap.AttentionTotal);
             Assert.Empty(snap.AttentionVisible);
@@ -345,6 +345,203 @@ namespace SimpleAccountingAppNew.Tests
             // لا اختيار (جديد/تالف): افتراضي الصورة
             Assert.Equal(4, HomeActionCatalog.ResolvePinned(
                 null, UserRole.Manager).Count);
+        }
+
+
+        // ===== جدول مشروعات وتراخيص قيد التنفيذ =====
+
+        private static HomeWorkInput Work(
+            HomeWorkKind kind, int id, int daysAgo,
+            decimal? progress = 40m, string? title = null) => new(
+            kind, id, title ?? $"عمل {id}", $"عميل {id}",
+            "مرحلة جارية", progress, Today.AddDays(-daysAgo));
+
+        [Fact]
+        public void WorkTable_ZeroRows_HonestArabicEmpty_NoViewAll()
+        {
+            var table = HomeDashboardBuilder.BuildWorkTable(
+                Array.Empty<HomeWorkInput>(), UserRole.Manager);
+            Assert.Empty(table.Rows);
+            Assert.Equal(0, table.Total);
+            Assert.Contains("لا مشروعات أو تراخيص قيد التنفيذ",
+                table.EmptyText);
+            Assert.Empty(table.ViewAll);
+        }
+
+        [Fact]
+        public void WorkTable_OneRow_ProgressAndDeepRoute()
+        {
+            var table = HomeDashboardBuilder.BuildWorkTable(
+                new[] { Work(HomeWorkKind.SiteProject, 9, 0, 45m) },
+                UserRole.Manager);
+            var row = Assert.Single(table.Rows);
+            Assert.Equal(1, table.Total);
+            Assert.Null(table.EmptyText);
+            Assert.Equal("45٪", row.ProgressText);
+            // نقر الصف: مسار المواقع بمعرف المشروع نفسه
+            Assert.Equal(HomeRouteKeys.Sites, row.Route.RouteKey);
+            Assert.Equal("9", row.Route.Parameter(
+                HomeRouteKeys.ParamProjectId));
+            var viewAll = Assert.Single(table.ViewAll);
+            Assert.Equal("عرض الكل ‹", viewAll.Label);
+            Assert.Equal(HomeRouteKeys.Sites, viewAll.Route.RouteKey);
+        }
+
+        [Fact]
+        public void WorkTable_FourRows_AllVisible()
+        {
+            var inputs = Enumerable.Range(1, 4)
+                .Select(i => Work(HomeWorkKind.LicenseWorkflow, i, i))
+                .ToArray();
+            var table = HomeDashboardBuilder.BuildWorkTable(
+                inputs, UserRole.Manager);
+            Assert.Equal(4, table.Rows.Count);
+            Assert.Equal(4, table.Total);
+            Assert.All(table.Rows, r =>
+            {
+                Assert.Equal(HomeRouteKeys.LicensesWorkflow,
+                    r.Route.RouteKey);
+                Assert.Equal(r.Id.ToString(), r.Route.Parameter(
+                    HomeRouteKeys.ParamWorkflowId));
+            });
+        }
+
+        [Fact]
+        public void WorkTable_MoreThanFour_CappedAtFour_TotalReal_ViewAllBothKinds()
+        {
+            var inputs = new[]
+            {
+                Work(HomeWorkKind.SiteProject, 1, 0),
+                Work(HomeWorkKind.LicenseWorkflow, 2, 1),
+                Work(HomeWorkKind.SiteProject, 3, 2),
+                Work(HomeWorkKind.LicenseWorkflow, 4, 3),
+                Work(HomeWorkKind.SiteProject, 5, 4),
+                Work(HomeWorkKind.LicenseWorkflow, 6, 5),
+            };
+            var table = HomeDashboardBuilder.BuildWorkTable(
+                inputs, UserRole.Manager);
+            Assert.Equal(4, table.Rows.Count);
+            Assert.Equal(6, table.Total);
+            Assert.Equal(new[] { 1, 2, 3, 4 },
+                table.Rows.Select(r => r.Id).ToArray());
+            // نوعان ظاهران = رابطان موسومان لا وجهة مجمعة مخترعة
+            Assert.Equal(2, table.ViewAll.Count);
+            Assert.Contains(table.ViewAll,
+                v => v.Label == "كل المشروعات ‹"
+                     && v.Route.RouteKey == HomeRouteKeys.Sites);
+            Assert.Contains(table.ViewAll,
+                v => v.Label == "كل التراخيص ‹"
+                     && v.Route.RouteKey
+                        == HomeRouteKeys.LicensesWorkflow);
+        }
+
+        [Fact]
+        public void WorkTable_OrderNewestActivityFirst_TiesByKindThenId()
+        {
+            var inputs = new[]
+            {
+                Work(HomeWorkKind.LicenseWorkflow, 7, 2),
+                Work(HomeWorkKind.SiteProject, 8, 2),
+                Work(HomeWorkKind.LicenseWorkflow, 3, 2),
+                Work(HomeWorkKind.SiteProject, 9, 0),
+                Work(HomeWorkKind.SiteProject, 1, 5),
+            };
+            var table = HomeDashboardBuilder.BuildWorkTable(
+                inputs, UserRole.Manager);
+            // الأحدث أولًا؛ تعادل اليوم نفسه: مشروع قبل ترخيص
+            // (ترتيب النوع) ثم المعرف تصاعديًا
+            Assert.Equal(new[] { 9, 8, 3, 7 },
+                table.Rows.Select(r => r.Id).ToArray());
+            Assert.Equal(5, table.Total);
+        }
+
+        [Fact]
+        public void WorkTable_DedupesSameKindAndId_KeepsNewest()
+        {
+            var inputs = new[]
+            {
+                Work(HomeWorkKind.SiteProject, 4, 3, 10m, "قديم"),
+                Work(HomeWorkKind.SiteProject, 4, 0, 60m, "محدث"),
+                // نفس المعرف بنوع آخر صف مختلف مشروع
+                Work(HomeWorkKind.LicenseWorkflow, 4, 1, 20m, "ترخيص"),
+            };
+            var table = HomeDashboardBuilder.BuildWorkTable(
+                inputs, UserRole.Manager);
+            Assert.Equal(2, table.Total);
+            Assert.Equal(2, table.Rows.Count);
+            var site = table.Rows.Single(
+                r => r.Kind == HomeWorkKind.SiteProject);
+            Assert.Equal("محدث", site.Title);
+            Assert.Equal("60٪", site.ProgressText);
+        }
+
+        [Fact]
+        public void WorkTable_EmployeeSeesSitesOnly_NoLicenseLeak()
+        {
+            var inputs = new[]
+            {
+                Work(HomeWorkKind.SiteProject, 1, 0, 30m, "مشروع ظاهر"),
+                Work(HomeWorkKind.LicenseWorkflow, 2, 0, 80m, "ترخيص محجوب"),
+            };
+            var table = HomeDashboardBuilder.BuildWorkTable(
+                inputs, UserRole.Employee);
+            var row = Assert.Single(table.Rows);
+            Assert.Equal(HomeWorkKind.SiteProject, row.Kind);
+            Assert.Equal(1, table.Total);
+            Assert.DoesNotContain(table.Rows,
+                r => r.Title.Contains("محجوب"));
+            var viewAll = Assert.Single(table.ViewAll);
+            Assert.Equal(HomeRouteKeys.Sites, viewAll.Route.RouteKey);
+        }
+
+        [Fact]
+        public void WorkTable_ViewerAndNoRole_LockedEmpty_NoNames()
+        {
+            var inputs = new[]
+            {
+                Work(HomeWorkKind.SiteProject, 1, 0),
+                Work(HomeWorkKind.LicenseWorkflow, 2, 0),
+            };
+            foreach (var role in new UserRole?[] { UserRole.Viewer, null })
+            {
+                var table = HomeDashboardBuilder.BuildWorkTable(
+                    inputs, role);
+                Assert.Empty(table.Rows);
+                Assert.Equal(0, table.Total);
+                Assert.Contains("لا صلاحية", table.EmptyText);
+                Assert.Empty(table.ViewAll);
+            }
+        }
+
+        [Fact]
+        public void WorkTable_NoProgressBasis_ShowsDash_ClampsOutOfRange()
+        {
+            var inputs = new[]
+            {
+                Work(HomeWorkKind.SiteProject, 1, 0, null),
+                Work(HomeWorkKind.LicenseWorkflow, 2, 1, 140m),
+            };
+            var table = HomeDashboardBuilder.BuildWorkTable(
+                inputs, UserRole.Manager);
+            Assert.Equal("—", table.Rows[0].ProgressText);
+            Assert.Null(table.Rows[0].ProgressPercentage);
+            Assert.Equal("100٪", table.Rows[1].ProgressText);
+        }
+
+        [Fact]
+        public void Snapshot_WorkTableFlowsThroughBuild()
+        {
+            var snap = HomeDashboardBuilder.Build(
+                Board(), Array.Empty<CashFlowPlanItem>(), 1, 0,
+                UserRole.Employee, Today,
+                new[]
+                {
+                    Work(HomeWorkKind.SiteProject, 5, 0),
+                    Work(HomeWorkKind.LicenseWorkflow, 6, 0),
+                });
+            Assert.Single(snap.WorkTable.Rows);
+            Assert.Equal(HomeWorkKind.SiteProject,
+                snap.WorkTable.Rows[0].Kind);
         }
 
         // ===== بحث شامل: ربط عميق =====

@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
+using SimpleAccountingAppNew.Services.SiteManagement;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -82,10 +83,54 @@ namespace SimpleAccountingAppNew.Services
         NotificationPriority Priority,
         DateTime? DueDate);
 
+    /// <summary>نوع صف في جدول «مشروعات وتراخيص قيد التنفيذ».</summary>
+    public enum HomeWorkKind { SiteProject, LicenseWorkflow }
+
+    /// <summary>
+    /// مدخل خام لصف جدول الرئيسية قبل فلترة الصلاحية والترتيب.
+    /// ProgressPercentage null تعني: لا أساس لقاعدة التقدم
+    /// القائمة (لا مراحل نهائية للمشروع / لا خطوات نشطة
+    /// للترخيص) فيُعرض «—» ولا تُخترع نسبة.
+    /// </summary>
+    public sealed record HomeWorkInput(
+        HomeWorkKind Kind,
+        int Id,
+        string Title,
+        string ClientName,
+        string StageOrStatus,
+        decimal? ProgressPercentage,
+        DateTime LastActivity);
+
+    /// <summary>صف ظاهر في جدول الرئيسية مع وجهة رابطه العميق.</summary>
+    public sealed record HomeWorkRow(
+        HomeWorkKind Kind,
+        int Id,
+        string Title,
+        string ClientName,
+        string StageOrStatus,
+        decimal? ProgressPercentage,
+        string ProgressText,
+        HomeRouteRequest Route);
+
+    /// <summary>رابط «عرض الكل» واحد لنوع عمل واحد.</summary>
+    public sealed record HomeWorkViewAll(string Label, HomeRouteRequest Route);
+
+    /// <summary>
+    /// جدول «مشروعات وتراخيص قيد التنفيذ»: 4 صفوف ظاهرة كحد
+    /// أقصى، العدد الكلي بعد فلترة الصلاحية ومنع التكرار،
+    /// ونص فراغ عربي صادق عند غياب الصفوف (null عند وجودها).
+    /// </summary>
+    public sealed record HomeWorkTable(
+        IReadOnlyList<HomeWorkRow> Rows,
+        int Total,
+        string? EmptyText,
+        IReadOnlyList<HomeWorkViewAll> ViewAll);
+
     /// <summary>
     /// لقطة جسم الرئيسية كما في الصورة المعتمدة: 4 مؤشرات فقط،
     /// انتباه اليوم (العدد الحقيقي + 3 ظاهرة كحد أقصى)، وشارة
-    /// إشعارات تساوي البنود القابلة للتنفيذ فعلًا.
+    /// إشعارات تساوي البنود القابلة للتنفيذ فعلًا، وجدول
+    /// «مشروعات وتراخيص قيد التنفيذ» آخر بلوك (4 صفوف كحد أقصى).
     /// </summary>
     public sealed class HomeDashboardSnapshot
     {
@@ -103,6 +148,11 @@ namespace SimpleAccountingAppNew.Services
         /// المخفي). لا عدّ لصفوف انتهى سببها ولا ازدواج.
         /// </summary>
         public int NotificationBadgeCount { get; init; }
+
+        /// <summary>جدول المشروعات والتراخيص قيد التنفيذ (مفلتر بالصلاحية).</summary>
+        public HomeWorkTable WorkTable { get; init; } =
+            new(Array.Empty<HomeWorkRow>(), 0, null,
+                Array.Empty<HomeWorkViewAll>());
     }
 
     /// <summary>
@@ -128,11 +178,21 @@ namespace SimpleAccountingAppNew.Services
     ///    مرتب بالأولوية ثم الأقرب تاريخًا ثم الأكبر مبلغًا (ترتيب
     ///    الباني القائم)، بعد منع تكرار (نوع+وجهة+عنوان) وفلترة
     ///    صلاحية وجهة كل بند. بلا وجهة صادقة = بلا زر = لا يُعرض.
+    ///  - جدول المشروعات والتراخيص: مشروعات مواقع غير مؤرشفة
+    ///    حالتها «قيد التنفيذ» أو «متوقفة»، وطلبات ترخيص بنفس
+    ///    تعريف مؤشر التراخيص أعلاه. التقدم بقاعدتي البرنامج
+    ///    القائمتين فقط: للمشروع نسبة المراحل النهائية الموزونة
+    ///    (SiteProjectService.CalculateLeafProgress)، وللترخيص
+    ///    ProgressPercentage المخزنة المحسوبة بخطواته الموزونة
+    ///    (WorkflowProgressService)؛ بلا مراحل/خطوات = «—».
+    ///    الترتيب: الأحدث نشاطًا أولًا، وعند التعادل النوع ثم
+    ///    المعرف تصاعديًا (ثابت وقابل للاختبار).
     /// </summary>
     public static class HomeDashboardBuilder
     {
         public const int AttentionVisibleMax = 3;
         public const int DuePaymentsWindowDays = 7;
+        public const int WorkRowsVisibleMax = 4;
 
         public static HomeDashboardSnapshot Build(
             MorningBoardSnapshot board,
@@ -140,7 +200,8 @@ namespace SimpleAccountingAppNew.Services
             int licensesInProgress,
             int unreadStoredNotifications,
             UserRole? role,
-            DateTime today)
+            DateTime today,
+            IReadOnlyList<HomeWorkInput>? workInputs = null)
         {
             var day = today.Date;
             var kpis = new List<HomeKpi>
@@ -159,8 +220,100 @@ namespace SimpleAccountingAppNew.Services
                 AttentionVisible = attention.Take(AttentionVisibleMax).ToList(),
                 AttentionTotal = attention.Count,
                 NotificationBadgeCount =
-                    attention.Count + Math.Max(0, unreadStoredNotifications)
+                    attention.Count + Math.Max(0, unreadStoredNotifications),
+                WorkTable = BuildWorkTable(
+                    workInputs ?? Array.Empty<HomeWorkInput>(), role)
             };
+        }
+
+        /// <summary>
+        /// صلاحية وجهة كل نوع عمل بنفس توزيع سجل Shell المركزي:
+        /// المواقع Create (فيصلها الموظف) ومتابعة المعاملات/
+        /// التراخيص ViewFinancialRecords (لا يصلها الموظف ولا
+        /// المشاهد). الفلترة هنا قبل بناء أي صف، فلا يصل اسم أو
+        /// رقم لنوع محجوب إلى اللقطة أصلًا.
+        /// </summary>
+        public static AppPermission RequiredPermission(HomeWorkKind kind) =>
+            kind == HomeWorkKind.SiteProject
+                ? AppPermission.Create
+                : AppPermission.ViewFinancialRecords;
+
+        /// <summary>
+        /// بناء جدول المشروعات والتراخيص: فلترة صلاحية أولًا،
+        /// منع تكرار (نوع+معرف) بإبقاء الأحدث نشاطًا، ترتيب
+        /// الأحدث نشاطًا ثم النوع ثم المعرف، و4 صفوف ظاهرة كحد
+        /// أقصى. «عرض الكل» رابط واحد إن ظهر نوع واحد، ورابطان
+        /// موسومان إن ظهر النوعان (لا وجهة مجمعة في السجل).
+        /// نقية للاختبار.
+        /// </summary>
+        public static HomeWorkTable BuildWorkTable(
+            IEnumerable<HomeWorkInput> inputs, UserRole? role)
+        {
+            bool canSites = PermissionService.Can(
+                role, RequiredPermission(HomeWorkKind.SiteProject));
+            bool canLicenses = PermissionService.Can(
+                role, RequiredPermission(HomeWorkKind.LicenseWorkflow));
+
+            var permitted = inputs
+                .Where(i => PermissionService.Can(
+                    role, RequiredPermission(i.Kind)))
+                .GroupBy(i => (i.Kind, i.Id))
+                .Select(g => g
+                    .OrderByDescending(i => i.LastActivity)
+                    .First())
+                .OrderByDescending(i => i.LastActivity)
+                .ThenBy(i => i.Kind)
+                .ThenBy(i => i.Id)
+                .ToList();
+
+            var rows = permitted.Take(WorkRowsVisibleMax)
+                .Select(ToWorkRow).ToList();
+
+            string? emptyText = rows.Count > 0 ? null
+                : !canSites && !canLicenses
+                    ? "لا صلاحية لعرض المشروعات والتراخيص بدورك الحالي."
+                    : "لا مشروعات أو تراخيص قيد التنفيذ حاليًا ضمن صلاحياتك.";
+
+            var kindsPresent = permitted.Select(i => i.Kind)
+                .Distinct().ToList();
+            var viewAll = kindsPresent.Select(kind => new HomeWorkViewAll(
+                kindsPresent.Count == 1
+                    ? "عرض الكل ‹"
+                    : kind == HomeWorkKind.SiteProject
+                        ? "كل المشروعات ‹" : "كل التراخيص ‹",
+                new HomeRouteRequest(kind == HomeWorkKind.SiteProject
+                    ? HomeRouteKeys.Sites
+                    : HomeRouteKeys.LicensesWorkflow))).ToList();
+
+            return new HomeWorkTable(
+                rows, permitted.Count, emptyText, viewAll);
+        }
+
+        private static HomeWorkRow ToWorkRow(HomeWorkInput input)
+        {
+            decimal? progress = input.ProgressPercentage.HasValue
+                ? Math.Clamp(input.ProgressPercentage.Value, 0m, 100m)
+                : null;
+            string progressText = progress.HasValue
+                ? progress.Value.ToString("0", CultureInfo.InvariantCulture)
+                    + "٪"
+                : "—";
+            string id = input.Id.ToString(CultureInfo.InvariantCulture);
+            var route = input.Kind == HomeWorkKind.SiteProject
+                ? new HomeRouteRequest(HomeRouteKeys.Sites,
+                    new Dictionary<string, string>
+                        { [HomeRouteKeys.ParamProjectId] = id })
+                : new HomeRouteRequest(HomeRouteKeys.LicensesWorkflow,
+                    new Dictionary<string, string>
+                        { [HomeRouteKeys.ParamWorkflowId] = id });
+            return new HomeWorkRow(
+                input.Kind, input.Id,
+                string.IsNullOrWhiteSpace(input.Title) ? "—" : input.Title,
+                string.IsNullOrWhiteSpace(input.ClientName)
+                    ? "—" : input.ClientName,
+                string.IsNullOrWhiteSpace(input.StageOrStatus)
+                    ? "—" : input.StageOrStatus,
+                progress, progressText, route);
         }
 
         private static string Money(decimal v) =>
@@ -238,12 +391,16 @@ namespace SimpleAccountingAppNew.Services
                 return Locked("due-payments", "دفعات مستحقة هذا الأسبوع",
                     HomeRouteKeys.CashFlow);
             var (total, count, overdue) = DuePayments(items, day);
+            // النص يصرّح بتعريف الاستعلام الفعلي: دفعات صادرة
+            // فقط، مؤكدة التاريخ من المستخدم، خلال 7 أيام
+            // متدحرجة (اليوم..+6) لا أسبوع تقويمي، والمتأخرة
+            // المؤرخة خارج الرقم ومذكورة منفصلة.
             string support = count > 0
-                ? $"{count} دفعة مؤكدة التاريخ قادمة"
+                ? $"{count} دفعة صادرة مؤكدة التاريخ خلال 7 أيام"
                   + (overdue > 0 ? $" • و{overdue} متأخرة مؤرخة" : string.Empty)
                 : overdue > 0
-                    ? $"لا دفعات هذا الأسبوع • {overdue} متأخرة مؤرخة تحتاج إعادة تأريخ"
-                    : "لا دفعات مؤكدة التاريخ هذا الأسبوع (غير المؤرخة في التدفق النقدي)";
+                    ? $"لا دفعات صادرة خلال 7 أيام • {overdue} متأخرة مؤرخة تحتاج إعادة تأريخ"
+                    : "لا دفعات صادرة مؤكدة التاريخ خلال 7 أيام (غير المؤرخة في التدفق النقدي)";
             return new HomeKpi("due-payments", "دفعات مستحقة هذا الأسبوع",
                 Money(total), support, HomeRouteKeys.CashFlow);
         }
@@ -352,22 +509,120 @@ namespace SimpleAccountingAppNew.Services
                 }
                 cancellationToken.ThrowIfCancellationRequested();
 
-                int licensesInProgress = context.Workflows
-                    .AsNoTracking()
-                    .Include(w => w.WorkflowType)
-                    .Include(w => w.LicenseDetail)
-                    .Where(w => !w.IsArchived && w.Status == "نشطة"
-                                && w.ProgressPercentage < 100m)
-                    .ToList()
-                    .Count(w => w.WorkflowType?.Name == "ترخيص"
-                                || w.LicenseDetail != null);
+                // جدول المشروعات والتراخيص: لا يُستعلم أصلًا عن
+                // نوع لا يملك الدور صلاحية وجهته، فلا تصل أسماؤه
+                // إلى الذاكرة ولا إلى اللقطة (فلترة قبل البناء).
+                var workInputs = new List<HomeWorkInput>();
+                int licensesInProgress = 0;
+                if (PermissionService.Can(role,
+                        HomeDashboardBuilder.RequiredPermission(
+                            HomeWorkKind.LicenseWorkflow)))
+                {
+                    var workflows = context.Workflows
+                        .AsNoTracking()
+                        .Include(w => w.Client)
+                        .Include(w => w.WorkflowType)
+                        .Include(w => w.LicenseDetail)
+                        .Include(w => w.Stages)
+                        .ThenInclude(s => s.Steps)
+                        .Where(w => !w.IsArchived && w.Status == "نشطة"
+                                    && w.ProgressPercentage < 100m)
+                        .ToList()
+                        .Where(w => w.WorkflowType?.Name == "ترخيص"
+                                    || w.LicenseDetail != null)
+                        .ToList();
+                    licensesInProgress = workflows.Count;
+                    workInputs.AddRange(LicenseWorkInputs(context, workflows));
+                }
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (PermissionService.Can(role,
+                        HomeDashboardBuilder.RequiredPermission(
+                            HomeWorkKind.SiteProject)))
+                {
+                    var projects = context.SiteProjects
+                        .AsNoTracking()
+                        .Include(p => p.Client)
+                        .Include(p => p.Stages)
+                        .Where(p => !p.IsArchived
+                                    && (p.Status == "قيد التنفيذ"
+                                        || p.Status == "متوقفة"))
+                        .ToList();
+                    workInputs.AddRange(projects.Select(p =>
+                    {
+                        var stages = p.Stages.ToList();
+                        var leaves = SiteProjectService.LeafStages(stages);
+                        var current = leaves
+                            .Where(s => s.Status == "قيد التنفيذ")
+                            .OrderBy(s => s.SortOrder).ThenBy(s => s.Id)
+                            .FirstOrDefault();
+                        return new HomeWorkInput(
+                            HomeWorkKind.SiteProject, p.Id,
+                            string.IsNullOrWhiteSpace(p.ProjectName)
+                                ? p.ProjectCode : p.ProjectName,
+                            p.Client?.OwnerName ?? string.Empty,
+                            current?.StageName ?? p.Status,
+                            leaves.Count > 0
+                                ? SiteProjectService
+                                    .CalculateLeafProgress(stages)
+                                : null,
+                            p.UpdatedAt ?? p.CreatedAt);
+                    }));
+                }
+                cancellationToken.ThrowIfCancellationRequested();
 
                 int unread = new NotificationService(context).GetUnreadCount();
                 cancellationToken.ThrowIfCancellationRequested();
 
                 return HomeDashboardBuilder.Build(
-                    board, cashFlowItems, licensesInProgress, unread, role, today);
+                    board, cashFlowItems, licensesInProgress, unread,
+                    role, today, workInputs);
             }, cancellationToken).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// مداخل صفوف التراخيص: المرحلة هي الخطوة الحالية
+        /// المشتقة بقاعدة البرنامج القائمة (وإلا الحالة)،
+        /// والتقدم المخزن المحسوب بالخطوات الموزونة إن وُجدت
+        /// خطوات نشطة وإلا null فيظهر «—»، وآخر نشاط أحدث
+        /// إنشاء/سجل/حركة كما في تنبيهات التراخيص القائمة.
+        /// </summary>
+        private static IEnumerable<HomeWorkInput> LicenseWorkInputs(
+            AppDbContext context,
+            IReadOnlyList<Models.Workflow.Workflow> workflows)
+        {
+            if (workflows.Count == 0)
+                return Array.Empty<HomeWorkInput>();
+            var ids = workflows.Select(w => w.Id).ToList();
+            var lastHistory = context.WorkflowHistory.AsNoTracking()
+                .Where(h => ids.Contains(h.WorkflowId))
+                .GroupBy(h => h.WorkflowId)
+                .Select(g => new { WorkflowId = g.Key, Last = g.Max(h => h.CreatedAt) })
+                .ToList().ToDictionary(x => x.WorkflowId, x => x.Last);
+            var lastMovement = context.WorkflowMovements.AsNoTracking()
+                .Where(m => ids.Contains(m.WorkflowId))
+                .GroupBy(m => m.WorkflowId)
+                .Select(g => new { WorkflowId = g.Key, Last = g.Max(m => m.OccurredAt) })
+                .ToList().ToDictionary(x => x.WorkflowId, x => x.Last);
+
+            return workflows.Select(w =>
+            {
+                var currentStep = WorkflowCurrentStepLogic.DeriveCurrentStep(w);
+                bool hasActiveSteps = w.Stages
+                    .SelectMany(s => s.Steps)
+                    .Any(s => !s.IsCancelled && s.Status != "متخطاة");
+                var last = w.CreatedAt;
+                if (lastHistory.TryGetValue(w.Id, out var h) && h > last)
+                    last = h;
+                if (lastMovement.TryGetValue(w.Id, out var m) && m > last)
+                    last = m;
+                return new HomeWorkInput(
+                    HomeWorkKind.LicenseWorkflow, w.Id, w.Title,
+                    w.Client?.OwnerName ?? string.Empty,
+                    currentStep?.Name ?? w.Status,
+                    hasActiveSteps ? w.ProgressPercentage : null,
+                    last);
+            }).ToList();
         }
     }
 }
