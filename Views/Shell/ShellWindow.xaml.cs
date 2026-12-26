@@ -206,8 +206,11 @@ namespace SimpleAccountingAppNew.Views.Shell
                 }
                 Window shown = _adapter.ShowLegacyWindow(route, window);
                 // النافذة القديمة تحمل عنوان وجهتها بنفسها؛
-                // عنوان الـShell لا يكرره حتى لا يلتبسا
+                // عنوان الـShell لا يكرره حتى لا يلتبسا.
+                // ويختفي الـShell خلفها حتى لا يغطيها مكبَّرًا
+                // ولا يلتبس على المستخدم نافذتان رئيسيتان
                 Title = "TRIPLE.A" + AppProfile.WindowSuffix;
+                Hide();
                 return Task.FromResult<object?>(shown);
             }
 
@@ -259,6 +262,8 @@ namespace SimpleAccountingAppNew.Views.Shell
             {
                 ContentHost.Content = content;
             }
+            if (!IsVisible)
+                Show();
             Title = ShellTitle(route);
             Activate();
             return Task.FromResult<object?>(token);
@@ -303,7 +308,9 @@ namespace SimpleAccountingAppNew.Views.Shell
             // للرئيسية بدل ترك الـShell على وجهة ميتة
             bool wasCurrent = _navigation.Current?.Key == routeKey;
             _navigation.ForgetContent(routeKey);
-            if (wasCurrent && Current == this && IsVisible)
+            if (!IsVisible)
+                Show();
+            if (wasCurrent && Current == this)
                 _ = NavigateRouteAsync(ShellRoutes.Home);
             Activate();
         }
