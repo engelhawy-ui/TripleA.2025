@@ -1,4 +1,5 @@
 ﻿using System.Windows;
+using SimpleAccountingAppNew.Views;
 using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew

@@ -3,7 +3,7 @@ using System.Threading.Tasks;
 using SimpleAccountingAppNew.Models;
 using System.Windows;
 
-namespace SimpleAccountingAppNew
+namespace SimpleAccountingAppNew.Views
 {
     /// <summary>
     /// وجه الاستضافة في Shell لمحتوى TreasuryHistoryWindow: ضبط الوضع قبل العرض
