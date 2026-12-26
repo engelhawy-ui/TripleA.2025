@@ -90,7 +90,7 @@ namespace SimpleAccountingAppNew.Services
                     : new(HomeRouteKeys.Contracts),
                 GlobalSearchKind.LicenseRequest => new(
                     HomeRouteKeys.LicensesWorkflow,
-                    Param(HomeRouteKeys.ParamLicenseWorkflowId)),
+                    Param(HomeRouteKeys.ParamWorkflowId)),
                 GlobalSearchKind.SiteProject => new(
                     HomeRouteKeys.Sites, Param(HomeRouteKeys.ParamProjectId)),
                 GlobalSearchKind.Employee => new(

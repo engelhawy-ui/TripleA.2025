@@ -18,12 +18,21 @@ namespace SimpleAccountingAppNew
     /// شريط 4 مؤشرات، «يحتاج انتباهك اليوم» بحد أقصى 3 بنود
     /// قابلة للتنفيذ، و4 إجراءات مثبتة قابلة للتعديل.
     ///
-    /// عقد الربط مع W1: لا تنقل موازيًا هنا — كل نقر يرفع
-    /// <see cref="RouteRequested"/> بمفتاح وجهة ومعاملات ربط
-    /// عميق (HomeRouteKeys)، وشارة الإشعارات تصل الترويسة عبر
-    /// <see cref="NotificationBadgeChanged"/>. التفعيل/التحديث:
-    /// W1 ينادي <see cref="RefreshAsync"/> عند إظهار الوجهة؛
-    /// الظهور نفسه يحدّث إن مرّت دقيقة على آخر تحميل ناجح.
+    /// عقد الدمج مع W1 (دقيق، بلا لمس ملفاته من هنا):
+    ///  - هذا المحتوى يحل محل استخراج HomePage في
+    ///    ShellRouteFactory لوجهة home (لا تُستخرج الرئيسية
+    ///    الكلاسيكية داخل Shell).
+    ///  - كل نقر يرفع <see cref="RouteRequested"/> بمفتاح وجهة
+    ///    قانوني من سجل W1 (HomeRouteKeys موحّدة معه) ومعاملات
+    ///    ربط عميق؛ الهيكل يترجمه إلى
+    ///    ShellWindow.NavigateRouteAsync بالمفتاح والمعاملات
+    ///    نفسها، بما فيها intent=add/add-payment وcontractId.
+    ///  - <see cref="NotificationBadgeChanged"/> يغذي شارة جرس
+    ///    الترويسة (تنبيهات حية قابلة للتنفيذ + مخزّن غير مقروء
+    ///    ظاهر) بدل عدّ الإشعارات المخزّنة وحدها.
+    ///  - الهيكل ينادي <see cref="RefreshAsync"/> عند تفعيل
+    ///    وجهة home؛ الظهور نفسه يحدّث إن مرّت دقيقة على آخر
+    ///    تحميل ناجح، فلا تحميل ثقيل متكرر بلا سبب.
     /// </summary>
     public partial class HomeContentControl : UserControl
     {

@@ -11,18 +11,21 @@ namespace SimpleAccountingAppNew.Services
 {
     /// <summary>
     /// عقد التنقل بين محتوى الرئيسية المستضاف (W2) وهيكل Shell (W1):
-    /// الرئيسية لا تفتح نوافذ بنفسها ولا تبني تنقلًا موازيًا، بل ترفع
-    /// مفتاح وجهة ثابتًا ومعاملات ربط عميق، وW1 يترجمها في سجل
-    /// الوجهات المركزي. حتى يدمج W1، الغلاف الكلاسيكي وحده يقدّم
-    /// ترجمة احتياطية للنوافذ القائمة (HomePage).
+    /// المفاتيح والبارامترات هنا موحّدة حرفيًا مع سجل W1 القانوني
+    /// (client-balances, cashflow-forecast, workflow,
+    /// reports-center, workflowId, intent=add/add-payment...)،
+    /// والهيكل يترجم RouteRequested إلى
+    /// ShellWindow.NavigateRouteAsync بها. الرئيسية لا تفتح نوافذ
+    /// بنفسها ولا تبني تنقلًا موازيًا؛ حتى يدمج W1، الغلاف
+    /// الكلاسيكي وحده يقدّم ترجمة احتياطية (HomePage.OpenHomeRoute).
     /// </summary>
     public static class HomeRouteKeys
     {
         public const string Home = "home";
         public const string Treasury = "treasury";
-        public const string ClientsSummary = "clients-summary";
-        public const string CashFlow = "cash-flow-forecast";
-        public const string LicensesWorkflow = "licenses-workflow";
+        public const string ClientsSummary = "client-balances";
+        public const string CashFlow = "cashflow-forecast";
+        public const string LicensesWorkflow = "workflow";
         public const string Notifications = "notifications";
         public const string Clients = "clients";
         public const string ClientAccounts = "client-accounts";
@@ -31,7 +34,7 @@ namespace SimpleAccountingAppNew.Services
         public const string Suppliers = "suppliers";
         public const string SupplierPayments = "supplier-payments";
         public const string Contracts = "contracts";
-        public const string Reports = "reports";
+        public const string Reports = "reports-center";
         public const string Todo = "todo";
         public const string GlobalSearch = "global-search";
         public const string Employees = "employees";
@@ -40,14 +43,14 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>معاملات الربط العميق الموحدة (قيم نصية قابلة للتسلسل).</summary>
         public const string ParamClientId = "clientId";
         public const string ParamProjectId = "projectId";
-        public const string ParamLicenseWorkflowId = "licenseWorkflowId";
+        public const string ParamWorkflowId = "workflowId";
         public const string ParamContractId = "contractId";
         public const string ParamContractSource = "contractSource";
         public const string ParamSupplierId = "supplierId";
         public const string ParamInvoiceId = "invoiceId";
         public const string ParamEmployeeId = "employeeId";
         public const string ParamExpenseId = "expenseId";
-        public const string ParamAction = "action";
+        public const string ParamIntent = "intent";
     }
 
     /// <summary>طلب تنقل واحد من الرئيسية: مفتاح وجهة + معاملات.</summary>
@@ -185,7 +188,7 @@ namespace SimpleAccountingAppNew.Services
             if (!PermissionService.Can(role, AppPermission.ViewReports))
                 return Locked("receivables", "مستحقات العملاء", HomeRouteKeys.ClientsSummary);
             string support = board.ClientReceivablesCount > 0
-                ? $"على {board.ClientReceivablesCount} عميل برصيد سالب"
+                ? $"على {board.ClientReceivablesCount} عميل"
                 : "لا مستحقات على العملاء حاليًا";
             return new HomeKpi("receivables", "مستحقات العملاء",
                 Money(board.ClientReceivablesTotal), support,
@@ -307,7 +310,7 @@ namespace SimpleAccountingAppNew.Services
                     HomeRouteKeys.ClientAccounts, Param(HomeRouteKeys.ParamClientId)),
                 NotificationTargetKind.LicenseWorkflow => new(
                     HomeRouteKeys.LicensesWorkflow,
-                    Param(HomeRouteKeys.ParamLicenseWorkflowId)),
+                    Param(HomeRouteKeys.ParamWorkflowId)),
                 NotificationTargetKind.SiteProject => new(
                     HomeRouteKeys.Sites, Param(HomeRouteKeys.ParamProjectId)),
                 NotificationTargetKind.Supplier => new(

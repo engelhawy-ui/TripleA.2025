@@ -416,7 +416,7 @@ namespace SimpleAccountingAppNew
                     $"كاش {Money(t.Cash)} • بنك {Money(t.Bank)} • محفظة {Money(t.Wallet)} • عهد {Money(t.Custody)}";
                 MorningClientsTotalText.Text = Money(board.ClientReceivablesTotal);
                 MorningClientsDetailText.Text = board.ClientReceivablesCount > 0
-                    ? $"{board.ClientReceivablesCount} عميل برصيد سالب (ملخص الأرصدة)"
+                    ? $"على {board.ClientReceivablesCount} عميل (ملخص الأرصدة)"
                     : "لا مستحقات على العملاء";
                 MorningSuppliersTotalText.Text = Money(board.SupplierDueTotal);
                 MorningSuppliersDetailText.Text = board.SupplierDueCount > 0
@@ -774,9 +774,14 @@ namespace SimpleAccountingAppNew
 
         /// <summary>
         /// ترجمة احتياطية كلاسيكية لمفاتيح وجهات الرئيسية الجديدة
-        /// (HomeRouteKeys) إلى النوافذ القائمة، حتى يدمج W1 هيكل
-        /// Shell ويستبدلها بسجل الوجهات المركزي. المعاملات
-        /// (معرف عميل/مشروع/ترخيص) تُمرَّر حيث تقبلها الشاشة.
+        /// (HomeRouteKeys القانونية في سجل W1) إلى النوافذ القائمة،
+        /// حتى يدمج W1 هيكل Shell ويستبدلها بسجل الوجهات المركزي.
+        /// المعاملات (معرف عميل/مشروع/معاملة ترخيص/مورد/فاتورة)
+        /// تُمرَّر حيث تقبلها الشاشة كلاسيكيًا. حدّان معروفان
+        /// يُغلقان بعقد Shell عند الدمج لا هنا: contractId (شاشة
+        /// العقود الكلاسيكية لا تستقبل معرفًا بأمان من هذه الترجمة)
+        /// وintent=add/add-payment (تُفتح الشاشة بلا نموذج إضافة
+        /// مباشر) — W1 يمررهما في NavigateRouteAsync.
         /// </summary>
         internal void OpenHomeRoute(HomeRouteRequest request)
         {
@@ -791,7 +796,7 @@ namespace SimpleAccountingAppNew
                 case HomeRouteKeys.CashFlow:
                     OpenWindowWithFullScreen(new Views.CashFlowForecastWindow()); break;
                 case HomeRouteKeys.LicensesWorkflow:
-                    if (Id(HomeRouteKeys.ParamLicenseWorkflowId) is { } wid)
+                    if (Id(HomeRouteKeys.ParamWorkflowId) is { } wid)
                         new WorkflowDetailsWindow(wid) { Owner = this }.ShowDialog();
                     else
                         WorkflowButton_Click(this, new RoutedEventArgs());
@@ -826,6 +831,8 @@ namespace SimpleAccountingAppNew
                     TodoListButton_Click(this, new RoutedEventArgs()); break;
                 case HomeRouteKeys.OfficeExpenses:
                     OfficeExpensesButton_Click(this, new RoutedEventArgs()); break;
+                case HomeRouteKeys.Employees:
+                    ManageEmployeesButton_Click(this, new RoutedEventArgs()); break;
                 case HomeRouteKeys.GlobalSearch:
                     HomeGlobalSearchButton_Click(this, new RoutedEventArgs()); break;
                 default:

@@ -88,7 +88,8 @@ namespace SimpleAccountingAppNew.Tests
                 Board(), Array.Empty<CashFlowPlanItem>(), 0, 0,
                 UserRole.Manager, Today);
             Assert.Equal("186,400 ج.م", snap.Kpis[1].ValueText);
-            Assert.Contains("12 عميل", snap.Kpis[1].SupportText);
+            Assert.Equal("على 12 عميل", snap.Kpis[1].SupportText);
+            Assert.DoesNotContain("رصيد سالب", snap.Kpis[1].SupportText);
         }
 
         [Fact]
@@ -247,7 +248,7 @@ namespace SimpleAccountingAppNew.Tests
             var route = HomeDashboardBuilder.RouteFor(new NotificationTarget(
                 NotificationTargetKind.LicenseWorkflow, 42, "فتح المعاملة"));
             Assert.Equal(HomeRouteKeys.LicensesWorkflow, route.RouteKey);
-            Assert.Equal("42", route.Parameter(HomeRouteKeys.ParamLicenseWorkflowId));
+            Assert.Equal("42", route.Parameter(HomeRouteKeys.ParamWorkflowId));
         }
 
         // ===== التثبيت والإضافة السريعة =====
@@ -312,7 +313,23 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Equal(1, manager.Count(
                 a => a.RouteKey == HomeRouteKeys.Clients));
             Assert.Empty(HomeActionCatalog.QuickAddFor(UserRole.Viewer));
-            Assert.All(manager, a => Assert.NotNull(a.ActionParameter));
+            Assert.All(manager, a => Assert.NotNull(a.IntentParameter));
+        }
+
+        [Fact]
+        public void RouteKeys_AreCanonicalW1RegistryKeysAndParams()
+        {
+            Assert.Equal("client-balances", HomeRouteKeys.ClientsSummary);
+            Assert.Equal("cashflow-forecast", HomeRouteKeys.CashFlow);
+            Assert.Equal("workflow", HomeRouteKeys.LicensesWorkflow);
+            Assert.Equal("reports-center", HomeRouteKeys.Reports);
+            Assert.Equal("workflowId", HomeRouteKeys.ParamWorkflowId);
+            Assert.Equal("intent", HomeRouteKeys.ParamIntent);
+            var addClient = HomeActionCatalog.Find("add-client")!.ToRouteRequest();
+            Assert.Equal("add", addClient.Parameter(HomeRouteKeys.ParamIntent));
+            var payment = HomeActionCatalog.Find("record-payment")!.ToRouteRequest();
+            Assert.Equal("add-payment",
+                payment.Parameter(HomeRouteKeys.ParamIntent));
         }
 
         // ===== بحث شامل: ربط عميق =====
@@ -334,7 +351,7 @@ namespace SimpleAccountingAppNew.Tests
                 OpensExactItem = true
             };
             Assert.Equal("13", license.ToRouteRequest()
-                .Parameter(HomeRouteKeys.ParamLicenseWorkflowId));
+                .Parameter(HomeRouteKeys.ParamWorkflowId));
 
             var legacyContract = new GlobalSearchHit
             {

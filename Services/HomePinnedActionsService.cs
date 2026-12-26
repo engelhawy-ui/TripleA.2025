@@ -10,7 +10,7 @@ namespace SimpleAccountingAppNew.Services
     /// <summary>
     /// إجراء قابل للتثبيت في الرئيسية أو للإضافة السريعة: مفتاح
     /// ثابت، عنوان عربي، وجهة Shell (HomeRouteKeys)، صلاحية،
-    /// ومعامل إجراء اختياري (مثل فتح نموذج إضافة مباشرة).
+    /// ومعامل intent اختياري (add/add-payment لفتح نموذج الإضافة مباشرة).
     /// باب عميل واحد فقط: «إضافة عميل» يفتح إدارة العملاء بنية
     /// الإضافة، ولا باب ثانٍ مكرر للعملاء.
     /// </summary>
@@ -20,13 +20,13 @@ namespace SimpleAccountingAppNew.Services
         string Glyph,
         string RouteKey,
         AppPermission Permission,
-        string? ActionParameter = null)
+        string? IntentParameter = null)
     {
         public HomeRouteRequest ToRouteRequest() =>
-            ActionParameter == null
+            IntentParameter == null
                 ? new HomeRouteRequest(RouteKey)
                 : new HomeRouteRequest(RouteKey, new Dictionary<string, string>
-                    { [HomeRouteKeys.ParamAction] = ActionParameter });
+                    { [HomeRouteKeys.ParamIntent] = IntentParameter });
     }
 
     /// <summary>
@@ -78,7 +78,7 @@ namespace SimpleAccountingAppNew.Services
         /// بصلاحية Create، بلا أبواب مكررة.
         /// </summary>
         public static IReadOnlyList<HomeAction> QuickAddFor(UserRole? role) =>
-            All.Where(a => a.ActionParameter != null
+            All.Where(a => a.IntentParameter != null
                            && PermissionService.Can(role, a.Permission))
                .ToList();
 
