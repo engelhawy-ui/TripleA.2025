@@ -10,6 +10,7 @@ using System.Diagnostics; // لإطلاق العمليات (مثل فتح الم
 using System.Windows.Controls; // Added SelectionChangedEventArgs using
 using System.ComponentModel; // لـ INotifyPropertyChanged
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Services.Navigation;
 using SimpleAccountingAppNew.Models;
 using ClosedXML.Excel;
 using MessageBox = System.Windows.MessageBox; // تحديد MessageBox الخاص بـ WPF
@@ -17,8 +18,12 @@ using WpfApplication = System.Windows.Application; // تحديد Application ا�
 
 namespace SimpleAccountingAppNew
 {
+    // IShellDirtySource (عقد W1، يرث IUnsavedChangesSource):
+    // هذه الصفحة وحدها في W3 لديها dirty فعلي؛ الملخص قراءة/
+    // تصدير والعقود تحريرها حوارات بحارسها، فلا يعلنانه زورًا.
+    // يتطلب دمج W1 أولًا (Services/Navigation/ShellRoute.cs).
     public partial class ClientsPageContent : UserControl, ICompanyInfoContainer, INotifyPropertyChanged,
-        IUnsavedChangesSource, IKeyboardShortcutHost
+        IShellDirtySource, IKeyboardShortcutHost
     {
         // حارس التغييرات غير المحفوظة (بند 8): مسلَّح في وضع الإضافة/
         // التعديل فقط، ويُصفَّر بعد الحفظ/الإلغاء
@@ -196,7 +201,8 @@ namespace SimpleAccountingAppNew
         /// فتظهر تفاصيله وتتقيّد الأزرار التابعة به. بلا معرف،
         /// أو بمعرف غير موجود، تظهر القائمة كاملة بلا تحديد.
         /// </summary>
-        public ClientsPageContent(int? preselectedClientId)
+        public ClientsPageContent(int? preselectedClientId,
+            bool startAddIntent = false)
         {
             InitializeComponent();
             DataContext = this; // تعيين DataContext لربط البيانات
@@ -229,6 +235,26 @@ namespace SimpleAccountingAppNew
             // والتسليح عند دخول وضع الإضافة/التعديل فقط. داخل
             // Shell يحتاج التنقل إلغاء/استبدال هذا التسجيل — عقد W1.
             Loaded += (_, _) => AttachToHostWindow();
+
+            // intent=add من الإضافة السريعة في Shell
+            if (startAddIntent)
+                TryStartAddIntent();
+        }
+
+        /// <summary>
+        /// نية «إضافة عميل» عند الفتح: نفس مسار زر الإضافة
+        /// القائم، ولا نموذج بلا صلاحية Create (Viewer وغيره
+        /// يبقى على القائمة كما هي). لا تبدأ إضافة فوق إضافة/
+        /// تعديل جارٍ حتى لا يضيع عمل غير محفوظ.
+        /// </summary>
+        public bool TryStartAddIntent()
+        {
+            if (!PermissionService.CanCurrentUser(AppPermission.Create))
+                return false;
+            if (_isAddingNewClient || _isEditMode)
+                return false;
+            AddClientButton_Click(this, new RoutedEventArgs());
+            return _isAddingNewClient;
         }
 
         private bool _hostGuardAttached;

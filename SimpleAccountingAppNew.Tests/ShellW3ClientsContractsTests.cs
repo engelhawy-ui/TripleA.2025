@@ -217,6 +217,30 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
+        public void ShellDirtySource_OnlyWhereDirtyIsReal()
+        {
+            // العملاء وحدهم لديهم dirty فعلي في W3؛ الملخص قراءة/
+            // تصدير والعقود تحريرها حوارات بحارسها الخاص
+            Assert.Contains("IShellDirtySource",
+                Source("ClientsPageContent.xaml.cs"));
+            Assert.DoesNotContain("IShellDirtySource",
+                Source("ClientsSummaryPageContent.xaml.cs"));
+            Assert.DoesNotContain("IShellDirtySource",
+                Source("ProfessionalContractsPage.xaml.cs"));
+        }
+
+        [Fact]
+        public void ClientsContent_AddIntentRequiresCreatePermission()
+        {
+            string code = Source("ClientsPageContent.xaml.cs");
+            Assert.Contains("bool startAddIntent = false", code);
+            Assert.Contains("public bool TryStartAddIntent()", code);
+            Assert.Contains(
+                "PermissionService.CanCurrentUser(AppPermission.Create)",
+                code);
+        }
+
+        [Fact]
         public void ClientsContent_ViewerAndPasswordPermissionsPreserved()
         {
             string code = Source("ClientsPageContent.xaml.cs");

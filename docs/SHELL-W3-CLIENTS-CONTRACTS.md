@@ -116,3 +116,18 @@ ProfessionalContractsWindow) تحمل SidebarControl في النافذة
 المستضاف نفسه بلا سايدبار/رئيسية/خروج، وداخل Shell لا تُستعمل
 الـwrappers أصلًا. صفحات Manage* داخل الإعدادات: ترويسة
 الإعدادات تحمل الرئيسية وزر الرجوع يبقى في الصفحة.
+
+## أسطر مصنع W1 المطلوبة بعد الدمج (ShellRouteFactory — W1)
+
+المحتوى جاهز؛ التغيير في مصنع/سجل W1 فقط، لا تنقّل موازٍ هنا:
+
+- `clients` و`client-balances`: من LegacyWindow إلى Hosted،
+  وحذف جسر `windowType` لهما من السجل، والمصنع:
+  `new ClientsPageContent(parameters.GetInt(ShellParameterKeys.ClientId), parameters.GetString(ShellParameterKeys.Intent) == ShellIntents.Add)`
+  و`new ClientsSummaryPageContent(parameters.GetInt(ShellParameterKeys.ClientId))`.
+- `contracts` مستضافة أصلًا؛ سطر المصنع يمرر نطاق العميل:
+  `new ProfessionalContractsPage(parameters.GetInt(ShellParameterKeys.ContractId), ParseContractSource(parameters), parameters.GetInt(ShellParameterKeys.ClientId))`
+  بدل المنشئ القديم بمرجع الرئيسية.
+- `ClientsPageContent` يعلن `IShellDirtySource` (يتطلب دمج W1
+  أولًا)؛ الملخص والعقود لا يعلنانه لعدم وجود dirty فعلي فيهما.
+- intent=add للعملاء محروس بصلاحية Create داخل المحتوى نفسه.
