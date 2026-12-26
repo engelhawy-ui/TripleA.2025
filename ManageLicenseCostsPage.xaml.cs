@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
@@ -7,6 +7,7 @@ using System.Windows.Input;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views;
 
 namespace SimpleAccountingAppNew
 {
@@ -391,7 +392,7 @@ namespace SimpleAccountingAppNew
         {
             if (!RequireManageSettings()) return false;
             string name = CityNameTextBox.Text.Trim();
-            if (name.Length == 0) return;
+            if (name.Length == 0) return false;
             if (_context.LicenseCities.AsNoTracking().Any(c => c.Id != _editingCityId
                     && LicensePricingService.SameName(c.Name, name)))
             {
@@ -474,7 +475,7 @@ namespace SimpleAccountingAppNew
         {
             if (!RequireManageSettings()) return false;
             string name = ActivityNameTextBox.Text.Trim();
-            if (name.Length == 0) return;
+            if (name.Length == 0) return false;
             if (_context.LicenseActivities.AsNoTracking().Any(a => a.Id != _editingActivityId
                     && LicensePricingService.SameName(a.Name, name)))
             {

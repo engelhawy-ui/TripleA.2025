@@ -1,4 +1,4 @@
-﻿// ManageEngineersPage.xaml.cs
+// ManageEngineersPage.xaml.cs
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.ObjectModel;
@@ -11,6 +11,7 @@ using Microsoft.Win32; // لـ OpenFileDialog
 using System.Windows.Media.Imaging; // لـ BitmapImage
 using System.Collections.Generic; // لـ List
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views;
 
 namespace SimpleAccountingAppNew
 {

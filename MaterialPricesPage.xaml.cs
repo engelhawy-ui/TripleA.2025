@@ -7,6 +7,7 @@ using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views;
 
 namespace SimpleAccountingAppNew
 {

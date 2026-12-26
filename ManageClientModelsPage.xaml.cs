@@ -1,4 +1,4 @@
-﻿// ManageClientModelsPage.xaml.cs
+// ManageClientModelsPage.xaml.cs
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.ObjectModel;
@@ -10,6 +10,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Collections.Generic; // لـ List
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views;
 
 namespace SimpleAccountingAppNew
 {
