@@ -1,0 +1,165 @@
+<!-- ShellWindow.xaml — هيكل الـShell الواحد بعد الدخول (W1).
+     قائمة علوية (البرنامج/عرض/أدوات/مساعدة)، شريط جانبي كحلي
+     يمين، ترويسة (تعارضات/تواصل/بحث Ctrl+K/إضافة سريعة/
+     إشعارات)، ومنطقة محتوى تستضيف الصفحات المحوَّلة.
+     عناصر القوائم تُبنى في الكود من سجل المسارات وحده. -->
+<Window x:Class="SimpleAccountingAppNew.Views.Shell.ShellWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:SimpleAccountingAppNew.Views.Shell"
+        Title="TRIPLE.A — مكتب هندسي"
+        Width="1440" Height="900" MinWidth="980" MinHeight="620"
+        WindowStartupLocation="CenterScreen"
+        FlowDirection="RightToLeft"
+        Background="{StaticResource ShellContentBackgroundBrush}"
+        AutomationProperties.AutomationId="ShellWindow"
+        AutomationProperties.Name="نافذة البرنامج الرئيسية">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- القائمة العلوية -->
+        <Menu Grid.Row="0" Grid.ColumnSpan="2" x:Name="TopMenu"
+              Style="{StaticResource ShellTopMenuStyle}"
+              AutomationProperties.AutomationId="ShellTopMenu"
+              AutomationProperties.Name="القائمة العلوية"/>
+
+        <!-- الشريط الجانبي (يمين في RTL) -->
+        <shell:ShellSidebar Grid.Row="1" Grid.RowSpan="2" Grid.Column="0"
+                            x:Name="Sidebar" Width="248"/>
+
+        <!-- الترويسة -->
+        <Border Grid.Row="1" Grid.Column="1"
+                Background="{StaticResource ShellSurfaceBrush}"
+                BorderBrush="{StaticResource ShellBorderBrush}"
+                BorderThickness="0,0,0,1" Padding="16,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal"
+                            VerticalAlignment="Center">
+                    <Button x:Name="BackButton" Content="→" FontSize="16"
+                            Style="{StaticResource ShellGhostButtonStyle}"
+                            Padding="10,6" MinHeight="36"
+                            AutomationProperties.AutomationId="ShellBack"
+                            AutomationProperties.Name="رجوع"
+                            ToolTip="رجوع للصفحة السابقة"
+                            Click="BackButton_Click"/>
+                    <Button x:Name="ForwardButton" Content="←" FontSize="16"
+                            Style="{StaticResource ShellGhostButtonStyle}"
+                            Padding="10,6" MinHeight="36"
+                            AutomationProperties.AutomationId="ShellForward"
+                            AutomationProperties.Name="تقدم"
+                            ToolTip="تقدم للصفحة التالية"
+                            Click="ForwardButton_Click"/>
+                </StackPanel>
+
+                <Button Grid.Column="1" x:Name="SyncConflictsButton"
+                        Style="{StaticResource ShellSecondaryButtonStyle}"
+                        Margin="10,0,0,0"
+                        AutomationProperties.AutomationId="ShellSyncConflicts"
+                        AutomationProperties.Name="تعارضات المزامنة"
+                        Click="SyncConflictsButton_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="🔀 تعارضات المزامنة"
+                                   VerticalAlignment="Center"/>
+                        <Border x:Name="SyncBadge" Visibility="Collapsed"
+                                Style="{StaticResource ShellBadgeStyle}"
+                                Margin="8,0,0,0">
+                            <TextBlock x:Name="SyncBadgeText" Text=""
+                                       FontWeight="Bold"
+                                       Foreground="{StaticResource ShellAttentionBrush}"/>
+                        </Border>
+                    </StackPanel>
+                </Button>
+
+                <Button Grid.Column="2" x:Name="ContactButton"
+                        Content="✉ التواصل والإبلاغ"
+                        Style="{StaticResource ShellSecondaryButtonStyle}"
+                        Margin="10,0,0,0"
+                        AutomationProperties.AutomationId="ShellContact"
+                        AutomationProperties.Name="التواصل والإبلاغ"
+                        ToolTip="مراسلة المكتب للإبلاغ عن مشكلة أو طلب دعم"
+                        Click="ContactButton_Click"/>
+
+                <Button Grid.Column="3" x:Name="SearchButton"
+                        Style="{StaticResource ShellSecondaryButtonStyle}"
+                        Margin="16,0" HorizontalContentAlignment="Stretch"
+                        AutomationProperties.AutomationId="ShellSearch"
+                        AutomationProperties.Name="بحث شامل"
+                        ToolTip="بحث شامل في العملاء والمشاريع والتراخيص (Ctrl+K)"
+                        Click="SearchButton_Click">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="🔍"
+                                   VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1"
+                                   Text="ابحث عن عميل أو مشروع أو ترخيص"
+                                   Margin="10,0" VerticalAlignment="Center"
+                                   Foreground="{StaticResource ShellTextSecondaryBrush}"/>
+                        <Border Grid.Column="2"
+                                Background="{StaticResource ShellPrimarySoftBrush}"
+                                CornerRadius="6" Padding="8,2"
+                                VerticalAlignment="Center">
+                            <TextBlock Text="Ctrl+K" FontSize="12"
+                                       FlowDirection="LeftToRight"
+                                       Foreground="{StaticResource ShellTextSecondaryBrush}"/>
+                        </Border>
+                    </Grid>
+                </Button>
+
+                <Button Grid.Column="4" x:Name="QuickAddButton"
+                        Content="＋ إضافة سريعة"
+                        Style="{StaticResource ShellPrimaryButtonStyle}"
+                        AutomationProperties.AutomationId="ShellQuickAdd"
+                        AutomationProperties.Name="إضافة سريعة"
+                        ToolTip="إضافة عميل أو تسجيل دفعة أو فاتورة شراء أو متابعة موقع"
+                        Click="QuickAddButton_Click"/>
+
+                <Grid Grid.Column="5" Margin="12,0,0,0"
+                      VerticalAlignment="Center">
+                    <Button x:Name="NotificationsButton" Content="🔔"
+                            FontSize="18"
+                            Style="{StaticResource ShellGhostButtonStyle}"
+                            Padding="10,6" MinHeight="38"
+                            AutomationProperties.AutomationId="ShellNotifications"
+                            AutomationProperties.Name="الإشعارات"
+                            ToolTip="الإشعارات"
+                            Click="NotificationsButton_Click"/>
+                    <Border x:Name="NotificationBadge" Visibility="Collapsed"
+                            Background="{StaticResource ShellDangerBrush}"
+                            CornerRadius="9" Padding="6,1"
+                            HorizontalAlignment="Left" VerticalAlignment="Top"
+                            IsHitTestVisible="False">
+                        <TextBlock x:Name="NotificationBadgeText" Text=""
+                                   FontSize="11" FontWeight="Bold"
+                                   Foreground="White"/>
+                    </Border>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <!-- منطقة المحتوى -->
+        <ContentControl Grid.Row="2" Grid.Column="1" x:Name="ContentHost"
+                        AutomationProperties.AutomationId="ShellContentHost"
+                        AutomationProperties.Name="محتوى الصفحة الحالية"/>
+    </Grid>
+</Window>
