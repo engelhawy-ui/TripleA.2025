@@ -16,8 +16,10 @@ namespace SimpleAccountingAppNew.Views
 {
     public partial class ReportsCenterWindowContent : ReportsAdminContentBase
     {
-        private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
+        private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e)
+        {
             if (HostWindow is { } hostWindow) SimpleAccountingAppNew.Views.ReportNavigation.GoHome(hostWindow);
+        }
 
         private void ExitButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
             SimpleAccountingAppNew.Views.ReportNavigation.ExitApp();

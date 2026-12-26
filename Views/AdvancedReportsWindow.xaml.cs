@@ -42,11 +42,15 @@ namespace SimpleAccountingAppNew.Views
     /// </summary>
     public partial class AdvancedReportsWindowContent : ReportsAdminContentBase, INotifyPropertyChanged
     {
-        private void BackToReportsCenter_Click(object sender, RoutedEventArgs e) =>
+        private void BackToReportsCenter_Click(object sender, RoutedEventArgs e)
+        {
             if (HostWindow is { } hostWindow) ReportNavigation.GoReportsCenter(hostWindow);
+        }
 
-        private void HomeButton_Click(object sender, RoutedEventArgs e) =>
+        private void HomeButton_Click(object sender, RoutedEventArgs e)
+        {
             if (HostWindow is { } hostWindow) ReportNavigation.GoHome(hostWindow);
+        }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e) =>
             ReportNavigation.ExitApp();

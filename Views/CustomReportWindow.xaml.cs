@@ -17,11 +17,15 @@ namespace SimpleAccountingAppNew.Views
 {
     public partial class CustomReportWindowContent : ReportsAdminContentBase, INotifyPropertyChanged
     {
-        private void BackToReportsCenter_Click(object sender, System.Windows.RoutedEventArgs e) =>
+        private void BackToReportsCenter_Click(object sender, System.Windows.RoutedEventArgs e)
+        {
             if (HostWindow is { } hostWindow) SimpleAccountingAppNew.Views.ReportNavigation.GoReportsCenter(hostWindow);
+        }
 
-        private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
+        private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e)
+        {
             if (HostWindow is { } hostWindow) SimpleAccountingAppNew.Views.ReportNavigation.GoHome(hostWindow);
+        }
 
         private void ExitButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
             SimpleAccountingAppNew.Views.ReportNavigation.ExitApp();
