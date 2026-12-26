@@ -101,7 +101,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في إضافة اليومية: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "إضافة اليومية", ex.InnerException ?? ex);
             }
             finally
             {

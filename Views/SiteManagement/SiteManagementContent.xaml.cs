@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Services.Navigation;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services.SiteManagement;
 using System;
@@ -13,7 +14,8 @@ using System.Windows.Threading;
 
 namespace SimpleAccountingAppNew.Views.SiteManagement
 {
-    public partial class SiteManagementContent : UserControl
+    public partial class SiteManagementContent : UserControl,
+        IShellPageLifecycle, IUnsavedChangesSource
     {
         private readonly AppDbContext _context;
         private readonly SiteProjectService _projectService;
@@ -41,6 +43,23 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         private long _pressedSummaryAtTicks;
         private bool _initialLoadDone;
         private bool _disposed;
+        private string? _pendingIntent;
+        private bool _leavePrompting;
+
+        /// <summary>
+        /// طلب مسار من المحتوى (تفاصيل مشروع/قوالب/تقارير/رئيسية/
+        /// خروج): مضيف Shell يعالجه ويضبط Handled، وغيابه يبقي
+        /// السلوك الكلاسيكي القائم. العقد في
+        /// docs/shell-w4-wire-contract.md.
+        /// </summary>
+        public event EventHandler<W4RouteRequestedEventArgs>?
+            RouteRequested;
+
+        private bool RequestRoute(W4RouteRequestedEventArgs args)
+        {
+            RouteRequested?.Invoke(this, args);
+            return args.Handled;
+        }
 
         /// <summary>هل المحتوى معروض داخل Shell (لا نافذة كلاسيكية)؟</summary>
         public bool IsHostedInShell { get; private set; }
@@ -77,6 +96,103 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         /// <summary>لا مسودة بيانات هنا: البحث/الفلاتر حالة عرض فقط.</summary>
         public bool HasUnsavedChanges => false;
 
+        public string UnsavedChangesTitle => "متابعة المواقع";
+
+        public System.Threading.Tasks.Task<bool>
+            SaveUnsavedChangesAsync() =>
+            System.Threading.Tasks.Task.FromResult(true);
+
+        public void DiscardUnsavedChanges()
+        {
+        }
+
+        /// <summary>حارس مغادرة يقرأه المضيف دون تسجيل على نافذته.</summary>
+        public async System.Threading.Tasks.Task<bool>
+            ConfirmLeaveAsync()
+        {
+            if (_leavePrompting)
+                return false;
+            _leavePrompting = true;
+            try
+            {
+                return await W4LeaveGuard.ConfirmAsync(
+                    this, HostWindow);
+            }
+            finally { _leavePrompting = false; }
+        }
+
+        // ---------- دورة حياة Shell (W1) ----------
+        // التهيئة قبل العرض: استضافة + معامل نية + تحميل أول.
+        // التحديث عند إعادة التفعيل/إعادة الاستعمال بمعاملات جديدة.
+        // التخلص عند الإزالة النهائية فقط — الإخفاء/Unloaded لا
+        // ينظّف شيئًا سوى مؤقت الساعة (يُستأنف عند Loaded).
+        public void OnShellInitialize(NavigationParameters parameters)
+        {
+            SetHostedInShell(true);
+            _pendingIntent = parameters.GetString(
+                ShellParameterKeys.Intent);
+            ApplyPermissions();
+            if (!_initialLoadDone)
+            {
+                _initialLoadDone = true;
+                _ = LoadThenRunIntentAsync();
+            }
+        }
+
+        public void OnShellRefresh(NavigationParameters parameters)
+        {
+            SetHostedInShell(true);
+            _pendingIntent = parameters.GetString(
+                ShellParameterKeys.Intent);
+            _ = RefreshThenRunIntentAsync();
+        }
+
+        public void OnShellDispose() => DisposeContent();
+
+        /// <summary>تهيئة صريحة بنية إضافة (محروسة بصلاحية الإضافة).</summary>
+        public async System.Threading.Tasks.Task InitializeAsync(
+            string? intent)
+        {
+            _pendingIntent = intent;
+            await RefreshThenRunIntentAsync();
+        }
+
+        private async System.Threading.Tasks.Task
+            LoadThenRunIntentAsync()
+        {
+            await LoadDataAsync();
+            await RunPendingIntentAsync();
+        }
+
+        private async System.Threading.Tasks.Task
+            RefreshThenRunIntentAsync()
+        {
+            await RefreshAsync();
+            await RunPendingIntentAsync();
+        }
+
+        private async System.Threading.Tasks.Task RunPendingIntentAsync()
+        {
+            string? intent = _pendingIntent;
+            _pendingIntent = null;
+            if (intent == null || _disposed || _closed)
+                return;
+            if (!W4IntentLogic.ShouldRunAddIntent(intent,
+                    PermissionService.CanCurrentUser(
+                        AppPermission.Create)))
+            {
+                if (intent == W4RouteIntents.Add)
+                    PermissionService.RequireOrWarn(
+                        AppPermission.Create, HostWindow);
+                return;
+            }
+            await OpenNewProjectAsync();
+        }
+
+        private void ApplyPermissions() =>
+            W4PermissionGate.Apply(
+                NewProjectButton, AppPermission.Create);
+
         /// <summary>إغلاق النافذة الحاملة الكلاسيكية: إهمال نتائج الخلفية وإيقاف المؤقت.</summary>
         public void OnHostWindowClosing(
             System.ComponentModel.CancelEventArgs e)
@@ -103,7 +219,13 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 _dateTimeTimer.Stop();
                 _dateTimeTimer.Tick -= UpdateDateTime;
             }
+            RouteRequested = null;
             _context.Dispose();
+        }
+
+        public SiteManagementContent(string? intent) : this()
+        {
+            _pendingIntent = intent;
         }
 
         public SiteManagementContent()
@@ -117,6 +239,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             _dateTimeTimer.Interval = TimeSpan.FromSeconds(1);
             _dateTimeTimer.Tick += UpdateDateTime;
 
+            ApplyPermissions();
             Loaded += SiteManagementPage_Loaded;
             Unloaded += SiteManagementContent_Unloaded;
         }
@@ -138,11 +261,16 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             // إعادة استضافة النسخة نفسها لا تعيد التحميل الثقيل؛
             // التحديث عند التفعيل صريح عبر RefreshAsync من المضيف.
             if (_initialLoadDone)
+            {
+                await RunPendingIntentAsync();
                 return;
+            }
             _initialLoadDone = true;
-            await LoadDataAsync();
+            await LoadThenRunIntentAsync();
         }
 
+        // إخفاء/إلغاء تحميل مؤقت: إيقاف مؤقت الساعة فقط، لا
+        // Dispose ولا إغلاق سياق — النسخة تعود كما هي.
         private void SiteManagementContent_Unloaded(object sender, RoutedEventArgs e)
         {
             _dateTimeTimer?.Stop();
@@ -485,7 +613,11 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 _pressedProjectId = null;
                 if (!explicitClick)
                     return;
-                // فتح صفحة تفاصيل المشروع
+                // تفاصيل المشروع مسار مستضاف عند وجود مضيف،
+                // ونافذة كلاسيكية عند غيابه كما كان تمامًا
+                if (RequestRoute(W4RouteRequestedEventArgs.ForProject(
+                        W4RouteKeys.SiteProject, projectId)))
+                    return;
                 var detailsWindow = new SiteProjectDetailsWindow(projectId);
                 detailsWindow.ShowDialog();
 
@@ -496,6 +628,15 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private async void NewProjectButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(
+                    AppPermission.Create, HostWindow))
+                return;
+            await OpenNewProjectAsync();
+        }
+
+        // حوار إنشاء مركز يبقى نافذة في الحالتين
+        private async System.Threading.Tasks.Task OpenNewProjectAsync()
+        {
             var createWindow = new CreateSiteProjectWindow();
             if (createWindow.ShowDialog() == true)
             {
@@ -505,6 +646,9 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private void ManageTemplatesButton_Click(object sender, RoutedEventArgs e)
         {
+            if (RequestRoute(new W4RouteRequestedEventArgs(
+                    W4RouteKeys.SiteTemplates)))
+                return;
             var templatesWindow = new SiteTemplatesWindow();
             templatesWindow.ShowDialog();
         }
@@ -516,6 +660,9 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private void ReportsButton_Click(object sender, RoutedEventArgs e)
         {
+            if (RequestRoute(new W4RouteRequestedEventArgs(
+                    W4RouteKeys.SiteReports)))
+                return;
             var reportsWindow = new SiteReportsWindow();
             reportsWindow.Owner = HostWindow;
             reportsWindow.ShowDialog();
@@ -523,6 +670,9 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
+            if (RequestRoute(new W4RouteRequestedEventArgs(
+                    W4RouteKeys.Home)))
+                return;
             WindowStateService.Navigate(HostWindow, new HomePage());
         }
 
@@ -532,6 +682,9 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
             if (result)
             {
+                if (RequestRoute(new W4RouteRequestedEventArgs(
+                        W4RouteKeys.Logout)))
+                    return;
                 WindowStateService.Navigate(HostWindow, new LoginPage(), applyToDestination: false);
             }
         }

@@ -19,7 +19,7 @@
 
             <TextBlock Grid.Column="0" Text="إدارة قوالب المراحل" FontSize="24" FontWeight="Bold" Foreground="#2C3E50"/>
 
-            <Button Grid.Column="1" Content="+ قالب جديد" AutomationProperties.AutomationId="SiteTemplatesNewButton" AutomationProperties.Name="قالب جديد" Width="120" Height="35" Background="#27AE60" Foreground="White" FontSize="14" FontWeight="Bold" Click="NewTemplateButton_Click"/>
+            <Button Grid.Column="1" x:Name="NewTemplateButton" Content="+ قالب جديد" AutomationProperties.AutomationId="SiteTemplatesNewButton" AutomationProperties.Name="قالب جديد" Width="120" Height="35" Background="#27AE60" Foreground="White" FontSize="14" FontWeight="Bold" Click="NewTemplateButton_Click"/>
         </Grid>
 
         <!-- قائمة القوالب -->
@@ -47,9 +47,9 @@
 
                                 <StackPanel Grid.Column="1" Orientation="Horizontal">
                                     <Button Content="تعديل" AutomationProperties.AutomationId="SiteTemplatesEditButton" AutomationProperties.Name="تعديل القالب" Width="80" Height="35" Margin="10,0,10,0"
-                                            Background="#3498DB" Foreground="White" FontSize="14" Click="EditTemplateButton_Click" Tag="{Binding Id}"/>
+                                            Background="#3498DB" Foreground="White" FontSize="14" Click="EditTemplateButton_Click" Loaded="GateEditButton_Loaded" Tag="{Binding Id}"/>
                                     <Button Content="حذف" AutomationProperties.AutomationId="SiteTemplatesDeleteButton" AutomationProperties.Name="تعطيل القالب" Width="80" Height="35" Margin="10,0,0,0"
-                                            Background="#E74C3C" Foreground="White" FontSize="14" Click="DeleteTemplateButton_Click" Tag="{Binding Id}"/>
+                                            Background="#E74C3C" Foreground="White" FontSize="14" Click="DeleteTemplateButton_Click" Loaded="GateDeleteButton_Loaded" Tag="{Binding Id}"/>
                                 </StackPanel>
                             </Grid>
                         </Border>

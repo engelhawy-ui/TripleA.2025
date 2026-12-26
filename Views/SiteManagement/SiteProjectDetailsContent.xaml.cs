@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Services.Navigation;
 using SimpleAccountingAppNew.Services.SiteManagement;
 using System;
 using System.Linq;
@@ -10,7 +11,8 @@ using System.Windows.Controls;
 
 namespace SimpleAccountingAppNew.Views.SiteManagement
 {
-    public partial class SiteProjectDetailsContent : UserControl, IUnsavedChangesSource
+    public partial class SiteProjectDetailsContent : UserControl,
+        IUnsavedChangesSource, IShellPageLifecycle
     {
         private readonly AppDbContext _context;
         private readonly SiteProjectService _projectService;
@@ -31,6 +33,23 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         private bool _initialLoadDone;
         private bool _disposed;
         private bool _inlineEditInProgress;
+        private bool _leavePrompting;
+
+        /// <summary>معرف المشروع المعروض حاليًا.</summary>
+        public int CurrentProjectId => _projectId;
+
+        /// <summary>
+        /// طلب مسار (شركاء/تقارير موقع): مضيف Shell يعالجه،
+        /// وغيابه يبقي التنقل/النافذة الكلاسيكيين كما هما.
+        /// </summary>
+        public event EventHandler<W4RouteRequestedEventArgs>?
+            RouteRequested;
+
+        private bool RequestRoute(W4RouteRequestedEventArgs args)
+        {
+            RouteRequested?.Invoke(this, args);
+            return args.Handled;
+        }
 
         /// <summary>هل المحتوى معروض داخل Shell (لا نافذة كلاسيكية)؟</summary>
         public bool IsHostedInShell { get; private set; }
@@ -56,7 +75,11 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             await LoadProjectAsync();
         }
 
-        /// <summary>تهيئة نسخة معاد استعمالها على مشروع آخر (بعد حارس التعديلات عند المضيف).</summary>
+        /// <summary>
+        /// تهيئة نسخة معاد استعمالها على مشروع آخر: تفتح المشروع
+        /// الصحيح دائمًا، ولا تدهس تحرير خلية جارٍ — حارس مغادرة
+        /// أولًا وإن اختار البقاء يبقى المشروع الحالي كما هو.
+        /// </summary>
         public async Task InitializeProjectAsync(int projectId)
         {
             if (projectId == _projectId && _initialLoadDone)
@@ -64,9 +87,86 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 await RefreshAsync();
                 return;
             }
+            if (HasUnsavedChanges && !await ConfirmLeaveAsync())
+                return;
             _projectId = projectId;
             _initialLoadDone = true;
             await LoadProjectAsync();
+        }
+
+        // دورة حياة Shell: projectId من المعاملات يفتح المشروع
+        // نفسه؛ غيابه مع منشئ بلا معرف = رسالة عربية ورجوع.
+        // لا نية إضافة هنا (الإضافة داخل التبويبات بأزرارها).
+        public void OnShellInitialize(NavigationParameters parameters)
+        {
+            SetHostedInShell(true);
+            int? projectId = parameters.GetInt(
+                ShellParameterKeys.ProjectId);
+            if (projectId.HasValue && projectId.Value > 0)
+                _projectId = projectId.Value;
+            if (_projectId <= 0)
+            {
+                MessageBox.Show(
+                    "لم يُحدَّد مشروع لفتحه — اختر مشروعًا من قائمة المواقع.",
+                    "تفاصيل المشروع", MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                RequestClose();
+                return;
+            }
+            if (!_initialLoadDone)
+            {
+                _initialLoadDone = true;
+                _ = LoadProjectAsync();
+            }
+        }
+
+        public void OnShellRefresh(NavigationParameters parameters)
+        {
+            SetHostedInShell(true);
+            int? projectId = parameters.GetInt(
+                ShellParameterKeys.ProjectId);
+            if (projectId.HasValue && projectId.Value > 0
+                && projectId.Value != _projectId)
+                _ = InitializeProjectAsync(projectId.Value);
+            else
+                _ = RefreshAsync();
+        }
+
+        public void OnShellDispose() => DisposeContent();
+
+        public async Task<bool> ConfirmLeaveAsync()
+        {
+            if (_leavePrompting)
+                return false;
+            _leavePrompting = true;
+            try
+            {
+                return await W4LeaveGuard.ConfirmAsync(
+                    this, HostWindow);
+            }
+            finally { _leavePrompting = false; }
+        }
+
+        // بوابات واجهة أزرار الإضافة/التحرير/الحذف بالتبويبات
+        private void GateCreateButton_Loaded(
+            object sender, RoutedEventArgs e)
+        {
+            if (sender is Button button)
+                W4PermissionGate.Apply(button, AppPermission.Create);
+        }
+
+        private void GateEditButton_Loaded(
+            object sender, RoutedEventArgs e)
+        {
+            if (sender is Button button)
+                W4PermissionGate.Apply(button, AppPermission.Edit);
+        }
+
+        private void GateDeleteButton_Loaded(
+            object sender, RoutedEventArgs e)
+        {
+            if (sender is Button button)
+                W4PermissionGate.Apply(button, AppPermission.Delete);
         }
 
         // تحرير خلية جارٍ أو حفظ فوري لم ينتهِ هو المسودة الوحيدة:
@@ -116,6 +216,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             _disposed = true;
             _closed = true;
             Loaded -= SiteProjectDetailsWindow_Loaded;
+            RouteRequested = null;
+            CloseRequested = null;
             _context.Dispose();
             _tabContext.Dispose();
         }
@@ -126,6 +228,11 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 CloseRequested?.Invoke(this, EventArgs.Empty);
             else if (HostWindow != null)
                 Services.SafeWindowOps.TryClose(HostWindow);
+        }
+
+        /// <summary>منشئ بلا معرف: يتبعه OnShellInitialize/InitializeProjectAsync بالمعرف.</summary>
+        public SiteProjectDetailsContent() : this(0)
+        {
         }
 
         public SiteProjectDetailsContent(int projectId)
@@ -155,7 +262,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private async void SiteProjectDetailsWindow_Loaded(object sender, RoutedEventArgs e)
         {
-            if (_disposed || _initialLoadDone)
+            if (_disposed || _initialLoadDone || _projectId <= 0)
                 return;
             _initialLoadDone = true;
             await LoadProjectAsync();
@@ -839,6 +946,9 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private async void EditButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!Services.PermissionService.RequireOrWarn(
+                    Services.AppPermission.Edit, HostWindow))
+                return;
             var editWindow = new CreateSiteProjectWindow(_project);
             if (editWindow.ShowDialog() == true)
             {
@@ -848,6 +958,9 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private async void ArchiveButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!Services.PermissionService.RequireOrWarn(
+                    Services.AppPermission.Edit, HostWindow))
+                return;
             bool unarchive = _project.IsArchived;
             var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask(unarchive ? "إلغاء أرشفة هذا المشروع وإعادته لقائمة المواقع؟" : "هل أنت متأكد من أرشفة هذا المشروع؟ سيختفي من قائمة المواقع (يمكن إظهاره بخيار «إظهار المؤرشفة»).", "تأكيد");
             if (result)
@@ -883,12 +996,18 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         {
             if (!PartnersPage.RequireManager(HostWindow))
                 return;
+            if (RequestRoute(W4RouteRequestedEventArgs.ForProject(
+                    W4RouteKeys.Partners, _projectId)))
+                return;
             // تنقل لصفحة الشركاء مفلترة بالمشروع الحالي (تبويب العضوية)
             Services.WindowStateService.Navigate(HostWindow, new PartnersPage(_projectId));
         }
 
         private void PrintReportButton_Click(object sender, RoutedEventArgs e)
         {
+            if (RequestRoute(W4RouteRequestedEventArgs.ForProject(
+                    W4RouteKeys.SiteReports, _projectId)))
+                return;
             // فتح نافذة التقارير مع تحديد المشروع الحالي فعلًا (بالمعرّف، حتى قبل اكتمال تحميله)
             var reportsWindow = new SiteReportsWindow(_projectId);
             reportsWindow.Owner = HostWindow;
@@ -920,7 +1039,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             {
                 if (!System.IO.File.Exists(filePath))
                 {
-                    MessageBox.Show($"الملف غير موجود على القرص:\n{filePath}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show("الملف غير موجود على القرص — قد يكون نُقل أو حُذف. أعد إرفاقه أو تحقق من مكانه.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
 

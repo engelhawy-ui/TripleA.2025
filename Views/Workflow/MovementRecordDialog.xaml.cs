@@ -38,7 +38,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تحميل البيانات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "تحميل بيانات الحركة", ex.InnerException ?? ex);
             }
         }
 
@@ -98,7 +98,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في حفظ الحركة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "حفظ الحركة", ex.InnerException ?? ex);
             }
         }
 

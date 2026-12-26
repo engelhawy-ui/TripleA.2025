@@ -15,13 +15,37 @@ using System.Windows.Controls;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Export;
+using SimpleAccountingAppNew.Services.Navigation;
 using SimpleAccountingAppNew.Services.SiteManagement;
 
 namespace SimpleAccountingAppNew.Views.SiteManagement
 {
-    public partial class SiteReportsContent : UserControl
+    public partial class SiteReportsContent : UserControl,
+        IShellPageLifecycle, IUnsavedChangesSource
     {
         private Window? HostWindow => Window.GetWindow(this);
+
+        private bool _leavePrompting;
+
+        /// <summary>
+        /// طلب مسار (مركز تقارير/رئيسية/خروج): مضيف Shell يعالجه،
+        /// وغيابه يبقي تنقل ReportNavigation الكلاسيكي كما هو.
+        /// </summary>
+        public event EventHandler<W4RouteRequestedEventArgs>?
+            RouteRequested;
+
+        private bool RequestRoute(string routeKey)
+        {
+            var args = new W4RouteRequestedEventArgs(routeKey);
+            RouteRequested?.Invoke(this, args);
+            return args.Handled;
+        }
+
+        /// <summary>المشروع المختار حاليًا فعليًا (لا المطلوب فقط).</summary>
+        public int? SelectedProjectId =>
+            (ProjectComboBox.SelectedItem as SiteProject)?.Id is > 0
+                ? ((SiteProject)ProjectComboBox.SelectedItem).Id
+                : null;
 
         /// <summary>هل المحتوى معروض داخل Shell (لا نافذة كلاسيكية)؟</summary>
         public bool IsHostedInShell { get; private set; }
@@ -56,6 +80,52 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         /// <summary>لا مسودة بيانات هنا: الاختيارات حالة عرض/تصدير فقط.</summary>
         public bool HasUnsavedChanges => false;
 
+        public string UnsavedChangesTitle => "تقارير المواقع";
+
+        public System.Threading.Tasks.Task<bool>
+            SaveUnsavedChangesAsync() =>
+            System.Threading.Tasks.Task.FromResult(true);
+
+        public void DiscardUnsavedChanges()
+        {
+        }
+
+        public async System.Threading.Tasks.Task<bool>
+            ConfirmLeaveAsync()
+        {
+            if (_leavePrompting)
+                return false;
+            _leavePrompting = true;
+            try
+            {
+                return await W4LeaveGuard.ConfirmAsync(
+                    this, HostWindow);
+            }
+            finally { _leavePrompting = false; }
+        }
+
+        // دورة حياة Shell: projectId يختار المشروع الصحيح عند
+        // التهيئة وإعادة الاستعمال؛ لا نية إضافة لتقارير المواقع.
+        public void OnShellInitialize(NavigationParameters parameters)
+        {
+            SetHostedInShell(true);
+            _preselectedProjectId = parameters.GetInt(
+                ShellParameterKeys.ProjectId);
+            LoadProjects();
+        }
+
+        public void OnShellRefresh(NavigationParameters parameters)
+        {
+            SetHostedInShell(true);
+            int? projectId = parameters.GetInt(
+                ShellParameterKeys.ProjectId);
+            if (projectId.HasValue)
+                _preselectedProjectId = projectId;
+            LoadProjects();
+        }
+
+        public void OnShellDispose() => DisposeContent();
+
         /// <summary>تصدير/طباعة جارٍ: على المضيف ألا يبدّل المحتوى حتى ينتهي.</summary>
         public bool IsBusy => _exportOrPrintInProgress;
 
@@ -77,24 +147,33 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 return;
             _disposed = true;
             _closed = true;
+            RouteRequested = null;
             if (!_exportOrPrintInProgress)
                 DisposeContext();
         }
 
         private void BackToReportsCenter_Click(object sender, System.Windows.RoutedEventArgs e)
         {
+            if (RequestRoute(W4RouteKeys.ReportsCenter))
+                return;
             if (HostWindow != null)
                 SimpleAccountingAppNew.Views.ReportNavigation.GoReportsCenter(HostWindow);
         }
 
         private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e)
         {
+            if (RequestRoute(W4RouteKeys.Home))
+                return;
             if (HostWindow != null)
                 SimpleAccountingAppNew.Views.ReportNavigation.GoHome(HostWindow);
         }
 
-        private void ExitButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
+        private void ExitButton_Click(object sender, System.Windows.RoutedEventArgs e)
+        {
+            if (RequestRoute(W4RouteKeys.Exit))
+                return;
             SimpleAccountingAppNew.Views.ReportNavigation.ExitApp();
+        }
 
         private readonly AppDbContext _context;
         private int? _preselectedProjectId;

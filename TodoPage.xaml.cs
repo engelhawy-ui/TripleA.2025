@@ -9,10 +9,13 @@ using System.Windows.Threading;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Views.SiteManagement;
 
 namespace SimpleAccountingAppNew
 {
-    public partial class TodoPage : Page, INotifyPropertyChanged, IUnsavedChangesSource
+    public partial class TodoPage : Page, INotifyPropertyChanged,
+        IUnsavedChangesSource, IShellPageLifecycle
     {
         private DateTime _selectedDate;
         private ObservableCollection<TodoItem> _tasks;
@@ -21,6 +24,23 @@ namespace SimpleAccountingAppNew
         private bool _isLoadingTasks;
         private bool _loadedOnce;
         private bool _disposed;
+        private string? _pendingIntent;
+        private bool _leavePrompting;
+        private Window? _guardRegisteredHost;
+
+        /// <summary>
+        /// طلب مسار (رئيسية/خروج): مضيف Shell يعالجه، وغيابه
+        /// يبقي التنقل/الإغلاق الكلاسيكيين كما هما.
+        /// </summary>
+        public event EventHandler<W4RouteRequestedEventArgs>?
+            RouteRequested;
+
+        private bool RequestRoute(string routeKey)
+        {
+            var args = new W4RouteRequestedEventArgs(routeKey);
+            RouteRequested?.Invoke(this, args);
+            return args.Handled;
+        }
 
         /// <summary>هل الصفحة معروضة داخل Shell (لا نافذة حاملة كلاسيكية)؟</summary>
         public bool IsHostedInShell { get; private set; }
@@ -48,6 +68,81 @@ namespace SimpleAccountingAppNew
             if (!HasUnsavedChanges)
                 LoadLinkOptionsAsync();
             await LoadDataAsync();
+            RunPendingIntent();
+        }
+
+        // دورة حياة Shell: تاريخ اختياري date=yyyy-MM-dd ونية
+        // إضافة محروسة؛ التخلص عند الإزالة النهائية فقط.
+        public void OnShellInitialize(NavigationParameters parameters)
+        {
+            SetHostedInShell(true);
+            ApplyShellParameters(parameters);
+        }
+
+        public void OnShellRefresh(NavigationParameters parameters)
+        {
+            SetHostedInShell(true);
+            ApplyShellParameters(parameters);
+            _ = RefreshAsync();
+        }
+
+        public void OnShellDispose() => DisposeContent();
+
+        private void ApplyShellParameters(
+            NavigationParameters parameters)
+        {
+            _pendingIntent = parameters.GetString(
+                ShellParameterKeys.Intent);
+            string? dateText = parameters.GetString("date");
+            if (DateTime.TryParseExact(dateText, "yyyy-MM-dd",
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None,
+                    out DateTime date)
+                && date.Date != SelectedDate.Date
+                && !HasUnsavedChanges)
+                SelectedDate = date.Date;
+        }
+
+        /// <summary>تهيئة بنية إضافة (وتاريخ اختياري) لنسخة معاد استعمالها.</summary>
+        public async Task InitializeAsync(
+            string? intent, DateTime? date = null)
+        {
+            _pendingIntent = intent;
+            if (date.HasValue)
+                await InitializeDateAsync(date);
+            await RefreshAsync();
+        }
+
+        private void RunPendingIntent()
+        {
+            string? intent = _pendingIntent;
+            _pendingIntent = null;
+            if (intent == null || _disposed)
+                return;
+            if (!W4IntentLogic.ShouldRunAddIntent(intent,
+                    PermissionService.CanCurrentUser(
+                        AppPermission.Create)))
+            {
+                if (intent == W4RouteIntents.Add)
+                    PermissionService.RequireOrWarn(
+                        AppPermission.Create, Window.GetWindow(this));
+                return;
+            }
+            DetailsBorder.Visibility = Visibility.Visible;
+            QuickAddTextBox.Focus();
+        }
+
+        public async Task<bool> ConfirmLeaveAsync()
+        {
+            if (_leavePrompting)
+                return false;
+            _leavePrompting = true;
+            try
+            {
+                return await W4LeaveGuard.ConfirmAsync(
+                    this, Window.GetWindow(this));
+            }
+            finally { _leavePrompting = false; }
         }
 
         /// <summary>تهيئة نسخة معاد استعمالها على تاريخ محدد (أو اليوم).</summary>
@@ -101,6 +196,8 @@ namespace SimpleAccountingAppNew
             DetailsBorder.Visibility = Visibility.Collapsed;
         }
 
+        // تنظيف نهائي فقط عند إزالة المضيف للنسخة أو إغلاق
+        // الحامل الكلاسيكي — لا يُستدعى عند الإخفاء/Unloaded.
         public void DisposeContent()
         {
             if (_disposed)
@@ -108,7 +205,14 @@ namespace SimpleAccountingAppNew
             _disposed = true;
             Loaded -= TodoPage_Loaded;
             Unloaded -= TodoPage_Unloaded;
+            RouteRequested = null;
             _rolloverTimer?.Stop();
+            _rolloverTimer = null;
+        }
+
+        public TodoPage(string? intent) : this()
+        {
+            _pendingIntent = intent;
         }
 
         public TodoPage()
@@ -139,20 +243,35 @@ namespace SimpleAccountingAppNew
             if (_disposed)
                 return;
             // مؤقت الترحيل يُستأنف عند كل إعادة استضافة (كان يتوقف
-            // عند Unloaded ولا يعود)، وحارس المسودة يُسجَّل على
-            // النافذة الحاملة الحالية أيًا كانت (كلاسيكية أو Shell).
+            // عند Unloaded ولا يعود).
             _rolloverTimer?.Start();
-            var host = Window.GetWindow(this);
-            if (host != null)
-                UnsavedChangesGuard.Register(host, this);
+            // حارس المسودة: في الاستضافة لا نسجّل على نافذة Shell
+            // ليست مالكتنا — التسجيل مرة واحدة على الحامل يترك
+            // مصدر Todo بائدًا يحجب/يُسأل عن صفحات لاحقة. المضيف
+            // يقرأ IUnsavedChangesSource/ConfirmLeaveAsync مباشرة.
+            // في الحامل الكلاسيكي وحده التسجيل على نافذته المالكة،
+            // مرة واحدة لكل حامل.
+            if (!IsHostedInShell)
+            {
+                var host = Window.GetWindow(this);
+                if (host != null
+                    && !ReferenceEquals(host, _guardRegisteredHost))
+                {
+                    UnsavedChangesGuard.Register(host, this);
+                    _guardRegisteredHost = host;
+                }
+            }
             if (!_loadedOnce)
             {
                 _loadedOnce = true;
+                RunPendingIntent();
                 return;
             }
             await RefreshAsync();
         }
 
+        // إخفاء مؤقت: إيقاف مؤقت الترحيل فقط — لا Dispose ولا
+        // مسح مسودة؛ Loaded يستأنف المؤقت والصفحة كما هي.
         private void TodoPage_Unloaded(object sender, RoutedEventArgs e)
         {
             _rolloverTimer?.Stop();
@@ -212,10 +331,12 @@ namespace SimpleAccountingAppNew
         /// </summary>
         private void ApplyPermissions()
         {
-            if (!PermissionService.CanCurrentUser(AppPermission.Create))
+            bool canCreate =
+                PermissionService.CanCurrentUser(AppPermission.Create);
+            AddTaskButton.IsEnabled = canCreate;
+            QuickAddTextBox.IsEnabled = canCreate;
+            if (!canCreate)
             {
-                AddTaskButton.IsEnabled = false;
-                QuickAddTextBox.IsEnabled = false;
                 DisabledButtonTooltips.SetReason(AddTaskButton,
                     $"غير متاح: إضافة مهمة تحتاج صلاحية الإضافة ودورك الحالي " +
                     $"({PermissionService.RoleDisplayName(PermissionService.CurrentRole)}) لا يملكها.");
@@ -495,6 +616,8 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
+            if (RequestRoute(W4RouteKeys.Home))
+                return;
             var currentWindow = Window.GetWindow(this);
             if (currentWindow != null)
             {
@@ -508,6 +631,8 @@ namespace SimpleAccountingAppNew
                     "هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج",
                     yesText: "نعم، الخروج", noText: "لا، البقاء"))
             {
+                if (RequestRoute(W4RouteKeys.Exit))
+                    return;
                 Application.Current.Shutdown();
             }
         }

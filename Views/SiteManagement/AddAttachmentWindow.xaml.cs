@@ -153,9 +153,10 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     }
                     catch (Exception ex)
                     {
-                        // سبب الفشل يصل للمستخدم (منه رفض القائمة
-                        // البيضاء برسالتها العربية) لا اسم الملف فقط
-                        failed.Add($"{System.IO.Path.GetFileName(_fileNames[i])}: {ex.Message}");
+                        // سبب عربي مفهوم بلا رسالة خام/مسار،
+                        // والتفاصيل التقنية في السجل فقط
+                        App.LogException(ex, "AddAttachment.Add");
+                        failed.Add($"{System.IO.Path.GetFileName(_fileNames[i])}: تعذّرت الإضافة — {ArabicError.AdviceFor(ex.InnerException ?? ex)}");
                     }
                 }
 
@@ -168,7 +169,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في إضافة المرفق: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "إضافة المرفق", ex.InnerException ?? ex);
             }
         }
 
@@ -251,7 +252,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                         }, data);
                         ok++;
                     }
-                    catch (Exception ex) { failed.Add($"{item.File}: {ex.Message}"); }
+                    catch (Exception ex) { App.LogException(ex, "AddAttachment.MobileImport"); failed.Add($"{item.File}: تعذّر الاستيراد — {ArabicError.AdviceFor(ex.InnerException ?? ex)}"); }
                 }
                 MessageBox.Show(failed.Count == 0
                     ? $"تم استيراد {ok} صورة من الموبايل وحفظها في ملف العميل حسب المرحلة."
@@ -262,8 +263,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في استيراد حزمة الموبايل: {ex.Message}",
-                    "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+ArabicError.Show(this, "استيراد حزمة الموبايل", ex.InnerException ?? ex);
             }
                 }
     }

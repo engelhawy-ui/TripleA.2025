@@ -8,11 +8,14 @@ using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.Workflow;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Views.SiteManagement;
 using WorkflowEntity = SimpleAccountingAppNew.Models.Workflow.Workflow;
 
 namespace SimpleAccountingAppNew.Views.Workflow
 {
-    public partial class WorkflowDashboardContent : UserControl
+    public partial class WorkflowDashboardContent : UserControl,
+        IShellPageLifecycle, IUnsavedChangesSource
     {
         private readonly AppDbContext _context;
         private readonly WorkflowService _workflowService;
@@ -23,6 +26,21 @@ namespace SimpleAccountingAppNew.Views.Workflow
         private bool _closed;
         private bool _initialLoadDone;
         private bool _disposed;
+        private string? _pendingIntent;
+        private bool _leavePrompting;
+
+        /// <summary>
+        /// طلب مسار (تفاصيل معاملة/رئيسية/خروج): مضيف Shell
+        /// يعالجه ويضبط Handled، وغيابه يبقي النافذة الكلاسيكية.
+        /// </summary>
+        public event EventHandler<W4RouteRequestedEventArgs>?
+            RouteRequested;
+
+        private bool RequestRoute(W4RouteRequestedEventArgs args)
+        {
+            RouteRequested?.Invoke(this, args);
+            return args.Handled;
+        }
 
         /// <summary>هل المحتوى معروض داخل Shell (لا نافذة كلاسيكية)؟</summary>
         public bool IsHostedInShell { get; private set; }
@@ -57,6 +75,114 @@ namespace SimpleAccountingAppNew.Views.Workflow
         /// <summary>لا مسودة بيانات هنا: البحث/الفلاتر حالة عرض فقط.</summary>
         public bool HasUnsavedChanges => false;
 
+        public string UnsavedChangesTitle => "متابعة المعاملات";
+
+        public System.Threading.Tasks.Task<bool>
+            SaveUnsavedChangesAsync() =>
+            System.Threading.Tasks.Task.FromResult(true);
+
+        public void DiscardUnsavedChanges()
+        {
+        }
+
+        public async System.Threading.Tasks.Task<bool>
+            ConfirmLeaveAsync()
+        {
+            if (_leavePrompting)
+                return false;
+            _leavePrompting = true;
+            try
+            {
+                return await W4LeaveGuard.ConfirmAsync(
+                    this, HostWindow);
+            }
+            finally { _leavePrompting = false; }
+        }
+
+        // دورة حياة Shell: نية إضافة محروسة، وتخلص نهائي فقط
+        public void OnShellInitialize(NavigationParameters parameters)
+        {
+            SetHostedInShell(true);
+            _pendingIntent = parameters.GetString(
+                ShellParameterKeys.Intent);
+            ApplyPermissions();
+            if (!_initialLoadDone)
+            {
+                _initialLoadDone = true;
+                _ = LoadThenRunIntentAsync();
+            }
+        }
+
+        public void OnShellRefresh(NavigationParameters parameters)
+        {
+            SetHostedInShell(true);
+            _pendingIntent = parameters.GetString(
+                ShellParameterKeys.Intent);
+            _ = RefreshThenRunIntentAsync();
+        }
+
+        public void OnShellDispose() => DisposeContent();
+
+        public async System.Threading.Tasks.Task InitializeAsync(
+            string? intent)
+        {
+            _pendingIntent = intent;
+            await RefreshThenRunIntentAsync();
+        }
+
+        private async System.Threading.Tasks.Task
+            LoadThenRunIntentAsync()
+        {
+            await LoadDataAsync();
+            await RunPendingIntentAsync();
+        }
+
+        private async System.Threading.Tasks.Task
+            RefreshThenRunIntentAsync()
+        {
+            await RefreshAsync();
+            await RunPendingIntentAsync();
+        }
+
+        private async System.Threading.Tasks.Task RunPendingIntentAsync()
+        {
+            string? intent = _pendingIntent;
+            _pendingIntent = null;
+            if (intent == null || _disposed || _closed)
+                return;
+            if (!W4IntentLogic.ShouldRunAddIntent(intent,
+                    PermissionService.CanCurrentUser(
+                        AppPermission.Create)))
+            {
+                if (intent == W4RouteIntents.Add)
+                    PermissionService.RequireOrWarn(
+                        AppPermission.Create, HostWindow);
+                return;
+            }
+            await OpenNewWorkflowAsync();
+        }
+
+        // صلاحيات الواجهة دون تغيير دلالاتها: إضافة=Create،
+        // أرشفة/استعادة=Edit، حذف=Delete (المحاسب بلا حذف فلا
+        // يظهر له زر حذف مفعَّل). حراس المعالج وSaveChanges باقية.
+        private void ApplyPermissions() =>
+            W4PermissionGate.Apply(
+                AddWorkflowButton, AppPermission.Create);
+
+        private void GateEditButton_Loaded(
+            object sender, RoutedEventArgs e)
+        {
+            if (sender is Button button)
+                W4PermissionGate.Apply(button, AppPermission.Edit);
+        }
+
+        private void GateDeleteButton_Loaded(
+            object sender, RoutedEventArgs e)
+        {
+            if (sender is Button button)
+                W4PermissionGate.Apply(button, AppPermission.Delete);
+        }
+
         public void OnHostWindowClosing(
             System.ComponentModel.CancelEventArgs e)
         {
@@ -71,7 +197,13 @@ namespace SimpleAccountingAppNew.Views.Workflow
             _disposed = true;
             _closed = true;
             Loaded -= WorkflowDashboard_Loaded;
+            RouteRequested = null;
             _context.Dispose();
+        }
+
+        public WorkflowDashboardContent(string? intent) : this()
+        {
+            _pendingIntent = intent;
         }
 
         public WorkflowDashboardContent()
@@ -80,15 +212,21 @@ namespace SimpleAccountingAppNew.Views.Workflow
             _context = new AppDbContext();
             _workflowService = new WorkflowService(_context);
 
+            ApplyPermissions();
             Loaded += WorkflowDashboard_Loaded;
         }
 
         private async void WorkflowDashboard_Loaded(object sender, RoutedEventArgs e)
         {
-            if (_disposed || _initialLoadDone)
+            if (_disposed)
                 return;
+            if (_initialLoadDone)
+            {
+                await RunPendingIntentAsync();
+                return;
+            }
             _initialLoadDone = true;
-            await LoadDataAsync();
+            await LoadThenRunIntentAsync();
         }
 
         private async System.Threading.Tasks.Task LoadDataAsync()
@@ -225,6 +363,14 @@ namespace SimpleAccountingAppNew.Views.Workflow
 
         private async void AddWorkflowButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(
+                    AppPermission.Create, HostWindow))
+                return;
+            await OpenNewWorkflowAsync();
+        }
+
+        private async System.Threading.Tasks.Task OpenNewWorkflowAsync()
+        {
             var createWindow = new CreateWorkflowWindow();
             if (createWindow.ShowDialog() == true)
             {
@@ -236,6 +382,9 @@ namespace SimpleAccountingAppNew.Views.Workflow
         {
             if (sender is Button btn && btn.DataContext is WorkflowEntity workflow)
             {
+                if (RequestRoute(W4RouteRequestedEventArgs.ForWorkflow(
+                        W4RouteKeys.WorkflowDetails, workflow.Id)))
+                    return;
                 var detailsWindow = new WorkflowDetailsWindow(workflow.Id);
                 detailsWindow.ShowDialog();
                 await LoadDataAsync();
@@ -244,6 +393,9 @@ namespace SimpleAccountingAppNew.Views.Workflow
 
         private async void ArchiveWorkflow_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(
+                    AppPermission.Edit, HostWindow))
+                return;
             if (sender is Button button && button.DataContext is WorkflowEntity workflow)
             {
                 var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask(_showArchived ? $"هل تريد استعادة المعاملة من الأرشيف: {workflow.Title}؟" : $"هل تريد أرشفة المعاملة: {workflow.Title}؟", _showArchived ? "تأكيد الاستعادة" : "تأكيد الأرشفة", yesText: _showArchived ? "نعم، استعد" : "نعم، أرشف");
@@ -275,6 +427,11 @@ namespace SimpleAccountingAppNew.Views.Workflow
 
         private async void DeleteWorkflow_Click(object sender, RoutedEventArgs e)
         {
+            // حذف بصلاحية Delete أولًا (المحاسب يُرفض قبل أي تأكيد/
+            // كلمة مرور)، وتأكيد كلمة المرور القائم يبقى كما هو
+            if (!PermissionService.RequireOrWarn(
+                    AppPermission.Delete, HostWindow))
+                return;
             if (sender is Button button && button.DataContext is WorkflowEntity workflow)
             {
                 var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask($"هل أنت متأكد من حذف المعاملة: {workflow.Title}؟", "تأكيد الحذف", yesText: "نعم، احذف");
@@ -403,6 +560,9 @@ namespace SimpleAccountingAppNew.Views.Workflow
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
+            if (RequestRoute(new W4RouteRequestedEventArgs(
+                    W4RouteKeys.Home)))
+                return;
             WindowStateService.Navigate(HostWindow, new HomePage());
         }
 
@@ -410,6 +570,9 @@ namespace SimpleAccountingAppNew.Views.Workflow
         {
             if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج", yesText: "نعم، الخروج"))
             {
+                if (RequestRoute(new W4RouteRequestedEventArgs(
+                        W4RouteKeys.Exit)))
+                    return;
                 // Logout logic - clear the logged in user
                 Application.Current.Shutdown();
             }

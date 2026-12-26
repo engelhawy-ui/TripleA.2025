@@ -325,8 +325,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         }
 
         private void ShowError(Exception ex) =>
-            MessageBox.Show(this, ex.Message, Title,
-                MessageBoxButton.OK, MessageBoxImage.Warning);
+            ArabicError.Show(this, "تنفيذ إجراء أمر التغيير",
+                ex.InnerException ?? ex, Title);
 
         private async void Save_Click(object sender, RoutedEventArgs e)
         {

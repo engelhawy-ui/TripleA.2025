@@ -89,8 +89,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, ex.Message, "تعذّرت قراءة الملف",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+ArabicError.Show(this, "قراءة ملف الجدول الزمني", ex.InnerException ?? ex, "تعذّرت قراءة الملف");
             }
         }
 
@@ -202,8 +201,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, ex.Message, "تعذّر تصدير القالب",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+ArabicError.Show(this, "تصدير قالب الجدول الزمني", ex.InnerException ?? ex, "تعذّر تصدير القالب");
             }
         }
 
@@ -226,8 +224,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, ex.Message, "تعذّر الاستيراد — لم يُحفظ شيء",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+ArabicError.Show(this, "استيراد الجدول الزمني — لم يُحفظ شيء", ex.InnerException ?? ex, "تعذّر الاستيراد");
                 UpdateSummary();
             }
         }
