@@ -161,7 +161,9 @@ namespace SimpleAccountingAppNew.Views.Shell
                 button.Margin = new Thickness(8, 2, 22, 2);
             AutomationProperties.SetAutomationId(
                 button, "ShellRoute_" + route.Key);
-            AutomationProperties.SetName(button, route.Title);
+            // اسم الوصول كتسمية الشريط القائم: أيقونة + عنوان
+            AutomationProperties.SetName(button,
+                $"{route.Icon} {route.Title}");
             button.Click += (_, _) => RouteRequested?.Invoke(route.Key);
             _routeButtons[route.Key] = button;
             return button;
