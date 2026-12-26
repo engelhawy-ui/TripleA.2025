@@ -139,7 +139,11 @@ namespace SimpleAccountingAppNew.Services
                 // بندا 11 و13: أحداث سجل المستندات وطلبات
                 // عروض الموردين إلحاقية كذلك — اعتمادان
                 // متزامنان يبقيان ظاهرين لا يُحسمان صامتًا
-                "DocumentExpiryEvents", "SupplierQuoteEvents"
+                "DocumentExpiryEvents", "SupplierQuoteEvents",
+                // مستخلصات BOQ (بند 8): أحداث المستخلص وسجل
+                // الاحتجاز إلحاقية GUID — اعتمادان/إفراجان
+                // متزامنان يبقيان ظاهرين لا يُحسمان صامتًا
+                "CertificateEvents", "RetentionEvents"
             };
         private const string MigrationsHistoryTable = "__EFMigrationsHistory";
         private const string MigrationsLockTable = "__EFMigrationsLock";
@@ -191,6 +195,42 @@ namespace SimpleAccountingAppNew.Services
                 ["ChangeOrderEvents.FeeAccrualId"] = "SupervisionFeeAccruals",
                 ["SiteNotes.ChangeOrderId"] = "ChangeOrders",
                 ["Transactions.ChangeOrderId"] = "ChangeOrders",
+                // مستخلصات BOQ (بند 8): روابط بلا FK معلن
+                // تُصلَح بعد إعادة الترقيم حتى لا يشير التزام
+                // أو احتجاز لصف آخر بصمت
+                ["ContractorAgreements.ProjectId"] = "SiteProjects",
+                ["ContractorAgreements.StageId"] = "SiteProjectStages",
+                ["ContractorAgreements.SupplierOrContractorId"] =
+                    "SuppliersOrContractors",
+                ["BoqLines.AgreementId"] = "ContractorAgreements",
+                ["BoqLines.ChangeOrderId"] = "ChangeOrders",
+                ["ProgressCertificates.AgreementId"] =
+                    "ContractorAgreements",
+                ["ProgressCertificates.PreviousCertificateId"] =
+                    "ProgressCertificates",
+                ["CertificateLines.CertificateId"] =
+                    "ProgressCertificates",
+                ["CertificateLines.BoqLineId"] = "BoqLines",
+                ["CertificateDeductions.CertificateId"] =
+                    "ProgressCertificates",
+                ["ContractorCertificateInvoices.CertificateId"] =
+                    "ProgressCertificates",
+                ["ContractorCertificateInvoices.AgreementId"] =
+                    "ContractorAgreements",
+                ["ContractorCertificateInvoices.ProjectId"] =
+                    "SiteProjects",
+                ["ContractorCertificateInvoices.SupplierOrContractorId"] =
+                    "SuppliersOrContractors",
+                ["ContractorCertificateInvoices.OriginalInvoiceId"] =
+                    "ContractorCertificateInvoices",
+                ["RetentionEvents.AgreementId"] =
+                    "ContractorAgreements",
+                ["RetentionEvents.CertificateId"] =
+                    "ProgressCertificates",
+                ["CertificateEvents.CertificateId"] =
+                    "ProgressCertificates",
+                ["CertificateEvents.AgreementId"] =
+                    "ContractorAgreements",
                 ["WorkflowSteps.AssignedTo"] = "Engineers",
                 // انتهاء المستندات (11): روابط معلنة FK أصلًا،
                 // وتُسجَّل هنا أيضًا حتى تُصلَح إعادة الترقيم
@@ -288,7 +328,9 @@ namespace SimpleAccountingAppNew.Services
                 "IssuedByUserKey", "ApprovalRecordedByUserKey",
                 "FeeConfirmedByUserKey",
                 // مفاتيح مستخدمين لقطات تاريخية في بند 13
-                "DecidedByUserKey"
+                "DecidedByUserKey",
+                // مفاتيح مستخدمين لقطات تاريخية في بند 8
+                "ApprovedByUserKey", "ReversedByUserKey"
             };
 
         private sealed class ColumnMeta

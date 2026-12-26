@@ -101,7 +101,16 @@ namespace SimpleAccountingAppNew.Services
             // يُقنَّع كرقم البطاقة
             typeof(DocumentExpiry), typeof(DocumentExpiryEvent),
             typeof(SupplierQuoteRequest), typeof(SupplierQuote),
-            typeof(SupplierQuoteLine), typeof(SupplierQuoteEvent)
+            typeof(SupplierQuoteLine), typeof(SupplierQuoteEvent),
+            // مستخلصات مقاولين BOQ (بند 8): الاتفاق وبنوده
+            // والمستخلص وسطوره وخصوماته وفاتورته المستقلة
+            // وإشعارها الدائن وسجل احتجازه وأحداثه باعتمادها
+            // الذاتي في سجل بند 6 لا في شاشتها فقط
+            typeof(ContractorAgreement), typeof(BoqLine),
+            typeof(ProgressCertificate), typeof(CertificateLine),
+            typeof(CertificateDeduction),
+            typeof(ContractorCertificateInvoice),
+            typeof(RetentionEvent), typeof(CertificateEvent)
         };
 
         private static readonly Dictionary<Type, string> EntityLabels = new()
@@ -156,7 +165,15 @@ namespace SimpleAccountingAppNew.Services
             [typeof(SupplierQuoteRequest)] = "طلب عروض موردين",
             [typeof(SupplierQuote)] = "عرض مورد",
             [typeof(SupplierQuoteLine)] = "سطر عرض مورد",
-            [typeof(SupplierQuoteEvent)] = "حدث طلب عروض موردين"
+            [typeof(SupplierQuoteEvent)] = "حدث طلب عروض موردين",
+            [typeof(ContractorAgreement)] = "اتفاق مقاول بجدول كميات",
+            [typeof(BoqLine)] = "بند جدول كميات",
+            [typeof(ProgressCertificate)] = "مستخلص أعمال بجدول كميات",
+            [typeof(CertificateLine)] = "سطر مستخلص",
+            [typeof(CertificateDeduction)] = "خصم مستخلص",
+            [typeof(ContractorCertificateInvoice)] = "فاتورة مستخلص/إشعار دائن",
+            [typeof(RetentionEvent)] = "حدث سجل احتجاز",
+            [typeof(CertificateEvent)] = "حدث مستخلص"
         };
 
         public static bool IsAudited(Type type) => AuditedTypes.Contains(type);
