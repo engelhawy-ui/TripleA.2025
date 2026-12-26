@@ -21,7 +21,7 @@ namespace SimpleAccountingAppNew.Tests
     /// القوالب والفرعيات، OnShellRefresh عند تغير المعامل،
     /// توحيد أسماء مسارات W4، فلترة «إضافة سريعة» بـ
     /// FilterPinned، cleanup العملاء/الأرصدة بـOnShellDispose،
-    /// وتطابق HomeRouteKeys مع السجل. LegacyWindow واحدة
+    /// وتطابق HomeRouteKeys مع السجل. لا LegacyWindow باقية
     /// فقط: dashboard مؤقتًا حتى كاتبها.
     /// </summary>
     public class ShellFinalW1Tests
@@ -59,7 +59,7 @@ namespace SimpleAccountingAppNew.Tests
         // ---------- 1) قلب الثلاثة إلى Hosted ----------
 
         [Fact]
-        public void CashFlowAndAudits_HostedFromW6Content_OnlyDashboardLegacy()
+        public void CashFlowAndAuditsAndDashboard_Hosted_NoLegacyWindow()
         {
             foreach (string key in new[]
                      {
@@ -85,12 +85,13 @@ namespace SimpleAccountingAppNew.Tests
                 ShellRouteRegistry.Find(ShellRoutes.AuditTrail)!
                     .Permission);
 
-            // LegacyWindow واحدة فقط هي dashboard مؤقتًا
-            Assert.Equal(
-                new[] { ShellRoutes.Dashboard },
-                ShellRouteRegistry.All
-                    .Where(r => r.Kind == ShellRouteKind.LegacyWindow)
-                    .Select(r => r.Key).ToArray());
+            // لا LegacyWindow باقية بعد قلب لوحة المعلومات
+            Assert.Empty(ShellRouteRegistry.All
+                .Where(r => r.Kind == ShellRouteKind.LegacyWindow));
+            Assert.Equal(ShellRouteKind.Hosted,
+                ShellRouteRegistry.Find(ShellRoutes.Dashboard)!.Kind);
+            Assert.Null(ShellRouteRegistry.Find(
+                ShellRoutes.Dashboard)!.LegacyReason);
 
             // تُبنى في المصنع من محتوى W6 المستخرج، وتُغلَّف
             // جاهزة من غلافها، ولها مسار من نوعها
@@ -108,7 +109,7 @@ namespace SimpleAccountingAppNew.Tests
             string legacy = Section(Factory,
                 "public static Window CreateLegacyWindow",
                 "public static Window CreateDialog");
-            Assert.Contains("ShellRoutes.Dashboard", legacy);
+            Assert.DoesNotContain("new DashboardPage()", legacy);
             Assert.DoesNotContain("CashFlowForecastWindow()", legacy);
             Assert.DoesNotContain("ExportAuditWindow()", legacy);
             Assert.DoesNotContain("AuditTrailWindow()", legacy);

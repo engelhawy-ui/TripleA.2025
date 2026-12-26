@@ -4,10 +4,9 @@
 // التنقل والهيكل لا يعرفانها. كل وجهة حوّلها كاتبها (W2–W6)
 // تُستضاف هنا بمحتواها الحقيقي ومعاملات رابطها العميق ونيّتها،
 // بعقد صريح مكتوب النوع في ShellHostedContent — لا انعكاس.
-// الباقي LegacyWindow وجهة واحدة فقط (لوحة المعلومات) لم
-// يسلّم كاتبها محتوى مستضافًا بعد، وسببها في سجلها
-// (LegacyReason). التدفق النقدي وسجلا التدقيق مستضافة
-// بمحتوى W6 المستخرج (CashFlowForecastWindowContent /
+// لا وجهة LegacyWindow باقية: لوحة المعلومات والتدفق
+// النقدي وسجلا التدقيق مستضافة بمحتواها المستخرج
+// (DashboardPageContent / CashFlowForecastWindowContent /
 // ExportAuditWindowContent / AuditTrailWindowContent).
 using System;
 using System.Threading.Tasks;
@@ -101,6 +100,8 @@ namespace SimpleAccountingAppNew.Services.Navigation
                     ReportsAdmin(new ExportAuditWindowContent()),
                 ShellRoutes.AuditTrail =>
                     ReportsAdmin(new AuditTrailWindowContent()),
+                ShellRoutes.Dashboard =>
+                    ReportsAdmin(new DashboardPageContent()),
                 ShellRoutes.Employees => Employees(parameters),
                 ShellRoutes.Users =>
                     ReportsAdmin(new UserManagementPageContent()),
@@ -158,6 +159,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
             OfficeAccountsContent expenses => OfficeExpenses(expenses),
             TreasuryHistoryContent history => TreasuryHistory(history),
             PartnersContent partners => Partners(partners),
+            DashboardPageContent dashboard => ReportsAdmin(dashboard),
             ReportsCenterWindowContent center => ReportsAdmin(center),
             AdvancedReportsWindowContent advanced => ReportsAdmin(advanced),
             CustomReportWindowContent custom => ReportsAdmin(custom),
@@ -219,6 +221,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 OfficeAccountsContent => ShellRoutes.OfficeExpenses,
                 TreasuryHistoryContent => ShellRoutes.TreasuryHistory,
                 PartnersContent => ShellRoutes.Partners,
+                DashboardPageContent => ShellRoutes.Dashboard,
                 ReportsCenterWindowContent => ShellRoutes.ReportsCenter,
                 AdvancedReportsWindowContent => ShellRoutes.AdvancedReports,
                 CustomReportWindowContent => ShellRoutes.CustomReport,
@@ -243,17 +246,14 @@ namespace SimpleAccountingAppNew.Services.Navigation
             };
 
         /// <summary>
-        /// النافذة القديمة الباقية وحدها (لوحة المعلومات،
-        /// سببها في سجلها): لم يسلّم كاتبها محتوى مستضافًا بعد.
+        /// لا وجهة LegacyWindow باقية بعد قلب لوحة المعلومات؛
+        /// يبقى المدخل رافضًا صريحًا حتى لا تُبنى نافذة رئيسية
+        /// موازية صامتة لأي مسار.
         /// </summary>
         public static Window CreateLegacyWindow(
             ShellRoute route, NavigationParameters parameters) =>
-            route.Key switch
-            {
-                ShellRoutes.Dashboard => new DashboardPage(),
-                _ => throw new InvalidOperationException(
-                    $"المسار {route.Key} ليس نافذة قديمة.")
-            };
+            throw new InvalidOperationException(
+                $"المسار {route.Key} ليس نافذة قديمة.");
 
         /// <summary>
         /// حوار مركز بمالك هو الـShell. البحث الشامل يرفع وجهته

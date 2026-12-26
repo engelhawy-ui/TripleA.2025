@@ -769,6 +769,7 @@ namespace SimpleAccountingAppNew.Views.Shell
                 EmployeesPage page => page.HostedContent,
                 UserManagementPage page => page.HostedContent,
                 ExcelFilesPage page => page.HostedContent,
+                DashboardPage page => page.HostedContent,
                 ReportsCenterWindow window => window.HostedContent,
                 AdvancedReportsWindow window => window.HostedContent,
                 CustomReportWindow window => window.HostedContent,
