@@ -21,6 +21,8 @@ LGPL-2.0 متاحة على https://www.gnu.org/licenses/old-licenses/lgpl-2.0.tx
 - Microsoft.EntityFrameworkCore.Sqlite 9.0.8 — MIT — https://github.com/dotnet/efcore
 - Microsoft.Windows.Compatibility 9.0.7 — MIT
 - System.Text.Json 9.0.8 — MIT
+- BouncyCastle.Cryptography 2.6.2 — MIT — https://www.bouncycastle.org/csharp/
+  (التحقق من توقيع Ed25519 لبيان الإصدار الموقّع)
 
 مكتبات Apache-2.0:
 ------------------

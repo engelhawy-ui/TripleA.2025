@@ -69,6 +69,14 @@ namespace SimpleAccountingAppNew.Services
         private readonly HttpClient _httpClient;
         private readonly string _currentVersion;
 
+        // بيان الإصدار الموقّع المتحقق منه لهذا التحديث (مرحلة أ):
+        // عند التفعيل تكون بصماته هي المرجع لا ملفات .sha256
+        // المرافقة، ويُنسخ مع توقيعه للمجلد المرحلي لتعيد عملية
+        // التطبيق/الإطلاق فحصه لحظة التنفيذ.
+        private UpdateSignature.DescriptorVerdict? _descriptorVerdict;
+        private byte[]? _descriptorBytes;
+        private string? _descriptorSignatureJson;
+
         /// <summary>آخر سبب فشل/رفض بصيغة عربية جاهزة للعرض (null عند النجاح).</summary>
         public string? LastError { get; private set; }
 
@@ -402,6 +410,21 @@ namespace SimpleAccountingAppNew.Services
                 return false;
             }
 
+            // عند التفعيل: إعادة فحص بيان الإصدار الموقّع المرحلي
+            // لحظة الإطلاق، وبصمة المثبّت يجب أن تكون فيه — لا
+            // ثقة بفحص حدث قبل إغلاق البرنامج وحده
+            string installerName = Path.GetFileName(installerPath);
+            string installerTag = installerName.Length > "triplea.".Length + 4
+                ? installerName["triplea.".Length..^".exe".Length]
+                : string.Empty;
+            if (!UpdateSignature.VerifyStagedDescriptor(
+                    Path.GetDirectoryName(installerPath)!, installerTag,
+                    installerName, expectedSha256, out string descriptorError))
+            {
+                error = descriptorError;
+                return false;
+            }
+
             launch(installerPath); // والمقبض ممسوك حتى يعود الإطلاق/الانتهاء
             error = string.Empty;
             return true;
@@ -545,6 +568,17 @@ namespace SimpleAccountingAppNew.Services
         {
             AppProfile.ThrowIfTrial("DownloadAndInstallUpdateAsync");
             LastError = null;
+            // بوابة التوقيع قبل أي تنزيل أصول: عند التفعيل رفض
+            // البيان = رفض التحديث كله، بلا رجوع جزئي/كامل يهزم
+            // التوقيع. قبل التفعيل (لا مفاتيح إنتاج مضمّنة بعد)
+            // المسار الحالي كما هو حتى لا ينكسر الانتقال.
+            _descriptorVerdict = await FetchDescriptorVerdictAsync(release);
+            if (_descriptorVerdict.IsRefused)
+                return Refuse(_descriptorVerdict.Error);
+            if (_descriptorVerdict.IsVerified
+                && UpdateSignature.TryParseVersion(
+                    _descriptorVerdict.Descriptor!.Version, out Version accepted))
+                UpdateRollbackFloor.Default.Record(accepted);
             (DeltaOutcome outcome, string fallbackReason) =
                 await TryDeltaUpdateAsync(release, progressCallback);
             if (outcome == DeltaOutcome.AppliedPendingRestart)
@@ -563,6 +597,87 @@ namespace SimpleAccountingAppNew.Services
             progressCallback?.Invoke(0, 0, 0, message);
             ShowMessage(message, "التحديث الكامل", MessageBoxImage.Information);
             return await DownloadAndInstallFullAsync(release, progressCallback);
+        }
+
+        /// <summary>
+        /// جلب بيان الإصدار وتوقيعه والتحقق منهما (مرحلة أ). غير
+        /// مسلّح = NotArmed فورًا بلا أي طلب شبكة. مسلّح وغياب
+        /// البيان/التوقيع أو فشل الشبكة = رفض صريح (لا تحديث
+        /// بلا توقيع بحجة تعذر جلبه).
+        /// </summary>
+        private async Task<UpdateSignature.DescriptorVerdict>
+            FetchDescriptorVerdictAsync(GitHubRelease release)
+        {
+            if (!UpdateSignature.IsArmed(
+                    UpdateSignature.ProductionTrustedKeys))
+                return new UpdateSignature.DescriptorVerdict(
+                    UpdateSignature.DescriptorOutcome.NotArmed,
+                    null, null, string.Empty);
+            try
+            {
+                GitHubAsset? descriptorAsset = release.Assets?.FirstOrDefault(a =>
+                    string.Equals(a.Name, UpdateSignature.DescriptorAssetName,
+                        StringComparison.OrdinalIgnoreCase));
+                GitHubAsset? signatureAsset = release.Assets?.FirstOrDefault(a =>
+                    string.Equals(a.Name, UpdateSignature.SignatureAssetName,
+                        StringComparison.OrdinalIgnoreCase));
+                if (descriptorAsset == null || signatureAsset == null)
+                    return UpdateSignature.Verify(
+                        null, null, release.TagName, _currentVersion,
+                        UpdateRollbackFloor.Default.Read(), DateTime.UtcNow,
+                        UpdateSignature.ProductionTrustedKeys,
+                        UpdateSignature.ProductionRevokedKeyIds);
+
+                // بايتات خام كما نُشرت: التوقيع عليها حرفيًا،
+                // فلا فك ترميز/إعادة ترميز قد يغيّر بايتًا
+                _descriptorBytes = await DownloadBytesCappedAsync(
+                    descriptorAsset.BrowserDownloadUrl, 1024 * 1024);
+                string signatureJson =
+                    await DownloadTextAsync(signatureAsset.BrowserDownloadUrl);
+                _descriptorSignatureJson = signatureJson;
+                UpdateSignature.DescriptorVerdict verdict =
+                    UpdateSignature.Verify(
+                        _descriptorBytes, signatureJson, release.TagName,
+                        _currentVersion, UpdateRollbackFloor.Default.Read(),
+                        DateTime.UtcNow,
+                        UpdateSignature.ProductionTrustedKeys,
+                        UpdateSignature.ProductionRevokedKeyIds);
+                if (verdict.IsVerified)
+                {
+                    string? mismatch = UpdateSignature
+                        .ValidateAgainstReleaseAssets(
+                            verdict.Descriptor!, release);
+                    if (mismatch != null)
+                        return new UpdateSignature.DescriptorVerdict(
+                            UpdateSignature.DescriptorOutcome.Refused,
+                            null, null, mismatch);
+                    Log($"Signed release descriptor verified: {release.TagName}, key {verdict.KeyId}.");
+                }
+                return verdict;
+            }
+            catch (Exception ex)
+            {
+                Log("Signed descriptor fetch failed: " + ex.Message);
+                return new UpdateSignature.DescriptorVerdict(
+                    UpdateSignature.DescriptorOutcome.Refused, null, null,
+                    "تعذر جلب بيان الإصدار الموقّع أو توقيعه: " + ex.Message
+                    + " فرفض البرنامج تثبيت تحديث بلا تحقق توقيع؛ أعد المحاولة.");
+            }
+        }
+
+        /// <summary>نسخ البيان الموقّع وتوقيعه للمجلد المرحلي لإعادة فحصهما لحظة التطبيق.</summary>
+        private void WriteStagedDescriptor(string stagingDir)
+        {
+            if (_descriptorVerdict?.IsVerified != true
+                || _descriptorBytes == null
+                || _descriptorSignatureJson == null)
+                return;
+            File.WriteAllBytes(Path.Combine(
+                stagingDir, UpdateSignature.DescriptorAssetName),
+                _descriptorBytes);
+            File.WriteAllText(Path.Combine(
+                stagingDir, UpdateSignature.SignatureAssetName),
+                _descriptorSignatureJson);
         }
 
         /// <summary>
@@ -591,14 +706,29 @@ namespace SimpleAccountingAppNew.Services
 
                 progressCallback?.Invoke(0, 0, manifestAsset.Size,
                     "جاري جلب بيان التحديث الجزئي وبصمته...");
-                string manifestShaContent =
-                    await DownloadTextAsync(manifestShaAsset.BrowserDownloadUrl);
-                if (!TryParseSha256File(manifestShaContent,
-                        DeltaUpdate.ManifestAssetName,
-                        out string manifestSha, out string shaError))
-                    return (DeltaOutcome.FallbackToFull, shaError);
+                // عند التفعيل بصمة البيان من بيان الإصدار الموقّع
+                // وحده؛ ملف .sha256 المرافق مرجع انتقالي فقط
+                string manifestSha;
+                if (_descriptorVerdict?.IsVerified == true)
+                {
+                    if (!_descriptorVerdict.TryGetAsset(
+                            DeltaUpdate.ManifestAssetName,
+                            out manifestSha, out _))
+                        return (DeltaOutcome.FallbackToFull,
+                            "بيان الإصدار الموقّع لا يغطي بيان التحديث الجزئي.");
+                }
+                else
+                {
+                    string manifestShaContent =
+                        await DownloadTextAsync(manifestShaAsset.BrowserDownloadUrl);
+                    if (!TryParseSha256File(manifestShaContent,
+                            DeltaUpdate.ManifestAssetName,
+                            out manifestSha, out string shaError))
+                        return (DeltaOutcome.FallbackToFull, shaError);
+                }
 
                 stagingDir = CreateUpdateStagingDirectory();
+                WriteStagedDescriptor(stagingDir);
                 string manifestPath = Path.Combine(
                     stagingDir, DeltaUpdate.ManifestAssetName);
                 await DownloadFileAsync(manifestAsset.BrowserDownloadUrl,
@@ -626,11 +756,22 @@ namespace SimpleAccountingAppNew.Services
                 if (decision == DeltaUpdate.DeltaDecision.FallbackToFull)
                     return (DeltaOutcome.FallbackToFull, decideReason);
 
-                string deltaShaContent =
-                    await DownloadTextAsync(deltaShaAsset.BrowserDownloadUrl);
-                if (!TryParseSha256File(deltaShaContent, deltaAsset.Name,
-                        out string deltaSha, out string deltaShaError))
-                    return (DeltaOutcome.FallbackToFull, deltaShaError);
+                string deltaSha;
+                if (_descriptorVerdict?.IsVerified == true)
+                {
+                    if (!_descriptorVerdict.TryGetAsset(
+                            deltaAsset.Name, out deltaSha, out _))
+                        return (DeltaOutcome.FallbackToFull,
+                            "بيان الإصدار الموقّع لا يغطي حزمة التحديث الجزئي.");
+                }
+                else
+                {
+                    string deltaShaContent =
+                        await DownloadTextAsync(deltaShaAsset.BrowserDownloadUrl);
+                    if (!TryParseSha256File(deltaShaContent, deltaAsset.Name,
+                            out deltaSha, out string deltaShaError))
+                        return (DeltaOutcome.FallbackToFull, deltaShaError);
+                }
 
                 long neededBytes = needed.Sum(f => f.Size);
                 progressCallback?.Invoke(0, 0, deltaAsset.Size,
@@ -745,22 +886,34 @@ namespace SimpleAccountingAppNew.Services
                     return Refuse("لم يُعثر على ملف المثبّت في أصول الإصدار المنشور، فلم يُثبَّت شيء.");
                 }
 
-                // بصمة منشورة مرافقة شرط قبل أي تنزيل: بلا بصمة لا تثبيت
-                var checksumAsset = FindChecksumAsset(release, setupAsset.Name);
-                if (checksumAsset == null)
+                // مرجع بصمة المثبّت: بيان الإصدار الموقّع عند
+                // التفعيل، وإلا البصمة المنشورة المرافقة (انتقالي).
+                // بلا مرجع بصمة لا تثبيت في الحالتين.
+                string expectedSha256;
+                if (_descriptorVerdict?.IsVerified == true)
                 {
-                    return Refuse(
-                        $"الإصدار {release.TagName} منشور دون بصمة تحقق مرافقة ({setupAsset.Name}{ChecksumAssetSuffix})، " +
-                        "فرفض البرنامج تثبيته حمايةً من ملف مبدَّل أو تالف. " +
-                        "يُرفع أصل البصمة مع الإصدار ثم يُعاد المحاولة، أو يُثبَّت يدويًا من صفحة الإصدارات بعد التحقق.");
+                    if (!_descriptorVerdict.TryGetAsset(
+                            setupAsset.Name, out expectedSha256, out _))
+                        return Refuse(
+                            "بيان الإصدار الموقّع لا يغطي ملف المثبّت، فرفض البرنامج تثبيته.");
                 }
-
-                progressCallback?.Invoke(0, 0, setupAsset.Size, "جاري جلب بصمة التحقق المنشورة...");
-                string checksumContent = await DownloadTextAsync(checksumAsset.BrowserDownloadUrl);
-                if (!TryParseSha256File(checksumContent, setupAsset.Name,
-                        out string expectedSha256, out string parseError))
+                else
                 {
-                    return Refuse(parseError + " فلم يُثبَّت شيء.");
+                    var checksumAsset = FindChecksumAsset(release, setupAsset.Name);
+                    if (checksumAsset == null)
+                    {
+                        return Refuse(
+                            $"الإصدار {release.TagName} منشور دون بصمة تحقق مرافقة ({setupAsset.Name}{ChecksumAssetSuffix})، " +
+                            "فرفض البرنامج تثبيته حمايةً من ملف مبدَّل أو تالف. " +
+                            "يُرفع أصل البصمة مع الإصدار ثم يُعاد المحاولة، أو يُثبَّت يدويًا من صفحة الإصدارات بعد التحقق.");
+                    }
+                    progressCallback?.Invoke(0, 0, setupAsset.Size, "جاري جلب بصمة التحقق المنشورة...");
+                    string checksumContent = await DownloadTextAsync(checksumAsset.BrowserDownloadUrl);
+                    if (!TryParseSha256File(checksumContent, setupAsset.Name,
+                            out expectedSha256, out string parseError))
+                    {
+                        return Refuse(parseError + " فلم يُثبَّت شيء.");
+                    }
                 }
                 Log($"Published SHA-256 for {setupAsset.Name}: {expectedSha256}");
 
@@ -768,6 +921,7 @@ namespace SimpleAccountingAppNew.Services
                 // مجلد مرحلي فريد في ملف تعريف المستخدم، لا %TEMP%
                 // باسم متوقع قابل للزرع/الاستبدال بعد التحقق
                 string stagingDir = CreateUpdateStagingDirectory();
+                WriteStagedDescriptor(stagingDir);
                 var tempPath = Path.Combine(stagingDir, setupAsset.Name);
                 stagedInstallerPath = tempPath;
                 progressCallback?.Invoke(0, 0, setupAsset.Size, "جاري الاتصال بالخادم...");
@@ -841,6 +995,9 @@ namespace SimpleAccountingAppNew.Services
 
         private async Task<string> DownloadTextAsync(string url)
         {
+            if (!UpdateDownloadPolicy.IsAllowedPublicDownloadUrl(
+                    url, out string urlError))
+                throw new InvalidDataException(urlError);
             using var response = await _httpClient.GetAsync(
                 url, HttpCompletionOption.ResponseHeadersRead);
             response.EnsureSuccessStatusCode();
@@ -848,8 +1005,40 @@ namespace SimpleAccountingAppNew.Services
                 response.Content, MaxTextDownloadBytes);
         }
 
+        /// <summary>تنزيل بايتات خام بسقف صارم (بيان الإصدار الموقّع).</summary>
+        private async Task<byte[]> DownloadBytesCappedAsync(
+            string url, long maxBytes)
+        {
+            if (!UpdateDownloadPolicy.IsAllowedPublicDownloadUrl(
+                    url, out string urlError))
+                throw new InvalidDataException(urlError);
+            using var response = await _httpClient.GetAsync(
+                url, HttpCompletionOption.ResponseHeadersRead);
+            response.EnsureSuccessStatusCode();
+            if (response.Content.Headers.ContentLength is long declared
+                && declared > maxBytes)
+                throw new InvalidDataException(
+                    "حجم بيان الإصدار المعلن يتجاوز الحد المسموح.");
+            using var stream = await response.Content.ReadAsStreamAsync();
+            using var memory = new MemoryStream();
+            byte[] buffer = new byte[81920];
+            int read;
+            while ((read = await stream.ReadAsync(buffer, 0, buffer.Length)) > 0)
+            {
+                if (memory.Length + read > maxBytes)
+                    throw new InvalidDataException(
+                        "حجم بيان الإصدار تجاوز الحد المسموح أثناء التنزيل.");
+                memory.Write(buffer, 0, read);
+            }
+            return memory.ToArray();
+        }
+
         private async Task DownloadFileAsync(string url, string destination, long totalBytes, Action<double, long, long, string> progressCallback, string statusText = "جاري تنزيل التحديث...")
         {
+            // رابط عام وحده ليس ثقة: HTTPS ومضيف إصدارات معروف فقط
+            if (!UpdateDownloadPolicy.IsAllowedPublicDownloadUrl(
+                    url, out string urlError))
+                throw new InvalidDataException(urlError);
             using var downloadClient = new HttpClient();
             downloadClient.DefaultRequestHeaders.UserAgent.ParseAdd("TRIPLE.A-Updater/1.0");
             downloadClient.Timeout = TimeSpan.FromMinutes(10);
