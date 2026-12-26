@@ -61,6 +61,45 @@ namespace SimpleAccountingAppNew.Services
         public string OpenHint => OpensExactItem
             ? "يفتح العنصر نفسه"
             : "عقد قديم بلا صفحة عرض — يفتح قسم العقود";
+
+        /// <summary>
+        /// عقد Shell (W1): مفتاح وجهة النتيجة ومعاملات ربطها
+        /// العميق، بنفس مفاتيح HomeRouteKeys. العقد القديم
+        /// (Legacy) وجهته قسم العقود بلا معرف — كما OpenHint.
+        /// </summary>
+        public HomeRouteRequest ToRouteRequest()
+        {
+            string id = Id.ToString(CultureInfo.InvariantCulture);
+            Dictionary<string, string> Param(string name) =>
+                new() { [name] = id };
+            return Kind switch
+            {
+                GlobalSearchKind.Client => new(
+                    HomeRouteKeys.ClientAccounts, Param(HomeRouteKeys.ParamClientId)),
+                GlobalSearchKind.Supplier => new(
+                    HomeRouteKeys.Suppliers, Param(HomeRouteKeys.ParamSupplierId)),
+                GlobalSearchKind.PurchaseInvoice => new(
+                    HomeRouteKeys.PurchaseInvoices, Param(HomeRouteKeys.ParamInvoiceId)),
+                GlobalSearchKind.Contract => OpensExactItem
+                    ? new(HomeRouteKeys.Contracts, new Dictionary<string, string>
+                    {
+                        [HomeRouteKeys.ParamContractId] = id,
+                        [HomeRouteKeys.ParamContractSource] =
+                            ContractSource?.ToString() ?? string.Empty
+                    })
+                    : new(HomeRouteKeys.Contracts),
+                GlobalSearchKind.LicenseRequest => new(
+                    HomeRouteKeys.LicensesWorkflow,
+                    Param(HomeRouteKeys.ParamLicenseWorkflowId)),
+                GlobalSearchKind.SiteProject => new(
+                    HomeRouteKeys.Sites, Param(HomeRouteKeys.ParamProjectId)),
+                GlobalSearchKind.Employee => new(
+                    HomeRouteKeys.Employees, Param(HomeRouteKeys.ParamEmployeeId)),
+                GlobalSearchKind.OfficeExpense => new(
+                    HomeRouteKeys.OfficeExpenses, Param(HomeRouteKeys.ParamExpenseId)),
+                _ => new(HomeRouteKeys.Home)
+            };
+        }
     }
 
     public sealed class GlobalSearchResult

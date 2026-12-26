@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -21,6 +22,15 @@ namespace SimpleAccountingAppNew.Views
     {
         private readonly DispatcherTimer _debounce;
         private int _searchSequence;
+        private readonly CancellationTokenSource _closed = new();
+
+        /// <summary>
+        /// عقد Shell (W1): إن اشترك الهيكل، تُرفع وجهة النتيجة
+        /// ومعاملاتها بدل فتح نوافذ من هنا، وتُغلق النافذة.
+        /// بلا مشترك يبقى الفتح الكلاسيكي القائم كما هو.
+        /// Ctrl+K نفسه مسؤولية ترويسة Shell (W1)؛ هنا Esc/Enter.
+        /// </summary>
+        public event EventHandler<HomeRouteRequest>? RouteRequested;
 
         public GlobalSearchWindow()
         {
@@ -32,6 +42,7 @@ namespace SimpleAccountingAppNew.Views
                 await RunSearchAsync();
             };
             Loaded += (_, _) => SearchBox.Focus();
+            Closed += (_, _) => { _debounce.Stop(); _closed.Cancel(); };
             StatusText.Text = "اكتب حرفين على الأقل لبدء البحث.";
         }
 
@@ -55,6 +66,7 @@ namespace SimpleAccountingAppNew.Views
             {
                 using var db = new AppDbContext();
                 var result = await GlobalSearchService.SearchAsync(db, query);
+                if (_closed.IsCancellationRequested) return;
                 if (sequence != _searchSequence) return; // نتيجة قديمة — تجاهلها
                 ResultsList.ItemsSource = result.Hits;
                 if (result.TotalMatches == 0)
@@ -105,6 +117,13 @@ namespace SimpleAccountingAppNew.Views
         private void OpenSelected()
         {
             if (ResultsList.SelectedItem is not GlobalSearchHit hit) return;
+            if (RouteRequested != null)
+            {
+                var request = hit.ToRouteRequest();
+                Close();
+                RouteRequested.Invoke(this, request);
+                return;
+            }
             var owner = Owner;
             try
             {

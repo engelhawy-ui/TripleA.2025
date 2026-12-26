@@ -89,6 +89,15 @@ namespace SimpleAccountingAppNew
         private void LoadNotifications() =>
             _ = LoadNotificationsAsync(reloadSmartAlerts: true);
 
+        /// <summary>
+        /// عقد دورة حياة Shell (W1): الصفحة Page مستضافة أصلًا؛
+        /// عند تفعيل وجهة الإشعارات ينادي الهيكل هذا التحديث
+        /// فتُعاد التنبيهات الحية وقائمة المخزّنة من مصادرها،
+        /// ولا تبقى شارة/قائمة قديمة بعد زوال سبب تنبيه.
+        /// </summary>
+        public Task RefreshAsync() =>
+            LoadNotificationsAsync(reloadSmartAlerts: true);
+
         /// <summary>بيانات صفحة واحدة جُلبت خارج خيط الواجهة.</summary>
         private sealed record PageData(
             List<SmartAlert>? SmartAlerts,
