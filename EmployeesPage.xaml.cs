@@ -1,4 +1,5 @@
 using System;
+using SimpleAccountingAppNew.Views;
 using SimpleAccountingAppNew.Services;
 using System.Collections.Generic;
 using System.IO;
@@ -12,13 +13,13 @@ using SimpleAccountingAppNew.Models;
 
 namespace SimpleAccountingAppNew
 {
-    public partial class EmployeesPage : Window, IUnsavedChangesSource
+    public partial class EmployeesPageContent : ReportsAdminContentBase, IUnsavedChangesSource
     {
         // حارس التغييرات غير المحفوظة: مسلَّح في وضع الإضافة/
         // التعديل فقط، ويُصفَّر بعد الحفظ/التجاهل/تغيير التحديد
         private readonly DirtyTracker _dirty = new();
         private bool _isEditingOrAdding;
-        public bool HasUnsavedChanges => _dirty.IsDirty;
+        public override bool HasUnsavedChanges => _dirty.IsDirty;
         public string UnsavedChangesTitle => "بيانات الموظف";
         public System.Threading.Tasks.Task<bool> SaveUnsavedChangesAsync() =>
             System.Threading.Tasks.Task.FromResult(SaveEmployee());
@@ -75,21 +76,39 @@ namespace SimpleAccountingAppNew
         /// من السابقين يُوسَّع فلتر الحالة إلى «الكل» حتى يظهر ويُحدَّد.
         /// الصلاحيات كما هي: حارس الصفحة ووضع المرفقات لا يتغيران.
         /// </param>
-        public EmployeesPage(int? preselectedEmployeeId = null)
+        public EmployeesPageContent(int? preselectedEmployeeId = null)
         {
             InitializeComponent();
+            RegisterShellChrome(HomeButton, ExitButton, HomePageButton, BottomExitButton, ShellSidebar);
             _dbContext = new AppDbContext();
             if (!_canManageEmployees && !_canViewAttachments)
-                PermissionService.GuardWindowOnLoad(
-                    this, AppPermission.ManageEmployees);
+                GuardWindowPermissionOnLoad(AppPermission.ManageEmployees);
             ApplyRoleMode();
             LoadEmployees();
             if (preselectedEmployeeId.HasValue)
                 SelectEmployeeById(preselectedEmployeeId.Value);
             LoadCompanyLogo();
             EnableForm(false);
-            DirtyTracking.Attach(this, _dirty);
-            UnsavedChangesGuard.Register(this, this);
+            // ربط حارس التغييرات بنافذة مستقلة يتم من الـwrapper
+            // (AttachStandaloneDirtyGuard)؛ داخل Shell يقرأ المضيف
+            // HasUnsavedChanges وSave/Discard القائمين كما هما.
+        }
+
+        /// <summary>
+        /// المسار المستقل كما كان تمامًا: تتبع الاتساخ وحارس الإغلاق
+        /// على نافذة الـwrapper. داخل Shell لا يُستدعى؛ المضيف يستخدم
+        /// HasUnsavedChanges/SaveUnsavedChangesAsync/DiscardUnsavedChanges.
+        /// </summary>
+        internal void AttachStandaloneDirtyGuard(Window window)
+        {
+            DirtyTracking.Attach(window, _dirty);
+            UnsavedChangesGuard.Register(window, this);
+        }
+
+        public override void RefreshOnActivate()
+        {
+            if (!HasUnsavedChanges)
+                LoadEmployees();
         }
 
         private void SelectEmployeeById(int employeeId)
@@ -134,7 +153,7 @@ namespace SimpleAccountingAppNew
         }
 
         private bool RequireManageEmployees() =>
-            PermissionService.RequireOrWarn(AppPermission.ManageEmployees, this);
+            PermissionService.RequireOrWarn(AppPermission.ManageEmployees, HostWindow);
 
 
         /// <summary>
@@ -148,7 +167,7 @@ namespace SimpleAccountingAppNew
         {
             if (!RequireManageEmployees())
                 return;
-            if (!PermissionService.RequireOrWarn(AppPermission.Create, this))
+            if (!PermissionService.RequireOrWarn(AppPermission.Create, HostWindow))
                 return;
             try
             {
@@ -639,14 +658,14 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                ArabicError.Show(this, "حفظ بيانات الموظف", ex.InnerException ?? ex);
+                ArabicError.Show(HostWindow, "حفظ بيانات الموظف", ex.InnerException ?? ex);
                 return false;
             }
         }
 
         private void DeleteEmployee_Click(object sender, RoutedEventArgs e)
         {
-            if (!PermissionService.RequireOrWarn(AppPermission.Delete, this))
+            if (!PermissionService.RequireOrWarn(AppPermission.Delete, HostWindow))
                 return;
             if (EmployeesListBox.SelectedItem is Employee selectedEmployee)
             {
@@ -682,7 +701,7 @@ namespace SimpleAccountingAppNew
                     }
                     catch (Exception ex)
                     {
-                        ArabicError.Show(this, "حذف الموظف", ex.InnerException ?? ex);
+                        ArabicError.Show(HostWindow, "حذف الموظف", ex.InnerException ?? ex);
                     }
                 }
             }
@@ -821,12 +840,12 @@ namespace SimpleAccountingAppNew
 
         private void HomePage_Click(object sender, RoutedEventArgs e)
         {
-            WindowStateService.Navigate(this, new HomePage());
+            NavigateToWindow(new HomePage());
         }
 
         private void PreviousPage_Click(object sender, RoutedEventArgs e)
         {
-            WindowStateService.Navigate(this, new HomePage());
+            NavigateToWindow(new HomePage());
         }
 
         private void Exit_Click(object sender, RoutedEventArgs e)
@@ -892,7 +911,7 @@ namespace SimpleAccountingAppNew
         private void RemovePhoto_Click(object sender, RoutedEventArgs e)
         {
             if (!RequireManageEmployees()) return;
-            if (!PermissionService.RequireOrWarn(AppPermission.Delete, this))
+            if (!PermissionService.RequireOrWarn(AppPermission.Delete, HostWindow))
                 return;
             if (_currentEmployee is null)
                 return;
@@ -1125,7 +1144,7 @@ namespace SimpleAccountingAppNew
         private void DeleteFile_Click(object sender, RoutedEventArgs e)
         {
             // حذف المرفقات للمدير فقط
-            if (!PermissionService.RequireOrWarn(AppPermission.Delete, this))
+            if (!PermissionService.RequireOrWarn(AppPermission.Delete, HostWindow))
                 return;
             var info = AttachmentFromTag(sender);
             if (info is null) return;
@@ -1160,7 +1179,7 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            WindowStateService.Navigate(this, new HomePage());
+            NavigateToWindow(new HomePage());
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
