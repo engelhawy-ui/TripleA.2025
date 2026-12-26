@@ -285,8 +285,8 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void ClientsPage_AddPieceButtonAndDuplicateWarningWired()
         {
-            string xaml = ReadRepo("ClientsPage.xaml");
-            string code = ReadRepo("ClientsPage.xaml.cs");
+            string xaml = ReadRepo("ClientsPageContent.xaml");
+            string code = ReadRepo("ClientsPageContent.xaml.cs");
             Assert.Contains("إضافة قطعة لنفس العميل", xaml);
             Assert.Contains("AddPieceForClientButton_Click", xaml);
             Assert.Contains("CopyPersonalDataForNewPiece", code);

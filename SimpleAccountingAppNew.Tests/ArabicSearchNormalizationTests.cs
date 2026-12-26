@@ -47,7 +47,7 @@ namespace SimpleAccountingAppNew.Tests
 
         // ---------- الدليل الحي: ملخص أرصدة العملاء ----------
 
-        private static ClientsSummaryPage.ClientSummary Summary(
+        private static ClientsSummaryPageContent.ClientSummary Summary(
             string name = "احمد بركات", string code = "C-901",
             string piece = "297", string neighborhood = "1",
             string district = "33") => new()

@@ -20,15 +20,9 @@
 
     <!-- Grid رئيسية تقسم الشاشة إلى محتوى نماذج العملاء والقائمة الجانبية -->
     <Grid Margin="20">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*"/>
-            <!-- محتوى الصفحة الأساسي -->
-            <ColumnDefinition Width="Auto"/>
-            <!-- القائمة الجانبية -->
-        </Grid.ColumnDefinitions>
 
         <!-- المحتوى الداخلي -->
-        <Grid Grid.Column="0" Margin="0,0,15,0">
+        <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <!-- عنوان الصفحة -->
@@ -45,14 +39,6 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
-                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="HomeButton" Content="الرئيسية"
-                            Style="{StaticResource UnifiedHomeButtonStyle}"
-                            Click="HomeButton_Click"/>
-                    <Button x:Name="ExitButton" Content="الخروج من البرنامج"
-                            Style="{StaticResource UnifiedExitButtonStyle}"
-                            Click="ExitButton_Click"/>
-                </StackPanel>
                 <TextBlock Grid.Column="1" Text="إدارة نماذج العملاء"
                            Style="{StaticResource PageTitleStyle}"
                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -159,8 +145,5 @@
                         Style="{StaticResource SecondaryButtonStyle}"/>
             </StackPanel>
         </Grid>
-
-        <!-- القائمة الجانبية الموحدة في العمود الأيمن -->
-        <views:SidebarControl Grid.Column="1" VerticalAlignment="Stretch"/>
     </Grid>
 </Page>

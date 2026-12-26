@@ -15,7 +15,7 @@ namespace SimpleAccountingAppNew.Tests
     /// </summary>
     public class ClientsSummaryExportTests
     {
-        private static ClientsSummaryPage.ClientSummary Client(
+        private static ClientsSummaryPageContent.ClientSummary Client(
             string name, string code, string piece, string neighborhood, string district,
             decimal income, decimal expense) => new()
             {
@@ -31,7 +31,7 @@ namespace SimpleAccountingAppNew.Tests
 
         // كما في إدارة العملاء: المجاورة NeighborhoodNumber والحي
         // DistrictNumber (أول عميل: حي 33 مجاورة 1، وثانيه حي 29 مجاورة 2)
-        private static List<ClientsSummaryPage.ClientSummary> SampleRows() => new()
+        private static List<ClientsSummaryPageContent.ClientSummary> SampleRows() => new()
         {
             Client("عميل تجريبي أول", "C-901", "297", "1", "33", 100000m, 40000m),
             Client("عميل تجريبي ثانٍ", "C-902", "310", "2", "29", 5000m, 8000m), // رصيد سالب
@@ -39,7 +39,7 @@ namespace SimpleAccountingAppNew.Tests
         };
 
         private static ReportDocument BuildSample(
-            IReadOnlyList<ClientsSummaryPage.ClientSummary>? rows = null,
+            IReadOnlyList<ClientsSummaryPageContent.ClientSummary>? rows = null,
             string search = "", int total = 3, string sortText = "اسم العميل (تصاعدي)") =>
             ClientsSummaryReportBuilder.Build(
                 rows ?? SampleRows(), total, search, sortText,
@@ -128,7 +128,7 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void Build_EmptyRows_NoTotalRow_AndExplicitEmptyText()
         {
-            var doc = BuildSample(rows: new List<ClientsSummaryPage.ClientSummary>(),
+            var doc = BuildSample(rows: new List<ClientsSummaryPageContent.ClientSummary>(),
                 search: "غير موجود", total: 7);
             var table = Table(doc);
 
@@ -198,7 +198,7 @@ namespace SimpleAccountingAppNew.Tests
         {
             // شبكة الشاشة نفسها بنفس اتجاه التقرير وإدارة العملاء
             string xaml = File.ReadAllText(Path.Combine(
-                RepoRoot(), "ClientsSummaryPage.xaml"));
+                RepoRoot(), "ClientsSummaryPageContent.xaml"));
             Assert.Contains(
                 "Header=\"الحي\" Binding=\"{Binding DistrictNumber}\"", xaml);
             Assert.Contains(

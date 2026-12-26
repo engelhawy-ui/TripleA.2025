@@ -589,19 +589,6 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private void HomeButton_Click(object sender, RoutedEventArgs e)
-        {
-            // كزر الإعدادات نفسه: داخل الرئيسية تُظهر لوحتها،
-            // وفي حاملة الجانبية انتقال يغلق الحاملة ككلها.
-            SettingsHomeNavigation.GoHome(this);
-        }
-
-        private void ExitButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من التطبيق؟", "تأكيد الخروج", yesText: "نعم، الخروج"))
-                Application.Current.Shutdown();
-        }
-
         private static T? FindVisualParent<T>(DependencyObject child) where T : DependencyObject
         {
             DependencyObject? parent = System.Windows.Media.VisualTreeHelper.GetParent(child);

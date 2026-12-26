@@ -36,9 +36,6 @@
                     <Button Content="الرئيسية"
                             Style="{StaticResource UnifiedHomeButtonStyle}"
                             Click="HomeButton_Click"/>
-                    <Button Content="الخروج من البرنامج"
-                            Style="{StaticResource UnifiedExitButtonStyle}"
-                            Click="ExitButton_Click"/>
                 </StackPanel>
 
                 <!-- Title in Center -->

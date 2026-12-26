@@ -9,13 +9,7 @@
         Background="#F8F9FA">
 
     <Grid Margin="20">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="Auto"/>
-        </Grid.ColumnDefinitions>
-
-        <!-- المحتوى الداخلي -->
-        <Grid Grid.Column="0" Margin="0,0,15,0">
+        <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
@@ -28,22 +22,6 @@
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Content="الرئيسية"
-                                Width="150" Height="40"
-                                Background="#27AE60" Foreground="White"
-                                FontSize="14" FontWeight="Bold"
-                                BorderThickness="0" Cursor="Hand"
-                                Margin="0,0,10,0"
-                                Click="HomeButton_Click"/>
-                        <Button Content="الخروج من البرنامج"
-                                Width="150" Height="40"
-                                Background="#E74C3C" Foreground="White"
-                                FontSize="14" FontWeight="Bold"
-                                BorderThickness="0" Cursor="Hand"
-                                Margin="0,0,10,0"
-                                Click="ExitButton_Click"/>
-                    </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center">
                         <TextBlock Text="📄" FontSize="32" Margin="0,0,15,0"/>
                         <StackPanel VerticalAlignment="Center">
@@ -72,7 +50,7 @@
                             </Grid.ColumnDefinitions>
 
                             <Border Grid.Column="0" Background="#E8F4FD" CornerRadius="8" Margin="0,0,10,0"
-                                    Cursor="Hand" Padding="20" MouseDown="SupervisionContract_Click">
+                                    Cursor="Hand" Padding="20" Focusable="True" AutomationProperties.Name="عقد إشراف هندسي" MouseDown="SupervisionContract_Click" KeyDown="SupervisionContractCard_KeyDown">
                                 <StackPanel HorizontalAlignment="Center">
                                     <TextBlock Text="🏗️" FontSize="40" HorizontalAlignment="Center" Margin="0,0,0,10"/>
                                     <TextBlock Text="عقد إشراف هندسي" FontSize="16" FontWeight="SemiBold"
@@ -83,7 +61,7 @@
                             </Border>
 
                             <Border Grid.Column="1" Background="#FFF3E0" CornerRadius="8" Margin="10,0,0,0"
-                                    Cursor="Hand" Padding="20" MouseDown="LicenseContract_Click">
+                                    Cursor="Hand" Padding="20" Focusable="True" AutomationProperties.Name="عقد تراخيص ورسومات" MouseDown="LicenseContract_Click" KeyDown="LicenseContractCard_KeyDown">
                                 <StackPanel HorizontalAlignment="Center">
                                     <TextBlock Text="📋" FontSize="40" HorizontalAlignment="Center" Margin="0,0,0,10"/>
                                     <TextBlock Text="عقد تراخيص ورسومات" FontSize="16" FontWeight="SemiBold"
@@ -245,7 +223,5 @@
         </Border>
     </Grid>
 
-    <!-- الشريط الجانبي -->
-    <views:SidebarControl Grid.Column="1" VerticalAlignment="Stretch"/>
 </Grid>
 </UserControl>

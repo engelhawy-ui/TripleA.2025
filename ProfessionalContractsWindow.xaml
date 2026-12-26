@@ -2,6 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:views="clr-namespace:SimpleAccountingAppNew.Views"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:SimpleAccountingAppNew"
         mc:Ignorable="d"
@@ -11,6 +12,13 @@
         Background="#F8F9FA">
 
     <Grid>
-        <ContentControl x:Name="ContentHost"/>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <ContentControl x:Name="ContentHost" Grid.Column="0"/>
+        <!-- تنقّل قديم في الـwrapper فقط؛ داخل Shell السايدبار
+             للـShell نفسه والمحتوى بلا أي chrome مكرر -->
+        <views:SidebarControl Grid.Column="1" VerticalAlignment="Stretch"/>
     </Grid>
 </Window>
