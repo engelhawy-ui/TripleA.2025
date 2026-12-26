@@ -1790,8 +1790,8 @@ namespace SimpleAccountingAppNew
                 string.IsNullOrWhiteSpace(client.PieceNumber) ? null : $"قطعة {client.PieceNumber}",
                 string.IsNullOrWhiteSpace(client.DistrictNumber) ? null : $"حي {client.DistrictNumber}",
                 string.IsNullOrWhiteSpace(client.NeighborhoodNumber) ? null : $"مجاورة {client.NeighborhoodNumber}",
-                CityDisplay(client.CityAndGovernorate) == "غير محددة"
-                    ? null : CityDisplay(client.CityAndGovernorate)
+                AccountsContent.CityDisplay(client.CityAndGovernorate) == "غير محددة"
+                    ? null : AccountsContent.CityDisplay(client.CityAndGovernorate)
             }.Where(s => s != null));
 
         private static string PeriodText(List<Transaction> transactions)

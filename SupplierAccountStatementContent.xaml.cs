@@ -1245,7 +1245,7 @@ namespace SimpleAccountingAppNew
             {
                 subtitleParts.Add(
                     "دفعها العميل مباشرة — " +
-                    ClientDirectStatusText(invoice.Payer) +
+                    SupplierAccountStatementContent.ClientDirectStatusText(invoice.Payer) +
                     (invoice.IsApproved ? "" : " — غير معتمدة بعد") +
                     " — توثيقية خارج رصيد المكتب");
             }
