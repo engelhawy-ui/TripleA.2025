@@ -13,11 +13,7 @@
         </ResourceDictionary>
     </Page.Resources>
     <Grid Margin="20">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="Auto"/>
-        </Grid.ColumnDefinitions>
-        <Grid Grid.Column="0" Margin="0,0,15,0">
+        <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
@@ -28,10 +24,6 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
-                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="HomeButton" Content="الرئيسية" Style="{StaticResource UnifiedHomeButtonStyle}" Click="HomeButton_Click"/>
-                    <Button x:Name="ExitButton" Content="الخروج من البرنامج" Style="{StaticResource UnifiedExitButtonStyle}" Click="ExitButton_Click"/>
-                </StackPanel>
                 <TextBlock Grid.Column="1" Text="إدارة تكاليف التراخيص" Style="{StaticResource PageTitleStyle}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Grid>
 
@@ -233,6 +225,5 @@
                         Click="BackToSettingsButton_Click" Style="{StaticResource SecondaryButtonStyle}"/>
             </StackPanel>
         </Grid>
-        <views:SidebarControl Grid.Column="1" VerticalAlignment="Stretch"/>
     </Grid>
 </Page>

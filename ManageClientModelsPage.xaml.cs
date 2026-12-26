@@ -398,35 +398,7 @@ namespace SimpleAccountingAppNew
             e.Handled = !e.Text.All(c => char.IsDigit(c) || (c == '.' && !((TextBox)sender).Text.Contains('.', StringComparison.Ordinal)));
         }
 
-        private void HomeButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (IsAddingOrEditingDirty())
-            {
-                var result = MessageBox.Show(
-                    "هل تريد حفظ التغييرات قبل العودة إلى الصفحة الرئيسية؟",
-                    "تغييرات غير محفوظة",
-                    MessageBoxButton.YesNoCancel,
-                    MessageBoxImage.Question, MessageBoxResult.Cancel);
 
-                if (result == MessageBoxResult.Yes)
-                {
-                    SaveClientModel_Click(sender, e);
-                    if (IsAddingOrEditingDirty())
-                    {
-                        return;
-                    }
-                }
-                else if (result == MessageBoxResult.Cancel)
-                {
-                    return;
-                }
-            }
-
-            // بعد حارس التغييرات القائم أعلاه: كزر الإعدادات
-            // نفسه — داخل الرئيسية تُظهر لوحتها، وفي حاملة
-            // الجانبية انتقال يغلق الحاملة ككلها.
-            SettingsHomeNavigation.GoHome(this);
-        }
 
         private void BackToSettingsButton_Click(object sender, RoutedEventArgs e)
         {
@@ -467,13 +439,7 @@ namespace SimpleAccountingAppNew
                 && SameArea(FenceLengthTextBox.Text, model.DefaultFenceLength);
         }
 
-        private void ExitButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من التطبيق؟", "تأكيد الخروج", yesText: "نعم، الخروج"))
-            {
-                App.ShutdownApplication();
-            }
-        }
+
 
         // دالة مساعدة للبحث عن العنصر الأب في شجرة الواجهة (Visual Tree)
         private static T? FindVisualParent<T>(DependencyObject child) where T : DependencyObject
