@@ -1,4 +1,5 @@
 ﻿using System.Windows;
+using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew
@@ -17,5 +18,26 @@ namespace SimpleAccountingAppNew
             PageContent = new OfficeAccountsContent(preselectedExpenseId);
             Content = PageContent;
         }
+
+        // تمريرات رفيعة لأعضاء انتقلت إلى المحتوى، حتى تبقى
+        // مراجع الاختبارات/المستدعين القائمة على الاسم الكلاسيكي
+        internal const string DefaultExpenseTypeFilter =
+            OfficeAccountsContent.DefaultExpenseTypeFilter;
+
+        internal static bool CanSeePersonalExpenses(UserRole? role) =>
+            OfficeAccountsContent.CanSeePersonalExpenses(role);
+
+        internal static string EffectiveExpenseTypeFilter(
+            UserRole? role, string? selected) =>
+            OfficeAccountsContent.EffectiveExpenseTypeFilter(role, selected);
+
+        internal static bool CanSeeSalaryExpenses(UserRole? role) =>
+            OfficeAccountsContent.CanSeeSalaryExpenses(role);
+
+        internal static bool IsAmountTextInputAllowed(
+            string? current, string? input,
+            int selectionStart, int selectionLength) =>
+            OfficeAccountsContent.IsAmountTextInputAllowed(
+                current, input, selectionStart, selectionLength);
     }
 }

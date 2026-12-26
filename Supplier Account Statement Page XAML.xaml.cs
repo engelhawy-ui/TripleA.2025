@@ -1,4 +1,5 @@
 ﻿using System.Windows;
+using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew
@@ -17,5 +18,14 @@ namespace SimpleAccountingAppNew
             PageContent = new SupplierAccountStatementContent();
             Content = PageContent;
         }
+
+        // تمريرات رفيعة لأعضاء انتقلت إلى المحتوى (إعادة تحميل
+        // الكشف من مدفوعات الموردين، ونص حالة الدفع المباشر)
+        public void LoadAccountStatement() =>
+            PageContent.LoadAccountStatement();
+
+        internal static string ClientDirectStatusText(
+            PurchaseInvoicePayer payer) =>
+            SupplierAccountStatementContent.ClientDirectStatusText(payer);
     }
 }

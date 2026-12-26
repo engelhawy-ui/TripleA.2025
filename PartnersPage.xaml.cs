@@ -30,5 +30,12 @@ namespace SimpleAccountingAppNew
         public System.Threading.Tasks.Task<bool> SaveUnsavedChangesAsync()
             => PageContent.SaveUnsavedChangesAsync();
         public void DiscardUnsavedChanges() => PageContent.DiscardUnsavedChanges();
+
+        // حارس المدير انتقل إلى المحتوى؛ تمرير رفيع لمستدعي
+        // الاسم الكلاسيكي (HomePage/تفاصيل المشروع) بلا لمسهما
+        public static bool IsManager => PartnersContent.IsManager;
+
+        public static bool RequireManager(Window? owner) =>
+            PartnersContent.RequireManager(owner);
     }
 }

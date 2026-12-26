@@ -1,4 +1,5 @@
 ﻿using System.Windows;
+using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Views;
 using SimpleAccountingAppNew.Services;
 
@@ -18,5 +19,9 @@ namespace SimpleAccountingAppNew
             PageContent = new TreasuryHistoryContent();
             Content = PageContent;
         }
+
+        // تمرير رفيع لاسم نوع الحركة الذي انتقل إلى المحتوى
+        public static string TypeDisplayName(TransactionType type) =>
+            TreasuryHistoryContent.TypeDisplayName(type);
     }
 }
