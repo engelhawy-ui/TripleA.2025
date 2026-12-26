@@ -9,17 +9,17 @@ using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew.Views.Settings
 {
-    public partial class AISettingsWindow : Window
+    public partial class AISettingsWindowContent : ReportsAdminContentBase
     {
         private const string Key = "TripleA_GeminiAPI_Key";
         private static readonly HttpClient _httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(120) };
         
-        public AISettingsWindow()
+        public AISettingsWindowContent()
         {
             InitializeComponent();
             // إعدادات (مفتاح API): Admin/Manager فقط؛ لا يُحمَّل
             // المفتاح في الحقل أصلًا عند الرفض
-            PermissionService.GuardWindowOnLoad(this, AppPermission.ManageSettings);
+            GuardWindowPermissionOnLoad(AppPermission.ManageSettings);
             if (PermissionService.CanCurrentUser(AppPermission.ManageSettings))
                 LoadApiKey();
         }
@@ -52,7 +52,7 @@ namespace SimpleAccountingAppNew.Views.Settings
 
         private async void SaveButton_Click(object sender, RoutedEventArgs e)
         {
-            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings, this))
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings, HostWindow))
                 return;
             string apiKey = ApiKeyBox.Password.Trim();
             
@@ -79,8 +79,7 @@ namespace SimpleAccountingAppNew.Views.Settings
                 key.Close();
                 
                 MessageBox.Show("تم حفظ المفتاح بنجاح!", "تم", MessageBoxButton.OK, MessageBoxImage.Information);
-                DialogResult = true;
-                Close();
+                CloseHost(dialogResult: true);
             }
             catch (Exception ex)
             {
@@ -90,8 +89,7 @@ namespace SimpleAccountingAppNew.Views.Settings
 
         private void CancelButton_Click(object sender, RoutedEventArgs e)
         {
-            DialogResult = false;
-            Close();
+            CloseHost(dialogResult: false);
         }
 
         private async void TestButton_Click(object sender, RoutedEventArgs e)

@@ -6,17 +6,17 @@ using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew.Views
 {
-    public partial class HelpWindow : Window
+    public partial class HelpWindowContent : ReportsAdminContentBase
     {
         private readonly Action<string> _openScreen;
 
-        public HelpWindow(Action<string> openScreen)
+        public HelpWindowContent(Action<string> openScreen)
         {
             _openScreen = openScreen;
             InitializeComponent();
             RefreshTopics();
             Loaded += (_, _) => SearchBox.Focus();
-            KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
+            KeyDown += (_, e) => { if (e.Key == Key.Escape) CloseHost(); };
         }
 
         private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) =>
@@ -65,7 +65,7 @@ namespace SimpleAccountingAppNew.Views
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
-            Close();
+            CloseHost();
             _openScreen(topic.ScreenKey);
         }
     }

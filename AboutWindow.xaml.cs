@@ -1,13 +1,14 @@
-﻿using System;
+using System;
+using SimpleAccountingAppNew.Views;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
 
 namespace SimpleAccountingAppNew
 {
-    public partial class AboutWindow : Window
+    public partial class AboutWindowContent : ReportsAdminContentBase
     {
-        public AboutWindow()
+        public AboutWindowContent()
         {
             InitializeComponent();
             DataContext = this;
@@ -42,7 +43,7 @@ namespace SimpleAccountingAppNew
 
         private void CloseButton_Click(object sender, RoutedEventArgs e)
         {
-            Close();
+            CloseHost();
         }
 
         private void Email_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)

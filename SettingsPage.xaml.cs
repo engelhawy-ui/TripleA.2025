@@ -17,7 +17,7 @@ using SimpleAccountingAppNew.Views;
 
 namespace SimpleAccountingAppNew
 {
-    public partial class SettingsPage : Page
+    public partial class SettingsPage : ReportsAdminContentBase
     {
         private Button? _mergeConflictsButton;
 
@@ -27,11 +27,12 @@ namespace SimpleAccountingAppNew
         {
             _scrollToCloudSync = scrollToCloudSync;
             InitializeComponent();
+            RegisterShellChrome(HomeButton);
 
             // الإعدادات Admin/Manager فقط مهما كان مسار الفتح: عند
             // الرفض لا تُحمَّل قيم الإعدادات في الحقول أصلًا، وحارس
             // التحميل يستبدل المحتوى برسالة الرفض.
-            PermissionService.GuardPageOnLoad(this, AppPermission.ManageSettings);
+            GuardPagePermissionOnLoad(AppPermission.ManageSettings);
             if (!PermissionService.CanCurrentUser(AppPermission.ManageSettings))
                 return;
 
@@ -40,6 +41,13 @@ namespace SimpleAccountingAppNew
             // يُنفَّذ فعليًا: المصدر الحالي GitHub ثابت في
             // UpdateService، فلا تُحمَّل قيم ميتة ولا تُحفظ.
             RefreshCloudSyncStatus();
+
+            // كشف تغييرات غير محفوظة للمضيف فقط (حارس مغادرة Shell):
+            // لا يغيّر الحفظ الصريح، ويتجاهل صفحات الإعدادات الفرعية
+            // داخل الإطار لأن لها حراسها الخاصة.
+            EnableDirtyTracking(source =>
+                !IsDescendantOf(source, SettingsFrame));
+            ResetTrackedDirty();
 
             // القدوم من شارة حالة المزامنة: مرّر لبطاقة المزامنة السحابية
             // أسفل الصفحة وأبرزها بدل ترك المستخدم عند بيانات الشركة
@@ -917,6 +925,7 @@ namespace SimpleAccountingAppNew
             BackupEncryptionConfirmBox.Clear();
             RefreshBackupEncryptionStatus();
             RefreshFullBackupStatus();
+            ResetTrackedDirty();
             MessageBox.Show(
                 "تم حفظ الإعدادات بنجاح." +
                 (liveDatabasePathAfterSwitch != null
@@ -1562,5 +1571,19 @@ namespace SimpleAccountingAppNew
             }
         }
 
+
+        private static bool IsDescendantOf(
+            DependencyObject source, DependencyObject ancestor)
+        {
+            for (DependencyObject? current = source; current != null;
+                 current = System.Windows.Media.VisualTreeHelper.GetParent(current))
+            {
+                if (ReferenceEquals(current, ancestor))
+                    return true;
+            }
+            return false;
+        }
+
+        public override void RefreshOnActivate() => RefreshCloudSyncStatus();
     }
 }

@@ -1,4 +1,5 @@
 using System;
+using SimpleAccountingAppNew.Views;
 using System.Collections.Generic;
 using System.Data;
 using System.Diagnostics;
@@ -94,7 +95,7 @@ namespace SimpleAccountingAppNew
         public DateTime CreatedAt { get; set; }
     }
 
-    public partial class AIChatPage : Page
+    public partial class AIChatPage : ReportsAdminContentBase
     {
         private GeminiAIService _aiService;
         private bool _isBusy;
@@ -132,6 +133,7 @@ namespace SimpleAccountingAppNew
         public AIChatPage()
         {
             InitializeComponent();
+            RegisterShellChrome(HomeButton, ExitButton);
             _aiService = new GeminiAIService();
             MigrateLegacyData();
             UpdateConnectionStatus();
@@ -143,6 +145,16 @@ namespace SimpleAccountingAppNew
             StartFreshChat();
             LoadThemePreference();
             QuestionTextBox.Focus();
+        }
+
+        // للمضيف فقط: طلب جارٍ أو مسودة مكتوبة = مغادرة تحتاج تأكيدًا.
+        public override bool HasUnsavedChanges =>
+            _isBusy || !string.IsNullOrWhiteSpace(QuestionTextBox.Text);
+
+        public override void RefreshOnActivate()
+        {
+            UpdateConnectionStatus();
+            RefreshSidebarList();
         }
 
         // ================== ترحيل البيانات القديمة ==================
@@ -187,11 +199,7 @@ namespace SimpleAccountingAppNew
         // ================== التنقل ==================
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            var currentWindow = Window.GetWindow(this);
-            if (currentWindow != null)
-            {
-                WindowStateService.Navigate(currentWindow, new HomePage());
-            }
+            NavigateToWindow(new HomePage());
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)

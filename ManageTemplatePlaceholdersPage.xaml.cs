@@ -1,5 +1,6 @@
-﻿// ManageTemplatePlaceholdersPage.xaml.cs
+// ManageTemplatePlaceholdersPage.xaml.cs
 using System;
+using SimpleAccountingAppNew.Views;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -24,7 +25,7 @@ namespace SimpleAccountingAppNew
     /// صلاحية ManageSettings (مدير/مسؤول) كصفحتي تكاليف
     /// التراخيص ونماذج العملاء تمامًا.
     /// </summary>
-    public partial class ManageTemplatePlaceholdersPage : Page
+    public partial class ManageTemplatePlaceholdersPage : ReportsAdminContentBase
     {
         private readonly AppDbContext _context;
         private List<MappingRow> _allRows = new();
@@ -61,8 +62,9 @@ namespace SimpleAccountingAppNew
         public ManageTemplatePlaceholdersPage()
         {
             InitializeComponent();
+            RegisterShellChrome(HomeButton, ExitButton, ShellSidebar);
             // صفحة إعدادات فرعية: Admin/Manager فقط ولو فُتحت مباشرة
-            PermissionService.GuardPageOnLoad(this, AppPermission.ManageSettings);
+            GuardPagePermissionOnLoad(AppPermission.ManageSettings);
             _context = DbContextManager.GetSharedContext();
 
             // حقول الكتالوج مجمعة بفئاتها في القائمة المنسدلة
@@ -224,6 +226,8 @@ namespace SimpleAccountingAppNew
             (FieldComboBox.SelectedItem as TemplateFieldDefinition)?.Key,
             ConstantTextBox.Text,
             EnabledCheckBox.IsChecked == true);
+
+        public override bool HasUnsavedChanges => EditorIsDirty;
 
         private bool EditorIsDirty =>
             _editorMode != EditorMode.None && EditorValues() != _editorSnapshot;
@@ -704,9 +708,12 @@ namespace SimpleAccountingAppNew
                 settingsPage.SettingsFrame.Navigate(null);
                 settingsPage.BackToSettingsButton.Visibility = Visibility.Collapsed;
             }
-            else if (NavigationService != null && NavigationService.CanGoBack)
+            else
             {
-                NavigationService.GoBack();
+                // بلا صفحة إعدادات أب (استضافة مباشرة داخل Shell):
+                // اطلب من المضيف الرجوع بدل NavigationService الذي
+                // لم يعد موجودًا بعد تحويل الصفحة إلى محتوى.
+                CloseHost();
             }
         }
 

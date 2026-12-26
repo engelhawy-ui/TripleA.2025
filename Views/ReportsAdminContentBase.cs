@@ -93,31 +93,39 @@ namespace SimpleAccountingAppNew.Views
         /// the host guard decides. Call after initial programmatic
         /// fill, and ResetTrackedDirty after save/generate/reload.
         /// </summary>
-        protected void EnableDirtyTracking()
+        protected void EnableDirtyTracking(
+            Func<DependencyObject, bool>? isOwnSource = null)
         {
             if (_dirtyTrackingEnabled)
                 return;
             _dirtyTrackingEnabled = true;
+            bool Own(object? source) =>
+                source is DependencyObject element &&
+                (isOwnSource == null || isOwnSource(element));
             AddHandler(TextBox.TextChangedEvent,
                 new TextChangedEventHandler((_, e) =>
                 {
-                    if (e.OriginalSource is TextBox box &&
+                    if (e.OriginalSource is TextBox box && Own(box) &&
                         !box.IsReadOnly && !IsSearchBox(box.Name))
                         _trackedDirty = true;
                 }), handledEventsToo: true);
             AddHandler(Selector.SelectionChangedEvent,
                 new SelectionChangedEventHandler((_, e) =>
                 {
-                    if (e.OriginalSource is ComboBox combo &&
+                    if (e.OriginalSource is ComboBox combo && Own(combo) &&
                         !IsSearchBox(combo.Name))
                         _trackedDirty = true;
                 }), handledEventsToo: true);
             AddHandler(CheckBox.CheckedEvent,
-                new RoutedEventHandler((_, _) => _trackedDirty = true),
-                handledEventsToo: true);
+                new RoutedEventHandler((_, e) =>
+                {
+                    if (Own(e.OriginalSource)) _trackedDirty = true;
+                }), handledEventsToo: true);
             AddHandler(CheckBox.UncheckedEvent,
-                new RoutedEventHandler((_, _) => _trackedDirty = true),
-                handledEventsToo: true);
+                new RoutedEventHandler((_, e) =>
+                {
+                    if (Own(e.OriginalSource)) _trackedDirty = true;
+                }), handledEventsToo: true);
         }
 
         protected void ResetTrackedDirty() => _trackedDirty = false;
