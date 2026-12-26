@@ -47,6 +47,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Media;
+using SimpleAccountingAppNew.Controls;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Navigation;
 
@@ -253,6 +254,9 @@ namespace SimpleAccountingAppNew.Views
             {
                 if (e.OriginalSource is ComboBox combo && Own(combo)
                     && !DirtyTracking.IsSearchBox(combo.Name)
+                    // جلسة بحث قائمة قابلة للبحث/استعادة اختيارها
+                    // ليست تعديل بيانات، كمسار DirtyTracking الكلاسيكي
+                    && !SearchableComboBox.ShouldSuppressDirtyTracking(combo)
                     && !(e.AddedItems.Count == 1
                          && e.RemovedItems.Count == 1
                          && Equals(e.AddedItems[0], e.RemovedItems[0])))
@@ -981,12 +985,17 @@ namespace SimpleAccountingAppNew.Views
 
         /// <summary>
         /// Final-removal closing path (standalone wrapper Closed, or
-        /// Shell cleanup). Runs once through Cleanup(); must stay
-        /// idempotent because W1 may also call it directly.
+        /// Shell cleanup). The default runs the full one-time
+        /// Cleanup() — dirty-tracking/Loaded handlers detached and
+        /// route subscribers dropped — so a host that calls
+        /// OnHostClosing directly as its cleanup (the current W1
+        /// factory shape) still unsubscribes everything, exactly
+        /// once: Cleanup() re-enters here through its delegate and
+        /// the one-time guard returns. Overrides with their own
+        /// closing work must call Cleanup() under their own
+        /// once-guard for the same guarantee.
         /// </summary>
-        public virtual void OnHostClosing()
-        {
-        }
+        public virtual void OnHostClosing() => Cleanup();
 
         /// <summary>Final-removal cleanup, once only.</summary>
         public void Cleanup() => _hosting.Cleanup();

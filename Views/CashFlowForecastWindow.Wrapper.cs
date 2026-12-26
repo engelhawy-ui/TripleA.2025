@@ -15,6 +15,10 @@ namespace SimpleAccountingAppNew.Views
             InitializeComponent();
             HostedContent = new CashFlowForecastWindowContent();
             Content = HostedContent;
+            // كلاسيكيًا: إغلاق النافذة بضبط غير محفوظ يسأل
+            // حفظ/تجاهل/بقاء كغيره من المحتوى المتسخ؛ مستضافًا
+            // لا يُسجَّل على نافذة Shell أبدًا.
+            HostedContent.RegisterStandaloneLeaveGuard(this);
             Closed += (_, _) => HostedContent.Cleanup();
         }
 

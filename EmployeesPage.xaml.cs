@@ -19,13 +19,60 @@ namespace SimpleAccountingAppNew
         // التعديل فقط، ويُصفَّر بعد الحفظ/التجاهل/تغيير التحديد
         private readonly DirtyTracker _dirty = new();
         private bool _isEditingOrAdding;
+        private bool _hostClosingDone;
+        private Employee? _scrollToOnLoad;
+        private bool _syncingDirty;
         public override bool HasUnsavedChanges => _dirty.IsDirty;
+
+        // تسليح/تصفير موحّد: علم الحارس (_dirty) وعلم التتبع على
+        // المحتوى (TrackedDirty) يتحركان معًا دائمًا، فلا يبقى
+        // أحدهما متسخًا بعد حفظ/تجاهل/تحديد بينما الآخر نظيف.
+        // الكتابة في حقول النموذج مستضافًا تصل عبر
+        // EnableDirtyTracking في المنشئ إلى MarkDirtyBoth هنا،
+        // والتعبئة البرمجية إما معلّقة التتبع
+        // (SuspendDirtyTracking في ClearForm) أو قبل التسليح
+        // فتُصفَّر في MarkDirtyBoth، فلا تُوسّخ أيًّا منهما.
+        private void ArmDirty()
+        {
+            _dirty.Arm();
+            ResetTrackedDirty();
+        }
+
+        private void DisarmDirty()
+        {
+            _dirty.Disarm();
+            ResetTrackedDirty();
+        }
+
+        private void MarkDirtyBoth()
+        {
+            // MarkTrackedDirty يعيد استدعاء onDirty نفسه، فحارس
+            // إعادة الدخول يمنع تكرارًا لا نهائيًا عند أول كتابة.
+            if (_syncingDirty)
+                return;
+            _syncingDirty = true;
+            try
+            {
+                _dirty.MarkDirty();
+                if (_dirty.IsDirty)
+                    MarkTrackedDirty();
+                else
+                    // تعبئة برمجية قبل التسليح/بعده علّمت TrackedDirty
+                    // في معالج التتبع قبل وصولها هنا؛ الحارس غير
+                    // المسلّح لا يتسخ، فيُصفَّر العلم المرافق معه.
+                    ResetTrackedDirty();
+            }
+            finally
+            {
+                _syncingDirty = false;
+            }
+        }
         public override string UnsavedChangesTitle => "بيانات الموظف";
         public override System.Threading.Tasks.Task<bool> SaveUnsavedChangesAsync() =>
             System.Threading.Tasks.Task.FromResult(SaveEmployee());
         public override void DiscardUnsavedChanges()
         {
-            _dirty.Disarm();
+            DisarmDirty();
             _isEditingOrAdding = false;
             // موظف محفوظ: إعادة عرضه كما في القائمة؛ جديد: مسح النموذج
             var saved = _currentEmployee is { Id: > 0 }
@@ -94,7 +141,15 @@ namespace SimpleAccountingAppNew
             // النموذج لا تعلّم _dirty ويقرأ الحارس نظيفًا خطأً.
             // البحث والفلتر مستبعدان بالاسم، وDirtyTracker لا
             // يعمل إلا مسلّحًا فتعبئة التحديد آمنة.
-            EnableDirtyTracking(onDirty: () => _dirty.MarkDirty());
+            EnableDirtyTracking(onDirty: MarkDirtyBoth);
+            Loaded += (_, _) =>
+            {
+                if (_scrollToOnLoad is { } employee)
+                {
+                    _scrollToOnLoad = null;
+                    EmployeesListBox.ScrollIntoView(employee);
+                }
+            };
             ApplyRoleMode();
             LoadEmployees();
             if (preselectedEmployeeId.HasValue)
@@ -172,7 +227,13 @@ namespace SimpleAccountingAppNew
         // Unloaded، فلا يُكسر تحميل شاشة تالية.
         public override void OnHostClosing()
         {
+            if (_hostClosingDone)
+                return;
+            _hostClosingDone = true;
             _dbContext.Dispose();
+            // فك تتبع الاتساخ والاشتراكات مرة واحدة؛ Cleanup
+            // يعيد الدخول هنا عبر delegate فيرجع بالحارس أعلاه.
+            Cleanup();
         }
 
         private void SelectEmployeeById(int employeeId)
@@ -188,7 +249,10 @@ namespace SimpleAccountingAppNew
             }
             if (employee == null) return;
             EmployeesListBox.SelectedItem = employee;
-            Loaded += (_, _) => EmployeesListBox.ScrollIntoView(employee);
+            if (IsLoaded)
+                EmployeesListBox.ScrollIntoView(employee);
+            else
+                _scrollToOnLoad = employee;
         }
 
         private void ApplyRoleMode()
@@ -319,6 +383,9 @@ namespace SimpleAccountingAppNew
                 ClearForm();
             }
             finally { _suppressEmployeeSelectionChanged = wasSuppressed; }
+            // إعادة التحميل مسحت النموذج وخرجت من وضع التحرير:
+            // لا يبقى الحارس مسلّحًا على نموذج معطّل.
+            DisarmDirty();
         }
 
         // حقول بحث القائمة فقط: الاسم والوظيفة والهاتف والبريد
@@ -462,6 +529,8 @@ namespace SimpleAccountingAppNew
 
         private void ClearForm()
         {
+            // مسح برمجي للنموذج لا يُوسّخ الحارس ولا التتبع.
+            using var suspension = SuspendDirtyTracking();
             NameTextBox.Text = string.Empty;
             JobTitleTextBox.Text = string.Empty;
             BaseSalaryTextBox.Text = string.Empty;
@@ -514,7 +583,7 @@ namespace SimpleAccountingAppNew
                 }
                 return;
             }
-            _dirty.Disarm();
+            DisarmDirty();
             if (EmployeesListBox.SelectedItem is Employee selectedEmployee)
             {
                 _currentEmployee = selectedEmployee;
@@ -565,7 +634,7 @@ namespace SimpleAccountingAppNew
             ClearForm();
             EnableForm(true);
             _currentEmployee = new Employee();
-            _dirty.Arm();
+            ArmDirty();
             NameTextBox.Focus();
         }
 
@@ -576,7 +645,7 @@ namespace SimpleAccountingAppNew
             {
                 _currentEmployee = selectedEmployee;
                 EnableForm(true);
-                _dirty.Arm();
+                ArmDirty();
                 NameTextBox.Focus();
             }
             else
@@ -720,7 +789,7 @@ namespace SimpleAccountingAppNew
                         "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
 
                 var pendingPhoto = _pendingPhoto;
-                _dirty.Disarm();
+                DisarmDirty();
                 LoadEmployees();
                 // إعادة تحديد الموظف المحفوظ حتى لا تبقى الواجهة
                 // بلا تحديد أو على كائن قديم منفصل؛ بحث قائم يخفيه
@@ -743,8 +812,8 @@ namespace SimpleAccountingAppNew
                     if (_pendingPhoto is { } kept)
                         ShowPhotoBytes(kept.Bytes);
                     EnableForm(true);
-                    _dirty.Arm();
-                    _dirty.MarkDirty();
+                    ArmDirty();
+                    MarkDirtyBoth();
                     return false;
                 }
                 EnableForm(false);
@@ -994,7 +1063,7 @@ namespace SimpleAccountingAppNew
                 else
                 {
                     _pendingPhoto = (fileName, bytes);
-                    _dirty.MarkDirty();
+                    MarkDirtyBoth();
                     ShowPhotoBytes(bytes);
                 }
             }

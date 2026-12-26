@@ -94,7 +94,7 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("_pendingAddIntent", employees);
             // تتبع الاتساخ على المحتوى نفسه داخل Shell
             Assert.Contains(
-                "EnableDirtyTracking(onDirty: () => _dirty.MarkDirty());",
+                "EnableDirtyTracking(onDirty: MarkDirtyBoth);",
                 employees);
 
             string excel = S("ExcelFilesPage.xaml.cs");
@@ -340,6 +340,144 @@ namespace SimpleAccountingAppNew.Tests
             string aiSettings = S("Views/Settings/AISettingsWindow.xaml.cs");
             Assert.DoesNotContain("{genBody}", aiSettings);
             Assert.DoesNotContain("\\n{body}", aiSettings);
+        }
+
+
+        [Fact]
+        public void EmployeesDirtyTracking_UnifiedArmDisarmMark()
+        {
+            string employees = S("EmployeesPage.xaml.cs");
+            // كل مواضع التسليح/التصفير/التعليم عبر الموحّدات،
+            // ولا _dirty مباشر خارج تعريفاتها وHasUnsavedChanges
+            Assert.Contains("private void ArmDirty()", employees);
+            Assert.Contains("private void DisarmDirty()", employees);
+            Assert.Contains("private void MarkDirtyBoth()", employees);
+            Assert.Equal(1, employees.Split("_dirty.Arm()").Length - 1);
+            Assert.Equal(1, employees.Split("_dirty.Disarm()").Length - 1);
+            Assert.Equal(1, employees.Split("_dirty.MarkDirty()").Length - 1);
+            // حارس إعادة دخول: MarkTrackedDirty يعيد استدعاء onDirty
+            Assert.Contains("_syncingDirty", employees);
+            // تعبئة برمجية قبل التسليح تصفّر العلم المرافق،
+            // ومسح النموذج معلّق التتبع
+            Assert.Contains("ResetTrackedDirty();", employees);
+            Assert.Contains(
+                "using var suspension = SuspendDirtyTracking();",
+                employees);
+            // البحث/الفلتر مستبعدان بالاسم في تتبع الاتساخ
+            string xaml = S("EmployeesPageContent.xaml");
+            Assert.Contains("SearchEmployeesTextBox", xaml);
+            Assert.Contains("EmployeeFilterComboBox", xaml);
+            // إغلاق نهائي مرة واحدة مع فك الاشتراكات، وتمرير
+            // للموظف المحدد عند التحميل بلا تراكم معالجات Loaded
+            Assert.Contains("_hostClosingDone", employees);
+            Assert.Contains("_scrollToOnLoad", employees);
+            Assert.DoesNotContain(
+                "Loaded += (_, _) => EmployeesListBox.ScrollIntoView",
+                employees);
+            // كتم جلسة بحث القوائم القابلة للبحث في التتبع المستضاف
+            Assert.Contains(
+                "SearchableComboBox.ShouldSuppressDirtyTracking(combo)",
+                S("Views/ReportsAdminContentBase.cs"));
+            // الافتراضي عند الإغلاق المباشر تنظيف كامل مرة واحدة
+            Assert.Contains(
+                "public virtual void OnHostClosing() => Cleanup();",
+                S("Views/ReportsAdminContentBase.cs"));
+        }
+
+        [Fact]
+        public void SaveDiscardContracts_SettingsUsersCustomAi()
+        {
+            // الإعدادات: عنوان صريح قبل بوابة الصلاحية، شاملة
+            // الفرعية، وتحديث التفعيل لا يدهس متسخًا
+            string settings = S("SettingsPage.xaml.cs");
+            int configureAt = settings.IndexOf(
+                "ConfigureShellHosting(", StringComparison.Ordinal);
+            int guardAt = settings.IndexOf(
+                "GuardPagePermissionOnLoad(AppPermission.ManageSettings)",
+                StringComparison.Ordinal);
+            Assert.True(configureAt >= 0 && configureAt < guardAt);
+            Assert.Contains("unsavedTitle: \"الإعدادات\"", settings);
+            Assert.Contains("await sub.SaveUnsavedChangesAsync()",
+                settings);
+            Assert.Contains("sub.DiscardUnsavedChanges()", settings);
+            Assert.Contains("return !TrackedDirty || SaveSettings();",
+                settings);
+
+            // المستخدمون: حفظ بمسار الزر، تجاهل=إلغاء، وتعبئة
+            // التحديد/التصفير برمجيًا لا تُوسّخ
+            string users = S("UserManagementPage.xaml.cs");
+            Assert.Contains("SetUnsavedChangesTitle(\"بيانات المستخدم\")",
+                users);
+            Assert.Contains("Task.FromResult(SaveUser())", users);
+            Assert.Contains("CancelEdit();", users);
+            Assert.Contains("using (SuspendDirtyTracking())", users);
+            Assert.Contains(
+                "public override void OnHostClosing() => Cleanup();",
+                users);
+
+            // المخصص: حفظ=إنشاء بالفلاتر، تجاهل=مسح افتراضي كامل
+            // (قالب واسم)، وتحميل القوالب لا يُوسّخ التفعيل
+            string custom = S("Views/CustomReportWindow.xaml.cs");
+            Assert.Contains("SetUnsavedChangesTitle(\"التقرير المخصص\")",
+                custom);
+            Assert.Contains("bool generated = GenerateReport(showMessage: false);",
+                custom);
+            Assert.Contains("TemplatesComboBox.SelectedItem = null;",
+                custom);
+            Assert.Contains("TemplateNameTextBox.Text = string.Empty;",
+                custom);
+
+            // المساعد: الحفظ لا يدّعي حفظ مسودة (false وسبب عربي)،
+            // التجاهل يلغي الطلب ويمسح المسودة والمرفقات ولا
+            // يبقى متسخًا بطلب ملغي قيد فك الارتباط
+            string ai = S("AIChatPage.xaml.cs");
+            Assert.Contains("unsavedTitle: \"المساعد الذكي\"", ai);
+            Assert.Contains("_requestDiscarded", ai);
+            Assert.Contains("_aiService.CancelRequest();", ai);
+            Assert.Contains("_attachedFiles.Clear();", ai);
+            Assert.Contains("QuestionTextBox.Text = string.Empty;", ai);
+        }
+
+        [Fact]
+        public void CashFlowAndAudits_HostedReadyContentSide()
+        {
+            string cash = S("Views/CashFlowForecastWindow.xaml.cs");
+            // بوابة مركبة عند كل Loaded، عنوان/حفظ بلا استبعاد/
+            // تجاهل إعادة تعبئة من القاعدة، تحديث لا يدهس متسخًا
+            Assert.Contains("GuardPermissionOnLoad(", cash);
+            Assert.Contains(
+                "SetUnsavedChangesTitle(\"ضبط بند التدفق النقدي\")",
+                cash);
+            Assert.Contains("SaveSelected(exclude: false)", cash);
+            Assert.Contains("private void FillSelectedItem()", cash);
+            Assert.Contains("_suppressSelectionChanged", cash);
+            Assert.Contains("if (!HasUnsavedChanges)", cash);
+            // لا كروم رئيسية/خروج في المحتوى أصلًا فلا إخفاء لازم،
+            // وكلاسيكيًا حارس إغلاق على الغلاف وحده
+            Assert.DoesNotContain("HomeButton",
+                S("Views/CashFlowForecastWindowContent.xaml"));
+            Assert.Contains("RegisterStandaloneLeaveGuard(this)",
+                S("Views/CashFlowForecastWindow.Wrapper.cs"));
+
+            foreach (string screen in new[]
+                     { "ExportAuditWindow", "AuditTrailWindow" })
+            {
+                string code = S($"Views/{screen}.xaml.cs");
+                // نظيفان: لا تتبع اتساخ، بوابة ViewExportAudit عند
+                // كل Loaded، كروم مسجل يخفى مستضافًا فقط، وطلب
+                // مسار بالشكل الموحد مع كلاسيكي بلا مشترك
+                Assert.DoesNotContain("EnableDirtyTracking", code);
+                Assert.Contains("AppPermission.ViewExportAudit", code);
+                Assert.Contains(
+                    "RegisterShellChrome(HomeButton, ExitButton)", code);
+                Assert.Contains("NavigateToRoute(ShellRoutes.Home", code);
+                Assert.Contains("HostedContent.Cleanup()",
+                    S($"Views/{screen}.Wrapper.cs"));
+            }
+            Assert.Contains("ShellRoutes.ExportAudit",
+                S("Views/AuditTrailWindow.xaml.cs"));
+            Assert.Contains("() => new ExportAuditWindow()",
+                S("Views/AuditTrailWindow.xaml.cs"));
         }
 
         [Fact]

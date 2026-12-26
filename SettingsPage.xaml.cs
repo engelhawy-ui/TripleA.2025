@@ -32,6 +32,17 @@ namespace SimpleAccountingAppNew
             InitializeComponent();
             RegisterShellChrome(HomeButton);
 
+            // عقد الحفظ/التجاهل يُهيَّأ قبل بوابة الصلاحية حتى
+            // يبقى العنوان والمصدر صريحين حتى عند الرفض.
+            ConfigureShellHosting(
+                unsavedTitle: "الإعدادات",
+                hasUnsavedChanges: () => HasUnsavedChanges,
+                saveUnsavedChanges: SaveForLeaveAsync,
+                discardUnsavedChanges: DiscardSettingsChanges,
+                applyParameters: ApplySettingsParameters,
+                refreshOnActivate: RefreshOnActivate,
+                cleanup: CleanupCurrentSubPage);
+
             // الإعدادات Admin/Manager فقط مهما كان مسار الفتح: عند
             // الرفض لا تُحمَّل قيم الإعدادات في الحقول أصلًا، وحارس
             // التحميل يستبدل المحتوى برسالة الرفض.
@@ -51,15 +62,6 @@ namespace SimpleAccountingAppNew
             EnableDirtyTracking(source =>
                 !IsDescendantOf(source, SettingsFrame));
             ResetTrackedDirty();
-
-            ConfigureShellHosting(
-                unsavedTitle: "الإعدادات",
-                hasUnsavedChanges: () => HasUnsavedChanges,
-                saveUnsavedChanges: SaveForLeaveAsync,
-                discardUnsavedChanges: DiscardSettingsChanges,
-                applyParameters: ApplySettingsParameters,
-                refreshOnActivate: RefreshOnActivate,
-                cleanup: CleanupCurrentSubPage);
 
             // القدوم من شارة حالة المزامنة: مرّر لبطاقة المزامنة السحابية
             // أسفل الصفحة وأبرزها بدل ترك المستخدم عند بيانات الشركة
@@ -1779,6 +1781,18 @@ namespace SimpleAccountingAppNew
 
         public void RefreshOnActivate()
         {
+            // إعادة قراءة القيم المحفوظة عند التفعيل ما لم توجد
+            // تعديلات متسخة (في الإعدادات أو الفرعية المفتوحة)
+            // فلا يُدهس تعديل لم يُحفظ.
+            if (!HasUnsavedChanges
+                && SettingsManager.CurrentSettings != null
+                && PermissionService.CanCurrentUser(
+                    AppPermission.ManageSettings))
+            {
+                using (SuspendDirtyTracking())
+                    LoadCurrentSettings();
+                ResetTrackedDirty();
+            }
             RefreshCloudSyncStatus();
             if (_pendingScrollToCloudSync && IsLoaded)
             {
