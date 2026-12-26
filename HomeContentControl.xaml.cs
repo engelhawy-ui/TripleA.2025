@@ -81,8 +81,10 @@ namespace SimpleAccountingAppNew
                 var snapshotTask = HomeDashboardService.LoadAsync(
                     role, DateTime.Today, cts.Token);
                 var pinnedTask = Task.Run(
-                    () => HomeActionCatalog.ResolvePinned(
-                        _pinnedStore.LoadKeys(username), role), cts.Token);
+                    () => HomeRouteAccess.FilterPinned(
+                        HomeActionCatalog.ResolvePinned(
+                            _pinnedStore.LoadKeys(username), role),
+                        role), cts.Token);
                 var snapshot = await snapshotTask;
                 var pinned = await pinnedTask;
                 if (cts.IsCancellationRequested)
@@ -159,7 +161,7 @@ namespace SimpleAccountingAppNew
                     BorderThickness = new Thickness(0),
                     Foreground = new SolidColorBrush(
                         Color.FromRgb(0x0B, 0x5E, 0xD7)),
-                    FontSize = 14,
+                    FontSize = 13.5,
                     Cursor = System.Windows.Input.Cursors.Hand,
                     Margin = new Thickness(14, 0, 0, 0),
                     Tag = viewAll
@@ -181,7 +183,7 @@ namespace SimpleAccountingAppNew
             TextBlock Cell(string text, bool bold = false) => new()
             {
                 Text = text,
-                FontSize = 13.5,
+                FontSize = 13,
                 FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal,
                 Foreground = new SolidColorBrush(bold
                     ? Color.FromRgb(0x0B, 0x2A, 0x5B)
@@ -200,14 +202,14 @@ namespace SimpleAccountingAppNew
             {
                 Background = new SolidColorBrush(Color.FromRgb(0xE3, 0xED, 0xFB)),
                 CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(8, 2, 8, 2),
+                Padding = new Thickness(7, 1, 7, 1),
                 Margin = new Thickness(10, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = new TextBlock
                 {
                     Text = row.Kind == HomeWorkKind.SiteProject
                         ? "مشروع" : "ترخيص",
-                    FontSize = 11,
+                    FontSize = 10.5,
                     Foreground = new SolidColorBrush(
                         Color.FromRgb(0x0B, 0x5E, 0xD7))
                 }
@@ -237,7 +239,7 @@ namespace SimpleAccountingAppNew
             }
             progressPanel.Children.Add(Cell(row.ProgressText));
 
-            var grid = new Grid { Margin = new Thickness(18, 0, 18, 0) };
+            var grid = new Grid { Margin = new Thickness(16, 0, 16, 0) };
             grid.ColumnDefinitions.Add(new ColumnDefinition
                 { Width = new GridLength(2.3, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new ColumnDefinition
@@ -262,7 +264,8 @@ namespace SimpleAccountingAppNew
                 Style = (Style)FindResource("KpiButton"),
                 Content = grid,
                 Tag = row,
-                Padding = new Thickness(0, 6, 0, 6),
+                Padding = new Thickness(0, 4, 0, 4),
+                Height = HomeLayoutBudget.WorkRowHeight,
                 ToolTip = $"{row.Title} — {row.ClientName} — "
                     + $"{row.StageOrStatus} — التقدم {row.ProgressText}"
             };
@@ -285,14 +288,14 @@ namespace SimpleAccountingAppNew
             };
             var icon = new Border
             {
-                Width = 44, Height = 44, CornerRadius = new CornerRadius(22),
+                Width = 38, Height = 38, CornerRadius = new CornerRadius(19),
                 Background = new SolidColorBrush(
                     (Color)ColorConverter.ConvertFromString(color)),
-                Margin = new Thickness(12, 0, 0, 0),
+                Margin = new Thickness(10, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = new TextBlock
                 {
-                    Text = glyph, FontSize = 19,
+                    Text = glyph, FontSize = 17,
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center
                 }
@@ -300,21 +303,25 @@ namespace SimpleAccountingAppNew
             var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             texts.Children.Add(new TextBlock
             {
-                Text = kpi.Title, FontSize = 13,
+                Text = kpi.Title, FontSize = 12.5,
                 Foreground = new SolidColorBrush(Color.FromRgb(0x5B, 0x6B, 0x7A))
             });
             texts.Children.Add(new TextBlock
             {
-                Text = kpi.ValueText, FontSize = 21, FontWeight = FontWeights.Bold,
+                Text = kpi.ValueText, FontSize = 20, FontWeight = FontWeights.Bold,
                 Foreground = new SolidColorBrush(Color.FromRgb(0x0B, 0x2A, 0x5B)),
-                Margin = new Thickness(0, 3, 0, 0)
+                Margin = new Thickness(0, 2, 0, 0),
+                TextTrimming = TextTrimming.CharacterEllipsis
             });
             texts.Children.Add(new TextBlock
             {
+                // سطر واحد دائمًا: الالتفاف كان يكسر ميزانية
+                // الارتفاع؛ النص الكامل في تلميح الزر.
                 Text = kpi.SupportText, FontSize = 11.5,
                 Foreground = new SolidColorBrush(Color.FromRgb(0x5B, 0x6B, 0x7A)),
-                Margin = new Thickness(0, 3, 0, 0),
-                TextWrapping = TextWrapping.Wrap
+                Margin = new Thickness(0, 2, 0, 0),
+                MaxLines = 1,
+                TextTrimming = TextTrimming.CharacterEllipsis
             });
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -329,6 +336,7 @@ namespace SimpleAccountingAppNew
                 Style = (Style)FindResource("KpiButton"),
                 Content = grid,
                 Tag = kpi,
+                Height = HomeLayoutBudget.KpiCellHeight,
                 IsEnabled = kpi.State == HomeKpiState.Ready,
                 ToolTip = kpi.State == HomeKpiState.Locked
                     ? kpi.SupportText
@@ -344,13 +352,13 @@ namespace SimpleAccountingAppNew
         {
             var icon = new Border
             {
-                Width = 34, Height = 34, CornerRadius = new CornerRadius(17),
+                Width = 30, Height = 30, CornerRadius = new CornerRadius(15),
                 Background = new SolidColorBrush(Color.FromRgb(0xFD, 0xF0, 0xD5)),
-                Margin = new Thickness(12, 0, 0, 0),
+                Margin = new Thickness(10, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = new TextBlock
                 {
-                    Text = "⚠️", FontSize = 14,
+                    Text = "⚠️", FontSize = 13,
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center
                 }
@@ -358,16 +366,19 @@ namespace SimpleAccountingAppNew
             var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             texts.Children.Add(new TextBlock
             {
-                Text = item.Title, FontSize = 14.5, FontWeight = FontWeights.SemiBold,
+                Text = item.Title, FontSize = 14, FontWeight = FontWeights.SemiBold,
                 Foreground = new SolidColorBrush(Color.FromRgb(0x0B, 0x2A, 0x5B)),
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
             texts.Children.Add(new TextBlock
             {
-                Text = item.Detail, FontSize = 12.5,
+                // سطر واحد + تلميح كامل (ميزانية الارتفاع).
+                Text = item.Detail, FontSize = 12,
                 Foreground = new SolidColorBrush(Color.FromRgb(0x5B, 0x6B, 0x7A)),
-                Margin = new Thickness(0, 3, 0, 0),
-                TextWrapping = TextWrapping.Wrap
+                Margin = new Thickness(0, 2, 0, 0),
+                MaxLines = 1,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                ToolTip = item.Title + " — " + item.Detail
             });
             var action = new Button
             {
@@ -390,7 +401,8 @@ namespace SimpleAccountingAppNew
             grid.Children.Add(action);
             return new Border
             {
-                Padding = new Thickness(18, 7, 18, 7),
+                Height = HomeLayoutBudget.AttentionRowHeight,
+                Padding = new Thickness(16, 5, 16, 5),
                 BorderBrush = new SolidColorBrush(Color.FromRgb(0xE6, 0xED, 0xF5)),
                 BorderThickness = new Thickness(0, 0, 0, 1),
                 Child = grid
@@ -408,29 +420,30 @@ namespace SimpleAccountingAppNew
                 };
                 content.Children.Add(new Border
                 {
-                    Width = 42, Height = 42, CornerRadius = new CornerRadius(21),
+                    Width = 34, Height = 34, CornerRadius = new CornerRadius(17),
                     Background = new SolidColorBrush(Color.FromRgb(0xE3, 0xED, 0xFB)),
                     HorizontalAlignment = HorizontalAlignment.Center,
                     Child = new TextBlock
                     {
-                        Text = action.Glyph, FontSize = 19,
+                        Text = action.Glyph, FontSize = 16,
                         HorizontalAlignment = HorizontalAlignment.Center,
                         VerticalAlignment = VerticalAlignment.Center
                     }
                 });
                 content.Children.Add(new TextBlock
                 {
-                    Text = action.Title, FontSize = 14.5,
+                    Text = action.Title, FontSize = 14,
                     FontWeight = FontWeights.SemiBold,
                     Foreground = new SolidColorBrush(Color.FromRgb(0x0B, 0x2A, 0x5B)),
                     HorizontalAlignment = HorizontalAlignment.Center,
-                    Margin = new Thickness(0, 5, 0, 0)
+                    Margin = new Thickness(0, 4, 0, 0)
                 });
                 var button = new Button
                 {
                     Style = (Style)FindResource("PinnedCardButton"),
                     Content = content,
-                    Tag = action
+                    Tag = action,
+                    Height = HomeLayoutBudget.PinnedCardHeight
                 };
                 AutomationProperties.SetAutomationId(button, "HomePinned_" + action.Key);
                 AutomationProperties.SetName(button, action.Title);
@@ -456,12 +469,13 @@ namespace SimpleAccountingAppNew
         {
             var role = PermissionService.CurrentRole;
             string? username = CurrentUser.LoggedInUser?.Username;
-            var current = HomeActionCatalog.ResolvePinned(
-                _pinnedStore.LoadKeys(username), role)
+            var current = HomeRouteAccess.FilterPinned(
+                    HomeActionCatalog.ResolvePinned(
+                        _pinnedStore.LoadKeys(username), role), role)
                 .Select(a => a.Key).ToHashSet(StringComparer.Ordinal);
             PinnedEditChoices.Children.Clear();
-            foreach (var action in HomeActionCatalog.All
-                         .Where(a => PermissionService.Can(role, a.Permission)))
+            foreach (var action in HomeRouteAccess.FilterPinned(
+                         HomeActionCatalog.All, role))
             {
                 var check = new CheckBox
                 {
@@ -504,7 +518,8 @@ namespace SimpleAccountingAppNew
             try
             {
                 await Task.Run(() => _pinnedStore.SaveKeys(username, keys));
-                ApplyPinned(HomeActionCatalog.ResolvePinned(keys, role));
+                ApplyPinned(HomeRouteAccess.FilterPinned(
+                    HomeActionCatalog.ResolvePinned(keys, role), role));
                 PinnedEditPanel.Visibility = Visibility.Collapsed;
             }
             catch (Exception ex)

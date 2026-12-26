@@ -2,8 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Services.Navigation;
 using Xunit;
 
 namespace SimpleAccountingAppNew.Tests
@@ -166,12 +171,16 @@ namespace SimpleAccountingAppNew.Tests
         // ===== الصلاحيات =====
 
         [Fact]
-        public void Viewer_SeesReportsKpis_ButDuePaymentsAndLicensesLocked()
+        public void Viewer_SeesReceivablesOnly_TreasuryLockedLikeItsDestination()
         {
+            // الخزينة وجهتها ViewFinancialRecords في السجل،
+            // والمشاهد بلا هذه الصلاحية: المؤشر مقفول بلا رقم
+            // (كان يرى الرقم بصلاحية التقارير ثم يُرفض عند النقر).
             var snap = HomeDashboardBuilder.Build(
                 Board(), new[] { Due(1000m, Today) }, 8, 0,
                 UserRole.Viewer, Today);
-            Assert.Equal(HomeKpiState.Ready, snap.Kpis[0].State);
+            Assert.Equal(HomeKpiState.Locked, snap.Kpis[0].State);
+            Assert.Equal("—", snap.Kpis[0].ValueText);
             Assert.Equal(HomeKpiState.Ready, snap.Kpis[1].State);
             Assert.Equal(HomeKpiState.Locked, snap.Kpis[2].State);
             Assert.Equal(HomeKpiState.Locked, snap.Kpis[3].State);
@@ -575,5 +584,133 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Equal(HomeRouteKeys.Contracts, legacyRoute.RouteKey);
             Assert.Null(legacyRoute.Parameter(HomeRouteKeys.ParamContractId));
         }
+
+        // ===== مطابقة صلاحية المؤشر/المثبت لوجهته في السجل =====
+
+        [Fact]
+        public void KpiReady_MatchesRegistryDestinationAccess_ForEveryRole()
+        {
+            var roles = Enum.GetValues<UserRole>()
+                .Select(r => (UserRole?)r).Append(null);
+            foreach (var role in roles)
+            {
+                var snap = HomeDashboardBuilder.Build(
+                    Board(), new[] { Due(1000m, Today) }, 8, 0,
+                    role, Today);
+                foreach (var kpi in snap.Kpis)
+                    Assert.Equal(
+                        ShellRouteRegistry.CanAccess(role, kpi.RouteKey),
+                        kpi.State == HomeKpiState.Ready);
+            }
+        }
+
+        [Fact]
+        public void PinnedVisible_MatchesCatalogAndDestination_ForEveryRole()
+        {
+            var roles = Enum.GetValues<UserRole>()
+                .Select(r => (UserRole?)r).Append(null);
+            foreach (var role in roles)
+            {
+                var visible = HomeRouteAccess.FilterPinned(
+                    HomeActionCatalog.All, role);
+                // لا ظاهر بلا صلاحية إجراء ووجهة معًا، ولا محجوب
+                // يملك الشرطين (الفلترة دقيقة لا تقريبية).
+                foreach (var action in HomeActionCatalog.All)
+                    Assert.Equal(
+                        PermissionService.Can(role, action.Permission)
+                        && ShellRouteRegistry.CanAccess(
+                            role, action.RouteKey),
+                        visible.Contains(action));
+            }
+            // الموظف: افتراضي الصورة لا يبقى منه إلا متابعة موقع
+            // (وجهتها Create)؛ الباقي وجهاته سجلات مالية محجوبة.
+            var employee = HomeRouteAccess.FilterPinned(
+                HomeActionCatalog.ResolvePinned(null, UserRole.Employee),
+                UserRole.Employee);
+            Assert.Equal(new[] { "site-followup" },
+                employee.Select(a => a.Key).ToArray());
+            // المشاهد: مهام وإشعارات وتقارير فقط من الكتالوج كله.
+            var viewer = HomeRouteAccess.FilterPinned(
+                HomeActionCatalog.All, UserRole.Viewer);
+            Assert.Equal(new[] { "todo", "notifications", "reports" },
+                viewer.Select(a => a.Key).ToArray());
+        }
+
+        // ===== ميزانية ارتفاع 1429×804 =====
+
+        [Fact]
+        public void LayoutBudget_FullStateFitsAvailableContentHeight()
+        {
+            Assert.Equal(661, HomeLayoutBudget.AvailableContentHeight);
+            Assert.Equal(647, HomeLayoutBudget.FullStateTotal);
+            Assert.True(HomeLayoutBudget.FullStateTotal
+                        <= HomeLayoutBudget.AvailableContentHeight);
+        }
+
+        [Fact]
+        public void LayoutMeasure_FullStateFitsWithoutScroll_At1429x804()
+        {
+            // قياس WPF فعلي للحالة الممتلئة (3 انتباه + 4 مثبتة
+            // + جدول 4 صفوف) بعرض محتوى Shell عند نافذة 1429:
+            // 1429 − شريط جانبي 248 − حدود نافذة 16 = 1165.
+            Exception? failure = null;
+            double desiredHeight = double.NaN;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    var alerts = Enumerable.Range(1, 5).Select(i => Alert(
+                        $"بند انتباه طويل يحتاج متابعة اليوم {i}",
+                        new NotificationTarget(
+                            NotificationTargetKind.Client, i, "فتح العميل")))
+                        .ToList();
+                    var snap = HomeDashboardBuilder.Build(
+                        Board(alerts), new[] { Due(32500m, Today) }, 8, 0,
+                        UserRole.Manager, Today,
+                        new[]
+                        {
+                            Work(HomeWorkKind.SiteProject, 1, 0),
+                            Work(HomeWorkKind.LicenseWorkflow, 2, 1),
+                            Work(HomeWorkKind.SiteProject, 3, 2),
+                            Work(HomeWorkKind.LicenseWorkflow, 4, 3),
+                        });
+                    var control = new HomeContentControl();
+                    ((TextBlock)control.FindName("GreetingText")).Text =
+                        "مرحباً بعودتك، مستخدم (المدير)";
+                    ((TextBlock)control.FindName("DateText")).Text =
+                        "السبت، 26 ديسمبر 2026";
+                    ((TextBlock)control.FindName("LoadingText")).Visibility =
+                        Visibility.Collapsed;
+                    var applySnapshot = typeof(HomeContentControl).GetMethod(
+                        "ApplySnapshot",
+                        BindingFlags.NonPublic | BindingFlags.Instance)!;
+                    applySnapshot.Invoke(control, new object[] { snap });
+                    var applyPinned = typeof(HomeContentControl).GetMethod(
+                        "ApplyPinned",
+                        BindingFlags.NonPublic | BindingFlags.Instance)!;
+                    applyPinned.Invoke(control, new object[]
+                    {
+                        HomeRouteAccess.FilterPinned(
+                            HomeActionCatalog.ResolvePinned(
+                                null, UserRole.Manager),
+                            UserRole.Manager)
+                    });
+                    control.Measure(new Size(1165, double.PositiveInfinity));
+                    desiredHeight = control.DesiredSize.Height;
+                }
+                catch (Exception ex) { failure = ex; }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            thread.Join();
+            if (failure != null)
+                throw new InvalidOperationException(
+                    "فشل قياس تخطيط الرئيسية", failure);
+            Assert.True(
+                desiredHeight <= HomeLayoutBudget.AvailableContentHeight,
+                $"ارتفاع الحالة الممتلئة {desiredHeight} يتجاوز المتاح "
+                + $"{HomeLayoutBudget.AvailableContentHeight}");
+        }
+
     }
 }

@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
+using SimpleAccountingAppNew.Services.Navigation;
 using SimpleAccountingAppNew.Services.SiteManagement;
 
 namespace SimpleAccountingAppNew.Services
@@ -325,7 +326,10 @@ namespace SimpleAccountingAppNew.Services
 
         private static HomeKpi TreasuryKpi(MorningBoardSnapshot board, UserRole? role)
         {
-            if (!PermissionService.Can(role, AppPermission.ViewReports))
+            // بوابة المؤشر = صلاحية وجهته في سجل Shell حرفيًا
+            // (treasury: ViewFinancialRecords). كانت ViewReports
+            // فكان المشاهد يرى الرقم وينقر فيُرفض عند الوجهة.
+            if (!PermissionService.Can(role, AppPermission.ViewFinancialRecords))
                 return Locked("treasury", "الخزينة والبنوك", HomeRouteKeys.Treasury);
             var t = board.Treasury;
             decimal available = t.Cash + t.Bank + t.Wallet;
@@ -480,6 +484,93 @@ namespace SimpleAccountingAppNew.Services
                 _ => new(HomeRouteKeys.Contracts, Param(HomeRouteKeys.ParamContractId))
             };
         }
+    }
+
+    /// <summary>
+    /// مطابقة صلاحية العرض/النقر في الرئيسية لصلاحية الوجهة في
+    /// سجل Shell المركزي (W1) قراءةً فقط — لا قائمة صلاحيات
+    /// موازية هنا. المؤشرات بوابتها داخل الباني أعلاه بنفس
+    /// صلاحية وجهتها (خزينة ViewFinancialRecords، أرصدة
+    /// ViewReports، تدفق ViewReports+ViewFinancialRecords،
+    /// تراخيص ViewFinancialRecords) واختبار يثبت التطابق لكل
+    /// دور. الإجراءات المثبتة صلاحية كتالوجها (Create لإجراءات
+    /// الإضافة) لا تكفي وحدها: إضافة عميل/تسجيل دفعة/فاتورة
+    /// شراء/دفع لمورد وجهاتها ViewFinancialRecords في السجل،
+    /// فالموظف (Create بلا ViewFinancialRecords) كان يراها
+    /// وينقر فيُرفض. الفلترة هنا تفرض الشرطين معًا: صلاحية
+    /// الإجراء وصلاحية وجهته.
+    /// </summary>
+    public static class HomeRouteAccess
+    {
+        /// <summary>هل للدور فتح وجهة Shell هذه؟ (سجل W1 وحده).</summary>
+        public static bool CanOpen(UserRole? role, string routeKey) =>
+            ShellRouteRegistry.CanAccess(role, routeKey);
+
+        /// <summary>
+        /// إجراءات مثبتة قابلة للعرض والنقر فعلًا: صلاحية
+        /// الكتالوج وصلاحية الوجهة معًا، بالترتيب نفسه.
+        /// </summary>
+        public static IReadOnlyList<HomeAction> FilterPinned(
+            IEnumerable<HomeAction> actions, UserRole? role) =>
+            actions
+                .Where(a => PermissionService.Can(role, a.Permission)
+                            && CanOpen(role, a.RouteKey))
+                .ToList();
+    }
+
+    /// <summary>
+    /// ميزانية ارتفاع الرئيسية عند نافذة 1429×804 (DIP) في
+    /// الحالة الممتلئة: تحية + 4 مؤشرات + 3 انتباه + 4 مثبتة +
+    /// جدول 4 صفوف، بلا سكرول وبلا قصّ.
+    ///
+    /// المتاح = ارتفاع النافذة − كروم النافذة غير العميل
+    /// (عنوان وحدود، افتراض متحفظ 40) − شريط قوائم Shell
+    /// (حشو القائمة 8 + حشو العنصر 16 + سطر خط 15 ≈ 20)
+    /// − ترويسة Shell (حشو 20 + حد 1 + أزرار 38)
+    /// = 804 − 40 − 44 − 59 = 661.
+    ///
+    /// البلوكات (ارتفاعات ثابتة للصفوف/البطاقات في XAML
+    /// والكود من هذه الثوابت نفسها، ونصوص بسطر واحد مقصوص
+    /// بعلامة حذف وتلميح كامل فلا التفاف يفاجئ الميزانية):
+    /// هوامش الصفحة 20 + تحية 60 + مؤشرات 92 + انتباه 193
+    /// + عنوان مثبتة 25 + بطاقات مثبتة 74 + جدول 183 = 647
+    /// ≤ 661 بهامش أمان 14 حتى بافتراض الكروم المتحفظ.
+    /// قبل إعادة التوزيع كان المجموع بنفس طريقة الحساب
+    /// ≈729 بسطور مفردة و≈795 عند التفاف سطر الدعم/التفصيل
+    /// لسطرين، أي عجز 68–134 عن المتاح.
+    ///
+    /// حالتا التحميل/الخطأ ولوحة تعديل التثبيت خارج الحالة
+    /// الممتلئة: مؤشر التحميل داخل صف التحية فلا يضيف
+    /// ارتفاعًا، ولوحة التعديل/الخطأ قد تفعّل السكرول
+    /// مؤقتًا أثناء وجودها فقط.
+    /// </summary>
+    public static class HomeLayoutBudget
+    {
+        public const double WindowHeight = 804;
+        public const double NonClientChrome = 40;
+        public const double ShellTopMenu = 44;
+        public const double ShellHeader = 59;
+
+        /// <summary>الارتفاع المتاح لمحتوى الرئيسية داخل Shell.</summary>
+        public const double AvailableContentHeight =
+            WindowHeight - NonClientChrome - ShellTopMenu - ShellHeader;
+
+        public const double PageVerticalMargins = 20;
+        public const double GreetingBlock = 60;
+        public const double KpiCellHeight = 76;
+        public const double KpiBlock = 92;
+        public const double AttentionRowHeight = 50;
+        public const double AttentionBlock = 193;
+        public const double PinnedHeaderBlock = 25;
+        public const double PinnedCardHeight = 74;
+        public const double WorkRowHeight = 30;
+        public const double WorkTableBlock = 183;
+
+        /// <summary>مجموع البلوكات في الحالة الممتلئة.</summary>
+        public const double FullStateTotal =
+            PageVerticalMargins + GreetingBlock + KpiBlock
+            + AttentionBlock + PinnedHeaderBlock + PinnedCardHeight
+            + WorkTableBlock;
     }
 
     /// <summary>
