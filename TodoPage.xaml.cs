@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Threading.Tasks;
@@ -12,13 +12,104 @@ using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew
 {
-    public partial class TodoPage : Page, INotifyPropertyChanged
+    public partial class TodoPage : Page, INotifyPropertyChanged, IUnsavedChangesSource
     {
         private DateTime _selectedDate;
         private ObservableCollection<TodoItem> _tasks;
         private DateTime _lastRolloverCheck;
         private DispatcherTimer? _rolloverTimer;
         private bool _isLoadingTasks;
+        private bool _loadedOnce;
+        private bool _disposed;
+
+        /// <summary>هل الصفحة معروضة داخل Shell (لا نافذة حاملة كلاسيكية)؟</summary>
+        public bool IsHostedInShell { get; private set; }
+
+        /// <summary>
+        /// استضافة Shell: إخفاء أزرار الرئيسية/الخروج المكررة فقط؛
+        /// التقويم والإضافة والتفاصيل والمهام تبقى كما هي.
+        /// </summary>
+        public void SetHostedInShell(bool hosted)
+        {
+            IsHostedInShell = hosted;
+            NavigationChrome.Visibility = hosted
+                ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        /// <summary>
+        /// تحديث عند تفعيل المسار: ترحيل اليوم ثم مهام التاريخ
+        /// المختار، وقوائم الربط إن لم توجد مسودة تُفقد اختياراتها.
+        /// </summary>
+        public async Task RefreshAsync()
+        {
+            if (_disposed)
+                return;
+            ApplyPermissions();
+            if (!HasUnsavedChanges)
+                LoadLinkOptionsAsync();
+            await LoadDataAsync();
+        }
+
+        /// <summary>تهيئة نسخة معاد استعمالها على تاريخ محدد (أو اليوم).</summary>
+        public async Task InitializeDateAsync(DateTime? date)
+        {
+            var target = (date ?? DateTime.Today).Date;
+            if (target == SelectedDate.Date)
+                await RefreshAsync();
+            else
+                SelectedDate = target;
+        }
+
+        // مسودة مهمة لم تُضف بعد: عنوان حقيقي أو أي تفاصيل مدخلة.
+        public bool HasUnsavedChanges
+        {
+            get
+            {
+                if (QuickAddTextBox == null)
+                    return false;
+                string title = QuickAddTextBox.Text?.Trim() ?? string.Empty;
+                return (title.Length > 0 && title != "أضف مهمة جديدة...")
+                    || !string.IsNullOrWhiteSpace(ReminderTimeTextBox?.Text)
+                    || !string.IsNullOrWhiteSpace(CategoryTextBox?.Text)
+                    || SelectedRecurrence() != TodoRecurrence.None
+                    || (ClientComboBox?.SelectedItem as LinkOption)?.Id != null
+                    || (ProjectComboBox?.SelectedItem as LinkOption)?.Id != null;
+            }
+        }
+
+        public string UnsavedChangesTitle => "قائمة المهام";
+
+        public async Task<bool> SaveUnsavedChangesAsync()
+        {
+            await AddTaskAsync();
+            return !HasUnsavedChanges;
+        }
+
+        public void DiscardUnsavedChanges()
+        {
+            QuickAddTextBox.Text = "أضف مهمة جديدة...";
+            QuickAddTextBox.Foreground =
+                new System.Windows.Media.SolidColorBrush(
+                    System.Windows.Media.Color.FromRgb(189, 195, 199));
+            ReminderTimeTextBox.Text = "";
+            CategoryTextBox.Text = "";
+            if (ClientComboBox.Items.Count > 0)
+                ClientComboBox.SelectedIndex = 0;
+            if (ProjectComboBox.Items.Count > 0)
+                ProjectComboBox.SelectedIndex = 0;
+            RecurrenceComboBox.SelectedIndex = 0;
+            DetailsBorder.Visibility = Visibility.Collapsed;
+        }
+
+        public void DisposeContent()
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+            Loaded -= TodoPage_Loaded;
+            Unloaded -= TodoPage_Unloaded;
+            _rolloverTimer?.Stop();
+        }
 
         public TodoPage()
         {
@@ -32,14 +123,39 @@ namespace SimpleAccountingAppNew
                 DataContext = this;
                 ApplyPermissions();
                 InitializeRolloverTimer();
-                Unloaded += (_, _) => _rolloverTimer?.Stop();
+                Loaded += TodoPage_Loaded;
+                Unloaded += TodoPage_Unloaded;
                 LoadLinkOptionsAsync();
-                LoadDataAsync();
+                _ = LoadDataAsync();
             }
             catch (Exception ex)
             {
                 ArabicError.Show(null, "فتح قائمة المهام", ex);
             }
+        }
+
+        private async void TodoPage_Loaded(object sender, RoutedEventArgs e)
+        {
+            if (_disposed)
+                return;
+            // مؤقت الترحيل يُستأنف عند كل إعادة استضافة (كان يتوقف
+            // عند Unloaded ولا يعود)، وحارس المسودة يُسجَّل على
+            // النافذة الحاملة الحالية أيًا كانت (كلاسيكية أو Shell).
+            _rolloverTimer?.Start();
+            var host = Window.GetWindow(this);
+            if (host != null)
+                UnsavedChangesGuard.Register(host, this);
+            if (!_loadedOnce)
+            {
+                _loadedOnce = true;
+                return;
+            }
+            await RefreshAsync();
+        }
+
+        private void TodoPage_Unloaded(object sender, RoutedEventArgs e)
+        {
+            _rolloverTimer?.Stop();
         }
 
         public DateTime SelectedDate
@@ -193,7 +309,7 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private async void LoadDataAsync()
+        private async Task LoadDataAsync()
         {
             try
             {
@@ -292,60 +408,65 @@ namespace SimpleAccountingAppNew
             if (!PermissionService.RequireOrWarn(AppPermission.Create, Window.GetWindow(this)))
                 return;
             var title = QuickAddTextBox.Text.Trim();
-            if (title != "أضف مهمة جديدة..." && !string.IsNullOrWhiteSpace(title))
+            if (title == "أضف مهمة جديدة..." || string.IsNullOrWhiteSpace(title))
             {
-                // وقت تذكير غير صالح أو خارج اليوم (>= 24 ساعة):
-                // رسالة وإيقاف الإضافة، لا ابتلاع صامت يضيف
-                // المهمة بلا التذكير الذي طلبه المستخدم.
-                if (!TodoReminderLogic.TryParseReminderTime(
-                        ReminderTimeTextBox.Text, out var reminderTime, out var timeError))
+                MessageBox.Show("اكتب عنوان المهمة أولًا ثم اضغط إضافة.",
+                    "قائمة المهام", MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                QuickAddTextBox.Focus();
+                return;
+            }
+            // وقت تذكير غير صالح أو خارج اليوم (>= 24 ساعة):
+            // رسالة وإيقاف الإضافة، لا ابتلاع صامت يضيف
+            // المهمة بلا التذكير الذي طلبه المستخدم.
+            if (!TodoReminderLogic.TryParseReminderTime(
+                    ReminderTimeTextBox.Text, out var reminderTime, out var timeError))
+            {
+                MessageBox.Show(timeError, "وقت التذكير",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                ReminderTimeTextBox.Focus();
+                ReminderTimeTextBox.SelectAll();
+                return;
+            }
+
+            try
+            {
+
+                var task = new TodoItem
                 {
-                    MessageBox.Show(timeError, "وقت التذكير",
-                        MessageBoxButton.OK, MessageBoxImage.Warning);
-                    ReminderTimeTextBox.Focus();
-                    ReminderTimeTextBox.SelectAll();
-                    return;
+                    Title = title,
+                    DueDate = SelectedDate,
+                    Priority = TodoPriority.Normal,
+                    Category = string.IsNullOrWhiteSpace(CategoryTextBox.Text) ? null : CategoryTextBox.Text.Trim(),
+                    ReminderTime = reminderTime,
+                    ClientId = (ClientComboBox.SelectedItem as LinkOption)?.Id,
+                    SiteProjectId = (ProjectComboBox.SelectedItem as LinkOption)?.Id,
+                    Recurrence = SelectedRecurrence()
+                };
+
+                var service = GetTodoService();
+                await service.AddTaskAsync(task);
+
+                // Create notification if reminder time is set
+                if (reminderTime.HasValue)
+                {
+                    var reminderDateTime = SelectedDate.Date + reminderTime.Value;
+                    await CreateReminderNotificationAsync(task, reminderDateTime);
                 }
 
-                try
-                {
-
-                    var task = new TodoItem
-                    {
-                        Title = title,
-                        DueDate = SelectedDate,
-                        Priority = TodoPriority.Normal,
-                        Category = string.IsNullOrWhiteSpace(CategoryTextBox.Text) ? null : CategoryTextBox.Text.Trim(),
-                        ReminderTime = reminderTime,
-                        ClientId = (ClientComboBox.SelectedItem as LinkOption)?.Id,
-                        SiteProjectId = (ProjectComboBox.SelectedItem as LinkOption)?.Id,
-                        Recurrence = SelectedRecurrence()
-                    };
-
-                    var service = GetTodoService();
-                    await service.AddTaskAsync(task);
-
-                    // Create notification if reminder time is set
-                    if (reminderTime.HasValue)
-                    {
-                        var reminderDateTime = SelectedDate.Date + reminderTime.Value;
-                        await CreateReminderNotificationAsync(task, reminderDateTime);
-                    }
-
-                    QuickAddTextBox.Text = "أضف مهمة جديدة...";
-                    QuickAddTextBox.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(189, 195, 199));
-                    ReminderTimeTextBox.Text = "";
-                    CategoryTextBox.Text = "";
-                    ClientComboBox.SelectedIndex = 0;
-                    ProjectComboBox.SelectedIndex = 0;
-                    RecurrenceComboBox.SelectedIndex = 0;
-                    DetailsBorder.Visibility = Visibility.Collapsed;
-                    await LoadTasksAsync();
-                }
-                catch (Exception ex)
-                {
-                    ArabicError.Show(Window.GetWindow(this), "إضافة المهمة", ex);
-                }
+                QuickAddTextBox.Text = "أضف مهمة جديدة...";
+                QuickAddTextBox.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(189, 195, 199));
+                ReminderTimeTextBox.Text = "";
+                CategoryTextBox.Text = "";
+                ClientComboBox.SelectedIndex = 0;
+                ProjectComboBox.SelectedIndex = 0;
+                RecurrenceComboBox.SelectedIndex = 0;
+                DetailsBorder.Visibility = Visibility.Collapsed;
+                await LoadTasksAsync();
+            }
+            catch (Exception ex)
+            {
+                ArabicError.Show(Window.GetWindow(this), "إضافة المهمة", ex);
             }
         }
 
@@ -414,34 +535,7 @@ namespace SimpleAccountingAppNew
             }
             else
             {
-                LoadCalendarTasks();
                 CalendarContainer.Visibility = Visibility.Visible;
-            }
-        }
-
-        private async void LoadCalendarTasks()
-        {
-            try
-            {
-                var service = GetTodoService();
-                var tasks = await service.GetAllTasksAsync();
-                
-                var datesWithTasks = tasks
-                    .Where(t => !t.IsCompleted)
-                    .Select(t => t.DueDate.Date)
-                    .Distinct()
-                    .ToHashSet();
-
-                // Mark days with tasks in the calendar
-                if (TaskCalendar != null)
-                {
-                    // ملحوظة: تقويم WPF لا يدعم تمييز أيام بعينها افتراضياً —
-                    // يُستخدم هنا للتنقل بين الأيام فقط
-                }
-            }
-            catch (Exception ex)
-            {
-                App.LogException(ex, "TodoPage.LoadCalendarTasks");
             }
         }
 
@@ -454,8 +548,8 @@ namespace SimpleAccountingAppNew
                 // Only proceed if this is a new selection (not just navigation)
                 if (TaskCalendar.SelectedDate.HasValue && TaskCalendar.SelectedDate.Value == selectedDate)
                 {
+                    // خاصية SelectedDate تحمل مهام اليوم بنفسها
                     SelectedDate = selectedDate;
-                    LoadTasksAsync();
                     CalendarContainer.Visibility = Visibility.Collapsed;
                 }
             }
@@ -473,7 +567,6 @@ namespace SimpleAccountingAppNew
             if (TaskCalendar.SelectedDate.HasValue)
             {
                 SelectedDate = TaskCalendar.SelectedDate.Value;
-                LoadTasksAsync();
                 CalendarContainer.Visibility = Visibility.Collapsed;
             }
         }
@@ -483,7 +576,6 @@ namespace SimpleAccountingAppNew
             if (TaskCalendar.SelectedDate.HasValue)
             {
                 SelectedDate = TaskCalendar.SelectedDate.Value;
-                LoadTasksAsync();
                 CalendarContainer.Visibility = Visibility.Collapsed;
                 DetailsBorder.Visibility = Visibility.Visible;
                 QuickAddTextBox.Focus();

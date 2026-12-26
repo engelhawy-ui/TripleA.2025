@@ -416,7 +416,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
     internal static class SnagPrompt
     {
         public static string? Ask(
-            Window owner, string title, string label, bool required)
+            Window? owner, string title, string label, bool required)
         {
             var box = new TextBox
             {
@@ -431,7 +431,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         }
 
         public static (string? Reason, DateTime? Date) AskReasonAndDate(
-            Window owner, string title, string label, string dateLabel)
+            Window? owner, string title, string label, string dateLabel)
         {
             var box = new TextBox
             {
@@ -462,13 +462,15 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         }
 
         private static string? Show(
-            Window owner, string title, string label, FrameworkElement input,
+            Window? owner, string title, string label, FrameworkElement input,
             Func<string?> validate, Func<string> result)
         {
             var window = new Window
             {
                 Title = title, Width = 520, Height = 320,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                WindowStartupLocation = owner != null
+                    ? WindowStartupLocation.CenterOwner
+                    : WindowStartupLocation.CenterScreen,
                 Owner = owner, FlowDirection = FlowDirection.RightToLeft,
                 Background = System.Windows.Media.Brushes.WhiteSmoke
             };

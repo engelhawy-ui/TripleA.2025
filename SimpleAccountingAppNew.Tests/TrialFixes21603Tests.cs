@@ -111,7 +111,7 @@ namespace SimpleAccountingAppNew.Tests
 
         [Theory]
         [InlineData("TodoPage.xaml")]
-        [InlineData("Views", "Workflow", "WorkflowDashboard.xaml")]
+        [InlineData("Views", "Workflow", "WorkflowDashboardContent.xaml")]
         [InlineData("PartnersPage.xaml")]
         public void NavButtons_InRightmostRtlColumn(params string[] parts)
         {

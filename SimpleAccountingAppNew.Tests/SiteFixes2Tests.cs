@@ -436,9 +436,9 @@ namespace SimpleAccountingAppNew.Tests
         public void DelayedFilter_VisibleChip_ManualChangeClears_TotalClearsAll()
         {
             string code = Source("Views", "SiteManagement",
-                "SiteManagementPage.xaml.cs");
+                "SiteManagementContent.xaml.cs");
             string xaml = Source("Views", "SiteManagement",
-                "SiteManagementPage.xaml");
+                "SiteManagementContent.xaml");
             Assert.Contains("DelayedFilterChip", xaml);
             Assert.Contains("لإلغاء هذا الفلتر", xaml);
             // كل معالج يدوي يلغي المتأخرة
@@ -455,7 +455,7 @@ namespace SimpleAccountingAppNew.Tests
         public void SiteFiltering_GenerationAndContextGate()
         {
             string code = Source("Views", "SiteManagement",
-                "SiteManagementPage.xaml.cs");
+                "SiteManagementContent.xaml.cs");
             Assert.Contains("SemaphoreSlim _contextGate", code);
             Assert.Contains("Interlocked.Increment(ref _filterGeneration)", code);
             Assert.Contains("generation != Volatile.Read(ref _filterGeneration)",
@@ -504,7 +504,7 @@ namespace SimpleAccountingAppNew.Tests
         public void DailyLogCard_ShowsAllEnteredFields_NoApproveEditDelete()
         {
             string xaml = Source("Views", "SiteManagement",
-                "SiteProjectDetailsWindow.xaml");
+                "SiteProjectDetailsContent.xaml");
             int start = xaml.IndexOf("يوميات الموقع", StringComparison.Ordinal);
             int end = xaml.IndexOf("الصور والمرفقات", StringComparison.Ordinal);
             string dailyTab = xaml[start..end];

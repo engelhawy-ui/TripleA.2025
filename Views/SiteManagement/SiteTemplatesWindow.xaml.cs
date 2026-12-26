@@ -1,84 +1,34 @@
-﻿using Microsoft.EntityFrameworkCore;
-using SimpleAccountingAppNew.Models.SiteManagement;
-using SimpleAccountingAppNew.Services.SiteManagement;
-using System.Linq;
+using System;
 using System.Windows;
-using System.Windows.Controls;
 
 namespace SimpleAccountingAppNew.Views.SiteManagement
 {
+    /// <summary>
+    /// غلاف كلاسيكي رفيع حول <see cref="SiteTemplatesContent"/>:
+    /// يحفظ نقطة الدخول الحالية (ShowDialog من قائمة المواقع)
+    /// حتى يربط W1 مسار Shell. لا منطق قوالب هنا.
+    /// </summary>
     public partial class SiteTemplatesWindow : Window
     {
-        private readonly AppDbContext _context;
-        private readonly SiteTemplateService _templateService;
-
         public SiteTemplatesWindow()
         {
             InitializeComponent();
-            _context = new AppDbContext();
-            _templateService = new SiteTemplateService(_context);
-
-            Loaded += SiteTemplatesWindow_Loaded;
         }
 
-        private async void SiteTemplatesWindow_Loaded(object sender, RoutedEventArgs e)
+        /// <summary>المحتوى القابل للاستضافة نفسه (للمضيف/الاختبارات).</summary>
+        public SiteTemplatesContent ShellContent => HostedContent;
+
+        protected override void OnClosing(
+            System.ComponentModel.CancelEventArgs e)
         {
-            await LoadTemplatesAsync();
+            base.OnClosing(e);
+            HostedContent.OnHostWindowClosing(e);
         }
 
-        private async System.Threading.Tasks.Task LoadTemplatesAsync()
+        protected override void OnClosed(EventArgs e)
         {
-            try
-            {
-                var templates = await _templateService.GetAllTemplatesAsync();
-                TemplatesItemsControl.ItemsSource = templates;
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"خطأ في تحميل القوالب: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        private async void NewTemplateButton_Click(object sender, RoutedEventArgs e)
-        {
-            var createWindow = new CreateTemplateWindow();
-            if (createWindow.ShowDialog() == true)
-            {
-                await LoadTemplatesAsync();
-            }
-        }
-
-        private async void EditTemplateButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (sender is Button button && button.Tag is int templateId)
-            {
-                var editWindow = new EditTemplateWindow(templateId);
-                if (editWindow.ShowDialog() == true)
-                {
-                    await LoadTemplatesAsync();
-                }
-            }
-        }
-
-        private async void DeleteTemplateButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (sender is Button button && button.Tag is int templateId)
-            {
-                var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد من حذف هذا القالب؟", "تأكيد", yesText: "نعم، احذف");
-                if (result)
-                {
-                    try
-                    {
-                        await _templateService.DisableTemplateAsync(templateId);
-                        await LoadTemplatesAsync();
-                        MessageBox.Show("تم حذف القالب بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
-                    }
-                    catch (Exception ex)
-                    {
-                        MessageBox.Show($"خطأ: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                    }
-                }
-            }
+            HostedContent.DisposeContent();
+            base.OnClosed(e);
         }
     }
 }

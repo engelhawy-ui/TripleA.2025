@@ -366,7 +366,7 @@ namespace SimpleAccountingAppNew.Tests
         public void Dashboard_PreservesTypeAndStatusFilters_AndConditionalConfirmText()
         {
             string dashboard = File.ReadAllText(Path.Combine(RepoRoot(),
-                "Views", "Workflow", "WorkflowDashboard.xaml.cs")).Replace("\r\n", "\n");
+                "Views", "Workflow", "WorkflowDashboardContent.xaml.cs")).Replace("\r\n", "\n");
 
             // الفلتران يُحفظان قبل استبدال مصدريهما ويُستعادان
             // قبل جلب المعاملات، بلا تصفير إلى «الكل» بعد التحميل

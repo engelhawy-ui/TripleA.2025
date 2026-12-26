@@ -1,0 +1,767 @@
+<UserControl x:Class="SimpleAccountingAppNew.Views.SiteManagement.SiteProjectDetailsContent"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        FlowDirection="RightToLeft"
+        Background="#F5F6FA">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- الرأس: معلومات المشروع -->
+        <Border Grid.Row="0" Background="White" Padding="20" Margin="0,0,0,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0">
+                    <TextBlock x:Name="ProjectNameText" Text="اسم المشروع" FontSize="24" FontWeight="Bold" Foreground="#2C3E50"/>
+                    <TextBlock x:Name="ProjectCodeText" Text="PRJ001" FontSize="14" Foreground="#566573" Margin="0,5,0,0"/>
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" x:Name="ClientNameText" Text="العميل" FontSize="14" Foreground="#34495E" Margin="0,0,20,0"/>
+                        <TextBlock Grid.Column="1" x:Name="StatusText" Text="الحالة" FontSize="14" Foreground="#566573" Margin="0,0,20,0"/>
+                        <TextBlock Grid.Column="2" x:Name="ProgressText" Text="0%" FontSize="14" Foreground="#27AE60" FontWeight="Bold" Margin="0,0,20,0"/>
+                        <TextBlock Grid.Column="3" x:Name="EngineerText" Text="المهندس" FontSize="14" Foreground="#566573"/>
+                    </Grid>
+                </StackPanel>
+
+                <!-- WrapPanel حتى لا يُقصّ أي زر عند ضيق النافذة -->
+                <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="تعديل" AutomationProperties.AutomationId="SiteProjectEditButton" AutomationProperties.Name="تعديل المشروع" MinWidth="80" Height="35" Padding="14,0" Margin="10,3,10,3"
+                            Background="#3498DB" Foreground="White" FontSize="14" Click="EditButton_Click"/>
+                    <Button x:Name="ArchiveButton" AutomationProperties.AutomationId="SiteProjectArchiveButton" AutomationProperties.Name="أرشفة المشروع" Content="أرشفة" MinWidth="80" Height="35" Padding="14,0" Margin="10,3,10,3"
+                            Background="#5D6D7E" Foreground="White" FontSize="14" Click="ArchiveButton_Click"/>
+                    <Button x:Name="ProjectPartnersButton" AutomationProperties.AutomationId="SiteProjectPartnersButton" AutomationProperties.Name="شركاء هذا المشروع" Content="🤝 شركاء هذا المشروع" MinWidth="160" Height="35" Padding="14,0" Margin="10,3,10,3"
+                            Background="#7D3C98" Foreground="White" FontSize="14" Click="ProjectPartnersButton_Click"
+                            ToolTip="فتح الشركاء وتوزيع الأرباح مفلترة على هذا المشروع (للمدير فقط)"/>
+                    <Button Content="طباعة تقرير" AutomationProperties.AutomationId="SiteProjectPrintReportButton" AutomationProperties.Name="طباعة تقرير المشروع" MinWidth="100" Height="35" Padding="14,0" Margin="10,3,0,3"
+                            Background="#27AE60" Foreground="White" FontSize="14" Click="PrintReportButton_Click"/>
+                </WrapPanel>
+            </Grid>
+        </Border>
+
+        <!-- شريط التبويبات -->
+        <TabControl Grid.Row="1" Background="White" Margin="0,0,0,10">
+            <TabItem Header="نظرة عامة" FontSize="14">
+                <Grid Margin="20">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- ملخص المشروع -->
+                    <Border Grid.Column="0" Background="#F8F9FA" CornerRadius="10" Padding="20" Margin="0,0,10,0">
+                        <StackPanel>
+                            <TextBlock Text="ملخص المشروع" FontSize="18" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,15"/>
+
+                            <TextBlock Text="نسبة الإنجاز:" FontSize="14" Foreground="#566573" Margin="0,0,0,5"/>
+                            <TextBlock x:Name="SummaryProgressText" Text="0%" FontSize="24" FontWeight="Bold" Foreground="#27AE60" Margin="0,0,0,10"/>
+                            <ProgressBar x:Name="SummaryProgressBar" Height="8" Minimum="0" Maximum="100" Value="0" Background="#ECF0F1" Foreground="#27AE60" Margin="0,0,0,15"/>
+
+                            <TextBlock Text="المدة المخططة:" FontSize="14" Foreground="#566573" Margin="0,0,0,5"/>
+                            <TextBlock x:Name="PlannedDurationText" Text="— يوم" FontSize="16" Foreground="#2C3E50" Margin="0,0,0,10"/>
+
+                            <TextBlock Text="المدة الفعلية:" FontSize="14" Foreground="#566573" Margin="0,0,0,5"/>
+                            <TextBlock x:Name="ActualDurationText" Text="— يوم" FontSize="16" Foreground="#2C3E50" Margin="0,0,0,10"/>
+
+                            <TextBlock Text="أيام التوقف:" FontSize="14" Foreground="#566573" Margin="0,0,0,5"/>
+                            <TextBlock x:Name="PausedDaysText" Text="0 يوم" FontSize="16" Foreground="#E74C3C" Margin="0,0,0,10"/>
+
+                            <TextBlock Text="أيام التأخير:" FontSize="14" Foreground="#566573" Margin="0,0,0,5"/>
+                            <TextBlock x:Name="DelayedDaysText" Text="0 يوم" FontSize="16" Foreground="#C0392B" Margin="0,0,0,10"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- إحصائيات المراحل -->
+                    <Border Grid.Column="1" Background="#F8F9FA" CornerRadius="10" Padding="20">
+                        <StackPanel>
+                            <TextBlock Text="إحصائيات المراحل" FontSize="18" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,15"/>
+
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="المراحل المكتملة:" FontSize="14" Foreground="#566573"/>
+                                <TextBlock Grid.Column="1" x:Name="CompletedStagesText" Text="0" FontSize="16" FontWeight="Bold" Foreground="#27AE60" HorizontalAlignment="Right"/>
+                            </Grid>
+
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="قيد التنفيذ:" FontSize="14" Foreground="#566573"/>
+                                <TextBlock Grid.Column="1" x:Name="InProgressStagesText" Text="0" FontSize="16" FontWeight="Bold" Foreground="#F39C12" HorizontalAlignment="Right"/>
+                            </Grid>
+
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="متأخرة:" FontSize="14" Foreground="#566573"/>
+                                <TextBlock Grid.Column="1" x:Name="DelayedStagesText" Text="0" FontSize="16" FontWeight="Bold" Foreground="#C0392B" HorizontalAlignment="Right"/>
+                            </Grid>
+
+                            <TextBlock Text="تاريخ التسليم المخطط:" FontSize="14" Foreground="#566573" Margin="0,15,0,5"/>
+                            <TextBlock x:Name="PlannedEndDateText" Text="—" FontSize="16" Foreground="#2C3E50" Margin="0,0,0,10"/>
+
+                            <TextBlock Text="آخر تحديث:" FontSize="14" Foreground="#566573" Margin="0,0,0,5"/>
+                            <TextBlock x:Name="LastUpdatedText" Text="—" FontSize="14" Foreground="#566573" Margin="0,0,0,10"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="مراحل التنفيذ" FontSize="14">
+                <Grid Margin="20">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <WrapPanel Grid.Row="0" Margin="0,0,0,10">
+                        <Button Content="+ إضافة مرحلة" Width="120" Height="35" Margin="0,0,10,6" Background="#27AE60" Foreground="White" FontSize="14" Click="AddStageButton_Click"/>
+                        <Button Content="من قالب" Width="100" Height="35" Margin="0,0,10,6" Background="#3498DB" Foreground="White" FontSize="14" Click="AddFromTemplateButton_Click"/>
+                        <Button x:Name="ImportScheduleButton" Content="استيراد جدول زمني" Width="170" Height="35" Margin="0,0,10,6" Background="#1F3864" Foreground="White" FontSize="14" Click="ImportScheduleButton_Click"/>
+                        <Button x:Name="ScheduleTemplateButton" Content="قالب الجدول الزمني" Width="170" Height="35" Margin="0,0,0,6" Background="#566573" Foreground="White" FontSize="14" Click="ScheduleTemplateButton_Click"/>
+                    </WrapPanel>
+
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="StagesItemsControl">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="White" CornerRadius="10" Padding="20" Margin="0,0,0,10" BorderBrush="#E0E0E0" BorderThickness="1">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <!-- أيقونة الحالة -->
+                                            <Ellipse Grid.Column="0" Width="20" Height="20" Fill="#5D6D7E" Margin="0,0,15,0"/>
+
+                                            <!-- تفاصيل المرحلة -->
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="{Binding StageName}" FontSize="16" FontWeight="Bold" Foreground="#2C3E50"/>
+                                                <TextBlock Text="{Binding Description}" FontSize="12" Foreground="#566573" Margin="0,2,0,0"/>
+                                                <TextBlock Text="{Binding EstimatedBudget, StringFormat=الميزانية التقديرية: {0:N2}, TargetNullValue=بلا ميزانية تقديرية — تُحدَّد من تبويب مصروفات المشروع والأتعاب}" FontSize="12" Foreground="#1F618D" Margin="0,2,0,0"/>
+
+                                                <Grid Margin="0,10,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0" Text="{Binding Status}" FontSize="12" Foreground="#566573" Margin="0,0,15,0"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding ProgressPercentage, StringFormat={}{0:F1}%}" FontSize="12" Foreground="#566573" Margin="0,0,15,0"/>
+                                                    <TextBlock Grid.Column="2" Text="{Binding PlannedDurationDays, StringFormat={}{0} يوم}" FontSize="12" Foreground="#566573" Margin="0,0,15,0"/>
+                                                    <TextBlock Grid.Column="3" Text="{Binding Weight, StringFormat={}{0:F0}}" FontSize="12" Foreground="#566573"/>
+                                                </Grid>
+
+                                                <ProgressBar Height="6" Minimum="0" Maximum="100" Value="{Binding ProgressPercentage}"
+                                                             Background="#ECF0F1" Foreground="#27AE60" Margin="0,5,0,0"/>
+                                            </StackPanel>
+
+                                            <!-- أزرار الإجراءات -->
+                                            <WrapPanel Grid.Column="2" Width="215">
+                                                <Button Content="بدء" Width="60" Height="30" Margin="5,0,5,5" Background="#27AE60" Foreground="White" FontSize="12"
+                                                        Click="StartStageButton_Click" Tag="{Binding Id}"/>
+                                                <Button Content="نسبة الإنجاز" Width="85" Height="30" Margin="5,0,5,5" Background="#8E44AD" Foreground="White" FontSize="12"
+                                                        Click="StageProgressButton_Click" Tag="{Binding Id}"/>
+                                                <Button Content="إنهاء" Width="60" Height="30" Margin="5,0,5,5" Background="#3498DB" Foreground="White" FontSize="12"
+                                                        Click="CompleteStageButton_Click" Tag="{Binding Id}"/>
+                                                <Button Content="توقف" Width="60" Height="30" Margin="5,0,5,5" Background="#E74C3C" Foreground="White" FontSize="12"
+                                                        Click="PauseStageButton_Click" Tag="{Binding Id}"/>
+                                                <Button Content="استئناف" Width="70" Height="30" Margin="5,0,5,5" Background="#16A085" Foreground="White" FontSize="12"
+                                                        Click="ResumeStageButton_Click" Tag="{Binding Id}"/>
+                                                <Button Content="إعادة فتح" Width="75" Height="30" Margin="5,0,5,5" Background="#566573" Foreground="White" FontSize="12"
+                                                        Click="ReopenStageButton_Click" Tag="{Binding Id}"/>
+                                            </WrapPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="مصروفات المشروع والأتعاب والتقديري/الفعلي" FontSize="14">
+                <Grid Margin="20">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- ملخص المصروفات والأتعاب -->
+                    <Border Grid.Row="0" Background="#F8F9FA" CornerRadius="10" Padding="15" Margin="0,0,0,10" BorderBrush="#E0E0E0" BorderThickness="1">
+                        <StackPanel>
+                            <TextBlock x:Name="ExpensesSummaryText" Text="إجمالي المصروفات: —" FontSize="15" FontWeight="Bold" Foreground="#2C3E50"/>
+                            <TextBlock x:Name="FeesSummaryText" Text="لا يوجد عقد إشراف مرتبط بهذا المشروع" FontSize="13" Foreground="#34495E" Margin="0,5,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- مقارنة التقديري بالفعلي لكل مرحلة (بند 3) -->
+                    <StackPanel Grid.Row="1" Margin="0,15,0,10">
+                        <TextBlock Text="الميزانية التقديرية مقابل الفعلي لكل مرحلة — عدّل خانة «الميزانية التقديرية» وسيُحفظ التعديل فورًا (فارغة = بلا ميزانية)، والفعلي من مصروفات المرحلة المرتبطة، والتنبيه عند بلوغ 80% والتجاوز فوق 100%"
+                                   FontSize="13" FontWeight="Bold" Foreground="#2C3E50" TextWrapping="Wrap"/>
+                        <Border x:Name="StageBudgetAlertBorder" Background="#F8F9FA" CornerRadius="8" Padding="12" Margin="0,8,0,0" BorderBrush="#E0E0E0" BorderThickness="1">
+                            <TextBlock x:Name="StageBudgetAlertText" Text="—" FontSize="13" FontWeight="Bold" Foreground="#2C3E50" TextWrapping="Wrap"/>
+                        </Border>
+                    </StackPanel>
+
+                    <DataGrid Grid.Row="2" x:Name="StageBudgetDataGrid" AutoGenerateColumns="False" IsReadOnly="False"
+                              SelectionMode="Single" Background="White" BorderBrush="#E0E0E0" BorderThickness="1"
+                              GridLinesVisibility="Horizontal" HeadersVisibility="Column" RowBackground="White" AlternatingRowBackground="#F9FAFB"
+                              CellEditEnding="StageBudgetDataGrid_CellEditEnding" BeginningEdit="InlineEdit_BeginningEdit">
+                        <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding StatusKey}" Value="OverBudget">
+                                        <Setter Property="Background" Value="#FDECEA"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding StatusKey}" Value="NearLimit">
+                                        <Setter Property="Background" Value="#FFF4E0"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGrid.RowStyle>
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="المرحلة" Binding="{Binding DisplayName}" Width="*" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="الميزانية التقديرية" Binding="{Binding OwnEstimatedBudgetText}" Width="160" IsReadOnly="False"/>
+                            <DataGridTextColumn Header="التقديري للمقارنة" Binding="{Binding EstimatedDisplay}" Width="170" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="أوامر تغيير معتمدة" Binding="{Binding ChangeOrdersDisplay}" Width="150" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="التقديري المعدل" Binding="{Binding AdjustedEstimatedDisplay}" Width="150" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="الفعلي" Binding="{Binding ActualCost, StringFormat=N2}" Width="130" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="المتبقي / التجاوز" Binding="{Binding RemainingDisplay}" Width="140" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="المستهلك" Binding="{Binding UsedPercentDisplay}" Width="100" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="الانحراف" Binding="{Binding DeviationDisplay}" Width="100" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="الحالة" Binding="{Binding StatusDisplay}" Width="260" IsReadOnly="True"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,0,0,10">
+                        <Button Content="+ إضافة مصروف" Width="130" Height="35" Background="#27AE60" Foreground="White" FontSize="14" Click="AddExpenseButton_Click"/>
+                        <Button Content="تعديل مصروف" Width="120" Height="35" Background="#F39C12" Foreground="White" FontSize="14" Margin="10,0,0,0" Click="EditExpenseButton_Click"/>
+                        <Button Content="حذف مصروف" Width="120" Height="35" Background="#E74C3C" Foreground="White" FontSize="14" Margin="10,0,0,0" Click="DeleteExpenseButton_Click"/>
+                    </StackPanel>
+
+                    <DataGrid Grid.Row="4" x:Name="ExpensesDataGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                              SelectionMode="Single" Background="White" BorderBrush="#E0E0E0" BorderThickness="1"
+                              GridLinesVisibility="Horizontal" HeadersVisibility="Column" RowBackground="White" AlternatingRowBackground="#F9FAFB">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="التاريخ" Binding="{Binding Date, StringFormat=yyyy-MM-dd}" Width="115" MinWidth="110"/>
+                            <DataGridTextColumn Header="البيان" Binding="{Binding Description}" Width="*"/>
+                            <DataGridTextColumn Header="الفئة" Binding="{Binding Category}" Width="110"/>
+                            <DataGridTextColumn Header="النوع" Binding="{Binding KindDisplay}" Width="150"/>
+                            <DataGridTextColumn Header="دفعه" Binding="{Binding PaidByDisplay}" Width="110"/>
+                            <DataGridTextColumn Header="المبلغ" Binding="{Binding Amount, StringFormat=N2}" Width="110"/>
+                            <DataGridTextColumn Header="المرحلة" Binding="{Binding StageName}" Width="150"/>
+                            <DataGridCheckBoxColumn Header="يدخل في أساس الأتعاب" Binding="{Binding IncludeInFeeBase}" Width="130"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <TextBlock Grid.Row="5" Text="الأتعاب المستحقة لكل مرحلة (المراحل النهائية داخل نطاق العقد) — عدّل خانة «داخل النطاق» أو «نصيب يدوي» وسيُحفظ التعديل فورًا" FontSize="13" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,10"/>
+
+                    <DataGrid Grid.Row="6" x:Name="StageFeesDataGrid" AutoGenerateColumns="False" IsReadOnly="False"
+                              SelectionMode="Single" Background="White" BorderBrush="#E0E0E0" BorderThickness="1"
+                              GridLinesVisibility="Horizontal" HeadersVisibility="Column" RowBackground="White" AlternatingRowBackground="#F9FAFB"
+                              CellEditEnding="StageFeesDataGrid_CellEditEnding" BeginningEdit="InlineEdit_BeginningEdit">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="المرحلة" Binding="{Binding StageName}" Width="*" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="التقدم %" Binding="{Binding ProgressPercentage, StringFormat={}{0:F1}}" Width="90" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="النصيب المحسوب (مبلغ ثابت)" Binding="{Binding FixedShareDisplay}" Width="170" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="المستحق للمرحلة" Binding="{Binding Accrued, StringFormat=N2}" Width="130" IsReadOnly="True"/>
+                            <DataGridTemplateColumn Header="داخل نطاق العقد" Width="120">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <CheckBox IsChecked="{Binding IsInContractScope, Mode=OneWay}" Tag="{Binding StageId}" Click="StageScopeCheckBox_Click" HorizontalAlignment="Center"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="نصيب يدوي" Binding="{Binding FixedFeeShareOverrideText}" Width="120" IsReadOnly="False"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="حجوزات الخامات ومخزون الموقع" FontSize="14">
+                <Grid Margin="20">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <Border Grid.Row="0" Background="#F8F9FA" CornerRadius="10" Padding="15" Margin="0,0,0,10" BorderBrush="#E0E0E0" BorderThickness="1">
+                        <TextBlock Text="الحجز والاستلام لا ينشئان أتعابًا؛ التنفيذ في مرحلة وحده يدخل التكلفة والأتعاب. دفع العميل مباشرة خارج خزينة المكتب، ودفع المكتب نيابة مستحق حتى التنفيذ/التسوية، والهالك بلا أتعاب افتراضيًا."
+                                   FontSize="13" Foreground="#34495E" TextWrapping="Wrap"/>
+                    </Border>
+                    <WrapPanel Grid.Row="1" Margin="0,0,0,10">
+                        <Button Content="+ حجز خامة" Height="35" Padding="14,0" Margin="0,0,8,8" Background="#27AE60" Foreground="White" FontSize="14" Click="AddMaterialReservationButton_Click"/>
+                        <Button Content="دفعة حجز" Height="35" Padding="14,0" Margin="0,0,8,8" Background="#3498DB" Foreground="White" FontSize="14" Click="MaterialPaymentButton_Click"/>
+                        <Button Content="استلام للموقع" Height="35" Padding="14,0" Margin="0,0,8,8" Background="#2980B9" Foreground="White" FontSize="14" Click="MaterialReceiptButton_Click"/>
+                        <Button Content="تنفيذ من مخزون الموقع" Height="35" Padding="14,0" Margin="0,0,8,8" Background="#8E44AD" Foreground="White" FontSize="14" Click="MaterialConsumeButton_Click"/>
+                        <Button Content="استلام وصب مباشر" Height="35" Padding="14,0" Margin="0,0,8,8" Background="#16A085" Foreground="White" FontSize="14" Click="MaterialReceiveConsumeButton_Click"/>
+                        <Button Content="هالك" Height="35" Padding="14,0" Margin="0,0,8,8" Background="#E67E22" Foreground="White" FontSize="14" Click="MaterialWasteButton_Click"/>
+                        <Button Content="مرتجع للحجز" Height="35" Padding="14,0" Margin="0,0,8,8" Background="#7F8C8D" Foreground="White" FontSize="14" Click="MaterialReturnButton_Click"/>
+                        <Button Content="تقرير العميل/المورد/الموقع" Height="35" Padding="14,0" Margin="0,0,8,8" Background="#1F3864" Foreground="White" FontSize="14" Click="MaterialReportButton_Click"/>
+                    </WrapPanel>
+                    <DataGrid Grid.Row="2" x:Name="MaterialsDataGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                              SelectionMode="Single" Background="White" BorderBrush="#E0E0E0" BorderThickness="1"
+                              GridLinesVisibility="Horizontal" HeadersVisibility="Column" RowBackground="White" AlternatingRowBackground="#F9FAFB">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="الخامة" Binding="{Binding MaterialName}" Width="140"/>
+                            <DataGridTextColumn Header="المورد" Binding="{Binding SupplierName}" Width="150"/>
+                            <DataGridTextColumn Header="الوحدة" Binding="{Binding Unit}" Width="70"/>
+                            <DataGridTextColumn Header="باقي عند المورد" Binding="{Binding ReservedRemaining, StringFormat=0.####}" Width="120"/>
+                            <DataGridTextColumn Header="بالموقع" Binding="{Binding SiteStock, StringFormat=0.####}" Width="100"/>
+                            <DataGridTextColumn Header="منفذ" Binding="{Binding Consumed, StringFormat=0.####}" Width="100"/>
+                            <DataGridTextColumn Header="هالك" Binding="{Binding Waste, StringFormat=0.####}" Width="90"/>
+                            <DataGridTextColumn Header="دفع العميل" Binding="{Binding PaidByClient, StringFormat=N2}" Width="120"/>
+                            <DataGridTextColumn Header="دفع المكتب نيابة" Binding="{Binding PaidByOffice, StringFormat=N2}" Width="140"/>
+                            <DataGridTextColumn Header="باقي فلوس الحجز" Binding="{Binding MoneyRemaining, StringFormat=N2}" Width="140"/>
+                            <DataGridTextColumn Header="قيمة المنفذ" Binding="{Binding ExecutedValue, StringFormat=N2}" Width="120"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="يوميات الموقع" FontSize="14">
+                <Grid Margin="20">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <Button Grid.Row="0" Content="+ إضافة يومية" Width="120" Height="35" Background="#27AE60" Foreground="White" FontSize="14" Margin="0,0,0,10" Click="AddDailyLogButton_Click"/>
+
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="DailyLogsItemsControl">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="White" CornerRadius="10" Padding="20" Margin="0,0,0,10" BorderBrush="#E0E0E0" BorderThickness="1">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <TextBlock Grid.Column="0" Text="{Binding LogDate, StringFormat=yyyy-MM-dd}" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Width="100" Margin="0,0,15,0"/>
+
+                                            <!-- كل الحقول المدخلة في اليومية معروضة بعناوينها؛ الفارغ منها يختفي -->
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="{Binding Stage.StageName, StringFormat=المرحلة المرتبطة: {0}}" FontSize="12" Foreground="#2C3E50" TextWrapping="Wrap" Margin="0,0,0,5">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Stage.StageName}" Value="{x:Null}">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding Stage.StageName}" Value="">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <TextBlock Text="{Binding WorksCompleted, StringFormat=الأعمال المنفذة: {0}}" FontSize="12" Foreground="#34495E" TextWrapping="Wrap" Margin="0,0,0,5">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding WorksCompleted}" Value="{x:Null}">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding WorksCompleted}" Value="">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <TextBlock Text="{Binding WorksInProgress, StringFormat=الأعمال الجاري تنفيذها: {0}}" FontSize="12" Foreground="#566573" TextWrapping="Wrap" Margin="0,0,0,5">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding WorksInProgress}" Value="{x:Null}">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding WorksInProgress}" Value="">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <TextBlock Text="{Binding LaborTeams, StringFormat=العمالة/الفرق: {0}}" FontSize="12" Foreground="#566573" TextWrapping="Wrap" Margin="0,0,0,5">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding LaborTeams}" Value="{x:Null}">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding LaborTeams}" Value="">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <TextBlock Text="{Binding Equipment, StringFormat=المعدات: {0}}" FontSize="12" Foreground="#566573" TextWrapping="Wrap" Margin="0,0,0,5">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Equipment}" Value="{x:Null}">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding Equipment}" Value="">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <TextBlock Text="{Binding Materials, StringFormat=الخامات والتوريدات: {0}}" FontSize="12" Foreground="#566573" TextWrapping="Wrap" Margin="0,0,0,5">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Materials}" Value="{x:Null}">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding Materials}" Value="">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <TextBlock Text="{Binding Problems, StringFormat=المشكلات والعوائق: {0}}" FontSize="12" Foreground="#E74C3C" TextWrapping="Wrap" Margin="0,0,0,5">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Problems}" Value="{x:Null}">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding Problems}" Value="">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <TextBlock Text="{Binding TechnicalNotes, StringFormat=الملاحظات الفنية: {0}}" FontSize="12" Foreground="#566573" TextWrapping="Wrap" Margin="0,0,0,5">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding TechnicalNotes}" Value="{x:Null}">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding TechnicalNotes}" Value="">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <TextBlock Text="{Binding RequiredActions, StringFormat=الإجراءات المطلوبة: {0}}" FontSize="12" Foreground="#34495E" TextWrapping="Wrap" Margin="0,0,0,5">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding RequiredActions}" Value="{x:Null}">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding RequiredActions}" Value="">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="الصور والمرفقات" FontSize="14">
+                <Grid Margin="20">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <Button Grid.Row="0" Content="+ إضافة مرفق" Width="120" Height="35" Background="#27AE60" Foreground="White" FontSize="14" Margin="0,0,0,10" Click="AddAttachmentButton_Click"/>
+
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="AttachmentsItemsControl">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="White" CornerRadius="10" Padding="15" Margin="5" BorderBrush="#E0E0E0" BorderThickness="1" Width="200" Height="285">
+                                        <StackPanel>
+                                            <Border Background="#ECF0F1" Height="120" CornerRadius="8" Margin="0,0,0,10" Cursor="Hand" MouseLeftButtonUp="OpenAttachmentButton_Click" Tag="{Binding FilePath}">
+                                                <Grid>
+                                                    <!-- المعاينة عبر المحوّل (OnLoad وبث مغلق) من المصغرة إن وُجدت:
+                                                         الربط المباشر بالمسار كان يقفل الملف الأصلي فيفشل حذفه -->
+                                                    <Image Source="{Binding PreviewPath, Converter={StaticResource FilePathToImageSourceConverter}, ConverterParameter=400}" Stretch="UniformToFill" Margin="2">
+                                                        <Image.Style>
+                                                            <Style TargetType="Image">
+                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsImage}" Value="True">
+                                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Image.Style>
+                                                    </Image>
+                                                    <TextBlock Text="📎" FontSize="32" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#5D6D7E">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsImage}" Value="True">
+                                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </Grid>
+                                            </Border>
+                                            <TextBlock Text="{Binding FileName}" FontSize="12" Foreground="#2C3E50" TextWrapping="Wrap" TextAlignment="Center" Height="40" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding UploadedAt, StringFormat=yyyy-MM-dd}" FontSize="10" Foreground="#566573" TextAlignment="Center" Margin="0,5,0,0"/>
+                                            <TextBlock Text="{Binding Description}" FontSize="10" Foreground="#5D6D7E" TextAlignment="Center" TextWrapping="Wrap" Height="28" TextTrimming="CharacterEllipsis"/>
+                                            <CheckBox Content="تظهر في تقرير العميل" FontSize="11" Foreground="#2C3E50"
+                                                      HorizontalAlignment="Center" Margin="0,2,0,0"
+                                                      IsChecked="{Binding ShowInClientReport, Mode=OneWay}" IsThreeState="True"
+                                                      Tag="{Binding Id}" Click="PhotoShowInReportCheckBox_Click"
+                                                      ToolTip="علامة = إظهار صريح مع الوصف، بلا علامة = إخفاء صريح، حالة وسطى = تلقائي بحذر (مراحل منتهية/جارية فقط وبلا وصف)."/>
+                                            <Grid Margin="0,5,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Button Grid.Column="0" Content="فتح" Width="60" Height="25" Background="#3498DB" Foreground="White" FontSize="11" Margin="0,0,2,0" Tag="{Binding FilePath}" Click="OpenAttachmentButton_Click"/>
+                                                <Button Grid.Column="1" Content="حذف" Width="60" Height="25" Background="#E74C3C" Foreground="White" FontSize="11" Margin="2,0,0,0" Tag="{Binding Id}" Click="DeleteAttachmentButton_Click"/>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="الملاحظات والإجراءات" FontSize="14">
+                <Grid Margin="20">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- قسم ملاحظات التسليم Snag (بند 10) داخل التبويب القائم -->
+                    <Border Grid.Row="0" Background="#FEF9E7" CornerRadius="10" Padding="14"
+                            Margin="0,0,0,12" BorderBrush="#F1C40F" BorderThickness="1">
+                        <StackPanel>
+                            <TextBlock Text="ملاحظات التسليم (Snag)" FontSize="16" FontWeight="Bold" Foreground="#2C3E50"/>
+                            <TextBlock x:Name="SnagSummaryText" FontSize="13" Foreground="#566573"
+                                       TextWrapping="Wrap" Margin="0,6,0,8"/>
+                            <WrapPanel>
+                                <Button Content="+ بند تسليم" Height="34" Padding="14,0" Margin="4"
+                                        Background="#B7950B" Foreground="White" FontSize="14" FontWeight="Bold"
+                                        Click="AddSnagButton_Click"/>
+                                <ComboBox x:Name="SnagStateFilterComboBox" Height="34" Width="190" Margin="4"
+                                          FontSize="13" Style="{StaticResource ComboBoxStyle}"
+                                          SelectionChanged="SnagStateFilter_SelectionChanged"/>
+                                <TextBox x:Name="SnagSearchTextBox" Height="34" Width="210" Margin="4"
+                                         Padding="8" FontSize="13"
+                                         TextChanged="SnagSearch_TextChanged"/>
+                                <Button Content="تقرير تسليم للعميل" Height="34" Padding="14,0" Margin="4"
+                                        Background="#27AE60" Foreground="White" FontSize="14"
+                                        Click="SnagClientReportButton_Click"/>
+                                <Button Content="تقرير تسليم داخلي" Height="34" Padding="14,0" Margin="4"
+                                        Background="#616A6B" Foreground="White" FontSize="14"
+                                        Click="SnagInternalReportButton_Click"/>
+                                <Button Content="التقارير المحفوظة والتوقيع" Height="34" Padding="14,0" Margin="4"
+                                        Background="#2E86C1" Foreground="White" FontSize="14"
+                                        Click="SnagReportsButton_Click"/>
+                            </WrapPanel>
+                            <ItemsControl x:Name="SnagItemsControl" Margin="0,8,0,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="White" CornerRadius="8" Padding="12" Margin="0,0,0,8"
+                                                BorderBrush="#E0E0E0" BorderThickness="1">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0">
+                                                    <TextBlock Text="{Binding SummaryLine}" FontSize="14"
+                                                               FontWeight="SemiBold" Foreground="#2C3E50"
+                                                               TextWrapping="Wrap"/>
+                                                    <TextBlock FontSize="12" Foreground="#566573" Margin="0,4,0,0">
+                                                        <Run Text="{Binding VisibilityText}"/>
+                                                        <Run Text=" | المسؤول: "/>
+                                                        <Run Text="{Binding ResponsibleText}"/>
+                                                    </TextBlock>
+                                                </StackPanel>
+                                                <Button Grid.Column="1" Content="فتح البند" Width="96" Height="32"
+                                                        Background="#3498DB" Foreground="White" FontSize="13"
+                                                        Tag="{Binding Note.Id}" Click="OpenSnagButton_Click"/>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <Button Grid.Row="1" Content="+ إضافة ملاحظة" Width="120" Height="35" Background="#27AE60" Foreground="White" FontSize="14" Margin="0,0,0,10" Click="AddNoteButton_Click"/>
+
+                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="NotesItemsControl">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="White" CornerRadius="10" Padding="20" Margin="0,0,0,10" BorderBrush="#E0E0E0" BorderThickness="1">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="Bold" Foreground="#2C3E50"/>
+                                            <TextBlock Text="{Binding Details}" FontSize="12" Foreground="#34495E" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                                            <Grid Margin="0,10,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="{Binding Category, StringFormat=التصنيف: {0}}" FontSize="12" Foreground="#2C3E50" FontWeight="SemiBold" Margin="0,0,15,0"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Status}" FontSize="12" Foreground="#566573" Margin="0,0,15,0"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding Priority}" FontSize="12" Foreground="#566573" Margin="0,0,15,0"/>
+                                                <TextBlock Grid.Column="3" Text="{Binding DueDate, StringFormat=yyyy-MM-dd}" FontSize="12" Foreground="#566573"/>
+                                                <Button Grid.Column="4" Content="تعديل" Width="70" Height="28"
+                                                        HorizontalAlignment="Left"
+                                                        Background="#3498DB" Foreground="White" FontSize="12"
+                                                        Tag="{Binding Id}" Click="EditNoteButton_Click"/>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="أوامر التغيير" FontSize="14"
+                     AutomationProperties.AutomationId="ChangeOrdersTab">
+                <Grid Margin="20">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <Border Grid.Row="0" Background="#FEF9E7" CornerRadius="10" Padding="14"
+                            Margin="0,0,0,12" BorderBrush="#F1C40F" BorderThickness="1">
+                        <StackPanel>
+                            <TextBlock Text="أوامر التغيير واعتماد العميل قبل التنفيذ" FontSize="16"
+                                       FontWeight="Bold" Foreground="#2C3E50"/>
+                            <TextBlock x:Name="ChangeOrderSummaryText" FontSize="13" Foreground="#566573"
+                                       TextWrapping="Wrap" Margin="0,6,0,8"/>
+                            <WrapPanel>
+                                <Button x:Name="AddChangeOrderButton" Content="+ أمر تغيير"
+                                        AutomationProperties.AutomationId="AddChangeOrderButton" Height="34"
+                                        Padding="14,0" Margin="4" Background="#B7950B" Foreground="White"
+                                        FontSize="14" FontWeight="Bold" Click="AddChangeOrderButton_Click"/>
+                                <TextBlock Text="فلتر الحالة:" VerticalAlignment="Center"
+                                           FontSize="13" Foreground="#2C3E50" Margin="8,4,0,4"/>
+                                <ComboBox x:Name="ChangeOrderStateFilterComboBox" Height="34" Width="220"
+                                          Margin="4" FontSize="13" Style="{StaticResource ComboBoxStyle}"
+                                          SelectionChanged="ChangeOrderStateFilter_SelectionChanged"/>
+                                <TextBlock Text="بحث:" VerticalAlignment="Center"
+                                           FontSize="13" Foreground="#2C3E50" Margin="8,4,0,4"/>
+                                <TextBox x:Name="ChangeOrderSearchTextBox" Height="34" Width="210" Margin="4"
+                                         Padding="8" FontSize="13" TextChanged="ChangeOrderSearch_TextChanged"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="ChangeOrderItemsControl">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="White" CornerRadius="8" Padding="12" Margin="0,0,0,8"
+                                            BorderBrush="#E0E0E0" BorderThickness="1">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="{Binding SummaryLine}" FontSize="14"
+                                                       FontWeight="SemiBold" Foreground="#2C3E50"
+                                                       TextWrapping="Wrap"/>
+                                            <Button Grid.Column="1" Content="فتح الأمر"
+                                                    AutomationProperties.AutomationId="OpenChangeOrderButton" Width="96" Height="32"
+                                                    Background="#3498DB" Foreground="White" FontSize="13"
+                                                    Tag="{Binding Order.Id}" Click="OpenChangeOrderButton_Click"/>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="سجل التعديلات" FontSize="14">
+                <Grid Margin="20">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="AuditLogsItemsControl">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="White" CornerRadius="10" Padding="15" Margin="0,0,0,10" BorderBrush="#E0E0E0" BorderThickness="1">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <TextBlock Grid.Column="0" Text="{Binding PerformedAt, StringFormat=yyyy-MM-dd HH:mm}" FontSize="12" Foreground="#566573" Width="150" Margin="0,0,15,0"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding Description}" FontSize="12" Foreground="#2C3E50" TextWrapping="Wrap"/>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</UserControl>

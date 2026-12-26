@@ -25,9 +25,9 @@ namespace SimpleAccountingAppNew.Tests
         public void SiteManagement_CardsRequirePressBeforeRelease()
         {
             string code = Source("Views", "SiteManagement",
-                "SiteManagementPage.xaml.cs");
+                "SiteManagementContent.xaml.cs");
             string xaml = Source("Views", "SiteManagement",
-                "SiteManagementPage.xaml");
+                "SiteManagementContent.xaml");
 
             Assert.Contains(
                 "PreviewMouseLeftButtonDown=\"ProjectCard_PreviewMouseLeftButtonDown\"",
