@@ -205,7 +205,9 @@ namespace SimpleAccountingAppNew.Views.Shell
                         route, parameters);
                 }
                 Window shown = _adapter.ShowLegacyWindow(route, window);
-                Title = ShellTitle(route);
+                // النافذة القديمة تحمل عنوان وجهتها بنفسها؛
+                // عنوان الـShell لا يكرره حتى لا يلتبسا
+                Title = "TRIPLE.A" + AppProfile.WindowSuffix;
                 return Task.FromResult<object?>(shown);
             }
 
