@@ -186,6 +186,49 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("public virtual void OnHostClosing()", code);
         }
 
+        [Fact]
+        public void ChromeVisibility_RestoresAuthoredBinding_NotParentBindingOnBase()
+        {
+            // إخفاء الكروم داخل Shell يكتب Collapsed فوق القيمة
+            // المحلية، فالخروج من الاستضافة يجب أن يعيد ما التُقط
+            // عند التسجيل حرفيًا: ربطًا كان أو قيمة أو غياب قيمة.
+            // ParentBinding على BindingExpression لا على قاعدتها
+            // (CS1061 كسر Windows CI 51879452542)، وللربط المتعدد/
+            // ذي الأولوية تعبيراهما الخاصان.
+            string code = Source("Views", "ReportsAdminContentBase.cs");
+
+            // الالتقاط عند التسجيل من القيمة المحلية كما كُتبت
+            Assert.Contains(
+                "element.ReadLocalValue(UIElement.VisibilityProperty)", code);
+            Assert.Contains("element.Visibility = Visibility.Collapsed;", code);
+
+            // استعادة كل نوع ربط من تعبيره الخاص
+            Assert.Contains("original is BindingExpression binding", code);
+            Assert.Contains("binding.ParentBinding", code);
+            Assert.Contains("original is MultiBindingExpression multiBinding",
+                code);
+            Assert.Contains("multiBinding.ParentMultiBinding", code);
+            Assert.Contains(
+                "original is PriorityBindingExpression priorityBinding", code);
+            Assert.Contains("priorityBinding.ParentPriorityBinding", code);
+            Assert.Contains("BindingOperations.SetBinding(", code);
+
+            // لا رجوع لقراءة ParentBinding من متغير بنوع القاعدة
+            Assert.DoesNotContain("is BindingExpressionBase binding", code);
+            Assert.False(Regex.IsMatch(code,
+                @"BindingExpressionBase\s+\w+\s*\)[^}]*\.ParentBinding",
+                RegexOptions.Singleline),
+                "ParentBinding must not be read off BindingExpressionBase");
+
+            // القيمة العادية تُعاد كما هي، وغيابها يمسح المحلي
+            Assert.Contains("original != DependencyProperty.UnsetValue", code);
+            Assert.Contains(
+                "element.SetValue(UIElement.VisibilityProperty, original);",
+                code);
+            Assert.Contains(
+                "element.ClearValue(UIElement.VisibilityProperty);", code);
+        }
+
         [Theory]
         // شاشات ذات كروم مكرر: الشريط الجانبي/الرئيسية/الخروج تُسجَّل
         // للإخفاء داخل Shell وتبقى في النافذة المستقلة
