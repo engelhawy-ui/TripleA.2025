@@ -239,7 +239,24 @@ namespace SimpleAccountingAppNew.Views.Shell
                     lifecycle.OnShellRefresh(parameters);
             }
 
-            ContentHost.Content = content;
+            // Page لا تُستضاف إلا داخل Frame أو Window؛
+            // باقي المحتوى كما هو
+            if (content is Page page)
+            {
+                if (page.Parent is Frame previous)
+                    previous.Content = null;
+                ContentHost.Content = new Frame
+                {
+                    Content = page,
+                    NavigationUIVisibility =
+                        System.Windows.Navigation
+                            .NavigationUIVisibility.Hidden
+                };
+            }
+            else
+            {
+                ContentHost.Content = content;
+            }
             Title = ShellTitle(route);
             Activate();
             return Task.FromResult<object?>(token);
