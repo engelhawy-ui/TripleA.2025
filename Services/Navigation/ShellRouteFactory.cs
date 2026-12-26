@@ -6,6 +6,7 @@
 // البارامترات غير المدعومة بعد في صفحة قائمة تُمرَّر حيث يوجد
 // منشئ يقبلها فعلًا، ولا تُخترع سلوكيات جديدة هنا.
 using System;
+using System.Collections.Generic;
 using System.Windows;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Views;
@@ -24,10 +25,12 @@ namespace SimpleAccountingAppNew.Services.Navigation
         /// قائمة كما هي.
         /// </summary>
         public static object CreateHostedContent(
-            ShellRoute route, NavigationParameters parameters) =>
+            ShellRoute route, NavigationParameters parameters,
+            IReadOnlyDictionary<string, Action>? homeChromeActions = null) =>
             route.Key switch
             {
-                ShellRoutes.Home => LegacyWindowAdapter.ExtractHome(),
+                ShellRoutes.Home => LegacyWindowAdapter.ExtractHome(
+                    homeChromeActions),
                 ShellRoutes.Notifications => new NotificationsPage(),
                 ShellRoutes.Contracts => new ProfessionalContractsPage(
                     null,

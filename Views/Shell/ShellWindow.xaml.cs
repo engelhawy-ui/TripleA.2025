@@ -213,7 +213,8 @@ namespace SimpleAccountingAppNew.Views.Shell
             _adapter.CloseOpenWindow();
 
             object token = cached
-                ?? ShellRouteFactory.CreateHostedContent(route, parameters);
+                ?? ShellRouteFactory.CreateHostedContent(
+                    route, parameters, HomeChromeActions());
             FrameworkElement content = token switch
             {
                 HostedLegacyContent hosted => hosted.Content,
@@ -618,6 +619,50 @@ namespace SimpleAccountingAppNew.Views.Shell
                 App.LogException(ex, "ShellTrialCopy");
                 ArabicError.Show(this, "فتح النسخة التجريبية", ex,
                     "النسخة التجريبية");
+            }
+        }
+
+        // أزرار ترويسة الرئيسية المستخرجة تُعاد أسلاكها لهذه
+        // الإجراءات بمالك الـShell الحقيقي (حتى تحويل W2)
+        private IReadOnlyDictionary<string, Action> HomeChromeActions() =>
+            new Dictionary<string, Action>
+            {
+                ["HomeGlobalSearchButton"] = () =>
+                    _ = NavigateRouteAsync(ShellRoutes.GlobalSearch),
+                ["HomeHelpButton"] = () =>
+                    _ = NavigateRouteAsync(ShellRoutes.Help),
+                ["AboutButton"] = () =>
+                    _ = NavigateRouteAsync(ShellRoutes.About),
+                ["UpdateButton"] = () =>
+                    _ = NavigateRouteAsync(ShellRoutes.UpdateCheck),
+                ["TrialModeButton"] = OpenTrialCopy,
+                ["TrialSnapshotButton"] = TrialSnapshot,
+            };
+
+        private void TrialSnapshot()
+        {
+            if (!PermissionService.RequireOrWarn(
+                    AppPermission.ManageSettings, this))
+                return;
+            if (!SafeConfirm.Ask(this,
+                    "ستُنسخ لقطة من قاعدة المكتب إلى النسخة التجريبية فقط، ولن تعود أي بيانات منها للمكتب. اللقطة ليست حية. متابعة؟",
+                    "لقطة للتجريبي", yesText: "نعم، انسخ اللقطة",
+                    noText: "لا"))
+                return;
+            try
+            {
+                var snapshot = TrialModeService.ImportRealSnapshotToTrial(
+                    DataMigration.GetDatabasePath());
+                TrialModeService.LaunchTrial();
+                MessageBox.Show(
+                    $"استُوردت لقطة بيانات المكتب. دخول التجريبي: {TrialModeService.TrialUsername} / {snapshot.Password}\nممنوع مشاركة لقطات منها.",
+                    "لقطة للتجريبي", MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "لقطة للتجريبي",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 

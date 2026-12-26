@@ -19,10 +19,13 @@
 // تصنيفها في السجل إلى Hosted وسطرها في المصنع؛ عند اكتمال
 // التحويل يُحذف هذا الملف واستخراج الرئيسية معًا.
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Views;
 
@@ -188,13 +191,72 @@ namespace SimpleAccountingAppNew.Services.Navigation
         /// التنقل من أزرارها يمر بـWindowStateService الذي
         /// يعيد توجيهه داخل الـShell، فلا نوافذ موازية.
         /// </summary>
-        public static HostedLegacyContent ExtractHome()
+        public static HostedLegacyContent ExtractHome(
+            IReadOnlyDictionary<string, Action>? chromeActions = null)
         {
             var home = new HomePage();
             var content = (FrameworkElement)home.Content;
             home.Content = null;
-            SuppressNamedButtons(content, SuppressedHomeChrome);
+            // أزرار الترويسة تُعاد أسلاكها لإجراءات الـShell
+            // بمالكه الحقيقي بدل تعطيلها؛ ما تعذّرت إعادة سلكه
+            // يُعطَّل بتلميحه العربي كما كان
+            var remaining = new Dictionary<string, string>(
+                SuppressedHomeChrome);
+            if (chromeActions != null)
+            {
+                foreach (DependencyObject node in Descendants(content))
+                {
+                    if (node is Button button
+                        && chromeActions.TryGetValue(
+                            button.Name, out Action? action)
+                        && TryRewireClick(button, action))
+                    {
+                        remaining.Remove(button.Name);
+                    }
+                }
+            }
+            SuppressNamedButtons(content, remaining);
             return new HostedLegacyContent(content, home);
+        }
+
+        // إزالة معالجات Click الأصلية (التي تفترض نافذة
+        // الرئيسية مالكةً) وربط إجراء الـShell بدلًا منها.
+        // انعكاس مؤقت موثق يُحذف مع المحوّل عند تحويل W2.
+        private static bool TryRewireClick(Button button, Action action)
+        {
+            try
+            {
+                PropertyInfo? storeProperty = typeof(FrameworkElement)
+                    .GetProperty("EventHandlersStore",
+                        BindingFlags.Instance | BindingFlags.NonPublic);
+                object? store = storeProperty?.GetValue(button);
+                MethodInfo? getHandlers = store?.GetType().GetMethod(
+                    "GetRoutedEventHandlers",
+                    BindingFlags.Instance | BindingFlags.Public
+                        | BindingFlags.NonPublic);
+                if (store == null || getHandlers == null)
+                    return false;
+                if (getHandlers.Invoke(store,
+                        new object[] { ButtonBase.ClickEvent })
+                    is not IEnumerable handlers)
+                    return false;
+                var originals = new List<Delegate>();
+                foreach (object info in handlers)
+                {
+                    if (info.GetType().GetProperty("Handler")
+                            ?.GetValue(info) is Delegate handler)
+                        originals.Add(handler);
+                }
+                foreach (Delegate handler in originals)
+                    button.RemoveHandler(ButtonBase.ClickEvent, handler);
+                button.Click += (_, _) => action();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                App.LogException(ex, "ShellHomeChromeRewire");
+                return false;
+            }
         }
 
         /// <summary>
