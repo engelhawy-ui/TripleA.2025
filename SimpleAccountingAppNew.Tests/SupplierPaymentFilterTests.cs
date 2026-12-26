@@ -160,7 +160,7 @@ namespace SimpleAccountingAppNew.Tests
 
             // التحميل الأول وإعادة التحميل بعد الحفظ/الحذف يبنيان
             // الجدول المعروض على الفلاتر الحالية
-            string load = MethodBody(page, "private async void LoadDataAsync()");
+            string load = MethodBody(page, "private async System.Threading.Tasks.Task LoadDataAsync()");
             Assert.Contains("ApplyPaymentsFilter();", load);
             string reload = MethodBody(page, "private async Task ReloadSupplierPayments()");
             Assert.Contains("ApplyPaymentsFilter();", reload);

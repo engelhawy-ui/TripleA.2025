@@ -15,8 +15,14 @@ namespace SimpleAccountingAppNew
 {
     public partial class SupplierAccountStatementContent : UserControl, INotifyPropertyChanged
     {
-        private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
+        private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e)
+        {
+            // مستضافًا يطلب مسار الرئيسية من Shell بدل نافذة
+            // موازية؛ بلا مشترك يبقى الكلاسيكي
+            if (RequestRoute("home"))
+                return;
             SimpleAccountingAppNew.Views.ReportNavigation.GoHome(Window.GetWindow(this)!);
+        }
 
         private void ExitButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
             SimpleAccountingAppNew.Views.ReportNavigation.ExitApp();
@@ -221,6 +227,7 @@ namespace SimpleAccountingAppNew
             DataContext = this;
             LoadSuppliers();
             LoadClients();
+            ApplyPermissionGates();
             FromDate = DateTime.Today.AddMonths(-1);
             ToDate = DateTime.Today;
         }

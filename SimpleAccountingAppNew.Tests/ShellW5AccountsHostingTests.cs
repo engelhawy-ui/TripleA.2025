@@ -117,8 +117,13 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("AccountsShellHosting.OnHostWindowLoaded", source);
             Assert.Contains(
                 "UnsavedChangesGuard.Register(host, this)", source);
-            Assert.Contains("host => DirtyTracking.Attach(host, _dirty)",
+            // مستضافًا التتبع محصور في المحتوى نفسه لا نافذة
+            // Shell كلها، وقابل للفك عند الإزالة النهائية
+            Assert.Contains(
+                "AccountsShellHosting.AttachDirtyTracking(this, _dirty)",
                 source);
+            Assert.DoesNotContain(
+                "host => DirtyTracking.Attach(host, _dirty)", source);
         }
 
         // Loaded أول بلا نافذة حاملة لا يستهلك الربط الوحيد:
@@ -397,5 +402,241 @@ namespace SimpleAccountingAppNew.Tests
                 "TreasuryHistoryContent.TypeDisplayName(type)",
                 Read("TreasuryHistoryWindow.xaml.cs"));
         }
+        // ---------- W5-wire: دورة حياة ومعاملات وحراس ومسارات ----------
+
+        [Theory]
+        [InlineData("AccountsContent.Shell.cs")]
+        [InlineData("OfficeAccountsContent.Shell.cs")]
+        [InlineData("SuppliersContent.Shell.cs")]
+        [InlineData("PurchaseInvoicesContent.Shell.cs")]
+        [InlineData("SupplierPaymentsContent.Shell.cs")]
+        [InlineData("SupplierAccountStatementContent.Shell.cs")]
+        [InlineData("PartnersContent.Shell.cs")]
+        [InlineData("TreasuryHistoryContent.Shell.cs")]
+        [InlineData("TreasuryPage.Shell.cs")]
+        public void HostedContent_ImplementsShellLifecycle_AndRouteRequest(
+            string file)
+        {
+            string shell = Read(file);
+            Assert.Contains("IShellPageLifecycle", shell);
+            Assert.Contains("IShellDirtySource", shell);
+            Assert.Contains(
+                "public void OnShellInitialize(NavigationParameters parameters)",
+                shell);
+            Assert.Contains(
+                "public void OnShellRefresh(NavigationParameters parameters)",
+                shell);
+            Assert.Contains("public void OnShellDispose() => Cleanup();",
+                shell);
+            // ضبط الاستضافة من جهة المحتوى نفسه لا اعتمادًا على W1
+            Assert.Contains("IsHostedInShell = true;", shell);
+            Assert.Contains(
+                "public event EventHandler<HomeRouteRequest>? RouteRequested;",
+                shell);
+            // تنظيف idempotent عند الإزالة النهائية فقط
+            Assert.Contains("if (_cleanedUp)", shell);
+            Assert.Contains("public Task<bool> ConfirmLeaveAsync()", shell);
+        }
+
+        [Theory]
+        [InlineData("AccountsContent.Shell.cs",
+            "ShellParameterKeys.ClientId", "ShellIntents.AddPayment")]
+        [InlineData("SuppliersContent.Shell.cs",
+            "ShellParameterKeys.SupplierId", "ShellIntents.Add")]
+        [InlineData("PurchaseInvoicesContent.Shell.cs",
+            "ShellParameterKeys.InvoiceId", "ShellIntents.Add")]
+        [InlineData("SupplierPaymentsContent.Shell.cs",
+            "ShellParameterKeys.InvoiceId", "ShellIntents.AddPayment")]
+        [InlineData("SupplierAccountStatementContent.Shell.cs",
+            "ShellParameterKeys.SupplierId", "ShellParameterKeys.ClientId")]
+        [InlineData("OfficeAccountsContent.Shell.cs",
+            "ShellParameterKeys.ExpenseId", "ShellIntents.Add")]
+        [InlineData("PartnersContent.Shell.cs",
+            "ShellParameterKeys.ProjectId", "ShellIntents.Add")]
+        public void HostedContent_AppliesDeepLinkParametersAndIntents(
+            string file, string parameterKey, string intent)
+        {
+            string shell = Read(file);
+            Assert.Contains(parameterKey, shell);
+            Assert.Contains(intent, shell);
+            // التطبيق بعد جاهزية العرض لا قبل إدخال المحتوى الشجرة
+            Assert.Contains("AccountsShellHosting.RunWhenLoaded", shell);
+        }
+
+        [Fact]
+        public void PurchaseInvoices_ClientDirectParameter_Preserved()
+        {
+            string shell = Read("PurchaseInvoicesContent.Shell.cs");
+            Assert.Contains("\"clientDirect\"", shell);
+            Assert.Contains("PurchaseInvoicePayer.ClientDirectPaid", shell);
+            Assert.Contains("EnsureClientDirectLinks", shell);
+            // ومصدره زر حسابات العملاء بطلب مسار لا نافذة موازية
+            string accounts = Read("AccountsContent.xaml.cs");
+            Assert.Contains("RequestRoute(\"purchase-invoices\"", accounts);
+            Assert.Contains("[\"clientDirect\"] = \"true\"", accounts);
+        }
+
+        [Fact]
+        public void SupplierPayments_ParametersWaitForAsyncLoad()
+        {
+            string shell = Read("SupplierPaymentsContent.Shell.cs");
+            Assert.Contains("await _loadTask;", shell);
+            string content = Read("SupplierPaymentsContent.xaml.cs");
+            Assert.Contains(
+                "private async System.Threading.Tasks.Task LoadDataAsync()",
+                content);
+            Assert.Contains("_loadTask = LoadDataAsync();", content);
+        }
+
+        [Fact]
+        public void DirtyGuard_ScopedTracking_CentralDialog_DetachOnCleanup()
+        {
+            string hosting = Read("AccountsShellHosting.cs");
+            Assert.Contains("AttachDirtyTracking(", hosting);
+            Assert.Contains("element.RemoveHandler(", hosting);
+            // حوار الحارس المركزي نفسه مستضافًا لا حواران مختلفان
+            Assert.Contains(
+                "UnsavedChangesGuard.ShowChoiceDialog(", hosting);
+            Assert.Contains("UnsavedChangesLogic.AllowLeave(", hosting);
+            foreach (string file in new[]
+                     {
+                         "SuppliersContent.Shell.cs",
+                         "PurchaseInvoicesContent.Shell.cs"
+                     })
+            {
+                string shell = Read(file);
+                Assert.Contains("DetachDirtyTracking?.Invoke();", shell);
+                // التحديث لا يمس نموذجًا متسخًا
+                Assert.Contains("HasUnsavedChanges", shell);
+            }
+            // شركاء: إظهار متكرر لا يعيد اشتراك/تصفير الاتساخ
+            Assert.Contains("_shellLoadedOnce",
+                Read("PartnersContent.xaml.cs"));
+        }
+
+        [Fact]
+        public void RouteRequested_ReplacesParallelClassicTransitions()
+        {
+            // رئيسية مدفوعات الموردين: طلب مسار قبل HomePage
+            // الموازية، والكلاسيكي باقٍ بلا مشترك
+            string payments = Read("SupplierPaymentsContent.xaml.cs");
+            int route = payments.IndexOf(
+                "RequestRoute(\"home\")", StringComparison.Ordinal);
+            int classic = payments.IndexOf(
+                "HomePage homePage = new HomePage();",
+                StringComparison.Ordinal);
+            Assert.True(route >= 0 && classic > route);
+
+            // رجوع سجل الخزينة: مسار treasury قبل إغلاق الحامل
+            string history = Read("TreasuryHistoryContent.xaml.cs");
+            int treasury = history.IndexOf(
+                "RequestRoute(\"treasury\")", StringComparison.Ordinal);
+            int close = history.IndexOf(
+                "Window.GetWindow(this)?.Close();",
+                StringComparison.Ordinal);
+            Assert.True(treasury >= 0 && close > treasury);
+            Assert.Contains("RequestRoute(\"reports-center\")", history);
+            // أزرار الرجوع ظاهرة مستضافةً (لا في قائمة إخفاء chrome)
+            string historyShell = Read("TreasuryHistoryContent.Shell.cs");
+            Assert.DoesNotContain("\"BackToTreasuryButton\"",
+                Segment(historyShell, "set", "ApplyPermissionGates"));
+
+            string treasuryPage = Read("TreasuryPage.xaml.cs");
+            Assert.Contains("RequestRoute(\"treasury-history\")",
+                treasuryPage);
+            Assert.Contains("RequestRoute(\"treasury-reports\")",
+                treasuryPage);
+            // الحوارات المركزة تبقى نوافذ
+            Assert.Contains("DirectDepositWindow depositWindow = new();",
+                treasuryPage);
+        }
+
+        [Fact]
+        public void EditDeleteButtons_PermissionGated_WithoutSemanticChange()
+        {
+            // بوابات معالج كانت غائبة اعتمادًا على القائمة
+            Assert.Contains("AppPermission.Edit",
+                Segment(Read("AccountsContent.xaml.cs"),
+                    "EditTransaction_Click", "DeleteTransaction_Click"));
+            string suppliers = Read("SuppliersContent.xaml.cs");
+            Assert.Contains("AppPermission.Create",
+                Segment(suppliers, "AddNewSupplier_Click",
+                    "EditSupplier_Click"));
+            Assert.Contains("AppPermission.Edit",
+                Segment(suppliers, "EditSupplier_Click",
+                    "DeleteSupplier_Click"));
+            string invoices = Read("PurchaseInvoicesContent.xaml.cs");
+            Assert.Contains("AppPermission.Create",
+                Segment(invoices, "AddNewInvoice_Click",
+                    "EditInvoice_Click"));
+            Assert.Contains("AppPermission.Edit",
+                Segment(invoices, "EditInvoice_Click",
+                    "DeleteInvoice_Click"));
+            Assert.Contains("AppPermission.Edit",
+                Segment(Read("OfficeAccountsContent.xaml.cs"),
+                    "EditExpenseButton_Click", "FindExpenseMirror"));
+            Assert.Contains("AppPermission.Edit",
+                Segment(Read("SupplierPaymentsContent.xaml.cs"),
+                    "EditPaymentButton_Click", "DeletePaymentButton_Click"));
+
+            // بوابات واجهة بنفس الدلالات
+            Assert.Contains("GateButtons(this, AppPermission.Delete",
+                Read("SuppliersContent.Shell.cs"));
+            Assert.Contains("GateButtons(this, AppPermission.Delete",
+                Read("PurchaseInvoicesContent.Shell.cs"));
+            Assert.Contains("GateButtons(this, AppPermission.Delete",
+                Read("SupplierPaymentsContent.Shell.cs"));
+
+            // الخزينة: بوابة واجهة ومعالج بصلاحية مسارها نفسها
+            string treasuryShell = Read("TreasuryPage.Shell.cs");
+            Assert.Contains("AppPermission.ViewFinancialRecords",
+                treasuryShell);
+            Assert.Contains("\"DepositButton\"", treasuryShell);
+            Assert.Contains("AppPermission.ViewFinancialRecords",
+                Read("TreasuryPage.xaml.cs"));
+        }
+
+        [Theory]
+        [InlineData("AccountsContent.xaml.cs")]
+        [InlineData("OfficeAccountsContent.xaml.cs")]
+        [InlineData("PartnersContent.xaml.cs")]
+        [InlineData("PurchaseInvoicesContent.xaml.cs")]
+        [InlineData("SupplierAccountStatementContent.xaml.cs")]
+        [InlineData("SupplierPaymentsContent.xaml.cs")]
+        [InlineData("SuppliersContent.xaml.cs")]
+        [InlineData("TreasuryHistoryContent.xaml.cs")]
+        [InlineData("TreasuryPage.xaml.cs")]
+        public void AccountsContent_NoRawExceptionMessageToUser(string file)
+        {
+            string source = Read(file);
+            // لا رسالة مستخدم تحمل ex.Message خامًا ولا StackTrace
+            Assert.DoesNotContain("ex.StackTrace", source);
+            Assert.False(
+                Regex.IsMatch(source,
+                    @"MessageBox\.Show\([^;]*ex\.Message"),
+                $"{file}: رسالة مستخدم بـex.Message خام");
+        }
+
+        [Fact]
+        public void Treasury_UnloadedHosted_KeepsTimerAndSubscription()
+        {
+            string page = Read("TreasuryPage.xaml.cs");
+            Assert.Contains("if (IsHostedInShell)", page);
+            Assert.Contains("EnsureAlive();", page);
+            string shell = Read("TreasuryPage.Shell.cs");
+            Assert.Contains("internal void EnsureAlive()", shell);
+            Assert.Contains("_treasuryEventsSubscribed", shell);
+        }
+
+        [Fact]
+        public void WireContract_DocumentedForW1()
+        {
+            string contract = Read("docs/shell-w5-wire-contract.md");
+            Assert.Contains("RouteRequested", contract);
+            Assert.Contains("HomeRouteRequest", contract);
+            Assert.Contains("clientDirect", contract);
+            Assert.Contains("IShellPageLifecycle", contract);
+        }
+
     }
 }

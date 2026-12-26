@@ -133,6 +133,7 @@ namespace SimpleAccountingAppNew
         // ---------- الحالة ----------
 
         private int? _projectFilterId;
+        private bool _shellLoadedOnce;
         private bool _loading;
         private bool _busy;
         private PartnerRow? _selectedPartner;
@@ -192,9 +193,16 @@ namespace SimpleAccountingAppNew
             AttachEnterKeys();
             AttachPreviewInvalidation();
             UpdateActionStates();
+            ApplyPermissionGates();
 
             Loaded += async (_, _) =>
             {
+                // الإظهار المتكرر مستضافًا لا يعيد الاشتراك في
+                // تتبع الاتساخ ولا يصفّر علمه بـArm ولا يعيد
+                // التحميل؛ التحديث عند التفعيل RefreshData
+                if (_shellLoadedOnce)
+                    return;
+                _shellLoadedOnce = true;
                 if (!IsManager)
                 {
                     // وصل رغم إخفاء المداخل: محتوى مرفوض بلا تفاعل
@@ -1462,9 +1470,15 @@ namespace SimpleAccountingAppNew
                 "تم التحديث", "حُدّثت بيانات الشركاء من قاعدة البيانات.");
         }
 
-        private void HomeButton_Click(object sender, RoutedEventArgs e) =>
-            // التنقل يمر بحارس التغييرات: نموذج شريك غير محفوظ يُسأل عنه
+        private void HomeButton_Click(object sender, RoutedEventArgs e)
+        {
+            // مستضافًا يطلب مسار الرئيسية من Shell (وحارس
+            // مغادرته يسأل عن نموذج الشريك)؛ بلا مشترك
+            // التنقل المركزي الكلاسيكي بحارسه كما كان
+            if (RequestRoute("home"))
+                return;
             WindowStateService.Navigate(Window.GetWindow(this), new HomePage());
+        }
 
         private async void ClearFilterButton_Click(
             object sender, RoutedEventArgs e)

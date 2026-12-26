@@ -52,6 +52,9 @@ namespace SimpleAccountingAppNew
         // تحديده إن خرجت الدفعة الجاري تعديلها من الفلتر؛ الحراسة
         // في SelectedSupplierPayment تبقيها في النموذج حينها
         private bool _applyingPaymentsFilter;
+        // مهمة التحميل الجارية: معاملات Shell تنتظرها حتى
+        // لا تُطبق على قوائم فارغة، والتحديث يستبدلها
+        internal System.Threading.Tasks.Task? _loadTask;
 
         // مزامنة أساس التتبّع مع دفعة فُرضت برمجيًا (فتح قائمة،
         // بدء جديدة) حتى لا تُعامل استعادة اختيارها كتغيير جديد
@@ -168,7 +171,8 @@ namespace SimpleAccountingAppNew
             // تحديث أكواد الدفعات القديمة إلى الصيغة الجديدة
             UpdateOldPaymentCodes();
 
-            LoadDataAsync();
+            ApplyPermissionGates();
+            _loadTask = LoadDataAsync();
         }
 
         private static void UpdateOldPaymentCodes()
@@ -212,7 +216,7 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private async void LoadDataAsync()
+        private async System.Threading.Tasks.Task LoadDataAsync()
         {
             try
             {
@@ -248,7 +252,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء تحميل البيانات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(Window.GetWindow(this), "تحميل مدفوعات الموردين", ex.InnerException ?? ex);
             }
         }
 
@@ -449,7 +453,7 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 if (loadSequence == _filteredInvoicesLoadSequence)
-                    MessageBox.Show($"حدث خطأ أثناء تحميل الفواتير: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    ArabicError.Show(Window.GetWindow(this), "تحميل فواتير المورد", ex.InnerException ?? ex);
             }
         }
 
@@ -819,7 +823,7 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 transactionScope?.Rollback();
-                Console.WriteLine($"خطأ أثناء الحفظ: {ex.Message}\nStackTrace: {ex.StackTrace}");
+                App.LogException(ex, "SupplierPayments.Save");
                 ArabicError.Show(Window.GetWindow(this), "حفظ دفعة المورد", ex.InnerException ?? ex);
             }
         }
@@ -901,6 +905,8 @@ namespace SimpleAccountingAppNew
 
         private void EditPaymentButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.Edit, Window.GetWindow(this)))
+                return;
             if (SelectedSupplierPayment == null)
             {
                 MessageBox.Show("الرجاء تحديد دفعة لتعديلها.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -956,7 +962,7 @@ namespace SimpleAccountingAppNew
                 catch (Exception ex)
                 {
                     transactionScope?.Rollback();
-                    Console.WriteLine($"خطأ أثناء الحذف: {ex.Message}\nStackTrace: {ex.StackTrace}");
+                    App.LogException(ex, "SupplierPayments.Delete");
                     ArabicError.Show(Window.GetWindow(this), "حذف دفعة المورد", ex.InnerException ?? ex);
                 }
             }
@@ -1413,8 +1419,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء إنشاء الإيصال: {ex.Message}", "إيصال دفع",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(Window.GetWindow(this), "إنشاء إيصال الدفع", ex.InnerException ?? ex, "إيصال دفع");
             }
         }
 
@@ -1463,7 +1468,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في الطباعة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(Window.GetWindow(this), "طباعة مدفوعات الموردين", ex.InnerException ?? ex);
             }
         }
 
@@ -1520,7 +1525,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في التصدير: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(Window.GetWindow(this), "تصدير مدفوعات الموردين", ex.InnerException ?? ex);
             }
         }
         private void ExitButton_Click(object sender, RoutedEventArgs e)
@@ -1533,6 +1538,11 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
+            // مستضافًا يطلب مسار الرئيسية من Shell بدل فتح
+            // HomePage موازية وإغلاق الحامل؛ بلا مشترك
+            // يبقى الانتقال الكلاسيكي أدناه كما هو
+            if (RequestRoute("home"))
+                return;
             Window? hostWindow = Window.GetWindow(this);
             hostWindow?.Hide();
             HomePage homePage = new HomePage();

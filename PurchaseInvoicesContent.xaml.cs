@@ -333,9 +333,15 @@ namespace SimpleAccountingAppNew
             }
 
             // التسجيل بعد التحميل؛ التسليح فقط إن بدأنا في وضع إضافة
+            // كلاسيكيًا التتبع/الحارس على نافذة الـwrapper كما
+            // كان؛ مستضافًا التتبع محصور في المحتوى نفسه حتى
+            // لا تعلّمه كتابة في صفحة Shell أخرى، ويُفك عند
+            // الإزالة النهائية، والحارس يقرأ المحتوى مباشرة
             AccountsShellHosting.OnHostWindowLoaded(this, () => IsHostedInShell,
                 host => { DirtyTracking.Attach(host, _dirty); UnsavedChangesGuard.Register(host, this); },
-                host => DirtyTracking.Attach(host, _dirty));
+                host => DetachDirtyTracking =
+                    AccountsShellHosting.AttachDirtyTracking(this, _dirty));
+            ApplyPermissionGates();
             if (_isAddingNewInvoice)
                 _dirty.Arm();
         }
@@ -531,7 +537,7 @@ namespace SimpleAccountingAppNew
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show("خطأ في المعادلة:\n" + ex.Message, "خطأ حسابي");
+                        ArabicError.Show(Window.GetWindow(this), "حساب المعادلة المدخلة", ex.InnerException ?? ex, "خطأ حسابي");
                     }
                 }
                 // حساب العمليات الحسابية المباشرة (بدون =)
@@ -553,7 +559,7 @@ namespace SimpleAccountingAppNew
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show("خطأ في الحساب:\n" + ex.Message, "خطأ حسابي");
+                        ArabicError.Show(Window.GetWindow(this), "حساب القيمة المدخلة", ex.InnerException ?? ex, "خطأ حسابي");
                     }
                 }
                 else
@@ -1172,6 +1178,8 @@ namespace SimpleAccountingAppNew
 
         private void AddNewInvoice_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.Create, Window.GetWindow(this)))
+                return;
             _pendingLinkNotes.Clear();
             _isAddingNewInvoice = true;
             _isEditMode = false;
@@ -1192,6 +1200,8 @@ namespace SimpleAccountingAppNew
 
         private void EditInvoice_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.Edit, Window.GetWindow(this)))
+                return;
             if (SelectedPurchaseInvoice == null || SelectedPurchaseInvoice.ID == 0)
             {
                 MessageBox.Show("الرجاء تحديد فاتورة لتعديلها.", "تعديل فاتورة", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -1342,6 +1352,13 @@ namespace SimpleAccountingAppNew
 
         private async System.Threading.Tasks.Task<bool> SaveInvoiceAsync()
         {
+            // حفظ جديد Create وقائم Edit بنفس دلالة بقية
+            // الصفحات؛ كان الحفظ بلا بوابة داخلية
+            if (!PermissionService.RequireOrWarn(
+                    _isAddingNewInvoice
+                        ? AppPermission.Create : AppPermission.Edit,
+                    Window.GetWindow(this)))
+                return false;
             if (_isSaving)
                 return false;
             _isSaving = true;
@@ -1820,7 +1837,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"فشل إرفاق الملف:\n{ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(Window.GetWindow(this), "إرفاق ملف الفاتورة", ex.InnerException ?? ex);
             }
         }
 
@@ -1862,7 +1879,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"فشل عرض الملف:\n{ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(Window.GetWindow(this), "عرض ملف الفاتورة", ex.InnerException ?? ex);
             }
         }
 
@@ -2002,7 +2019,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"فشل استيراد ملف Excel:\n{ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(Window.GetWindow(this), "استيراد ملف Excel", ex.InnerException ?? ex);
             }
         }
 
@@ -2304,8 +2321,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء تصدير الفاتورة: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(Window.GetWindow(this), "تصدير الفاتورة", ex.InnerException ?? ex);
             }
             finally { _invoiceExportBusy = false; }
         }
@@ -2326,14 +2342,17 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء طباعة الفاتورة: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(Window.GetWindow(this), "طباعة الفاتورة", ex.InnerException ?? ex);
             }
             finally { _invoiceExportBusy = false; }
         }
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
+            // مستضافًا يطلب مسار الرئيسية من Shell بدل فتح
+            // HomePage موازية؛ بلا مشترك يبقى الكلاسيكي
+            if (RequestRoute("home"))
+                return;
             // عبر التنقل المركزي حتى يعترض حارس التغييرات قبل المغادرة
             WindowStateService.Navigate(Window.GetWindow(this), new HomePage());
         }
