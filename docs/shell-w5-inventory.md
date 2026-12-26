@@ -40,11 +40,17 @@
 
 1. **متوسط — كود ميت في AccountsForm**: `CustomClose_Click` و`TitleBar_MouseLeftButtonDown` و`HeaderControl_Loaded` (فارغ) غير مربوطة بأي XAML في النطاق؛ `DragMove`/`Close` بقايا شريط عنوان. تُحذف في التحويل (لا سلوك مرئي).
 2. **متوسط — عقود مشتركة مقيدة بـWindow**: `DirtyTracking.Attach(Window,…)`, `UnsavedChangesGuard.Register(Window,…)`, `ConfirmLeaveAsync(Window?)`, `WindowStateService.Navigate(Window?,Window)`, `PermissionService.RequireOrWarn(…,Window?)`, وفحص `window is IKeyboardShortcutHost/ICompanyInfoContainer`. المحتوى المستضاف لا يستطيع تمرير نفسه. الحل المؤقت داخل النطاق: التمرير عبر `Window.GetWindow(this)`، والتسجيل عند `Loaded` على نافذة الاستضافة في الوضع الكلاسيكي فقط، وتمرير الواجهتين من الـwrapper. **طلب عقد W1** أدناه.
-3. **منخفض — لا virtualization صريحة** إلا في OfficeAccountsForm (`EnableRowVirtualization=True`); بقية الجداول تعتمد الافتراضي. تُضاف صراحة حيث الجدول كبير بلا تغيير سلوك.
+3. ~~**منخفض — لا virtualization صريحة**~~ **حُلّ في التحويل**: كل جداول المحتوى المستضاف تحمل `EnableRowVirtualization=True` + `VirtualizingPanel.IsVirtualizing=True` صراحة (تحقق آلي 2026-12-26).
 4. **منخفض — أسماء ملفات بمسافات** (`Supplier Payments Page XAML.xaml`) باقية كما هي تجنبًا لكسر مراجع/اختبارات نصية؛ المحتوى الجديد بأسماء نظيفة.
 5. **معلومة — لا بوابة صلاحية دخول** في TreasuryPage/SupplierStatement/TreasuryHistory/ServiceExpenses داخل ملفاتها؛ الاعتماد على بوابة نقطة الدخول/القائمة. لم تُغيَّر دلالة صلاحية؛ على W1 فرض صلاحية المسار في السجل المركزي.
 6. **معلومة — تكرار**: أزرار رئيسية/خروج وSidebar في 8 صفحات؛ معالجات خروج/رئيسية منسوخة. يزول أثرها بصريًا في الاستضافة؛ حذفها نهائيًا بعد ربط W1 وإلغاء الكلاسيكي.
 7. لا أزرار بلا معالج في النطاق (فحص آلي: كل Click/SelectionChanged… في XAML له دالة)، عدا ما في (1).
+
+## حالة التنفيذ (2026-12-26، الكاتب البديل)
+
+- الصفحات التسع مستضافة: 8 محتوى `*Content` (UserControl) + `TreasuryPage` (Page) بوضع `IsHostedInShell`، وwrappers كلاسيكية رفيعة بنفس الأسماء/المعاملات، و`AccountsShellHosting` داخلي (إخفاء chrome، ربط نافذة مرة واحدة، حارس مغادرة). `ServiceExpensesWindow` و`TreasuryWindow` محسومان: الأول dialog مركّز (ShowDialog من عقود التراخيص بعقد بعينه) والثاني wrapper قائم حول Page.
+- عيب وُجد وأُصلح أثناء الإكمال (**عالٍ، كان سيكسر البناء**): `TreasuryHistoryContent.xaml` حمل `x:Class` القديم `Views.TreasuryHistoryWindow` وملف Shell كان في namespace الجذر بينما المحتوى في `Views` — كلاسان منفصلان بنفس الاسم. صُحّح الثلاثي (x:Class/namespace/using الـwrapper) وتحقّق آليًا تطابق x:Class مع الكود في 18 ملفًا.
+- الاختبارات النصية القائمة (17 ملفًا) أُعيد توجيهها لملفات المحتوى حيث انتقل الكود؛ وأُضيف `ShellW5AccountsHostingTests` (استضافة/صلاحيات/إجماليات/حوارات/constructors). لا بناء WPF على Linux (لا dotnet، الهدف windows) — التحقق محاكاة مصدر آلية، والبناء/الاختبار الفعلي على Windows CI.
 
 ## طلبات عقود W1 (دقيقة، للمشرف)
 
