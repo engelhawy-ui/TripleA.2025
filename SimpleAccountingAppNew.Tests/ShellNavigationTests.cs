@@ -421,5 +421,43 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Null(a.GetInt("missing"));
             Assert.True(NavigationParameters.Empty.IsEmpty);
         }
+        [Fact]
+        public void Registry_EveryRouteHasFactoryOrActionHandler()
+        {
+            // لا وجهة ميتة: كل مستضاف/قديم/حوار له سطر مصنع،
+            // وكل إجراء له معالج في نافذة الـShell
+            string root = RepoRoot();
+            string factory = System.IO.File.ReadAllText(System.IO.Path.Combine(
+                root, "Services", "Navigation", "ShellRouteFactory.cs"));
+            string shell = System.IO.File.ReadAllText(System.IO.Path.Combine(
+                root, "Views", "Shell", "ShellWindow.xaml.cs"));
+            foreach (ShellRoute route in ShellRouteRegistry.All)
+            {
+                string constant = "ShellRoutes." + ConstantName(route.Key);
+                if (route.Kind == ShellRouteKind.Action)
+                    Assert.Contains(constant, shell);
+                else
+                    Assert.Contains(constant, factory);
+            }
+        }
+
+        private static string ConstantName(string routeKey) =>
+            string.Concat(routeKey.Split('-').Select(part =>
+                char.ToUpperInvariant(part[0]) + part.Substring(1)))
+                .Replace("Autocad", "AutoCad")
+                .Replace("Cashflow", "CashFlow");
+
+        private static string RepoRoot()
+        {
+            var dir = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+            for (int i = 0; i < 10 && dir != null; i++, dir = dir.Parent)
+            {
+                if (System.IO.File.Exists(System.IO.Path.Combine(
+                        dir.FullName, "SimpleAccountingAppNew.csproj")))
+                    return dir.FullName;
+            }
+            throw new InvalidOperationException("لم يُعثر على جذر المشروع");
+        }
+
     }
 }

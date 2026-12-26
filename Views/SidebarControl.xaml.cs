@@ -6,6 +6,7 @@ using System.Linq;
 using SimpleAccountingAppNew;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Services.Navigation;
 using SimpleAccountingAppNew.Views.SiteManagement;
 using SimpleAccountingAppNew.Views.Workflow;
 
@@ -36,51 +37,22 @@ namespace SimpleAccountingAppNew.Views
         /// المصفوفة نفسها، والزر المحجوب معطّل ومخفي وسببه العربي
         /// في تلميحه ورسالة الحارس.
         /// </summary>
+        // مشتقة من سجل مسارات الـShell المركزي وحده (W1):
+        // لا قائمة صلاحيات موازية أثناء الانتقال، واختبار
+        // يثبت تطابقها مع وجهات الشريط السبع والعشرين.
         internal static readonly IReadOnlyDictionary<string, AppPermission>
-            DestinationPermissions = new Dictionary<string, AppPermission>
-            {
-                ["HomeSidebarButton"] = AppPermission.View,
-                ["DashboardSidebarButton"] = AppPermission.ViewReports,
-                ["NotificationsSidebarButton"] = AppPermission.View,
-                ["TodoSidebarButton"] = AppPermission.View,
-                ["GlobalSearchSidebarButton"] = AppPermission.View,
-                ["HelpSidebarButton"] = AppPermission.View,
-                ["ClientsSidebarButton"] = AppPermission.ViewFinancialRecords,
-                ["ManageClientsSidebarButton"] = AppPermission.ViewFinancialRecords,
-                ["ClientBalancesSidebarButton"] = AppPermission.ViewReports,
-                ["ContractsSidebarButton"] = AppPermission.ViewFinancialRecords,
-                ["WorkflowSidebarButton"] = AppPermission.ViewFinancialRecords,
-                ["SiteManagementSidebarButton"] = AppPermission.Create,
-                ["SuppliersSidebarButton"] = AppPermission.ViewFinancialRecords,
-                ["PurchaseInvoicesSidebarButton"] = AppPermission.ViewFinancialRecords,
-                ["SupplierPaymentsSidebarButton"] = AppPermission.ViewFinancialRecords,
-                ["SupplierStatementSidebarButton"] = AppPermission.ViewReports,
-                ["TreasurySidebarButton"] = AppPermission.ViewFinancialRecords,
-                ["OfficeExpensesSidebarButton"] = AppPermission.Create,
-                // المحاسب يصل لصفحة الموظفين لمرفقاتهم فقط، والمدير
-                // يملك الصلاحيتين معًا، فهذه الصلاحية وحدها هي
-                // المعادل الدقيق لشرط الرئيسية (إدارة أو مرفقات).
-                ["EmployeesSidebarButton"] = AppPermission.ViewEmployeeAttachments,
-                ["PartnersSidebarButton"] = AppPermission.ManagePartners,
-                ["ReportsSidebarButton"] = AppPermission.ViewReports,
-                ["BackupSidebarButton"] = AppPermission.Backup,
-                ["UsersSidebarButton"] = AppPermission.ManageUsers,
-                ["SettingsSidebarButton"] = AppPermission.ManageSettings,
-                ["MaterialPricesSidebarButton"] = AppPermission.ManageSettings,
-                ["AiSidebarButton"] = AppPermission.ViewFinancialRecords,
-                ["AutoCadSidebarButton"] = AppPermission.Create,
-            };
+            DestinationPermissions =
+                ShellRouteRegistry.LegacySidebarPermissions();
 
         /// <summary>هل للدور فتح هذه الوجهة؟ وجهة غير معروفة = لا (فشل مغلق).</summary>
         internal static bool CanAccessDestination(UserRole? role, string destination)
-            => DestinationPermissions.TryGetValue(destination, out var permission)
-               && PermissionService.Can(role, permission);
+            => ShellRouteRegistry.CanAccess(
+                role, ShellRouteRegistry.ByLegacySidebarButton(destination));
 
         /// <summary>سبب الرفض العربي الجاهز للعرض لهذه الوجهة والدور.</summary>
         internal static string DeniedReason(UserRole? role, string destination)
-            => DestinationPermissions.TryGetValue(destination, out var permission)
-                ? PermissionService.DeniedMessage(role, permission)
-                : "هذه الوجهة غير متاحة بدورك الحالي. إن احتجتها فاطلبها من المسؤول أو المدير.";
+            => ShellRouteRegistry.DeniedReason(
+                role, ShellRouteRegistry.ByLegacySidebarButton(destination));
 
         public SidebarControl()
         {
@@ -160,39 +132,32 @@ namespace SimpleAccountingAppNew.Views
         /// لتمييز الصفحة الحالية. نوع غير معروف = لا تمييز.
         /// </summary>
         internal static string? DestinationForHostType(string? hostTypeName)
-            => hostTypeName switch
+        {
+            if (hostTypeName == null)
+                return null;
+            // من السجل: نوع نافذة قديمة ← زر شريطها
+            foreach (ShellRoute route in ShellRouteRegistry.All)
             {
-                "HomePage" => nameof(HomeSidebarButton),
-                "DashboardPage" => nameof(DashboardSidebarButton),
-                "NotificationsWindow" or "NotificationsPage"
-                    => nameof(NotificationsSidebarButton),
+                if (route.LegacySidebarButton != null
+                    && route.LegacyWindowTypeName != null
+                    && route.LegacyWindowTypeName.EndsWith(
+                        "." + hostTypeName, StringComparison.Ordinal))
+                    return route.LegacySidebarButton;
+            }
+            // محتوى مستضاف داخل حاملة عامة في التنقل القائم
+            return hostTypeName switch
+            {
+                "NotificationsPage" => nameof(NotificationsSidebarButton),
                 "TodoPage" => nameof(TodoSidebarButton),
-                "AccountsForm" => nameof(ClientsSidebarButton),
-                "ClientsPage" => nameof(ManageClientsSidebarButton),
-                "ClientsSummaryPage" => nameof(ClientBalancesSidebarButton),
-                "ProfessionalContractsWindow" or "ProfessionalContractsPage"
-                    => nameof(ContractsSidebarButton),
-                "WorkflowDashboard" => nameof(WorkflowSidebarButton),
-                "SiteManagementPage" => nameof(SiteManagementSidebarButton),
-                "SuppliersPage" => nameof(SuppliersSidebarButton),
-                "PurchaseInvoicesPage" => nameof(PurchaseInvoicesSidebarButton),
-                "SupplierPaymentsPage" => nameof(SupplierPaymentsSidebarButton),
-                "SupplierAccountStatementPage"
-                    => nameof(SupplierStatementSidebarButton),
-                "TreasuryWindow" or "TreasuryPage"
-                    => nameof(TreasurySidebarButton),
-                "OfficeAccountsForm" => nameof(OfficeExpensesSidebarButton),
-                "EmployeesPage" => nameof(EmployeesSidebarButton),
-                "PartnersPage" => nameof(PartnersSidebarButton),
-                "ReportsCenterWindow" => nameof(ReportsSidebarButton),
-                "BackupRestoreWindow" => nameof(BackupSidebarButton),
-                "UserManagementPage" => nameof(UsersSidebarButton),
+                "ProfessionalContractsPage" => nameof(ContractsSidebarButton),
+                "TreasuryPage" => nameof(TreasurySidebarButton),
                 "SettingsPage" => nameof(SettingsSidebarButton),
                 "MaterialPricesPage" => nameof(MaterialPricesSidebarButton),
                 "AIChatPage" => nameof(AiSidebarButton),
                 "AutoCADImportPage" => nameof(AutoCadSidebarButton),
                 _ => null
             };
+        }
 
         /// <summary>
         /// تمييز زر الصفحة الحالية بخلفية زرقاء وخط عريض حتى يعرف

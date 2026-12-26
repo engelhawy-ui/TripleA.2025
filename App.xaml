@@ -6,6 +6,11 @@
              xmlns:converters="clr-namespace:SimpleAccountingAppNew.Converters"
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <!-- رموز تصميم الـShell المشتركة (W1) -->
+                <ResourceDictionary Source="Styles/ShellStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
         <!-- تعريف الألوان الاحترافية -->
         <SolidColorBrush x:Key="LightGrayBackground" Color="#F0F0F0"/>
         <SolidColorBrush x:Key="PrimaryBackgroundColor" Color="#F8F8F8"/>
@@ -609,5 +614,6 @@
             <Setter Property="MaxWidth" Value="420"/>
         </Style>
 
+        </ResourceDictionary>
     </Application.Resources>
 </Application>

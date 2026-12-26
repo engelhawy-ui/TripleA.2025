@@ -229,14 +229,12 @@ namespace SimpleAccountingAppNew.Services.Navigation
     }
 
     /// <summary>
-    /// مصدر حالة «تغييرات غير محفوظة» لصفحة مستضافة. التأكيد
-    /// نفسه (حفظ/تجاهل/بقاء) يبقى حوار الحارس المركزي القائم؛
-    /// هذا العقد يعلن الحالة فقط لمن لا نافذة له.
+    /// مصدر حالة «تغييرات غير محفوظة» لصفحة مستضافة: نفس عقد
+    /// الحارس المركزي القائم (حفظ/تجاهل بمسارات الصفحة نفسها)،
+    /// بلا نافذة. المحوّل يعرض حوار الحارس نفسه بمالك هو الـShell.
     /// </summary>
-    public interface IShellDirtySource
+    public interface IShellDirtySource : IUnsavedChangesSource
     {
-        bool HasUnsavedChanges { get; }
-        string UnsavedChangesTitle { get; }
     }
 
     /// <summary>نتيجة محاولة تنقل، بسبب عربي جاهز للعرض عند الرفض.</summary>

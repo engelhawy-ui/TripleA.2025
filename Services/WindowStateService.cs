@@ -180,6 +180,7 @@ namespace SimpleAccountingAppNew.Services
         // الحوارات ونوافذ الاختيار/الرسائل ليست هنا عمدًا فلا يمسّها شيء.
         private static readonly HashSet<string> MainPageTypeNames = new()
         {
+            "SimpleAccountingAppNew.Views.Shell.ShellWindow",
             "SimpleAccountingAppNew.HomePage",
             "SimpleAccountingAppNew.AccountsForm",
             "SimpleAccountingAppNew.ClientsSummaryPage",
@@ -222,6 +223,15 @@ namespace SimpleAccountingAppNew.Services
         // غير ملاحظ للمستخدم (بلاغا العقود المهنية ومتابعة
         // المواقع). الثاني يُهمَل: الأول في طريقه أصلًا.
         private static readonly HashSet<Window> NavigatingFrom = new();
+
+        /// <summary>
+        /// خطاف الـShell (W1): يعيد توجيه تنقل قائم إلى وجهة
+        /// رئيسية داخل الـShell بدل فتح نافذة موازية. true يعني
+        /// تولّى الـShell التنقل؛ وغياب الخطاف أو false يعني
+        /// السلوك القائم حرفيًا. يُسجَّل من ShellWindow وحده.
+        /// </summary>
+        public static Func<Window?, Window, bool>?
+            ShellNavigationInterceptor { get; set; }
 
         /// <summary>آخر لقطة معروفة (من تنقل/إغلاق/إعدادات محفوظة).</summary>
         public static WindowPlacement? LastPlacement => _lastPlacement;
@@ -378,6 +388,12 @@ namespace SimpleAccountingAppNew.Services
             bool captureFromCurrent,
             bool applyToDestination)
         {
+            // الـShell مفتوح والوجهة وجهة رئيسية يعرفها سجله:
+            // التنقل يحدث داخله بحارسَيه، لا بنافذة موازية
+            if (ShellNavigationInterceptor?.Invoke(current, destination)
+                == true)
+                return;
+
             // حارس التغييرات غير المحفوظة (بند 8): التنقل بالجانبية/
             // الرئيسية لا يغادر نموذجًا متسخًا إلا بعد حفظ/تجاهل،
             // و«بقاء» يلغي التنقل قبل إظهار الوجهة أصلًا.

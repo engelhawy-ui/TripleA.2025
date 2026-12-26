@@ -354,11 +354,15 @@ namespace SimpleAccountingAppNew
                                     MessageBox.Show($"لديك {unreadCount} إشعار غير مقروء. اضغط على زر الإشعارات 🔔 لعرضها.", "إشعارات جديدة", MessageBoxButton.OK, MessageBoxImage.Information);
                                 }
 
-                                // Open home page with the last saved main-window
-                                // state (maximized/size/place); the login window
-                                // itself is not a state source.
+                                // W1 Shell: بعد الدخول يفتح هيكل الـShell
+                                // الواحد (الرئيسية داخله) بحالة النافذة
+                                // الرئيسية المحفوظة؛ شاشة الدخول ليست
+                                // مصدر حالة. لا Shell مكرر إن وُجد قائم.
                                 WindowStateService.Navigate(
-                                    this, new HomePage(), captureFromCurrent: false);
+                                    this,
+                                    Views.Shell.ShellWindow.Current
+                                        ?? new Views.Shell.ShellWindow(),
+                                    captureFromCurrent: false);
                             }
                             else
                             {
