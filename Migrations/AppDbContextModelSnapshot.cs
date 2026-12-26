@@ -2024,6 +2024,67 @@ namespace SimpleAccountingAppNew.Migrations
                     b.ToTable("RetentionEvents");
                 });
 
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.CertificatePaymentAllocation", b =>
+                {
+                    b.Property<string>("Id")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ActorRole")
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("ActorUserKey")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ActorUsername")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("AgreementId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(18, 2)");
+
+                    b.Property<int?>("CertificateId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReversedKind")
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReversesAllocationId")
+                        .HasMaxLength(36)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SupplierPaymentId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AgreementId", "OccurredAtUtc");
+
+                    b.HasIndex("CertificateId");
+
+                    b.HasIndex("SupplierPaymentId");
+
+                    b.ToTable("CertificatePaymentAllocations");
+                });
+
             modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.ChangeOrder", b =>
                 {
                     b.Property<int>("Id")

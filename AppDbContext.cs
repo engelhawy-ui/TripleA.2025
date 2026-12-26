@@ -186,6 +186,8 @@ namespace SimpleAccountingAppNew
                     RetentionEvent => "حدث سجل احتجاز",
                     ContractorCertificateInvoice =>
                         "فاتورة مستخلص/إشعار دائن",
+                    CertificatePaymentAllocation =>
+                        "تخصيص دفعة مستخلص",
                     _ => null
                 };
                 if (what != null)
@@ -519,6 +521,9 @@ namespace SimpleAccountingAppNew
         public DbSet<ContractorCertificateInvoice> ContractorCertificateInvoices { get; set; }
         public DbSet<RetentionEvent> RetentionEvents { get; set; }
         public DbSet<CertificateEvent> CertificateEvents { get; set; }
+        // ربط دفعات قائمة بالاتفاق/المستخلص: تصنيف إلحاقي
+        // لدفعة مورد مسجلة، لا مال ولا خزينة جديدان
+        public DbSet<CertificatePaymentAllocation> CertificatePaymentAllocations { get; set; }
         public DbSet<SiteAuditLog> SiteAuditLogs { get; set; }
 
         // تنبيه انتهاء المستندات (بند 11): سجل مستندات المكتب/
@@ -864,6 +869,16 @@ namespace SimpleAccountingAppNew
                 .HasOne(e => e.Certificate).WithMany()
                 .HasForeignKey(e => e.CertificateId)
                 .OnDelete(DeleteBehavior.Restrict);
+            // تخصيص الدفعات إلحاقي GUID بلا مفاتيح أجنبية
+            // معلنة (كأحداث الاحتجاز): حذف دفعة/اتفاق مرتبط
+            // لا يمسح تصنيفًا ماليًا تبعًا، والدمج يصلح
+            // الروابط بعد إعادة الترقيم (SoftLinks).
+            modelBuilder.Entity<CertificatePaymentAllocation>()
+                .HasIndex(a => new { a.AgreementId, a.OccurredAtUtc });
+            modelBuilder.Entity<CertificatePaymentAllocation>()
+                .HasIndex(a => a.SupplierPaymentId);
+            modelBuilder.Entity<CertificatePaymentAllocation>()
+                .HasIndex(a => a.CertificateId);
 
             modelBuilder.Entity<User>()
                 .HasIndex(u => u.Username)

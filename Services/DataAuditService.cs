@@ -110,7 +110,8 @@ namespace SimpleAccountingAppNew.Services
             typeof(ProgressCertificate), typeof(CertificateLine),
             typeof(CertificateDeduction),
             typeof(ContractorCertificateInvoice),
-            typeof(RetentionEvent), typeof(CertificateEvent)
+            typeof(RetentionEvent), typeof(CertificateEvent),
+            typeof(CertificatePaymentAllocation)
         };
 
         private static readonly Dictionary<Type, string> EntityLabels = new()
@@ -173,7 +174,9 @@ namespace SimpleAccountingAppNew.Services
             [typeof(CertificateDeduction)] = "خصم مستخلص",
             [typeof(ContractorCertificateInvoice)] = "فاتورة مستخلص/إشعار دائن",
             [typeof(RetentionEvent)] = "حدث سجل احتجاز",
-            [typeof(CertificateEvent)] = "حدث مستخلص"
+            [typeof(CertificateEvent)] = "حدث مستخلص",
+            [typeof(CertificatePaymentAllocation)] =
+                "تخصيص دفعة مستخلص"
         };
 
         public static bool IsAudited(Type type) => AuditedTypes.Contains(type);
