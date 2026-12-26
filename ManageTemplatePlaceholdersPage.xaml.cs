@@ -25,7 +25,7 @@ namespace SimpleAccountingAppNew
     /// صلاحية ManageSettings (مدير/مسؤول) كصفحتي تكاليف
     /// التراخيص ونماذج العملاء تمامًا.
     /// </summary>
-    public partial class ManageTemplatePlaceholdersPage : ReportsAdminContentBase
+    public partial class ManageTemplatePlaceholdersPage : Page
     {
         private readonly AppDbContext _context;
         private List<MappingRow> _allRows = new();
@@ -61,6 +61,8 @@ namespace SimpleAccountingAppNew
 
         public ManageTemplatePlaceholdersPage()
         {
+            _hosting = new ReportsAdminContentBehavior(
+                this, content => Content = content);
             InitializeComponent();
             RegisterShellChrome(HomeButton, ExitButton, ShellSidebar);
             // صفحة إعدادات فرعية: Admin/Manager فقط ولو فُتحت مباشرة
@@ -227,7 +229,7 @@ namespace SimpleAccountingAppNew
             ConstantTextBox.Text,
             EnabledCheckBox.IsChecked == true);
 
-        public override bool HasUnsavedChanges => EditorIsDirty;
+        public bool HasUnsavedChanges => EditorIsDirty;
 
         private bool EditorIsDirty =>
             _editorMode != EditorMode.None && EditorValues() != _editorSnapshot;

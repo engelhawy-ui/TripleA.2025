@@ -95,7 +95,7 @@ namespace SimpleAccountingAppNew
         public DateTime CreatedAt { get; set; }
     }
 
-    public partial class AIChatPage : ReportsAdminContentBase
+    public partial class AIChatPage : Page
     {
         private GeminiAIService _aiService;
         private bool _isBusy;
@@ -132,6 +132,8 @@ namespace SimpleAccountingAppNew
 
         public AIChatPage()
         {
+            _hosting = new ReportsAdminContentBehavior(
+                this, content => Content = content);
             InitializeComponent();
             RegisterShellChrome(HomeButton, ExitButton);
             _aiService = new GeminiAIService();
@@ -148,10 +150,10 @@ namespace SimpleAccountingAppNew
         }
 
         // للمضيف فقط: طلب جارٍ أو مسودة مكتوبة = مغادرة تحتاج تأكيدًا.
-        public override bool HasUnsavedChanges =>
+        public bool HasUnsavedChanges =>
             _isBusy || !string.IsNullOrWhiteSpace(QuestionTextBox.Text);
 
-        public override void RefreshOnActivate()
+        public void RefreshOnActivate()
         {
             UpdateConnectionStatus();
             RefreshSidebarList();

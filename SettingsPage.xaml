@@ -1,4 +1,4 @@
-<UserControl x:Class="SimpleAccountingAppNew.SettingsPage"
+<Page x:Class="SimpleAccountingAppNew.SettingsPage"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -8,15 +8,16 @@
         mc:Ignorable="d"
         FlowDirection="RightToLeft"
         Background="{StaticResource PrimaryBackgroundColor}"
+        Title="الإعدادات"
         AutomationProperties.AutomationId="W6.SettingsPage">
-    <UserControl.Resources>
+    <Page.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/Styles/CommonStyles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
             <converters:FilePathToImageSourceConverter x:Key="FilePathToImageSourceConverter"/>
         </ResourceDictionary>
-    </UserControl.Resources>
+    </Page.Resources>
     <Grid Margin="20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -470,4 +471,4 @@
             <Button x:Name="SaveSettingsButton" Content="حفظ الإعدادات" Height="45" Width="160" Margin="0,0,15,0" AutomationProperties.AutomationId="SettingsPage.SaveSettingsButton" Click="SaveSettingsButton_Click" Style="{StaticResource SuccessButtonStyle}"/>
         </StackPanel>
     </Grid>
-</UserControl>
+</Page>

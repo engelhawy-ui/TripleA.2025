@@ -17,7 +17,7 @@ using SimpleAccountingAppNew.Views;
 
 namespace SimpleAccountingAppNew
 {
-    public partial class SettingsPage : ReportsAdminContentBase
+    public partial class SettingsPage : Page
     {
         private Button? _mergeConflictsButton;
 
@@ -26,6 +26,8 @@ namespace SimpleAccountingAppNew
         public SettingsPage(bool scrollToCloudSync = false)
         {
             _scrollToCloudSync = scrollToCloudSync;
+            _hosting = new ReportsAdminContentBehavior(
+                this, content => Content = content);
             InitializeComponent();
             RegisterShellChrome(HomeButton);
 
@@ -1584,6 +1586,6 @@ namespace SimpleAccountingAppNew
             return false;
         }
 
-        public override void RefreshOnActivate() => RefreshCloudSyncStatus();
+        public void RefreshOnActivate() => RefreshCloudSyncStatus();
     }
 }

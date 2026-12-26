@@ -1,7 +1,12 @@
 // ReportsAdminContentBase.cs
 // [W6 — Shell conversion, reports/admin/settings lane]
-// Shared base for the W6 screens converted from standalone Windows/Pages
-// to content that can be hosted inside the Shell. This is a lane-local
+// Shared hosting behaviour for the W6 screens converted from standalone
+// Windows/Pages to content that can be hosted inside the Shell. Window
+// screens became UserControl content on ReportsAdminContentBase; the
+// three screens that were already Pages (settings, AI chat, template
+// placeholders) stay Pages — existing hosted-page entry points are
+// typed as Page — and delegate to the same behaviour by composition,
+// so both shapes expose the identical hosting surface. This is a lane-local
 // interim base only: the central route registry, navigation service and
 // page lifecycle contract belong to W1 (see docs/shell-w6-inventory.md,
 // "عقود مطلوبة من W1"). When W1 freezes those contracts, this base is
@@ -28,12 +33,21 @@ using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew.Views
 {
-    public abstract class ReportsAdminContentBase : UserControl
+    internal sealed class ReportsAdminContentBehavior
     {
+        private readonly FrameworkElement _owner;
+        private readonly Action<object> _setContent;
         private readonly List<FrameworkElement> _shellChrome = new();
         private readonly Dictionary<FrameworkElement, object> _chromeVisibility = new();
         private bool _isShellHosted;
         private bool _permissionGuardChecked;
+
+        public ReportsAdminContentBehavior(
+            FrameworkElement owner, Action<object> setContent)
+        {
+            _owner = owner;
+            _setContent = setContent;
+        }
 
         /// <summary>
         /// True when this content lives inside the Shell content host.
@@ -49,12 +63,11 @@ namespace SimpleAccountingAppNew.Views
                     return;
                 _isShellHosted = value;
                 ApplyChromeVisibility();
-                OnShellHostedChanged(value);
             }
         }
 
         /// <summary>The window currently hosting this content, if any.</summary>
-        protected Window? HostWindow => Window.GetWindow(this);
+        public Window? HostWindow => Window.GetWindow(_owner);
 
         /// <summary>
         /// Raised in Shell-hosted mode when the content asks to open
@@ -78,7 +91,7 @@ namespace SimpleAccountingAppNew.Views
         /// screens. This only exposes state — it never changes when
         /// or how a screen saves.
         /// </summary>
-        public virtual bool HasUnsavedChanges => _trackedDirty;
+        public bool HasUnsavedChanges => _trackedDirty;
 
         private bool _trackedDirty;
         private bool _dirtyTrackingEnabled;
@@ -93,7 +106,7 @@ namespace SimpleAccountingAppNew.Views
         /// the host guard decides. Call after initial programmatic
         /// fill, and ResetTrackedDirty after save/generate/reload.
         /// </summary>
-        protected void EnableDirtyTracking(
+        public void EnableDirtyTracking(
             Func<DependencyObject, bool>? isOwnSource = null)
         {
             if (_dirtyTrackingEnabled)
@@ -102,63 +115,37 @@ namespace SimpleAccountingAppNew.Views
             bool Own(object? source) =>
                 source is DependencyObject element &&
                 (isOwnSource == null || isOwnSource(element));
-            AddHandler(TextBox.TextChangedEvent,
+            _owner.AddHandler(TextBox.TextChangedEvent,
                 new TextChangedEventHandler((_, e) =>
                 {
                     if (e.OriginalSource is TextBox box && Own(box) &&
                         !box.IsReadOnly && !IsSearchBox(box.Name))
                         _trackedDirty = true;
                 }), handledEventsToo: true);
-            AddHandler(Selector.SelectionChangedEvent,
+            _owner.AddHandler(Selector.SelectionChangedEvent,
                 new SelectionChangedEventHandler((_, e) =>
                 {
                     if (e.OriginalSource is ComboBox combo && Own(combo) &&
                         !IsSearchBox(combo.Name))
                         _trackedDirty = true;
                 }), handledEventsToo: true);
-            AddHandler(CheckBox.CheckedEvent,
+            _owner.AddHandler(CheckBox.CheckedEvent,
                 new RoutedEventHandler((_, e) =>
                 {
                     if (Own(e.OriginalSource)) _trackedDirty = true;
                 }), handledEventsToo: true);
-            AddHandler(CheckBox.UncheckedEvent,
+            _owner.AddHandler(CheckBox.UncheckedEvent,
                 new RoutedEventHandler((_, e) =>
                 {
                     if (Own(e.OriginalSource)) _trackedDirty = true;
                 }), handledEventsToo: true);
         }
 
-        protected void ResetTrackedDirty() => _trackedDirty = false;
+        public void ResetTrackedDirty() => _trackedDirty = false;
 
         private static bool IsSearchBox(string? name) =>
             name != null &&
             name.Contains("Search", StringComparison.OrdinalIgnoreCase);
-
-        /// <summary>
-        /// Called by the host when already-created content becomes
-        /// active again and its data may be stale. Screens override
-        /// with their existing refresh/load path; the default does
-        /// nothing so re-activation never reloads heavy data blindly.
-        /// </summary>
-        public virtual void RefreshOnActivate()
-        {
-        }
-
-        /// <summary>
-        /// Cleanup that used to run on the standalone window's Closing
-        /// event (stop timers, dispose the shared context). The thin
-        /// wrapper calls it from Closed, so a cancelled close (unsaved
-        /// guard) never runs it early. In Shell-hosted mode the host
-        /// calls it only on explicit dispose, never on mere navigation
-        /// away, so cached content is not left with a disposed context.
-        /// </summary>
-        public virtual void OnHostClosing()
-        {
-        }
-
-        protected virtual void OnShellHostedChanged(bool isShellHosted)
-        {
-        }
 
         /// <summary>
         /// Registers duplicated window chrome (in-page sidebar,
@@ -166,7 +153,7 @@ namespace SimpleAccountingAppNew.Views
         /// Nothing is removed: the standalone wrapper shows it all,
         /// exactly as before the conversion.
         /// </summary>
-        protected void RegisterShellChrome(params FrameworkElement?[] chrome)
+        public void RegisterShellChrome(params FrameworkElement?[] chrome)
         {
             foreach (var element in chrome)
             {
@@ -178,7 +165,7 @@ namespace SimpleAccountingAppNew.Views
                     // e.g. a home button whose visibility is bound to
                     // its page content must keep that binding.
                     _chromeVisibility[element] =
-                        element.ReadLocalValue(VisibilityProperty);
+                        element.ReadLocalValue(UIElement.VisibilityProperty);
                 }
             }
             ApplyChromeVisibility();
@@ -196,16 +183,16 @@ namespace SimpleAccountingAppNew.Views
                          original is BindingExpressionBase binding)
                 {
                     BindingOperations.SetBinding(
-                        element, VisibilityProperty, binding.ParentBinding);
+                        element, UIElement.VisibilityProperty, binding.ParentBinding);
                 }
                 else if (_chromeVisibility.TryGetValue(element, out original) &&
                          original != DependencyProperty.UnsetValue)
                 {
-                    element.SetValue(VisibilityProperty, original);
+                    element.SetValue(UIElement.VisibilityProperty, original);
                 }
                 else
                 {
-                    element.ClearValue(VisibilityProperty);
+                    element.ClearValue(UIElement.VisibilityProperty);
                 }
             }
         }
@@ -216,13 +203,13 @@ namespace SimpleAccountingAppNew.Views
         /// close the host unless closeCurrent is false). Shell-hosted:
         /// offered to the host as a navigation request first.
         /// </summary>
-        protected void NavigateToWindow(Window target, bool closeCurrent = true)
+        public void NavigateToWindow(Window target, bool closeCurrent = true)
         {
             if (_isShellHosted)
             {
                 if (WindowNavigationRequested != null)
                 {
-                    WindowNavigationRequested.Invoke(this, target);
+                    WindowNavigationRequested.Invoke(_owner, target);
                     return;
                 }
                 // Interim until W1 routes: open the target on its own
@@ -239,11 +226,11 @@ namespace SimpleAccountingAppNew.Views
         /// modally. Shell-hosted: asks the host to close/navigate away
         /// through CloseRequested; the Shell itself is never closed.
         /// </summary>
-        protected void CloseHost(bool? dialogResult = null)
+        public void CloseHost(bool? dialogResult = null)
         {
             if (_isShellHosted)
             {
-                CloseRequested?.Invoke(this, dialogResult);
+                CloseRequested?.Invoke(_owner, dialogResult);
                 return;
             }
             var host = HostWindow;
@@ -273,9 +260,9 @@ namespace SimpleAccountingAppNew.Views
         /// interaction. Shell-hosted, the content is replaced by the
         /// denial message instead — the Shell is never closed.
         /// </summary>
-        protected void GuardWindowPermissionOnLoad(AppPermission permission)
+        public void GuardWindowPermissionOnLoad(AppPermission permission)
         {
-            Loaded += (_, _) =>
+            _owner.Loaded += (_, _) =>
             {
                 if (_permissionGuardChecked)
                     return;
@@ -299,9 +286,9 @@ namespace SimpleAccountingAppNew.Views
         /// of the content (nothing interactive) plus the warning once.
         /// Identical in standalone and Shell-hosted modes.
         /// </summary>
-        protected void GuardPagePermissionOnLoad(AppPermission permission)
+        public void GuardPagePermissionOnLoad(AppPermission permission)
         {
-            Loaded += (_, _) =>
+            _owner.Loaded += (_, _) =>
             {
                 if (_permissionGuardChecked)
                     return;
@@ -316,7 +303,7 @@ namespace SimpleAccountingAppNew.Views
         {
             var message = PermissionService.DeniedMessage(
                 PermissionService.CurrentRole, permission);
-            Content = new TextBlock
+            _setContent(new TextBlock
             {
                 Text = message,
                 FontSize = 16,
@@ -325,9 +312,76 @@ namespace SimpleAccountingAppNew.Views
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(24),
                 FlowDirection = FlowDirection.RightToLeft
-            };
+            });
             MessageBox.Show(message, "صلاحية غير كافية",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+        }
+
+    /// <summary>
+    /// Base for W6 window screens converted to hostable UserControl
+    /// content. All hosting behaviour lives in
+    /// ReportsAdminContentBehavior, shared with the Page screens.
+    /// </summary>
+    public abstract class ReportsAdminContentBase : UserControl
+    {
+        private readonly ReportsAdminContentBehavior _hosting;
+
+        protected ReportsAdminContentBase()
+        {
+            _hosting = new ReportsAdminContentBehavior(
+                this, content => Content = content);
+        }
+
+        public bool IsShellHosted
+        {
+            get => _hosting.IsShellHosted;
+            set => _hosting.IsShellHosted = value;
+        }
+
+        protected Window? HostWindow => _hosting.HostWindow;
+
+        public event EventHandler<Window>? WindowNavigationRequested
+        {
+            add => _hosting.WindowNavigationRequested += value;
+            remove => _hosting.WindowNavigationRequested -= value;
+        }
+
+        public event EventHandler<bool?>? CloseRequested
+        {
+            add => _hosting.CloseRequested += value;
+            remove => _hosting.CloseRequested -= value;
+        }
+
+        public virtual bool HasUnsavedChanges => _hosting.HasUnsavedChanges;
+
+        protected void EnableDirtyTracking(
+            Func<DependencyObject, bool>? isOwnSource = null) =>
+            _hosting.EnableDirtyTracking(isOwnSource);
+
+        protected void ResetTrackedDirty() => _hosting.ResetTrackedDirty();
+
+        public virtual void RefreshOnActivate()
+        {
+        }
+
+        public virtual void OnHostClosing()
+        {
+        }
+
+        protected void RegisterShellChrome(params FrameworkElement?[] chrome) =>
+            _hosting.RegisterShellChrome(chrome);
+
+        protected void NavigateToWindow(Window target, bool closeCurrent = true) =>
+            _hosting.NavigateToWindow(target, closeCurrent);
+
+        protected void CloseHost(bool? dialogResult = null) =>
+            _hosting.CloseHost(dialogResult);
+
+        protected void GuardWindowPermissionOnLoad(AppPermission permission) =>
+            _hosting.GuardWindowPermissionOnLoad(permission);
+
+        protected void GuardPagePermissionOnLoad(AppPermission permission) =>
+            _hosting.GuardPagePermissionOnLoad(permission);
     }
 }
