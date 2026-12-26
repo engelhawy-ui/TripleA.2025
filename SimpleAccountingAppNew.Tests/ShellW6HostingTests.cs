@@ -286,10 +286,25 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("HostedContent.AttachStandaloneDirtyGuard(this);",
                 Source("EmployeesPage.Wrapper.cs"));
 
-            // عناصر القوالب: محررها القائم هو مصدر الاتساخ
+            // عناصر القوالب: بقيت Page (لا قاعدة محتوى ترثها، فلا
+            // override) وتفوّض الاستضافة بالتركيب؛ محررها القائم هو
+            // مصدر الاتساخ، وحارسها الداخلي عند الرجوع/الرئيسية كما
+            // كان، والكشف للمضيف يقرأ الحالة نفسها
+            string placeholders = Source("ManageTemplatePlaceholdersPage.xaml.cs");
             Assert.Contains(
-                "public override bool HasUnsavedChanges => EditorIsDirty;",
-                Source("ManageTemplatePlaceholdersPage.xaml.cs"));
+                "public partial class ManageTemplatePlaceholdersPage : Page",
+                placeholders);
+            Assert.Contains(
+                "public bool HasUnsavedChanges => EditorIsDirty;",
+                placeholders);
+            Assert.Contains(
+                "_editorMode != EditorMode.None && EditorValues() != _editorSnapshot;",
+                placeholders);
+            Assert.Contains("private bool ConfirmDiscardIfDirty()", placeholders);
+            Assert.Contains("if (!ConfirmDiscardIfDirty()) return;", placeholders);
+            Assert.Contains(
+                "if (!HasUnsavedChanges) LoadData();",
+                Source("ManageTemplatePlaceholdersPage.Hosting.cs"));
 
             // الإعدادات/المستخدمون/فلاتر التقرير المخصص: كشف فقط
             Assert.Contains("EnableDirtyTracking(", Source("SettingsPage.xaml.cs"));

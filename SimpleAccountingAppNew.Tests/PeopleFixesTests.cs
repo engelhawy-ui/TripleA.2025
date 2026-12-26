@@ -241,7 +241,16 @@ namespace SimpleAccountingAppNew.Tests
         {
             string page = Source("EmployeesPage.xaml.cs");
             Assert.Contains("IUnsavedChangesSource", page);
-            Assert.Contains("UnsavedChangesGuard.Register(this, this)", page);
+            // بعد تحويل Shell: المحتوى هو مصدر الحارس، والتسجيل
+            // والتتبع على نافذة الـwrapper المستقلة كما كانا على
+            // النافذة نفسها، والـwrapper يستدعي الربط في منشئه
+            Assert.Contains(
+                "internal void AttachStandaloneDirtyGuard(Window window)", page);
+            Assert.Contains("DirtyTracking.Attach(window, _dirty);", page);
+            Assert.Contains("UnsavedChangesGuard.Register(window, this);", page);
+            Assert.Contains(
+                "HostedContent.AttachStandaloneDirtyGuard(this);",
+                Source("EmployeesPage.Wrapper.cs"));
             Assert.Contains("EmployeesListBox.IsEnabled = !enable", page);
             Assert.Contains("SearchEmployeesTextBox.IsEnabled = !enable", page);
             // التحقق على قيم محلية قبل أي إسناد للموظف
