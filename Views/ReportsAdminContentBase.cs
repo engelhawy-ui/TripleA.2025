@@ -180,10 +180,41 @@ namespace SimpleAccountingAppNew.Views
                     element.Visibility = Visibility.Collapsed;
                 }
                 else if (_chromeVisibility.TryGetValue(element, out var original) &&
-                         original is BindingExpressionBase binding)
+                         original is BindingExpression binding)
                 {
+                    // ParentBinding lives on BindingExpression, not on
+                    // its base type (CS1061 broke Windows CI
+                    // 51879452542); Multi/Priority bindings expose
+                    // their parent through their own expression types.
+                    // All three parents are BindingBase, which is what
+                    // BindingOperations.SetBinding accepts, so the
+                    // authored binding is restored exactly as captured
+                    // by ReadLocalValue at registration.
                     BindingOperations.SetBinding(
                         element, UIElement.VisibilityProperty, binding.ParentBinding);
+                }
+                else if (_chromeVisibility.TryGetValue(element, out original) &&
+                         original is MultiBindingExpression multiBinding)
+                {
+                    BindingOperations.SetBinding(
+                        element, UIElement.VisibilityProperty,
+                        multiBinding.ParentMultiBinding);
+                }
+                else if (_chromeVisibility.TryGetValue(element, out original) &&
+                         original is PriorityBindingExpression priorityBinding)
+                {
+                    BindingOperations.SetBinding(
+                        element, UIElement.VisibilityProperty,
+                        priorityBinding.ParentPriorityBinding);
+                }
+                else if (_chromeVisibility.TryGetValue(element, out original) &&
+                         original is BindingExpressionBase)
+                {
+                    // No other concrete binding-expression type exists
+                    // in WPF; never SetValue an expression object into
+                    // Visibility — fall back to the inherited/default
+                    // value instead of crashing on restore.
+                    element.ClearValue(UIElement.VisibilityProperty);
                 }
                 else if (_chromeVisibility.TryGetValue(element, out original) &&
                          original != DependencyProperty.UnsetValue)
