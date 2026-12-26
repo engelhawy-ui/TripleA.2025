@@ -46,6 +46,9 @@ namespace SimpleAccountingAppNew
         public bool TryPrintShortcut() => _content.TryPrintShortcut();
         public bool TryCancelShortcut() => _content.TryCancelShortcut();
 
+        private void HomeButton_Click(object sender, RoutedEventArgs e) =>
+            WindowStateService.Navigate(this, new HomePage());
+
         public void RefreshCompanyInfo() => _content.RefreshCompanyInfo();
     }
 }

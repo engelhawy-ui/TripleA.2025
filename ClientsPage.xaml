@@ -11,13 +11,23 @@
     <!-- Wrapper توافق رقيق: المحتوى المستضاف هو ClientsPageContent.
          داخل Shell يُستضاف المحتوى مباشرة ولا تُفتح هذه النافذة. -->
     <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
             <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
-        <ContentControl x:Name="ContentHost" Grid.Column="0"/>
+        <!-- زر رئيسية النافذة القديمة في الـwrapper فقط (المحتوى
+             المستضاف بلا chrome؛ داخل Shell التنقل للـShell) -->
+        <Button Grid.Row="0" Grid.Column="0" Content="الرئيسية"
+                HorizontalAlignment="Left" Margin="20,12,0,0"
+                Padding="18,7" FontSize="14" FontWeight="Bold"
+                Click="HomeButton_Click"/>
+        <ContentControl x:Name="ContentHost" Grid.Row="1" Grid.Column="0"/>
         <!-- تنقّل قديم في الـwrapper فقط؛ داخل Shell السايدبار
              للـShell نفسه والمحتوى بلا أي chrome مكرر -->
-        <views:SidebarControl Grid.Column="1" VerticalAlignment="Stretch"/>
+        <views:SidebarControl Grid.Row="0" Grid.RowSpan="2" Grid.Column="1" VerticalAlignment="Stretch"/>
     </Grid>
 </Window>

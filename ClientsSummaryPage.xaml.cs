@@ -27,6 +27,9 @@ namespace SimpleAccountingAppNew
             RefreshCompanyInfo();
         }
 
+        private void HomeButton_Click(object sender, RoutedEventArgs e) =>
+            WindowStateService.Navigate(this, new HomePage());
+
         /// <summary>
         /// عنوان نافذة التوافق باسم الشركة كما كان قبل التحويل؛
         /// المحتوى المستضاف نفسه لا يلمس عنوان مضيفه أبدًا.

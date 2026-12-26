@@ -99,6 +99,8 @@ namespace SimpleAccountingAppNew.Tests
                 xaml.TrimStart('\uFEFF', ' ', '\r', '\n'));
             // السايدبار في الـwrapper القديم فقط، لا في المحتوى
             Assert.Contains("SidebarControl", xaml);
+            if (file != "ProfessionalContractsWindow.xaml")
+                Assert.Contains("Content=\"الرئيسية\"", xaml);
             string code = Source(file + ".cs");
             Assert.Contains(contentType, code);
         }
