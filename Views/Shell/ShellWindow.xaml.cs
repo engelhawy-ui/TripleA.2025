@@ -98,6 +98,11 @@ namespace SimpleAccountingAppNew.Views.Shell
                     TryInterceptLegacyNavigation;
             };
 
+            TrialBannerText.Visibility = AppProfile.IsTrial
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            if (AppProfile.IsTrial)
+                TrialBannerText.Text = TrialModeService.BannerText;
             BuildTopMenu();
             RefreshUserAndVersion();
             _ = RefreshHeaderBadgesAsync();

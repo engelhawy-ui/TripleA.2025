@@ -17,6 +17,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
@@ -30,12 +31,21 @@
               AutomationProperties.AutomationId="ShellTopMenu"
               AutomationProperties.Name="القائمة العلوية"/>
 
+        <!-- شريط النسخة التجريبية كما في الرئيسية الكلاسيكية -->
+        <TextBlock Grid.Row="1" Grid.ColumnSpan="2"
+                   x:Name="TrialBannerText" Visibility="Collapsed"
+                   Text="🧪 نسخة تجريبية — بيانات وهمية، لا مزامنة ولا تحديث"
+                   Foreground="#7E5109" Background="#FEF9E7"
+                   FontWeight="Bold" Padding="12,8"
+                   TextAlignment="Center"
+                   AutomationProperties.AutomationId="TrialBannerText"/>
+
         <!-- الشريط الجانبي (يمين في RTL) -->
-        <shell:ShellSidebar Grid.Row="1" Grid.RowSpan="2" Grid.Column="0"
+        <shell:ShellSidebar Grid.Row="2" Grid.RowSpan="2" Grid.Column="0"
                             x:Name="Sidebar" Width="248"/>
 
         <!-- الترويسة -->
-        <Border Grid.Row="1" Grid.Column="1"
+        <Border Grid.Row="2" Grid.Column="1"
                 Background="{StaticResource ShellSurfaceBrush}"
                 BorderBrush="{StaticResource ShellBorderBrush}"
                 BorderThickness="0,0,0,1" Padding="16,10">
@@ -157,7 +167,7 @@
         </Border>
 
         <!-- منطقة المحتوى -->
-        <ContentControl Grid.Row="2" Grid.Column="1" x:Name="ContentHost"
+        <ContentControl Grid.Row="3" Grid.Column="1" x:Name="ContentHost"
                         AutomationProperties.AutomationId="ShellContentHost"
                         AutomationProperties.Name="محتوى الصفحة الحالية"/>
     </Grid>
