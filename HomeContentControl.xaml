@@ -19,7 +19,7 @@
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Padding" Value="16,14"/>
+            <Setter Property="Padding" Value="14,9"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -60,7 +60,7 @@
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Margin" Value="6,0"/>
-            <Setter Property="Padding" Value="10,18"/>
+            <Setter Property="Padding" Value="10,9"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -88,19 +88,19 @@
 
     <ScrollViewer VerticalScrollBarVisibility="Auto"
                   HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="28,22,28,26" MaxWidth="1180">
+        <StackPanel Margin="24,14,24,14" MaxWidth="1180">
 
             <!-- التحية والتاريخ -->
-            <Grid Margin="0,0,0,18">
+            <Grid Margin="0,0,0,12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0">
-                    <TextBlock x:Name="GreetingText" FontSize="27" FontWeight="Bold"
+                    <TextBlock x:Name="GreetingText" FontSize="24" FontWeight="Bold"
                                Foreground="#0B2A5B" TextTrimming="CharacterEllipsis"/>
                     <TextBlock Text="إليك ملخص اليوم في المكتب." FontSize="15"
-                               Foreground="#5B6B7A" Margin="0,6,0,0"/>
+                               Foreground="#5B6B7A" Margin="0,3,0,0"/>
                 </StackPanel>
                 <Border Grid.Column="1" Background="White" BorderBrush="#DCE6F2"
                         BorderThickness="1" CornerRadius="16" Padding="14,7"
@@ -130,15 +130,15 @@
             </Border>
 
             <!-- شريط المؤشرات الأربعة -->
-            <Border Style="{StaticResource HomeCard}" Padding="6,4" Margin="0,0,0,20">
+            <Border Style="{StaticResource HomeCard}" Padding="6,2" Margin="0,0,0,12">
                 <UniformGrid x:Name="KpiGrid" Columns="4" Rows="1"/>
             </Border>
 
             <!-- يحتاج انتباهك اليوم -->
-            <Border Style="{StaticResource HomeCard}" Margin="0,0,0,24">
+            <Border Style="{StaticResource HomeCard}" Margin="0,0,0,14">
                 <StackPanel>
                     <Border Background="#EEF4FD" CornerRadius="14,14,0,0"
-                            Padding="18,12">
+                            Padding="18,8">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
@@ -170,12 +170,12 @@
                     <TextBlock x:Name="AttentionEmptyText" Visibility="Collapsed"
                                Text="لا شيء يحتاج انتباهك الآن — كل التنبيهات الحية خالية."
                                FontSize="14" Foreground="#5B6B7A"
-                               Margin="18,16"/>
+                               Margin="18,10"/>
                 </StackPanel>
             </Border>
 
             <!-- إجراءات مثبتة -->
-            <Grid Margin="0,0,0,12">
+            <Grid Margin="0,0,0,7">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
@@ -208,6 +208,48 @@
             <TextBlock x:Name="PinnedEmptyText" Visibility="Collapsed"
                        Text="لا إجراءات مثبتة — اضغط «تعديل التثبيت» لاختيار إجراءات تظهر هنا."
                        FontSize="14" Foreground="#5B6B7A" Margin="0,6,0,0"/>
+
+            <!-- مشروعات وتراخيص قيد التنفيذ: آخر بلوك، 4 صفوف كحد أقصى -->
+            <Border Style="{StaticResource HomeCard}" Margin="0,14,0,0">
+                <StackPanel>
+                    <Border Background="#EEF4FD" CornerRadius="14,14,0,0"
+                            Padding="18,8">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0"
+                                       Text="مشروعات وتراخيص قيد التنفيذ"
+                                       FontSize="16" FontWeight="Bold"
+                                       Foreground="#0B2A5B"
+                                       VerticalAlignment="Center"/>
+                            <StackPanel Grid.Column="1" x:Name="WorkViewAllPanel"
+                                        Orientation="Horizontal"/>
+                        </Grid>
+                    </Border>
+                    <Grid Margin="18,6,18,2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="2.3*"/>
+                            <ColumnDefinition Width="1.4*"/>
+                            <ColumnDefinition Width="1.4*"/>
+                            <ColumnDefinition Width="110"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="المشروع / الترخيص"
+                                   FontSize="12" Foreground="#5B6B7A"/>
+                        <TextBlock Grid.Column="1" Text="العميل"
+                                   FontSize="12" Foreground="#5B6B7A"/>
+                        <TextBlock Grid.Column="2" Text="المرحلة / الحالة"
+                                   FontSize="12" Foreground="#5B6B7A"/>
+                        <TextBlock Grid.Column="3" Text="التقدم"
+                                   FontSize="12" Foreground="#5B6B7A"/>
+                    </Grid>
+                    <ItemsControl x:Name="WorkList"/>
+                    <TextBlock x:Name="WorkEmptyText" Visibility="Collapsed"
+                               FontSize="14" Foreground="#5B6B7A"
+                               Margin="18,10"/>
+                </StackPanel>
+            </Border>
         </StackPanel>
     </ScrollViewer>
 </UserControl>
