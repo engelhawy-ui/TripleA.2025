@@ -254,12 +254,12 @@ namespace SimpleAccountingAppNew.Tests
         {
             string[] xamls =
             {
-                "AccountsForm.xaml",
+                "AccountsContent.xaml",
                 "LicenseContractForm.xaml",
                 "SupervisionContractForm.xaml",
-                "PurchaseInvoicesPage.xaml",
-                "Supplier Payments Page XAML.xaml",
-                "Supplier Account Statement Page XAML.xaml",
+                "PurchaseInvoicesContent.xaml",
+                "SupplierPaymentsContent.xaml",
+                "SupplierAccountStatementContent.xaml",
                 Path.Combine("Views", "SiteManagement",
                     "CreateSiteProjectWindow.xaml"),
                 Path.Combine("Views", "Workflow",

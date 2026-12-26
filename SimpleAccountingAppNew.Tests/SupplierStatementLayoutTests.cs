@@ -362,7 +362,7 @@ namespace SimpleAccountingAppNew.Tests
             for (int i = 0; i < 10 && dir != null; i++, dir = dir.Parent)
             {
                 if (File.Exists(Path.Combine(dir.FullName,
-                        "Supplier Account Statement Page XAML.xaml"))
+                        "SupplierAccountStatementContent.xaml"))
                     && File.Exists(Path.Combine(dir.FullName,
                         "SimpleAccountingAppNew.csproj")))
                     return dir.FullName;
@@ -376,7 +376,7 @@ namespace SimpleAccountingAppNew.Tests
             string? root = FindRepoRoot();
             Assert.True(root != null, "لم يُعثر على جذر المشروع من مجلد الاختبارات");
             string xaml = File.ReadAllText(Path.Combine(root!,
-                "Supplier Account Statement Page XAML.xaml"));
+                "SupplierAccountStatementContent.xaml"));
 
             // قالب ComboBoxStyle العام في App.xaml يتضمن
             // PART_EditableTextBox بلون داكن (كان إصلاحًا محليًا في
@@ -417,9 +417,9 @@ namespace SimpleAccountingAppNew.Tests
             string? root = FindRepoRoot();
             Assert.True(root != null, "لم يُعثر على جذر المشروع من مجلد الاختبارات");
             string xaml = File.ReadAllText(Path.Combine(root!,
-                "Supplier Account Statement Page XAML.xaml"));
+                "SupplierAccountStatementContent.xaml"));
             string code = File.ReadAllText(Path.Combine(root!,
-                "Supplier Account Statement Page XAML.xaml.cs"));
+                "SupplierAccountStatementContent.xaml.cs"));
 
             // لا صفوف أقسام/إجماليات داخل حركات الشاشة
             Assert.DoesNotContain("SectionHeader", xaml);

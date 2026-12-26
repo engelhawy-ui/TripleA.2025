@@ -114,7 +114,10 @@ namespace SimpleAccountingAppNew.Views
             {
                 _timer.Stop();
                 SharedServices.TreasuryEvents.TransactionUpdated -= RefreshData;
-                DbContextManager.DisposeSharedContext();
+                // داخل Shell قد يُعاد استخدام الصفحة/السياق المشترك
+                // بعد إخفائها؛ التخلص منه كلاسيكي فقط كما كان.
+                if (!IsHostedInShell)
+                    DbContextManager.DisposeSharedContext();
             };
         }
 

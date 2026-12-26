@@ -99,7 +99,7 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void PaymentsPage_SelectionHandlersGuardOnAppliedTracker_NotBoundProperty()
         {
-            string page = ReadSource("Supplier Payments Page XAML.xaml.cs");
+            string page = ReadSource("SupplierPaymentsContent.xaml.cs");
 
             Assert.Contains("_appliedSupplierSelection.TryApply(selectedSupplier.ID)", page);
             Assert.Contains("_appliedCustomerSelection.TryApply(selectedClient.ID)", page);
@@ -127,7 +127,7 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void PaymentsPage_ReloadsInvoices_OnNewPaymentAndOnEditFromList()
         {
-            string page = ReadSource("Supplier Payments Page XAML.xaml.cs");
+            string page = ReadSource("SupplierPaymentsContent.xaml.cs");
 
             string startNew = MethodBody(page, "private void StartNewPayment()");
             Assert.Contains("LoadFilteredPurchaseInvoices()", startNew);
@@ -143,7 +143,7 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void PaymentsPage_InvoiceSelectionFillsRemainingAmountVisibly()
         {
-            string page = ReadSource("Supplier Payments Page XAML.xaml.cs");
+            string page = ReadSource("SupplierPaymentsContent.xaml.cs");
             string handler = MethodBody(page,
                 "PurchaseInvoiceComboBox_SelectionChanged");
 
@@ -167,7 +167,7 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void PaymentsPage_SaveRejectsInvoiceOfAnotherSupplier_BeforeWriting()
         {
-            string page = ReadSource("Supplier Payments Page XAML.xaml.cs");
+            string page = ReadSource("SupplierPaymentsContent.xaml.cs");
             string save = MethodBody(page, "private async Task SavePaymentCoreInnerAsync");
 
             Assert.Contains(
@@ -375,7 +375,7 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void StatementPage_ClientListBuiltFromSupplierOnly_AllClientsFirst()
         {
-            string page = ReadSource("Supplier Account Statement Page XAML.xaml.cs");
+            string page = ReadSource("SupplierAccountStatementContent.xaml.cs");
             string refresh = MethodBody(page, "private void RefreshClientFilterOptions()");
 
             // الاستعلامان مقيدان بالمورد، والدفعات بقاعدة الإسناد

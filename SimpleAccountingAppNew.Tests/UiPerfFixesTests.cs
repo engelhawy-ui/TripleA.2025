@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
@@ -67,7 +67,7 @@ namespace SimpleAccountingAppNew.Tests
         [InlineData("Views/AdvancedReportsWindow.xaml.cs")]
         [InlineData("Views/CustomReportWindow.xaml.cs")]
         [InlineData("Views/TreasuryReportsPage.xaml.cs")]
-        [InlineData("Supplier Account Statement Page XAML.xaml.cs")]
+        [InlineData("SupplierAccountStatementContent.xaml.cs")]
         [InlineData("PreviewWindow.xaml.cs")]
         [InlineData("Services/Export/ReceiptDocumentBuilder.cs")]
         public void NamedPaths_ShowArabicErrorNotRawExceptionMessage(
@@ -162,7 +162,7 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void OfficeExpensesGrid_HasBoundedHeightForVirtualization()
         {
-            string xaml = Source("OfficeAccountsForm.xaml");
+            string xaml = Source("OfficeAccountsContent.xaml");
             int gridStart = xaml.IndexOf(
                 "x:Name=\"OfficeExpensesDataGrid\"",
                 StringComparison.Ordinal);

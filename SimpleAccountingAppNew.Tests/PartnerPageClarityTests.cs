@@ -29,10 +29,10 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         private static string Xaml() => File.ReadAllText(
-            Path.Combine(RepoRoot(), "PartnersPage.xaml"));
+            Path.Combine(RepoRoot(), "PartnersContent.xaml"));
 
         private static string Code() => File.ReadAllText(
-            Path.Combine(RepoRoot(), "PartnersPage.xaml.cs"));
+            Path.Combine(RepoRoot(), "PartnersContent.xaml.cs"));
 
         private static string Service() => File.ReadAllText(Path.Combine(
             RepoRoot(), "Services", "PartnerProfitService.cs"));

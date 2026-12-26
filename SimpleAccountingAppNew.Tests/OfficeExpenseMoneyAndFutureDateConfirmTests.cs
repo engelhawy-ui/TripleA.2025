@@ -84,7 +84,7 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void OfficeExpenseForm_NoCulturelessDecimalParseLeft()
         {
-            string form = Read("OfficeAccountsForm.xaml.cs");
+            string form = Read("OfficeAccountsContent.xaml.cs");
             Assert.DoesNotContain("decimal.Parse(", form);
             Assert.DoesNotContain("decimal.TryParse(", form);
             // التحقق والحفظ/التعديل وفلتر الإدخال كلها بالقارئ نفسه
@@ -97,13 +97,13 @@ namespace SimpleAccountingAppNew.Tests
         // ---------- (4) تأكيد التاريخ المستقبلي ----------
 
         [Theory]
-        [InlineData("AccountsForm.xaml.cs",
+        [InlineData("AccountsContent.xaml.cs",
             "DatePicker.SelectedDate.Value.Date > DateTime.Today")]
-        [InlineData("PurchaseInvoicesPage.xaml.cs",
+        [InlineData("PurchaseInvoicesContent.xaml.cs",
             "SelectedPurchaseInvoice.InvoiceDate.Date > DateTime.Today")]
-        [InlineData("Supplier Payments Page XAML.xaml.cs",
+        [InlineData("SupplierPaymentsContent.xaml.cs",
             "SelectedSupplierPayment.PaymentDate.Date > DateTime.Today")]
-        [InlineData("OfficeAccountsForm.xaml.cs",
+        [InlineData("OfficeAccountsContent.xaml.cs",
             "date.Date > DateTime.Today")]
         public void FutureDate_SafeConfirmNotBlock(
             string file, string condition)
@@ -117,7 +117,7 @@ namespace SimpleAccountingAppNew.Tests
         public void FutureDateConfirm_BeforeSideEffects()
         {
             // معاملة العميل: قبل اقتراح ربط عقد الترخيص والحفظ
-            string accounts = Read("AccountsForm.xaml.cs");
+            string accounts = Read("AccountsContent.xaml.cs");
             Assert.True(
                 accounts.IndexOf(FutureConfirm, StringComparison.Ordinal)
                 < accounts.IndexOf(
@@ -125,7 +125,7 @@ namespace SimpleAccountingAppNew.Tests
                     StringComparison.Ordinal));
 
             // فاتورة المشتريات: قبل تعديل الكائن وروابطه
-            string invoices = Read("PurchaseInvoicesPage.xaml.cs");
+            string invoices = Read("PurchaseInvoicesContent.xaml.cs");
             Assert.True(
                 invoices.IndexOf(FutureConfirm, StringComparison.Ordinal)
                 < invoices.IndexOf(
@@ -133,14 +133,14 @@ namespace SimpleAccountingAppNew.Tests
                     StringComparison.Ordinal));
 
             // دفعة المورد: قبل تأكيد تجاوز متبقي الفاتورة
-            string payments = Read("Supplier Payments Page XAML.xaml.cs");
+            string payments = Read("SupplierPaymentsContent.xaml.cs");
             Assert.True(
                 payments.IndexOf(FutureConfirm, StringComparison.Ordinal)
                 < payments.IndexOf(
                     "تجاوز متبقي الفاتورة", StringComparison.Ordinal));
 
             // مصروف المكتب: قبل فحص الرصيد ولمس المصروف المتتبَّع
-            string office = Read("OfficeAccountsForm.xaml.cs");
+            string office = Read("OfficeAccountsContent.xaml.cs");
             Assert.True(
                 office.IndexOf(FutureConfirm, StringComparison.Ordinal)
                 < office.IndexOf(

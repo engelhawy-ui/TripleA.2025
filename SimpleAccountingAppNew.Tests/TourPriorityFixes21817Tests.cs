@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -183,7 +183,7 @@ namespace SimpleAccountingAppNew.Tests
         public void ClientAccounts_DatePickerLocalizedOnThisPageOnly()
         {
             var xaml = File.ReadAllText(Path.Combine(
-                RepoRoot(), "AccountsForm.xaml"));
+                RepoRoot(), "AccountsContent.xaml"));
             Assert.Contains("Language=\"ar-EG\"", xaml);
             Assert.Contains("يوم/شهر/سنة", xaml);
             Assert.DoesNotContain("Enter text here", xaml);
@@ -282,7 +282,7 @@ namespace SimpleAccountingAppNew.Tests
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
             while (dir != null
-                   && !File.Exists(Path.Combine(dir.FullName, "AccountsForm.xaml")))
+                   && !File.Exists(Path.Combine(dir.FullName, "AccountsContent.xaml")))
                 dir = dir.Parent;
             return dir?.FullName
                    ?? throw new DirectoryNotFoundException("جذر المشروع غير موجود");
