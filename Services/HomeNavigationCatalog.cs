@@ -131,20 +131,13 @@ namespace SimpleAccountingAppNew.Services
         public static IReadOnlyList<HomeDestination> Search(
             UserRole? role, string? query, bool showAdvanced)
         {
-            string normalized = ArabicTextNormalizer.Normalize(query, ArabicNormalizeOptions.Search | ArabicNormalizeOptions.StripDefiniteArticle);
+            string[] terms = SearchFilterLogic.TermsOf(query);
             IEnumerable<HomeDestination> searched = All;
-            if (normalized.Length > 0)
+            if (terms.Length > 0)
             {
-                string[] terms = normalized.Split(
-                    ' ', StringSplitOptions.RemoveEmptyEntries);
                 searched = searched.Where(d =>
-                {
-                    string haystack = ArabicTextNormalizer.Normalize(
-                        $"{d.Title} {d.Group} {d.Keywords}",
-                        ArabicNormalizeOptions.Search | ArabicNormalizeOptions.StripDefiniteArticle);
-                    return terms.All(t => haystack.Contains(
-                        t, StringComparison.Ordinal));
-                });
+                    SearchFilterLogic.MatchesAllTerms(
+                        $"{d.Title} {d.Group} {d.Keywords}", terms));
             }
             else if (!showAdvanced)
             {

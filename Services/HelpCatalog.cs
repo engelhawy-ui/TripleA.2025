@@ -151,20 +151,14 @@ namespace SimpleAccountingAppNew.Services
         public static IReadOnlyList<HelpTopic> Search(
             UserRole? role, string? query)
         {
-            string normalized = ArabicTextNormalizer.Normalize(query, ArabicNormalizeOptions.Search | ArabicNormalizeOptions.StripDefiniteArticle);
+            string[] terms = SearchFilterLogic.TermsOf(query);
             IEnumerable<HelpTopic> searched = All;
-            if (normalized.Length > 0)
+            if (terms.Length > 0)
             {
-                string[] terms = normalized.Split(
-                    ' ', StringSplitOptions.RemoveEmptyEntries);
                 searched = searched.Where(t =>
-                {
-                    string haystack = ArabicTextNormalizer.Normalize(
+                    SearchFilterLogic.MatchesAllTerms(
                         $"{t.Title} {t.Summary} {t.Steps} {t.Keywords}",
-                        ArabicNormalizeOptions.Search | ArabicNormalizeOptions.StripDefiniteArticle);
-                    return terms.All(term => haystack.Contains(
-                        term, StringComparison.Ordinal));
-                });
+                        terms));
             }
             return searched
                 .Where(t => HomeNavigationCatalog.CanAccess(role, t.ScreenKey))
