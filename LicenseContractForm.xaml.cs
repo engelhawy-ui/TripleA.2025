@@ -197,6 +197,7 @@ namespace SimpleAccountingAppNew
         // التسليح بعد اكتمال التحميل/التعبئة حتى لا يظهر الحوار بلا تغيير
         private void RegisterUnsavedGuard()
         {
+            Loaded += (_, _) => HideShellChromeIfHosted();
             DirtyTracking.Attach(this, _dirty);
             UnsavedChangesGuard.Register(this, this);
             _dirty.Arm();
@@ -985,6 +986,20 @@ namespace SimpleAccountingAppNew
         {
             // بلا DialogResult مسبق: الإغلاق يمر بحارس التغييرات أولًا
             this.Close();
+        }
+
+        // داخل Shell زرّا «الرئيسية/الخروج» مكرران وميتان:
+        // الرئيسية كانت تفتح نافذة موازية والخروج ملك قائمة
+        // الـShell — يُخفيان حين المالك هو الـShell، ويبقيان
+        // بسلوكهما الكلاسيكي في أي استضافة أخرى. الرجوع/الإلغاء
+        // (بحارس التغييرات) هو مخرج الحوار المستضاف.
+        private void HideShellChromeIfHosted()
+        {
+            if (Owner is SimpleAccountingAppNew.Views.Shell.ShellWindow)
+            {
+                HomeButton.Visibility = Visibility.Collapsed;
+                ExitButton.Visibility = Visibility.Collapsed;
+            }
         }
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)

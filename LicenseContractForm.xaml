@@ -450,10 +450,10 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <Button Grid.Column="0" Content="الرئيسية"
+                <Button x:Name="HomeButton" Grid.Column="0" Content="الرئيسية"
                         Style="{StaticResource UnifiedHomeButtonStyle}"
                         Click="HomeButton_Click"/>
-                <Button Grid.Column="1" Content="الخروج من البرنامج" HorizontalAlignment="Right"
+                <Button x:Name="ExitButton" Grid.Column="1" Content="الخروج من البرنامج" HorizontalAlignment="Right"
                         Style="{StaticResource UnifiedExitButtonStyle}"
                         Click="ExitButton_Click"/>
 

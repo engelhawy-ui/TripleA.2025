@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using SimpleAccountingAppNew.Services.Navigation;
 using Xunit;
 
 namespace SimpleAccountingAppNew.Tests
@@ -116,17 +117,18 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
-        public void ClientsContent_PreselectsClientAndRegistersGuardOnHost()
+        public void ClientsContent_PreselectsClientWithoutHostGuardRegistration()
         {
             string code = Source("ClientsPageContent.xaml.cs");
             Assert.Contains(
                 "public ClientsPageContent(int? preselectedClientId,", code);
-            Assert.Contains("ClientsListBox.SelectedItem = preselected", code);
-            // الحارس على نافذة الاستضافة عند Loaded لا في المنشئ
-            Assert.Contains("Loaded += (_, _) => AttachToHostWindow()", code);
-            Assert.Contains("DirtyTracking.Attach(host, _dirty)", code);
-            Assert.Contains(
-                "UnsavedChangesGuard.Register(host, this)", code);
+            string shell = Source("ClientsPageContent.Shell.cs");
+            Assert.Contains("ClientsListBox.SelectedItem = preselected", shell);
+            // لا تسجيل على نافذة المضيف أبدًا: كان يستولي على
+            // حارس إغلاق الـShell ويبقى بعد مغادرة الصفحة
+            Assert.DoesNotContain("UnsavedChangesGuard.Register", code);
+            Assert.DoesNotContain("UnsavedChangesGuard.Register", shell);
+            Assert.DoesNotContain("AttachToHostWindow", code);
             // قائمة العملاء افتراضية التمرير للقوائم الكبيرة
             Assert.Contains("VirtualizingPanel.IsVirtualizing=\"True\"",
                 Source("ClientsPageContent.xaml"));
@@ -221,20 +223,22 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void DirtySource_OnlyWhereDirtyIsReal()
         {
-            // العملاء وحدهم لديهم dirty فعلي في W3 فيعلنون واجهة
-            // الحارس القائمة؛ الملخص قراءة/تصدير والعقود تحريرها
-            // حوارات بحارسها الخاص. بعد دمج W1 تُقلب الواجهة إلى
-            // IShellDirtySource — لا نسخ لعقد W1 على هذا الفرع
-            // حتى يبقى مستقلًا أخضر قبل الدمج.
-            string clients = Source("ClientsPageContent.xaml.cs");
-            Assert.Contains("IUnsavedChangesSource", clients);
-            Assert.DoesNotContain(
-                "using SimpleAccountingAppNew.Services.Navigation",
-                clients);
-            Assert.DoesNotContain("IUnsavedChangesSource",
-                Source("ClientsSummaryPageContent.xaml.cs"));
-            Assert.DoesNotContain("IUnsavedChangesSource",
-                Source("ProfessionalContractsPage.xaml.cs"));
+            // العملاء وحدهم لديهم dirty فعلي في W3 فيعلنون عقد
+            // الحارس الرسمي IShellDirtySource؛ الملخص قراءة/
+            // تصدير والعقود تحريرها حوارات بحارسها الخاص، فلا
+            // يعلنانه زورًا. الثلاثة على عقد دورة الحياة الرسمي.
+            Assert.True(typeof(IShellDirtySource)
+                .IsAssignableFrom(typeof(ClientsPageContent)));
+            Assert.True(typeof(IShellPageLifecycle)
+                .IsAssignableFrom(typeof(ClientsPageContent)));
+            Assert.True(typeof(IShellPageLifecycle)
+                .IsAssignableFrom(typeof(ClientsSummaryPageContent)));
+            Assert.True(typeof(IShellPageLifecycle)
+                .IsAssignableFrom(typeof(ProfessionalContractsPage)));
+            Assert.False(typeof(IShellDirtySource)
+                .IsAssignableFrom(typeof(ClientsSummaryPageContent)));
+            Assert.False(typeof(IShellDirtySource)
+                .IsAssignableFrom(typeof(ProfessionalContractsPage)));
         }
 
         [Fact]
@@ -255,6 +259,124 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("IsViewerBlocked", code);
             Assert.Contains("CanRevealUrbanPassword", code);
             Assert.Contains("UserRole.Viewer", code);
+        }
+
+        [Fact]
+        public void Clients_AddIntentExecutesAfterAsyncLoad()
+        {
+            string shell = Source("ClientsPageContent.Shell.cs");
+            // intent=add من بارامترات المسار لا قبول صامت
+            Assert.Contains("ShellParameterKeys.Intent", shell);
+            Assert.Contains("ShellIntents.Add", shell);
+            Assert.Contains("_pendingAddIntent = true", shell);
+            Assert.Contains("ApplyPendingSelectionAndIntent()", shell);
+            Assert.Contains("TryStartAddIntent();", shell);
+            string code = Source("ClientsPageContent.xaml.cs");
+            // قبل اكتمال التحميل تُعلَّق النية ولا تضيع
+            Assert.Contains("if (!_dataLoaded)", code);
+            Assert.Contains(
+                "PermissionService.CanCurrentUser(AppPermission.Create)",
+                code);
+        }
+
+        [Fact]
+        public void ClientsAndSummary_AsyncLoadNotSyncConstructor()
+        {
+            string clients = Source("ClientsPageContent.xaml.cs");
+            int ctorStart = clients.IndexOf(
+                "public ClientsPageContent(int? preselectedClientId,",
+                StringComparison.Ordinal);
+            int ctorEnd = clients.IndexOf(
+                "public bool TryStartAddIntent()", ctorStart,
+                StringComparison.Ordinal);
+            string ctor = clients.Substring(ctorStart, ctorEnd - ctorStart);
+            Assert.DoesNotContain("LoadAllClients()", ctor);
+            Assert.DoesNotContain("LoadEngineers()", ctor);
+            Assert.DoesNotContain("UpdateOldClientCodes()", ctor);
+            string clientsShell = Source("ClientsPageContent.Shell.cs");
+            Assert.Contains("ToListAsync(token)", clientsShell);
+            Assert.Contains("EnsureDataLoadedAsync", clientsShell);
+            Assert.Contains("OperationCanceledException", clientsShell);
+
+            string summary = Source("ClientsSummaryPageContent.xaml.cs");
+            Assert.DoesNotContain("LoadData();", summary);
+            string summaryShell =
+                Source("ClientsSummaryPageContent.Shell.cs");
+            Assert.Contains("QueryAllSummariesAsync", summaryShell);
+            Assert.Contains("ToListAsync(token)", summaryShell);
+            // تعريفات الملخص المالية كما هي في الاستعلامين
+            Assert.Contains("TransactionType.SupervisionFeeAccrual",
+                summaryShell);
+            Assert.Contains("Balance = totalIncome - totalExpense",
+                summaryShell);
+        }
+
+        [Fact]
+        public void SummaryAndContracts_ClientIdActuallyApplied()
+        {
+            string summaryShell =
+                Source("ClientsSummaryPageContent.Shell.cs");
+            Assert.Contains("ShellParameterKeys.ClientId", summaryShell);
+            Assert.Contains("SelectClientRow(_pendingClientId.Value)",
+                summaryShell);
+            Assert.Contains("ClientsDataGrid.SelectedItem = row",
+                summaryShell);
+            Assert.Contains("public int? SelectedClientId", summaryShell);
+
+            string contractsShell =
+                Source("ProfessionalContractsPage.Shell.cs");
+            Assert.Contains("ShellParameterKeys.ClientId", contractsShell);
+            Assert.Contains("_clientScopeId = clientId", contractsShell);
+            Assert.Contains("public int? ClientScopeId", contractsShell);
+            Assert.Contains("ShellParameterKeys.ContractId", contractsShell);
+            // منشئ النطاق القائم باقٍ لعقد المصنع
+            Assert.Contains("int? clientScopeId",
+                Source("ProfessionalContractsPage.xaml.cs"));
+        }
+
+        [Fact]
+        public void Clients_GuardDetachAndDisposeNoLeakNoDoublePrompt()
+        {
+            string shell = Source("ClientsPageContent.Shell.cs");
+            // تتبع على المحتوى نفسه بمعالجات مسمّاة تُفك بعينها
+            Assert.Contains("AttachDirtyTracking()", shell);
+            Assert.Contains("DetachDirtyTracking()", shell);
+            Assert.Contains("RemoveHandler(TextBox.TextChangedEvent", shell);
+            Assert.Contains("Unloaded -= ClientsContent_Unloaded", shell);
+            Assert.Contains("Loaded -= ClientsContent_Loaded", shell);
+            Assert.Contains("public void OnShellDispose()", shell);
+            Assert.Contains("CancelLoad()", shell);
+            // سؤال واحد بالحوار المركزي عند Esc مستضافًا
+            Assert.Contains("ConfirmHostedLeaveAsync", shell);
+            Assert.Contains("UnsavedChangesGuard.ShowChoiceDialog", shell);
+            // الملخص: تنظيف السياق المشترك مرة واحدة
+            string summary = Source("ClientsSummaryPageContent.xaml.cs");
+            Assert.Contains("_hostLeavingDone", summary);
+            Assert.Contains("OnHostLeaving()",
+                Source("ClientsSummaryPageContent.Shell.cs"));
+            // العقود: إلغاء التحميل عند التخلص
+            Assert.Contains("_loadCts?.Cancel()",
+                Source("ProfessionalContractsPage.Shell.cs"));
+        }
+
+        [Theory]
+        [InlineData("LicenseContractForm")]
+        [InlineData("SupervisionContractForm")]
+        public void ContractEditors_HideHomeExitOnlyInsideShell(string form)
+        {
+            string xaml = Source(form + ".xaml");
+            Assert.Contains("x:Name=\"HomeButton\"", xaml);
+            Assert.Contains("x:Name=\"ExitButton\"", xaml);
+            string code = Source(form + ".xaml.cs");
+            Assert.Contains("HideShellChromeIfHosted", code);
+            Assert.Contains("Owner is SimpleAccountingAppNew.Views.Shell.ShellWindow", code);
+            Assert.Contains("HomeButton.Visibility = Visibility.Collapsed", code);
+            Assert.Contains("ExitButton.Visibility = Visibility.Collapsed", code);
+            // السلوك الكلاسيكي باقٍ خارج الاستضافة
+            Assert.Contains("HomeButton_Click", code);
+            Assert.Contains("ExitButton_Click", code);
+            // حارس الحوار نفسه لم يتغير
+            Assert.Contains("UnsavedChangesGuard.Register(this, this)", code);
         }
     }
 }
