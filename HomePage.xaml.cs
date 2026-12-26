@@ -30,6 +30,8 @@ namespace SimpleAccountingAppNew
         private readonly Dictionary<string, UIElement> _homeToolsByKey =
             new(StringComparer.Ordinal);
         private bool _homeLayoutReady;
+        private string _selectedHomeGroup =
+            HomeNavigationCatalog.DailyGroup;
 
         public HomePage()
         {
@@ -630,6 +632,48 @@ namespace SimpleAccountingAppNew
 
             ClassicHomeToolsControl.Visibility = Visibility.Collapsed;
             GroupedHomeToolsPanel.Visibility = Visibility.Visible;
+            bool searching = !string.IsNullOrWhiteSpace(HomeToolSearchBox.Text);
+            if (!searching)
+            {
+                var tabs = new WrapPanel { Margin = new Thickness(10, 6, 10, 2) };
+                foreach (string tabGroup in new[]
+                {
+                    HomeNavigationCatalog.DailyGroup,
+                    HomeNavigationCatalog.SitesGroup,
+                    HomeNavigationCatalog.ReportsGroup,
+                    HomeNavigationCatalog.AdminGroup
+                })
+                {
+                    var tab = new Button
+                    {
+                        Content = tabGroup,
+                        Height = 36,
+                        Padding = new Thickness(16, 0, 16, 0),
+                        Margin = new Thickness(0, 0, 8, 0),
+                        Cursor = System.Windows.Input.Cursors.Hand,
+                        FontSize = 14,
+                        FontWeight = tabGroup == _selectedHomeGroup
+                            ? FontWeights.Bold : FontWeights.Normal,
+                        Background = new SolidColorBrush((Color)ColorConverter
+                            .ConvertFromString(tabGroup == _selectedHomeGroup
+                                ? "#1E3A5F" : "#EBF5FF")),
+                        Foreground = new SolidColorBrush((Color)ColorConverter
+                            .ConvertFromString(tabGroup == _selectedHomeGroup
+                                ? "#FFFFFF" : "#1A5276")),
+                        BorderBrush = new SolidColorBrush((Color)ColorConverter
+                            .ConvertFromString("#AED6F1")),
+                        BorderThickness = new Thickness(1)
+                    };
+                    string captured = tabGroup;
+                    tab.Click += (_, _) =>
+                    {
+                        _selectedHomeGroup = captured;
+                        ApplyHomeToolLayout();
+                    };
+                    tabs.Children.Add(tab);
+                }
+                GroupedHomeToolsPanel.Children.Add(tabs);
+            }
             foreach (string group in new[]
             {
                 HomeNavigationCatalog.DailyGroup,
@@ -644,6 +688,7 @@ namespace SimpleAccountingAppNew
                     .Where(d => d.Group == group)
                     .ToList();
                 if (destinations.Count == 0) continue;
+                if (!searching && group != _selectedHomeGroup) continue;
                 GroupedHomeToolsPanel.Children.Add(new TextBlock
                 {
                     Text = group,

@@ -276,7 +276,7 @@
             <Frame x:Name="MainFrame" Grid.Row="0" Grid.RowSpan="4" NavigationUIVisibility="Hidden" Background="Transparent" Visibility="Collapsed"/>
 
             <!-- Welcome Section -->
-            <Border x:Name="WelcomeSection" Grid.Row="0" Background="White" CornerRadius="12" Padding="24" Margin="0,0,0,16">
+            <Border x:Name="WelcomeSection" Grid.Row="1" Background="White" CornerRadius="12" Padding="14,10" Margin="0,0,0,10">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -286,7 +286,7 @@
                     <StackPanel Grid.Column="0">
                         <TextBlock x:Name="WelcomeTextBlock"
                                   Text="مرحباً بك في النظام"
-                                  FontSize="28"
+                                  FontSize="20"
                                   FontWeight="Bold"
                                   Foreground="#2C3E50"/>
                         <TextBlock Text="اختر الوظيفة التي تريد القيام بها من القائمة أدناه"
@@ -297,28 +297,28 @@
 
                     <!-- Quick Stats -->
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="20,0,0,0">
-                        <Border Background="#EBF5FF" CornerRadius="8" Padding="15" Margin="0,0,10,0">
+                        <Border Background="#EBF5FF" CornerRadius="8" Padding="10,6" Margin="0,0,8,0">
                             <StackPanel>
                                 <TextBlock Text="العملاء" FontSize="12" Foreground="#566573" HorizontalAlignment="Center"/>
                                 <TextBlock x:Name="ClientsCountText" Text="0" FontSize="20" FontWeight="Bold" Foreground="#3498DB" HorizontalAlignment="Center"/>
                             </StackPanel>
                         </Border>
 
-                        <Border Background="#F0F9FF" CornerRadius="8" Padding="15" Margin="0,0,10,0">
+                        <Border Background="#F0F9FF" CornerRadius="8" Padding="10,6" Margin="0,0,8,0">
                             <StackPanel>
                                 <TextBlock Text="المعاملات" FontSize="12" Foreground="#566573" HorizontalAlignment="Center"/>
                                 <TextBlock x:Name="TransactionsCountText" Text="0" FontSize="20" FontWeight="Bold" Foreground="#0EA5E9" HorizontalAlignment="Center"/>
                             </StackPanel>
                         </Border>
 
-                        <Border Background="#F0FDF4" CornerRadius="8" Padding="15" Margin="0,0,10,0">
+                        <Border Background="#F0FDF4" CornerRadius="8" Padding="10,6" Margin="0,0,8,0">
                             <StackPanel>
                                 <TextBlock Text="الفواتير" FontSize="12" Foreground="#566573" HorizontalAlignment="Center"/>
                                 <TextBlock x:Name="InvoicesCountText" Text="0" FontSize="20" FontWeight="Bold" Foreground="#10B981" HorizontalAlignment="Center"/>
                             </StackPanel>
                         </Border>
 
-                        <Border Background="#FEF3C7" CornerRadius="8" Padding="15" Margin="0,0,10,0">
+                        <Border Background="#FEF3C7" CornerRadius="8" Padding="10,6" Margin="0,0,8,0">
                             <StackPanel>
                                 <TextBlock Text="الإشعارات" FontSize="12" Foreground="#566573" HorizontalAlignment="Center"/>
                                 <TextBlock x:Name="NotificationsCountText" Text="0" FontSize="20" FontWeight="Bold" Foreground="#F59E0B" HorizontalAlignment="Center"/>
@@ -332,7 +332,7 @@
                  الأرقام من MorningBoardService بالتعريفات الموحدة،
                  والنقر ينقل للشاشة المختصة. التحليل المالي في
                  التقارير المتقدمة بمركز التقارير (زر في رأس اللوحة). -->
-            <Border x:Name="MorningBoardSection" Grid.Row="1" Background="White"
+            <Border x:Name="MorningBoardSection" Grid.Row="2" Background="White"
                     CornerRadius="12" Padding="16,10" Margin="0,0,0,10">
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
@@ -422,7 +422,7 @@
             </Border>
 
             <!-- تبسيط الرئيسية: بحث أدوات ووصول مباشر وطي المتقدم -->
-            <Border x:Name="HomeToolsToolbar" TextElement.FontFamily="Segoe UI" Grid.Row="2" Background="White"
+            <Border x:Name="HomeToolsToolbar" TextElement.FontFamily="Segoe UI" Grid.Row="0" Background="White"
                     CornerRadius="12" Padding="14,10" Margin="0,0,0,12"
                     BorderBrush="#DCE6F1" BorderThickness="1">
                 <Grid>

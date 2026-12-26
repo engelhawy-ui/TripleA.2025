@@ -379,6 +379,8 @@ try {
     Save-Screenshot '02b2-home-advanced-hidden-bottom.png'
     Click-Element (Find-ById $homeWin 'ShowAdvancedHomeToolsToggle' 30) 'ShowAdvancedHomeToolsToggle'
     Start-Sleep -Seconds 2
+    Click-Element (Find-ByName $homeWin 'الإدارة والأدوات' 30) 'Admin group tab'
+    Start-Sleep -Seconds 2
     Activate-Window $homeWin 'home-advanced-scroll'
     [CiMouse]::SetCursorPos(960, 700)
     for ($i = 0; $i -lt 12; $i++) { [CiMouse]::Wheel(960, 700, -1200); Start-Sleep -Milliseconds 250 }

@@ -134,7 +134,7 @@ namespace SimpleAccountingAppNew
 
         // لوحة صباح المكتب في الرئيسية مطوية (اختيار المستخدم،
         // يُحفظ في الإعدادات الموحدة؛ غيابه من ملف قديم = مفتوحة).
-        public bool MorningBoardCollapsed { get; set; } = false;
+        public bool MorningBoardCollapsed { get; set; } = true;
 
         // تبسيط الرئيسية: إظهار الأدوات المتقدمة وحالة الرجوع
         // للشكل الكلاسيكي. غيابهما من ملف قديم = متقدم مطوي
