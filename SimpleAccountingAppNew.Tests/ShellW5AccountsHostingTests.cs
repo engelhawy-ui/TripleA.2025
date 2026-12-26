@@ -174,10 +174,127 @@ namespace SimpleAccountingAppNew.Tests
             string invoices = Read("PurchaseInvoicesPage.xaml.cs");
             Assert.Contains("IKeyboardShortcutHost", invoices);
             Assert.Contains("PageContent.TrySaveShortcut()", invoices);
+            Assert.Contains("PageContent.TryFocusSearchShortcut()", invoices);
+            Assert.Contains("PageContent.EnterSavesForm", invoices);
             Assert.Contains("PageContent.RefreshCompanyInfo()",
                 Read("AccountsForm.xaml.cs"));
             Assert.Contains("PageContent.RefreshCompanyInfo()",
                 Read("Supplier Payments Page XAML.xaml.cs"));
+            // افتراض الواجهة الأصلي صريح في المحتوى: لا بحث
+            // بالاختصار ولا حفظ بـEnter في صفحة فواتير الشراء
+            string content = Read("PurchaseInvoicesContent.xaml.cs");
+            Assert.Contains(
+                "public bool TryFocusSearchShortcut() => false;", content);
+            Assert.Contains("public bool EnterSavesForm => false;", content);
+        }
+
+        // أخطاء CI 51877633306: مراجع انتقلت من Window إلى
+        // Content — لا مرجع محتوى لاسم wrapper قديم، ولا تمرير
+        // المحتوى نفسه حيث يُنتظر Window/Window?
+        [Theory]
+        [InlineData("AccountsContent.xaml.cs")]
+        [InlineData("OfficeAccountsContent.xaml.cs")]
+        [InlineData("SuppliersContent.xaml.cs")]
+        [InlineData("SupplierPaymentsContent.xaml.cs")]
+        [InlineData("SupplierAccountStatementContent.xaml.cs")]
+        [InlineData("PurchaseInvoicesContent.xaml.cs")]
+        [InlineData("PartnersContent.xaml.cs")]
+        [InlineData("TreasuryHistoryContent.xaml.cs")]
+        public void Content_NeverReferencesClassicWrapperOrItselfAsWindow(
+            string file)
+        {
+            string source = Read(file);
+            Assert.DoesNotContain("AccountsForm.", source);
+            Assert.DoesNotContain("OfficeAccountsForm.", source);
+            Assert.DoesNotContain("SupplierAccountStatementPage.", source);
+            Assert.DoesNotContain("TreasuryHistoryWindow.", source);
+            Assert.DoesNotContain("owner: this", source);
+            Assert.DoesNotContain("GoHome(this)", source);
+            Assert.DoesNotContain("GoReportsCenter(this)", source);
+        }
+
+        [Fact]
+        public void Content_WindowArguments_UseHostWindow()
+        {
+            Assert.Contains("GoHome(Window.GetWindow(this)!);",
+                Read("SupplierAccountStatementContent.xaml.cs"));
+            Assert.Contains("GoReportsCenter(Window.GetWindow(this)!);",
+                Read("TreasuryHistoryContent.xaml.cs"));
+            Assert.Contains("GoHome(Window.GetWindow(this)!);",
+                Read("TreasuryHistoryContent.xaml.cs"));
+            foreach (string file in new[]
+            {
+                "OfficeAccountsContent.xaml.cs",
+                "PartnersContent.xaml.cs",
+                "PurchaseInvoicesContent.xaml.cs",
+                "TreasuryHistoryContent.xaml.cs"
+            })
+                Assert.Contains("Window.GetWindow(this))",
+                    Read(file));
+            // المراجع الذاتية على المحتوى لا على الـwrapper
+            Assert.Contains("CityDisplay(client.CityAndGovernorate)",
+                Read("AccountsContent.xaml.cs"));
+            Assert.Contains("ClientDirectStatusText(invoice.Payer)",
+                Read("SupplierAccountStatementContent.xaml.cs"));
+            Assert.Contains(
+                "OfficeAccountsContent.DefaultExpenseTypeFilter",
+                Read("OfficeAccountsContent.xaml.cs"));
+            Assert.Contains(
+                "TreasuryHistoryContent.TypeDisplayName(type)",
+                Read("TreasuryHistoryContent.xaml.cs"));
+        }
+
+        [Fact]
+        public void Wrappers_ForwardMovedMembers_ForClassicCallers()
+        {
+            string accounts = Read("AccountsForm.xaml.cs");
+            Assert.Contains("AccountsContent.CityDisplay(city)", accounts);
+            Assert.Contains("AccountsContent.ChooseClientPrompt", accounts);
+            Assert.Contains("AccountsContent.CreatePageContext(", accounts);
+            Assert.Contains(
+                "AccountsContent.LoadClientsForSearch(context)", accounts);
+            Assert.Contains(
+                "AccountsContent.LoadClientTransactions(context, clientId)",
+                accounts);
+            Assert.Contains(
+                "AccountsContent.InitialClientSelection(", accounts);
+            Assert.Contains(
+                "AccountsContent.ResolveClientSelection(", accounts);
+
+            string office = Read("OfficeAccountsForm.xaml.cs");
+            Assert.Contains(
+                "OfficeAccountsContent.DefaultExpenseTypeFilter", office);
+            Assert.Contains(
+                "OfficeAccountsContent.CanSeePersonalExpenses(role)",
+                office);
+            Assert.Contains(
+                "OfficeAccountsContent.EffectiveExpenseTypeFilter(",
+                office);
+            Assert.Contains(
+                "OfficeAccountsContent.CanSeeSalaryExpenses(role)",
+                office);
+            Assert.Contains(
+                "OfficeAccountsContent.IsAmountTextInputAllowed(", office);
+
+            // مستدعون خارج النطاق (HomePage/تفاصيل المشروع)
+            string partners = Read("PartnersPage.xaml.cs");
+            Assert.Contains(
+                "public static bool IsManager => PartnersContent.IsManager;",
+                partners);
+            Assert.Contains("PartnersContent.RequireManager(owner)",
+                partners);
+
+            string statement =
+                Read("Supplier Account Statement Page XAML.xaml.cs");
+            Assert.Contains("PageContent.LoadAccountStatement();",
+                statement);
+            Assert.Contains(
+                "SupplierAccountStatementContent.ClientDirectStatusText(",
+                statement);
+
+            Assert.Contains(
+                "TreasuryHistoryContent.TypeDisplayName(type)",
+                Read("TreasuryHistoryWindow.xaml.cs"));
         }
     }
 }
