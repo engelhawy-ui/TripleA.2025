@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text.RegularExpressions;
 using Xunit;
 
 namespace SimpleAccountingAppNew.Tests
@@ -29,6 +30,18 @@ namespace SimpleAccountingAppNew.Tests
         private static string Read(string fileName)
             => File.ReadAllText(Path.Combine(RepoRoot(), fileName))
                 .Replace("\r\n", "\n");
+
+        // مقطع مصدر من علامة بداية إلى علامة نهاية (أو آخر الملف)
+        private static string Segment(
+            string source, string start, string? end)
+        {
+            int from = source.IndexOf(start, StringComparison.Ordinal);
+            Assert.True(from >= 0, $"لم توجد علامة البداية: {start}");
+            if (end == null) return source.Substring(from);
+            int to = source.IndexOf(end, from, StringComparison.Ordinal);
+            Assert.True(to > from, $"لم توجد علامة النهاية: {end}");
+            return source.Substring(from, to - from);
+        }
 
         [Theory]
         [InlineData("AccountsContent", "AccountsForm")]
@@ -242,6 +255,59 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains(
                 "TreasuryHistoryContent.TypeDisplayName(type)",
                 Read("TreasuryHistoryContent.xaml.cs"));
+        }
+
+        // أخطاء CI 51878972382 (CS0103): كلاسات ReportBuilder
+        // والمحوّلات أنواع شقيقة لكلاس المحتوى لا متداخلة فيه،
+        // فالعضو static المنقول لا يُرى فيها إلا مؤهلًا باسم
+        // كلاس المحتوى — الاستدعاء غير المؤهل داخل المحتوى
+        // نفسه يبقى صحيحًا كما هو
+        [Fact]
+        public void SiblingTypes_QualifyMovedStaticMembers()
+        {
+            string accountsBuilder = Segment(
+                Read("AccountsContent.xaml.cs"),
+                "class ClientStatementReportBuilder",
+                "class TransactionTypeArabicConverter");
+            Assert.Contains(
+                "AccountsContent.CityDisplay(client.CityAndGovernorate)",
+                accountsBuilder);
+            Assert.False(Regex.IsMatch(accountsBuilder,
+                @"(?<![\w.])CityDisplay\("),
+                "CityDisplay غير مؤهلة داخل ClientStatementReportBuilder");
+
+            string supplierBuilder = Segment(
+                Read("SupplierAccountStatementContent.xaml.cs"),
+                "class SupplierStatementReportBuilder",
+                "class AccountEntry");
+            Assert.Contains(
+                "SupplierAccountStatementContent.ClientDirectStatusText(invoice.Payer)",
+                supplierBuilder);
+            Assert.False(Regex.IsMatch(supplierBuilder,
+                @"(?<![\w.])ClientDirectStatusText\("),
+                "ClientDirectStatusText غير مؤهلة داخل SupplierStatementReportBuilder");
+
+            // سياقان شقيقان آخران مؤهلان أصلًا — حارس ضد التراجع
+            string officeSnapshot = Segment(
+                Read("OfficeAccountsContent.xaml.cs"),
+                "class OfficeExpensesFilterSnapshot",
+                "class OfficeExpensesFilterTotal");
+            Assert.Contains(
+                "OfficeAccountsContent.DefaultExpenseTypeFilter",
+                officeSnapshot);
+            Assert.False(Regex.IsMatch(officeSnapshot,
+                @"(?<![\w.])DefaultExpenseTypeFilter\b"),
+                "DefaultExpenseTypeFilter غير مؤهلة داخل OfficeExpensesFilterSnapshot");
+
+            string treasuryConverter = Segment(
+                Read("TreasuryHistoryContent.xaml.cs"),
+                "class TransactionTypeNameConverter", null);
+            Assert.Contains(
+                "TreasuryHistoryContent.TypeDisplayName(type)",
+                treasuryConverter);
+            Assert.False(Regex.IsMatch(treasuryConverter,
+                @"(?<![\w.])TypeDisplayName\("),
+                "TypeDisplayName غير مؤهلة داخل TransactionTypeNameConverter");
         }
 
         [Fact]
