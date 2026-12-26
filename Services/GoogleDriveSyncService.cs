@@ -146,7 +146,7 @@ namespace SimpleAccountingAppNew.Services
         /// (المحلي/المنزّل من درايف/الأصل)، لا من هذه الحالة وحدها.
         /// </summary>
         public long? LastSyncedGeneration { get; set; }
-        /// <summary>وقت آخر تحذير مزامنة محفوظ (منع رفع/تعارض) — يُعرض في بطاقة المزامنة بالإعدادات.</summary>
+        /// <summary>وقت آخر تحذير مزامنة محفوظ (منع رفع/تعارض) — يُعرض في بطاقة المزامنة بصفحة النسخ الاحتياطي.</summary>
         public DateTime? LastWarningUtc { get; set; }
         /// <summary>
         /// نص آخر تحذير مزامنة بالعربية. يُحفظ عند منع الرفع أو التعارض حتى لا تبتلعه
@@ -555,7 +555,7 @@ namespace SimpleAccountingAppNew.Services
             if (passwords.Count == 0)
                 throw new BackupEncryptionException(
                     "نسخة Google Drive مشفرة بكلمة سر، ولا توجد كلمة سر محفوظة على " +
-                    "هذا الجهاز. أدخل كلمة سر التشفير نفسها في الإعدادات ← أمان النسخ " +
+                    "هذا الجهاز. أدخل كلمة سر التشفير نفسها في صفحة النسخ الاحتياطي ← أمان النسخ " +
                     "والمزامنة ثم زامن مرة أخرى — لم يتم تغيير أي نسخة.");
             string plainTemp = path + ".plain-" + Guid.NewGuid().ToString("N") + ".db";
             try
@@ -588,7 +588,7 @@ namespace SimpleAccountingAppNew.Services
         }
         /// <summary>
         /// علامة «استُعيدت نسخة ولم تُصالَح حالة المزامنة بعد». تبقى عبر إعادة
-        /// التشغيل حتى يختار المستخدم المصالحة من الإعدادات أو تنجح مزامنة
+        /// التشغيل حتى يختار المستخدم المصالحة من صفحة النسخ الاحتياطي أو تنجح مزامنة
         /// نظيفة أو يُقطع الاتصال — وطوال بقائها تتوقف المزامنة التلقائية
         /// (بدءاً وإغلاقاً) حتى لا تصطدم النسخة المستعادة بحارس الرفع برسالة
         /// محيّرة قبل أن يقرر المستخدم مصيرها.
@@ -1895,7 +1895,7 @@ namespace SimpleAccountingAppNew.Services
                             stampGenerationOverride: remoteGeneration,
                             successMessage: EncryptionDesired
                                 ? "قاعدة البيانات محدّثة — وتم تشفير نسخة Google Drive بكلمة سرك."
-                                : "قاعدة البيانات محدّثة — وأُعيد رفع نسخة Google Drive دون تشفير كما اخترت في الإعدادات.");
+                                : "قاعدة البيانات محدّثة — وأُعيد رفع نسخة Google Drive دون تشفير كما اخترت في صفحة النسخ الاحتياطي.");
                     }
 
                     // تطابق مثبت بالبصمة: إعادة تأسيس الحالة والأصل على النسخة
@@ -2003,7 +2003,7 @@ namespace SimpleAccountingAppNew.Services
                     TryDeleteFile(SnapshotPath);
                     return await HandleConflictAsync(service, state, remoteFile, progress, cancellationToken,
                         warningMessage: warning + " وحُفظت نسخة درايف كملف تعارض. لحسمها من داخل البرنامج: " +
-                                        "من الإعدادات ← بطاقة المزامنة اختر «اعتماد نسخة السحابة» أو «اعتماد النسخة المحلية».",
+                                        "من صفحة النسخ الاحتياطي ← بطاقة المزامنة اختر «اعتماد نسخة السحابة» أو «اعتماد النسخة المحلية».",
                         blockedRemoteNewer: true);
                 }
             }
@@ -2388,7 +2388,7 @@ namespace SimpleAccountingAppNew.Services
             state.LastConflictUtc = DateTime.UtcNow;
             state.LastConflictFilePath = conflictPath;
             // التحذير محفوظ في الحالة حتى لا تبتلعه المزامنة التلقائية الصامتة؛
-            // يظهر في بطاقة المزامنة بالإعدادات ويُمسح عند مزامنة نظيفة قادمة
+            // يظهر في بطاقة المزامنة بصفحة النسخ الاحتياطي ويُمسح عند مزامنة نظيفة قادمة
             SetSyncWarning(state, message,
                 blockedRemoteNewer ? WarningKindBlockedRemoteNewer : WarningKindConflict);
             SaveState(state);
@@ -2460,7 +2460,7 @@ namespace SimpleAccountingAppNew.Services
                     LogError($"MergeAndSync: merge refused: {refused.Message}");
                     return await HandleConflictAsync(service, state, remoteFile, progress, cancellationToken,
                         warningMessage: "تعذّر الدمج التلقائي: " + refused.Message +
-                                        " لم تُستبدل أي نسخة. لحسمها من داخل البرنامج: من الإعدادات ← بطاقة المزامنة " +
+                                        " لم تُستبدل أي نسخة. لحسمها من داخل البرنامج: من صفحة النسخ الاحتياطي ← بطاقة المزامنة " +
                                         "اختر «اعتماد نسخة السحابة» أو «اعتماد النسخة المحلية».");
                 }
                 foreach (string mergeWarning in mergeResult.Warnings)
@@ -2477,7 +2477,7 @@ namespace SimpleAccountingAppNew.Services
                              $"fkViolations={mergeResult.ForeignKeyViolations}, validation={mergedError})");
                     return await HandleConflictAsync(service, state, remoteFile, progress, cancellationToken,
                         warningMessage: "تعذّر إتمام الدمج التلقائي بأمان، ولم يتم تغيير أي نسخة. " +
-                                        "لحسمها من داخل البرنامج: من الإعدادات ← بطاقة المزامنة " +
+                                        "لحسمها من داخل البرنامج: من صفحة النسخ الاحتياطي ← بطاقة المزامنة " +
                                         "اختر «اعتماد نسخة السحابة» أو «اعتماد النسخة المحلية».");
                 }
 
@@ -2742,7 +2742,7 @@ namespace SimpleAccountingAppNew.Services
                 Consider(SyncBadgeSeverity.Warning,
                     "⚠ استعادة بانتظار مصالحة المزامنة",
                     "استُعيدت نسخة احتياطية ولم تُصالَح حالة المزامنة بعد — " +
-                    "من الإعدادات اختر «اعتبار المستعادة هي الأساس» أو زامِن يدوياً. " +
+                    "من صفحة النسخ الاحتياطي اختر «اعتبار المستعادة هي الأساس» أو زامِن يدوياً. " +
                     "المزامنة التلقائية متوقفة حتى تقرر.");
             }
             // بقايا تحذير الاستعادة (بلا علامة مصالحة) مؤجلة
@@ -2835,7 +2835,7 @@ namespace SimpleAccountingAppNew.Services
                 state.PendingDownload = null;
                 SetSyncWarning(state,
                     "تمت استعادة نسخة احتياطية فوق قاعدة البيانات. المزامنة التلقائية متوقفة " +
-                    "حتى تقرر: من بطاقة المزامنة في الإعدادات اختر «اعتبار المستعادة هي الأساس» " +
+                    "حتى تقرر: من بطاقة المزامنة في صفحة النسخ الاحتياطي اختر «اعتبار المستعادة هي الأساس» " +
                     "لتصبح النسخة المستعادة هي المعتمدة وتُرفع إلى جوجل درايف في المزامنة التالية، " +
                     "أو زامِن يدوياً ليتعامل حارس الرفع والدمج مع النسختين كما هما.",
                     WarningKindRestore);

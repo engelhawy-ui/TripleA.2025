@@ -223,9 +223,10 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 "معاملة ترخيص تفاصيل خطوات رخصة", 6, sidebar: false,
                 windowType: "SimpleAccountingAppNew.Views.Workflow.WorkflowDetailsWindow"),
 
-            // ---------- الحسابات (مفتوحة في الصورة بأربعة فقط) ----------
-            // مدفوعات الموردين وكشف حساب المورد وجهتان مسجلتان
-            // للبحث والرابط العميق والمساعدة، بلا ظهور في الشريط
+            // ---------- الحسابات ----------
+            // مدفوعات الموردين ظاهرة في الشريط بقرار تجربة
+            // 2026-12-26؛ كشف حساب المورد وحده مسجل للبحث
+            // والرابط العميق والمساعدة بلا ظهور في الشريط
             Route(ShellRoutes.Treasury, "الخزينة", ShellGroups.Accounts, "💰",
                 AppPermission.ViewFinancialRecords, ShellRouteKind.Hosted,
                 "كاش بنك محفظة عهدة خزينة بنوك", 0, pin: true,
@@ -247,7 +248,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 windowType: "SimpleAccountingAppNew.PurchaseInvoicesPage"),
             Route(ShellRoutes.SupplierPayments, "مدفوعات الموردين", ShellGroups.Accounts, "💳",
                 AppPermission.ViewFinancialRecords, ShellRouteKind.Hosted,
-                "موردين سداد دفع مورد مدفوعات", 3, sidebar: false,
+                "موردين سداد دفع مورد مدفوعات", 3,
                 sidebarButton: "SupplierPaymentsSidebarButton",
                 homeKey: "SupplierPaymentsButton",
                 windowType: "SimpleAccountingAppNew.SupplierPaymentsPage"),

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -23,6 +24,8 @@ namespace SimpleAccountingAppNew.Views
         // أثناء التهيئة تُضبط القيم من الإعدادات: معالجات
         // التغيير لا تحفظ ولا تطلب صلاحية ولا تحذف عندها
         private bool _initializing = true;
+        private Button? _mergeConflictsButton;
+        private bool _pendingScrollToCloudSync;
 
         public string BackupPath
         {
@@ -41,8 +44,9 @@ namespace SimpleAccountingAppNew.Views
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
 
-        public BackupRestoreWindowContent()
+        public BackupRestoreWindowContent(bool scrollToCloudSync = false)
         {
+            _pendingScrollToCloudSync = scrollToCloudSync;
             InitializeComponent();
             RegisterShellChrome(HomeButton, ExitButton, ShellSidebar);
             SetUnsavedChangesTitle("النسخ الاحتياطي والاستعادة");
@@ -50,7 +54,7 @@ namespace SimpleAccountingAppNew.Views
             // Initialize services
             _backupService = new BackupService(new AppDbContext());
             _cloudSyncService = new CloudSyncService();
-            // مجلد النسخ من الإعدادات الموحدة نفسها التي تحررها صفحة الإعدادات
+            // مجلد النسخ من الإعدادات الموحدة نفسها
             _backupPath = _backupService.GetBackupPath();
             _selectedBackupPath = _backupPath;
 
@@ -61,6 +65,7 @@ namespace SimpleAccountingAppNew.Views
                 Math.Clamp(SettingsManager.CurrentSettings?.BackupIntervalIndex ?? 0, 0, 3);
             KeepLast10BackupsCheckBox.IsChecked =
                 SettingsManager.CurrentSettings?.KeepLast10AutomaticBackups ?? true;
+            LoadMovedBackupSettings();
             // تنفيذ الحد عند الفتح نفسه: ما تراكم فوق 10 تلقائية
             // قبل هذا الإصلاح يُدوَّر الآن، لا بعد النسخ التالي فقط
             if (KeepLast10BackupsCheckBox.IsChecked == true)
@@ -74,13 +79,75 @@ namespace SimpleAccountingAppNew.Views
 
             // Check cloud sync status
             CheckCloudSyncStatus();
+            RefreshCloudSyncStatus();
+            if (_pendingScrollToCloudSync)
+                Loaded += (_, _) => Dispatcher.BeginInvoke(
+                    new Action(ScrollToCloudSyncCard),
+                    System.Windows.Threading.DispatcherPriority.Loaded);
 
             // إيقاف المؤقّت انتقل إلى OnHostClosing (Closed عبر
             // الـwrapper؛ داخل Shell عند التخلص الصريح فقط).
 
             // النسخ والاستعادة Admin/Manager فقط مهما كان مسار الفتح
             GuardWindowPermissionOnLoad(AppPermission.Backup);
+            // تتبع اتساخ مقيد بعناصر إعدادات النسخ المنقولة من
+            // الإعدادات وحدها: بقية عناصر الصفحة تحفظ فورًا أو
+            // أفعال، فلا مطالبة مغادرة كاذبة بسببها، وتعديل
+            // التشفير/الجدولة لا يضيع صامتًا عند المغادرة
+            EnableDirtyTracking(source =>
+                source is FrameworkElement element
+                && MovedBackupSettingsControls.Contains(element.Name));
+            ResetTrackedDirty();
             _initializing = false;
+        }
+
+        private static readonly HashSet<string>
+            MovedBackupSettingsControls = new()
+            {
+                "FullBackupDestinationTextBox",
+                "FullBackupScheduleCheckBox",
+                "FullBackupIntervalComboBox",
+                "BackupEncryptionCheckBox",
+                "BackupEncryptionPasswordBox",
+                "BackupEncryptionConfirmBox"
+            };
+
+        /// <summary>
+        /// إعدادات النسخة الشاملة المجدولة والتشفير: انتقلت من
+        /// الإعدادات إلى هنا بقرار توحيد النسخ في هذه الصفحة،
+        /// بنفس المفاتيح والقيم الافتراضية تمامًا.
+        /// </summary>
+        private void LoadMovedBackupSettings()
+        {
+            FullBackupDestinationTextBox.Text =
+                SettingsManager.CurrentSettings?.FullBackupDestinationPath ?? string.Empty;
+            FullBackupScheduleCheckBox.IsChecked =
+                SettingsManager.CurrentSettings?.FullBackupScheduleEnabled ?? true;
+            FullBackupIntervalComboBox.SelectedIndex =
+                (SettingsManager.CurrentSettings?.FullBackupIntervalDays ?? 7) switch
+                {
+                    <= 1 => 0,
+                    >= 30 => 2,
+                    _ => 1
+                };
+            BackupEncryptionCheckBox.IsChecked =
+                SettingsManager.CurrentSettings?.BackupEncryptionEnabled ?? false;
+            BackupEncryptionPasswordBox.Clear();
+            BackupEncryptionConfirmBox.Clear();
+            RefreshBackupEncryptionStatus();
+        }
+
+        // حفظ حارس المغادرة بمسار زر الحفظ نفسه
+        public override Task<bool> SaveUnsavedChangesAsync() =>
+            Task.FromResult(!HasUnsavedChanges || SaveBackupSettings());
+
+        public override void DiscardUnsavedChanges()
+        {
+            using (SuspendDirtyTracking())
+            {
+                LoadMovedBackupSettings();
+            }
+            ResetTrackedDirty();
         }
 
         /// <summary>حالة النسخة الشاملة: آخر نسخة وتنبيه القدم إن مرت الفترة بلا نسخة.</summary>
@@ -96,9 +163,9 @@ namespace SimpleAccountingAppNew.Views
                 FullBackupStatusTextBlock.Text = decision.WarningMessage != null
                     ? "⚠️ " + last + " — " + decision.WarningMessage.Replace("\n", " ")
                     : last + (decision.State == FullBackupScheduleState.Disabled
-                        ? " — الجدولة معطلة من الإعدادات"
+                        ? " — الجدولة معطلة"
                         : string.IsNullOrWhiteSpace(settings?.FullBackupDestinationPath)
-                            ? " — اختر وجهة النسخة الشاملة المجدولة من الإعدادات"
+                            ? " — اختر وجهة النسخة الشاملة المجدولة أدناه في هذه الصفحة"
                             : $" — الوجهة المجدولة: {settings.FullBackupDestinationPath}");
                 FullBackupStatusTextBlock.Foreground = decision.WarningMessage != null
                     ? System.Windows.Media.Brushes.DarkOrange
@@ -1103,10 +1170,459 @@ namespace SimpleAccountingAppNew.Views
             }
         }
 
+        // ---------------------------------------------------------------
+        // المزامنة السحابية مع Google Drive (إصدار 1.1.1)
+        // ---------------------------------------------------------------
+
+        private void RefreshCloudSyncStatus()
+        {
+            // مؤشر تعارضات الدمج يُحدَّث دائماً (حتى دون اتصال — التعارضات محلية)
+            int mergeConflicts = RefreshMergeConflictsIndicator();
+            string conflictsNote = mergeConflicts > 0
+                ? $" — فيه {mergeConflicts} بيانات محتاجة اختيارك (زر «اختيار القيم الصحيحة»)."
+                : string.Empty;
+
+            // زر مصالحة الاستعادة يظهر ما دامت العلامة قائمة، متصلاً كان
+            // الحساب أم لا — المصالحة قرار محلي على حالة المزامنة
+            bool restorePending = GoogleDriveSyncService.HasRestoreReconciliationPending;
+            ReconcileRestoreButton.Visibility = restorePending
+                ? Visibility.Visible : Visibility.Collapsed;
+            string restoreNote = restorePending
+                ? " — توجد استعادة بانتظار المصالحة: المزامنة التلقائية متوقفة حتى تختار " +
+                  "«اعتبار المستعادة هي الأساس» أو تزامِن يدوياً."
+                : string.Empty;
+
+            try
+            {
+                var syncService = new GoogleDriveSyncService();
+                bool connected = syncService.IsConnected;
+                CloudDisconnectButton.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
+                AdoptRemoteButton.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
+                AdoptLocalButton.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
+
+                // تحذير المزامنة المحفوظ (منع رفع فوق سحابة أحدث/تعارض) يظهر
+                // دائماً في البطاقة حتى لو حدث أثناء المزامنة التلقائية الصامتة،
+                // ويختفي وحده بعد أول مزامنة نظيفة ناجحة
+                var state = GoogleDriveSyncService.GetSavedState();
+                // تحذيرات الدمج التقنية وبيانات الاختيار المعلّقة لا تُعرض
+                // كنص خام هنا؛ الثانية لها زرها وملاحظتها البسيطة أعلاه
+                bool showWarning = !string.IsNullOrEmpty(state?.LastWarningMessage)
+                    && state!.LastWarningKind != GoogleDriveSyncService.WarningKindMergeWarnings
+                    && state.LastWarningKind != GoogleDriveSyncService.WarningKindMergeConflicts;
+                string warningNote = showWarning
+                    ? $" — ⚠ تحذير مزامنة{(state!.LastWarningUtc != null ? $" ({state.LastWarningUtc.Value.ToLocalTime():yyyy/MM/dd HH:mm})" : string.Empty)}: {state.LastWarningMessage}"
+                    : string.Empty;
+                // تكرار مجلد/ملف درايف: تحذير قائم لا تمسحه مزامنة نظيفة،
+                // يزول وحده بعد حذف المكرر وتأكيد بحث لاحق
+                foreach (string? duplicateWarning in new[]
+                         { state?.DuplicateFolderWarning, state?.DuplicateFileWarning })
+                {
+                    if (!string.IsNullOrEmpty(duplicateWarning))
+                        warningNote += " — ⚠ " + duplicateWarning;
+                }
+
+                if (!connected)
+                {
+                    RestartButton.Visibility = GoogleDriveSyncService.HasPendingDownload
+                        ? Visibility.Visible : Visibility.Collapsed;
+                    CloudSyncStatusText.Text = "غير متصل بحساب جوجل — اضغط «مزامنة الآن» للاتصال والمزامنة." + restoreNote + warningNote + conflictsNote;
+                    return;
+                }
+
+                string statusText;
+                if (state?.LastSyncUtc != null)
+                {
+                    // UpToDate «محدّثة» لا رفع: الثنائية القديمة
+                    // كانت تعرض كل ما ليس تنزيلًا رفعًا إلى السحابة
+                    string directionText =
+                        SettingsPageLogic.SyncDirectionText(state.LastDirection);
+                    string lastSyncLocal = state.LastSyncUtc.Value.ToLocalTime().ToString("yyyy/MM/dd HH:mm");
+                    statusText = $"متصل بحساب جوجل — آخر مزامنة: {lastSyncLocal} ({directionText})";
+                }
+                else
+                {
+                    statusText = "متصل بحساب جوجل — لم تتم أي مزامنة بعد.";
+                }
+
+                if (GoogleDriveSyncService.HasPendingDownload)
+                {
+                    statusText += " — توجد نسخة أحدث تم تنزيلها: أعد تشغيل البرنامج لتطبيقها.";
+                    RestartButton.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    RestartButton.Visibility = Visibility.Collapsed;
+                }
+
+                if (state?.LastConflictUtc != null)
+                {
+                    statusText += $" — آخر تعارض: {state.LastConflictUtc.Value.ToLocalTime():yyyy/MM/dd HH:mm} (محفوظ كملف تعارض).";
+                }
+
+                CloudSyncStatusText.Text = statusText + restoreNote + warningNote + conflictsNote;
+            }
+            catch
+            {
+                CloudSyncStatusText.Text = "حالة المزامنة غير متاحة حالياً." + conflictsNote;
+            }
+        }
+
+        /// <summary>
+        /// تحديث زر/مؤشر تعارضات الدمج بجانب بطاقة المزامنة: يُنشئ الزر عند أول حاجة
+        /// ويُظهره فقط عندما توجد تعارضات غير محسومة في القاعدة الحية. يعيد العدد.
+        /// </summary>
+        private int RefreshMergeConflictsIndicator()
+        {
+            int count = 0;
+            try
+            {
+                count = GoogleDriveSyncService.CountUnresolvedMergeConflicts();
+            }
+            catch
+            {
+                count = 0;
+            }
+
+            if (_mergeConflictsButton == null && CloudSyncButton.Parent is Panel buttonsPanel)
+            {
+                _mergeConflictsButton = new Button
+                {
+                    Padding = new Thickness(15, 8, 15, 8),
+                    Margin = new Thickness(10, 0, 0, 8),
+                    FontSize = 12,
+                    Visibility = Visibility.Collapsed
+                };
+                if (TryFindResource("SecondaryButtonStyle") is Style secondaryStyle)
+                {
+                    _mergeConflictsButton.Style = secondaryStyle;
+                }
+                _mergeConflictsButton.Click += MergeConflictsButton_Click;
+                buttonsPanel.Children.Add(_mergeConflictsButton);
+            }
+
+            if (_mergeConflictsButton != null)
+            {
+                _mergeConflictsButton.Content = $"اختيار القيم الصحيحة ({count})";
+                _mergeConflictsButton.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
+
+            return count;
+        }
+
+        private void MergeConflictsButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings,
+                    HostWindow))
+                return;
+            var window = new MergeConflictsWindow(GoogleDriveSyncService.GetLiveDatabasePath())
+            {
+                Owner = HostWindow
+            };
+            window.ShowDialog();
+            RefreshCloudSyncStatus();
+        }
+
+        private async void CloudSyncButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings,
+                    HostWindow))
+                return;
+            CloudSyncButton.IsEnabled = false;
+            CloudDisconnectButton.IsEnabled = false;
+            try
+            {
+                var syncService = new GoogleDriveSyncService();
+                var progress = new Progress<string>(text => CloudSyncStatusText.Text = text);
+
+                // الاتصال أولاً إن لم يوجد اتصال محفوظ — خطوة صريحة بطلب المستخدم (تفتح المتصفح)
+                if (!syncService.IsConnected)
+                {
+                    CloudSyncStatusText.Text = "جارٍ فتح المتصفح لتسجيل الدخول إلى حساب جوجل…";
+                    try
+                    {
+                        await syncService.ConnectAsync(CancellationToken.None);
+                    }
+                    catch (ClientSecretMissingException ex)
+                    {
+                        MessageBox.Show(
+                            ArabicError.Format("الاتصال بحساب جوجل", ex),
+                            "ملف بيانات اعتماد جوجل مفقود", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                    catch (Exception)
+                    {
+                        MessageBox.Show("لم يكتمل تسجيل الدخول إلى حساب جوجل. تأكد من اتصال الإنترنت ومن إتمام خطوات الدخول في المتصفح ثم حاول مرة أخرى.", "المزامنة السحابية", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                }
+
+                var result = await syncService.SyncAsync(progress, CancellationToken.None);
+
+                switch (result.Status)
+                {
+                    case CloudSyncStatus.Uploaded:
+                        CloudSyncStatusText.Text = $"تمت المزامنة {DateTime.Now:HH:mm} — تم رفع قاعدة البيانات إلى جوجل درايف.";
+                        break;
+
+                    case CloudSyncStatus.UpToDate:
+                        CloudSyncStatusText.Text = $"تمت المزامنة {DateTime.Now:HH:mm} — قاعدة البيانات محدّثة.";
+                        break;
+
+                    case CloudSyncStatus.Downloaded:
+                        // نجاح المزامنة لا يقاطع المستخدم بنافذة؛ نص الحالة
+                        // وزر إعادة التشغيل في البطاقة يكفيان
+                        CloudSyncStatusText.Text = result.Message;
+                        break;
+
+                    case CloudSyncStatus.Conflict:
+                        CloudSyncStatusText.Text = "بيانات هذا الجهاز والسحابة مختلفة ومحتاجة قرارك — راجع الرسالة.";
+                        MessageBox.Show(result.Message, "المزامنة محتاجة قرارك", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        break;
+
+                    case CloudSyncStatus.Merged:
+                        CloudSyncStatusText.Text = result.Message;
+                        break;
+
+                    case CloudSyncStatus.UnrecognizedLocalDatabase:
+                        CloudSyncStatusText.Text = result.Message;
+                        MessageBox.Show(result.Message, "المزامنة السحابية", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        break;
+
+                    case CloudSyncStatus.BlockedRemoteNewer:
+                        CloudSyncStatusText.Text = result.Message;
+                        MessageBox.Show(result.Message, "المزامنة محتاجة قرارك", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        break;
+
+                    case CloudSyncStatus.NotConnected:
+                        CloudSyncStatusText.Text = result.Message;
+                        break;
+
+                    default:
+                        CloudSyncStatusText.Text = result.Message;
+                        MessageBox.Show(result.Message, "المزامنة السحابية", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        break;
+                }
+            }
+            finally
+            {
+                CloudSyncButton.IsEnabled = true;
+                CloudDisconnectButton.IsEnabled = true;
+                RefreshCloudSyncStatus();
+            }
+        }
+
+
+        private async void AdoptRemoteButton_Click(object sender, RoutedEventArgs e) =>
+            await AdoptSyncResolutionAsync(adoptRemote: true);
+
+        private async void AdoptLocalButton_Click(object sender, RoutedEventArgs e) =>
+            await AdoptSyncResolutionAsync(adoptRemote: false);
+
+        /// <summary>حسم تعارض المزامنة من داخل البرنامج بزر واحد، بتأكيد واضح ونسخة أمان قبل الاستبدال.</summary>
+        private async System.Threading.Tasks.Task AdoptSyncResolutionAsync(bool adoptRemote)
+        {
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings,
+                    HostWindow))
+                return;
+            string snagRecoveryText = string.Empty;
+            if (adoptRemote)
+            {
+                // عدّ تسليم هذا الجهاز الغائب عن السحابة ظاهر
+                // في التأكيد قبل التنفيذ، وملف استرجاعه يُحفظ
+                // بجانب نسخة الأمان بلا استيراد تلقائي
+                CloudSyncStatusText.Text =
+                    "جاري فحص نسخة السحابة قبل الاعتماد...";
+                var preview = await new GoogleDriveSyncService()
+                    .PreviewAdoptRemoteSnagRecoveryAsync(
+                        CancellationToken.None);
+                if (!preview.Ok)
+                {
+                    CloudSyncStatusText.Text = preview.Message;
+                    MessageBox.Show(preview.Message, "اعتماد نسخة السحابة",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                if (preview.Counts is { Total: > 0 } counts)
+                    snagRecoveryText =
+                        $"\n\nتنبيه ملاحظات التسليم: على هذا الجهاز " +
+                        $"{counts.ArabicText} غير موجودة في نسخة السحابة. " +
+                        "قبل الاستبدال سيُحفظ ملف استرجاع بها بجانب " +
+                        "نسخة الأمان، ولن تُستورد تلقائيًا بعد الاعتماد.";
+            }
+            string confirmMessage = adoptRemote
+                ? "اعتماد نسخة جوجل درايف؟\n\nستُؤخذ نسخة أمان من قاعدة هذا الجهاز أولاً، ثم تُنزَّل نسخة السحابة وتُطبَّق عند إعادة تشغيل البرنامج، وتحل محل قاعدة هذا الجهاز."
+                    + snagRecoveryText + "\n\nهل تريد المتابعة؟"
+                : "اعتماد نسخة هذا الجهاز؟\n\nستُؤخذ نسخة أمان من نسخة جوجل درايف الحالية أولاً، ثم تُرفع قاعدة هذا الجهاز فوقها وتحل محلها.\n\nهل تريد المتابعة؟";
+            if (!SimpleAccountingAppNew.Services.SafeConfirm.Ask(confirmMessage,
+                    adoptRemote ? "اعتماد نسخة السحابة" : "اعتماد النسخة المحلية",
+                    yesText: adoptRemote ? "نعم، اعتمد السحابة" : "نعم، اعتمد المحلية"))
+                return;
+
+            CloudSyncButton.IsEnabled = false;
+            AdoptRemoteButton.IsEnabled = false;
+            AdoptLocalButton.IsEnabled = false;
+            try
+            {
+                var syncService = new GoogleDriveSyncService();
+                var progress = new Progress<string>(text => CloudSyncStatusText.Text = text);
+                var result = adoptRemote
+                    ? await syncService.AdoptRemoteAsync(progress, CancellationToken.None)
+                    : await syncService.AdoptLocalAsync(progress, CancellationToken.None);
+                CloudSyncStatusText.Text = result.Message;
+                MessageBox.Show(result.Message, "المزامنة السحابية", MessageBoxButton.OK,
+                    result.Status is CloudSyncStatus.Downloaded or CloudSyncStatus.Uploaded
+                        ? MessageBoxImage.Information : MessageBoxImage.Warning);
+            }
+            finally
+            {
+                CloudSyncButton.IsEnabled = true;
+                AdoptRemoteButton.IsEnabled = true;
+                AdoptLocalButton.IsEnabled = true;
+                RefreshCloudSyncStatus();
+            }
+        }
+
+        private async void CloudDisconnectButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings,
+                    HostWindow))
+                return;
+            // التأكيد يسمي ما يحذفه DisconnectAsync فعلًا: بيانات
+            // الدخول وحالة المزامنة دائمًا، والتنزيل المرحّل غير
+            // المطبق إن وجد — لا قطع يفاجئ بحذف لم يُذكر
+            var confirm = SimpleAccountingAppNew.Services.SafeConfirm.Ask(
+                SettingsPageLogic.DisconnectConfirmation(
+                    GoogleDriveSyncService.HasPendingDownload),
+                "قطع الاتصال بحساب جوجل", yesText: "نعم، احذف");
+
+            if (!confirm)
+            {
+                return;
+            }
+
+            CloudSyncButton.IsEnabled = false;
+            CloudDisconnectButton.IsEnabled = false;
+            try
+            {
+                var syncService = new GoogleDriveSyncService();
+                await syncService.DisconnectAsync();
+                CloudSyncStatusText.Text = "تم قطع الاتصال بحساب جوجل.";
+                RestartButton.Visibility = Visibility.Collapsed;
+            }
+            catch (Exception ex)
+            {
+                ArabicError.Show(HostWindow, "قطع الاتصال بحساب جوجل", ex.InnerException ?? ex);
+            }
+            finally
+            {
+                CloudSyncButton.IsEnabled = true;
+                CloudDisconnectButton.IsEnabled = true;
+                RefreshCloudSyncStatus();
+            }
+        }
+
+        private void ReconcileRestoreButton_Click(object sender, RoutedEventArgs e)
+        {
+            // المصالحة قرار استعادة لا إعدادات فقط: صلاحية Restore صراحة
+            // فوق حارس صفحة الإعدادات (ManageSettings)
+            if (!PermissionService.RequireOrWarn(AppPermission.Restore,
+                    HostWindow))
+                return;
+
+            var confirm = SimpleAccountingAppNew.Services.SafeConfirm.Ask("اعتبار النسخة المستعادة هي الأساس؟\n\n" + "• تصبح النسخة المستعادة هي المعتمدة، وتُرفع إلى جوجل درايف في المزامنة التالية " + "بدل نسختها الحالية ما دامت نسخة درايف على آخر اتفاق معروف.\n" + "• إن كانت نسخة درايف قد تقدّمت من جهاز آخر بعد آخر اتفاق، فلن تُكتب فوقها: " + "سيمنع حارس الرفع ذلك ويعرض التعارض كالمعتاد.\n" + "• يُلغى أي تنزيل سحابي مرحّل حتى لا يمحو المستعادة عند إعادة التشغيل.\n\n" + "هل تريد المتابعة؟", "مصالحة حالة المزامنة بعد الاستعادة", yesText: "نعم، استعد");
+
+            if (!confirm)
+                return;
+
+            try
+            {
+                RestoreReconciliationResult result =
+                    GoogleDriveSyncService.ReconcileRestoredDatabaseAsBaseline();
+                MessageBox.Show(
+                    result.Message + (result.Success
+                        ? "\n\nاضغط «مزامنة الآن» لرفع النسخة المستعادة إلى جوجل درايف."
+                        : string.Empty),
+                    "مصالحة حالة المزامنة بعد الاستعادة",
+                    MessageBoxButton.OK,
+                    result.Success ? MessageBoxImage.Information : MessageBoxImage.Warning);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "فشلت المصالحة ولم يتغير شيء.\n\n" +
+                    ArabicError.Format("مصالحة حالة المزامنة",
+                        ex.InnerException ?? ex),
+                    "مصالحة حالة المزامنة بعد الاستعادة",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                RefreshCloudSyncStatus();
+            }
+        }
+
+        private void RestartButton_Click(object sender, RoutedEventArgs e)
+        {
+            var confirm = SimpleAccountingAppNew.Services.SafeConfirm.Ask("توجد تحديثات سحابية معلقة تحتاج إعادة تشغيل لتطبيقها.\n\nهل تريد إعادة تشغيل البرنامج الآن؟", "إعادة تشغيل البرنامج");
+
+            if (confirm)
+            {
+                // إعادة تشغيل آمنة مع قفل النسخة الواحدة ومزامنة الإغلاق:
+                // النسخة الجديدة تنتظر خروج هذه قبل أن تبدأ (App.RestartApplication)
+                App.RestartApplication("تطبيق تنزيل سحابي مرحّل");
+            }
+        }
+
+
+        // section=cloudSync (بند تعارضات المزامنة بلا تعارضات):
+        // تمرير لبطاقة المزامنة حتى لو الصفحة مفتوحة أصلًا
+        public override void ApplyShellParameters(
+            Services.Navigation.NavigationParameters parameters)
+        {
+            if (parameters.GetString(
+                    Services.Navigation.ShellParameterKeys.Section)
+                == "cloudSync")
+                _pendingScrollToCloudSync = true;
+        }
+
         public override void RefreshOnActivate()
         {
             LoadBackupFiles();
             CheckCloudSyncStatus();
+            RefreshCloudSyncStatus();
+            if (_pendingScrollToCloudSync && IsLoaded)
+            {
+                _pendingScrollToCloudSync = false;
+                Dispatcher.BeginInvoke(
+                    new Action(ScrollToCloudSyncCard),
+                    System.Windows.Threading.DispatcherPriority.Loaded);
+            }
+        }
+
+        private void ScrollToCloudSyncCard()
+        {
+            _pendingScrollToCloudSync = false;
+            CloudSyncCard.BringIntoView();
+            var originalBrush = CloudSyncCard.BorderBrush;
+            var originalThickness = CloudSyncCard.BorderThickness;
+            CloudSyncCard.BorderBrush = new System.Windows.Media.SolidColorBrush(
+                (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#D4AC0D"));
+            CloudSyncCard.BorderThickness = new Thickness(3);
+            var timer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromSeconds(3)
+            };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                CloudSyncCard.BorderBrush = originalBrush;
+                CloudSyncCard.BorderThickness = originalThickness;
+            };
+            timer.Start();
+            if (ReconcileRestoreButton.Visibility == Visibility.Visible)
+                ReconcileRestoreButton.Focus();
+            else
+                CloudSyncButton.Focus();
         }
 
         public override void OnHostClosing()
@@ -1180,5 +1696,300 @@ namespace SimpleAccountingAppNew.Views
             }
             UpdateTimerInterval();
         }
+        // ===== إعدادات النسخة الشاملة المجدولة والتشفير =====
+        // انتقلت من صفحة الإعدادات بقرار توحيد النسخ هنا، بنفس
+        // المنطق والتحقق والرسائل والصلاحيات ومفاتيح الإعدادات.
+
+        private void SelectFullBackupDestinationButton_Click(object sender, RoutedEventArgs e)
+        {
+            var folderDialog = new Microsoft.Win32.OpenFolderDialog
+            {
+                Title = "اختر مجلد وجهة النسخة الشاملة المجدولة (محلي فقط)",
+                InitialDirectory = !string.IsNullOrWhiteSpace(FullBackupDestinationTextBox.Text)
+                    ? FullBackupDestinationTextBox.Text
+                    : AppProfile.InitialDirectory
+            };
+            if (folderDialog.ShowDialog() != true)
+                return;
+            try
+            {
+                // وجهة داخل مجلد مرفقات مرفوضة قبل اعتمادها
+                new BackupService(null).ValidateFullBackupDestination(folderDialog.FolderName);
+                FullBackupDestinationTextBox.Text = folderDialog.FolderName;
+                // الصندوق للقراءة فقط فيتجاهله متتبع الاتساخ
+                MarkTrackedDirty();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    ArabicError.Format("اعتماد وجهة النسخة الشاملة",
+                        ex.InnerException ?? ex),
+                    "وجهة النسخة الشاملة",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void RefreshBackupEncryptionStatus()
+        {
+            bool hasPassword = BackupEncryptionPolicy.HasStoredPassword;
+            BackupEncryptionStatusTextBlock.Text = hasPassword
+                ? "كلمة سر محفوظة على هذا الجهاز (مشفرة بحماية ويندوز DPAPI ولا تظهر هنا) — اترك الحقلين فارغين للإبقاء عليها."
+                : "لا توجد كلمة سر محفوظة على هذا الجهاز بعد — عيّنها قبل تفعيل التشفير.";
+            DeleteBackupPasswordButton.IsEnabled = hasPassword;
+        }
+
+        private void DeleteBackupPasswordButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings,
+                    HostWindow))
+                return;
+            bool confirmed = SafeConfirm.Ask(HostWindow,
+                "حذف كلمة سر تشفير النسخ المحفوظة على هذا الجهاز؟\n\n" +
+                "• النسخ المشفرة ونسخة Google Drive المشفرة لن تُفك من هذا الجهاز " +
+                "إلا بإدخال كلمة السر يدويًا عند الاستعادة/التنزيل.\n" +
+                "• إن نسيت كلمة السر نفسها فالنسخ المشفرة ضائعة نهائيًا — لا استرداد.\n" +
+                "• إن كان التشفير مفعَّلًا ستفشل النسخ والمزامنة صراحة حتى تعيّن " +
+                "كلمة سر جديدة أو تعطّل التشفير.",
+                "حذف كلمة سر التشفير المحفوظة",
+                yesText: "نعم، احذفها", noText: "لا، إبقاء");
+            if (!confirmed)
+                return;
+            try
+            {
+                BackupEncryptionPolicy.DeleteStoredPassword();
+                BackupEncryptionPasswordBox.Clear();
+                BackupEncryptionConfirmBox.Clear();
+                RefreshBackupEncryptionStatus();
+                MessageBox.Show("حُذفت كلمة السر المحفوظة من هذا الجهاز.",
+                    "أمان النسخ والمزامنة", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    ArabicError.Format("حذف كلمة سر التشفير المحفوظة",
+                        ex.InnerException ?? ex),
+                    "أمان النسخ والمزامنة",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        /// <summary>
+        /// تحقق التشفير قبل أي حفظ: كلمة سر جديدة متطابقة وكافية،
+        /// وتأكيد صريح عند التفعيل/التغيير/التعطيل لأن نسيانها
+        /// فقدان نهائي للنسخ المشفرة. يعيد false بعد رسالة عربية
+        /// إن رُفض الحفظ كله.
+        /// </summary>
+        private bool ValidateEncryptionBeforeSave(out string? newPassword)
+        {
+            newPassword = null;
+            string password = BackupEncryptionPasswordBox.Password;
+            string confirm = BackupEncryptionConfirmBox.Password;
+            bool encryptionWanted = BackupEncryptionCheckBox.IsChecked == true;
+            bool wasEnabled = SettingsManager.CurrentSettings!.BackupEncryptionEnabled;
+
+            if (!string.IsNullOrEmpty(password) || !string.IsNullOrEmpty(confirm))
+            {
+                if (password.Length < BackupFileEncryption.MinPasswordLength)
+                {
+                    MessageBox.Show(
+                        $"كلمة سر التشفير يجب أن تكون {BackupFileEncryption.MinPasswordLength} أحرف على الأقل — وكلما طالت كان أفضل، فهي حماية النسخة كلها.",
+                        "أمان النسخ والمزامنة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    BackupEncryptionPasswordBox.Focus();
+                    return false;
+                }
+                if (password != confirm)
+                {
+                    MessageBox.Show("كلمة سر التشفير وتأكيدها غير متطابقين.",
+                        "أمان النسخ والمزامنة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    BackupEncryptionConfirmBox.Focus();
+                    return false;
+                }
+                newPassword = password;
+            }
+
+            if (encryptionWanted && newPassword == null &&
+                !BackupEncryptionPolicy.HasStoredPassword)
+            {
+                MessageBox.Show(
+                    "لا يمكن تفعيل التشفير بلا كلمة سر: عيّن كلمة سر التشفير وأكّدها أولًا. " +
+                    "تذكّر: نسيانها يعني فقدان النسخ المشفرة نهائيًا.",
+                    "أمان النسخ والمزامنة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                BackupEncryptionPasswordBox.Focus();
+                return false;
+            }
+
+            // تأكيد صريح عند قرارات لا رجعة في أثرها على النسخ القائمة
+            string? confirmMessage = null;
+            if (encryptionWanted && !wasEnabled)
+                confirmMessage =
+                    "تفعيل تشفير النسخ الاحتياطية وملف Google Drive؟\n\n" +
+                    "• النسخ الجديدة ورفع Drive التالي ستكون مشفرة بكلمة سرك.\n" +
+                    "• نسيان كلمة السر = فقدان تلك النسخ نهائيًا، بلا أي استرداد.\n" +
+                    "• فعّلها بنفس كلمة السر على كل جهاز يزامن نفس حساب Drive.";
+            else if (newPassword != null && BackupEncryptionPolicy.HasStoredPassword)
+                confirmMessage =
+                    "تغيير كلمة سر تشفير النسخ؟\n\n" +
+                    "• النسخ الجديدة ورفع Drive التالي بكلمة السر الجديدة.\n" +
+                    "• النسخ المشفرة القديمة تبقى بكلمة السر القديمة — إن نسيتها ضاعت.\n" +
+                    "• حدّث كلمة السر على كل جهاز يزامن نفس حساب Drive.";
+            else if (!encryptionWanted && wasEnabled)
+                confirmMessage =
+                    "تعطيل تشفير النسخ الاحتياطية وملف Google Drive؟\n\n" +
+                    "• النسخ الجديدة صريحة، ونسخة Drive تُعاد صريحة في المزامنة التالية.\n" +
+                    "• النسخ المشفرة القديمة تبقى مشفرة وتحتاج كلمة سرها عند الاستعادة.";
+            if (confirmMessage != null &&
+                !SafeConfirm.Ask(HostWindow, confirmMessage,
+                    "أمان النسخ والمزامنة",
+                    yesText: "نعم، متابعة", noText: "لا، إلغاء الحفظ"))
+                return false;
+
+            return true;
+        }
+
+        /// <summary>
+        /// تحقق وجهة النسخة الشاملة المجدولة قبل أي تعديل في
+        /// الذاكرة: مسار صالح قابل للإنشاء وخارج مجلدات المرفقات.
+        /// فراغ الوجهة يبقى حالة تحذير الجدولة القائمة لا خطأ حفظ.
+        /// </summary>
+        private bool ValidateFullBackupDestinationBeforeSave(
+            out string fullBackupDestination)
+        {
+            fullBackupDestination = FullBackupDestinationTextBox.Text.Trim();
+            try
+            {
+                if (fullBackupDestination.Length > 0)
+                {
+                    fullBackupDestination =
+                        System.IO.Path.GetFullPath(fullBackupDestination);
+                    new BackupService(null)
+                        .ValidateFullBackupDestination(fullBackupDestination);
+                    System.IO.Directory.CreateDirectory(fullBackupDestination);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "إعدادات النسخ غير صالحة فلم يُحفظ شيء.\n\n" +
+                    ArabicError.Format("التحقق من إعدادات النسخ",
+                        ex.InnerException ?? ex),
+                    "إعدادات النسخ الاحتياطي",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
+            }
+            if (FullBackupIntervalComboBox.SelectedIndex < 0
+                || FullBackupIntervalComboBox.SelectedIndex > 2)
+            {
+                MessageBox.Show(
+                    "اختر فترة النسخة الشاملة المجدولة (يوميًا/أسبوعيًا/شهريًا) فلم يُحفظ شيء.",
+                    "إعدادات النسخ الاحتياطي",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
+            }
+            return true;
+        }
+
+        private void SaveBackupSettingsButton_Click(object sender, RoutedEventArgs e) =>
+            SaveBackupSettings();
+
+        private bool SaveBackupSettings()
+        {
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings,
+                    HostWindow))
+                return false;
+            if (SettingsManager.CurrentSettings == null) return false;
+            if (!ValidateFullBackupDestinationBeforeSave(
+                    out string validatedFullBackupDestination))
+                return false;
+            if (!ValidateEncryptionBeforeSave(out string? newEncryptionPassword))
+                return false;
+
+            // لقطة قبل التعديل: فشل الحفظ يرجع بها في الذاكرة
+            // والواجهة، فلا تثبت صامتًا في أول حفظ لاحق ناجح
+            var snapshot = (
+                FullDestination: SettingsManager.CurrentSettings.FullBackupDestinationPath,
+                ScheduleEnabled: SettingsManager.CurrentSettings.FullBackupScheduleEnabled,
+                IntervalDays: SettingsManager.CurrentSettings.FullBackupIntervalDays,
+                EncryptionEnabled: SettingsManager.CurrentSettings.BackupEncryptionEnabled);
+
+            SettingsManager.CurrentSettings.FullBackupDestinationPath =
+                validatedFullBackupDestination;
+            SettingsManager.CurrentSettings.FullBackupScheduleEnabled =
+                FullBackupScheduleCheckBox.IsChecked ?? true;
+            SettingsManager.CurrentSettings.FullBackupIntervalDays =
+                FullBackupIntervalComboBox.SelectedIndex switch
+                {
+                    0 => 1,
+                    2 => 30,
+                    _ => 7
+                };
+            SettingsManager.CurrentSettings.BackupEncryptionEnabled =
+                BackupEncryptionCheckBox.IsChecked == true;
+
+            try
+            {
+                if (newEncryptionPassword != null)
+                    BackupEncryptionPolicy.SavePassword(newEncryptionPassword);
+            }
+            catch (Exception ex)
+            {
+                // رجوع باللقطة في الذاكرة كما في فشل كتابة
+                // الإعدادات، فلا تثبت القيم المعدلة صامتًا في
+                // أول حفظ لاحق ناجح؛ الواجهة تبقى كما أرادها
+                // المستخدم ليصحح ويعيد الحفظ
+                SettingsManager.CurrentSettings.FullBackupDestinationPath =
+                    snapshot.FullDestination;
+                SettingsManager.CurrentSettings.FullBackupScheduleEnabled =
+                    snapshot.ScheduleEnabled;
+                SettingsManager.CurrentSettings.FullBackupIntervalDays =
+                    snapshot.IntervalDays;
+                SettingsManager.CurrentSettings.BackupEncryptionEnabled =
+                    snapshot.EncryptionEnabled;
+                MessageBox.Show(
+                    "تعذر حفظ كلمة سر التشفير، ولم تُحفظ الإعدادات.\n\n" +
+                    ArabicError.Format("حفظ كلمة سر التشفير",
+                        ex.InnerException ?? ex),
+                    "أمان النسخ والمزامنة", MessageBoxButton.OK, MessageBoxImage.Error);
+                return false;
+            }
+
+            if (!SettingsManager.TrySaveSettings(out string? saveError))
+            {
+                SettingsManager.CurrentSettings.FullBackupDestinationPath =
+                    snapshot.FullDestination;
+                SettingsManager.CurrentSettings.FullBackupScheduleEnabled =
+                    snapshot.ScheduleEnabled;
+                SettingsManager.CurrentSettings.FullBackupIntervalDays =
+                    snapshot.IntervalDays;
+                SettingsManager.CurrentSettings.BackupEncryptionEnabled =
+                    snapshot.EncryptionEnabled;
+                FullBackupDestinationTextBox.Text =
+                    snapshot.FullDestination ?? string.Empty;
+                FullBackupScheduleCheckBox.IsChecked = snapshot.ScheduleEnabled;
+                FullBackupIntervalComboBox.SelectedIndex =
+                    snapshot.IntervalDays switch
+                    {
+                        <= 1 => 0,
+                        >= 30 => 2,
+                        _ => 1
+                    };
+                BackupEncryptionCheckBox.IsChecked = snapshot.EncryptionEnabled;
+                MessageBox.Show(
+                    "لم تُحفظ إعدادات النسخ: " + saveError,
+                    "خطأ في حفظ الإعدادات", MessageBoxButton.OK, MessageBoxImage.Error);
+                return false;
+            }
+
+            BackupEncryptionPasswordBox.Clear();
+            BackupEncryptionConfirmBox.Clear();
+            RefreshBackupEncryptionStatus();
+            RefreshFullBackupStatus();
+            // بعد مسح حقلي كلمة السر (يُعلَّم اتساخًا) لا قبله
+            ResetTrackedDirty();
+            MessageBox.Show(
+                "تم حفظ إعدادات النسخ والتشفير بنجاح.",
+                "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+            return true;
+        }
+
     }
 }

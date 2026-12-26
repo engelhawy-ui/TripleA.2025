@@ -6,7 +6,7 @@
 2. **قاعدة البيانات دائماً في LocalAppData\TripleA_UserData** - لا تضعها أبداً داخل مجلد التثبيت
 3. **MyAppExeName في Setup.iss يجب أن يكون TRIPLE.A.exe** (مع .exe)
 4. **لا تحذف ملفات BAML أو .g.cs يدوياً** - استخدم `dotnet clean` بدلاً من ذلك
-5. **استخدم release.ps1 للإصدارات** - لا تعدّل الإصدار يدوياً في 3 ملفات
+5. **استخدم release.ps1 للإصدارات** - رقم الإصدار مصدره الواحد `<Version>` في csproj الرئيسي، والشاشات تقرأ `Services/AppVersion`
 
 ---
 
@@ -29,7 +29,7 @@ cd <مجلد المشروع>
 ```
 
 **السكربت يقوم بـ:**
-- زيادة رقم الإصدار تلقائياً في كل مواضعه (csproj وAssemblyInfo وversion.json والمثبّت)
+- زيادة رقم الإصدار في مصدره الواحد csproj واشتقاق version.json والمثبّت منه
 - بناء ونشر المشروع مجلد ملفات self-contained
 - إنتاج manifest.json والحزمة الجزئية delta.zip وبصمات الأصول كلها
 - بناء المثبّت المخصص ملفًا واحدًا (Installer/، لا Inno Setup)
@@ -142,7 +142,7 @@ dotnet ef database update
 |------|---------|
 | `SimpleAccountingAppNew.csproj` | ملف المشروع (الإصدار) |
 | `Setup.iss` | سكربت Inno Setup |
-| `version.json` | ملف الإصدار (يقرأه البرنامج) |
+| `version.json` | ملف حزمة التحديث الجزئي (يشتقه سكربت الإصدار من csproj؛ العرض من AppVersion) |
 | `release.ps1` | سكربت الإصدار الآلي |
 | `RIPLE A.ico` | أيقونة البرنامج |
 

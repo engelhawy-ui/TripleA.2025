@@ -3,8 +3,9 @@
 # خطوات الإصدار كاملة كما ينفذها هذا السكربت:
 #   1. فحوص مسبقة: أدوات (git/dotnet/gh)، فرع main، تسجيل دخول gh،
 #      وحارس ملفات حساسة قد يبتلعها git add.
-#   2. رفع النسخة في مواضعها كلها: csproj وAssemblyInfo.cs
-#      وversion.json وInstaller (csproj + Program.cs).
+#   2. رفع النسخة: مصدرها الواحد csproj الرئيسي (Version)
+#      ومنه يولّد SDK سمات التجميع؛ والسكربت يشتق منه
+#      version.json وInstaller (csproj + Program.cs).
 #      ملحوظة: ReleaseNotes في version.json تُكتب بصيغة عامة؛
 #      عدّلها يدويًا قبل التشغيل إن أردت نصًا خاصًا بالإصدار،
 #      واكتب CHANGELOG-<النسخة>.md بنفسك (السكربت لا يخترع نصًا).
@@ -193,16 +194,9 @@ function Update-FileText {
     [System.IO.File]::WriteAllText($Path, $content, $encoding)
 }
 
-Write-ColorOutput Yellow "1. تحديث النسخة إلى $DisplayVersion في كل مواضعها..."
+Write-ColorOutput Yellow "1. تحديث النسخة إلى $DisplayVersion في مصدرها الواحد ومشتقاتها..."
 Update-FileText $csprojPath '<Version>.*?</Version>' `
     "<Version>$NumericVersion</Version>" "<Version>"
-$assemblyInfoPath = Join-Path $projectPath "AssemblyInfo.cs"
-Update-FileText $assemblyInfoPath 'AssemblyVersion\(".*?"\)' `
-    "AssemblyVersion(""$NumericVersion.0"")" "AssemblyVersion"
-Update-FileText $assemblyInfoPath 'AssemblyFileVersion\(".*?"\)' `
-    "AssemblyFileVersion(""$NumericVersion.0"")" "AssemblyFileVersion"
-Update-FileText $assemblyInfoPath 'AssemblyInformationalVersion\(".*?"\)' `
-    "AssemblyInformationalVersion(""$DisplayVersion"")" "AssemblyInformationalVersion"
 $installerCsproj = Join-Path $projectPath "Installer\TRIPLE.A-Setup.csproj"
 Update-FileText $installerCsproj '<AssemblyName>.*?</AssemblyName>' `
     "<AssemblyName>TRIPLE.A-Setup-$DisplayVersion</AssemblyName>" "AssemblyName المثبّت"
@@ -220,7 +214,7 @@ $versionJson = [ordered]@{
 } | ConvertTo-Json
 [System.IO.File]::WriteAllText(
     (Join-Path $projectPath "version.json"), $versionJson, $utf8NoBom)
-Write-ColorOutput Green "✓ حُدّثت النسخة في csproj وAssemblyInfo وversion.json والمثبّت"
+Write-ColorOutput Green "✓ حُدّثت النسخة في csproj (المصدر الواحد) واشتُق منها version.json والمثبّت"
 
 # ---------- 3. بناء التطبيق ونشره ----------
 Write-ColorOutput Yellow "2. بناء التطبيق..."

@@ -125,6 +125,64 @@
         </Style.Triggers>
     </Style>
 
+    <!-- ===== قائمة الإشعارات المنسدلة =====
+         صف كامل العرض بلا صندوق داخلي: الخلفية والحد الفاصل
+         من قالب الزر نفسه، فيبان الإشعار جزءًا من سطح القائمة. -->
+    <Style x:Key="ShellNotificationRowStyle" TargetType="Button">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="{StaticResource ShellBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="0,0,0,1"/>
+        <Setter Property="Foreground" Value="{StaticResource ShellTextBrush}"/>
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="Padding" Value="16,10"/>
+        <Setter Property="Margin" Value="0"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Chrome"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter
+                            HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Chrome" Property="Background"
+                                    Value="#DCEBFA"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Chrome" Property="Background"
+                                    Value="#C9DFF8"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Chrome" Property="BorderBrush"
+                                    Value="{StaticResource ShellFocusBrush}"/>
+                            <Setter TargetName="Chrome" Property="BorderThickness"
+                                    Value="0,0,0,2"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="ShellNotificationFooterStyle" TargetType="Button"
+           BasedOn="{StaticResource ShellNotificationRowStyle}">
+        <Setter Property="Background" Value="{StaticResource ShellSurfaceBrush}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Foreground" Value="{StaticResource ShellPrimaryBrush}"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="Padding" Value="16,12"/>
+    </Style>
+
     <!-- ===== مدخلات ===== -->
     <Style x:Key="ShellTextBoxStyle" TargetType="TextBox">
         <Setter Property="FontSize" Value="14"/>
@@ -258,6 +316,14 @@
 
     <!-- ===== القائمة العلوية ===== -->
     <Style x:Key="ShellTopMenuStyle" TargetType="Menu">
+        <Style.Resources>
+            <!-- بنود القوائم المنسدلة على خلفية فاتحة: نص أسود واضح -->
+            <Style TargetType="MenuItem">
+                <Setter Property="Foreground" Value="Black"/>
+                <Setter Property="FontSize" Value="14"/>
+                <Setter Property="Padding" Value="14,7"/>
+            </Style>
+        </Style.Resources>
         <Setter Property="Background" Value="{StaticResource ShellNavyDeepBrush}"/>
         <Setter Property="Foreground" Value="White"/>
         <Setter Property="FontSize" Value="15"/>

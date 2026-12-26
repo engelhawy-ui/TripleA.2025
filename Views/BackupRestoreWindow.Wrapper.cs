@@ -12,11 +12,15 @@ namespace SimpleAccountingAppNew.Views
     {
         public BackupRestoreWindowContent HostedContent { get; }
 
-        public BackupRestoreWindow()
+        public BackupRestoreWindow(bool scrollToCloudSync = false)
         {
             InitializeComponent();
-            HostedContent = new BackupRestoreWindowContent();
+            HostedContent = new BackupRestoreWindowContent(
+                scrollToCloudSync);
             Content = HostedContent;
+            // إغلاق النافذة الكلاسيكية لا يفقد تعديل إعدادات
+            // النسخ/التشفير غير المحفوظ صامتًا
+            HostedContent.RegisterStandaloneLeaveGuard(this);
             Closed += (_, _) => HostedContent.Cleanup();
         }
     }

@@ -106,8 +106,11 @@ namespace SimpleAccountingAppNew.Tests
 
             string settings = S("SettingsPage.xaml.cs");
             Assert.Contains("ShellParameterKeys.Section", settings);
-            Assert.Contains("\"cloudSync\"", settings);
-            Assert.Contains("_pendingScrollToCloudSync", settings);
+            // المزامنة السحابية انتقلت لصفحة النسخ الاحتياطي
+            Assert.DoesNotContain("\"cloudSync\"", settings);
+            string backup = S("Views/BackupRestoreWindow.xaml.cs");
+            Assert.Contains("\"cloudSync\"", backup);
+            Assert.Contains("_pendingScrollToCloudSync", backup);
             Assert.Contains("\"manage-engineers\"", settings);
             Assert.Contains("\"manage-template-placeholders\"", settings);
 

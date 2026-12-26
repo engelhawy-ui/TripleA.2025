@@ -222,7 +222,7 @@
                             <RadioButton x:Name="DbOnlyBackupRadio" GroupName="BackupKind"
                                          Content="قاعدة بيانات فقط (.db) — بلا مرفقات"
                                          Margin="0,3"/>
-                            <TextBlock Text="النسخ التلقائي واليومي أدناه قاعدة بيانات فقط دائمًا. النسخة الشاملة المجدولة تُضبط وجهتها المحلية وفترتها من الإعدادات، ولا يدخل الأرشيف الشامل في مزامنة Drive ولا يُرفع سحابيًا."
+                            <TextBlock Text="النسخ التلقائي واليومي أدناه قاعدة بيانات فقط دائمًا. النسخة الشاملة المجدولة تُضبط وجهتها المحلية وفترتها أدناه في هذه الصفحة، ولا يدخل الأرشيف الشامل في مزامنة Drive ولا يُرفع سحابيًا."
                                        Foreground="#566573" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,4"/>
                             <TextBlock x:Name="FullBackupStatusTextBlock"
                                        Foreground="#566573" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,4"/>
@@ -251,6 +251,126 @@
                                               ToolTip="يُحتفظ بأحدث 10 من النسخ التلقائية واليومية ونسخ الإغلاق مجتمعة؛ النسخ اليدوية ونسخ الأمان قبل الاستعادة لا تُحذف أبدًا"/>
                                 </StackPanel>
                             </Border>
+
+                            <!-- النسخة الشاملة المجدولة: انتقلت من الإعدادات
+                                 بقرار توحيد النسخ في هذه الصفحة -->
+                            <Border Background="#F8F9FA" CornerRadius="5" Padding="10" Margin="0,8">
+                                <StackPanel>
+                                    <TextBlock Text="النسخة الشاملة المجدولة" FontWeight="Bold" Margin="0,0,0,8"/>
+                                    <TextBlock Text="وجهة النسخة الشاملة المجدولة:" Margin="0,4,0,4"/>
+                                    <Grid Margin="0,5">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox x:Name="FullBackupDestinationTextBox" Grid.Column="0" Height="30" Margin="0,0,5,0"
+                                                 IsReadOnly="True" VerticalContentAlignment="Center"/>
+                                        <Button x:Name="SelectFullBackupDestinationButton" Grid.Column="1" Content="اختيار مسار"
+                                                AutomationProperties.AutomationId="BackupRestoreWindow.SelectFullBackupDestinationButton" Click="SelectFullBackupDestinationButton_Click" Width="90" Height="30" Style="{StaticResource SecondaryButtonStyle}"/>
+                                    </Grid>
+                                    <CheckBox x:Name="FullBackupScheduleCheckBox" Content="تفعيل النسخة الشاملة بالمرفقات تلقائيًا إلى الوجهة أعلاه (محلية فقط، بلا رفع سحابي)"
+                                              Margin="0,4"/>
+                                    <TextBlock Text="فترة النسخة الشاملة:" Margin="0,4,0,4"/>
+                                    <ComboBox x:Name="FullBackupIntervalComboBox" Height="30" Margin="0,4" VerticalContentAlignment="Center" Style="{StaticResource ComboBoxStyle}">
+                                        <ComboBoxItem Content="كل يوم"/>
+                                        <ComboBoxItem Content="كل أسبوع"/>
+                                        <ComboBoxItem Content="كل شهر"/>
+                                    </ComboBox>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- أمان النسخ والمزامنة: انتقل من الإعدادات
+                                 بقرار توحيد النسخ في هذه الصفحة -->
+                            <Border Background="#F8F9FA" CornerRadius="5" Padding="10" Margin="0,8">
+                                <StackPanel>
+                                    <TextBlock Text="أمان النسخ والمزامنة" FontWeight="Bold" Margin="0,0,0,8"/>
+                                    <CheckBox x:Name="BackupEncryptionCheckBox"
+                                              Content="تشفير النسخ الاحتياطية وملف Google Drive بكلمة سر (AES-256-GCM)"
+                                              Margin="0,4"/>
+                                    <TextBlock TextWrapping="Wrap" Foreground="#B03A2E" FontWeight="Bold" Margin="0,4,0,8"
+                                               Text="⚠️ تحذير صريح: نسيان كلمة السر يعني فقدان النسخ المشفرة ونسخة Google Drive المشفرة نهائيًا — لا توجد طريقة استرداد عندنا ولا عند أي أحد. احفظها في مكان آمن خارج هذا الجهاز، وفعّل التشفير بنفس كلمة السر على كل جهاز يزامن نفس الحساب. القاعدة الحية على الجهاز لا تُشفَّر."/>
+                                    <TextBlock Text="كلمة سر التشفير:" Margin="0,4,0,4"/>
+                                    <PasswordBox x:Name="BackupEncryptionPasswordBox" Height="30" Margin="0,4" VerticalContentAlignment="Center"
+                                                 ToolTip="اتركها فارغة للإبقاء على كلمة السر المحفوظة الحالية"/>
+                                    <TextBlock Text="تأكيد كلمة السر:" Margin="0,4,0,4"/>
+                                    <PasswordBox x:Name="BackupEncryptionConfirmBox" Height="30" Margin="0,4" VerticalContentAlignment="Center"/>
+                                    <TextBlock x:Name="BackupEncryptionStatusTextBlock" Margin="0,4" TextWrapping="Wrap" Foreground="#566573"/>
+                                    <Button x:Name="DeleteBackupPasswordButton" Content="حذف كلمة السر المحفوظة"
+                                            AutomationProperties.AutomationId="BackupRestoreWindow.DeleteBackupPasswordButton" Click="DeleteBackupPasswordButton_Click"
+                                            Height="34" Margin="0,4" Style="{StaticResource SecondaryButtonStyle}"/>
+                                    <TextBlock TextWrapping="Wrap" Foreground="#566573" Margin="0,4"
+                                               Text="تغيير كلمة السر يسري على النسخ الجديدة ورفع Drive التالي فقط؛ النسخ القديمة تبقى بكلمة سرها القديمة. تعطيل التشفير يجعل النسخ الجديدة ونسخة Drive صريحة من المزامنة التالية، والمشفر القديم يبقى يحتاج كلمة سره."/>
+                                </StackPanel>
+                            </Border>
+
+                            <Button x:Name="SaveBackupSettingsButton" Content="حفظ إعدادات النسخ والتشفير"
+                                    AutomationProperties.AutomationId="BackupRestoreWindow.SaveBackupSettingsButton" Click="SaveBackupSettingsButton_Click" Style="{StaticResource PrimaryButtonStyle}"
+                                    Height="38" Margin="0,8"/>
+
+                            <!-- المزامنة السحابية (Google Drive): انتقلت من
+                                 الإعدادات بقرار توحيد النسخ والمزامنة هنا -->
+<Border x:Name="CloudSyncCard" Style="{StaticResource CardStyle}" Margin="0,0,0,20">
+                    <StackPanel>
+                        <TextBlock Text="المزامنة السحابية (Google Drive)" FontWeight="Bold" FontSize="18" Margin="0,0,0,15" Foreground="{StaticResource DarkTextColor}"/>
+                        <TextBlock x:Name="CloudSyncStatusText"
+                                  Text="غير متصل بحساب جوجل"
+                                  FontSize="13"
+                                  Foreground="#566573"
+                                  Margin="0,0,0,15"
+                                  TextWrapping="Wrap"/>
+                        <!-- WrapPanel لا StackPanel: أزرار البطاقة قد تزيد (إعادة
+                             تشغيل/مصالحة استعادة/حل تعارضات دمج) فلا تُقصّ -->
+                        <WrapPanel Orientation="Horizontal">
+                            <Button x:Name="CloudSyncButton"
+                                    Content="مزامنة الآن"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    Padding="20,8"
+                                    Margin="0,0,0,8"
+                                    AutomationProperties.AutomationId="BackupRestoreWindow.CloudSyncButton" Click="CloudSyncButton_Click"/>
+                            <Button x:Name="RestartButton"
+                                    Content="إعادة تشغيل الآن"
+                                    Style="{StaticResource InfoButtonStyle}"
+                                    Padding="20,8"
+                                    Margin="10,0,0,8"
+                                    Visibility="Collapsed"
+                                    AutomationProperties.AutomationId="BackupRestoreWindow.RestartButton" Click="RestartButton_Click"/>
+                            <Button x:Name="ReconcileRestoreButton"
+                                    Content="اعتبار المستعادة هي الأساس"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Padding="15,8"
+                                    Margin="10,0,0,8"
+                                    FontSize="12"
+                                    Visibility="Collapsed"
+                                    AutomationProperties.AutomationId="BackupRestoreWindow.ReconcileRestoreButton" Click="ReconcileRestoreButton_Click"/>
+                            <Button x:Name="AdoptRemoteButton"
+                                    Content="اعتماد نسخة السحابة"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Padding="15,8"
+                                    Margin="10,0,0,8"
+                                    FontSize="12"
+                                    Visibility="Collapsed"
+                                    ToolTip="حسم يدوي عند التعارض: تنزيل نسخة جوجل درايف وتطبيقها بعد إعادة التشغيل، مع نسخة أمان من قاعدة هذا الجهاز أولاً"
+                                    AutomationProperties.AutomationId="BackupRestoreWindow.AdoptRemoteButton" Click="AdoptRemoteButton_Click"/>
+                            <Button x:Name="AdoptLocalButton"
+                                    Content="اعتماد النسخة المحلية"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Padding="15,8"
+                                    Margin="10,0,0,8"
+                                    FontSize="12"
+                                    Visibility="Collapsed"
+                                    ToolTip="حسم يدوي عند التعارض: رفع قاعدة هذا الجهاز فوق نسخة جوجل درايف، مع نسخة أمان من نسخة السحابة أولاً"
+                                    AutomationProperties.AutomationId="BackupRestoreWindow.AdoptLocalButton" Click="AdoptLocalButton_Click"/>
+                            <Button x:Name="CloudDisconnectButton"
+                                    Content="قطع الاتصال بحساب جوجل"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Padding="15,8"
+                                    Margin="10,0,0,8"
+                                    FontSize="12"
+                                    Visibility="Collapsed"
+                                    AutomationProperties.AutomationId="BackupRestoreWindow.CloudDisconnectButton" Click="CloudDisconnectButton_Click"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
 
                             <!-- Backup Actions -->
                             <Button x:Name="RestoreBackupButton" Content="استعادة من القائمة"

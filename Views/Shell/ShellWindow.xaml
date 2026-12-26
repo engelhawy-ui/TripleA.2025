@@ -52,8 +52,6 @@
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
@@ -77,35 +75,8 @@
                             Click="ForwardButton_Click"/>
                 </StackPanel>
 
-                <Button Grid.Column="1" x:Name="SyncConflictsButton"
-                        Style="{StaticResource ShellSecondaryButtonStyle}"
-                        Margin="10,0,0,0"
-                        AutomationProperties.AutomationId="ShellSyncConflicts"
-                        AutomationProperties.Name="تعارضات المزامنة"
-                        Click="SyncConflictsButton_Click">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="🔀 تعارضات المزامنة"
-                                   VerticalAlignment="Center"/>
-                        <Border x:Name="SyncBadge" Visibility="Collapsed"
-                                Style="{StaticResource ShellBadgeStyle}"
-                                Margin="8,0,0,0">
-                            <TextBlock x:Name="SyncBadgeText" Text=""
-                                       FontWeight="Bold"
-                                       Foreground="{StaticResource ShellAttentionBrush}"/>
-                        </Border>
-                    </StackPanel>
-                </Button>
 
-                <Button Grid.Column="2" x:Name="ContactButton"
-                        Content="✉ التواصل والإبلاغ"
-                        Style="{StaticResource ShellSecondaryButtonStyle}"
-                        Margin="10,0,0,0"
-                        AutomationProperties.AutomationId="ShellContact"
-                        AutomationProperties.Name="التواصل والإبلاغ"
-                        ToolTip="مراسلة المكتب للإبلاغ عن مشكلة أو طلب دعم"
-                        Click="ContactButton_Click"/>
-
-                <Button Grid.Column="3" x:Name="SearchButton"
+                <Button Grid.Column="1" x:Name="SearchButton"
                         Style="{StaticResource ShellSecondaryButtonStyle}"
                         Margin="16,0" HorizontalContentAlignment="Stretch"
                         AutomationProperties.AutomationId="ShellSearch"
@@ -135,7 +106,7 @@
                     </Grid>
                 </Button>
 
-                <Button Grid.Column="4" x:Name="QuickAddButton"
+                <Button Grid.Column="2" x:Name="QuickAddButton"
                         Content="＋ إضافة سريعة"
                         Style="{StaticResource ShellPrimaryButtonStyle}"
                         AutomationProperties.AutomationId="ShellQuickAdd"
@@ -143,7 +114,7 @@
                         ToolTip="إضافة عميل أو تسجيل دفعة أو فاتورة شراء أو متابعة موقع"
                         Click="QuickAddButton_Click"/>
 
-                <Grid Grid.Column="5" Margin="12,0,0,0"
+                <Grid Grid.Column="3" Margin="12,0,0,0"
                       VerticalAlignment="Center">
                     <Button x:Name="NotificationsButton" Content="🔔"
                             FontSize="18"
@@ -163,6 +134,16 @@
                                    Foreground="White"/>
                     </Border>
                 </Grid>
+
+                    <!-- قائمة الإشعارات المنسدلة (مثل فيسبوك):
+                         محتواها يُبنى في الكود لأن أسماء XAML
+                         داخل Popup لا تولّد حقولًا -->
+                    <Popup x:Name="NotificationsPopup"
+                           PlacementTarget="{Binding ElementName=NotificationsButton}"
+                           Placement="Bottom"
+                           StaysOpen="False"
+                           AllowsTransparency="True"
+                           PopupAnimation="Fade"/>
             </Grid>
         </Border>
 

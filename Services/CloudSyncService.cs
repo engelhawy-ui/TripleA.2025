@@ -11,7 +11,7 @@ namespace SimpleAccountingAppNew.Services
     /// نسخ ملفات النسخ الاحتياطي من/إلى مجلد محلي وسيط
     /// (Documents\AccountingAppCloudSync) قد يزامنه برنامج خارجي.
     /// هذه ليست مزامنة سحابية بذاتها: مزامنة قاعدة البيانات
-    /// الحقيقية هي GoogleDriveSyncService من الإعدادات.
+    /// الحقيقية هي GoogleDriveSyncService من صفحة النسخ الاحتياطي.
     ///
     /// قواعد الصدق هنا:
     /// - نجاح = كل ملف نسخ قائم نُسخ وتحقق حجمه، أو كان محدّثًا
@@ -224,7 +224,7 @@ namespace SimpleAccountingAppNew.Services
         /// معطَّل صراحةً: إنشاء مجلد Documents\Google Drive ونسخ
         /// النسخ إليه ليس إعداد مزامنة Google Drive — عميل Drive
         /// الحقيقي يزامن مجلده الخاص، ولا ضمان أنه يراقب هذا
-        /// المجلد. مزامنة القاعدة الحقيقية من الإعدادات
+        /// المجلد. مزامنة القاعدة الحقيقية من صفحة النسخ الاحتياطي
         /// (GoogleDriveSyncService) بصلاحية DriveFile.
         /// </summary>
         public Task<bool> SetupGoogleDriveSyncAsync()
@@ -233,7 +233,7 @@ namespace SimpleAccountingAppNew.Services
             LastError =
                 "إعداد Google Drive من هنا معطَّل: نسخ النسخ إلى مجلد محلي " +
                 "لا يعني أن Google Drive يزامنه. استخدم مزامنة Google Drive " +
-                "الحقيقية من الإعدادات ← المزامنة السحابية.";
+                "الحقيقية من صفحة النسخ الاحتياطي ← المزامنة السحابية.";
             _logger?.LogWarning(LastError);
             return Task.FromResult(false);
         }
@@ -245,7 +245,7 @@ namespace SimpleAccountingAppNew.Services
             LastError =
                 "إعداد Dropbox من هنا معطَّل: نسخ النسخ إلى مجلد محلي " +
                 "لا يعني أن Dropbox يزامنه. ضع مجلد النسخ الاحتياطي نفسه " +
-                "داخل مجلد Dropbox الحقيقي من الإعدادات إن أردت ذلك.";
+                "داخل مجلد Dropbox الحقيقي من صفحة النسخ الاحتياطي إن أردت ذلك.";
             _logger?.LogWarning(LastError);
             return Task.FromResult(false);
         }

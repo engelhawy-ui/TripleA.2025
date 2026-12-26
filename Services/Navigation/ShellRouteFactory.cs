@@ -106,7 +106,9 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 ShellRoutes.Users =>
                     ReportsAdmin(new UserManagementPageContent()),
                 ShellRoutes.Backup =>
-                    ReportsAdmin(new BackupRestoreWindowContent()),
+                    ReportsAdmin(new BackupRestoreWindowContent(
+                        scrollToCloudSync: parameters.GetString(
+                            ShellParameterKeys.Section) == "cloudSync")),
                 ShellRoutes.Settings => Settings(parameters),
                 ShellRoutes.AiChat => ReportsAdminPage(
                     new AIChatPage(),
@@ -570,9 +572,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
 
         private static ShellHostedContent Settings(
             NavigationParameters parameters) =>
-            Settings(new SettingsPage(
-                scrollToCloudSync: parameters.GetString(
-                    ShellParameterKeys.Section) == "cloudSync"));
+            Settings(new SettingsPage());
 
         private static ShellHostedContent Settings(SettingsPage page) =>
             ReportsAdminPage(page, p => p.IsShellHosted = true);

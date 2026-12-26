@@ -1,0 +1,212 @@
+using System;
+using System.IO;
+using System.Linq;
+using Xunit;
+
+namespace SimpleAccountingAppNew.Tests
+{
+    /// <summary>
+    /// توحيد النسخ الاحتياطي في صفحة «النسخ الاحتياطي» بقرار
+    /// الباشمهندس 2026-12-26: لا عناصر نسخ/تشفير ولا أزرار
+    /// إدارة مكررة داخل الإعدادات، وكلها موجودة في صفحة النسخ
+    /// أو وجهات القائمة الجانبية. فحص مصدر فقط.
+    /// </summary>
+    public class BackupSettingsConsolidationTests
+    {
+        private static string Read(params string[] parts)
+        {
+            string root = AppContext.BaseDirectory;
+            while (!File.Exists(Path.Combine(root,
+                       "SimpleAccountingAppNew.csproj")))
+            {
+                var parent = Directory.GetParent(root);
+                Assert.NotNull(parent);
+                root = parent!.FullName;
+            }
+            return File.ReadAllText(Path.Combine(
+                new[] { root }.Concat(parts).ToArray()));
+        }
+
+        [Fact]
+        public void SettingsPage_HasNoBackupOrEncryptionControls()
+        {
+            string xaml = Read("SettingsPage.xaml");
+            string code = Read("SettingsPage.xaml.cs");
+            foreach (string name in new[]
+                     {
+                         "BackupPathTextBox", "SelectBackupPathButton",
+                         "AutoBackupCheckBox",
+                         "FullBackupDestinationTextBox",
+                         "SelectFullBackupDestinationButton",
+                         "FullBackupScheduleCheckBox",
+                         "FullBackupIntervalComboBox",
+                         "FullBackupStatusTextBlock",
+                         "BackupEncryptionCheckBox",
+                         "BackupEncryptionPasswordBox",
+                         "BackupEncryptionConfirmBox",
+                         "BackupEncryptionStatusTextBlock",
+                         "DeleteBackupPasswordButton",
+                         "مسار النسخ الاحتياطي",
+                         "وجهة النسخة الشاملة المجدولة",
+                         "أمان النسخ والمزامنة"
+                     })
+            {
+                Assert.DoesNotContain(name, xaml);
+                Assert.DoesNotContain(name, code);
+            }
+            // أمان الدخول والجلسة ليس نسخًا: يبقى في الإعدادات
+            Assert.Contains("MaxLoginAttemptsTextBox", xaml);
+            Assert.Contains("IdleLockMinutesTextBox", xaml);
+            Assert.Contains("أمان الدخول والجلسة", xaml);
+        }
+
+        [Fact]
+        public void BackupPage_HasMovedFullBackupAndEncryptionControls()
+        {
+            string xaml = Read("Views", "BackupRestoreWindowContent.xaml");
+            string code = Read("Views", "BackupRestoreWindow.xaml.cs");
+            foreach (string name in new[]
+                     {
+                         "FullBackupDestinationTextBox",
+                         "SelectFullBackupDestinationButton",
+                         "FullBackupScheduleCheckBox",
+                         "FullBackupIntervalComboBox",
+                         "FullBackupStatusTextBlock",
+                         "BackupEncryptionCheckBox",
+                         "BackupEncryptionPasswordBox",
+                         "BackupEncryptionConfirmBox",
+                         "BackupEncryptionStatusTextBlock",
+                         "DeleteBackupPasswordButton",
+                         "SaveBackupSettingsButton",
+                         "أمان النسخ والمزامنة"
+                     })
+                Assert.Contains(name, xaml);
+            // نفس مفاتيح الإعدادات والتحقق والصلاحية كما كانت
+            foreach (string key in new[]
+                     {
+                         "FullBackupDestinationPath",
+                         "FullBackupScheduleEnabled",
+                         "FullBackupIntervalDays",
+                         "BackupEncryptionEnabled",
+                         "ValidateFullBackupDestination",
+                         "BackupEncryptionPolicy.SavePassword",
+                         "AppPermission.ManageSettings"
+                     })
+                Assert.Contains(key, code);
+        }
+
+        [Fact]
+        public void BackupPage_MovedSettings_HaveDirtySaveDiscardContract()
+        {
+            // تعديل التشفير/الجدولة في صفحة النسخ لا يضيع
+            // صامتًا عند المغادرة: تتبع اتساخ مقيد بعناصرها،
+            // وحفظ/تجاهل بمسار زر الحفظ، وحارس إغلاق كلاسيكي
+            string code = Read("Views", "BackupRestoreWindow.xaml.cs");
+            Assert.Contains("EnableDirtyTracking(source =>", code);
+            Assert.Contains("MovedBackupSettingsControls", code);
+            Assert.Contains(
+                "public override Task<bool> SaveUnsavedChangesAsync()",
+                code);
+            Assert.Contains(
+                "public override void DiscardUnsavedChanges()", code);
+            Assert.Contains("ResetTrackedDirty();", code);
+            string wrapper = Read(
+                "Views", "BackupRestoreWindow.Wrapper.cs");
+            Assert.Contains("RegisterStandaloneLeaveGuard(this)", wrapper);
+        }
+
+        [Fact]
+        public void SettingsPage_HasNoDuplicateManagementButtons()
+        {
+            string xaml = Read("SettingsPage.xaml");
+            string code = Read("SettingsPage.xaml.cs");
+            foreach (string name in new[]
+                     {
+                         "ManageEngineersButton",
+                         "ManageLicenseCostsButton",
+                         "MaterialPricesButton",
+                         "ManageClientModelsButton",
+                         "ManageTemplatePlaceholdersButton",
+                         "إدارة البيانات الأساسية"
+                     })
+            {
+                Assert.DoesNotContain(name, xaml);
+                Assert.DoesNotContain(name, code);
+            }
+            // الوجهات نفسها باقية في سجل القائمة الجانبية
+            string registry = Read("Services", "Navigation",
+                "ShellRouteRegistry.cs");
+            foreach (string route in new[]
+                     {
+                         "ManageEngineers", "ManageLicenseCosts",
+                         "MaterialPrices", "ManageClientModels",
+                         "ManageTemplatePlaceholders"
+                     })
+                Assert.Contains(route, registry);
+        }
+
+        [Fact]
+        public void GuidanceTexts_PointToBackupPageNotSettings()
+        {
+            foreach (string[] file in new[]
+                     {
+                         new[] { "Services", "BackupSchedulerService.cs" },
+                         new[] { "Services", "BackupFileEncryption.cs" },
+                         new[] { "Services", "BackupService.cs" },
+                         new[] { "Services", "GoogleDriveSyncService.cs" }
+                     })
+            {
+                string code = Read(file);
+                Assert.DoesNotContain("قسم النسخ الاحتياطي", code);
+                Assert.DoesNotContain("الإعدادات ← أمان النسخ", code);
+                Assert.Contains("صفحة النسخ الاحتياطي", code);
+            }
+        }
+
+        [Fact]
+        public void CloudSync_MovedFromSettingsToBackupPage()
+        {
+            string settingsXaml = Read("SettingsPage.xaml");
+            string settingsCode = Read("SettingsPage.xaml.cs");
+            string backupXaml = Read(
+                "Views", "BackupRestoreWindowContent.xaml");
+            string backupCode = Read(
+                "Views", "BackupRestoreWindow.xaml.cs");
+            foreach (string name in new[]
+                     {
+                         "CloudSyncCard", "CloudSyncStatusText",
+                         "CloudSyncButton", "AdoptRemoteButton",
+                         "AdoptLocalButton", "ReconcileRestoreButton",
+                         "CloudDisconnectButton",
+                         "المزامنة السحابية (Google Drive)"
+                     })
+            {
+                Assert.DoesNotContain(name, settingsXaml);
+                Assert.DoesNotContain(name, settingsCode);
+                Assert.Contains(name, backupXaml);
+            }
+            foreach (string name in new[]
+                     {
+                         "RefreshCloudSyncStatus",
+                         "CloudSyncButton_Click",
+                         "AdoptSyncResolutionAsync",
+                         "CloudDisconnectButton_Click",
+                         "ReconcileRestoreButton_Click",
+                         "MergeConflictsButton_Click"
+                     })
+            {
+                Assert.DoesNotContain(name, settingsCode);
+                Assert.Contains(name, backupCode);
+            }
+            // أمان الدخول والتحديث ليسا نسخًا ولا مزامنة: يبقيان
+            Assert.Contains("أمان الدخول والجلسة", settingsXaml);
+            Assert.Contains("CheckForUpdatesButton", settingsXaml);
+            // بند التعارضات بلا تعارضات يفتح صفحة النسخ لا الإعدادات
+            string shell = Read(
+                "Views", "Shell", "ShellWindow.xaml.cs");
+            Assert.Contains("ShellRoutes.Backup", shell);
+            Assert.Contains(
+                "ShellParameterKeys.Section, \"cloudSync\"", shell);
+        }
+    }
+}

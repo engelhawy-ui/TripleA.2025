@@ -139,12 +139,6 @@
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
                             <Label Content="مسار حفظ ملفات العملاء:" Grid.Row="0" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
@@ -236,57 +230,30 @@
                             <TextBox x:Name="ContractsPathTextBox" Grid.Row="18" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
                             <Button x:Name="SelectContractsPathButton" Content="اختيار مسار" Grid.Row="18" Grid.Column="2" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.SelectContractsPathButton" Click="SelectContractsPathButton_Click" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
 
-                            <Label Content="مسار النسخ الاحتياطي:" Grid.Row="19" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <TextBox x:Name="BackupPathTextBox" Grid.Row="19" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
-                            <Button x:Name="SelectBackupPathButton" Content="اختيار مسار" Grid.Row="19" Grid.Column="2" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.SelectBackupPathButton" Click="SelectBackupPathButton_Click" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
-
-                            <CheckBox x:Name="AutoBackupCheckBox" Content="تفعيل النسخ الاحتياطي التلقائي" Grid.Row="20" Grid.Column="0" Grid.ColumnSpan="4" Margin="0,10,0,0"/>
-
-                            <Label Content="وجهة النسخة الشاملة المجدولة:" Grid.Row="21" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <TextBox x:Name="FullBackupDestinationTextBox" Grid.Row="21" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
-                            <Button x:Name="SelectFullBackupDestinationButton" Content="اختيار مسار" Grid.Row="21" Grid.Column="2" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.SelectFullBackupDestinationButton" Click="SelectFullBackupDestinationButton_Click" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
-
-                            <CheckBox x:Name="FullBackupScheduleCheckBox" Content="تفعيل النسخة الشاملة بالمرفقات تلقائيًا إلى الوجهة أعلاه (محلية فقط، بلا رفع سحابي)" Grid.Row="22" Grid.Column="0" Grid.ColumnSpan="4" Margin="0,10,0,0"/>
-
-                            <Label Content="فترة النسخة الشاملة:" Grid.Row="23" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <ComboBox x:Name="FullBackupIntervalComboBox" Grid.Row="23" Grid.Column="1" Margin="5" Height="32" VerticalContentAlignment="Center" Style="{StaticResource ComboBoxStyle}">
-                                <ComboBoxItem Content="كل يوم"/>
-                                <ComboBoxItem Content="كل أسبوع"/>
-                                <ComboBoxItem Content="كل شهر"/>
-                            </ComboBox>
-
-                            <TextBlock x:Name="FullBackupStatusTextBlock" Grid.Row="24" Grid.Column="0" Grid.ColumnSpan="4" Margin="0,5,0,0" TextWrapping="Wrap" Foreground="#566573"/>
-
                             <!-- [بند 18] مدة صلاحية الرخصة الافتراضية -->
-                            <Label Content="مدة صلاحية الرخصة الصادرة (شهر):" Grid.Row="25" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <TextBox x:Name="LicenseValidityMonthsTextBox" Grid.Row="25" Grid.Column="1" Margin="5" Height="32"
+                            <Label Content="مدة صلاحية الرخصة الصادرة (شهر):" Grid.Row="19" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <TextBox x:Name="LicenseValidityMonthsTextBox" Grid.Row="19" Grid.Column="1" Margin="5" Height="32"
                                      FlowDirection="LeftToRight" TextAlignment="Center"
                                      ToolTip="الافتراضي الموثق 12 شهرًا (رخصة البناء صالحة سنة من صدورها). تُشتق بها نهاية كل رخصة ما لم تُكتب مدة خاصة بها أو تاريخ انتهاء صريح."/>
 
                             <!-- [بند 19] أقصى عمر لعهدة مفتوحة -->
-                            <Label Content="تنبيه العهدة المفتوحة بعد (يوم):" Grid.Row="26" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <TextBox x:Name="CustodyMaxAgeDaysTextBox" Grid.Row="26" Grid.Column="1" Margin="5" Height="32"
+                            <Label Content="تنبيه العهدة المفتوحة بعد (يوم):" Grid.Row="20" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <TextBox x:Name="CustodyMaxAgeDaysTextBox" Grid.Row="20" Grid.Column="1" Margin="5" Height="32"
                                      FlowDirection="LeftToRight" TextAlignment="Center"
                                      ToolTip="الافتراضي 30 يومًا: تنبيه ذكي إن تجاوز أقدم مبلغ عهدة لم يُصفَّ بعد هذه المدة."/>
 
-                            <TextBlock Grid.Row="27" Grid.Column="0" Grid.ColumnSpan="4" Margin="0,5,0,0" TextWrapping="Wrap" Foreground="#566573"
+                            <TextBlock Grid.Row="21" Grid.Column="0" Grid.ColumnSpan="4" Margin="0,5,0,0" TextWrapping="Wrap" Foreground="#566573"
                                        Text="مدة الرخصة افتراضي مكتب فقط: كل رخصة تتجاوزها بمدتها الخاصة أو بتاريخ انتهاء مكتوب صراحة في طلب الترخيص."/>
                         </Grid>
                     </StackPanel>
                 </Border>
 
-                <!-- أمان النسخ والمزامنة (بند 22): تشفير اختياري بكلمة سر
-                     المستخدم + حد محاولات الدخول + قفل خمول الجلسة.
-                     كلمة السر لا تُعرض هنا أبدًا ولا تُحفظ في ملف
-                     الإعدادات (يدخل النسخة الشاملة) بل في مخزن DPAPI. -->
+                <!-- أمان الدخول والجلسة (بند 22): حد محاولات الدخول
+                     + قفل خمول الجلسة. تشفير النسخ والمزامنة انتقل
+                     إلى صفحة النسخ الاحتياطي بقرار توحيد النسخ فيها. -->
                 <Border Style="{StaticResource BorderStyle}" Margin="0,0,0,20">
                     <StackPanel>
-                        <TextBlock Text="أمان النسخ والمزامنة" FontWeight="Bold" FontSize="18" Margin="0,0,0,15" Foreground="{StaticResource DarkTextColor}"/>
-                        <CheckBox x:Name="BackupEncryptionCheckBox"
-                                  Content="تشفير النسخ الاحتياطية وملف Google Drive بكلمة سر (AES-256-GCM)"
-                                  Margin="0,0,0,8"/>
-                        <TextBlock TextWrapping="Wrap" Foreground="#B03A2E" FontWeight="Bold" Margin="0,0,0,10"
-                                   Text="⚠️ تحذير صريح: نسيان كلمة السر يعني فقدان النسخ المشفرة ونسخة Google Drive المشفرة نهائيًا — لا توجد طريقة استرداد عندنا ولا عند أي أحد. احفظها في مكان آمن خارج هذا الجهاز، وفعّل التشفير بنفس كلمة السر على كل جهاز يزامن نفس الحساب. القاعدة الحية على الجهاز لا تُشفَّر."/>
+                        <TextBlock Text="أمان الدخول والجلسة" FontWeight="Bold" FontSize="18" Margin="0,0,0,15" Foreground="{StaticResource DarkTextColor}"/>
                         <Grid Margin="0,5">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
@@ -296,70 +263,20 @@
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
-                            <Label Content="كلمة سر التشفير:" Grid.Row="0" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <PasswordBox x:Name="BackupEncryptionPasswordBox" Grid.Row="0" Grid.Column="1" Margin="5" Height="32" VerticalContentAlignment="Center"
-                                         ToolTip="اتركها فارغة للإبقاء على كلمة السر المحفوظة الحالية"/>
-                            <Label Content="تأكيد كلمة السر:" Grid.Row="1" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <PasswordBox x:Name="BackupEncryptionConfirmBox" Grid.Row="1" Grid.Column="1" Margin="5" Height="32" VerticalContentAlignment="Center"/>
-
-                            <TextBlock x:Name="BackupEncryptionStatusTextBlock" Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2"
-                                       Margin="5,5,5,0" TextWrapping="Wrap" Foreground="#566573"/>
-                            <Button x:Name="DeleteBackupPasswordButton" Content="حذف كلمة السر المحفوظة"
-                                    Grid.Row="2" Grid.Column="2" Margin="5,0,0,0" Padding="10,5"
-                                    Style="{StaticResource SecondaryButtonStyle}"
-                                    AutomationProperties.AutomationId="SettingsPage.DeleteBackupPasswordButton" Click="DeleteBackupPasswordButton_Click"/>
-
-                            <Label Content="حد محاولات الدخول الفاشلة:" Grid.Row="3" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <TextBox x:Name="MaxLoginAttemptsTextBox" Grid.Row="3" Grid.Column="1" Margin="5" Height="32" VerticalContentAlignment="Center"
+                            <Label Content="حد محاولات الدخول الفاشلة:" Grid.Row="0" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <TextBox x:Name="MaxLoginAttemptsTextBox" Grid.Row="0" Grid.Column="1" Margin="5" Height="32" VerticalContentAlignment="Center"
                                      ToolTip="بعد هذا العدد يُقفل الحساب مؤقتًا بمدة متدرجة (دقيقة ثم تتضاعف حتى 60) — 0 يعني تعطيل الحد"/>
-                            <TextBlock Grid.Row="3" Grid.Column="2" Margin="5,0,0,0" VerticalAlignment="Center"
+                            <TextBlock Grid.Row="0" Grid.Column="2" Margin="5,0,0,0" VerticalAlignment="Center"
                                        Text="0 = معطَّل" Foreground="#566573"/>
 
-                            <Label Content="قفل الجلسة بعد خمول (دقائق):" Grid.Row="4" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <TextBox x:Name="IdleLockMinutesTextBox" Grid.Row="4" Grid.Column="1" Margin="5" Height="32" VerticalContentAlignment="Center"
+                            <Label Content="قفل الجلسة بعد خمول (دقائق):" Grid.Row="1" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
+                            <TextBox x:Name="IdleLockMinutesTextBox" Grid.Row="1" Grid.Column="1" Margin="5" Height="32" VerticalContentAlignment="Center"
                                      ToolTip="عند القفل تُخفى النوافذ ويُطلب تسجيل الدخول من جديد دون إغلاق عملك — 0 يعني معطَّلًا"/>
-                            <TextBlock Grid.Row="4" Grid.Column="2" Margin="5,0,0,0" VerticalAlignment="Center"
+                            <TextBlock Grid.Row="1" Grid.Column="2" Margin="5,0,0,0" VerticalAlignment="Center"
                                        Text="0 = معطَّل" Foreground="#566573"/>
                         </Grid>
-                        <TextBlock TextWrapping="Wrap" Foreground="#566573" Margin="0,8,0,0"
-                                   Text="تغيير كلمة السر يسري على النسخ الجديدة ورفع Drive التالي فقط؛ النسخ القديمة تبقى بكلمة سرها القديمة. تعطيل التشفير يجعل النسخ الجديدة ونسخة Drive صريحة من المزامنة التالية، والمشفر القديم يبقى يحتاج كلمة سره."/>
-                    </StackPanel>
-                </Border>
-
-                <Border Style="{StaticResource BorderStyle}" Margin="0,0,0,20">
-                    <StackPanel>
-                        <TextBlock Text="إدارة البيانات الأساسية" FontWeight="Bold" FontSize="18" Margin="0,0,0,15" Foreground="{StaticResource DarkTextColor}"/>
-                        <!-- WrapPanel: الأزرار الأربعة تلتف لسطر ثانٍ في
-                             نافذة ضيقة بدل أن تُقص -->
-                        <WrapPanel HorizontalAlignment="Center">
-                            <Button x:Name="ManageEngineersButton" Content="إدارة المهندسين"
-                                    Width="180" Height="40" Margin="5"
-                                    AutomationProperties.AutomationId="SettingsPage.ManageEngineersButton" Click="ManageEngineersButton_Click"
-                                    Style="{StaticResource PrimaryButtonStyle}" Padding="15,8"/>
-                            <Button x:Name="ManageLicenseCostsButton" Content="تكاليف التراخيص"
-                                    Width="180" Height="40" Margin="5"
-                                    AutomationProperties.AutomationId="SettingsPage.ManageLicenseCostsButton" Click="ManageLicenseCostsButton_Click"
-                                    Style="{StaticResource PrimaryButtonStyle}" Padding="15,8"/>
-                            <Button x:Name="MaterialPricesButton" Content="أسعار الخامات والتسعير"
-                                    Width="210" Height="40" Margin="5"
-                                    AutomationProperties.AutomationId="SettingsPage.MaterialPricesButton" Click="MaterialPricesButton_Click"
-                                    ToolTip="أسعار خامات يدخلها المكتب بمصدرها وتاريخ تحديثها، وحاسبة تسعير استرشادي لقطعة/مرحلة — ليست عرض سعر"
-                                    Style="{StaticResource PrimaryButtonStyle}" Padding="15,8"/>
-                            <Button x:Name="ManageClientModelsButton" Content="نماذج العملاء"
-                                    Width="180" Height="40" Margin="5"
-                                    AutomationProperties.AutomationId="SettingsPage.ManageClientModelsButton" Click="ManageClientModelsButton_Click"
-                                    Style="{StaticResource PrimaryButtonStyle}" Padding="15,8"/>
-                            <Button x:Name="ManageTemplatePlaceholdersButton" Content="عناصر القوالب"
-                                    Width="180" Height="40" Margin="5"
-                                    AutomationProperties.AutomationId="SettingsPage.ManageTemplatePlaceholdersButton" Click="ManageTemplatePlaceholdersButton_Click"
-                                    ToolTip="ربط عناصر قوالب Excel وWord مثل [اسم المالك] بحقول البرنامج أو بنص ثابت، ومسح قالب لاكتشاف عناصره المجهولة"
-                                    Style="{StaticResource PrimaryButtonStyle}" Padding="15,8"/>
-                        </WrapPanel>
                     </StackPanel>
                 </Border>
 
@@ -402,68 +319,6 @@
                     </StackPanel>
                 </Border>
 
-                <Border x:Name="CloudSyncCard" Style="{StaticResource BorderStyle}" Margin="0,0,0,20">
-                    <StackPanel>
-                        <TextBlock Text="المزامنة السحابية (Google Drive)" FontWeight="Bold" FontSize="18" Margin="0,0,0,15" Foreground="{StaticResource DarkTextColor}"/>
-                        <TextBlock x:Name="CloudSyncStatusText"
-                                  Text="غير متصل بحساب جوجل"
-                                  FontSize="13"
-                                  Foreground="#566573"
-                                  Margin="0,0,0,15"
-                                  TextWrapping="Wrap"/>
-                        <!-- WrapPanel لا StackPanel: أزرار البطاقة قد تزيد (إعادة
-                             تشغيل/مصالحة استعادة/حل تعارضات دمج) فلا تُقصّ -->
-                        <WrapPanel Orientation="Horizontal">
-                            <Button x:Name="CloudSyncButton"
-                                    Content="مزامنة الآن"
-                                    Style="{StaticResource PrimaryButtonStyle}"
-                                    Padding="20,8"
-                                    Margin="0,0,0,8"
-                                    AutomationProperties.AutomationId="SettingsPage.CloudSyncButton" Click="CloudSyncButton_Click"/>
-                            <Button x:Name="RestartButton"
-                                    Content="إعادة تشغيل الآن"
-                                    Style="{StaticResource SuccessButtonStyle}"
-                                    Padding="20,8"
-                                    Margin="10,0,0,8"
-                                    Visibility="Collapsed"
-                                    AutomationProperties.AutomationId="SettingsPage.RestartButton" Click="RestartButton_Click"/>
-                            <Button x:Name="ReconcileRestoreButton"
-                                    Content="اعتبار المستعادة هي الأساس"
-                                    Style="{StaticResource SecondaryButtonStyle}"
-                                    Padding="15,8"
-                                    Margin="10,0,0,8"
-                                    FontSize="12"
-                                    Visibility="Collapsed"
-                                    AutomationProperties.AutomationId="SettingsPage.ReconcileRestoreButton" Click="ReconcileRestoreButton_Click"/>
-                            <Button x:Name="AdoptRemoteButton"
-                                    Content="اعتماد نسخة السحابة"
-                                    Style="{StaticResource SecondaryButtonStyle}"
-                                    Padding="15,8"
-                                    Margin="10,0,0,8"
-                                    FontSize="12"
-                                    Visibility="Collapsed"
-                                    ToolTip="حسم يدوي عند التعارض: تنزيل نسخة جوجل درايف وتطبيقها بعد إعادة التشغيل، مع نسخة أمان من قاعدة هذا الجهاز أولاً"
-                                    AutomationProperties.AutomationId="SettingsPage.AdoptRemoteButton" Click="AdoptRemoteButton_Click"/>
-                            <Button x:Name="AdoptLocalButton"
-                                    Content="اعتماد النسخة المحلية"
-                                    Style="{StaticResource SecondaryButtonStyle}"
-                                    Padding="15,8"
-                                    Margin="10,0,0,8"
-                                    FontSize="12"
-                                    Visibility="Collapsed"
-                                    ToolTip="حسم يدوي عند التعارض: رفع قاعدة هذا الجهاز فوق نسخة جوجل درايف، مع نسخة أمان من نسخة السحابة أولاً"
-                                    AutomationProperties.AutomationId="SettingsPage.AdoptLocalButton" Click="AdoptLocalButton_Click"/>
-                            <Button x:Name="CloudDisconnectButton"
-                                    Content="قطع الاتصال بحساب جوجل"
-                                    Style="{StaticResource SecondaryButtonStyle}"
-                                    Padding="15,8"
-                                    Margin="10,0,0,8"
-                                    FontSize="12"
-                                    Visibility="Collapsed"
-                                    AutomationProperties.AutomationId="SettingsPage.CloudDisconnectButton" Click="CloudDisconnectButton_Click"/>
-                        </WrapPanel>
-                    </StackPanel>
-                </Border>
             </StackPanel>
         </ScrollViewer>
 

@@ -33,15 +33,17 @@
             <!-- 4: أزرار الحفظ والعودة -->
         </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="2*"/>
-                <!-- لقائمة العملاء (أصبح أوسع قليلاً) -->
-                <ColumnDefinition Width="3*"/>
-                <!-- لتفاصيل العميل (أصبح أوسع قليلاً) -->
+                <!-- قائمة العملاء على قد الأسماء، مرنة بفاصل سحب -->
+                <ColumnDefinition x:Name="ClientsListColumn"
+                                  Width="300" MinWidth="220" MaxWidth="520"/>
+                <ColumnDefinition Width="6"/>
+                <!-- تفاصيل العميل تأخذ باقي الشاشة -->
+                <ColumnDefinition Width="*" MinWidth="480"/>
             </Grid.ColumnDefinitions>
 
 
         <!-- عنوان الصفحة -->
-        <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="إدارة العملاء"
+        <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Text="إدارة العملاء"
                    Style="{StaticResource PageTitleStyle}"
                    Margin="0,0,0,20"/>
 
@@ -55,7 +57,7 @@
         </Border>
 
         <!-- الأزرار الرئيسية -->
-        <WrapPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Margin="10,0,10,0">
+        <WrapPanel Grid.Row="2" Grid.Column="2" Orientation="Horizontal" Margin="10,0,10,0">
             <Button x:Name="AddClientButton" Content="إضافة عميل" Click="AddClientButton_Click" Margin="0,0,10,0" Style="{StaticResource PrimaryButtonStyle}" Height="40" Width="120"/>
             <Button x:Name="AddPieceForClientButton" Content="إضافة قطعة لنفس العميل" Click="AddPieceForClientButton_Click" Margin="0,0,10,0" Style="{StaticResource PrimaryButtonStyle}" Height="40" Width="190"
                     ToolTip="ينسخ البيانات الشخصية للعميل المحدد إلى سجل جديد فارغ القطعة، لعميل له أكثر من قطعة — أدخل بيانات القطعة الجديدة ثم احفظ"/>
@@ -69,7 +71,7 @@
         </WrapPanel>
 
         <!-- قائمة العملاء -->
-        <Border Grid.Row="3" Grid.Column="0" Style="{StaticResource BorderStyle}" Margin="0,0,20,0">
+        <Border Grid.Row="3" Grid.Column="0" Style="{StaticResource BorderStyle}" Margin="0,0,4,0">
             <ListBox x:Name="ClientsListBox" SelectionChanged="ClientsListBox_SelectionChanged"
                      VirtualizingPanel.IsVirtualizing="True"
                      VirtualizingPanel.VirtualizationMode="Recycling"
@@ -86,8 +88,19 @@
             </ListBox>
         </Border>
 
+        <!-- فاصل مرن: اسحب لتكبير قائمة العملاء أو تصغيرها -->
+        <GridSplitter Grid.Row="3" Grid.Column="1" Width="6"
+                      HorizontalAlignment="Stretch"
+                      VerticalAlignment="Stretch"
+                      Background="#CFD8DC" Cursor="SizeWE"
+                      ResizeDirection="Columns"
+                      ResizeBehavior="PreviousAndNext"
+                      ToolTip="اسحب لتكبير قائمة العملاء أو تصغيرها"
+                      AutomationProperties.AutomationId="ClientsListSplitter"
+                      AutomationProperties.Name="فاصل عرض قائمة العملاء"/>
+
         <!-- تفاصيل العميل وبيانات القطعة -->
-        <Grid Grid.Row="3" Grid.Column="1">
+        <Grid Grid.Row="3" Grid.Column="2" Margin="8,0,0,0">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
@@ -296,7 +309,7 @@
         </Grid>
 
         <!-- أزرار الحفظ والعودة -->
-        <StackPanel Grid.Row="4" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
+        <StackPanel Grid.Row="4" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
             <Button x:Name="SaveClientButton" Content="حفظ العميل" Height="45" Width="160" Margin="0,0,15,0" Click="SaveClientButton_Click" Style="{StaticResource SuccessButtonStyle}"/>
             <Button x:Name="CancelButton" Content="إلغاء" Height="45" Width="160" Margin="0,0,15,0" Click="CancelButton_Click" Style="{StaticResource SecondaryButtonStyle}"/>
         </StackPanel>

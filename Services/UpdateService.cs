@@ -80,21 +80,7 @@ namespace SimpleAccountingAppNew.Services
             _currentVersion = GetCurrentVersion();
         }
 
-        private string GetCurrentVersion()
-        {
-            try
-            {
-                var versionJsonPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "version.json");
-                if (File.Exists(versionJsonPath))
-                {
-                    var json = File.ReadAllText(versionJsonPath);
-                    var doc = JsonDocument.Parse(json);
-                    return doc.RootElement.GetProperty("Version").GetString() ?? "1.0.0";
-                }
-            }
-            catch (Exception ex) { App.LogException(ex, "ParseVersionJson"); }
-            return "1.0.0";
-        }
+        private string GetCurrentVersion() => AppVersion.Numeric;
 
         /// <summary>نتيجة فحص تحديث بثلاث حالات لا تختلط: متاح/محدّث/فشل الفحص.</summary>
         public enum UpdateCheckOutcome { UpdateAvailable, UpToDate, Failed }

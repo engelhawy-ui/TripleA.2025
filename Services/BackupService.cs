@@ -134,8 +134,8 @@ namespace SimpleAccountingAppNew.Services
             {
                 if (BackupFileEncryption.HasEncryptedExtension(destinationPath))
                     throw new BackupEncryptionException(
-                        "اسم الوجهة ينتهي بـ .enc لكن تشفير النسخ معطَّل في الإعدادات؛ " +
-                        "فعّل التشفير وعيّن كلمة سره من الإعدادات، أو اختر اسمًا بلا .enc. " +
+                        "اسم الوجهة ينتهي بـ .enc لكن تشفير النسخ معطَّل؛ " +
+                        "فعّل التشفير وعيّن كلمة سره من صفحة النسخ الاحتياطي، أو اختر اسمًا بلا .enc. " +
                         "لم يتم إنشاء أي نسخة.");
                 return (destinationPath, null);
             }
@@ -222,7 +222,7 @@ namespace SimpleAccountingAppNew.Services
             if (passwords.Count == 0)
                 throw new BackupEncryptionException(
                     "هذه النسخة مشفرة بكلمة سر، ولا توجد كلمة سر محفوظة على هذا الجهاز. " +
-                    "أدخل كلمة سر النسخة عند الاستعادة، أو عيّنها في الإعدادات ← " +
+                    "أدخل كلمة سر النسخة عند الاستعادة، أو عيّنها في صفحة النسخ الاحتياطي ← " +
                     "أمان النسخ والمزامنة. لم يتم استبدال أي شيء.");
 
             string inner = backupFilePath;
@@ -789,7 +789,7 @@ namespace SimpleAccountingAppNew.Services
             string? ArchivePath,
             string? Message);
 
-        /// <summary>حالة الجدولة/القدم الحالية للعرض في الإعدادات ونافذة النسخ.</summary>
+        /// <summary>حالة الجدولة/القدم الحالية للعرض في صفحة النسخ الاحتياطي.</summary>
         public FullBackupScheduleDecision GetFullBackupScheduleDecision(
             DateTime? nowUtc = null)
         {

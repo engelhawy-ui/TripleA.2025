@@ -6,10 +6,12 @@
 // معها. الحالة النشطة والمجموعة المفتوحة تتبعان الوجهة الحالية.
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Navigation;
@@ -24,6 +26,7 @@ namespace SimpleAccountingAppNew.Views.Shell
         private readonly HashSet<string> _expandedGroups = new();
         private string? _activeRouteKey;
         private bool _collapsed;
+        private string? _logoCacheKey;
 
         /// <summary>طلب تنقل لوجهة من السجل بمفتاحها الثابت.</summary>
         public event Action<string>? RouteRequested;
@@ -41,6 +44,8 @@ namespace SimpleAccountingAppNew.Views.Shell
             TrialBanner.Visibility = AppProfile.IsTrial
                 ? Visibility.Visible
                 : Visibility.Collapsed;
+            RefreshCompanyLogo();
+            Loaded += (_, _) => RefreshCompanyLogo();
             BuildGroups();
         }
 
@@ -56,6 +61,8 @@ namespace SimpleAccountingAppNew.Views.Shell
         public void SetActiveRoute(string? routeKey)
         {
             _activeRouteKey = routeKey;
+            // تغيير الشعار في الإعدادات يظهر عند أول تنقل بعدها
+            RefreshCompanyLogo();
             ShellRoute? active = ShellRouteRegistry.Find(routeKey);
             if (active != null)
                 _expandedGroups.Add(active.GroupKey);
@@ -70,12 +77,73 @@ namespace SimpleAccountingAppNew.Views.Shell
             LogoText.Visibility = collapsed
                 ? Visibility.Collapsed : Visibility.Visible;
             LogoSubtitleText.Visibility = LogoText.Visibility;
+            LogoHeaderPanel.Margin = collapsed
+                ? new Thickness(10, 18, 10, 10)
+                : new Thickness(18, 18, 18, 10);
+            CompanyLogoBorder.Margin = collapsed
+                ? new Thickness(0) : new Thickness(0, 0, 10, 0);
+            RefreshCompanyLogo();
             TrialBanner.Visibility = collapsed || !AppProfile.IsTrial
                 ? Visibility.Collapsed : Visibility.Visible;
             UserPanel.Visibility = collapsed
                 ? Visibility.Collapsed : Visibility.Visible;
             CollapseButton.Content = collapsed ? "›" : "‹";
             BuildGroups();
+        }
+
+        /// <summary>
+        /// شعار المكتب من الإعدادات بجانب الاسم. غيابه أو تعذر
+        /// تحميله يخفيه نظيفًا بلا مربع مكسور أو فراغ، والتحميل
+        /// من ملف بذاكرة (OnLoad) فلا يقفل ملف الشعار.
+        /// </summary>
+        public void RefreshCompanyLogo()
+        {
+            string path = CompanyInfoService.HasLogo
+                ? CompanyInfoService.LogoPath : string.Empty;
+            string cacheKey = string.Empty;
+            if (path.Length > 0)
+            {
+                try
+                {
+                    cacheKey = path + "|" +
+                        File.GetLastWriteTimeUtc(path).Ticks;
+                }
+                catch { path = string.Empty; }
+            }
+            if (cacheKey == _logoCacheKey)
+            {
+                ApplyLogoVisibility();
+                return;
+            }
+            _logoCacheKey = cacheKey;
+            CompanyLogoImage.Source = TryLoadLogo(path);
+            ApplyLogoVisibility();
+        }
+
+        private void ApplyLogoVisibility() =>
+            CompanyLogoBorder.Visibility =
+                CompanyLogoImage.Source != null
+                    ? Visibility.Visible : Visibility.Collapsed;
+
+        internal static BitmapSource? TryLoadLogo(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+                return null;
+            try
+            {
+                var bitmap = new BitmapImage();
+                bitmap.BeginInit();
+                bitmap.UriSource = new Uri(path);
+                bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                bitmap.DecodePixelWidth = 160;
+                bitmap.EndInit();
+                bitmap.Freeze();
+                return bitmap;
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         private void CollapseButton_Click(object sender, RoutedEventArgs e) =>

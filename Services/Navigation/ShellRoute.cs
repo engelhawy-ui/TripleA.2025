@@ -157,7 +157,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
         /// <summary>نية إجراء عند الفتح (add مثلًا) تنفذها الصفحة المحوَّلة.</summary>
         public const string Intent = "intent";
 
-        /// <summary>تمرير لقسم داخل الصفحة (cloudSync مثلًا في الإعدادات).</summary>
+        /// <summary>تمرير لقسم داخل الصفحة (cloudSync مثلًا في صفحة النسخ الاحتياطي).</summary>
         public const string Section = "section";
     }
 

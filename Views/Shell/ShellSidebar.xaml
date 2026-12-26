@@ -15,17 +15,37 @@
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
-            <!-- الشعار -->
-            <StackPanel Grid.Row="0" Margin="18,18,18,10">
-                <TextBlock x:Name="LogoText" Text="TRIPLE.A"
-                           FontSize="24" FontWeight="Bold"
-                           Foreground="White"
-                           FlowDirection="LeftToRight"
-                           HorizontalAlignment="Right"/>
-                <TextBlock x:Name="LogoSubtitleText" Text="مكتب هندسي"
-                           FontSize="14"
-                           Foreground="{StaticResource ShellSidebarMutedBrush}"
-                           HorizontalAlignment="Right"/>
+            <!-- الشعار: صورة شعار المكتب من الإعدادات بجانب الاسم،
+                 وتختفي نظيفًا بلا فراغ عند غياب الشعار -->
+            <StackPanel Grid.Row="0" x:Name="LogoHeaderPanel" Margin="18,18,18,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" x:Name="CompanyLogoBorder"
+                            Visibility="Collapsed"
+                            Background="White" CornerRadius="8"
+                            Padding="4" Margin="0,0,10,0"
+                            VerticalAlignment="Center"
+                            AutomationProperties.AutomationId="ShellCompanyLogo"
+                            AutomationProperties.Name="شعار المكتب">
+                        <Image x:Name="CompanyLogoImage"
+                               Width="40" Height="40"
+                               Stretch="Uniform"/>
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock x:Name="LogoText" Text="TRIPLE.A"
+                                   FontSize="24" FontWeight="Bold"
+                                   Foreground="White"
+                                   FlowDirection="LeftToRight"
+                                   HorizontalAlignment="Right"/>
+                        <TextBlock x:Name="LogoSubtitleText" Text="مكتب هندسي"
+                                   FontSize="14"
+                                   Foreground="{StaticResource ShellSidebarMutedBrush}"
+                                   HorizontalAlignment="Right"/>
+                    </StackPanel>
+                </Grid>
                 <TextBlock x:Name="TrialBanner" Visibility="Collapsed"
                            Text="🧪 نسخة تجريبية — بيانات وهمية"
                            Foreground="#F9E79F" FontWeight="Bold"

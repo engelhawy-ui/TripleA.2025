@@ -208,7 +208,12 @@ namespace SimpleAccountingAppNew
                 RefreshSyncBadge();
                 return;
             }
-            OpenSettings(scrollToCloudSync: true);
+            // المزامنة السحابية في صفحة النسخ الاحتياطي
+            if (!PermissionService.RequireOrWarn(
+                    AppPermission.ManageSettings, this))
+                return;
+            OpenWindowWithFullScreen(
+                new BackupRestoreWindow(scrollToCloudSync: true));
         }
 
         private void LoadCompanyInfo()
@@ -1085,7 +1090,7 @@ namespace SimpleAccountingAppNew
         }
 
         public void SettingsButton_Click(object sender, RoutedEventArgs e) =>
-            OpenSettings(scrollToCloudSync: false);
+            OpenSettings();
 
         private void MaterialPricesButton_Click(object sender, RoutedEventArgs e)
         {
@@ -1102,14 +1107,13 @@ namespace SimpleAccountingAppNew
             MainFrame.Navigate(new MaterialPricesPage());
         }
 
-        private void OpenSettings(bool scrollToCloudSync)
+        private void OpenSettings()
         {
             if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings, this))
                 return;
             // إخفاء المحتوى الأصلي وإظهار Frame. الإعدادات داخل
             // DashboardContent، فتُعاد رؤيته ويُخفى مضيف العقود
-            // أولًا: القدوم من شارة المزامنة أثناء عرض العقود كان
-            // يفتح الإعدادات داخل حاوية مخفية فلا تظهر أصلًا.
+            // أولًا حتى لا تفتح الإعدادات داخل حاوية مخفية.
             DashboardContent.Visibility = Visibility.Visible;
             ContractsContentHost.Content = null;
             ContractsContentHost.Visibility = Visibility.Collapsed;
@@ -1118,7 +1122,7 @@ namespace SimpleAccountingAppNew
             MenuScrollViewer.Visibility = Visibility.Collapsed;
             HomeToolsToolbar.Visibility = Visibility.Collapsed;
             MainFrame.Visibility = Visibility.Visible;
-            MainFrame.Navigate(new SettingsPage(scrollToCloudSync));
+            MainFrame.Navigate(new SettingsPage());
         }
 
         public void ShowDashboard()
@@ -1139,7 +1143,7 @@ namespace SimpleAccountingAppNew
             HomeToolsToolbar.Visibility = Visibility.Visible;
             MainFrame.Visibility = Visibility.Collapsed;
             MainFrame.Navigate(null);
-            // العودة من الإعدادات قد تكون بعد مصالحة/مزامنة غيّرت الحالة
+            // العودة من صفحة النسخ قد تكون بعد مصالحة/مزامنة غيّرت الحالة
             RefreshSyncBadge();
         }
 
@@ -1437,36 +1441,10 @@ namespace SimpleAccountingAppNew
 
         private void LoadVersionInfo()
         {
-            try
-            {
-                string versionJsonPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "version.json");
-                if (File.Exists(versionJsonPath))
-                {
-                    string jsonContent = File.ReadAllText(versionJsonPath);
-                    var versionInfo = System.Text.Json.JsonSerializer.Deserialize<VersionInfo>(jsonContent);
-
-                    if (versionInfo != null)
-                    {
-                        string versionText = $"الإصدار الحالي: {versionInfo.Version} - آخر تحديث: {versionInfo.ReleaseDate}";
-                        VersionTextBlock.Text = versionText;
-                        // شارة الترويسة من نفس مصدر النسخة (version.json) لا نص ثابت
-                        if (!string.IsNullOrWhiteSpace(versionInfo.Version))
-                            VersionBadgeTextBlock.Text = versionInfo.Version;
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                // في حالة الخطأ، استخدم النص الافتراضي
-                // لا تفعل شيئاً
-            }
-        }
-
-        private class VersionInfo
-        {
-            public string Version { get; set; } = "";
-            public string ReleaseDate { get; set; } = "";
-            public string ReleaseNotes { get; set; } = "";
+            // من مصدر الإصدار الواحد (csproj عبر AppVersion)
+            VersionTextBlock.Text =
+                $"الإصدار الحالي: {Services.AppVersion.Display}";
+            VersionBadgeTextBlock.Text = Services.AppVersion.Display;
         }
     }
 }

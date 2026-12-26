@@ -118,8 +118,8 @@
                                FontWeight="SemiBold"
                                Foreground="#2C3E50"
                                VerticalAlignment="Center"/>
-                    <TextBlock Grid.Column="1"
-                               Text="eng.elhawy@gmail.com" FlowDirection="LeftToRight"
+                    <TextBlock Grid.Column="1" x:Name="EmailTextBlock"
+                               Text="" FlowDirection="LeftToRight"
                                Foreground="#3498DB"
                                TextDecorations="Underline"
                                Cursor="Hand"

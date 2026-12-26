@@ -4,7 +4,7 @@
 // والتنقل عبر ShellNavigationService بحارسَي الصلاحية
 // والتغييرات، والمحتوى المستضاف/النوافذ القديمة عبر المصنع
 // والمحوّل. لا بيانات وهمية: المستخدم والدور من الجلسة،
-// والإصدار من version.json، وشارتا الإشعارات والتعارضات من
+// والإصدار من AppVersion (مصدره csproj)، وشارتا الإشعارات والتعارضات من
 // خدمتيهما القائمتين، وغياب أي مصدر يخفي شارته لا يخترع رقمًا.
 using System;
 using System.Collections.Generic;
@@ -18,6 +18,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Navigation;
@@ -35,6 +36,9 @@ namespace SimpleAccountingAppNew.Views.Shell
         private readonly ShellNavigationService _navigation;
         private MenuItem? _backMenuItem;
         private MenuItem? _forwardMenuItem;
+        private MenuItem? _syncConflictsMenuItem;
+        private StackPanel? _notificationsPopupItems;
+        private TextBlock? _notificationsPopupStatus;
         private bool _closingApproved;
         private bool _navigating;
         private bool _closed;
@@ -519,7 +523,7 @@ namespace SimpleAccountingAppNew.Views.Shell
 
         /// <summary>
         /// «أنت هنا» بنية أو قسم (intent=add للموظفين،
-        /// section=cloudSync للإعدادات...): OnShellRefresh
+        /// section=cloudSync لصفحة النسخ الاحتياطي...): OnShellRefresh
         /// بالمعاملات على النسخة الحالية نفسها فيطبّقها
         /// المحتوى بمساره وصلاحيته وبلا دهس تعديل، لا إعادة
         /// بناء ولا تجاهل صامت. محتوى بلا تحديث بالمعاملات
@@ -962,21 +966,9 @@ namespace SimpleAccountingAppNew.Views.Shell
 
         private void ContactOffice()
         {
-            try
-            {
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = "mailto:eng.elhawy@gmail.com",
-                    UseShellExecute = true
-                });
-            }
-            catch (Exception ex)
-            {
-                App.LogException(ex, "ShellContact");
-                ShowArabicMessage(
-                    "تعذّر فتح برنامج البريد. راسلنا على eng.elhawy@gmail.com",
-                    "التواصل والإبلاغ");
-            }
+            // نافذة فورية ببيانات المكتب من الإعدادات؛ لا فتح
+            // لبرنامج البريد إلا عند ضغط زر الإبلاغ داخلها
+            ContactOfficeDialog.Show(this);
         }
 
         private async Task CheckForUpdatesAsync()
@@ -1097,7 +1089,6 @@ namespace SimpleAccountingAppNew.Views.Shell
                 MenuRoute(ShellRoutes.GlobalSearch, "بحث شامل (Ctrl+K)"),
                 MenuQuickAdd(),
                 MenuSeparator(),
-                MenuRoute(ShellRoutes.MergeConflicts),
                 MenuRoute(ShellRoutes.Backup),
                 MenuRoute(ShellRoutes.AiChat),
                 MenuRoute(ShellRoutes.AutoCadImport),
@@ -1108,7 +1099,32 @@ namespace SimpleAccountingAppNew.Views.Shell
                 MenuRoute(ShellRoutes.Contact),
                 MenuRoute(ShellRoutes.About),
             }));
+
+            // تعارضات المزامنة بند علوي جنب «مساعدة» بقرار
+            // الباشمهندس، لا زر في الترويسة تحتها. الإظهار
+            // بصلاحية ManageSettings والعدد في نص البند،
+            // ويُحدَّثان في RefreshHeaderBadgesAsync.
+            _syncConflictsMenuItem = new MenuItem
+            {
+                Header = SyncConflictsMenuHeader(null),
+                Style = (Style)FindResource("ShellTopMenuItemStyle"),
+                Visibility = PermissionService.CanCurrentUser(
+                        AppPermission.ManageSettings)
+                    ? Visibility.Visible : Visibility.Collapsed,
+                ToolTip = "لا تعارضات مزامنة الآن؛ يفتح إعدادات المزامنة"
+            };
+            AutomationProperties.SetAutomationId(
+                _syncConflictsMenuItem, "ShellSyncConflicts");
+            AutomationProperties.SetName(
+                _syncConflictsMenuItem, "تعارضات المزامنة");
+            _syncConflictsMenuItem.Click += SyncConflicts_Click;
+            TopMenu.Items.Add(_syncConflictsMenuItem);
         }
+
+        internal static string SyncConflictsMenuHeader(int? conflicts) =>
+            conflicts is > 0
+                ? $"🔀 تعارضات المزامنة ({conflicts})"
+                : "🔀 تعارضات المزامنة";
 
         private MenuItem MakeMenu(string header, IEnumerable<object> items)
         {
@@ -1255,33 +1271,8 @@ namespace SimpleAccountingAppNew.Views.Shell
                 $"TRIPLE.A {CurrentVersionText()}");
         }
 
-        /// <summary>الإصدار من version.json كما تعرضه الرئيسية.</summary>
-        internal static string CurrentVersionText()
-        {
-            try
-            {
-                string path = Path.Combine(
-                    AppDomain.CurrentDomain.BaseDirectory, "version.json");
-                if (File.Exists(path))
-                {
-                    using var document = System.Text.Json.JsonDocument.Parse(
-                        File.ReadAllText(path));
-                    if (document.RootElement.TryGetProperty(
-                            "Version", out var version)
-                        && version.GetString() is { Length: > 0 } text)
-                        return text;
-                }
-            }
-            catch (Exception ex)
-            {
-                App.LogException(ex, "ShellVersion");
-            }
-            Version? assemblyVersion =
-                Assembly.GetExecutingAssembly().GetName().Version;
-            return assemblyVersion == null
-                ? string.Empty
-                : $"v{assemblyVersion.Major:00}.{assemblyVersion.Minor:00}.{assemblyVersion.Build:00}";
-        }
+        /// <summary>الإصدار من مصدره الواحد (csproj عبر AppVersion).</summary>
+        internal static string CurrentVersionText() => AppVersion.Display;
 
         /// <summary>
         /// عقد شارة الإشعارات مع الرئيسية المستضافة (W2): تستدعيه
@@ -1343,8 +1334,9 @@ namespace SimpleAccountingAppNew.Views.Shell
             // تعارضات المزامنة للمدير وحده كشارة الرئيسية القائمة
             bool canSync = PermissionService.CanCurrentUser(
                 AppPermission.ManageSettings);
-            SyncConflictsButton.Visibility = canSync
-                ? Visibility.Visible : Visibility.Collapsed;
+            if (_syncConflictsMenuItem != null)
+                _syncConflictsMenuItem.Visibility = canSync
+                    ? Visibility.Visible : Visibility.Collapsed;
 
             int sequence = Interlocked.Increment(ref _badgeSequence);
             _badgeCancellation?.Cancel();
@@ -1392,12 +1384,11 @@ namespace SimpleAccountingAppNew.Views.Shell
             if (_closed || sequence != Volatile.Read(ref _badgeSequence))
                 return;
 
-            if (canSync)
+            if (canSync && _syncConflictsMenuItem != null)
             {
-                SyncBadge.Visibility = conflicts is > 0
-                    ? Visibility.Visible : Visibility.Collapsed;
-                SyncBadgeText.Text = conflicts?.ToString() ?? string.Empty;
-                SyncConflictsButton.ToolTip = conflicts is > 0
+                _syncConflictsMenuItem.Header =
+                    SyncConflictsMenuHeader(conflicts);
+                _syncConflictsMenuItem.ToolTip = conflicts is > 0
                     ? $"يوجد {conflicts} تعارض مزامنة يحتاج اختيارك"
                     : "لا تعارضات مزامنة الآن؛ يفتح إعدادات المزامنة";
             }
@@ -1431,14 +1422,290 @@ namespace SimpleAccountingAppNew.Views.Shell
         private void SearchButton_Click(object sender, RoutedEventArgs e) =>
             _ = NavigateRouteAsync(ShellRoutes.GlobalSearch);
 
-        private void ContactButton_Click(object sender, RoutedEventArgs e) =>
-            _ = NavigateRouteAsync(ShellRoutes.Contact);
 
-        private void NotificationsButton_Click(
-            object sender, RoutedEventArgs e) =>
+        private async void NotificationsButton_Click(
+            object sender, RoutedEventArgs e)
+        {
+            if (NotificationsPopup.IsOpen)
+            {
+                NotificationsPopup.IsOpen = false;
+                return;
+            }
+            EnsureNotificationsPopupContent();
+            _notificationsPopupItems!.Children.Clear();
+            _notificationsPopupStatus!.Text = "جارٍ التحميل…";
+            _notificationsPopupStatus!.Visibility = Visibility.Visible;
+            NotificationsPopup.IsOpen = true;
+            try
+            {
+                UserRole? role = PermissionService.CurrentRole;
+                List<Notification> recent = await Task.Run(() =>
+                {
+                    using var context = new AppDbContext();
+                    return new NotificationService(context)
+                        .GetRecentForRole(role, 10);
+                });
+                if (!NotificationsPopup.IsOpen)
+                    return;
+                _notificationsPopupItems!.Children.Clear();
+                if (recent.Count == 0)
+                {
+                    _notificationsPopupStatus!.Text =
+                        "لا إشعارات بعد.";
+                    return;
+                }
+                _notificationsPopupStatus!.Visibility =
+                    Visibility.Collapsed;
+                foreach (Notification notification in recent)
+                    _notificationsPopupItems!.Children.Add(
+                        NotificationPopupItem(notification));
+            }
+            catch (Exception ex)
+            {
+                App.LogException(ex, "ShellNotificationsPopup");
+                _notificationsPopupStatus!.Text =
+                    "تعذّر تحميل الإشعارات الآن. جرّب «عرض كل الإشعارات».";
+                _notificationsPopupStatus!.Visibility =
+                    Visibility.Visible;
+            }
+        }
+
+        private void EnsureNotificationsPopupContent()
+        {
+            if (NotificationsPopup.Child != null)
+                return;
+            _notificationsPopupStatus = new TextBlock
+            {
+                Text = "جارٍ التحميل…",
+                Margin = new Thickness(16, 12, 16, 12),
+                TextWrapping = TextWrapping.Wrap,
+                Foreground =
+                    (Brush)FindResource("ShellTextSecondaryBrush")
+            };
+            _notificationsPopupItems = new StackPanel();
+            var viewAll = new Button
+            {
+                Content = "عرض كل الإشعارات",
+                Style = (Style)FindResource(
+                    "ShellNotificationFooterStyle")
+            };
+            AutomationProperties.SetAutomationId(
+                viewAll, "ShellNotificationsViewAll");
+            AutomationProperties.SetName(viewAll, "عرض كل الإشعارات");
+            viewAll.Click += NotificationsViewAllButton_Click;
+            var stack = new StackPanel();
+            stack.Children.Add(new Border
+            {
+                BorderBrush =
+                    (Brush)FindResource("ShellBorderBrush"),
+                BorderThickness = new Thickness(0, 0, 0, 1),
+                Padding = new Thickness(16, 14, 16, 10),
+                Child = new TextBlock
+                {
+                    Text = "الإشعارات",
+                    FontSize = 16,
+                    FontWeight = FontWeights.Bold,
+                    Foreground =
+                        (Brush)FindResource("ShellTextBrush")
+                }
+            });
+            stack.Children.Add(_notificationsPopupStatus);
+            stack.Children.Add(new ScrollViewer
+            {
+                MaxHeight = 420,
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                VerticalScrollBarVisibility =
+                    ScrollBarVisibility.Auto,
+                Content = _notificationsPopupItems
+            });
+            stack.Children.Add(viewAll);
+            NotificationsPopup.Child = new Border
+            {
+                Background =
+                    (Brush)FindResource("ShellSurfaceBrush"),
+                BorderBrush =
+                    (Brush)FindResource("ShellBorderBrush"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(0),
+                Effect = new System.Windows.Media.Effects
+                    .DropShadowEffect
+                {
+                    BlurRadius = 18,
+                    ShadowDepth = 4,
+                    Opacity = 0.22,
+                    Color = Color.FromRgb(0x10, 0x23, 0x3B)
+                },
+                Width = 380,
+                FlowDirection = FlowDirection.RightToLeft,
+                Child = stack
+            };
+        }
+
+        private Button NotificationPopupItem(Notification notification)
+        {
+            var title = new TextBlock
+            {
+                Text = notification.Title,
+                FontWeight = notification.IsRead
+                    ? FontWeights.Normal : FontWeights.Bold,
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = (Brush)FindResource("ShellTextBrush")
+            };
+            var detail = new TextBlock
+            {
+                Text = notification.Message,
+                TextWrapping = TextWrapping.Wrap,
+                MaxHeight = 42,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Foreground =
+                    (Brush)FindResource("ShellTextSecondaryBrush")
+            };
+            var time = new TextBlock
+            {
+                Text = notification.CreatedAt.ToString(
+                    "yyyy/MM/dd HH:mm"),
+                FontSize = 12,
+                Foreground =
+                    (Brush)FindResource("ShellTextSecondaryBrush")
+            };
+            var stack = new StackPanel();
+            stack.Children.Add(title);
+            if (!string.IsNullOrWhiteSpace(notification.Message))
+                stack.Children.Add(detail);
+            stack.Children.Add(time);
+            var button = new Button
+            {
+                Content = stack,
+                Style = (Style)FindResource(
+                    "ShellNotificationRowStyle"),
+                Background = notification.IsRead
+                    ? Brushes.Transparent
+                    : (Brush)FindResource("ShellPrimarySoftBrush"),
+                ToolTip = notification.Title
+            };
+            AutomationProperties.SetName(button, notification.Title);
+            int id = notification.Id;
+            NotificationTarget? target =
+                NotificationTarget.FromStored(notification);
+            button.Click += async (_, _) =>
+            {
+                NotificationsPopup.IsOpen = false;
+                try
+                {
+                    await Task.Run(() =>
+                    {
+                        using var context = new AppDbContext();
+                        new NotificationService(context).MarkAsRead(id);
+                    });
+                }
+                catch (Exception ex)
+                {
+                    App.LogException(ex, "ShellNotificationMarkRead");
+                }
+                _ = RefreshHeaderBadgesAsync();
+                await OpenNotificationTargetAsync(target);
+            };
+            return button;
+        }
+
+        private async Task OpenNotificationTargetAsync(
+            NotificationTarget? target)
+        {
+            if (target == null)
+            {
+                await NavigateRouteAsync(ShellRoutes.Notifications);
+                return;
+            }
+            bool allowed =
+                target.Kind == NotificationTargetKind.Employee
+                    ? PermissionService.CanCurrentUser(
+                            AppPermission.ManageEmployees)
+                        || PermissionService.CanCurrentUser(
+                            AppPermission.ViewEmployeeAttachments)
+                    : PermissionService.CanCurrentUser(
+                        target.RequiredPermission);
+            if (!allowed)
+            {
+                PermissionService.RequireOrWarn(
+                    target.Kind == NotificationTargetKind.Employee
+                        ? AppPermission.ManageEmployees
+                        : target.RequiredPermission, this);
+                return;
+            }
+            (string route, NavigationParameters parameters) =
+                target.Kind switch
+                {
+                    NotificationTargetKind.Client =>
+                        (ShellRoutes.ClientAccounts,
+                            target.Id.HasValue
+                                ? NavigationParameters.Of(
+                                    ShellParameterKeys.ClientId,
+                                    target.Id.Value)
+                                : NavigationParameters.Empty),
+                    NotificationTargetKind.LicenseContract =>
+                        (ShellRoutes.Contracts, ContractParameters(
+                            target.Id, "License")),
+                    NotificationTargetKind.SupervisionContract =>
+                        (ShellRoutes.Contracts, ContractParameters(
+                            target.Id, "Supervision")),
+                    NotificationTargetKind.LegacyContract =>
+                        (ShellRoutes.Contracts,
+                            NavigationParameters.Empty),
+                    NotificationTargetKind.Employee =>
+                        (ShellRoutes.Employees,
+                            target.Id.HasValue
+                                ? NavigationParameters.Of(
+                                    ShellParameterKeys.EmployeeId,
+                                    target.Id.Value)
+                                : NavigationParameters.Empty),
+                    NotificationTargetKind.Supplier =>
+                        (ShellRoutes.Suppliers,
+                            target.Id.HasValue
+                                ? NavigationParameters.Of(
+                                    ShellParameterKeys.SupplierId,
+                                    target.Id.Value)
+                                : NavigationParameters.Empty),
+                    NotificationTargetKind.Treasury =>
+                        (ShellRoutes.Treasury,
+                            NavigationParameters.Empty),
+                    NotificationTargetKind.SiteProject =>
+                        (ShellRoutes.SiteProject,
+                            target.Id.HasValue
+                                ? NavigationParameters.Of(
+                                    ShellParameterKeys.ProjectId,
+                                    target.Id.Value)
+                                : NavigationParameters.Empty),
+                    NotificationTargetKind.LicenseWorkflow =>
+                        (ShellRoutes.WorkflowDetails,
+                            target.Id.HasValue
+                                ? NavigationParameters.Of(
+                                    ShellParameterKeys.WorkflowId,
+                                    target.Id.Value)
+                                : NavigationParameters.Empty),
+                    _ => (ShellRoutes.Workflow,
+                        NavigationParameters.Empty)
+                };
+            await NavigateRouteAsync(route, parameters);
+        }
+
+        private static NavigationParameters ContractParameters(
+            int? contractId, string source) =>
+            contractId.HasValue
+                ? NavigationParameters.Of(
+                        ShellParameterKeys.ContractId, contractId.Value)
+                    .With(ShellParameterKeys.ContractSource, source)
+                : NavigationParameters.Empty;
+
+        private void NotificationsViewAllButton_Click(
+            object sender, RoutedEventArgs e)
+        {
+            NotificationsPopup.IsOpen = false;
             _ = NavigateRouteAsync(ShellRoutes.Notifications);
+        }
 
-        private async void SyncConflictsButton_Click(
+        private async void SyncConflicts_Click(
             object sender, RoutedEventArgs e)
         {
             int conflicts = 0;
@@ -1457,8 +1724,9 @@ namespace SimpleAccountingAppNew.Views.Shell
             }
             else
             {
+                // المزامنة السحابية في صفحة النسخ الاحتياطي
                 _ = NavigateRouteAsync(
-                    ShellRoutes.Settings,
+                    ShellRoutes.Backup,
                     NavigationParameters.Of(
                         ShellParameterKeys.Section, "cloudSync"));
             }
@@ -1497,6 +1765,11 @@ namespace SimpleAccountingAppNew.Views.Shell
                      && (Keyboard.Modifiers & ModifierKeys.Alt) != 0)
             {
                 _ = GoBackAsync();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape && NotificationsPopup.IsOpen)
+            {
+                NotificationsPopup.IsOpen = false;
                 e.Handled = true;
             }
             // Esc يبقى للصفحة/الحوار المركز (إلغاء تحرير أو

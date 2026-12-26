@@ -149,6 +149,31 @@ namespace SimpleAccountingAppNew.Services
             return ids;
         }
 
+        /// <summary>
+        /// أحدث إشعارات يراها الدور (لقائمة زر الإشعارات
+        /// المنسدلة): نفس فلترة الصلاحية قبل العرض ونفس إخفاء
+        /// ازدواج انتهاء العقد كالصفحة والشارة، الأحدث أولًا
+        /// وبسقف صريح.
+        /// </summary>
+        public List<Notification> GetRecentForRole(
+            UserRole? role, int take = 10)
+        {
+            HashSet<int> visible = VisibleNotificationIds(role);
+            HashSet<int> hidden =
+                HiddenLiveDuplicateNotificationIds().ToHashSet();
+            List<int> ids = _context.Notifications.AsNoTracking()
+                .OrderByDescending(n => n.CreatedAt)
+                .Select(n => n.Id)
+                .ToList()
+                .Where(id => visible.Contains(id) && !hidden.Contains(id))
+                .Take(Math.Max(1, take))
+                .ToList();
+            return _context.Notifications.AsNoTracking()
+                .Where(n => ids.Contains(n.Id))
+                .OrderByDescending(n => n.CreatedAt)
+                .ToList();
+        }
+
         /// <summary>شارة غير المقروء للدور وحده بعد فلترة الصلاحية.</summary>
         public int GetUnreadCountForRole(UserRole? role)
         {

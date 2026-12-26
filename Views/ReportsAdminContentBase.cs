@@ -244,7 +244,10 @@ namespace SimpleAccountingAppNew.Views
                 if (e.OriginalSource is TextBox box && Own(box)
                     && !box.IsReadOnly
                     && !DirtyTracking.IsSearchBox(box.Name)
-                    && FindAncestorComboBox(box) == null)
+                    && FindAncestorComboBox(box) == null
+                    // صندوق نص منتقي التاريخ الداخلي يتزامن برمجيًا
+                    // عند تحميل القالب، وليس تعديل مستخدم
+                    && FindAncestorDatePicker(box) == null)
                     Mark();
             };
             _owner.AddHandler(TextBox.TextChangedEvent,
@@ -295,6 +298,18 @@ namespace SimpleAccountingAppNew.Views
             };
             _owner.AddHandler(PasswordBox.PasswordChangedEvent,
                 _dirtyPasswordHandler, handledEventsToo: true);
+        }
+
+        private static DatePicker? FindAncestorDatePicker(DependencyObject node)
+        {
+            for (var current = VisualTreeHelper.GetParent(node);
+                 current != null;
+                 current = VisualTreeHelper.GetParent(current))
+            {
+                if (current is DatePicker picker)
+                    return picker;
+            }
+            return null;
         }
 
         private static ComboBox? FindAncestorComboBox(DependencyObject node)

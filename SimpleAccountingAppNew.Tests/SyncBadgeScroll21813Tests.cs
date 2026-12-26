@@ -5,11 +5,10 @@ using Xunit;
 namespace SimpleAccountingAppNew.Tests
 {
     /// <summary>
-    /// v02.18.13: شارة «استعادة بانتظار مصالحة المزامنة» كانت تفتح
-    /// صفحة الإعدادات من أولها (بيانات الشركة) بينما بطاقة المزامنة
-    /// السحابية وزر «اعتبار المستعادة هي الأساس» في آخر الصفحة،
-    /// فيضيع المستخدم. الشارة تمرر الآن هدف تمرير، وصفحة الإعدادات
-    /// تمرّر للبطاقة وتبرزها وتركّز زر المصالحة. فحص مصدري بلا ويندوز.
+    /// شارة المزامنة تفتح صفحة النسخ الاحتياطي (انتقلت إليها
+    /// بطاقة المزامنة السحابية من الإعدادات بقرار توحيد النسخ
+    /// والمزامنة 2026-12-26) مع هدف تمرير، والصفحة تمرّر
+    /// للبطاقة وتبرزها وتركّز زر المصالحة. فحص مصدري بلا ويندوز.
     /// </summary>
     public class SyncBadgeScroll21813Tests
     {
@@ -25,24 +24,30 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
-        public void SyncBadge_OpensSettingsWithCloudSyncScrollTarget()
+        public void SyncBadge_OpensBackupPageWithCloudSyncScrollTarget()
         {
             string home = File.ReadAllText(Path.Combine(RepoRoot(), "HomePage.xaml.cs"));
-            Assert.Contains("OpenSettings(scrollToCloudSync: true)", home);
-            Assert.Contains("new SettingsPage(scrollToCloudSync)", home);
-            // زر الإعدادات العادي يفتح من أول الصفحة كالمعتاد
-            Assert.Contains("OpenSettings(scrollToCloudSync: false)", home);
+            Assert.Contains(
+                "new BackupRestoreWindow(scrollToCloudSync: true)", home);
+            Assert.DoesNotContain("new SettingsPage(scrollToCloudSync)", home);
         }
 
         [Fact]
-        public void SettingsPage_ScrollsToAndHighlightsCloudSyncCard()
+        public void BackupPage_ScrollsToAndHighlightsCloudSyncCard()
         {
             string root = RepoRoot();
-            string xaml = File.ReadAllText(Path.Combine(root, "SettingsPage.xaml"));
-            string code = File.ReadAllText(Path.Combine(root, "SettingsPage.xaml.cs"));
+            string xaml = File.ReadAllText(Path.Combine(
+                root, "Views", "BackupRestoreWindowContent.xaml"));
+            string code = File.ReadAllText(Path.Combine(
+                root, "Views", "BackupRestoreWindow.xaml.cs"));
+            string settingsXaml = File.ReadAllText(
+                Path.Combine(root, "SettingsPage.xaml"));
 
             Assert.Contains("x:Name=\"CloudSyncCard\"", xaml);
-            Assert.Contains("public SettingsPage(bool scrollToCloudSync = false)", code);
+            Assert.DoesNotContain("CloudSyncCard", settingsXaml);
+            Assert.Contains(
+                "BackupRestoreWindowContent(bool scrollToCloudSync = false)",
+                code);
             Assert.Contains("CloudSyncCard.BringIntoView()", code);
             Assert.Contains("ReconcileRestoreButton.Focus()", code);
         }

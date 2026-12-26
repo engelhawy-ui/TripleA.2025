@@ -533,13 +533,18 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
-        public void SettingsPage_HasTemplatePlaceholdersButton_AndPageIsGuarded()
+        public void TemplatePlaceholdersRoute_InSidebar_AndPageIsGuarded()
         {
             string root = RepoRoot();
+            // زر عناصر القوالب داخل الإعدادات حُذف بقرار توحيد
+            // الوجهات في القائمة الجانبية؛ الوجهة نفسها باقية
             string settingsXaml = File.ReadAllText(
                 Path.Combine(root, "SettingsPage.xaml"));
-            Assert.Contains("ManageTemplatePlaceholdersButton", settingsXaml);
-            Assert.Contains("عناصر القوالب", settingsXaml);
+            Assert.DoesNotContain("ManageTemplatePlaceholdersButton", settingsXaml);
+            string registry = File.ReadAllText(Path.Combine(root,
+                "Services", "Navigation", "ShellRouteRegistry.cs"));
+            Assert.Contains("ManageTemplatePlaceholders", registry);
+            Assert.Contains("عناصر القوالب", registry);
 
             string pageCode = File.ReadAllText(Path.Combine(root,
                 "ManageTemplatePlaceholdersPage.xaml.cs"));

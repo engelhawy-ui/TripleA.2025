@@ -9,8 +9,14 @@
     <ApplicationIcon>RIPLE A.ico</ApplicationIcon>
     <AssemblyName>TRIPLE.A</AssemblyName>
     <ProductName>TRIPLE.A</ProductName>
-    <Version>2.18.61</Version>
-    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <!-- مصدر رقم الإصدار الواحد: عدّل هنا فقط، ويولّد SDK
+         سمات التجميع (Assembly/File/Informational) منه،
+         والشاشات تقرأ Services/AppVersion. -->
+    <Version>3.0.0</Version>
+    <AssemblyVersion>$(Version).0</AssemblyVersion>
+    <FileVersion>$(Version).0</FileVersion>
+    <InformationalVersion>v$(Version)</InformationalVersion>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
   </PropertyGroup>
 

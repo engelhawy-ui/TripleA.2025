@@ -331,7 +331,7 @@ namespace SimpleAccountingAppNew
                 }
 
                 // استعادة بانتظار مصالحة (معلنة أو مكتشفة عند بدء التشغيل):
-                // لا مزامنة تلقائية حتى يقرر المستخدم من الإعدادات، حتى لا
+                // لا مزامنة تلقائية حتى يقرر المستخدم من صفحة النسخ الاحتياطي، حتى لا
                 // تصطدم المستعادة بحارس الرفع برسالة محيّرة قبل قراره.
                 // الشارة في الرئيسية وبطاقة الإعدادات تعرضان الحالة.
                 if (GoogleDriveSyncService.HasRestoreReconciliationPending)
@@ -346,7 +346,7 @@ namespace SimpleAccountingAppNew
                 LogException(new Exception($"Auto cloud sync result: {result.Status} - {result.Message}"), "CloudSyncAuto");
 
                 // التحذير لا يُبتلع صامتاً: حارس الرفع يحفظه في sync-state
-                // (LastWarningMessage) فيظهر في بطاقة المزامنة بصفحة الإعدادات
+                // (LastWarningMessage) فيظهر في بطاقة المزامنة بصفحة النسخ الاحتياطي
                 // عند فتحها، ونسجّله هنا صراحة أيضاً حتى لا يضيع أثره
                 string? savedWarning = GoogleDriveSyncService.GetSavedState()?.LastWarningMessage;
                 if (!string.IsNullOrEmpty(savedWarning))
@@ -523,7 +523,7 @@ namespace SimpleAccountingAppNew
         /// النوافذ المفتوحة صارت قديمة والكتابة منها فوق المستعادة خطر
         /// حقيقي). الخيار الوحيد للمستخدم هو مصير حالة المزامنة:
         /// اعتبار المستعادة هي الأساس الآن، أو إعادة التشغيل فقط
-        /// والمصالحة لاحقاً من الإعدادات. إغلاق الحوار من X يعني إعادة
+        /// والمصالحة لاحقاً من صفحة النسخ الاحتياطي. إغلاق الحوار من X يعني إعادة
         /// التشغيل فقط — لا خيار «متابعة العمل دون إعادة تشغيل».
         /// </summary>
         public static void HandleRestoreCompleted(Window? owner, string? sourceDescription = null)
@@ -547,7 +547,7 @@ namespace SimpleAccountingAppNew
                     LogException(ex, "RestoreReconciliation");
                     MessageBox.Show(
                         $"فشلت المصالحة الآن ({ex.Message}). يمكنك إتمامها بعد إعادة التشغيل " +
-                        "من بطاقة المزامنة في الإعدادات — المزامنة التلقائية متوقفة حتى تقرر.",
+                        "من بطاقة المزامنة في صفحة النسخ الاحتياطي — المزامنة التلقائية متوقفة حتى تقرر.",
                         "مصالحة حالة المزامنة بعد الاستعادة",
                         MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
@@ -610,7 +610,7 @@ namespace SimpleAccountingAppNew
 
             var restartOnlyButton = new System.Windows.Controls.Button
             {
-                Content = "إعادة التشغيل فقط — أقرر المصالحة لاحقاً من الإعدادات",
+                Content = "إعادة التشغيل فقط — أقرر المصالحة لاحقاً من صفحة النسخ الاحتياطي",
                 FontSize = 14,
                 Padding = new Thickness(16, 10, 16, 10),
                 ToolTip = "المزامنة التلقائية تبقى متوقفة وتظهر شارة في الرئيسية حتى تقرر"
