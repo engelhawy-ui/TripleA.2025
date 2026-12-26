@@ -54,7 +54,7 @@ namespace SimpleAccountingAppNew.Tests
         public void Settings_NewFlags_DefaultOff()
         {
             var settings = new AppSettings();
-            Assert.False(settings.MorningBoardCollapsed);
+            Assert.True(settings.MorningBoardCollapsed); // مطوية افتراضيًا بعد إعادة تصميم أول شاشة
             Assert.False(settings.DefaultAccountNoticeShown);
         }
 

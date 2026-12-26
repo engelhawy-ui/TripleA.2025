@@ -404,8 +404,8 @@ namespace SimpleAccountingAppNew.Tests
             string card = Segment(home,
                 "x:Name=\"SettingsButton\"", "x:Name=\"BackupButton\"");
             Assert.Contains(
-                "<TextBlock Text=\"⚙️\" FontSize=\"32\" " +
-                "HorizontalAlignment=\"Center\" Margin=\"0,0,0,10\"/>", card);
+                "<TextBlock Text=\"⚙️\" FontSize=\"20\" " +
+                "HorizontalAlignment=\"Center\" Margin=\"0,0,0,4\"/>", card);
             Assert.Contains("Text=\"الإعدادات\"", card);
             Assert.DoesNotContain("#EF4444", card);
             Assert.DoesNotContain("<Ellipse", card);
