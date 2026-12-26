@@ -43,6 +43,7 @@ namespace SimpleAccountingAppNew.Services
         public const string OfficeExpenses = "office-expenses";
         public const string DocumentExpiries = "document-expiries";
         public const string SupplierQuotes = "supplier-quotes";
+        public const string OwnersUnion = "owners-union";
 
         /// <summary>معاملات الربط العميق الموحدة (قيم نصية قابلة للتسلسل).</summary>
         public const string ParamClientId = "clientId";
@@ -56,6 +57,7 @@ namespace SimpleAccountingAppNew.Services
         public const string ParamExpenseId = "expenseId";
         public const string ParamDocumentId = "documentId";
         public const string ParamQuoteRequestId = "quoteRequestId";
+        public const string ParamAssociationId = "associationId";
         public const string ParamIntent = "intent";
     }
 
@@ -494,6 +496,9 @@ namespace SimpleAccountingAppNew.Services
                     Param(HomeRouteKeys.ParamQuoteRequestId)),
                 NotificationTargetKind.WorkflowDashboard => new(
                     HomeRouteKeys.LicensesWorkflow),
+                NotificationTargetKind.OwnersAssociation => new(
+                    HomeRouteKeys.OwnersUnion,
+                    Param(HomeRouteKeys.ParamAssociationId)),
                 _ => new(HomeRouteKeys.Contracts, Param(HomeRouteKeys.ParamContractId))
             };
         }

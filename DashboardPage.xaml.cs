@@ -198,6 +198,9 @@ namespace SimpleAccountingAppNew
                     NotificationTargetKind.Supplier => new SuppliersPage(target.Id),
                     NotificationTargetKind.Treasury => new TreasuryWindow(),
                     NotificationTargetKind.WorkflowDashboard => new WorkflowDashboard(),
+                    NotificationTargetKind.OwnersAssociation =>
+                        Views.OwnersUnion.OwnersUnionContent
+                            .CreateWindow(target.Id),
                     _ => new HomePage()
                 };
                 NavigateToWindow(destination);
@@ -258,6 +261,9 @@ namespace SimpleAccountingAppNew
                     ShellRoutes.Treasury),
                 NotificationTargetKind.WorkflowDashboard => new(
                     ShellRoutes.Workflow),
+                NotificationTargetKind.OwnersAssociation => new(
+                    ShellRoutes.OwnersUnion,
+                    Param(ShellParameterKeys.AssociationId)),
                 _ => new(ShellRoutes.Home)
             };
         }

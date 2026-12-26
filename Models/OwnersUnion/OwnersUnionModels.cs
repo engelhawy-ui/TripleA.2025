@@ -6,12 +6,17 @@ using System.ComponentModel.DataAnnotations.Schema;
 namespace SimpleAccountingAppNew.Models.OwnersUnion
 {
     /// <summary>
-    /// اتحاد الملاك — وحدة مستقلة تمامًا (مسار E، 2026-12-26):
-    /// جداولها الخاصة فقط، ولا تلمس حسابات العملاء ولا الخزينة
-    /// ولا المعاملات القائمة بأي قيد أو مرآة. تصلح لحالتين معًا:
-    /// بيع وحدات اتحاد ملاك (وحدة بسعر وحالة بيع ومالك/مشترٍ)
-    /// وإدارة الاتحاد كخدمة (مطالبات دورية موزعة على الوحدات
-    /// بأساس مساحة×معامل أو ثابت، وأقساط بميعاد ومسدد لكل وحدة).
+    /// اتحاد الملاك — وحدة مستقلة تمامًا (مسار E، 2026-12-26،
+    /// وعمّقها فرع ci/owners-service بقرار الباشمهندس: المكتب
+    /// يدير الاتحاد كخدمة مستمرة لا بيع وحدات فقط): جداولها
+    /// الخاصة فقط، ولا تلمس حسابات العملاء ولا الخزينة ولا
+    /// المعاملات القائمة بأي قيد أو مرآة. الإدارة المستمرة:
+    /// وحدات وملاك، خطط رسوم دورية تولّد مطالبات/أقساطًا
+    /// بمواعيدها بأساس مساحة×معامل أو ثابت، مسدد ومتأخرات لكل
+    /// وحدة، مصروفات الاتحاد نفسه، رصيد صندوقه (محصّل مسجل
+    /// ناقص مصروفات مسجلة — لا مبلغ مخترع)، بيان فترة مطبوع،
+    /// وتنبيهات استحقاق حية. بيع الوحدات (حالة وسعر ومالك/
+    /// مشترٍ) يبقى كما هو داخل نفس الوحدة.
     /// الفلوس decimal(18,2) من أول يوم — لا double في وحدة جديدة.
     /// </summary>
     public static class OwnersUnionConstants
@@ -30,10 +35,34 @@ namespace SimpleAccountingAppNew.Models.OwnersUnion
         public const string ChargeIssued = "صادرة";
         public const string ChargeCancelled = "ملغاة";
 
+        // دورية خطة الرسوم المستمرة (إدارة الاتحاد كخدمة)
+        public const string FrequencyMonthly = "شهري";
+        public const string FrequencyQuarterly = "ربع سنوي";
+        public const string FrequencySemiAnnual = "نصف سنوي";
+        public const string FrequencyAnnual = "سنوي";
+
+        // حالة مصروف الاتحاد: مسجل يدخل رصيد الصندوق، وملغي
+        // بسبب مكتوب يبقى ظاهرًا ولا يدخل أي حساب
+        public const string ExpenseRecorded = "مسجل";
+        public const string ExpenseCancelled = "ملغي";
+
+        // بنود مصروفات مقترحة للعرض فقط — الحقل نص حر بقرار
+        // المكتب، والقائمة لا تفرض بندًا ولا مبلغًا
+        public static readonly string[] ExpenseCategories =
+        {
+            "صيانة عامة", "أسانسير", "نظافة", "حراسة/بواب",
+            "كهرباء مشتركة", "مياه مشتركة", "إصلاحات", "أخرى"
+        };
+
         public static readonly string[] Bases =
             { BasisAreaCoefficient, BasisFixed };
         public static readonly string[] UnitStatuses =
             { UnitAvailable, UnitReserved, UnitSold, UnitOwned };
+        public static readonly string[] Frequencies =
+        {
+            FrequencyMonthly, FrequencyQuarterly,
+            FrequencySemiAnnual, FrequencyAnnual
+        };
     }
 
     /// <summary>اتحاد ملاك واحد (عمارة/مشروع وحدات).</summary>
@@ -75,6 +104,10 @@ namespace SimpleAccountingAppNew.Models.OwnersUnion
             new List<OwnersUnit>();
         public virtual ICollection<OwnersCharge> Charges { get; set; } =
             new List<OwnersCharge>();
+        public virtual ICollection<OwnersFeePlan> FeePlans { get; set; } =
+            new List<OwnersFeePlan>();
+        public virtual ICollection<OwnersExpense> Expenses { get; set; } =
+            new List<OwnersExpense>();
     }
 
     /// <summary>وحدة داخل الاتحاد (شقة/محل) بمساحتها ومعاملها ومالكها.</summary>
@@ -161,6 +194,14 @@ namespace SimpleAccountingAppNew.Models.OwnersUnion
         [Required]
         public int AssociationId { get; set; }
 
+        /// <summary>
+        /// خطة الرسوم الدورية التي ولّدت هذه المطالبة إن وُجدت
+        /// (null = مطالبة يدوية لمرة واحدة). مع تاريخ الاستحقاق
+        /// قيد فريد يمنع توليد فترة الخطة نفسها مرتين ولو من
+        /// جهازين أو بضغطتين.
+        /// </summary>
+        public int? FeePlanId { get; set; }
+
         [Required]
         [MaxLength(200)]
         public string Title { get; set; } = string.Empty;
@@ -200,6 +241,7 @@ namespace SimpleAccountingAppNew.Models.OwnersUnion
         public string? SyncId { get; set; }
 
         public virtual OwnersAssociation Association { get; set; } = null!;
+        public virtual OwnersFeePlan? FeePlan { get; set; }
         public virtual ICollection<OwnersChargeLine> Lines { get; set; } =
             new List<OwnersChargeLine>();
     }
@@ -269,5 +311,135 @@ namespace SimpleAccountingAppNew.Models.OwnersUnion
         public string? SyncId { get; set; }
 
         public virtual OwnersChargeLine ChargeLine { get; set; } = null!;
+    }
+
+    /// <summary>
+    /// خطة رسوم دورية لإدارة الاتحاد كخدمة مستمرة (صيانة شهرية،
+    /// أتعاب إدارة، دفعة احتياطي...): مبلغ إجمالي لكل فترة
+    /// يوزَّع عند توليد مطالبة الفترة على الوحدات المشاركة وقتها
+    /// بأساس الخطة ويُجمَّد في الأسطر كأي مطالبة. التوليد صريح
+    /// بضغطة «إصدار المستحق» لا صامت في الخلفية، وكل فترة
+    /// مولَّدة مرة واحدة فقط (قيد فريد خطة+استحقاق).
+    /// مواعيد الفترات مشتقة دائمًا من أول استحقاق وعدد الفترات
+    /// المولَّدة — لا تاريخ «تالٍ» مخزّن ينحرف عن أصله.
+    /// </summary>
+    [Table("OwnersFeePlans")]
+    public class OwnersFeePlan
+    {
+        [Key]
+        public int Id { get; set; }
+
+        [Required]
+        public int AssociationId { get; set; }
+
+        [Required]
+        [MaxLength(200)]
+        public string Title { get; set; } = string.Empty;
+
+        /// <summary>إجمالي رسوم الفترة الواحدة قبل التوزيع.</summary>
+        [Column(TypeName = "decimal(18, 2)")]
+        public decimal AmountPerPeriod { get; set; }
+
+        /// <summary>أساس توزيع كل فترة تولّدها الخطة.</summary>
+        [Required]
+        [MaxLength(50)]
+        public string Basis { get; set; } =
+            OwnersUnionConstants.BasisAreaCoefficient;
+
+        /// <summary>شهري/ربع سنوي/نصف سنوي/سنوي.</summary>
+        [Required]
+        [MaxLength(50)]
+        public string Frequency { get; set; } =
+            OwnersUnionConstants.FrequencyMonthly;
+
+        /// <summary>ميعاد استحقاق أول فترة (مرساة كل المواعيد).</summary>
+        public DateTime FirstDueDate { get; set; }
+
+        /// <summary>
+        /// عدد الفترات المولَّدة فعلًا. الاستحقاق التالي =
+        /// FirstDueDate + GeneratedCount × مدة الدورية، فيبقى
+        /// يوم الشهر ثابتًا (31 يناير ثم آخر فبراير ثم 31 مارس)
+        /// بلا انحراف تراكمي. لا يُعدَّل يدويًا من الشاشة.
+        /// </summary>
+        public int GeneratedCount { get; set; }
+
+        /// <summary>خطة موقوفة لا تولّد فترات جديدة؛ ماضيها باقٍ.</summary>
+        public bool IsActive { get; set; } = true;
+
+        [MaxLength(1000)]
+        public string? Notes { get; set; }
+
+        [MaxLength(36)]
+        public string? SyncId { get; set; }
+
+        public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+        public DateTime? UpdatedAtUtc { get; set; }
+
+        public virtual OwnersAssociation Association { get; set; } = null!;
+        public virtual ICollection<OwnersCharge> Charges { get; set; } =
+            new List<OwnersCharge>();
+    }
+
+    /// <summary>
+    /// مصروف من صندوق الاتحاد نفسه (صيانة/أسانسير/نظافة...) —
+    /// سجل الاتحاد المستقل: لا مصروف مكتب ولا حركة خزينة ولا
+    /// قيد عميل. رصيد صندوق الاتحاد = سدادات الوحدات المسجلة
+    /// ناقص مصروفاته المسجلة، وكلاهما مدخل صريح بلا اختراع.
+    /// الإلغاء بسبب مكتوب والصف يبقى ظاهرًا خارج الحساب.
+    /// </summary>
+    [Table("OwnersExpenses")]
+    public class OwnersExpense
+    {
+        [Key]
+        public int Id { get; set; }
+
+        [Required]
+        public int AssociationId { get; set; }
+
+        /// <summary>بند المصروف (نص حر؛ قائمة مقترحة للعرض).</summary>
+        [Required]
+        [MaxLength(100)]
+        public string Category { get; set; } = string.Empty;
+
+        [Required]
+        [MaxLength(200)]
+        public string Title { get; set; } = string.Empty;
+
+        [Column(TypeName = "decimal(18, 2)")]
+        public decimal Amount { get; set; }
+
+        /// <summary>تاريخ صرف المصروف فعلًا (لا مستقبلي).</summary>
+        public DateTime ExpenseDate { get; set; } = DateTime.Today;
+
+        /// <summary>طريقة الصرف (نقدي/تحويل/محفظة/شيك...).</summary>
+        [MaxLength(50)]
+        public string? Method { get; set; }
+
+        /// <summary>مرجع فاتورة/إيصال إن وُجد.</summary>
+        [MaxLength(100)]
+        public string? Reference { get; set; }
+
+        [MaxLength(500)]
+        public string? Notes { get; set; }
+
+        [Required]
+        [MaxLength(50)]
+        public string Status { get; set; } =
+            OwnersUnionConstants.ExpenseRecorded;
+
+        [MaxLength(500)]
+        public string? CancelReason { get; set; }
+
+        public DateTime? CancelledAtUtc { get; set; }
+
+        [MaxLength(100)]
+        public string? RecordedByUser { get; set; }
+
+        public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+
+        [MaxLength(36)]
+        public string? SyncId { get; set; }
+
+        public virtual OwnersAssociation Association { get; set; } = null!;
     }
 }

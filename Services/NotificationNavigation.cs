@@ -23,7 +23,12 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>مستند موظف (بند 11) — بصلاحية مرفقات الموظفين (قرار 6).</summary>
         EmployeeDocumentExpiry,
         /// <summary>طلب عروض موردين (بند 13) — بصلاحية السجلات المالية.</summary>
-        SupplierQuoteRequest
+        SupplierQuoteRequest,
+        /// <summary>
+        /// اتحاد ملاك يديره المكتب (إدارة مستمرة) — بصلاحية
+        /// السجلات المالية كوجهته في Shell، ومعرفه رقم الاتحاد.
+        /// </summary>
+        OwnersAssociation
     }
 
     /// <summary>
@@ -114,6 +119,7 @@ namespace SimpleAccountingAppNew.Services
                 ("Workflow", { } i) => new(NotificationTargetKind.LicenseWorkflow, i, label),
                 ("WorkflowStep", _) => new(NotificationTargetKind.WorkflowDashboard, null, label),
                 ("Transaction", _) => new(NotificationTargetKind.Client, null, "فتح حسابات العملاء"),
+                ("OwnersAssociation", { } i) => new(NotificationTargetKind.OwnersAssociation, i, label),
                 _ => null
             };
             if (target != null)
@@ -135,6 +141,7 @@ namespace SimpleAccountingAppNew.Services
             "SiteProject" or "SiteProjectStage" => "فتح المشروع",
             "SupplierBalance" or "Supplier" => "فتح المورد",
             "Workflow" or "WorkflowStep" => "فتح المعاملة",
+            "OwnersAssociation" => "فتح اتحاد الملاك",
             _ => "فتح المرتبط"
         };
 

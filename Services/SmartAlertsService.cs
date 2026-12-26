@@ -5,7 +5,9 @@ using System.Linq;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
+using SimpleAccountingAppNew.Models.OwnersUnion;
 using SimpleAccountingAppNew.Models.SiteManagement;
+using SimpleAccountingAppNew.Services.OwnersUnion;
 using SimpleAccountingAppNew.Services.SiteManagement;
 
 namespace SimpleAccountingAppNew.Services
@@ -32,7 +34,12 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>مقترح أمر تغيير بانتظار اعتماد العميل أو قربت صلاحيته تنتهي (بند 7).</summary>
         ChangeOrderPending = 9,
         /// <summary>مستند مكتب/مهندس/موظف قرب ينتهي أو انتهى (بند 11).</summary>
-        DocumentExpiring = 10
+        DocumentExpiring = 10,
+        /// <summary>
+        /// أقساط اتحاد ملاك يديره المكتب متأخرة أو قريبة
+        /// الاستحقاق (إدارة مستمرة) — تنبيه واحد لكل اتحاد.
+        /// </summary>
+        OwnersUnionDue = 11
     }
 
     /// <summary>
@@ -77,6 +84,7 @@ namespace SimpleAccountingAppNew.Services
             SmartAlertKind.Snag => "ملاحظة تسليم",
             SmartAlertKind.ChangeOrderPending => "أمر تغيير معلّق",
             SmartAlertKind.DocumentExpiring => "مستند ينتهي",
+            SmartAlertKind.OwnersUnionDue => "استحقاق اتحاد ملاك",
             _ => "تنبيه"
         };
 
@@ -144,6 +152,18 @@ namespace SimpleAccountingAppNew.Services
     public sealed record DocumentExpiryAlertInput(
         DocumentExpiry Document);
 
+    /// <summary>
+    /// موقف استحقاقات اتحاد ملاك واحد مجمّعًا من تنبيهاته
+    /// الحية (OwnersUnionLogic.BuildDueAlerts): متأخر وقريب
+    /// بمبلغيهما وعدد أقساطهما وأقرب استحقاق — بلا أسماء
+    /// ملاك ولا هواتف في التنبيه المجمّع.
+    /// </summary>
+    public sealed record OwnersUnionDueInput(
+        int AssociationId, string AssociationName,
+        decimal OverdueAmount, int OverdueCount,
+        decimal UpcomingAmount, int UpcomingCount,
+        DateTime? EarliestDueDate);
+
     /// <summary>عهدة مفتوحة تجاوزت المدة (بند 19) — الاسم للعرض، والربط بالمعرف.</summary>
     public sealed record CustodyOverdueInput(
         int? EmployeeId, string HolderName, decimal Balance,
@@ -181,7 +201,8 @@ namespace SimpleAccountingAppNew.Services
             DebtAgingResult? debtAging = null,
             IEnumerable<SnagAlertInput>? snags = null,
             IEnumerable<ChangeOrderAlertInput>? changeOrders = null,
-            IEnumerable<DocumentExpiryAlertInput>? documents = null)
+            IEnumerable<DocumentExpiryAlertInput>? documents = null,
+            IEnumerable<OwnersUnionDueInput>? ownersUnions = null)
         {
             var alerts = new List<SmartAlert>();
             var day = today.Date;
@@ -542,6 +563,44 @@ namespace SimpleAccountingAppNew.Services
                 });
             }
 
+            // 12) استحقاقات اتحاد ملاك يديره المكتب كخدمة
+            //     مستمرة: تنبيه مجمّع واحد لكل اتحاد (لا تنبيه
+            //     لكل وحدة يغرق اللوحة)، متأخره عاجل وقريبه
+            //     متوسط، ويختفي وحده عند سداد الوحدات. لا يدخل
+            //     «إجمالي المستحقات» — مال الاتحاد لا رصيد عميل.
+            foreach (var input in ownersUnions
+                         ?? Enumerable.Empty<OwnersUnionDueInput>())
+            {
+                if (input.OverdueCount == 0 && input.UpcomingCount == 0)
+                    continue;
+                bool overdue = input.OverdueCount > 0;
+                string detail = overdue
+                    ? $"متأخر {input.OverdueCount} قسط وحدة بمبلغ " +
+                      $"{Money(input.OverdueAmount)}"
+                    : $"قرب يستحق {input.UpcomingCount} قسط وحدة " +
+                      $"بمبلغ {Money(input.UpcomingAmount)}";
+                if (overdue && input.UpcomingCount > 0)
+                    detail += $"، وقرب يستحق {input.UpcomingCount} " +
+                              $"قسط آخر بمبلغ {Money(input.UpcomingAmount)}";
+                detail += " — راجع مواقف الوحدات وسجّل السداد من شاشة الاتحاد.";
+                alerts.Add(new SmartAlert(
+                    SmartAlertKind.OwnersUnionDue,
+                    overdue ? NotificationPriority.High
+                            : NotificationPriority.Medium,
+                    overdue
+                        ? $"أقساط متأخرة في اتحاد {input.AssociationName}"
+                        : $"أقساط قرب تستحق في اتحاد {input.AssociationName}",
+                    detail,
+                    overdue ? input.OverdueAmount
+                            : input.UpcomingAmount,
+                    input.EarliestDueDate, "أقرب استحقاق")
+                {
+                    Target = new NotificationTarget(
+                        NotificationTargetKind.OwnersAssociation,
+                        input.AssociationId, "فتح اتحاد الملاك")
+                });
+            }
+
             // ترتيب العرض: الأولوية أولًا، ثم الأقرب تاريخًا (بلا تاريخ أخيرًا)، ثم الأكبر مبلغًا.
             return alerts
                 .OrderByDescending(a => a.Priority)
@@ -601,6 +660,9 @@ namespace SimpleAccountingAppNew.Services
             AppendGroup(sb, alerts, SmartAlertKind.Snag, "ملاحظات تسليم مانعة/متأخرة", today);
             AppendGroup(sb, alerts, SmartAlertKind.ChangeOrderPending, "مقترحات أوامر تغيير بانتظار الاعتماد", today);
             AppendGroup(sb, alerts, SmartAlertKind.DocumentExpiring, "مستندات قربت تنتهي أو انتهت", today);
+            // استحقاقات اتحادات الملاك مجموعة مستقلة بلا جمع
+            // فوق مستحقات العملاء (مال صندوق اتحاد لا رصيد عميل)
+            AppendGroup(sb, alerts, SmartAlertKind.OwnersUnionDue, "استحقاقات اتحادات ملاك يديرها المكتب", today);
             return sb.ToString().TrimEnd();
         }
 
@@ -695,7 +757,52 @@ namespace SimpleAccountingAppNew.Services
                 LoadDebtAging(context, today),
                 LoadSnags(context),
                 LoadChangeOrders(context),
-                LoadDocuments(context));
+                LoadDocuments(context),
+                LoadOwnersUnions(context, today));
+        }
+
+        // استحقاقات اتحادات الملاك (إدارة مستمرة): مطالبات
+        // صادرة متأخرة أو تستحق خلال نافذة التنبيه، مجمّعة
+        // لكل اتحاد بنفس منطق شاشة الاتحاد — تعريف واحد
+        // للمتأخر فلا ينحرف التنبيه عن الشاشة والبيان.
+        private static List<OwnersUnionDueInput> LoadOwnersUnions(
+            AppDbContext context, DateTime today)
+        {
+            var horizon = today.Date.AddDays(
+                OwnersUnionLogic.DefaultUpcomingDays);
+            var charges = context.OwnersCharges.AsNoTracking()
+                .Include(c => c.Lines).ThenInclude(l => l.Unit)
+                .Include(c => c.Lines).ThenInclude(l => l.Payments)
+                .Where(c => c.Status
+                                == OwnersUnionConstants.ChargeIssued
+                            && c.DueDate <= horizon)
+                .ToList();
+            if (charges.Count == 0)
+                return new List<OwnersUnionDueInput>();
+            var associationIds = charges
+                .Select(c => c.AssociationId).Distinct().ToList();
+            var associations = context.OwnersAssociations
+                .AsNoTracking()
+                .Where(a => associationIds.Contains(a.Id))
+                .ToList();
+            var result = new List<OwnersUnionDueInput>();
+            foreach (var association in associations)
+            {
+                var alerts = OwnersUnionLogic.BuildDueAlerts(
+                    association,
+                    charges.Where(c =>
+                        c.AssociationId == association.Id).ToList(),
+                    today);
+                if (alerts.Count == 0) continue;
+                var overdue = alerts.Where(a => a.IsOverdue).ToList();
+                var upcoming = alerts.Where(a => !a.IsOverdue).ToList();
+                result.Add(new OwnersUnionDueInput(
+                    association.Id, association.Name,
+                    overdue.Sum(a => a.Remaining), overdue.Count,
+                    upcoming.Sum(a => a.Remaining), upcoming.Count,
+                    alerts.Min(a => a.DueDate)));
+            }
+            return result;
         }
 
         // مستندات الانتهاء السارية (بند 11): الباني يحسم

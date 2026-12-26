@@ -570,6 +570,10 @@ namespace SimpleAccountingAppNew
         public DbSet<OwnersCharge> OwnersCharges { get; set; }
         public DbSet<OwnersChargeLine> OwnersChargeLines { get; set; }
         public DbSet<OwnersPayment> OwnersPayments { get; set; }
+        // إدارة الاتحاد كخدمة مستمرة (ci/owners-service):
+        // خطط رسوم دورية ومصروفات صندوق الاتحاد
+        public DbSet<OwnersFeePlan> OwnersFeePlans { get; set; }
+        public DbSet<OwnersExpense> OwnersExpenses { get; set; }
 
         public DbSet<QuantityTakeoff> QuantityTakeoffs { get; set; }
         public DbSet<BrickMaterial> BrickMaterials { get; set; }
@@ -804,6 +808,30 @@ namespace SimpleAccountingAppNew
             modelBuilder.Entity<OwnersPayment>()
                 .HasOne(p => p.ChargeLine).WithMany(l => l.Payments)
                 .HasForeignKey(p => p.ChargeLineId)
+                .OnDelete(DeleteBehavior.Restrict);
+            // إدارة مستمرة: فترة خطة الرسوم الواحدة لا تتولد
+            // مرتين (قيد فريد خطة+استحقاق؛ المطالبات اليدوية
+            // FeePlanId فيها null فلا يقيّدها)، وحذف اتحاد/خطة
+            // مرتبط بمصروفات/فترات مقيد حتى لا يضيع تاريخ
+            // الصندوق أو فترات مولَّدة تبعًا لحذف صف.
+            modelBuilder.Entity<OwnersCharge>()
+                .HasIndex(c => new { c.FeePlanId, c.DueDate })
+                .IsUnique();
+            modelBuilder.Entity<OwnersCharge>()
+                .HasOne(c => c.FeePlan).WithMany(f => f.Charges)
+                .HasForeignKey(c => c.FeePlanId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<OwnersFeePlan>()
+                .HasIndex(f => new { f.AssociationId, f.IsActive });
+            modelBuilder.Entity<OwnersFeePlan>()
+                .HasOne(f => f.Association).WithMany(a => a.FeePlans)
+                .HasForeignKey(f => f.AssociationId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<OwnersExpense>()
+                .HasIndex(e => new { e.AssociationId, e.ExpenseDate });
+            modelBuilder.Entity<OwnersExpense>()
+                .HasOne(e => e.Association).WithMany(a => a.Expenses)
+                .HasForeignKey(e => e.AssociationId)
                 .OnDelete(DeleteBehavior.Restrict);
 
             // مستخلصات مقاولين BOQ (بند 8): لا قيد فريد على
