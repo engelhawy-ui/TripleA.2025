@@ -113,7 +113,12 @@ namespace SimpleAccountingAppNew.Services.Navigation
         {
             if (window.WindowState == WindowState.Minimized)
                 window.WindowState = WindowState.Normal;
+            // الـShell مكبَّر خلفها؛ Activate وحده قد يفشل
+            // بقفل المقدمة فتبقى النافذة القديمة مخفية خلفه
+            window.Topmost = true;
             window.Activate();
+            window.Topmost = false;
+            window.Focus();
         }
 
         /// <summary>
