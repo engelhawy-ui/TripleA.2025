@@ -121,6 +121,41 @@ namespace SimpleAccountingAppNew.Tests
                 source);
         }
 
+        // Loaded أول بلا نافذة حاملة لا يستهلك الربط الوحيد:
+        // فحص host قبل done = true، وdone قبل callback حتى
+        // لا تتكرر اشتراكات جزئية لو رمى، والفرعان كما هما
+        [Fact]
+        public void HostWindowLoaded_MarksDoneOnlyAfterHostFound_BindsOnce()
+        {
+            string method = Segment(
+                Read("AccountsShellHosting.cs"),
+                "public static void OnHostWindowLoaded(",
+                "public static async Task<bool> ConfirmLeaveAsync(");
+            int guard = method.IndexOf(
+                "if (done)", StringComparison.Ordinal);
+            int hostCheck = method.IndexOf(
+                "if (Window.GetWindow(element) is not Window host)",
+                StringComparison.Ordinal);
+            int doneSet = method.IndexOf(
+                "done = true;", StringComparison.Ordinal);
+            int branch = method.IndexOf(
+                "if (isHostedInShell())", StringComparison.Ordinal);
+            int hosted = method.IndexOf(
+                "hosted?.Invoke(host);", StringComparison.Ordinal);
+            int classic = method.IndexOf(
+                "classic(host);", StringComparison.Ordinal);
+            Assert.True(guard >= 0);
+            Assert.True(hostCheck > guard,
+                "فحص النافذة الحاملة بعد حارس done");
+            Assert.True(doneSet > hostCheck,
+                "done = true بعد العثور على host فقط");
+            Assert.True(branch > doneSet,
+                "done = true قبل callback (محاولة ربط واحدة)");
+            Assert.True(hosted > branch);
+            Assert.True(classic > hosted);
+            Assert.Equal(1, Regex.Matches(method, @"done = true;").Count);
+        }
+
         [Fact]
         public void Partners_GuardRegistersClassicOnly_ManagerGateKept()
         {

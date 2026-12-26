@@ -29,11 +29,13 @@ namespace SimpleAccountingAppNew
         }
 
         /// <summary>
-        /// تنفيذ ربط نافذة الاستضافة مرة واحدة عند أول Loaded:
-        /// في الوضع الكلاسيكي تُسجَّل أحداث الإغلاق/الحارس على
-        /// نافذة الـwrapper كما كانت على نافذة الصفحة، وفي وضع
-        /// Shell يُربط تتبع الاتساخ فقط (حتى لا يستولي محتوى
-        /// واحد على حارس إغلاق Shell كلها).
+        /// تنفيذ ربط نافذة الاستضافة مرة واحدة عند أول Loaded
+        /// يجد نافذة حاملة فعلًا: في الوضع الكلاسيكي تُسجَّل
+        /// أحداث الإغلاق/الحارس على نافذة الـwrapper كما كانت
+        /// على نافذة الصفحة، وفي وضع Shell يُربط تتبع الاتساخ
+        /// فقط (حتى لا يستولي محتوى واحد على حارس إغلاق Shell
+        /// كلها). Loaded بلا نافذة حاملة لا يستهلك الربط
+        /// الوحيد، فيُعاد الفحص عند Loaded لاحق.
         /// </summary>
         public static void OnHostWindowLoaded(
             FrameworkElement element,
@@ -46,9 +48,13 @@ namespace SimpleAccountingAppNew
             {
                 if (done)
                     return;
-                done = true;
                 if (Window.GetWindow(element) is not Window host)
                     return;
+                // قبل callback عمدًا: محاولة ربط واحدة فقط،
+                // فلو رمى بعد ربط جزئي (Attach/اشتراكات أحداث
+                // غير idempotent عند المستدعين) لا تكرر إعادة
+                // محاولة عند Loaded لاحق الاشتراكات نفسها.
+                done = true;
                 if (isHostedInShell())
                     hosted?.Invoke(host);
                 else
