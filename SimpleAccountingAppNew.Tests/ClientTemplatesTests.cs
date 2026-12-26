@@ -559,7 +559,7 @@ namespace SimpleAccountingAppNew.Tests
             string? root = FindRepoRoot();
             Assert.True(root != null, "لم يُعثر على جذر المشروع من مجلد الاختبارات");
 
-            string xaml = File.ReadAllText(Path.Combine(root!, "ExcelFilesPage.xaml"));
+            string xaml = File.ReadAllText(Path.Combine(root!, "ExcelFilesPageContent.xaml"));
             string code = File.ReadAllText(Path.Combine(root!, "ExcelFilesPage.xaml.cs"));
             foreach (string setting in new[] { "ExcelFile10Path", "ExcelFile11Path", "ExcelFile12Path" })
             {

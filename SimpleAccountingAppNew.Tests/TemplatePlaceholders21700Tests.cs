@@ -543,7 +543,7 @@ namespace SimpleAccountingAppNew.Tests
 
             string pageCode = File.ReadAllText(Path.Combine(root,
                 "ManageTemplatePlaceholdersPage.xaml.cs"));
-            Assert.Contains("GuardPageOnLoad(this, AppPermission.ManageSettings)",
+            Assert.Contains("GuardPagePermissionOnLoad(AppPermission.ManageSettings)",
                 pageCode);
             Assert.Contains("ScanTemplateFile", pageCode);
             Assert.Contains("RestoreDefaults", pageCode);

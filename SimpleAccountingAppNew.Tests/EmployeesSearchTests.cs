@@ -92,7 +92,7 @@ namespace SimpleAccountingAppNew.Tests
         {
             string root = FindRepoRoot();
             string xaml = File.ReadAllText(
-                Path.Combine(root, "EmployeesPage.xaml"));
+                Path.Combine(root, "EmployeesPageContent.xaml"));
             string code = File.ReadAllText(
                 Path.Combine(root, "EmployeesPage.xaml.cs"));
 

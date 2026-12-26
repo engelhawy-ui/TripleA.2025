@@ -219,7 +219,7 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("SettingsManager.TrySaveSettings(", window);
             string service = Read("Services", "BackupService.cs");
             Assert.Contains("EnforceAutomaticBackupRetention()", service);
-            string xaml = Read("Views", "BackupRestoreWindow.xaml");
+            string xaml = Read("Views", "BackupRestoreWindowContent.xaml");
             Assert.Contains("آخر 10 نسخ تلقائية فقط", xaml);
         }
 
@@ -243,7 +243,7 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void UserManagement_RoleShownArabicInGridAndCombo()
         {
-            string xaml = Read("UserManagementPage.xaml");
+            string xaml = Read("UserManagementPageContent.xaml");
             Assert.Contains(
                 "Binding=\"{Binding Role, Converter={StaticResource EnumDisplayConverter}}\"",
                 xaml);

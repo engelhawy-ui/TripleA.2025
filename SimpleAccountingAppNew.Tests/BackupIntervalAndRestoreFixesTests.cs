@@ -165,7 +165,7 @@ namespace SimpleAccountingAppNew.Tests
         {
             // ترتيب القائمة هو عقد الفهارس: أي إعادة ترتيب في
             // الواجهة دون البوابة تقلب معنى اختيار المستخدم
-            string xaml = Read("Views", "BackupRestoreWindow.xaml");
+            string xaml = Read("Views", "BackupRestoreWindowContent.xaml");
             int daily = xaml.IndexOf("كل يوم", StringComparison.Ordinal);
             int weekly = xaml.IndexOf("كل أسبوع", StringComparison.Ordinal);
             int monthly = xaml.IndexOf("كل شهر", StringComparison.Ordinal);

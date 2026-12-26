@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 // تم تعديل هذا الـ using ليتوافق مع تغيير الـ namespace في User و UserRole
 using SimpleAccountingAppNew;
 using SimpleAccountingAppNew.Models;

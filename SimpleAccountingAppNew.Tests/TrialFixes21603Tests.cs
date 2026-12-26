@@ -67,7 +67,7 @@ namespace SimpleAccountingAppNew.Tests
             string login = Read("LoginPage.xaml.cs");
             Assert.DoesNotContain("تنبيه أمان الحسابات", login);
             // ويبقى ظاهرًا داخل إدارة المستخدمين
-            string users = Read("UserManagementPage.xaml");
+            string users = Read("UserManagementPageContent.xaml");
             Assert.Contains("DefaultAccountNoticeBanner", users);
             Assert.Contains("RefreshDefaultAccountNotice",
                 Read("UserManagementPage.xaml.cs"));
@@ -124,7 +124,7 @@ namespace SimpleAccountingAppNew.Tests
         [Theory]
         [InlineData("SettingsPage.xaml")]
         [InlineData("TreasuryHistoryWindow.xaml")]
-        [InlineData("Views", "CustomReportWindow.xaml")]
+        [InlineData("Views", "CustomReportWindowContent.xaml")]
         [InlineData("LicenseContractForm.xaml")]
         [InlineData("SupervisionContractForm.xaml")]
         public void NavButtons_NotAlignedLeft(params string[] parts)
