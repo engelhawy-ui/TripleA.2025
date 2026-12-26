@@ -164,6 +164,9 @@ namespace SimpleAccountingAppNew.Services.Navigation
     public static class ShellIntents
     {
         public const string Add = "add";
+
+        /// <summary>تسجيل دفعة عميل عند فتح حسابات العملاء.</summary>
+        public const string AddPayment = "add-payment";
     }
 
     /// <summary>

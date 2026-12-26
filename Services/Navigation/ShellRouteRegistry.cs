@@ -206,7 +206,9 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 sidebarButton: "AutoCadSidebarButton",
                 homeKey: "AutoCADImportButton"),
 
-            // ---------- الحسابات (مفتوحة في الصورة) ----------
+            // ---------- الحسابات (مفتوحة في الصورة بأربعة فقط) ----------
+            // مدفوعات الموردين وكشف حساب المورد وجهتان مسجلتان
+            // للبحث والرابط العميق والمساعدة، بلا ظهور في الشريط
             Route(ShellRoutes.Treasury, "الخزينة", ShellGroups.Accounts, "💰",
                 AppPermission.ViewFinancialRecords, ShellRouteKind.Hosted,
                 "كاش بنك محفظة عهدة خزينة بنوك", 0, pin: true,
@@ -229,14 +231,14 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 windowType: "SimpleAccountingAppNew.PurchaseInvoicesPage"),
             Route(ShellRoutes.SupplierPayments, "مدفوعات الموردين", ShellGroups.Accounts, "💳",
                 AppPermission.ViewFinancialRecords, ShellRouteKind.LegacyWindow,
-                "موردين سداد دفع مورد مدفوعات", 3,
+                "موردين سداد دفع مورد مدفوعات", 3, sidebar: false,
                 reuse: ShellReusePolicy.SingleWindow,
                 sidebarButton: "SupplierPaymentsSidebarButton",
                 homeKey: "SupplierPaymentsButton",
                 windowType: "SimpleAccountingAppNew.SupplierPaymentsPage"),
             Route(ShellRoutes.SupplierStatement, "كشف حساب المورد", ShellGroups.Accounts, "📋",
                 AppPermission.ViewReports, ShellRouteKind.LegacyWindow,
-                "موردين رصيد مورد مستحق مورد كشف", 4,
+                "موردين رصيد مورد مستحق مورد كشف", 4, sidebar: false,
                 reuse: ShellReusePolicy.SingleWindow,
                 sidebarButton: "SupplierStatementSidebarButton",
                 homeKey: "SupplierAccountStatementButton",
