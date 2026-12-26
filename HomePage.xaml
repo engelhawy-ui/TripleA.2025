@@ -482,6 +482,15 @@
                                       Height="38" Padding="14,0" Cursor="Hand"
                                       Checked="ClassicHomeLayoutToggle_Changed"
                                       Unchecked="ClassicHomeLayoutToggle_Changed"/>
+                        <Button x:Name="ShellReturnHomeButton"
+                                Content="🗔 الشكل الجديد"
+                                Height="38" Padding="14,0" Margin="8,0,0,0"
+                                Cursor="Hand"
+                                Background="#0B3D91" Foreground="White"
+                                BorderBrush="#0B3D91" BorderThickness="1"
+                                AutomationProperties.AutomationId="ShellReturnHomeButton"
+                                Click="ShellReturnHomeButton_Click"
+                                ToolTip="الرجوع إلى شكل Shell الجديد بنفس الجلسة والصلاحيات"/>
                     </WrapPanel>
                 </Grid>
             </Border>

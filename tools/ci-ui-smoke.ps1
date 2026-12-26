@@ -411,7 +411,7 @@ try {
     Start-Sleep -Seconds 2
     $null = Find-ByName $classicWin 'إدارة العملاء' 30
     Save-Screenshot '02c6-classic-search.png'
-    Click-Element (Find-ByName $classicWin '🗔 الشكل الجديد' 30) 'Return to Shell'
+    Click-Element (Find-ById $classicWin 'ShellReturnHomeButton' 30) 'Return to Shell'
     Start-Sleep -Seconds 4
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
     $null = Find-ById $homeWin 'ShellRoute_home' 30
