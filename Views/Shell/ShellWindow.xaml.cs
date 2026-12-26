@@ -244,10 +244,12 @@ namespace SimpleAccountingAppNew.Views.Shell
             return Task.FromResult<object?>(token);
         }
 
+        // لاحقة النسخة التجريبية كما في عناوين النوافذ القائمة
         private static string ShellTitle(ShellRoute route) =>
-            route.Key == ShellRoutes.Home
+            (route.Key == ShellRoutes.Home
                 ? "TRIPLE.A — الصفحة الرئيسية"
-                : $"TRIPLE.A — {route.Title}";
+                : $"TRIPLE.A — {route.Title}")
+            + AppProfile.WindowSuffix;
 
         private void DisposeContent(ShellRoute route, object? content)
         {
