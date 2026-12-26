@@ -54,6 +54,7 @@ namespace SimpleAccountingAppNew.Tests
             // الحسابات مفتوحة افتراضيًا كما في الصورة، وبنودها الأربعة أولًا
             Assert.True(ShellRouteRegistry.FindGroup(ShellGroups.Accounts)!
                 .ExpandedByDefault);
+            // أربعة فقط في الشريط كما في الصورة وبالترتيب نفسه
             Assert.Equal(
                 new[]
                 {
@@ -61,7 +62,22 @@ namespace SimpleAccountingAppNew.Tests
                     ShellRoutes.PurchaseInvoices, ShellRoutes.OfficeExpenses
                 },
                 ShellRouteRegistry.SidebarRoutes(ShellGroups.Accounts)
-                    .Take(4).Select(r => r.Key).ToArray());
+                    .Select(r => r.Key).ToArray());
+            // مدفوعات الموردين وكشف حسابه مسجلتان للبحث والمساعدة
+            // والرابط العميق، بلا ظهور في الشريط
+            foreach (string key in new[]
+                     {
+                         ShellRoutes.SupplierPayments,
+                         ShellRoutes.SupplierStatement
+                     })
+            {
+                ShellRoute route = ShellRouteRegistry.Find(key)!;
+                Assert.False(route.ShowInSidebar, key);
+                Assert.NotNull(route.LegacyHomeKey);
+                Assert.Contains(
+                    ShellRouteRegistry.Search(UserRole.Manager, route.Title),
+                    r => r.Key == key);
+            }
         }
 
         [Fact]
@@ -457,6 +473,48 @@ namespace SimpleAccountingAppNew.Tests
                     return dir.FullName;
             }
             throw new InvalidOperationException("لم يُعثر على جذر المشروع");
+        }
+
+        [Fact]
+        public void QuickAdd_RegisterPaymentCarriesAddPaymentIntent()
+        {
+            Assert.Equal("add-payment", ShellIntents.AddPayment);
+            var definitions = SimpleAccountingAppNew.Views.Shell.ShellWindow
+                .QuickAddDefinitions().ToList();
+            Assert.Contains(definitions, d =>
+                d.RouteKey == ShellRoutes.ClientAccounts
+                && d.Intent == ShellIntents.AddPayment);
+            Assert.Contains(definitions, d =>
+                d.RouteKey == ShellRoutes.Clients
+                && d.Intent == ShellIntents.Add);
+            Assert.Contains(definitions, d =>
+                d.RouteKey == ShellRoutes.PurchaseInvoices
+                && d.Intent == ShellIntents.Add);
+        }
+
+        [Fact]
+        public void ShellWindow_ExposesHostedHomeBadgeContract()
+        {
+            // عقد W2: عدد نهائي من الرئيسية المستضافة، وطلب تحديث
+            var shellType = typeof(
+                SimpleAccountingAppNew.Views.Shell.ShellWindow);
+            Assert.NotNull(shellType.GetMethod(
+                "SetHostedHomeNotificationCount",
+                new[] { typeof(int?) }));
+            Assert.NotNull(shellType.GetMethod(
+                "RefreshNotificationBadgeAsync", Type.EmptyTypes));
+        }
+
+        [Fact]
+        public void HeaderBadges_ReadOffUiThreadWithSequenceGuard()
+        {
+            string shell = System.IO.File.ReadAllText(System.IO.Path.Combine(
+                RepoRoot(), "Views", "Shell", "ShellWindow.xaml.cs"));
+            Assert.Contains("RefreshHeaderBadgesAsync", shell);
+            Assert.Contains("Task.Run", shell);
+            Assert.Contains("_badgeSequence", shell);
+            Assert.Contains("_badgeCancellation", shell);
+            Assert.DoesNotContain("private void RefreshHeaderBadges()", shell);
         }
 
     }
