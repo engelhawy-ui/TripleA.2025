@@ -12,6 +12,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
@@ -32,6 +33,14 @@ namespace SimpleAccountingAppNew.Views.Shell
         private readonly ShellNavigationService _navigation;
         private bool _closingApproved;
         private bool _navigating;
+        private bool _closed;
+        private int _badgeSequence;
+        private CancellationTokenSource? _badgeCancellation;
+
+        // عدد شارة نهائي تزوده الرئيسية المستضافة (W2): تنبيهات
+        // حية قابلة للتنفيذ + مخزّن غير مقروء ظاهر. غيابه يعني
+        // قراءة المخزّن وحده احتياطًا قبل دمج W2.
+        private int? _hostedHomeBadgeCount;
 
         // نافذة قديمة جاهزة من تنقل قائم (بارامتراتها داخلها)
         // تُستهلك في التفعيل التالي بدل إنشاء نسخة بلا بارامترات
@@ -81,13 +90,15 @@ namespace SimpleAccountingAppNew.Views.Shell
 
             BuildTopMenu();
             RefreshUserAndVersion();
-            RefreshHeaderBadges();
+            _ = RefreshHeaderBadgesAsync();
             Loaded += async (_, _) =>
                 await NavigateRouteAsync(ShellRoutes.Home);
-            Activated += (_, _) => RefreshHeaderBadges();
+            Activated += (_, _) => _ = RefreshHeaderBadgesAsync();
             Closing += OnShellClosing;
             Closed += (_, _) =>
             {
+                _closed = true;
+                _badgeCancellation?.Cancel();
                 if (Current == this)
                     Current = null;
                 if (WindowStateService.ShellNavigationInterceptor
@@ -261,7 +272,7 @@ namespace SimpleAccountingAppNew.Views.Shell
                 : "لا توجد صفحة تالية";
             if (alreadyThere)
                 _adapter.FocusIfOpen(route.Key);
-            RefreshHeaderBadges();
+            _ = RefreshHeaderBadgesAsync();
         }
 
         private void OnLegacyWindowClosed(string routeKey)
@@ -423,7 +434,7 @@ namespace SimpleAccountingAppNew.Views.Shell
             Window dialog = ShellRouteFactory.CreateDialog(
                 route, this, OpenHelpScreen);
             dialog.ShowDialog();
-            RefreshHeaderBadges();
+            _ = RefreshHeaderBadgesAsync();
         }
 
         private static string DialogTypeName(string routeKey) => routeKey switch
@@ -758,11 +769,11 @@ namespace SimpleAccountingAppNew.Views.Shell
         }
 
         // إجراءات الصورة السريعة، كلها وجهات سجل مؤهلة
-        private static IEnumerable<(string Title, string RouteKey, string? Intent)>
+        internal static IEnumerable<(string Title, string RouteKey, string? Intent)>
             QuickAddDefinitions() => new[]
             {
                 ("إضافة عميل", ShellRoutes.Clients, ShellIntents.Add),
-                ("تسجيل دفعة", ShellRoutes.ClientAccounts, null),
+                ("تسجيل دفعة", ShellRoutes.ClientAccounts, ShellIntents.AddPayment),
                 ("فاتورة شراء", ShellRoutes.PurchaseInvoices, ShellIntents.Add),
                 ("متابعة موقع", ShellRoutes.Sites, null),
             };
@@ -804,8 +815,56 @@ namespace SimpleAccountingAppNew.Views.Shell
                 : $"v{assemblyVersion.Major:00}.{assemblyVersion.Minor:00}.{assemblyVersion.Build:00}";
         }
 
-        private void RefreshHeaderBadges()
+        /// <summary>
+        /// عقد شارة الإشعارات مع الرئيسية المستضافة (W2): تستدعيه
+        /// الرئيسية عند تفعيلها وكل تحديث بيانات بعددها النهائي
+        /// (تنبيهات حية قابلة للتنفيذ + مخزّن غير مقروء ظاهر)،
+        /// فيُعرض كما هو ولا تطغى عليه قراءة المخزّن الاحتياطية.
+        /// تمرير null يعيد الاحتياط. آمن من أي خيط، وبلا أثر
+        /// بعد إغلاق الـShell.
+        /// </summary>
+        public void SetHostedHomeNotificationCount(int? totalCount)
         {
+            if (_closed)
+                return;
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.BeginInvoke(
+                    () => SetHostedHomeNotificationCount(totalCount));
+                return;
+            }
+            _hostedHomeBadgeCount = totalCount;
+            if (totalCount.HasValue)
+                ApplyNotificationBadge(totalCount.Value);
+            else
+                _ = RefreshHeaderBadgesAsync();
+        }
+
+        /// <summary>طلب تحديث الشارات من أي مستضيف (W2 وغيره).</summary>
+        public Task RefreshNotificationBadgeAsync() =>
+            RefreshHeaderBadgesAsync();
+
+        private void ApplyNotificationBadge(int count)
+        {
+            NotificationBadge.Visibility = count > 0
+                ? Visibility.Visible : Visibility.Collapsed;
+            NotificationBadgeText.Text = count.ToString();
+            NotificationsButton.ToolTip = count > 0
+                ? $"الإشعارات ({count} غير مقروء)"
+                : "الإشعارات";
+        }
+
+        /// <summary>
+        /// تحديث شارتَي الترويسة دون قراءة قاعدة أو ملفات مزامنة
+        /// على خيط الواجهة: القراءة في الخلفية، وحارس تسلسل
+        /// وإلغاء يمنعان نتيجة قديمة أو تحديثًا بعد الإغلاق.
+        /// فشل القراءة يخفي الشارة ولا يخترع رقمًا.
+        /// </summary>
+        private async Task RefreshHeaderBadgesAsync()
+        {
+            if (_closed)
+                return;
+
             bool hasQuickAdd = QuickAddItems().Any();
             QuickAddButton.IsEnabled = hasQuickAdd;
             QuickAddButton.ToolTip = hasQuickAdd
@@ -818,44 +877,64 @@ namespace SimpleAccountingAppNew.Views.Shell
                 AppPermission.ManageSettings);
             SyncConflictsButton.Visibility = canSync
                 ? Visibility.Visible : Visibility.Collapsed;
-            if (canSync)
-            {
-                try
-                {
-                    int conflicts =
-                        GoogleDriveSyncService.CountUnresolvedMergeConflicts();
-                    SyncBadge.Visibility = conflicts > 0
-                        ? Visibility.Visible : Visibility.Collapsed;
-                    SyncBadgeText.Text = conflicts.ToString();
-                    SyncConflictsButton.ToolTip = conflicts > 0
-                        ? $"يوجد {conflicts} تعارض مزامنة يحتاج اختيارك"
-                        : "لا تعارضات مزامنة الآن؛ يفتح إعدادات المزامنة";
-                }
-                catch (Exception ex)
-                {
-                    App.LogException(ex, "ShellSyncBadge");
-                    SyncBadge.Visibility = Visibility.Collapsed;
-                }
-            }
 
+            int sequence = Interlocked.Increment(ref _badgeSequence);
+            _badgeCancellation?.Cancel();
+            var cancellation = new CancellationTokenSource();
+            _badgeCancellation = cancellation;
+            CancellationToken token = cancellation.Token;
+            int? hostedCount = _hostedHomeBadgeCount;
+
+            int? conflicts = null;
+            int? unread = hostedCount;
             try
             {
-                using var context = new AppDbContext();
-                int unread = new NotificationService(context)
-                    .GetUnreadCount();
-                NotificationBadge.Visibility = unread > 0
-                    ? Visibility.Visible : Visibility.Collapsed;
-                NotificationBadgeText.Text = unread.ToString();
-                NotificationsButton.ToolTip = unread > 0
-                    ? $"الإشعارات ({unread} غير مقروء)"
-                    : "الإشعارات";
+                (conflicts, unread) = await Task.Run(() =>
+                {
+                    token.ThrowIfCancellationRequested();
+                    int? conflictCount = canSync
+                        ? GoogleDriveSyncService
+                            .CountUnresolvedMergeConflicts()
+                        : null;
+                    int? unreadCount = hostedCount;
+                    if (unreadCount == null)
+                    {
+                        using var context = new AppDbContext();
+                        unreadCount = new NotificationService(context)
+                            .GetUnreadCount();
+                    }
+                    return (conflictCount, unreadCount);
+                }, token);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
             }
             catch (Exception ex)
             {
-                // فشل قراءة العدد يخفي الشارة ولا يخترع رقمًا
-                App.LogException(ex, "ShellNotificationBadge");
-                NotificationBadge.Visibility = Visibility.Collapsed;
+                App.LogException(ex, "ShellHeaderBadges");
+                conflicts = null;
+                unread = hostedCount;
             }
+
+            // نتيجة أقدم من طلب أحدث أو بعد الإغلاق: تُهمل
+            if (_closed || sequence != Volatile.Read(ref _badgeSequence))
+                return;
+
+            if (canSync)
+            {
+                SyncBadge.Visibility = conflicts is > 0
+                    ? Visibility.Visible : Visibility.Collapsed;
+                SyncBadgeText.Text = conflicts?.ToString() ?? string.Empty;
+                SyncConflictsButton.ToolTip = conflicts is > 0
+                    ? $"يوجد {conflicts} تعارض مزامنة يحتاج اختيارك"
+                    : "لا تعارضات مزامنة الآن؛ يفتح إعدادات المزامنة";
+            }
+
+            if (unread.HasValue)
+                ApplyNotificationBadge(unread.Value);
+            else
+                NotificationBadge.Visibility = Visibility.Collapsed;
         }
 
         // ---------- أحداث الترويسة ولوحة المفاتيح ----------
@@ -888,14 +967,14 @@ namespace SimpleAccountingAppNew.Views.Shell
             object sender, RoutedEventArgs e) =>
             _ = NavigateRouteAsync(ShellRoutes.Notifications);
 
-        private void SyncConflictsButton_Click(
+        private async void SyncConflictsButton_Click(
             object sender, RoutedEventArgs e)
         {
             int conflicts = 0;
             try
             {
-                conflicts =
-                    GoogleDriveSyncService.CountUnresolvedMergeConflicts();
+                conflicts = await Task.Run(
+                    GoogleDriveSyncService.CountUnresolvedMergeConflicts);
             }
             catch (Exception ex)
             {
