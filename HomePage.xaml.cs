@@ -867,6 +867,15 @@ namespace SimpleAccountingAppNew
             window.ShowDialog();
         }
 
+        /// <summary>
+        /// رجوع من الرئيسية الكلاسيكية إلى Shell بنفس الجلسة
+        /// والصلاحيات (W1-wire): الرئيسية الكلاسيكية بلا شريط
+        /// جانبي، فهذا الزر مسار الرجوع منها.
+        /// </summary>
+        private void ShellReturnHomeButton_Click(
+            object sender, RoutedEventArgs e) =>
+            Views.Shell.ShellWindow.ReturnFromClassic(this);
+
         private void HomeGlobalSearchButton_Click(
             object sender, RoutedEventArgs e)
         {

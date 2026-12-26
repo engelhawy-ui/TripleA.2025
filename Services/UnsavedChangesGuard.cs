@@ -234,6 +234,14 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public static void Register(Window window, IUnsavedChangesSource source)
         {
+            // نافذة الـShell لا تُسجَّل أبدًا: محتواها يتبدل
+            // داخلها، وتسجيل محتوى سابق عليها يترك مصدرًا قديمًا
+            // يسأل عن صفحة غادرت ويسأل مرتين مع حارس الـShell
+            // نفسه. حارس الـShell يسأل المحتوى الحالي صراحة عبر
+            // ConfirmLeaveAsync(owner, source) أدناه.
+            if (window.GetType().FullName
+                == "SimpleAccountingAppNew.Views.Shell.ShellWindow")
+                return;
             if (Registrations.TryGetValue(window, out _))
                 return;
 
@@ -303,6 +311,35 @@ namespace SimpleAccountingAppNew.Services
             finally
             {
                 registration.Prompting = false;
+            }
+        }
+
+        /// <summary>
+        /// تأكيد مغادرة مصدر صريح بمالك حوار معين (محتوى Shell
+        /// الحالي): نفس الحوار العربي الواحد ونفس منطق
+        /// الحفظ/التجاهل، بلا تسجيل على نافذة وبلا مصدر قديم.
+        /// </summary>
+        public static async Task<bool> ConfirmLeaveAsync(
+            Window owner, IUnsavedChangesSource source)
+        {
+            if (!UnsavedChangesLogic.ShouldPrompt(
+                    source.HasUnsavedChanges, leaveAlreadyApproved: false))
+                return true;
+            UnsavedChangesChoice choice =
+                ShowChoiceDialog(owner, source.UnsavedChangesTitle);
+            switch (choice)
+            {
+                case UnsavedChangesChoice.Discard:
+                    source.DiscardUnsavedChanges();
+                    return UnsavedChangesLogic.AllowLeave(
+                        choice, saveSucceeded: false,
+                        source.HasUnsavedChanges);
+                case UnsavedChangesChoice.Save:
+                    bool saved = await source.SaveUnsavedChangesAsync();
+                    return UnsavedChangesLogic.AllowLeave(
+                        choice, saved, source.HasUnsavedChanges);
+                default:
+                    return false;
             }
         }
 

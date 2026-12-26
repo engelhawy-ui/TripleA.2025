@@ -19,7 +19,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using SimpleAccountingAppNew.Services.Navigation;
 using SimpleAccountingAppNew.Views;
+using SimpleAccountingAppNew.Views.Shell;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -173,7 +175,10 @@ namespace SimpleAccountingAppNew.Services
             if (key == ShortcutKey.Other)
                 return;
 
-            var host = window as IKeyboardShortcutHost;
+            // داخل Shell مضيف الاختصارات هو المحتوى المستضاف
+            // الحالي لا نافذة الهيكل
+            var host = window as IKeyboardShortcutHost
+                ?? (window as ShellWindow)?.CurrentShortcutHost;
             ShortcutAction action = KeyboardShortcutLogic.Resolve(
                 key,
                 ctrl: (Keyboard.Modifiers & ModifierKeys.Control) != 0,
@@ -217,6 +222,13 @@ namespace SimpleAccountingAppNew.Services
         {
             if (owner is GlobalSearchWindow)
                 return true; // نحن فيها أصلًا
+
+            // داخل Shell البحث وجهة سجل ترفع نتيجتها للهيكل
+            if (owner is ShellWindow shell)
+            {
+                _ = shell.NavigateRouteAsync(ShellRoutes.GlobalSearch);
+                return true;
+            }
 
             if (Application.Current != null)
             {

@@ -117,6 +117,51 @@ namespace SimpleAccountingAppNew.Services
         }
 
         /// <summary>
+        /// معرفات الإشعارات التي يراها الدور: وجهتها بصلاحيته
+        /// (إشعار عام بلا وجهة يراه الجميع). فلترة قبل العرض
+        /// والشارة حتى لا تتسرب عناوين/مبالغ لا يملك فتحها.
+        /// </summary>
+        public HashSet<int> VisibleNotificationIds(UserRole? role)
+        {
+            var rows = _context.Notifications.AsNoTracking()
+                .Select(n => new
+                {
+                    n.Id, n.Type, n.RelatedEntityType,
+                    n.RelatedEntityId, n.ActionUrl, n.ActionButtonText
+                })
+                .ToList();
+            var ids = new HashSet<int>();
+            foreach (var row in rows)
+            {
+                var probe = new Notification
+                {
+                    Id = row.Id, Type = row.Type,
+                    RelatedEntityType = row.RelatedEntityType,
+                    RelatedEntityId = row.RelatedEntityId,
+                    ActionUrl = row.ActionUrl,
+                    ActionButtonText = row.ActionButtonText
+                };
+                NotificationTarget? target =
+                    NotificationTarget.FromStored(probe);
+                if (target == null || target.IsVisibleTo(role))
+                    ids.Add(row.Id);
+            }
+            return ids;
+        }
+
+        /// <summary>شارة غير المقروء للدور وحده بعد فلترة الصلاحية.</summary>
+        public int GetUnreadCountForRole(UserRole? role)
+        {
+            HashSet<int> visible = VisibleNotificationIds(role);
+            HashSet<int> hidden = HiddenLiveDuplicateNotificationIds();
+            return _context.Notifications.AsNoTracking()
+                .Where(n => !n.IsRead)
+                .Select(n => n.Id)
+                .ToList()
+                .Count(id => visible.Contains(id) && !hidden.Contains(id));
+        }
+
+        /// <summary>
         /// معرفات إشعارات انتهاء العقد المخزّنة غير المقروءة التي
         /// تُخفى من العرض: إما لأن تنبيهًا حيًا لنفس العقد يغطيها
         /// (نفس تعريف SmartAlertsService.LoadContractExpiries:

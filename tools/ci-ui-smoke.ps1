@@ -229,18 +229,36 @@ function Click-Element($element, [string]$label) {
     Log "clicked $label at $x,$y"
 }
 
-function Open-HomeTool($homeWin, [string]$query, [string]$cardName, [string]$label) {
-    # Grouped home cards are Borders without a UIA AutomationId after
-    # reparenting; reach them through tool search + visible name.
-    $search = Find-ById $homeWin 'HomeToolSearchBox' 30
-    $search.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($query)
-    Start-Sleep -Seconds 2
-    Click-Element (Find-ByName $homeWin $cardName 45) $label
+function Find-ByIdOrNull($root, [string]$automationId, [int]$seconds = 2) {
+    $condition = New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::AutomationIdProperty, $automationId)
+    $deadline = (Get-Date).AddSeconds($seconds)
+    while ((Get-Date) -lt $deadline) {
+        $element = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+        if ($null -ne $element -and -not $element.Current.IsOffscreen) { return $element }
+        Start-Sleep -Milliseconds 400
+    }
+    return $null
 }
-function Clear-HomeToolSearch($homeWin) {
-    $search = Find-ById $homeWin 'HomeToolSearchBox' 30
-    $search.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('')
-    Start-Sleep -Seconds 1
+
+# Shell navigation: expand the sidebar group if needed, then click
+# the route button (AutomationId ShellRoute_<key> from the central
+# registry). Hosted destinations render inside the same Shell
+# window; its title becomes the destination title.
+function Open-ShellRoute($shellWin, [string]$groupKey, [string]$routeKey, [string]$label) {
+    $route = Find-ByIdOrNull $shellWin "ShellRoute_$routeKey" 2
+    if ($null -eq $route) {
+        Click-Element (Find-ById $shellWin "ShellGroup_$groupKey" 30) "ShellGroup_$groupKey"
+        Start-Sleep -Seconds 1
+        $route = Find-ById $shellWin "ShellRoute_$routeKey" 30
+    }
+    Click-Element $route $label
+    Start-Sleep -Seconds 3
+}
+
+function Go-ShellHome($shellWin) {
+    Click-Element (Find-ById $shellWin 'ShellRoute_home' 30) 'Shell home'
+    Start-Sleep -Seconds 2
 }
 
 # Runner default 1024x768 leaves home section buttons offscreen;
@@ -374,32 +392,31 @@ try {
     Start-Sleep -Seconds 2
     Save-Screenshot '02b-home-scrolled.png'
 
-    # Simplified home: advanced tools are folded until explicitly shown;
-    # search finds them, Help opens, classic layout remains one click away.
-    Save-Screenshot '02b2-home-advanced-hidden-bottom.png'
-    Click-Element (Find-ById $homeWin 'ShowAdvancedHomeToolsToggle' 30) 'ShowAdvancedHomeToolsToggle'
-    Start-Sleep -Seconds 2
-    Click-Element (Find-ByName $homeWin 'الإدارة والأدوات' 30) 'Admin group tab'
-    Start-Sleep -Seconds 2
-    Activate-Window $homeWin 'home-advanced-scroll'
-    [CiMouse]::SetCursorPos(960, 700)
-    for ($i = 0; $i -lt 12; $i++) { [CiMouse]::Wheel(960, 700, -1200); Start-Sleep -Milliseconds 250 }
-    Start-Sleep -Seconds 2
-    $null = Find-ByName $homeWin 'الإعدادات' 30
-    $null = Find-ByName $homeWin 'النسخ الاحتياطي' 30
-    Save-Screenshot '02c-home-advanced.png'
-    Click-Element (Find-ById $homeWin 'ClassicHomeLayoutToggle' 30) 'ClassicHomeLayoutToggle'
-    Start-Sleep -Seconds 2
-    Save-Screenshot '02c2-home-classic-rollback.png'
-    $classicSearch = Find-ById $homeWin 'HomeToolSearchBox' 30
+    # Shell home: sidebar groups from the central registry, then
+    # Program > classic view and back to Shell in the same session.
+    Save-Screenshot '02b2-shell-home.png'
+    $null = Find-ById $homeWin 'ShellGroup_admin' 30
+    Click-Element (Find-ById $homeWin 'ShellGroup_admin' 30) 'ShellGroup_admin'
+    Start-Sleep -Seconds 1
+    $null = Find-ById $homeWin 'ShellRoute_backup' 30
+    Save-Screenshot '02c-shell-sidebar-admin.png'
+    Click-Element (Find-ByName $homeWin 'البرنامج' 30) 'Program menu'
+    Start-Sleep -Seconds 1
+    Click-Element (Find-ByName $homeWin 'الشكل الكلاسيكي' 30) 'Classic view'
+    Start-Sleep -Seconds 4
+    $classicWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
+    $classicSearch = Find-ById $classicWin 'HomeToolSearchBox' 30
+    Save-Screenshot '02c2-classic-home.png'
     $classicSearch.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('عملاء')
     Start-Sleep -Seconds 2
-    $null = Find-ByName $homeWin 'إدارة العملاء' 30
-    Save-Screenshot '02c6-home-classic-search.png'
-    $classicSearch.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('')
-    Start-Sleep -Seconds 1
-    Click-Element (Find-ById $homeWin 'ClassicHomeLayoutToggle' 30) 'ClassicHomeLayoutToggle off'
-    Start-Sleep -Seconds 1
+    $null = Find-ByName $classicWin 'إدارة العملاء' 30
+    Save-Screenshot '02c6-classic-search.png'
+    Click-Element (Find-ById $classicWin 'ShellReturnHomeButton' 30) 'Return to Shell'
+    Start-Sleep -Seconds 4
+    $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
+    $null = Find-ById $homeWin 'ShellRoute_home' 30
+    Save-Screenshot '02c7-shell-return.png'
+    Log 'classic view round trip: Shell -> classic -> Shell'
 
     # Phase 2 trial copy beside real: fingerprint real DB+settings+file list
     # (excluding Logs) before/after a full trial session incl. reset launch.
@@ -461,7 +478,9 @@ try {
     $realAfter = Real-Fingerprint
     if ($realBefore -ne $realAfter) { throw 'Real profile fingerprint changed during trial session/reset' }
     Log 'trial beside real + reset: real fingerprint unchanged'
-    Click-Element (Find-ById $homeWin 'HomeHelpButton' 30) 'HomeHelpButton'
+    Click-Element (Find-ByName $homeWin 'مساعدة' 30) 'Help menu'
+    Start-Sleep -Seconds 1
+    Click-Element (Find-ByName $homeWin 'المساعدة' 30) 'Help item'
     # Help is an owned window: in UIA it sits under the home window, not at root.
     $helpWin = $null
     $helpDeadline = (Get-Date).AddSeconds(30)
@@ -488,66 +507,45 @@ try {
     } catch { }
     Start-Sleep -Seconds 1
 
-    # Advanced Settings card sits below the fold in grouped layout:
-    # reach it through the new tool search, as a user would.
-    $toolSearch = Find-ById $homeWin 'HomeToolSearchBox' 30
-    $toolSearch.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('اعدادات')
-    Start-Sleep -Seconds 2
-    Save-Screenshot '02e-search-settings.png'
-    Click-Element (Find-ByName $homeWin 'الإعدادات' 45) 'SettingsButton'
-    Start-Sleep -Seconds 4
+    # Settings is hosted inside the Shell window via the sidebar.
+    Open-ShellRoute $homeWin 'settings' 'settings' 'SettingsButton'
+    $homeWin = Wait-Window $app.Id 'الإعدادات' 60
     Save-Screenshot '03-settings.png'
-    Click-Element (Find-ByName $homeWin 'الرئيسية' 30) 'Settings home'
-    Start-Sleep -Seconds 2
-    $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 30
-    $toolSearch = Find-ById $homeWin 'HomeToolSearchBox' 30
-    $toolSearch.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('')
-    Start-Sleep -Seconds 1
-
-    try { $homeWin.SetFocus() } catch { }; [System.Windows.Forms.SendKeys]::SendWait('{END}'); Start-Sleep -Seconds 1
-    Open-HomeTool $homeWin 'عملاء' 'إدارة العملاء' 'ClientsButton'
-    $clients = Wait-Window $app.Id 'إدارة العملاء' 60
-    Start-Sleep -Seconds 3
-    Save-Screenshot '04-clients.png'
-    Click-Element (Find-ByName $clients 'الرئيسية' 30) 'Clients home'
-    Start-Sleep -Seconds 2
+    Go-ShellHome $homeWin
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
 
-    try { $homeWin.SetFocus() } catch { }; [System.Windows.Forms.SendKeys]::SendWait('{END}'); Start-Sleep -Seconds 1
-    Open-HomeTool $homeWin 'موردين' 'إدارة الموردين' 'SuppliersButton'
-    $suppliers = Wait-Window $app.Id 'إدارة الموردين' 60
-    Start-Sleep -Seconds 3
+    Open-ShellRoute $homeWin 'clients' 'clients' 'ClientsButton'
+    $homeWin = Wait-Window $app.Id 'إدارة العملاء' 60
+    Save-Screenshot '04-clients.png'
+    Go-ShellHome $homeWin
+    $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
+
+    Open-ShellRoute $homeWin 'accounts' 'suppliers' 'SuppliersButton'
+    $homeWin = Wait-Window $app.Id 'الموردون والمقاولون' 60
     Save-Screenshot '05-suppliers.png'
-    Click-Element (Find-ByName $suppliers 'الرئيسية' 30) 'Suppliers home'
-    Start-Sleep -Seconds 2
-    $null = Wait-Window $app.Id 'الصفحة الرئيسية' 60
+    Go-ShellHome $homeWin
+    $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
     Save-Screenshot '06-home-return.png'
 
     # v53-v56 additions on isolated trial DB (no live data, no sending):
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 30
-    Open-HomeTool $homeWin 'فواتير' 'فواتير المشتريات' 'PurchaseInvoicesButton'
-    $invoices = Wait-Window $app.Id 'إدارة فواتير المشتريات' 60
-    Start-Sleep -Seconds 2
-    Assert-AbsentByName $invoices 'فاتورة من صورة (قراءة محلية)'
-    Assert-AbsentByName $invoices 'قراءة صورة فاتورة'
+    Open-ShellRoute $homeWin 'accounts' 'purchase-invoices' 'PurchaseInvoicesButton'
+    $homeWin = Wait-Window $app.Id 'فواتير الشراء' 60
+    Assert-AbsentByName $homeWin 'فاتورة من صورة (قراءة محلية)'
+    Assert-AbsentByName $homeWin 'قراءة صورة فاتورة'
     Save-Screenshot '06b-purchase-invoices.png'
-    Click-Element (Find-ByName $invoices 'الرئيسية' 30) 'Invoices home'
-    Start-Sleep -Seconds 2
+    Go-ShellHome $homeWin
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
 
-    try { $homeWin.SetFocus() } catch { }; [System.Windows.Forms.SendKeys]::SendWait('{END}'); Start-Sleep -Seconds 1
-    Open-HomeTool $homeWin 'خامات' 'أسعار الخامات والتسعير' 'MaterialPricesHomeCard'
-    Start-Sleep -Seconds 3
+    Open-ShellRoute $homeWin 'settings' 'material-prices' 'MaterialPricesHomeCard'
+    $homeWin = Wait-Window $app.Id 'أسعار الخامات والتسعير' 60
     Save-Screenshot '06c-material-prices.png'
-    Click-Element (Find-ByName $homeWin '🏠 الرئيسية' 30) 'Material prices home'
-    Start-Sleep -Seconds 2
+    Go-ShellHome $homeWin
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
 
-    Activate-Window $homeWin 'home-sites'
-    for ($i = 0; $i -lt 4; $i++) { [CiMouse]::Wheel(960, 820, -1200); Start-Sleep -Milliseconds 400 }
-    Open-HomeTool $homeWin 'مواقع' 'متابعة المواقع' 'SiteManagementButton'
+    Open-ShellRoute $homeWin 'sites' 'sites' 'SiteManagementButton'
     $sites = Wait-Window $app.Id 'متابعة المواقع' 60
-    Start-Sleep -Seconds 3
+    $homeWin = $sites
     Save-Screenshot '06d-site-management-stage-budget.png'
     # Item 7: trial project (seeded in isolated smoke DB only) ->
     # project details -> change orders tab -> order window.
@@ -574,26 +572,22 @@ try {
     $detailsPattern = $details.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
     $detailsPattern.Close()
     Start-Sleep -Seconds 2
-    $sites = Wait-Window $app.Id 'متابعة المواقع' 60
-    Click-Element (Find-ByName $sites 'الرئيسية' 30) 'Sites home'
-    Start-Sleep -Seconds 2
+    $homeWin = Wait-Window $app.Id 'متابعة المواقع' 60
+    Go-ShellHome $homeWin
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
 
-    Open-HomeTool $homeWin 'ملخص' 'ملخص أرصدة العملاء' 'ClientsSummaryButton'
-    $summary = Wait-Window $app.Id 'ملخص العملاء' 60
-    Start-Sleep -Seconds 3
+    Open-ShellRoute $homeWin 'clients' 'client-balances' 'ClientsSummaryButton'
+    $homeWin = Wait-Window $app.Id 'ملخص أرصدة العملاء' 60
     Save-Screenshot '06e-clients-summary.png'
-    Click-Element (Find-ByName $summary 'الرئيسية' 30) 'Summary home'
-    Start-Sleep -Seconds 2
-    $null = Wait-Window $app.Id 'الصفحة الرئيسية' 60
+    Go-ShellHome $homeWin
+    $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 60
     Log 'additions pages opened: material prices, site/stage budget top, clients summary; statement link kept; invoice OCR absent'
 
     # Item 9: reports center -> cash flow forecast (Sanad review)
     $homeWin = Wait-Window $app.Id 'الصفحة الرئيسية' 30
-    Activate-Window $homeWin 'home-reports'
-    Click-Element (Find-ByName $homeWin '📑 التقارير المتقدمة والتحليل ← مركز التقارير' 45) 'ReportsCenterButton'
+    Open-ShellRoute $homeWin 'reports' 'reports-center' 'ReportsCenterButton'
     $reports = Wait-Window $app.Id 'مركز التقارير' 60
-    Start-Sleep -Seconds 2
+    $homeWin = $reports
     Save-Screenshot '06f-reports-center.png'
     Click-Element (Find-ById $reports 'CashFlowOpenButton' 45) 'CashFlowOpenButton'
     $cashflow = Wait-Window $app.Id 'التدفق النقدي المتوقع' 60

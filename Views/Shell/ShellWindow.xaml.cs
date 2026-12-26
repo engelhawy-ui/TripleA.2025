@@ -21,6 +21,8 @@ using System.Windows.Input;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Views.SiteManagement;
+using SimpleAccountingAppNew.Views.Workflow;
 
 namespace SimpleAccountingAppNew.Views.Shell
 {
@@ -31,6 +33,8 @@ namespace SimpleAccountingAppNew.Views.Shell
 
         private readonly LegacyWindowAdapter _adapter = new();
         private readonly ShellNavigationService _navigation;
+        private MenuItem? _backMenuItem;
+        private MenuItem? _forwardMenuItem;
         private bool _closingApproved;
         private bool _navigating;
         private bool _closed;
@@ -42,10 +46,12 @@ namespace SimpleAccountingAppNew.Views.Shell
         // قراءة المخزّن وحده احتياطًا قبل دمج W2.
         private int? _hostedHomeBadgeCount;
 
-        // نافذة قديمة جاهزة من تنقل قائم (بارامتراتها داخلها)
+        // محتوى/نافذة جاهزة من تنقل قائم (بارامتراتها داخلها)
         // تُستهلك في التفعيل التالي بدل إنشاء نسخة بلا بارامترات
         private Window? _pendingLegacyInstance;
+        private ShellHostedContent? _pendingHostedContent;
         private string? _pendingLegacyRouteKey;
+        private readonly ShellClassicSwitch _classicSwitch = new();
 
         /// <summary>
         /// فتح الـShell أو تركيز القائم: لا Shell مكرر أبدًا.
@@ -67,7 +73,6 @@ namespace SimpleAccountingAppNew.Views.Shell
         public ShellWindow()
         {
             InitializeComponent();
-            Current = this;
 
             _navigation = new ShellNavigationService(
                 route => ShellRouteRegistry.CanAccess(
@@ -75,7 +80,8 @@ namespace SimpleAccountingAppNew.Views.Shell
                 route => ShellRouteRegistry.DeniedReason(
                     PermissionService.CurrentRole, route),
                 () => _adapter.ConfirmLeaveAsync(
-                    this, _navigation?.CurrentContent),
+                    this, _navigation?.CurrentContent,
+                    _navigation?.Current?.Title),
                 ActivateAsync,
                 DisposeContent);
             _navigation.Navigated += OnNavigated;
@@ -83,11 +89,22 @@ namespace SimpleAccountingAppNew.Views.Shell
             Sidebar.RouteRequested += key =>
                 _ = NavigateRouteAsync(key);
 
-            // إعادة توجيه التنقل القائم (شريط قديم/رئيسية/بحث
-            // شامل/تقارير) داخل الـShell بدل نوافذ موازية
-            WindowStateService.ShellNavigationInterceptor =
-                TryInterceptLegacyNavigation;
+            // إعادة توجيه التنقل القائم داخل الـShell بدل نوافذ
+            // موازية — يُسجَّل عند أول عرض فعلي فقط، فعودة من
+            // الكلاسيكي ألغاها حارس التغييرات لا تترك Shell
+            // مخفيًا يعترض تنقل الكلاسيكي
+            Loaded += (_, _) =>
+            {
+                Current = this;
+                WindowStateService.ShellNavigationInterceptor =
+                    TryInterceptLegacyNavigation;
+            };
 
+            TrialBannerText.Visibility = AppProfile.IsTrial
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            if (AppProfile.IsTrial)
+                TrialBannerText.Text = TrialModeService.BannerText;
             BuildTopMenu();
             RefreshUserAndVersion();
             _ = RefreshHeaderBadgesAsync();
@@ -118,6 +135,16 @@ namespace SimpleAccountingAppNew.Views.Shell
             string routeKey,
             NavigationParameters? parameters = null)
         {
+            // رابط عميق لعنصر بعينه يفتح تفاصيله لا قائمته:
+            // sites+projectId وworkflow+workflowId كما يرسلهما
+            // البحث الشامل والرئيسية والإشعارات
+            if (routeKey == ShellRoutes.Sites
+                && parameters?.GetInt(ShellParameterKeys.ProjectId) != null)
+                routeKey = ShellRoutes.SiteProject;
+            else if (routeKey == ShellRoutes.Workflow
+                && parameters?.GetInt(ShellParameterKeys.WorkflowId) != null)
+                routeKey = ShellRoutes.WorkflowDetails;
+
             ShellRoute? route = ShellRouteRegistry.Find(routeKey);
             if (route == null)
             {
@@ -160,6 +187,8 @@ namespace SimpleAccountingAppNew.Views.Shell
             {
                 NavigationResult result = await _navigation.NavigateAsync(
                     routeKey, parameters);
+                if (result.Outcome == NavigationOutcome.AlreadyThere)
+                    ExecuteIntentOnCurrent(routeKey, parameters);
                 ReportNavigationFailure(result);
                 return result;
             }
@@ -167,6 +196,7 @@ namespace SimpleAccountingAppNew.Views.Shell
             {
                 _navigating = false;
                 _pendingLegacyInstance = null;
+                _pendingHostedContent = null;
                 _pendingLegacyRouteKey = null;
             }
         }
@@ -181,13 +211,15 @@ namespace SimpleAccountingAppNew.Views.Shell
                 ShowArabicMessage(result.ArabicReason!, "تنقل");
         }
 
-        private Task<object?> ActivateAsync(
+        private async Task<object?> ActivateAsync(
             ShellRoute route,
             NavigationParameters parameters,
             object? cached)
         {
             if (route.Kind == ShellRouteKind.LegacyWindow)
             {
+                // بناء النافذة الباقية قبل إخفاء الـShell: فشل
+                // البناء يبقي الصفحة الحالية ظاهرة كما هي
                 Window window;
                 if (_pendingLegacyInstance != null
                     && _pendingLegacyRouteKey == route.Key)
@@ -205,28 +237,22 @@ namespace SimpleAccountingAppNew.Views.Shell
                         route, parameters);
                 }
                 Window shown = _adapter.ShowLegacyWindow(route, window);
-                // النافذة القديمة تحمل عنوان وجهتها بنفسها؛
-                // عنوان الـShell لا يكرره حتى لا يلتبسا.
-                // ويختفي الـShell خلفها حتى لا يغطيها مكبَّرًا
-                // ولا يلتبس على المستخدم نافذتان رئيسيتان
                 Title = "TRIPLE.A" + AppProfile.WindowSuffix;
                 Hide();
-                return Task.FromResult<object?>(shown);
+                return shown;
             }
 
-            // مستضاف: إغلاق أي نافذة قديمة مفتوحة (حُسم حارسها)
-            _adapter.CloseOpenWindow();
-
-            object token = cached
-                ?? ShellRouteFactory.CreateHostedContent(
-                    route, parameters, HomeChromeActions());
-            FrameworkElement content = token switch
-            {
-                HostedLegacyContent hosted => hosted.Content,
-                FrameworkElement element => element,
-                _ => throw new InvalidOperationException(
-                    "محتوى مستضاف غير صالح.")
-            };
+            // بناء المحتوى الجديد كاملًا قبل أي استبدال: فشل
+            // البناء لا يفقد الصفحة الحالية ولا يغلق نافذة باقية
+            ShellHostedContent hosted =
+                cached as ShellHostedContent
+                ?? (_pendingHostedContent != null
+                    && _pendingLegacyRouteKey == route.Key
+                        ? _pendingHostedContent
+                        : ShellRouteFactory.CreateHostedContent(
+                            route, parameters));
+            FrameworkElement content = hosted.Element;
+            WireContentEvents(hosted);
             LegacyWindowAdapter.SuppressInnerSidebar(content);
             if (route.GroupKey == ShellGroups.Settings
                 && route.Key != ShellRoutes.Settings)
@@ -236,38 +262,176 @@ namespace SimpleAccountingAppNew.Views.Shell
                     () => _ = NavigateRouteAsync(ShellRoutes.Settings));
             }
 
-            if (content is IShellPageLifecycle lifecycle)
-            {
-                if (cached == null)
-                    lifecycle.OnShellInitialize(parameters);
-                else
-                    lifecycle.OnShellRefresh(parameters);
-            }
-
-            // Page لا تُستضاف إلا داخل Frame أو Window؛
-            // باقي المحتوى كما هو
-            if (content is Page page)
-            {
-                if (page.Parent is Frame previous)
-                    previous.Content = null;
-                ContentHost.Content = new Frame
+            // Page لا تُستضاف إلا داخل Frame؛ باقي المحتوى كما هو.
+            // فصل المحتوى عن أب سابق (غلاف كلاسيكي/إطار) قبل الإلحاق
+            DetachFromParent(content);
+            object host = content is Page page
+                ? new Frame
                 {
                     Content = page,
                     NavigationUIVisibility =
                         System.Windows.Navigation
                             .NavigationUIVisibility.Hidden
-                };
-            }
-            else
-            {
-                ContentHost.Content = content;
-            }
+                }
+                : content;
+
+            // الاستبدال الآن فقط، بعد نجاح البناء كله
+            _adapter.CloseOpenWindow();
+            ContentHost.Content = host;
             if (!IsVisible)
                 Show();
             Title = ShellTitle(route);
             Activate();
-            return Task.FromResult<object?>(token);
+
+            // تحديث التفعيل بعد العرض: فشله لا يلغي تنقلًا نجح
+            // ولا يخفي الصفحة؛ يُسجَّل ويُعرض سبب عربي بسيط
+            try
+            {
+                await hosted.RefreshAsync();
+            }
+            catch (Exception ex)
+            {
+                App.LogException(ex, "ShellContentRefresh:" + route.Key);
+                ShowArabicMessage(
+                    $"فتحت «{route.Title}» لكن تعذّر تحديث بياناتها. " +
+                    "بياناتك لم تتغير — حاول التحديث من الصفحة نفسها.",
+                    "تحديث الصفحة");
+            }
+            return hosted;
         }
+
+        private static void DetachFromParent(FrameworkElement content)
+        {
+            switch (content.Parent)
+            {
+                case Frame frame:
+                    frame.Content = null;
+                    break;
+                case ContentControl control:
+                    control.Content = null;
+                    break;
+                case Panel panel:
+                    panel.Children.Remove(content);
+                    break;
+                case Decorator decorator:
+                    decorator.Child = null;
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// ربط أحداث المحتوى المستضاف بالهيكل مرة واحدة لكل
+        /// نسخة: رئيسية W2 (وجهة/شارة)، رجوع تفاصيل W4،
+        /// وتنقل/إغلاق محتوى W6 — كلها بعقود صريحة مكتوبة
+        /// النوع، ولا تنقل موازٍ من المحتوى نفسه.
+        /// </summary>
+        private void WireContentEvents(ShellHostedContent hosted)
+        {
+            if (hosted.EventsWired)
+                return;
+            hosted.EventsWired = true;
+            switch (hosted.Element)
+            {
+                case HomeContentControl home:
+                    home.RouteRequested += (_, request) =>
+                        _ = NavigateHomeRouteAsync(request);
+                    home.NotificationBadgeChanged += (_, count) =>
+                        SetHostedHomeNotificationCount(count);
+                    break;
+                case SiteProjectDetailsContent project:
+                    project.CloseRequested += (_, _) => _ = GoBackAsync();
+                    break;
+                case WorkflowDetailsContent workflow:
+                    workflow.CloseRequested += (_, _) => _ = GoBackAsync();
+                    break;
+                case ReportsAdminContentBase reports:
+                    reports.WindowNavigationRequested +=
+                        (_, window) => InterceptWindowNavigation(window);
+                    reports.CloseRequested += (_, _) => _ = GoBackAsync();
+                    break;
+                case SettingsPage settings:
+                    settings.WindowNavigationRequested +=
+                        (_, window) => InterceptWindowNavigation(window);
+                    settings.CloseRequested += (_, _) => _ = GoBackAsync();
+                    break;
+                case AIChatPage ai:
+                    ai.WindowNavigationRequested +=
+                        (_, window) => InterceptWindowNavigation(window);
+                    ai.CloseRequested += (_, _) => _ = GoBackAsync();
+                    break;
+                case ManageTemplatePlaceholdersPage placeholders:
+                    placeholders.WindowNavigationRequested +=
+                        (_, window) => InterceptWindowNavigation(window);
+                    placeholders.CloseRequested +=
+                        (_, _) => _ = GoBackAsync();
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// طلب وجهة من الرئيسية/البحث الشامل: مفتاح ومعاملات
+        /// صريحة تترجم لتنقل Shell نفسه بصلاحياته وحراسه.
+        /// </summary>
+        public Task<NavigationResult> NavigateHomeRouteAsync(
+            HomeRouteRequest request)
+        {
+            var parameters = request.Parameters == null
+                ? NavigationParameters.Empty
+                : new NavigationParameters(
+                    new Dictionary<string, string>(request.Parameters));
+            return NavigateRouteAsync(request.RouteKey, parameters);
+        }
+
+        /// <summary>
+        /// نية إضافة وأنت في الوجهة نفسها أصلًا: تُنفَّذ على
+        /// المحتوى الحالي بمساره القائم، لا إعادة بناء للصفحة
+        /// ولا تجاهل صامت للنية.
+        /// </summary>
+        private void ExecuteIntentOnCurrent(
+            string routeKey, NavigationParameters? parameters)
+        {
+            string? intent =
+                parameters?.GetString(ShellParameterKeys.Intent);
+            if (intent == null
+                || _navigation.CurrentContent is not ShellHostedContent hosted
+                || !PermissionService.CanCurrentUser(AppPermission.Create))
+                return;
+            switch (hosted.Element)
+            {
+                case ClientsPageContent clients
+                    when intent == ShellIntents.Add:
+                    clients.TryStartAddIntent();
+                    break;
+                case PurchaseInvoicesContent invoices
+                    when intent == ShellIntents.Add:
+                    invoices.TryNewShortcut();
+                    break;
+                case AccountsContent accounts
+                    when intent == ShellIntents.AddPayment:
+                    if (accounts.FindName("AmountTextBox")
+                        is TextBox amount)
+                        amount.Focus();
+                    break;
+                case SupplierPaymentsContent payments
+                    when intent == ShellIntents.Add:
+                    if (payments.FindName("AddNewPaymentButton")
+                        is Button add && add.IsEnabled)
+                        add.RaiseEvent(new RoutedEventArgs(
+                            Button.ClickEvent));
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// مضيف اختصارات المحتوى الحالي (حفظ/جديد/بحث/طباعة/
+        /// إلغاء) لخدمة الاختصارات المركزية داخل Shell.
+        /// </summary>
+        internal IKeyboardShortcutHost? CurrentShortcutHost =>
+            (_navigation.CurrentContent as ShellHostedContent)?.Element
+                as IKeyboardShortcutHost;
+
+        private void InterceptWindowNavigation(Window window) =>
+            TryInterceptLegacyNavigation(this, window);
 
         // لاحقة النسخة التجريبية كما في عناوين النوافذ القائمة
         private static string ShellTitle(ShellRoute route) =>
@@ -278,11 +442,16 @@ namespace SimpleAccountingAppNew.Views.Shell
 
         private void DisposeContent(ShellRoute route, object? content)
         {
-            if (content is FrameworkElement element
-                && element is IShellPageLifecycle lifecycle)
-                lifecycle.OnShellDispose();
-            if (content is HostedLegacyContent hosted)
-                SafeWindowOps.TryClose(hosted.SourceWindow);
+            // تنظيف المحتوى المغادر بعقده الصريح مرة واحدة؛
+            // فشل التنظيف لا يلغي تنقلًا نجح أصلًا
+            try
+            {
+                (content as ShellHostedContent)?.Cleanup();
+            }
+            catch (Exception ex)
+            {
+                App.LogException(ex, "ShellContentCleanup:" + route.Key);
+            }
         }
 
         private void OnNavigated(
@@ -291,6 +460,10 @@ namespace SimpleAccountingAppNew.Views.Shell
             Sidebar.SetActiveRoute(route.Key);
             BackButton.IsEnabled = _navigation.CanGoBack;
             ForwardButton.IsEnabled = _navigation.CanGoForward;
+            if (_backMenuItem != null)
+                _backMenuItem.IsEnabled = _navigation.CanGoBack;
+            if (_forwardMenuItem != null)
+                _forwardMenuItem.IsEnabled = _navigation.CanGoForward;
             BackButton.ToolTip = _navigation.CanGoBack
                 ? "رجوع للصفحة السابقة"
                 : "لا توجد صفحة سابقة";
@@ -318,10 +491,11 @@ namespace SimpleAccountingAppNew.Views.Shell
         // ---------- اعتراض التنقل القائم ----------
 
         /// <summary>
-        /// تنقل قائم من شريط قديم أو الرئيسية أو البحث الشامل
-        /// إلى نافذة رئيسية: يُعاد توجيهه لوجهته في الـShell
-        /// بنسخته الجاهزة وبارامتراتها، فلا نافذة موازية ولا
-        /// Shell مكرر. ما لا يعرفه السجل يبقى بسلوكه القائم.
+        /// تنقل قائم من محتوى مستضاف أو شريط قديم أو بحث شامل
+        /// إلى وجهة رئيسية: يُعاد توجيهه لوجهته في الـShell
+        /// بمحتوى غلافه الجاهز نفسه (معاملاته داخله) فلا نافذة
+        /// موازية ولا نسخة ثانية بلا معاملات ولا انعكاس.
+        /// ما لا يعرفه السجل يبقى بسلوكه القائم.
         /// </summary>
         private bool TryInterceptLegacyNavigation(
             Window? current, Window destination)
@@ -332,8 +506,6 @@ namespace SimpleAccountingAppNew.Views.Shell
             bool fromShellWorld = current == null
                 || ReferenceEquals(current, this)
                 || ReferenceEquals(current, _adapter.OpenWindow)
-                || (_navigation.CurrentContent is HostedLegacyContent hosted
-                    && ReferenceEquals(current, hosted.SourceWindow))
                 || current is GlobalSearchWindow
                 || current is HelpWindow;
             if (!fromShellWorld)
@@ -351,12 +523,32 @@ namespace SimpleAccountingAppNew.Views.Shell
                 return true;
             }
 
+            // الرئيسية الكلاسيكية من داخل Shell تعني وجهة
+            // الرئيسية المستضافة، لا نافذة كلاسيكية موازية
+            // (الشكل الكلاسيكي نفسه من قائمة «البرنامج» فقط)
+            if (destination is HomePage)
+            {
+                _ = NavigateRouteAsync(ShellRoutes.Home);
+                return true;
+            }
+
+            // محتوى جاهز داخل غلافه أو نافذة حاملة: يُستضاف
+            // نفسه بمعاملاته ونيّته كما بُني
+            FrameworkElement? ready = ReadyContentOf(destination);
+            if (ready != null
+                && ShellRouteFactory.RouteKeyForContent(ready)
+                    is string readyKey
+                && ShellRouteFactory.WrapExistingContent(ready)
+                    is ShellHostedContent hosted)
+            {
+                _pendingHostedContent = hosted;
+                _pendingLegacyRouteKey = readyKey;
+                _ = NavigateRouteAsync(readyKey);
+                return true;
+            }
+
             ShellRoute? route = ShellRouteRegistry.ByLegacyWindowType(
                 destination.GetType().FullName);
-            if (route == null && destination.Content is FrameworkElement inner)
-            {
-                route = RouteForHostedContentType(inner.GetType().Name);
-            }
             if (route == null)
                 return false;
 
@@ -364,85 +556,47 @@ namespace SimpleAccountingAppNew.Views.Shell
             {
                 _pendingLegacyInstance = destination;
                 _pendingLegacyRouteKey = route.Key;
-                _ = NavigateRouteAsync(route.Key);
             }
-            else if (route.Key == ShellRoutes.Contracts
-                     && destination is ProfessionalContractsWindow contracts)
-            {
-                _ = NavigateRouteAsync(
-                    route.Key, ContractParameters(contracts));
-            }
-            else
-            {
-                _ = NavigateRouteAsync(route.Key);
-            }
+            // وجهات بلا محتوى جاهز مكشوف (عملاء/ملخص/عقود من
+            // إشعار): تُبنى من المصنع بلا معاملات — نقاط
+            // استدعائها القائمة بلا معاملات أصلًا، عدا تحديد
+            // عقد من إشعار يحتاج عقدًا صريحًا من W3 (موثق في
+            // تقرير الربط)؛ البحث والرئيسية يمررانه صراحة.
+            _ = NavigateRouteAsync(route.Key);
             return true;
         }
 
-        // محتوى مستضاف داخل نافذة حاملة عامة في التنقل القائم
-        private static ShellRoute? RouteForHostedContentType(string typeName) =>
-            typeName switch
+        /// <summary>
+        /// محتوى غلاف كلاسيكي الجاهز بمدخله الصريح المكتوب
+        /// النوع لكل غلاف، أو محتوى نافذة حاملة عامة.
+        /// </summary>
+        private static FrameworkElement? ReadyContentOf(Window destination) =>
+            destination switch
             {
-                "TodoPage" => ShellRouteRegistry.Find(ShellRoutes.Todo),
-                "SettingsPage" => ShellRouteRegistry.Find(ShellRoutes.Settings),
-                "MaterialPricesPage" =>
-                    ShellRouteRegistry.Find(ShellRoutes.MaterialPrices),
-                "AIChatPage" => ShellRouteRegistry.Find(ShellRoutes.AiChat),
-                "AutoCADImportPage" =>
-                    ShellRouteRegistry.Find(ShellRoutes.AutoCadImport),
-                "NotificationsPage" =>
-                    ShellRouteRegistry.Find(ShellRoutes.Notifications),
-                "TreasuryPage" => ShellRouteRegistry.Find(ShellRoutes.Treasury),
-                "ProfessionalContractsPage" =>
-                    ShellRouteRegistry.Find(ShellRoutes.Contracts),
-                "ManageEngineersPage" =>
-                    ShellRouteRegistry.Find(ShellRoutes.ManageEngineers),
-                "ManageLicenseCostsPage" =>
-                    ShellRouteRegistry.Find(ShellRoutes.ManageLicenseCosts),
-                "ManageClientModelsPage" =>
-                    ShellRouteRegistry.Find(ShellRoutes.ManageClientModels),
-                "ManageTemplatePlaceholdersPage" =>
-                    ShellRouteRegistry.Find(
-                        ShellRoutes.ManageTemplatePlaceholders),
-                _ => null
+                AccountsForm form => form.PageContent,
+                SuppliersPage page => page.PageContent,
+                PurchaseInvoicesPage page => page.PageContent,
+                SupplierPaymentsPage page => page.PageContent,
+                SupplierAccountStatementPage page => page.PageContent,
+                OfficeAccountsForm form => form.PageContent,
+                PartnersPage page => page.PageContent,
+                TreasuryHistoryWindow window => window.PageContent,
+                EmployeesPage page => page.HostedContent,
+                UserManagementPage page => page.HostedContent,
+                ExcelFilesPage page => page.HostedContent,
+                ReportsCenterWindow window => window.HostedContent,
+                AdvancedReportsWindow window => window.HostedContent,
+                CustomReportWindow window => window.HostedContent,
+                TreasuryReportsPage page => page.HostedContent,
+                BackupRestoreWindow window => window.HostedContent,
+                SiteManagementPage page => page.ShellContent,
+                SiteProjectDetailsWindow window => window.ShellContent,
+                SiteTemplatesWindow window => window.ShellContent,
+                SiteReportsWindow window => window.ShellContent,
+                WorkflowDashboard window => window.ShellContent,
+                WorkflowDetailsWindow window => window.ShellContent,
+                _ => destination.Content as FrameworkElement
             };
-
-        // بارامترات عقد محددة سلفًا داخل غلافه القديم؛ تُقرأ
-        // انعكاسيًا مؤقتًا حتى يحوّل W3 العقود، فلا يضيع تحديد
-        // نتيجة البحث الشامل عند إعادة التوجيه
-        private static NavigationParameters ContractParameters(
-            ProfessionalContractsWindow window)
-        {
-            try
-            {
-                var type = typeof(ProfessionalContractsWindow);
-                object? id = type.GetField(
-                    "_preselectedContractId",
-                    BindingFlags.NonPublic | BindingFlags.Instance)
-                    ?.GetValue(window);
-                object? source = type.GetField(
-                    "_preselectedContractSource",
-                    BindingFlags.NonPublic | BindingFlags.Instance)
-                    ?.GetValue(window);
-                if (id is int contractId)
-                {
-                    var parameters = NavigationParameters.Of(
-                        ShellParameterKeys.ContractId, contractId);
-                    if (source != null)
-                    {
-                        parameters = parameters.With(
-                            ShellParameterKeys.ContractSource,
-                            source.ToString()!);
-                    }
-                    return parameters;
-                }
-            }
-            catch (Exception ex)
-            {
-                App.LogException(ex, "ShellContractParameters");
-            }
-            return NavigationParameters.Empty;
-        }
 
         // ---------- الحوارات والإجراءات ----------
 
@@ -461,7 +615,8 @@ namespace SimpleAccountingAppNew.Views.Shell
             }
             Activate();
             Window dialog = ShellRouteFactory.CreateDialog(
-                route, this, OpenHelpScreen);
+                route, this, OpenHelpScreen,
+                request => _ = NavigateHomeRouteAsync(request));
             dialog.ShowDialog();
             _ = RefreshHeaderBadgesAsync();
         }
@@ -508,6 +663,9 @@ namespace SimpleAccountingAppNew.Views.Shell
                 case ShellRoutes.TrialCopy:
                     OpenTrialCopy();
                     break;
+                case ShellRoutes.ClassicView:
+                    await SwitchToClassicAsync();
+                    break;
             }
         }
 
@@ -519,7 +677,8 @@ namespace SimpleAccountingAppNew.Views.Shell
                     yesText: "نعم، تسجيل الخروج", noText: "لا، البقاء"))
                 return;
             if (!await _adapter.ConfirmLeaveAsync(
-                    this, _navigation.CurrentContent))
+                    this, _navigation.CurrentContent,
+                    _navigation.Current?.Title))
                 return;
 
             DeviceAudit.TryRecord(
@@ -536,7 +695,8 @@ namespace SimpleAccountingAppNew.Views.Shell
         private async Task ExitAsync()
         {
             if (!await _adapter.ConfirmLeaveAsync(
-                    this, _navigation.CurrentContent))
+                    this, _navigation.CurrentContent,
+                    _navigation.Current?.Title))
                 return;
             if (SafeConfirm.Ask(this,
                     "هل أنت متأكد أنك تريد الخروج من البرنامج؟",
@@ -545,6 +705,65 @@ namespace SimpleAccountingAppNew.Views.Shell
                 _closingApproved = true;
                 App.ShutdownApplication();
             }
+        }
+
+        /// <summary>
+        /// البرنامج &gt; الشكل الكلاسيكي: جلسة وصلاحيات واحدة
+        /// بلا تسجيل خروج، حارس تغييرات مرة واحدة، بناء
+        /// الرئيسية الكلاسيكية قبل إغلاق الـShell، ولا نافذتان
+        /// رئيسيتان معًا. العودة من زر الشريط الجانبي الكلاسيكي
+        /// «الشكل الجديد» بالحارس نفسه، وتتكرر ذهابًا وعودة.
+        /// </summary>
+        private async Task SwitchToClassicAsync()
+        {
+            ShellSwitchResult result = await _classicSwitch.SwitchAsync(
+                () => _adapter.ConfirmLeaveAsync(
+                    this, _navigation.CurrentContent,
+                    _navigation.Current?.Title),
+                () =>
+                {
+                    try
+                    {
+                        return new HomePage();
+                    }
+                    catch (Exception ex)
+                    {
+                        App.LogException(ex, "ShellClassicBuild");
+                        throw;
+                    }
+                },
+                destination =>
+                {
+                    var home = (HomePage)destination;
+                    WindowStateService.CaptureAndPersist(this);
+                    _closingApproved = true;
+                    _adapter.CloseOpenWindow();
+                    home.Show();
+                    Close();
+                });
+            if (result.Outcome == ShellSwitchOutcome.BuildFailed)
+            {
+                ShowArabicMessage(
+                    "تعذّر فتح الشكل الكلاسيكي. بقيت في الشكل الجديد " +
+                    "وبياناتك لم تتغير.",
+                    "الشكل الكلاسيكي");
+            }
+        }
+
+        /// <summary>
+        /// عودة من نافذة كلاسيكية إلى الـShell: تنقل مركزي
+        /// واحد بحارس تغييرات النافذة الكلاسيكية نفسه، يظهر
+        /// الـShell ثم يغلق الكلاسيكية — لا نسختان معًا.
+        /// </summary>
+        public static void ReturnFromClassic(Window classicWindow)
+        {
+            if (Current != null)
+            {
+                Current.Activate();
+                return;
+            }
+            WindowStateService.Navigate(
+                classicWindow, new ShellWindow());
         }
 
         private void ContactOffice()
@@ -648,50 +867,6 @@ namespace SimpleAccountingAppNew.Views.Shell
             }
         }
 
-        // أزرار ترويسة الرئيسية المستخرجة تُعاد أسلاكها لهذه
-        // الإجراءات بمالك الـShell الحقيقي (حتى تحويل W2)
-        private IReadOnlyDictionary<string, Action> HomeChromeActions() =>
-            new Dictionary<string, Action>
-            {
-                ["HomeGlobalSearchButton"] = () =>
-                    _ = NavigateRouteAsync(ShellRoutes.GlobalSearch),
-                ["HomeHelpButton"] = () =>
-                    _ = NavigateRouteAsync(ShellRoutes.Help),
-                ["AboutButton"] = () =>
-                    _ = NavigateRouteAsync(ShellRoutes.About),
-                ["UpdateButton"] = () =>
-                    _ = NavigateRouteAsync(ShellRoutes.UpdateCheck),
-                ["TrialModeButton"] = OpenTrialCopy,
-                ["TrialSnapshotButton"] = TrialSnapshot,
-            };
-
-        private void TrialSnapshot()
-        {
-            if (!PermissionService.RequireOrWarn(
-                    AppPermission.ManageSettings, this))
-                return;
-            if (!SafeConfirm.Ask(this,
-                    "ستُنسخ لقطة من قاعدة المكتب إلى النسخة التجريبية فقط، ولن تعود أي بيانات منها للمكتب. اللقطة ليست حية. متابعة؟",
-                    "لقطة للتجريبي", yesText: "نعم، انسخ اللقطة",
-                    noText: "لا"))
-                return;
-            try
-            {
-                var snapshot = TrialModeService.ImportRealSnapshotToTrial(
-                    DataMigration.GetDatabasePath());
-                TrialModeService.LaunchTrial();
-                MessageBox.Show(
-                    $"استُوردت لقطة بيانات المكتب. دخول التجريبي: {TrialModeService.TrialUsername} / {snapshot.Password}\nممنوع مشاركة لقطات منها.",
-                    "لقطة للتجريبي", MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(ex.Message, "لقطة للتجريبي",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
         // ---------- القائمة العلوية والترويسة ----------
 
         private void BuildTopMenu()
@@ -703,15 +878,18 @@ namespace SimpleAccountingAppNew.Views.Shell
                 MenuRoute(ShellRoutes.UpdateCheck),
                 MenuRoute(ShellRoutes.TrialCopy),
                 MenuSeparator(),
+                MenuRoute(ShellRoutes.ClassicView),
                 MenuRoute(ShellRoutes.Logout),
                 MenuRoute(ShellRoutes.Exit),
             }));
             TopMenu.Items.Add(MakeMenu("عرض", new object[]
             {
                 MenuRoute(ShellRoutes.Home),
-                MenuAction("رجوع", () => _ = GoBackAsync(),
+                _backMenuItem = MenuAction("رجوع",
+                    () => _ = GoBackAsync(),
                     () => _navigation.CanGoBack),
-                MenuAction("تقدم", () => _ = GoForwardAsync(),
+                _forwardMenuItem = MenuAction("تقدم",
+                    () => _ = GoForwardAsync(),
                     () => _navigation.CanGoForward),
                 MenuAction("طي القائمة الجانبية أو توسيعها",
                     () => Sidebar.SetCollapsed(!Sidebar.IsCollapsed)),
@@ -973,8 +1151,11 @@ namespace SimpleAccountingAppNew.Views.Shell
                     if (unreadCount == null)
                     {
                         using var context = new AppDbContext();
+                        // الشارة بعد فلترة صلاحية الدور: ما لا
+                        // يملك فتحه لا يُعدّ له ولا يظهر عنوانه
                         unreadCount = new NotificationService(context)
-                            .GetUnreadCount();
+                            .GetUnreadCountForRole(
+                                PermissionService.CurrentRole);
                     }
                     return (conflictCount, unreadCount);
                 }, token);
@@ -1116,7 +1297,8 @@ namespace SimpleAccountingAppNew.Views.Shell
             // إضافي؛ تأكيد الخروج يبقى لإجراء القائمة الصريح
             e.Cancel = true;
             if (!await _adapter.ConfirmLeaveAsync(
-                    this, _navigation.CurrentContent))
+                    this, _navigation.CurrentContent,
+                    _navigation.Current?.Title))
                 return;
             _closingApproved = true;
             _adapter.CloseOpenWindow();

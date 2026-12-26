@@ -1,58 +1,41 @@
-// LegacyWindowAdapter.cs — محوّل توافق النوافذ القديمة (W1).
+// LegacyWindowAdapter.cs — محوّل النوافذ الباقية وحارس المغادرة (W1-wire).
 //
-// لماذا لا تُستخرج محتويات النوافذ الرئيسية كلها داخل الـShell
-// الآن؟ لأن كودها القائم يفترض نافذة حقيقية: 167 موضع
-// MessageBox/SafeConfirm بمالك هو النافذة نفسها ومواضع
-// Owner = this للحوارات، ومالك لم يُعرض قط يرمي استثناءً.
-// الاستخراج الشامل كان سيكسر أزرارًا حقيقية بصمت. لذلك:
+// بعد ربط التكامل لم يبقَ LegacyWindow إلا أربع وجهات لم يسلّم
+// كاتبها محتوى مستضافًا بعد (لوحة المعلومات W2، والتدفق النقدي
+// وسجلّا التدقيق W6 — سبب كل واحدة في سجلها). تُفتح نافذة واحدة
+// متعقَّبة بسلوكها الكامل، والـShell باقٍ خلفها، وإغلاقها يعيد
+// التركيز إليه. لا نسخ مكررة أبدًا، ولا استخراج محتوى من نافذة
+// يتيمة، ولا انعكاس لقراءة معاملات العقود.
 //
-// - صفحة Page/UserControl قائمة: تُستضاف داخل الـShell كما هي.
-// - نافذة رئيسية قديمة: تُفتح نافذة واحدة متعقَّبة بسلوكها
-//   الكامل، والـShell باقٍ خلفها، وإغلاقها يعيد التركيز إليه.
-//   لا نسخ مكررة أبدًا.
-// - الرئيسية وحدها تُستخرج مؤقتًا لأنها محتوى الـShell الافتراضي
-//   ولا شريط جانبي داخلها، ومواضع Owner = this فيها أربعة
-//   أزرار ترويسة معروفة يعطّلها المحوّل بتلميح عربي يشير إلى
-//   بديلها العامل في هيكل الـShell، حتى يحوّلها W2 أصلًا.
-//
-// مسار الإزالة: كل موجة تحوّل صفحاتها إلى UserControl وتقلب
-// تصنيفها في السجل إلى Hosted وسطرها في المصنع؛ عند اكتمال
-// التحويل يُحذف هذا الملف واستخراج الرئيسية معًا.
+// حارس المغادرة هنا واحد: يسأل عن المحتوى الحالي وحده بعقده
+// الصريح (ShellHostedContent) أو النافذة الباقية المفتوحة إن
+// كانت هي الحالية — لا مصدر قديم مسجل على نافذة الـShell،
+// ولا سؤال مزدوج من تسجيلين.
 using System;
-using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Views;
 
 namespace SimpleAccountingAppNew.Services.Navigation
 {
-    /// <summary>
-    /// محتوى رئيسية مستخرج مؤقتًا مع نافذته الأصلية اليتيمة،
-    /// حتى يبقى حارس التغييرات والتنقل القائم قابلين للتتبع.
-    /// </summary>
-    public sealed record HostedLegacyContent(
-        FrameworkElement Content,
-        Window SourceWindow);
-
     public sealed class LegacyWindowAdapter
     {
         private Window? _openWindow;
         private string? _openRouteKey;
+        private bool _prompting;
 
-        /// <summary>النافذة القديمة المفتوحة حاليًا إن وُجدت.</summary>
+        /// <summary>النافذة الباقية المفتوحة حاليًا إن وُجدت.</summary>
         public Window? OpenWindow => _openWindow;
         public string? OpenRouteKey => _openRouteKey;
 
-        /// <summary>يُستدعى عند إغلاق النافذة القديمة يدويًا.</summary>
+        /// <summary>يُستدعى عند إغلاق النافذة الباقية يدويًا.</summary>
         public event Action<string>? LegacyWindowClosed;
 
         /// <summary>
-        /// إظهار نافذة قديمة واحدة: نفس الوجهة تُركَّز ولا
+        /// إظهار نافذة باقية واحدة: نفس الوجهة تُركَّز ولا
         /// تُكرَّر، ووجهة مختلفة تُغلق السابقة أولًا (حارس
         /// التغييرات حُسم قبل الوصول هنا في خدمة التنقل).
         /// بلا Owner عمدًا: إغلاق الـShell لا يجب أن يغلقها
@@ -78,7 +61,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
             return window;
         }
 
-        /// <summary>تركيز النافذة القديمة المفتوحة إن كانت وجهتها.</summary>
+        /// <summary>تركيز النافذة الباقية المفتوحة إن كانت وجهتها.</summary>
         public bool FocusIfOpen(string routeKey)
         {
             if (_openWindow == null || _openRouteKey != routeKey
@@ -88,7 +71,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
             return true;
         }
 
-        /// <summary>إغلاق النافذة القديمة المفتوحة (بعد حسم الحارس).</summary>
+        /// <summary>إغلاق النافذة الباقية المفتوحة (بعد حسم الحارس).</summary>
         public void CloseOpenWindow()
         {
             if (_openWindow == null)
@@ -114,7 +97,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
             if (window.WindowState == WindowState.Minimized)
                 window.WindowState = WindowState.Normal;
             // الـShell مكبَّر خلفها؛ Activate وحده قد يفشل
-            // بقفل المقدمة فتبقى النافذة القديمة مخفية خلفه
+            // بقفل المقدمة فتبقى النافذة مخفية خلفه
             window.Topmost = true;
             window.Activate();
             window.Topmost = false;
@@ -122,152 +105,69 @@ namespace SimpleAccountingAppNew.Services.Navigation
         }
 
         /// <summary>
-        /// حارس مغادرة الوجهة الحالية أيًّا كان شكلها: نافذة
-        /// قديمة مفتوحة، أو محتوى مستضاف يعلن تغييراته، أو
-        /// رئيسية مستخرجة مسجلة عند الحارس بنافذتها الأصلية.
-        /// الحوار نفسه حوار الحارس المركزي القائم دائمًا.
+        /// حارس مغادرة الوجهة الحالية أيًّا كان شكلها، مرة
+        /// واحدة فقط: محتوى مستضاف بعقده الصريح، أو النافذة
+        /// الباقية إن كانت هي المعروضة الآن. محتوى سابق غادر
+        /// لا يُسأل عنه أبدًا ولو بقي تسجيله القديم على نافذة
+        /// ما — المصدر هو الحالي وحده.
         /// </summary>
         public async Task<bool> ConfirmLeaveAsync(
-            Window shell, object? currentContent)
+            Window shell, object? currentContent,
+            string? currentTitle = null)
         {
-            if (_openWindow != null)
-                return await UnsavedChangesGuard.ConfirmLeaveAsync(_openWindow);
-
-            if (currentContent is HostedLegacyContent hosted)
-            {
-                return await UnsavedChangesGuard.ConfirmLeaveAsync(
-                    hosted.SourceWindow);
-            }
-
-            if (currentContent is IUnsavedChangesSource source
-                && source.HasUnsavedChanges)
-            {
-                UnsavedChangesChoice choice =
-                    UnsavedChangesGuard.ShowChoiceDialog(
-                        shell, source.UnsavedChangesTitle);
-                return choice switch
-                {
-                    UnsavedChangesChoice.Discard => Discard(source),
-                    UnsavedChangesChoice.Save =>
-                        UnsavedChangesLogic.AllowLeave(
-                            choice,
-                            await source.SaveUnsavedChangesAsync(),
-                            source.HasUnsavedChanges),
-                    _ => false
-                };
-            }
-
-            return true;
-        }
-
-        private static bool Discard(IUnsavedChangesSource source)
-        {
-            source.DiscardUnsavedChanges();
-            return UnsavedChangesLogic.AllowLeave(
-                UnsavedChangesChoice.Discard,
-                saveSucceeded: false,
-                source.HasUnsavedChanges);
-        }
-
-        // ---------- استخراج الرئيسية المؤقت ----------
-
-        // أزرار ترويسة الرئيسية التي تفترض نافذة حقيقية مالكة
-        // للحوارات؛ بدائلها العاملة في هيكل الـShell (بحث Ctrl+K،
-        // قائمة مساعدة، قائمة البرنامج) مذكورة في التلميح.
-        private static readonly IReadOnlyDictionary<string, string>
-            SuppressedHomeChrome = new Dictionary<string, string>
-            {
-                ["HomeGlobalSearchButton"] =
-                    "البحث الشامل من شريط الـShell العلوي (Ctrl+K)",
-                ["HomeHelpButton"] =
-                    "المساعدة من قائمة «مساعدة» العلوية",
-                ["AboutButton"] =
-                    "حول البرنامج من قائمة «البرنامج» العلوية",
-                ["UpdateButton"] =
-                    "فحص التحديثات من قائمة «البرنامج» العلوية",
-                ["TrialModeButton"] =
-                    "النسخة التجريبية من قائمة «البرنامج» العلوية",
-                ["TrialSnapshotButton"] =
-                    "لقطة التجريبي من قائمة «البرنامج» العلوية",
-            };
-
-        /// <summary>
-        /// استخراج محتوى الرئيسية القائمة لاستضافته مؤقتًا.
-        /// التنقل من أزرارها يمر بـWindowStateService الذي
-        /// يعيد توجيهه داخل الـShell، فلا نوافذ موازية.
-        /// </summary>
-        public static HostedLegacyContent ExtractHome(
-            IReadOnlyDictionary<string, Action>? chromeActions = null)
-        {
-            var home = new HomePage();
-            var content = (FrameworkElement)home.Content;
-            home.Content = null;
-            // أزرار الترويسة تُعاد أسلاكها لإجراءات الـShell
-            // بمالكه الحقيقي بدل تعطيلها؛ ما تعذّرت إعادة سلكه
-            // يُعطَّل بتلميحه العربي كما كان
-            var remaining = new Dictionary<string, string>(
-                SuppressedHomeChrome);
-            if (chromeActions != null)
-            {
-                foreach (DependencyObject node in Descendants(content))
-                {
-                    if (node is Button button
-                        && chromeActions.TryGetValue(
-                            button.Name, out Action? action)
-                        && TryRewireClick(button, action))
-                    {
-                        remaining.Remove(button.Name);
-                    }
-                }
-            }
-            SuppressNamedButtons(content, remaining);
-            return new HostedLegacyContent(content, home);
-        }
-
-        // إزالة معالجات Click الأصلية (التي تفترض نافذة
-        // الرئيسية مالكةً) وربط إجراء الـShell بدلًا منها.
-        // انعكاس مؤقت موثق يُحذف مع المحوّل عند تحويل W2.
-        private static bool TryRewireClick(Button button, Action action)
-        {
+            if (_prompting)
+                return false;
+            _prompting = true;
             try
             {
-                PropertyInfo? storeProperty = typeof(FrameworkElement)
-                    .GetProperty("EventHandlersStore",
-                        BindingFlags.Instance | BindingFlags.NonPublic);
-                object? store = storeProperty?.GetValue(button);
-                MethodInfo? getHandlers = store?.GetType().GetMethod(
-                    "GetRoutedEventHandlers",
-                    BindingFlags.Instance | BindingFlags.Public
-                        | BindingFlags.NonPublic);
-                if (store == null || getHandlers == null)
-                    return false;
-                if (getHandlers.Invoke(store,
-                        new object[] { ButtonBase.ClickEvent })
-                    is not IEnumerable handlers)
-                    return false;
-                var originals = new List<Delegate>();
-                foreach (object info in handlers)
-                {
-                    if (info.GetType().GetProperty("Handler")
-                            ?.GetValue(info) is Delegate handler)
-                        originals.Add(handler);
-                }
-                foreach (Delegate handler in originals)
-                    button.RemoveHandler(ButtonBase.ClickEvent, handler);
-                button.Click += (_, _) => action();
+                if (currentContent is ShellHostedContent hosted)
+                    return await ConfirmLeaveHostedAsync(
+                        shell, hosted, currentTitle);
+
+                if (currentContent is Window window
+                    && ReferenceEquals(window, _openWindow))
+                    return await UnsavedChangesGuard.ConfirmLeaveAsync(window);
+
                 return true;
             }
-            catch (Exception ex)
+            finally
             {
-                App.LogException(ex, "ShellHomeChromeRewire");
-                return false;
+                _prompting = false;
             }
+        }
+
+        private static async Task<bool> ConfirmLeaveHostedAsync(
+            Window shell, ShellHostedContent hosted,
+            string? currentTitle)
+        {
+            if (!hosted.HasUnsavedChanges)
+                return true;
+
+            if (hosted.DirtySource is { } source)
+            {
+                // الحوار نفسه حوار الحارس المركزي القائم،
+                // بمالك هو الـShell ومصدر هو المحتوى الحالي
+                return await UnsavedChangesGuard.ConfirmLeaveAsync(
+                    shell, source);
+            }
+
+            // اتساخ مكشوف بلا عقد حفظ/تجاهل (إعدادات/مستخدمون/
+            // مسودة مساعد/فلاتر تقرير): سؤال تجاهل/بقاء صريح،
+            // ولا ادعاء حفظ لا يملكه المحتوى.
+            bool discard = SafeConfirm.Ask(
+                shell,
+                $"توجد تغييرات غير محفوظة في {currentTitle ?? hosted.UnsavedTitle}. " +
+                "تجاهلها والمغادرة؟",
+                "تغييرات غير محفوظة",
+                yesText: "تجاهل والمغادرة",
+                noText: "البقاء هنا");
+            return discard;
         }
 
         /// <summary>
         /// إخفاء الشريط الجانبي القديم داخل محتوى مستضاف حتى لا
-        /// يظهر شريطان؛ الصفحات المحوَّلة تحذفه من XAML أصلًا
-        /// فيصبح هذا بلا أثر ثم يُحذف مع المحوّل.
+        /// يظهر شريطان؛ الصفحات المحوَّلة تخفيه بعقدها أصلًا
+        /// فيصبح هذا شبكة أمان للصفحات القائمة فقط.
         /// </summary>
         public static void SuppressInnerSidebar(DependencyObject root)
         {
@@ -280,10 +180,9 @@ namespace SimpleAccountingAppNew.Services.Navigation
 
         /// <summary>
         /// زر «رجوع للإعدادات» في صفحات الإعدادات الفرعية كان
-        /// يعتمد على إطار SettingsPage أو NavigationService؛
-        /// مستضافًا مباشرة في الـShell لا أب له فيصمت. نربطه
-        /// بمسار الإعدادات، ومعالجه الأصلي يبقى بلا أثر هنا.
-        /// يُحذف مع المحوّل عند تحويل W6 لهذه الصفحات.
+        /// يعتمد على إطار SettingsPage؛ مستضافًا مباشرة في
+        /// الـShell يُربط بمسار الإعدادات مرة واحدة فقط حتى لا
+        /// يتكرر التنقل مع كل إعادة تفعيل.
         /// </summary>
         public static void WireSettingsBackButton(
             DependencyObject root, Action goToSettings)
@@ -291,25 +190,11 @@ namespace SimpleAccountingAppNew.Services.Navigation
             foreach (DependencyObject node in Descendants(root))
             {
                 if (node is Button button
-                    && button.Name == "BackToSettingsButton")
+                    && button.Name == "BackToSettingsButton"
+                    && button.Tag as string != "ShellWired")
                 {
+                    button.Tag = "ShellWired";
                     button.Click += (_, _) => goToSettings();
-                }
-            }
-        }
-
-        private static void SuppressNamedButtons(
-            DependencyObject root,
-            IReadOnlyDictionary<string, string> reasons)
-        {
-            foreach (DependencyObject node in Descendants(root))
-            {
-                if (node is Button button
-                    && reasons.TryGetValue(button.Name, out string? reason))
-                {
-                    button.IsEnabled = false;
-                    button.ToolTip = reason;
-                    ToolTipService.SetShowOnDisabled(button, true);
                 }
             }
         }

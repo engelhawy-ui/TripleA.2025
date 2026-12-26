@@ -145,29 +145,57 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void Registry_ClassificationHostedLegacyDialogAction()
         {
-            // مستضافة: Page/UserControl قائمة فعلًا
+            // كل وجهة حوّلها كاتبها مستضافة بمحتواها الحقيقي
             foreach (string key in new[]
                      {
-                         ShellRoutes.Todo, ShellRoutes.Contracts,
-                         ShellRoutes.Treasury, ShellRoutes.Settings,
-                         ShellRoutes.MaterialPrices, ShellRoutes.AiChat,
-                         ShellRoutes.AutoCadImport, ShellRoutes.Notifications
+                         ShellRoutes.Home, ShellRoutes.Todo,
+                         ShellRoutes.Contracts, ShellRoutes.Treasury,
+                         ShellRoutes.Settings, ShellRoutes.MaterialPrices,
+                         ShellRoutes.AiChat, ShellRoutes.AutoCadImport,
+                         ShellRoutes.Notifications, ShellRoutes.Clients,
+                         ShellRoutes.ClientAccounts,
+                         ShellRoutes.ClientBalances, ShellRoutes.Workflow,
+                         ShellRoutes.ClientExcelFiles, ShellRoutes.Sites,
+                         ShellRoutes.SiteProject, ShellRoutes.SiteTemplates,
+                         ShellRoutes.WorkflowDetails, ShellRoutes.Suppliers,
+                         ShellRoutes.PurchaseInvoices,
+                         ShellRoutes.SupplierPayments,
+                         ShellRoutes.SupplierStatement,
+                         ShellRoutes.OfficeExpenses,
+                         ShellRoutes.ReportsCenter,
+                         ShellRoutes.AdvancedReports,
+                         ShellRoutes.CustomReport,
+                         ShellRoutes.TreasuryReports,
+                         ShellRoutes.TreasuryHistory,
+                         ShellRoutes.SiteReports, ShellRoutes.Employees,
+                         ShellRoutes.Partners, ShellRoutes.Users,
+                         ShellRoutes.Backup, ShellRoutes.ManageEngineers,
+                         ShellRoutes.ManageLicenseCosts,
+                         ShellRoutes.ManageClientModels,
+                         ShellRoutes.ManageTemplatePlaceholders
                      })
                 Assert.Equal(ShellRouteKind.Hosted,
                     ShellRouteRegistry.Find(key)!.Kind);
 
-            // نوافذ قديمة مؤقتًا حتى تحويل موجاتها
-            foreach (string key in new[]
-                     {
-                         ShellRoutes.Clients, ShellRoutes.Sites,
-                         ShellRoutes.Suppliers, ShellRoutes.ReportsCenter,
-                         ShellRoutes.Employees, ShellRoutes.Backup
-                     })
+            // الباقي LegacyWindow أربع فقط، لكل واحدة سبب مكتوب
+            var legacy = ShellRouteRegistry.All
+                .Where(r => r.Kind == ShellRouteKind.LegacyWindow)
+                .ToList();
+            Assert.Equal(
+                new[]
+                {
+                    ShellRoutes.Dashboard, ShellRoutes.CashFlowForecast,
+                    ShellRoutes.ExportAudit, ShellRoutes.AuditTrail
+                }.OrderBy(k => k, StringComparer.Ordinal).ToArray(),
+                legacy.Select(r => r.Key)
+                    .OrderBy(k => k, StringComparer.Ordinal).ToArray());
+            foreach (ShellRoute route in legacy)
             {
-                ShellRoute route = ShellRouteRegistry.Find(key)!;
-                Assert.Equal(ShellRouteKind.LegacyWindow, route.Kind);
                 Assert.Equal(ShellReusePolicy.SingleWindow, route.Reuse);
                 Assert.NotNull(route.LegacyWindowTypeName);
+                Assert.False(
+                    string.IsNullOrWhiteSpace(route.LegacyReason),
+                    route.Key);
             }
 
             Assert.Equal(ShellRouteKind.Dialog,
@@ -176,6 +204,8 @@ namespace SimpleAccountingAppNew.Tests
                 ShellRouteRegistry.Find(ShellRoutes.MergeConflicts)!.Kind);
             Assert.Equal(ShellRouteKind.Action,
                 ShellRouteRegistry.Find(ShellRoutes.Logout)!.Kind);
+            Assert.Equal(ShellRouteKind.Action,
+                ShellRouteRegistry.Find(ShellRoutes.ClassicView)!.Kind);
         }
 
         [Fact]
