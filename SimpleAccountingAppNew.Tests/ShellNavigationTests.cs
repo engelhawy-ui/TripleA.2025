@@ -244,15 +244,19 @@ namespace SimpleAccountingAppNew.Tests
                 Assert.True(route.QuickActionEligible, key);
                 Assert.True(route.Pinnable, key);
             }
-            // الحوارات والإجراءات لا تُثبَّت ولا تدخل الإضافة السريعة
+            // الحوارات والإجراءات لا تُثبَّت ولا تدخل الإضافة السريعة؛
+            // إعدادات المساعد وحدها حوار ظاهر في مجموعة الإعدادات
             foreach (ShellRoute route in ShellRouteRegistry.All.Where(r =>
                          r.Kind is ShellRouteKind.Dialog
                              or ShellRouteKind.Action))
             {
                 Assert.False(route.QuickActionEligible, route.Key);
                 Assert.False(route.Pinnable, route.Key);
-                Assert.False(route.ShowInSidebar, route.Key);
+                if (route.Key != ShellRoutes.AiSettings)
+                    Assert.False(route.ShowInSidebar, route.Key);
             }
+            Assert.True(ShellRouteRegistry.Find(
+                ShellRoutes.AiSettings)!.ShowInSidebar);
         }
 
         // ---------- خدمة التنقل ----------

@@ -12,8 +12,7 @@
         WindowStartupLocation="CenterScreen"
         FlowDirection="RightToLeft"
         Background="{StaticResource ShellContentBackgroundBrush}"
-        AutomationProperties.AutomationId="ShellWindow"
-        AutomationProperties.Name="نافذة البرنامج الرئيسية">
+        AutomationProperties.AutomationId="ShellWindow">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
