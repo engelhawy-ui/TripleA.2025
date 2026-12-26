@@ -417,57 +417,57 @@ namespace SimpleAccountingAppNew
                 return;
             }
             // وقت تذكير غير صالح أو خارج اليوم (>= 24 ساعة):
-                // رسالة وإيقاف الإضافة، لا ابتلاع صامت يضيف
-                // المهمة بلا التذكير الذي طلبه المستخدم.
-                if (!TodoReminderLogic.TryParseReminderTime(
-                        ReminderTimeTextBox.Text, out var reminderTime, out var timeError))
+            // رسالة وإيقاف الإضافة، لا ابتلاع صامت يضيف
+            // المهمة بلا التذكير الذي طلبه المستخدم.
+            if (!TodoReminderLogic.TryParseReminderTime(
+                    ReminderTimeTextBox.Text, out var reminderTime, out var timeError))
+            {
+                MessageBox.Show(timeError, "وقت التذكير",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                ReminderTimeTextBox.Focus();
+                ReminderTimeTextBox.SelectAll();
+                return;
+            }
+
+            try
+            {
+
+                var task = new TodoItem
                 {
-                    MessageBox.Show(timeError, "وقت التذكير",
-                        MessageBoxButton.OK, MessageBoxImage.Warning);
-                    ReminderTimeTextBox.Focus();
-                    ReminderTimeTextBox.SelectAll();
-                    return;
+                    Title = title,
+                    DueDate = SelectedDate,
+                    Priority = TodoPriority.Normal,
+                    Category = string.IsNullOrWhiteSpace(CategoryTextBox.Text) ? null : CategoryTextBox.Text.Trim(),
+                    ReminderTime = reminderTime,
+                    ClientId = (ClientComboBox.SelectedItem as LinkOption)?.Id,
+                    SiteProjectId = (ProjectComboBox.SelectedItem as LinkOption)?.Id,
+                    Recurrence = SelectedRecurrence()
+                };
+
+                var service = GetTodoService();
+                await service.AddTaskAsync(task);
+
+                // Create notification if reminder time is set
+                if (reminderTime.HasValue)
+                {
+                    var reminderDateTime = SelectedDate.Date + reminderTime.Value;
+                    await CreateReminderNotificationAsync(task, reminderDateTime);
                 }
 
-                try
-                {
-
-                    var task = new TodoItem
-                    {
-                        Title = title,
-                        DueDate = SelectedDate,
-                        Priority = TodoPriority.Normal,
-                        Category = string.IsNullOrWhiteSpace(CategoryTextBox.Text) ? null : CategoryTextBox.Text.Trim(),
-                        ReminderTime = reminderTime,
-                        ClientId = (ClientComboBox.SelectedItem as LinkOption)?.Id,
-                        SiteProjectId = (ProjectComboBox.SelectedItem as LinkOption)?.Id,
-                        Recurrence = SelectedRecurrence()
-                    };
-
-                    var service = GetTodoService();
-                    await service.AddTaskAsync(task);
-
-                    // Create notification if reminder time is set
-                    if (reminderTime.HasValue)
-                    {
-                        var reminderDateTime = SelectedDate.Date + reminderTime.Value;
-                        await CreateReminderNotificationAsync(task, reminderDateTime);
-                    }
-
-                    QuickAddTextBox.Text = "أضف مهمة جديدة...";
-                    QuickAddTextBox.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(189, 195, 199));
-                    ReminderTimeTextBox.Text = "";
-                    CategoryTextBox.Text = "";
-                    ClientComboBox.SelectedIndex = 0;
-                    ProjectComboBox.SelectedIndex = 0;
-                    RecurrenceComboBox.SelectedIndex = 0;
-                    DetailsBorder.Visibility = Visibility.Collapsed;
-                    await LoadTasksAsync();
-                }
-                catch (Exception ex)
-                {
-                    ArabicError.Show(Window.GetWindow(this), "إضافة المهمة", ex);
-                }
+                QuickAddTextBox.Text = "أضف مهمة جديدة...";
+                QuickAddTextBox.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(189, 195, 199));
+                ReminderTimeTextBox.Text = "";
+                CategoryTextBox.Text = "";
+                ClientComboBox.SelectedIndex = 0;
+                ProjectComboBox.SelectedIndex = 0;
+                RecurrenceComboBox.SelectedIndex = 0;
+                DetailsBorder.Visibility = Visibility.Collapsed;
+                await LoadTasksAsync();
+            }
+            catch (Exception ex)
+            {
+                ArabicError.Show(Window.GetWindow(this), "إضافة المهمة", ex);
+            }
         }
 
         private async Task CreateReminderNotificationAsync(TodoItem task, DateTime reminderDateTime)

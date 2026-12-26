@@ -424,9 +424,9 @@ namespace SimpleAccountingAppNew.Tests
         {
             string root = RepoRoot();
             string page = File.ReadAllText(Path.Combine(root,
-                "Views", "SiteManagement", "SiteManagementPage.xaml.cs"));
+                "Views", "SiteManagement", "SiteManagementContent.xaml.cs"));
             string details = File.ReadAllText(Path.Combine(root,
-                "Views", "SiteManagement", "SiteProjectDetailsWindow.xaml.cs"));
+                "Views", "SiteManagement", "SiteProjectDetailsContent.xaml.cs"));
             string addStage = File.ReadAllText(Path.Combine(root,
                 "Views", "SiteManagement", "AddStageWindow.xaml.cs"));
 

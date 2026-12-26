@@ -63,7 +63,7 @@ namespace SimpleAccountingAppNew.Tests
         // ---------- 3) لا ex.Message خام في MessageBox بالمسارات المسماة ----------
 
         [Theory]
-        [InlineData("Views/SiteManagement/SiteReportsWindow.xaml.cs")]
+        [InlineData("Views/SiteManagement/SiteReportsContent.xaml.cs")]
         [InlineData("Views/AdvancedReportsWindow.xaml.cs")]
         [InlineData("Views/CustomReportWindow.xaml.cs")]
         [InlineData("Views/TreasuryReportsPage.xaml.cs")]

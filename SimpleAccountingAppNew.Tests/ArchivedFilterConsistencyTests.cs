@@ -286,9 +286,9 @@ namespace SimpleAccountingAppNew.Tests
         {
             string root = RepoRoot();
             string sitePage = File.ReadAllText(Path.Combine(root,
-                "Views", "SiteManagement", "SiteManagementPage.xaml.cs"));
+                "Views", "SiteManagement", "SiteManagementContent.xaml.cs"));
             string dashboard = File.ReadAllText(Path.Combine(root,
-                "Views", "Workflow", "WorkflowDashboard.xaml.cs"));
+                "Views", "Workflow", "WorkflowDashboardContent.xaml.cs"));
 
             // المواقع: الخيار يمر داخل البحث المفلتر، ولا إلحاق
             // لكل المؤرشفة بعده بلا فلتر

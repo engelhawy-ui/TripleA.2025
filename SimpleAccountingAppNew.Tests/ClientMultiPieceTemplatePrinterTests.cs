@@ -279,7 +279,7 @@ namespace SimpleAccountingAppNew.Tests
                 ReadRepo("TodoPage.xaml.cs"));
             Assert.Contains("ClientPieceLogic.DisplayName",
                 ReadRepo("Views", "SiteManagement",
-                    "SiteManagementPage.xaml.cs"));
+                    "SiteManagementContent.xaml.cs"));
         }
 
         [Fact]
