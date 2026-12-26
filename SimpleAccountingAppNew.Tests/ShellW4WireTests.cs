@@ -223,7 +223,8 @@ namespace SimpleAccountingAppNew.Tests
             int guard = code.IndexOf(
                 "AppPermission.Delete, HostWindow",
                 StringComparison.Ordinal);
-            int password = code.IndexOf("تأكيد كلمة المرور",
+            int password = code.IndexOf(
+                "Title = \"تأكيد كلمة المرور\"",
                 StringComparison.Ordinal);
             Assert.True(guard >= 0 && password > guard);
             string xaml = Source("Views", "Workflow",
