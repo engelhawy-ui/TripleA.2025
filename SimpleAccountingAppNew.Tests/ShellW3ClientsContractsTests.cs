@@ -118,7 +118,7 @@ namespace SimpleAccountingAppNew.Tests
         {
             string code = Source("ClientsPageContent.xaml.cs");
             Assert.Contains(
-                "public ClientsPageContent(int? preselectedClientId)", code);
+                "public ClientsPageContent(int? preselectedClientId,", code);
             Assert.Contains("ClientsListBox.SelectedItem = preselected", code);
             // الحارس على نافذة الاستضافة عند Loaded لا في المنشئ
             Assert.Contains("Loaded += (_, _) => AttachToHostWindow()", code);
