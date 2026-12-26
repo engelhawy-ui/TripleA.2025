@@ -17,8 +17,8 @@
 | ManageClientModelsPage | Page + Sidebar + رئيسية/خروج | hosted (Page) | بلا Sidebar/رئيسية/خروج؛ يبقى Page لعقد `GuardPageOnLoad(Page)` المشترك |
 | ManageEngineersPage | Page + Sidebar + رئيسية/خروج | hosted (Page) | مثل أعلاه |
 | ManageLicenseCostsPage | Page + Sidebar + رئيسية/خروج | hosted (Page) | مثل أعلاه |
-| MaterialPricesPage | Page + رئيسية | hosted (Page) | بلا زر رئيسية؛ يبقى Page لعقد الحارس/الاستضافة المشترك |
-| AutoCADImportPage | Page + رئيسية/خروج | hosted (Page) | بلا رئيسية/خروج؛ يبقى Page لعقد `NavigateToHostedPage(Page)` في Sidebar (W1) |
+| MaterialPricesPage | Page + رئيسية | hosted (Page) | زر الرئيسية يبقى مؤقتًا: النافذة الحاملة الحالية (NavigateToHostedPage) بلا سايدبار، فهو المخرج الوحيد؛ يُزال مع عقد استضافة W1 |
+| AutoCADImportPage | Page + رئيسية/خروج | hosted (Page) | بلا خروج؛ الرئيسية تبقى مؤقتًا لنفس سبب الخامات؛ يبقى Page لعقد `NavigateToHostedPage(Page)` في Sidebar (W1) |
 
 ## جرد الأزرار والمداخل (قبل إزالة chrome)
 
@@ -109,3 +109,10 @@ W1): «حسابات العملاء» + «إدارة العملاء» + «ملخ�
 - منخفض: رئيسية/خروج داخل محرري العقود الحواريين (chrome قديم).
 - منخفض: جدول العقود داخل ScrollViewer بارتفاع ثابت 300 —
   افتراضية الصفوف محدودة بالحاوية؛ يُراجع مع تخطيط Shell.
+
+ملحوظة توافق: wrappers القديمة (ClientsPage/ClientsSummaryPage/
+ProfessionalContractsWindow) تحمل SidebarControl في النافذة
+القديمة فقط حتى لا يُحبس المستخدم قبل ربط Shell؛ المحتوى
+المستضاف نفسه بلا سايدبار/رئيسية/خروج، وداخل Shell لا تُستعمل
+الـwrappers أصلًا. صفحات Manage* داخل الإعدادات: ترويسة
+الإعدادات تحمل الرئيسية وزر الرجوع يبقى في الصفحة.
