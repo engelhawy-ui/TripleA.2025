@@ -19,7 +19,16 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         // إضافة يومية جديدة
         public async Task<SiteDailyLog> AddDailyLogAsync(SiteDailyLog log)
         {
+            // مراجعة النص المفرّغ قبل الحفظ إلزامية (بند 12):
+            // خام بلا مراجع مؤكد لا يدخل القاعدة يوميةً.
+            VoiceDailyLogLogic.RequireReviewedBeforeSave(
+                log.RawTranscript, log.ReviewedTranscript,
+                reviewConfirmed: log.ReviewedAtUtc.HasValue);
             log.CreatedAt = DateTime.UtcNow;
+            log.UpdatedAtUtc = log.CreatedAt;
+            log.SyncId ??= Guid.NewGuid().ToString();
+            // المسجِّل الحقيقي دائمًا (كان يبقى فارغًا في التقارير)
+            log.RecordedByUser ??= CurrentUser.LoggedInUser?.Username;
             log.LogStatus = "مسودة";
 
             _context.SiteDailyLogs.Add(log);
@@ -37,6 +46,16 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             var existing = await _context.SiteDailyLogs.FindAsync(log.Id);
             if (existing == null)
                 throw new Exception("اليومية غير موجودة");
+            // المعتمدة لا تُعدَّل صامتًا: إلغاء اعتماد موثق أولًا.
+            if (existing.LogStatus == "معتمدة")
+                throw new VoiceDailyLogException(
+                    "اليومية معتمدة فلا تُعدَّل — ألغِ اعتمادها بسبب " +
+                    "موثق أولًا ثم عدّل وأعد اعتمادها.");
+            VoiceDailyLogLogic.RequireReviewedBeforeSave(
+                log.RawTranscript, log.ReviewedTranscript,
+                reviewConfirmed: log.ReviewedAtUtc.HasValue);
+            log.LogStatus = "مسودة";
+            log.UpdatedAtUtc = DateTime.UtcNow;
 
             _context.Entry(existing).CurrentValues.SetValues(log);
             await _context.SaveChangesAsync();
@@ -53,6 +72,10 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             var log = await _context.SiteDailyLogs.FindAsync(logId);
             if (log == null)
                 throw new Exception("اليومية غير موجودة");
+            if (log.LogStatus == "معتمدة")
+                throw new VoiceDailyLogException(
+                    "اليومية معتمدة فلا تُحذف — ألغِ اعتمادها بسبب " +
+                    "موثق أولًا.");
 
             var projectId = log.ProjectId;
             _context.SiteDailyLogs.Remove(log);
@@ -99,7 +122,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     new[]
                     {
                         l.WorksCompleted, l.WorksInProgress,
-                        l.TechnicalNotes, l.Problems
+                        l.TechnicalNotes, l.Problems, l.ReviewedTranscript
                     },
                     searchTerm))
                 .ToList();

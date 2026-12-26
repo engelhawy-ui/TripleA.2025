@@ -42,17 +42,22 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         // (انظر SiteProjectDetailsWindow.OpenAttachmentButton_Click).
         // الامتداد الأخير الفعلي هو الحاكم بعد تجريد النقاط
         // والمسافات الأخيرة («عقد.pdf.exe» و«عقد.exe.» تنفيذيان).
+        // صوت اليومية الصوتية (بند 12) مسموح في مرفقات الموقع
+        // وحدها — قائمة مرفقات الموظفين لا تتسع به صامتًا.
         public static bool IsAllowedAttachment(string? fileName) =>
-            EmployeeAttachmentService.IsAllowedAttachment(fileName);
+            EmployeeAttachmentService.IsAllowedAttachment(fileName)
+            || VoiceDailyLogLogic.IsAudioFile(fileName);
 
         public static bool IsSafeToOpen(string? fileName) =>
-            EmployeeAttachmentService.IsSafeToOpen(fileName);
+            EmployeeAttachmentService.IsSafeToOpen(fileName)
+            || VoiceDailyLogLogic.IsAudioFile(fileName);
 
         /// <summary>رسالة رفض عربية لملف موقع خارج القائمة البيضاء.</summary>
         public static string DisallowedAttachmentMessage(string? fileName) =>
             $"الملف «{Path.GetFileName(fileName ?? string.Empty)}» غير مسموح كمرفق موقع. " +
             "المسموح: صور (JPG/PNG) وPDF ومستندات مكتبية آمنة " +
-            "(Word/Excel/PowerPoint/نصي) فقط — الملفات التنفيذية " +
+            "(Word/Excel/PowerPoint/نصي) وتسجيلات صوتية " +
+            "(WAV/MP3/M4A/OGG) فقط — الملفات التنفيذية " +
             "والسكربتات وملفات الماكرو والروابط والأرشيفات " +
             "وصفحات HTML وSVG مرفوضة حمايةً للجهاز.";
 
@@ -660,7 +665,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 return "video";
             
             // ملفات صوتية
-            if (extension == ".mp3" || extension == ".wav" || extension == ".ogg")
+            if (extension == ".mp3" || extension == ".wav" || extension == ".ogg" || extension == ".m4a")
                 return "audio";
             
             // افتراضي

@@ -51,7 +51,9 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>اعتماد إغلاق بند تسليم Snag — مسؤول ومدير فقط (بند 10).</summary>
         ApproveSnagClosure,
         /// <summary>تسجيل اعتماد أمر تغيير وتأكيد أتعابه — مسؤول ومدير فقط (بند 7).</summary>
-        ApproveChangeOrders
+        ApproveChangeOrders,
+        /// <summary>اعتماد يومية موقع وإلغاء اعتمادها — مسؤول ومدير فقط، بمنع اعتماد الذات (بند 12).</summary>
+        ApproveDailyLogs
     }
 
     /// <summary>
@@ -178,6 +180,7 @@ namespace SimpleAccountingAppNew.Services
             AppPermission.ManagePartners => "الشركاء وتوزيع الأرباح",
             AppPermission.ApproveSnagClosure => "اعتماد إغلاق بنود التسليم",
             AppPermission.ApproveChangeOrders => "تسجيل اعتماد أوامر التغيير",
+            AppPermission.ApproveDailyLogs => "اعتماد يوميات الموقع",
             _ => "هذا الإجراء"
         };
 

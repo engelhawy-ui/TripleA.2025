@@ -495,6 +495,20 @@
                                                         </Style>
                                                     </TextBlock.Style>
                                                 </TextBlock>
+                                            
+                                                <TextBlock FontSize="12" FontWeight="Bold" Foreground="#2471A3" Margin="0,6,0,5">
+                                                    <Run Text="{Binding LogStatus, StringFormat=الحالة: {0}}"/>
+                                                    <Run Text="{Binding RecordedByUser, StringFormat= — سجّلها: {0}}"/>
+                                                    <Run Text="{Binding ApprovedByUser, StringFormat= — اعتمدها: {0}}"/>
+                                                </TextBlock>
+                                                <WrapPanel>
+                                                    <Button Content="اعتماد اليومية" Tag="{Binding Id}" Width="140" Height="32" Margin="0,0,8,0"
+                                                            Background="#2471A3" Foreground="White" FontWeight="Bold"
+                                                            Click="ApproveDailyLogButton_Click"/>
+                                                    <Button Content="إلغاء الاعتماد" Tag="{Binding Id}" Width="140" Height="32"
+                                                            Background="#5D6D7E" Foreground="White" FontWeight="Bold"
+                                                            Click="UnapproveDailyLogButton_Click"/>
+                                                </WrapPanel>
                                             </StackPanel>
                                         </Grid>
                                     </Border>

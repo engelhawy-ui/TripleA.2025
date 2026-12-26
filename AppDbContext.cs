@@ -9,6 +9,7 @@ using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Models.Workflow;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Models.Quantity;
+using SimpleAccountingAppNew.Models.OwnersUnion;
 using SimpleAccountingAppNew.Services;
 using Microsoft.Data.Sqlite;
 
@@ -533,6 +534,14 @@ namespace SimpleAccountingAppNew
         public DbSet<PartnerCurrentEntry> PartnerCurrentEntries { get; set; }
 
         // Quantity Takeoff System
+        // اتحاد الملاك (مسار E): وحدة مستقلة بجداولها فقط —
+        // لا قيود على حسابات العملاء ولا الخزينة القائمة
+        public DbSet<OwnersAssociation> OwnersAssociations { get; set; }
+        public DbSet<OwnersUnit> OwnersUnits { get; set; }
+        public DbSet<OwnersCharge> OwnersCharges { get; set; }
+        public DbSet<OwnersChargeLine> OwnersChargeLines { get; set; }
+        public DbSet<OwnersPayment> OwnersPayments { get; set; }
+
         public DbSet<QuantityTakeoff> QuantityTakeoffs { get; set; }
         public DbSet<BrickMaterial> BrickMaterials { get; set; }
         public DbSet<Wall> Walls { get; set; }
@@ -659,6 +668,43 @@ namespace SimpleAccountingAppNew
             modelBuilder.Entity<ChangeOrderEvent>()
                 .HasOne(e => e.ChangeOrder).WithMany()
                 .HasForeignKey(e => e.ChangeOrderId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // اتحاد الملاك: كود وحدة فريد داخل اتحاده، وسطر
+            // واحد لكل وحدة في المطالبة، وحذف مقيد في كل
+            // الاتجاهات حتى لا يضيع تاريخ مطالبات/سداد تبعًا
+            // لحذف اتحاد أو وحدة أو مطالبة.
+            modelBuilder.Entity<OwnersUnit>()
+                .HasIndex(u => new { u.AssociationId, u.UnitCode })
+                .IsUnique();
+            modelBuilder.Entity<OwnersUnit>()
+                .HasOne(u => u.Association).WithMany(a => a.Units)
+                .HasForeignKey(u => u.AssociationId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<OwnersCharge>()
+                .HasIndex(c => new { c.AssociationId, c.DueDate });
+            modelBuilder.Entity<OwnersCharge>()
+                .HasOne(c => c.Association).WithMany(a => a.Charges)
+                .HasForeignKey(c => c.AssociationId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<OwnersChargeLine>()
+                .HasIndex(l => new { l.ChargeId, l.UnitId })
+                .IsUnique();
+            modelBuilder.Entity<OwnersChargeLine>()
+                .HasIndex(l => l.UnitId);
+            modelBuilder.Entity<OwnersChargeLine>()
+                .HasOne(l => l.Charge).WithMany(c => c.Lines)
+                .HasForeignKey(l => l.ChargeId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<OwnersChargeLine>()
+                .HasOne(l => l.Unit).WithMany(u => u.ChargeLines)
+                .HasForeignKey(l => l.UnitId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<OwnersPayment>()
+                .HasIndex(p => new { p.ChargeLineId, p.PaidAt });
+            modelBuilder.Entity<OwnersPayment>()
+                .HasOne(p => p.ChargeLine).WithMany(l => l.Payments)
+                .HasForeignKey(p => p.ChargeLineId)
                 .OnDelete(DeleteBehavior.Restrict);
 
             modelBuilder.Entity<User>()

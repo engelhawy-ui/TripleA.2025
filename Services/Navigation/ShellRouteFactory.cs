@@ -16,6 +16,7 @@ using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Views;
 using SimpleAccountingAppNew.Views.Settings;
+using SimpleAccountingAppNew.Views.OwnersUnion;
 using SimpleAccountingAppNew.Views.SiteManagement;
 using SimpleAccountingAppNew.Views.Workflow;
 
@@ -84,6 +85,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 ShellRoutes.OfficeExpenses => OfficeExpenses(parameters),
                 ShellRoutes.TreasuryHistory => TreasuryHistory(),
                 ShellRoutes.Partners => Partners(parameters),
+                ShellRoutes.OwnersUnion => OwnersUnion(),
 
                 // W6 — التقارير والإدارة والإعدادات
                 ShellRoutes.ReportsCenter =>
@@ -159,6 +161,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
             OfficeAccountsContent expenses => OfficeExpenses(expenses),
             TreasuryHistoryContent history => TreasuryHistory(history),
             PartnersContent partners => Partners(partners),
+            OwnersUnionContent owners => OwnersUnion(owners),
             DashboardPageContent dashboard => ReportsAdmin(dashboard),
             ReportsCenterWindowContent center => ReportsAdmin(center),
             AdvancedReportsWindowContent advanced => ReportsAdmin(advanced),
@@ -221,6 +224,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 OfficeAccountsContent => ShellRoutes.OfficeExpenses,
                 TreasuryHistoryContent => ShellRoutes.TreasuryHistory,
                 PartnersContent => ShellRoutes.Partners,
+                OwnersUnionContent => ShellRoutes.OwnersUnion,
                 DashboardPageContent => ShellRoutes.Dashboard,
                 ReportsCenterWindowContent => ShellRoutes.ReportsCenter,
                 AdvancedReportsWindowContent => ShellRoutes.AdvancedReports,
@@ -532,6 +536,15 @@ namespace SimpleAccountingAppNew.Services.Navigation
         {
             content.IsHostedInShell = true;
             return Lifecycle(content, content, content);
+        }
+
+        private static ShellHostedContent OwnersUnion(
+            OwnersUnionContent? existing = null)
+        {
+            OwnersUnionContent content = existing ?? new OwnersUnionContent();
+            return new ShellHostedContent(content,
+                refresh: () => content.RefreshAsync(),
+                cleanup: content.DisposeContent);
         }
 
         // W6 (عقد docs/shell-w6-wire-contract.md §4):
