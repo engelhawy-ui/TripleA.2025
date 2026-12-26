@@ -223,7 +223,7 @@ namespace SimpleAccountingAppNew
             {
                 var document = BuildSnapshotDocument();
                 await new ExportService().ShowSaveDialogAndExportAsync(
-                    document, ExportService.TabularFormats, owner: this);
+                    document, ExportService.TabularFormats, owner: Window.GetWindow(this));
             }
             catch (Exception ex)
             {
