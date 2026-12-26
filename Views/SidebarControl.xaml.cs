@@ -87,6 +87,7 @@ namespace SimpleAccountingAppNew.Views
             InitializeComponent();
             TrialSidebarBanner.Visibility = AppProfile.IsTrial
                 ? Visibility.Visible : Visibility.Collapsed;
+            TrialSidebarBanner.Text = TrialModeService.BannerText;
             ApplyRoleVisibility();
             ApplyDestinationTooltips();
             Loaded += (_, _) => HighlightCurrentPage();
@@ -400,6 +401,16 @@ namespace SimpleAccountingAppNew.Views
 
         private void OpenHelpScreen(string key)
         {
+            if (!HomeNavigationCatalog.CanAccess(
+                    PermissionService.CurrentRole, key))
+            {
+                MessageBox.Show(
+                    HomeNavigationCatalog.DeniedReason(
+                        PermissionService.CurrentRole, key),
+                    "صلاحية غير متاحة", MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
             if (!HelpScreenActions.TryGetValue(key, out var action))
             {
                 RotatingLogService.WriteInfo("SidebarHelpGuard",

@@ -248,12 +248,12 @@ namespace SimpleAccountingAppNew.Services.Export
             ReportDocument document, bool isTrial)
         {
             if (!isTrial) return;
-            if (!document.Header.Title.Contains(TrialModeService.Watermark))
-                document.Header.Title = TrialModeService.Watermark + " — " + document.Header.Title;
-            if (!document.FooterText.Contains(TrialModeService.Watermark))
-                document.FooterText = TrialModeService.Watermark + " — " + document.FooterText;
-            if (!document.Header.AppliedFilters.Contains(TrialModeService.Watermark))
-                document.Header.AppliedFilters.Add(TrialModeService.Watermark);
+            if (!document.Header.Title.Contains(TrialModeService.CurrentWatermark))
+                document.Header.Title = TrialModeService.CurrentWatermark + " — " + document.Header.Title;
+            if (!document.FooterText.Contains(TrialModeService.CurrentWatermark))
+                document.FooterText = TrialModeService.CurrentWatermark + " — " + document.FooterText;
+            if (!document.Header.AppliedFilters.Contains(TrialModeService.CurrentWatermark))
+                document.Header.AppliedFilters.Add(TrialModeService.CurrentWatermark);
         }
 
         private void ApplyOfficeContact(ReportDocument document)

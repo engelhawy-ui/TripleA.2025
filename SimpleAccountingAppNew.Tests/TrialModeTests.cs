@@ -61,8 +61,14 @@ namespace SimpleAccountingAppNew.Tests
                     cmd.ExecuteNonQuery();
                 }
                 string trialRoot = Path.Combine(dir, "TripleA_TrialData");
-                string target = TrialModeService.ImportSnapshotCore(source, trialRoot);
+                string target = TrialModeService.ImportSnapshotCore(
+                    source, trialRoot, out string password);
                 Assert.True(File.Exists(target));
+                Assert.NotEqual(TrialModeService.TrialPassword, password);
+                Assert.True(File.Exists(Path.Combine(trialRoot,
+                    TrialModeService.RealSnapshotMarkerFileName)));
+                Assert.True(File.Exists(Path.Combine(trialRoot,
+                    "trial-password.hash")));
                 Assert.True(File.Exists(Path.Combine(trialRoot,
                     TrialModeService.MarkerFileName)));
                 Assert.Throws<InvalidOperationException>(() =>

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using Microsoft.Data.Sqlite;
 
 namespace SimpleAccountingAppNew.Services
@@ -14,6 +15,21 @@ namespace SimpleAccountingAppNew.Services
         public const string TrialUsername = "trial";
         public const string TrialPassword = "trial123";
         public const string Watermark = "نسخة تجريبية — بيانات وهمية";
+        public const string RealSnapshotWatermark =
+            "نسخة من بيانات المكتب — ممنوع مشاركة لقطات";
+        public const string RealSnapshotMarkerFileName = "REAL_SNAPSHOT.marker";
+        private const string TrialPasswordHashFileName = "trial-password.hash";
+
+        public static bool HasRealSnapshot =>
+            File.Exists(Path.Combine(AppProfile.TrialLocalRoot,
+                RealSnapshotMarkerFileName));
+
+        public static string CurrentWatermark => HasRealSnapshot
+            ? RealSnapshotWatermark : Watermark;
+
+        public static string BannerText => HasRealSnapshot
+            ? "🧪 " + RealSnapshotWatermark + "، لا مزامنة ولا تحديث"
+            : "🧪 " + Watermark + "، لا مزامنة ولا تحديث";
 
         public static string MarkerPath => Path.Combine(
             AppProfile.TrialLocalRoot, MarkerFileName);
@@ -84,15 +100,22 @@ namespace SimpleAccountingAppNew.Services
         /// لقطة باتجاه واحد من قاعدة المكتب إلى التجريبي فقط.
         /// لا إعدادات ولا أسرار ولا حالة مزامنة تنتقل.
         /// </summary>
-        public static string ImportRealSnapshotToTrial(string realDbPath)
+        public static (string Target, string Password) ImportRealSnapshotToTrial(
+            string realDbPath)
         {
             if (AppProfile.IsTrial)
                 throw new InvalidOperationException(
                     "استيراد اللقطة يبدأ من النسخة الحقيقية فقط، باتجاه واحد إلى التجريبي.");
-            return ImportSnapshotCore(realDbPath, AppProfile.TrialLocalRoot);
+            string target = ImportSnapshotCore(realDbPath,
+                AppProfile.TrialLocalRoot, out string password);
+            return (target, password);
         }
 
         internal static string ImportSnapshotCore(string realDbPath, string trialRootPath)
+            => ImportSnapshotCore(realDbPath, trialRootPath, out _);
+
+        internal static string ImportSnapshotCore(
+            string realDbPath, string trialRootPath, out string generatedPassword)
         {
             string source = Path.GetFullPath(realDbPath);
             string trialRoot = Path.GetFullPath(trialRootPath);
@@ -131,8 +154,15 @@ namespace SimpleAccountingAppNew.Services
             foreach (string suffix in new[] { "-wal", "-shm" })
                 if (File.Exists(target + suffix)) File.Delete(target + suffix);
             File.Move(staged, target);
+            generatedPassword = Convert.ToBase64String(
+                RandomNumberGenerator.GetBytes(9))
+                .Replace("+", "A").Replace("/", "B").TrimEnd('=');
+            File.WriteAllText(Path.Combine(trialRoot, TrialPasswordHashFileName),
+                PasswordHasher.HashPassword(generatedPassword));
+            File.WriteAllText(Path.Combine(trialRoot, RealSnapshotMarkerFileName),
+                "Real office snapshot. Do not share screenshots.\n");
             File.WriteAllText(Path.Combine(trialRoot, "snapshot-info.txt"),
-                $"لقطة من قاعدة المكتب بتاريخ {DateTime.Now:yyyy-MM-dd HH:mm}. ليست حية ولا تعود للمكتب. تحذير: بيانات مكتب حقيقية خلف كلمة سر التجريبي المعروفة؛ صفّر التجريبي بعد الانتهاء.\n");
+                $"لقطة من قاعدة المكتب بتاريخ {DateTime.Now:yyyy-MM-dd HH:mm}. ليست حية ولا تعود للمكتب. {RealSnapshotWatermark}. كلمة سر التجريبي تغيرت عند الاستيراد؛ صفّر التجريبي بعد الانتهاء.\n");
             return target;
         }
 
@@ -183,8 +213,15 @@ namespace SimpleAccountingAppNew.Services
         {
             if (!AppProfile.IsTrial) return;
             if (!context.Users.Any())
+            {
+                string hashPath = Path.Combine(AppProfile.TrialLocalRoot,
+                    TrialPasswordHashFileName);
+                string hash = File.Exists(hashPath)
+                    ? File.ReadAllText(hashPath).Trim()
+                    : PasswordHasher.HashPassword(TrialPassword);
                 FirstRunAdminService.ApplyFirstRunAdmin(context,
-                    TrialUsername, PasswordHasher.HashPassword(TrialPassword));
+                    TrialUsername, hash);
+            }
             if (context.Clients.Any()) return;
             using var scope = PermissionService.BeginSystemSaveScope(
                 "بيانات تجريبية وهمية");

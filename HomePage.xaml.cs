@@ -45,6 +45,7 @@ namespace SimpleAccountingAppNew
             Title += AppProfile.WindowSuffix;
             TrialBannerText.Visibility = AppProfile.IsTrial
                 ? Visibility.Visible : Visibility.Collapsed;
+            TrialBannerText.Text = TrialModeService.BannerText;
             TrialModeButton.Content = AppProfile.IsTrial
                 ? "تصفير التجريبي" : "🧪 تجربة البرنامج";
             TrialSnapshotButton.Visibility = AppProfile.IsTrial
@@ -807,9 +808,13 @@ namespace SimpleAccountingAppNew
                 return;
             try
             {
-                TrialModeService.ImportRealSnapshotToTrial(
+                var snapshot = TrialModeService.ImportRealSnapshotToTrial(
                     DataMigration.GetDatabasePath());
                 TrialModeService.LaunchTrial();
+                MessageBox.Show(
+                    $"استُوردت لقطة بيانات المكتب. دخول التجريبي: {TrialModeService.TrialUsername} / {snapshot.Password}\nممنوع مشاركة لقطات منها.",
+                    "لقطة للتجريبي", MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
             }
             catch (Exception ex)
             {
