@@ -1,4 +1,4 @@
-<UserControl x:Class="SimpleAccountingAppNew.EmployeesPageContent"
+<views:ReportsAdminContentBase x:Class="SimpleAccountingAppNew.EmployeesPageContent"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -9,7 +9,7 @@
         FontFamily="Segoe UI" Background="#2C3E50"
         AutomationProperties.AutomationId="W6.EmployeesPage">
 
-    <UserControl.Resources>
+    <views:ReportsAdminContentBase.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/Styles/CommonStyles.xaml"/>
@@ -129,7 +129,7 @@
             </Setter>
         </Style>
         </ResourceDictionary>
-    </UserControl.Resources>
+    </views:ReportsAdminContentBase.Resources>
 
     <!-- Grid رئيسية تقسم الشاشة إلى المحتوى الأساسي + القائمة الجانبية في اليمين -->
     <Grid Background="#2C3E50">
@@ -504,4 +504,4 @@
         <!-- القائمة الجانبية الموحدة في العمود الأيمن -->
         <views:SidebarControl x:Name="ShellSidebar" Grid.Column="1" VerticalAlignment="Stretch"/>
     </Grid>
-</UserControl>
+</views:ReportsAdminContentBase>

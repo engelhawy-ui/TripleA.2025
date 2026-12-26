@@ -1,4 +1,4 @@
-<UserControl x:Class="SimpleAccountingAppNew.UserManagementPageContent"
+<views:ReportsAdminContentBase x:Class="SimpleAccountingAppNew.UserManagementPageContent"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -11,14 +11,14 @@
         FlowDirection="RightToLeft"
         Background="{StaticResource PrimaryBackgroundColor}"
         AutomationProperties.AutomationId="W6.UserManagementPage">
-    <UserControl.Resources>
+    <views:ReportsAdminContentBase.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Styles/CommonStyles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
             <converters:EnumDisplayConverter x:Key="EnumDisplayConverter"/>
         </ResourceDictionary>
-    </UserControl.Resources>
+    </views:ReportsAdminContentBase.Resources>
     <Grid>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
@@ -141,4 +141,4 @@
         <!-- Sidebar -->
         <views:SidebarControl x:Name="ShellSidebar" Grid.Column="1"/>
     </Grid>
-</UserControl>
+</views:ReportsAdminContentBase>

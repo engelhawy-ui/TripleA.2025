@@ -1,6 +1,7 @@
-<UserControl x:Class="SimpleAccountingAppNew.Views.CustomReportWindowContent"
+<views:ReportsAdminContentBase x:Class="SimpleAccountingAppNew.Views.CustomReportWindowContent"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:SimpleAccountingAppNew.Views"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
@@ -8,7 +9,7 @@
         Background="#F5F5F5"
         AutomationProperties.AutomationId="W6.CustomReportWindow">
 
-    <UserControl.Resources>
+    <views:ReportsAdminContentBase.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="../Styles/CommonStyles.xaml"/>
@@ -102,7 +103,7 @@
             <Setter Property="Padding" Value="5,2"/>
         </Style>
             </ResourceDictionary>
-    </UserControl.Resources>
+    </views:ReportsAdminContentBase.Resources>
 
     <Grid Margin="20">
         <Grid.RowDefinitions>
@@ -336,4 +337,4 @@
         </Border>
 
     </Grid>
-</UserControl>
+</views:ReportsAdminContentBase>
