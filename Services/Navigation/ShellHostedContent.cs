@@ -21,6 +21,8 @@ namespace SimpleAccountingAppNew.Services.Navigation
     public sealed class ShellHostedContent
     {
         private readonly Func<Task> _refresh;
+        private readonly Func<NavigationParameters, Task>?
+            _refreshWithParameters;
         private readonly Action _cleanup;
         private readonly Func<bool> _hasUnsavedChanges;
         private bool _cleanedUp;
@@ -31,10 +33,12 @@ namespace SimpleAccountingAppNew.Services.Navigation
             Action? cleanup = null,
             IUnsavedChangesSource? dirtySource = null,
             Func<bool>? hasUnsavedChanges = null,
-            string? unsavedTitle = null)
+            string? unsavedTitle = null,
+            Func<NavigationParameters, Task>? refreshWithParameters = null)
         {
             Element = element;
             _refresh = refresh ?? (() => Task.CompletedTask);
+            _refreshWithParameters = refreshWithParameters;
             _cleanup = cleanup ?? (() => { });
             DirtySource = dirtySource;
             _hasUnsavedChanges = hasUnsavedChanges
@@ -63,8 +67,27 @@ namespace SimpleAccountingAppNew.Services.Navigation
         /// <summary>أحداث المحتوى رُبطت بالهيكل مرة واحدة فقط.</summary>
         public bool EventsWired { get; set; }
 
+        /// <summary>
+        /// هل يطبّق المحتوى معاملات الرابط العميق عند التحديث
+        /// (OnShellRefresh)؟ عندها تمرير المعاملات إليه يكفي
+        /// لتنفيذ نية/قسم «أنت هنا» بلا تنفيذ مكرر من الهيكل.
+        /// </summary>
+        public bool HasParameterRefresh =>
+            _refreshWithParameters != null;
+
         /// <summary>تحديث عند تفعيل الوجهة (لا عند كل رسم).</summary>
-        public Task RefreshAsync() => _refresh();
+        public Task RefreshAsync() =>
+            RefreshAsync(NavigationParameters.Empty);
+
+        /// <summary>
+        /// تحديث التفعيل بمعاملات الوجهة: محتوى بعقد
+        /// OnShellRefresh يستلمها فيطبّق تغير المعامل/النية/
+        /// القسم على النسخة نفسها، وغيره يُحدَّث كما قبل.
+        /// </summary>
+        public Task RefreshAsync(NavigationParameters parameters) =>
+            _refreshWithParameters != null
+                ? _refreshWithParameters(parameters)
+                : _refresh();
 
         /// <summary>تنظيف نهائي مرة واحدة عند التخلي عن النسخة.</summary>
         public void Cleanup()

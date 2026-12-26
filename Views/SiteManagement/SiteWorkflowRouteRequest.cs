@@ -23,16 +23,16 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
     /// مفاتيح المسارات التي يطلبها محتوى W4. المفاتيح القائمة في
     /// سجل W1 كما هي (sites/workflow/todo/site-reports/home/
     /// partners/reports-center/logout/exit)، والجديدة للربط:
-    /// sites/project وsites/templates وworkflow/details.
+    /// site-project وsite-templates وworkflow-details.
     /// </summary>
     public static class W4RouteKeys
     {
         public const string Sites = "sites";
-        public const string SiteProject = "sites/project";
-        public const string SiteTemplates = "sites/templates";
+        public const string SiteProject = "site-project";
+        public const string SiteTemplates = "site-templates";
         public const string SiteReports = "site-reports";
         public const string Workflow = "workflow";
-        public const string WorkflowDetails = "workflow/details";
+        public const string WorkflowDetails = "workflow-details";
         public const string Todo = "todo";
         public const string Home = "home";
         public const string Partners = "partners";

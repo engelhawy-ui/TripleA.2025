@@ -80,12 +80,12 @@
 
 | من | RouteKey | Parameters | الاحتياطي الكلاسيكي عند عدم المعالجة |
 |---|---|---|---|
-| بطاقة مشروع بالمواقع | `sites/project` | `projectId` | `SiteProjectDetailsWindow.ShowDialog` + تحديث القائمة |
-| إدارة القوالب | `sites/templates` | — | `SiteTemplatesWindow.ShowDialog` |
+| بطاقة مشروع بالمواقع | `site-project` | `projectId` | `SiteProjectDetailsWindow.ShowDialog` + تحديث القائمة |
+| إدارة القوالب | `site-templates` | — | `SiteTemplatesWindow.ShowDialog` |
 | تقارير المواقع (قائمة) | `site-reports` | — | `SiteReportsWindow.ShowDialog` |
 | طباعة تقرير (تفاصيل مشروع) | `site-reports` | `projectId` | `SiteReportsWindow(projectId).ShowDialog` |
 | شركاء المشروع | `partners` | `projectId` | `WindowStateService.Navigate(PartnersPage)` |
-| تعديل معاملة باللوحة | `workflow/details` | `workflowId` | `WorkflowDetailsWindow.ShowDialog` + تحديث اللوحة |
+| تعديل معاملة باللوحة | `workflow-details` | `workflowId` | `WorkflowDetailsWindow.ShowDialog` + تحديث اللوحة |
 | رجوع لمركز التقارير | `reports-center` | — | `ReportNavigation.GoReportsCenter` |
 | الرئيسية (مواقع/تقارير/لوحة/مهام) | `home` | — | التنقل الكلاسيكي القائم |
 | خروج المواقع (تسجيل خروج فعلي) | `logout` | — | تنقل لصفحة الدخول |
@@ -96,9 +96,10 @@
   القائم حرفيًا، فلا ينكسر أي مدخل حالي قبل ربط W1.
 - مفاتيح قائمة في سجل W1 كما هي: `sites`، `workflow`، `todo`،
   `site-reports`، `home`، `partners`، `reports-center`،
-  `logout`، `exit`. مفاتيح جديدة على W1 تسجيلها (أو إعادة
-  تسميتها في مترجم واحد عنده مع بقاء المعاملات): `sites/project`،
-  `sites/templates`، `workflow/details`.
+  `logout`، `exit`. والمفاتيح الجديدة مسجلة في سجل W1
+  بأسمائها القانونية الموحدة نفسها في كل الكود والوثائق
+  والاختبارات: `site-project`، `site-templates`،
+  `workflow-details` (W1-final، 2026-12-26).
 - صلاحيات بوابات مقترحة كما هي قائمة دون تغيير: مواقع `Create`،
   تفاصيل مشروع `Create` (بوابة قائمته)، قوالب `Create`، تقارير
   مواقع `ViewReports`، معاملات وتفاصيلها `ViewFinancialRecords`،
@@ -141,9 +142,9 @@
 عرض خطأ عامًا. لا مسارات ملفات في الرسائل (مرفق مفقود/تصدير
 تقرير تسليم).
 
-## 6) ما يحتاجه W1 للربط (خارج نطاق W4)
+## 6) ما احتاجه W1 للربط — نُفّذ في W1-final (2026-12-26)
 
-1. تسجيل `sites/project` و`sites/templates` و`workflow/details`
+1. تسجيل `site-project` و`site-templates` و`workflow-details`
    وقلب `sites`/`workflow`/`site-reports` إلى Hosted بمصنع ينشئ
    المحتوى أعلاه بالمعاملات، واشتراك `RouteRequested` على كل
    محتوى W4 مع ضبط `Handled`.

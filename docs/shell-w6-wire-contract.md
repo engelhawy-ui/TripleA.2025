@@ -99,7 +99,7 @@ public event EventHandler<HomeRouteRequest>? RouteRequested;
 وكلاسيكيًا تحذير وإغلاق الغلاف كما قبل. إن رُفض ثم صار الدور
 مسموحًا فالمحتوى المستبدل لا يُستعاد تلقائيًا — يلزم نسخة جديدة.
 
-## 4) ما يجب أن يفعله W1
+## 4) ما يجب أن يفعله W1 — نُفّذ في W1-final (2026-12-26)
 
 1. الاشتراك في `RouteRequested` لكل محتوى/صفحة W6 وتمرير الطلب
    لتنقل Shell (نفس مسار `NavigateHomeRouteAsync` القائم)، إضافة
@@ -124,9 +124,14 @@ public event EventHandler<HomeRouteRequest>? RouteRequested;
 
 ## 5) ما بقي مصنفًا ولم تتغير دلالته
 
-- W1 لم يربط `RouteRequested` لW6 بعد ولم يمرر
-  dirtySource/cleanup لبعض الصفحات ولم يحوّل
-  CashFlow/التدقيقين إلى Hosted؛ هذا عمل W1 بعد هذا العقد.
+- ربط W1 في W1-final: `RouteRequested` مشترك فيه لكل
+  محتوى/صفحة W6، وdirtySource/OnShellDispose ممرران
+  للإعدادات وAIChat وعناصر القوالب والفرعيات، وقُلبت
+  CashFlow/التدقيقان إلى Hosted بمحتواهما المستخرج،
+  و`OnShellRefresh` بالمعاملات عند التفعيل وتغير المعامل
+  و«أنت هنا» بنية/قسم. الحوارات (مساعدة/حول/إعدادات
+  AI/تعارضات) في WrapExistingContent/RouteKeyForContent/
+  ReadyContentOf وتبقى حوارات بنافذتها نفسها عند الاعتراض.
 - Dashboard خارج استخراج W6؛ يبقى كما هو عند W1.
 - مسودة AI غير المرسلة لا حفظ حقيقي لها بلا إرسال أو تخزين
   مسودة جديد؛ الحارس يعلن ذلك ويبقي المستخدم عند اختيار الحفظ.

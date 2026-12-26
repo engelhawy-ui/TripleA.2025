@@ -240,11 +240,11 @@
 
 طلبات للمشرف/W1 (لا عقد موازٍ من W4):
 1. سجل مسارات: `sites` → `SiteManagementContent`،
-   `sites/project/{projectId}` → `SiteProjectDetailsContent`،
-   `sites/templates` → `SiteTemplatesContent`،
-   `sites/reports?projectId=` → `SiteReportsContent`،
+   `site-project?projectId=` → `SiteProjectDetailsContent`،
+   `site-templates` → `SiteTemplatesContent`،
+   `site-reports?projectId=` → `SiteReportsContent`،
    `workflow` → `WorkflowDashboardContent`،
-   `workflow/{workflowId}` → `WorkflowDetailsContent`،
+   `workflow-details?workflowId=` → `WorkflowDetailsContent`،
    `todo` → `TodoPage`؛ بصلاحيات بوابات §3 نفسها، وكلمات بحث
    عربية (مواقع/مشروع/قوالب/تقارير مواقع/معاملات/تراخيص/مهام).
 2. عقد دورة حياة موحد يستدعي ما هو موجود الآن بنفس الأسماء:

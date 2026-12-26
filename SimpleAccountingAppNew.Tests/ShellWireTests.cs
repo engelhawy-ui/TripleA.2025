@@ -93,6 +93,9 @@ namespace SimpleAccountingAppNew.Tests
                          "TreasuryReportsPageContent",
                          "EmployeesPageContent", "UserManagementPageContent",
                          "BackupRestoreWindowContent",
+                         "CashFlowForecastWindowContent",
+                         "ExportAuditWindowContent",
+                         "AuditTrailWindowContent",
                          "ExcelFilesPageContent", "SettingsPage",
                          "AIChatPage", "ManageTemplatePlaceholdersPage",
                          "NotificationsPage", "HomeContentControl"
@@ -103,14 +106,15 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void HostedContracts_SetHostedRefreshCleanupAndGuard()
         {
-            // عقود الكتّاب الصريحة تُستدعى بأسمائها القائمة
+            // عقد دورة الحياة الرسمي الواحد بأسمائه القائمة:
+            // تحديث بالمعاملات وتنظيف نهائي ومصدر اتساخ كامل
             foreach (string contract in new[]
                      {
                          "SetHostedInShell(true)", "IsHostedInShell = true",
-                         "IsShellHosted = true", "RefreshAsync()",
-                         "RefreshData()", "RefreshOnActivate()",
-                         "DisposeContent", "Cleanup", "OnHostClosing",
-                         "dirtySource:"
+                         "IsShellHosted = true", "home.RefreshAsync()",
+                         "OnShellRefresh(parameters)",
+                         "lifecycle.OnShellDispose",
+                         "dirtySource:", "refreshWithParameters:"
                      })
                 Assert.Contains(contract, Factory);
             // أحداث الرجوع/التنقل من المحتوى مربوطة بالهيكل
@@ -144,16 +148,18 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void Intents_ExecutedThroughRoutes()
         {
-            // إضافة عميل بمنشئ المحتوى، فاتورة بمسار زرها،
-            // دفعة عميل بتركيز مبلغها، دفعة مورد بزر إضافتها
+            // النيات تصل الصفحات بمعاملات OnShellRefresh
+            // فتطبقها بمساراتها وصلاحياتها نفسها، لا تركيز
+            // حقل/نقر زر بالاسم من المصنع
             Assert.Contains("ShellIntents.Add", Factory);
-            Assert.Contains("ShellIntents.AddPayment", Factory);
-            Assert.Contains("TryNewShortcut()", Factory);
-            Assert.Contains("AmountTextBox", Factory);
-            Assert.Contains("AddNewPaymentButton", Factory);
-            // والنية وأنت في الوجهة نفسها لا تُتجاهل
+            Assert.Contains("ShellIntents.AddPayment", ShellWindow);
+            Assert.Contains("OnShellRefresh(parameters)", Factory);
+            Assert.DoesNotContain("TryNewShortcut()", Factory);
+            Assert.DoesNotContain("AmountTextBox", Factory);
+            Assert.DoesNotContain("AddNewPaymentButton", Factory);
+            // والنية/القسم وأنت في الوجهة نفسها لا يُتجاهلان
+            Assert.Contains("RefreshAlreadyThereAsync", ShellWindow);
             Assert.Contains("ExecuteIntentOnCurrent", ShellWindow);
-            Assert.Contains("TryStartAddIntent()", ShellWindow);
         }
 
         [Fact]
