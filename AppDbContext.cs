@@ -179,6 +179,10 @@ namespace SimpleAccountingAppNew
                     SnagReport => "تقرير تسليم مولّد",
                     SnagReportSignature => "مسح توقيع تقرير تسليم",
                     ChangeOrderEvent => "حدث أمر تغيير",
+                    CertificateEvent => "حدث مستخلص",
+                    RetentionEvent => "حدث سجل احتجاز",
+                    ContractorCertificateInvoice =>
+                        "فاتورة مستخلص/إشعار دائن",
                     _ => null
                 };
                 if (what != null)
@@ -501,6 +505,17 @@ namespace SimpleAccountingAppNew
         public DbSet<ChangeOrder> ChangeOrders { get; set; }
         public DbSet<ChangeOrderLine> ChangeOrderLines { get; set; }
         public DbSet<ChangeOrderEvent> ChangeOrderEvents { get; set; }
+        // مستخلصات مقاولين BOQ (بند 8): اتفاق وبنود جدول
+        // كميات ومستخلص تراكمي وسطوره وخصوماته وفاتورة
+        // مستخلص مستقلة وإشعار دائن وسجل احتجاز وأحداث
+        public DbSet<ContractorAgreement> ContractorAgreements { get; set; }
+        public DbSet<BoqLine> BoqLines { get; set; }
+        public DbSet<ProgressCertificate> ProgressCertificates { get; set; }
+        public DbSet<CertificateLine> CertificateLines { get; set; }
+        public DbSet<CertificateDeduction> CertificateDeductions { get; set; }
+        public DbSet<ContractorCertificateInvoice> ContractorCertificateInvoices { get; set; }
+        public DbSet<RetentionEvent> RetentionEvents { get; set; }
+        public DbSet<CertificateEvent> CertificateEvents { get; set; }
         public DbSet<SiteAuditLog> SiteAuditLogs { get; set; }
 
         // سجل تدقيق تغييرات البيانات العام (بند 6)
@@ -659,6 +674,65 @@ namespace SimpleAccountingAppNew
             modelBuilder.Entity<ChangeOrderEvent>()
                 .HasOne(e => e.ChangeOrder).WithMany()
                 .HasForeignKey(e => e.ChangeOrderId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // مستخلصات مقاولين BOQ (بند 8): لا قيد فريد على
+            // رقم المستخلص داخل الاتفاق (جهازان رقّما معًا =
+            // لاحقة عرض لا رفض مزامنة)، لكن فاتورة المستخلص
+            // وإشعارها الدائن بقيد فريد (مستخلص + نوع) حتى
+            // لا يتضاعف الالتزام باعتماد أو عكس مكرر ولو
+            // من جهازين. حذف مشروع/مرحلة/اتفاق/مستخلص مرتبط
+            // مقيد حتى لا يضيع التزام معتمد تبعًا لحذف صف.
+            modelBuilder.Entity<ContractorAgreement>()
+                .HasIndex(a => new { a.ProjectId, a.SupplierOrContractorId });
+            modelBuilder.Entity<ContractorAgreement>()
+                .HasOne(a => a.Project).WithMany()
+                .HasForeignKey(a => a.ProjectId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<ContractorAgreement>()
+                .HasOne(a => a.Stage).WithMany()
+                .HasForeignKey(a => a.StageId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<BoqLine>()
+                .HasIndex(l => new { l.AgreementId, l.SortOrder });
+            modelBuilder.Entity<BoqLine>()
+                .HasOne(l => l.Agreement).WithMany(a => a.Lines)
+                .HasForeignKey(l => l.AgreementId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<ProgressCertificate>()
+                .HasIndex(c => new { c.AgreementId, c.Number });
+            modelBuilder.Entity<ProgressCertificate>()
+                .HasIndex(c => new { c.AgreementId, c.State });
+            modelBuilder.Entity<ProgressCertificate>()
+                .HasOne(c => c.Agreement).WithMany()
+                .HasForeignKey(c => c.AgreementId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<CertificateLine>()
+                .HasIndex(l => new { l.CertificateId, l.SortOrder });
+            modelBuilder.Entity<CertificateLine>()
+                .HasOne(l => l.Certificate).WithMany(c => c.Lines)
+                .HasForeignKey(l => l.CertificateId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<CertificateDeduction>()
+                .HasIndex(d => d.CertificateId);
+            modelBuilder.Entity<CertificateDeduction>()
+                .HasOne(d => d.Certificate).WithMany(c => c.Deductions)
+                .HasForeignKey(d => d.CertificateId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<ContractorCertificateInvoice>()
+                .HasIndex(i => new { i.CertificateId, i.Kind })
+                .IsUnique();
+            modelBuilder.Entity<ContractorCertificateInvoice>()
+                .HasIndex(i => new { i.AgreementId, i.Kind });
+            modelBuilder.Entity<ContractorCertificateInvoice>()
+                .HasIndex(i => i.SupplierOrContractorId);
+            modelBuilder.Entity<RetentionEvent>()
+                .HasIndex(e => new { e.AgreementId, e.OccurredAtUtc });
+            modelBuilder.Entity<CertificateEvent>()
+                .HasIndex(e => new { e.CertificateId, e.OccurredAtUtc });
+            modelBuilder.Entity<CertificateEvent>()
+                .HasOne(e => e.Certificate).WithMany()
+                .HasForeignKey(e => e.CertificateId)
                 .OnDelete(DeleteBehavior.Restrict);
 
             modelBuilder.Entity<User>()
