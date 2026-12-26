@@ -136,7 +136,7 @@ namespace SimpleAccountingAppNew
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"خطأ في تحميل شعار الشركة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    ArabicError.Show(Window.GetWindow(this), "تحميل شعار الشركة", ex.InnerException ?? ex);
                 }
 
                 try
@@ -150,7 +150,7 @@ namespace SimpleAccountingAppNew
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"خطأ في تحميل الموظفين: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    ArabicError.Show(Window.GetWindow(this), "تحميل الموظفين", ex.InnerException ?? ex);
                 }
 
                 // قائمة ثابتة لطرق الدفع (4 حسابات رئيسية فقط)
@@ -170,7 +170,7 @@ namespace SimpleAccountingAppNew
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"خطأ في تحميل المصروفات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    ArabicError.Show(Window.GetWindow(this), "تحميل المصروفات", ex.InnerException ?? ex);
                 }
 
                 try
@@ -181,7 +181,7 @@ namespace SimpleAccountingAppNew
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"خطأ في تحديث الإحصائيات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    ArabicError.Show(Window.GetWindow(this), "تحديث إحصائيات المصروفات", ex.InnerException ?? ex);
                 }
 
                 // توحيد الشبكة والإحصائيات والتصدير على نفس التصفية (السنة الحالية)
@@ -201,12 +201,15 @@ namespace SimpleAccountingAppNew
                     PermissionService.CanCurrentUser(AppPermission.Create)
                         ? Visibility.Visible : Visibility.Collapsed;
 
+                ApplyPermissionGates();
+
                 if (preselectedExpenseId.HasValue)
                     SelectExpenseById(preselectedExpenseId.Value);
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تهيئة صفحة مصروفات المكتب:\n\n{ex.Message}\n\n{ex.StackTrace}", "خطأ في التهيئة", MessageBoxButton.OK, MessageBoxImage.Error);
+                App.LogException(ex, "OfficeAccountsContent.Initialize");
+                ArabicError.Show(Window.GetWindow(this), "تهيئة صفحة مصروفات المكتب", ex.InnerException ?? ex, "خطأ في التهيئة");
             }
         }
 
@@ -291,7 +294,7 @@ namespace SimpleAccountingAppNew
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show($"حدث خطأ أثناء تحميل صورة الشعار: {ex.Message}", "خطأ في الصورة", MessageBoxButton.OK, MessageBoxImage.Error);
+                        ArabicError.Show(Window.GetWindow(this), "تحميل صورة الشعار", ex.InnerException ?? ex, "خطأ في الصورة");
                     }
                 }
             }
@@ -491,7 +494,10 @@ namespace SimpleAccountingAppNew
             var row = _officeExpenses.FirstOrDefault(e => e.ID == expenseId);
             if (row == null) return;
             OfficeExpensesDataGrid.SelectedItem = row;
-            Loaded += (_, _) => OfficeExpensesDataGrid.ScrollIntoView(row);
+            // تمرير عند الجاهزية فقط؛ اشتراك Loaded متراكم
+            // كان يعيد التمرير عند كل إظهار لاحق
+            AccountsShellHosting.ScrollIntoViewWhenLoaded(
+                OfficeExpensesDataGrid, row);
             _currentEditingExpense = row;
             _isAddingOrEditing = true;
             FormTitleTextBlock.Text = "تعديل مصروف";
@@ -503,6 +509,10 @@ namespace SimpleAccountingAppNew
 
         private void EditExpenseButton_Click(object sender, RoutedEventArgs e)
         {
+            // تعبئة نموذج التعديل نفسها بصلاحية Edit، لا
+            // الحفظ وحده بعد أن يرى المستخدم بيانات المصروف
+            if (!PermissionService.RequireOrWarn(AppPermission.Edit, Window.GetWindow(this)))
+                return;
             if (sender is Button btn && btn.CommandParameter is OfficeExpense expense)
             {
                 _currentEditingExpense = expense;
@@ -841,8 +851,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "تكرار مصروفات الشهر الماضي",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                ArabicError.Show(Window.GetWindow(this), "تكرار مصروفات الشهر الماضي", ex.InnerException ?? ex, "تكرار مصروفات الشهر الماضي");
             }
         }
 
@@ -891,8 +900,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء إنشاء الإيصال: {ex.Message}",
-                    "إيصال صرف مصروف", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(Window.GetWindow(this), "إنشاء إيصال صرف المصروف", ex.InnerException ?? ex, "إيصال صرف مصروف");
             }
         }
 
@@ -1028,7 +1036,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء التصدير:\n{ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(Window.GetWindow(this), "تصدير مصروفات المكتب", ex.InnerException ?? ex);
             }
         }
 
@@ -1045,7 +1053,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء الطباعة:\n{ex.Message}", "خطأ في الطباعة", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(Window.GetWindow(this), "طباعة مصروفات المكتب", ex.InnerException ?? ex, "خطأ في الطباعة");
             }
         }
 
@@ -1380,6 +1388,10 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
+            // مستضافًا يطلب مسار الرئيسية من Shell بدل فتح
+            // HomePage موازية؛ بلا مشترك يبقى الكلاسيكي
+            if (RequestRoute("home"))
+                return;
             WindowStateService.Navigate(Window.GetWindow(this), new HomePage());
         }
 

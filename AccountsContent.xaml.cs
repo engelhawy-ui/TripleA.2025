@@ -155,6 +155,7 @@ namespace SimpleAccountingAppNew
             // التخلص من سياق النافذة بعد اكتمال إغلاقها فعلًا
             AccountsShellHosting.OnHostWindowLoaded(this, () => IsHostedInShell,
                 host => host.Closed += AccountsForm_Closed);
+            ApplyPermissionGates();
         }
 
         private void AccountsForm_Closed(object? sender, EventArgs e)
@@ -162,7 +163,7 @@ namespace SimpleAccountingAppNew
             // Closed لا Closing: لا يموت السياق إن أُلغي إغلاق
             // وبقيت النافذة مفتوحة، ولا يُمسّ أي سياق مشترك
             // قد تكون الوجهة التالية التقطته قبل إغلاقنا.
-            _context.Dispose();
+            Cleanup();
         }
 
         // دالة لتحديث عنوان النافذة باسم الشركة من الإعدادات
@@ -205,7 +206,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء تحميل البيانات من قاعدة البيانات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(Window.GetWindow(this), "تحميل بيانات حسابات العملاء", ex.InnerException ?? ex);
             }
         }
 
@@ -530,7 +531,7 @@ namespace SimpleAccountingAppNew
             {
                 transactionScope?.Rollback();
                 ArabicError.Show(Window.GetWindow(this), "حفظ الحركة", ex.InnerException ?? ex);
-                Console.WriteLine($"Exception: {ex.Message}");
+                App.LogException(ex, "AccountsContent");
             }
             finally
             {
@@ -771,6 +772,17 @@ namespace SimpleAccountingAppNew
             }
 
             int clientId = selectedClient.ID;
+            // مستضافًا: مسار فواتير الشراء بمعاملات العميل
+            // والدفع المباشر بدل نافذة كلاسيكية فوق Shell،
+            // والرجوع بتاريخ Shell؛ بلا مشترك الكلاسيكي أدناه
+            if (RequestRoute("purchase-invoices",
+                    new Dictionary<string, string>
+                    {
+                        ["clientId"] = clientId.ToString(
+                            System.Globalization.CultureInfo.InvariantCulture),
+                        ["clientDirect"] = "true"
+                    }))
+                return;
             var page = new PurchaseInvoicesPage(clientId, clientDirect: true);
             bool returned = false;
             page.Closed += (_, _) =>
@@ -829,6 +841,10 @@ namespace SimpleAccountingAppNew
 
         private async void EditTransaction_Click(object sender, RoutedEventArgs e)
         {
+            // تعديل حركة قائمة بصلاحية Edit كما في بقية
+            // الصفحات؛ كان بلا بوابة داخلية اعتمادًا على القائمة
+            if (!PermissionService.RequireOrWarn(AppPermission.Edit, Window.GetWindow(this)))
+                return;
             try
             {
                 var transaction = (Transaction)((Button)sender).DataContext;
@@ -1001,13 +1017,13 @@ namespace SimpleAccountingAppNew
                         (transaction.Item, transaction.Amount, transaction.Date, transaction.Notes, transaction.Type) = snapshot;
                         _context.Entry(transaction).State = EntityState.Unchanged;
                         ArabicError.Show(Window.GetWindow(this), "حفظ تعديل الحركة", ex.InnerException ?? ex);
-                        Console.WriteLine($"Exception: {ex.Message}");
+                        App.LogException(ex, "AccountsContent");
                     }
                 }
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ أثناء محاولة تعديل المعاملة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(Window.GetWindow(this), "تعديل الحركة", ex.InnerException ?? ex);
             }
         }
 
@@ -1202,6 +1218,10 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
+            // مستضافًا يطلب مسار الرئيسية من Shell بدل فتح
+            // HomePage موازية؛ بلا مشترك يبقى الكلاسيكي
+            if (RequestRoute("home"))
+                return;
             // تنقّل مركزي: تُفتح الرئيسية وتُقفل هذه النافذة، بلا نافذتين.
             WindowStateService.Navigate(Window.GetWindow(this), new HomePage());
         }
@@ -1310,8 +1330,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء فتح نافذة طباعة كشف الحساب: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(Window.GetWindow(this), "فتح طباعة كشف الحساب", ex.InnerException ?? ex);
             }
             finally
             {
@@ -1439,8 +1458,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء إنشاء الإيصال: {ex.Message}", "إيصال استلام",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(Window.GetWindow(this), "إنشاء إيصال الاستلام", ex.InnerException ?? ex, "إيصال استلام");
             }
             finally { _statementExportBusy = false; }
         }
@@ -1465,8 +1483,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء تصدير كشف الحساب: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(Window.GetWindow(this), "تصدير كشف الحساب", ex.InnerException ?? ex);
             }
             finally
             {
@@ -1527,8 +1544,8 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show(
-                    $"تعذّر فتح رابط واتساب في المتصفح: {ex.Message}" +
+                MessageBox.Show(Window.GetWindow(this),
+                    ArabicError.Format("فتح رابط واتساب في المتصفح", ex) +
                     (copied
                         ? "\n\nنُسخ نص كشف الحساب في الحافظة؛ الصقه يدويًا في محادثة العميل."
                         : string.Empty),
@@ -1582,8 +1599,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"تعذّر إنشاء رابط الكشف: {ex.Message}", "رابط كشف حساب آمن",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(Window.GetWindow(this), "إنشاء رابط الكشف", ex.InnerException ?? ex, "رابط كشف حساب آمن");
             }
             finally { _statementExportBusy = false; }
         }
@@ -1609,8 +1625,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"تعذّر إلغاء روابط الكشف: {ex.Message}", "إلغاء روابط الكشف",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(Window.GetWindow(this), "إلغاء روابط الكشف", ex.InnerException ?? ex, "إلغاء روابط الكشف");
             }
             finally { _statementExportBusy = false; }
         }

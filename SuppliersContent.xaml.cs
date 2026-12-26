@@ -94,9 +94,15 @@ namespace SimpleAccountingAppNew
                 }
             }
             SetInputFieldsReadOnly(true);
+            ApplyPermissionGates();
+            // كلاسيكيًا التتبع/الحارس على نافذة الـwrapper كما
+            // كان؛ مستضافًا التتبع محصور في المحتوى نفسه حتى
+            // لا تعلّمه كتابة في صفحة Shell أخرى، ويُفك عند
+            // الإزالة النهائية، والحارس يقرأ المحتوى مباشرة
             AccountsShellHosting.OnHostWindowLoaded(this, () => IsHostedInShell,
                 host => { DirtyTracking.Attach(host, _dirty); UnsavedChangesGuard.Register(host, this); },
-                host => DirtyTracking.Attach(host, _dirty));
+                host => DetachDirtyTracking =
+                    AccountsShellHosting.AttachDirtyTracking(this, _dirty));
 
             // Subscribe to window closing event
             AccountsShellHosting.OnHostWindowLoaded(this, () => IsHostedInShell,
@@ -187,6 +193,8 @@ namespace SimpleAccountingAppNew
 
         private void AddNewSupplier_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.Create, Window.GetWindow(this)))
+                return;
             RevertPendingEdits();
             _isEditingOrAdding = true;
             SelectedSupplier = new SupplierOrContractor { Type = SupplierType.Supplier.ToString() };
@@ -197,6 +205,8 @@ namespace SimpleAccountingAppNew
 
         private void EditSupplier_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(AppPermission.Edit, Window.GetWindow(this)))
+                return;
             if (SelectedSupplier != null && SelectedSupplier.ID != 0)
             {
                 _isEditingOrAdding = true;
@@ -245,7 +255,7 @@ namespace SimpleAccountingAppNew
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show($"حدث خطأ أثناء حذف المورد: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                        ArabicError.Show(Window.GetWindow(this), "حذف المورد", ex.InnerException ?? ex);
                     }
                 }
             }
@@ -261,6 +271,13 @@ namespace SimpleAccountingAppNew
         /// <summary>حفظ بمسار الزر نفسه؛ true فقط إن حُفظ فعلًا وصُفّر علم التغييرات.</summary>
         private bool SaveSupplier()
         {
+            // حفظ جديد Create وقائم Edit بنفس دلالة بقية
+            // الصفحات؛ كان الحفظ بلا بوابة داخلية
+            if (!PermissionService.RequireOrWarn(
+                    SelectedSupplier is { ID: not 0 }
+                        ? AppPermission.Edit : AppPermission.Create,
+                    Window.GetWindow(this)))
+                return false;
             if (SelectedSupplier == null || string.IsNullOrWhiteSpace(SelectedSupplier.Name) || string.IsNullOrWhiteSpace(SelectedSupplier.Type))
             {
                 MessageBox.Show("اسم المورد ونوعه مطلوبان.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -311,7 +328,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء حفظ بيانات المورد: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(Window.GetWindow(this), "حفظ بيانات المورد", ex.InnerException ?? ex);
                 return false;
             }
         }
@@ -362,6 +379,10 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
+            // مستضافًا يطلب مسار الرئيسية من Shell بدل فتح
+            // HomePage موازية؛ بلا مشترك يبقى الكلاسيكي
+            if (RequestRoute("home"))
+                return;
             WindowStateService.Navigate(Window.GetWindow(this), new HomePage());
         }
 

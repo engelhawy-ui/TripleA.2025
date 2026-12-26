@@ -1,19 +1,46 @@
-﻿using System.Linq;
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
 using System.Threading.Tasks;
-using SimpleAccountingAppNew.Models;
 using System.Windows;
+using SimpleAccountingAppNew.Models;
+using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Services.Navigation;
 
 namespace SimpleAccountingAppNew
 {
     /// <summary>
-    /// وجه الاستضافة في Shell لمحتوى PurchaseInvoicesPage: ضبط الوضع قبل العرض
-    /// يخفي chrome المكرر، وRefreshData عند التفعيل، وحارس
-    /// المغادرة، والتنظيف عند الإزالة النهائية. الـwrapper
-    /// الكلاسيكي PurchaseInvoicesPage يبقي نقاط الدخول الحالية كما هي.
+    /// وجه الاستضافة في Shell لمحتوى فواتير الشراء (W5-wire):
+    /// دورة الحياة الرسمية تضبط IsHostedInShell من المحتوى
+    /// نفسه، وتطبق invoiceId بتحديد الفاتورة فعلًا وclientId
+    /// (+clientDirect من حسابات العملاء) ببدء فاتورة جديدة
+    /// للعميل بنفس حالة المنشئ الكلاسيكي، وintent add بفتح
+    /// نموذج إضافة محروسًا بصلاحية الإضافة؛ تغيير المعامل
+    /// على نسخة مفتوحة يحدّثها ولا يعرض فاتورة قديمة.
+    /// حارس المغادرة يقرأ IUnsavedChangesSource القائم،
+    /// وتتبع الاتساخ مستضافًا محصور في المحتوى وقابل للفك
+    /// عند الإزالة النهائية فقط.
+    /// العقد: docs/shell-w5-wire-contract.md.
     /// </summary>
     public partial class PurchaseInvoicesContent
+        : IShellPageLifecycle, IShellDirtySource
     {
         private bool _isHostedInShell;
+        private bool _cleanedUp;
+
+        // فك تتبع الاتساخ المحصور بالمحتوى (وضع Shell فقط)؛
+        // يضبطه ربط نافذة الاستضافة في المنشئ
+        internal Action? DetachDirtyTracking;
+
+        /// <summary>طلب انتقال لمسار Shell (routeKey + معاملات).</summary>
+        public event EventHandler<HomeRouteRequest>? RouteRequested;
+
+        internal bool RequestRoute(
+            string routeKey,
+            IReadOnlyDictionary<string, string>? parameters = null) =>
+            AccountsShellHosting.TryRequestRoute(
+                RouteRequested, this, routeKey, parameters);
 
         public bool IsHostedInShell
         {
@@ -26,20 +53,154 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        /// <summary>تحديث البيانات مع حفظ الفلاتر/الاختيار الحاليين قدر ما يفعله التحميل القائم.</summary>
+        /// <summary>بوابات أزرار التحرير/الحذف بنفس دلالات معالجاتها.</summary>
+        internal void ApplyPermissionGates()
+        {
+            AccountsShellHosting.GateButtons(this, AppPermission.Create,
+                "AddNewInvoiceButton", "ImportFromExcelButton");
+            AccountsShellHosting.GateButtons(this, AppPermission.Edit,
+                "EditInvoiceButton");
+            AccountsShellHosting.GateButtons(this, AppPermission.Delete,
+                "DeleteInvoiceButton");
+        }
+
+        public void OnShellInitialize(NavigationParameters parameters)
+        {
+            IsHostedInShell = true;
+            ApplyPermissionGates();
+            ApplyShellParameters(parameters);
+        }
+
+        public void OnShellRefresh(NavigationParameters parameters)
+        {
+            IsHostedInShell = true;
+            ApplyPermissionGates();
+            RefreshData();
+            ApplyShellParameters(parameters);
+        }
+
+        public void OnShellDispose() => Cleanup();
+
+        private void ApplyShellParameters(NavigationParameters parameters)
+        {
+            int? invoiceId =
+                parameters.GetInt(ShellParameterKeys.InvoiceId);
+            int? clientId =
+                parameters.GetInt(ShellParameterKeys.ClientId);
+            bool clientDirect = string.Equals(
+                parameters.GetString("clientDirect"), "true",
+                StringComparison.OrdinalIgnoreCase);
+            string? intent =
+                parameters.GetString(ShellParameterKeys.Intent);
+            if (!invoiceId.HasValue && !clientId.HasValue
+                && !clientDirect && intent == null)
+                return;
+            AccountsShellHosting.RunWhenLoaded(this, () =>
+            {
+                if (_cleanedUp)
+                    return;
+                if (invoiceId.HasValue)
+                    SelectInvoiceById(invoiceId.Value);
+                else if (clientId.HasValue || clientDirect)
+                    StartNewInvoiceForClient(clientId, clientDirect);
+                else if (intent == ShellIntents.Add)
+                    AddNewInvoice_Click(this, new RoutedEventArgs());
+            });
+        }
+
+        // تحديد فاتورة الرابط العميق فعلًا بلا فلتر بحث
+        // يحجبها؛ غيابها يمسح التحديد القديم بدل عرضه زورًا
+        private void SelectInvoiceById(int invoiceId)
+        {
+            if (!string.IsNullOrEmpty(InvoiceSearchBox.Text))
+                InvoiceSearchBox.Text = string.Empty;
+            LoadPurchaseInvoices();
+            var invoice = PurchaseInvoices.FirstOrDefault(
+                i => i.ID == invoiceId);
+            if (invoice == null)
+            {
+                SelectedPurchaseInvoice = null!;
+                UpdateControlStates(false);
+                AccountsShellHosting.ShowArabicWarning(this,
+                    "فاتورة الشراء المطلوب فتحها غير موجودة الآن. " +
+                    "اختر فاتورة من القائمة.",
+                    "فواتير الشراء");
+                return;
+            }
+            _isAddingNewInvoice = false;
+            _isEditMode = false;
+            SelectedPurchaseInvoice = invoice;
+            UpdateControlStates(false);
+            AccountsShellHosting.ScrollIntoViewWhenLoaded(
+                PurchaseInvoicesDataGrid, invoice);
+        }
+
+        // فاتورة جديدة لعميل بعينه: نفس حالة منشئ
+        // clientDirect الكلاسيكي حرفيًا (حالة الدفع المباشر
+        // والربط الخلفي الفوري)، محروسة بصلاحية الإضافة
+        private void StartNewInvoiceForClient(
+            int? clientId, bool clientDirect)
+        {
+            if (!PermissionService.RequireOrWarn(
+                    AppPermission.Create, Window.GetWindow(this)))
+                return;
+            _pendingLinkNotes.Clear();
+            _isAddingNewInvoice = true;
+            _isEditMode = false;
+            SelectedPurchaseInvoice = new PurchaseInvoice
+            {
+                InvoiceNumber = GenerateInvoiceNumber(),
+                Items = new ObservableCollection<PurchaseInvoiceItem>(),
+                InvoiceDate = DateTime.Today,
+                ClientId = clientId,
+                Payer = clientDirect
+                    ? PurchaseInvoicePayer.ClientDirectPaid
+                    : PurchaseInvoicePayer.Office,
+                IsApproved = true,
+                IsPaid = clientDirect
+            };
+            UpdateControlStates(true);
+            if (clientDirect && clientId.HasValue)
+                EnsureClientDirectLinks(allowDialog: false, _pendingLinkNotes);
+            _dirty.Arm();
+        }
+
+        /// <summary>
+        /// تحديث القوائم؛ نموذج متسخ لا يُمسّ (إعادة بناء
+        /// قوائم المورد/العميل كانت قد تربك اختياراته).
+        /// </summary>
         public void RefreshData()
         {
+            if (_cleanedUp || HasUnsavedChanges)
+                return;
+            int? selectedId = SelectedPurchaseInvoice?.ID;
             LoadData();
+            if (selectedId.HasValue && selectedId.Value != 0)
+            {
+                var reselected = PurchaseInvoices.FirstOrDefault(
+                    i => i.ID == selectedId.Value);
+                if (reselected != null)
+                    SelectedPurchaseInvoice = reselected;
+            }
         }
 
         public Task<bool> ConfirmLeaveAsync()
             => AccountsShellHosting.ConfirmLeaveAsync(
                 this, IsHostedInShell, this);
 
-        /// <summary>تنظيف عند إزالة المحتوى نهائيًا من Shell (لا عند مجرد إخفائه).</summary>
+        /// <summary>
+        /// تنظيف عند الإزالة النهائية فقط: فك تتبع الاتساخ؛
+        /// سياق الصفحة static مشترك فلا يُتخلص منه هنا.
+        /// </summary>
         public void Cleanup()
         {
-            // سياق الصفحة static مشترك؛ لا يُتخلص منه عند إزالة المحتوى من Shell.
+            if (_cleanedUp)
+                return;
+            _cleanedUp = true;
+            RouteRequested = null;
+            DetachDirtyTracking?.Invoke();
+            DetachDirtyTracking = null;
+            _dirty.Disarm();
         }
     }
 }

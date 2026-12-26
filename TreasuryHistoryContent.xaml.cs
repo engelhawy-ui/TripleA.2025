@@ -17,11 +17,21 @@ namespace SimpleAccountingAppNew.Views
 {
     public partial class TreasuryHistoryContent : UserControl, INotifyPropertyChanged
     {
-        private void BackToReportsCenter_Click(object sender, System.Windows.RoutedEventArgs e) =>
+        private void BackToReportsCenter_Click(object sender, System.Windows.RoutedEventArgs e)
+        {
+            // مستضافًا يطلب مسار مركز التقارير من Shell بدل
+            // نافذة موازية؛ بلا مشترك يبقى الكلاسيكي
+            if (RequestRoute("reports-center"))
+                return;
             SimpleAccountingAppNew.Views.ReportNavigation.GoReportsCenter(Window.GetWindow(this)!);
+        }
 
-        private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
+        private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e)
+        {
+            if (RequestRoute("home"))
+                return;
             SimpleAccountingAppNew.Views.ReportNavigation.GoHome(Window.GetWindow(this)!);
+        }
 
         private void ExitButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
             SimpleAccountingAppNew.Views.ReportNavigation.ExitApp();
@@ -163,6 +173,7 @@ namespace SimpleAccountingAppNew.Views
                 host.Closed += (_, _) => { _closed = true; _dbContext.Dispose(); };
             });
 
+            ApplyPermissionGates();
             // تحميل البيانات ثم تطبيق الفلاتر — بالترتيب، لا بالتوازي
             // (كان الجدول يظهر فارغًا عند الفتح لأن الفلترة سبقت التحميل)
             _ = InitializeAsync();
@@ -212,6 +223,9 @@ namespace SimpleAccountingAppNew.Views
 
         private async Task LoadEmployeesAsync()
         {
+            // التحديث عند التفعيل يحفظ موظف الفلتر المختار
+            // بدل إرجاعه إلى «الكل» صامتًا
+            int? selectedEmployeeId = SelectedEmployee?.Id;
             Employees.Clear();
             Employees.Add(new Employee { Id = 0, Name = "الكل" });
             var employeesFromDb = await _dbContext.Employees.ToListAsync();
@@ -219,7 +233,13 @@ namespace SimpleAccountingAppNew.Views
             {
                 Employees.Add(emp);
             }
-            SelectedEmployee = Employees.FirstOrDefault(e => e.Id == 0) ?? Employees.FirstOrDefault();
+            SelectedEmployee =
+                (selectedEmployeeId.HasValue
+                    ? Employees.FirstOrDefault(
+                        e => e.Id == selectedEmployeeId.Value)
+                    : null)
+                ?? Employees.FirstOrDefault(e => e.Id == 0)
+                ?? Employees.FirstOrDefault();
         }
 
         private async Task LoadAllTransactionsAsync()
@@ -380,6 +400,11 @@ namespace SimpleAccountingAppNew.Views
 
         private void BackToTreasuryButton_Click(object sender, RoutedEventArgs e)
         {
+            // مستضافًا يطلب مسار الخزينة من Shell؛ إغلاق
+            // الحامل كان سيغلق Shell نفسها. بلا مشترك
+            // (كلاسيكي/حوار) يبقى الإغلاق كما كان
+            if (RequestRoute("treasury"))
+                return;
             Window.GetWindow(this)?.Close();
         }
 
@@ -412,8 +437,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء تصدير البيانات: {ex.Message}", "خطأ في التصدير",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(Window.GetWindow(this), "تصدير سجل الخزينة", ex.InnerException ?? ex, "خطأ في التصدير");
             }
         }
 

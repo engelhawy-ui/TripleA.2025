@@ -106,18 +106,19 @@ namespace SimpleAccountingAppNew.Views
             _timer.Tick += (sender, e) => UpdateDateTime();
             _timer.Start();
 
-            // الاشتراك في حدث تحديث المعاملات
-            SharedServices.TreasuryEvents.TransactionUpdated += RefreshData;
+            ApplyPermissionGates();
+            // الاشتراك في حدث تحديث المعاملات والمؤقت يعيشان
+            // ما عاشت الصفحة؛ فكهما عند الإزالة النهائية
+            // (Cleanup) لا عند مجرد Unloaded/إخفاء مستضافًا،
+            // وإلا عادت نسخة معاد استخدامها بلا تحديث حي
+            EnsureAlive();
 
-            // عند إلغاء تحميل الصفحة، يجب إلغاء الاشتراك من الحدث والمؤقت لتجنب تسرب الذاكرة
             this.Unloaded += (sender, e) =>
             {
-                _timer.Stop();
-                SharedServices.TreasuryEvents.TransactionUpdated -= RefreshData;
-                // داخل Shell قد يُعاد استخدام الصفحة/السياق المشترك
-                // بعد إخفائها؛ التخلص منه كلاسيكي فقط كما كان.
-                if (!IsHostedInShell)
-                    DbContextManager.DisposeSharedContext();
+                if (IsHostedInShell)
+                    return;
+                Cleanup();
+                DbContextManager.DisposeSharedContext();
             };
         }
 
@@ -203,42 +204,82 @@ namespace SimpleAccountingAppNew.Views
 
         private void DepositButton_Click(object sender, RoutedEventArgs e)
         {
+            // بوابة مطابقة لصلاحية مسار الخزينة؛ الحوار
+            // المركز نفسه يبقى نافذة كما هو
+            if (!PermissionService.RequireOrWarn(
+                    AppPermission.ViewFinancialRecords,
+                    Window.GetWindow(this)))
+                return;
             DirectDepositWindow depositWindow = new();
             depositWindow.ShowDialog();
         }
 
         private void WithdrawButton_Click(object sender, RoutedEventArgs e)
         {
+            // بوابة مطابقة لصلاحية مسار الخزينة؛ الحوار
+            // المركز نفسه يبقى نافذة كما هو
+            if (!PermissionService.RequireOrWarn(
+                    AppPermission.ViewFinancialRecords,
+                    Window.GetWindow(this)))
+                return;
             DirectWithdrawalWindow withdrawalWindow = new();
             withdrawalWindow.ShowDialog();
         }
 
         private void TransferButton_Click(object sender, RoutedEventArgs e)
         {
+            // بوابة مطابقة لصلاحية مسار الخزينة؛ الحوار
+            // المركز نفسه يبقى نافذة كما هو
+            if (!PermissionService.RequireOrWarn(
+                    AppPermission.ViewFinancialRecords,
+                    Window.GetWindow(this)))
+                return;
             DirectTransferWindow transferWindow = new();
             transferWindow.ShowDialog();
         }
 
         private void ViewHistoryButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(
+                    AppPermission.ViewFinancialRecords,
+                    Window.GetWindow(this)))
+                return;
+            // مستضافًا مسار سجل الخزينة داخل Shell بدل حوار
+            // فوقها؛ بلا مشترك يبقى الحوار الكلاسيكي
+            if (RequestRoute("treasury-history"))
+                return;
             TreasuryHistoryWindow historyWindow = new();
             historyWindow.ShowDialog();
         }
 
         private void ReportsButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(
+                    AppPermission.ViewFinancialRecords,
+                    Window.GetWindow(this)))
+                return;
+            if (RequestRoute("treasury-reports"))
+                return;
             WindowStateService.Navigate(
                 Window.GetWindow(this), new TreasuryReportsPage(), closeCurrent: false);
         }
 
         private void EmployeeCommitmentButton_Click(object sender, RoutedEventArgs e)
         {
+            // بوابة مطابقة لصلاحية مسار الخزينة؛ الحوار
+            // المركز نفسه يبقى نافذة كما هو
+            if (!PermissionService.RequireOrWarn(
+                    AppPermission.ViewFinancialRecords,
+                    Window.GetWindow(this)))
+                return;
             EmployeeCommitmentWindow commitmentWindow = new();
             commitmentWindow.ShowDialog();
         }
 
         private void HomePage_Click(object sender, RoutedEventArgs e)
         {
+            if (RequestRoute("home"))
+                return;
             WindowStateService.Navigate(Window.GetWindow(this), new HomePage());
         }
 
