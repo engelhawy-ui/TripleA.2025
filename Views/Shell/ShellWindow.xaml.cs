@@ -1038,15 +1038,12 @@ namespace SimpleAccountingAppNew.Views.Shell
         {
             if (_closingApproved)
                 return;
-            // إغلاق الـShell يمر بحارس التغييرات أولًا، ثم
-            // تأكيد الخروج كسلوك أزرار الخروج القائمة
+            // إغلاق الـShell بزر النافذة يمر بحارس التغييرات
+            // فقط، كإغلاق الرئيسية القائمة تمامًا بلا تأكيد
+            // إضافي؛ تأكيد الخروج يبقى لإجراء القائمة الصريح
             e.Cancel = true;
             if (!await _adapter.ConfirmLeaveAsync(
                     this, _navigation.CurrentContent))
-                return;
-            if (!SafeConfirm.Ask(this,
-                    "هل أنت متأكد أنك تريد الخروج من البرنامج؟",
-                    "تأكيد الخروج", yesText: "نعم، الخروج"))
                 return;
             _closingApproved = true;
             _adapter.CloseOpenWindow();
