@@ -217,7 +217,7 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void Pages_SearchDisabledWhileEditing_AndReselectAfterSave()
         {
-            string clients = Source("ClientsPage.xaml.cs");
+            string clients = Source("ClientsPageContent.xaml.cs");
             Assert.Contains("PieceNumberSearch.IsEnabled = !isAddingOrEditing", clients);
             Assert.Contains("if (_isAddingNewClient || _isEditMode)", clients);
             // «بدون» للمهندس/الاستشاري واسترجاع الإلغاء وحفظ العرض
