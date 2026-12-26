@@ -15,19 +15,21 @@ namespace SimpleAccountingAppNew.Tests
     /// </summary>
     public class ShellW6HostingTests
     {
-        private static string Source(params string[] parts)
+        private static string RepoRoot()
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
             for (int i = 0; i < 10 && dir != null; i++, dir = dir.Parent)
             {
                 if (File.Exists(Path.Combine(dir.FullName,
                         "SimpleAccountingAppNew.csproj")))
-                    return File.ReadAllText(
-                        Path.Combine(dir.FullName, Path.Combine(parts)))
-                        .Replace("\r\n", "\n");
+                    return dir.FullName;
             }
             throw new InvalidOperationException("لم يُعثر على جذر المشروع");
         }
+
+        private static string Source(params string[] parts) =>
+            File.ReadAllText(Path.Combine(RepoRoot(), Path.Combine(parts)))
+                .Replace("\r\n", "\n");
 
         // الشاشة، مجلدها، منشئ الـwrapper كما كان قبل التحويل
         public static TheoryData<string, string, string> WindowScreens => new()
@@ -482,6 +484,111 @@ namespace SimpleAccountingAppNew.Tests
                 Source("EmployeesPage.xaml.cs"));
             Assert.Contains("HostWindow.Title = windowTitle;",
                 Source("ExcelFilesPage.xaml.cs"));
+        }
+
+        [Fact]
+        public void W6Xaml_XStaticReferences_ResolveToOwningType()
+        {
+            // استخراج المحتوى نقل الأعضاء الساكنة من اسم الشاشة
+            // الأصلي (صار wrapper نافذة رفيعًا) إلى نوع المحتوى،
+            // فبقي {x:Static local:TreasuryReportsPage.CurrentDate}
+            // يشير لنوع لا يملك العضو وكسر البناء MC3011 (Windows CI
+            // 51879886419). كل مرجع x:Static في XAML مملوك لـW6 يجب
+            // أن يحلّ لنوع موجود في namespace البادئة ويملك العضو
+            // ساكنًا/ثابتًا (أو يرثه من قاعدة) — لا اسم wrapper.
+            var xamlFiles = WindowScreens
+                .Select(row => PathOf((string)row[1], (string)row[0]))
+                .SelectMany(screen => new[]
+                    { screen + "Content.xaml", screen + ".xaml" })
+                .Concat(new[]
+                {
+                    "SettingsPage.xaml", "AIChatPage.xaml",
+                    "ManageTemplatePlaceholdersPage.xaml"
+                })
+                .ToList();
+
+            // تثبيت الحالة التي كسرت البناء بعينها
+            string treasury = Source("Views", "TreasuryReportsPageContent.xaml");
+            Assert.Contains(
+                "{x:Static local:TreasuryReportsPageContent.CurrentDate}",
+                treasury);
+            Assert.DoesNotContain(
+                "{x:Static local:TreasuryReportsPage.CurrentDate}", treasury);
+
+            foreach (string file in xamlFiles)
+            {
+                string xaml = Source(file.Split('/'));
+                var prefixes = Regex.Matches(xaml,
+                        @"xmlns:(?<prefix>\w+)=""clr-namespace:(?<ns>[\w.]+)")
+                    .ToDictionary(m => m.Groups["prefix"].Value,
+                        m => m.Groups["ns"].Value);
+                foreach (Match reference in Regex.Matches(xaml,
+                             @"\{x:Static\s+(?<prefix>\w+):" +
+                             @"(?<type>\w+)\.(?<member>\w+)\}"))
+                {
+                    string prefix = reference.Groups["prefix"].Value;
+                    string type = reference.Groups["type"].Value;
+                    string member = reference.Groups["member"].Value;
+                    Assert.True(prefixes.TryGetValue(prefix, out string ns),
+                        $"{file}: x:Static prefix '{prefix}' has no " +
+                        "clr-namespace mapping");
+                    Assert.True(
+                        StaticMemberExists(ns, type, member,
+                            new System.Collections.Generic.HashSet<string>()),
+                        $"{file}: x:Static {prefix}:{type}.{member} does " +
+                        $"not resolve to a static/const member of {ns}.{type}");
+                }
+            }
+        }
+
+        // ملفات إعلان النوع (partial) في namespace بعينه، ثم فحص
+        // العضو ساكنًا/ثابتًا فيها أو في قواعد النوع تباعًا.
+        private static bool StaticMemberExists(
+            string ns, string type, string member,
+            System.Collections.Generic.HashSet<string> visited)
+        {
+            if (!visited.Add(ns + "." + type))
+                return false;
+            bool typeFound = false;
+            var bases = new System.Collections.Generic.List<string>();
+            foreach (string path in Directory.EnumerateFiles(
+                         RepoRoot(), "*.cs", SearchOption.AllDirectories))
+            {
+                string relative = path.Substring(RepoRoot().Length);
+                if (relative.Contains("SimpleAccountingAppNew.Tests") ||
+                    relative.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") ||
+                    relative.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+                    continue;
+                string code = File.ReadAllText(path);
+                if (!Regex.IsMatch(code,
+                        @"(?m)^namespace\s+" + Regex.Escape(ns) + @"\b"))
+                    continue;
+                foreach (Match declaration in Regex.Matches(code,
+                             @"\b(?<kind>class|struct|enum)\s+" +
+                             Regex.Escape(type) +
+                             @"\b(?:\s*:\s*(?<bases>[^{]+))?"))
+                {
+                    typeFound = true;
+                    if (Regex.IsMatch(code,
+                            @"\b(?:static|const)\s+[\w<>\[\],?.]+\s+" +
+                            Regex.Escape(member) + @"\s*(=|;|\{|\(|=>)"))
+                        return true;
+                    // عضو enum حقل ساكن ضمنيًا بلا كلمة static
+                    if (declaration.Groups["kind"].Value == "enum" &&
+                        Regex.IsMatch(code,
+                            @"(?m)^\s*" + Regex.Escape(member) +
+                            @"\s*(=|,|})"))
+                        return true;
+                    if (declaration.Groups["bases"].Success)
+                        bases.AddRange(declaration.Groups["bases"].Value
+                            .Split(',')
+                            .Select(b => b.Trim().Split('<')[0]
+                                .Split('.').Last())
+                            .Where(b => b.Length > 0));
+                }
+            }
+            return typeFound && bases.Any(b =>
+                StaticMemberExists(ns, b, member, visited));
         }
 
         [Fact]

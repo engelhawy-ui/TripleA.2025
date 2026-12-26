@@ -93,7 +93,7 @@
                 <TextBlock Text="🏦" FontSize="24" Margin="0,0,15,0" VerticalAlignment="Center"/>
                 <TextBlock Text="تقارير الخزينة" FontSize="24" FontWeight="Bold"
                           Foreground="White" VerticalAlignment="Center"/>
-                <TextBlock Text="{Binding Source={x:Static local:TreasuryReportsPage.CurrentDate}, StringFormat='{}{0:yyyy-MM-dd}'}"
+                <TextBlock Text="{Binding Source={x:Static local:TreasuryReportsPageContent.CurrentDate}, StringFormat='{}{0:yyyy-MM-dd}'}"
                           FontSize="14" Foreground="#BDC3C7"
                           VerticalAlignment="Center" Margin="20,0,0,0"/>
                 </StackPanel>
