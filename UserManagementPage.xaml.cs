@@ -4,6 +4,7 @@ using SimpleAccountingAppNew;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 using System;
+using SimpleAccountingAppNew.Views;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
@@ -13,7 +14,7 @@ using System.Windows.Controls;
 
 namespace SimpleAccountingAppNew
 {
-    public partial class UserManagementPage : Window, INotifyPropertyChanged
+    public partial class UserManagementPageContent : ReportsAdminContentBase, INotifyPropertyChanged
     {
         private readonly AppDbContext _context;
         private ObservableCollection<User> _users = new();
@@ -55,9 +56,10 @@ namespace SimpleAccountingAppNew
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
 
-        public UserManagementPage()
+        public UserManagementPageContent()
         {
             InitializeComponent();
+            RegisterShellChrome(HomeButton, ExitButton, ShellSidebar);
             _context = DbContextManager.GetSharedContext();
             DataContext = this;
 
@@ -80,15 +82,25 @@ namespace SimpleAccountingAppNew
                 }
             }
 
-            this.Closing += UserManagementPage_Closing;
-
             // إدارة المستخدمين Admin/Manager فقط مهما كان مسار الفتح
-            PermissionService.GuardWindowOnLoad(this, AppPermission.ManageUsers);
+            GuardWindowPermissionOnLoad(AppPermission.ManageUsers);
+
+            // كشف تعديل غير محفوظ للمضيف فقط؛ لا يغيّر الحفظ/الإلغاء.
+            EnableDirtyTracking();
+            ResetTrackedDirty();
         }
 
-        private void UserManagementPage_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+        // كان في Closing للنافذة المستقلة؛ الآن عند Closed عبر
+        // الـwrapper، وداخل Shell عند التخلص الصريح فقط.
+        public override void OnHostClosing()
         {
             DbContextManager.DisposeSharedContext();
+        }
+
+        public override void RefreshOnActivate()
+        {
+            if (!HasUnsavedChanges)
+                LoadUsers();
         }
 
         private void UpdateUserDetailsUI()
@@ -138,7 +150,7 @@ namespace SimpleAccountingAppNew
 
         private void SaveUser_Click(object sender, RoutedEventArgs e)
         {
-            if (!PermissionService.RequireOrWarn(AppPermission.ManageUsers, this))
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageUsers, HostWindow))
                 return;
             string username = UsernameRules.Normalize(UsernameTextBox.Text);
             string password = PasswordBox.Password.Trim();
@@ -245,17 +257,17 @@ namespace SimpleAccountingAppNew
             }
             catch (DbUpdateException ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء حفظ المستخدم: {ex.InnerException?.Message ?? ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(HostWindow, "حفظ المستخدم", ex.InnerException ?? ex);
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ غير متوقع: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(HostWindow, "حفظ المستخدم", ex.InnerException ?? ex);
             }
         }
 
         private void EditUser_Click(object sender, RoutedEventArgs e)
         {
-            if (!PermissionService.RequireOrWarn(AppPermission.ManageUsers, this))
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageUsers, HostWindow))
                 return;
             if (sender is Button button && button.DataContext is User userToEdit)
             {
@@ -277,7 +289,7 @@ namespace SimpleAccountingAppNew
 
         private void DeleteUser_Click(object sender, RoutedEventArgs e)
         {
-            if (!PermissionService.RequireOrWarn(AppPermission.ManageUsers, this))
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageUsers, HostWindow))
                 return;
             // زر الحذف داخل الصف يجب أن يحذف مستخدم الصف نفسه لا المحدد في الجدول
             if (sender is Button rowButton && rowButton.DataContext is User rowUser)
@@ -317,7 +329,7 @@ namespace SimpleAccountingAppNew
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show($"حدث خطأ أثناء حذف المستخدم: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                        ArabicError.Show(HostWindow, "حذف المستخدم", ex.InnerException ?? ex);
                     }
                 }
             }
@@ -333,7 +345,7 @@ namespace SimpleAccountingAppNew
             // ككل أزرار الإدارة: صلاحية ManageUsers صراحة، لا
             // الاكتفاء بحارس فتح النافذة (جلسة تبدّلت صلاحيتها
             // أو نافذة باقية بعد قفل الخمول لا تعيد الفحص)
-            if (!PermissionService.RequireOrWarn(AppPermission.ManageUsers, this))
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageUsers, HostWindow))
                 return;
             if (sender is Button rowButton && rowButton.DataContext is User rowUser)
                 SelectedUser = rowUser;
@@ -384,11 +396,12 @@ namespace SimpleAccountingAppNew
 
         private void NewUser_Click(object sender, RoutedEventArgs e)
         {
-            if (!PermissionService.RequireOrWarn(AppPermission.ManageUsers, this))
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageUsers, HostWindow))
                 return;
             _isAddingNewUser = true;
             ResetForm();
             SetInputFieldsReadOnly(false);
+            ResetTrackedDirty();
             UsernameTextBox.Focus();
         }
 
@@ -456,11 +469,12 @@ namespace SimpleAccountingAppNew
                 Users.Add(user);
             }
             RefreshDefaultAccountNotice();
+            ResetTrackedDirty();
         }
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            WindowStateService.Navigate(this, new HomePage());
+            NavigateToWindow(new HomePage());
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
@@ -484,6 +498,8 @@ namespace SimpleAccountingAppNew
                 ResetForm();
                 SetInputFieldsReadOnly(true);
             }
+            // تعبئة الحقول برمجيًا عند التحديد ليست تعديلًا.
+            ResetTrackedDirty();
         }
     }
 }

@@ -576,8 +576,8 @@ namespace SimpleAccountingAppNew.Tests
             var root = FindRepoRoot();
             foreach (var relative in new[]
                      {
-                         "Views/TreasuryReportsPage.xaml",
-                         "Views/AdvancedReportsWindow.xaml"
+                         "Views/TreasuryReportsPageContent.xaml",
+                         "Views/AdvancedReportsWindowContent.xaml"
                      })
             {
                 var xaml = File.ReadAllText(Path.Combine(root, relative));

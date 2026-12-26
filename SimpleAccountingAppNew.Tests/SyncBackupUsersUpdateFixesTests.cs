@@ -435,7 +435,7 @@ namespace SimpleAccountingAppNew.Tests
 
             string window = Read("Views", "BackupRestoreWindow.xaml.cs");
             int closing = window.IndexOf(
-                "BackupRestoreWindow_Closing", StringComparison.Ordinal);
+                "public override void OnHostClosing()", StringComparison.Ordinal);
             string closingBody = window.Substring(closing, 900);
             Assert.DoesNotContain("CreateBackupAsync", closingBody);
             Assert.Contains("TrySaveSettings", window);

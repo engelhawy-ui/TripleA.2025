@@ -26,12 +26,15 @@ namespace SimpleAccountingAppNew
         public SettingsPage(bool scrollToCloudSync = false)
         {
             _scrollToCloudSync = scrollToCloudSync;
+            _hosting = new ReportsAdminContentBehavior(
+                this, content => Content = content);
             InitializeComponent();
+            RegisterShellChrome(HomeButton);
 
             // الإعدادات Admin/Manager فقط مهما كان مسار الفتح: عند
             // الرفض لا تُحمَّل قيم الإعدادات في الحقول أصلًا، وحارس
             // التحميل يستبدل المحتوى برسالة الرفض.
-            PermissionService.GuardPageOnLoad(this, AppPermission.ManageSettings);
+            GuardPagePermissionOnLoad(AppPermission.ManageSettings);
             if (!PermissionService.CanCurrentUser(AppPermission.ManageSettings))
                 return;
 
@@ -40,6 +43,13 @@ namespace SimpleAccountingAppNew
             // يُنفَّذ فعليًا: المصدر الحالي GitHub ثابت في
             // UpdateService، فلا تُحمَّل قيم ميتة ولا تُحفظ.
             RefreshCloudSyncStatus();
+
+            // كشف تغييرات غير محفوظة للمضيف فقط (حارس مغادرة Shell):
+            // لا يغيّر الحفظ الصريح، ويتجاهل صفحات الإعدادات الفرعية
+            // داخل الإطار لأن لها حراسها الخاصة.
+            EnableDirtyTracking(source =>
+                !IsDescendantOf(source, SettingsFrame));
+            ResetTrackedDirty();
 
             // القدوم من شارة حالة المزامنة: مرّر لبطاقة المزامنة السحابية
             // أسفل الصفحة وأبرزها بدل ترك المستخدم عند بيانات الشركة
@@ -170,7 +180,7 @@ namespace SimpleAccountingAppNew
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show($"حدث خطأ أثناء تحميل صورة الشعار: {ex.Message}", "خطأ في الصورة", MessageBoxButton.OK, MessageBoxImage.Error);
+                        ArabicError.Show(HostWindow, "تحميل صورة الشعار", ex.InnerException ?? ex, "خطأ في الصورة");
                         CompanyLogoImage.Source = null; // مسح الصورة في حالة الخطأ
                     }
                 }
@@ -251,7 +261,7 @@ namespace SimpleAccountingAppNew
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"حدث خطأ أثناء نسخ ملف اللوجو: {ex.Message}", "خطأ في نسخ الملف", MessageBoxButton.OK, MessageBoxImage.Error);
+                    ArabicError.Show(HostWindow, "نسخ ملف اللوجو", ex.InnerException ?? ex, "خطأ في نسخ الملف");
                 }
             }
         }
@@ -917,6 +927,7 @@ namespace SimpleAccountingAppNew
             BackupEncryptionConfirmBox.Clear();
             RefreshBackupEncryptionStatus();
             RefreshFullBackupStatus();
+            ResetTrackedDirty();
             MessageBox.Show(
                 "تم حفظ الإعدادات بنجاح." +
                 (liveDatabasePathAfterSwitch != null
@@ -1156,7 +1167,7 @@ namespace SimpleAccountingAppNew
             {
                 checkingWindow.Close();
                 MessageBox.Show(
-                    $"حدث خطأ أثناء التحقق من التحديثات: {ex.Message}",
+                    ArabicError.Format("التحقق من التحديثات", ex.InnerException ?? ex),
                     "خطأ",
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
@@ -1503,7 +1514,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"فشل قطع الاتصال: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(HostWindow, "قطع الاتصال بحساب جوجل", ex.InnerException ?? ex);
             }
             finally
             {
@@ -1562,5 +1573,19 @@ namespace SimpleAccountingAppNew
             }
         }
 
+
+        private static bool IsDescendantOf(
+            DependencyObject source, DependencyObject ancestor)
+        {
+            for (DependencyObject? current = source; current != null;
+                 current = System.Windows.Media.VisualTreeHelper.GetParent(current))
+            {
+                if (ReferenceEquals(current, ancestor))
+                    return true;
+            }
+            return false;
+        }
+
+        public void RefreshOnActivate() => RefreshCloudSyncStatus();
     }
 }

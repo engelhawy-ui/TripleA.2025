@@ -13,7 +13,7 @@ using Microsoft.Win32;
 
 namespace SimpleAccountingAppNew.Views
 {
-    public partial class BackupRestoreWindow : Window, INotifyPropertyChanged
+    public partial class BackupRestoreWindowContent : ReportsAdminContentBase, INotifyPropertyChanged
     {
         private readonly BackupService _backupService;
         private readonly CloudSyncService _cloudSyncService;
@@ -41,9 +41,10 @@ namespace SimpleAccountingAppNew.Views
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
 
-        public BackupRestoreWindow()
+        public BackupRestoreWindowContent()
         {
             InitializeComponent();
+            RegisterShellChrome(HomeButton, ExitButton, ShellSidebar);
 
             // Initialize services
             _backupService = new BackupService(new AppDbContext());
@@ -73,11 +74,11 @@ namespace SimpleAccountingAppNew.Views
             // Check cloud sync status
             CheckCloudSyncStatus();
 
-            // Setup window closing event for exit backup
-            this.Closing += BackupRestoreWindow_Closing;
+            // إيقاف المؤقّت انتقل إلى OnHostClosing (Closed عبر
+            // الـwrapper؛ داخل Shell عند التخلص الصريح فقط).
 
             // النسخ والاستعادة Admin/Manager فقط مهما كان مسار الفتح
-            PermissionService.GuardWindowOnLoad(this, AppPermission.Backup);
+            GuardWindowPermissionOnLoad(AppPermission.Backup);
             _initializing = false;
         }
 
@@ -147,7 +148,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                ArabicError.Show(this, "تحميل ملفات النسخ الاحتياطي", ex.InnerException ?? ex);
+                ArabicError.Show(HostWindow, "تحميل ملفات النسخ الاحتياطي", ex.InnerException ?? ex);
             }
         }
 
@@ -182,7 +183,7 @@ namespace SimpleAccountingAppNew.Views
         {
             if (!BackupFileEncryption.IsEncryptedFile(path))
                 return string.Empty; // ليست مشفرة: لا كلمة سر مطلوبة
-            return BackupPasswordPrompt.Ask(this,
+            return BackupPasswordPrompt.Ask(HostWindow,
                 $"النسخة «{Path.GetFileName(path)}» مشفرة بكلمة سر.\n" +
                 "أدخل كلمة سر التشفير لفكها واستعادتها. كلمة خاطئة أو إلغاء " +
                 "يعني عدم استبدال أي شيء.");
@@ -195,7 +196,7 @@ namespace SimpleAccountingAppNew.Views
         /// </summary>
         private async void TrialRestoreButton_Click(object sender, RoutedEventArgs e)
         {
-            if (!PermissionService.RequireOrWarn(AppPermission.Restore, this))
+            if (!PermissionService.RequireOrWarn(AppPermission.Restore, HostWindow))
                 return;
             try
             {
@@ -248,14 +249,14 @@ namespace SimpleAccountingAppNew.Views
             catch (Exception ex)
             {
                 UpdateStatus("خطأ في تجربة الاستعادة", false);
-                ArabicError.Show(this, "تجربة الاستعادة",
+                ArabicError.Show(HostWindow, "تجربة الاستعادة",
                     ex.InnerException ?? ex);
             }
         }
 
         private async void CreateBackupButton_Click(object sender, RoutedEventArgs e)
         {
-            if (!PermissionService.RequireOrWarn(AppPermission.Backup, this))
+            if (!PermissionService.RequireOrWarn(AppPermission.Backup, HostWindow))
                 return;
             try
             {
@@ -342,13 +343,13 @@ namespace SimpleAccountingAppNew.Views
             catch (Exception ex)
             {
                 UpdateStatus("خطأ في إنشاء النسخة الاحتياطية", false);
-                ArabicError.Show(this, "إنشاء النسخة الاحتياطية", ex.InnerException ?? ex);
+                ArabicError.Show(HostWindow, "إنشاء النسخة الاحتياطية", ex.InnerException ?? ex);
             }
         }
 
         private async void RestoreBackupButton_Click(object sender, RoutedEventArgs e)
         {
-            if (!PermissionService.RequireOrWarn(AppPermission.Restore, this))
+            if (!PermissionService.RequireOrWarn(AppPermission.Restore, HostWindow))
                 return;
             try
             {
@@ -394,7 +395,7 @@ namespace SimpleAccountingAppNew.Views
                     // التشغيل فوراً مع خيار مصالحة المزامنة، بدل رسالة
                     // «يرجى إعادة التشغيل» التي كانت تترك العمل على بيانات
                     // قديمة في الذاكرة فوق المستعادة. BackupService لا يُلمس.
-                    App.HandleRestoreCompleted(this,
+                    App.HandleRestoreCompleted(HostWindow,
                         $"استعادة من قائمة النسخ: {selected.Name}");
                 }
                 else
@@ -407,13 +408,13 @@ namespace SimpleAccountingAppNew.Views
             catch (Exception ex)
             {
                 UpdateStatus("خطأ في استعادة النسخة الاحتياطية", false);
-                ArabicError.Show(this, "استعادة النسخة الاحتياطية", ex.InnerException ?? ex);
+                ArabicError.Show(HostWindow, "استعادة النسخة الاحتياطية", ex.InnerException ?? ex);
             }
         }
 
         private async void RestoreFromFileButton_Click(object sender, RoutedEventArgs e)
         {
-            if (!PermissionService.RequireOrWarn(AppPermission.Restore, this))
+            if (!PermissionService.RequireOrWarn(AppPermission.Restore, HostWindow))
                 return;
             try
             {
@@ -565,7 +566,7 @@ namespace SimpleAccountingAppNew.Views
                     {
                         UpdateStatus("تم استعادة قاعدة البيانات بنجاح", false);
                         // بند 7: فرض إعادة التشغيل + خيار مصالحة المزامنة
-                        App.HandleRestoreCompleted(this, restoredToCustomPath
+                        App.HandleRestoreCompleted(HostWindow, restoredToCustomPath
                             ? $"استعادة من ملف إلى مسار مخصص حُدّث في الإعدادات: {Path.GetFileName(selectedFile)}"
                             : $"استعادة من ملف: {Path.GetFileName(selectedFile)}");
                     }
@@ -580,13 +581,13 @@ namespace SimpleAccountingAppNew.Views
             catch (Exception ex)
             {
                 UpdateStatus("خطأ في استعادة قاعدة البيانات", false);
-                ArabicError.Show(this, "استعادة قاعدة البيانات", ex.InnerException ?? ex);
+                ArabicError.Show(HostWindow, "استعادة قاعدة البيانات", ex.InnerException ?? ex);
             }
         }
 
         private async void SyncToCloudButton_Click(object sender, RoutedEventArgs e)
         {
-            if (!PermissionService.RequireOrWarn(AppPermission.Backup, this))
+            if (!PermissionService.RequireOrWarn(AppPermission.Backup, HostWindow))
                 return;
             try
             {
@@ -611,13 +612,13 @@ namespace SimpleAccountingAppNew.Views
             catch (Exception ex)
             {
                 UpdateStatus("خطأ في المزامنة مع السحابة", false);
-                ArabicError.Show(this, "المزامنة مع السحابة", ex.InnerException ?? ex);
+                ArabicError.Show(HostWindow, "المزامنة مع السحابة", ex.InnerException ?? ex);
             }
         }
 
         private async void SyncFromCloudButton_Click(object sender, RoutedEventArgs e)
         {
-            if (!PermissionService.RequireOrWarn(AppPermission.Restore, this))
+            if (!PermissionService.RequireOrWarn(AppPermission.Restore, HostWindow))
                 return;
             try
             {
@@ -642,13 +643,13 @@ namespace SimpleAccountingAppNew.Views
             catch (Exception ex)
             {
                 UpdateStatus("خطأ في المزامنة من السحابة", false);
-                ArabicError.Show(this, "المزامنة من السحابة", ex.InnerException ?? ex);
+                ArabicError.Show(HostWindow, "المزامنة من السحابة", ex.InnerException ?? ex);
             }
         }
 
         private async void SetupCloudSyncButton_Click(object sender, RoutedEventArgs e)
         {
-            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings, this))
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings, HostWindow))
                 return;
             try
             {
@@ -699,7 +700,7 @@ namespace SimpleAccountingAppNew.Views
             catch (Exception ex)
             {
                 UpdateStatus("خطأ في إعداد المزامنة", false);
-                ArabicError.Show(this, "إعداد المزامنة", ex.InnerException ?? ex);
+                ArabicError.Show(HostWindow, "إعداد المزامنة", ex.InnerException ?? ex);
             }
         }
 
@@ -773,7 +774,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                ArabicError.Show(this, "فتح مجلد النسخ الاحتياطي", ex.InnerException ?? ex);
+                ArabicError.Show(HostWindow, "فتح مجلد النسخ الاحتياطي", ex.InnerException ?? ex);
             }
         }
 
@@ -799,7 +800,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                ArabicError.Show(this, "فتح مجلد المزامنة السحابية", ex.InnerException ?? ex);
+                ArabicError.Show(HostWindow, "فتح مجلد المزامنة السحابية", ex.InnerException ?? ex);
             }
         }
 
@@ -833,7 +834,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                ArabicError.Show(this, "نسخ المسار", ex.InnerException ?? ex);
+                ArabicError.Show(HostWindow, "نسخ المسار", ex.InnerException ?? ex);
             }
         }
 
@@ -848,7 +849,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                ArabicError.Show(this, "نسخ المسار", ex.InnerException ?? ex);
+                ArabicError.Show(HostWindow, "نسخ المسار", ex.InnerException ?? ex);
             }
         }
 
@@ -857,11 +858,11 @@ namespace SimpleAccountingAppNew.Views
             try
             {
                 // Open the main window (HomePage), inheriting window state
-                WindowStateService.Navigate(this, new HomePage());
+                NavigateToWindow(new HomePage());
             }
             catch (Exception ex)
             {
-                ArabicError.Show(this, "فتح الصفحة الرئيسية", ex.InnerException ?? ex);
+                ArabicError.Show(HostWindow, "فتح الصفحة الرئيسية", ex.InnerException ?? ex);
             }
         }
 
@@ -879,13 +880,13 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                ArabicError.Show(this, "الخروج من التطبيق", ex.InnerException ?? ex);
+                ArabicError.Show(HostWindow, "الخروج من التطبيق", ex.InnerException ?? ex);
             }
         }
 
         private void BrowseBackupPathButton_Click(object sender, RoutedEventArgs e)
         {
-            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings, this))
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings, HostWindow))
                 return;
             try
             {
@@ -957,7 +958,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                ArabicError.Show(this, "اختيار المسار", ex.InnerException ?? ex);
+                ArabicError.Show(HostWindow, "اختيار المسار", ex.InnerException ?? ex);
             }
         }
 
@@ -1068,7 +1069,7 @@ namespace SimpleAccountingAppNew.Views
                 return;
             // التفعيل يحذف نسخًا بالتدوير: صلاحية نسخ صراحة،
             // وحفظ متحقَّق قبل أي حذف، وتراجع عند فشله
-            if (!PermissionService.RequireOrWarn(AppPermission.Backup, this))
+            if (!PermissionService.RequireOrWarn(AppPermission.Backup, HostWindow))
             {
                 KeepLast10BackupsCheckBox.IsChecked =
                     SettingsManager.CurrentSettings?.KeepLast10AutomaticBackups ?? true;
@@ -1100,7 +1101,13 @@ namespace SimpleAccountingAppNew.Views
             }
         }
 
-        private void BackupRestoreWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+        public override void RefreshOnActivate()
+        {
+            LoadBackupFiles();
+            CheckCloudSyncStatus();
+        }
+
+        public override void OnHostClosing()
         {
             // مسار إغلاق موحد: نسخة «عند الخروج» مسؤولية إغلاق
             // البرنامج وحده (App.OnExit بصيغة ExitBackup_ وتدويرها).
@@ -1114,7 +1121,7 @@ namespace SimpleAccountingAppNew.Views
         {
             if (_backupService == null || _initializing)
                 return;
-            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings, this))
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings, HostWindow))
             {
                 AutoBackupCheckBox.IsChecked =
                     SettingsManager.CurrentSettings?.AutoBackup ?? true;
@@ -1145,7 +1152,7 @@ namespace SimpleAccountingAppNew.Views
                 || BackupIntervalComboBox.SelectedIndex < 0
                 || BackupIntervalComboBox.SelectedIndex > 3)
                 return;
-            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings, this))
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings, HostWindow))
             {
                 BackupIntervalComboBox.SelectedIndex = Math.Clamp(
                     SettingsManager.CurrentSettings?.BackupIntervalIndex ?? 0, 0, 3);

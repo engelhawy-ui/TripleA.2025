@@ -177,7 +177,7 @@ namespace SimpleAccountingAppNew.Tests
         public void HelpWarning_HiddenWhenEmpty_AndTopicsColumnWide()
         {
             string code = File.ReadAllText(Path.Combine(RepoRoot(), "Views", "HelpWindow.xaml.cs"));
-            string xaml = File.ReadAllText(Path.Combine(RepoRoot(), "Views", "HelpWindow.xaml"));
+            string xaml = File.ReadAllText(Path.Combine(RepoRoot(), "Views", "HelpWindowContent.xaml"));
             Assert.Contains("IsNullOrWhiteSpace(topic?.Warning)", code);
             Assert.Contains("TopicWarningBorder.Visibility", code);
             Assert.Contains("Width=\"400\"", xaml);

@@ -1,5 +1,6 @@
-﻿// ManageTemplatePlaceholdersPage.xaml.cs
+// ManageTemplatePlaceholdersPage.xaml.cs
 using System;
+using SimpleAccountingAppNew.Views;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -60,9 +61,12 @@ namespace SimpleAccountingAppNew
 
         public ManageTemplatePlaceholdersPage()
         {
+            _hosting = new ReportsAdminContentBehavior(
+                this, content => Content = content);
             InitializeComponent();
+            RegisterShellChrome(HomeButton, ExitButton, ShellSidebar);
             // صفحة إعدادات فرعية: Admin/Manager فقط ولو فُتحت مباشرة
-            PermissionService.GuardPageOnLoad(this, AppPermission.ManageSettings);
+            GuardPagePermissionOnLoad(AppPermission.ManageSettings);
             _context = DbContextManager.GetSharedContext();
 
             // حقول الكتالوج مجمعة بفئاتها في القائمة المنسدلة
@@ -225,6 +229,8 @@ namespace SimpleAccountingAppNew
             ConstantTextBox.Text,
             EnabledCheckBox.IsChecked == true);
 
+        public bool HasUnsavedChanges => EditorIsDirty;
+
         private bool EditorIsDirty =>
             _editorMode != EditorMode.None && EditorValues() != _editorSnapshot;
 
@@ -386,7 +392,7 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 _context.ChangeTracker.Clear();
-                MessageBox.Show($"تعذّر حفظ العنصر:\n{ex.Message}",
+                MessageBox.Show(ArabicError.Format("حفظ العنصر", ex.InnerException ?? ex),
                     "عناصر القوالب", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
@@ -432,7 +438,7 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 _context.ChangeTracker.Clear();
-                MessageBox.Show($"تعذّر حذف العنصر:\n{ex.Message}",
+                MessageBox.Show(ArabicError.Format("حذف العنصر", ex.InnerException ?? ex),
                     "عناصر القوالب", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
@@ -471,7 +477,7 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 _context.ChangeTracker.Clear();
-                MessageBox.Show($"تعذّر تغيير حالة العنصر:\n{ex.Message}",
+                MessageBox.Show(ArabicError.Format("تغيير حالة العنصر", ex.InnerException ?? ex),
                     "عناصر القوالب", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -503,7 +509,7 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 _context.ChangeTracker.Clear();
-                MessageBox.Show($"تعذّرت استعادة الافتراضية:\n{ex.Message}",
+                MessageBox.Show(ArabicError.Format("استعادة العناصر الافتراضية", ex.InnerException ?? ex),
                     "عناصر القوالب", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -704,9 +710,12 @@ namespace SimpleAccountingAppNew
                 settingsPage.SettingsFrame.Navigate(null);
                 settingsPage.BackToSettingsButton.Visibility = Visibility.Collapsed;
             }
-            else if (NavigationService != null && NavigationService.CanGoBack)
+            else
             {
-                NavigationService.GoBack();
+                // بلا صفحة إعدادات أب (استضافة مباشرة داخل Shell):
+                // اطلب من المضيف الرجوع بدل NavigationService الذي
+                // لم يعد موجودًا بعد تحويل الصفحة إلى محتوى.
+                CloseHost();
             }
         }
 

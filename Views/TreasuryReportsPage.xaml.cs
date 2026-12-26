@@ -16,13 +16,17 @@ using SimpleAccountingAppNew.Services.Export;
 
 namespace SimpleAccountingAppNew.Views
 {
-    public partial class TreasuryReportsPage : Window, INotifyPropertyChanged
+    public partial class TreasuryReportsPageContent : ReportsAdminContentBase, INotifyPropertyChanged
     {
-        private void BackToReportsCenter_Click(object sender, System.Windows.RoutedEventArgs e) =>
-            SimpleAccountingAppNew.Views.ReportNavigation.GoReportsCenter(this);
+        private void BackToReportsCenter_Click(object sender, System.Windows.RoutedEventArgs e)
+        {
+            if (HostWindow is { } hostWindow) SimpleAccountingAppNew.Views.ReportNavigation.GoReportsCenter(hostWindow);
+        }
 
-        private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
-            SimpleAccountingAppNew.Views.ReportNavigation.GoHome(this);
+        private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e)
+        {
+            if (HostWindow is { } hostWindow) SimpleAccountingAppNew.Views.ReportNavigation.GoHome(hostWindow);
+        }
 
         private void ExitButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
             SimpleAccountingAppNew.Views.ReportNavigation.ExitApp();
@@ -245,9 +249,10 @@ namespace SimpleAccountingAppNew.Views
 
         private bool _isLoading = false;
 
-        public TreasuryReportsPage()
+        public TreasuryReportsPageContent()
         {
             InitializeComponent();
+            RegisterShellChrome(BackButton, HomeButton, ExitButton);
             _context = DbContextManager.GetSharedContext();
 
             // Initialize date range
@@ -264,15 +269,16 @@ namespace SimpleAccountingAppNew.Views
             // Load initial data
             LoadData();
 
-            // Subscribe to window closing event
-            this.Closing += TreasuryReportsPage_Closing;
+            // تصريف السياق انتقل إلى OnHostClosing (Closed عبر
+            // الـwrapper؛ داخل Shell عند التخلص الصريح فقط).
         }
 
-        private void TreasuryReportsPage_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+        public override void OnHostClosing()
         {
-            // Dispose the shared context when window closes
             DbContextManager.DisposeSharedContext();
         }
+
+        public override void RefreshOnActivate() => LoadData();
 
         private void LoadData()
         {
@@ -300,7 +306,7 @@ namespace SimpleAccountingAppNew.Views
             {
                 StatusText.Text = "❌ حدث خطأ";
 
-                ArabicError.Show(this, "تحميل بيانات التقارير", ex);
+                ArabicError.Show(HostWindow, "تحميل بيانات التقارير", ex);
             }
             finally
             {
@@ -473,7 +479,7 @@ namespace SimpleAccountingAppNew.Views
             catch (Exception ex)
             {
                 StatusText.Text = "❌ فشل التحديث";
-                ArabicError.Show(this, "تحديث بيانات التقارير", ex);
+                ArabicError.Show(HostWindow, "تحديث بيانات التقارير", ex);
             }
         }
 
@@ -535,14 +541,14 @@ namespace SimpleAccountingAppNew.Views
                     LoadTreasurySnapshot(), from, to, account,
                     DateTime.Now, CompanyInfoService.CompanyName);
                 var result = await new ExportService().ShowSaveDialogAndExportAsync(
-                    document, ExportService.TabularFormats, owner: this);
+                    document, ExportService.TabularFormats, owner: HostWindow);
                 StatusText.Text = result.Success ? "✅ تم التصدير بنجاح"
                     : result.Cancelled ? "جاهز" : "❌ فشل التصدير";
             }
             catch (Exception ex)
             {
                 StatusText.Text = "❌ فشل التصدير";
-                ArabicError.Show(this, "تصدير التقرير", ex, "خطأ في التصدير");
+                ArabicError.Show(HostWindow, "تصدير التقرير", ex, "خطأ في التصدير");
             }
         }
 
@@ -561,7 +567,7 @@ namespace SimpleAccountingAppNew.Views
             if (choice == MessageBoxResult.Yes)
             {
                 await new ExportService().ShowSaveDialogAndExportAsync(
-                    document, ExportService.TabularFormats, owner: this);
+                    document, ExportService.TabularFormats, owner: HostWindow);
             }
             else if (choice == MessageBoxResult.No)
             {
@@ -577,13 +583,13 @@ namespace SimpleAccountingAppNew.Views
             try
             {
                 StatusText.Text = "🖨️ معاينة وطباعة التقرير...";
-                ReportPrintHelper.ShowPrintWindow(document, this);
+                ReportPrintHelper.ShowPrintWindow(document, HostWindow);
                 StatusText.Text = "جاهز";
             }
             catch (Exception ex)
             {
                 StatusText.Text = "❌ فشلت الطباعة";
-                ArabicError.Show(this, $"طباعة {reportName}", ex, "خطأ في الطباعة");
+                ArabicError.Show(HostWindow, $"طباعة {reportName}", ex, "خطأ في الطباعة");
             }
         }
 
@@ -615,7 +621,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                ArabicError.Show(this, "فتح سجل الحركات", ex);
+                ArabicError.Show(HostWindow, "فتح سجل الحركات", ex);
             }
         }
 
@@ -631,7 +637,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                ArabicError.Show(this, "فتح نافذة إضافة حركة", ex);
+                ArabicError.Show(HostWindow, "فتح نافذة إضافة حركة", ex);
             }
         }
 
@@ -662,7 +668,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                ArabicError.Show(this, "إنشاء تقرير كشف الخزينة", ex);
+                ArabicError.Show(HostWindow, "إنشاء تقرير كشف الخزينة", ex);
             }
         }
 
@@ -681,7 +687,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                ArabicError.Show(this, "إنشاء تقرير حركة اليوم", ex);
+                ArabicError.Show(HostWindow, "إنشاء تقرير حركة اليوم", ex);
             }
         }
 
@@ -700,7 +706,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                ArabicError.Show(this, "إنشاء تقرير جرد الخزينة", ex);
+                ArabicError.Show(HostWindow, "إنشاء تقرير جرد الخزينة", ex);
             }
         }
 
@@ -721,7 +727,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                ArabicError.Show(this, "إنشاء تقرير المصروفات الرئيسية", ex);
+                ArabicError.Show(HostWindow, "إنشاء تقرير المصروفات الرئيسية", ex);
             }
         }
 
@@ -742,7 +748,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                ArabicError.Show(this, "إنشاء تقرير الدخل", ex);
+                ArabicError.Show(HostWindow, "إنشاء تقرير الدخل", ex);
             }
         }
 
@@ -765,7 +771,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                ArabicError.Show(this, "إنشاء تقرير المصروفات", ex);
+                ArabicError.Show(HostWindow, "إنشاء تقرير المصروفات", ex);
             }
         }
 
@@ -786,7 +792,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                ArabicError.Show(this, "إنشاء تقرير تحليل الأداء", ex);
+                ArabicError.Show(HostWindow, "إنشاء تقرير تحليل الأداء", ex);
             }
         }
 
@@ -795,12 +801,12 @@ namespace SimpleAccountingAppNew.Views
             try
             {
                 var customReportWindow = new CustomReportWindow();
-                customReportWindow.Owner = this;
+                customReportWindow.Owner = HostWindow;
                 customReportWindow.ShowDialog();
             }
             catch (Exception ex)
             {
-                ArabicError.Show(this, "فتح نافذة التقرير المخصص", ex);
+                ArabicError.Show(HostWindow, "فتح نافذة التقرير المخصص", ex);
             }
         }
 

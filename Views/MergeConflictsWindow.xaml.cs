@@ -22,7 +22,7 @@ namespace SimpleAccountingAppNew.Views
     /// القيم مخزنة في جدول التعارضات كنص بثقافة ثابتة (وBLOB كـ base64) — تُعاد كتابتها
     /// هنا بأنواعها الأصلية حسب نوع العمود المعلن في المخطط.
     /// </summary>
-    public partial class MergeConflictsWindow : Window
+    public partial class MergeConflictsWindowContent : ReportsAdminContentBase
     {
         private readonly string _dbPath;
 
@@ -47,7 +47,7 @@ namespace SimpleAccountingAppNew.Views
                 Cols.FirstOrDefault(c => string.Equals(c.Name, column, StringComparison.OrdinalIgnoreCase)).Type ?? string.Empty;
         }
 
-        public MergeConflictsWindow(string dbPath)
+        public MergeConflictsWindowContent(string dbPath)
         {
             InitializeComponent();
             _dbPath = dbPath;
@@ -515,6 +515,6 @@ namespace SimpleAccountingAppNew.Views
         private static string Param(string column) =>
             "p_" + new string(column.Select(ch => char.IsLetterOrDigit(ch) ? ch : '_').ToArray());
 
-        private void CloseButton_Click(object sender, RoutedEventArgs e) => Close();
+        private void CloseButton_Click(object sender, RoutedEventArgs e) => CloseHost();
     }
 }

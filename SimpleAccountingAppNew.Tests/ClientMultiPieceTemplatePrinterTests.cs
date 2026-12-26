@@ -354,7 +354,7 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void FilesScreenAndPreview_PrinterComboWired()
         {
-            string filesXaml = ReadRepo("ExcelFilesPage.xaml");
+            string filesXaml = ReadRepo("ExcelFilesPageContent.xaml");
             string filesCode = ReadRepo("ExcelFilesPage.xaml.cs");
             Assert.Contains("x:Name=\"PrinterComboBox\"", filesXaml);
             Assert.Contains("TemplatePrinterService.ListPrinters", filesCode);

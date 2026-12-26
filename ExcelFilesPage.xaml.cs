@@ -1,4 +1,5 @@
 using System;
+using SimpleAccountingAppNew.Views;
 using System.Windows;
 using System.Windows.Controls;
 using System.IO;
@@ -1329,15 +1330,16 @@ namespace SimpleAccountingAppNew
                 .Replace(" مصري", string.Empty);
     }
 
-    public partial class ExcelFilesPage : Window
+    public partial class ExcelFilesPageContent : ReportsAdminContentBase
     {
         private readonly int _selectedClientId;
 
         private enum TemplateKind { Excel, Word }
 
-        public ExcelFilesPage(int clientId)
+        public ExcelFilesPageContent(int clientId)
         {
             InitializeComponent();
+            RegisterShellChrome(HomeButton, ExitButton, BackToClientManagementButton, ShellSidebar);
             _selectedClientId = clientId;
             LoadExcelFileNames();
             LoadClientNameHeader();
@@ -1457,7 +1459,15 @@ namespace SimpleAccountingAppNew
                     .FirstOrDefault();
                 if (!string.IsNullOrWhiteSpace(ownerName))
                 {
-                    Title = $"إدارة الملفات — {ownerName}";
+                    // العنوان على نافذة الـwrapper المستقلة فقط؛
+                    // المحتوى يُنشأ قبل الاستضافة فلا HostWindow بعد،
+                    // وداخل Shell لا يُمس عنوان الـShell.
+                    string windowTitle = $"إدارة الملفات — {ownerName}";
+                    Loaded += (_, _) =>
+                    {
+                        if (!IsShellHosted && HostWindow != null)
+                            HostWindow.Title = windowTitle;
+                    };
                     PageTitleTextBlock.Text = $"اختيار ملف للعمل — {ownerName}";
                 }
             }
@@ -1753,7 +1763,7 @@ namespace SimpleAccountingAppNew
         private async void PrintTemplateDirect(object sender, TemplateKind kind)
         {
             if (_printingTemplate) return;
-            if (!PermissionService.RequireOrWarn(AppPermission.Print, this))
+            if (!PermissionService.RequireOrWarn(AppPermission.Print, HostWindow))
                 return;
             if (sender is not FrameworkElement clicked || clicked.Tag is not string settingName) return;
 
@@ -1826,12 +1836,12 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            WindowStateService.Navigate(this, new HomePage());
+            NavigateToWindow(new HomePage());
         }
 
         private void BackToClientManagementButton_Click(object sender, RoutedEventArgs e)
         {
-            WindowStateService.Navigate(this, new ClientsPage());
+            NavigateToWindow(new ClientsPage());
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
