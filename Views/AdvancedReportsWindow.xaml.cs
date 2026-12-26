@@ -13,6 +13,7 @@ using OxyPlot.Series;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Export;
+using SimpleAccountingAppNew.Services.Navigation;
 
 namespace SimpleAccountingAppNew.Views
 {
@@ -44,18 +45,22 @@ namespace SimpleAccountingAppNew.Views
     {
         private void BackToReportsCenter_Click(object sender, RoutedEventArgs e)
         {
-            if (HostWindow is { } hostWindow) ReportNavigation.GoReportsCenter(hostWindow);
+            NavigateToRoute(ShellRoutes.ReportsCenter, null,
+                () => new ReportsCenterWindow());
         }
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            if (HostWindow is { } hostWindow) ReportNavigation.GoHome(hostWindow);
+            NavigateToRoute(ShellRoutes.Home, null, () => new HomePage());
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e) =>
             ReportNavigation.ExitApp();
 
-        private readonly AppDbContext _context;
+        // السياق المشترك يُقرأ عند كل استعمال لا يُلتقط مرة واحدة:
+        // تصريف شاشة سابقة له عند إزالتها النهائية لا يكسر هذه
+        // الشاشة، وGetSharedContext يعيد إنشاءه إن صُرّف.
+        private AppDbContext _context => DbContextManager.GetSharedContext();
         private bool _exportOrPrintInProgress;
         private ObservableCollection<MonthlyData> _monthlyData = new();
         private ObservableCollection<CategoryData> _categoryData = new();
@@ -97,7 +102,11 @@ namespace SimpleAccountingAppNew.Views
         {
             InitializeComponent();
             RegisterShellChrome(BackButton, HomeButton, ExitButton, ShellSidebar);
-            _context = DbContextManager.GetSharedContext();
+            SetUnsavedChangesTitle("التقارير المتقدمة");
+            // بوابة فتح داخلية مطابقة لصلاحية المسار (ViewReports):
+            // الاعتماد على بوابة مركز التقارير وحدها كان يترك الفتح
+            // المباشر بلا حارس.
+            GuardWindowPermissionOnLoad(AppPermission.ViewReports);
 
             FromDateDatePicker.SelectedDate = DateTime.Today.AddMonths(-12);
             ToDateDatePicker.SelectedDate = DateTime.Today;
@@ -108,9 +117,10 @@ namespace SimpleAccountingAppNew.Views
         // كان في Closing للنافذة المستقلة؛ الآن يستدعيه الـwrapper عند
         // Closed، وداخل Shell لا يُستدعى إلا عند التخلص الصريح حتى لا
         // يفقد محتوى مُعاد استخدامه سياقه المشترك بمجرد التنقل.
+        // لا تصريف للسياق المشترك عند الإزالة: صفحة تالية قد
+        // تكون بُنيت أصلًا وتعمل عليه، ويُقرأ عند كل استعمال.
         public override void OnHostClosing()
         {
-            DbContextManager.DisposeSharedContext();
         }
 
         public override void RefreshOnActivate() => LoadReportData();

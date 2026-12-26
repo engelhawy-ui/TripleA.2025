@@ -3,7 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="أسعار الخامات والتسعير الاسترشادي"
         FlowDirection="RightToLeft"
-        Background="{StaticResource PrimaryBackgroundColor}">
+        Background="{StaticResource PrimaryBackgroundColor}"
+        AutomationProperties.AutomationId="W6.MaterialPricesPage">
     <Page.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>

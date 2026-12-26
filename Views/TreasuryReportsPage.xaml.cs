@@ -13,6 +13,7 @@ using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Export;
+using SimpleAccountingAppNew.Services.Navigation;
 
 namespace SimpleAccountingAppNew.Views
 {
@@ -20,18 +21,21 @@ namespace SimpleAccountingAppNew.Views
     {
         private void BackToReportsCenter_Click(object sender, System.Windows.RoutedEventArgs e)
         {
-            if (HostWindow is { } hostWindow) SimpleAccountingAppNew.Views.ReportNavigation.GoReportsCenter(hostWindow);
+            NavigateToRoute(ShellRoutes.ReportsCenter, null,
+                () => new ReportsCenterWindow());
         }
 
         private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e)
         {
-            if (HostWindow is { } hostWindow) SimpleAccountingAppNew.Views.ReportNavigation.GoHome(hostWindow);
+            NavigateToRoute(ShellRoutes.Home, null, () => new HomePage());
         }
 
         private void ExitButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
             SimpleAccountingAppNew.Views.ReportNavigation.ExitApp();
 
-        private readonly AppDbContext _context;
+        // السياق المشترك يُقرأ عند كل استعمال لا يُلتقط مرة واحدة
+        // حتى لا يصرفه إغلاق شاشة سابقة تحت هذه الشاشة.
+        private AppDbContext _context => DbContextManager.GetSharedContext();
         private DateTime _fromDate;
         private DateTime _toDate;
         private decimal _currentBalance;
@@ -253,7 +257,9 @@ namespace SimpleAccountingAppNew.Views
         {
             InitializeComponent();
             RegisterShellChrome(BackButton, HomeButton, ExitButton);
-            _context = DbContextManager.GetSharedContext();
+            SetUnsavedChangesTitle("تقارير الخزينة");
+            // بوابة فتح داخلية مطابقة لصلاحية المسار (ViewReports).
+            GuardWindowPermissionOnLoad(AppPermission.ViewReports);
 
             // Initialize date range
             ToDate = DateTime.Today;
@@ -273,9 +279,10 @@ namespace SimpleAccountingAppNew.Views
             // الـwrapper؛ داخل Shell عند التخلص الصريح فقط).
         }
 
+        // لا تصريف للسياق المشترك عند الإزالة: صفحة تالية قد
+        // تكون بُنيت أصلًا وتعمل عليه، ويُقرأ عند كل استعمال.
         public override void OnHostClosing()
         {
-            DbContextManager.DisposeSharedContext();
         }
 
         public override void RefreshOnActivate() => LoadData();
@@ -616,8 +623,11 @@ namespace SimpleAccountingAppNew.Views
             // Open TreasuryHistoryWindow to show all transactions
             try
             {
-                var historyWindow = new TreasuryHistoryWindow();
-                historyWindow.Show();
+                // سجل الحركات وجهة رئيسية: طلب مسار مستضافًا،
+                // وكلاسيكيًا يُفتح بلا إغلاق هذه الشاشة كما كان.
+                NavigateToRoute(ShellRoutes.TreasuryHistory, null,
+                    () => new TreasuryHistoryWindow(),
+                    closeCurrent: false);
             }
             catch (Exception ex)
             {

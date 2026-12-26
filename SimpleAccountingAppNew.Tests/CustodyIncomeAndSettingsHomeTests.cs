@@ -392,8 +392,12 @@ namespace SimpleAccountingAppNew.Tests
                         < placeholders.IndexOf("SettingsHomeNavigation.GoHome",
                             StringComparison.Ordinal));
 
-            // بلا حارس قائم لا يُضاف حارس جديد: رئيسية الإعدادات،
-            // ورجوع المهندسين/تكاليف التراخيص للإعدادات
+            // رئيسية الإعدادات بلا حارس تأكيد إضافي: حارس مغادرة
+            // Shell (IUnsavedChangesSource) هو الحارس، والكلاسيكي
+            // كما كان. أما رجوع المهندسين/تكاليف التراخيص فصار له
+            // حارس تجاهل كلاسيكي بإصلاح تكامل W6 لأن اتساخهما كان
+            // يضيع صامتًا عند تبديل الإطار — supersedes القاعدة
+            // القديمة «بلا حارس جديد» لهذين الرجوعين بعينهما.
             string settingsHome = ExtractMethod(File.ReadAllText(
                 Path.Combine(root, "SettingsPage.xaml.cs")),
                 "HomeButton_Click");
@@ -408,8 +412,8 @@ namespace SimpleAccountingAppNew.Tests
                 string back = ExtractMethod(File.ReadAllText(
                     Path.Combine(root, file)),
                     "BackToSettingsButton_Click");
-                Assert.DoesNotContain("غير محفوظة", back);
-                Assert.DoesNotContain("ConfirmDiscard", back);
+                Assert.Contains("ConfirmDiscardIfDirtyClassic()", back);
+                Assert.Contains("ShellRoutes.Settings", back);
             }
 
             // حالتا الاستضافة نفسهما كما هما: إطار الرئيسية

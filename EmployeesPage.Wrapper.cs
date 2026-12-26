@@ -21,7 +21,7 @@ namespace SimpleAccountingAppNew
             HostedContent = new EmployeesPageContent(preselectedEmployeeId);
             Content = HostedContent;
             HostedContent.AttachStandaloneDirtyGuard(this);
-            Closed += (_, _) => HostedContent.OnHostClosing();
+            Closed += (_, _) => HostedContent.Cleanup();
         }
 
         // يبقى متاحًا على الاسم الأصلي كما تستخدمه الاختبارات القائمة.

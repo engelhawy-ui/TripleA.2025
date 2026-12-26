@@ -78,9 +78,9 @@
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <StackPanel Orientation="Horizontal">
-                                <Button Content="تعديل" Margin="5,0" AutomationProperties.AutomationId="UserManagementPage.EditUser" Click="EditUser_Click" Style="{StaticResource SuccessButtonStyle}" Padding="8,4"/>
-                                <Button Content="حذف" Margin="5,0" AutomationProperties.AutomationId="UserManagementPage.DeleteUser" Click="DeleteUser_Click" Style="{StaticResource DangerButtonStyle}" Padding="8,4"/>
-                                <Button Content="تعطيل/تفعيل" AutomationProperties.AutomationId="UserManagementPage.ToggleActiveUser" Click="ToggleActiveUser_Click" Style="{StaticResource SuccessButtonStyle}" Padding="8,4"/>
+                                <Button Content="تعديل" Margin="5,0" AutomationProperties.AutomationId="UserManagementPage.EditUser" Click="EditUser_Click" IsEnabled="{Binding CanManageUsers, RelativeSource={RelativeSource AncestorType=views:ReportsAdminContentBase}}" Style="{StaticResource SuccessButtonStyle}" Padding="8,4"/>
+                                <Button Content="حذف" Margin="5,0" AutomationProperties.AutomationId="UserManagementPage.DeleteUser" Click="DeleteUser_Click" IsEnabled="{Binding CanManageUsers, RelativeSource={RelativeSource AncestorType=views:ReportsAdminContentBase}}" Style="{StaticResource DangerButtonStyle}" Padding="8,4"/>
+                                <Button Content="تعطيل/تفعيل" AutomationProperties.AutomationId="UserManagementPage.ToggleActiveUser" Click="ToggleActiveUser_Click" IsEnabled="{Binding CanManageUsers, RelativeSource={RelativeSource AncestorType=views:ReportsAdminContentBase}}" Style="{StaticResource SuccessButtonStyle}" Padding="8,4"/>
                             </StackPanel>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>

@@ -45,6 +45,7 @@ namespace SimpleAccountingAppNew.Views
         {
             InitializeComponent();
             RegisterShellChrome(HomeButton, ExitButton, ShellSidebar);
+            SetUnsavedChangesTitle("النسخ الاحتياطي والاستعادة");
 
             // Initialize services
             _backupService = new BackupService(new AppDbContext());
@@ -857,8 +858,9 @@ namespace SimpleAccountingAppNew.Views
         {
             try
             {
-                // Open the main window (HomePage), inheriting window state
-                NavigateToWindow(new HomePage());
+                NavigateToRoute(
+                    SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Home,
+                    null, () => new HomePage());
             }
             catch (Exception ex)
             {

@@ -20,10 +20,10 @@ namespace SimpleAccountingAppNew
         private readonly DirtyTracker _dirty = new();
         private bool _isEditingOrAdding;
         public override bool HasUnsavedChanges => _dirty.IsDirty;
-        public string UnsavedChangesTitle => "بيانات الموظف";
-        public System.Threading.Tasks.Task<bool> SaveUnsavedChangesAsync() =>
+        public override string UnsavedChangesTitle => "بيانات الموظف";
+        public override System.Threading.Tasks.Task<bool> SaveUnsavedChangesAsync() =>
             System.Threading.Tasks.Task.FromResult(SaveEmployee());
-        public void DiscardUnsavedChanges()
+        public override void DiscardUnsavedChanges()
         {
             _dirty.Disarm();
             _isEditingOrAdding = false;
@@ -48,6 +48,12 @@ namespace SimpleAccountingAppNew
         }
 
         private readonly AppDbContext _dbContext;
+        private int? _pendingEmployeeId;
+        private bool _pendingAddIntent;
+
+        /// <summary>الموظف المحدد حاليًا (للعقد والاختبار).</summary>
+        public int? SelectedEmployeeId =>
+            _currentEmployee is { Id: > 0 } ? _currentEmployee.Id : null;
         private Employee? _currentEmployee;
         // كل موظفي فلتر الحالة الحالي قبل بحث القائمة — البحث
         // يفلتر المعروض منهم فقط ولا يعيد الاستعلام ولا يغيّر بيانات
@@ -83,6 +89,12 @@ namespace SimpleAccountingAppNew
             _dbContext = new AppDbContext();
             if (!_canManageEmployees && !_canViewAttachments)
                 GuardWindowPermissionOnLoad(AppPermission.ManageEmployees);
+            // تتبع الاتساخ على المحتوى نفسه: داخل Shell لا توجد
+            // نافذة غلاف يُربط عليها المتتبع، فكانت الكتابة في
+            // النموذج لا تعلّم _dirty ويقرأ الحارس نظيفًا خطأً.
+            // البحث والفلتر مستبعدان بالاسم، وDirtyTracker لا
+            // يعمل إلا مسلّحًا فتعبئة التحديد آمنة.
+            EnableDirtyTracking(onDirty: () => _dirty.MarkDirty());
             ApplyRoleMode();
             LoadEmployees();
             if (preselectedEmployeeId.HasValue)
@@ -108,7 +120,59 @@ namespace SimpleAccountingAppNew
         public override void RefreshOnActivate()
         {
             if (!HasUnsavedChanges)
+            {
+                int? selectedId = SelectedEmployeeId;
                 LoadEmployees();
+                if (selectedId.HasValue)
+                    SelectEmployeeById(selectedId.Value);
+            }
+            ApplyPendingShellRequest();
+        }
+
+        // معاملات المسار عند التهيئة وكل تحديث: employeeId يحدد
+        // موظفًا آخر على النسخة نفسها، وintent=add يبدأ إضافة
+        // بمسار زر الإضافة وصلاحيته — بلا دهس تعديل غير محفوظ.
+        public override void ApplyShellParameters(
+            SimpleAccountingAppNew.Services.Navigation.NavigationParameters parameters)
+        {
+            int? employeeId = parameters.GetInt(
+                SimpleAccountingAppNew.Services.Navigation.ShellParameterKeys.EmployeeId);
+            string? intent = parameters.GetString(
+                SimpleAccountingAppNew.Services.Navigation.ShellParameterKeys.Intent);
+            if (employeeId.HasValue
+                && employeeId.Value != SelectedEmployeeId)
+                _pendingEmployeeId = employeeId.Value;
+            if (intent == SimpleAccountingAppNew.Services.Navigation.ShellIntents.Add)
+                _pendingAddIntent = true;
+            ApplyPendingShellRequest();
+        }
+
+        private void ApplyPendingShellRequest()
+        {
+            if (HasUnsavedChanges)
+                return;
+            if (_pendingEmployeeId.HasValue)
+            {
+                int employeeId = _pendingEmployeeId.Value;
+                _pendingEmployeeId = null;
+                _pendingAddIntent = false;
+                LoadEmployees();
+                SelectEmployeeById(employeeId);
+                return;
+            }
+            if (_pendingAddIntent)
+            {
+                _pendingAddIntent = false;
+                if (_canManageEmployees)
+                    AddEmployee_Click(this, new RoutedEventArgs());
+            }
+        }
+
+        // تنظيف نهائي فقط: سياق المحتوى الخاص يُصرَّف هنا لا عند
+        // Unloaded، فلا يُكسر تحميل شاشة تالية.
+        public override void OnHostClosing()
+        {
+            _dbContext.Dispose();
         }
 
         private void SelectEmployeeById(int employeeId)
@@ -227,8 +291,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "مسودة رواتب الشهر",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                ArabicError.Show(HostWindow, "مسودة رواتب الشهر", ex, "مسودة رواتب الشهر");
             }
         }
 
@@ -430,6 +493,27 @@ namespace SimpleAccountingAppNew
         private void EmployeesListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (_suppressEmployeeSelectionChanged) return;
+            // تبديل التحديد أثناء تعديل غير محفوظ لا يفقده صامتًا:
+            // تجاهل/بقاء، والبقاء يعيد التحديد السابق كما كان.
+            if (_dirty.IsDirty
+                && !SimpleAccountingAppNew.Services.SafeConfirm.Ask(
+                    HostWindow,
+                    "توجد بيانات موظف معدّلة لم تُحفظ. تجاهلها والانتقال للموظف المحدد؟",
+                    "تغييرات غير محفوظة",
+                    yesText: "نعم، تجاهل", noText: "لا، البقاء"))
+            {
+                _suppressEmployeeSelectionChanged = true;
+                try
+                {
+                    EmployeesListBox.SelectedItem =
+                        e.RemovedItems.Count > 0 ? e.RemovedItems[0] : null;
+                }
+                finally
+                {
+                    _suppressEmployeeSelectionChanged = false;
+                }
+                return;
+            }
             _dirty.Disarm();
             if (EmployeesListBox.SelectedItem is Employee selectedEmployee)
             {
@@ -624,8 +708,9 @@ namespace SimpleAccountingAppNew
                     {
                         photoFailed = true;
                         MessageBox.Show(
-                            $"حُفظت بيانات الموظف لكن تعذر حفظ الصورة داخل القاعدة: {photoEx.Message}\n" +
-                            "الصورة ما زالت مختارة؛ اضغط «حفظ البيانات» مرة أخرى لإعادة محاولة حفظها، أو غيّرها من «تغيير الصورة».",
+                            "حُفظت بيانات الموظف لكن تعذر حفظ الصورة داخل القاعدة.\n" +
+                            "الصورة ما زالت مختارة؛ اضغط «حفظ البيانات» مرة أخرى لإعادة محاولة حفظها، أو غيّرها من «تغيير الصورة».\n\n" +
+                            ArabicError.Format("حفظ الصورة", photoEx),
                             "الصورة", MessageBoxButton.OK, MessageBoxImage.Warning);
                     }
                 }
@@ -674,6 +759,9 @@ namespace SimpleAccountingAppNew
 
         private void DeleteEmployee_Click(object sender, RoutedEventArgs e)
         {
+            // مطابقة الزر والمعالج: الزر معطّل بلا إدارة موظفين،
+            // فالمعالج يطلبها مع صلاحية الحذف القائمة.
+            if (!RequireManageEmployees()) return;
             if (!PermissionService.RequireOrWarn(AppPermission.Delete, HostWindow))
                 return;
             if (EmployeesListBox.SelectedItem is Employee selectedEmployee)
@@ -849,12 +937,12 @@ namespace SimpleAccountingAppNew
 
         private void HomePage_Click(object sender, RoutedEventArgs e)
         {
-            NavigateToWindow(new HomePage());
+            NavigateToRoute(SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Home, null, () => new HomePage());
         }
 
         private void PreviousPage_Click(object sender, RoutedEventArgs e)
         {
-            NavigateToWindow(new HomePage());
+            NavigateToRoute(SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Home, null, () => new HomePage());
         }
 
         private void Exit_Click(object sender, RoutedEventArgs e)
@@ -912,8 +1000,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "الصورة الشخصية",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                ArabicError.Show(HostWindow, "الصورة الشخصية", ex, "الصورة الشخصية");
             }
         }
 
@@ -941,8 +1028,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "حذف الصورة",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                ArabicError.Show(HostWindow, "حذف الصورة", ex, "حذف الصورة");
             }
         }
 
@@ -1065,8 +1151,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "إضافة مرفق",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                ArabicError.Show(HostWindow, "إضافة مرفق", ex, "إضافة مرفق");
             }
         }
 
@@ -1112,8 +1197,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "فتح المرفق",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                ArabicError.Show(HostWindow, "فتح المرفق", ex, "فتح المرفق");
             }
         }
 
@@ -1145,8 +1229,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "تنزيل المرفق",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                ArabicError.Show(HostWindow, "تنزيل المرفق", ex, "تنزيل المرفق");
             }
         }
 
@@ -1174,8 +1257,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "حذف المرفق",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                ArabicError.Show(HostWindow, "حذف المرفق", ex, "حذف المرفق");
             }
         }
 
@@ -1188,7 +1270,7 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            NavigateToWindow(new HomePage());
+            NavigateToRoute(SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Home, null, () => new HomePage());
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)

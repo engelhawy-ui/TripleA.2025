@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -22,12 +23,22 @@ namespace SimpleAccountingAppNew.Views
         private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) =>
             RefreshTopics();
 
+        // تفعيل داخل Shell: إعادة ترشيح بالدور الحالي مع الحفاظ
+        // على البحث والموضوع المحدد قدر الإمكان.
+        public override void RefreshOnActivate() => RefreshTopics();
+
         private void RefreshTopics()
         {
+            string? selectedKey =
+                (TopicsList.SelectedItem as HelpTopic)?.ScreenKey;
             var topics = HelpCatalog.Search(
                 PermissionService.CurrentRole, SearchBox.Text);
             TopicsList.ItemsSource = topics;
-            if (topics.Count > 0)
+            HelpTopic? keep = selectedKey == null ? null
+                : topics.FirstOrDefault(t => t.ScreenKey == selectedKey);
+            if (keep != null)
+                TopicsList.SelectedItem = keep;
+            else if (topics.Count > 0)
                 TopicsList.SelectedIndex = 0;
             else
                 ShowTopic(null);

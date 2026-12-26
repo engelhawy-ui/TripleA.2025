@@ -10,6 +10,7 @@
 using System;
 using System.Windows;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Services.Navigation;
 using SimpleAccountingAppNew.Views.SiteManagement;
 
 namespace SimpleAccountingAppNew.Views
@@ -18,7 +19,7 @@ namespace SimpleAccountingAppNew.Views
     {
         private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e)
         {
-            if (HostWindow is { } hostWindow) SimpleAccountingAppNew.Views.ReportNavigation.GoHome(hostWindow);
+            NavigateToRoute(ShellRoutes.Home, null, () => new HomePage());
         }
 
         private void ExitButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
@@ -28,6 +29,19 @@ namespace SimpleAccountingAppNew.Views
         {
             InitializeComponent();
             RegisterShellChrome(HomeButton, ExitButton);
+            SetUnsavedChangesTitle("مركز التقارير");
+            GuardWindowPermissionOnLoad(AppPermission.ViewReports);
+            RefreshSectionVisibility();
+        }
+
+        // ظهور الأقسام الحساسة يُعاد حسابه عند كل تفعيل: تبديل
+        // الدور أو المستخدم لا يترك قسم تدقيق/سيولة ظاهرًا لمن
+        // فقد صلاحيته، ولا يخفيه عمن اكتسبها.
+        public override void RefreshOnActivate() =>
+            RefreshSectionVisibility();
+
+        private void RefreshSectionVisibility()
+        {
             // قسم التدقيق سطح جديد حساس: للمسؤول والمدير فقط، ولا
             // يغيّر ظهوره أو غيابه أي صلاحية تصدير/طباعة قائمة.
             AuditSection.Visibility =
@@ -42,72 +56,72 @@ namespace SimpleAccountingAppNew.Views
                     : Visibility.Collapsed;
         }
 
-        private void OpenWindow(Window window)
+        // انتقال داخلي بطلب مسار أولًا: مستضافًا مع مشترك يتنقل
+        // الـShell بالمسار ولا تُبنى النافذة الكلاسيكية أصلًا؛ بلا
+        // مشترك يبقى الفتح الكلاسيكي كما كان (بلا Owner عمدًا:
+        // المركز يغلق نفسه بعد إظهار الهدف، وحالة النافذة تُورث
+        // عبر WindowStateService).
+        private void OpenRoute(string routeKey, Func<Window> classicWindow)
         {
-            // No Owner on purpose: the hub closes itself right after
-            // showing the target (same open/close pattern as
-            // SidebarControl), and a WPF owner closing would close the
-            // owned window with it. Window state (maximized/size/place)
-            // is inherited from the hub via WindowStateService.
-            NavigateToWindow(window);
+            NavigateToRoute(routeKey, null, classicWindow);
         }
 
         // مالي
         private void AdvancedReports_Click(object sender, RoutedEventArgs e)
         {
-            OpenWindow(new AdvancedReportsWindow());
+            OpenRoute(ShellRoutes.AdvancedReports, () => new AdvancedReportsWindow());
         }
 
         private void CustomReport_Click(object sender, RoutedEventArgs e)
         {
-            OpenWindow(new CustomReportWindow());
+            OpenRoute(ShellRoutes.CustomReport, () => new CustomReportWindow());
         }
 
         // خزينة
         private void TreasuryReports_Click(object sender, RoutedEventArgs e)
         {
-            OpenWindow(new TreasuryReportsPage());
+            OpenRoute(ShellRoutes.TreasuryReports, () => new TreasuryReportsPage());
         }
 
         private void TreasuryHistory_Click(object sender, RoutedEventArgs e)
         {
-            OpenWindow(new TreasuryHistoryWindow());
+            OpenRoute(ShellRoutes.TreasuryHistory, () => new TreasuryHistoryWindow());
         }
 
         // عملاء وموردين
         private void ClientsSummary_Click(object sender, RoutedEventArgs e)
         {
             // ClientsSummaryPage lives in the root namespace.
-            OpenWindow(new SimpleAccountingAppNew.ClientsSummaryPage());
+            OpenRoute(ShellRoutes.ClientBalances, () => new SimpleAccountingAppNew.ClientsSummaryPage());
         }
 
         private void SupplierStatement_Click(object sender, RoutedEventArgs e)
         {
             // Exact existing class name (audit R4: never rename this page/class).
-            OpenWindow(new SimpleAccountingAppNew.SupplierAccountStatementPage());
+            OpenRoute(ShellRoutes.SupplierStatement, () => new SimpleAccountingAppNew.SupplierAccountStatementPage());
         }
 
         // مواقع ومشاريع
         private void SiteReports_Click(object sender, RoutedEventArgs e)
         {
-            OpenWindow(new SiteReportsWindow());
+            OpenRoute(ShellRoutes.SiteReports, () => new SiteReportsWindow());
         }
 
         // سيولة
         private void CashFlow_Click(object sender, RoutedEventArgs e)
         {
-            OpenWindow(new CashFlowForecastWindow());
+            OpenRoute(ShellRoutes.CashFlowForecast, () => new CashFlowForecastWindow());
         }
 
         // تدقيق
         private void ExportAudit_Click(object sender, RoutedEventArgs e)
         {
-            OpenWindow(new ExportAuditWindow());
+            OpenRoute(ShellRoutes.ExportAudit, () => new ExportAuditWindow());
         }
 
         private void AuditTrail_Click(object sender, RoutedEventArgs e)
         {
-            OpenWindow(new AuditTrailWindow());
+            OpenRoute(ShellRoutes.AuditTrail, () => new AuditTrailWindow());
         }
     }
 }

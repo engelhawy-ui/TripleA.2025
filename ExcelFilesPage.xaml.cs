@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Globalization;
 using System.Collections.Generic;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Services.Navigation;
 using SimpleAccountingAppNew.Models;
 using System.IO.Compression;
 using System.Text.RegularExpressions;
@@ -812,7 +813,7 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 // لا ابتلاع للخطأ: يُرفع للمستدعي ليمنع المعاينة/الطباعة ويعرض السبب
-                throw new InvalidOperationException($"فشلت تعبئة قالب الإكسل: {ex.Message}", ex);
+                throw new InvalidOperationException("فشلت تعبئة قالب الإكسل.", ex);
             }
         }
 
@@ -1093,7 +1094,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                throw new InvalidOperationException($"فشلت تعبئة قالب الوورد: {ex.Message}", ex);
+                throw new InvalidOperationException("فشلت تعبئة قالب الوورد.", ex);
             }
         }
 
@@ -1332,7 +1333,14 @@ namespace SimpleAccountingAppNew
 
     public partial class ExcelFilesPageContent : ReportsAdminContentBase
     {
-        private readonly int _selectedClientId;
+        // معامل العميل قابل للتغيير على نسخة معاد استخدامها:
+        // رابط عميق لعميل آخر يحدّث الشاشة بدل عرض ملفات العميل
+        // السابق بعنوان جديد.
+        private int _selectedClientId;
+        private string? _pendingWindowTitle;
+
+        /// <summary>العميل الحالي الذي تُعبَّأ ملفاته.</summary>
+        public int SelectedClientId => _selectedClientId;
 
         private enum TemplateKind { Excel, Word }
 
@@ -1340,10 +1348,38 @@ namespace SimpleAccountingAppNew
         {
             InitializeComponent();
             RegisterShellChrome(HomeButton, ExitButton, BackToClientManagementButton, ShellSidebar);
+            SetUnsavedChangesTitle("ملفات Excel للعميل");
+            // بوابة فتح داخلية مطابقة لصلاحية المسار
+            // (ViewFinancialRecords): ملفات عميل بعينه لا تظهر
+            // لمن لا صلاحية سجلات مالية له ولو فُتحت مباشرة.
+            GuardWindowPermissionOnLoad(
+                AppPermission.ViewFinancialRecords);
             _selectedClientId = clientId;
+            // عنوان النافذة المستقلة يُكتب عند التحميل مرة واحدة
+            // بآخر اسم عميل معروف — لا معالج Loaded جديد مع كل تحديث.
+            Loaded += (_, _) =>
+            {
+                if (!IsShellHosted && HostWindow != null
+                    && _pendingWindowTitle != null)
+                    HostWindow.Title = _pendingWindowTitle;
+            };
             LoadExcelFileNames();
             LoadClientNameHeader();
             LoadPrinters();
+        }
+
+        // معامل clientId عند التهيئة وكل تحديث: عميل مختلف يعني
+        // إعادة قراءة الاسم والقوالب والطابعات لهذا العميل.
+        public override void ApplyShellParameters(
+            NavigationParameters parameters)
+        {
+            int? clientId =
+                parameters.GetInt(ShellParameterKeys.ClientId);
+            if (clientId.HasValue && clientId.Value != _selectedClientId)
+            {
+                _selectedClientId = clientId.Value;
+                RefreshOnActivate();
+            }
         }
 
         // طابعات النظام لطباعة القوالب: البداية آخر اختيار محفوظ
@@ -1462,12 +1498,9 @@ namespace SimpleAccountingAppNew
                     // العنوان على نافذة الـwrapper المستقلة فقط؛
                     // المحتوى يُنشأ قبل الاستضافة فلا HostWindow بعد،
                     // وداخل Shell لا يُمس عنوان الـShell.
-                    string windowTitle = $"إدارة الملفات — {ownerName}";
-                    Loaded += (_, _) =>
-                    {
-                        if (!IsShellHosted && HostWindow != null)
-                            HostWindow.Title = windowTitle;
-                    };
+                    _pendingWindowTitle = $"إدارة الملفات — {ownerName}";
+                    if (IsLoaded && !IsShellHosted && HostWindow != null)
+                        HostWindow.Title = _pendingWindowTitle;
                     PageTitleTextBlock.Text = $"اختيار ملف للعمل — {ownerName}";
                 }
             }
@@ -1614,7 +1647,8 @@ namespace SimpleAccountingAppNew
                 // مطابقة تكلفة غامضة أو خريطة عناصر فاسدة: توقف
                 // صريح قبل أي معاينة/طباعة
                 MessageBox.Show(
-                    $"توقفت تعبئة قالب {kindArabic}، لذلك {failureConsequence}:\n\n{ex.Message}",
+                    $"توقفت تعبئة قالب {kindArabic}، لذلك {failureConsequence}.\n\n" +
+                    ArabicError.Format("تعبئة القالب", ex.InnerException ?? ex),
                     "توقفت تعبئة القالب", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
@@ -1658,7 +1692,8 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 MessageBox.Show(
-                    $"تعذّر مسح قالب {kindArabic} قبل تعبئته، لذلك {failureConsequence}:\n\n{ex.Message}",
+                    $"تعذّر مسح قالب {kindArabic} قبل تعبئته، لذلك {failureConsequence}.\n\n" +
+                    ArabicError.Format("مسح القالب", ex.InnerException ?? ex),
                     "توقفت تعبئة القالب", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
@@ -1686,7 +1721,8 @@ namespace SimpleAccountingAppNew
                 // فشل التعبئة أو بقاء عنصر نائب يمنع الإخراج تمامًا
                 string note = DeleteUnopenedTempFileNote(tempFilePath);
                 MessageBox.Show(
-                    $"تعذّرت تعبئة قالب {kindArabic} ببيانات العميل، لذلك {failureConsequence}:\n\n{ex.Message}{note}",
+                    $"تعذّرت تعبئة قالب {kindArabic} ببيانات العميل، لذلك {failureConsequence}.\n\n" +
+                    ArabicError.Format("تعبئة القالب", ex.InnerException ?? ex) + note,
                     "خطأ في تعبئة القالب", MessageBoxButton.OK, MessageBoxImage.Error);
                 tempFilePath = string.Empty;
                 return false;
@@ -1719,8 +1755,8 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 MessageBox.Show(
-                    "تم الإخراج، لكن تعذّر حفظ لقطة حساب تكلفة الترخيص:\n" +
-                    (ex.InnerException?.Message ?? ex.Message),
+                    "تم الإخراج، لكن تعذّر حفظ لقطة حساب تكلفة الترخيص.\n\n" +
+                    ArabicError.Format("حفظ لقطة التكلفة", ex.InnerException ?? ex),
                     "لقطة التكلفة", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
@@ -1751,7 +1787,8 @@ namespace SimpleAccountingAppNew
             {
                 // المعاينة تولّت الملف المؤقت (وقد يكون المستخدم عدّله) — لا نحذفه هنا
                 MessageBox.Show(
-                    $"حدث خطأ أثناء فتح المعاينة: {ex.Message}\n\nلم يُحذف الملف المؤقت؛ مكانه:\n{tempFilePath}",
+                    ArabicError.Format("فتح المعاينة", ex.InnerException ?? ex) +
+                    $"\n\nلم يُحذف الملف المؤقت؛ مكانه:\n{tempFilePath}",
                     "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -1810,8 +1847,8 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 MessageBox.Show(
-                    $"حدث خطأ أثناء الطباعة المباشرة: {ex.Message}\n\n" +
-                    $"لم يُحذف الملف المؤقت؛ مكانه:\n{tempFilePath}\n\n" +
+                    ArabicError.Format("الطباعة المباشرة", ex.InnerException ?? ex) +
+                    $"\n\nلم يُحذف الملف المؤقت؛ مكانه:\n{tempFilePath}\n\n" +
                     "يمكنك حذفه بعد التأكد من انتهاء أي طباعة جارية.",
                     "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
@@ -1836,12 +1873,17 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            NavigateToWindow(new HomePage());
+            NavigateToRoute(ShellRoutes.Home, null, () => new HomePage());
         }
 
         private void BackToClientManagementButton_Click(object sender, RoutedEventArgs e)
         {
-            NavigateToWindow(new ClientsPage());
+            // الرجوع للعملاء يحدد العميل نفسه بمعامله، كلاسيكيًا
+            // كما كان تمامًا بلا تحديد.
+            NavigateToRoute(ShellRoutes.Clients,
+                NavigationParameters.Of(
+                    ShellParameterKeys.ClientId, _selectedClientId),
+                () => new ClientsPage());
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)

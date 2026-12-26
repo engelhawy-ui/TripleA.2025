@@ -12,6 +12,7 @@ using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Export;
+using SimpleAccountingAppNew.Services.Navigation;
 
 namespace SimpleAccountingAppNew.Views
 {
@@ -19,18 +20,21 @@ namespace SimpleAccountingAppNew.Views
     {
         private void BackToReportsCenter_Click(object sender, System.Windows.RoutedEventArgs e)
         {
-            if (HostWindow is { } hostWindow) SimpleAccountingAppNew.Views.ReportNavigation.GoReportsCenter(hostWindow);
+            NavigateToRoute(ShellRoutes.ReportsCenter, null,
+                () => new ReportsCenterWindow());
         }
 
         private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e)
         {
-            if (HostWindow is { } hostWindow) SimpleAccountingAppNew.Views.ReportNavigation.GoHome(hostWindow);
+            NavigateToRoute(ShellRoutes.Home, null, () => new HomePage());
         }
 
         private void ExitButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
             SimpleAccountingAppNew.Views.ReportNavigation.ExitApp();
 
-        private readonly AppDbContext _context;
+        // السياق المشترك يُقرأ عند كل استعمال لا يُلتقط مرة واحدة
+        // حتى لا يصرفه إغلاق شاشة سابقة تحت هذه الشاشة.
+        private AppDbContext _context => DbContextManager.GetSharedContext();
         private ObservableCollection<TransactionViewModel> _reportData = new();
 
         public ObservableCollection<TransactionViewModel> ReportData
@@ -47,7 +51,8 @@ namespace SimpleAccountingAppNew.Views
         {
             InitializeComponent();
             RegisterShellChrome(BackButton, HomeButton, ExitButton);
-            _context = DbContextManager.GetSharedContext();
+            SetUnsavedChangesTitle("التقرير المخصص");
+            GuardWindowPermissionOnLoad(AppPermission.ViewReports);
             DataContext = this;
 
             // Set default dates
@@ -295,21 +300,50 @@ namespace SimpleAccountingAppNew.Views
 
         private void GenerateReportButton_Click(object sender, RoutedEventArgs e)
         {
-            GenerateReport(showMessage: true);
+            if (GenerateReport(showMessage: true))
+                ResetTrackedDirty();
+        }
+
+        // تفعيل داخل Shell: قوالب وبيانات طازجة ما لم توجد فلاتر
+        // معدّلة لم تُنشأ بعد — التحديث لا يدهس تعديل المستخدم.
+        public override void RefreshOnActivate()
+        {
+            LoadTemplates();
+            if (!HasUnsavedChanges)
+                GenerateReport(showMessage: false);
+        }
+
+        // حفظ حارس المغادرة = إنشاء التقرير بالفلاتر الحالية
+        // بمسار الزر نفسه؛ فلاتر غير صالحة تعني البقاء للتصحيح.
+        public override System.Threading.Tasks.Task<bool>
+            SaveUnsavedChangesAsync()
+        {
+            bool generated = GenerateReport(showMessage: false);
+            if (generated)
+                ResetTrackedDirty();
+            return System.Threading.Tasks.Task.FromResult(generated);
+        }
+
+        // تجاهل حارس المغادرة = مسح الفلاتر للافتراضي وإعادة
+        // الإنشاء، كزر المسح نفسه.
+        public override void DiscardUnsavedChanges()
+        {
+            ClearFilters();
             ResetTrackedDirty();
         }
 
         // كان تصريف السياق في Closing للنافذة المستقلة؛ الآن عند
         // Closed عبر الـwrapper، وداخل Shell عند التخلص الصريح فقط.
+        // لا تصريف للسياق المشترك عند الإزالة: صفحة تالية قد
+        // تكون بُنيت أصلًا وتعمل عليه، ويُقرأ عند كل استعمال.
         public override void OnHostClosing()
         {
-            DbContextManager.DisposeSharedContext();
         }
 
-        private void GenerateReport(bool showMessage)
+        private bool GenerateReport(bool showMessage)
         {
             if (!TryReadFilters(out var filters))
-                return;
+                return false;
 
             try
             {
@@ -359,7 +393,9 @@ namespace SimpleAccountingAppNew.Views
             catch (Exception ex)
             {
                 ArabicError.Show(HostWindow, "إنشاء التقرير", ex);
+                return false;
             }
+            return true;
         }
 
         private void UpdateSummary(CustomReportResult result, CustomReportFilters filters)
@@ -436,12 +472,20 @@ namespace SimpleAccountingAppNew.Views
 
         private void ClearButton_Click(object sender, RoutedEventArgs e)
         {
-            FromDateDatePicker.SelectedDate = DateTime.Today.AddDays(-30);
-            ToDateDatePicker.SelectedDate = DateTime.Today;
-            ReportTypeComboBox.SelectedIndex = 0;
-            AccountComboBox.SelectedIndex = 0;
-            CategoryComboBox.SelectedIndex = 0;
+            ClearFilters();
+            ResetTrackedDirty();
+        }
 
+        private void ClearFilters()
+        {
+            using (SuspendDirtyTracking())
+            {
+                FromDateDatePicker.SelectedDate = DateTime.Today.AddDays(-30);
+                ToDateDatePicker.SelectedDate = DateTime.Today;
+                ReportTypeComboBox.SelectedIndex = 0;
+                AccountComboBox.SelectedIndex = 0;
+                CategoryComboBox.SelectedIndex = 0;
+            }
             LoadData();
         }
 

@@ -27,7 +27,10 @@ namespace SimpleAccountingAppNew
     /// </summary>
     public partial class ManageTemplatePlaceholdersPage : Page
     {
-        private readonly AppDbContext _context;
+        // السياق المشترك يُقرأ عند كل استعمال لا يُلتقط مرة واحدة،
+        // ولا يُصرَّف عند Unloaded أبدًا: الصفحة التالية قد تكون
+        // بُنيت أصلًا وتعمل عليه.
+        private AppDbContext _context => DbContextManager.GetSharedContext();
         private List<MappingRow> _allRows = new();
         private string? _lastScanPath;
         private bool _suppressSelectionChange;
@@ -67,7 +70,6 @@ namespace SimpleAccountingAppNew
             RegisterShellChrome(HomeButton, ExitButton, ShellSidebar);
             // صفحة إعدادات فرعية: Admin/Manager فقط ولو فُتحت مباشرة
             GuardPagePermissionOnLoad(AppPermission.ManageSettings);
-            _context = DbContextManager.GetSharedContext();
 
             // حقول الكتالوج مجمعة بفئاتها في القائمة المنسدلة
             var fieldView = new ListCollectionView(
@@ -80,7 +82,20 @@ namespace SimpleAccountingAppNew
             SetStatus("اختر عنصرًا من الجدول لتعديله أو تعطيله أو حذفه، " +
                       "أو أضف عنصرًا جديدًا، أو امسح قالبًا من تبويب «مسح قالب» " +
                       "لاكتشاف عناصره المجهولة.");
-            this.Unloaded += (sender, e) => DbContextManager.DisposeSharedContext();
+            ConfigureShellHosting(
+                unsavedTitle: "عناصر القوالب",
+                hasUnsavedChanges: () => HasUnsavedChanges,
+                saveUnsavedChanges: () =>
+                    System.Threading.Tasks.Task.FromResult(SaveEditor()),
+                discardUnsavedChanges: () =>
+                    EndEditing("أُلغي التعديل دون حفظ."),
+                refreshOnActivate: RefreshOnActivate);
+        }
+
+        public void RefreshOnActivate()
+        {
+            if (!EditorIsDirty)
+                LoadData();
         }
 
         // ---------- تحميل وتصفية ----------
@@ -95,7 +110,8 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 MessageBox.Show(
-                    $"تعذّرت قراءة خريطة عناصر القوالب:\n{ex.Message}",
+                    ArabicError.Format("قراءة خريطة عناصر القوالب",
+                        ex.InnerException ?? ex),
                     "عناصر القوالب", MessageBoxButton.OK, MessageBoxImage.Error);
                 _allRows = new List<MappingRow>();
             }
@@ -169,7 +185,9 @@ namespace SimpleAccountingAppNew
             // لا يبدّل الربط — فلا تُحبس خلف اختيار من القائمة.
             ConstantTextBox.IsReadOnly = !editing;
             ConstantLabel.IsEnabled = editing;
-            SaveButton.IsEnabled = editing;
+            bool canManage = PermissionService.CanCurrentUser(
+                AppPermission.ManageSettings);
+            SaveButton.IsEnabled = editing && canManage;
             CancelButton.IsEnabled = editing;
             if (!editing)
             {
@@ -312,10 +330,17 @@ namespace SimpleAccountingAppNew
 
         private void SaveButton_Click(object sender, RoutedEventArgs e)
         {
-            if (_editorMode == EditorMode.None) return;
+            SaveEditor();
+        }
+
+        // حفظ حارس المغادرة بمسار زر الحفظ نفسه؛ true فقط إن
+        // حُفظ فعلًا أو لم يوجد تعديل.
+        private bool SaveEditor()
+        {
+            if (_editorMode == EditorMode.None) return true;
             if (!PermissionService.RequireOrWarn(
                     AppPermission.ManageSettings, Window.GetWindow(this)))
-                return;
+                return false;
 
             var (text, fieldKey, constant, enabled) = EditorValues();
             var candidate = new TemplatePlaceholderMapping
@@ -345,7 +370,7 @@ namespace SimpleAccountingAppNew
                 MessageBox.Show(error, "عناصر القوالب",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 PlaceholderTextBox.Focus();
-                return;
+                return false;
             }
 
             try
@@ -373,9 +398,11 @@ namespace SimpleAccountingAppNew
             catch (PermissionDeniedException ex)
             {
                 _context.ChangeTracker.Clear();
-                MessageBox.Show(ex.Message, "صلاحية غير كافية",
+                MessageBox.Show(
+                    ArabicError.Format("حفظ العنصر", ex),
+                    "صلاحية غير كافية",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                return false;
             }
             catch (DbUpdateException ex)
             {
@@ -385,16 +412,17 @@ namespace SimpleAccountingAppNew
                     inner.Contains("UNIQUE", StringComparison.OrdinalIgnoreCase)
                         ? $"العنصر «{candidate.PlaceholderText}» موجود بالفعل في الخريطة؛ " +
                           "كل نص في القالب يقابله صف واحد فقط. عدّل الصف الموجود أو احذفه أولًا."
-                        : $"تعذّر حفظ العنصر:\n{inner}",
+                        : ArabicError.Format("حفظ العنصر",
+                            ex.InnerException ?? ex),
                     "عناصر القوالب", MessageBoxButton.OK, MessageBoxImage.Error);
-                return;
+                return false;
             }
             catch (Exception ex)
             {
                 _context.ChangeTracker.Clear();
                 MessageBox.Show(ArabicError.Format("حفظ العنصر", ex.InnerException ?? ex),
                     "عناصر القوالب", MessageBoxButton.OK, MessageBoxImage.Error);
-                return;
+                return false;
             }
 
             int savedId = candidate.Id;
@@ -409,6 +437,7 @@ namespace SimpleAccountingAppNew
                     ? string.Empty
                     : " حُدّثت نتائج مسح القالب في تبويب «مسح قالب»."));
             RescanLastScan();
+            return true;
         }
 
         // ---------- حذف / تفعيل / استعادة ----------
@@ -520,9 +549,11 @@ namespace SimpleAccountingAppNew
         {
             bool hasSelection = SelectedRow != null;
             bool editing = _editorMode != EditorMode.None;
-            EditButton.IsEnabled = hasSelection && !editing;
-            DeleteButton.IsEnabled = hasSelection && !editing;
-            ToggleEnabledButton.IsEnabled = hasSelection && !editing;
+            bool canManage = PermissionService.CanCurrentUser(
+                AppPermission.ManageSettings);
+            EditButton.IsEnabled = canManage && hasSelection && !editing;
+            DeleteButton.IsEnabled = canManage && hasSelection && !editing;
+            ToggleEnabledButton.IsEnabled = canManage && hasSelection && !editing;
             if (hasSelection)
                 ToggleEnabledButton.Content = SelectedRow!.Mapping.IsEnabled
                     ? "تعطيل المحدد"
@@ -545,7 +576,7 @@ namespace SimpleAccountingAppNew
                 DisabledButtonTooltips.SetReason(ToggleEnabledButton, reason);
 
             bool unknownSelected = UnknownListBox.SelectedItem is string;
-            AddUnknownButton.IsEnabled = unknownSelected;
+            AddUnknownButton.IsEnabled = canManage && unknownSelected;
             if (unknownSelected)
                 AddUnknownButton.ToolTip = "ينقلك إلى خريطة العناصر والعنصر المجهول المحدد مكتوب في المحرر لتختار حقله وتحفظه";
             else
@@ -660,14 +691,18 @@ namespace SimpleAccountingAppNew
                 if (announce)
                 {
                     MessageBox.Show(
-                        $"تعذّر مسح القالب «{Path.GetFileName(filePath)}»:\n{ex.Message}\n\n" +
+                        ArabicError.Format(
+                            $"مسح القالب «{Path.GetFileName(filePath)}»",
+                            ex.InnerException ?? ex) + "\n\n" +
                         "تأكد أن الملف قالب .xlsx أو .docx سليم وغير مفتوح بصورة تمنع قراءته.",
                         "مسح قالب", MessageBoxButton.OK, MessageBoxImage.Error);
                     SetStatus("تعذّر مسح القالب؛ لم تتغير نتائج المسح السابق.");
                 }
                 else
                 {
-                    SetStatus($"تعذّرت إعادة مسح القالب بعد التعديل: {ex.Message}");
+                    SetStatus(ArabicError.Format(
+                        "إعادة مسح القالب بعد التعديل",
+                        ex.InnerException ?? ex));
                 }
             }
             UpdateActionButtons();
@@ -700,6 +735,11 @@ namespace SimpleAccountingAppNew
         private void BackToSettingsButton_Click(object sender, RoutedEventArgs e)
         {
             if (!ConfirmDiscardIfDirty()) return;
+            // مستضافًا مع مشترك: رجوع بطلب مسار الإعدادات؛ بلا
+            // مشترك يبقى إطار الإعدادات الكلاسيكي كما كان.
+            if (TryRequestRoute(
+                    SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Settings))
+                return;
             var settingsPage = FindVisualParent<SettingsPage>(this);
             if (settingsPage != null)
             {
@@ -722,10 +762,11 @@ namespace SimpleAccountingAppNew
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
             if (!ConfirmDiscardIfDirty()) return;
-            // بعد حارس التغييرات القائم: كزر الإعدادات نفسه —
-            // داخل الرئيسية تُظهر لوحتها، وفي حاملة الجانبية
-            // انتقال يغلق الحاملة ككلها.
-            SettingsHomeNavigation.GoHome(this);
+            // بعد حارس التغييرات القائم: طلب مسار الرئيسية
+            // مستضافًا، وكلاسيكيًا كزر الإعدادات نفسه.
+            NavigateToRouteOrClassicAction(
+                SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Home,
+                null, () => SettingsHomeNavigation.GoHome(this));
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)

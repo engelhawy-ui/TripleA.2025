@@ -17,7 +17,8 @@ namespace SimpleAccountingAppNew.Views
             InitializeComponent();
             HostedContent = new CustomReportWindowContent();
             Content = HostedContent;
-            Closed += (_, _) => HostedContent.OnHostClosing();
+            HostedContent.RegisterStandaloneLeaveGuard(this);
+            Closed += (_, _) => HostedContent.Cleanup();
         }
     }
 }

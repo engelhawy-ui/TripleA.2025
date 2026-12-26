@@ -13,6 +13,11 @@ namespace SimpleAccountingAppNew
         {
             InitializeComponent();
             DataContext = this;
+            RefreshOnActivate();
+        }
+
+        public override void RefreshOnActivate()
+        {
             Version = GetVersionFromFile();
             CopyrightTextBlock.Text =
                 $"جميع الحقوق محفوظة © {DateTime.Now.Year} — مكتب تريبل إيه للاستشارات الهندسية";

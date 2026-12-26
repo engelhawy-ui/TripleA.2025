@@ -88,7 +88,7 @@ namespace SimpleAccountingAppNew.Tests
                 "if (!switchConfirmed)\n                    {\n" +
                 "                        AllowCustomDatabasePathCheckBox.IsChecked =\n" +
                 "                            previousAllowCustomDatabasePath;\n" +
-                "                        return;",
+                "                        return false;",
                 code);
         }
 

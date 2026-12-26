@@ -21,11 +21,12 @@ namespace SimpleAccountingAppNew
     {
         private Button? _mergeConflictsButton;
 
-        private readonly bool _scrollToCloudSync;
+        private bool _pendingScrollToCloudSync;
+        private Page? _currentSubPage;
 
         public SettingsPage(bool scrollToCloudSync = false)
         {
-            _scrollToCloudSync = scrollToCloudSync;
+            _pendingScrollToCloudSync = scrollToCloudSync;
             _hosting = new ReportsAdminContentBehavior(
                 this, content => Content = content);
             InitializeComponent();
@@ -51,12 +52,97 @@ namespace SimpleAccountingAppNew
                 !IsDescendantOf(source, SettingsFrame));
             ResetTrackedDirty();
 
+            ConfigureShellHosting(
+                unsavedTitle: "الإعدادات",
+                hasUnsavedChanges: () => HasUnsavedChanges,
+                saveUnsavedChanges: SaveForLeaveAsync,
+                discardUnsavedChanges: DiscardSettingsChanges,
+                applyParameters: ApplySettingsParameters,
+                refreshOnActivate: RefreshOnActivate,
+                cleanup: CleanupCurrentSubPage);
+
             // القدوم من شارة حالة المزامنة: مرّر لبطاقة المزامنة السحابية
             // أسفل الصفحة وأبرزها بدل ترك المستخدم عند بيانات الشركة
-            if (_scrollToCloudSync)
+            if (_pendingScrollToCloudSync)
                 Loaded += (_, _) => Dispatcher.BeginInvoke(
                     new Action(ScrollToCloudSyncCard),
                     System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+
+        // اتساخ الإعدادات يشمل الصفحة الفرعية المفتوحة داخل
+        // الإطار إن كانت مصدر تغييرات غير محفوظة.
+        public bool HasUnsavedChanges =>
+            TrackedDirty
+            || (_currentSubPage is
+                SimpleAccountingAppNew.Services.IUnsavedChangesSource sub
+                && sub.HasUnsavedChanges);
+
+        private async System.Threading.Tasks.Task<bool> SaveForLeaveAsync()
+        {
+            if (_currentSubPage is
+                    SimpleAccountingAppNew.Services.IUnsavedChangesSource sub
+                && sub.HasUnsavedChanges
+                && !await sub.SaveUnsavedChangesAsync())
+                return false;
+            return !TrackedDirty || SaveSettings();
+        }
+
+        private void DiscardSettingsChanges()
+        {
+            if (_currentSubPage is
+                    SimpleAccountingAppNew.Services.IUnsavedChangesSource sub
+                && sub.HasUnsavedChanges)
+                sub.DiscardUnsavedChanges();
+            using (SuspendDirtyTracking())
+            {
+                LoadCurrentSettings();
+                BackupEncryptionPasswordBox.Clear();
+                BackupEncryptionConfirmBox.Clear();
+            }
+            RefreshCloudSyncStatus();
+            ResetTrackedDirty();
+        }
+
+        // قسم الإعدادات بمعامل section عند التهيئة وكل تحديث:
+        // cloudSync يمرّر لبطاقة المزامنة، وأسماء الفرعيات تفتح
+        // صفحتها داخل الإطار (W1 ينقل لمسار الفرعية مباشرة إن
+        // أرادها مستضافة؛ هنا لا حلقة طلبات).
+        private void ApplySettingsParameters(
+            SimpleAccountingAppNew.Services.Navigation.NavigationParameters parameters)
+        {
+            string? section = parameters.GetString(
+                SimpleAccountingAppNew.Services.Navigation.ShellParameterKeys.Section);
+            if (string.IsNullOrWhiteSpace(section))
+                return;
+            if (section == "cloudSync")
+            {
+                _pendingScrollToCloudSync = true;
+                if (IsLoaded)
+                    Dispatcher.BeginInvoke(
+                        new Action(ScrollToCloudSyncCard),
+                        System.Windows.Threading.DispatcherPriority.Loaded);
+                return;
+            }
+            Page? subPage = section switch
+            {
+                "manage-engineers" => new ManageEngineersPage(),
+                "manage-license-costs" => new ManageLicenseCostsPage(),
+                "material-prices" => new MaterialPricesPage(),
+                "manage-client-models" => new ManageClientModelsPage(),
+                "manage-template-placeholders" =>
+                    new ManageTemplatePlaceholdersPage(),
+                _ => null
+            };
+            if (subPage != null)
+                OpenSubPageClassic(subPage);
+        }
+
+        private void CleanupCurrentSubPage()
+        {
+            if (_currentSubPage is
+                SimpleAccountingAppNew.Services.Navigation.IShellPageLifecycle lifecycle)
+                lifecycle.OnShellDispose();
+            _currentSubPage = null;
         }
 
         private void ScrollToCloudSyncCard()
@@ -311,7 +397,10 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "وجهة النسخة الشاملة",
+                MessageBox.Show(
+                    ArabicError.Format("اعتماد وجهة النسخة الشاملة",
+                        ex.InnerException ?? ex),
+                    "وجهة النسخة الشاملة",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
@@ -579,7 +668,10 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "أمان النسخ والمزامنة",
+                MessageBox.Show(
+                    ArabicError.Format("حذف كلمة سر التشفير المحفوظة",
+                        ex.InnerException ?? ex),
+                    "أمان النسخ والمزامنة",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -715,7 +807,9 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 MessageBox.Show(
-                    "إعدادات النسخ غير صالحة فلم يُحفظ شيء: " + ex.Message,
+                    "إعدادات النسخ غير صالحة فلم يُحفظ شيء.\n\n" +
+                    ArabicError.Format("التحقق من إعدادات النسخ",
+                        ex.InnerException ?? ex),
                     "إعدادات النسخ الاحتياطي",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
@@ -734,19 +828,26 @@ namespace SimpleAccountingAppNew
 
         private void SaveSettingsButton_Click(object sender, RoutedEventArgs e)
         {
+            SaveSettings();
+        }
+
+        // حفظ حارس المغادرة بمسار زر الحفظ نفسه؛ true فقط إن
+        // ثبتت الكتابة فعلًا.
+        private bool SaveSettings()
+        {
             if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings,
                     Window.GetWindow(this)))
-                return;
-            if (SettingsManager.CurrentSettings == null) return;
-            if (!ValidateTemplatePathsBeforeSave()) return;
+                return false;
+            if (SettingsManager.CurrentSettings == null) return false;
+            if (!ValidateTemplatePathsBeforeSave()) return false;
             if (!ValidateBackupSettingsBeforeSave(
                     out string validatedBackupPath,
                     out string validatedFullBackupDestination))
-                return;
+                return false;
             if (!ValidateSecuritySettingsBeforeSave(
                     out int maxLoginAttempts, out int idleLockMinutes,
                     out string? newEncryptionPassword))
-                return;
+                return false;
             // إعدادا بندي 18 و19: أعداد صحيحة موجبة ضمن حد معقول
             if (!int.TryParse(LicenseValidityMonthsTextBox.Text.Trim(), out int licenseMonths) ||
                 licenseMonths <= 0 ||
@@ -754,14 +855,14 @@ namespace SimpleAccountingAppNew
             {
                 MessageBox.Show("مدة صلاحية الرخصة يجب أن تكون عدد أشهر صحيحًا بين 1 و120 (الافتراضي الموثق 12).",
                     "إعداد غير صحيح", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                return false;
             }
             if (!int.TryParse(CustodyMaxAgeDaysTextBox.Text.Trim(), out int custodyDays) ||
                 custodyDays <= 0 || custodyDays > 365)
             {
                 MessageBox.Show("مدة تنبيه العهدة يجب أن تكون عدد أيام صحيحًا بين 1 و365 (الافتراضي 30).",
                     "إعداد غير صحيح", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                return false;
             }
 
             // خانة السماح بمسار مخصص: تبديلها مع مسار مخزن مخصص
@@ -786,11 +887,13 @@ namespace SimpleAccountingAppNew
                 {
                     MessageBox.Show(
                         "تعذر تحديد مسار قاعدة البيانات الحي الحالي، " +
-                        "فلم يُحفظ تبديل خانة السماح ولا الإعدادات: " + ex.Message,
+                        "فلم يُحفظ تبديل خانة السماح ولا الإعدادات.\n\n" +
+                        ArabicError.Format("تحديد مسار قاعدة البيانات",
+                            ex.InnerException ?? ex),
                         "مسار قاعدة البيانات", MessageBoxButton.OK, MessageBoxImage.Error);
                     AllowCustomDatabasePathCheckBox.IsChecked =
                         previousAllowCustomDatabasePath;
-                    return;
+                    return false;
                 }
                 string liveDatabasePathAfter =
                     SettingsPageLogic.EffectiveLiveDatabasePath(
@@ -811,7 +914,7 @@ namespace SimpleAccountingAppNew
                     {
                         AllowCustomDatabasePathCheckBox.IsChecked =
                             previousAllowCustomDatabasePath;
-                        return;
+                        return false;
                     }
                     liveDatabasePathAfterSwitch = liveDatabasePathAfter;
                 }
@@ -882,9 +985,12 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show("تعذر حفظ كلمة سر التشفير، ولم تُحفظ الإعدادات: " + ex.Message,
+                MessageBox.Show(
+                    "تعذر حفظ كلمة سر التشفير، ولم تُحفظ الإعدادات.\n\n" +
+                    ArabicError.Format("حفظ كلمة سر التشفير",
+                        ex.InnerException ?? ex),
                     "أمان النسخ والمزامنة", MessageBoxButton.OK, MessageBoxImage.Error);
-                return;
+                return false;
             }
 
             // نجاح الحفظ يُبنى على ثبوت الكتابة: SaveSettings
@@ -921,7 +1027,7 @@ namespace SimpleAccountingAppNew
                 MessageBox.Show(
                     "لم تُحفظ الإعدادات: " + saveError,
                     "خطأ في حفظ الإعدادات", MessageBoxButton.OK, MessageBoxImage.Error);
-                return;
+                return false;
             }
             BackupEncryptionPasswordBox.Clear();
             BackupEncryptionConfirmBox.Clear();
@@ -935,64 +1041,143 @@ namespace SimpleAccountingAppNew
                       "البيانات الحي إلى:\n" + liveDatabasePathAfterSwitch
                     : string.Empty),
                 "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+            return true;
         }
 
         private void ManageEngineersButton_Click(object sender, RoutedEventArgs e)
         {
-            // إخفاء المحتوى الأصلي وإظهار Frame
-            SettingsTitleTextBlock.Visibility = Visibility.Collapsed;
-            SettingsScrollViewer.Visibility = Visibility.Collapsed;
-            SettingsActionButtonsPanel.Visibility = Visibility.Collapsed;
-            SettingsFrame.Visibility = Visibility.Visible;
-            SettingsFrame.Navigate(new ManageEngineersPage());
-            BackToSettingsButton.Visibility = Visibility.Visible;
+            OpenSubPage(
+                SimpleAccountingAppNew.Services.Navigation.ShellRoutes.ManageEngineers,
+                () => new ManageEngineersPage());
         }
 
         private void ManageLicenseCostsButton_Click(object sender, RoutedEventArgs e)
         {
-            // إخفاء المحتوى الأصلي وإظهار Frame
-            SettingsTitleTextBlock.Visibility = Visibility.Collapsed;
-            SettingsScrollViewer.Visibility = Visibility.Collapsed;
-            SettingsActionButtonsPanel.Visibility = Visibility.Collapsed;
-            SettingsFrame.Visibility = Visibility.Visible;
-            SettingsFrame.Navigate(new ManageLicenseCostsPage());
-            BackToSettingsButton.Visibility = Visibility.Visible;
+            OpenSubPage(
+                SimpleAccountingAppNew.Services.Navigation.ShellRoutes.ManageLicenseCosts,
+                () => new ManageLicenseCostsPage());
         }
 
         private void MaterialPricesButton_Click(object sender, RoutedEventArgs e)
         {
-            SettingsTitleTextBlock.Visibility = Visibility.Collapsed;
-            SettingsScrollViewer.Visibility = Visibility.Collapsed;
-            SettingsActionButtonsPanel.Visibility = Visibility.Collapsed;
-            SettingsFrame.Visibility = Visibility.Visible;
-            SettingsFrame.Navigate(new MaterialPricesPage());
-            BackToSettingsButton.Visibility = Visibility.Visible;
+            OpenSubPage(
+                SimpleAccountingAppNew.Services.Navigation.ShellRoutes.MaterialPrices,
+                () => new MaterialPricesPage());
         }
 
         private void ManageClientModelsButton_Click(object sender, RoutedEventArgs e)
         {
-            // إخفاء المحتوى الأصلي وإظهار Frame
-            SettingsTitleTextBlock.Visibility = Visibility.Collapsed;
-            SettingsScrollViewer.Visibility = Visibility.Collapsed;
-            SettingsActionButtonsPanel.Visibility = Visibility.Collapsed;
-            SettingsFrame.Visibility = Visibility.Visible;
-            SettingsFrame.Navigate(new ManageClientModelsPage());
-            BackToSettingsButton.Visibility = Visibility.Visible;
+            OpenSubPage(
+                SimpleAccountingAppNew.Services.Navigation.ShellRoutes.ManageClientModels,
+                () => new ManageClientModelsPage());
         }
 
         private void ManageTemplatePlaceholdersButton_Click(object sender, RoutedEventArgs e)
         {
-            // إخفاء المحتوى الأصلي وإظهار Frame
+            OpenSubPage(
+                SimpleAccountingAppNew.Services.Navigation.ShellRoutes.ManageTemplatePlaceholders,
+                () => new ManageTemplatePlaceholdersPage());
+        }
+
+        // فرعية الإعدادات وجهة رئيسية: طلب مسار مستضافًا مع
+        // مشترك، وإطار الإعدادات الكلاسيكي بلا مشترك كما كان.
+        private void OpenSubPage(string routeKey, Func<Page> classicPage)
+        {
+            if (TryRequestRoute(routeKey))
+                return;
+            OpenSubPageClassic(classicPage());
+        }
+
+        private void OpenSubPageClassic(Page subPage)
+        {
+            // تبديل فرعية متسخة لا يفقد تعديلها صامتًا.
+            if (_currentSubPage is
+                    SimpleAccountingAppNew.Services.IUnsavedChangesSource current
+                && current.HasUnsavedChanges
+                && !SafeConfirm.Ask(
+                    Window.GetWindow(this),
+                    "توجد تغييرات غير محفوظة في الصفحة الفرعية الحالية. تجاهلها وفتح الصفحة المطلوبة؟",
+                    "تغييرات غير محفوظة",
+                    yesText: "نعم، تجاهل", noText: "لا، البقاء"))
+                return;
+            CleanupCurrentSubPage();
+            _currentSubPage = subPage;
+            WireSubPage(subPage);
             SettingsTitleTextBlock.Visibility = Visibility.Collapsed;
             SettingsScrollViewer.Visibility = Visibility.Collapsed;
             SettingsActionButtonsPanel.Visibility = Visibility.Collapsed;
             SettingsFrame.Visibility = Visibility.Visible;
-            SettingsFrame.Navigate(new ManageTemplatePlaceholdersPage());
+            SettingsFrame.Navigate(subPage);
             BackToSettingsButton.Visibility = Visibility.Visible;
+        }
+
+        // طلبات الفرعية داخل الإطار الكلاسيكي تُمرَّر للأعلى حتى
+        // لا تضيع إن كانت الإعدادات نفسها مستضافة.
+        private void WireSubPage(Page subPage)
+        {
+            switch (subPage)
+            {
+                case ManageEngineersPage engineers:
+                    engineers.IsShellHosted = IsShellHosted;
+                    engineers.RouteRequested += (_, request) =>
+                        RaiseRouteRequested(request);
+                    engineers.WindowNavigationRequested += (_, window) =>
+                        RaiseWindowNavigationRequested(window);
+                    engineers.CloseRequested += (_, _) =>
+                        BackToSettingsButton_Click(this, new RoutedEventArgs());
+                    break;
+                case ManageLicenseCostsPage licenseCosts:
+                    licenseCosts.IsShellHosted = IsShellHosted;
+                    licenseCosts.RouteRequested += (_, request) =>
+                        RaiseRouteRequested(request);
+                    licenseCosts.WindowNavigationRequested += (_, window) =>
+                        RaiseWindowNavigationRequested(window);
+                    licenseCosts.CloseRequested += (_, _) =>
+                        BackToSettingsButton_Click(this, new RoutedEventArgs());
+                    break;
+                case MaterialPricesPage materialPrices:
+                    materialPrices.IsShellHosted = IsShellHosted;
+                    materialPrices.RouteRequested += (_, request) =>
+                        RaiseRouteRequested(request);
+                    materialPrices.WindowNavigationRequested += (_, window) =>
+                        RaiseWindowNavigationRequested(window);
+                    materialPrices.CloseRequested += (_, _) =>
+                        BackToSettingsButton_Click(this, new RoutedEventArgs());
+                    break;
+                case ManageClientModelsPage clientModels:
+                    clientModels.IsShellHosted = IsShellHosted;
+                    clientModels.RouteRequested += (_, request) =>
+                        RaiseRouteRequested(request);
+                    clientModels.WindowNavigationRequested += (_, window) =>
+                        RaiseWindowNavigationRequested(window);
+                    clientModels.CloseRequested += (_, _) =>
+                        BackToSettingsButton_Click(this, new RoutedEventArgs());
+                    break;
+                case ManageTemplatePlaceholdersPage placeholders:
+                    placeholders.IsShellHosted = IsShellHosted;
+                    placeholders.RouteRequested += (_, request) =>
+                        RaiseRouteRequested(request);
+                    placeholders.WindowNavigationRequested += (_, window) =>
+                        RaiseWindowNavigationRequested(window);
+                    placeholders.CloseRequested += (_, _) =>
+                        BackToSettingsButton_Click(this, new RoutedEventArgs());
+                    break;
+            }
         }
 
         private void BackToSettingsButton_Click(object sender, RoutedEventArgs e)
         {
+            // رجوع من فرعية متسخة لا يفقد تعديلها صامتًا.
+            if (_currentSubPage is
+                    SimpleAccountingAppNew.Services.IUnsavedChangesSource current
+                && current.HasUnsavedChanges
+                && !SafeConfirm.Ask(
+                    Window.GetWindow(this),
+                    "توجد تغييرات غير محفوظة في الصفحة الفرعية. تجاهلها والرجوع للإعدادات؟",
+                    "تغييرات غير محفوظة",
+                    yesText: "نعم، تجاهل", noText: "لا، البقاء"))
+                return;
+            CleanupCurrentSubPage();
             // إظهار المحتوى الأصلي وإخفاء Frame
             SettingsTitleTextBlock.Visibility = Visibility.Visible;
             SettingsScrollViewer.Visibility = Visibility.Visible;
@@ -1004,10 +1189,11 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            // العودة للرئيسية بتمييز الاستضافة: داخل الرئيسية
-            // تُظهر لوحتها، وفي حاملة الجانبية المستقلة انتقال
-            // مركزي يغلق الحاملة فلا تبقى إعدادات شاردة.
-            SettingsHomeNavigation.GoHome(this);
+            // طلب مسار الرئيسية مستضافًا مع مشترك؛ بلا مشترك
+            // العودة الكلاسيكية بتمييز الاستضافة كما كانت.
+            NavigateToRouteOrClassicAction(
+                SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Home,
+                null, () => SettingsHomeNavigation.GoHome(this));
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
@@ -1349,7 +1535,9 @@ namespace SimpleAccountingAppNew
                     }
                     catch (ClientSecretMissingException ex)
                     {
-                        MessageBox.Show(ex.Message, "ملف بيانات اعتماد جوجل مفقود", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        MessageBox.Show(
+                            ArabicError.Format("الاتصال بحساب جوجل", ex),
+                            "ملف بيانات اعتماد جوجل مفقود", MessageBoxButton.OK, MessageBoxImage.Warning);
                         return;
                     }
                     catch (Exception)
@@ -1551,7 +1739,10 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"فشلت المصالحة ولم يتغير شيء: {ex.Message}",
+                MessageBox.Show(
+                    "فشلت المصالحة ولم يتغير شيء.\n\n" +
+                    ArabicError.Format("مصالحة حالة المزامنة",
+                        ex.InnerException ?? ex),
                     "مصالحة حالة المزامنة بعد الاستعادة",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
@@ -1586,6 +1777,16 @@ namespace SimpleAccountingAppNew
             return false;
         }
 
-        public void RefreshOnActivate() => RefreshCloudSyncStatus();
+        public void RefreshOnActivate()
+        {
+            RefreshCloudSyncStatus();
+            if (_pendingScrollToCloudSync && IsLoaded)
+            {
+                _pendingScrollToCloudSync = false;
+                Dispatcher.BeginInvoke(
+                    new Action(ScrollToCloudSyncCard),
+                    System.Windows.Threading.DispatcherPriority.Loaded);
+            }
+        }
     }
 }

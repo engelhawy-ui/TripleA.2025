@@ -1,4 +1,4 @@
-﻿// ManageClientModelsPage.xaml.cs
+// ManageClientModelsPage.xaml.cs
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.ObjectModel;
@@ -10,12 +10,13 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Collections.Generic; // لـ List
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views;
 
 namespace SimpleAccountingAppNew
 {
     public partial class ManageClientModelsPage : Page, INotifyPropertyChanged
     {
-        private readonly AppDbContext _context;
+        private AppDbContext _context => DbContextManager.GetSharedContext();
         private ObservableCollection<ClientModelConfiguration> _clientModelConfigurations = new();
         private ClientModelConfiguration _selectedClientModelConfiguration = new();
         private bool _isAddingNewItem = false;
@@ -96,10 +97,11 @@ namespace SimpleAccountingAppNew
 
         public ManageClientModelsPage()
         {
+            _hosting = new ReportsAdminContentBehavior(
+                this, content => Content = content);
             InitializeComponent();
             // صفحة إعدادات فرعية: Admin/Manager فقط ولو فُتحت مباشرة
-            PermissionService.GuardPageOnLoad(this, AppPermission.ManageSettings);
-            _context = DbContextManager.GetSharedContext();
+            GuardPagePermissionOnLoad(AppPermission.ManageSettings);
             LoadClientModelConfigurations();
             if (!ClientModelConfigurations.Any())
             {
@@ -114,9 +116,30 @@ namespace SimpleAccountingAppNew
             }
             DataContext = this;
             SetInputFieldsReadOnly(true);
-
-            this.Unloaded += (sender, e) => DbContextManager.DisposeSharedContext();
+            ConfigureShellHosting(
+                unsavedTitle: "نموذج العميل",
+                hasUnsavedChanges: () => HasUnsavedChanges,
+                saveUnsavedChanges: () =>
+                    System.Threading.Tasks.Task.FromResult(SaveClientModel()),
+                discardUnsavedChanges: ResetForm,
+                refreshOnActivate: RefreshOnActivate);
         }
+
+        public bool HasUnsavedChanges => IsAddingOrEditingDirty();
+
+        public void RefreshOnActivate()
+        {
+            if (!HasUnsavedChanges)
+                LoadClientModelConfigurations();
+        }
+
+        /// <summary>صلاحية إدارة الإعدادات لأزرار الصفوف.</summary>
+        public bool CanManageSettings =>
+            PermissionService.CanCurrentUser(AppPermission.ManageSettings);
+
+        private bool RequireManageSettings() =>
+            PermissionService.RequireOrWarn(
+                AppPermission.ManageSettings, Window.GetWindow(this));
 
         private void LoadClientModelConfigurations()
         {
@@ -151,6 +174,7 @@ namespace SimpleAccountingAppNew
 
         private void AddClientModel_Click(object sender, RoutedEventArgs e)
         {
+            if (!RequireManageSettings()) return;
             if (!ConfirmDiscardModelChanges()) return;
             _suppressSelectionGuard = true;
             try { SelectedClientModelConfiguration = new ClientModelConfiguration(); }
@@ -169,6 +193,7 @@ namespace SimpleAccountingAppNew
 
         private void CopyClientModel_Click(object sender, RoutedEventArgs e)
         {
+            if (!RequireManageSettings()) return;
             var source = SelectedClientModelConfiguration;
             if (source == null || source.Id == 0)
             {
@@ -201,6 +226,7 @@ namespace SimpleAccountingAppNew
 
         private void EditClientModel_Click(object sender, RoutedEventArgs e)
         {
+            if (!RequireManageSettings()) return;
             if (_isAddingNewItem && !ConfirmDiscardModelChanges()) return;
             if (SelectedClientModelConfiguration != null && SelectedClientModelConfiguration.Id != 0)
             {
@@ -215,6 +241,7 @@ namespace SimpleAccountingAppNew
 
         private void DeleteClientModel_Click(object sender, RoutedEventArgs e)
         {
+            if (!RequireManageSettings()) return;
             if (SelectedClientModelConfiguration != null && SelectedClientModelConfiguration.Id != 0)
             {
                 if (SimpleAccountingAppNew.Services.SafeConfirm.Ask($"هل أنت متأكد من حذف النموذج '{SelectedClientModelConfiguration.ModelName}'؟", "تأكيد الحذف", yesText: "نعم، احذف"))
@@ -234,7 +261,7 @@ namespace SimpleAccountingAppNew
                     catch (Exception ex)
                     {
                         _context.ChangeTracker.Clear();
-                        MessageBox.Show($"حدث خطأ أثناء حذف النموذج: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                        MessageBox.Show(ArabicError.Format("حذف النموذج", ex.InnerException ?? ex), "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                     }
                 }
             }
@@ -246,6 +273,12 @@ namespace SimpleAccountingAppNew
 
         private void SaveClientModel_Click(object sender, RoutedEventArgs e)
         {
+            SaveClientModel();
+        }
+
+        private bool SaveClientModel()
+        {
+            if (!RequireManageSettings()) return false;
             if (string.IsNullOrWhiteSpace(ModelNameTextBox.Text) ||
                 string.IsNullOrWhiteSpace(GroundFloorAreaTextBox.Text) ||
                 string.IsNullOrWhiteSpace(RepeatedFloorAreaTextBox.Text) ||
@@ -256,7 +289,7 @@ namespace SimpleAccountingAppNew
                 string.IsNullOrWhiteSpace(FenceLengthTextBox.Text))
             {
                 MessageBox.Show("الرجاء إدخال جميع البيانات المطلوبة.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                return false;
             }
 
             if (!decimal.TryParse(GroundFloorAreaTextBox.Text, out decimal groundFloorArea) ||
@@ -268,14 +301,14 @@ namespace SimpleAccountingAppNew
                 !decimal.TryParse(FenceLengthTextBox.Text, out decimal fenceLength))
             {
                 MessageBox.Show("الرجاء إدخال قيم رقمية صحيحة للمساحات والأطوال.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                return false;
             }
 
             if (groundFloorArea <= 0 || repeatedFloorArea < 0 || mezzanineArea < 0 ||
                 basementArea < 0 || roofRoomsArea < 0 || waterTankArea < 0 || fenceLength < 0)
             {
                 MessageBox.Show("المساحات والأطوال لا يمكن أن تكون سالبة، ومساحة الأرضي يجب أن تكون أكبر من صفر.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                return false;
             }
 
             string modelName = ModelNameTextBox.Text.Trim();
@@ -283,7 +316,7 @@ namespace SimpleAccountingAppNew
             if (!_isAddingNewItem && (SelectedClientModelConfiguration == null || SelectedClientModelConfiguration.Id == 0))
             {
                 MessageBox.Show("الرجاء تحديد نموذج لتعديله أو الضغط على إضافة نموذج جديد.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                return false;
             }
 
             try
@@ -293,7 +326,7 @@ namespace SimpleAccountingAppNew
                     if (_context.ClientModelConfigurations.Any(item => item.ModelName == modelName))
                     {
                         MessageBox.Show("اسم النموذج هذا موجود بالفعل.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                        return;
+                        return false;
                     }
 
                     var newItem = new ClientModelConfiguration
@@ -320,7 +353,7 @@ namespace SimpleAccountingAppNew
                         if (itemToUpdate.ModelName != modelName && _context.ClientModelConfigurations.Any(item => item.ModelName == modelName && item.Id != itemToUpdate.Id))
                         {
                             MessageBox.Show("اسم النموذج هذا موجود بالفعل لنموذج آخر.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                            return;
+                            return false;
                         }
 
                         itemToUpdate.ModelName = modelName;
@@ -342,16 +375,19 @@ namespace SimpleAccountingAppNew
                 MessageBox.Show("تم حفظ بيانات النموذج بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                 LoadClientModelConfigurations();
                 ResetForm();
+                return true;
             }
             catch (DbUpdateException ex)
             {
                 _context.ChangeTracker.Clear();
-                MessageBox.Show($"حدث خطأ أثناء حفظ النموذج: {ex.InnerException?.Message ?? ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(ArabicError.Format("حفظ النموذج", ex.InnerException ?? ex), "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                return false;
             }
             catch (Exception ex)
             {
                 _context.ChangeTracker.Clear();
-                MessageBox.Show($"حدث خطأ غير متوقع: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(ArabicError.Format("حفظ النموذج", ex.InnerException ?? ex), "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                return false;
             }
         }
 
@@ -366,7 +402,9 @@ namespace SimpleAccountingAppNew
             WaterTankAreaTextBox.IsReadOnly = isReadOnly;
             FenceLengthTextBox.IsReadOnly = isReadOnly;
 
-            SaveClientModelButton.IsEnabled = !isReadOnly;
+            SaveClientModelButton.IsEnabled =
+                PermissionService.CanCurrentUser(AppPermission.ManageSettings)
+                && !isReadOnly;
             CancelEditButton.IsEnabled = !isReadOnly;
         }
 
@@ -402,6 +440,9 @@ namespace SimpleAccountingAppNew
         {
             // حارس رجوع كحارس الرئيسية: لا فقد صامت لتعديل نموذج
             if (!ConfirmDiscardModelChanges()) return;
+            if (TryRequestRoute(
+                    SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Settings))
+                return;
             var settingsPage = FindVisualParent<SettingsPage>(this);
             if (settingsPage != null)
             {

@@ -46,6 +46,9 @@ namespace SimpleAccountingAppNew.Tests
             { "AISettingsWindow", "Views/Settings", "public AISettingsWindow()" },
             { "EmployeesPage", "", "public EmployeesPage(int? preselectedEmployeeId = null)" },
             { "UserManagementPage", "", "public UserManagementPage()" },
+            { "CashFlowForecastWindow", "Views", "public CashFlowForecastWindow()" },
+            { "ExportAuditWindow", "Views", "public ExportAuditWindow()" },
+            { "AuditTrailWindow", "Views", "public AuditTrailWindow()" },
         };
 
         private static string PathOf(string folder, string file) =>
@@ -94,7 +97,8 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("Title=\"", wrapperXaml);
             Assert.Contains(wrapperCtor, wrapper);
             Assert.Contains($"Content = HostedContent;", wrapper);
-            Assert.Contains("HostedContent.OnHostClosing()", wrapper);
+            // تنظيف نهائي مرة واحدة عند إغلاق الغلاف المستقل
+            Assert.Contains("HostedContent.Cleanup()", wrapper);
 
             // كود الشاشة نفسه صار محتوى على قاعدة الاستضافة
             Assert.Contains(
@@ -151,6 +155,12 @@ namespace SimpleAccountingAppNew.Tests
         [InlineData("AIChatPage", "public AIChatPage()")]
         [InlineData("ManageTemplatePlaceholdersPage",
             "public ManageTemplatePlaceholdersPage()")]
+        [InlineData("ManageEngineersPage", "public ManageEngineersPage()")]
+        [InlineData("ManageLicenseCostsPage",
+            "public ManageLicenseCostsPage()")]
+        [InlineData("ManageClientModelsPage",
+            "public ManageClientModelsPage()")]
+        [InlineData("MaterialPricesPage", "public MaterialPricesPage()")]
         public void PageScreen_StaysPageWithSameHostingSurface(
             string screen, string ctor)
         {
@@ -166,7 +176,11 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("public bool IsShellHosted", hosting);
             Assert.Contains("WindowNavigationRequested", hosting);
             Assert.Contains(ctor, code);
-            Assert.DoesNotContain("NavigationService.", code);
+            // صفحات الإعدادات الفرعية تبقي رجوع NavigationService
+            // الكلاسيكي احتياطيًا بلا مشترك مسار
+            if (screen is "SettingsPage" or "AIChatPage"
+                or "ManageTemplatePlaceholdersPage")
+                Assert.DoesNotContain("NavigationService.", code);
         }
 
         [Fact]
@@ -303,8 +317,8 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("private bool ConfirmDiscardIfDirty()", placeholders);
             Assert.Contains("if (!ConfirmDiscardIfDirty()) return;", placeholders);
             Assert.Contains(
-                "if (!HasUnsavedChanges) LoadData();",
-                Source("ManageTemplatePlaceholdersPage.Hosting.cs"));
+                "if (!EditorIsDirty)",
+                Source("ManageTemplatePlaceholdersPage.xaml.cs"));
 
             // الإعدادات/المستخدمون/فلاتر التقرير المخصص: كشف فقط
             Assert.Contains("EnableDirtyTracking(", Source("SettingsPage.xaml.cs"));
@@ -313,8 +327,10 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("EnableDirtyTracking();",
                 Source("Views", "CustomReportWindow.xaml.cs"));
 
-            // المساعد: طلب جارٍ أو مسودة
-            Assert.Contains("_isBusy || !string.IsNullOrWhiteSpace(QuestionTextBox.Text)",
+            // المساعد: طلب جارٍ أو مسودة أو مرفقات غير مرسلة
+            Assert.Contains("_isBusy",
+                Source("AIChatPage.xaml.cs"));
+            Assert.Contains("_attachedFiles.Count > 0",
                 Source("AIChatPage.xaml.cs"));
         }
 
@@ -339,8 +355,13 @@ namespace SimpleAccountingAppNew.Tests
                 Assert.Contains("ExportService.TabularFormats", code);
                 Assert.Contains("ReportPrintHelper.ShowPrintWindow(document, HostWindow)",
                     code);
-                Assert.Contains("public override void OnHostClosing()", code);
-                Assert.Contains("DbContextManager.DisposeSharedContext();", code);
+                // السياق المشترك يُقرأ عند كل استعمال ولا يُصرَّف
+                // عند إغلاق الشاشة حتى لا يُكسر عمل شاشة تالية
+                Assert.Contains(
+                    "private AppDbContext _context => DbContextManager.GetSharedContext();",
+                    code);
+                Assert.DoesNotContain(
+                    "DbContextManager.DisposeSharedContext();", code);
             }
             // مركز التقارير ما زال يفتح نفس الوجهات العشر
             string center = Source("Views", "ReportsCenterWindow.xaml.cs");
@@ -371,39 +392,30 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Theory]
-        // معالجات الرجوع/الرئيسية في شاشات التقارير: جسم كتلة سليم
-        // (لا expression-bodied يبدأ بـif — كسر بناء Windows CI
-        // 51877798275 بسبعين خطأ)، وبنفس شرط المضيف ووجهة التنقّل.
+        // معالجات الرجوع/الرئيسية في شاشات التقارير: طلب مسار
+        // أولًا مع بقاء النافذة الكلاسيكية احتياطيًا بلا مشترك،
+        // وجسم كتلة سليم لا expression-bodied يبدأ بجملة.
         [InlineData("Views/ReportsCenterWindow.xaml.cs",
-            "private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e)",
-            "SimpleAccountingAppNew.Views.ReportNavigation.GoHome(hostWindow)")]
+            "NavigateToRoute(ShellRoutes.Home, null, () => new HomePage());")]
         [InlineData("Views/CustomReportWindow.xaml.cs",
-            "private void BackToReportsCenter_Click(object sender, System.Windows.RoutedEventArgs e)",
-            "SimpleAccountingAppNew.Views.ReportNavigation.GoReportsCenter(hostWindow)")]
+            "NavigateToRoute(ShellRoutes.ReportsCenter, null,")]
         [InlineData("Views/CustomReportWindow.xaml.cs",
-            "private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e)",
-            "SimpleAccountingAppNew.Views.ReportNavigation.GoHome(hostWindow)")]
+            "NavigateToRoute(ShellRoutes.Home, null, () => new HomePage());")]
         [InlineData("Views/AdvancedReportsWindow.xaml.cs",
-            "private void BackToReportsCenter_Click(object sender, RoutedEventArgs e)",
-            "ReportNavigation.GoReportsCenter(hostWindow)")]
+            "NavigateToRoute(ShellRoutes.ReportsCenter, null,")]
         [InlineData("Views/AdvancedReportsWindow.xaml.cs",
-            "private void HomeButton_Click(object sender, RoutedEventArgs e)",
-            "ReportNavigation.GoHome(hostWindow)")]
+            "NavigateToRoute(ShellRoutes.Home, null, () => new HomePage());")]
         [InlineData("Views/TreasuryReportsPage.xaml.cs",
-            "private void BackToReportsCenter_Click(object sender, System.Windows.RoutedEventArgs e)",
-            "SimpleAccountingAppNew.Views.ReportNavigation.GoReportsCenter(hostWindow)")]
+            "NavigateToRoute(ShellRoutes.ReportsCenter, null,")]
         [InlineData("Views/TreasuryReportsPage.xaml.cs",
-            "private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e)",
-            "SimpleAccountingAppNew.Views.ReportNavigation.GoHome(hostWindow)")]
-        public void ReportNavigationHandlers_AreBlockBodiedWithSameBehaviour(
-            string relativePath, string signature, string navigation)
+            "NavigateToRoute(ShellRoutes.Home, null, () => new HomePage());")]
+        public void ReportNavigationHandlers_RequestRouteWithClassicFallback(
+            string relativePath, string navigation)
         {
             string code = Source(relativePath.Split('/'));
-            string expected =
-                signature + "\n        {\n" +
-                "            if (HostWindow is { } hostWindow) " +
-                navigation + ";\n        }";
-            Assert.Contains(expected, code);
+            Assert.Contains(navigation, code);
+            if (navigation.Contains("ShellRoutes.ReportsCenter"))
+                Assert.Contains("() => new ReportsCenterWindow()", code);
         }
 
         [Fact]
@@ -422,6 +434,14 @@ namespace SimpleAccountingAppNew.Tests
                 "ExcelFilesPage.Wrapper.cs", "ExcelFilesPage.xaml.cs",
                 "ManageTemplatePlaceholdersPage.Hosting.cs",
                 "ManageTemplatePlaceholdersPage.xaml.cs",
+                "ManageEngineersPage.Hosting.cs",
+                "ManageEngineersPage.xaml.cs",
+                "ManageLicenseCostsPage.Hosting.cs",
+                "ManageLicenseCostsPage.xaml.cs",
+                "ManageClientModelsPage.Hosting.cs",
+                "ManageClientModelsPage.xaml.cs",
+                "MaterialPricesPage.Hosting.cs",
+                "MaterialPricesPage.xaml.cs",
                 "SettingsPage.Hosting.cs", "SettingsPage.xaml.cs",
                 "UserManagementPage.Wrapper.cs", "UserManagementPage.xaml.cs",
                 "Views/AdvancedReportsWindow.Wrapper.cs",
@@ -439,7 +459,13 @@ namespace SimpleAccountingAppNew.Tests
                 "Views/Settings/AISettingsWindow.Wrapper.cs",
                 "Views/Settings/AISettingsWindow.xaml.cs",
                 "Views/TreasuryReportsPage.Wrapper.cs",
-                "Views/TreasuryReportsPage.xaml.cs"
+                "Views/TreasuryReportsPage.xaml.cs",
+                "Views/CashFlowForecastWindow.Wrapper.cs",
+                "Views/CashFlowForecastWindow.xaml.cs",
+                "Views/ExportAuditWindow.Wrapper.cs",
+                "Views/ExportAuditWindow.xaml.cs",
+                "Views/AuditTrailWindow.Wrapper.cs",
+                "Views/AuditTrailWindow.xaml.cs"
             };
             const string invalidPattern =
                 @"=>\s*(if|else|for|foreach|while|do|switch|try|catch|" +
@@ -472,7 +498,14 @@ namespace SimpleAccountingAppNew.Tests
                 "Views/Settings/AISettingsWindow.xaml.cs",
                 "ManageTemplatePlaceholdersPage.xaml.cs",
                 "EmployeesPage.xaml.cs",
-                "UserManagementPage.xaml.cs"
+                "UserManagementPage.xaml.cs",
+                "ManageEngineersPage.xaml.cs",
+                "ManageLicenseCostsPage.xaml.cs",
+                "ManageClientModelsPage.xaml.cs",
+                "MaterialPricesPage.xaml.cs",
+                "Views/CashFlowForecastWindow.xaml.cs",
+                "Views/ExportAuditWindow.xaml.cs",
+                "Views/AuditTrailWindow.xaml.cs"
             };
             foreach (string file in codeFiles)
             {
@@ -497,7 +530,7 @@ namespace SimpleAccountingAppNew.Tests
             // ولا يمسان عنوان Shell
             Assert.Contains("HostWindow.Title = \"مرفقات الموظفين\";",
                 Source("EmployeesPage.xaml.cs"));
-            Assert.Contains("HostWindow.Title = windowTitle;",
+            Assert.Contains("HostWindow.Title = _pendingWindowTitle;",
                 Source("ExcelFilesPage.xaml.cs"));
         }
 
@@ -620,7 +653,10 @@ namespace SimpleAccountingAppNew.Tests
                 "Views/BackupRestoreWindowContent.xaml",
                 "AIChatPage.xaml",
                 "EmployeesPageContent.xaml",
-                "UserManagementPageContent.xaml"
+                "UserManagementPageContent.xaml",
+                "Views/CashFlowForecastWindowContent.xaml",
+                "Views/ExportAuditWindowContent.xaml",
+                "Views/AuditTrailWindowContent.xaml"
             };
             foreach (string file in contentXamls)
             {

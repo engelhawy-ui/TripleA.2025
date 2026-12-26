@@ -1,4 +1,4 @@
-﻿<Page x:Class="SimpleAccountingAppNew.ManageEngineersPage"
+<Page x:Class="SimpleAccountingAppNew.ManageEngineersPage"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -8,7 +8,8 @@
         mc:Ignorable="d"
         Title="إدارة بيانات المهندسين"
         FlowDirection="RightToLeft"
-        Background="{StaticResource PrimaryBackgroundColor}">
+        Background="{StaticResource PrimaryBackgroundColor}"
+        AutomationProperties.AutomationId="W6.ManageEngineersPage">
 
     <Page.Resources>
         <ResourceDictionary>

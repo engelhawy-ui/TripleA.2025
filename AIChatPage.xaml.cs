@@ -146,12 +146,48 @@ namespace SimpleAccountingAppNew
             // الجانبية ويُفتح باختيار صريح من المستخدم فقط.
             StartFreshChat();
             LoadThemePreference();
+            // حارس مغادرة كامل للمضيف: المسودة غير المرسلة لا
+            // تُحفظ إلا بالإرسال، فلا ادعاء حفظ بلا إرسال.
+            ConfigureShellHosting(
+                unsavedTitle: "المساعد الذكي",
+                hasUnsavedChanges: () => HasUnsavedChanges,
+                saveUnsavedChanges: SaveDraftForLeaveAsync,
+                discardUnsavedChanges: DiscardDraft,
+                refreshOnActivate: RefreshOnActivate,
+                cleanup: () =>
+                {
+                    if (_isBusy) _aiService.CancelRequest();
+                });
             QuestionTextBox.Focus();
         }
 
-        // للمضيف فقط: طلب جارٍ أو مسودة مكتوبة = مغادرة تحتاج تأكيدًا.
+        // طلب جارٍ أو مسودة مكتوبة أو مرفقات غير مرسلة =
+        // مغادرة تحتاج تأكيدًا.
         public bool HasUnsavedChanges =>
-            _isBusy || !string.IsNullOrWhiteSpace(QuestionTextBox.Text);
+            _isBusy
+            || !string.IsNullOrWhiteSpace(QuestionTextBox.Text)
+            || _attachedFiles.Count > 0;
+
+        private System.Threading.Tasks.Task<bool> SaveDraftForLeaveAsync()
+        {
+            if (!HasUnsavedChanges)
+                return System.Threading.Tasks.Task.FromResult(true);
+            MessageBox.Show(
+                _isBusy
+                    ? "يوجد طلب جارٍ للمساعد الذكي. انتظر اكتماله أو اختر التجاهل لإلغائه والمغادرة."
+                    : "مسودة السؤال غير المرسلة لا تُحفظ تلقائيًا. أرسلها أولًا، أو اختر التجاهل للمغادرة دونها.",
+                "المساعد الذكي", MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return System.Threading.Tasks.Task.FromResult(false);
+        }
+
+        private void DiscardDraft()
+        {
+            if (_isBusy) _aiService.CancelRequest();
+            QuestionTextBox.Text = string.Empty;
+            _attachedFiles.Clear();
+            UpdateAttachedFilesPanel();
+        }
 
         public void RefreshOnActivate()
         {
@@ -201,7 +237,9 @@ namespace SimpleAccountingAppNew
         // ================== التنقل ==================
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            NavigateToWindow(new HomePage());
+            NavigateToRoute(
+                SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Home,
+                null, () => new HomePage());
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)

@@ -5,6 +5,7 @@ using System.Windows;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Export;
+using SimpleAccountingAppNew.Services.Navigation;
 
 namespace SimpleAccountingAppNew.Views
 {
@@ -14,7 +15,7 @@ namespace SimpleAccountingAppNew.Views
     /// مركز التقارير عمن لا يملكها؛ فتحها مباشرة بلا صلاحية
     /// يرفض برسالة ولا يعرض أرقامًا.
     /// </summary>
-    public partial class CashFlowForecastWindow : Window
+    public partial class CashFlowForecastWindowContent : ReportsAdminContentBase
     {
         private sealed class Row
         {
@@ -46,10 +47,70 @@ namespace SimpleAccountingAppNew.Views
         private List<CashFlowPlanItem> _items = new();
         private CashFlowForecastResult? _lastResult;
 
-        public CashFlowForecastWindow()
+        public CashFlowForecastWindowContent()
         {
             InitializeComponent();
-            Loaded += (_, _) => Refresh();
+            SetUnsavedChangesTitle("ضبط بند التدفق النقدي");
+            // بوابة مركبة مطابقة للمسار والخدمة: تقارير + سجلات
+            // مالية، برسالة الرفض العربية القائمة.
+            GuardPermissionOnLoad(
+                () => CashFlowForecastService.CanView(
+                    CurrentUser.LoggedInUser?.Role),
+                () => "التدفق النقدي المتوقع متاح لمن له صلاحية التقارير والسجلات المالية معًا.");
+            EnableDirtyTracking(source =>
+                source is System.Windows.DependencyObject element
+                && (DatePickerBox.IsAncestorOf(element)
+                    || CertaintyCombo.IsAncestorOf(element)
+                    || ConfirmSuggestedCheck.IsAncestorOf(element)
+                    || ExcludeReasonBox.IsAncestorOf(element)
+                    || element == DatePickerBox
+                    || element == CertaintyCombo
+                    || element == ConfirmSuggestedCheck
+                    || element == ExcludeReasonBox));
+            ApplyButtonPermissions();
+            Loaded += (_, _) =>
+            {
+                if (CashFlowForecastService.CanView(
+                        CurrentUser.LoggedInUser?.Role))
+                    Refresh();
+            };
+        }
+
+        public override void RefreshOnActivate()
+        {
+            ApplyButtonPermissions();
+            if (CashFlowForecastService.CanView(
+                    CurrentUser.LoggedInUser?.Role)
+                && !HasUnsavedChanges)
+                Refresh();
+        }
+
+        private void ApplyButtonPermissions()
+        {
+            bool canEdit = CashFlowForecastService.CanEdit(
+                CurrentUser.LoggedInUser?.Role);
+            SaveItemButton.IsEnabled = canEdit;
+            ExcludeButton.IsEnabled = canEdit;
+            AddManualButton.IsEnabled = canEdit;
+            ExportButton.IsEnabled =
+                PermissionService.CanCurrentUser(AppPermission.Export);
+        }
+
+        // حفظ حارس المغادرة = حفظ ضبط البند بلا استبعاد؛
+        // التجاهل يعيد تعبئة البند المحدد كما هو محفوظ.
+        public override System.Threading.Tasks.Task<bool>
+            SaveUnsavedChangesAsync() =>
+            System.Threading.Tasks.Task.FromResult(
+                SaveSelected(exclude: false));
+
+        public override void DiscardUnsavedChanges()
+        {
+            ItemsGrid_SelectionChanged(this,
+                new System.Windows.Controls.SelectionChangedEventArgs(
+                    System.Windows.Controls.Primitives.Selector.SelectionChangedEvent,
+                    new System.Collections.Generic.List<object>(),
+                    new System.Collections.Generic.List<object>()));
+            ResetTrackedDirty();
         }
 
         private void Refresh()
@@ -83,14 +144,16 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (PermissionDeniedException ex)
             {
-                MessageBox.Show(ex.Message, "التدفق النقدي المتوقع",
+                MessageBox.Show(
+                    ArabicError.Format("تحميل التدفق النقدي المتوقع", ex),
+                    "التدفق النقدي المتوقع",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
-                Close();
             }
             catch (Exception ex)
             {
                 MessageBox.Show(
-                    "تعذر تحميل التدفق النقدي المتوقع: " + ex.Message,
+                    ArabicError.Format("تحميل التدفق النقدي المتوقع",
+                        ex.InnerException ?? ex),
                     "التدفق النقدي المتوقع",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
@@ -105,22 +168,29 @@ namespace SimpleAccountingAppNew.Views
             var item = SelectedItem();
             if (item == null)
                 return;
-            DatePickerBox.SelectedDate = item.ExpectedDate;
-            ConfirmSuggestedCheck.IsChecked = false;
-            ConfirmSuggestedCheck.IsEnabled = item.IsSuggestedDate;
-            CertaintyCombo.SelectedIndex = (int)item.Certainty;
-            ExcludeReasonBox.Text = item.ExcludeReason ?? string.Empty;
+            using (SuspendDirtyTracking())
+            {
+                DatePickerBox.SelectedDate = item.ExpectedDate;
+                ConfirmSuggestedCheck.IsChecked = false;
+                ConfirmSuggestedCheck.IsEnabled = item.IsSuggestedDate;
+                CertaintyCombo.SelectedIndex = (int)item.Certainty;
+                ExcludeReasonBox.Text = item.ExcludeReason ?? string.Empty;
+            }
+            ResetTrackedDirty();
         }
 
-        private void SaveSelected(bool exclude)
+        private bool SaveSelected(bool exclude)
         {
+            if (!PermissionService.RequireOrWarn(
+                    AppPermission.Edit, HostWindow))
+                return false;
             var item = SelectedItem();
             if (item == null)
             {
                 MessageBox.Show("اختر بندًا أولًا.",
                     "التدفق النقدي المتوقع",
                     MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
+                return false;
             }
             try
             {
@@ -141,12 +211,18 @@ namespace SimpleAccountingAppNew.Views
                     ? ExcludeReasonBox.Text.Trim() : null;
                 using var context = new AppDbContext();
                 CashFlowForecastService.SaveItem(context, item);
+                ResetTrackedDirty();
                 Refresh();
+                return true;
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "التدفق النقدي المتوقع",
+                MessageBox.Show(
+                    ArabicError.Format("حفظ ضبط البند",
+                        ex.InnerException ?? ex),
+                    "التدفق النقدي المتوقع",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
             }
         }
 
@@ -158,9 +234,10 @@ namespace SimpleAccountingAppNew.Views
 
         private void AddManual_Click(object sender, RoutedEventArgs e)
         {
-            // بند يدوي بسيط: بيان ومبلغ من مربع سبب الاستبعاد
-            // لا يليق؛ نطلبها برسالة إدخال مخصصة أدناه.
-            var dialog = new CashFlowManualItemDialog { Owner = this };
+            if (!PermissionService.RequireOrWarn(
+                    AppPermission.Edit, HostWindow))
+                return;
+            var dialog = new CashFlowManualItemDialog { Owner = HostWindow };
             if (dialog.ShowDialog() != true || dialog.Item == null)
                 return;
             try
@@ -171,7 +248,10 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "التدفق النقدي المتوقع",
+                MessageBox.Show(
+                    ArabicError.Format("إضافة بند يدوي",
+                        ex.InnerException ?? ex),
+                    "التدفق النقدي المتوقع",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
@@ -184,7 +264,7 @@ namespace SimpleAccountingAppNew.Views
             // صلاحية تصدير صريحة وحدث في سجل التصدير، لا
             // كتابة ملف مباشرة (سند 2111)
             if (!PermissionService.RequireOrWarn(
-                    AppPermission.Export, this))
+                    AppPermission.Export, HostWindow))
                 return;
             if (_lastResult == null)
                 Refresh();
@@ -236,7 +316,9 @@ namespace SimpleAccountingAppNew.Views
                 ExportAuditRecorder.TryRecord(auditContext,
                     ExportAuditOutcome.Failure, "Txt",
                     dialog.FileName, error: ex.Message);
-                MessageBox.Show("تعذر تصدير التقرير: " + ex.Message,
+                MessageBox.Show(
+                    ArabicError.Format("تصدير تقرير التدفق النقدي",
+                        ex.InnerException ?? ex),
                     "التدفق النقدي المتوقع",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
