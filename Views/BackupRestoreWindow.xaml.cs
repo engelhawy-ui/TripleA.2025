@@ -1117,6 +1117,7 @@ namespace SimpleAccountingAppNew.Views
             // AutoBackup_ وبحظر متزامن على خيط الواجهة، فيتضاعف
             // النسخ وتختلف الصيغة والتدوير بين مسارين.
             _autoBackupTimer?.Stop();
+            Cleanup();
         }
 
         private void AutoBackupCheckBox_CheckedChanged(object sender, RoutedEventArgs e)

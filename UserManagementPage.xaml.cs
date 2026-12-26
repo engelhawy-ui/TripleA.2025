@@ -48,9 +48,14 @@ namespace SimpleAccountingAppNew
                 {
                     _selectedUser = value;
                     OnPropertyChanged(nameof(SelectedUser));
-                    PasswordBox.Clear();
-                    ConfirmPasswordBox.Clear();
-                    UpdateUserDetailsUI();
+                    // تعبئة برمجية عند التحديد/التعديل/الحذف ليست
+                    // تعديلًا: لا تُوسّخ حارس المغادرة.
+                    using (SuspendDirtyTracking())
+                    {
+                        PasswordBox.Clear();
+                        ConfirmPasswordBox.Clear();
+                        UpdateUserDetailsUI();
+                    }
                 }
             }
         }
@@ -99,14 +104,22 @@ namespace SimpleAccountingAppNew
         // لا تصريف للسياق المشترك هنا: إغلاق هذه الشاشة مستضافةً
         // أو كلاسيكيةً لا يجب أن يصرّف سياقًا تعمل عليه شاشة تالية
         // بُنيت أصلًا؛ GetSharedContext يعيد إنشاءه عند الحاجة.
-        public override void OnHostClosing()
-        {
-        }
+        public override void OnHostClosing() => Cleanup();
 
         public override void RefreshOnActivate()
         {
-            if (!HasUnsavedChanges)
-                LoadUsers();
+            if (HasUnsavedChanges)
+                return;
+            int? selectedId = SelectedUser?.Id;
+            LoadUsers();
+            // إعادة تحديد المستخدم نفسه بعد إعادة التحميل حتى
+            // لا يفقد التفعيل موضعه؛ المعالج يعيد تعبئة النموذج.
+            if (selectedId is > 0)
+            {
+                var user = Users.FirstOrDefault(u => u.Id == selectedId);
+                if (user != null)
+                    UsersDataGrid.SelectedItem = user;
+            }
         }
 
         private void UpdateUserDetailsUI()
@@ -457,12 +470,17 @@ namespace SimpleAccountingAppNew
 
         private void ResetForm()
         {
-            SelectedUser = new() { Role = UserRole.Viewer, Username = string.Empty, PasswordHash = string.Empty }; // تبسيط تعبير new
-            UsernameTextBox.Text = string.Empty;
-            PasswordBox.Clear();
-            ConfirmPasswordBox.Clear();
-            RoleComboBox.SelectedItem = UserRole.Viewer;
-            UsersDataGrid.SelectedItem = null;
+            // تصفير برمجي للنموذج لا يُوسّخ التتبع (حذف/تعطيل/
+            // إلغاء/حفظ تعيد التصفير ثم تقرر الاتساخ بنفسها).
+            using (SuspendDirtyTracking())
+            {
+                SelectedUser = new() { Role = UserRole.Viewer, Username = string.Empty, PasswordHash = string.Empty }; // تبسيط تعبير new
+                UsernameTextBox.Text = string.Empty;
+                PasswordBox.Clear();
+                ConfirmPasswordBox.Clear();
+                RoleComboBox.SelectedItem = UserRole.Viewer;
+                UsersDataGrid.SelectedItem = null;
+            }
         }
         /// <summary>
         /// تنبيه الحسابات الافتراضية داخل إدارة المستخدمين فقط (بعد

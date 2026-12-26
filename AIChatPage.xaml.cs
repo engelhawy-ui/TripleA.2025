@@ -99,6 +99,7 @@ namespace SimpleAccountingAppNew
     {
         private GeminiAIService _aiService;
         private bool _isBusy;
+        private bool _requestDiscarded;
         private bool _exportInProgress;
         private bool _historySaveErrorShown;
         private bool _corruptHistoryWarned;
@@ -164,7 +165,7 @@ namespace SimpleAccountingAppNew
         // طلب جارٍ أو مسودة مكتوبة أو مرفقات غير مرسلة =
         // مغادرة تحتاج تأكيدًا.
         public bool HasUnsavedChanges =>
-            _isBusy
+            (_isBusy && !_requestDiscarded)
             || !string.IsNullOrWhiteSpace(QuestionTextBox.Text)
             || _attachedFiles.Count > 0;
 
@@ -183,7 +184,13 @@ namespace SimpleAccountingAppNew
 
         private void DiscardDraft()
         {
-            if (_isBusy) _aiService.CancelRequest();
+            // الطلب الملغي بالتجاهل لا يبقي الصفحة متسخة حتى
+            // ينتهي فكّ ارتباطه؛ مسودة جديدة بعده تُوسّخ بنفسها.
+            if (_isBusy)
+            {
+                _requestDiscarded = true;
+                _aiService.CancelRequest();
+            }
             QuestionTextBox.Text = string.Empty;
             _attachedFiles.Clear();
             UpdateAttachedFilesPanel();
@@ -788,6 +795,7 @@ namespace SimpleAccountingAppNew
                 question = "حلّل المرفقات المرسلة واشرح لي محتواها وأهم ما فيها.";
 
             _isBusy = true;
+            _requestDiscarded = false;
             SetBusyUi(true);
 
             AddMessage(question, true, null, null, null, null, attachments);
@@ -885,6 +893,7 @@ namespace SimpleAccountingAppNew
             finally
             {
                 _isBusy = false;
+                _requestDiscarded = false;
                 SetBusyUi(false);
                 UpdateConnectionStatus();
                 QuestionTextBox.Focus();

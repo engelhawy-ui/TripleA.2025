@@ -281,9 +281,7 @@ namespace SimpleAccountingAppNew.Views
 
         // لا تصريف للسياق المشترك عند الإزالة: صفحة تالية قد
         // تكون بُنيت أصلًا وتعمل عليه، ويُقرأ عند كل استعمال.
-        public override void OnHostClosing()
-        {
-        }
+        public override void OnHostClosing() => Cleanup();
 
         public override void RefreshOnActivate() => LoadData();
 

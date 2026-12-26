@@ -87,11 +87,16 @@ namespace SimpleAccountingAppNew.Views
             try
             {
                 var templates = _templates.GetAll();
-                TemplatesComboBox.ItemsSource = templates;
-                TemplatesComboBox.SelectedItem = selectName == null
-                    ? null
-                    : templates.FirstOrDefault(t => string.Equals(
-                        t.Name, selectName, StringComparison.OrdinalIgnoreCase));
+                // اختيار القالب برمجيًا عند التحميل/التفعيل ليس
+                // تعديل فلاتر: لا يُوسّخ ولا يمنع تحديث التفعيل.
+                using (SuspendDirtyTracking())
+                {
+                    TemplatesComboBox.ItemsSource = templates;
+                    TemplatesComboBox.SelectedItem = selectName == null
+                        ? null
+                        : templates.FirstOrDefault(t => string.Equals(
+                            t.Name, selectName, StringComparison.OrdinalIgnoreCase));
+                }
                 bool hasTemplates = templates.Count > 0;
                 ApplyTemplateButton.IsEnabled = hasTemplates
                     && PermissionService.CanCurrentUser(AppPermission.ViewReports);
@@ -136,7 +141,10 @@ namespace SimpleAccountingAppNew.Views
             FromDateDatePicker.SelectedDate = template.FromDate.Date;
             ToDateDatePicker.SelectedDate = template.ToDate.Date;
             TemplateNameTextBox.Text = template.Name;
-            GenerateReport(showMessage: false);
+            // استدعاء القالب إنشاء صريح بالفلاتر المستدعاة:
+            // نجاحه يصفّر اتساخ الفلاتر كزر الإنشاء.
+            if (GenerateReport(showMessage: false))
+                ResetTrackedDirty();
         }
 
         private static void SelectComboValue(ComboBox combo, string value)
@@ -215,7 +223,8 @@ namespace SimpleAccountingAppNew.Views
             {
                 if (_templates.Delete(template.Name))
                 {
-                    TemplateNameTextBox.Text = string.Empty;
+                    using (SuspendDirtyTracking())
+                        TemplateNameTextBox.Text = string.Empty;
                     LoadTemplates();
                     MessageBox.Show($"تم حذف قالب «{template.Name}».",
                         "قوالب التقارير", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -336,9 +345,7 @@ namespace SimpleAccountingAppNew.Views
         // Closed عبر الـwrapper، وداخل Shell عند التخلص الصريح فقط.
         // لا تصريف للسياق المشترك عند الإزالة: صفحة تالية قد
         // تكون بُنيت أصلًا وتعمل عليه، ويُقرأ عند كل استعمال.
-        public override void OnHostClosing()
-        {
-        }
+        public override void OnHostClosing() => Cleanup();
 
         private bool GenerateReport(bool showMessage)
         {
@@ -485,6 +492,9 @@ namespace SimpleAccountingAppNew.Views
                 ReportTypeComboBox.SelectedIndex = 0;
                 AccountComboBox.SelectedIndex = 0;
                 CategoryComboBox.SelectedIndex = 0;
+                // الافتراضي كاملًا: لا قالب مختار ولا اسم قالب.
+                TemplatesComboBox.SelectedItem = null;
+                TemplateNameTextBox.Text = string.Empty;
             }
             LoadData();
         }

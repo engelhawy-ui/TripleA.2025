@@ -46,6 +46,7 @@ namespace SimpleAccountingAppNew.Views
 
         private List<CashFlowPlanItem> _items = new();
         private CashFlowForecastResult? _lastResult;
+        private bool _suppressSelectionChanged;
 
         public CashFlowForecastWindowContent()
         {
@@ -105,11 +106,27 @@ namespace SimpleAccountingAppNew.Views
 
         public override void DiscardUnsavedChanges()
         {
-            ItemsGrid_SelectionChanged(this,
-                new System.Windows.Controls.SelectionChangedEventArgs(
-                    System.Windows.Controls.Primitives.Selector.SelectionChangedEvent,
-                    new System.Collections.Generic.List<object>(),
-                    new System.Collections.Generic.List<object>()));
+            // إعادة تعبئة من القاعدة لا من كائن البند في الذاكرة:
+            // حفظ فاشل قد يكون عدّل الكائن قبل رفض الخدمة،
+            // والتجاهل يجب أن يعرض المحفوظ فعلًا. بلا تحديد
+            // يُمسح نموذج الضبط للافتراضي.
+            ResetTrackedDirty();
+            if (SelectedItem() != null
+                && CashFlowForecastService.CanView(
+                    CurrentUser.LoggedInUser?.Role))
+            {
+                Refresh();
+            }
+            else
+            {
+                using (SuspendDirtyTracking())
+                {
+                    DatePickerBox.SelectedDate = null;
+                    ConfirmSuggestedCheck.IsChecked = false;
+                    CertaintyCombo.SelectedIndex = 0;
+                    ExcludeReasonBox.Text = string.Empty;
+                }
+            }
             ResetTrackedDirty();
         }
 
@@ -137,10 +154,35 @@ namespace SimpleAccountingAppNew.Views
                 WarningsText.Text = string.Join(
                     Environment.NewLine, result.DataQualityWarnings);
                 BucketsGrid.ItemsSource = result.Buckets;
-                ItemsGrid.ItemsSource = _items
+                // التحديث (تفعيل/سيناريو/بند يدوي/حفظ) لا يفقد
+                // البند المحدد ولا يدهس ضبطًا متسخًا في النموذج:
+                // يعيد التحديد نفسه، ولا يعيد التعبئة إلا نظيفًا.
+                var selected = SelectedItem();
+                var rows = _items
                     .OrderBy(i => i.ExpectedDate ?? DateTime.MaxValue)
                     .Select(i => new Row { Item = i })
                     .ToList();
+                _suppressSelectionChanged = true;
+                try
+                {
+                    ItemsGrid.ItemsSource = rows;
+                    if (selected != null)
+                        // المرشح غير المحفوظ معرفه يتجدد كل تحميل،
+                        // فيُطابَق بمصدره؛ المحفوظ/اليدوي بمعرفه.
+                        ItemsGrid.SelectedItem = rows.FirstOrDefault(
+                            r => r.Item.Id == selected.Id
+                                || (selected.SourceKey != null
+                                    && r.Item.SourceKind
+                                        == selected.SourceKind
+                                    && r.Item.SourceKey
+                                        == selected.SourceKey));
+                }
+                finally
+                {
+                    _suppressSelectionChanged = false;
+                }
+                if (!HasUnsavedChanges)
+                    FillSelectedItem();
             }
             catch (PermissionDeniedException ex)
             {
@@ -164,6 +206,34 @@ namespace SimpleAccountingAppNew.Views
 
         private void ItemsGrid_SelectionChanged(
             object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            if (_suppressSelectionChanged)
+                return;
+            // تبديل البند أثناء ضبط غير محفوظ لا يفقده صامتًا:
+            // تجاهل/بقاء، والبقاء يعيد التحديد السابق كما كان.
+            if (HasUnsavedChanges
+                && !SimpleAccountingAppNew.Services.SafeConfirm.Ask(
+                    HostWindow,
+                    "يوجد ضبط بند تدفق نقدي لم يُحفظ. تجاهله والانتقال للبند المحدد؟",
+                    "تغييرات غير محفوظة",
+                    yesText: "نعم، تجاهل", noText: "لا، البقاء"))
+            {
+                _suppressSelectionChanged = true;
+                try
+                {
+                    ItemsGrid.SelectedItem =
+                        e.RemovedItems.Count > 0 ? e.RemovedItems[0] : null;
+                }
+                finally
+                {
+                    _suppressSelectionChanged = false;
+                }
+                return;
+            }
+            FillSelectedItem();
+        }
+
+        private void FillSelectedItem()
         {
             var item = SelectedItem();
             if (item == null)
