@@ -1,3 +1,4 @@
+using System;
 using System.Windows;
 using SimpleAccountingAppNew.Services;
 
@@ -23,10 +24,29 @@ namespace SimpleAccountingAppNew
             _content = new ClientsSummaryPageContent(preselectedClientId);
             ContentHost.Content = _content;
             Closing += (_, _) => _content.OnHostLeaving();
-            // عنوان النافذة باسم الشركة كما كان يُضبط في المحتوى
-            _content.RefreshCompanyInfo();
+            RefreshCompanyInfo();
         }
 
-        public void RefreshCompanyInfo() => _content.RefreshCompanyInfo();
+        /// <summary>
+        /// عنوان نافذة التوافق باسم الشركة كما كان قبل التحويل؛
+        /// المحتوى المستضاف نفسه لا يلمس عنوان مضيفه أبدًا.
+        /// </summary>
+        public void RefreshCompanyInfo()
+        {
+            try
+            {
+                if (SettingsManager.CurrentSettings != null
+                    && !string.IsNullOrEmpty(
+                        SettingsManager.CurrentSettings.CompanyName))
+                {
+                    Title = $"ملخص العملاء - {SettingsManager.CurrentSettings.CompanyName}";
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(
+                    $"Error refreshing company info: {ex.Message}");
+            }
+        }
     }
 }

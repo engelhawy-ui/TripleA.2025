@@ -74,9 +74,9 @@ W1): «حسابات العملاء» + «إدارة العملاء» + «ملخ�
 ## عقود مطلوبة من W1 (لا تُخترع هنا)
 
 1. Route registry بمفاتيح مقترحة في `ClientsContractsRoutes`
-   (clients, clients.summary, contracts.professional,
-   settings.client-models, settings.engineers,
-   settings.license-costs, materials.prices, autocad.import)
+   (clients, client-balances, contracts, manage-client-models,
+   manage-engineers, manage-license-costs, material-prices,
+   autocad-import — كما ثبتت في سجل W1)
    مع صلاحيات الوجهات القائمة نفسها (ViewFinancialRecords
    للإدارة/العقود، ViewReports للملخص، ManageSettings
    للنماذج/المهندسين/التكاليف/الخامات، Create لـAutoCAD).

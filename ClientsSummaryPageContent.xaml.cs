@@ -37,7 +37,6 @@ namespace SimpleAccountingAppNew
             _context = DbContextManager.GetSharedContext();
             ClientsDataGrid.ItemsSource = _filteredSummaries;
             LoadData();
-            RefreshCompanyInfo();
 
             if (preselectedClientId.HasValue)
             {
@@ -61,21 +60,13 @@ namespace SimpleAccountingAppNew
             DbContextManager.DisposeSharedContext();
         }
 
+        /// <summary>
+        /// المحتوى المستضاف لا يملك عنوان نافذة الاستضافة ولا
+        /// يلمسه (داخل Shell العنوان للـShell). عنوان نافذة
+        /// التوافق القديم باسم الشركة ملك الـwrapper وحده.
+        /// </summary>
         public void RefreshCompanyInfo()
         {
-            try
-            {
-                if (SettingsManager.CurrentSettings != null && !string.IsNullOrEmpty(SettingsManager.CurrentSettings.CompanyName))
-                {
-                    var host = Window.GetWindow(this);
-                    if (host != null)
-                        host.Title = $"ملخص العملاء - {SettingsManager.CurrentSettings.CompanyName}";
-                }
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Error refreshing company info: {ex.Message}");
-            }
         }
 
         /// <summary>

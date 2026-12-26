@@ -181,21 +181,39 @@ namespace SimpleAccountingAppNew.Tests
             string[] keys =
             {
                 ClientsContractsRoutes.Clients,
-                ClientsContractsRoutes.ClientsSummary,
-                ClientsContractsRoutes.ProfessionalContracts,
-                ClientsContractsRoutes.ClientModels,
-                ClientsContractsRoutes.Engineers,
-                ClientsContractsRoutes.LicenseCosts,
+                ClientsContractsRoutes.ClientBalances,
+                ClientsContractsRoutes.Contracts,
+                ClientsContractsRoutes.ManageClientModels,
+                ClientsContractsRoutes.ManageEngineers,
+                ClientsContractsRoutes.ManageLicenseCosts,
                 ClientsContractsRoutes.MaterialPrices,
                 ClientsContractsRoutes.AutoCadImport
             };
             Assert.Equal(keys.Length, keys.Distinct().Count());
-            // باب عميل واحد: مفتاح مجموعة واحد وملخصه تحته،
-            // ولا مفتاح قائمة عملاء ثانٍ
-            Assert.Equal("clients", ClientsContractsRoutes.Clients);
-            Assert.StartsWith("clients.",
-                ClientsContractsRoutes.ClientsSummary);
+            // مفاتيح سجل W1 القانونية حرفيًا، وباب عميل واحد
+            Assert.Equal(
+                new[]
+                {
+                    "clients", "client-balances", "contracts",
+                    "manage-client-models", "manage-engineers",
+                    "manage-license-costs", "material-prices",
+                    "autocad-import"
+                },
+                keys);
             Assert.Single(keys, k => k == "clients");
+        }
+
+        [Fact]
+        public void ClientsSummaryContent_NeverTouchesHostTitle()
+        {
+            // داخل Shell العنوان للـShell؛ اسم الشركة في عنوان
+            // نافذة التوافق القديمة ملك الـwrapper وحده
+            string content = Source("ClientsSummaryPageContent.xaml.cs");
+            Assert.DoesNotContain(".Title =", content);
+            string wrapper = Source("ClientsSummaryPage.xaml.cs");
+            Assert.Contains(
+                "Title = $\"ملخص العملاء - {SettingsManager.CurrentSettings.CompanyName}\"",
+                wrapper);
         }
 
         [Fact]
