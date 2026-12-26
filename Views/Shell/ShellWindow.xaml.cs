@@ -612,7 +612,7 @@ namespace SimpleAccountingAppNew.Views.Shell
 
         private void BuildTopMenu()
         {
-            TopMenu.Items.Add(MakeMenu("البرنامج", new[]
+            TopMenu.Items.Add(MakeMenu("البرنامج", new object[]
             {
                 MenuRoute(ShellRoutes.About),
                 MenuVersion(),
@@ -622,7 +622,7 @@ namespace SimpleAccountingAppNew.Views.Shell
                 MenuRoute(ShellRoutes.Logout),
                 MenuRoute(ShellRoutes.Exit),
             }));
-            TopMenu.Items.Add(MakeMenu("عرض", new[]
+            TopMenu.Items.Add(MakeMenu("عرض", new object[]
             {
                 MenuRoute(ShellRoutes.Home),
                 MenuAction("رجوع", () => _ = GoBackAsync(),
@@ -636,7 +636,7 @@ namespace SimpleAccountingAppNew.Views.Shell
                 MenuRoute(ShellRoutes.Todo),
                 MenuRoute(ShellRoutes.Dashboard),
             }));
-            TopMenu.Items.Add(MakeMenu("أدوات", new[]
+            TopMenu.Items.Add(MakeMenu("أدوات", new object[]
             {
                 MenuRoute(ShellRoutes.GlobalSearch, "بحث شامل (Ctrl+K)"),
                 MenuQuickAdd(),
@@ -646,7 +646,7 @@ namespace SimpleAccountingAppNew.Views.Shell
                 MenuRoute(ShellRoutes.AiChat),
                 MenuRoute(ShellRoutes.AutoCadImport),
             }));
-            TopMenu.Items.Add(MakeMenu("مساعدة", new[]
+            TopMenu.Items.Add(MakeMenu("مساعدة", new object[]
             {
                 MenuRoute(ShellRoutes.Help),
                 MenuRoute(ShellRoutes.Contact),
@@ -806,6 +806,13 @@ namespace SimpleAccountingAppNew.Views.Shell
 
         private void RefreshHeaderBadges()
         {
+            bool hasQuickAdd = QuickAddItems().Any();
+            QuickAddButton.IsEnabled = hasQuickAdd;
+            QuickAddButton.ToolTip = hasQuickAdd
+                ? "إضافة عميل أو تسجيل دفعة أو فاتورة شراء أو متابعة موقع"
+                : "لا إجراءات سريعة متاحة بدورك الحالي.";
+            ToolTipService.SetShowOnDisabled(QuickAddButton, true);
+
             // تعارضات المزامنة للمدير وحده كشارة الرئيسية القائمة
             bool canSync = PermissionService.CanCurrentUser(
                 AppPermission.ManageSettings);
