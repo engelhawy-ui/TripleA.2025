@@ -90,8 +90,9 @@ namespace SimpleAccountingAppNew
             else if (e.Key == Key.K
                 && (Keyboard.Modifiers & ModifierKeys.Control) != 0)
             {
-                HomeToolSearchBox.Focus();
-                HomeToolSearchBox.SelectAll();
+                // Ctrl+K بحث شامل (عميل/مشروع/ترخيص) كما في الصورة
+                // المعتمدة؛ بحث الأدوات يبقى في مربعه الظاهر.
+                HomeGlobalSearchButton_Click(this, new RoutedEventArgs());
                 e.Handled = true;
             }
             else if (e.Key == Key.F1)
@@ -415,7 +416,7 @@ namespace SimpleAccountingAppNew
                     $"كاش {Money(t.Cash)} • بنك {Money(t.Bank)} • محفظة {Money(t.Wallet)} • عهد {Money(t.Custody)}";
                 MorningClientsTotalText.Text = Money(board.ClientReceivablesTotal);
                 MorningClientsDetailText.Text = board.ClientReceivablesCount > 0
-                    ? $"{board.ClientReceivablesCount} عميل برصيد سالب (ملخص الأرصدة)"
+                    ? $"على {board.ClientReceivablesCount} عميل (ملخص الأرصدة)"
                     : "لا مستحقات على العملاء";
                 MorningSuppliersTotalText.Text = Money(board.SupplierDueTotal);
                 MorningSuppliersDetailText.Text = board.SupplierDueCount > 0
@@ -769,6 +770,101 @@ namespace SimpleAccountingAppNew
         {
             SaveHomeToolLayoutSettings();
             ApplyHomeToolLayout();
+        }
+
+        /// <summary>
+        /// ترجمة احتياطية كلاسيكية لمفاتيح وجهات الرئيسية الجديدة
+        /// (HomeRouteKeys القانونية في سجل W1) إلى النوافذ القائمة،
+        /// حتى يدمج W1 هيكل Shell ويستبدلها بسجل الوجهات المركزي.
+        /// المعاملات (معرف عميل/مشروع/معاملة ترخيص/مورد/فاتورة)
+        /// تُمرَّر حيث تقبلها الشاشة كلاسيكيًا. حدّان معروفان
+        /// يُغلقان بعقد Shell عند الدمج لا هنا: contractId (شاشة
+        /// العقود الكلاسيكية لا تستقبل معرفًا بأمان من هذه الترجمة)
+        /// وintent=add/add-payment (تُفتح الشاشة بلا نموذج إضافة
+        /// مباشر) — W1 يمررهما في NavigateRouteAsync.
+        /// </summary>
+        internal void OpenHomeRoute(HomeRouteRequest request)
+        {
+            int? Id(string name) =>
+                int.TryParse(request.Parameter(name), out var v) ? v : null;
+            switch (request.RouteKey)
+            {
+                case HomeRouteKeys.Treasury:
+                    TreasuryButton_Click(this, new RoutedEventArgs()); break;
+                case HomeRouteKeys.ClientsSummary:
+                    ClientsSummaryButton_Click(this, new RoutedEventArgs()); break;
+                case HomeRouteKeys.CashFlow:
+                    OpenWindowWithFullScreen(new Views.CashFlowForecastWindow()); break;
+                case HomeRouteKeys.LicensesWorkflow:
+                    if (Id(HomeRouteKeys.ParamWorkflowId) is { } wid)
+                        new WorkflowDetailsWindow(wid) { Owner = this }.ShowDialog();
+                    else
+                        WorkflowButton_Click(this, new RoutedEventArgs());
+                    break;
+                case HomeRouteKeys.Notifications:
+                    OpenNotifications(); break;
+                case HomeRouteKeys.Clients:
+                    ClientsButton_Click(this, new RoutedEventArgs()); break;
+                case HomeRouteKeys.ClientAccounts:
+                    OpenWindowWithFullScreen(Id(HomeRouteKeys.ParamClientId) is { } cid
+                        ? new AccountsForm(cid) : new AccountsForm()); break;
+                case HomeRouteKeys.PurchaseInvoices:
+                    OpenWindowWithFullScreen(Id(HomeRouteKeys.ParamInvoiceId) is { } iid
+                        ? new PurchaseInvoicesPage(preselectedInvoiceId: iid)
+                        : new PurchaseInvoicesPage()); break;
+                case HomeRouteKeys.Sites:
+                    if (Id(HomeRouteKeys.ParamProjectId) is { } pid)
+                        new SiteProjectDetailsWindow(pid) { Owner = this }.ShowDialog();
+                    else
+                        SiteManagementButton_Click(this, new RoutedEventArgs());
+                    break;
+                case HomeRouteKeys.Suppliers:
+                    OpenWindowWithFullScreen(Id(HomeRouteKeys.ParamSupplierId) is { } sid
+                        ? new SuppliersPage(sid) : new SuppliersPage()); break;
+                case HomeRouteKeys.SupplierPayments:
+                    SupplierPaymentsButton_Click(this, new RoutedEventArgs()); break;
+                case HomeRouteKeys.Contracts:
+                    ContractsButton_Click(this, new RoutedEventArgs()); break;
+                case HomeRouteKeys.Reports:
+                    ReportsButton_Click(this, new RoutedEventArgs()); break;
+                case HomeRouteKeys.Todo:
+                    TodoListButton_Click(this, new RoutedEventArgs()); break;
+                case HomeRouteKeys.OfficeExpenses:
+                    OfficeExpensesButton_Click(this, new RoutedEventArgs()); break;
+                case HomeRouteKeys.Employees:
+                    ManageEmployeesButton_Click(this, new RoutedEventArgs()); break;
+                case HomeRouteKeys.GlobalSearch:
+                    HomeGlobalSearchButton_Click(this, new RoutedEventArgs()); break;
+                default:
+                    ShowDashboard(); break;
+            }
+        }
+
+        /// <summary>
+        /// معاينة جسم الرئيسية الجديد المستضاف قبل دمج Shell:
+        /// نفس المحتوى الذي سيستضيفه W1، بترجمة كلاسيكية للوجهات.
+        /// </summary>
+        private void NewHomeButton_Click(object sender, RoutedEventArgs e)
+        {
+            var content = new HomeContentControl();
+            var window = new Window
+            {
+                Title = "TRIPLE.A - الرئيسية",
+                Content = content,
+                Width = 1280,
+                Height = 860,
+                MinWidth = 900,
+                MinHeight = 620,
+                FlowDirection = FlowDirection.RightToLeft,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Owner = this
+            };
+            content.RouteRequested += (_, request) =>
+            {
+                window.Close();
+                OpenHomeRoute(request);
+            };
+            window.ShowDialog();
         }
 
         private void HomeGlobalSearchButton_Click(
