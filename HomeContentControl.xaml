@@ -206,7 +206,7 @@
             </Border>
             <UniformGrid x:Name="PinnedGrid" Columns="4" Rows="1"/>
             <TextBlock x:Name="PinnedEmptyText" Visibility="Collapsed"
-                       Text="لا إجراءات مثبتة متاحة بدورك الحالي."
+                       Text="لا إجراءات مثبتة — اضغط «تعديل التثبيت» لاختيار إجراءات تظهر هنا."
                        FontSize="14" Foreground="#5B6B7A" Margin="0,6,0,0"/>
         </StackPanel>
     </ScrollViewer>

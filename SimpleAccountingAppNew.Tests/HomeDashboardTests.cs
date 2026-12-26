@@ -295,6 +295,10 @@ namespace SimpleAccountingAppNew.Tests
                     store.LoadKeys("manager1")!.ToArray());
                 Assert.Equal(new[] { "reports" },
                     store.LoadKeys("accountant1")!.ToArray());
+                // حفظ إلغاء الكل: قائمة خالية محفوظة لا null
+                store.SaveKeys("manager1", Array.Empty<string>());
+                Assert.NotNull(store.LoadKeys("manager1"));
+                Assert.Empty(store.LoadKeys("manager1")!);
                 File.WriteAllText(file, "{corrupt");
                 Assert.Null(store.LoadKeys("manager1"));
             }
@@ -330,6 +334,17 @@ namespace SimpleAccountingAppNew.Tests
             var payment = HomeActionCatalog.Find("record-payment")!.ToRouteRequest();
             Assert.Equal("add-payment",
                 payment.Parameter(HomeRouteKeys.ParamIntent));
+        }
+
+        [Fact]
+        public void Pinned_SavedEmptyChoiceRespected_NotSilentDefault()
+        {
+            // إلغاء الكل عمدًا وحفظه: حالة فراغ محترمة
+            Assert.Empty(HomeActionCatalog.ResolvePinned(
+                Array.Empty<string>(), UserRole.Manager));
+            // لا اختيار (جديد/تالف): افتراضي الصورة
+            Assert.Equal(4, HomeActionCatalog.ResolvePinned(
+                null, UserRole.Manager).Count);
         }
 
         // ===== بحث شامل: ربط عميق =====

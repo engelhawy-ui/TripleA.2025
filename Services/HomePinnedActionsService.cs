@@ -88,13 +88,22 @@ namespace SimpleAccountingAppNew.Services
 
         /// <summary>
         /// تطبيع اختيار مثبت محفوظ: مفاتيح معروفة فقط، بلا تكرار،
-        /// بحد أقصى 4 ظاهرة، وبصلاحية الدور. اختيار فارغ/تالف
-        /// يرجع للافتراضي (لا رئيسية بلا إجراءات صامتة).
+        /// بحد أقصى 4 ظاهرة، وبصلاحية الدور. التمييز مقصود:
+        /// لا اختيار أصلًا (null: مستخدم جديد أو ملف تالف) أو
+        /// مفاتيح كلها غير معروفة (تلف) = افتراضي الصورة؛ أما
+        /// اختيار فارغ محفوظ عمدًا (قائمة خالية غير null) فيُحترم
+        /// حالةَ فراغ ظاهرة، ولا عودة صامتة للافتراضي بعد أن
+        /// ألغى المستخدم الكل بنفسه.
         /// </summary>
         public static IReadOnlyList<HomeAction> ResolvePinned(
             IEnumerable<string>? savedKeys, UserRole? role)
         {
-            var keys = (savedKeys ?? Array.Empty<string>())
+            if (savedKeys == null)
+                return ResolvePinned(DefaultPinnedKeys, role);
+            var saved = savedKeys.ToList();
+            if (saved.Count == 0)
+                return Array.Empty<HomeAction>();
+            var keys = saved
                 .Where(k => Find(k) != null)
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
@@ -145,7 +154,11 @@ namespace SimpleAccountingAppNew.Services
             }
         }
 
-        /// <summary>مفاتيح مثبتة لمستخدم، أو null إن لم يخصّص بعد.</summary>
+        /// <summary>
+        /// مفاتيح مثبتة لمستخدم: null إن لم يخصّص بعد أو الملف
+        /// تالف (افتراضي الصورة)، وقائمة خالية إن حفظ إلغاء الكل
+        /// عمدًا (حالة فراغ محترمة لا افتراضي).
+        /// </summary>
         public IReadOnlyList<string>? LoadKeys(string? username)
         {
             if (string.IsNullOrWhiteSpace(username))
