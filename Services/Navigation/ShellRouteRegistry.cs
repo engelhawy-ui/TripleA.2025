@@ -451,25 +451,15 @@ namespace SimpleAccountingAppNew.Services.Navigation
         public static IReadOnlyList<ShellRoute> Search(
             UserRole? role, string? query)
         {
-            string normalized = ArabicTextNormalizer.Normalize(
-                query,
-                ArabicNormalizeOptions.Search
-                | ArabicNormalizeOptions.StripDefiniteArticle);
+            string[] terms = SearchFilterLogic.TermsOf(query);
             IEnumerable<ShellRoute> searched = All.Where(r =>
                 r.Kind is ShellRouteKind.Hosted or ShellRouteKind.LegacyWindow);
-            if (normalized.Length > 0)
+            if (terms.Length > 0)
             {
-                string[] terms = normalized.Split(
-                    ' ', StringSplitOptions.RemoveEmptyEntries);
                 searched = searched.Where(r =>
-                {
-                    string haystack = ArabicTextNormalizer.Normalize(
+                    SearchFilterLogic.MatchesAllTerms(
                         $"{r.Title} {FindGroup(r.GroupKey)?.Title} {r.Keywords}",
-                        ArabicNormalizeOptions.Search
-                        | ArabicNormalizeOptions.StripDefiniteArticle);
-                    return terms.All(t => haystack.Contains(
-                        t, StringComparison.Ordinal));
-                });
+                        terms));
             }
             return searched
                 .Where(r => CanAccess(role, r))

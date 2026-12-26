@@ -64,7 +64,7 @@ namespace SimpleAccountingAppNew
             LoadEngineers();
             SetInputFieldsReadOnly(true);
             AddNewEngineerButton.IsEnabled =
-                PermissionService.CanCurrentUser(AppPermission.ManageSettings);
+                PermissionService.CanManageSettingsCurrentUser();
             ConfigureShellHosting(
                 unsavedTitle: "بيانات المهندس",
                 hasUnsavedChanges: () => HasUnsavedChanges,
@@ -91,8 +91,8 @@ namespace SimpleAccountingAppNew
         }
 
         private bool RequireManageSettings() =>
-            PermissionService.RequireOrWarn(
-                AppPermission.ManageSettings, Window.GetWindow(this));
+            PermissionService.RequireManageSettingsOrWarn(
+                Window.GetWindow(this));
 
         private void LoadEngineers()
         {

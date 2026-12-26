@@ -201,6 +201,27 @@ namespace SimpleAccountingAppNew.Services
         public static bool CanDeleteCurrentUser() => CanCurrentUser(AppPermission.Delete);
 
         /// <summary>
+        /// صلاحية إدارة الإعدادات لدور بعينه — كانت مكررة حرفيًا
+        /// كخاصية CanManageSettings في صفحات الإعدادات الفرعية
+        /// (نماذج عملاء/تكاليف تراخيص/أسعار خامات) وأزرارها.
+        /// الدلالة نفسها: مصفوفة Can وحدها تحسم (Admin/Manager).
+        /// </summary>
+        public static bool CanManageSettings(UserRole? role)
+            => Can(role, AppPermission.ManageSettings);
+
+        public static bool CanManageSettingsCurrentUser()
+            => CanManageSettings(CurrentRole);
+
+        /// <summary>
+        /// حارس أزرار صفحات الإعدادات الفرعية: كان مكررًا حرفيًا
+        /// كـRequireManageSettings() في أربع صفحات. نفس
+        /// RequireOrWarn ورسالته ومالكه تمامًا.
+        /// </summary>
+        public static bool RequireManageSettingsOrWarn(
+            Window? owner = null)
+            => RequireOrWarn(AppPermission.ManageSettings, owner);
+
+        /// <summary>
         /// فحص خدمي: true فقط إن وُجدت جلسة ودورها بلا الصلاحية.
         /// غياب الجلسة لا يُرفض هنا (مسارات داخلية/اختبارات — انظر
         /// توثيق الصنف)؛ حراس الواجهة يرفضون غيابها.

@@ -135,11 +135,11 @@ namespace SimpleAccountingAppNew
 
         /// <summary>صلاحية إدارة الإعدادات لأزرار الصفوف.</summary>
         public bool CanManageSettings =>
-            PermissionService.CanCurrentUser(AppPermission.ManageSettings);
+            PermissionService.CanManageSettingsCurrentUser();
 
         private bool RequireManageSettings() =>
-            PermissionService.RequireOrWarn(
-                AppPermission.ManageSettings, Window.GetWindow(this));
+            PermissionService.RequireManageSettingsOrWarn(
+                Window.GetWindow(this));
 
         private void LoadClientModelConfigurations()
         {
