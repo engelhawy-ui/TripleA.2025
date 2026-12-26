@@ -430,7 +430,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "حفظ مشروع الموقع", ex.InnerException ?? ex);
             }
             finally
             {

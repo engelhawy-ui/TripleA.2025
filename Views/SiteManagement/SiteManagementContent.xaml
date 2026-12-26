@@ -103,7 +103,7 @@
                         VerticalAlignment="Center" Margin="10,0,10,0"
                         Checked="ShowArchivedCheckBox_Changed" Unchecked="ShowArchivedCheckBox_Changed"/>
 
-                <Button Grid.Column="7" Content="+ موقع جديد" AutomationProperties.AutomationId="SiteManagementNewProjectButton" AutomationProperties.Name="موقع جديد" Width="120" Height="35" Margin="10,0,0,0"
+                <Button Grid.Column="7" x:Name="NewProjectButton" Content="+ موقع جديد" AutomationProperties.AutomationId="SiteManagementNewProjectButton" AutomationProperties.Name="موقع جديد" Width="120" Height="35" Margin="10,0,0,0"
                         Background="#27AE60" Foreground="White" FontSize="14" FontWeight="Bold"
                         Click="NewProjectButton_Click"/>
                 <Button Grid.Column="8" Content="إدارة القوالب" AutomationProperties.AutomationId="SiteManagementTemplatesButton" AutomationProperties.Name="إدارة القوالب" Width="120" Height="35" Margin="10,0,0,0"

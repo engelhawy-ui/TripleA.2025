@@ -195,8 +195,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, ex.Message, "بند تسليم",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+ArabicError.Show(this, "تنفيذ إجراء بند التسليم",
+                    ex.InnerException ?? ex, "بند تسليم");
                 return false;
             }
         }
@@ -263,8 +263,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, ex.Message, "بند تسليم",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+ArabicError.Show(this, "تنفيذ إجراء بند التسليم",
+                    ex.InnerException ?? ex, "بند تسليم");
             }
         }
 
@@ -325,8 +325,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, ex.Message, "بند تسليم",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+ArabicError.Show(this, "تنفيذ إجراء بند التسليم",
+                    ex.InnerException ?? ex, "بند تسليم");
             }
         }
 

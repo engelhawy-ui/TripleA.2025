@@ -12,6 +12,8 @@ using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.Workflow;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Views.SiteManagement;
 using WorkflowEntity = SimpleAccountingAppNew.Models.Workflow.Workflow;
 
 namespace SimpleAccountingAppNew.Views.Workflow
@@ -29,7 +31,8 @@ namespace SimpleAccountingAppNew.Views.Workflow
         }
     }
 
-    public partial class WorkflowDetailsContent : UserControl, IUnsavedChangesSource
+    public partial class WorkflowDetailsContent : UserControl,
+        IUnsavedChangesSource, IShellPageLifecycle
     {
         private readonly AppDbContext _context;
         private readonly WorkflowService _workflowService;
@@ -43,6 +46,14 @@ namespace SimpleAccountingAppNew.Views.Workflow
         private bool _closed;
         private bool _licenseDirty;
         private string _licenseSnapshot = string.Empty;
+        private bool _leavePrompting;
+
+        /// <summary>معرف المعاملة المعروضة حاليًا.</summary>
+        public int CurrentWorkflowId => _workflowId;
+
+        /// <summary>طلب مسار (عقد W4) — الرجوع عبر CloseRequested.</summary>
+        public event EventHandler<W4RouteRequestedEventArgs>?
+            RouteRequested;
 
         /// <summary>هل المحتوى معروض داخل Shell (لا نافذة كلاسيكية)؟</summary>
         public bool IsHostedInShell { get; private set; }
@@ -66,7 +77,11 @@ namespace SimpleAccountingAppNew.Views.Workflow
             await LoadWorkflowAsync();
         }
 
-        /// <summary>تهيئة نسخة معاد استعمالها على معاملة أخرى (بعد حارس التعديلات عند المضيف).</summary>
+        /// <summary>
+        /// تهيئة نسخة معاد استعمالها على معاملة أخرى: تفتح
+        /// المعاملة الصحيحة، ولا تدهس مسودة رخصة/خطوة — حارس
+        /// مغادرة أولًا وإن اختار البقاء تبقى الحالية كما هي.
+        /// </summary>
         public async System.Threading.Tasks.Task InitializeWorkflowAsync(int workflowId)
         {
             if (workflowId == _workflowId && _initialLoadDone)
@@ -74,11 +89,88 @@ namespace SimpleAccountingAppNew.Views.Workflow
                 await RefreshAsync();
                 return;
             }
+            if (HasUnsavedChanges && !await ConfirmLeaveAsync())
+                return;
             _workflowId = workflowId;
             _licenseCompletionAsked = false;
             _originalStatuses.Clear();
             _initialLoadDone = true;
             await LoadWorkflowAsync();
+        }
+
+        // دورة حياة Shell: workflowId من المعاملات يفتح المعاملة
+        // نفسها؛ لا نية إضافة هنا (خطوة/مرحلة بأزرارها داخلها).
+        public void OnShellInitialize(NavigationParameters parameters)
+        {
+            SetHostedInShell(true);
+            int? workflowId = parameters.GetInt(
+                ShellParameterKeys.WorkflowId);
+            if (workflowId.HasValue && workflowId.Value > 0)
+                _workflowId = workflowId.Value;
+            if (_workflowId <= 0)
+            {
+                MessageBox.Show(
+                    "لم تُحدَّد معاملة لفتحها — اختر معاملة من قائمة المعاملات.",
+                    "تفاصيل المعاملة", MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                RequestClose();
+                return;
+            }
+            if (!_initialLoadDone)
+            {
+                _initialLoadDone = true;
+                _ = LoadWorkflowAsync();
+            }
+        }
+
+        public void OnShellRefresh(NavigationParameters parameters)
+        {
+            SetHostedInShell(true);
+            int? workflowId = parameters.GetInt(
+                ShellParameterKeys.WorkflowId);
+            if (workflowId.HasValue && workflowId.Value > 0
+                && workflowId.Value != _workflowId)
+                _ = InitializeWorkflowAsync(workflowId.Value);
+            else
+                _ = RefreshAsync();
+        }
+
+        public void OnShellDispose() => DisposeContent();
+
+        public async System.Threading.Tasks.Task<bool>
+            ConfirmLeaveAsync()
+        {
+            if (_leavePrompting)
+                return false;
+            _leavePrompting = true;
+            try
+            {
+                return await W4LeaveGuard.ConfirmAsync(
+                    this, HostWindow);
+            }
+            finally { _leavePrompting = false; }
+        }
+
+        // بوابات واجهة: إضافة=Create، تحرير/إغلاق/ترتيب=Edit، حذف=Delete
+        private void GateCreateButton_Loaded(
+            object sender, RoutedEventArgs e)
+        {
+            if (sender is Button button)
+                W4PermissionGate.Apply(button, AppPermission.Create);
+        }
+
+        private void GateEditButton_Loaded(
+            object sender, RoutedEventArgs e)
+        {
+            if (sender is Button button)
+                W4PermissionGate.Apply(button, AppPermission.Edit);
+        }
+
+        private void GateDeleteButton_Loaded(
+            object sender, RoutedEventArgs e)
+        {
+            if (sender is Button button)
+                W4PermissionGate.Apply(button, AppPermission.Delete);
         }
 
         // مسودة حقيقية: حقول رخصة لم تُحفظ، أو كيانات خطوة معدّلة
@@ -135,6 +227,8 @@ namespace SimpleAccountingAppNew.Views.Workflow
             LicenseDurationTextBox.TextChanged -= LicenseField_Changed;
             LicenseIssueDatePicker.SelectedDateChanged -= LicenseField_Changed;
             LicenseExpiryDatePicker.SelectedDateChanged -= LicenseField_Changed;
+            RouteRequested = null;
+            CloseRequested = null;
             _context.Dispose();
         }
 
@@ -157,6 +251,11 @@ namespace SimpleAccountingAppNew.Views.Workflow
             _licenseDirty = CurrentLicenseSnapshot() != _licenseSnapshot;
         }
 
+        /// <summary>منشئ بلا معرف: يتبعه OnShellInitialize/InitializeWorkflowAsync بالمعرف.</summary>
+        public WorkflowDetailsContent() : this(0)
+        {
+        }
+
         public WorkflowDetailsContent(int workflowId)
         {
             InitializeComponent();
@@ -175,7 +274,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
 
         private async void WorkflowDetailsWindow_Loaded(object sender, RoutedEventArgs e)
         {
-            if (_disposed || _initialLoadDone)
+            if (_disposed || _initialLoadDone || _workflowId <= 0)
                 return;
             _initialLoadDone = true;
             await LoadWorkflowAsync();
@@ -763,6 +862,9 @@ namespace SimpleAccountingAppNew.Views.Workflow
 
         private async void CloseWorkflowButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(
+                    AppPermission.Edit, HostWindow))
+                return;
             var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد من إغلاق هذه المعاملة؟", "تأكيد");
 
             if (result)
@@ -793,6 +895,9 @@ namespace SimpleAccountingAppNew.Views.Workflow
 
         private async void ReopenWorkflowButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(
+                    AppPermission.Edit, HostWindow))
+                return;
             var result = SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد من إعادة فتح هذه المعاملة؟", "تأكيد");
 
             if (result)
@@ -821,6 +926,9 @@ namespace SimpleAccountingAppNew.Views.Workflow
 
         private async void EditStageButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(
+                    AppPermission.Edit, HostWindow))
+                return;
             try
             {
                 if (sender is Button button && button.Tag is WorkflowStage stage)
@@ -843,6 +951,9 @@ namespace SimpleAccountingAppNew.Views.Workflow
 
         private async void DeleteStageButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(
+                    AppPermission.Delete, HostWindow))
+                return;
             try
             {
                 if (sender is Button button && button.Tag is WorkflowStage stage)
@@ -865,6 +976,9 @@ namespace SimpleAccountingAppNew.Views.Workflow
 
         private async void DeleteStepButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(
+                    AppPermission.Delete, HostWindow))
+                return;
             try
             {
                 if (sender is Button button && button.Tag is WorkflowStep step)
@@ -1055,6 +1169,9 @@ namespace SimpleAccountingAppNew.Views.Workflow
 
         private async void AddNewStageButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(
+                    AppPermission.Create, HostWindow))
+                return;
             try
             {
                 var dialog = new StageEditDialog();
@@ -1082,6 +1199,9 @@ namespace SimpleAccountingAppNew.Views.Workflow
 
         private async void AddStepButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!PermissionService.RequireOrWarn(
+                    AppPermission.Create, HostWindow))
+                return;
             var stepName = Microsoft.VisualBasic.Interaction.InputBox("اسم الخطوة الجديدة:", "إضافة خطوة جديدة", "");
 
             if (!string.IsNullOrEmpty(stepName))

@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
 using SimpleAccountingAppNew.Models.SiteManagement;
+using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.SiteManagement;
 
 namespace SimpleAccountingAppNew.Views.SiteManagement
@@ -104,8 +105,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, ex.Message, Title,
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                ArabicError.Show(this, "تحميل تقارير التسليم",
+                    ex.InnerException ?? ex, Title);
             }
         }
 
@@ -136,14 +137,13 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 await _service.ExportReportToFileAsync(
                     report.Id, dialog.FileName, SnagActor.FromSession());
                 MessageBox.Show(this,
-                    "تم تصدير التقرير بعد التحقق من بصمته:\n" +
-                    dialog.FileName, Title,
+                    "تم تصدير التقرير بعد التحقق من بصمته.", Title,
                     MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, ex.Message, Title,
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                ArabicError.Show(this, "تصدير تقرير التسليم",
+                    ex.InnerException ?? ex, Title);
             }
         }
 
@@ -175,8 +175,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, ex.Message, Title,
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                ArabicError.Show(this, "إرفاق مسح التوقيع",
+                    ex.InnerException ?? ex, Title);
             }
         }
     }

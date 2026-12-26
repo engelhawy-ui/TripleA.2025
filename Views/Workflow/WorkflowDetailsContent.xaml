@@ -42,9 +42,9 @@
                     <Button x:Name="BackButton" AutomationProperties.AutomationId="WorkflowDetailsBackButton" AutomationProperties.Name="رجوع" Content="رجوع" Width="90" Height="32" Margin="0,0,8,0"
                             Background="#3498DB" Foreground="White" FontWeight="Bold" Click="BackButton_Click"/>
                     <Button x:Name="CloseWorkflowButton" AutomationProperties.AutomationId="WorkflowDetailsCloseButton" AutomationProperties.Name="إغلاق المعاملة" Content="إغلاق المعاملة" Width="130" Height="32" Margin="0,0,8,0"
-                            Background="#E74C3C" Foreground="White" FontWeight="Bold" Click="CloseWorkflowButton_Click"/>
+                            Background="#E74C3C" Foreground="White" FontWeight="Bold" Click="CloseWorkflowButton_Click" Loaded="GateEditButton_Loaded"/>
                     <Button x:Name="ReopenWorkflowButton" AutomationProperties.AutomationId="WorkflowDetailsReopenButton" AutomationProperties.Name="إعادة فتح المعاملة" Content="إعادة فتح" Width="100" Height="32"
-                            Background="#F39C12" Foreground="White" FontWeight="Bold" Click="ReopenWorkflowButton_Click" Visibility="Collapsed"/>
+                            Background="#F39C12" Foreground="White" FontWeight="Bold" Click="ReopenWorkflowButton_Click" Loaded="GateEditButton_Loaded" Visibility="Collapsed"/>
                 </StackPanel>
             </Grid>
         </Border>
@@ -156,7 +156,7 @@
                 <ComboBox Grid.Column="1" x:Name="StageSelectorComboBox" Width="200" Height="35" Margin="0,0,10,0"
                           DisplayMemberPath="Name" SelectedValuePath="Id" FontSize="13" Style="{StaticResource ComboBoxStyle}"/>
                 <Button Grid.Column="2" x:Name="AddStepButton" AutomationProperties.AutomationId="WorkflowDetailsAddStepButton" AutomationProperties.Name="إضافة خطوة" Content="إضافة خطوة" Width="150" Height="35"
-                        Background="#3498DB" Foreground="White" FontWeight="Bold" Click="AddStepButton_Click" Margin="0,0,10,0"/>
+                        Background="#3498DB" Foreground="White" FontWeight="Bold" Click="AddStepButton_Click" Loaded="GateCreateButton_Loaded" Margin="0,0,10,0"/>
                 <TextBlock Grid.Column="3" Text="التغييرات تُحفظ تلقائيًا" VerticalAlignment="Center"
                            FontSize="12" Foreground="#566573"/>
             </Grid>
@@ -183,16 +183,16 @@
                                             <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="10,0,0,0">
                                                 <Button Content="▲" AutomationProperties.Name="تحريك لأعلى" ToolTip="تحريك لأعلى" Width="35" Height="28" Margin="0,0,5,0"
                                                         Background="#3498DB" Foreground="White" FontSize="12" FontWeight="Bold"
-                                                        Click="MoveStageUpButton_Click" Tag="{Binding}"/>
+                                                        Click="MoveStageUpButton_Click" Loaded="GateEditButton_Loaded" Tag="{Binding}"/>
                                                 <Button Content="▼" AutomationProperties.Name="تحريك لأسفل" ToolTip="تحريك لأسفل" Width="35" Height="28" Margin="0,0,5,0"
                                                         Background="#3498DB" Foreground="White" FontSize="12" FontWeight="Bold"
-                                                        Click="MoveStageDownButton_Click" Tag="{Binding}"/>
+                                                        Click="MoveStageDownButton_Click" Loaded="GateEditButton_Loaded" Tag="{Binding}"/>
                                                 <Button Content="تعديل" Width="70" Height="28" Margin="0,0,5,0"
                                                         Background="#F39C12" Foreground="White" FontSize="11"
-                                                        Click="EditStageButton_Click" Tag="{Binding}"/>
+                                                        Click="EditStageButton_Click" Loaded="GateEditButton_Loaded" Tag="{Binding}"/>
                                                 <Button Content="حذف" Width="70" Height="28"
                                                         Background="#E74C3C" Foreground="White" FontSize="11"
-                                                        Click="DeleteStageButton_Click" Tag="{Binding}"/>
+                                                        Click="DeleteStageButton_Click" Loaded="GateDeleteButton_Loaded" Tag="{Binding}"/>
                                             </StackPanel>
                                         </Grid>
                                     </Expander.Header>
@@ -290,16 +290,16 @@
                                                                 <StackPanel Grid.Column="1" Orientation="Horizontal">
                                                                     <Button Content="▲" AutomationProperties.Name="تحريك لأعلى" ToolTip="تحريك لأعلى" Width="35" Height="28" Margin="0,0,5,0"
                                                                             Background="#3498DB" Foreground="White" FontSize="12" FontWeight="Bold"
-                                                                            Click="MoveStepUpButton_Click" Tag="{Binding}"/>
+                                                                            Click="MoveStepUpButton_Click" Loaded="GateEditButton_Loaded" Tag="{Binding}"/>
                                                                     <Button Content="▼" AutomationProperties.Name="تحريك لأسفل" ToolTip="تحريك لأسفل" Width="35" Height="28" Margin="0,0,5,0"
                                                                             Background="#3498DB" Foreground="White" FontSize="12" FontWeight="Bold"
-                                                                            Click="MoveStepDownButton_Click" Tag="{Binding}"/>
+                                                                            Click="MoveStepDownButton_Click" Loaded="GateEditButton_Loaded" Tag="{Binding}"/>
                                                                     <Button Content="تسجيل حركة" Width="100" Height="28" Margin="0,0,10,0"
                                                                             Background="#9B59B6" Foreground="White" FontSize="12"
-                                                                            Click="RecordMovementButton_Click" Tag="{Binding Id}"/>
+                                                                            Click="RecordMovementButton_Click" Loaded="GateCreateButton_Loaded" Tag="{Binding Id}"/>
                                                                     <Button Content="حذف" Width="60" Height="28" Margin="0,0,10,0"
                                                                             Background="#E74C3C" Foreground="White" FontSize="12"
-                                                                            Click="DeleteStepButton_Click" Tag="{Binding}"/>
+                                                                            Click="DeleteStepButton_Click" Loaded="GateDeleteButton_Loaded" Tag="{Binding}"/>
                                                                     <ComboBox Width="150" Height="28" FontSize="12"
                                                                               SelectionChanged="StatusComboBox_SelectionChanged" Tag="{Binding Id}"
                                                                               Loaded="StatusComboBox_Loaded" IsEditable="False" Style="{StaticResource ComboBoxStyle}"/>
@@ -319,7 +319,7 @@
                     <!-- زر إضافة مرحلة جديدة في النهاية -->
                     <Button Content="+ إضافة مرحلة جديدة" Width="200" Height="40" Margin="0,20,0,0"
                             Background="#27AE60" Foreground="White" FontWeight="Bold" FontSize="14"
-                            HorizontalAlignment="Center" Click="AddNewStageButton_Click"/>
+                            HorizontalAlignment="Center" Click="AddNewStageButton_Click" Loaded="GateCreateButton_Loaded"/>
                 </StackPanel>
             </ScrollViewer>
 
@@ -364,7 +364,7 @@
                                    Foreground="#7D6608" TextWrapping="Wrap" Margin="0,0,0,10"/>
                         <Button x:Name="SaveIssuedLicenseButton" AutomationProperties.AutomationId="WorkflowLicenseSaveButton" AutomationProperties.Name="حفظ بيانات الرخصة" Content="حفظ بيانات الرخصة"
                                 Height="34" Background="#27AE60" Foreground="White" FontWeight="Bold"
-                                Click="SaveIssuedLicenseButton_Click"
+                                Click="SaveIssuedLicenseButton_Click" Loaded="GateEditButton_Loaded"
                                 ToolTip="حفظ رقم الرخصة وإصدارها ومدتها وانتهائها — التنبيه قبل الانتهاء بـ60 ثم 30 يومًا في التنبيهات الذكية"/>
                     </StackPanel>
                 </Border>

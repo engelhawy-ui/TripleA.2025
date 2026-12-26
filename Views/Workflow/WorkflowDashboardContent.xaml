@@ -150,9 +150,9 @@
                                         <Button Content="تعديل" Width="60" Height="25" Margin="0,0,5,0"
                                                 Background="#F39C12" Foreground="White" Click="EditWorkflow_Click"/>
                                         <Button Content="{Binding IsArchived, Converter={StaticResource ArchiveButtonTextConverter}}" Width="60" Height="25" Margin="0,0,5,0"
-                                                Background="#6C757D" Foreground="White" Click="ArchiveWorkflow_Click"/>
+                                                Background="#6C757D" Foreground="White" Click="ArchiveWorkflow_Click" Loaded="GateEditButton_Loaded"/>
                                         <Button Content="حذف" Width="60" Height="25"
-                                                Background="#DC3545" Foreground="White" Click="DeleteWorkflow_Click"/>
+                                                Background="#DC3545" Foreground="White" Click="DeleteWorkflow_Click" Loaded="GateDeleteButton_Loaded"/>
                                     </StackPanel>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>

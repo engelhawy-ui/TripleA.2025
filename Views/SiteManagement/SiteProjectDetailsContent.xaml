@@ -38,9 +38,9 @@
                 <!-- WrapPanel حتى لا يُقصّ أي زر عند ضيق النافذة -->
                 <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Content="تعديل" AutomationProperties.AutomationId="SiteProjectEditButton" AutomationProperties.Name="تعديل المشروع" MinWidth="80" Height="35" Padding="14,0" Margin="10,3,10,3"
-                            Background="#3498DB" Foreground="White" FontSize="14" Click="EditButton_Click"/>
+                            Background="#3498DB" Foreground="White" FontSize="14" Click="EditButton_Click" Loaded="GateEditButton_Loaded"/>
                     <Button x:Name="ArchiveButton" AutomationProperties.AutomationId="SiteProjectArchiveButton" AutomationProperties.Name="أرشفة المشروع" Content="أرشفة" MinWidth="80" Height="35" Padding="14,0" Margin="10,3,10,3"
-                            Background="#5D6D7E" Foreground="White" FontSize="14" Click="ArchiveButton_Click"/>
+                            Background="#5D6D7E" Foreground="White" FontSize="14" Click="ArchiveButton_Click" Loaded="GateEditButton_Loaded"/>
                     <Button x:Name="ProjectPartnersButton" AutomationProperties.AutomationId="SiteProjectPartnersButton" AutomationProperties.Name="شركاء هذا المشروع" Content="🤝 شركاء هذا المشروع" MinWidth="160" Height="35" Padding="14,0" Margin="10,3,10,3"
                             Background="#7D3C98" Foreground="White" FontSize="14" Click="ProjectPartnersButton_Click"
                             ToolTip="فتح الشركاء وتوزيع الأرباح مفلترة على هذا المشروع (للمدير فقط)"/>
@@ -132,8 +132,8 @@
                     </Grid.RowDefinitions>
 
                     <WrapPanel Grid.Row="0" Margin="0,0,0,10">
-                        <Button Content="+ إضافة مرحلة" Width="120" Height="35" Margin="0,0,10,6" Background="#27AE60" Foreground="White" FontSize="14" Click="AddStageButton_Click"/>
-                        <Button Content="من قالب" Width="100" Height="35" Margin="0,0,10,6" Background="#3498DB" Foreground="White" FontSize="14" Click="AddFromTemplateButton_Click"/>
+                        <Button Content="+ إضافة مرحلة" Width="120" Height="35" Margin="0,0,10,6" Background="#27AE60" Foreground="White" FontSize="14" Click="AddStageButton_Click" Loaded="GateCreateButton_Loaded"/>
+                        <Button Content="من قالب" Width="100" Height="35" Margin="0,0,10,6" Background="#3498DB" Foreground="White" FontSize="14" Click="AddFromTemplateButton_Click" Loaded="GateCreateButton_Loaded"/>
                         <Button x:Name="ImportScheduleButton" Content="استيراد جدول زمني" Width="170" Height="35" Margin="0,0,10,6" Background="#1F3864" Foreground="White" FontSize="14" Click="ImportScheduleButton_Click"/>
                         <Button x:Name="ScheduleTemplateButton" Content="قالب الجدول الزمني" Width="170" Height="35" Margin="0,0,0,6" Background="#566573" Foreground="White" FontSize="14" Click="ScheduleTemplateButton_Click"/>
                     </WrapPanel>
@@ -179,17 +179,17 @@
                                             <!-- أزرار الإجراءات -->
                                             <WrapPanel Grid.Column="2" Width="215">
                                                 <Button Content="بدء" Width="60" Height="30" Margin="5,0,5,5" Background="#27AE60" Foreground="White" FontSize="12"
-                                                        Click="StartStageButton_Click" Tag="{Binding Id}"/>
+                                                        Click="StartStageButton_Click" Loaded="GateEditButton_Loaded" Tag="{Binding Id}"/>
                                                 <Button Content="نسبة الإنجاز" Width="85" Height="30" Margin="5,0,5,5" Background="#8E44AD" Foreground="White" FontSize="12"
-                                                        Click="StageProgressButton_Click" Tag="{Binding Id}"/>
+                                                        Click="StageProgressButton_Click" Loaded="GateEditButton_Loaded" Tag="{Binding Id}"/>
                                                 <Button Content="إنهاء" Width="60" Height="30" Margin="5,0,5,5" Background="#3498DB" Foreground="White" FontSize="12"
-                                                        Click="CompleteStageButton_Click" Tag="{Binding Id}"/>
+                                                        Click="CompleteStageButton_Click" Loaded="GateEditButton_Loaded" Tag="{Binding Id}"/>
                                                 <Button Content="توقف" Width="60" Height="30" Margin="5,0,5,5" Background="#E74C3C" Foreground="White" FontSize="12"
-                                                        Click="PauseStageButton_Click" Tag="{Binding Id}"/>
+                                                        Click="PauseStageButton_Click" Loaded="GateEditButton_Loaded" Tag="{Binding Id}"/>
                                                 <Button Content="استئناف" Width="70" Height="30" Margin="5,0,5,5" Background="#16A085" Foreground="White" FontSize="12"
-                                                        Click="ResumeStageButton_Click" Tag="{Binding Id}"/>
+                                                        Click="ResumeStageButton_Click" Loaded="GateEditButton_Loaded" Tag="{Binding Id}"/>
                                                 <Button Content="إعادة فتح" Width="75" Height="30" Margin="5,0,5,5" Background="#566573" Foreground="White" FontSize="12"
-                                                        Click="ReopenStageButton_Click" Tag="{Binding Id}"/>
+                                                        Click="ReopenStageButton_Click" Loaded="GateEditButton_Loaded" Tag="{Binding Id}"/>
                                             </WrapPanel>
                                         </Grid>
                                     </Border>
@@ -260,9 +260,9 @@
                     </DataGrid>
 
                     <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,0,0,10">
-                        <Button Content="+ إضافة مصروف" Width="130" Height="35" Background="#27AE60" Foreground="White" FontSize="14" Click="AddExpenseButton_Click"/>
-                        <Button Content="تعديل مصروف" Width="120" Height="35" Background="#F39C12" Foreground="White" FontSize="14" Margin="10,0,0,0" Click="EditExpenseButton_Click"/>
-                        <Button Content="حذف مصروف" Width="120" Height="35" Background="#E74C3C" Foreground="White" FontSize="14" Margin="10,0,0,0" Click="DeleteExpenseButton_Click"/>
+                        <Button Content="+ إضافة مصروف" Width="130" Height="35" Background="#27AE60" Foreground="White" FontSize="14" Click="AddExpenseButton_Click" Loaded="GateCreateButton_Loaded"/>
+                        <Button Content="تعديل مصروف" Width="120" Height="35" Background="#F39C12" Foreground="White" FontSize="14" Margin="10,0,0,0" Click="EditExpenseButton_Click" Loaded="GateEditButton_Loaded"/>
+                        <Button Content="حذف مصروف" Width="120" Height="35" Background="#E74C3C" Foreground="White" FontSize="14" Margin="10,0,0,0" Click="DeleteExpenseButton_Click" Loaded="GateDeleteButton_Loaded"/>
                     </StackPanel>
 
                     <DataGrid Grid.Row="4" x:Name="ExpensesDataGrid" AutoGenerateColumns="False" IsReadOnly="True"
@@ -316,13 +316,13 @@
                                    FontSize="13" Foreground="#34495E" TextWrapping="Wrap"/>
                     </Border>
                     <WrapPanel Grid.Row="1" Margin="0,0,0,10">
-                        <Button Content="+ حجز خامة" Height="35" Padding="14,0" Margin="0,0,8,8" Background="#27AE60" Foreground="White" FontSize="14" Click="AddMaterialReservationButton_Click"/>
-                        <Button Content="دفعة حجز" Height="35" Padding="14,0" Margin="0,0,8,8" Background="#3498DB" Foreground="White" FontSize="14" Click="MaterialPaymentButton_Click"/>
-                        <Button Content="استلام للموقع" Height="35" Padding="14,0" Margin="0,0,8,8" Background="#2980B9" Foreground="White" FontSize="14" Click="MaterialReceiptButton_Click"/>
-                        <Button Content="تنفيذ من مخزون الموقع" Height="35" Padding="14,0" Margin="0,0,8,8" Background="#8E44AD" Foreground="White" FontSize="14" Click="MaterialConsumeButton_Click"/>
-                        <Button Content="استلام وصب مباشر" Height="35" Padding="14,0" Margin="0,0,8,8" Background="#16A085" Foreground="White" FontSize="14" Click="MaterialReceiveConsumeButton_Click"/>
-                        <Button Content="هالك" Height="35" Padding="14,0" Margin="0,0,8,8" Background="#E67E22" Foreground="White" FontSize="14" Click="MaterialWasteButton_Click"/>
-                        <Button Content="مرتجع للحجز" Height="35" Padding="14,0" Margin="0,0,8,8" Background="#7F8C8D" Foreground="White" FontSize="14" Click="MaterialReturnButton_Click"/>
+                        <Button Content="+ حجز خامة" Height="35" Padding="14,0" Margin="0,0,8,8" Background="#27AE60" Foreground="White" FontSize="14" Click="AddMaterialReservationButton_Click" Loaded="GateCreateButton_Loaded"/>
+                        <Button Content="دفعة حجز" Height="35" Padding="14,0" Margin="0,0,8,8" Background="#3498DB" Foreground="White" FontSize="14" Click="MaterialPaymentButton_Click" Loaded="GateEditButton_Loaded"/>
+                        <Button Content="استلام للموقع" Height="35" Padding="14,0" Margin="0,0,8,8" Background="#2980B9" Foreground="White" FontSize="14" Click="MaterialReceiptButton_Click" Loaded="GateEditButton_Loaded"/>
+                        <Button Content="تنفيذ من مخزون الموقع" Height="35" Padding="14,0" Margin="0,0,8,8" Background="#8E44AD" Foreground="White" FontSize="14" Click="MaterialConsumeButton_Click" Loaded="GateEditButton_Loaded"/>
+                        <Button Content="استلام وصب مباشر" Height="35" Padding="14,0" Margin="0,0,8,8" Background="#16A085" Foreground="White" FontSize="14" Click="MaterialReceiveConsumeButton_Click" Loaded="GateEditButton_Loaded"/>
+                        <Button Content="هالك" Height="35" Padding="14,0" Margin="0,0,8,8" Background="#E67E22" Foreground="White" FontSize="14" Click="MaterialWasteButton_Click" Loaded="GateEditButton_Loaded"/>
+                        <Button Content="مرتجع للحجز" Height="35" Padding="14,0" Margin="0,0,8,8" Background="#7F8C8D" Foreground="White" FontSize="14" Click="MaterialReturnButton_Click" Loaded="GateEditButton_Loaded"/>
                         <Button Content="تقرير العميل/المورد/الموقع" Height="35" Padding="14,0" Margin="0,0,8,8" Background="#1F3864" Foreground="White" FontSize="14" Click="MaterialReportButton_Click"/>
                     </WrapPanel>
                     <DataGrid Grid.Row="2" x:Name="MaterialsDataGrid" AutoGenerateColumns="False" IsReadOnly="True"
@@ -352,7 +352,7 @@
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
 
-                    <Button Grid.Row="0" Content="+ إضافة يومية" Width="120" Height="35" Background="#27AE60" Foreground="White" FontSize="14" Margin="0,0,0,10" Click="AddDailyLogButton_Click"/>
+                    <Button Grid.Row="0" Content="+ إضافة يومية" Width="120" Height="35" Background="#27AE60" Foreground="White" FontSize="14" Margin="0,0,0,10" Click="AddDailyLogButton_Click" Loaded="GateCreateButton_Loaded"/>
 
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                         <ItemsControl x:Name="DailyLogsItemsControl">
@@ -512,7 +512,7 @@
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
 
-                    <Button Grid.Row="0" Content="+ إضافة مرفق" Width="120" Height="35" Background="#27AE60" Foreground="White" FontSize="14" Margin="0,0,0,10" Click="AddAttachmentButton_Click"/>
+                    <Button Grid.Row="0" Content="+ إضافة مرفق" Width="120" Height="35" Background="#27AE60" Foreground="White" FontSize="14" Margin="0,0,0,10" Click="AddAttachmentButton_Click" Loaded="GateCreateButton_Loaded"/>
 
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                         <ItemsControl x:Name="AttachmentsItemsControl">
@@ -568,7 +568,7 @@
                                                     <ColumnDefinition Width="*"/>
                                                 </Grid.ColumnDefinitions>
                                                 <Button Grid.Column="0" Content="فتح" Width="60" Height="25" Background="#3498DB" Foreground="White" FontSize="11" Margin="0,0,2,0" Tag="{Binding FilePath}" Click="OpenAttachmentButton_Click"/>
-                                                <Button Grid.Column="1" Content="حذف" Width="60" Height="25" Background="#E74C3C" Foreground="White" FontSize="11" Margin="2,0,0,0" Tag="{Binding Id}" Click="DeleteAttachmentButton_Click"/>
+                                                <Button Grid.Column="1" Content="حذف" Width="60" Height="25" Background="#E74C3C" Foreground="White" FontSize="11" Margin="2,0,0,0" Tag="{Binding Id}" Click="DeleteAttachmentButton_Click" Loaded="GateDeleteButton_Loaded"/>
                                             </Grid>
                                         </StackPanel>
                                     </Border>
@@ -597,7 +597,7 @@
                             <WrapPanel>
                                 <Button Content="+ بند تسليم" Height="34" Padding="14,0" Margin="4"
                                         Background="#B7950B" Foreground="White" FontSize="14" FontWeight="Bold"
-                                        Click="AddSnagButton_Click"/>
+                                        Click="AddSnagButton_Click" Loaded="GateCreateButton_Loaded"/>
                                 <ComboBox x:Name="SnagStateFilterComboBox" Height="34" Width="190" Margin="4"
                                           FontSize="13" Style="{StaticResource ComboBoxStyle}"
                                           SelectionChanged="SnagStateFilter_SelectionChanged"/>
@@ -645,7 +645,7 @@
                         </StackPanel>
                     </Border>
 
-                    <Button Grid.Row="1" Content="+ إضافة ملاحظة" Width="120" Height="35" Background="#27AE60" Foreground="White" FontSize="14" Margin="0,0,0,10" Click="AddNoteButton_Click"/>
+                    <Button Grid.Row="1" Content="+ إضافة ملاحظة" Width="120" Height="35" Background="#27AE60" Foreground="White" FontSize="14" Margin="0,0,0,10" Click="AddNoteButton_Click" Loaded="GateCreateButton_Loaded"/>
 
                     <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
                         <ItemsControl x:Name="NotesItemsControl">
@@ -670,7 +670,7 @@
                                                 <Button Grid.Column="4" Content="تعديل" Width="70" Height="28"
                                                         HorizontalAlignment="Left"
                                                         Background="#3498DB" Foreground="White" FontSize="12"
-                                                        Tag="{Binding Id}" Click="EditNoteButton_Click"/>
+                                                        Tag="{Binding Id}" Click="EditNoteButton_Click" Loaded="GateEditButton_Loaded"/>
                                             </Grid>
                                         </StackPanel>
                                     </Border>
@@ -699,7 +699,7 @@
                                 <Button x:Name="AddChangeOrderButton" Content="+ أمر تغيير"
                                         AutomationProperties.AutomationId="AddChangeOrderButton" Height="34"
                                         Padding="14,0" Margin="4" Background="#B7950B" Foreground="White"
-                                        FontSize="14" FontWeight="Bold" Click="AddChangeOrderButton_Click"/>
+                                        FontSize="14" FontWeight="Bold" Click="AddChangeOrderButton_Click" Loaded="GateCreateButton_Loaded"/>
                                 <TextBlock Text="فلتر الحالة:" VerticalAlignment="Center"
                                            FontSize="13" Foreground="#2C3E50" Margin="8,4,0,4"/>
                                 <ComboBox x:Name="ChangeOrderStateFilterComboBox" Height="34" Width="220"

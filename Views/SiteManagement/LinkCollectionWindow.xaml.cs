@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Models.SiteManagement;
+using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.SiteManagement;
 using System;
 using System.Linq;
@@ -103,7 +104,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تحميل الدفعات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "تحميل الدفعات", ex.InnerException ?? ex);
             }
         }
 
@@ -148,7 +149,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             catch (Exception ex)
             {
                 // رسائل الخدمة عربية وتوضح سبب الرفض (عميل مختلف/تجاوز مبلغ الدفعة...)
-                MessageBox.Show(ex.Message, "تعذر حفظ الربط", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "حفظ ربط الدفعات", ex.InnerException ?? ex, "تعذر حفظ الربط");
             }
         }
 

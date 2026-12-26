@@ -159,8 +159,11 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("UnsavedChangesGuard.Register(this, _content)",
                 Source("Views", "Workflow",
                     "WorkflowDetailsWindow.xaml.cs"));
-            Assert.Contains("UnsavedChangesGuard.Register(host, this)",
-                Source("TodoPage.xaml.cs"));
+            // المهام تسجّل على حاملها الكلاسيكي فقط، لا حامل Shell
+            string todoCode = Source("TodoPage.xaml.cs");
+            Assert.Contains("if (!IsHostedInShell)", todoCode);
+            Assert.Contains(
+                "UnsavedChangesGuard.Register(host, this)", todoCode);
 
             // مصادر المسودة الفعلية لا أعلام شكلية
             Assert.Contains("BeginningEdit=\"InlineEdit_BeginningEdit\"",
