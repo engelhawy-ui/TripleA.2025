@@ -2,9 +2,8 @@
 // [W5 — Phase 3, plan §C.1 + audit §6.3]
 // One entry point («مركز التقارير») listing every report surface in four
 // sections: مالي / خزينة / عملاء وموردين / مواقع ومشاريع.
-// The hub only OPENS the existing windows — it changes no computation and
-// no print pipeline (audit R2/R5/P-3). Opening follows the same pattern as
-// SidebarControl: BeginWindowTransition → Show new window → Close current.
+// The hub only requests hosted Shell routes — it changes no computation
+// and no print pipeline (audit R2/R5/P-3).
 // TreasuryReportsPage keeps its extra roles (deposit entry + history hub,
 // audit R1) and stays reachable from TreasuryPage exactly as before.
 using System;
@@ -19,7 +18,7 @@ namespace SimpleAccountingAppNew.Views
     {
         private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e)
         {
-            NavigateToRoute(ShellRoutes.Home, null, () => new HomePage());
+            NavigateToRoute(ShellRoutes.Home);
         }
 
         private void ExitButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
@@ -45,7 +44,7 @@ namespace SimpleAccountingAppNew.Views
             // قسم التدقيق سطح جديد حساس: للمسؤول والمدير فقط، ولا
             // يغيّر ظهوره أو غيابه أي صلاحية تصدير/طباعة قائمة.
             AuditSection.Visibility =
-                ExportAuditWindow.CanViewAuditLog(CurrentUser.LoggedInUser?.Role)
+                ExportAuditWindowContent.CanViewAuditLog(CurrentUser.LoggedInUser?.Role)
                     ? Visibility.Visible
                     : Visibility.Collapsed;
             // سيولة المكتب: لا شاشة أصلًا لمن لا صلاحية مالية له
@@ -56,72 +55,64 @@ namespace SimpleAccountingAppNew.Views
                     : Visibility.Collapsed;
         }
 
-        // انتقال داخلي بطلب مسار أولًا: مستضافًا مع مشترك يتنقل
-        // الـShell بالمسار ولا تُبنى النافذة الكلاسيكية أصلًا؛ بلا
-        // مشترك يبقى الفتح الكلاسيكي كما كان (بلا Owner عمدًا:
-        // المركز يغلق نفسه بعد إظهار الهدف، وحالة النافذة تُورث
-        // عبر WindowStateService).
-        private void OpenRoute(string routeKey, Func<Window> classicWindow)
-        {
-            NavigateToRoute(routeKey, null, classicWindow);
-        }
+        // انتقال داخلي بمسار Shell مستضافًا دائمًا.
+        private void OpenRoute(string routeKey) =>
+            NavigateToRoute(routeKey);
 
         // مالي
         private void AdvancedReports_Click(object sender, RoutedEventArgs e)
         {
-            OpenRoute(ShellRoutes.AdvancedReports, () => new AdvancedReportsWindow());
+            OpenRoute(ShellRoutes.AdvancedReports);
         }
 
         private void CustomReport_Click(object sender, RoutedEventArgs e)
         {
-            OpenRoute(ShellRoutes.CustomReport, () => new CustomReportWindow());
+            OpenRoute(ShellRoutes.CustomReport);
         }
 
         // خزينة
         private void TreasuryReports_Click(object sender, RoutedEventArgs e)
         {
-            OpenRoute(ShellRoutes.TreasuryReports, () => new TreasuryReportsPage());
+            OpenRoute(ShellRoutes.TreasuryReports);
         }
 
         private void TreasuryHistory_Click(object sender, RoutedEventArgs e)
         {
-            OpenRoute(ShellRoutes.TreasuryHistory, () => new TreasuryHistoryWindow());
+            OpenRoute(ShellRoutes.TreasuryHistory);
         }
 
         // عملاء وموردين
         private void ClientsSummary_Click(object sender, RoutedEventArgs e)
         {
-            // ClientsSummaryPage lives in the root namespace.
-            OpenRoute(ShellRoutes.ClientBalances, () => new SimpleAccountingAppNew.ClientsSummaryPage());
+            OpenRoute(ShellRoutes.ClientBalances);
         }
 
         private void SupplierStatement_Click(object sender, RoutedEventArgs e)
         {
-            // Exact existing class name (audit R4: never rename this page/class).
-            OpenRoute(ShellRoutes.SupplierStatement, () => new SimpleAccountingAppNew.SupplierAccountStatementPage());
+            OpenRoute(ShellRoutes.SupplierStatement);
         }
 
         // مواقع ومشاريع
         private void SiteReports_Click(object sender, RoutedEventArgs e)
         {
-            OpenRoute(ShellRoutes.SiteReports, () => new SiteReportsWindow());
+            OpenRoute(ShellRoutes.SiteReports);
         }
 
         // سيولة
         private void CashFlow_Click(object sender, RoutedEventArgs e)
         {
-            OpenRoute(ShellRoutes.CashFlowForecast, () => new CashFlowForecastWindow());
+            OpenRoute(ShellRoutes.CashFlowForecast);
         }
 
         // تدقيق
         private void ExportAudit_Click(object sender, RoutedEventArgs e)
         {
-            OpenRoute(ShellRoutes.ExportAudit, () => new ExportAuditWindow());
+            OpenRoute(ShellRoutes.ExportAudit);
         }
 
         private void AuditTrail_Click(object sender, RoutedEventArgs e)
         {
-            OpenRoute(ShellRoutes.AuditTrail, () => new AuditTrailWindow());
+            OpenRoute(ShellRoutes.AuditTrail);
         }
     }
 }

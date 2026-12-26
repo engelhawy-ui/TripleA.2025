@@ -178,7 +178,5 @@
             </Border>
         </Grid>
 
-        <!-- القائمة الجانبية التنقلية الموحدة -->
-        <views:SidebarControl x:Name="ShellSidebar" Grid.Column="1" VerticalAlignment="Stretch"/>
     </Grid>
 </UserControl>

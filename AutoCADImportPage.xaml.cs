@@ -1164,7 +1164,7 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        // إنشاء فاتورة مشتريات من المقايسة — يطابق مسار الحفظ في PurchaseInvoicesPage:
+        // إنشاء فاتورة مشتريات من المقايسة — يطابق مسار الحفظ في PurchaseInvoicesContent:
         // فاتورة + بنودها + معاملة CostOfPurchase مرتبطة تُحمَّل على العميل،
         // كلها في معاملة قاعدة بيانات واحدة.
         private void btnCreatePurchaseInvoice_Click(object sender, RoutedEventArgs e)
@@ -1463,14 +1463,8 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private void HomeButton_Click(object sender, RoutedEventArgs e)
-        {
-            var currentWindow = Window.GetWindow(this);
-            if (currentWindow != null)
-            {
-                WindowStateService.Navigate(currentWindow, new HomePage());
-            }
-        }
+        private void HomeButton_Click(object sender, RoutedEventArgs e) =>
+            Views.Shell.ShellWindow.GoHome();
 
     }
     /// <summary>

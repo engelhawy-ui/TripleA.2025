@@ -1472,12 +1472,9 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            // مستضافًا يطلب مسار الرئيسية من Shell (وحارس
-            // مغادرته يسأل عن نموذج الشريك)؛ بلا مشترك
-            // التنقل المركزي الكلاسيكي بحارسه كما كان
-            if (RequestRoute("home"))
-                return;
-            WindowStateService.Navigate(Window.GetWindow(this), new HomePage());
+            // مسار الرئيسية من Shell (وحارس مغادرته يسأل عن
+            // نموذج الشريك).
+            RequestRoute("home");
         }
 
         private async void ClearFilterButton_Click(

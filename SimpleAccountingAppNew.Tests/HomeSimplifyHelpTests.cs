@@ -4,7 +4,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
-using SimpleAccountingAppNew.Views;
+using SimpleAccountingAppNew.Services.Navigation;
 using Xunit;
 
 namespace SimpleAccountingAppNew.Tests
@@ -14,13 +14,17 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void Catalog_CoversEveryHomeCardOnce()
         {
-            string xaml = File.ReadAllText(Path.Combine(
-                RepoRoot(), "HomePage.xaml"));
+            // كل بطاقة كتالوج مربوطة بوجهة Shell واحدة عبر
+            // HomeKey، ولا بطاقة بلا وجهة ولا تكرار.
             foreach (var destination in HomeNavigationCatalog.All)
-                Assert.Contains($"x:Name=\"{destination.Key}\"", xaml);
+                Assert.NotNull(
+                    ShellRouteRegistry.ByHomeKey(destination.Key));
             Assert.Equal(
                 HomeNavigationCatalog.All.Count,
                 HomeNavigationCatalog.All.Select(d => d.Key).Distinct().Count());
+            Assert.Equal(
+                HomeNavigationCatalog.All.Count,
+                ShellRouteRegistry.All.Count(r => r.HomeKey != null));
         }
 
         [Fact]
@@ -117,60 +121,39 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
-        public void Sidebar_IncludesHelpDestination()
+        public void ShellRegistry_IncludesHelpDestination()
         {
-            Assert.True(SidebarControl.CanAccessDestination(
-                UserRole.Viewer, "HelpSidebarButton"));
-            Assert.Equal(27, SidebarControl.DestinationPermissions.Count);
+            Assert.True(ShellRouteRegistry.CanAccess(
+                UserRole.Viewer, ShellRoutes.Help));
+            Assert.Equal(30, ShellRouteRegistry.All.Count(
+                r => r.ShowInSidebar));
         }
 
         [Fact]
-        public void ClassicRollbackAndAdvancedState_AreSettingsOnly()
+        public void ClassicHomeState_RemovedFromSettings()
         {
             string settings = File.ReadAllText(Path.Combine(
                 RepoRoot(), "Settings.cs"));
-            Assert.Contains("ShowAdvancedHomeTools", settings);
-            Assert.Contains("UseClassicHomeLayout", settings);
-            string home = File.ReadAllText(Path.Combine(
-                RepoRoot(), "HomePage.xaml.cs"));
-            Assert.Contains("ClassicHomeLayoutToggle", home);
-            Assert.Contains("GroupedHomeToolsPanel", home);
+            Assert.DoesNotContain("UseClassicHomeLayout", settings);
+            Assert.DoesNotContain("ShowAdvancedHomeTools", settings);
+            Assert.DoesNotContain("MorningBoardCollapsed", settings);
+            Assert.False(File.Exists(Path.Combine(
+                RepoRoot(), "HomePage.xaml.cs")));
+            Assert.False(File.Exists(Path.Combine(
+                RepoRoot(), "Views", "SidebarControl.xaml.cs")));
         }
 
         [Fact]
-        public void GroupedLayout_UsesElementMapAndCountGuard_NotFindName()
+        public void EveryCatalogKey_HasShellRouteAndHelpAction()
         {
-            string home = File.ReadAllText(Path.Combine(RepoRoot(), "HomePage.xaml.cs"));
-            Assert.Contains("_homeToolsByKey.TryGetValue", home);
-            Assert.DoesNotContain("FindName(destination.Key)", home);
-            Assert.Contains("grid.Children.Count != destinations.Count", home);
-            Assert.Contains("Columns = 8", home);
-        }
-
-        [Fact]
-        public void EveryCatalogKey_HasOpenAction()
-        {
-            string home = File.ReadAllText(Path.Combine(RepoRoot(), "HomePage.xaml.cs"));
-            home = home.Substring(home.IndexOf("BuildHomeScreenActions", StringComparison.Ordinal));
-            var keys = Regex.Matches(home, "\\[\"(?<k>[A-Za-z]+)\"\\]\\s*=")
-                .Select(m => m.Groups["k"].Value).ToHashSet();
-            Assert.Equal(HomeNavigationCatalog.All.Select(d => d.Key).OrderBy(k => k),
-                keys.OrderBy(k => k));
-        }
-
-        [Fact]
-        public void EveryCatalogKey_HasSidebarHelpAction()
-        {
-            string sidebar = File.ReadAllText(Path.Combine(
-                RepoRoot(), "Views", "SidebarControl.xaml.cs"));
-            string section = sidebar.Substring(
-                sidebar.IndexOf("HelpScreenActions", StringComparison.Ordinal));
-            var keys = Regex.Matches(section, "\\[\"(?<k>[A-Za-z]+)\"\\]\\s*=")
-                .Select(m => m.Groups["k"].Value).ToHashSet();
-            Assert.Equal(HomeNavigationCatalog.All.Select(d => d.Key).OrderBy(k => k),
-                keys.OrderBy(k => k));
-            Assert.Contains("لا إجراء فتح لشاشة المساعدة", sidebar);
-            Assert.DoesNotContain("switch (key)", sidebar);
+            // فتح شاشة المساعدة يمر بسجل Shell عبر ByHomeKey،
+            // فكل مفتاح كتالوج له وجهة قابلة للفتح.
+            string shell = File.ReadAllText(Path.Combine(
+                RepoRoot(), "Views", "Shell", "ShellWindow.xaml.cs"));
+            Assert.Contains("ShellRouteRegistry.ByHomeKey", shell);
+            Assert.All(HomeNavigationCatalog.All, destination =>
+                Assert.NotNull(
+                    ShellRouteRegistry.ByHomeKey(destination.Key)));
         }
 
         [Fact]
@@ -188,7 +171,8 @@ namespace SimpleAccountingAppNew.Tests
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
             while (dir != null
-                   && !File.Exists(Path.Combine(dir.FullName, "HomePage.xaml")))
+                   && !File.Exists(Path.Combine(
+                       dir.FullName, "SimpleAccountingAppNew.csproj")))
                 dir = dir.Parent;
             return dir?.FullName
                    ?? throw new DirectoryNotFoundException("Repo root not found");

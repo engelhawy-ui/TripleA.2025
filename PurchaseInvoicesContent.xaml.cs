@@ -44,7 +44,7 @@ namespace SimpleAccountingAppNew
         // اختصارات لوحة المفاتيح (بند 10): مسارات الأزرار نفسها
         public bool FocusFirstFieldOnOpen => false; // صفحة لا حوار
         // لا بحث بالاختصار ولا حفظ بـEnter: السلوك الأصلي للصفحة
-        // (افتراض الواجهة) صار صريحًا حتى يمرّره الـwrapper الكلاسيكي
+        // (افتراض الواجهة) صار صريحًا ليقرأه المضيف
         public bool TryFocusSearchShortcut() => false;
         public bool EnterSavesForm => false;
         public bool TrySaveShortcut()
@@ -333,8 +333,8 @@ namespace SimpleAccountingAppNew
             }
 
             // التسجيل بعد التحميل؛ التسليح فقط إن بدأنا في وضع إضافة
-            // كلاسيكيًا التتبع/الحارس على نافذة الـwrapper كما
-            // كان؛ مستضافًا التتبع محصور في المحتوى نفسه حتى
+            // غير مستضاف التتبع/الحارس على النافذة الحاملة؛
+            // مستضافًا التتبع محصور في المحتوى نفسه حتى
             // لا تعلّمه كتابة في صفحة Shell أخرى، ويُفك عند
             // الإزالة النهائية، والحارس يقرأ المحتوى مباشرة
             AccountsShellHosting.OnHostWindowLoaded(this, () => IsHostedInShell,
@@ -2349,12 +2349,7 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            // مستضافًا يطلب مسار الرئيسية من Shell بدل فتح
-            // HomePage موازية؛ بلا مشترك يبقى الكلاسيكي
-            if (RequestRoute("home"))
-                return;
-            // عبر التنقل المركزي حتى يعترض حارس التغييرات قبل المغادرة
-            WindowStateService.Navigate(Window.GetWindow(this), new HomePage());
+            RequestRoute("home");
         }
 
         private async void ExitButton_Click(object sender, RoutedEventArgs e)

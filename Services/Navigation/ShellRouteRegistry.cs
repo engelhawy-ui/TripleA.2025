@@ -1,11 +1,9 @@
 // ShellRouteRegistry.cs — سجل وجهات الـShell المركزي الوحيد (W1).
 //
 // الجرد الفعلي من الكود عند الأساس eb01351:
-// - الشريط الجانبي القائم: 27 وجهة بصلاحياتها (SidebarControl).
-// - كتالوج الرئيسية القائم: 24 وجهة بمفاتيح بطاقاتها
-//   (HomeNavigationCatalog، ملك W2) — كلها ممثلة هنا بمفتاحها
-//   القديم وصلاحيتها نفسها، واختبار يمنع أي تباعد حتى يحذف
-//   W2 الكتالوج ويستهلك هذا السجل مباشرة.
+// - وجهات الشريط الجانبي بصلاحياتها، وكتالوج الرئيسية
+//   (HomeNavigationCatalog) ممثل هنا بمفاتيح بطاقاته
+//   وصلاحياته نفسها، واختبار يمنع أي تباعد بينهما.
 // - صفحات الإعدادات الفرعية ومركز التقارير الفرعية: وجهات
 //   مسجلة بلا ظهور في الشريط (بحث/رابط عميق/مساعدة).
 // - الحوارات المركزة (نماذج إضافة/تعديل، معاينة طباعة، منتقي
@@ -77,7 +75,6 @@ namespace SimpleAccountingAppNew.Services.Navigation
         public const string SiteProject = "site-project";
         public const string SiteTemplates = "site-templates";
         public const string WorkflowDetails = "workflow-details";
-        public const string ClassicView = "classic-view";
         public const string Logout = "logout";
         public const string Exit = "exit";
     }
@@ -120,94 +117,69 @@ namespace SimpleAccountingAppNew.Services.Navigation
             bool sidebar = true, bool quick = false, bool pin = false,
             ShellReusePolicy reuse = ShellReusePolicy.Recreate,
             AppPermission? additional = null,
-            string? sidebarButton = null, string? homeKey = null,
-            string? windowType = null, string? legacyReason = null) =>
+            string? homeKey = null) =>
             new(key, title, group, icon, permission, kind, keywords, order,
-                sidebar, quick, pin, reuse, additional,
-                sidebarButton, homeKey, windowType,
-                LegacyReason: legacyReason);
+                sidebar, quick, pin, reuse, additional, homeKey);
 
         public static readonly IReadOnlyList<ShellRoute> All = new[]
         {
             // ---------- الرئيسية والمتابعة اليومية ----------
-            // الرئيسية هي HomeContentControl الحقيقي (W2) مستضافًا
-            // مباشرة؛ لا استخراج لمحتوى HomePage الكلاسيكية هنا.
+            // الرئيسية هي HomeContentControl مستضافًا مباشرة.
             Route(ShellRoutes.Home, "الرئيسية", ShellGroups.Home, "🏠",
                 AppPermission.View, ShellRouteKind.Hosted,
                 "رئيسية لوحة اليوم ملخص مكتب", 0,
-                reuse: ShellReusePolicy.Reuse,
-                sidebarButton: "HomeSidebarButton",
-                windowType: "SimpleAccountingAppNew.HomePage"),
+                reuse: ShellReusePolicy.Reuse),
             Route(ShellRoutes.Notifications, "الإشعارات", ShellGroups.Home, "🔔",
                 AppPermission.View, ShellRouteKind.Hosted,
                 "تنبيه إشعارات متابعة", 1, sidebar: false,
-                sidebarButton: "NotificationsSidebarButton",
-                homeKey: "NotificationsMenuButton",
-                windowType: "SimpleAccountingAppNew.NotificationsWindow"),
+                homeKey: "NotificationsMenuButton"),
             Route(ShellRoutes.GlobalSearch, "بحث شامل", ShellGroups.Home, "🔍",
                 AppPermission.View, ShellRouteKind.Dialog,
-                "بحث عميل مشروع ترخيص مورد فاتورة", 2, sidebar: false,
-                sidebarButton: "GlobalSearchSidebarButton"),
+                "بحث عميل مشروع ترخيص مورد فاتورة", 2, sidebar: false),
             Route(ShellRoutes.Help, "المساعدة", ShellGroups.Home, "؟",
                 AppPermission.View, ShellRouteKind.Dialog,
-                "مساعدة شرح دليل شاشات", 3, sidebar: false,
-                sidebarButton: "HelpSidebarButton"),
+                "مساعدة شرح دليل شاشات", 3, sidebar: false),
 
             // ---------- العملاء ----------
             Route(ShellRoutes.ClientAccounts, "حسابات العملاء", ShellGroups.Clients, "👥",
                 AppPermission.ViewFinancialRecords, ShellRouteKind.Hosted,
                 "عملاء عميل كشف رصيد مدفوعات مستحقات معاملات دفعة", 0,
                 quick: true, pin: true,
-                sidebarButton: "ClientsSidebarButton",
-                homeKey: "TransactionsButton",
-                windowType: "SimpleAccountingAppNew.AccountsForm"),
+                homeKey: "TransactionsButton"),
             Route(ShellRoutes.Clients, "إدارة العملاء", ShellGroups.Clients, "🗂",
                 AppPermission.ViewFinancialRecords, ShellRouteKind.Hosted,
                 "عملاء عميل جديد بيانات عميل قطع ملفات إضافة عميل", 1,
                 quick: true, pin: true,
-                sidebarButton: "ManageClientsSidebarButton",
-                homeKey: "ClientsButton",
-                windowType: "SimpleAccountingAppNew.ClientsPage"),
+                homeKey: "ClientsButton"),
             Route(ShellRoutes.ClientBalances, "ملخص أرصدة العملاء", ShellGroups.Clients, "📊",
                 AppPermission.ViewReports, ShellRouteKind.Hosted,
                 "عملاء أرصدة ديون مستحقات", 2,
-                sidebarButton: "ClientBalancesSidebarButton",
-                homeKey: "ClientsSummaryButton",
-                windowType: "SimpleAccountingAppNew.ClientsSummaryPage"),
+                homeKey: "ClientsSummaryButton"),
             Route(ShellRoutes.Contracts, "العقود المهنية", ShellGroups.Clients, "📜",
                 AppPermission.ViewFinancialRecords, ShellRouteKind.Hosted,
                 "عقود تراخيص ترخيص إشراف اتفاق عقد", 3,
-                sidebarButton: "ContractsSidebarButton",
-                homeKey: "ContractsButton",
-                windowType: "SimpleAccountingAppNew.ProfessionalContractsWindow"),
+                homeKey: "ContractsButton"),
             Route(ShellRoutes.Workflow, "متابعة المعاملات", ShellGroups.Clients, "🔄",
                 AppPermission.ViewFinancialRecords, ShellRouteKind.Hosted,
                 "معاملات تراخيص رخصة جهاز سير عمل ترخيص", 4,
-                sidebarButton: "WorkflowSidebarButton",
-                homeKey: "WorkflowButton",
-                windowType: "SimpleAccountingAppNew.Views.Workflow.WorkflowDashboard"),
+                homeKey: "WorkflowButton"),
             Route(ShellRoutes.ClientExcelFiles, "ملفات Excel للعميل", ShellGroups.Clients, "📁",
                 AppPermission.ViewFinancialRecords, ShellRouteKind.Hosted,
-                "ملفات اكسل عميل قوالب", 5, sidebar: false,
-                windowType: "SimpleAccountingAppNew.ExcelFilesPage"),
+                "ملفات اكسل عميل قوالب", 5, sidebar: false),
 
             // ---------- المواقع ----------
             Route(ShellRoutes.Sites, "متابعة المواقع", ShellGroups.Sites, "🏗",
                 AppPermission.Create, ShellRouteKind.Hosted,
                 "مشاريع مواقع مشروع قطعة مراحل صور تسليم أوامر تغيير ملاحظات موقع", 0,
                 quick: true, pin: true,
-                sidebarButton: "SiteManagementSidebarButton",
-                homeKey: "SiteManagementButton",
-                windowType: "SimpleAccountingAppNew.Views.SiteManagement.SiteManagementPage"),
+                homeKey: "SiteManagementButton"),
             Route(ShellRoutes.Todo, "قائمة المهام", ShellGroups.Sites, "✅",
                 AppPermission.View, ShellRouteKind.Hosted,
                 "تذكير شغل اليوم مهام", 1, pin: true,
-                sidebarButton: "TodoSidebarButton",
                 homeKey: "TodoListButton"),
             Route(ShellRoutes.AutoCadImport, "استيراد AutoCAD", ShellGroups.Sites, "📐",
                 AppPermission.Create, ShellRouteKind.Hosted,
                 "كاد كميات DWG DXF أوتوكاد", 2,
-                sidebarButton: "AutoCadSidebarButton",
                 homeKey: "AutoCADImportButton"),
 
             // تفاصيل/قوالب المواقع والمعاملات: وجهات مستضافة
@@ -215,16 +187,13 @@ namespace SimpleAccountingAppNew.Services.Navigation
             // workflowId) وبنفس صلاحية بوابة قسمها القائمة.
             Route(ShellRoutes.SiteProject, "تفاصيل مشروع الموقع", ShellGroups.Sites, "🏗",
                 AppPermission.Create, ShellRouteKind.Hosted,
-                "موقع مشروع تفاصيل مراحل صور يوميات", 3, sidebar: false,
-                windowType: "SimpleAccountingAppNew.Views.SiteManagement.SiteProjectDetailsWindow"),
+                "موقع مشروع تفاصيل مراحل صور يوميات", 3, sidebar: false),
             Route(ShellRoutes.SiteTemplates, "قوالب مراحل المواقع", ShellGroups.Sites, "🧩",
                 AppPermission.Create, ShellRouteKind.Hosted,
-                "قوالب مراحل مواقع قالب", 4, sidebar: false,
-                windowType: "SimpleAccountingAppNew.Views.SiteManagement.SiteTemplatesWindow"),
+                "قوالب مراحل مواقع قالب", 4, sidebar: false),
             Route(ShellRoutes.WorkflowDetails, "تفاصيل المعاملة", ShellGroups.Clients, "🔄",
                 AppPermission.ViewFinancialRecords, ShellRouteKind.Hosted,
-                "معاملة ترخيص تفاصيل خطوات رخصة", 6, sidebar: false,
-                windowType: "SimpleAccountingAppNew.Views.Workflow.WorkflowDetailsWindow"),
+                "معاملة ترخيص تفاصيل خطوات رخصة", 6, sidebar: false),
 
             // ---------- الحسابات ----------
             // مدفوعات الموردين ظاهرة في الشريط بقرار تجربة
@@ -233,34 +202,24 @@ namespace SimpleAccountingAppNew.Services.Navigation
             Route(ShellRoutes.Treasury, "الخزينة", ShellGroups.Accounts, "💰",
                 AppPermission.ViewFinancialRecords, ShellRouteKind.Hosted,
                 "كاش بنك محفظة عهدة خزينة بنوك", 0, pin: true,
-                sidebarButton: "TreasurySidebarButton",
-                homeKey: "TreasuryButton",
-                windowType: "SimpleAccountingAppNew.TreasuryWindow"),
+                homeKey: "TreasuryButton"),
             Route(ShellRoutes.Suppliers, "الموردون والمقاولون", ShellGroups.Accounts, "🏢",
                 AppPermission.ViewFinancialRecords, ShellRouteKind.Hosted,
                 "موردين مقاولين مقاول شونة مورد جديد إدارة الموردين", 1,
-                sidebarButton: "SuppliersSidebarButton",
-                homeKey: "SuppliersButton",
-                windowType: "SimpleAccountingAppNew.SuppliersPage"),
+                homeKey: "SuppliersButton"),
             Route(ShellRoutes.PurchaseInvoices, "فواتير الشراء", ShellGroups.Accounts, "🧾",
                 AppPermission.ViewFinancialRecords, ShellRouteKind.Hosted,
                 "فواتير فاتورة شراء خامات مشتريات", 2,
                 quick: true, pin: true,
-                sidebarButton: "PurchaseInvoicesSidebarButton",
-                homeKey: "PurchaseInvoicesButton",
-                windowType: "SimpleAccountingAppNew.PurchaseInvoicesPage"),
+                homeKey: "PurchaseInvoicesButton"),
             Route(ShellRoutes.SupplierPayments, "مدفوعات الموردين", ShellGroups.Accounts, "💳",
                 AppPermission.ViewFinancialRecords, ShellRouteKind.Hosted,
                 "موردين سداد دفع مورد مدفوعات", 3,
-                sidebarButton: "SupplierPaymentsSidebarButton",
-                homeKey: "SupplierPaymentsButton",
-                windowType: "SimpleAccountingAppNew.SupplierPaymentsPage"),
+                homeKey: "SupplierPaymentsButton"),
             Route(ShellRoutes.SupplierStatement, "كشف حساب المورد", ShellGroups.Accounts, "📋",
                 AppPermission.ViewReports, ShellRouteKind.Hosted,
                 "موردين رصيد مورد مستحق مورد كشف", 4, sidebar: false,
-                sidebarButton: "SupplierStatementSidebarButton",
-                homeKey: "SupplierAccountStatementButton",
-                windowType: "SimpleAccountingAppNew.SupplierAccountStatementPage"),
+                homeKey: "SupplierAccountStatementButton"),
             // اتحاد الملاك وحدة مستقلة (مسار E): وحدات وأقساط
             // ومسدد وبيان، بلا لمس حسابات العملاء أو الخزينة
             Route(ShellRoutes.OwnersUnion, "اتحاد الملاك", ShellGroups.Accounts, "🏢",
@@ -269,9 +228,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
             Route(ShellRoutes.OfficeExpenses, "مصروفات المكتب", ShellGroups.Accounts, "🏠",
                 AppPermission.Create, ShellRouteKind.Hosted,
                 "مصروف نثريات مصروفات مكتب", 5,
-                sidebarButton: "OfficeExpensesSidebarButton",
-                homeKey: "OfficeExpensesButton",
-                windowType: "SimpleAccountingAppNew.OfficeAccountsForm"),
+                homeKey: "OfficeExpensesButton"),
             // عروض الموردين (بند 13): مسجلة للبحث والرابط
             // العميق وزر صفحة الموردين، بلا ظهور في الشريط
             // حتى تبقى بنود الحسابات الأربعة كما في الصورة
@@ -279,104 +236,79 @@ namespace SimpleAccountingAppNew.Services.Navigation
             Route(ShellRoutes.SupplierQuotes, "عروض الموردين", ShellGroups.Accounts, "⚖",
                 AppPermission.ViewFinancialRecords, ShellRouteKind.Hosted,
                 "عروض موردين مقارنة أسعار عرض مورد اعتماد", 6,
-                sidebar: false,
-                windowType: "SimpleAccountingAppNew.Views.SupplierQuotesWindow"),
+                sidebar: false),
 
             // ---------- التقارير ----------
             Route(ShellRoutes.ReportsCenter, "مركز التقارير", ShellGroups.Reports, "📈",
                 AppPermission.ViewReports, ShellRouteKind.Hosted,
                 "تدفق نقدي تحليل كشف تقارير مركز", 0,
-                sidebarButton: "ReportsSidebarButton",
-                homeKey: "ReportsButton",
-                windowType: "SimpleAccountingAppNew.Views.ReportsCenterWindow"),
+                homeKey: "ReportsButton"),
             Route(ShellRoutes.Dashboard, "لوحة المعلومات", ShellGroups.Reports, "📊",
                 AppPermission.ViewReports, ShellRouteKind.Hosted,
                 "حالة تنبيهات اليوم لوحة معلومات صباح المكتب", 1,
-                sidebarButton: "DashboardSidebarButton",
-                homeKey: "DashboardButton",
-                windowType: "SimpleAccountingAppNew.DashboardPage"),
+                homeKey: "DashboardButton"),
             Route(ShellRoutes.AdvancedReports, "التقارير المتقدمة", ShellGroups.Reports, "📊",
                 AppPermission.ViewReports, ShellRouteKind.Hosted,
-                "تقارير متقدمة تحليل", 2, sidebar: false,
-                windowType: "SimpleAccountingAppNew.Views.AdvancedReportsWindow"),
+                "تقارير متقدمة تحليل", 2, sidebar: false),
             Route(ShellRoutes.CustomReport, "تقرير مخصص", ShellGroups.Reports, "🧩",
                 AppPermission.ViewReports, ShellRouteKind.Hosted,
-                "تقرير مخصص قوالب تقارير", 3, sidebar: false,
-                windowType: "SimpleAccountingAppNew.Views.CustomReportWindow"),
+                "تقرير مخصص قوالب تقارير", 3, sidebar: false),
             Route(ShellRoutes.TreasuryReports, "تقارير الخزينة", ShellGroups.Reports, "💰",
                 AppPermission.ViewReports, ShellRouteKind.Hosted,
-                "تقارير خزينة إيداع سحب تحويل", 4, sidebar: false,
-                windowType: "SimpleAccountingAppNew.Views.TreasuryReportsPage"),
+                "تقارير خزينة إيداع سحب تحويل", 4, sidebar: false),
             Route(ShellRoutes.TreasuryHistory, "سجل حركات الخزينة", ShellGroups.Reports, "🕘",
                 AppPermission.ViewReports, ShellRouteKind.Hosted,
-                "سجل خزينة حركات تاريخ", 5, sidebar: false,
-                windowType: "SimpleAccountingAppNew.Views.TreasuryHistoryWindow"),
+                "سجل خزينة حركات تاريخ", 5, sidebar: false),
             // السيولة صلاحيتان معًا كما في CashFlowForecastService.CanView
             Route(ShellRoutes.CashFlowForecast, "التدفق النقدي المتوقع", ShellGroups.Reports, "🌊",
                 AppPermission.ViewReports, ShellRouteKind.Hosted,
                 "تدفق نقدي سيولة توقع دفعات", 6, sidebar: false,
-                additional: AppPermission.ViewFinancialRecords,
-                windowType: "SimpleAccountingAppNew.Views.CashFlowForecastWindow"),
+                additional: AppPermission.ViewFinancialRecords),
             Route(ShellRoutes.SiteReports, "تقارير المواقع", ShellGroups.Reports, "🏗",
                 AppPermission.ViewReports, ShellRouteKind.Hosted,
-                "تقارير مواقع مشاريع", 7, sidebar: false,
-                windowType: "SimpleAccountingAppNew.Views.SiteManagement.SiteReportsWindow"),
+                "تقارير مواقع مشاريع", 7, sidebar: false),
             Route(ShellRoutes.ExportAudit, "سجل تدقيق التصدير والطباعة", ShellGroups.Reports, "🧾",
                 AppPermission.ViewExportAudit, ShellRouteKind.Hosted,
-                "تدقيق تصدير طباعة سجل", 8, sidebar: false,
-                windowType: "SimpleAccountingAppNew.Views.ExportAuditWindow"),
+                "تدقيق تصدير طباعة سجل", 8, sidebar: false),
             Route(ShellRoutes.AuditTrail, "سجل التدقيق", ShellGroups.Reports, "🕵",
                 AppPermission.ViewExportAudit, ShellRouteKind.Hosted,
-                "تدقيق سجل تغييرات", 9, sidebar: false,
-                windowType: "SimpleAccountingAppNew.Views.AuditTrailWindow"),
+                "تدقيق سجل تغييرات", 9, sidebar: false),
 
             // ---------- الإدارة ----------
             Route(ShellRoutes.Employees, "إدارة الموظفين", ShellGroups.Admin, "👔",
                 AppPermission.ViewEmployeeAttachments, ShellRouteKind.Hosted,
                 "رواتب عهد مرفقات موظفين", 0,
-                sidebarButton: "EmployeesSidebarButton",
-                homeKey: "ManageEmployeesButton",
-                windowType: "SimpleAccountingAppNew.EmployeesPage"),
+                homeKey: "ManageEmployeesButton"),
             Route(ShellRoutes.Partners, "الشركاء وتوزيع الأرباح", ShellGroups.Admin, "🤝",
                 AppPermission.ManagePartners, ShellRouteKind.Hosted,
                 "شركاء أرباح مسحوبات", 1,
-                sidebarButton: "PartnersSidebarButton",
-                homeKey: "PartnersButton",
-                windowType: "SimpleAccountingAppNew.PartnersPage"),
+                homeKey: "PartnersButton"),
             Route(ShellRoutes.Users, "إدارة المستخدمين", ShellGroups.Admin, "👤",
                 AppPermission.ManageUsers, ShellRouteKind.Hosted,
                 "صلاحيات أدوار مستخدمين حسابات", 2,
-                sidebarButton: "UsersSidebarButton",
-                homeKey: "UserManagementSection",
-                windowType: "SimpleAccountingAppNew.UserManagementPage"),
+                homeKey: "UserManagementSection"),
             Route(ShellRoutes.Backup, "النسخ الاحتياطي", ShellGroups.Admin, "💾",
                 AppPermission.Backup, ShellRouteKind.Hosted,
                 "باك أب استرجاع نسخة احتياطي", 3,
-                sidebarButton: "BackupSidebarButton",
-                homeKey: "BackupButton",
-                windowType: "SimpleAccountingAppNew.Views.BackupRestoreWindow"),
+                homeKey: "BackupButton"),
             Route(ShellRoutes.AiChat, "المساعد الذكي", ShellGroups.Admin, "🤖",
                 AppPermission.ViewFinancialRecords, ShellRouteKind.Hosted,
                 "ذكاء سؤال مساعد", 4,
-                sidebarButton: "AiSidebarButton",
                 homeKey: "AIChatButton"),
             // مستندات الانتهاء (بند 11): بصلاحية العرض،
             // ومستندات الموظفين داخلها بصلاحية مرفقاتهم.
             Route(ShellRoutes.DocumentExpiries, "المستندات والانتهاءات", ShellGroups.Admin, "🪪",
                 AppPermission.View, ShellRouteKind.Hosted,
-                "مستندات انتهاء رخصة مكتب بطاقة ضريبية سجل تجاري نقابة سجل هندسي بطاقة موظف تجديد", 5,
-                windowType: "SimpleAccountingAppNew.Views.DocumentExpiriesWindow"),
+                "مستندات انتهاء رخصة مكتب بطاقة ضريبية سجل تجاري نقابة سجل هندسي بطاقة موظف تجديد", 5),
 
             // ---------- الإعدادات ----------
             Route(ShellRoutes.Settings, "الإعدادات", ShellGroups.Settings, "⚙",
                 AppPermission.ManageSettings, ShellRouteKind.Hosted,
                 "قوالب مزامنة بيانات المكتب إعدادات", 0,
-                sidebarButton: "SettingsSidebarButton",
                 homeKey: "SettingsButton"),
             Route(ShellRoutes.MaterialPrices, "أسعار الخامات والتسعير", ShellGroups.Settings, "🧱",
                 AppPermission.ManageSettings, ShellRouteKind.Hosted,
                 "حديد أسمنت تسعير تكلفة خامات أسعار", 1,
-                sidebarButton: "MaterialPricesSidebarButton",
                 homeKey: "MaterialPricesButton"),
             Route(ShellRoutes.ManageEngineers, "إدارة المهندسين", ShellGroups.Settings, "👷",
                 AppPermission.ManageSettings, ShellRouteKind.Hosted,
@@ -395,8 +327,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 "إعدادات ذكاء مفتاح مساعد", 6),
             Route(ShellRoutes.MergeConflicts, "تعارضات المزامنة", ShellGroups.Settings, "🔀",
                 AppPermission.ManageSettings, ShellRouteKind.Dialog,
-                "تعارضات مزامنة دمج سحابة", 7, sidebar: false,
-                windowType: "SimpleAccountingAppNew.Views.MergeConflictsWindow"),
+                "تعارضات مزامنة دمج سحابة", 7, sidebar: false),
 
             // ---------- إجراءات القائمة العلوية ----------
             Route(ShellRoutes.About, "حول البرنامج", ShellGroups.Admin, "ℹ",
@@ -411,9 +342,6 @@ namespace SimpleAccountingAppNew.Services.Navigation
             Route(ShellRoutes.Contact, "التواصل والإبلاغ", ShellGroups.Admin, "✉",
                 AppPermission.View, ShellRouteKind.Action,
                 "تواصل إبلاغ مشكلة بريد دعم", 13, sidebar: false),
-            Route(ShellRoutes.ClassicView, "الشكل الكلاسيكي", ShellGroups.Admin, "🗔",
-                AppPermission.View, ShellRouteKind.Action,
-                "كلاسيكي الشكل القديم رجوع", 13, sidebar: false),
             Route(ShellRoutes.Logout, "تسجيل الخروج", ShellGroups.Admin, "🚪",
                 AppPermission.View, ShellRouteKind.Action,
                 "خروج تسجيل", 14, sidebar: false),
@@ -476,7 +404,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
         {
             string[] terms = SearchFilterLogic.TermsOf(query);
             IEnumerable<ShellRoute> searched = All.Where(r =>
-                r.Kind is ShellRouteKind.Hosted or ShellRouteKind.LegacyWindow);
+                r.Kind == ShellRouteKind.Hosted);
             if (terms.Length > 0)
             {
                 searched = searched.Where(r =>
@@ -491,39 +419,10 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 .ToList();
         }
 
-        // ---------- جسور التوافق المؤقتة ----------
-
-        /// <summary>وجهة زر الشريط الجانبي القديم إن وُجدت.</summary>
-        public static ShellRoute? ByLegacySidebarButton(string? buttonName) =>
-            buttonName == null
-                ? null
-                : All.FirstOrDefault(r => r.LegacySidebarButton == buttonName);
-
-        /// <summary>وجهة مفتاح بطاقة الرئيسية/المساعدة القديم إن وُجدت.</summary>
-        public static ShellRoute? ByLegacyHomeKey(string? homeKey) =>
+        /// <summary>وجهة مفتاح بطاقة الرئيسية/المساعدة إن وُجدت.</summary>
+        public static ShellRoute? ByHomeKey(string? homeKey) =>
             homeKey == null
                 ? null
-                : All.FirstOrDefault(r => r.LegacyHomeKey == homeKey);
-
-        /// <summary>
-        /// وجهة نوع نافذة رئيسية قديمة (لإعادة توجيه التنقل القائم
-        /// داخل الـShell بدل فتح نافذة موازية).
-        /// </summary>
-        public static ShellRoute? ByLegacyWindowType(string? fullTypeName) =>
-            fullTypeName == null
-                ? null
-                : All.FirstOrDefault(r => r.LegacyWindowTypeName == fullTypeName);
-
-        /// <summary>
-        /// مصفوفة صلاحيات أزرار الشريط القديم مشتقة من السجل،
-        /// فلا قائمة صلاحيات موازية أثناء الانتقال.
-        /// </summary>
-        public static IReadOnlyDictionary<string, AppPermission>
-            LegacySidebarPermissions() =>
-            All.Where(r => r.LegacySidebarButton != null)
-                .ToDictionary(
-                    r => r.LegacySidebarButton!,
-                    r => r.Permission,
-                    StringComparer.Ordinal);
+                : All.FirstOrDefault(r => r.HomeKey == homeKey);
     }
 }

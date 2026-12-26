@@ -329,7 +329,5 @@
         </Border>
         </Grid>
 
-        <!-- Sidebar -->
-        <views:SidebarControl x:Name="ShellSidebar" Grid.Column="1"/>
     </Grid>
 </UserControl>

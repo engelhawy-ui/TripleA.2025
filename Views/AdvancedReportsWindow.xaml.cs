@@ -45,13 +45,12 @@ namespace SimpleAccountingAppNew.Views
     {
         private void BackToReportsCenter_Click(object sender, RoutedEventArgs e)
         {
-            NavigateToRoute(ShellRoutes.ReportsCenter, null,
-                () => new ReportsCenterWindow());
+            NavigateToRoute(ShellRoutes.ReportsCenter);
         }
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            NavigateToRoute(ShellRoutes.Home, null, () => new HomePage());
+            NavigateToRoute(ShellRoutes.Home);
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e) =>
@@ -101,7 +100,7 @@ namespace SimpleAccountingAppNew.Views
         public AdvancedReportsWindowContent()
         {
             InitializeComponent();
-            RegisterShellChrome(BackButton, HomeButton, ExitButton, ShellSidebar);
+            RegisterShellChrome(BackButton, HomeButton, ExitButton );
             SetUnsavedChangesTitle("التقارير المتقدمة");
             // بوابة فتح داخلية مطابقة لصلاحية المسار (ViewReports):
             // الاعتماد على بوابة مركز التقارير وحدها كان يترك الفتح

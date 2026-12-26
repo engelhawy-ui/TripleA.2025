@@ -7,12 +7,11 @@ using Xunit;
 namespace SimpleAccountingAppNew.Tests
 {
     /// <summary>
-    /// تحويل W3 إلى Shell (موجة أولى): المحتوى المستضاف بلا
-    /// سايدبار/رئيسية/خروج مكرر، wrappers توافق رقيقة بنفس أسماء
-    /// النوافذ القديمة، المحررات الحوارية تبقى نوافذ، روابط عميقة
-    /// بالعميل/العقد، وباب عميل واحد في مفاتيح المسارات. فحص
-    /// مصدر/بنية فقط — لا قاعدة ولا واجهة حية هنا؛ التشغيل
-    /// البصري على Windows CI/تجربة حقيقية.
+    /// تحويل W3 إلى Shell: المحتوى المستضاف بلا سايدبار/رئيسية/
+    /// خروج مكرر وبلا أغلفة نوافذ كلاسيكية، المحررات الحوارية
+    /// تبقى نوافذ، روابط عميقة بالعميل/العقد، وباب عميل واحد
+    /// في مفاتيح المسارات. فحص مصدر/بنية فقط — لا قاعدة ولا
+    /// واجهة حية هنا؛ التشغيل البصري على Windows CI/تجربة حقيقية.
     /// </summary>
     public class ShellW3ClientsContractsTests
     {
@@ -78,10 +77,9 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
-        public void MaterialAndAutoCad_HomeStaysUntilW1HostContract()
+        public void MaterialAndAutoCad_HomeUsesShellRoute()
         {
-            // النافذة الحاملة الحالية بلا سايدبار؛ زر الرئيسية هو
-            // المخرج الوحيد حتى عقد استضافة W1 — لا حبس للمستخدم
+            // زر الرئيسية باقٍ كمخرج صريح لمسار Shell الرئيسي
             Assert.Contains("HomeButton_Click",
                 Source("MaterialPricesPage.xaml"));
             string autocad = Source("AutoCADImportPage.xaml");
@@ -90,32 +88,24 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Theory]
-        [InlineData("ClientsPage.xaml", "ClientsPageContent")]
-        [InlineData("ClientsSummaryPage.xaml", "ClientsSummaryPageContent")]
-        [InlineData("ProfessionalContractsWindow.xaml",
-            "ProfessionalContractsPage")]
-        public void LegacyWrappers_AreWindowsHostingContentWithSidebar(
-            string file, string contentType)
+        [InlineData("ClientsPage.xaml")]
+        [InlineData("ClientsPage.xaml.cs")]
+        [InlineData("ClientsSummaryPage.xaml")]
+        [InlineData("ClientsSummaryPage.xaml.cs")]
+        [InlineData("ProfessionalContractsWindow.xaml")]
+        [InlineData("ProfessionalContractsWindow.xaml.cs")]
+        public void ClassicWrappers_Removed(string file)
         {
-            string xaml = Source(file);
-            Assert.StartsWith("<Window",
-                xaml.TrimStart('\uFEFF', ' ', '\r', '\n'));
-            // السايدبار في الـwrapper القديم فقط، لا في المحتوى
-            Assert.Contains("SidebarControl", xaml);
-            if (file != "ProfessionalContractsWindow.xaml")
-                Assert.Contains("Content=\"الرئيسية\"", xaml);
-            string code = Source(file + ".cs");
-            Assert.Contains(contentType, code);
+            Assert.False(File.Exists(Path.Combine(RepoRoot(), file)));
         }
 
         [Fact]
-        public void ClientsWrapper_ForwardsUnsavedGuardAndShortcuts()
+        public void ClientsContent_DirtyGuardIsShellLifecycle()
         {
-            string code = Source("ClientsPage.xaml.cs");
-            Assert.Contains("IUnsavedChangesSource", code);
-            Assert.Contains("IKeyboardShortcutHost", code);
-            Assert.Contains("UnsavedChangesGuard.Register(this, this)", code);
-            Assert.Contains("_content.HasUnsavedChanges", code);
+            string shell = Source("ClientsPageContent.Shell.cs");
+            Assert.Contains("IShellDirtySource", shell);
+            Assert.Contains("HasUnsavedChanges", shell);
+            Assert.DoesNotContain("UnsavedChangesGuard.Register", shell);
         }
 
         [Fact]
@@ -148,7 +138,7 @@ namespace SimpleAccountingAppNew.Tests
             // تنظيف السياق المشترك عند مغادرة المضيف كما عند الإغلاق
             Assert.Contains("internal void OnHostLeaving()", code);
             Assert.Contains("OnHostLeaving()",
-                Source("ClientsSummaryPage.xaml.cs"));
+                Source("ClientsSummaryPageContent.Shell.cs"));
         }
 
         [Fact]
@@ -212,14 +202,9 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void ClientsSummaryContent_NeverTouchesHostTitle()
         {
-            // داخل Shell العنوان للـShell؛ اسم الشركة في عنوان
-            // نافذة التوافق القديمة ملك الـwrapper وحده
+            // داخل Shell العنوان للـShell وحده
             string content = Source("ClientsSummaryPageContent.xaml.cs");
             Assert.DoesNotContain(".Title =", content);
-            string wrapper = Source("ClientsSummaryPage.xaml.cs");
-            Assert.Contains(
-                "Title = $\"ملخص العملاء - {SettingsManager.CurrentSettings.CompanyName}\"",
-                wrapper);
         }
 
         [Fact]
@@ -374,7 +359,7 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("Owner is SimpleAccountingAppNew.Views.Shell.ShellWindow", code);
             Assert.Contains("HomeButton.Visibility = Visibility.Collapsed", code);
             Assert.Contains("ExitButton.Visibility = Visibility.Collapsed", code);
-            // السلوك الكلاسيكي باقٍ خارج الاستضافة
+            // الزرّان باقيان خارج استضافة Shell
             Assert.Contains("HomeButton_Click", code);
             Assert.Contains("ExitButton_Click", code);
             // حارس الحوار نفسه لم يتغير

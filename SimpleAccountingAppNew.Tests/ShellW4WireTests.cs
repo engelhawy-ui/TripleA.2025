@@ -14,7 +14,7 @@ namespace SimpleAccountingAppNew.Tests
     /// <summary>
     /// إصلاح تكامل W4: معاملات/نية المحتوى المستضاف، حارس مغادرة
     /// بلا تسجيل بائد على حامل Shell، بوابات صلاحية أزرار
-    /// التحرير/الحذف، عقد RouteRequested مع احتياطي كلاسيكي،
+    /// التحرير/الحذف، عقد RouteRequested بلا احتياطي كلاسيكي،
     /// ورسائل عربية بلا ex.Message خام. انعكاس/مصدر/منطق نقي
     /// فقط — لا إنشاء عناصر WPF ولا قاعدة بيانات.
     /// </summary>
@@ -137,7 +137,7 @@ namespace SimpleAccountingAppNew.Tests
         public void Todo_NeverRegistersGuardOnShellHost()
         {
             string todo = Source("TodoPage.xaml.cs");
-            // التسجيل محروس بالوضع الكلاسيكي وحده ومرة لكل حامل
+            // التسجيل محروس بغير الاستضافة وحده ومرة لكل حامل
             Assert.Contains("if (!IsHostedInShell)", todo);
             Assert.Contains("_guardRegisteredHost", todo);
             Assert.Contains(
@@ -150,15 +150,11 @@ namespace SimpleAccountingAppNew.Tests
                 Assert.DoesNotContain(
                     "UnsavedChangesGuard.Register", Source(parts));
             }
-            // الغلافان الكلاسيكيان يسجّلان على نافذتهما المالكة
-            Assert.Contains(
-                "UnsavedChangesGuard.Register(this, _content)",
-                Source("Views", "SiteManagement",
-                    "SiteProjectDetailsWindow.xaml.cs"));
-            Assert.Contains(
-                "UnsavedChangesGuard.Register(this, _content)",
-                Source("Views", "Workflow",
-                    "WorkflowDetailsWindow.xaml.cs"));
+            Assert.False(File.Exists(Path.Combine(RepoRoot(),
+                "Views", "SiteManagement",
+                "SiteProjectDetailsWindow.xaml.cs")));
+            Assert.False(File.Exists(Path.Combine(RepoRoot(),
+                "Views", "Workflow", "WorkflowDetailsWindow.xaml.cs")));
         }
 
         [Fact]
@@ -301,37 +297,33 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
-        public void InternalTransitions_RequestRouteWithClassicFallback()
+        public void InternalTransitions_RequestHostedRouteOnly()
         {
             string sites = Source("Views", "SiteManagement",
                 "SiteManagementContent.xaml.cs");
             Assert.Contains("W4RouteKeys.SiteProject", sites);
             Assert.Contains("W4RouteKeys.SiteTemplates", sites);
             Assert.Contains("W4RouteKeys.SiteReports", sites);
-            // الاحتياطي الكلاسيكي باقٍ عند غياب مشترك
-            Assert.Contains("new SiteProjectDetailsWindow(projectId)",
-                sites);
-            Assert.Contains("new SiteTemplatesWindow()", sites);
-            Assert.Contains("new SiteReportsWindow()", sites);
+            Assert.DoesNotContain("new SiteProjectDetailsWindow(", sites);
+            Assert.DoesNotContain("new SiteTemplatesWindow()", sites);
+            Assert.DoesNotContain("new SiteReportsWindow()", sites);
 
             string details = Source("Views", "SiteManagement",
                 "SiteProjectDetailsContent.xaml.cs");
             Assert.Contains("W4RouteKeys.Partners", details);
             Assert.Contains("W4RouteKeys.SiteReports", details);
-            Assert.Contains("new PartnersPage(_projectId)", details);
-            Assert.Contains("new SiteReportsWindow(_projectId)",
-                details);
+            Assert.DoesNotContain("new PartnersPage(", details);
+            Assert.DoesNotContain("new SiteReportsWindow(", details);
 
             string dashboard = Source("Views", "Workflow",
                 "WorkflowDashboardContent.xaml.cs");
             Assert.Contains("W4RouteKeys.WorkflowDetails", dashboard);
-            Assert.Contains("new WorkflowDetailsWindow(workflow.Id)",
-                dashboard);
+            Assert.DoesNotContain("new WorkflowDetailsWindow(", dashboard);
 
             string reports = Source("Views", "SiteManagement",
                 "SiteReportsContent.xaml.cs");
             Assert.Contains("W4RouteKeys.ReportsCenter", reports);
-            Assert.Contains("ReportNavigation.GoReportsCenter",
+            Assert.DoesNotContain("ReportNavigation.GoReportsCenter",
                 reports);
 
             // الحوارات المركزة تبقى ShowDialog

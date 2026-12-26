@@ -1,7 +1,0 @@
-﻿<Window x:Class="SimpleAccountingAppNew.SuppliersPage"
-        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="إدارة الموردين والمقاولين" Height="950" Width="1600" Background="{StaticResource PrimaryBackgroundColor}"
-        FlowDirection="RightToLeft"
-        WindowStartupLocation="CenterScreen">
-</Window>

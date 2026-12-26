@@ -13,7 +13,7 @@
     <Grid>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="3*"/>
-            <ColumnDefinition Width="200" x:Name="SidebarColumn"/>
+            <ColumnDefinition Width="0"/>
         </Grid.ColumnDefinitions>
 
         <!-- المحتوى الرئيسي -->
@@ -162,7 +162,5 @@
             </Grid>
         </Grid>
 
-        <!-- الشريط الجانبي -->
-        <views:SidebarControl Grid.Column="1" x:Name="SidebarChrome"/>
     </Grid>
 </UserControl>

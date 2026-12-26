@@ -250,7 +250,5 @@
             </Grid>
         </ScrollViewer>
 
-        <!-- الشريط الجانبي -->
-        <views:SidebarControl x:Name="Sidebar" Grid.Column="1" VerticalAlignment="Stretch"/>
     </Grid>
 </views:ReportsAdminContentBase>

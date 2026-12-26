@@ -39,7 +39,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         // التنفيذيات والسكربتات والماكرو والروابط والأرشيفات
         // وHTML/SVG مرفوضة رفعًا، ومرفق قديم خارج القائمة لا
         // يُفتح بـUseShellExecute أبدًا — تنزيل فقط بعد تحذير صريح
-        // (انظر SiteProjectDetailsWindow.OpenAttachmentButton_Click).
+        // (انظر SiteProjectDetailsContent.OpenAttachmentButton_Click).
         // الامتداد الأخير الفعلي هو الحاكم بعد تجريد النقاط
         // والمسافات الأخيرة («عقد.pdf.exe» و«عقد.exe.» تنفيذيان).
         // صوت اليومية الصوتية (بند 12) مسموح في مرفقات الموقع

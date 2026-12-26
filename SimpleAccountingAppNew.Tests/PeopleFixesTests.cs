@@ -44,6 +44,19 @@ namespace SimpleAccountingAppNew.Tests
             return context;
         }
 
+        private static string RepoRoot()
+        {
+            string root = AppContext.BaseDirectory;
+            while (!File.Exists(Path.Combine(root,
+                       "SimpleAccountingAppNew.csproj")))
+            {
+                var parent = Directory.GetParent(root);
+                Assert.NotNull(parent);
+                root = parent!.FullName;
+            }
+            return root;
+        }
+
         private static string Source(string relative)
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -241,16 +254,13 @@ namespace SimpleAccountingAppNew.Tests
         {
             string page = Source("EmployeesPage.xaml.cs");
             Assert.Contains("IUnsavedChangesSource", page);
-            // بعد تحويل Shell: المحتوى هو مصدر الحارس، والتسجيل
-            // والتتبع على نافذة الـwrapper المستقلة كما كانا على
-            // النافذة نفسها، والـwrapper يستدعي الربط في منشئه
+            // المحتوى هو مصدر حارس مغادرة Shell، ولا غلاف كلاسيكي
             Assert.Contains(
                 "internal void AttachStandaloneDirtyGuard(Window window)", page);
             Assert.Contains("DirtyTracking.Attach(window, _dirty);", page);
             Assert.Contains("UnsavedChangesGuard.Register(window, this);", page);
-            Assert.Contains(
-                "HostedContent.AttachStandaloneDirtyGuard(this);",
-                Source("EmployeesPage.Wrapper.cs"));
+            Assert.False(File.Exists(Path.Combine(
+                RepoRoot(), "EmployeesPage.Wrapper.cs")));
             Assert.Contains("EmployeesListBox.IsEnabled = !enable", page);
             Assert.Contains("SearchEmployeesTextBox.IsEnabled = !enable", page);
             // التحقق على قيم محلية قبل أي إسناد للموظف

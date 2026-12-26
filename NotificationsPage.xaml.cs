@@ -540,9 +540,8 @@ namespace SimpleAccountingAppNew
 
         /// <summary>
         /// نقل الإشعار/التنبيه إلى شاشة عنصره المرتبط (بند 17)
-        /// مع احترام الصلاحيات وحارس التغييرات عبر التنقل
-        /// المركزي. تفاصيل المشروع/المعاملة حوارات مملوكة فوق
-        /// الإشعارات؛ الباقي صفحات رئيسية تحل محلها.
+        /// مع احترام الصلاحيات وحارس التغييرات عبر تنقل Shell
+        /// المركزي المستضاف.
         /// </summary>
         private void OpenTarget(NotificationTarget? target)
         {
@@ -570,40 +569,17 @@ namespace SimpleAccountingAppNew
 
             try
             {
-                switch (target.Kind)
-                {
-                    case NotificationTargetKind.SiteProject when target.Id.HasValue:
-                        new SiteProjectDetailsWindow(target.Id.Value) { Owner = owner }.ShowDialog();
-                        LoadNotifications();
-                        return;
-                    case NotificationTargetKind.LicenseWorkflow when target.Id.HasValue:
-                        new WorkflowDetailsWindow(target.Id.Value) { Owner = owner }.ShowDialog();
-                        LoadNotifications();
-                        return;
-                }
-
-                Window destination = target.Kind switch
-                {
-                    NotificationTargetKind.Client => new AccountsForm(target.Id),
-                    NotificationTargetKind.LicenseContract =>
-                        new ProfessionalContractsWindow(target.Id, GlobalSearchContractSource.License),
-                    NotificationTargetKind.SupervisionContract =>
-                        new ProfessionalContractsWindow(target.Id, GlobalSearchContractSource.Supervision),
-                    // العقد القديم لا صفحة عرض بعينه: يُفتح قسم العقود
-                    NotificationTargetKind.LegacyContract => new ProfessionalContractsWindow(),
-                    NotificationTargetKind.Employee => new EmployeesPage(target.Id),
-                    NotificationTargetKind.Supplier => new SuppliersPage(target.Id),
-                    NotificationTargetKind.Treasury => new TreasuryWindow(),
-                    NotificationTargetKind.DocumentExpiry =>
-                        new DocumentExpiriesWindow(target.Id),
-                    NotificationTargetKind.EmployeeDocumentExpiry =>
-                        new DocumentExpiriesWindow(target.Id),
-                    NotificationTargetKind.SupplierQuoteRequest =>
-                        new SupplierQuotesWindow(target.Id),
-                    NotificationTargetKind.WorkflowDashboard => new WorkflowDashboard(),
-                    _ => new HomePage()
-                };
-                WindowStateService.Navigate(owner, destination);
+                // وجهة Shell مستضافة بمعاملاتها دائمًا، بنفس
+                // ترجمة تنبيهات لوحة المعلومات.
+                HomeRouteRequest request =
+                    DashboardPageContent.RouteRequestForAlert(target);
+                Views.Shell.ShellWindow.GoToRoute(
+                    request.RouteKey,
+                    request.Parameters == null
+                        ? null
+                        : new Services.Navigation.NavigationParameters(
+                            new Dictionary<string, string>(
+                                request.Parameters)));
             }
             catch (Exception ex)
             {
@@ -1068,10 +1044,8 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private void HomeButton_Click(object sender, RoutedEventArgs e)
-        {
-            WindowStateService.Navigate(Window.GetWindow(this), new HomePage());
-        }
+        private void HomeButton_Click(object sender, RoutedEventArgs e) =>
+            Views.Shell.ShellWindow.GoHome();
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
         {
@@ -1218,7 +1192,7 @@ namespace SimpleAccountingAppNew
                           StringComparison.Ordinal)
                 ? Visibility.Collapsed : Visibility.Visible;
 
-        // نفس خريطة أسماء الأنواع في HomePage.GetNotificationTypeName — يجب أن تبقيا متطابقتين
+        // خريطة أسماء أنواع الإشعارات المعروضة في البطاقة
         internal static string GetNotificationTypeName(NotificationType type)
         {
             return type switch

@@ -78,7 +78,7 @@ namespace SimpleAccountingAppNew.Tests
             string current, string input,
             int selectionStart, int selectionLength, bool expected) =>
             Assert.Equal(expected,
-                OfficeAccountsForm.IsAmountTextInputAllowed(
+                OfficeAccountsContent.IsAmountTextInputAllowed(
                     current, input, selectionStart, selectionLength));
 
         [Fact]

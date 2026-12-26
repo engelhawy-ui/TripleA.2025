@@ -29,8 +29,8 @@ namespace SimpleAccountingAppNew
         private Window? _guardRegisteredHost;
 
         /// <summary>
-        /// طلب مسار (رئيسية/خروج): مضيف Shell يعالجه، وغيابه
-        /// يبقي التنقل/الإغلاق الكلاسيكيين كما هما.
+        /// طلب مسار (رئيسية/خروج): مضيف Shell يعالجه، وعند
+        /// غياب مشترك ينتقل مركزيًا في Shell.
         /// </summary>
         public event EventHandler<W4RouteRequestedEventArgs>?
             RouteRequested;
@@ -39,10 +39,12 @@ namespace SimpleAccountingAppNew
         {
             var args = new W4RouteRequestedEventArgs(routeKey);
             RouteRequested?.Invoke(this, args);
-            return args.Handled;
+            if (!args.Handled)
+                Views.Shell.ShellWindow.GoToRoute(routeKey);
+            return true;
         }
 
-        /// <summary>هل الصفحة معروضة داخل Shell (لا نافذة حاملة كلاسيكية)؟</summary>
+        /// <summary>هل الصفحة معروضة داخل Shell؟</summary>
         public bool IsHostedInShell { get; private set; }
 
         /// <summary>
@@ -197,7 +199,7 @@ namespace SimpleAccountingAppNew
         }
 
         // تنظيف نهائي فقط عند إزالة المضيف للنسخة أو إغلاق
-        // الحامل الكلاسيكي — لا يُستدعى عند الإخفاء/Unloaded.
+        // الحامل — لا يُستدعى عند الإخفاء/Unloaded.
         public void DisposeContent()
         {
             if (_disposed)
@@ -249,7 +251,7 @@ namespace SimpleAccountingAppNew
             // ليست مالكتنا — التسجيل مرة واحدة على الحامل يترك
             // مصدر Todo بائدًا يحجب/يُسأل عن صفحات لاحقة. المضيف
             // يقرأ IUnsavedChangesSource/ConfirmLeaveAsync مباشرة.
-            // في الحامل الكلاسيكي وحده التسجيل على نافذته المالكة،
+            // غير مستضاف وحده التسجيل على النافذة الحاملة،
             // مرة واحدة لكل حامل.
             if (!IsHostedInShell)
             {
@@ -616,13 +618,7 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            if (RequestRoute(W4RouteKeys.Home))
-                return;
-            var currentWindow = Window.GetWindow(this);
-            if (currentWindow != null)
-            {
-                WindowStateService.Navigate(currentWindow, new HomePage());
-            }
+            RequestRoute(W4RouteKeys.Home);
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
@@ -631,9 +627,7 @@ namespace SimpleAccountingAppNew
                     "هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج",
                     yesText: "نعم، الخروج", noText: "لا، البقاء"))
             {
-                if (RequestRoute(W4RouteKeys.Exit))
-                    return;
-                Application.Current.Shutdown();
+                RequestRoute(W4RouteKeys.Exit);
             }
         }
 

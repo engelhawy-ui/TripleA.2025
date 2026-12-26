@@ -48,8 +48,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         /// <summary>
         /// طلب مسار من المحتوى (تفاصيل مشروع/قوالب/تقارير/رئيسية/
-        /// خروج): مضيف Shell يعالجه ويضبط Handled، وغيابه يبقي
-        /// السلوك الكلاسيكي القائم. العقد في
+        /// خروج): مضيف Shell يعالجه ويضبط Handled، وعند غياب
+        /// مشترك ينتقل مركزيًا في Shell. العقد في
         /// docs/shell-w4-wire-contract.md.
         /// </summary>
         public event EventHandler<W4RouteRequestedEventArgs>?
@@ -58,10 +58,15 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         private bool RequestRoute(W4RouteRequestedEventArgs args)
         {
             RouteRequested?.Invoke(this, args);
-            return args.Handled;
+            if (!args.Handled)
+                Views.Shell.ShellWindow.GoToRoute(
+                    args.RouteKey,
+                    new Services.Navigation.NavigationParameters(
+                        new Dictionary<string, string>(args.Parameters)));
+            return true;
         }
 
-        /// <summary>هل المحتوى معروض داخل Shell (لا نافذة كلاسيكية)؟</summary>
+        /// <summary>هل المحتوى معروض داخل Shell؟</summary>
         public bool IsHostedInShell { get; private set; }
 
         private Window? HostWindow => Window.GetWindow(this);
@@ -69,7 +74,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         /// <summary>
         /// استضافة Shell: إخفاء كروم التنقل/الفوتر المكرر فقط؛
         /// كل وظائف المواقع والفلاتر والأزرار تبقى كما هي.
-        /// في الغلاف الكلاسيكي يبقى الكروم ظاهرًا كما كان.
+        /// غير مستضاف يبقى الكروم ظاهرًا كما كان.
         /// </summary>
         public void SetHostedInShell(bool hosted)
         {
@@ -193,7 +198,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             W4PermissionGate.Apply(
                 NewProjectButton, AppPermission.Create);
 
-        /// <summary>إغلاق النافذة الحاملة الكلاسيكية: إهمال نتائج الخلفية وإيقاف المؤقت.</summary>
+        /// <summary>إغلاق النافذة الحاملة: إهمال نتائج الخلفية وإيقاف المؤقت.</summary>
         public void OnHostWindowClosing(
             System.ComponentModel.CancelEventArgs e)
         {
@@ -307,7 +312,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             catch (Exception ex)
             {
                 if (_closed || generation != Volatile.Read(ref _filterGeneration))
-                    App.LogException(ex, "SiteManagementPage.Load");
+                    App.LogException(ex, "SiteManagementContent.Load");
                 else
                     ArabicError.Show(HostWindow, "تحميل بيانات المواقع", ex);
             }
@@ -441,7 +446,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             catch (Exception ex)
             {
                 if (_closed || generation != Volatile.Read(ref _filterGeneration))
-                    App.LogException(ex, "SiteManagementPage.Filters");
+                    App.LogException(ex, "SiteManagementContent.Filters");
                 else
                     ArabicError.Show(HostWindow, "تطبيق فلاتر المواقع", ex);
             }
@@ -603,7 +608,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 _pressedProjectId = null;
         }
 
-        private async void ProjectCard_Click(object sender, MouseButtonEventArgs e)
+        private void ProjectCard_Click(object sender, MouseButtonEventArgs e)
         {
             if (sender is Border border && border.Tag is int projectId)
             {
@@ -613,16 +618,11 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 _pressedProjectId = null;
                 if (!explicitClick)
                     return;
-                // تفاصيل المشروع مسار مستضاف عند وجود مضيف،
-                // ونافذة كلاسيكية عند غيابه كما كان تمامًا
-                if (RequestRoute(W4RouteRequestedEventArgs.ForProject(
-                        W4RouteKeys.SiteProject, projectId)))
-                    return;
-                var detailsWindow = new SiteProjectDetailsWindow(projectId);
-                detailsWindow.ShowDialog();
-
-                // إعادة تحميل البيانات بعد الإغلاق
-                await LoadDataAsync();
+                // تفاصيل المشروع وجهة Shell مستضافة؛ الرجوع
+                // إليها بتاريخ Shell يعيد تحميل القائمة عند
+                // تفعيلها.
+                RequestRoute(W4RouteRequestedEventArgs.ForProject(
+                        W4RouteKeys.SiteProject, projectId));
             }
         }
 
@@ -646,11 +646,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private void ManageTemplatesButton_Click(object sender, RoutedEventArgs e)
         {
-            if (RequestRoute(new W4RouteRequestedEventArgs(
-                    W4RouteKeys.SiteTemplates)))
-                return;
-            var templatesWindow = new SiteTemplatesWindow();
-            templatesWindow.ShowDialog();
+            RequestRoute(new W4RouteRequestedEventArgs(
+                    W4RouteKeys.SiteTemplates));
         }
 
         private async void RefreshButton_Click(object sender, RoutedEventArgs e)
@@ -660,20 +657,14 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private void ReportsButton_Click(object sender, RoutedEventArgs e)
         {
-            if (RequestRoute(new W4RouteRequestedEventArgs(
-                    W4RouteKeys.SiteReports)))
-                return;
-            var reportsWindow = new SiteReportsWindow();
-            reportsWindow.Owner = HostWindow;
-            reportsWindow.ShowDialog();
+            RequestRoute(new W4RouteRequestedEventArgs(
+                    W4RouteKeys.SiteReports));
         }
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            if (RequestRoute(new W4RouteRequestedEventArgs(
-                    W4RouteKeys.Home)))
-                return;
-            WindowStateService.Navigate(HostWindow, new HomePage());
+            RequestRoute(new W4RouteRequestedEventArgs(
+                    W4RouteKeys.Home));
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
@@ -682,10 +673,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
             if (result)
             {
-                if (RequestRoute(new W4RouteRequestedEventArgs(
-                        W4RouteKeys.Logout)))
-                    return;
-                WindowStateService.Navigate(HostWindow, new LoginPage(), applyToDestination: false);
+                RequestRoute(new W4RouteRequestedEventArgs(
+                        W4RouteKeys.Logout));
             }
         }
 

@@ -226,20 +226,20 @@ namespace SimpleAccountingAppNew.Tests
                 }
             };
             // كتابة «سميره 278» تطابق واحدة وحدها رغم تشابه الاسمين
-            Assert.Same(clients[0], AccountsForm.ResolveClientSelection(
+            Assert.Same(clients[0], AccountsContent.ResolveClientSelection(
                 clients, null, "سميره 278"));
             // اختيار مثبّت ونصه اسم عرضه: يبقى
-            Assert.Same(clients[1], AccountsForm.ResolveClientSelection(
+            Assert.Same(clients[1], AccountsContent.ResolveClientSelection(
                 clients, clients[1], clients[1].DisplayName));
             // نص بحث وحيد لغير المثبّت: الوحيد هو المقصود
-            Assert.Same(clients[0], AccountsForm.ResolveClientSelection(
+            Assert.Same(clients[0], AccountsContent.ResolveClientSelection(
                 clients, clients[1], "C-10"));
             // نص لا يطابق أحدًا: لا إجراء على اختيار بائت
-            Assert.Null(AccountsForm.ResolveClientSelection(
+            Assert.Null(AccountsContent.ResolveClientSelection(
                 clients, clients[1], "اسم غير موجود"));
             // نص الإرشاد قبل الاختيار لا يلغي اختيارًا مثبّتًا
-            Assert.Same(clients[1], AccountsForm.ResolveClientSelection(
-                clients, clients[1], AccountsForm.ChooseClientPrompt));
+            Assert.Same(clients[1], AccountsContent.ResolveClientSelection(
+                clients, clients[1], AccountsContent.ChooseClientPrompt));
         }
 
     }

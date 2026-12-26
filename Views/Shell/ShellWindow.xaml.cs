@@ -2,8 +2,7 @@
 //
 // الشريط والقوائم والترويسة تستهلك ShellRouteRegistry وحده،
 // والتنقل عبر ShellNavigationService بحارسَي الصلاحية
-// والتغييرات، والمحتوى المستضاف/النوافذ القديمة عبر المصنع
-// والمحوّل. لا بيانات وهمية: المستخدم والدور من الجلسة،
+// والتغييرات، والمحتوى المستضاف عبر المصنع وحارس المغادرة. لا بيانات وهمية: المستخدم والدور من الجلسة،
 // والإصدار من AppVersion (مصدره csproj)، وشارتا الإشعارات والتعارضات من
 // خدمتيهما القائمتين، وغياب أي مصدر يخفي شارته لا يخترع رقمًا.
 using System;
@@ -32,7 +31,7 @@ namespace SimpleAccountingAppNew.Views.Shell
         /// <summary>نسخة الـShell الوحيدة المفتوحة إن وُجدت.</summary>
         public static ShellWindow? Current { get; private set; }
 
-        private readonly LegacyWindowAdapter _adapter = new();
+        private readonly ShellLeaveGuard _leaveGuard = new();
         private readonly ShellNavigationService _navigation;
         private MenuItem? _backMenuItem;
         private MenuItem? _forwardMenuItem;
@@ -52,10 +51,8 @@ namespace SimpleAccountingAppNew.Views.Shell
 
         // محتوى/نافذة جاهزة من تنقل قائم (بارامتراتها داخلها)
         // تُستهلك في التفعيل التالي بدل إنشاء نسخة بلا بارامترات
-        private Window? _pendingLegacyInstance;
         private ShellHostedContent? _pendingHostedContent;
-        private string? _pendingLegacyRouteKey;
-        private readonly ShellClassicSwitch _classicSwitch = new();
+        private string? _pendingRouteKey;
 
         /// <summary>
         /// فتح الـShell أو تركيز القائم: لا Shell مكرر أبدًا.
@@ -74,7 +71,31 @@ namespace SimpleAccountingAppNew.Views.Shell
             return shell;
         }
 
-        public ShellWindow()
+        /// <summary>
+        /// نقطة التنقل المركزية الوحيدة من أي محتوى/حوار إلى
+        /// وجهة Shell مستضافة بمعاملاتها: الـShell القائم إن
+        /// وُجد (بحارسَي الصلاحية والتغييرات)، وإلا Shell جديد
+        /// يبدأ على الوجهة نفسها لا على الرئيسية ثم يقفز.
+        /// </summary>
+        public static void GoToRoute(
+            string routeKey,
+            NavigationParameters? parameters = null)
+        {
+            if (Current != null)
+            {
+                Current.Activate();
+                _ = Current.NavigateRouteAsync(routeKey, parameters);
+                return;
+            }
+            new ShellWindow(routeKey, parameters).Show();
+        }
+
+        /// <summary>العودة للرئيسية المستضافة من أي مكان.</summary>
+        public static void GoHome() => GoToRoute(ShellRoutes.Home);
+
+        public ShellWindow(
+            string? initialRouteKey = null,
+            NavigationParameters? initialParameters = null)
         {
             InitializeComponent();
 
@@ -83,20 +104,17 @@ namespace SimpleAccountingAppNew.Views.Shell
                     PermissionService.CurrentRole, route),
                 route => ShellRouteRegistry.DeniedReason(
                     PermissionService.CurrentRole, route),
-                () => _adapter.ConfirmLeaveAsync(
+                () => _leaveGuard.ConfirmLeaveAsync(
                     this, _navigation?.CurrentContent,
                     _navigation?.Current?.Title),
                 ActivateAsync,
                 DisposeContent);
             _navigation.Navigated += OnNavigated;
-            _adapter.LegacyWindowClosed += OnLegacyWindowClosed;
             Sidebar.RouteRequested += key =>
                 _ = NavigateRouteAsync(key);
 
-            // إعادة توجيه التنقل القائم داخل الـShell بدل نوافذ
-            // موازية — يُسجَّل عند أول عرض فعلي فقط، فعودة من
-            // الكلاسيكي ألغاها حارس التغييرات لا تترك Shell
-            // مخفيًا يعترض تنقل الكلاسيكي
+            // إعادة توجيه التنقل القائم (خروج/محتوى جاهز) داخل
+            // الـShell بدل نوافذ موازية — يُسجَّل عند أول عرض
             Loaded += (_, _) =>
             {
                 Current = this;
@@ -113,7 +131,9 @@ namespace SimpleAccountingAppNew.Views.Shell
             RefreshUserAndVersion();
             _ = RefreshHeaderBadgesAsync();
             Loaded += async (_, _) =>
-                await NavigateRouteAsync(ShellRoutes.Home);
+                await NavigateRouteAsync(
+                    initialRouteKey ?? ShellRoutes.Home,
+                    initialParameters);
             Activated += (_, _) => _ = RefreshHeaderBadgesAsync();
             Closing += OnShellClosing;
             Closed += (_, _) =>
@@ -199,9 +219,8 @@ namespace SimpleAccountingAppNew.Views.Shell
             finally
             {
                 _navigating = false;
-                _pendingLegacyInstance = null;
                 _pendingHostedContent = null;
-                _pendingLegacyRouteKey = null;
+                _pendingRouteKey = null;
             }
         }
 
@@ -220,54 +239,27 @@ namespace SimpleAccountingAppNew.Views.Shell
             NavigationParameters parameters,
             object? cached)
         {
-            if (route.Kind == ShellRouteKind.LegacyWindow)
-            {
-                // بناء النافذة الباقية قبل إخفاء الـShell: فشل
-                // البناء يبقي الصفحة الحالية ظاهرة كما هي
-                Window window;
-                if (_pendingLegacyInstance != null
-                    && _pendingLegacyRouteKey == route.Key)
-                {
-                    window = _pendingLegacyInstance;
-                }
-                else if (cached is Window cachedWindow
-                         && cachedWindow.IsVisible)
-                {
-                    window = cachedWindow;
-                }
-                else
-                {
-                    window = ShellRouteFactory.CreateLegacyWindow(
-                        route, parameters);
-                }
-                Window shown = _adapter.ShowLegacyWindow(route, window);
-                Title = "TRIPLE.A" + AppProfile.WindowSuffix;
-                Hide();
-                return shown;
-            }
-
             // بناء المحتوى الجديد كاملًا قبل أي استبدال: فشل
             // البناء لا يفقد الصفحة الحالية ولا يغلق نافذة باقية
             ShellHostedContent hosted =
                 cached as ShellHostedContent
                 ?? (_pendingHostedContent != null
-                    && _pendingLegacyRouteKey == route.Key
+                    && _pendingRouteKey == route.Key
                         ? _pendingHostedContent
                         : ShellRouteFactory.CreateHostedContent(
                             route, parameters));
             FrameworkElement content = hosted.Element;
             WireContentEvents(hosted);
-            LegacyWindowAdapter.SuppressInnerSidebar(content);
             if (route.GroupKey == ShellGroups.Settings
                 && route.Key != ShellRoutes.Settings)
             {
-                LegacyWindowAdapter.WireSettingsBackButton(
+                ShellLeaveGuard.WireSettingsBackButton(
                     content,
                     () => _ = NavigateRouteAsync(ShellRoutes.Settings));
             }
 
             // Page لا تُستضاف إلا داخل Frame؛ باقي المحتوى كما هو.
-            // فصل المحتوى عن أب سابق (غلاف كلاسيكي/إطار) قبل الإلحاق
+            // فصل المحتوى عن أب سابق (حامل/إطار) قبل الإلحاق
             DetachFromParent(content);
             object host = content is Page page
                 ? new Frame
@@ -280,7 +272,6 @@ namespace SimpleAccountingAppNew.Views.Shell
                 : content;
 
             // الاستبدال الآن فقط، بعد نجاح البناء كله
-            _adapter.CloseOpenWindow();
             ContentHost.Content = host;
             if (!IsVisible)
                 Show();
@@ -331,7 +322,7 @@ namespace SimpleAccountingAppNew.Views.Shell
         /// المعاملات/المهام مع ضبط Handled، إضافة لتنقل/
         /// إغلاق W6 ورجوع تفاصيل W4 — كلها بعقود صريحة
         /// مكتوبة النوع، ولا تنقل موازٍ من المحتوى نفسه ولا
-        /// نافذة كلاسيكية تُبنى عند وجود مشترك.
+        /// نافذة رئيسية موازية تُبنى من المحتوى.
         /// </summary>
         private void WireContentEvents(ShellHostedContent hosted)
         {
@@ -352,8 +343,6 @@ namespace SimpleAccountingAppNew.Views.Shell
                 case ReportsAdminContentBase reports:
                     reports.RouteRequested += (_, request) =>
                         _ = NavigateHomeRouteAsync(request);
-                    reports.WindowNavigationRequested +=
-                        (_, window) => InterceptWindowNavigation(window);
                     reports.CloseRequested += (_, _) => _ = GoBackAsync();
                     break;
 
@@ -362,49 +351,36 @@ namespace SimpleAccountingAppNew.Views.Shell
                 case SettingsPage settings:
                     WireW6PageEvents(
                         handler => settings.RouteRequested += handler,
-                        handler =>
-                            settings.WindowNavigationRequested += handler,
                         handler => settings.CloseRequested += handler);
                     break;
                 case AIChatPage ai:
                     WireW6PageEvents(
                         handler => ai.RouteRequested += handler,
-                        handler => ai.WindowNavigationRequested += handler,
                         handler => ai.CloseRequested += handler);
                     break;
                 case ManageTemplatePlaceholdersPage placeholders:
                     WireW6PageEvents(
                         handler => placeholders.RouteRequested += handler,
-                        handler => placeholders
-                            .WindowNavigationRequested += handler,
                         handler => placeholders.CloseRequested += handler);
                     break;
                 case MaterialPricesPage materialPrices:
                     WireW6PageEvents(
                         handler => materialPrices.RouteRequested += handler,
-                        handler => materialPrices
-                            .WindowNavigationRequested += handler,
                         handler => materialPrices.CloseRequested += handler);
                     break;
                 case ManageEngineersPage engineers:
                     WireW6PageEvents(
                         handler => engineers.RouteRequested += handler,
-                        handler => engineers
-                            .WindowNavigationRequested += handler,
                         handler => engineers.CloseRequested += handler);
                     break;
                 case ManageLicenseCostsPage licenseCosts:
                     WireW6PageEvents(
                         handler => licenseCosts.RouteRequested += handler,
-                        handler => licenseCosts
-                            .WindowNavigationRequested += handler,
                         handler => licenseCosts.CloseRequested += handler);
                     break;
                 case ManageClientModelsPage clientModels:
                     WireW6PageEvents(
                         handler => clientModels.RouteRequested += handler,
-                        handler => clientModels
-                            .WindowNavigationRequested += handler,
                         handler => clientModels.CloseRequested += handler);
                     break;
 
@@ -476,26 +452,21 @@ namespace SimpleAccountingAppNew.Views.Shell
         }
 
         /// <summary>
-        /// اشتراكات صفحة W6 الثلاثة بمسار واحد: طلب مسار
-        /// لتنقل Shell، ونافذة كلاسيكية للاعتراض، وإغلاق
-        /// للرجوع — فلا صفحة W6 بلا RouteRequested مشترك.
+        /// اشتراكا صفحة W6 بمسار واحد: طلب مسار لتنقل Shell
+        /// وإغلاق للرجوع — فلا صفحة بلا RouteRequested مشترك.
         /// </summary>
         private void WireW6PageEvents(
             Action<EventHandler<HomeRouteRequest>> subscribeRoute,
-            Action<EventHandler<Window>> subscribeWindow,
             Action<EventHandler<bool?>> subscribeClose)
         {
             subscribeRoute((_, request) =>
                 _ = NavigateHomeRouteAsync(request));
-            subscribeWindow((_, window) =>
-                InterceptWindowNavigation(window));
             subscribeClose((_, _) => _ = GoBackAsync());
         }
 
         /// <summary>
-        /// طلب مسار W4: تولّي التنقل بضبط Handled فلا يعمل
-        /// الاحتياطي الكلاسيكي (ShowDialog/نافذة موازية)،
-        /// والمعاملات كما هي لمسار السجل الموحد الاسم.
+        /// طلب مسار W4: تولّي التنقل بضبط Handled، والمعاملات
+        /// كما هي لمسار السجل الموحد الاسم.
         /// </summary>
         private void OnW4RouteRequested(
             object? sender, W4RouteRequestedEventArgs args)
@@ -609,9 +580,6 @@ namespace SimpleAccountingAppNew.Views.Shell
             (_navigation.CurrentContent as ShellHostedContent)?.Element
                 as IKeyboardShortcutHost;
 
-        private void InterceptWindowNavigation(Window window) =>
-            TryInterceptLegacyNavigation(this, window);
-
         // لاحقة النسخة التجريبية كما في عناوين النوافذ القائمة
         private static string ShellTitle(ShellRoute route) =>
             (route.Key == ShellRoutes.Home
@@ -649,22 +617,7 @@ namespace SimpleAccountingAppNew.Views.Shell
             ForwardButton.ToolTip = _navigation.CanGoForward
                 ? "تقدم للصفحة التالية"
                 : "لا توجد صفحة تالية";
-            if (alreadyThere)
-                _adapter.FocusIfOpen(route.Key);
             _ = RefreshHeaderBadgesAsync();
-        }
-
-        private void OnLegacyWindowClosed(string routeKey)
-        {
-            // إغلاق يدوي لنافذة قديمة: نسيان نسختها والعودة
-            // للرئيسية بدل ترك الـShell على وجهة ميتة
-            bool wasCurrent = _navigation.Current?.Key == routeKey;
-            _navigation.ForgetContent(routeKey);
-            if (!IsVisible)
-                Show();
-            if (wasCurrent && Current == this)
-                _ = NavigateRouteAsync(ShellRoutes.Home);
-            Activate();
         }
 
         // ---------- اعتراض التنقل القائم ----------
@@ -684,7 +637,6 @@ namespace SimpleAccountingAppNew.Views.Shell
 
             bool fromShellWorld = current == null
                 || ReferenceEquals(current, this)
-                || ReferenceEquals(current, _adapter.OpenWindow)
                 || current is GlobalSearchWindow
                 || current is HelpWindow;
             if (!fromShellWorld)
@@ -695,23 +647,13 @@ namespace SimpleAccountingAppNew.Views.Shell
                 // الخروج حُسم وتأكد في مصدره ومُسح المستخدم؛
                 // هنا إغلاق عالم الـShell وإظهار الدخول فقط
                 _closingApproved = true;
-                _adapter.CloseOpenWindow();
                 WindowStateService.CaptureAndPersist(this);
                 login.Show();
                 Close();
                 return true;
             }
 
-            // الرئيسية الكلاسيكية من داخل Shell تعني وجهة
-            // الرئيسية المستضافة، لا نافذة كلاسيكية موازية
-            // (الشكل الكلاسيكي نفسه من قائمة «البرنامج» فقط)
-            if (destination is HomePage)
-            {
-                _ = NavigateRouteAsync(ShellRoutes.Home);
-                return true;
-            }
-
-            // محتوى جاهز داخل غلافه أو نافذة حاملة: يُستضاف
+            // محتوى جاهز داخل نافذة حاملة: يُستضاف
             // نفسه بمعاملاته ونيّته كما بُني. الحوارات المركزة
             // (مساعدة/حول/إعدادات مساعد/تعارضات) تبقى حوارات
             // بنافذتها نفسها: معاملاتها (dbPath/فتح شاشة
@@ -731,68 +673,26 @@ namespace SimpleAccountingAppNew.Views.Shell
                     is ShellHostedContent hosted)
             {
                 _pendingHostedContent = hosted;
-                _pendingLegacyRouteKey = readyKey;
+                _pendingRouteKey = readyKey;
                 _ = NavigateRouteAsync(readyKey);
                 return true;
             }
 
-            ShellRoute? route = ShellRouteRegistry.ByLegacyWindowType(
-                destination.GetType().FullName);
-            if (route == null || route.Kind == ShellRouteKind.Dialog)
-                return false;
-
-            if (route.Kind == ShellRouteKind.LegacyWindow)
-            {
-                _pendingLegacyInstance = destination;
-                _pendingLegacyRouteKey = route.Key;
-            }
-            // وجهات بلا محتوى جاهز مكشوف (عملاء/ملخص/عقود من
-            // إشعار): تُبنى من المصنع بلا معاملات — نقاط
-            // استدعائها القائمة بلا معاملات أصلًا، عدا تحديد
-            // عقد من إشعار يحتاج عقدًا صريحًا من W3 (موثق في
-            // تقرير الربط)؛ البحث والرئيسية يمررانه صراحة.
-            _ = NavigateRouteAsync(route.Key);
-            return true;
+            return false;
         }
 
         /// <summary>
-        /// محتوى غلاف كلاسيكي الجاهز بمدخله الصريح المكتوب
-        /// النوع لكل غلاف، أو محتوى نافذة حاملة عامة.
+        /// محتوى نافذة حاملة الجاهز: حوارات مركزة بمدخلها
+        /// الصريح، أو محتوى نافذة عامة كما هو.
         /// </summary>
         private static FrameworkElement? ReadyContentOf(Window destination) =>
             destination switch
             {
-                AccountsForm form => form.PageContent,
-                SuppliersPage page => page.PageContent,
-                PurchaseInvoicesPage page => page.PageContent,
-                SupplierPaymentsPage page => page.PageContent,
-                SupplierAccountStatementPage page => page.PageContent,
-                OfficeAccountsForm form => form.PageContent,
-                PartnersPage page => page.PageContent,
-                TreasuryHistoryWindow window => window.PageContent,
-                EmployeesPage page => page.HostedContent,
-                UserManagementPage page => page.HostedContent,
-                ExcelFilesPage page => page.HostedContent,
-                DashboardPage page => page.HostedContent,
-                ReportsCenterWindow window => window.HostedContent,
-                AdvancedReportsWindow window => window.HostedContent,
-                CustomReportWindow window => window.HostedContent,
-                TreasuryReportsPage page => page.HostedContent,
-                BackupRestoreWindow window => window.HostedContent,
-                CashFlowForecastWindow window => window.HostedContent,
-                ExportAuditWindow window => window.HostedContent,
-                AuditTrailWindow window => window.HostedContent,
                 HelpWindow window => window.HostedContent,
                 AboutWindow window => window.HostedContent,
                 Settings.AISettingsWindow window =>
                     window.HostedContent,
                 MergeConflictsWindow window => window.HostedContent,
-                SiteManagementPage page => page.ShellContent,
-                SiteProjectDetailsWindow window => window.ShellContent,
-                SiteTemplatesWindow window => window.ShellContent,
-                SiteReportsWindow window => window.ShellContent,
-                WorkflowDashboard window => window.ShellContent,
-                WorkflowDetailsWindow window => window.ShellContent,
                 _ => destination.Content as FrameworkElement
             };
 
@@ -829,10 +729,10 @@ namespace SimpleAccountingAppNew.Views.Shell
             _ => string.Empty
         };
 
-        private void OpenHelpScreen(string legacyHomeKey)
+        private void OpenHelpScreen(string homeKey)
         {
             ShellRoute? route =
-                ShellRouteRegistry.ByLegacyHomeKey(legacyHomeKey);
+                ShellRouteRegistry.ByHomeKey(homeKey);
             if (route == null)
             {
                 ShowArabicMessage(
@@ -861,9 +761,6 @@ namespace SimpleAccountingAppNew.Views.Shell
                 case ShellRoutes.TrialCopy:
                     OpenTrialCopy();
                     break;
-                case ShellRoutes.ClassicView:
-                    await SwitchToClassicAsync();
-                    break;
             }
         }
 
@@ -874,7 +771,7 @@ namespace SimpleAccountingAppNew.Views.Shell
                     "تأكيد تسجيل الخروج",
                     yesText: "نعم، تسجيل الخروج", noText: "لا، البقاء"))
                 return;
-            if (!await _adapter.ConfirmLeaveAsync(
+            if (!await _leaveGuard.ConfirmLeaveAsync(
                     this, _navigation.CurrentContent,
                     _navigation.Current?.Title))
                 return;
@@ -884,7 +781,6 @@ namespace SimpleAccountingAppNew.Views.Shell
                 "Logout", "سجّل المستخدم الخروج");
             CurrentUser.LoggedInUser = null;
             _closingApproved = true;
-            _adapter.CloseOpenWindow();
             WindowStateService.CaptureAndPersist(this);
             new LoginPage().Show();
             Close();
@@ -892,7 +788,7 @@ namespace SimpleAccountingAppNew.Views.Shell
 
         private async Task ExitAsync()
         {
-            if (!await _adapter.ConfirmLeaveAsync(
+            if (!await _leaveGuard.ConfirmLeaveAsync(
                     this, _navigation.CurrentContent,
                     _navigation.Current?.Title))
                 return;
@@ -903,65 +799,6 @@ namespace SimpleAccountingAppNew.Views.Shell
                 _closingApproved = true;
                 App.ShutdownApplication();
             }
-        }
-
-        /// <summary>
-        /// البرنامج &gt; الشكل الكلاسيكي: جلسة وصلاحيات واحدة
-        /// بلا تسجيل خروج، حارس تغييرات مرة واحدة، بناء
-        /// الرئيسية الكلاسيكية قبل إغلاق الـShell، ولا نافذتان
-        /// رئيسيتان معًا. العودة من زر الشريط الجانبي الكلاسيكي
-        /// «الشكل الجديد» بالحارس نفسه، وتتكرر ذهابًا وعودة.
-        /// </summary>
-        private async Task SwitchToClassicAsync()
-        {
-            ShellSwitchResult result = await _classicSwitch.SwitchAsync(
-                () => _adapter.ConfirmLeaveAsync(
-                    this, _navigation.CurrentContent,
-                    _navigation.Current?.Title),
-                () =>
-                {
-                    try
-                    {
-                        return new HomePage();
-                    }
-                    catch (Exception ex)
-                    {
-                        App.LogException(ex, "ShellClassicBuild");
-                        throw;
-                    }
-                },
-                destination =>
-                {
-                    var home = (HomePage)destination;
-                    WindowStateService.CaptureAndPersist(this);
-                    _closingApproved = true;
-                    _adapter.CloseOpenWindow();
-                    home.Show();
-                    Close();
-                });
-            if (result.Outcome == ShellSwitchOutcome.BuildFailed)
-            {
-                ShowArabicMessage(
-                    "تعذّر فتح الشكل الكلاسيكي. بقيت في الشكل الجديد " +
-                    "وبياناتك لم تتغير.",
-                    "الشكل الكلاسيكي");
-            }
-        }
-
-        /// <summary>
-        /// عودة من نافذة كلاسيكية إلى الـShell: تنقل مركزي
-        /// واحد بحارس تغييرات النافذة الكلاسيكية نفسه، يظهر
-        /// الـShell ثم يغلق الكلاسيكية — لا نسختان معًا.
-        /// </summary>
-        public static void ReturnFromClassic(Window classicWindow)
-        {
-            if (Current != null)
-            {
-                Current.Activate();
-                return;
-            }
-            WindowStateService.Navigate(
-                classicWindow, new ShellWindow());
         }
 
         private void ContactOffice()
@@ -1064,7 +901,6 @@ namespace SimpleAccountingAppNew.Views.Shell
                 MenuRoute(ShellRoutes.UpdateCheck),
                 MenuRoute(ShellRoutes.TrialCopy),
                 MenuSeparator(),
-                MenuRoute(ShellRoutes.ClassicView),
                 MenuRoute(ShellRoutes.Logout),
                 MenuRoute(ShellRoutes.Exit),
             }));
@@ -1786,12 +1622,11 @@ namespace SimpleAccountingAppNew.Views.Shell
             // فقط، كإغلاق الرئيسية القائمة تمامًا بلا تأكيد
             // إضافي؛ تأكيد الخروج يبقى لإجراء القائمة الصريح
             e.Cancel = true;
-            if (!await _adapter.ConfirmLeaveAsync(
+            if (!await _leaveGuard.ConfirmLeaveAsync(
                     this, _navigation.CurrentContent,
                     _navigation.Current?.Title))
                 return;
             _closingApproved = true;
-            _adapter.CloseOpenWindow();
             WindowStateService.CaptureAndPersist(this);
             App.ShutdownApplication();
         }

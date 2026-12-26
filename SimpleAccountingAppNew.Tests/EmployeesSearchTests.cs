@@ -56,7 +56,7 @@ namespace SimpleAccountingAppNew.Tests
             string? query, int expected)
         {
             Assert.Equal(expected,
-                EmployeesPage.FilterEmployees(Sample(), query).Count);
+                EmployeesPageContent.FilterEmployees(Sample(), query).Count);
         }
 
         [Theory]
@@ -67,7 +67,7 @@ namespace SimpleAccountingAppNew.Tests
         [InlineData("سرية")]            // الملاحظات
         public void FilterEmployees_NeverMatchesSensitiveFields(string query)
         {
-            Assert.Empty(EmployeesPage.FilterEmployees(Sample(), query));
+            Assert.Empty(EmployeesPageContent.FilterEmployees(Sample(), query));
         }
 
         [Fact]
@@ -78,7 +78,7 @@ namespace SimpleAccountingAppNew.Tests
                 .Select(e => (e.Id, e.Name, e.JobTitle, e.PhoneNumber, e.Email))
                 .ToList();
 
-            var filtered = EmployeesPage.FilterEmployees(employees, "احمد");
+            var filtered = EmployeesPageContent.FilterEmployees(employees, "احمد");
 
             Assert.Single(filtered);
             Assert.Same(employees[0], filtered[0]);
@@ -118,7 +118,7 @@ namespace SimpleAccountingAppNew.Tests
         {
             var dir = new DirectoryInfo(Directory.GetCurrentDirectory());
             while (dir != null &&
-                   !File.Exists(Path.Combine(dir.FullName, "EmployeesPage.xaml")))
+                   !File.Exists(Path.Combine(dir.FullName, "SimpleAccountingAppNew.csproj")))
                 dir = dir.Parent;
             Assert.NotNull(dir);
             return dir!.FullName;

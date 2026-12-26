@@ -26,10 +26,13 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void SyncBadge_OpensBackupPageWithCloudSyncScrollTarget()
         {
-            string home = File.ReadAllText(Path.Combine(RepoRoot(), "HomePage.xaml.cs"));
+            string shell = File.ReadAllText(Path.Combine(
+                RepoRoot(), "Views", "Shell", "ShellWindow.xaml.cs"));
+            Assert.Contains("ShellRoutes.Backup", shell);
             Assert.Contains(
-                "new BackupRestoreWindow(scrollToCloudSync: true)", home);
-            Assert.DoesNotContain("new SettingsPage(scrollToCloudSync)", home);
+                "ShellParameterKeys.Section, \"cloudSync\"", shell);
+            Assert.DoesNotContain("new BackupRestoreWindow(", shell);
+            Assert.DoesNotContain("new HomePage()", shell);
         }
 
         [Fact]

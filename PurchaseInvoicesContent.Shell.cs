@@ -15,7 +15,7 @@ namespace SimpleAccountingAppNew
     /// دورة الحياة الرسمية تضبط IsHostedInShell من المحتوى
     /// نفسه، وتطبق invoiceId بتحديد الفاتورة فعلًا وclientId
     /// (+clientDirect من حسابات العملاء) ببدء فاتورة جديدة
-    /// للعميل بنفس حالة المنشئ الكلاسيكي، وintent add بفتح
+    /// للعميل بنفس حالة الدفع المباشر، وintent add بفتح
     /// نموذج إضافة محروسًا بصلاحية الإضافة؛ تغيير المعامل
     /// على نسخة مفتوحة يحدّثها ولا يعرض فاتورة قديمة.
     /// حارس المغادرة يقرأ IUnsavedChangesSource القائم،
@@ -49,7 +49,7 @@ namespace SimpleAccountingAppNew
             {
                 _isHostedInShell = value;
                 AccountsShellHosting.ApplyChrome(
-                    this, value, "ShellSidebar", "HomeButton", "ExitButton");
+                    this, value, "HomeButton", "ExitButton");
             }
         }
 
@@ -136,7 +136,7 @@ namespace SimpleAccountingAppNew
         }
 
         // فاتورة جديدة لعميل بعينه: نفس حالة منشئ
-        // clientDirect الكلاسيكي حرفيًا (حالة الدفع المباشر
+        // clientDirect حرفيًا (حالة الدفع المباشر
         // والربط الخلفي الفوري)، محروسة بصلاحية الإضافة
         private void StartNewInvoiceForClient(
             int? clientId, bool clientDirect)

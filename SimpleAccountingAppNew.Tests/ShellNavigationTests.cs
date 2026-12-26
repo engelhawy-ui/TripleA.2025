@@ -5,7 +5,6 @@ using System.Threading.Tasks;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Navigation;
-using SimpleAccountingAppNew.Views;
 using Xunit;
 
 namespace SimpleAccountingAppNew.Tests
@@ -13,8 +12,8 @@ namespace SimpleAccountingAppNew.Tests
     /// <summary>
     /// W1 Foundation: سجل مسارات الـShell المركزي وخدمة التنقل.
     /// تثبت: لا مفاتيح مكررة، كل مجموعة معروفة، صلاحيات الشريط
-    /// والرئيسية القائمة ممثلة بلا تباعد، تصنيف مستضاف/قديم/
-    /// حوار/إجراء، وحراس التنقل والتاريخ وإعادة الاستخدام.
+    /// والرئيسية ممثلة بلا تباعد، تصنيف مستضاف/حوار/إجراء،
+    /// وحراس التنقل والتاريخ وإعادة الاستخدام.
     /// </summary>
     public class ShellNavigationTests
     {
@@ -51,33 +50,31 @@ namespace SimpleAccountingAppNew.Tests
                 },
                 ShellRouteRegistry.Groups.OrderBy(g => g.Order)
                     .Select(g => g.Title).ToArray());
-            // الحسابات مفتوحة افتراضيًا كما في الصورة، وبنودها الأربعة أولًا
+            // الحسابات مفتوحة افتراضيًا كما في الصورة، وبنودها
+            // الظاهرة بترتيب السجل (مدفوعات الموردين ظاهرة بقرار
+            // تجربة 2026-12-26، واتحاد الملاك وحدة مستقلة)
             Assert.True(ShellRouteRegistry.FindGroup(ShellGroups.Accounts)!
                 .ExpandedByDefault);
-            // أربعة فقط في الشريط كما في الصورة وبالترتيب نفسه
             Assert.Equal(
                 new[]
                 {
                     ShellRoutes.Treasury, ShellRoutes.Suppliers,
-                    ShellRoutes.PurchaseInvoices, ShellRoutes.OfficeExpenses
+                    ShellRoutes.PurchaseInvoices,
+                    ShellRoutes.SupplierPayments,
+                    ShellRoutes.OfficeExpenses, ShellRoutes.OwnersUnion
                 },
                 ShellRouteRegistry.SidebarRoutes(ShellGroups.Accounts)
                     .Select(r => r.Key).ToArray());
-            // مدفوعات الموردين وكشف حسابه مسجلتان للبحث والمساعدة
-            // والرابط العميق، بلا ظهور في الشريط
-            foreach (string key in new[]
-                     {
-                         ShellRoutes.SupplierPayments,
-                         ShellRoutes.SupplierStatement
-                     })
-            {
-                ShellRoute route = ShellRouteRegistry.Find(key)!;
-                Assert.False(route.ShowInSidebar, key);
-                Assert.NotNull(route.LegacyHomeKey);
-                Assert.Contains(
-                    ShellRouteRegistry.Search(UserRole.Manager, route.Title),
-                    r => r.Key == key);
-            }
+            // كشف حساب المورد مسجل للبحث والمساعدة والرابط
+            // العميق، بلا ظهور في الشريط
+            ShellRoute statement = ShellRouteRegistry.Find(
+                ShellRoutes.SupplierStatement)!;
+            Assert.False(statement.ShowInSidebar);
+            Assert.NotNull(statement.HomeKey);
+            Assert.Contains(
+                ShellRouteRegistry.Search(
+                    UserRole.Manager, statement.Title),
+                r => r.Key == ShellRoutes.SupplierStatement);
         }
 
         [Fact]
@@ -96,54 +93,50 @@ namespace SimpleAccountingAppNew.Tests
         // ---------- لا تباعد مع القوائم القائمة ----------
 
         [Fact]
-        public void Registry_LegacySidebarPermissionsMatchExistingSidebar()
+        public void Registry_SidebarPermissionsAreCentral()
         {
-            // 27 وجهة شريط قائمة، بصلاحياتها نفسها من السجل وحده
-            Assert.Equal(27, SidebarControl.DestinationPermissions.Count);
-            Assert.Equal(
-                SidebarControl.DestinationPermissions.Count,
-                ShellRouteRegistry.LegacySidebarPermissions().Count);
-            foreach (var (button, permission) in
-                     SidebarControl.DestinationPermissions)
-            {
-                ShellRoute? route =
-                    ShellRouteRegistry.ByLegacySidebarButton(button);
-                Assert.NotNull(route);
-                Assert.Equal(permission, route!.Permission);
-            }
+            // 30 وجهة ظاهرة في شريط Shell، صلاحياتها من السجل
+            // وحده وفشلها مغلق بلا دور
+            var sidebar = ShellRouteRegistry.All
+                .Where(r => r.ShowInSidebar).ToList();
+            Assert.Equal(30, sidebar.Count);
+            Assert.All(sidebar, route =>
+                Assert.False(ShellRouteRegistry.CanAccess(null, route)));
+            Assert.All(sidebar, route =>
+                Assert.True(ShellRouteRegistry.CanAccess(
+                    UserRole.Manager, route)));
         }
 
         [Fact]
-        public void Registry_LegacyHomeCatalogFullyRepresented()
+        public void Registry_HomeCatalogFullyRepresented()
         {
-            // كل وجهة رئيسية قائمة لها مسار بصلاحيتها نفسها حتى
-            // يستهلك W2 السجل ويحذف الكتالوج دون فقد وجهة
+            // كل وجهة رئيسية لها مسار بصلاحيتها نفسها عبر HomeKey
             foreach (HomeDestination destination in HomeNavigationCatalog.All)
             {
                 ShellRoute? route =
-                    ShellRouteRegistry.ByLegacyHomeKey(destination.Key);
+                    ShellRouteRegistry.ByHomeKey(destination.Key);
                 Assert.NotNull(route);
                 Assert.Equal(destination.Permission, route!.Permission);
             }
         }
 
         [Fact]
-        public void Registry_LegacyWindowTypesAreUnique()
+        public void Registry_HomeKeysAreUnique()
         {
-            var types = ShellRouteRegistry.All
-                .Where(r => r.LegacyWindowTypeName != null)
-                .Select(r => r.LegacyWindowTypeName!)
+            var keys = ShellRouteRegistry.All
+                .Where(r => r.HomeKey != null)
+                .Select(r => r.HomeKey!)
                 .ToList();
-            Assert.Equal(types.Count,
-                types.Distinct(StringComparer.Ordinal).Count());
-            foreach (string type in types)
-                Assert.NotNull(ShellRouteRegistry.ByLegacyWindowType(type));
+            Assert.Equal(keys.Count,
+                keys.Distinct(StringComparer.Ordinal).Count());
+            foreach (string key in keys)
+                Assert.NotNull(ShellRouteRegistry.ByHomeKey(key));
         }
 
         // ---------- التصنيف والصلاحيات ----------
 
         [Fact]
-        public void Registry_ClassificationHostedLegacyDialogAction()
+        public void Registry_ClassificationHostedDialogAction()
         {
             // كل وجهة حوّلها كاتبها مستضافة بمحتواها الحقيقي
             foreach (string key in new[]
@@ -177,12 +170,8 @@ namespace SimpleAccountingAppNew.Tests
                 Assert.Equal(ShellRouteKind.Hosted,
                     ShellRouteRegistry.Find(key)!.Kind);
 
-            // لا وجهة LegacyWindow باقية: لوحة المعلومات
+            // لا نوع وجهة كلاسيكي باقيًا: لوحة المعلومات
             // والتدفق النقدي وسجلا التدقيق مستضافة بمحتواها
-            var legacy = ShellRouteRegistry.All
-                .Where(r => r.Kind == ShellRouteKind.LegacyWindow)
-                .ToList();
-            Assert.Empty(legacy);
             Assert.Equal(ShellRouteKind.Hosted,
                 ShellRouteRegistry.Find(ShellRoutes.Dashboard)!.Kind);
             foreach (string key in new[]
@@ -193,14 +182,10 @@ namespace SimpleAccountingAppNew.Tests
                      })
                 Assert.Equal(ShellRouteKind.Hosted,
                     ShellRouteRegistry.Find(key)!.Kind);
-            foreach (ShellRoute route in legacy)
-            {
-                Assert.Equal(ShellReusePolicy.SingleWindow, route.Reuse);
-                Assert.NotNull(route.LegacyWindowTypeName);
-                Assert.False(
-                    string.IsNullOrWhiteSpace(route.LegacyReason),
-                    route.Key);
-            }
+            Assert.All(ShellRouteRegistry.All, route =>
+                Assert.True(route.Kind is ShellRouteKind.Hosted
+                    or ShellRouteKind.Dialog
+                    or ShellRouteKind.Action));
 
             Assert.Equal(ShellRouteKind.Dialog,
                 ShellRouteRegistry.Find(ShellRoutes.GlobalSearch)!.Kind);
@@ -208,8 +193,10 @@ namespace SimpleAccountingAppNew.Tests
                 ShellRouteRegistry.Find(ShellRoutes.MergeConflicts)!.Kind);
             Assert.Equal(ShellRouteKind.Action,
                 ShellRouteRegistry.Find(ShellRoutes.Logout)!.Kind);
+            // الشكل الكلاسيكي محذوف بقرار 2026-12-26: لا مسار له
+            Assert.Null(ShellRouteRegistry.Find("classic-view"));
             Assert.Equal(ShellRouteKind.Action,
-                ShellRouteRegistry.Find(ShellRoutes.ClassicView)!.Kind);
+                ShellRouteRegistry.Find(ShellRoutes.Exit)!.Kind);
         }
 
         [Fact]
@@ -447,7 +434,7 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
-        public async Task Navigation_ForgetContentClearsDeadLegacyWindow()
+        public async Task Navigation_ForgetContentClearsDeadContent()
         {
             var h = new Harness();
             await h.Service.NavigateAsync(ShellRoutes.Clients);
@@ -478,7 +465,7 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void Registry_EveryRouteHasFactoryOrActionHandler()
         {
-            // لا وجهة ميتة: كل مستضاف/قديم/حوار له سطر مصنع،
+            // لا وجهة ميتة: كل مستضاف/حوار له سطر مصنع،
             // وكل إجراء له معالج في نافذة الـShell
             string root = RepoRoot();
             string factory = System.IO.File.ReadAllText(System.IO.Path.Combine(

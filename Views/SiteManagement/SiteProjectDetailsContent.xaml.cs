@@ -40,7 +40,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         /// <summary>
         /// طلب مسار (شركاء/تقارير موقع): مضيف Shell يعالجه،
-        /// وغيابه يبقي التنقل/النافذة الكلاسيكيين كما هما.
+        /// وعند غياب مشترك ينتقل مركزيًا في Shell.
         /// </summary>
         public event EventHandler<W4RouteRequestedEventArgs>?
             RouteRequested;
@@ -48,17 +48,22 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         private bool RequestRoute(W4RouteRequestedEventArgs args)
         {
             RouteRequested?.Invoke(this, args);
-            return args.Handled;
+            if (!args.Handled)
+                Views.Shell.ShellWindow.GoToRoute(
+                    args.RouteKey,
+                    new Services.Navigation.NavigationParameters(
+                        new Dictionary<string, string>(args.Parameters)));
+            return true;
         }
 
-        /// <summary>هل المحتوى معروض داخل Shell (لا نافذة كلاسيكية)؟</summary>
+        /// <summary>هل المحتوى معروض داخل Shell؟</summary>
         public bool IsHostedInShell { get; private set; }
 
         private Window? HostWindow => Window.GetWindow(this);
 
         /// <summary>
         /// طلب رجوع/إغلاق من المحتوى (مشروع غير موجود): Shell
-        /// يترجمه لرجوع في المسار، والغلاف الكلاسيكي يغلق نافذته.
+        /// يترجمه لرجوع في المسار.
         /// </summary>
         public event EventHandler? CloseRequested;
 
@@ -255,7 +260,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 Services.PermissionService.CanCurrentUser(Services.AppPermission.Export);
             // شركاء هذا المشروع للمدير وحده: الزر مخفي عن غيره،
             // وحارس الضغط يعيد الفحص قبل التنقل.
-            ProjectPartnersButton.Visibility = PartnersPage.IsManager
+            ProjectPartnersButton.Visibility = PartnersContent.IsManager
                 ? Visibility.Visible : Visibility.Collapsed;
             Loaded += SiteProjectDetailsWindow_Loaded;
         }
@@ -1059,24 +1064,18 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private void ProjectPartnersButton_Click(object sender, RoutedEventArgs e)
         {
-            if (!PartnersPage.RequireManager(HostWindow))
+            if (!PartnersContent.RequireManager(HostWindow))
                 return;
-            if (RequestRoute(W4RouteRequestedEventArgs.ForProject(
-                    W4RouteKeys.Partners, _projectId)))
-                return;
-            // تنقل لصفحة الشركاء مفلترة بالمشروع الحالي (تبويب العضوية)
-            Services.WindowStateService.Navigate(HostWindow, new PartnersPage(_projectId));
+            // الشركاء مفلترين بالمشروع الحالي (تبويب العضوية)
+            RequestRoute(W4RouteRequestedEventArgs.ForProject(
+                    W4RouteKeys.Partners, _projectId));
         }
 
         private void PrintReportButton_Click(object sender, RoutedEventArgs e)
         {
-            if (RequestRoute(W4RouteRequestedEventArgs.ForProject(
-                    W4RouteKeys.SiteReports, _projectId)))
-                return;
-            // فتح نافذة التقارير مع تحديد المشروع الحالي فعلًا (بالمعرّف، حتى قبل اكتمال تحميله)
-            var reportsWindow = new SiteReportsWindow(_projectId);
-            reportsWindow.Owner = HostWindow;
-            reportsWindow.ShowDialog();
+            // تقارير المواقع مع تحديد المشروع الحالي بالمعرّف
+            RequestRoute(W4RouteRequestedEventArgs.ForProject(
+                    W4RouteKeys.SiteReports, _projectId));
         }
 
         private void OpenAttachmentButton_Click(object sender, RoutedEventArgs e)

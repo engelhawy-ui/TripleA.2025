@@ -20,13 +20,12 @@ namespace SimpleAccountingAppNew.Views
     {
         private void BackToReportsCenter_Click(object sender, System.Windows.RoutedEventArgs e)
         {
-            NavigateToRoute(ShellRoutes.ReportsCenter, null,
-                () => new ReportsCenterWindow());
+            NavigateToRoute(ShellRoutes.ReportsCenter);
         }
 
         private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e)
         {
-            NavigateToRoute(ShellRoutes.Home, null, () => new HomePage());
+            NavigateToRoute(ShellRoutes.Home);
         }
 
         private void ExitButton_Click(object sender, System.Windows.RoutedEventArgs e) =>

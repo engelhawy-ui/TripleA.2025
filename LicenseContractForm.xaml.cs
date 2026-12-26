@@ -758,7 +758,7 @@ namespace SimpleAccountingAppNew
 
 
         // ===== الدفعة الأولى في الخزينة =====
-        // الاتفاقية نفسها في AccountsForm: معاملة وارد للعميل + مرآة خزينة مرتبطة بها.
+        // الاتفاقية نفسها في AccountsContent: معاملة وارد للعميل + مرآة خزينة مرتبطة بها.
 
         private void RefreshDownPaymentTreasuryUi()
         {
@@ -988,11 +988,9 @@ namespace SimpleAccountingAppNew
             this.Close();
         }
 
-        // داخل Shell زرّا «الرئيسية/الخروج» مكرران وميتان:
-        // الرئيسية كانت تفتح نافذة موازية والخروج ملك قائمة
-        // الـShell — يُخفيان حين المالك هو الـShell، ويبقيان
-        // بسلوكهما الكلاسيكي في أي استضافة أخرى. الرجوع/الإلغاء
-        // (بحارس التغييرات) هو مخرج الحوار المستضاف.
+        // داخل Shell زرّا «الرئيسية/الخروج» مكرران: يُخفيان
+        // حين المالك هو الـShell. الرجوع/الإلغاء (بحارس
+        // التغييرات) هو مخرج الحوار المستضاف.
         private void HideShellChromeIfHosted()
         {
             if (Owner is SimpleAccountingAppNew.Views.Shell.ShellWindow)
@@ -1002,9 +1000,14 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private void HomeButton_Click(object sender, RoutedEventArgs e)
+        private async void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            WindowStateService.Navigate(this, new HomePage());
+            // حارس تغييرات النموذج أولًا، ثم إغلاق الحوار
+            // والعودة لرئيسية Shell المستضافة.
+            if (!await UnsavedChangesGuard.ConfirmLeaveAsync(this))
+                return;
+            Close();
+            Views.Shell.ShellWindow.GoHome();
         }
 
         private async void ExitButton_Click(object sender, RoutedEventArgs e)

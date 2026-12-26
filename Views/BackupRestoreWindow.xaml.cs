@@ -48,7 +48,7 @@ namespace SimpleAccountingAppNew.Views
         {
             _pendingScrollToCloudSync = scrollToCloudSync;
             InitializeComponent();
-            RegisterShellChrome(HomeButton, ExitButton, ShellSidebar);
+            RegisterShellChrome(HomeButton, ExitButton );
             SetUnsavedChangesTitle("النسخ الاحتياطي والاستعادة");
 
             // Initialize services
@@ -925,9 +925,7 @@ namespace SimpleAccountingAppNew.Views
         {
             try
             {
-                NavigateToRoute(
-                    SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Home,
-                    null, () => new HomePage());
+                NavigateToRoute(SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Home);
             }
             catch (Exception ex)
             {

@@ -162,11 +162,11 @@ namespace SimpleAccountingAppNew.Tests
                 new() { ID = 1, OwnerName = "عميل أول تجريبي" },
                 new() { ID = 2, OwnerName = "عميل ثانٍ تجريبي" }
             };
-            Assert.Null(AccountsForm.InitialClientSelection(clients, null));
-            Assert.Null(AccountsForm.InitialClientSelection(clients, 99));
+            Assert.Null(AccountsContent.InitialClientSelection(clients, null));
+            Assert.Null(AccountsContent.InitialClientSelection(clients, 99));
             Assert.Equal(2,
-                AccountsForm.InitialClientSelection(clients, 2)?.ID);
-            Assert.Contains("اختر العميل", AccountsForm.ChooseClientPrompt);
+                AccountsContent.InitialClientSelection(clients, 2)?.ID);
+            Assert.Contains("اختر العميل", AccountsContent.ChooseClientPrompt);
         }
 
         [Theory]
@@ -177,7 +177,7 @@ namespace SimpleAccountingAppNew.Tests
         [InlineData(" العاشر من رمضان ", "العاشر من رمضان")]
         public void ClientAccounts_CityZeroIsUnspecified(
             string? city, string expected) =>
-            Assert.Equal(expected, AccountsForm.CityDisplay(city));
+            Assert.Equal(expected, AccountsContent.CityDisplay(city));
 
         [Fact]
         public void ClientAccounts_DatePickerLocalizedOnThisPageOnly()
@@ -194,18 +194,18 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void OfficeExpenses_DefaultIsOfficeOnly_NeverMixed()
         {
-            Assert.Equal("مكتب", OfficeAccountsForm.DefaultExpenseTypeFilter);
+            Assert.Equal("مكتب", OfficeAccountsContent.DefaultExpenseTypeFilter);
             // بلا اختيار صريح: مكتب فقط لمالك السجلات وغيره
-            Assert.Equal("مكتب", OfficeAccountsForm.EffectiveExpenseTypeFilter(
+            Assert.Equal("مكتب", OfficeAccountsContent.EffectiveExpenseTypeFilter(
                 UserRole.Manager, null));
-            Assert.Equal("مكتب", OfficeAccountsForm.EffectiveExpenseTypeFilter(
+            Assert.Equal("مكتب", OfficeAccountsContent.EffectiveExpenseTypeFilter(
                 UserRole.Accountant, null));
-            Assert.Equal("مكتب", OfficeAccountsForm.EffectiveExpenseTypeFilter(
+            Assert.Equal("مكتب", OfficeAccountsContent.EffectiveExpenseTypeFilter(
                 UserRole.Employee, "الكل"));
             // «الكل»/«شخصي» اختيار صريح من المالك وحده
-            Assert.Equal("الكل", OfficeAccountsForm.EffectiveExpenseTypeFilter(
+            Assert.Equal("الكل", OfficeAccountsContent.EffectiveExpenseTypeFilter(
                 UserRole.Manager, "الكل"));
-            Assert.Equal("شخصي", OfficeAccountsForm.EffectiveExpenseTypeFilter(
+            Assert.Equal("شخصي", OfficeAccountsContent.EffectiveExpenseTypeFilter(
                 UserRole.Manager, "شخصي"));
             // لقطة افتراضية بلا فلتر مضبوط: مكتب فقط
             Assert.Equal("مكتب",

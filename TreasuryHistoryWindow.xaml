@@ -1,7 +1,0 @@
-﻿<Window x:Class="SimpleAccountingAppNew.TreasuryHistoryWindow"
-        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="سجل حركات الخزينة الكامل" Height="600" Width="1000" Background="#F0F0F0"
-        FlowDirection="RightToLeft"
-        WindowStartupLocation="CenterScreen">
-</Window>

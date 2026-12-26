@@ -39,7 +39,7 @@ namespace SimpleAccountingAppNew
             {
                 _isHostedInShell = value;
                 AccountsShellHosting.ApplyChrome(
-                    this, value, "ShellSidebar", "HomeButton", "ExitButton");
+                    this, value, "HomeButton", "ExitButton");
             }
         }
 

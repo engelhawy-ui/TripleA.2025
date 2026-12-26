@@ -9,7 +9,7 @@ namespace SimpleAccountingAppNew.Tests
     /// <summary>
     /// إصلاح تكامل W6: جاهزية المحتوى المستضاف بمعاملاته وintents،
     /// حارس مغادرة كامل، صلاحيات أزرار، طلبات مسار RouteRequested
-    /// مع بقاء الكلاسيكي بلا مشترك، استخراج CashFlow/التدقيقين،
+    /// بلا احتياطي كلاسيكي، استخراج CashFlow/التدقيقين،
     /// ورسائل عربية بدل الخام. فحص مصدري على نمط اختبارات W6.
     /// </summary>
     public class ShellW6WireTests
@@ -46,7 +46,7 @@ namespace SimpleAccountingAppNew.Tests
                 code);
             Assert.Contains("public bool TryRequestRoute(", code);
             Assert.Contains("public void NavigateToRoute(", code);
-            Assert.Contains("NavigateToRouteOrClassicAction", code);
+            Assert.DoesNotContain("NavigateToRouteOrClassicAction", code);
             Assert.Contains("ConfirmLeaveAsync(Window? owner)", code);
             Assert.Contains("OnShellInitialize(NavigationParameters", code);
             Assert.Contains("OnShellRefresh(NavigationParameters", code);
@@ -232,9 +232,8 @@ namespace SimpleAccountingAppNew.Tests
             {
                 Assert.Contains(route, center);
             }
-            // fallback كلاسيكي باقٍ في lambdas
-            Assert.Contains("() => new CashFlowForecastWindow()", center);
-            Assert.Contains("() => new AuditTrailWindow()", center);
+            Assert.DoesNotContain("new CashFlowForecastWindow()", center);
+            Assert.DoesNotContain("new AuditTrailWindow()", center);
 
             Assert.Contains("ShellRoutes.TreasuryHistory",
                 S("Views/TreasuryReportsPage.xaml.cs"));
@@ -244,22 +243,23 @@ namespace SimpleAccountingAppNew.Tests
                 S("Views/AuditTrailWindow.xaml.cs"));
 
             string settings = S("SettingsPage.xaml.cs");
-            foreach (string route in new[]
+            foreach (string section in new[]
                      {
-                         "ShellRoutes.ManageEngineers",
-                         "ShellRoutes.ManageLicenseCosts",
-                         "ShellRoutes.MaterialPrices",
-                         "ShellRoutes.ManageClientModels",
-                         "ShellRoutes.ManageTemplatePlaceholders",
+                         "\"manage-engineers\"",
+                         "\"manage-license-costs\"",
+                         "\"material-prices\"",
+                         "\"manage-client-models\"",
+                         "\"manage-template-placeholders\"",
                          "ShellRoutes.Home"
                      })
             {
-                Assert.Contains(route, settings);
+                Assert.Contains(section, settings);
             }
-            // بلا مشترك يبقى إطار الإعدادات الكلاسيكي
-            Assert.Contains("OpenSubPageClassic", settings);
+            // فرعية داخل إطار الإعدادات، ورجوعها يغلق الفرعية
+            Assert.Contains("OpenSubPage(subPage)", settings);
             Assert.Contains("SettingsFrame.Navigate(subPage)", settings);
-            Assert.Contains("SettingsHomeNavigation.GoHome(this)", settings);
+            Assert.Contains("OnSubPageRouteRequested", settings);
+            Assert.DoesNotContain("SettingsHomeNavigation", settings);
 
             foreach (string file in new[]
                      {
@@ -274,7 +274,7 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
-        public void ExtractedScreens_WrappersAndStaticApis()
+        public void ExtractedScreens_NoWrappers_StaticApisOnContent()
         {
             foreach (string screen in new[]
                      {
@@ -288,19 +288,18 @@ namespace SimpleAccountingAppNew.Tests
                 Assert.Contains(
                     $"AutomationProperties.AutomationId=\"W6.{screen}\"",
                     content);
-                string wrapper = S($"Views/{screen}.Wrapper.cs");
-                Assert.Contains($"public {screen}()", wrapper);
-                Assert.Contains("HostedContent.Cleanup()", wrapper);
+                Assert.False(File.Exists(Path.Combine(
+                    RepoRoot(), "Views", screen + ".Wrapper.cs")));
                 string code = S($"Views/{screen}.xaml.cs");
                 Assert.Contains(
                     $"public partial class {screen}Content : ReportsAdminContentBase",
                     code);
                 Assert.Contains("RefreshOnActivate()", code);
             }
-            Assert.Contains("ExportAuditWindowContent.CanViewAuditLog(role)",
-                S("Views/ExportAuditWindow.Wrapper.cs"));
-            Assert.Contains("AuditTrailWindowContent.CanViewAuditTrail(role)",
-                S("Views/AuditTrailWindow.Wrapper.cs"));
+            Assert.Contains("public static bool CanViewAuditLog(UserRole? role)",
+                S("Views/ExportAuditWindow.xaml.cs"));
+            Assert.Contains("public static bool CanViewAuditTrail(UserRole? role)",
+                S("Views/AuditTrailWindow.xaml.cs"));
             // بوابتا التدقيق برسائل الرفض الدقيقة القائمة
             Assert.Contains(
                 "سجل تدقيق التصدير والطباعة متاح للمسؤول والمدير فقط.",
@@ -456,30 +455,29 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("_suppressSelectionChanged", cash);
             Assert.Contains("if (!HasUnsavedChanges)", cash);
             // لا كروم رئيسية/خروج في المحتوى أصلًا فلا إخفاء لازم،
-            // وكلاسيكيًا حارس إغلاق على الغلاف وحده
+            // ولا غلاف نافذة كلاسيكي
             Assert.DoesNotContain("HomeButton",
                 S("Views/CashFlowForecastWindowContent.xaml"));
-            Assert.Contains("RegisterStandaloneLeaveGuard(this)",
-                S("Views/CashFlowForecastWindow.Wrapper.cs"));
+            Assert.False(File.Exists(Path.Combine(
+                RepoRoot(), "Views", "CashFlowForecastWindow.Wrapper.cs")));
 
             foreach (string screen in new[]
                      { "ExportAuditWindow", "AuditTrailWindow" })
             {
                 string code = S($"Views/{screen}.xaml.cs");
                 // نظيفان: لا تتبع اتساخ، بوابة ViewExportAudit عند
-                // كل Loaded، كروم مسجل يخفى مستضافًا فقط، وطلب
-                // مسار بالشكل الموحد مع كلاسيكي بلا مشترك
+                // كل Loaded، كروم مسجل يخفى مستضافًا، وطلب مسار موحد
                 Assert.DoesNotContain("EnableDirtyTracking", code);
                 Assert.Contains("AppPermission.ViewExportAudit", code);
                 Assert.Contains(
                     "RegisterShellChrome(HomeButton, ExitButton)", code);
-                Assert.Contains("NavigateToRoute(ShellRoutes.Home", code);
-                Assert.Contains("HostedContent.Cleanup()",
-                    S($"Views/{screen}.Wrapper.cs"));
+                Assert.Contains("NavigateToRoute(ShellRoutes.Home);", code);
+                Assert.False(File.Exists(Path.Combine(
+                    RepoRoot(), "Views", screen + ".Wrapper.cs")));
             }
             Assert.Contains("ShellRoutes.ExportAudit",
                 S("Views/AuditTrailWindow.xaml.cs"));
-            Assert.Contains("() => new ExportAuditWindow()",
+            Assert.DoesNotContain("new ExportAuditWindow()",
                 S("Views/AuditTrailWindow.xaml.cs"));
         }
 

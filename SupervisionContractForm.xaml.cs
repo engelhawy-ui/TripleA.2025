@@ -765,12 +765,9 @@ namespace SimpleAccountingAppNew
             this.Close();
         }
 
-        // داخل Shell زرّا «الرئيسية/الخروج» مكرران وميتان:
-        // الرئيسية كانت تعتمد Owner من نوع HomePage فتصمت
-        // مستضافةً، والخروج ملك قائمة الـShell — يُخفيان حين
-        // المالك هو الـShell، ويبقيان بسلوكهما الكلاسيكي في
-        // أي استضافة أخرى. الرجوع/الإلغاء (بحارس التغييرات)
-        // هو مخرج الحوار المستضاف.
+        // داخل Shell زرّا «الرئيسية/الخروج» مكرران: يُخفيان
+        // حين المالك هو الـShell. الرجوع/الإلغاء (بحارس
+        // التغييرات) هو مخرج الحوار المستضاف.
         private void HideShellChromeIfHosted()
         {
             if (Owner is SimpleAccountingAppNew.Views.Shell.ShellWindow)
@@ -782,11 +779,10 @@ namespace SimpleAccountingAppNew
 
         private async void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            var homePage = Owner as HomePage;
             if (!await UnsavedChangesGuard.ConfirmLeaveAsync(this))
                 return;
-            homePage?.NavigateToDashboard();
-            this.Close();
+            Close();
+            Views.Shell.ShellWindow.GoHome();
         }
 
         private async void ExitButton_Click(object sender, RoutedEventArgs e)

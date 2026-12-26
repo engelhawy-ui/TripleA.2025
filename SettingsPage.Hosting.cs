@@ -33,12 +33,6 @@ namespace SimpleAccountingAppNew
             remove => _hosting.RouteRequested -= value;
         }
 
-        public event EventHandler<Window>? WindowNavigationRequested
-        {
-            add => _hosting.WindowNavigationRequested += value;
-            remove => _hosting.WindowNavigationRequested -= value;
-        }
-
         public event EventHandler<bool?>? CloseRequested
         {
             add => _hosting.CloseRequested += value;
@@ -93,30 +87,13 @@ namespace SimpleAccountingAppNew
         protected bool RaiseRouteRequested(HomeRouteRequest request) =>
             _hosting.RaiseRouteRequested(request);
 
-        protected bool RaiseWindowNavigationRequested(Window window) =>
-            _hosting.RaiseWindowNavigationRequested(window);
-
         protected bool RaiseCloseRequested(bool? dialogResult) =>
             _hosting.RaiseCloseRequested(dialogResult);
 
         protected void NavigateToRoute(
             string routeKey,
-            NavigationParameters? parameters,
-            Func<Window> classicWindow,
-            bool closeCurrent = true) =>
-            _hosting.NavigateToRoute(
-                routeKey, parameters, classicWindow, closeCurrent);
-
-        protected void NavigateToRouteOrClassicAction(
-            string routeKey,
-            NavigationParameters? parameters,
-            Action classicAction,
-            Func<Window>? classicWindowForHost = null) =>
-            _hosting.NavigateToRouteOrClassicAction(
-                routeKey, parameters, classicAction, classicWindowForHost);
-
-        protected void NavigateToWindow(Window target, bool closeCurrent = true) =>
-            _hosting.NavigateToWindow(target, closeCurrent);
+            NavigationParameters? parameters = null) =>
+            _hosting.NavigateToRoute(routeKey, parameters);
 
         protected void CloseHost(bool? dialogResult = null) =>
             _hosting.CloseHost(dialogResult);
@@ -138,8 +115,8 @@ namespace SimpleAccountingAppNew
 
         protected bool TrackedDirty => _hosting.TrackedDirty;
 
-        /// <summary>Classic in-frame switch guard (discard/stay).</summary>
-        protected bool ConfirmDiscardIfDirtyClassic() =>
-            _hosting.ConfirmDiscardIfDirtyClassic();
+        /// <summary>In-frame switch guard (discard/stay).</summary>
+        protected bool ConfirmDiscardIfDirtyForSwitch() =>
+            _hosting.ConfirmDiscardIfDirtyForSwitch();
     }
 }

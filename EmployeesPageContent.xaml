@@ -494,14 +494,12 @@
 
                     <StackPanel Grid.Row="2" HorizontalAlignment="Stretch">
                         <Button Content="الواجهة السابقة" Style="{StaticResource BottomButtonStyle}" Height="38" Margin="0,4" x:Name="PreviousPageButton" AutomationProperties.AutomationId="EmployeesPage.PreviousPage" Click="PreviousPage_Click"/>
-                        <Button Content="الرئيسية" Style="{StaticResource BottomButtonStyle}" Height="38" Margin="0,4" x:Name="HomePageButton" AutomationProperties.AutomationId="EmployeesPage.HomePage" Click="HomePage_Click"/>
+                        <Button Content="الرئيسية" Style="{StaticResource BottomButtonStyle}" Height="38" Margin="0,4" x:Name="HomeBottomButton" AutomationProperties.AutomationId="EmployeesPage.HomePage" Click="HomeButton_Click"/>
                         <Button Content="الخروج" Style="{StaticResource BottomButtonStyle}" Height="38" Margin="0,4" Background="#4A5F73" x:Name="BottomExitButton" AutomationProperties.AutomationId="EmployeesPage.Exit" Click="Exit_Click"/>
                     </StackPanel>
                 </Grid>
             </Grid>
         </Grid>
 
-        <!-- القائمة الجانبية الموحدة في العمود الأيمن -->
-        <views:SidebarControl x:Name="ShellSidebar" Grid.Column="1" VerticalAlignment="Stretch"/>
     </Grid>
 </views:ReportsAdminContentBase>

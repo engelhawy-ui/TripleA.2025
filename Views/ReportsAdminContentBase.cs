@@ -21,24 +21,21 @@
 //   DiscardUnsavedChanges) and also offers ConfirmLeaveAsync(owner)
 //   running the one central Arabic save/discard/stay dialog. W1 calls
 //   exactly one of the two paths, never both. Nothing here registers on
-//   the Shell window: registration stays a standalone-wrapper concern,
-//   so no stale source can ask about a page that already left.
-// - Route requests: internal classic transitions (reports center ->
+//   the Shell window, so no stale source can ask about a page
+//   that already left.
+// - Route requests: internal transitions (reports center ->
 //   report, back, home, settings -> sub-page) raise RouteRequested
-//   (HomeRouteRequest: routeKey + parameters) when hosted with a
-//   subscriber. With no subscriber the classic behaviour is preserved
-//   exactly: WindowNavigationRequested gets the classic window if W1
-//   subscribed to that, otherwise the target opens standalone / the
-//   classic frame navigation runs. Dialogs, print and preview stay
-//   windows in every mode.
+//   (HomeRouteRequest: routeKey + parameters); with no subscriber
+//   the central ShellWindow.GoToRoute navigates instead, so no
+//   parallel main window ever opens. Dialogs, print and preview
+//   stay windows.
 // - Cleanup is final-removal only and runs once: dirty-tracking and
 //   Loaded handlers are detached and the screen's OnHostClosing runs.
 //   Unloaded never disposes anything — navigating away and back must
 //   not dispose the shared DbContext under the next page.
-// - Permission denial never closes the Shell: hosted, the content is
-//   replaced by the Arabic denial message; standalone, the wrapper
-//   window closes exactly as before. The guard re-checks on every
-//   Loaded, so a role change is honoured when the screen is re-hosted.
+// - Permission denial never closes the Shell: the content is
+//   replaced by the Arabic denial message. The guard re-checks
+//   on every Loaded, so a role change is honoured on re-host.
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -119,12 +116,11 @@ namespace SimpleAccountingAppNew.Views
         }
 
         /// <summary>
-        /// True when this content lives inside the Shell content host.
-        /// The thin standalone Window wrappers never set it, so the
-        /// legacy window behaviour is unchanged until W1 hosting lands.
-        /// As a safety net it also turns itself on when the hosting
-        /// window actually is the Shell window, so chrome hiding and
-        /// route requests work even if the factory forgets the flag.
+        /// True when this content lives inside the Shell content
+        /// host. As a safety net it also turns itself on when the
+        /// hosting window actually is the Shell window, so chrome
+        /// hiding and route requests work even if the factory
+        /// forgets the flag.
         /// </summary>
         public bool IsShellHosted
         {
@@ -154,22 +150,11 @@ namespace SimpleAccountingAppNew.Views
 
         /// <summary>
         /// Route request from inside hosted content: routeKey plus
-        /// deep-link parameters (HomeRouteRequest, the same shape the
-        /// home content and global search already raise, so W1 can
-        /// translate it with its existing NavigateHomeRouteAsync).
-        /// Raised only in Shell-hosted mode with a subscriber; without
-        /// one the classic transition runs unchanged.
+        /// deep-link parameters (HomeRouteRequest, the same shape
+        /// the home content and global search raise). With no
+        /// subscriber the central Shell navigation runs instead.
         /// </summary>
         public event EventHandler<HomeRouteRequest>? RouteRequested;
-
-        /// <summary>
-        /// Raised in Shell-hosted mode when the content asks to open
-        /// another main window and no RouteRequested subscriber took
-        /// it. A subscriber (the Shell) intercepts it as a route
-        /// navigation; with no subscriber the target simply opens as
-        /// its own window and the Shell stays open.
-        /// </summary>
-        public event EventHandler<Window>? WindowNavigationRequested;
 
         /// <summary>
         /// Raised in Shell-hosted mode when the content asks to close
@@ -258,7 +243,7 @@ namespace SimpleAccountingAppNew.Views
                 if (e.OriginalSource is ComboBox combo && Own(combo)
                     && !DirtyTracking.IsSearchBox(combo.Name)
                     // جلسة بحث قائمة قابلة للبحث/استعادة اختيارها
-                    // ليست تعديل بيانات، كمسار DirtyTracking الكلاسيكي
+                    // ليست تعديل بيانات، كمسار DirtyTracking القائم
                     && !SearchableComboBox.ShouldSuppressDirtyTracking(combo)
                     && !(e.AddedItems.Count == 1
                          && e.RemovedItems.Count == 1
@@ -481,123 +466,72 @@ namespace SimpleAccountingAppNew.Views
         }
 
         /// <summary>
-        /// Raises RouteRequested when hosted with a subscriber.
-        /// Returns false when the caller must run its classic
-        /// transition instead (standalone, or hosted with no route
-        /// subscriber yet).
+        /// Raises RouteRequested to the Shell subscriber; with no
+        /// subscriber, navigates centrally via ShellWindow.GoToRoute
+        /// (same permission/leave guards). Always handled: no
+        /// parallel main window is ever opened from content.
         /// </summary>
         public bool TryRequestRoute(
             string routeKey, NavigationParameters? parameters = null)
         {
-            if (!_isShellHosted || RouteRequested == null)
-                return false;
-            RouteRequested.Invoke(_owner, new HomeRouteRequest(
-                routeKey,
-                parameters == null || parameters.IsEmpty
-                    ? null
-                    : new Dictionary<string, string>(parameters.Values)));
+            if (RouteRequested != null)
+            {
+                RouteRequested.Invoke(_owner, new HomeRouteRequest(
+                    routeKey,
+                    parameters == null || parameters.IsEmpty
+                        ? null
+                        : new Dictionary<string, string>(parameters.Values)));
+                return true;
+            }
+            Shell.ShellWindow.GoToRoute(routeKey, parameters);
             return true;
         }
 
-        /// <summary>تمرير طلب مسار جاهز من صفحة فرعية داخل إطار
-        /// كلاسيكي إلى مشترك المضيف؛ false بلا مشترك.</summary>
+        /// <summary>تمرير طلب مسار جاهز من صفحة فرعية إلى المضيف،
+        /// أو تنقل مركزي عند غياب مشترك.</summary>
         public bool RaiseRouteRequested(HomeRouteRequest request)
         {
-            if (!_isShellHosted || RouteRequested == null)
-                return false;
-            RouteRequested.Invoke(_owner, request);
-            return true;
-        }
-
-        public bool RaiseWindowNavigationRequested(Window window)
-        {
-            if (!_isShellHosted || WindowNavigationRequested == null)
-                return false;
-            WindowNavigationRequested.Invoke(_owner, window);
+            if (RouteRequested != null)
+            {
+                RouteRequested.Invoke(_owner, request);
+                return true;
+            }
+            Shell.ShellWindow.GoToRoute(
+                request.RouteKey,
+                request.Parameters == null
+                    ? null
+                    : new NavigationParameters(
+                        new Dictionary<string, string>(
+                            request.Parameters)));
             return true;
         }
 
         public bool RaiseCloseRequested(bool? dialogResult)
         {
-            if (!_isShellHosted || CloseRequested == null)
-                return false;
-            CloseRequested.Invoke(_owner, dialogResult);
-            return true;
+            if (_isShellHosted)
+            {
+                CloseRequested?.Invoke(_owner, dialogResult);
+                return true;
+            }
+            return false;
         }
 
         /// <summary>
-        /// Internal transition to another main screen, route-first:
-        /// hosted with a RouteRequested subscriber the Shell navigates
-        /// by routeKey + parameters and the classic window is never
-        /// even constructed; otherwise the classic window transition
-        /// runs exactly as before (see NavigateToWindow).
+        /// Internal transition to another main screen by Shell
+        /// route + parameters, through the subscriber when hosted
+        /// and centrally otherwise.
         /// </summary>
         public void NavigateToRoute(
             string routeKey,
-            NavigationParameters? parameters,
-            Func<Window> classicWindow,
-            bool closeCurrent = true)
-        {
-            if (TryRequestRoute(routeKey, parameters))
-                return;
-            NavigateToWindow(classicWindow(), closeCurrent);
-        }
+            NavigationParameters? parameters = null) =>
+            TryRequestRoute(routeKey, parameters);
 
         /// <summary>
-        /// Internal transition whose classic form is an action rather
-        /// than a window (settings frame sub-page, hosting-aware home):
-        /// route-first when hosted with a subscriber; hosted with only
-        /// a WindowNavigationRequested subscriber the classic window
-        /// form is offered for interception; otherwise the classic
-        /// action runs unchanged.
-        /// </summary>
-        public void NavigateToRouteOrClassicAction(
-            string routeKey,
-            NavigationParameters? parameters,
-            Action classicAction,
-            Func<Window>? classicWindowForHost = null)
-        {
-            if (TryRequestRoute(routeKey, parameters))
-                return;
-            if (_isShellHosted
-                && WindowNavigationRequested != null
-                && classicWindowForHost != null)
-            {
-                WindowNavigationRequested.Invoke(
-                    _owner, classicWindowForHost());
-                return;
-            }
-            classicAction();
-        }
-
-        /// <summary>
-        /// Opens another main window from this content. Standalone:
-        /// the existing central transition (inherit window state,
-        /// close the host unless closeCurrent is false). Shell-hosted:
-        /// offered to the host as a navigation request first.
-        /// </summary>
-        public void NavigateToWindow(Window target, bool closeCurrent = true)
-        {
-            if (_isShellHosted)
-            {
-                if (WindowNavigationRequested != null)
-                {
-                    WindowNavigationRequested.Invoke(_owner, target);
-                    return;
-                }
-                // Interim until W1 subscribes: open the target on its
-                // own and keep the Shell (and this content) alive.
-                target.Show();
-                return;
-            }
-            WindowStateService.Navigate(HostWindow, target, closeCurrent);
-        }
-
-        /// <summary>
-        /// Closes this content. Standalone: closes the host window,
-        /// optionally setting its DialogResult first when it is shown
-        /// modally. Shell-hosted: asks the host to close/navigate away
-        /// through CloseRequested; the Shell itself is never closed.
+        /// Closes this content. In a focused dialog: closes the
+        /// host window, optionally setting its DialogResult first
+        /// when shown modally. Shell-hosted: asks the host to
+        /// navigate back through CloseRequested; the Shell itself
+        /// is never closed.
         /// </summary>
         public void CloseHost(bool? dialogResult = null)
         {
@@ -664,8 +598,8 @@ namespace SimpleAccountingAppNew.Views
         /// screen that is merely navigated away from keeps its state
         /// and the shared DbContext stays alive for the next page.
         /// </summary>
-        /// <summary>تسجيل حارس المغادرة على نافذة الغلاف
-        /// المستقلة فقط — لا يُستدعى أبدًا على نافذة Shell.</summary>
+        /// <summary>تسجيل حارس المغادرة على نافذة حوار مركزة
+        /// فقط — لا يُستدعى أبدًا على نافذة Shell.</summary>
         public void RegisterStandaloneLeaveGuard(
             Window window, IUnsavedChangesSource source) =>
             UnsavedChangesGuard.Register(window, source);
@@ -678,7 +612,6 @@ namespace SimpleAccountingAppNew.Views
             DisableDirtyTracking();
             _owner.Loaded -= Owner_Loaded;
             RouteRequested = null;
-            WindowNavigationRequested = null;
             CloseRequested = null;
             if (finalCleanup != null)
                 finalCleanup();
@@ -745,13 +678,13 @@ namespace SimpleAccountingAppNew.Views
         }
 
         /// <summary>
-        /// Classic in-frame switch guard (settings sub-pages): discard
+        /// In-frame switch guard (settings sub-pages): discard
         /// or stay, synchronously, discarding through the screen's
         /// own cancel path when the user agrees. Hosted route
         /// navigation does not use this — the Shell guard asks
         /// save/discard/stay through ConfirmLeaveAsync instead.
         /// </summary>
-        public bool ConfirmDiscardIfDirtyClassic()
+        public bool ConfirmDiscardIfDirtyForSwitch()
         {
             if (!HasUnsavedChanges)
                 return true;
@@ -933,12 +866,6 @@ namespace SimpleAccountingAppNew.Views
             remove => _hosting.RouteRequested -= value;
         }
 
-        public event EventHandler<Window>? WindowNavigationRequested
-        {
-            add => _hosting.WindowNavigationRequested += value;
-            remove => _hosting.WindowNavigationRequested -= value;
-        }
-
         public event EventHandler<bool?>? CloseRequested
         {
             add => _hosting.CloseRequested += value;
@@ -999,8 +926,8 @@ namespace SimpleAccountingAppNew.Views
         }
 
         /// <summary>
-        /// Final-removal closing path (standalone wrapper Closed, or
-        /// Shell cleanup). The default runs the full one-time
+        /// Final-removal closing path (Shell cleanup, or a focused
+        /// dialog's Closed). The default runs the full one-time
         /// Cleanup() — dirty-tracking/Loaded handlers detached and
         /// route subscribers dropped — so a host that calls
         /// OnHostClosing directly as its cleanup (the current W1
@@ -1015,8 +942,8 @@ namespace SimpleAccountingAppNew.Views
         /// <summary>Final-removal cleanup, once only.</summary>
         public void Cleanup() => _hosting.Cleanup();
 
-        /// <summary>حارس إغلاق النافذة المستقلة (X) بمصدر هذا
-        /// المحتوى؛ داخل Shell لا يُسجَّل على نافذة الـShell.</summary>
+        /// <summary>حارس إغلاق حوار مركز (X) بمصدر هذا المحتوى؛
+        /// داخل Shell لا يُسجَّل على نافذة الـShell.</summary>
         public void RegisterStandaloneLeaveGuard(Window window) =>
             _hosting.RegisterStandaloneLeaveGuard(window, this);
 
@@ -1042,30 +969,13 @@ namespace SimpleAccountingAppNew.Views
         protected bool RaiseRouteRequested(HomeRouteRequest request) =>
             _hosting.RaiseRouteRequested(request);
 
-        protected bool RaiseWindowNavigationRequested(Window window) =>
-            _hosting.RaiseWindowNavigationRequested(window);
-
         protected bool RaiseCloseRequested(bool? dialogResult) =>
             _hosting.RaiseCloseRequested(dialogResult);
 
         protected void NavigateToRoute(
             string routeKey,
-            NavigationParameters? parameters,
-            Func<Window> classicWindow,
-            bool closeCurrent = true) =>
-            _hosting.NavigateToRoute(
-                routeKey, parameters, classicWindow, closeCurrent);
-
-        protected void NavigateToRouteOrClassicAction(
-            string routeKey,
-            NavigationParameters? parameters,
-            Action classicAction,
-            Func<Window>? classicWindowForHost = null) =>
-            _hosting.NavigateToRouteOrClassicAction(
-                routeKey, parameters, classicAction, classicWindowForHost);
-
-        protected void NavigateToWindow(Window target, bool closeCurrent = true) =>
-            _hosting.NavigateToWindow(target, closeCurrent);
+            NavigationParameters? parameters = null) =>
+            _hosting.NavigateToRoute(routeKey, parameters);
 
         protected void CloseHost(bool? dialogResult = null) =>
             _hosting.CloseHost(dialogResult);

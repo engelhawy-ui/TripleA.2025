@@ -98,11 +98,9 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            // بلا تأكيد كلاسيكي جديد: حارس مغادرة Shell هو
-            // الحارس مستضافًا، والكلاسيكي كما كان.
-            NavigateToRouteOrClassicAction(
-                SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Home,
-                null, () => SettingsHomeNavigation.GoHome(this));
+            // حارس مغادرة Shell هو الحارس.
+            NavigateToRoute(
+                SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Home);
         }
 
         private sealed class PriceRow

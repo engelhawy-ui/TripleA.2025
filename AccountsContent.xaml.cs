@@ -772,40 +772,15 @@ namespace SimpleAccountingAppNew
             }
 
             int clientId = selectedClient.ID;
-            // مستضافًا: مسار فواتير الشراء بمعاملات العميل
-            // والدفع المباشر بدل نافذة كلاسيكية فوق Shell،
-            // والرجوع بتاريخ Shell؛ بلا مشترك الكلاسيكي أدناه
-            if (RequestRoute("purchase-invoices",
+            // مسار فواتير الشراء بمعاملات العميل والدفع
+            // المباشر، والرجوع بتاريخ Shell لحسابات العميل.
+            RequestRoute("purchase-invoices",
                     new Dictionary<string, string>
                     {
                         ["clientId"] = clientId.ToString(
                             System.Globalization.CultureInfo.InvariantCulture),
                         ["clientDirect"] = "true"
-                    }))
-                return;
-            var page = new PurchaseInvoicesPage(clientId, clientDirect: true);
-            bool returned = false;
-            page.Closed += (_, _) =>
-            {
-                Application.Current.Dispatcher.BeginInvoke(
-                    System.Windows.Threading.DispatcherPriority.Background,
-                    new Action(() =>
-                    {
-                        int otherMainWindows = Application.Current.Windows
-                            .OfType<Window>()
-                            .Count(w => !ReferenceEquals(w, page)
-                                        && w.IsVisible
-                                        && WindowStateService.IsMainPage(w));
-                        if (!ClientAccountsNavigationLogic.ShouldReturnToAccounts(
-                                returned, otherMainWindows))
-                            return;
-                        returned = true;
-                        WindowStateService.Navigate(null,
-                            new AccountsForm(clientId),
-                            closeCurrent: false, captureFromCurrent: false);
-                    }));
-            };
-            WindowStateService.Navigate(Window.GetWindow(this), page);
+                    });
         }
 
         // إضافة سريعة لخامات دفعها العميل دون مغادرة حسابه: حوار صغير
@@ -1218,12 +1193,7 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            // مستضافًا يطلب مسار الرئيسية من Shell بدل فتح
-            // HomePage موازية؛ بلا مشترك يبقى الكلاسيكي
-            if (RequestRoute("home"))
-                return;
-            // تنقّل مركزي: تُفتح الرئيسية وتُقفل هذه النافذة، بلا نافذتين.
-            WindowStateService.Navigate(Window.GetWindow(this), new HomePage());
+            RequestRoute("home");
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)

@@ -92,7 +92,7 @@
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button x:Name="HomeButton" Content="الرئيسية"
                                 Style="{StaticResource UnifiedHomeButtonStyle}"
-                                Click="HomePage_Click"/>
+                                Click="HomeButton_Click"/>
                         <Button x:Name="ExitButton" Content="الخروج من البرنامج"
                                 Style="{StaticResource UnifiedExitButtonStyle}"
                                 Click="Exit_Click"/>
@@ -173,7 +173,5 @@
             </Border>
         </Grid>
 
-        <!-- القائمة الجانبية الموحدة في العمود الأيمن -->
-        <views:SidebarControl x:Name="ShellSidebar" Grid.Column="1" VerticalAlignment="Stretch"/>
     </Grid>
 </Page>

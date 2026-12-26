@@ -339,6 +339,5 @@
         </Grid>
         </ScrollViewer>
 
-        <views:SidebarControl x:Name="ShellSidebar" Grid.Column="1" VerticalAlignment="Stretch"/>
     </Grid>
 </Page>

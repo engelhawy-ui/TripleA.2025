@@ -19,8 +19,8 @@ namespace SimpleAccountingAppNew
     /// يحدّثها ولا يعرض عميلًا قديمًا. لا نموذج تحرير محمي
     /// هنا (إدخال سريع يُحفظ بزرّه) فالمغادرة لا تُحجب.
     /// الانتقال الداخلي لفاتورة العميل المباشرة يطلب مسار
-    /// purchase-invoices عبر RouteRequested إن اشترك W1،
-    /// وإلا بقي الكلاسيكي. العقد: docs/shell-w5-wire-contract.md.
+    /// purchase-invoices عبر RouteRequested، وعند غياب مشترك
+    /// ينتقل مركزيًا في Shell. العقد: docs/shell-w5-wire-contract.md.
     /// </summary>
     public partial class AccountsContent
         : IShellPageLifecycle, IShellDirtySource
@@ -44,7 +44,7 @@ namespace SimpleAccountingAppNew
             {
                 _isHostedInShell = value;
                 AccountsShellHosting.ApplyChrome(
-                    this, value, "ShellSidebar", "HomeButton", "ExitButton");
+                    this, value, "HomeButton", "ExitButton");
             }
         }
 

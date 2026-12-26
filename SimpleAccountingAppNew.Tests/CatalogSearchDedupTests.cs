@@ -103,8 +103,7 @@ namespace SimpleAccountingAppNew.Tests
                        UserRole.Employee, UserRole.Viewer })
             {
                 var expected = ShellRouteRegistry.All
-                    .Where(r => r.Kind is ShellRouteKind.Hosted
-                        or ShellRouteKind.LegacyWindow)
+                    .Where(r => r.Kind == ShellRouteKind.Hosted)
                     .Where(r => OldMatches(
                         $"{r.Title} " +
                         $"{ShellRouteRegistry.FindGroup(r.GroupKey)?.Title} " +

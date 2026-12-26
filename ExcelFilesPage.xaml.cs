@@ -1347,7 +1347,7 @@ namespace SimpleAccountingAppNew
         public ExcelFilesPageContent(int clientId)
         {
             InitializeComponent();
-            RegisterShellChrome(HomeButton, ExitButton, BackToClientManagementButton, ShellSidebar);
+            RegisterShellChrome(HomeButton, ExitButton, BackToClientManagementButton );
             SetUnsavedChangesTitle("ملفات Excel للعميل");
             // بوابة فتح داخلية مطابقة لصلاحية المسار
             // (ViewFinancialRecords): ملفات عميل بعينه لا تظهر
@@ -1873,23 +1873,29 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            NavigateToRoute(ShellRoutes.Home, null, () => new HomePage());
+            NavigateToRoute(ShellRoutes.Home);
         }
 
         private void BackToClientManagementButton_Click(object sender, RoutedEventArgs e)
         {
-            // الرجوع للعملاء يحدد العميل نفسه بمعامله، كلاسيكيًا
-            // كما كان تمامًا بلا تحديد.
+            // الرجوع للعملاء يحدد العميل نفسه بمعامله.
             NavigateToRoute(ShellRoutes.Clients,
                 NavigationParameters.Of(
-                    ShellParameterKeys.ClientId, _selectedClientId),
-                () => new ClientsPage());
+                    ShellParameterKeys.ClientId, _selectedClientId));
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
         {
             if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من التطبيق؟", "تأكيد الخروج", yesText: "نعم، الخروج"))
                 App.ShutdownApplication();
+        }
+        // إعادة تفعيل داخل Shell: إعادة قراءة أسماء القوالب واسم
+        // العميل كما عند الفتح، بلا مساس بأي قالب أو طباعة.
+        public override void RefreshOnActivate()
+        {
+            LoadExcelFileNames();
+            LoadClientNameHeader();
+            LoadPrinters();
         }
     }
 }

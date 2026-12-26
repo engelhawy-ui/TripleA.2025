@@ -21,13 +21,12 @@ namespace SimpleAccountingAppNew.Views
     {
         private void BackToReportsCenter_Click(object sender, System.Windows.RoutedEventArgs e)
         {
-            NavigateToRoute(ShellRoutes.ReportsCenter, null,
-                () => new ReportsCenterWindow());
+            NavigateToRoute(ShellRoutes.ReportsCenter);
         }
 
         private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e)
         {
-            NavigateToRoute(ShellRoutes.Home, null, () => new HomePage());
+            NavigateToRoute(ShellRoutes.Home);
         }
 
         private void ExitButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
@@ -618,14 +617,11 @@ namespace SimpleAccountingAppNew.Views
 
         private void ViewAllTransactions_Click(object sender, RoutedEventArgs e)
         {
-            // Open TreasuryHistoryWindow to show all transactions
+            // Open hosted treasury-history route to show all transactions
             try
             {
-                // سجل الحركات وجهة رئيسية: طلب مسار مستضافًا،
-                // وكلاسيكيًا يُفتح بلا إغلاق هذه الشاشة كما كان.
-                NavigateToRoute(ShellRoutes.TreasuryHistory, null,
-                    () => new TreasuryHistoryWindow(),
-                    closeCurrent: false);
+                // سجل الحركات وجهة رئيسية مستضافة: طلب مسار.
+                NavigateToRoute(ShellRoutes.TreasuryHistory);
             }
             catch (Exception ex)
             {
@@ -808,13 +804,11 @@ namespace SimpleAccountingAppNew.Views
         {
             try
             {
-                var customReportWindow = new CustomReportWindow();
-                customReportWindow.Owner = HostWindow;
-                customReportWindow.ShowDialog();
+                NavigateToRoute(ShellRoutes.CustomReport);
             }
             catch (Exception ex)
             {
-                ArabicError.Show(HostWindow, "فتح نافذة التقرير المخصص", ex);
+                ArabicError.Show(HostWindow, "فتح التقرير المخصص", ex);
             }
         }
 

@@ -2,7 +2,7 @@
 //
 // هذا الملف نقي بلا WPF عمدًا: العقد والبارامترات ودورة الحياة
 // قابلة للاختبار على أي منصة، وتنفيذ العرض (WPF) في
-// ShellRouteFactory وLegacyWindowAdapter وViews/Shell.
+// ShellRouteFactory وShellLeaveGuard وViews/Shell.
 // لا منطق أعمال هنا: الصلاحية تُفحص دائمًا عبر PermissionService،
 // والمحتوى يُنشأ في المصنع، والبيانات تبقى في خدماتها القائمة.
 using System;
@@ -14,23 +14,13 @@ using SimpleAccountingAppNew.Services;
 namespace SimpleAccountingAppNew.Services.Navigation
 {
     /// <summary>
-    /// تصنيف وجهة الـShell. التحويل التدريجي: صفحة مستضافة داخل
-    /// الـShell، أو نافذة قديمة مؤقتًا عبر المحوّل، أو حوار مركز،
-    /// أو إجراء (خروج/تحديث/تواصل) لا محتوى له.
+    /// تصنيف وجهة الـShell: صفحة مستضافة داخل الـShell، أو
+    /// حوار مركز، أو إجراء (خروج/تحديث/تواصل) لا محتوى له.
     /// </summary>
     public enum ShellRouteKind
     {
         /// <summary>محتوى Page/UserControl داخل منطقة محتوى الـShell.</summary>
         Hosted,
-
-        /// <summary>
-        /// نافذة رئيسية لم يسلّم كاتبها محتوى مستضافًا بعد:
-        /// تُفتح نافذة واحدة متعقَّبة عبر LegacyWindowAdapter،
-        /// وسبب بقائها مكتوب في LegacyReason إلزاميًا، وتتحول
-        /// إلى Hosted بتغيير التصنيف والمصنع فقط عند تسليم
-        /// محتواها. الحوارات المركزة ليست من هذا النوع.
-        /// </summary>
-        LegacyWindow,
 
         /// <summary>حوار مركز (بحث شامل/مساعدة/حول/تعارضات مزامنة).</summary>
         Dialog,
@@ -51,11 +41,6 @@ namespace SimpleAccountingAppNew.Services.Navigation
         /// <summary>نسخة جديدة كل دخول (بيانات طازجة دائمًا).</summary>
         Recreate,
 
-        /// <summary>
-        /// نافذة قديمة واحدة فقط: إعادة الدخول تُظهر القائمة
-        /// وتُركّزها ولا تفتح نسخة ثانية.
-        /// </summary>
-        SingleWindow
     }
 
     /// <summary>
@@ -187,9 +172,8 @@ namespace SimpleAccountingAppNew.Services.Navigation
     /// وجهة واحدة في سجل الـShell المركزي. هذا هو المصدر الوحيد:
     /// الشريط الجانبي والقائمة العلوية والبحث والإشعارات والإجراءات
     /// المثبتة والمساعدة تستهلكه، ولا قوائم تنقل موازية بعده.
-    /// المفاتيح القديمة (زر الشريط/بطاقة الرئيسية/نوع النافذة)
-    /// جسور توافق مؤقتة تُحذف عند تحويل كل صفحة، ووجودها هنا
-    /// يمنع تباعد الصلاحيات بين القوائم القائمة أثناء الانتقال.
+    /// مفتاح بطاقة الرئيسية/المساعدة يربط الوجهة بموضوع
+    /// مساعدتها في كتالوج المساعدة.
     /// </summary>
     public sealed record ShellRoute(
         string Key,
@@ -205,20 +189,10 @@ namespace SimpleAccountingAppNew.Services.Navigation
         bool Pinnable = false,
         ShellReusePolicy Reuse = ShellReusePolicy.Recreate,
         AppPermission? AdditionalPermission = null,
-        string? LegacySidebarButton = null,
-        string? LegacyHomeKey = null,
-        string? LegacyWindowTypeName = null,
-        string? HelpKey = null,
-        string? LegacyReason = null)
-    {
-        /// <summary>مفتاح المساعدة الفعلي: الصريح أو مفتاح الرئيسية القديم.</summary>
-        public string? EffectiveHelpKey => HelpKey ?? LegacyHomeKey;
-    }
+        string? HomeKey = null);
 
     /// <summary>
-    /// عقد دورة حياة صفحة مستضافة. الصفحات المحوَّلة في الموجات
-    /// التالية تنفذه؛ الصفحات القائمة التي لا تنفذه تعمل كما هي
-    /// (المحوّل يغطي حارس التغييرات للنوافذ القديمة).
+    /// عقد دورة حياة صفحة مستضافة داخل الـShell.
     /// </summary>
     public interface IShellPageLifecycle
     {

@@ -14,8 +14,8 @@ namespace SimpleAccountingAppNew.Tests
     /// W1-wire: ربط تكامل الـShell بعد دمج W1–W6. يثبت أن
     /// الرئيسية هي HomeContentControl الحقيقي، وكل وجهة
     /// محوَّلة مستضافة بمحتواها، والنيات منفذة، ولا انعكاس
-    /// لمعاملات العقود، والكلاسيكي ذهابًا وعودة مرتين بحارس
-    /// واحد وبناء قبل الاستبدال، والأدوار المقيدة لا ترى ولا
+    /// لمعاملات العقود، ولا شكل كلاسيكي في السجل أو القائمة،
+    /// والأدوار المقيدة لا ترى ولا
     /// تفتح ما لا صلاحية لها.
     /// </summary>
     public class ShellWireTests
@@ -40,8 +40,8 @@ namespace SimpleAccountingAppNew.Tests
             "Services", "Navigation", "ShellRouteFactory.cs");
         private static string ShellWindow => Read(
             "Views", "Shell", "ShellWindow.xaml.cs");
-        private static string Adapter => Read(
-            "Services", "Navigation", "LegacyWindowAdapter.cs");
+        private static string LeaveGuard => Read(
+            "Services", "Navigation", "ShellLeaveGuard.cs");
 
         // ---------- الرئيسية الحقيقية ----------
 
@@ -57,7 +57,7 @@ namespace SimpleAccountingAppNew.Tests
             // لا استخراج رئيسية كلاسيكية داخل Shell بعد اليوم
             Assert.DoesNotContain("ExtractHome", Factory);
             Assert.DoesNotContain("ExtractHome", ShellWindow);
-            Assert.DoesNotContain("ExtractHome", Adapter);
+            Assert.DoesNotContain("ExtractHome", LeaveGuard);
             Assert.DoesNotContain("HostedLegacyContent", ShellWindow);
         }
 
@@ -119,7 +119,7 @@ namespace SimpleAccountingAppNew.Tests
                 Assert.Contains(contract, Factory);
             // أحداث الرجوع/التنقل من المحتوى مربوطة بالهيكل
             Assert.Contains("CloseRequested", ShellWindow);
-            Assert.Contains("WindowNavigationRequested", ShellWindow);
+            Assert.DoesNotContain("WindowNavigationRequested", ShellWindow);
             Assert.Contains("EventsWired", ShellWindow);
         }
 
@@ -165,13 +165,13 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void NoReflectionForContractParameters()
         {
-            foreach (string source in new[] { Factory, ShellWindow, Adapter })
+            foreach (string source in new[] { Factory, ShellWindow, LeaveGuard })
             {
                 Assert.DoesNotContain("BindingFlags", source);
                 Assert.DoesNotContain("GetField(", source);
                 Assert.DoesNotContain("EventHandlersStore", source);
             }
-            // اعتراض التنقل القائم بمحتوى الغلاف الجاهز نفسه
+            // اعتراض التنقل القائم بمحتوى الحوار الجاهز نفسه
             Assert.Contains("ReadyContentOf", ShellWindow);
             Assert.Contains("WrapExistingContent", Factory);
             Assert.Contains("RouteKeyForContent", Factory);
@@ -217,8 +217,7 @@ namespace SimpleAccountingAppNew.Tests
         {
             var h = new Harness();
             foreach (ShellRoute route in ShellRouteRegistry.All.Where(r =>
-                         r.Kind is ShellRouteKind.Hosted
-                             or ShellRouteKind.LegacyWindow))
+                         r.Kind == ShellRouteKind.Hosted))
             {
                 NavigationResult result =
                     await h.Service.NavigateAsync(route.Key);
@@ -228,8 +227,7 @@ namespace SimpleAccountingAppNew.Tests
             }
             Assert.Equal(
                 ShellRouteRegistry.All.Count(r =>
-                    r.Kind is ShellRouteKind.Hosted
-                        or ShellRouteKind.LegacyWindow),
+                    r.Kind == ShellRouteKind.Hosted),
                 h.Activated.Count);
         }
 
@@ -244,8 +242,7 @@ namespace SimpleAccountingAppNew.Tests
             {
                 var h = new Harness { Role = role };
                 foreach (ShellRoute route in ShellRouteRegistry.All.Where(r =>
-                             r.Kind is ShellRouteKind.Hosted
-                                 or ShellRouteKind.LegacyWindow))
+                             r.Kind == ShellRouteKind.Hosted))
                 {
                     bool allowed =
                         ShellRouteRegistry.CanAccess(role, route);
@@ -315,19 +312,13 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Equal(ShellRoutes.Clients, h.Service.Current!.Key);
             Assert.Same(current, h.Service.CurrentContent);
             Assert.Equal(history, h.Service.History.Count);
-            // وفي الهيكل: البناء قبل الاستبدال/إغلاق الباقية
+            // وفي الهيكل: البناء قبل الاستبدال
             int build = ShellWindow.IndexOf(
                 "CreateHostedContent(", StringComparison.Ordinal);
             int swap = ShellWindow.IndexOf(
                 "ContentHost.Content = host", StringComparison.Ordinal);
-            int closeLegacy = ShellWindow.IndexOf(
-                "_adapter.CloseOpenWindow();",
-                ShellWindow.IndexOf(
-                    "ContentHost.Content = host",
-                    StringComparison.Ordinal) - 200,
-                StringComparison.Ordinal);
             Assert.True(build >= 0 && swap > build);
-            Assert.True(closeLegacy > build);
+            Assert.DoesNotContain("_adapter.CloseOpenWindow", ShellWindow);
         }
 
         [Fact]
@@ -343,81 +334,52 @@ namespace SimpleAccountingAppNew.Tests
                 NavigationOutcome.CancelledByUnsavedGuard, result.Outcome);
             Assert.Equal(checks + 1, h.LeaveChecks);
             Assert.Equal(ShellRoutes.Suppliers, h.Service.Current!.Key);
-            // لا مصدر قديم ولا سؤال مزدوج في المحوّل/الحارس
-            Assert.Contains("_prompting", Adapter);
-            Assert.Contains("currentContent is ShellHostedContent", Adapter);
+            // لا مصدر قديم ولا سؤال مزدوج في حارس المغادرة
+            Assert.Contains("_prompting", LeaveGuard);
+            Assert.Contains("currentContent is ShellHostedContent", LeaveGuard);
             string guard = Read("Services", "UnsavedChangesGuard.cs");
             Assert.Contains("Views.Shell.ShellWindow", guard);
             Assert.Contains("IUnsavedChangesSource source", guard);
         }
 
-        // ---------- كلاسيكي ذهاب وعودة مرتين ----------
+        // ---------- لا شكل كلاسيكي (قرار 2026-12-26) ----------
 
         [Fact]
-        public async Task ClassicSwitch_RoundTripTwiceGuardedBuildFirst()
+        public void ClassicView_RemovedFromRegistryMenuAndSwitch()
         {
-            var switcher = new ShellClassicSwitch();
-            int guardChecks = 0;
-            int builds = 0;
-            var shown = new List<object>();
-            for (int round = 0; round < 2; round++)
-            {
-                ShellSwitchResult toClassic = await switcher.SwitchAsync(
-                    () => { guardChecks++; return Task.FromResult(true); },
-                    () => { builds++; return new object(); },
-                    destination => shown.Add(destination));
-                Assert.Equal(
-                    ShellSwitchOutcome.Switched, toClassic.Outcome);
-                Assert.Equal(ShellViewMode.Classic, switcher.Mode);
-
-                ShellSwitchResult toShell = await switcher.SwitchAsync(
-                    () => { guardChecks++; return Task.FromResult(true); },
-                    () => { builds++; return new object(); },
-                    destination => shown.Add(destination));
-                Assert.Equal(ShellSwitchOutcome.Switched, toShell.Outcome);
-                Assert.Equal(ShellViewMode.Shell, switcher.Mode);
-            }
-            // حارس واحد وبناء واحد لكل تبديل، وإظهار واحد لكل وجهة
-            Assert.Equal(4, guardChecks);
-            Assert.Equal(4, builds);
-            Assert.Equal(4, shown.Count);
-        }
-
-        [Fact]
-        public async Task ClassicSwitch_GuardCancelAndBuildFailureStay()
-        {
-            var switcher = new ShellClassicSwitch();
-            bool built = false;
-            ShellSwitchResult cancelled = await switcher.SwitchAsync(
-                () => Task.FromResult(false),
-                () => { built = true; return new object(); },
-                _ => { });
-            Assert.Equal(
-                ShellSwitchOutcome.CancelledByUnsavedGuard,
-                cancelled.Outcome);
-            Assert.False(built);
-            Assert.Equal(ShellViewMode.Shell, switcher.Mode);
-
-            bool shown = false;
-            ShellSwitchResult failed = await switcher.SwitchAsync(
-                () => Task.FromResult(true),
-                () => throw new InvalidOperationException("boom"),
-                _ => shown = true);
-            Assert.Equal(ShellSwitchOutcome.BuildFailed, failed.Outcome);
-            Assert.False(shown);
-            Assert.Equal(ShellViewMode.Shell, switcher.Mode);
-
-            // مسار القائمة والعودة موصولان فعليًا
-            Assert.Contains("ShellRoutes.ClassicView", ShellWindow);
-            Assert.Contains("SwitchToClassicAsync", ShellWindow);
-            Assert.Contains("ReturnFromClassic", ShellWindow);
-            string sidebar = Read("Views", "SidebarControl.xaml.cs");
-            Assert.Contains("ShellReturn_Click", sidebar);
-            Assert.Contains("ReturnFromClassic", sidebar);
-            // جلسة واحدة: التبديل لا يمس المستخدم المسجل
+            // لا مسار ولا بند قائمة ولا دالة تبديل ولا ملف تبديل:
+            // كل وجهة تعمل داخل Shell وحده
+            Assert.Null(ShellRouteRegistry.Find("classic-view"));
             Assert.DoesNotContain(
-                "CurrentUser.LoggedInUser = null",
-                Read("Services", "Navigation", "ShellClassicSwitch.cs"));
+                ShellRouteRegistry.All,
+                route => route.Title == "الشكل الكلاسيكي");
+            Assert.DoesNotContain("ClassicView", ShellWindow);
+            Assert.DoesNotContain("SwitchToClassicAsync", ShellWindow);
+            Assert.DoesNotContain("ShellClassicSwitch", ShellWindow);
+            Assert.False(File.Exists(Path.Combine(
+                RepoRoot(), "Services", "Navigation",
+                "ShellClassicSwitch.cs")));
+            Assert.False(File.Exists(Path.Combine(
+                RepoRoot(), "HomePage.xaml")));
+            Assert.False(File.Exists(Path.Combine(
+                RepoRoot(), "HomePage.xaml.cs")));
+            Assert.False(File.Exists(Path.Combine(
+                RepoRoot(), "Views", "SidebarControl.xaml.cs")));
+            Assert.False(File.Exists(Path.Combine(
+                RepoRoot(), "Services", "Navigation",
+                "LegacyWindowAdapter.cs")));
+            Assert.DoesNotContain("ReturnFromClassic", ShellWindow);
+            Assert.DoesNotContain("الشكل الجديد", ShellWindow);
+            // بقية إجراءات قائمة «البرنامج» باقية كما هي
+            Assert.Equal(ShellRouteKind.Action,
+                ShellRouteRegistry.Find(ShellRoutes.Logout)!.Kind);
+            Assert.Equal(ShellRouteKind.Action,
+                ShellRouteRegistry.Find(ShellRoutes.Exit)!.Kind);
+            Assert.Contains("MenuRoute(ShellRoutes.Logout)", ShellWindow);
+            Assert.Contains("MenuRoute(ShellRoutes.Exit)", ShellWindow);
+            // الرئيسية المستضافة هي وجهة الرئيسية داخل Shell
+            Assert.Equal(ShellRouteKind.Hosted,
+                ShellRouteRegistry.Find(ShellRoutes.Home)!.Kind);
         }
 
         [Fact]

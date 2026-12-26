@@ -25,7 +25,7 @@ namespace SimpleAccountingAppNew.Views
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            NavigateToRoute(ShellRoutes.Home, null, () => new HomePage());
+            NavigateToRoute(ShellRoutes.Home);
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e) =>

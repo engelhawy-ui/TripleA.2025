@@ -1,19 +1,20 @@
 ﻿// ReportNavigation.cs
 // تنقل صفحات التقارير: أزرار «رجوع لمركز التقارير» و«الرئيسية» و«الخروج من
 // البرنامج» موجودة داخل هيدر كل صفحة تقرير بجانب بعضها (قرار المالك)،
-// وهذا المساعد يوحد منطق الانتقال بين النوافذ.
+// وهذا المساعد يوحد الانتقال لمسارات Shell المستضافة.
 using System.Windows;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Services.Navigation;
 
 namespace SimpleAccountingAppNew.Views
 {
     public static class ReportNavigation
     {
         public static void GoReportsCenter(Window current) =>
-            Navigate(current, new ReportsCenterWindow());
+            Shell.ShellWindow.GoToRoute(ShellRoutes.ReportsCenter);
 
         public static void GoHome(Window current) =>
-            Navigate(current, new HomePage());
+            Shell.ShellWindow.GoHome();
 
         public static void ExitApp()
         {
@@ -22,9 +23,5 @@ namespace SimpleAccountingAppNew.Views
                 App.ShutdownApplication();
             }
         }
-
-        // عبر خدمة توريث حالة النافذة: الوجهة ترث تكبير/حجم/موضع الحالية
-        private static void Navigate(Window current, Window target) =>
-            WindowStateService.Navigate(current, target);
     }
 }

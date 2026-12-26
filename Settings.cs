@@ -140,16 +140,6 @@ namespace SimpleAccountingAppNew
         public double MainWindowWidth { get; set; } = 0;
         public double MainWindowHeight { get; set; } = 0;
 
-        // لوحة صباح المكتب في الرئيسية مطوية (اختيار المستخدم،
-        // يُحفظ في الإعدادات الموحدة؛ غيابه من ملف قديم = مفتوحة).
-        public bool MorningBoardCollapsed { get; set; } = true;
-
-        // تبسيط الرئيسية: إظهار الأدوات المتقدمة وحالة الرجوع
-        // للشكل الكلاسيكي. غيابهما من ملف قديم = متقدم مطوي
-        // وشكل مبسط، دون أي تغيير في قاعدة البيانات.
-        public bool ShowAdvancedHomeTools { get; set; } = false;
-        public bool UseClassicHomeLayout { get; set; } = false;
-
         // تنبيه أمان الحسابات الافتراضية عُرض مرة واحدة عند أول
         // اكتشاف؛ بعدها يظهر فقط داخل إدارة المستخدمين حتى تُغيَّر
         // كلمات المرور أو تُحذف الحسابات. يُصفَّر عند زوال الحسابات

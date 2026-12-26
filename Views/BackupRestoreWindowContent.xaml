@@ -483,7 +483,5 @@
             </Border>
         </Grid>
 
-        <!-- القائمة الجانبية الموحدة في العمود الأيمن -->
-        <views:SidebarControl x:Name="ShellSidebar" Grid.Column="1" VerticalAlignment="Stretch"/>
     </Grid>
 </views:ReportsAdminContentBase>

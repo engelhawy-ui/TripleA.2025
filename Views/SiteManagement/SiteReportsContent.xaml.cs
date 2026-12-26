@@ -1,4 +1,4 @@
-// SiteReportsWindow.xaml.cs
+// SiteReportsContent.xaml.cs
 // مرحلة 4 — توحيد تصدير تقارير الموقع: زر تصدير واحد يفتح حوار النواة
 // (Excel/HTML/PDF لكل الأنواع + Word لتقرير العميل) وزر طباعة يفتح
 // نافذة المعاينة/الطباعة الموحدة من نفس المستند — أُلغي راديو الصيغة
@@ -28,8 +28,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         private bool _leavePrompting;
 
         /// <summary>
-        /// طلب مسار (مركز تقارير/رئيسية/خروج): مضيف Shell يعالجه،
-        /// وغيابه يبقي تنقل ReportNavigation الكلاسيكي كما هو.
+        /// طلب مسار (مركز تقارير/رئيسية/خروج): مضيف Shell
+        /// يعالجه، وعند غياب مشترك ينتقل مركزيًا في Shell.
         /// </summary>
         public event EventHandler<W4RouteRequestedEventArgs>?
             RouteRequested;
@@ -38,7 +38,9 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         {
             var args = new W4RouteRequestedEventArgs(routeKey);
             RouteRequested?.Invoke(this, args);
-            return args.Handled;
+            if (!args.Handled)
+                Views.Shell.ShellWindow.GoToRoute(routeKey);
+            return true;
         }
 
         /// <summary>المشروع المختار حاليًا فعليًا (لا المطلوب فقط).</summary>
@@ -47,7 +49,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 ? ((SiteProject)ProjectComboBox.SelectedItem).Id
                 : null;
 
-        /// <summary>هل المحتوى معروض داخل Shell (لا نافذة كلاسيكية)؟</summary>
+        /// <summary>هل المحتوى معروض داخل Shell؟</summary>
         public bool IsHostedInShell { get; private set; }
 
         /// <summary>
@@ -154,25 +156,17 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         private void BackToReportsCenter_Click(object sender, System.Windows.RoutedEventArgs e)
         {
-            if (RequestRoute(W4RouteKeys.ReportsCenter))
-                return;
-            if (HostWindow != null)
-                SimpleAccountingAppNew.Views.ReportNavigation.GoReportsCenter(HostWindow);
+            RequestRoute(W4RouteKeys.ReportsCenter);
         }
 
         private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e)
         {
-            if (RequestRoute(W4RouteKeys.Home))
-                return;
-            if (HostWindow != null)
-                SimpleAccountingAppNew.Views.ReportNavigation.GoHome(HostWindow);
+            RequestRoute(W4RouteKeys.Home);
         }
 
         private void ExitButton_Click(object sender, System.Windows.RoutedEventArgs e)
         {
-            if (RequestRoute(W4RouteKeys.Exit))
-                return;
-            SimpleAccountingAppNew.Views.ReportNavigation.ExitApp();
+            RequestRoute(W4RouteKeys.Exit);
         }
 
         private readonly AppDbContext _context;
