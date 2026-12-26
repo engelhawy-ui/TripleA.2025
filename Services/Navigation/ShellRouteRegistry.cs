@@ -58,6 +58,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
         public const string DocumentExpiries = "document-expiries";
         public const string SupplierQuotes = "supplier-quotes";
         public const string Partners = "partners";
+        public const string OwnersUnion = "owners-union";
         public const string Users = "users";
         public const string Backup = "backup";
         public const string AiChat = "ai-chat";
@@ -260,6 +261,11 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 sidebarButton: "SupplierStatementSidebarButton",
                 homeKey: "SupplierAccountStatementButton",
                 windowType: "SimpleAccountingAppNew.SupplierAccountStatementPage"),
+            // اتحاد الملاك وحدة مستقلة (مسار E): وحدات وأقساط
+            // ومسدد وبيان، بلا لمس حسابات العملاء أو الخزينة
+            Route(ShellRoutes.OwnersUnion, "اتحاد الملاك", ShellGroups.Accounts, "🏢",
+                AppPermission.ViewFinancialRecords, ShellRouteKind.Hosted,
+                "اتحاد ملاك وحدات شقق أقساط صيانة عمارة بيع وحدة", 6),
             Route(ShellRoutes.OfficeExpenses, "مصروفات المكتب", ShellGroups.Accounts, "🏠",
                 AppPermission.Create, ShellRouteKind.Hosted,
                 "مصروف نثريات مصروفات مكتب", 5,

@@ -1926,6 +1926,252 @@ namespace SimpleAccountingAppNew.Migrations
                     b.ToTable("NotificationDismissals");
                 });
 
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.OwnersUnion.OwnersAssociation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Address")
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("City")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DefaultBasis")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SyncId")
+                        .HasMaxLength(36)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("OwnersAssociations");
+                });
+
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.OwnersUnion.OwnersCharge", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("AssociationId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Basis")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("CancelledAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("DueDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("IssuedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("IssuedByUser")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PeriodLabel")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SyncId")
+                        .HasMaxLength(36)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasColumnType("decimal(18, 2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssociationId", "DueDate");
+
+                    b.ToTable("OwnersCharges");
+                });
+
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.OwnersUnion.OwnersChargeLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(18, 2)");
+
+                    b.Property<decimal>("AreaSnapshot")
+                        .HasColumnType("decimal(18, 2)");
+
+                    b.Property<int>("ChargeId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("UnitId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("WeightSnapshot")
+                        .HasColumnType("decimal(18, 4)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChargeId", "UnitId")
+                        .IsUnique();
+
+                    b.HasIndex("UnitId");
+
+                    b.ToTable("OwnersChargeLines");
+                });
+
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.OwnersUnion.OwnersPayment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(18, 2)");
+
+                    b.Property<int>("ChargeLineId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Method")
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("PaidAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RecordedByUser")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Reference")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SyncId")
+                        .HasMaxLength(36)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChargeLineId", "PaidAt");
+
+                    b.ToTable("OwnersPayments");
+                });
+
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.OwnersUnion.OwnersUnit", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("AreaSqm")
+                        .HasColumnType("decimal(18, 2)");
+
+                    b.Property<int>("AssociationId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("Coefficient")
+                        .HasColumnType("decimal(18, 4)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Floor")
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OwnerName")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OwnerPhone")
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("ParticipatesInCharges")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal?>("SalePrice")
+                        .HasColumnType("decimal(18, 2)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SyncId")
+                        .HasMaxLength(36)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UnitCode")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssociationId", "UnitCode")
+                        .IsUnique();
+
+                    b.ToTable("OwnersUnits");
+                });
+
             modelBuilder.Entity("SimpleAccountingAppNew.Models.Partner", b =>
                 {
                     b.Property<decimal>("CapitalAmount")
@@ -3066,12 +3312,28 @@ namespace SimpleAccountingAppNew.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("ApprovedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ApprovedByUser")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("AudioDeleteAfterUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("AudioDeletedAtUtc")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Equipment")
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsSelfApproval")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("LaborTeams")
                         .HasMaxLength(500)
@@ -3099,6 +3361,10 @@ namespace SimpleAccountingAppNew.Migrations
                     b.Property<int>("ProjectId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("RawTranscript")
+                        .HasMaxLength(20000)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("RecordedByUser")
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
@@ -3107,11 +3373,44 @@ namespace SimpleAccountingAppNew.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("ReviewedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReviewedByUser")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReviewedTranscript")
+                        .HasMaxLength(20000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SelfApprovalReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("StageId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("SyncId")
+                        .HasMaxLength(36)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("TechnicalNotes")
                         .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("TranscribedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TranscriptEngine")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TranscriptModel")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("WorksCompleted")
@@ -3122,7 +3421,7 @@ namespace SimpleAccountingAppNew.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("TEXT");
 
-                    b.HasKey("Id");
+b.HasKey("Id");
 
                     b.HasIndex("ProjectId");
 
@@ -7405,6 +7704,70 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
             modelBuilder.Entity("SimpleAccountingAppNew.Models.SupplierQuote", b =>
                 {
                     b.Navigation("Lines");
+                });
+
+
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.OwnersUnion.OwnersAssociation", b =>
+                {
+                    b.Navigation("Charges");
+
+                    b.Navigation("Units");
+                });
+
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.OwnersUnion.OwnersCharge", b =>
+                {
+                    b.HasOne("SimpleAccountingAppNew.Models.OwnersUnion.OwnersAssociation", "Association")
+                        .WithMany("Charges")
+                        .HasForeignKey("AssociationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Association");
+
+                    b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.OwnersUnion.OwnersChargeLine", b =>
+                {
+                    b.HasOne("SimpleAccountingAppNew.Models.OwnersUnion.OwnersCharge", "Charge")
+                        .WithMany("Lines")
+                        .HasForeignKey("ChargeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SimpleAccountingAppNew.Models.OwnersUnion.OwnersUnit", "Unit")
+                        .WithMany("ChargeLines")
+                        .HasForeignKey("UnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Charge");
+
+                    b.Navigation("Payments");
+
+                    b.Navigation("Unit");
+                });
+
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.OwnersUnion.OwnersPayment", b =>
+                {
+                    b.HasOne("SimpleAccountingAppNew.Models.OwnersUnion.OwnersChargeLine", "ChargeLine")
+                        .WithMany("Payments")
+                        .HasForeignKey("ChargeLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ChargeLine");
+                });
+
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.OwnersUnion.OwnersUnit", b =>
+                {
+                    b.HasOne("SimpleAccountingAppNew.Models.OwnersUnion.OwnersAssociation", "Association")
+                        .WithMany("Units")
+                        .HasForeignKey("AssociationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Association");
                 });
 
 #pragma warning restore 612, 618

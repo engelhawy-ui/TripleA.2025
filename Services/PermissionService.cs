@@ -53,7 +53,9 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>تسجيل اعتماد أمر تغيير وتأكيد أتعابه — مسؤول ومدير فقط (بند 7).</summary>
         ApproveChangeOrders,
         /// <summary>اعتماد اختيار عرض مورد — مسؤول ومدير فقط (بند 13).</summary>
-        ApproveSupplierQuotes
+        ApproveSupplierQuotes,
+        /// <summary>اعتماد يومية موقع وإلغاء اعتمادها — مسؤول ومدير فقط، بمنع اعتماد الذات (بند 12).</summary>
+        ApproveDailyLogs
     }
 
     /// <summary>
@@ -181,6 +183,7 @@ namespace SimpleAccountingAppNew.Services
             AppPermission.ApproveSnagClosure => "اعتماد إغلاق بنود التسليم",
             AppPermission.ApproveChangeOrders => "تسجيل اعتماد أوامر التغيير",
             AppPermission.ApproveSupplierQuotes => "اعتماد اختيار عروض الموردين",
+            AppPermission.ApproveDailyLogs => "اعتماد يوميات الموقع",
             _ => "هذا الإجراء"
         };
 

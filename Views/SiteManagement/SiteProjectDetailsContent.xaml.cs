@@ -654,6 +654,71 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }
         }
 
+        // اعتماد اليومية (بند 12): أدمن/مدير بمنع اعتماد الذات،
+        // والاعتماد الذاتي عند غياب معتمِد آخر بسبب مكتوب فقط —
+        // الخدمة تتحقق من الغياب بنفسها وترفض إن وُجد آخر.
+        private async void ApproveDailyLogButton_Click(
+            object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                if (sender is not System.Windows.Controls.Button button
+                    || button.Tag is not int logId) return;
+                var actor = VoiceDailyLogService.CurrentActor
+                    ?? throw new VoiceDailyLogException(
+                        "يلزم تسجيل الدخول لاعتماد اليومية.");
+                using var context = new AppDbContext();
+                var service = new VoiceDailyLogService(context);
+                try
+                {
+                    await service.ApproveAsync(logId, actor);
+                }
+                catch (VoiceDailyLogException ex)
+                    when (ex.Message.Contains("اعتماد ذاتي"))
+                {
+                    string reason = Microsoft.VisualBasic.Interaction
+                        .InputBox(
+                            "لا يوجد معتمِد آخر متاح. سبب الاعتماد " +
+                            "الذاتي (يظهر في السجل):",
+                            "اعتماد ذاتي", "");
+                    if (string.IsNullOrWhiteSpace(reason)) return;
+                    await service.ApproveAsync(logId, actor, reason);
+                }
+                await LoadProjectAsync();
+            }
+            catch (Exception ex)
+            {
+                ArabicError.Show(HostWindow, "اعتماد اليومية",
+                    ex.InnerException ?? ex);
+            }
+        }
+
+        private async void UnapproveDailyLogButton_Click(
+            object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                if (sender is not System.Windows.Controls.Button button
+                    || button.Tag is not int logId) return;
+                var actor = VoiceDailyLogService.CurrentActor
+                    ?? throw new VoiceDailyLogException(
+                        "يلزم تسجيل الدخول لإلغاء اعتماد اليومية.");
+                string reason = Microsoft.VisualBasic.Interaction.InputBox(
+                    "سبب إلغاء اعتماد اليومية (يُحفظ في السجل):",
+                    "إلغاء اعتماد", "");
+                if (string.IsNullOrWhiteSpace(reason)) return;
+                using var context = new AppDbContext();
+                await new VoiceDailyLogService(context)
+                    .UnapproveAsync(logId, actor, reason);
+                await LoadProjectAsync();
+            }
+            catch (Exception ex)
+            {
+                ArabicError.Show(HostWindow, "إلغاء اعتماد اليومية",
+                    ex.InnerException ?? ex);
+            }
+        }
+
         private async void AddAttachmentButton_Click(object sender, RoutedEventArgs e)
         {
             var addAttachmentWindow = new AddAttachmentWindow(_projectId);
