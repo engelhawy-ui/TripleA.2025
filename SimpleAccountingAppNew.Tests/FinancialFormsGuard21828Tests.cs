@@ -53,7 +53,7 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void SupplierPayment_SaveGuardSetOnEntryResetInFinallyButtonsDisabled()
         {
-            string source = Read("Supplier Payments Page XAML.xaml.cs");
+            string source = Read("SupplierPaymentsContent.xaml.cs");
             string wrapper = Slice(source,
                 "private async Task SavePaymentCoreAsync",
                 "private async Task SavePaymentCoreInnerAsync");
@@ -79,7 +79,7 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void SupplierPayment_ClearedAmountOrDate_BlockedBeforeSave()
         {
-            string source = Read("Supplier Payments Page XAML.xaml.cs");
+            string source = Read("SupplierPaymentsContent.xaml.cs");
             string inner = Slice(source,
                 "private async Task SavePaymentCoreInnerAsync",
                 "private async Task UpdateInvoicePaymentStatusAsync");
@@ -99,7 +99,7 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void SupplierPayment_NonCustody_ClearsEmployeeBeforeSave()
         {
-            string source = Read("Supplier Payments Page XAML.xaml.cs");
+            string source = Read("SupplierPaymentsContent.xaml.cs");
             string inner = Slice(source,
                 "private async Task SavePaymentCoreInnerAsync",
                 "private async Task UpdateInvoicePaymentStatusAsync");
@@ -121,7 +121,7 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void PurchaseInvoice_SaveGuardSetOnEntryResetInFinallyButtonsDisabled()
         {
-            string source = Read("PurchaseInvoicesPage.xaml.cs");
+            string source = Read("PurchaseInvoicesContent.xaml.cs");
             string wrapper = Slice(source,
                 "private async System.Threading.Tasks.Task<bool> SaveInvoiceAsync()",
                 "private bool HasStaleInvoiceFieldText");
@@ -143,7 +143,7 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void PurchaseInvoice_BeginTransactionInsideTry()
         {
-            string source = Read("PurchaseInvoicesPage.xaml.cs");
+            string source = Read("PurchaseInvoicesContent.xaml.cs");
             string inner = Slice(source,
                 "private async System.Threading.Tasks.Task<bool> SaveInvoiceInnerAsync()",
                 "private void CancelEdit_Click");
@@ -161,7 +161,7 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void PurchaseInvoice_ClearedDateOrItemAmount_BlockedBeforeSave()
         {
-            string source = Read("PurchaseInvoicesPage.xaml.cs");
+            string source = Read("PurchaseInvoicesContent.xaml.cs");
             string helper = Slice(source,
                 "private bool HasStaleInvoiceFieldText",
                 "private async System.Threading.Tasks.Task<bool> SaveInvoiceInnerAsync()");
@@ -236,7 +236,7 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void ClientCostOfPurchase_HidesIgnoredPaymentMethodList()
         {
-            string source = Read("AccountsForm.xaml.cs");
+            string source = Read("AccountsContent.xaml.cs");
             string branch = Slice(source,
                 "else if (transactionType == \"تكلفة مشتريات\")",
                 "private void IncomePaymentMethodComboBox_SelectionChanged");

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Xml.Linq;
@@ -112,7 +112,7 @@ namespace SimpleAccountingAppNew.Tests
         [Theory]
         [InlineData("TodoPage.xaml")]
         [InlineData("Views", "Workflow", "WorkflowDashboard.xaml")]
-        [InlineData("PartnersPage.xaml")]
+        [InlineData("PartnersContent.xaml")]
         public void NavButtons_InRightmostRtlColumn(params string[] parts)
         {
             // في RTL العمود 0 هو الأيمن؛ أزرار التنقل يجب أن تكون فيه:
@@ -123,7 +123,7 @@ namespace SimpleAccountingAppNew.Tests
 
         [Theory]
         [InlineData("SettingsPage.xaml")]
-        [InlineData("TreasuryHistoryWindow.xaml")]
+        [InlineData("TreasuryHistoryContent.xaml")]
         [InlineData("Views", "CustomReportWindow.xaml")]
         [InlineData("LicenseContractForm.xaml")]
         [InlineData("SupervisionContractForm.xaml")]

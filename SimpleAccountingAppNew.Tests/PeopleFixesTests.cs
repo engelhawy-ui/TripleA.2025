@@ -229,7 +229,7 @@ namespace SimpleAccountingAppNew.Tests
             // تنبيه مجلد العميل عند الحذف
             Assert.Contains("مجلد ملفاته على الجهاز لن يُحذف", clients);
 
-            string suppliers = Source("SuppliersPage.xaml.cs");
+            string suppliers = Source("SuppliersContent.xaml.cs");
             Assert.Contains("SearchTextBox.IsEnabled = isReadOnly", suppliers);
             Assert.Contains("SuppliersDataGrid.IsEnabled = isReadOnly", suppliers);
             Assert.Contains("ReselectSupplier(savedSupplierId)", suppliers);

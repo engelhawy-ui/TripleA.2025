@@ -286,11 +286,11 @@ namespace SimpleAccountingAppNew.Tests
             // الأنماط المحلية التي تحجب المركزي تحملها أيضًا
             foreach (string file in new[]
                      {
-                         "PartnersPage.xaml",
+                         "PartnersContent.xaml",
                          "DirectDepositWindow.xaml",
                          "DirectTransferWindow.xaml",
                          "DirectWithdrawalWindow.xaml",
-                         "TreasuryHistoryWindow.xaml"
+                         "TreasuryHistoryContent.xaml"
                      })
                 Assert.Contains(
                     "<Setter Property=\"Language\" Value=\"ar-EG\"/>",

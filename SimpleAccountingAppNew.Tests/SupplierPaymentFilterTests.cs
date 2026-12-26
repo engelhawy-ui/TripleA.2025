@@ -129,7 +129,7 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void PaymentsPage_GridBoundToFilteredCollection_WithSummary()
         {
-            string xaml = ReadSource("Supplier Payments Page XAML.xaml");
+            string xaml = ReadSource("SupplierPaymentsContent.xaml");
             Assert.Contains("ItemsSource=\"{Binding FilteredSupplierPayments}\"", xaml);
             Assert.DoesNotContain("ItemsSource=\"{Binding SupplierPayments}\"", xaml);
             Assert.Contains("x:Name=\"PaymentsFilterSummaryText\"", xaml);
@@ -145,7 +145,7 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void PaymentsPage_FilterChangeAndClear_ApplyToPaymentsAndInvoices()
         {
-            string page = ReadSource("Supplier Payments Page XAML.xaml.cs");
+            string page = ReadSource("SupplierPaymentsContent.xaml.cs");
 
             string changed = MethodBody(page, "private void FilterChanged");
             Assert.Contains("ApplyPaymentsFilter();", changed);
@@ -177,7 +177,7 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void PaymentsPage_InvoiceFilterAndSupplierClientSelection_Unchanged()
         {
-            string page = ReadSource("Supplier Payments Page XAML.xaml.cs");
+            string page = ReadSource("SupplierPaymentsContent.xaml.cs");
 
             // فلترة الفواتير المستحقة كما هي: مورد وعميل مستقلان
             // (إصلاح v02.18.14) وتاريخ/إجمالي الفاتورة
@@ -199,7 +199,7 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void PaymentsPage_PrintExportScope_StillFromFullListSameFilterLogic()
         {
-            string page = ReadSource("Supplier Payments Page XAML.xaml.cs");
+            string page = ReadSource("SupplierPaymentsContent.xaml.cs");
 
             // الطباعة من القائمة الكاملة وعددها الكلي، لا من
             // المعروض المفلتر، حتى يبقى تأكيد النطاق صادقًا
@@ -216,7 +216,7 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void PaymentsPage_EditingPaymentOutsideFilter_KeptInForm()
         {
-            string page = ReadSource("Supplier Payments Page XAML.xaml.cs");
+            string page = ReadSource("SupplierPaymentsContent.xaml.cs");
             // مسح تحديد الجدول أثناء تطبيق الفلتر لا يلغي دفعة
             // جارية التعديل/الإدخال، ويُعلن بقاؤها في الملخص
             Assert.Contains("_applyingPaymentsFilter", page);

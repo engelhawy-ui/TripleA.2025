@@ -546,9 +546,9 @@ namespace SimpleAccountingAppNew.Tests
                 dir = dir.Parent;
             Assert.NotNull(dir);
             string xaml = File.ReadAllText(
-                Path.Combine(dir!.FullName, "PartnersPage.xaml"));
+                Path.Combine(dir!.FullName, "PartnersContent.xaml"));
             string code = File.ReadAllText(
-                Path.Combine(dir.FullName, "PartnersPage.xaml.cs"));
+                Path.Combine(dir.FullName, "PartnersContent.xaml.cs"));
 
             // واجهة تسوية صغيرة بمبلغ موقّع وسبب إلزامي.
             Assert.Contains("AdjustmentAmountBox", xaml);

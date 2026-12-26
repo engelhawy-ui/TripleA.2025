@@ -239,7 +239,7 @@ namespace SimpleAccountingAppNew.Tests
         {
             string root = RepoRoot();
             string xaml = File.ReadAllText(
-                Path.Combine(root, "AccountsForm.xaml"));
+                Path.Combine(root, "AccountsContent.xaml"));
             string incomeCombo = Segment(xaml,
                 "IncomePaymentMethodComboBox", "ExpensePaymentMethodComboBox");
             Assert.Contains("<ComboBoxItem Content=\"كاش\"/>", incomeCombo);
@@ -248,7 +248,7 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("<ComboBoxItem Content=\"عهدة\"/>", incomeCombo);
 
             string code = File.ReadAllText(
-                Path.Combine(root, "AccountsForm.xaml.cs")).Replace("\r\n", "\n");
+                Path.Combine(root, "AccountsContent.xaml.cs")).Replace("\r\n", "\n");
             // اختيار العهدة واردًا يظهر قائمة الموظف كالمصروف
             Assert.Contains(
                 "UpdateEmployeeVisibilityForPaymentMethod(\n                IncomePaymentMethodComboBox)",
@@ -275,7 +275,7 @@ namespace SimpleAccountingAppNew.Tests
         public void AccountsForm_EditDeleteDuplicateReceipt_WorkWithCustody()
         {
             string code = File.ReadAllText(Path.Combine(
-                RepoRoot(), "AccountsForm.xaml.cs"));
+                RepoRoot(), "AccountsContent.xaml.cs"));
 
             string edit = ExtractMethod(code, "EditTransaction_Click");
             Assert.Contains("ClientCustodyPaymentLogic.ApplyMirror(", edit);

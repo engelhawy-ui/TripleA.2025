@@ -672,7 +672,7 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void StatementPage_ExtractButtonAndSelectionWindowWiring()
         {
-            string xaml = ReadSource("Supplier Account Statement Page XAML.xaml");
+            string xaml = ReadSource("SupplierAccountStatementContent.xaml");
             Assert.Contains("x:Name=\"ExtractButton\"", xaml);
             Assert.Contains("Content=\"مستخلص\"", xaml);
             Assert.Contains("Click=\"ExtractButton_Click\"", xaml);
@@ -697,7 +697,7 @@ namespace SimpleAccountingAppNew.Tests
             // قائمة عملاء المورد فقط واسم العرض بالقطعة كما هما، بلا تراجع
             Assert.Contains("DisplayMemberPath=\"DisplayName\"", xaml);
 
-            string page = ReadSource("Supplier Account Statement Page XAML.xaml.cs");
+            string page = ReadSource("SupplierAccountStatementContent.xaml.cs");
             Assert.Contains("ExtractButton_Click", page);
             // نفس لقطة الكشف لحظة الضغط (فترة وعميل/مشروع حاليان)
             Assert.Contains("var snapshot = CaptureSnapshot();", page);

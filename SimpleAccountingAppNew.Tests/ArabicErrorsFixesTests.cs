@@ -71,9 +71,9 @@ namespace SimpleAccountingAppNew.Tests
         // ---------- أخطر 20 موضعًا: فعل عربي + داخلي أولًا ----------
 
         [Theory]
-        [InlineData("AccountsForm.xaml.cs", "حفظ الحركة")]
-        [InlineData("AccountsForm.xaml.cs", "حفظ تعديل الحركة")]
-        [InlineData("AccountsForm.xaml.cs", "حذف الحركة")]
+        [InlineData("AccountsContent.xaml.cs", "حفظ الحركة")]
+        [InlineData("AccountsContent.xaml.cs", "حفظ تعديل الحركة")]
+        [InlineData("AccountsContent.xaml.cs", "حذف الحركة")]
         [InlineData("ClientsPage.xaml.cs", "حذف العميل")]
         [InlineData("ClientsPage.xaml.cs", "حفظ العميل")]
         [InlineData("DirectDepositWindow.xaml.cs", "حفظ الإيداع")]
@@ -84,13 +84,13 @@ namespace SimpleAccountingAppNew.Tests
         [InlineData("LicenseContractForm.xaml.cs", "حفظ عقد التراخيص")]
         [InlineData("LicenseContractForm.xaml.cs",
             "تسجيل الدفعة الأولى لعقد التراخيص")]
-        [InlineData("OfficeAccountsForm.xaml.cs", "حفظ مصروف المكتب")]
-        [InlineData("OfficeAccountsForm.xaml.cs", "حذف مصروف المكتب")]
+        [InlineData("OfficeAccountsContent.xaml.cs", "حفظ مصروف المكتب")]
+        [InlineData("OfficeAccountsContent.xaml.cs", "حذف مصروف المكتب")]
         [InlineData("ProfessionalContractsPage.xaml.cs", "حذف العقد")]
-        [InlineData("PurchaseInvoicesPage.xaml.cs", "حذف فاتورة المشتريات")]
-        [InlineData("PurchaseInvoicesPage.xaml.cs", "حفظ فاتورة المشتريات")]
-        [InlineData("Supplier Payments Page XAML.xaml.cs", "حفظ دفعة المورد")]
-        [InlineData("Supplier Payments Page XAML.xaml.cs", "حذف دفعة المورد")]
+        [InlineData("PurchaseInvoicesContent.xaml.cs", "حذف فاتورة المشتريات")]
+        [InlineData("PurchaseInvoicesContent.xaml.cs", "حفظ فاتورة المشتريات")]
+        [InlineData("SupplierPaymentsContent.xaml.cs", "حفظ دفعة المورد")]
+        [InlineData("SupplierPaymentsContent.xaml.cs", "حذف دفعة المورد")]
         [InlineData("SupervisionContractForm.xaml.cs", "حفظ عقد الإشراف")]
         public void DangerousPaths_ShowArabicErrorWithInnerFirst(
             string relativePath, string action)
@@ -106,7 +106,7 @@ namespace SimpleAccountingAppNew.Tests
 
         [Theory]
         // 1) مدفوعات موردين: اختيار فاتورة
-        [InlineData("Supplier Payments Page XAML.xaml.cs",
+        [InlineData("SupplierPaymentsContent.xaml.cs",
             "PurchaseInvoiceComboBox_SelectionChanged",
             "اختيار فاتورة المشتريات لدفعة المورد",
             "_appliedInvoiceSelection.Sync(null);")]
@@ -150,7 +150,7 @@ namespace SimpleAccountingAppNew.Tests
         [InlineData("ProfessionalContractsPage.xaml.cs", "EditButton_Click",
             "فتح العقد للتعديل", "")]
         // 8) تكرار حركة
-        [InlineData("AccountsForm.xaml.cs", "DuplicateTransaction_Click",
+        [InlineData("AccountsContent.xaml.cs", "DuplicateTransaction_Click",
             "تكرار الحركة", "AddTransactionButton.IsEnabled = true;")]
         public void AsyncVoidHandlers_WrappedWithArabicCatch(
             string relativePath, string method, string action,
