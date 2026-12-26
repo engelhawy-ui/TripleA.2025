@@ -128,6 +128,9 @@ ProfessionalContractsWindow) تحمل SidebarControl في النافذة
 - `contracts` مستضافة أصلًا؛ سطر المصنع يمرر نطاق العميل:
   `new ProfessionalContractsPage(parameters.GetInt(ShellParameterKeys.ContractId), ParseContractSource(parameters), parameters.GetInt(ShellParameterKeys.ClientId))`
   بدل المنشئ القديم بمرجع الرئيسية.
-- `ClientsPageContent` يعلن `IShellDirtySource` (يتطلب دمج W1
-  أولًا)؛ الملخص والعقود لا يعلنانه لعدم وجود dirty فعلي فيهما.
+- `ClientsPageContent` يعلن واجهة الحارس القائمة
+  `IUnsavedChangesSource` حتى يبقى فرع W3 مستقلًا أخضر قبل
+  دمج W1؛ بعد الدمج يقلبها المدير العام إلى `IShellDirtySource`
+  (يرثها) أو يتعامل محوّل W1 معها كما هي. الملخص والعقود لا
+  يعلنان أيًا منهما لعدم وجود dirty فعلي فيهما.
 - intent=add للعملاء محروس بصلاحية Create داخل المحتوى نفسه.

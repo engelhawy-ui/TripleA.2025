@@ -217,15 +217,21 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
-        public void ShellDirtySource_OnlyWhereDirtyIsReal()
+        public void DirtySource_OnlyWhereDirtyIsReal()
         {
-            // العملاء وحدهم لديهم dirty فعلي في W3؛ الملخص قراءة/
-            // تصدير والعقود تحريرها حوارات بحارسها الخاص
-            Assert.Contains("IShellDirtySource",
-                Source("ClientsPageContent.xaml.cs"));
-            Assert.DoesNotContain("IShellDirtySource",
+            // العملاء وحدهم لديهم dirty فعلي في W3 فيعلنون واجهة
+            // الحارس القائمة؛ الملخص قراءة/تصدير والعقود تحريرها
+            // حوارات بحارسها الخاص. بعد دمج W1 تُقلب الواجهة إلى
+            // IShellDirtySource — لا نسخ لعقد W1 على هذا الفرع
+            // حتى يبقى مستقلًا أخضر قبل الدمج.
+            string clients = Source("ClientsPageContent.xaml.cs");
+            Assert.Contains("IUnsavedChangesSource", clients);
+            Assert.DoesNotContain(
+                "using SimpleAccountingAppNew.Services.Navigation",
+                clients);
+            Assert.DoesNotContain("IUnsavedChangesSource",
                 Source("ClientsSummaryPageContent.xaml.cs"));
-            Assert.DoesNotContain("IShellDirtySource",
+            Assert.DoesNotContain("IUnsavedChangesSource",
                 Source("ProfessionalContractsPage.xaml.cs"));
         }
 

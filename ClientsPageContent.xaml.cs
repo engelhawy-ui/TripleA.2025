@@ -10,7 +10,6 @@ using System.Diagnostics; // لإطلاق العمليات (مثل فتح الم
 using System.Windows.Controls; // Added SelectionChangedEventArgs using
 using System.ComponentModel; // لـ INotifyPropertyChanged
 using SimpleAccountingAppNew.Services;
-using SimpleAccountingAppNew.Services.Navigation;
 using SimpleAccountingAppNew.Models;
 using ClosedXML.Excel;
 using MessageBox = System.Windows.MessageBox; // تحديد MessageBox الخاص بـ WPF
@@ -18,12 +17,14 @@ using WpfApplication = System.Windows.Application; // تحديد Application ا�
 
 namespace SimpleAccountingAppNew
 {
-    // IShellDirtySource (عقد W1، يرث IUnsavedChangesSource):
-    // هذه الصفحة وحدها في W3 لديها dirty فعلي؛ الملخص قراءة/
-    // تصدير والعقود تحريرها حوارات بحارسها، فلا يعلنانه زورًا.
-    // يتطلب دمج W1 أولًا (Services/Navigation/ShellRoute.cs).
+    // واجهة الحارس القائمة IUnsavedChangesSource: هذه الصفحة
+    // وحدها في W3 لديها dirty فعلي؛ الملخص قراءة/تصدير والعقود
+    // تحريرها حوارات بحارسها، فلا يعلنانه زورًا. بعد دمج W1
+    // يقلبها المدير العام إلى IShellDirtySource (يرث هذه
+    // الواجهة) أو يتعامل محوّل W1 معها كما هي — لا نسخ لعقد W1
+    // هنا حتى يبقى الفرع مستقلًا أخضر قبل الدمج.
     public partial class ClientsPageContent : UserControl, ICompanyInfoContainer, INotifyPropertyChanged,
-        IShellDirtySource, IKeyboardShortcutHost
+        IUnsavedChangesSource, IKeyboardShortcutHost
     {
         // حارس التغييرات غير المحفوظة (بند 8): مسلَّح في وضع الإضافة/
         // التعديل فقط، ويُصفَّر بعد الحفظ/الإلغاء
